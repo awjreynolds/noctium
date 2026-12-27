@@ -34,13 +34,13 @@ theorem shape : burnFromEntry.effects.zipIdx = before ++ (segment ++ after) := b
   with_unfolding_all rfl
 
 def step (ctx : EvalContext) (frame : Frame) (item : Effect × Nat) :=
-  (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) frame.1 frame.2
+  (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
     item.1 (callerGuard burnFromEntry item.2)
 
 theorem cons {ctx : EvalContext} {start finish : Frame} {item : Effect × Nat} {rest : Items}
-    (ok : forIn (item :: rest) start (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish) :
+    (ok : forIn (item :: rest) start (callerStep burnFromEntry ctx) = .ok finish) :
     ∃ mid, step ctx start item = .ok mid ∧
-      forIn rest mid (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish := by
+      forIn rest mid (callerStep burnFromEntry ctx) = .ok finish := by
   rw [List.forIn_cons] at ok
   obtain ⟨_, act, more⟩ := bind_ok ok
   unfold callerStep at act
@@ -63,11 +63,11 @@ theorem extract (input : Inputs env owner spender request)
     ∃ start finish : Frame,
       Inputs start.1 owner spender request ∧
       start.2.trees.lookup name = state.trees.lookup name ∧
-      forIn segment start (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish ∧
+      forIn segment start (callerStep burnFromEntry ctx) = .ok finish ∧
       next.trees.lookup name = finish.2.trees.lookup name := by
   obtain ⟨values,circuit⟩ := circuit_success run
   obtain ⟨finalEnv, effects⟩ := burnFrom_effects ctx env values outputs state next circuit run
-  obtain ⟨_,_,_,aligned,guarded,_⟩ := burnFrom_operations
+  obtain ⟨_,aligned,guarded,_⟩ := burnFrom_operations
   have full := entry_loop _ _ _ _ _ _ aligned guarded effects
   rw [shape] at full
   obtain ⟨start,first,tail⟩ := cut_loop _ _ _ _ _ _ full
@@ -85,78 +85,71 @@ theorem extract (input : Inputs env owner spender request)
 
 theorem ownerTest_step (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     step ctx (env,state) (ownerTest,25) =
-      runEffectWithEnv (mintEffectContext ctx) ownerTest env state := by
-  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) env state ownerTest none) ?_ ?_
+      runEffectWithEnv ctx ownerTest env state := by
+  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) ctx env state ownerTest none) ?_ ?_
   · with_unfolding_all rfl
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [ownerTest, runEffectWithEnv, bind_pure_comp]
-  rfl
 
 theorem create_step (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (present : _root_.Bool) :
     step ctx ((("spendEpochOwnerPresent",Value.bool present) :: env),state) (create,26) =
       if present then .ok ((("spendEpochOwnerPresent",Value.bool present) :: env), state) else
-      runEffectWithEnv (mintEffectContext ctx) create (("spendEpochOwnerPresent",Value.bool present) :: env) state := by
+      runEffectWithEnv ctx create (("spendEpochOwnerPresent",Value.bool present) :: env) state := by
   cases present
   case «true» => with_unfolding_all rfl
-  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) (("spendEpochOwnerPresent",Value.bool Bool.false) :: env) state create none) ?_ ?_
+  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) ctx (("spendEpochOwnerPresent",Value.bool Bool.false) :: env) state create none) ?_ ?_
   · with_unfolding_all rfl
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [create, runEffectWithEnv, bind_pure_comp, Bool.false_eq_true, ite_false]
-  rfl
 
 theorem spenderTest_step (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     step ctx (env,state) (spenderTest,27) =
-      runEffectWithEnv (mintEffectContext ctx) spenderTest env state := by
-  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) env state spenderTest none) ?_ ?_
+      runEffectWithEnv ctx spenderTest env state := by
+  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) ctx env state spenderTest none) ?_ ?_
   · with_unfolding_all rfl
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [spenderTest, runEffectWithEnv, bind_pure_comp]
-  rfl
 
 theorem resetEpoch_step (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (present : _root_.Bool) :
     step ctx ((("spendEpochPresent",Value.bool present) :: env),state) (resetEpoch,28) =
       if present then .ok ((("spendEpochPresent",Value.bool present) :: env), state) else
-      runEffectWithEnv (mintEffectContext ctx) resetEpoch (("spendEpochPresent",Value.bool present) :: env) state := by
+      runEffectWithEnv ctx resetEpoch (("spendEpochPresent",Value.bool present) :: env) state := by
   cases present
   case «true» => with_unfolding_all rfl
-  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) (("spendEpochPresent",Value.bool Bool.false) :: env) state resetEpoch none) ?_ ?_
+  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) ctx (("spendEpochPresent",Value.bool Bool.false) :: env) state resetEpoch none) ?_ ?_
   · with_unfolding_all rfl
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [resetEpoch, runEffectWithEnv, bind_pure_comp, Bool.false_eq_true, ite_false]
-  rfl
 
 theorem bump_step (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     step ctx (env,state) (bump,29) =
-      runEffectWithEnv (mintEffectContext ctx) bump env state := by
-  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) env state bump none) ?_ ?_
+      runEffectWithEnv ctx bump env state := by
+  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) ctx env state bump none) ?_ ?_
   · with_unfolding_all rfl
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [bump, runEffectWithEnv, bind_pure_comp]
-  rfl
 
 theorem fetch_step (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     step ctx (env,state) (fetch,30) =
-      runEffectWithEnv (mintEffectContext ctx) fetch env state := by
-  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) env state fetch none) ?_ ?_
+      runEffectWithEnv ctx fetch env state := by
+  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) ctx env state fetch none) ?_ ?_
   · with_unfolding_all rfl
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [fetch, runEffectWithEnv, bind_pure_comp]
-  rfl
 
 theorem compareEpoch_step (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     step ctx (env,state) (compareEpoch,31) =
-      runEffectWithEnv (mintEffectContext ctx) compareEpoch env state := by
-  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx) env state compareEpoch none) ?_ ?_
+      runEffectWithEnv ctx compareEpoch env state := by
+  refine Eq.trans (b := (mint_semantics_helper% runGuardedEffectStep) ctx env state compareEpoch none) ?_ ?_
   · with_unfolding_all rfl
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [compareEpoch, runEffectWithEnv, bind_pure_comp]
-  rfl
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom.EpochTrace

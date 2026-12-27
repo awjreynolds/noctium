@@ -88,20 +88,18 @@ private theorem native_eq {lhs rhs : String} {x : Scalar}
   simp [runEffectWithEnv, Expr.eval, left, right, Value.as, canonical_eq,
     modulus, x.isLt, sameValue_native_eq, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
-private theorem initialized_ok (empty : ctx.pagedBindings = [])
-    (emptyV2 : ctx.pagedBindingsV2 = [])
+private theorem initialized_ok
     (ok : state.cells.lookup "initialized" = some (.bool Bool.true)) :
     runEffectWithEnv ctx (.readCell "initialized" "isInitialized" .bool) env state =
       .ok (("isInitialized", .bool Bool.true) :: env, state) := by
-  simp [runEffectWithEnv, ok, empty, emptyV2, List.any_nil]
+  simp [runEffectWithEnv, ok]
   rfl
 
 private theorem advance {effect : Effect} {rest : List Effect} {middle last : EvalEnv}
-    (noWrite : effect.writeTarget = none)
     (ok : runEffectWithEnv ctx effect env state = .ok (middle, state))
     (remaining : runEffectsWithEnv ctx rest middle state = .ok (last, state)) :
     runEffectsWithEnv ctx (effect :: rest) env state = .ok (last, state) := by
-  rw [← runEffectsWithEnv_singleton_no_writeTarget ctx effect env state noWrite] at ok
+  rw [← runEffectsWithEnv_singleton ctx effect env state] at ok
   change runEffectsWithEnv ctx ([effect] ++ rest) env state = _
   unfold runEffectsWithEnv at ok ⊢
   rw [List.foldlM_append, ok]
@@ -122,7 +120,7 @@ set_option maxHeartbeats 2000000 in
 private theorem prelude (modulus : ctx.modulus = Field.modulus)
     (valid : ValidDigest res.address) (found : ForwardRecords.Found state res.address v)
     (i : Inputs) :
-    runEffectsWithEnv (installed ctx) (burnEntry.effects.take 12) (start i v res)
+    runEffectsWithEnv ctx (burnEntry.effects.take 12) (start i v res)
       (initial state) = .ok (pre (start i v res) v, initial state) := by
   have shape : burnEntry.effects.take 12 = checks := by
     unfold burnEntry checks burnAccountPath
@@ -130,37 +128,36 @@ private theorem prelude (modulus : ctx.modulus = Field.modulus)
   rw [shape]
   unfold checks
   obtain ⟨init,⟨ks,kr,kf⟩,⟨bs,br,bf⟩⟩ := found
-  have m : (installed ctx).modulus = Field.modulus := modulus
-  refine advance rfl (initialized_ok rfl rfl init) ?_
-  refine advance rfl (middle := ("isInitialized", .bool Bool.true) :: start i v res)
+  refine advance (initialized_ok init) ?_
+  refine advance (middle := ("isInitialized", .bool Bool.true) :: start i v res)
     (by with_unfolding_all rfl) ?_
-  refine advance rfl (member_ok (present := Bool.true) valid (by rfl) kr (by rw [kf]; rfl)) ?_
-  refine advance rfl (middle := ("registered", .bool Bool.true) ::
+  refine advance (member_ok (present := Bool.true) valid (by rfl) kr (by rw [kf]; rfl)) ?_
+  refine advance (middle := ("registered", .bool Bool.true) ::
     ("isInitialized", .bool Bool.true) :: start i v res) (by with_unfolding_all rfl) ?_
-  refine advance rfl (read_ok [("senderKey_x", v.kx), ("senderKey_y", v.ky)] m
+  refine advance (read_ok [("senderKey_x", v.kx), ("senderKey_y", v.ky)] modulus
     valid (by rfl) kr kf) ?_
-  refine advance rfl (native_eq (x := v.kx) m (by rfl) (by rfl)) ?_
-  refine advance rfl (native_eq (x := v.ky) m (by rfl) (by rfl)) ?_
-  refine advance rfl (read_ok [("oldBalance_c1x", v.a), ("oldBalance_c1y", v.b),
-    ("oldBalance_c2x", v.c), ("oldBalance_c2y", v.d)] m valid (by rfl) br bf) ?_
-  refine advance rfl (native_eq (x := v.a) m (by rfl) (by rfl)) ?_
-  refine advance rfl (native_eq (x := v.b) m (by rfl) (by rfl)) ?_
-  refine advance rfl (native_eq (x := v.c) m (by rfl) (by rfl)) ?_
-  refine advance rfl (native_eq (x := v.d) m (by rfl) (by rfl)) ?_
+  refine advance (native_eq (x := v.kx) modulus (by rfl) (by rfl)) ?_
+  refine advance (native_eq (x := v.ky) modulus (by rfl) (by rfl)) ?_
+  refine advance (read_ok [("oldBalance_c1x", v.a), ("oldBalance_c1y", v.b),
+    ("oldBalance_c2x", v.c), ("oldBalance_c2y", v.d)] modulus valid (by rfl) br bf) ?_
+  refine advance (native_eq (x := v.a) modulus (by rfl) (by rfl)) ?_
+  refine advance (native_eq (x := v.b) modulus (by rfl) (by rfl)) ?_
+  refine advance (native_eq (x := v.c) modulus (by rfl) (by rfl)) ?_
+  refine advance (native_eq (x := v.d) modulus (by rfl) (by rfl)) ?_
   rfl
 
 set_option maxRecDepth 8192 in
 private theorem unguarded (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
-    runEffectsWithGuardsAndEnv (installed ctx) burnEntry.effects burnEntry.effectGuards env state =
-      runEffectsWithEnv (installed ctx) burnEntry.effects env state := by
-  obtain ⟨_,_,_,noGuards,aligned,_⟩ := burn_operations
+    runEffectsWithGuardsAndEnv ctx burnEntry.effects burnEntry.effectGuards env state =
+      runEffectsWithEnv ctx burnEntry.effects env state := by
+  obtain ⟨_,noGuards,aligned,_⟩ := burn_operations
   rw [runEffectsWithGuardsAndEnv, aligned, noGuards]
   with_unfolding_all rfl
 
 /-- The return expression reads the same account as the ledger operations. -/
 theorem returned (ctx : EvalContext) (valid : ValidDigest addr)
     (input : env.lookup "accountId" = some (.bytes 32 addr)) :
-    Entrypoint.evalReturns (installed ctx) burnEntry env = .ok [("caller", .bytes 32 addr)] := by
+    Entrypoint.evalReturns ctx burnEntry env = .ok [("caller", .bytes 32 addr)] := by
   have shape : burnEntry.returns = [{
       name := "caller"
       ty := .bytes 32
@@ -177,13 +174,13 @@ theorem returned (ctx : EvalContext) (valid : ValidDigest addr)
 private theorem combine (modulus : ctx.modulus = Field.modulus)
     (valid : ValidDigest res.address) (found : ForwardRecords.Found state res.address v)
     {last : EvalEnv} {next : LedgerState}
-    (suffix : runEffectsWithEnv (installed ctx) (burnEntry.effects.drop 12)
+    (suffix : runEffectsWithEnv ctx (burnEntry.effects.drop 12)
         (pre (start i v res) v) (initial state) = .ok (last, next)) :
-    runEffectsWithGuardsAndEnv (installed ctx) burnEntry.effects burnEntry.effectGuards
+    runEffectsWithGuardsAndEnv ctx burnEntry.effects burnEntry.effectGuards
       (ForwardOutputs.values v res ++ Admission.environment res.address v i)
       (initial state) = .ok (last, next) := by
   rw [unguarded, ← List.take_append_drop 12 burnEntry.effects]
-  have prior := prelude modulus valid found i
+  have prior := prelude modulus valid found
   change runEffectsWithEnv _ _ (start i v res) _ = _
   unfold runEffectsWithEnv at prior ⊢
   rw [List.foldlM_append, prior]
@@ -195,7 +192,7 @@ theorem run (modulus : ctx.modulus = Field.modulus) (ok : Prepare.prepare ctx i 
     (found : ForwardRecords.Found state res.address v) (supply : Fin (2^128))
     (total : state.cells.lookup "totalSupply" = some (.uint uint128Max supply.val))
     (enough : i.amount.val ≤ supply.val) :
-    ∃ finalEnv next, runEffectsWithGuardsAndEnv (installed ctx) burnEntry.effects
+    ∃ finalEnv next, runEffectsWithGuardsAndEnv ctx burnEntry.effects
       burnEntry.effectGuards (ForwardOutputs.values v res ++ Admission.environment res.address v i)
       (initial state) = .ok (finalEnv, next) ∧
       finalEnv.lookup "accountId" = some (.bytes 32 res.address) := by

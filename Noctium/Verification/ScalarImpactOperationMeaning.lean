@@ -283,6 +283,7 @@ theorem collectPlan_scalar_schedule
     (bounds : List (Native.Term × Nat)) (assertions : List Native.Term)
     (supported : ∀ operation ∈ plan.operations, GenericStateOps.ScalarOperation operation)
     (expressions : ∀ operation ∈ plan.operations, ∀ field ∈ operation.fields, ScalarExpression field)
+    (fits : ∀ operation ∈ plan.operations, GenericStateOps.OperationFits ctx env operation)
     (boundsChecked : ∀ requirement ∈ bounds,
       ∃ value, interpret hash witness requirement.1 = some value ∧ value.val ≤ requirement.2)
     (assertionsChecked : ∀ assertion ∈ assertions, interpret hash witness assertion = some one)
@@ -305,7 +306,7 @@ theorem collectPlan_scalar_schedule
     (fun bound member => boundsChecked bound (List.mem_append_right _ member))
     assertionsChecked pieceCollection
   have exactSchedule := GenericStateAdmissionBridge.lower_evaluated_plan_groups_exact
-    state entry plan ctx env lowered implementation.modulus supported
+    state entry plan ctx env lowered implementation.modulus supported fits
   rw [fieldEval] at exactSchedule
   cases evaluation : GenericStateOps.evalPlan ctx env plan with
   | error message => simp [evaluation, Except.map] at exactSchedule

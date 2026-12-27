@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -16,7 +17,7 @@ fn artifact(directory: &Path, name: &str) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "requires fresh OrdinaryTupleInputs Ledger 9/ZKIR 3.2.1 artifacts via NOCTIUM_ORDINARY_TUPLE_INPUTS_DIR"]
+#[ignore = "requires fresh OrdinaryTupleInputs artifacts via NOCTIUM_ORDINARY_TUPLE_INPUTS_DIR"]
 fn ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results() {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_ORDINARY_TUPLE_INPUTS_DIR")
@@ -117,15 +118,15 @@ fn ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results() {
 
     let mut invalid_leaf = inputs.clone();
     invalid_leaf.insert("pair.0".into(), json!("256"));
-    assert!(
+    refused(
         prepare(
             &plan,
             &invalid_leaf,
             &state,
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "invalid input 'pair.0': unsigned value outside declared type",
     );
 
     let mut changed_result_plan = plan.clone();
@@ -141,7 +142,10 @@ fn ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results() {
         ContractAddress::default(),
     )
     .unwrap();
-    assert!(check(&changed_result, &circuit).is_err());
+    refused(
+        changed_result.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
 
     execution.preimage.inputs[0] = Fr::from(174u64);
     let altered_input = [field_value(Fr::from(174u64)), field_value(Fr::from(1u64))];
@@ -153,5 +157,8 @@ fn ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results() {
         ),
         randomness,
     ));
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        check(&execution, &circuit),
+        "call arguments or returns differ from the committed communication",
+    );
 }

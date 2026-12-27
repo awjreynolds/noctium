@@ -15,8 +15,8 @@ ARTIFACT = REGISTRY["ARTIFACT"]
 require, sha = ARTIFACT["require"], ARTIFACT["sha256"]
 REPORT_PATH = ROOT / "docs/development/escrow-linked-evidence.json"
 REPORT_PIN = runpy.run_path(str(HERE / "check-escrow-linked-evidence.py"))["REPORT"]
-MANIFEST_PIN = "3771f796aa9188ad902971a0b37d12102c53bc7e66f648feebd9f8cacb380f37"
-SCOPE_PIN = "0d7b745ea131a64a0478b2e32423419f4d43df16de66745cd4cc9b6f76ff85fa"
+MANIFEST_PIN = "c6e0e4fd34fd3cc9507f7ebe1b5359251e186cc6228a78a6053056bbc90b5ee3"
+SCOPE_PIN = "07fd5670005fc367b65e2473a4c09917483fe411cf4d40ae50504788caf6046f"
 OPERATION, CHILD = "EscrowVault.release", "EligibilityRegistry.authorize"
 EXAMPLES = {
     "Noctium.EligibilityEscrowLinkedFunctional.funded_witness",

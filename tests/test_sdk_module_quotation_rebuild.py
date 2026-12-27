@@ -11,17 +11,17 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 REBUILD = runpy.run_path(str(ROOT / "scripts/proofs/rebuild-sdk-scalar.py"))
 GLOBALS = REBUILD["main"].__globals__
-HISTORICAL = {"commit": "4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3",
-              "tree": "29aad848ac8864411604376c0d847633397b3541"}
-QUOTATION = {"commit": "02f45ebacab0b34c047d0dbb9dd7859859e22f75",
-             "tree": "db2902d3c56519674f23f6c47579577f5b002a03"}
+HISTORICAL = {"commit": "a50551c0b43169fe82ded5dacedc00da23f568f7",
+              "tree": "a14b475b55c73a13cadfa6152a25c2871f037fed"}
+QUOTATION = {"commit": "a50551c0b43169fe82ded5dacedc00da23f568f7",
+             "tree": "a14b475b55c73a13cadfa6152a25c2871f037fed"}
 
 
 class ModuleQuotationRebuild(unittest.TestCase):
     def test_retained_cold_build(self):
         path = ROOT / "docs/development/sdk-module-rebuild-2026-12-18.json"
         data = json.loads(REBUILD["VERIFY"]["checked"](
-            path, "8c26f4fd3e7a2c2bfd99cfe11b6b28bf001c383d4dae0c894492b764c96e22ff"))
+            path, "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d"))
         self.assertEqual({key: data[key] for key in QUOTATION}, QUOTATION)
         self.assertEqual(data["sourceInventorySha256"], REBUILD["QUOTATION_INVENTORY"])
         self.assertEqual(data["registrySha256"], REBUILD["SDK"]["registry_pin"])
@@ -31,23 +31,35 @@ class ModuleQuotationRebuild(unittest.TestCase):
         self.assertEqual(data["keyRegeneration"]["parametersSha256"], REBUILD["SRS"])
         self.assertIs(data["releaseApproved"], False)
 
-    def test_distinct_fixed_trees_and_inventory(self):
+    def test_fixed_tree_and_quotation_inventory(self):
         check = REBUILD["check_source"]
+        self.assertEqual(QUOTATION, HISTORICAL)
         check(HISTORICAL, module_quotation=False)
         files = {"Noctium/Authoring/QuoteModule.lean": "a" * 64}
         pin = REBUILD["digest"](REBUILD["BUILD"]["canonical"](files))
         identity = dict(QUOTATION, files=files, sha256=pin)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "different module quotation source inventory"):
             check(identity, module_quotation=True)
         # A small synthetic inventory exercises the comparison without Git history.
-        with patch.dict(GLOBALS, QUOTATION_INVENTORY=pin):
+        other = {"commit": "1" * 40, "tree": "2" * 40}
+        with patch.dict(GLOBALS, QUOTATION_INVENTORY=pin, COMMIT=other["commit"], TREE=other["tree"]):
+            check(other, module_quotation=False)
             check(identity, module_quotation=True)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "different SDK commit or tree"):
                 check(identity, module_quotation=False)
-            for edit in (HISTORICAL, {"commit": HISTORICAL["commit"]}, {"tree": HISTORICAL["tree"]},
-                         {"sha256": "0" * 64}, {"files": {}}, {"files": dict(files, extra="b" * 64)},
-                         {"symlinks": {"extra": "file"}}):
-                with self.subTest(edit=edit), self.assertRaises(ValueError):
+            for edit, text in (
+                (other, "different SDK commit or tree"),
+                ({"commit": other["commit"]}, "different SDK commit or tree"),
+                ({"tree": other["tree"]}, "different SDK commit or tree"),
+                ({"sha256": "0" * 64}, "different module quotation source inventory"),
+                ({"files": {}}, "different module quotation source inventory"),
+                (
+                    {"files": dict(files, extra="b" * 64)},
+                    "different module quotation source inventory",
+                ),
+                ({"symlinks": {"extra": "file"}}, "different module quotation source inventory"),
+            ):
+                with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, text):
                     check(dict(identity, **edit), module_quotation=True)
 
     def test_exact_module_result_from_the_archived_source(self):
@@ -71,8 +83,26 @@ class ModuleQuotationRebuild(unittest.TestCase):
                            expected.replace(b"Rejected 4", b"Rejected 0"),
                            expected.replace(b"No native or deployment claim.", b"")):
                 command.return_value = output
-                with self.subTest(output=output), self.assertRaises(ValueError):
+                with (
+                    self.subTest(output=output),
+                    self.assertRaisesRegex(
+                        ValueError, "missing or changed ModuleLedger source coverage"
+                    ),
+                ):
                     check(work)
+
+    def test_each_regenerated_export_joins_its_proof_role(self):
+        exports = {"model": "1", "proofs": "2", "native-model": "3", "native-proofs": "4"}
+        source, native = ({"modelSha256": model, "proofExportSha256": proof} for model, proof in (("1", "2"), ("3", "4")))
+        roles = {"functional": source, "privacy": source, "native-soundness": native, "native-completeness": native}
+        check = REBUILD["compare_exports"]
+        check(exports, roles)
+        for name in exports:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "export"):
+                check({**exports, name: "0"}, roles)
+        for role in roles:
+            with self.subTest(role=role), self.assertRaisesRegex(ValueError, "SDK roles"):
+                check(exports, {key: pins for key, pins in roles.items() if key != role})
 
     def test_cli_routes_the_same_selection_to_build_and_comparison(self):
         for flags, chosen in (([], False), (["--module-quotation"], True)):

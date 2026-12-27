@@ -17,7 +17,7 @@ noctium_circuit signatureChecksValues where
   private jMessage0 : Native
   private jMessage1 : Native
   private jAnnouncement : JubjubPoint
-  private jResponse : Native
+  private jResponse : JubjubScalar
   private jKey : JubjubPoint
   private edEmpty : Bytes 0
   private edChanged : Bytes 1

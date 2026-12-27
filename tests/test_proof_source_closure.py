@@ -3,9 +3,11 @@
 import hashlib
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,6 +192,136 @@ echo compiled > "$target"
     def assert_invalid_output(self, mode):
         self.assertNotEqual(self.replay("2", mode).returncode, 0)
         self.assertNotIn("Final", (self.base / "started").read_text())
+
+
+class ModuleLists(unittest.TestCase):
+    """The hand-written module lists of the replay scripts name every import in time."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        self.module = runpy.run_path(str(ROOT / "scripts/proofs/check-module-lists.py"))
+        for name, source in MODULES.items():
+            self.write(name, source)
+        self.write("scripts/Driver.lean", "import proofs.Final\n")
+
+    def write(self, name, text):
+        path = self.base / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def faults(self, script):
+        path = self.write("scripts/replay.sh", script)
+        with mock.patch.dict(self.module["check"].__globals__, ROOT=self.base):
+            return self.module["check"]([path])[0]
+
+    def test_every_script_of_the_repository_is_complete(self):
+        faults, scripts, sources = self.module["check"](self.module["first_scripts"]())
+        self.assertEqual(faults, [])
+        self.assertGreater(scripts, 40)
+        self.assertGreater(sources, 500)
+
+    def test_every_proof_of_the_repository_is_compiled_by_a_workflow(self):
+        self.assertEqual(self.module["unreached"](ROOT), [])
+
+    def test_a_proof_that_no_workflow_reaches_fails_by_name(self):
+        subprocess.run(["git", "init", "-q", self.base], check=True)
+        self.write("scripts/local.sh", "lean proofs/Final.lean\n")
+        self.write("scripts/replay.sh", "lean proofs/Left.lean\n")
+        run = "jobs:\n  lean:\n    steps:\n      - run: bash scripts/replay.sh\n"
+        self.write(".github/workflows/ci.yml", run + "# scripts/check-unrun-lean.py\n")
+        self.assertEqual(self.module["unreached"](self.base), [
+            f"proofs/{name}.lean: no script that a workflow runs compiles this proof"
+            for name in ("Final", "Right")])
+        script = (ROOT / "scripts/check-unrun-lean.py").read_text()
+        for name in ("check-runtime-suites", "rust_test_inventory", "started_by"):
+            self.write(f"scripts/{name}.py", (ROOT / f"scripts/{name}.py").read_text())
+        self.write("scripts/check-unrun-lean.py", script)
+        self.write(".github/workflows/ci.yml", run + "      - run: scripts/check-unrun-lean.py\n")
+        self.assertEqual(self.module["unreached"](self.base), [])
+        self.write("scripts/check-unrun-lean.py", script.replace(
+            "\nEXERCISES = ",
+            '\nPREPARED = {**PREPARED, "proofs/Final.lean": ("ci:lean", None)}\nEXERCISES = '))
+        with mock.patch.dict(self.module["unreached"].__globals__, ROOT=self.base):
+            self.assertEqual(self.module["unreached"](self.base), [
+                "proofs/Final.lean: no script that a workflow runs compiles this proof"])
+
+    LOOP = """for module in examples/Base proofs/{Left,Right,Final}; do
+  lean -o "$scratch/$module.olean" \\
+    "$module.lean"
+done
+lean --run scripts/Driver.lean
+"""
+
+    def test_a_complete_list_passes(self):
+        self.assertEqual(self.faults(self.LOOP), [])
+
+    def test_a_missing_module_fails(self):
+        self.assertEqual(self.faults(self.LOOP.replace("Left,", "")), [
+            "scripts/replay.sh: proofs/Final.lean imports proofs.Left, which is not compiled before it"])
+
+    def test_a_module_after_its_importer_fails(self):
+        self.assertEqual(len(self.faults(self.LOOP.replace("Right,Final", "Final,Right"))), 1)
+
+    def test_a_driver_run_needs_its_import(self):
+        self.assertEqual(self.faults(self.LOOP.replace(",Final", "")), [
+            "scripts/replay.sh: scripts/Driver.lean imports proofs.Final, which is not compiled before it"])
+
+    def test_a_short_import_name_needs_its_module(self):
+        self.write("scripts/Evidence.lean", "import proofs.Final\n")
+        self.write("scripts/Driver.lean", "import Evidence\n")
+        script = self.LOOP.replace(
+            "lean --run", 'lean -o "$scratch/Evidence.olean" scripts/Evidence.lean\nlean --run')
+        self.assertEqual(self.faults(script), [])
+        self.assertEqual(self.faults(self.LOOP), [
+            "scripts/replay.sh: scripts/Driver.lean imports Evidence, which is not compiled before it"])
+
+    def test_the_compiler_needs_the_imports_of_its_source(self):
+        script = self.LOOP.replace("lean --run", ".lake/build/bin/noctium compile")
+        self.assertEqual(self.faults(script), [])
+        self.assertEqual(self.faults(script.replace(",Final", "")), [
+            "scripts/replay.sh: scripts/Driver.lean imports proofs.Final, which is not compiled before it"])
+
+    def test_a_command_inside_a_quoted_shell_is_read(self):
+        script = self.LOOP.replace("lean --run scripts/Driver.lean",
+                                   "sh -c 'LEAN_PATH=$1 lean --run scripts/Driver.lean'")
+        self.assertEqual(self.faults(script), [])
+        self.assertEqual(len(self.faults(script.replace(",Final", ""))), 1)
+
+    def test_functions_arrays_and_called_scripts_are_followed(self):
+        self.write("scripts/base.sh", 'lean -o "$1/examples/Base.olean" examples/Base.lean\n')
+        script = """bash scripts/base.sh "$scratch"
+check=(lean -D warningAsError=true)
+build() {
+  local folder=$1 name
+  shift
+  for name in "$@"; do
+    "${check[@]}" -o "$scratch/$folder/$name.olean" "$folder/$name.lean"
+  done
+}
+build proofs Left Right Final
+"""
+        self.assertEqual(self.faults(script), [])
+        self.assertEqual(len(self.faults(script.replace("Left Right", "Right"))), 1)
+        self.assertEqual(len(self.faults(script.partition("\n")[2])), 2)
+
+    def test_a_called_script_with_its_own_directory_shares_nothing(self):
+        own = 'scratch=$(mktemp -d)\nlean -o "$scratch/examples/Base.olean" examples/Base.lean\n'
+        self.write("scripts/base.sh", own)
+        self.assertEqual(len(self.faults("bash scripts/base.sh\nlean proofs/Left.lean\n")), 1)
+
+    def test_the_mint_closure_compiles_the_imports_of_its_roots(self):
+        self.write("scripts/proofs/mint-source-closure.sh", "")
+        source = "source scripts/proofs/mint-source-closure.sh --proof-only proofs.Left\n"
+        self.assertEqual(self.faults(source + "lean proofs/Left.lean\n"), [])
+        self.assertEqual(self.faults(source + "lean proofs/Final.lean\n"), [
+            "scripts/replay.sh: proofs/Final.lean imports proofs.Right, which is not compiled before it"])
+
+    def test_an_unknown_module_name_is_refused(self):
+        with self.assertRaisesRegex(self.module["Unreadable"], r"unknown value in proofs/\$name\.lean"):
+            self.faults('lean "proofs/$name.lean"\n')
 
 
 if __name__ == "__main__":

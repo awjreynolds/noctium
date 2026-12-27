@@ -1,8 +1,11 @@
 """Check rejected candidate and infrastructure classifications without native tools."""
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -40,21 +43,89 @@ class SequenceBoundaryTest(unittest.TestCase):
         self.assertFalse(result.stderr)
         return json.loads(result.stdout)
 
-    def test_native_build_identity_cannot_cross_modes(self):
-        verify = RUNNER["verify_native"]
-        historical, rebuilt = RUNNER["NATIVE_ZKIR_SHA256"], RUNNER["REBUILT_BINARY"]
-        manifest = RUNNER["REBUILT_MANIFEST"]
-        for binary, record, accepted in [(historical, None, True), (rebuilt, manifest, True),
-                                          (rebuilt, None, False), (historical, manifest, False),
-                                          (rebuilt, "0" * 64, False), ("0" * 64, manifest, False)]:
-            with self.subTest(binary=binary, record=record), patch.dict(
-                verify.__globals__, {"digest": lambda path: path}
-            ):
-                if accepted:
-                    self.assertEqual(verify(binary, record), binary)
-                else:
-                    with self.assertRaises(RUNNER["CheckFailure"]):
-                        verify(binary, record)
+    def refused(self, boundary, check, *arguments):
+        with self.assertRaises(RUNNER["CheckFailure"]) as caught:
+            check(*arguments)
+        self.assertEqual(caught.exception.classification, "infrastructure-failure")
+        self.assertEqual(caught.exception.boundary, boundary)
+
+    def program(self, version, extra=""):
+        tool = self.write("zkir", f"#!/bin/sh\n{extra}echo 'midnight-zkir {version}'\n")
+        tool.chmod(0o755)
+        return tool
+
+    def test_only_the_published_native_program_is_accepted(self):
+        published = RUNNER["published_program"].__globals__
+        pins = published["RELEASES"]["compactc"]["programs"][published["release_platform"]()]
+        good = self.program("4.0.0-rc.2")
+        pin = RUNNER["digest"](good)
+        with patch.dict(pins, {"zkir-v4": f"sha256:{pin}"}):
+            self.assertEqual(RUNNER["verify_native"](good), pin)
+            marker = self.work / "ran"
+            other = self.program("4.0.0-rc.2", f"touch '{marker}'\n")
+            self.refused("native-zkir-pin", RUNNER["verify_native"], other)
+            self.assertFalse(marker.exists())
+            self.refused("native-zkir-pin", RUNNER["verify_native"], self.work / "absent")
+        self.refused("native-zkir-pin", RUNNER["verify_native"], self.program("4.0.0-rc.2"))
+        old = self.program("4.0.0-rc.1")
+        with patch.dict(pins, {"zkir-v4": f"sha256:{RUNNER['digest'](old)}"}):
+            self.refused("native-zkir-pin", RUNNER["verify_native"], old)
+
+    def test_only_the_files_of_the_published_package_are_accepted(self):
+        package = self.work / "package"
+        (package / "snippets").mkdir(parents=True)
+        files = {"package.json": '{"version": "4.0.0-rc.2"}', "module.js": "a", "module.wasm": "b",
+                 "snippets/inline.js": "c"}
+        for name, text in files.items():
+            (package / name).write_text(text)
+        verify, pin = RUNNER["verify_package"], RUNNER["package_digest"](package)
+        verify(package, pin, "official-checker-pin")
+        for name, text in files.items():
+            with self.subTest(changed=name):
+                for changed in (text + " ", text[:-1] + "?"):
+                    (package / name).write_text(changed)
+                    self.refused("official-checker-pin", verify, package, pin, "official-checker-pin")
+                (package / name).unlink()
+                self.refused("official-checker-pin", verify, package, pin, "official-checker-pin")
+                (package / name).write_text(text)
+        verify(package, pin, "official-checker-pin")
+        moved = (package / "snippets/inline.js").rename(package / "inline.js")
+        self.refused("official-checker-pin", verify, package, pin, "official-checker-pin")
+        moved.rename(package / "snippets/inline.js")
+        verify(package, pin, "official-checker-pin")
+        (package / "added.js").write_text("d")
+        self.refused("official-checker-pin", verify, package, pin, "official-checker-pin")
+        self.refused("official-checker-pin", verify, self.work / "none", pin, "official-checker-pin")
+
+    def test_the_checker_must_report_the_published_module(self):
+        self.write("other.wasm", "other")
+        with patch.dict(RUNNER["main"].__globals__, {"CHECKER": self.work}):
+            expected = RUNNER["expected_sample"](self.call, self.call)
+        self.assertEqual(expected["nativeChecker"]["wasmSha256"], RUNNER["CHECKER_WASM"])
+        other = {**expected, "nativeChecker": {**expected["nativeChecker"], "wasmSha256": "0" * 64}}
+        for report in (expected, other):
+            sample = subprocess.CompletedProcess([], 0, json.dumps(report))
+            if report is expected:
+                self.assertEqual(RUNNER["check_sample"](sample, expected), expected)
+            else:
+                self.refused("native-sample-report", RUNNER["check_sample"], sample, expected)
+
+    def test_the_command_refuses_each_unpublished_input(self):
+        package = self.work / "package"
+        package.mkdir()
+        (package / "module.js").write_text("a")
+        pin = RUNNER["package_digest"](package)
+        tool = str(self.program("4.0.0-rc.2"))
+        command = ["check", "--lake-cache-root", str(ROOT), "--noctium", tool, "--native-zkir", tool]
+        accepted = {"CHECKER": package, "LEDGER": package}
+        for boundary, pins in (("official-checker-pin", {}), ("ledger-package-pin", {"CHECKER_FILES": pin}),
+                               ("native-zkir-pin", {"CHECKER_FILES": pin, "LEDGER_FILES": pin})):
+            with (self.subTest(boundary=boundary), patch.object(sys, "argv", command),
+                  patch.dict(RUNNER["main"].__globals__, {**accepted, **pins}),
+                  redirect_stdout(StringIO()) as output):
+                self.assertEqual(RUNNER["main"](), 1)
+                report = json.loads(output.getvalue())
+                self.assertEqual(report["firstDivergence"]["boundary"], boundary)
 
     def test_behavior_changing_state_schema_is_a_candidate_difference(self):
         # A stub rejects ZKIR decoding so both tests stop before using the ledger.

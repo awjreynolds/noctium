@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "check-private-claim-hosts.py"
@@ -19,14 +20,14 @@ def encode(obj):
     return json.dumps(obj, sort_keys=True).encode()
 
 
-def synthetic():
-    record = (HERE / "private-claim-current.json").read_bytes()
+def synthetic(record=(HERE / "private-claim-current.json").read_bytes()):
     row = json.loads(record)
     audit, m = row["audit"], row["material"]
     result = dict(
         scope="offline PrivateClaim development proofs and retained state replay", operation=row["operation"],
-        k=9, profile="midnight-ledger-9-zkir-3.2.1", auditedSourceCommit=audit["sourceAudit"]["sourceCommit"],
+        k=9, profile="midnight-ledger-10-zkir-4.0.0-rc.2", auditedSourceCommit=audit["sourceAudit"]["sourceCommit"],
         reviewedRecordSha256=sha256(record).hexdigest(),
+        compilerDigest=row["specification"]["compilerDigest"],
         syntheticInputsSha256="b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20",
         deploymentSha256=row["deploymentSha256"], nativeManifestSha256=m["manifestSha256"],
         proverKeySha256=m["proverKeySha256"], verifierKeySha256=m["verifierKeySha256"],
@@ -148,24 +149,32 @@ def controls(raw, **options):
 
 
 class PrivateClaimReaderTests(unittest.TestCase):
-    def test_retained_host_reports(self):
-        docs = HERE.parent / "docs/development"
-        for suffix, mode, pin in (
-            ("", "both", "9e50276f9a2820b986b5c8e4c39f5ff25ac40db8394d30689da2c472b51f7b10"),
-            ("-all", "all", "6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0"),
-        ):
-            with self.subTest(mode=mode):
-                raw = (docs / f"private-claim-hosts{suffix}-2026-12-18.json").read_bytes()
-                options = dict(mode=mode, android_aar_sha256="63b111f12e5fd68c33a92304f567ac063bcc4f88d71cec06f7ea361d600d0169")
-                if mode == "all":
-                    options["cpp_library_sha256"] = "ef1cfa71713313f3fa25fc4d4df5852ce0c10d6eafe89a7450254f4a35e2d2c3"
-                self.assertEqual(CHECK(raw, report_sha256=pin, **options), pin)
-                self.assertGreater(controls(raw, **options), 300)
+    def test_retained_report_of_all_hosts(self):
+        """test_all_hosts_and_scopes covers the other modes with made-up reports."""
+        pin = "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895"
+        raw = (HERE.parent / "docs/development/private-claim-hosts-all-2026-12-26.json").read_bytes()
+        options = dict(
+            mode="all",
+            android_aar_sha256="e720e76c29650821ccd8d7c669edcd95aefda6f52ed6bd34450b060daf0018e5",
+            cpp_library_sha256="d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce")
+        self.assertEqual(CHECK(raw, report_sha256=pin, **options), pin)
+        self.assertGreater(controls(raw, **options), 300)
+
+    def reviewed(self):
+        """Let the reader use a reviewed record that names a compiler."""
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        record = json.loads((HERE / "private-claim-current.json").read_bytes())
+        record["specification"]["compilerDigest"] = "c" * 64
+        (folder / "private-claim-current.json").write_bytes(encode(record))
+        self.enterContext(patch.dict(CHECK.__globals__, HERE=folder,
+                                     RECORD=sha256(encode(record)).hexdigest()))
+        return encode(record)
 
     def test_all_hosts_and_scopes(self):
+        record = self.reviewed()
         for mode, selected in (("swift", ("swift",)), ("both", ("swift", "android")),
                                ("rust-cpp", ("cpp", "rust")), ("all", ("cpp", "rust", "swift", "android"))):
-            report = synthetic()
+            report = synthetic(record)
             hosts = report["hosts"] = {name: report["hosts"][name] for name in selected}
             options = {"mode": mode}
             if "cpp" in hosts:
@@ -179,7 +188,7 @@ class PrivateClaimReaderTests(unittest.TestCase):
     def test_cli_omits_rejected_payload(self):
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "evidence.json"
-            path.write_bytes(encode(synthetic() | {"private": "private-sentinel"}))
+            path.write_bytes(encode(synthetic(self.reviewed()) | {"private": "private-sentinel"}))
             result = subprocess.run([sys.executable, "-B", SCRIPT, path, "--mode", "all",
                                      "--android-aar-sha256", AAR], capture_output=True, cwd=work)
         self.assertEqual(result.returncode, 1)

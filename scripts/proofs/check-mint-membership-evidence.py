@@ -5,7 +5,7 @@ import sys
 
 REPORT = "0f81d7406a360dc72e48187e71afe29f8b1b12a85a8389fcc651638d65e5f2c2"
 MODEL = "3161cada6d59c35be1776a7eabb803f99522c465c37af56ec7972cc6d56821b0"
-PROOFS = "5fe18df3320b62c8d0520b667dae2ea3ec773644c951c7526264fcf41203545b"
+PROOFS = "6479e71caad29556fd2fe10bb5c070c967be0bb99a1add002f5a639858d29315"
 
 
 def replay(directory: Path, exporter: str) -> None:

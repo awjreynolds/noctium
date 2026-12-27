@@ -4,28 +4,12 @@ use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
 
-#[cfg(feature = "zkir-320")]
-const SCALAR_PLAN: &str =
-    include_str!("fixtures/witness/320/TypedWitness.ScalarWitness.claim.impact.json");
-#[cfg(feature = "zkir-321")]
 const SCALAR_PLAN: &str =
     include_str!("fixtures/witness/321/TypedWitness.ScalarWitness.claim.impact.json");
-#[cfg(feature = "zkir-320")]
-const PAIR_PLAN: &str =
-    include_str!("fixtures/witness/320/TypedWitness.PairWitness.claim.impact.json");
-#[cfg(feature = "zkir-321")]
 const PAIR_PLAN: &str =
     include_str!("fixtures/witness/321/TypedWitness.PairWitness.claim.impact.json");
-#[cfg(feature = "zkir-320")]
-const SCALAR_CIRCUIT: &[u8] =
-    include_bytes!("fixtures/witness/320/TypedWitness.ScalarWitness.claim.zkir");
-#[cfg(feature = "zkir-321")]
 const SCALAR_CIRCUIT: &[u8] =
     include_bytes!("fixtures/witness/321/TypedWitness.ScalarWitness.claim.zkir");
-#[cfg(feature = "zkir-320")]
-const PAIR_CIRCUIT: &[u8] =
-    include_bytes!("fixtures/witness/320/TypedWitness.PairWitness.claim.zkir");
-#[cfg(feature = "zkir-321")]
 const PAIR_CIRCUIT: &[u8] =
     include_bytes!("fixtures/witness/321/TypedWitness.PairWitness.claim.zkir");
 
@@ -120,7 +104,6 @@ fn check_pair(plan: &str, circuit: &[u8]) {
     );
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires freshly emitted WitnessSource ledger and witness artifacts"]
 fn emitted_callbacks_bind_the_checked_scalar_and_nominal_inputs() -> anyhow::Result<()> {
@@ -166,15 +149,13 @@ fn emitted_callbacks_bind_the_checked_scalar_and_nominal_inputs() -> anyhow::Res
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh WitnessSource 3.2.1 ledger, witness and control artifacts"]
+#[ignore = "requires fresh WitnessSource ledger, witness and control artifacts"]
 fn emitted_pair_control_drives_the_optimized_claim() -> anyhow::Result<()> {
     prepared_pair_claim()?;
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource)> {
     use noctium_runtime::{
         artifacts::digest,
@@ -189,45 +170,26 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     let control_bytes = read("witness.control.json")?;
     assert_eq!(
         digest(&control_bytes),
-        "e7b50e68dab10019d65ed30376c4acc3125731d2211b02822bab2102dd359eeb"
+        "0a8ee7d1bd3d313303fce2e2c68c54ab6a5f04abb8c9db8ad579823c972300df"
     );
     let control: Json = serde_json::from_slice(&control_bytes)?;
     let binding = read("witness.json")?;
     let binding_digest = digest(&binding);
     assert_eq!(
         binding_digest,
-        "3546da7ec46ddb5def530d194b0f1c4f85a3c2874aaf7308aa3dc537f441f7ad"
+        "366ea68324ae21ccfc31cd1896f3b5ee3e181e6af4b31f778c5d8ea030c8dfcb"
     );
     assert_eq!(control["binding"], std::str::from_utf8(&binding)?);
     let circuit = read("zkir")?;
     assert_eq!(
         digest(&circuit),
-        "7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab"
+        "86ffbce1736c76294b3d08381966be03c2ec25d0253d675a29731053a55669c2"
     );
     let relation: Json = serde_json::from_slice(&circuit)?;
     assert_eq!(
         serde_json::from_slice::<Json>(&binding)?["nativeRelation"],
         relation
     );
-
-    // For this call the default 3.2.1 lowering drops only repeated checks.
-    let mut previous: Json = serde_json::from_slice(PAIR_CIRCUIT)?;
-    let instructions = previous["instructions"].as_array_mut().unwrap();
-    assert_eq!(instructions.len(), 47);
-    let mut kept = Vec::new();
-    for instruction in instructions.drain(..) {
-        if matches!(
-            instruction["op"].as_str(),
-            Some("constrain_bits" | "assert")
-        ) && kept.contains(&instruction)
-        {
-            continue;
-        }
-        kept.push(instruction);
-    }
-    assert_eq!(kept.len(), 36);
-    *instructions = kept;
-    assert_eq!(previous, relation);
 
     let pair = |amount: &str, okay: bool| {
         json!({
@@ -289,11 +251,11 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     }
     let mut session = respond("f", "14", true)?;
     assert_eq!(session.advance()?["status"], "completed");
-    assert!(
-        session
-            .private_completion(&serde_json::from_slice(PAIR_CIRCUIT)?)
-            .is_err()
-    );
+    let mut repeated = relation.clone();
+    let instructions = repeated["instructions"].as_array_mut().unwrap();
+    assert_eq!(instructions[1]["op"], "constrain_bits");
+    instructions.insert(2, instructions[1].clone());
+    assert!(session.private_completion(&repeated).is_err());
     let completion = session.private_completion(&relation)?;
     assert_eq!(completion["hostWrites"]["cache/last"]["value"], "14");
     assert_eq!(
@@ -306,7 +268,7 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     let impact = read("impact.json")?;
     assert_eq!(
         digest(&impact),
-        "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048"
+        "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let total =
@@ -324,13 +286,12 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     Ok((execution, circuit))
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K7 SRS"]
+#[ignore = "requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K9 SRS"]
 fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Result<()> {
     use transient_crypto::proofs::Zkir;
     let (mut execution, circuit) = prepared_pair_claim()?;
-    assert_eq!(circuit.k(), 7);
+    assert_eq!(circuit.k(), 9);
     assert_eq!(
         execution.preimage.private_transcript,
         [7u64, 1, 14, 1].map(Fr::from)
@@ -351,14 +312,13 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
     verify_claim(
         &execution,
         &circuit,
-        "6602598a58f0779c2c202a080ded7e3236ec1bed2eeea4989edfbadf6177dc45",
-        "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd",
+        "74595fb4ecdd2fe180d02b321c721c709ac4845d5b3fa43303e835496bff0990",
+        "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe",
         [6],
     )?;
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 fn decimals(fields: &[Fr]) -> Vec<String> {
     fields
         .iter()
@@ -367,14 +327,12 @@ fn decimals(fields: &[Fr]) -> Vec<String> {
         .collect()
 }
 
-#[cfg(feature = "zkir-321")]
 fn change(tape: &str, index: usize, value: Fr, accepted: bool) -> Json {
     json!([tape, index, noctium_runtime::field_decimal(value), accepted])
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K7 SRS"]
+#[ignore = "requires fresh WitnessSource artifacts and NOCTIUM_PAIR_WITNESS_PROOF_SRS pointing to the official K9 SRS"]
 fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Result<()> {
     use noctium_runtime::{artifacts::digest, field_decimal};
     use onchain_runtime::state::StateValue;
@@ -390,15 +348,15 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     let bytes = read("zkir")?;
     assert_eq!(
         digest(&impact),
-        "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
+        "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
     );
     assert_eq!(
         digest(&bytes),
-        "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
+        "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let circuit = IrSource::load(bytes.as_slice())?;
-    assert_eq!(circuit.k(), 7);
+    assert_eq!(circuit.k(), 9);
     let total = |n: u64| {
         create_state(
             &plan,
@@ -437,8 +395,8 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
         let groups = [
             vec![Fr::from(16u64), one, one, marker, x],
             vec![Fr::from(12u64), one, marker, x],
-            vec![Fr::from(16u64), one, one, marker, zero],
-            vec![Fr::from(17u64), one, one, marker, x],
+            vec![Fr::from(16u64), one, one, one, zero],
+            vec![Fr::from(17u64), one, one, one, x],
             vec![Fr::from(145u64)],
         ];
         let actual: Vec<_> = execution
@@ -531,18 +489,19 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
         execution.preimage.public_transcript_inputs[slot] = original;
     }
     check(&execution, &circuit)?;
-    let (proved, proof_changes) = verify_claim(
+    let (proved, proof_changes, key) = verify_claim(
         &execution,
         &circuit,
-        "6562daef72e883e917da3c1b717153e4be9e79b596625311ef476b9db9b3fba8",
-        "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482",
+        "e69a6388abbc675bde16bf16f57747baf05ac5d25bbaeab9bf8530a22e3aed89",
+        "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
         0..22,
     )?;
     if let Some(path) = env::var_os("NOCTIUM_SCALAR_STATEMENT_FIXTURE") {
         changes.extend(proof_changes);
         let fixture = json!({
             "schemaVersion":1, "operation":"TypedWitness.ScalarWitness.claim",
-            "callSha256":digest(&bytes), "impactSha256":digest(&impact), "k":circuit.k(),
+            "callSha256":digest(&bytes), "impactSha256":digest(&impact),
+            "k":key.k, "verifierKeySha256":key.verifier_sha256,
             "cases":[low, high, sample], "proofStatement":decimals(&proved),
             "changes":changes,
         });
@@ -551,14 +510,18 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
+struct ProvedKey {
+    k: u8,
+    verifier_sha256: String,
+}
+
 fn verify_claim(
     execution: &noctium_runtime::Execution,
     circuit: &IrSource,
     prover_hash: &str,
     verifier_hash: &str,
     changed_positions: impl IntoIterator<Item = usize>,
-) -> anyhow::Result<(Vec<Fr>, Vec<Json>)> {
+) -> anyhow::Result<(Vec<Fr>, Vec<Json>, ProvedKey)> {
     use futures::executor::block_on;
     use noctium_runtime::{artifacts::digest, proof::TrustedParameters};
     use rand::rngs::OsRng;
@@ -569,17 +532,24 @@ fn verify_claim(
     let params = TrustedParameters::from_bytes(
         &srs,
         circuit.k(),
-        "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )?;
     let verifier_params = ParamsVerifier::read(srs.as_slice())?;
     let (pk, vk) = block_on(circuit.keygen(&params))?;
-    // Independently generated with the pinned 3.2.1 CLI, matching CALL and K7 SRS.
+    // Independently generated with the pinned ZKIR compiler, matching CALL and K9 SRS.
     let mut pk_bytes = Vec::new();
     let mut vk_bytes = Vec::new();
     tagged_serialize(&pk, &mut pk_bytes)?;
     tagged_serialize(&vk, &mut vk_bytes)?;
     assert_eq!(digest(&pk_bytes), prover_hash);
     assert_eq!(digest(&vk_bytes), verifier_hash);
+    let key = ProvedKey {
+        k: pk
+            .init()
+            .map_err(|_| anyhow::anyhow!("the generated prover key does not load"))?
+            .k(),
+        verifier_sha256: digest(&vk_bytes),
+    };
 
     // No skipped Impact groups. The public header precedes the ordered operation fields.
     assert!(execution.activity_schedule.iter().all(Option::is_none));
@@ -604,5 +574,5 @@ fn verify_claim(
         assert!(!accepted, "accepted changed proof statement field {slot}");
         statement[slot] = original;
     }
-    Ok((proved, changes))
+    Ok((proved, changes, key))
 }

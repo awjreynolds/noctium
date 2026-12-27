@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, max_uint, prepare, zkir::IrSource, Plan, Value};
+use noctium_runtime::{Plan, Value, check, create_state, max_uint, prepare, zkir::IrSource};
+use refusal::refused;
 use serde::Deserialize;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -41,8 +42,8 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_ZERO_ONLY_UINT_MULTIPLY_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     assert_eq!(oracle.zero_only_result_maximum, 0);
     let maximum = max_uint();
     let maximum_text = maximum.to_str_radix(10);
@@ -55,7 +56,9 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
     assert_eq!(oracle.admission.compare_value, invalid_compare);
     assert_eq!(
         oracle.admission.compare_diagnostic,
-        format!("CompactError: type error: compare argument 1 at ZeroOnlyUintMultiply.compact line 4 char 1; expected value of type Uint<0..{invalid_compare}> but received {invalid_compare}n")
+        format!(
+            "CompactError: type error: compare argument 1 at ZeroOnlyUintMultiply.compact line 4 char 1; expected value of type Uint<0..{invalid_compare}> but received {invalid_compare}n"
+        )
     );
     assert_eq!(oracle.admission.widen_factor, "4");
     assert_eq!(
@@ -89,7 +92,10 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
             ContractAddress::default(),
         )
     };
-    assert!(execute(&maximum_text, "1").is_err());
+    refused(
+        execute(&maximum_text, "1"),
+        "invalid input 'zero': unsigned value outside declared type",
+    );
     assert_eq!(
         execute(&invalid_compare, "0")
             .err()
@@ -117,7 +123,7 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
         let mut changed = execution.preimage.clone();
         assert_eq!(changed.private_transcript.len(), 2);
         changed.private_transcript[1] = Fr::from(1u64);
-        assert!(changed.check(&relation).is_err());
+        refused(changed.check(&relation), "Equality constraint failed");
     }
 
     let widened_stem = "ZeroOnlyUintMultiply.widen";

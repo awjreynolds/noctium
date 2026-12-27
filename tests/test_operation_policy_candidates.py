@@ -24,6 +24,13 @@ class Records(unittest.TestCase):
             with self.subTest(name):
                 EDITS["validate"](*load(name))
 
+    def test_every_theorem_has_its_digests(self):
+        for name in EDITS["OPERATIONS"]:
+            for row in load(name)[0]["evidence"]["roots"]:
+                for key in ("propositionSha256", "modelSha256"):
+                    with self.subTest(theorem=row["declaration"], key=key):
+                        self.assertRegex(row[key], r"^[0-9a-f]{64}$")
+
     def test_no_record_claims_review_or_approval(self):
         changes = [
             ("status", "approved", "record_status"),

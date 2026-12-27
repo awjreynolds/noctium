@@ -24,7 +24,7 @@ open ShippedGuardedEffects (GuardMeaning)
 open ShippedRewrites (defaultRewrites rewrittenRows)
 
 /-- Every raw input name that the relation gives to a circuit input or a
-ledger read is a valid 3.2.1 identifier. It depends only on the program. -/
+ledger read is a valid ZKIR 4 identifier. It depends only on the program. -/
 def ValidNames (ep : Entrypoint) (plan : Impact.Plan) : Prop :=
   (∀ input ∈ ep.circuit.inputs, validIdentifier ("%input_" ++ input.name) = _root_.Bool.true) ∧
   ∀ descriptor ∈ plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs),
@@ -181,7 +181,7 @@ private theorem read_facts (state : List StateDecl) (ep : Entrypoint) (plan : Im
     exact ⟨valid, active, evaluated⟩
   · cases selected : descriptor.guard with
     | none =>
-      obtain ⟨name, ty, components, schema, guard, rootCellRead⟩ := descriptor
+      obtain ⟨name, ty, components, schema, guard⟩ := descriptor
       cases (plain _ inside).1
       cases selected
       cases scalarType <;> cases listed
@@ -237,18 +237,9 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
       NativeState.run operations (GenericStateEncoding.initial slots) =
         some ⟨[.vector finalSlots], finalReads⟩ ∧
       GenericStateEncoding.encodeState state next = some finalSlots := by
+  have : FlatRoot state := ⟨admittedState.slotBound⟩
   let ep := Passes.pruneEntrypoint sourceEntry
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
-  let effectCtx := {ctx with
-    pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
-  have noBindings : ep.pagedBindings = [] :=
-    GenericStateAcceptedSoundness.lower_no_paged_bindings state ep plan planAccepted
-  have implementationE : HashAgreement effectCtx hash :=
-    ⟨implementation.modulus, implementation.calls⟩
-  have noPagedWrites : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
-    rw [noBindings]
-    intro effect _
-    cases effect <;> simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   obtain ⟨outputs, finalEnv, _, records, readValues, finalSlots, finalReads, circuit, _, _, tape,
     metadata, canonical, preserved, readDecoded, checked, encoded, _⟩ :=
     GenericStateConverseNativeTrace.source_call_native_trace state sourceEntry plan ctx values
@@ -263,8 +254,6 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
     exact (preserved input inside).trans (admittedInputs.binding input inside value found typed)
   have prunedCircuit : ep.circuit.run ctx values = .ok outputs := by
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using circuit
-  have circuitE : ep.circuit.run effectCtx values = .ok outputs := by
-    simpa only [effectCtx, ShippedWitness.circuit_run_bindings] using prunedCircuit
   have compatible := ScalarCellPublicFields.canonical_inputs_scalar_compatible
     ep.circuit values seed admittedSeed
   obtain ⟨planNames, fresh⟩ := GenericStateNativeReadNames.lower_native_read_names
@@ -290,21 +279,17 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
         (fun _ _ different same => different ((String.append_right_inj "%input_").mp same))
         (List.nodup_iff_pairwise_ne.mp distinctNames))
   obtain ⟨operations, evaluated, vm⟩ :=
-    GuardedScalarCandidateState.run_of_checked_candidates effectCtx ep plan values seed slots
-      outputs readValues ⟨[.vector finalSlots], finalReads⟩ circuitE readDecoded checked
+    GuardedScalarCandidateState.run_of_checked_candidates ctx ep plan values seed slots
+      outputs readValues ⟨[.vector finalSlots], finalReads⟩ prunedCircuit readDecoded checked
   obtain ⟨assertions, ⟨total, planE⟩, effectMeanings, readMeanings⟩ :=
-    ShippedGuardedEffects.guarded_plan_total state effectCtx hash implementationE ep plan values
+    ShippedGuardedEffects.guarded_plan_total state ctx hash implementation ep plan values
       outputs readValues inputs records initial (finalEnv, next) slots operations _ planAccepted
-      effects guardScope (circuitScope.pruneCircuit sourceEntry.circuit) noBindings
+      effects guardScope (circuitScope.pruneCircuit sourceEntry.circuit)
       ⟨admittedInputs.unique, admittedInputs.declared, admittedInputs.complete,
-        admittedInputs.binding⟩ admittedState circuitE
-      (by
-        rw [show (Passes.pruneEntrypoint sourceEntry).pagedBindings = [] from noBindings] at tape
-        exact tape)
-      metadata readDecoded evaluated vm
+        admittedInputs.binding⟩ admittedState prunedCircuit tape metadata readDecoded evaluated vm
   obtain ⟨evaluatedFields, _⟩ :=
-    GenericStateAdmissionBridge.lower_evaluated_plan_groups state ep plan effectCtx complete total
-      planAccepted implementationE.modulus planE
+    GenericStateAdmissionBridge.lower_evaluated_plan_groups state ep plan ctx complete total
+      planAccepted implementation.modulus planE
   have baseTypes := ShippedWitness.base_types ep plan ctx values outputs readValues inputs records
     ⟨admittedInputs.unique, admittedInputs.declared, admittedInputs.complete,
       admittedInputs.binding⟩ planAccepted prunedCircuit metadata canonical distinctNames fresh
@@ -334,11 +319,11 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
         | _ => trivial)
       assertions evaluated vm ran returns
   have planAdmission := ShippedWitness.plan_admission state ep plan planAccepted effects
-    compatible guardScope noPagedWrites returnScope
+    compatible guardScope returnScope
   have admittedReads := (ScalarGuardedReadAdmission.lower_read_admission
     state ep plan planAccepted effects).1
   obtain ⟨_, expected, _, expectedAccepted, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions state sourceEntry baseline rewritesOff
+    FlatRoot.lowerEntrypoint_validation_and_instructions state sourceEntry baseline rewritesOff
   obtain ⟨expectedPlan, outputFrame, _, _, _, _, _, _, _, _, _, samePlan, normalized, _⟩ :=
     GenericStateCircuitParts.expectedEntrypoint_parts state ep expected expectedAccepted
   cases Except.ok.inj (samePlan.symm.trans planAccepted)
@@ -353,10 +338,10 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
   cases Except.ok.inj (reading.symm.trans readDecoded)
   obtain ⟨_, budgetPlan, capacity⟩ :=
     GenericStateLedgerAllocation.lowerEntrypoint_budget state sourceEntry baseline rewritesOff
-  cases Except.ok.inj (budgetPlan.symm.trans planAccepted)
-  obtain ⟨assignment, frame, meaning⟩ := ShippedGuardedRows.guarded_body_complete effectCtx hash
-    implementationE state ep plan values outputs readValues seed outputFrame planAccepted
-    admittedSeed (circuitScope.pruneCircuit sourceEntry.circuit) planAdmission circuitE normalized
+  cases Except.ok.inj ((FlatRoot.lowered budgetPlan).symm.trans planAccepted)
+  obtain ⟨assignment, frame, meaning⟩ := ShippedGuardedRows.guarded_body_complete ctx hash
+    implementation state ep plan values outputs readValues seed outputFrame planAccepted
+    admittedSeed (circuitScope.pruneCircuit sourceEntry.circuit) planAdmission prunedCircuit normalized
     names.1
     (by
       intro pair inside
@@ -364,8 +349,8 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
       exact ⟨aliases descriptor present,
         fun carried => fresh descriptor present (List.mem_append_right _ carried),
         names.2 descriptor present, descriptor.ty, value, rfl, typed, field⟩)
-    (read_facts state ep plan effectCtx complete readValues (outputs ++ values) seed records
-      planAccepted effects implementationE.modulus rfl baseTypes.2 readDecoded names.2 seeded
+    (read_facts state ep plan ctx complete readValues (outputs ++ values) seed records
+      planAccepted effects implementation.modulus rfl baseTypes.2 readDecoded names.2 seeded
       recorded readMeanings)
     assertions (ShippedWitness.fields_evaluate evaluatedFields)
     (by
@@ -386,7 +371,7 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
   · obtain ⟨_, _, _, rowPlan, _, _, _, baselineRows, shippedRows⟩ :=
       ShippedRewrites.lowerEntrypoint_shipped_rows rewritesOff lowered
     obtain ⟨_, _, bodyPlan, _, _, bodyRows⟩ :=
-      Zkir.lowerEntrypoint_validation_and_instructions state sourceEntry baseline rewritesOff
+      FlatRoot.lowerEntrypoint_validation_and_instructions state sourceEntry baseline rewritesOff
     cases Except.ok.inj (bodyPlan.symm.trans planAccepted)
     cases Except.ok.inj (baselineRows.symm.trans bodyRows)
     obtain ⟨_, _, parsedRows, decodedRows⟩ := GuardedZkirArtifact.check_sound artifact
@@ -398,7 +383,6 @@ theorem guarded_run_complete (state : List StateDecl) (sourceEntry : Entrypoint)
   · simp only [planOperations, (circuit_run_steps ctx sourceEntry.circuit values outputs circuit).2]
     change (GenericStateInputValues.decodeReads reads assignment >>= _) = _
     rw [decodedWitness]
-    exact (ShippedGuarded.evalPlan_bindings ctx complete plan ep.pagedBindings
-      ep.pagedBindingsV2).symm.trans evaluated
+    exact evaluated
 
 end Noctium.Verification.ShippedGuardedWitness

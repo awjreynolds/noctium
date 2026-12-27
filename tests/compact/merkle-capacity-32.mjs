@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnight-ntwrk/compact-runtime';
+import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnightntwrk/compact-runtime-v2';
 import { Contract, ledger } from './compact/contract/index.js';
 
 const contract = new Contract({});

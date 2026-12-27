@@ -38,7 +38,7 @@ test -f "$scratch/first/PrivateClaim.claim.zkir"
 test -f "$scratch/first/PrivateClaim.claim.impact.json"
 test -f "$scratch/first/noctium.json"
 grep -F '"deployable": false' "$scratch/first/noctium.json" > /dev/null
-grep -F '"ledger": "9.1.0.1"' "$scratch/first/noctium.json" > /dev/null
+grep -F '"ledger": "10.1.0.0-rc.2"' "$scratch/first/noctium.json" > /dev/null
 grep -F '"nativeCircuitFile": "PrivateClaim.claim.zkir"' "$scratch/first/noctium.json" > /dev/null
 grep -F '"nativeCircuitQualified": false' "$scratch/first/noctium.json" > /dev/null
 grep -F '"nativePlanFile": "PrivateClaim.claim.impact.json"' "$scratch/first/noctium.json" > /dev/null
@@ -64,6 +64,17 @@ deepStrictEqual(plan.circuit.outputs[0].expression, { tag: 'reference', name: 's
 ok(plan.circuit.constraints.length > 0);
 deepStrictEqual(plan.reads.map(value => value.name), ['root', 'campaign', 'suppliedNullifier', 'storedRoot', 'storedCampaign', '_noctium_absence_5']);
 JS
+
+cat > "$scratch/incomplete-command.lean" <<'LEAN'
+import Lean
+private def loaded : Except String Nat := .error "not loaded"
+open Lean Elab Command in
+elab "incomplete_command" : command => match loaded with | .ok _ => pure ()
+incomplete_command
+LEAN
+expect_failure "$cli" check "$scratch/incomplete-command.lean"
+grep -F 'noctium: error: Lean stopped with exit code' "$scratch/stderr" > /dev/null
+grep -F 'Check the macros and commands that this source defines' "$scratch/stderr" > /dev/null
 
 cat > "$scratch/later-error.lean" <<'LEAN'
 import Noctium.Frontend
@@ -175,7 +186,7 @@ noctium_contract ImportedCircuitContract where
 end
 LEAN
 env LEAN_PATH="$scratch/imports:$PWD/.lake/build/lib/lean" \
-  "$cli" compile "$scratch/imported.lean" --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  "$cli" compile "$scratch/imported.lean" --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --output "$scratch/imported-output"
 test -f "$scratch/imported-output/ImportedCircuitLibrary.claimRelation.zkir"
 test -f "$scratch/imported-output/ImportedCircuitContract.claim.impact.json"
@@ -184,7 +195,7 @@ test ! -e "$scratch/imported-output/ImportedCircuitLibrary.unusedRelation.zkir"
   cat "$scratch/imports/ImportedCircuitLibrary.lean"
   sed -n '/^noctium_contract /,$p' "$scratch/imported.lean"
 } > "$scratch/combined.lean"
-"$cli" compile "$scratch/combined.lean" --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+"$cli" compile "$scratch/combined.lean" --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --output "$scratch/combined-output"
 cmp "$scratch/imported-output/ImportedCircuitContract.claim.zkir" \
   "$scratch/combined-output/ImportedCircuitContract.claim.zkir"

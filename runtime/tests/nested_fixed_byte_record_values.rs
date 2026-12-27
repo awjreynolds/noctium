@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
@@ -9,9 +7,7 @@ use std::{collections::BTreeMap, env, fs::File, path::Path};
 
 fn load(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("NestedFixedByteMapRecordValues.{entry}");
-    let plan = serde_json::from_reader(File::open(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
+    let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
@@ -114,7 +110,10 @@ fn assert_surviving_profiles(
     let Some(StateValue::Map(owners)) = slots.get(0) else {
         anyhow::bail!("expected the outer owner Map state");
     };
-    assert_eq!(owners.size(), compact["parents"]["buckets"].as_u64().unwrap() as usize);
+    assert_eq!(
+        owners.size(),
+        compact["parents"]["buckets"].as_u64().unwrap() as usize
+    );
 
     let owner_a_key = aligned_bytes(&owner(1));
     let owner_a = owners.get(&owner_a_key).expect("owner A bucket exists");
@@ -124,7 +123,10 @@ fn assert_surviving_profiles(
     let counts = compact["entriesPerParentAfterRemoval"]
         .as_array()
         .expect("Compact per-parent counts");
-    assert_eq!(owner_a_profiles.size(), counts[0].as_u64().unwrap() as usize);
+    assert_eq!(
+        owner_a_profiles.size(),
+        counts[0].as_u64().unwrap() as usize
+    );
     let first_key = aligned_bytes(&[0x10; 32]);
     assert!(owner_a_profiles.get(&first_key).is_none());
     let sibling_key = aligned_bytes(&[0x20; 32]);
@@ -141,7 +143,10 @@ fn assert_surviving_profiles(
     let StateValue::Map(owner_b_profiles) = &*owner_b else {
         anyhow::bail!("expected owner B's nested Profile Map");
     };
-    assert_eq!(owner_b_profiles.size(), counts[1].as_u64().unwrap() as usize);
+    assert_eq!(
+        owner_b_profiles.size(),
+        counts[1].as_u64().unwrap() as usize
+    );
     let owner_b_profile = owner_b_profiles
         .get(&first_key)
         .expect("owner B profile remains at shared byte key");
@@ -160,13 +165,17 @@ fn assert_surviving_profiles(
 fn nested_fixed_byte_record_values_match_compact_and_preserve_survivors() -> Result<()> {
     let artifacts_directory = env::var_os("NOCTIUM_NESTED_FIXED_BYTE_RECORD_VALUES_DIR")
         .map(std::path::PathBuf::from)
-        .expect("NOCTIUM_NESTED_FIXED_BYTE_RECORD_VALUES_DIR must point at fresh Noctium artifacts");
+        .expect(
+            "NOCTIUM_NESTED_FIXED_BYTE_RECORD_VALUES_DIR must point at fresh Noctium artifacts",
+        );
     let compact_path = env::var_os("NOCTIUM_NESTED_FIXED_BYTE_RECORD_VALUES_COMPACT")
         .map(std::path::PathBuf::from)
-        .expect("NOCTIUM_NESTED_FIXED_BYTE_RECORD_VALUES_COMPACT must point at Compact output JSON");
+        .expect(
+            "NOCTIUM_NESTED_FIXED_BYTE_RECORD_VALUES_COMPACT must point at Compact output JSON",
+        );
     let compact: Json = serde_json::from_reader(File::open(compact_path)?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let initialize = load(&artifacts_directory, "initializeOwner")?;
     let exercise = load(&artifacts_directory, "exercise")?;
@@ -174,7 +183,9 @@ fn nested_fixed_byte_record_values_match_compact_and_preserve_survivors() -> Res
     let lookup_absent = load(&artifacts_directory, "lookupAbsent")?;
     let mut state = empty_state(&exercise.0)?;
     for owner_byte in [1, 2] {
-        state = run(&initialize, &initialize_inputs(&owner(owner_byte)), &state)?.after.state;
+        state = run(&initialize, &initialize_inputs(&owner(owner_byte)), &state)?
+            .after
+            .state;
     }
 
     let inputs = exercise_inputs();
@@ -195,10 +206,7 @@ fn nested_fixed_byte_record_values_match_compact_and_preserve_survivors() -> Res
     )?;
 
     let mut wrong_width = inputs.clone();
-    wrong_width.insert(
-        "inputFirstDigest".into(),
-        bytes_value(&first_digest[..32]),
-    );
+    wrong_width.insert("inputFirstDigest".into(), bytes_value(&first_digest[..32]));
     assert!(run(&exercise, &wrong_width, &state).is_err());
     assert_eq!(compact["wrongDigestWidthRejected"], true);
 
@@ -221,7 +229,10 @@ fn nested_fixed_byte_record_values_match_compact_and_preserve_survivors() -> Res
         ("missingKey".into(), bytes_value(&[0x10; 32])),
     ]);
     assert!(run(&lookup_absent, &absent_inputs, &exercise_result.after.state).is_err());
-    assert_eq!(compact["absentLookupRejectedWithoutChangingSiblingOrOtherParent"], true);
+    assert_eq!(
+        compact["absentLookupRejectedWithoutChangingSiblingOrOtherParent"],
+        true
+    );
     let after_rejected_lookup = run(&inspect, &inspect_inputs(), &exercise_result.after.state)?;
     assert_eq!(outputs(&after_rejected_lookup), outputs(&inspect_result));
     Ok(())

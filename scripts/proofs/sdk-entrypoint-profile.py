@@ -51,7 +51,7 @@ def profile(data, inventory, native_roles, proof_pin, *, operation, prefix, mode
                         "usedBy": [role["proofDeclaration"] for role in decoded_roles]})
     assumptions.extend(premises)
     return PROFILE["build"](
-        operation=operation, profile={"name": "midnight-ledger-9-zkir-3.2.1", "sha256": registry["targetSha256"]},
+        operation=operation, profile={"name": "midnight-ledger-10-zkir-4.0.0-rc.2", "sha256": registry["targetSha256"]},
         role_records=records, expected_roles=expected, provenance=provenance, assumptions=assumptions,
         gates=[{"name": name, "status": "missing" if repair else "checked",
                 "evidence": evidence, "repairAction": repair} for name, evidence, repair in gates])

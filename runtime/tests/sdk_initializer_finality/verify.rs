@@ -3,12 +3,11 @@ use base_crypto::fab::AlignedValue;
 use ledger::structure::{ContractAction, PedersenDowngradeable, ProofVersioned, Transaction};
 use noctium_runtime::{
     Db,
-    artifacts::digest,
     deployment_audit::{decode, encode},
     field_value,
     funding::{CONTRACT_SEGMENT, FUNDING_SEGMENT, SealedTransaction},
 };
-use onchain_runtime::{communication_commitment, state::ContractState};
+use onchain_runtime::{communication_commitment, state::ContractOperation};
 use transient_crypto::{
     commitment::PureGeneratorPedersen,
     curve::Fr,
@@ -28,13 +27,13 @@ fn statement(binding: Fr, opening: Fr, seed: u64) -> [Fr; 40] {
         f(16), f(1), f(1), tag, f(1),
         f(12), f(1), tag, f(1),
         f(48),
-        f(80), f(1), tag, f(0),
-        f(12), f(1), tag, f(seed),
+        f(80), f(1), f(1), f(0),
+        f(12), f(1), f(2), f(seed),
         f(48),
-        f(80), f(1), tag, f(1),
-        f(12), f(1), tag, f(0),
-        f(16), f(1), f(1), tag, f(1),
-        f(17), f(1), f(1), tag, f(1),
+        f(80), f(1), f(1), f(1),
+        f(12), f(1), f(1), f(0),
+        f(16), f(1), f(1), f(1), f(1),
+        f(17), f(1), f(1), f(1), f(1),
         f(145),
     ];
     fields
@@ -42,7 +41,7 @@ fn statement(binding: Fr, opening: Fr, seed: u64) -> [Fr; 40] {
 
 pub(super) fn inspect(
     bytes: &[u8],
-    initial: &ContractState<Db>,
+    installed: &ContractOperation,
     address: &str,
     seed: u64,
     opening: Fr,
@@ -78,20 +77,12 @@ pub(super) fn inspect(
             && hex::encode(call.address.0.0) == address,
         "wrong sealed inspect call"
     );
-    let ProofVersioned::V3(proof) = &call.proof else {
-        anyhow::bail!("missing V3 inspect proof");
+    let ProofVersioned::V4(proof) = &call.proof else {
+        anyhow::bail!("missing V4 inspect proof");
     };
-    let operation = initial
-        .operations
-        .get(&call.entry_point)
-        .context("missing installed inspect operation")?;
-    let verifier = operation
-        .v3_vk()
+    let verifier = installed
+        .v4_vk()
         .context("missing installed inspect verifier")?;
-    ensure!(
-        digest(&encode(verifier)?) == super::VERIFIER,
-        "wrong installed inspect verifier"
-    );
     let binding =
         <PureGeneratorPedersen as PedersenDowngradeable<Db>>::downgrade(&intent.binding_commitment);
     let fields = call.public_inputs(binding)?;

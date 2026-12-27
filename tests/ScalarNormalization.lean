@@ -41,6 +41,9 @@ private def ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun dom
 private def shadow : Expr .native := .letE "x" (.native 2)
   (.letE "x" (.add (.ref "x") (.native 3)) (.mul (.ref "x") (.ref "x")))
 
+private def nested : Expr .native := .letE "x" (.native 2)
+  (.letE "y" (.add (.ref "x") (.native 3)) (.mul (.ref "y") (.ref "y")))
+
 private def unusedUnderflow : Expr .native :=
   .letE "discard" (.usub (.uint 7 1) (.uint 7 2)) (.native 9)
 
@@ -54,6 +57,7 @@ private def constraintsInOrder : Expr .native :=
   .assertE (.bool false) (.letE "discard" (.usub (.uint 7 1) (.uint 7 2)) (.native 0))
 
 #guard (shadow.eval ctx []).toOption == some 25
+#guard (nested.eval ctx []).toOption == some 25
 private def error (result : Except String α) : Option String :=
   match result with
   | .ok _ => none
@@ -68,7 +72,10 @@ private def error (result : Except String α) : Option String :=
 private def circuit (name : String) (expression : Expr ty) : Circuit :=
   {name, outputs := [{name := "result", ty, value := expression}]}
 
-#guard (Backend.Zkir.lowerCircuit (circuit "shadow" shadow)).isOk
+#guard match Backend.Zkir.lowerCircuit (circuit "shadow" shadow) with
+  | .error diagnostic => diagnostic.message == "binder 'x' is already in scope"
+  | .ok _ => false
+#guard (Backend.Zkir.lowerCircuit (circuit "nested" nested)).isOk
 #guard (Backend.Zkir.lowerCircuit (circuit "unusedUnderflow" unusedUnderflow)).isOk
 #guard !(Backend.Zkir.lowerCircuit (circuit "eagerNarrowing" eagerNarrowing)).isOk
 #guard (Backend.Zkir.lowerCircuit (circuit "boolRoundTrip" boolRoundTrip)).isOk

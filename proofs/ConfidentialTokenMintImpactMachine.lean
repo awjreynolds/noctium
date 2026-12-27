@@ -23,6 +23,9 @@ inductive Cell where
 
 def fieldCell (n : Nat) : Cell := .scalar (NativeState.field (scalar n))
 def bitCell (b : _root_.Bool) : Cell := .scalar (NativeState.boolean b)
+def slotCell (n : Nat) : Cell := .scalar (NativeState.slotKey n)
+
+def uint128Cell (n : Nat) : Cell := .scalar (NativeState.sized 16 (scalar n))
 
 inductive Node where
   | null
@@ -90,14 +93,14 @@ def encode (state : LedgerState) : Option Ledger := do
   let some (.uint maximum supply) := state.cells.lookup "totalSupply" | none
   guard (maximum = uint128Max ∧ supply ≤ maximum)
   return [keys, .frozenTree (← state.trees.lookup "balances"), pending, memos, epochs,
-    .cell (fieldCell (bit initialized).val), .cell (fieldCell supply),
+    .cell (bitCell initialized), .cell (uint128Cell supply),
     .frozenTree (← state.trees.lookup "escrow"), .frozenTree (← state.trees.lookup "escrowSpendEpochs"),
     .frozenCell (← state.cells.lookup "name"), .frozenCell (← state.cells.lookup "symbol"),
     .frozenCell (← state.cells.lookup "decimals")]
 
 /-- Only keys with the alignments used for vector slots and list nodes. -/
 def arrayKey : Cell → Option Nat
-  | .scalar ⟨.field, n⟩ => if n.val < 256 then some n.val else none
+  | .scalar ⟨.bytes 1, n⟩ => if n.val < 256 then some n.val else none
   | .u8 n => if n < 256 then some n else none
   | _ => none
 
@@ -181,12 +184,12 @@ def expand : Concrete → Option (List Opcode)
   | .scalar (.push c s) => some [.push s (.cell (.scalar c))]
   | .scalar (.popeq c) => some [.popeq (.scalar c)]
   | .scalar .dup => some [.dup]
-  | .scalar (.index slot save) => some [.idx save [fieldCell slot]]
+  | .scalar (.index slot save) => some [.idx save [slotCell slot]]
   | .scalar .member => some [.hasKey]
   | .newMap => some [.newMap]
   | .scalar (.insert n) => some [.ins n]
   | .scalar (.mapIndex ..) => none
-  | .indexPath slot save keys => some [.idx save (fieldCell slot :: keys.map Cell.bytes32)]
+  | .indexPath slot save keys => some [.idx save (slotCell slot :: keys.map Cell.bytes32)]
   | .pushBytes s bs => some [.push s (.cell (.bytes32 bs))]
   | .popeqBytes bs => some [.popeq (.bytes32 bs)]
   | .pushU64 s n => some [.push s (.cell (.u64 n))]
@@ -195,10 +198,10 @@ def expand : Concrete → Option (List Opcode)
   | .popeqFields kind fields => some [.popeq (.record kind fields)]
   | .addImmediate n => some [.addi n]
   | .listReset slot [key] =>
-    some [.idx Bool.true [fieldCell slot], .push Bool.false (.cell (.bytes32 key)),
+    some [.idx Bool.true [slotCell slot], .push Bool.false (.cell (.bytes32 key)),
       .push Bool.true emptyList, .ins 2]
   | .listPushFront slot [key] .memo fields =>
-    some [.idx Bool.true [fieldCell slot, .bytes32 key], .dup, .idx Bool.false [.u8 2],
+    some [.idx Bool.true [slotCell slot, .bytes32 key], .dup, .idx Bool.false [.u8 2],
       .addi 1, .push Bool.true (.array [.cell (.record .memo fields), .null, .null]),
       .swap, .push Bool.false (.cell (.u8 2)), .swap, .ins 1,
       .swap, .push Bool.false (.cell (.u8 1)), .swap, .ins 3]
@@ -216,7 +219,7 @@ def validMemoNode : Node → _root_.Bool
 def applyOp (m : Machine) (op : Concrete) : Option Machine := do
   if let .listPushFront slot [key] .memo fields := op then
     let top :: _ := m.stack | none
-    let memos ← getChild top.node (fieldCell slot)
+    let memos ← getChild top.node (slotCell slot)
     let current ← getChild memos (.bytes32 key)
     guard (validMemoNode current && fields.length == RecordKind.memo.fields.length)
   (← expand op).foldlM step m
@@ -236,10 +239,10 @@ def runPlan (state : LedgerState) (plan : Plan) (args publicValues : List Scalar
   return (ops.length, ← execute before ops)
 
 def capReads : List Cell :=
-  [5, 7, 1, 5, 3, 4, 6, 1].map fieldCell ++
-    [bitCell Bool.true, .record .jubjubKey ([5, 7].map scalar),
+  [5, 7, 1, 5, 3, 4, 6].map fieldCell ++
+    [bitCell Bool.true, bitCell Bool.true, .record .jubjubKey ([5, 7].map scalar),
      .record .pending ([1, 5, 3, 4].map scalar), bitCell Bool.true, bitCell Bool.true,
-     .u64 6, fieldCell (uint128Max - 1)]
+     .u64 6, uint128Cell (uint128Max - 1)]
 
 def capState := initial (uint128Max - 1)
 
@@ -312,7 +315,10 @@ theorem checked_histories {bytes : ArtifactBytes.Bytes} {plan : Plan}
 
 private def falsify : Concrete → Option Concrete
   | .scalar (.popeq ⟨.field, n⟩) => some (.scalar (.popeq (NativeState.field (scalar (n.val + 1)))))
-  | .scalar (.popeq ⟨.bit, n⟩) => some (.scalar (.popeq (NativeState.boolean (decide (n = zero)))))
+  | .scalar (.popeq ⟨.bytes 1, n⟩) =>
+    some (.scalar (.popeq (NativeState.boolean (decide (n = zero)))))
+  | .scalar (.popeq ⟨.bytes width, n⟩) =>
+    some (.scalar (.popeq (NativeState.sized width (scalar (n.val + 1)))))
   | .popeqFields k (x :: xs) => some (.popeqFields k (scalar (x.val + 1) :: xs))
   | .popeqU64 n => some (.popeqU64 (n + 1))
   | _ => none
@@ -356,11 +362,13 @@ def run (impactPath : System.FilePath) : IO Unit := do
     before.set 2 (.map [(account, .cell (.record .pending ([2, 5, 3, 4].map scalar)))]),
     before.set 3 (.map []),
     before.set 4 (.map [(account, .cell (.u64 (2 ^ 64 - 1)))]),
-    before.set 5 (.cell (bitCell Bool.true)),
-    before.set 6 (.cell (fieldCell uint128Max))]
+    before.set 5 (.cell (fieldCell 1)),
+    before.set 6 (.cell (uint128Cell uint128Max)),
+    before.set 6 (.cell (fieldCell (uint128Max - 1)))]
   for ledger in changed do
     if (execute ledger ops).isSome then throw (IO.userError "mint accepted changed slot")
-  let weak := ops.set (ops.length - 2) (.scalar (.push (NativeState.field (scalar uint128Max)) Bool.false))
+  let weak := ops.set (ops.length - 2)
+    (.scalar (.push (NativeState.sized 16 (scalar uint128Max)) Bool.false))
   if (execute before weak).isSome then throw (IO.userError "mint accepted a weak updated ledger")
 
 end OpenZeppelinPort.ConfidentialTokenMintImpactMachine

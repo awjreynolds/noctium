@@ -7,13 +7,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/zero-width-list-size.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/zero-width-list-size.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -22,10 +22,10 @@ const scratch = mkdtempSync(join(experiments, 'zero-width-list-size-'));
 try {
   const source = join(root, 'tests/compact/ZeroWidthListSize.compact');
   const output = join(scratch, 'compact');
-  const compiled = spawnSync(compactc, ['--skip-zk', source, output], { encoding: 'utf8' });
+  const compiled = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, output], { encoding: 'utf8' });
   assert.equal(compiled.status, 0, compiled.stderr || compiled.stdout);
 
-  const runtimeLink = join(output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -51,20 +51,20 @@ try {
   observations.push({ stage: 'pushed', isEmpty: await invoke('empty') });
   await invoke('pop');
   observations.push({ stage: 'popped', isEmpty: await invoke('empty') });
+  await invoke('pop');
+  observations.push({ stage: 'poppedEmpty', isEmpty: await invoke('empty') });
   assert.deepEqual(observations, [
     { stage: 'initial', isEmpty: true },
     { stage: 'pushed', isEmpty: false },
     { stage: 'popped', isEmpty: true },
+    { stage: 'poppedEmpty', isEmpty: true },
   ]);
-  await invoke('pop');
-  await assert.rejects(invoke('empty'));
 
   console.log(JSON.stringify({
     compiler,
     runtime: runtimePackage.version,
     sourceSha256: createHash('sha256').update(readFileSync(source)).digest('hex'),
     observations,
-    emptyPopRead: 'rejected',
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

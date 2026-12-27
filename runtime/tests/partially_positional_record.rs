@@ -1,16 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Expr, Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Expr, Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -74,8 +74,8 @@ fn reply(request: &Json, attempt_id: &str, value: Json) -> TypedResponse {
 
 #[test]
 #[ignore = "requires fresh PartiallyPositionalRecord artifacts in NOCTIUM_POSITIONAL_RECORD_DIR"]
-fn partially_positional_record_binds_declared_fields_and_rejects_changed_result(
-) -> anyhow::Result<()> {
+fn partially_positional_record_binds_declared_fields_and_rejects_changed_result()
+-> anyhow::Result<()> {
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_POSITIONAL_RECORD_DIR").expect("NOCTIUM_POSITIONAL_RECORD_DIR"),
     );
@@ -98,8 +98,8 @@ fn partially_positional_record_binds_declared_fields_and_rejects_changed_result(
             .collect::<Vec<_>>(),
         [
             "PartiallyPositionalRecord.observeA",
-            "PartiallyPositionalRecord.observeB",
             "PartiallyPositionalRecord.observeC",
+            "PartiallyPositionalRecord.observeB",
         ]
     );
     let digest = hex::encode(Sha256::digest(
@@ -118,8 +118,8 @@ fn partially_positional_record_binds_declared_fields_and_rejects_changed_result(
     )?;
     for (name, marker, value) in [
         ("observeA", "8", json!("13")),
-        ("observeB", "9", json!(true)),
         ("observeC", "10", json!("17")),
+        ("observeB", "9", json!(true)),
     ] {
         let pending = session.advance()?;
         assert_eq!(pending["status"], "need_host");
@@ -173,6 +173,9 @@ fn partially_positional_record_binds_declared_fields_and_rejects_changed_result(
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
     )?;
-    assert!(check(&altered, &circuit).is_err());
+    refused(
+        altered.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

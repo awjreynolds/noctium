@@ -10,8 +10,9 @@ import runpy
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/proofs/build-verifier-maintenance-bundles.py"
@@ -33,39 +34,40 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
         self.destination = self.root / "output"
         self.scratch = self.root / "build/experiments/bb11/maintenance-bundles"
         self.cache = self.root / "cache"
-        self.abi = b"historical ABI\n"
+        self.abi = b"ABI of the checkout\n"
         self.verified = []
         self.assembled_role_hashes = {}
         self.different_key = None
         self.rejected_bundle = None
-        self.revision = "revision-under-test"
+        self.refused_side = None
+        self.compiler = "c" * 64
 
         source = {"repository": "local fixture", "revision": "fixture revision"}
-        self.profile = Path("profiles/midnight-ledger-9-zkir-3.2.1-target.json")
-        self.toolchain = self.cache / "build/experiments/1608-zkir"
+        self.profile = Path("profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json")
+        self.toolchain = self.cache / "build/zkir"
         self.zkir = self.toolchain / "bin/zkir"
         self.assembler = self.root / "cargo/debug/noctium-bundle"
         self.noctium = Path(".lake/build/bin/noctium")
-        self.parameters = self.cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p6"
-        self.write(self.profile, json.dumps({"nativeSource": source, "zkir": "3.2.1"}).encode())
+        self.parameters = self.cache / "build/verified-params/bls_midnight_2p9"
+        self.write(self.profile, json.dumps({"nativeSource": source, "zkir": "4.0.0-rc.2"}).encode())
         self.write(self.zkir, b"zkir binary")
         self.write(
             self.toolchain / "build-manifest.json",
             json.dumps({
                 **source,
-                "requestedVersion": "3.2.1",
-                "version": "zkir 3.2.1",
+                "requestedVersion": "4.0.0-rc.2",
+                "version": "zkir 4.0.0-rc.2",
                 "binarySha256": sha256(b"zkir binary"),
             }).encode(),
         )
         self.write(self.assembler, b"assembler binary")
         self.write(self.noctium, b"noctium binary")
-        self.write(self.parameters, b"K6 fixture")
-        self.write("tests/deployment57-public/ledger.params", b"ledger parameters")
+        self.header = self.root / "runtime/include/noctium_native.h"
+        self.write(self.header, self.abi)
+        self.write(self.parameters, b"proof parameters")
         self.write("tests/fixtures/caller-artifact/native-zkir.json", b"native toolchain")
         common_hashes = {
             "profile": sha256((self.root / self.profile).read_bytes()),
-            "ledgerParameters": sha256(b"ledger parameters"),
             "toolchain": sha256(b"native toolchain"),
             "abi": sha256(self.abi),
         }
@@ -98,8 +100,6 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
 
     def write_record(self):
         record = {
-            "investigationBase": self.revision,
-            "parametersSha256": {"bls_midnight_2p6": sha256(b"K6 fixture")},
             "bundles": self.recorded_bundles,
         }
         self.write("docs/compatibility/native-observations.json",
@@ -121,19 +121,15 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
         names = {
             "source": str(self.source_path(side)),
             "profile": "target.json",
-            "ledgerParameters": "ledger.params",
             "toolchain": "native-zkir.json",
-            "abi": "noctium_runtime.h",
+            "abi": "noctium_native.h",
             "metadata": "noctium.json",
             "circuit": f"VerifierMaintenance.{entrypoint}.zkir",
             "plan": f"VerifierMaintenance.{entrypoint}.impact.json",
-            "proverKey": "entrypoint.prover",
-            "verifierKey": "entrypoint.verifier",
         }
 
         recipe = json.loads(recipe.read_text())
-        self.assertEqual(recipe["schemaVersion"], 1)
-        self.assertEqual(recipe["compilerRevision"], self.revision)
+        self.assertEqual((recipe["schemaVersion"], recipe["compilerDigest"]), (2, self.compiler))
         self.assertEqual(len(recipe["files"]), len(names))
         self.assertEqual({item["role"]: item["name"] for item in recipe["files"]}, names)
         role_hashes = {}
@@ -152,9 +148,12 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
         if command == "lake":
             self.assertEqual(args[1:4], ("env", str(self.noctium), "compile"))
             self.assertEqual(args[5:-1], ("--target", str(self.profile), "--emit", "ledger", "--output"))
-            self.emit_artifacts(Path(args[4]).parent.name, Path(args[-1]))
+            side = Path(args[4]).parent.name
+            if side == self.refused_side:
+                return subprocess.CompletedProcess(args, 1, f"{args[4]}:5:1: type mismatch\n", "")
+            self.emit_artifacts(side, Path(args[-1]))
         elif command == str(self.zkir) and args[1:] == ("--version",):
-            stdout = "zkir 3.2.1\n"
+            stdout = "zkir 4.0.0-rc.2\n"
         elif command == str(self.zkir) and args[1] == "compile":
             circuit, prover, verifier = map(Path, args[2:])
             data = self.artifacts[verifier.stem]
@@ -164,6 +163,7 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
             self.write(prover, data["proverKey"])
             self.write(verifier, b"changed verifier" if verifier.stem == self.different_key else data["verifierKey"])
         elif command == str(self.assembler) and args[1] == "assemble":
+            self.assertTrue((Path(env["MIDNIGHT_PP"]) / self.parameters.name).is_file())
             stdout = self.assemble(Path(args[2]), Path(args[3]))
         elif command == str(self.assembler) and args[1] == "verify":
             bundle = Path(args[2])
@@ -179,11 +179,13 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
     def build(self):
         old_cwd = Path.cwd()
         stdout = io.StringIO()
+        identify = Mock(return_value=SimpleNamespace(digest=self.compiler, header=self.header))
         with (
+            patch.dict(MAIN.__globals__, committed_compiler=identify,
+                       SRS={9: sha256(b"proof parameters")}),
             patch.dict(os.environ, NOCTIUM_CHECKOUT=str(self.cache), CARGO_TARGET_DIR=str(self.assembler.parents[1])),
             patch.object(sys, "argv", [str(SCRIPT), str(self.destination)]),
             patch.object(subprocess, "run", side_effect=self.run_tool),
-            patch.object(subprocess, "check_output", return_value=self.abi) as git,
             redirect_stdout(stdout),
         ):
             try:
@@ -191,7 +193,9 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
                 MAIN()
             finally:
                 os.chdir(old_cwd)
-        git.assert_called_once_with(["git", "show", f"{self.revision}:runtime/include/noctium_runtime.h"])
+        identify.assert_called_once_with(
+            self.root, "tests/verifier-maintenance", self.profile,
+            Path("tests/fixtures/caller-artifact/native-zkir.json"))
         return dict(line.split("=", 1) for line in stdout.getvalue().splitlines())
 
     def assert_no_bundles_published(self):
@@ -206,15 +210,29 @@ class VerifierMaintenanceBundleTests(unittest.TestCase):
                          {name: bundle["currentManifest"] for name, bundle in self.recorded_bundles.items()})
         self.assertEqual(self.verified, list(BUNDLES))
         self.assertEqual(self.assembled_role_hashes,
-                         {name: bundle["roleHashes"] for name, bundle in self.recorded_bundles.items()})
+                         {name: {role: value for role, value in bundle["roleHashes"].items()
+                                 if role not in ("proverKey", "verifierKey")}
+                          for name, bundle in self.recorded_bundles.items()})
         self.assertEqual({path.name for path in self.destination.iterdir()}, set(BUNDLES))
         for name in BUNDLES:
             self.assertEqual((self.destination / name / "manifest.json").read_bytes(), name.encode())
         self.assertEqual(list(self.scratch.glob("run-*")), [])
 
-    def test_rejects_changed_k6_parameters(self):
+    def test_a_refused_source_shows_the_reason_of_the_compiler(self):
+        self.refused_side = "replacement"
+        with self.assertRaisesRegex(SystemExit, r"VerifierMaintenance\.lean:5:1: type mismatch$"):
+            self.build()
+        self.assert_no_bundles_published()
+
+    def test_rejects_a_header_other_than_the_recorded_one(self):
+        self.write(self.header, b"changed ABI")
+        with self.assertRaisesRegex(SystemExit, "changed abi"):
+            self.build()
+        self.assert_no_bundles_published()
+
+    def test_rejects_changed_proof_parameters(self):
         self.write(self.parameters, b"changed parameters")
-        with self.assertRaisesRegex(SystemExit, "changed K6 parameters"):
+        with self.assertRaisesRegex(SystemExit, "changed proof parameters"):
             self.build()
         self.assert_no_bundles_published()
 

@@ -12,11 +12,9 @@ SOURCE = "proofs/SDKScalarStagedRefusal.lean"
 SOURCE_SHA256 = "d24e74d1c9f9ab9b59e1ec186b12656c7514bb95fb047294dca6a55a718df063"
 FRAME = "tests/WitnessSource.lean"
 FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
-EDITION = "docs/development/sdk-scalar-edition-cell-reply.json"
 SUPPORT = {
-    EDITION: "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed",
     "Noctium/Witness/Semantics.lean":
-        "c777c11ec7259fbe749276dc78d9dc10458a0605d630eba48a8bcacd97eb2b03",
+        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
     "proofs/SDKScalarRecording.lean":
         "ca6a3cceb26b12c06af315180537a2c04221d8dbedc07849fe5d8ee5d4d43dd3",
     "proofs/SDKScalarReplay.lean":
@@ -26,7 +24,7 @@ SUPPORT = {
     "proofs/SDKScalarElaborationJoin.lean":
         "01a750602e3439f4294e7d4931cd8053734cd1b56683825dd036c098ba3eebf4",
     "proofs/SDKScalarFinality.lean":
-        "08d415f8a07bff83b4cb4dea78dbf0475aad2d255b18669ed4e8f1093095b8ef",
+        "ab51d13ee5753e5a1e5916ad60f4f259195eb3fe98a8574992e1207dfc0d647c",
     "scripts/proofs/SDKScalarStagedRefusal.lean":
         "99beac38a84c88b36f0ccae448b2d4f64d13465e5e1ebe1060014295a7a0c5da",
     "scripts/proofs/SDKScalarStagedRefusalEvidence.lean":
@@ -34,7 +32,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-scalar-staged-refusal.json"
 REPORT = "a9032f0335628a614822e0c8281e150bde4c21fc41abd0762bb5b5987d360beb"
-PROOFS = "6d7c70ac6ae442f185ca98ae7499c52471be690b11ab09d5d6f782ed70b51870"
+PROOFS = "0e40c2f62a722f4ff113e7e45e5968200880e5d69515f0496a7b493134b41b74"
 
 
 def check_inputs(root=None):

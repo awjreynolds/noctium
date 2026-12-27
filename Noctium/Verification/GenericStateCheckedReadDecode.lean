@@ -15,7 +15,7 @@ open GenericStateInputValues
 /-- The accepted plan descriptor selects the source input requirement that
 supplies a scalar bound for the read's candidate lane. -/
 theorem accepted_scalarRead_inputBound_of_requirements
-    (state : List StateDecl) (entry : Entrypoint)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (expected : Backend.Native.Expected)
     (expectedAccepted : Backend.Native.expectedEntrypoint state entry = .ok expected)
     (plan : Backend.Impact.Plan)
@@ -64,7 +64,7 @@ connects the plan's singleton binding to the expected constructor's input
 slot. This bounds the accepted scalar input; it does not authenticate a
 candidate read value against ledger state. -/
 theorem accepted_scalarRead_inputBound
-    (state : List StateDecl) (entry : Entrypoint)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (expected : Backend.Native.Expected)
     (expectedAccepted : Backend.Native.expectedEntrypoint state entry = .ok expected)
     (plan : Backend.Impact.Plan)
@@ -90,7 +90,7 @@ theorem accepted_scalarRead_inputBound
 final Native state meaning needed to bound every identity-preserving singleton
 scalar read in the accepted post-public Impact suffix. -/
 theorem accepted_scalarRead_inputBounds_of_checkedProfile
-    (state : List StateDecl) (entry : Entrypoint)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (json : Lean.Json) (relation : NativeRelation.Program)
     (hash : Hash) (witness : Assignment) (streams : InputStreams)
     (publicGroups : List (List Scalar))
@@ -139,6 +139,7 @@ theorem accepted_scalarRead_inputBounds_of_checkedProfile
     ScalarValidationNativeDefinitions.empty_nativeDefinitions
     (inputSchema expected expectedAccepted) (by intro _ _; rfl) acceptedSteps
     driver.instructionTrace
+  have planAccepted := FlatRoot.lowered planAccepted
   refine ⟨plan, planAccepted, ?_⟩
   intro read postPublic singleton supported
   have supportedTy : read.ty = .native ∨ read.ty = .bool ∨
@@ -160,7 +161,7 @@ theorem supported_plain_read_bindings (read : Impact.Read)
     (plain : read.components = []) (supported : (scalarType? read.ty).isSome = true) :
     read.bindings = [(read.name, read.ty)] := by
   cases read with
-  | mk name ty components schema guard rootCellRead =>
+  | mk name ty components schema guard =>
     change components = [] at plain
     subst components
     cases ty <;> first | rfl | cases supported
@@ -170,7 +171,7 @@ the admitted post-public reads of its own Impact plan and type their aliases.
 The caller supplies scalar descriptor and type admission. The checked ledger
 execution must still authenticate these candidate bindings against state. -/
 theorem accepted_scalarRead_environment
-    (state : List StateDecl) (entry : Entrypoint) (plan : Impact.Plan)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (plan : Impact.Plan)
     (json : Lean.Json) (relation : NativeRelation.Program)
     (hash : Hash) (witness : Assignment) (streams : InputStreams)
     (publicGroups : List (List Scalar))
@@ -213,16 +214,11 @@ private theorem read_suffix_metadata (state : List StateDecl) (entry : Entrypoin
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
     (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
-    (noPagedMapWrites : ∀ candidatePlan,
-      Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
-      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects) :
+      {} = .ok inputPlan) :
     (plan.reads.drop inputPlan.reads.length).map readMetadata =
       (readChunks entry.effects inputPlan.reads.length).flatten := by
   obtain ⟨actualPrefix, prefixLowered, metadata⟩ :=
     lowerWithEffectBoundaries_guarded_read_metadata state entry plan boundaries accepted scope
-      noPagedMapWrites
   have prefixEq := Except.ok.inj (prefixLowered.symm.trans prefixAccepted)
   subst actualPrefix
   rw [List.map_drop]
@@ -239,11 +235,7 @@ theorem lowerWithEffectBoundaries_decodeReads (state : List StateDecl)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
     (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
-    (noPagedMapWrites : ∀ candidatePlan,
-      Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
-      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects)
+      {} = .ok inputPlan)
     (supported : ∀ read ∈ plan.reads.drop inputPlan.reads.length,
       (scalarType? read.ty).isSome = true)
     (distinct : (plan.reads.drop inputPlan.reads.length).Pairwise
@@ -270,7 +262,7 @@ theorem lowerWithEffectBoundaries_decodeReads (state : List StateDecl)
       (plan.reads.drop inputPlan.reads.length) witness supported distinct typed bounded
   exact ⟨decodedValues, decoded,
     read_suffix_metadata state entry plan inputPlan boundaries accepted scope
-      prefixAccepted noPagedMapWrites, meaning⟩
+      prefixAccepted, meaning⟩
 
 /-- The same value looked up for a source read has the canonical encoding of
 its candidate witness lane. The read must occur in the accepted production
@@ -281,11 +273,7 @@ theorem lowerWithEffectBoundaries_read_candidate (state : List StateDecl)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
     (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
-    (noPagedMapWrites : ∀ candidatePlan,
-      Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
-      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects)
+      {} = .ok inputPlan)
     (sourceRead : (name, ty) ∈ (readChunks entry.effects inputPlan.reads.length).flatten)
     (decoded : decodeReads (plan.reads.drop inputPlan.reads.length) witness = .ok decodedValues)
     (distinct : (plan.reads.drop inputPlan.reads.length).Pairwise
@@ -297,7 +285,7 @@ theorem lowerWithEffectBoundaries_read_candidate (state : List StateDecl)
       (base ++ decodedValues).lookup name = some (Value.pack ty candidate) ∧
       Canonical ty candidate ∧ sourceScalar? ty candidate = some (witness ("%input_" ++ name)) := by
   rw [← read_suffix_metadata state entry plan inputPlan boundaries accepted scope
-    prefixAccepted noPagedMapWrites] at sourceRead
+    prefixAccepted] at sourceRead
   obtain ⟨read, member, same⟩ := List.mem_map.mp sourceRead
   have nameEq : read.name = name := congrArg Prod.fst same
   have typeEq : read.ty = ty := congrArg Prod.snd same
@@ -325,17 +313,13 @@ theorem lowerWithEffectBoundaries_unsupported_head_fails (state : List StateDecl
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
     (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
-    (noPagedMapWrites : ∀ candidatePlan,
-      Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
-      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects)
+      {} = .ok inputPlan)
     (head : plan.reads.drop inputPlan.reads.length = read :: rest)
     (unsupported : scalarType? read.ty = none) :
     decodeReads (plan.reads.drop inputPlan.reads.length) witness =
       .error "unsupported non-scalar read type" := by
   have metadata := lowerWithEffectBoundaries_guarded_read_metadata state entry plan
-    boundaries accepted scope noPagedMapWrites
+    boundaries accepted scope
   obtain ⟨acceptedPrefix, prefixSame, _⟩ := metadata
   have samePrefix : acceptedPrefix = inputPlan :=
     Except.ok.inj (prefixSame.symm.trans prefixAccepted)

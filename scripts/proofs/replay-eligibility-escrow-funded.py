@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import secrets
 import subprocess
 import signal
@@ -13,30 +14,25 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 OUT = CACHE / "build/experiments/eligibility-funded"
 SOURCE = ROOT / "examples/EligibilityEscrowComposition.lean"
-GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
-NODE_IMAGE = "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a"
-RELAY_IMAGE = "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf"
-URL = "http://127.0.0.1:29944"
-SRS = {8: "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
-       9: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-       10: "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
-       13: "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
-       15: "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de"}
-# ledger/static/dust/spend.*.sha256 from the pinned Midnight ledger.
-DUST = {
-    "dust/10/spend.bzkir": "d211cacb22391b9db60f945787d98c16d344cbb4790246132117084c080399c1",
-    "dust/10/spend.prover": "3dff9f54add761350ad02621a425d67fe3d656c8145fef8ef147870489ffdc81",
-    "dust/10/spend.verifier": "d15a1295780549f534287a39c938005e1faa3232be21861573bd0cdb148949cb",
-}
+CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
+GENESIS = CHAIN["GENESIS"]
+NODE_IMAGE = CHAIN["NODE_IMAGE"]
+RELAY_IMAGE = CHAIN["RELAY_IMAGE"]
+URL = "http://127.0.0.1:27944"
+committed_compiler = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["committed_compiler"]
+PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))
+SRS = {k: PARAMETERS["SRS"][k] for k in (9, 10, 12, 15)}
+DUST = PARAMETERS["DUST"]
 RELATIONS = {
-    "registry": ("EligibilityRegistry.authorize", 8,
-                 "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a",
-                 "963d5b97685e56b046fad1a0dfe2b68d802f0e9637a931da15e63998041b9b78"),
+    "registry": ("EligibilityRegistry.authorize", 9,
+                 "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
+                 "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca"),
     "vault": ("EscrowVault.release", 9,
-              "d087876748058e6882cf76cc22e790bfc15fbd93db4bb20f195d78cfcbd12b6a",
-              "776c5a1ebe4d256024b17ef4cdd58bffd1b6ffda638d4b86c4708270830c5b76"),
+              "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
+              "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac"),
 }
 
 
@@ -50,14 +46,11 @@ def digest(path):
 
 def prepare_parameters(work, *, cache=CACHE):
     """Expose only checked inputs to the read-only Rust ProofCache."""
-    verified = cache / "build/verified-params/ledger-9-zkir-321"
-    fallback = cache / "build/experiments/mint-whole/funded/params"
+    verified = cache / "build/verified-params"
     pins = {f"bls_midnight_2p{k}": pin for k, pin in SRS.items()}
     pins.update(DUST)
     for name, pin in pins.items():
         source = verified / name
-        if not source.exists():
-            source = fallback / name
         if not source.is_file() or digest(source) != pin:
             raise RuntimeError(f"missing or mismatched pinned parameter: {name}")
         link = work / "params" / name
@@ -99,18 +92,23 @@ def cleanup(relay, node, network):
 
 def prepare(env, work):
     prepare_parameters(work)
-    tool = CACHE / "build/experiments/1608-zkir/bin/zkir"
-    bundle_tool = CACHE / "runtime/target/debug/noctium-bundle"
-    for executable in (tool, bundle_tool):
-        if not executable.is_file() or not os.access(executable, os.X_OK):
-            raise RuntimeError(f"missing local build tool: {executable}")
+    env["MIDNIGHT_PP"] = str(work / "params")
+    tool = CACHE / "build/zkir/bin/zkir"
+    if not tool.is_file() or not os.access(tool, os.X_OK):
+        raise RuntimeError(f"missing local build tool: {tool}")
+    run("cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
+        "runtime/Cargo.toml", "--features", "localnet",
+        "--bin", "noctium-bundle", env=env)
+    bundle_tool = Path(env["CARGO_TARGET_DIR"]) / "debug/noctium-bundle"
     artifacts = work / "artifacts"
     env.pop("LEAN_PATH", None)
     env.pop("LEAN_SRC_PATH", None)
     run("bash", "scripts/proofs/build-eligibility-escrow.sh", str(work), env=env)
     base = run("lake", "env", "printenv", "LEAN_PATH", env=env, capture=True).stdout.strip()
     env["LEAN_PATH"] = str(work) + os.pathsep + base
-    revision = run("git", "rev-parse", "HEAD", capture=True).stdout.strip()
+    profile = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+    run("lake", "build", "noctium", env=env)
+    compiler = committed_compiler(ROOT, SOURCE.relative_to(ROOT), profile)
     for role, (entry, k, circuit_pin, plan_pin) in RELATIONS.items():
         circuit = artifacts / (entry + ".zkir")
         plan = artifacts / (entry + ".impact.json")
@@ -127,15 +125,12 @@ def prepare(env, work):
                  part("circuit", entry + ".zkir", circuit),
                  part("plan", entry + ".impact.json", plan),
                  part("metadata", "noctium.json", artifacts / "noctium.json"),
-                 part("abi", "noctium_runtime.h", ROOT / "runtime/include/noctium_runtime.h"),
-                 part("profile", "target.json", ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"),
-                 part("ledgerParameters", "ledger.params", ROOT / "tests/deployment57-public/ledger.params"),
-                 part("proverKey", "entrypoint.prover", prover),
-                 part("verifierKey", "entrypoint.verifier", verifier),
+                 part("abi", "noctium_native.h", compiler.header),
+                 part("profile", "target.json", ROOT / profile),
                  part("toolchain", "native-zkir.json",
-                      CACHE / "build/experiments/1608-zkir/build-manifest.json")]
+                      CACHE / "build/zkir/build-manifest.json")]
         recipe = work / (role + ".json")
-        recipe.write_text(json.dumps({"schemaVersion":1,"compilerRevision":revision,"files":files}))
+        recipe.write_text(json.dumps({"schemaVersion":2,"compilerDigest":compiler.digest,"files":files}))
         bundle = work / (role + "-bundle")
         if bundle.exists():
             raise RuntimeError(f"expected a fresh {role} bundle directory")
@@ -146,7 +141,8 @@ def prepare(env, work):
         env[f"NOCTIUM_ELIGIBILITY_{role.upper()}_SHA256"] = pin
         env[f"NOCTIUM_ELIGIBILITY_{role.upper()}_SRS_SHA256"] = SRS[k]
         env[f"NOCTIUM_ELIGIBILITY_{role.upper()}_VERIFIER_SHA256"] = digest(verifier)
-    env["NOCTIUM_ELIGIBILITY_COMPILER_REVISION"] = revision
+    env["NOCTIUM_ELIGIBILITY_COMPILER_DIGEST"] = compiler.digest
+    env["NOCTIUM_ELIGIBILITY_COMPILER_REVISION"] = compiler.commit
     env["NOCTIUM_ELIGIBILITY_BUNDLES"] = str(work)
     env["NOCTIUM_ELIGIBILITY_NODE"] = URL
     return env
@@ -171,7 +167,7 @@ def funded(env):
                    "t.on('error',()=>s.destroy());}).listen(9944,'0.0.0.0');")
         relay = docker("run", "--pull", "never", "--rm", "-d", "--read-only",
             "--name", name + "-relay", "--cap-drop", "ALL", "--security-opt",
-            "no-new-privileges", "-p", "127.0.0.1:29944:9944", "--entrypoint", "node",
+            "no-new-privileges", "-p", URL.removeprefix("http://") + ":9944", "--entrypoint", "node",
             RELAY_IMAGE, "-e", forward)
         docker("network", "connect", name, relay)
         for _ in range(60):
@@ -187,7 +183,7 @@ def funded(env):
         if not 0 < height < 100:
             raise RuntimeError(f"unexpected development node height: {height}")
         args = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                "runtime/Cargo.toml", "--no-default-features", "--features", "localnet,zkir-321",
+                "runtime/Cargo.toml", "--features", "localnet",
                 "--test", "eligibility_escrow_funded", "eligibility_registry_and_vault_fund_one_intent",
                 "--", "--ignored", "--exact", "--nocapture"]
         public_path = Path(env["NOCTIUM_ELIGIBILITY_BUNDLES"]) / "public.json"
@@ -196,7 +192,8 @@ def funded(env):
         env["NOCTIUM_ELIGIBILITY_EXPECTED_PATH"] = str(expected_path)
         result = subprocess.run(args, cwd=ROOT, env=env, text=True,
                                 capture_output=True, timeout=1200)
-        if result.returncode:
+        if result.returncode or result.stdout.splitlines().count(
+                "test eligibility_registry_and_vault_fund_one_intent ... ok") != 1:
             raise RuntimeError(f"funded Rust test failed (exit {result.returncode})")
         marker = "NOCTIUM_ESCROW_FUNDED="
         rows = [line.removeprefix(marker) for line in result.stdout.splitlines()
@@ -211,6 +208,7 @@ def funded(env):
                 "circuitSha256": relation[2],
                 "impactSha256": relation[3],
                 "srsSha256": SRS[relation[1]],
+                "compilerDigest": env["NOCTIUM_ELIGIBILITY_COMPILER_DIGEST"],
                 "compilerRevision": env["NOCTIUM_ELIGIBILITY_COMPILER_REVISION"],
             }
             for role, relation in RELATIONS.items()
@@ -219,8 +217,8 @@ def funded(env):
             raise RuntimeError("receipt inclusion block mismatch")
         expected = {
             "chain": {"networkId":"undeployed", "genesis":GENESIS,
-                      "profile":"midnight-ledger-9-zkir-3.2.1",
-                      "specVersion":2001100, "transactionVersion":4},
+                      "profile":"midnight-ledger-10-zkir-4.0.0-rc.2",
+                      "specVersion":CHAIN["SPEC_VERSION"], "transactionVersion":4},
             "bundles": report["bundles"],
             "inclusionHash": report["inclusionHash"],
             "inclusionHeight": report["inclusionHeight"],
@@ -239,7 +237,8 @@ def funded(env):
         audit = subprocess.run(args[:args.index("eligibility_registry_and_vault_fund_one_intent")]
             + ["independently_audit_funded_public_run", "--", "--ignored", "--exact", "--nocapture"],
             cwd=ROOT, env=env, text=True, capture_output=True, timeout=1200)
-        if audit.returncode or audit.stdout.splitlines().count("NOCTIUM_ESCROW_PUBLIC_AUDIT=passed") != 1:
+        if (audit.returncode or audit.stdout.splitlines().count("NOCTIUM_ESCROW_PUBLIC_AUDIT=passed") != 1
+                or audit.stdout.splitlines().count("test independently_audit_funded_public_run ... ok") != 1):
             raise RuntimeError(f"independent public audit failed (exit {audit.returncode})")
         return report
     except BaseException as error:
@@ -290,11 +289,12 @@ def publish_receipt(report):
 
 def main():
     env = os.environ.copy()
-    cargo = CACHE / "build/toolchains/cargo"
-    env.update(CARGO_HOME=str(cargo), RUSTUP_HOME=str(CACHE / "build/toolchains/rustup"),
-        CARGO_TARGET_DIR=str(CACHE / "runtime/target"), CARGO_NET_OFFLINE="true",
+    env.setdefault("CARGO_HOME", str(CACHE / "build/toolchains/cargo"))
+    env.setdefault("RUSTUP_HOME", str(CACHE / "build/toolchains/rustup"))
+    env.update(CARGO_NET_OFFLINE="true",
         CARGO_PROFILE_TEST_DEBUG="0", CARGO_INCREMENTAL="0",
-        PATH=str(cargo / "bin") + os.pathsep + env.get("PATH", ""))
+        PATH=str(Path(env["CARGO_HOME"]) / "bin") + os.pathsep + env.get("PATH", ""))
+    USE_CHECKOUT_TARGET(ROOT, env)
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT, prefix="run-") as directory:
         prepare(env, Path(directory))

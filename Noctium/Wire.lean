@@ -1,27 +1,47 @@
-import Noctium.IR
+import Noctium.ExpressionNames
 
 namespace Noctium.Wire
 
 structure ScalarCodec (type : Ty) where
   width : Nat
   encode : Expr type → Expr (.bytes width)
-  deserialize : {length : Nat} → Expr (.bytes length) → Expr type
+  decode : {length : Nat} → Expr (.bytes length) → Expr type
 
-private def decodeNative (frame : Expr (.bytes 32)) : Expr .native :=
+/-- A prime field that a 32-byte string can overflow: `reduce` takes the value of the bytes modulo
+the field order, and `encode` gives its one canonical encoding. -/
+private structure FieldBytes (type : Ty) where
+  reduce : {length : Nat} → Expr (.bytes length) → Expr type
+  encode : Expr type → Expr (.bytes 32)
+
+private def reduceNativeField {length : Nat} (value : Expr (.bytes length)) : Expr type :=
+  if exact : length = 32 then .fromBytes32 (exact ▸ value) else .fromBytes value
+
+private def nativeBytes : FieldBytes .native := ⟨reduceNativeField, .toBytes32⟩
+
+private def fieldBytes : (type : Ty) → Option (FieldBytes type)
+  | .native => some nativeBytes
+  | .jubjubScalar => some ⟨reduceNativeField, .toBytes32⟩
+  | .foreign (.base curve) => some ⟨.foreignFromBytes (.base curve), .foreignToBytes⟩
+  | .foreign (.scalar curve) => some ⟨.foreignFromBytes (.scalar curve), .foreignToBytes⟩
+  | _ => none
+
+/-- Decode 32 bytes and refuse every encoding but the canonical one. `reduce` alone would give one
+value for several inputs, so both chunks of the round trip are compared. -/
+private def FieldBytes.decodeFrame (field : FieldBytes type) (frame : Expr (.bytes 32)) :
+    Expr type :=
   let input : Expr (.bytes 32) := .ref "$deserializeBytes"
-  let result : Expr .native := .ref "$deserializeResult"
+  let result : Expr type := .ref "$deserializeResult"
   let encoded : Expr (.bytes 32) := .ref "$deserializeEncoded"
-  -- The primitive reduces modulo the field. Check both chunks of the round trip.
   .letE "$deserializeBytes" frame
-    (.letE "$deserializeResult" (.fromBytes32 (target := .native) input)
-      (.letE "$deserializeEncoded" (.toBytes32 result)
+    (.letE "$deserializeResult" (field.reduce input)
+      (.letE "$deserializeEncoded" (field.encode result)
         (.assertE (.eq (.bytesField encoded 0) (.bytesField input 0))
           (.assertE (.eq (.bytesField encoded 1) (.bytesField input 1)) result))))
 
 /-- Check that every byte after the low 32 bytes is zero. Each chunk is at most
 31 bytes, so its field projection cannot wrap modulo the field. -/
 private def assertZeroTail {length : Nat} (value : Expr (.bytes length))
-    (offset : Nat) (body : Expr .native) : Expr .native :=
+    (offset : Nat) (body : Expr type) : Expr type :=
   if _beforeEnd : offset < length then
     let chunkLength := min 31 (length - offset)
     have positive : 0 < chunkLength := by simp [chunkLength]; omega
@@ -66,17 +86,28 @@ private def decodeForeignField (kind : Foreign.FieldKind)
       Expr.foreignBinary (.add kind.kind) lo scaled
   .foreignBinary (.add kind.kind) shifted (literal 1)
 
-private def decodeForeignPoint (curve : Foreign.Curve) (x y : Expr (.foreign (.base curve)))
-    (identity : Option (Expr .native)) : Expr (.foreign (.point curve)) :=
+/-- A binder name that no field uses, because the fields go under the binder. A field may itself
+contain a decoded value. -/
+private def decodingName (stem : String) (fields : List (Expr .native)) : String :=
+  if fields.all fun | .ref name => name != stem | _ => false then stem
+  else
+    let used := fields.flatMap Backend.Impact.expressionNames
+    let names := stem :: (List.range used.length).map fun index => s!"{stem}{index}"
+    (names.find? (!used.contains ·)).getD stem
+
+private def decodeForeignPoint (curve : Foreign.Curve) (fields : List (Expr .native))
+    (x y : Expr (.foreign (.base curve))) (identity : Option (Expr .native)) :
+    Expr (.foreign (.point curve)) :=
   match identity with
   | none => .foreignBinary (.fromCoordinates curve) x y
   | some flag =>
     let isIdentity := Expr.eq flag (.native 1)
-    let generator : Expr (.foreign (.point curve)) := .ref "$curveGenerator"
+    let name := decodingName "$curveGenerator" fields
+    let generator : Expr (.foreign (.point curve)) := .ref name
     let point := Expr.foreignBinary (.fromCoordinates curve)
       (.select isIdentity (.foreignUnary (.x curve) generator) x)
       (.select isIdentity (.foreignUnary (.y curve) generator) y)
-    .letE "$curveGenerator" (.foreignUnary (.mulGenerator curve) (.foreignScalar curve 1))
+    .letE name (.foreignUnary (.mulGenerator curve) (.foreignScalar curve 1))
       (.select isIdentity (.foreignPoint curve .identity) point)
 
 private def decodeCurveValue : (type : Ty) → List (Expr .native) → Except String (Expr type)
@@ -94,27 +125,29 @@ private def decodeCurveValue : (type : Ty) → List (Expr .native) → Except St
       | _, _ => throw "wrong number of native fields for a foreign point"
     let x := decodeForeignField (.base curve) (.foreignBase curve) xLow xHigh
     let y := decodeForeignField (.base curve) (.foreignBase curve) yLow yHigh
-    pure (decodeForeignPoint curve x y identity)
+    pure (decodeForeignPoint curve fields x y identity)
   | type, _ => throw s!"invalid native field shape for curve type {repr type}"
 
 /-- Check the exact canonical Native-field encoding, decoding the curve value once. -/
 def curveFieldsCanonical (type : Ty) (fields : List (Expr .native)) : Except String (Expr .bool) := do
   let value ← decodeCurveValue type fields
-  let result : Expr type := .ref "$curveDecoded"
-  pure (.letE "$curveDecoded" value (curveEncodingMatches result fields))
+  let name := decodingName "$curveDecoded" fields
+  let result : Expr type := .ref name
+  pure (.letE name value (curveEncodingMatches result fields))
 
 /-- Recover a logical curve value and check its exact canonical Native-field encoding. -/
 def decodeCurveFields (type : Ty) (fields : List (Expr .native)) : Except String (Expr type) := do
   let value ← decodeCurveValue type fields
-  let result : Expr type := .ref "$curveDecoded"
-  pure (.letE "$curveDecoded" value (.assertE (curveEncodingMatches result fields) result))
+  let name := decodingName "$curveDecoded" fields
+  let result : Expr type := .ref name
+  pure (.letE name value (.assertE (curveEncodingMatches result fields) result))
 
 private def leading (width : Nat) (value : Expr (.bytes length)) : Expr (.bytes width) :=
   if equal : length = width then equal ▸ value
   else .sliceBytes value 0 width
 
 def scalarCodec : (type : Ty) → Option (ScalarCodec type)
-  | .native => some ⟨32, Expr.toBytes32, fun value => decodeNative (leading 32 value)⟩
+  | .native => some ⟨32, Expr.toBytes32, fun value => nativeBytes.decodeFrame (leading 32 value)⟩
   | .bool => some ⟨1,
       fun value => .select value (.bytesLiteral 1 [1]) (.bytesLiteral 1 [0]),
       fun value => .eq (.cast (.uint 1) (.bytesAt value 0)) (.uint 1 1)⟩
@@ -131,30 +164,55 @@ def scalarCodec : (type : Ty) → Option (ScalarCodec type)
       fun value => .foreignFromBytes kind (leading kind.byteLength value)⟩
   | _ => none
 
-/-- Decode little-endian fixed bytes as a canonical Native. Short inputs fit in
-the field by width and use the Native wire codec. Wider inputs require a zero
-high tail and a successful low-32-byte round trip. -/
-def checkedNativeFromBytes {length : Nat} (value : Expr (.bytes length)) : Expr .native :=
-  let input : Expr (.bytes length) := .ref "$checkedFromBytesInput"
-  let low32 := leading 32 input
-  .letE "$checkedFromBytesInput" value <|
-    if length < 32 then
-      .fromBytes (target := .native) input
-    else if length = 32 then
-      decodeNative low32
-    else
-      let result : Expr .native := .ref "$checkedFromBytesWideResult"
-      let encoded : Expr (.bytes 32) := .ref "$checkedFromBytesWideEncoded"
-      assertZeroTail input 32 <|
-        .letE "$checkedFromBytesWideResult" (.fromBytes (target := .native) input)
-          (.letE "$checkedFromBytesWideEncoded" (.toBytes32 result)
-            (.assertE (.eq (.bytesField encoded 0) (.bytesField low32 0))
-              (.assertE (.eq (.bytesField encoded 1) (.bytesField low32 1)) result)))
+/-- Decode little-endian bytes and refuse a value at or above the field order. Fewer than 32 bytes
+always fit. Longer input must be a canonical 32-byte value followed by zero bytes. -/
+private def FieldBytes.decode (field : FieldBytes type) {length : Nat}
+    (value : Expr (.bytes length)) : Expr type :=
+  if length < 32 then field.reduce value
+  else if length = 32 then field.decodeFrame (leading 32 value)
+  else
+    let input : Expr (.bytes length) := .ref "$checkedFromBytesInput"
+    .letE "$checkedFromBytesInput" value
+      (assertZeroTail input 32 (field.decodeFrame (leading 32 input)))
 
-/-- Decode fixed bytes as a checked bounded unsigned integer. -/
-def checkedUIntFromBytes (maximum : Nat) {length : Nat}
-    (value : Expr (.bytes length)) : Expr (.uint maximum) :=
-  .cast (.uint maximum) (checkedNativeFromBytes value)
+private def canonicalDecoderOf : (type : Ty) → (length : Nat) →
+    Except String (Expr (.bytes length) → Expr type)
+  | .uint maximum, _ => do
+    ScalarPolicy.validate (.uint maximum)
+    pure fun value => .cast (.uint maximum) (nativeBytes.decode value)
+  | .jubjubPoint, 32 => pure fun value => .fromBytes32 value
+  | .jubjubPoint, _ => throw "fromBytes requires 32 bytes for JubjubPoint"
+  | .foreign (.point curve), length => do
+    let kind := Foreign.Kind.point curve
+    unless length == kind.byteLength do
+      throw s!"fromBytes requires {kind.byteLength} bytes for {kind.sourceName}"
+    pure fun value => .foreignFromBytes kind value
+  | type, _ => do
+    let some field := fieldBytes type
+      | throw "fromBytes requires Native, UInt, JubjubScalar, JubjubPoint or a foreign curve type"
+    pure fun value => field.decode value
+
+/-- The decoder behind `fromBytes`. Each value has one encoding of a length and any other input is
+refused, so equal values come from equal bytes. -/
+def canonicalDecoder (type : Ty) (length : Nat) :
+    Except String (Expr (.bytes length) → Expr type) :=
+  if 0 < length && length ≤ maxByteOperationLength then canonicalDecoderOf type length
+  else throw s!"fromBytes requires a byte length from 1 through {maxByteOperationLength}"
+
+/-- The decoder behind `reduceBytes`, for a standard that takes a digest modulo a field order.
+Several inputs give one value, so neither the bytes nor the value identifies the other. -/
+def reducingDecoder (type : Ty) (length : Nat) :
+    Except String (Expr (.bytes length) → Expr type) := do
+  unless length ≤ maxByteOperationLength do
+    throw s!"reduceBytes requires at most {maxByteOperationLength} bytes"
+  let some field := fieldBytes type
+    | throw "reduceBytes requires Native, JubjubScalar or a foreign base or scalar field"
+  pure field.reduce
+
+/-- Apply a decoder whose type and length the frontend has checked. -/
+def decodeWith (decoder : Except String (Expr (.bytes length) → Expr type))
+    (accepted : decoder.toOption.isSome) (value : Expr (.bytes length)) : Expr type :=
+  decoder.toOption.get accepted value
 
 def scalarWidth (type : Ty) : Option Nat := (scalarCodec type).map (·.width)
 
@@ -176,7 +234,8 @@ def numericBytesTarget (source : Ty) (length : Nat) : Except String Ty := do
     else pure source
   | _ => throw "toBytes requires Native or UInt"
 
-def ScalarCodec.serialize (codec : ScalarCodec type) (value : Expr type)
+/-- The raw encoding of a value, followed by zero bytes up to `length`. -/
+def ScalarCodec.encodeFrame (codec : ScalarCodec type) (value : Expr type)
     (length : Nat) (fits : codec.width ≤ length) : Expr (.bytes length) :=
   if equal : codec.width = length then
     equal ▸ codec.encode value
@@ -184,6 +243,30 @@ def ScalarCodec.serialize (codec : ScalarCodec type) (value : Expr type)
     have sum : codec.width + (length - codec.width) = length := by omega
     sum ▸ Expr.concatBytes (codec.encode value)
       (.bytesLiteral (length - codec.width) (List.replicate (length - codec.width) 0))
+
+/-- The version in front of every serialized value: format 0.0 of Compact 0.38.0. -/
+def serializedVersion : List Nat := [0, 0]
+
+/-- The number of version bytes. The least serialized length is this plus the raw width. -/
+def versionWidth : Nat := 2
+
+/-- The version bytes, the raw encoding, then zero bytes up to `length`. -/
+def ScalarCodec.serialize (codec : ScalarCodec type) (value : Expr type)
+    (length : Nat) (fits : versionWidth + codec.width ≤ length) : Expr (.bytes length) :=
+  have room : codec.width ≤ length - versionWidth := by omega
+  have sum : versionWidth + (length - versionWidth) = length := by omega
+  sum ▸ Expr.concatBytes (.bytesLiteral versionWidth serializedVersion)
+    (codec.encodeFrame value (length - versionWidth) room)
+
+/-- Refuse other version bytes, then decode the value behind them. The bytes after the value are
+not read, as in format 0.0. -/
+def ScalarCodec.deserialize (codec : ScalarCodec type) {length : Nat}
+    (value : Expr (.bytes length)) : Expr type :=
+  let input : Expr (.bytes length) := .ref "$serializedBytes"
+  .letE "$serializedBytes" value
+    (.assertE (.eq (ty := .native) (.fromBytes (.sliceBytes input 0 versionWidth))
+        (.fromBytes (.bytesLiteral versionWidth serializedVersion)))
+      (codec.decode (.sliceBytes input versionWidth (versionWidth + codec.width))))
 
 private def shieldedNonceDomainTag (change : Bool) : String :=
   if change then "midnight:kernel:nonce_evolve/2" else "midnight:kernel:nonce_evolve"
@@ -220,12 +303,10 @@ def shieldedIndexedNonce (index : Expr (.uint (2 ^ 128 - 1)))
 def shieldedChangeNonce (nonce : Expr (.bytes 32)) : Expr (.bytes 32) :=
   evolveShieldedNonce true nonce
 
-/-- The source sum is UInt128. The ledger books the result in a UInt64
-amount slot, then exposes the coin with its original UInt128 field type. -/
+/-- The amount of a merged coin. A sum above UInt128 fails. -/
 def shieldedMergedAmount (first second : Expr (.uint (2 ^ 128 - 1))) :
     Expr (.uint (2 ^ 128 - 1)) :=
-  let sum := Expr.cast (.uint (2 ^ 128 - 1)) (.uadd first second)
-  .cast (.uint (2 ^ 128 - 1)) (.cast (.uint (2 ^ 64 - 1)) sum)
+  .cast (.uint (2 ^ 128 - 1)) (.uadd first second)
 
 private def shieldedDigestWithTag (domainBytes : String) (recipientTag : Expr (.bytes 1))
     (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
@@ -254,7 +335,7 @@ def shieldedActionDigest (action : ShieldedAction) (nonce color : Expr (.bytes 3
     (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
   match action with
   | .receive => shieldedCoinDigest "midnight:zswap-cc[v1]" 0 nonce color amount address
-  | .input .. => shieldedCoinDigest "midnight:zswap-cn[v1]" 0 nonce color amount address
+  | .input => shieldedCoinDigest "midnight:zswap-cn[v1]" 0 nonce color amount address
   | .output tag => shieldedCoinDigestForRecipient "midnight:zswap-cc[v1]" nonce color amount tag address
 
 end Noctium.Wire

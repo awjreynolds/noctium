@@ -26,8 +26,7 @@ VERIFY, SDK, OP = COLD["VERIFY"], COLD["SDK"], COLD["OP"]
 require, digest, strict_json = COLD["require"], COLD["digest"], SDK["ART"]["strict_json"]
 SCOPE = "sdk-scalar-builder-record"
 LIMIT = 2**20
-KEYS_MANIFEST = "tests/witness62-public/bundles/321-scalar.manifest.json"
-KEYS_MANIFEST_PIN = "52113e39b976811573b9c5844fbd456ffec5a0866673613b5da960524a7992fe"
+KEYS_MANIFEST = DEPLOYED["BUNDLE"]
 ZKIR = "tests/fixtures/checkpoint-artifact/native-zkir.json"
 INPUTS = {"source": DEPLOYED["SOURCE"], "targetProfile": COLD["TARGET"], "cargoLock": DEPLOYED["LOCK"]}
 # Compiler outputs, then native keys, then audit reports.
@@ -54,14 +53,14 @@ TOOLS = {"lean", "leanRevision", "python", "zkirBinarySha256", "zkirCargoLockSha
 def reviewed_pins():
     """Collect reviewed digests from their existing owners in this checkout."""
     edition = json.loads(VERIFY["checked"](EDITION["CURRENT_RECORD"], EDITION["CURRENT_RECORD_PIN"]))
-    keys = json.loads(VERIFY["checked"](ROOT / KEYS_MANIFEST, KEYS_MANIFEST_PIN))
-    prover = [row["sha256"] for row in keys["entries"] if row["role"] == "proverKey"]
-    require(len(prover) == 1, "missing reviewed prover key")
+    keys = json.loads(VERIFY["checked"](ROOT / KEYS_MANIFEST, DEPLOYED["PINS"][KEYS_MANIFEST]))
+    keys = {role: [row["sha256"] for row in keys["entries"] if row["role"] == role] for role in KEYS}
+    require(all(len(found) == 1 for found in keys.values()), "missing reviewed native key")
     report, markdown = VERIFY["PINS"][OP]
     inputs = {name: DEPLOYED["PINS"][path] for name, path in INPUTS.items()}
     outputs = {name: edition["artifacts"]["sha256"][path] for name, path in COMPILED.items()}
     return {"inputs": {**inputs, "parameters": COLD["SRS"]},
-            "outputs": {**outputs, "proverKey": prover[0], "verifierKey": DEPLOYED["VERIFIER"],
+            "outputs": {**outputs, **{role: found[0] for role, found in keys.items()},
                         "operationRegistry": SDK["registry_pin"], "proofReportJson": report,
                         "proofReportMarkdown": markdown}}
 
@@ -145,7 +144,7 @@ def build(args):
         COLD["rebuild_profile"](work)
         circuit = fixture / "circuit/entrypoint.zkir"
         circuit.write_bytes((work / "first" / COMPILED["circuit"]).read_bytes())
-        srs_file = parameters / "bls_midnight_2p7"
+        srs_file = parameters / "bls_midnight_2p9"
         srs_file.write_bytes(srs)
         COLD["command"]([zkir / "bin/zkir", "compile", circuit, *(fixture / path for path in KEYS.values())],
                         source, dict(env, MIDNIGHT_PP=str(parameters), MIDNIGHT_PARAM_SOURCE="file:///unavailable/"))
@@ -246,7 +245,7 @@ def main():
     local = commands.add_parser("build", help="build HEAD on macOS and hash the result")
     for command in (measured, local):
         command.add_argument("--zkir", type=Path, required=True, help="bootstrap-native.mjs output directory")
-        command.add_argument("--srs", type=Path, required=True, help="official K7 parameters")
+        command.add_argument("--srs", type=Path, required=True, help="official parameters of this circuit")
     joined = commands.add_parser("compare", help="compare one macOS and one hosted Linux record")
     joined.add_argument("first", type=Path)
     joined.add_argument("second", type=Path)

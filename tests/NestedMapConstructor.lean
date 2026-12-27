@@ -62,7 +62,7 @@ private def nestedMapConstructorEntry (name : String) : Entrypoint :=
 private def nestedMapConstructorManifest : Except String (Array Json) := do
   let plan ← (Backend.Impact.lower NestedMapConstructor.state
     (nestedMapConstructorEntry "inspect")).mapError (·.message)
-  let artifact := Compiler.nativePlanJson TargetProfile.selected321
+  let artifact := Compiler.nativePlanJson TargetProfile.current
     `NestedMapConstructor NestedMapConstructor.state NestedMapConstructor.constructor
     (nestedMapConstructorEntry "inspect") plan
   let ctorJson ← artifact.getObjVal? "constructor"

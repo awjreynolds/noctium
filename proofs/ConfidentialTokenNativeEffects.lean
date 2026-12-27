@@ -9,6 +9,7 @@ namespace OpenZeppelinPort.ConfidentialTokenNative
 open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
+open ConfidentialTokenMintSupply (uint128Max)
 
 /-- What the check records for one effect. -/
 structure Piece where
@@ -56,10 +57,16 @@ def writeOps (i : Nat) (names : List String) (make : List Operation) :
   return unguarded (.indexPath i Bool.true (parents.map .ref) ::
     .push Bool.false .bytes32 (.ref last) :: make ++ [.insert (parents.length + 2)])
 
+def fuel : Nat := 256
+
+/-- The names in scope. The host must be able to hold each value. -/
+def scope (Γ : Symbols) : Option (List String) :=
+  if Γ.all fun s => hosted s.2.1 then some (Γ.map Prod.fst) else none
+
 def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
   | .readCell "initialized" d .bool => do
     let f ← locateInput steps d .«public» .bool
-    let items := unguarded [.dup, .index 5 Bool.false, .popeq .field (.cast .native (.ref d))]
+    let items := unguarded [.dup, .index 5 Bool.false, .popeq (.bytes 1) (.cast .native (.ref d))]
     return { binds := [(d, (.bool, f.rep))], items, rows := f.rows, bits := f.bits }
   | .memberPath name d path => do
     let (i, depth, _) ← treeSlot name
@@ -127,6 +134,18 @@ def effectPiece (steps : List Step) (Γ : Symbols) : Effect → Option Piece
     guard (names.length = depth ∧ depth = 1 ∧ ty = shape .memo ∧
       fields.length = RecordKind.memo.fields.length)
     return { items := unguarded [.listPushFront i (names.map .ref) .memo fields] }
+  | .readCell "totalSupply" d (.uint maximum) => do
+    guard (maximum = uint128Max)
+    let f ← locateInput steps d .«public» (.uint uint128Max)
+    let items := unguarded [.dup, .index 6 Bool.false, .popeq (.bytes 16) (.cast .native (.ref d))]
+    return { binds := [(d, (.uint uint128Max, f.rep))], items, rows := f.rows, bits := f.bits }
+  | .writeCell "totalSupply" (.uint maximum) value => do
+    guard (maximum = uint128Max)
+    let f ← locate steps fuel Γ value
+    let t ← termOf (← scope Γ) value
+    let items := unguarded [.push Bool.false (.bytes 1) (.field 6),
+      .push Bool.true (.bytes 16) (.cast .native t), .insert 1]
+    return { items, rows := f.rows, bits := f.bits }
   | _ => none
 
 /-- The rows that force an inactive guarded read to zero. -/
@@ -136,19 +155,13 @@ def zeroRows (steps : List Step) (g : Operand) (x : String) : Option (List Step)
   guard (instr (.assert (.reference t)) ∈ steps)
   return [instr (.assert (.reference t))]
 
-def fuel : Nat := 256
-
-/-- The names in scope. The host must be able to hold each value. -/
-def scope (Γ : Symbols) : Option (List String) :=
-  if Γ.all fun s => hosted s.2.1 then some (Γ.map Prod.fst) else none
-
 /-- One source effect with its optional activity guard. -/
 def compile (steps : List Step) (Γ : Symbols) : Effect × Option (Expr .bool) → Option Piece
   | (.require condition, none) => do
     let f ← locate steps fuel Γ condition
     let .field a := f.rep | none
     guard (instr (.assert a) ∈ steps)
-    return { rows := instr (.assert a) :: f.rows, bits := f.bits
+    return { rows := instr (.assert a) :: f.rows, bits := a :: f.bits
              tests := [← testOf (← scope Γ) condition] }
   | (effect, none) => do
     let p ← effectPiece steps Γ effect
@@ -159,12 +172,12 @@ def compile (steps : List Step) (Γ : Symbols) : Effect × Option (Expr .bool) �
     let .field g := f.rep | none
     let t ← termOf (← scope Γ) condition
     let p ← effectPiece steps Γ effect
-    guard (p.rows = [] ∧ p.bits = [] ∧ p.tests = [] ∧ (∀ b ∈ p.binds, b.2.1 = .native) ∧
-      ∀ item ∈ p.items, item.guard = none)
+    guard (p.tests = [] ∧ (∀ b ∈ p.binds, b.2.1 = .native ∨ b.2.1 = .bool) ∧
+      (∀ item ∈ p.items, item.guard = none) ∧ (p.binds = [] → p.rows = [] ∧ p.bits = []))
     let zeros ← p.binds.mapM fun b => zeroRows steps g ("%input_" ++ b.1)
     return { p with
       items := p.items.map fun item => { item with guard := some t }
-      rows := f.rows ++ zeros.flatten, bits := g :: f.bits }
+      rows := f.rows ++ (p.rows ++ zeros.flatten), bits := g :: (f.bits ++ p.bits) }
 
 /-- Compile effects in order. The new names are distinct from all earlier names. -/
 def compileAll (steps : List Step) : Symbols → List (Effect × Option (Expr .bool)) →

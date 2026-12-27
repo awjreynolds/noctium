@@ -9,7 +9,7 @@ export const counterSchema = "UIntRange<256>"
 export const counterRead = "private_state.read.NoctiumExamples.Wallet.saved.v1"
 export const counterNext = "NoctiumExamples.nextValue"
 export const counterNamespace = "noctium-counter"
-export const counterPlanSha256 = "2e5eccb42ad704bcc835fe945f50175c2abd699b1f6ecaa9525107f6cbb4d3b7"
+export const counterPlanSha256 = "302a9f3675cadbae36e9c47511661262f3dc94249138b3052fbc862ee6106729"
 
 export function counterHostContext({baseRevision = "r0", namespace = counterNamespace, attemptId} = {}) {
   return {
@@ -41,8 +41,8 @@ export function counterConfig(trustedManifestSha256, contextOptions) {
     throw Error("missing verified counter manifest digest")
   return {
     trustedManifestSha256,
-    proofParametersSha256: "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-    k: 7,
+    proofParametersSha256: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    k: 9,
     ttl: Math.floor(Date.now() / 1000) + 1800,
     state: {count: "0"},
     hostContext: counterHostContext(contextOptions)

@@ -204,7 +204,7 @@ private theorem from_circuit (ctx : EvalContext) (modulus : ctx.modulus = Field.
     claim.run ctx env (state total) = .ok ([ ("result", .uint 255 expected) ], state expected) := by
   have below : expected < Field.modulus := Nat.lt_of_le_of_lt expectedBound (by decide)
   have effect : runEffectsWithGuardsAndEnv
-      {ctx with pagedBindings := claim.pagedBindings, pagedBindingsV2 := claim.pagedBindingsV2}
+      ctx
       claim.effects claim.effectGuards (("result", .uint 255 expected) :: env) (state total) =
       .ok (("result", .uint 255 expected) :: env, state expected) := by
     simp! [claim, TypedWitness.ScalarWitness, state, runEffectsWithGuardsAndEnv, runEffectsWithEnv,

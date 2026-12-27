@@ -1,14 +1,15 @@
-#![cfg(feature = "zkir-321")]
-
-use anyhow::{ensure, Context};
+#[path = "common/refusal.rs"]
+mod refusal;
+use anyhow::{Context, ensure};
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, TokenType, UnshieldedTokenType},
     contract::ContractAddress,
 };
-use noctium_runtime::{check, create_state, prepare_with_context, zkir::IrSource, Plan};
+use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
-use serde_json::{json, Value};
+use refusal::{refused, refused_in};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -53,11 +54,11 @@ fn active_zero_and_inactive_self_send_match_compact() -> anyhow::Result<()> {
         "fixture color differs"
     );
     ensure!(
-        fixture["context"]["contractAddress"] == hex::encode(own.0 .0),
+        fixture["context"]["contractAddress"] == hex::encode(own.0.0),
         "fixture address differs"
     );
     ensure!(
-        fixture["context"]["recipient"] == hex::encode(own.0 .0),
+        fixture["context"]["recipient"] == hex::encode(own.0.0),
         "fixture recipient differs"
     );
 
@@ -135,20 +136,27 @@ fn active_zero_and_inactive_self_send_match_compact() -> anyhow::Result<()> {
         );
 
         execution.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!active));
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "changed bound guard passed"
+        refused_in(
+            "changed bound guard passed",
+            execution.preimage.check(&circuit),
+            "Public transcript input mismatch",
         );
     }
 
     let mut wrong_active = call_inputs(true, "0");
     wrong_active.insert("active".into(), json!("true"));
-    assert!(prepare_with_context(&plan, &wrong_active, context.clone(), params).is_err());
+    refused(
+        prepare_with_context(&plan, &wrong_active, context.clone(), params),
+        "invalid input 'active': Bool input requires boolean",
+    );
     let mut wrong_recipient = call_inputs(true, "0");
     wrong_recipient.insert(
         "recipient".into(),
         json!({"kind":"bytes","values":vec![9u8;31]}),
     );
-    assert!(prepare_with_context(&plan, &wrong_recipient, context, params).is_err());
+    refused(
+        prepare_with_context(&plan, &wrong_recipient, context, params),
+        "invalid input 'recipient': byte input length mismatch",
+    );
     Ok(())
 }

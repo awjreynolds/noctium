@@ -3,7 +3,7 @@
 set -euo pipefail
 scratch=${1:?absolute scratch directory}
 witness=${2:?absolute WitnessSource output directory}
-profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 .lake/build/bin/noctium compile tests/ConstructorPreflight.lean --target "$profile" \
   --output "$scratch/ctor" --emit ledger --bindings typescript
 mkdir -p "$scratch/imports/tests"

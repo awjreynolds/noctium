@@ -1,4 +1,4 @@
-pragma language_version >= 0.28.0;
+pragma language_version >= 0.30.0;
 import CompactStandardLibrary;
 
 export enum Status {

@@ -7,11 +7,11 @@ assert.equal(process.argv.length, 3, "pass the prepared SDK directory")
 const fixture = resolve(process.argv[2])
 const caller = await loadPairBinding(fixture,
   join(fixture, "compiled/bindings/typescript/TypedWitness.PairCaller.forward.ts"),
-  "3c5e990ce891f6177bdfb31861089095570a1abd0ba7718543ba29ea7bfc882b")
+  "bcb40638cf9a5e79c281bc943d5a72553f0099293d0e8fb976119eb1b6ff9937")
 const inspect = await loadPairBinding(fixture,
   join(fixture, "ctor/bindings/typescript/ConstructorPreflight.inspect.ts"),
-  "e64b678a7ae7229fd3f7a122ae937b61868a478c69379456413cef223e804562")
-const profile = "midnight-ledger-9-zkir-3.2.1"
+  "197878e858d6de48e02fe6ad27c16e64da52047b69f96548caee45e93a01634a")
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 assert.deepEqual(caller.binding, { contract: "TypedWitness.PairCaller", entrypoint: "forward", profile })
 assert.deepEqual(inspect.binding, { contract: "ConstructorPreflight", entrypoint: "inspect", profile })
 

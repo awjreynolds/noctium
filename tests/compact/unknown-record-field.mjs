@@ -7,15 +7,15 @@ import { fileURLToPath } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/unknown-record-field.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/unknown-record-field.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compactVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.equal(compactVersion, '0.36.1 (7fa3a117c 2026-11-11)');
+assert.equal(compactVersion, '0.38.0 (d542da7d7 2026-12-18)');
 const runtimePackage = JSON.parse(readFileSync(join(resolve(runtimePath), 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const profile = join(root, 'profiles/midnight-ledger-9-zkir-3.2.1-target.json');
+const profile = join(root, 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json');
 const compactSource = readFileSync(join(root, 'tests/compact/UnknownRecordField.compact'), 'utf8');
 const leanSource = readFileSync(join(root, 'tests/UnknownRecordField.lean'), 'utf8');
 const replaceExactly = (source, oldText, newText) => {
@@ -54,7 +54,7 @@ function compile(kind, label, source) {
   if (label === 'accepted') assert.equal(readFileSync(join(root, sourcePath), 'utf8'), source);
   else writeFileSync(sourcePath, source);
   const command = kind === 'compact'
-    ? [compactc, ['--skip-zk', sourcePath, output]]
+    ? [compactc, ['--feature-ledger-10', '--skip-zk', sourcePath, output]]
     : ['lake', ['env', 'lean', '--run', 'NoctiumMain.lean', 'compile', sourcePath,
       '--target', profile, '--emit', 'ledger', '--emit', 'witness', '--output', output]];
   const result = spawnSync(command[0], command[1], {
@@ -111,7 +111,7 @@ try {
   ]));
   console.log(JSON.stringify({
     versions: { compact: compactVersion, runtime: runtimePackage.version, lean: '4.35.0',
-      ledger: '9.1.0.1', zkir: '3.2.1' },
+      ledger: '10.1.0.0-rc.2', zkir: '4.0.0-rc.2' },
     inputSha256: {
       compact: sha256(compactSource), lean: sha256(leanSource),
       rejectedCompact: sha256(compactRejected), rejectedLean: sha256(leanRejected),

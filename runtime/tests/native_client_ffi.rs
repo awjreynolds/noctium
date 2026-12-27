@@ -2,7 +2,7 @@
 use noctium_runtime::native_ffi::*;
 use serde_json::{Value, json};
 fn descriptor() -> Vec<u8> {
-    serde_json::to_vec(&json!({"abiVersion":1,"policy":{"networkId":"undeployed","genesis":"8".repeat(64),"specVersion":2001100,"transactionVersion":4,"profile":noctium_runtime::profile::NAME,"maxDust":"10000000000000000000000"},"capabilities":{"chain":"chain","funding":"wallet","signing":"signer","journal":"store"}})).unwrap()
+    serde_json::to_vec(&json!({"abiVersion":1,"policy":{"networkId":"undeployed","genesis":"8".repeat(64),"specVersion":3000000,"transactionVersion":4,"profile":noctium_runtime::profile::NAME,"maxDust":"10000000000000000000000"},"capabilities":{"chain":"chain","funding":"wallet","signing":"signer","journal":"store"}})).unwrap()
 }
 fn context(id: char) -> Vec<u8> {
     serde_json::to_vec(&json!({"protocolVersion":1,"namespace":"test","baseRevision":"r0","attemptId":id.to_string().repeat(64),"capabilities":[{"id":"store","namespace":"test","keyPrefix":"claims/","operations":["private_state.stage.v1","private_state.compare_exchange.v1"]}],"operations":[],"providers":[],"commitCapability":"store"})).unwrap()
@@ -34,21 +34,29 @@ unsafe fn resume(c: u64, m: &Value, r: u64) -> (i32, u64) {
     let code = unsafe { noctium_client_resume(c, m.as_ptr(), m.len(), r, &mut out) };
     (code, out)
 }
+unsafe fn recover(descriptor: &[u8], context: &[u8], id: &str, out: &mut u64) -> i32 {
+    unsafe {
+        noctium_client_recover_checked(
+            descriptor.as_ptr(),
+            descriptor.len(),
+            context.as_ptr(),
+            context.len(),
+            id.as_ptr(),
+            id.len(),
+            out,
+        )
+    }
+}
 #[test]
 fn owned_recovery_mailbox_rejects_crossed_stale_lossy_and_unchecked_replies() {
     unsafe {
         let d = descriptor();
         let ca = context('a');
         let cb = context('b');
+        let saved = "f".repeat(64);
         let (mut a, mut b) = (0, 0);
-        assert_eq!(
-            noctium_client_recover(d.as_ptr(), d.len(), ca.as_ptr(), ca.len(), &mut a),
-            OK
-        );
-        assert_eq!(
-            noctium_client_recover(d.as_ptr(), d.len(), cb.as_ptr(), cb.len(), &mut b),
-            OK
-        );
+        assert_eq!(recover(&d, &ca, &saved, &mut a), OK);
+        assert_eq!(recover(&d, &cb, &saved, &mut b), OK);
         let sa = status(a);
         let sb = status(b);
         assert_eq!(sa["status"], "need_host");
@@ -114,30 +122,40 @@ fn owned_recovery_mailbox_rejects_crossed_stale_lossy_and_unchecked_replies() {
         assert_eq!(done["status"], "step_error");
         assert_eq!(done["error"], "noctium_client_Persistence");
         assert_eq!(noctium_native_private_length(p, &mut n), INVALID_HANDLE);
-        assert_eq!(
-            noctium_client_service_failure(qa, &mut out),
-            INVALID_HANDLE
-        );
+        assert_eq!(noctium_client_service_failure(qa, &mut out), INVALID_HANDLE);
         assert_eq!(resume(a, &ma, ra), (INVALID_STATE, 0));
         let (code, t) = resume(b, &mb, rb);
         assert_eq!(code, OK);
         take(t);
         assert_eq!(noctium_client_detach(a), OK);
         assert_eq!(noctium_client_detach(b), OK);
+        for id in ["".into(), "f".repeat(63), "g".repeat(64), "F".repeat(64)] {
+            let mut refused = 99;
+            let code = recover(&d, &ca, &id, &mut refused);
+            assert_eq!(code, INVALID_ARGUMENT, "{id}");
+            assert_eq!(refused, 0);
+        }
+        let mut checked = 99;
+        assert_eq!(recover(&d, &ca, &"f".repeat(65), &mut checked), LIMIT);
+        assert_eq!(checked, 0);
+        assert_eq!(recover(&d, &ca, &saved, &mut checked), OK);
+        let load = status(checked);
+        assert_eq!(load["operation"], "journal.load.v1");
+        let (mut request, mut failure) = (0, 0);
+        assert_eq!(noctium_client_request(checked, &mut request), OK);
+        assert_eq!(noctium_client_service_failure(request, &mut failure), OK);
+        let (code, token) = resume(checked, &reply(&load), failure);
+        assert_eq!(code, OK);
+        take(token);
+        assert_eq!(noctium_client_detach(checked), OK);
         // Each live owned recovery future occupies a bounded client slot until resolved.
         let mut clients = Vec::new();
         for _ in 0..8 {
             let mut c = 0;
-            assert_eq!(
-                noctium_client_recover(d.as_ptr(), d.len(), ca.as_ptr(), ca.len(), &mut c),
-                OK
-            );
+            assert_eq!(recover(&d, &ca, &saved, &mut c), OK);
             clients.push(c)
         }
-        assert_eq!(
-            noctium_client_recover(d.as_ptr(), d.len(), ca.as_ptr(), ca.len(), &mut out),
-            LIMIT
-        );
+        assert_eq!(recover(&d, &ca, &saved, &mut out), LIMIT);
         assert_eq!(out, 0);
         for c in clients {
             let s = status(c);

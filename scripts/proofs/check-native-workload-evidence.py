@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Validate retained native workload counts and pinned historical fixtures.
+"""Validate retained native workload counts and pinned fixtures.
 
-This offline inventory check does not execute the native checker, keygen,
-prover, or ledger. It verifies the retained records, fixture bytes, citations,
-and 62 matrix-row annotations without promoting historical evidence.
+The checker compares recorded workloads with the circuits and receipts in this checkout.
 """
 from __future__ import annotations
 
 from collections import Counter
 import json
 from pathlib import Path
+import re
 import runpy
 import sys
 from typing import Any
@@ -18,19 +17,19 @@ FOUNDATION = runpy.run_path(str(Path(__file__).resolve().with_name("check-founda
 ROOT = FOUNDATION["ROOT"]
 MATRIX_PATH = FOUNDATION["MATRIX_PATH"]
 PROFILE_PATH = FOUNDATION["PROFILE_PATH"]
-HISTORY_PATH = FOUNDATION["HISTORY_PATH"]
 PROFILE_SHA256 = FOUNDATION["PROFILE_SHA256"]
-HISTORY_SHA256 = FOUNDATION["HISTORY_SHA256"]
 require = FOUNDATION["require"]
 digest = FOUNDATION["digest"]
+CURRENT = FOUNDATION["CURRENT"]
 strict_json = FOUNDATION["strict_json"]
 strict_object = FOUNDATION["strict_json_object"]
 pinned_json = FOUNDATION["load_pinned"]
 target_identity = FOUNDATION["target_identity"]
 matrix_target = FOUNDATION["validate_matrix_target"]
 instruction_rows = FOUNDATION["matrix_opcode_rows"]
-INSTRUCTION_COUNT = 47
-VALUE_TYPE_COUNT = 15
+INSTRUCTION_COUNT = 51
+VALUE_TYPE_COUNT = 16
+ENTITY_COUNT = INSTRUCTION_COUNT + VALUE_TYPE_COUNT
 STAGES = ("keygen", "checker", "proof", "ledger")
 
 
@@ -38,7 +37,14 @@ def compatibility_reference(path: Path) -> str:
     return (Path("..") / ".." / path.relative_to(ROOT)).as_posix()
 
 
-HISTORICAL_DIR = compatibility_reference(HISTORY_PATH.parent) + "/"
+CLAIM_PATH = "../../tests/private-claim-current.json"
+CLAIM_HOSTS = "../development/private-claim-hosts-all-2026-12-26.json"
+CLAIM_CIRCUIT = "../../runtime/tests/fixtures/issue65/PrivateClaim.claim.zkir"
+RAW_BOOL = "../../tests/zkir321/boolean-deserialization-contract.zkir"
+RAW_CASES = "../../tests/zkir321/boolean-cases.json"
+RAW_JUBJUB = "../../tests/zkir321/jubjub-intermediate.zkir"
+PROFILES = "../../runtime/tests/profiles.rs"
+SMOKE = "../../runtime/tests/native_proof_smoke.rs"
 COPY_FIXTURE_DIR = compatibility_reference(ROOT / "runtime/tests/fixtures/native-copy/321") + "/"
 COPY_TEST = compatibility_reference(ROOT / "runtime/tests/native_copy.rs")
 COPY_CARGO_TOML = compatibility_reference(ROOT / "runtime/Cargo.toml")
@@ -46,26 +52,21 @@ COPY_CARGO_LOCK = compatibility_reference(ROOT / "runtime/Cargo.lock")
 HELPER_EVENT_ID = "E-NATIVE321-HELPER-EVENTS"
 HELPER_EVENT_OBLIGATION = "ZKIR-LEDGER-EVENTS"
 HELPER_EVENT_RECEIPT = compatibility_reference(ROOT / "tests/standard-helper-event-localnet-evidence.json")
-HELPER_EVENT_RECEIPT_SHA256 = "0442451270af5d8fa3f3cc94ad9b386781d698a1d1823818bb6e6e3e99010faf"
+HELPER_EVENT_RECEIPT_SHA256 = "2054c9f451663800ffc35e15a9281e1e114c49da06d53bf2b42f025439a205d8"
 EVIDENCE_STAGES = {
     HELPER_EVENT_ID: {"keygen": True, "checker": True, "proof": True, "ledger": True},
     "E-NOCTIUM321-COPY": {"keygen": False, "checker": True, "proof": False, "ledger": False},
-    "E-NATIVE321-CLAIM": {"keygen": True, "checker": True, "proof": True, "ledger": True},
-    "E-RAW321-BOOL": {"keygen": True, "checker": True, "proof": False, "ledger": False},
-    "E-RAW321-JUBJUB": {"keygen": True, "checker": True, "proof": True, "ledger": False},
+    "E-NATIVE4-CLAIM": {"keygen": True, "checker": True, "proof": True, "ledger": True},
+    "E-RAW4-BOOL": {"keygen": False, "checker": True, "proof": False, "ledger": False},
+    "E-RAW4-JUBJUB": {"keygen": True, "checker": True, "proof": True, "ledger": False},
     "E-LOCAL-SOURCE": {"keygen": False, "checker": False, "proof": False, "ledger": False},
     "E-UPSTREAM-TEST-DEFINITIONS": {"keygen": False, "checker": False, "proof": False, "ledger": False},
 }
 
 
-def evidence_file(root: Path, relative: str, expected_sha: str | None, subject: str,
-                  overrides: dict[str, bytes] | None = None) -> bytes:
-    if overrides is not None and relative in overrides:
-        contents = overrides[relative]
-    else:
-        contents = compatibility_file_path(root, relative, subject).read_bytes()
-    if expected_sha is not None:
-        require(digest(contents) == expected_sha, f"{subject}_digest_mismatch")
+def evidence_file(root: Path, relative: str, expected_sha: str, subject: str) -> bytes:
+    contents = compatibility_file_path(root, relative, subject).read_bytes()
+    require(digest(contents) == expected_sha, f"{subject}_digest_mismatch")
     return contents
 
 
@@ -95,26 +96,10 @@ def fixture_opcode_counts(zkir: dict[str, Any], subject: str) -> Counter[str]:
     return result
 
 
-def validate_profile(profile: dict[str, Any], matrix: dict[str, Any], history: dict[str, Any]) -> dict[str, Any]:
+def validate_profile(profile: dict[str, Any], matrix: dict[str, Any]) -> dict[str, Any]:
     identity = target_identity(profile)
-    revision = profile["nativeSource"]["revision"]
-    matrix_target(matrix, profile)
-    build = history.get("build")
-    official = history.get("officialChecker")
-    require(isinstance(build, dict) and isinstance(official, dict)
-            and build.get("revision") == revision
-            and build.get("requestedVersion") == "3.2.1"
-            and build.get("releaseLabel") == "3.2.1"
-            and official.get("version") == "3.2.1",
-            "historical_profile_mismatch")
-    return {
-        "name": identity["name"],
-        "ledger": identity["ledger"],
-        "zkir": identity["zkir"],
-        "zkirRevision": revision,
-        "profileSha256": identity["sha256"],
-        "historicalRecordSha256": HISTORY_SHA256,
-    }
+    matrix_target(matrix)
+    return {**identity, "zkirRevision": CURRENT.zkir_commit, "profileSha256": identity["sha256"]}
 
 
 def validate_citations(matrix: dict[str, Any], root: Path) -> dict[str, list[str]]:
@@ -150,6 +135,8 @@ def validate_citations(matrix: dict[str, Any], root: Path) -> dict[str, list[str
             require(record.get("kind") in (
                 "executed-workload", "executed-raw-fixture", "executed-native-checker-test"),
                 f"execution_evidence_kind_invalid: {evidence_id}")
+            require(record.get("zkirPin") == CURRENT.zkir_commit,
+                    f"execution_evidence_revision_invalid: {evidence_id}")
             for stage in STAGES:
                 require(type(record.get(stage)) is bool and record[stage] == flags[stage],
                         f"evidence_stage_mismatch: {evidence_id}.{stage}")
@@ -183,8 +170,9 @@ def validate_citations(matrix: dict[str, Any], root: Path) -> dict[str, list[str
             require(evidence_id in registry, f"orphan_matrix_evidence_link: {row_id}:{evidence_id}")
             require(evidence_id != HELPER_EVENT_ID, f"helper_event_source_entity_link: {row_id}")
             uses[evidence_id].append(row_id)
-            for stage in STAGES:
-                expected_flags[stage] |= EVIDENCE_STAGES[evidence_id][stage]
+            if registry[evidence_id].get("zkirPin") == CURRENT.zkir_commit:
+                for stage in STAGES:
+                    expected_flags[stage] |= EVIDENCE_STAGES[evidence_id][stage]
         for stage in STAGES:
             key = stage + "WorkloadObserved"
             if kind == "value-type":
@@ -217,7 +205,7 @@ def validate_helper_event_evidence(matrix: dict[str, Any], root: Path) -> None:
     contents = evidence_file(root, HELPER_EVENT_RECEIPT, HELPER_EVENT_RECEIPT_SHA256, "helper_event_receipt")
     receipt = strict_object(contents, "helper_event_receipt")
     heights = record.get("ledgerHeights")
-    require(record.get("zkirPin") == receipt["nativeToolchain"]["revision"]
+    require(record.get("zkirPin") == receipt["artifacts"]["logHelperSpend"]["nativeZkirRevision"]
             and isinstance(heights, list) and all(type(height) is int for height in heights)
             and heights == [receipt["receipts"][name]["height"] for name in ("deployment", "active", "inactive")],
             "helper_event_receipt_scope_mismatch")
@@ -242,8 +230,7 @@ def validate_helper_event_evidence(matrix: dict[str, Any], root: Path) -> None:
 def validate_copy_evidence(matrix: dict[str, Any], root: Path, profile: dict[str, Any]) -> dict[str, Any]:
     registry = matrix["evidenceRegister"]
     record = registry["E-NOCTIUM321-COPY"]
-    revision = profile["nativeSource"]["revision"]
-    require(record.get("zkirPin") == revision
+    require(record.get("zkirPin") == CURRENT.zkir_commit
             and record.get("keygen") is False and record.get("checker") is True
             and record.get("proof") is False and record.get("ledger") is False,
             "copy_checker_scope_mismatch")
@@ -272,8 +259,7 @@ def validate_copy_evidence(matrix: dict[str, Any], root: Path, profile: dict[str
     }, "copy_checker_citation_mismatch")
 
     zkir = strict_object(contents["zkir"], "copy_zkir")
-    version = zkir.get("version")
-    require(isinstance(version, dict) and version.get("major") == 3 and version.get("minor") == 2,
+    require(zkir.get("version") == CURRENT.ir_version,
             "copy_zkir_version_mismatch")
     copy_opcode_counts = fixture_opcode_counts(zkir, "copy")
     instructions = zkir["instructions"]
@@ -289,25 +275,27 @@ def validate_copy_evidence(matrix: dict[str, Any], root: Path, profile: dict[str
     cargo_toml = (root / "docs/compatibility" / COPY_CARGO_TOML).read_text()
     cargo_lock = (root / "docs/compatibility" / COPY_CARGO_LOCK).read_text()
     zkir_dependency = next((line for line in cargo_toml.splitlines()
-                            if line.startswith("zkir-321 = { package = \"midnight-zkir\"")), "")
-    require(revision in zkir_dependency
-            and f"git+https://github.com/midnightntwrk/midnight-zkir?rev={revision}#{revision}" in cargo_lock,
+                            if line.startswith("zkir = { package = \"midnight-zkir\"")), "")
+    tag = f"zkir-{CURRENT.zkir}"
+    locked = f"git+https://github.com/midnightntwrk/midnight-zkir?tag={tag}#{CURRENT.zkir_commit}"
+    require(f'tag = "{tag}"' in zkir_dependency and f'"{locked}"' in cargo_lock,
             "copy_runtime_profile_mismatch")
     copy_test_path = root / "docs/compatibility" / COPY_TEST
     copy_test = copy_test_path.read_text()
-    require("#![cfg(feature = \"zkir-321\")]" in copy_test
-            and "NativeCopy.store.impact.json" in copy_test
+    rejection = re.compile(r'refused\(\s*execute\(true, "8"\)\.preimage\.check\(&ir\),'
+                           r'\s*"Failed direct assertion",\s*\);')
+    require("NativeCopy.store.impact.json" in copy_test
             and "NativeCopy.store.zkir" in copy_test
             and copy_test.count("for enabled in [true, false] {") == 1
             and copy_test.count("check(&result, &ir).unwrap();") == 1
-            and copy_test.count('check(&execute(true, "8"), &ir).is_err()') == 1,
+            and len(rejection.findall(copy_test)) == 1,
             "copy_checker_test_scope_mismatch")
     accepted_loop = copy_test.split("for enabled in [", 1)[1].split("]", 1)[0].split(",")
     observation = {
         "fixtureInstructionCount": len(instructions),
         "copyOpcodeCount": copy_count,
         "acceptedChecks": len(accepted_loop),
-        "rejectedChecks": copy_test.count('check(&execute(true, "8"), &ir).is_err()'),
+        "rejectedChecks": len(rejection.findall(copy_test)),
     }
     require(record.get("checkerObservation") == observation,
             "copy_checker_observation_count_mismatch")
@@ -326,52 +314,22 @@ def validate_copy_evidence(matrix: dict[str, Any], root: Path, profile: dict[str
     }
 
 
-def historical_fixture_paths(history: dict[str, Any]) -> dict[str, str]:
-    regressions = history.get("regressions")
-    require(isinstance(regressions, dict), "historical_regressions_missing")
-    boolean_history = regressions.get("booleanDeserialization")
-    jubjub_history = regressions.get("jubjub")
-    require(isinstance(boolean_history, dict) and isinstance(jubjub_history, dict),
-            "historical_fixture_record_missing")
-    names = {
-        "booleanZkir": boolean_history.get("fixture"),
-        "booleanCases": boolean_history.get("cases"),
-        "jubjubZkir": jubjub_history.get("fixture"),
-    }
-    require(all(isinstance(name, str) and Path(name).name == name for name in names.values()),
-            "historical_fixture_record_mismatch")
-    return {key: HISTORICAL_DIR + name for key, name in names.items()}
-
-
-def validate_historical_fixtures(matrix: dict[str, Any], history: dict[str, Any],
-                                 root: Path, fixture_overrides: dict[str, bytes] | None = None) -> dict[str, Any]:
+def validate_fixtures(matrix: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
     registry = matrix["evidenceRegister"]
-    regressions = history["regressions"]
-    boolean_history = regressions["booleanDeserialization"]
-    jubjub_history = regressions["jubjub"]
-    paths = historical_fixture_paths(history)
-    history_ref = HISTORICAL_DIR + HISTORY_PATH.name
-    boolean_sha = boolean_history.get("fixtureSha256")
-    jubjub_sha = jubjub_history.get("fixtureSha256")
-    require(isinstance(boolean_sha, str) and isinstance(jubjub_sha, str),
-            "historical_fixture_digest_missing")
-
-    boolean_bytes = evidence_file(root, paths["booleanZkir"], boolean_sha,
-                                  "boolean_zkir", fixture_overrides)
-    case_bytes = evidence_file(root, paths["booleanCases"], None,
-                               "boolean_cases", fixture_overrides)
-    jubjub_bytes = evidence_file(root, paths["jubjubZkir"], jubjub_sha,
-                                 "jubjub_zkir", fixture_overrides)
-    bool_record = registry["E-RAW321-BOOL"]
-    jubjub_record = registry["E-RAW321-JUBJUB"]
-    require(set(bool_record.get("refs", [])) >= {paths["booleanZkir"], paths["booleanCases"], history_ref}
-            and set(jubjub_record.get("refs", [])) >= {paths["jubjubZkir"], history_ref},
-            "historical_fixture_citation_mismatch")
+    bool_record = registry["E-RAW4-BOOL"]
+    jubjub_record = registry["E-RAW4-JUBJUB"]
+    require(set(bool_record["refs"]) == {RAW_BOOL, RAW_CASES, PROFILES}
+            and set(jubjub_record["refs"]) == {RAW_JUBJUB, PROFILES, SMOKE}, "fixture_citation_mismatch")
+    boolean_bytes = evidence_file(root, RAW_BOOL,
+        "2ba6b7019d33f01e6c11d0324b02f1a7323933877e4819ec24786636117b5b56", "boolean_zkir")
+    jubjub_bytes = evidence_file(root, RAW_JUBJUB,
+        "9e50f74f17453a6b897f39ca0ddb5b335fc87e9edb737cce28ba22bc3b154b11", "jubjub_zkir")
+    case_bytes = evidence_file(root, RAW_CASES,
+        "570cf6414fffa3605a74274927f5763825f1d79452ddf763e04eadd4e679bbed", "boolean_cases")
     bool_zkir = strict_object(boolean_bytes, "boolean_zkir")
     jubjub_zkir = strict_object(jubjub_bytes, "jubjub_zkir")
     for name, zkir in (("boolean", bool_zkir), ("jubjub", jubjub_zkir)):
-        version = zkir.get("version")
-        require(isinstance(version, dict) and version.get("major") == 3 and version.get("minor") == 2,
+        require(zkir.get("version") == CURRENT.ir_version,
                 f"{name}_fixture_version_mismatch")
 
     bool_opcodes = set(fixture_opcode_counts(bool_zkir, "boolean"))
@@ -383,7 +341,9 @@ def validate_historical_fixtures(matrix: dict[str, Any], history: dict[str, Any]
                 f"{name}_fixture_opcode_coverage_mismatch")
         require(record.get("kind") == "executed-raw-fixture",
                 f"{name}_fixture_evidence_kind_mismatch")
-        require(record.get("keygen") is True and record.get("checker") is True,
+        require(record.get("zkirPin") == CURRENT.zkir_commit,
+                f"{name}_fixture_evidence_revision_mismatch")
+        require(record.get("keygen") is (name == "jubjub") and record.get("checker") is True,
                 f"{name}_fixture_execution_evidence_missing")
 
     bool_cases = strict_json(case_bytes, "boolean_cases")
@@ -406,44 +366,50 @@ def validate_historical_fixtures(matrix: dict[str, Any], history: dict[str, Any]
             accepted += 1
         else:
             rejected += 1
-    require(accepted == boolean_history.get("positiveCases")
-            and boolean_history.get("negativeCases") == rejected,
-            "boolean_case_count_mismatch")
-    require(bool_record.get("proof") is False and bool_record.get("ledger") is False
-            and boolean_history.get("official321CheckerPassed") is True
-            and boolean_history.get("sourceFrontendSupported") is False,
-            "boolean_fixture_qualification_promoted")
+    require(accepted == 4 and rejected == 6, "boolean_case_count_mismatch")
+    require(bool_record["proof"] is False and jubjub_record["proof"] is True
+            and bool_record["ledger"] is False and jubjub_record["ledger"] is False, "fixture_scope_mismatch")
+    return {"boolean": {"positiveCases": accepted, "negativeCases": rejected, "proof": False},
+            "jubjub": {"proof": True, "ledger": False}}
 
-    require(jubjub_history.get("new321KeygenExit") == 0
-            and jubjub_history.get("official321CheckerAccepted") is True
-            and type(jubjub_history.get("official321WasmProofBytes")) is int
-            and jubjub_history["official321WasmProofBytes"] > 0
-            and jubjub_history.get("ledgerAcceptance") is False
-            and jubjub_history.get("sourceFrontendSupported") is False
-            and jubjub_record.get("proof") is True
-            and jubjub_record.get("ledger") is False,
-            "jubjub_fixture_qualification_promoted")
 
-    return {
-        "boolean": {
-            "fixtureSha256": boolean_sha,
-            "opcodes": sorted(bool_opcodes),
-            "positiveCases": accepted,
-            "negativeCases": rejected,
-            "proof": False,
-            "ledger": False,
-            "sourceFrontendSupported": False,
-        },
-        "jubjub": {
-            "fixtureSha256": jubjub_sha,
-            "opcodes": sorted(jubjub_opcodes),
-            "proof": True,
-            "ledger": False,
-            "sourceFrontendSupported": False,
-            "old320KeygenExit": jubjub_history.get("old320KeygenExit"),
-            "new321KeygenExit": jubjub_history["new321KeygenExit"],
-        },
-    }
+def validate_claim(matrix: dict[str, Any], root: Path = ROOT) -> None:
+    claim = matrix["evidenceRegister"]["E-NATIVE4-CLAIM"]
+    require(set(claim["refs"]) == {CLAIM_PATH, CLAIM_CIRCUIT, CLAIM_HOSTS, "../development/private-claim-deployment-audit.md"},
+            "claim_citation_mismatch")
+    record = strict_object(evidence_file(root, CLAIM_PATH,
+        "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9", "claim_record"), "claim_record")
+    hosts = strict_object(evidence_file(root, CLAIM_HOSTS,
+        "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895", "claim_hosts"), "claim_hosts")
+    state = hosts["stateReplay"]
+    require(hosts["deploymentSha256"] == record["deploymentSha256"]
+            and state["negativeControls"] == 5 and state["replayRejected"] is True
+            and state["nodeInvoked"] is False and state["stateUnchangedOnRejection"] is True
+            and claim["negativeEvidence"] == (
+                "Offline Rust replay rejected five changed inputs and a repeated claim against the retained "
+                "spent state. No replay transaction was submitted."), "claim_rejection_mismatch")
+    material = record["material"]
+    circuit = strict_object(evidence_file(root, CLAIM_CIRCUIT, material["callCircuitSha256"], "claim_circuit"),
+                            "claim_circuit")
+    observations = record["audit"]["observations"]
+    require(record["releaseApproved"] is False and record["compiledContractVerified"] is False
+            and record["audit"]["sourceAndKeyDeploymentJoinChecked"] is True
+            and record["audit"]["currentOperationRevisionMatched"] is True
+            and claim["zkirPin"] == material["nativeSourceRevision"] == CURRENT.zkir_commit
+            and circuit["version"] == CURRENT.ir_version
+            and [row["event"] for row in observations] == ["Deploy", "Call"]
+            and claim["ledgerHeights"] == [row["height"] for row in observations]
+            and all(type(h) is int for h in claim["ledgerHeights"]), "claim_deployment_mismatch")
+    counts = fixture_opcode_counts(circuit, "claim")
+    require(claim["opcodeCounts"] == dict(counts) and all(type(n) is int for n in claim["opcodeCounts"].values()),
+            "claim_opcode_mismatch")
+    linked = {row["jsonOpcode"] for row in matrix["entries"]
+              if row["kind"] == "instruction" and "E-NATIVE4-CLAIM" in row["evidence"]["ids"]}
+    require(linked == set(counts), "claim_opcode_link_mismatch")
+    obligations = [row for row in matrix["nativeLedgerObligations"] if "E-NATIVE4-CLAIM" in row["evidenceIds"]]
+    require(len(obligations) == 3 and {row["id"] for row in obligations} ==
+            {"ZKIR-LEDGER-CALLIDENTITY", "ZKIR-LEDGER-STATE", "ZKIR-LEDGER-NETWORK"}
+            and all(row["status"] == "workload-observed" for row in obligations), "claim_obligation_mismatch")
 
 
 def workload_counts(entries: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
@@ -456,29 +422,18 @@ def workload_counts(entries: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
     return result
 
 
-def validate_historical_scope(history: dict[str, Any]) -> None:
-    scope = history.get("scope")
-    require(history.get("historicalDisplayOnly") is True
-            and history.get("currentSourceQualified") is False
-            and isinstance(scope, dict)
-            and scope.get("publicNetworkQualified") is False
-            and scope.get("wholeLanguageQualified") is False
-            and scope.get("compactCompilerOrRuntimeInvoked") is False,
-            "historical_evidence_scope_promoted")
-
-
 def validate_matrix(matrix: dict[str, Any], root: Path = ROOT,
                     profile: dict[str, Any] | None = None) -> dict[str, Any]:
     if profile is None:
         _, profile = pinned_json(root / PROFILE_PATH.relative_to(ROOT), PROFILE_SHA256, "target_profile")
     entries = matrix.get("entries")
-    require(isinstance(entries, list) and len(entries) == 62, "matrix_source_entity_row_count_mismatch")
+    require(isinstance(entries, list) and len(entries) == ENTITY_COUNT, "matrix_source_entity_row_count_mismatch")
     kinds = Counter(entry.get("kind") for entry in entries if isinstance(entry, dict))
     require(kinds == Counter({"instruction": INSTRUCTION_COUNT, "value-type": VALUE_TYPE_COUNT}),
             "matrix_instruction_or_type_count_mismatch")
     counts = matrix.get("counts")
     require(isinstance(counts, dict)
-            and counts.get("sourceEntityRows") == 62
+            and counts.get("sourceEntityRows") == ENTITY_COUNT
             and counts.get("instructionVariants") == INSTRUCTION_COUNT
             and counts.get("valueTypeVariants") == VALUE_TYPE_COUNT,
             "matrix_inventory_count_mismatch")
@@ -499,27 +454,24 @@ def validate_matrix(matrix: dict[str, Any], root: Path = ROOT,
     }
 
 
-def build_report(root: Path = ROOT, fixture_overrides: dict[str, bytes] | None = None) -> dict[str, Any]:
+def build_report(root: Path = ROOT) -> dict[str, Any]:
     _, profile = pinned_json(root / PROFILE_PATH.relative_to(ROOT), PROFILE_SHA256, "target_profile")
-    history_bytes, history = pinned_json(root / HISTORY_PATH.relative_to(ROOT),
-                                         HISTORY_SHA256, "historical_qualification_record")
     matrix_bytes = (root / MATRIX_PATH.relative_to(ROOT)).read_bytes()
     matrix = strict_object(matrix_bytes, "native_feature_matrix")
-    profile_summary = validate_profile(profile, matrix, history)
+    profile_summary = validate_profile(profile, matrix)
+    validate_claim(matrix, root)
+    fixture_summary = validate_fixtures(matrix, root)
     matrix_summary = validate_matrix(matrix, root, profile)
-    fixture_summary = validate_historical_fixtures(matrix, history, root, fixture_overrides)
-    validate_historical_scope(history)
     return {
         "schemaVersion": 1,
         "kind": "retained-native-workload-evidence-check",
         "status": "passed",
         "targetProfile": profile_summary,
         "matrixSha256": digest(matrix_bytes),
-        "historicalRecordSha256": digest(history_bytes),
         "inventory": matrix_summary,
-        "historicalFixtures": fixture_summary,
+        "fixtures": fixture_summary,
         "scope": (
-            "Retained native inventory and historical fixture validation only. This check does not rerun "
+            "Retained native inventory and current fixture validation only. This check does not rerun "
             "keygen, checker, proof, or ledger, and does not qualify current source or full overloads."
         ),
     }

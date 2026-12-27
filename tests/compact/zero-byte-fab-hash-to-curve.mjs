@@ -6,11 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/zero-byte-fab-hash-to-curve.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
-assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.36\.1 \(7fa3a117c/);
+  'usage: node tests/compact/zero-byte-fab-hash-to-curve.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
+assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')));
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(projectRoot, 'build/experiments');
@@ -19,8 +19,8 @@ const scratch = await mkdtemp(join(experiments, '1626-zero-byte-curve-'));
 try {
   const generated = join(scratch, 'compact');
   const source = fileURLToPath(new URL('./ZeroByteFabHashToCurve.compact', import.meta.url));
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   await mkdir(dirname(runtimeLink), { recursive: true });
   await symlink(runtimeDirectory, runtimeLink, 'dir');
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')));
@@ -55,7 +55,7 @@ try {
     ],
   ]);
   assert.notDeepEqual([cases[0].x, cases[0].y], [cases[1].x, cases[1].y]);
-  console.log(JSON.stringify({ compiler: '0.36.1', runtime: runtime.versionString,
+  console.log(JSON.stringify({ compiler: '0.38.0', runtime: runtime.versionString,
     layout: ['Uint<16>', 'Bytes<0>', 'Boolean'], cases }));
 } finally {
   await rm(scratch, { recursive: true, force: true });

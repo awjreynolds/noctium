@@ -2,6 +2,7 @@ import Noctium.Control
 import Noctium.Verification.GenericStateConverseCompleteness
 import Noctium.Verification.GenericStateLedgerWitness
 import Noctium.Verification.GuardedScalarTotalization
+import Noctium.Verification.HelperCertificate
 import Noctium.Verification.RangeDedupAcceptedEntrypoint
 import Noctium.Verification.RangeDedupKernel
 import Noctium.Verification.ScalarCircuitWitness
@@ -138,11 +139,11 @@ def recordEnvironment : Noctium.Types.CompositeEnv := {
 def coinEnvironment : Noctium.Types.CompositeEnv := {structures := [
   {id := "Inventory.Coin", fields := [
     ⟨"nonce", .scalar (.bytes 32), {}⟩, ⟨"color", .scalar (.bytes 32), {}⟩,
-    ⟨"value", .scalar (.uint uint128), {}⟩, ⟨"mtIndex", .scalar (.uint uint64), {}⟩]}]}
+    ⟨"value", .scalar (.uint uint128), {}⟩]}]}
 def choice : Noctium.Types.CompositeType := .enumeration "Inventory.Choice"
 def recordTypes : List (String × Ty) := [("a", .native), ("b", .uint uint8)]
 def coinTypes : List (String × Ty) :=
-  [("nonce", .bytes 32), ("color", .bytes 32), ("value", .uint uint128), ("mtIndex", .uint uint64)]
+  [("nonce", .bytes 32), ("color", .bytes 32), ("value", .uint uint128)]
 
 def operandName (binder : String) (ty : Ty) : String := s!"{binder}_{tyLabel ty}"
 def operand (binder : String) (ty : Ty) : Arg (Expr ty) :=
@@ -175,12 +176,11 @@ instance : Probe (List (Expr ty)) where
     value := [(operand (slot.binder ++ "0") ty).value, (operand (slot.binder ++ "1") ty).value]
     inputs := (operand (slot.binder ++ "0") ty).inputs ++ (operand (slot.binder ++ "1") ty).inputs}]
 
-/-- A shielded coin record is written by its zero reset. Every other record field is an operand. -/
 def ledgerFields (slot : Slot) : Arg (List LedgerFieldExpr) :=
-  if slot.usesCoin then {value := [
-    .mk (.bytes 32) (.bytes32Literal (List.replicate 32 0)),
-    .mk (.bytes 32) (.bytes32Literal (List.replicate 32 0)),
-    .mk (.uint uint128) (.uint uint128 0), .mk (.uint uint64) (.uint uint64 0)], labels := ["coin"]}
+  if slot.usesCoin then {
+    value := coinTypes.map fun (name, ty) => .mk ty (operand (slot.binder ++ "_" ++ name) ty).value
+    inputs := coinTypes.flatMap fun (name, ty) => (operand (slot.binder ++ "_" ++ name) ty).inputs
+    labels := ["coin"]}
   else {
     value := recordTypes.map fun (name, ty) =>
       .mk ty (operand (slot.binder ++ "_" ++ name) ty).value
@@ -206,8 +206,9 @@ instance : Probe (List (Sigma Expr)) where args slot := .ok [recordExpressions s
 def natValues (slot : Slot) : Except String (List Nat) :=
   match slot.constructor, slot.binder with
   | _, "depth" => .ok [4]
-  | "serialize", "length" | "deserialize", "length" => .ok [32, 33, 64]
-  | "fromBytesChecked", "length" => .ok [0, 1, 31, 32]
+  | "encode", "length" | "decode", "length" => .ok [32, 33, 64]
+  | "serialize", "length" | "deserialize", "length" => .ok [34, 35, 64]
+  | "fromBytes", "length" | "reduceBytes", "length" => .ok [0, 1, 31, 32]
   | _, "length" | _, "leftLength" | _, "rightLength" => .ok [0, 32, 33]
   | _, "maximum" | _, "m" | _, "n" => .ok [uint8, uint128]
   | _, "start" | _, "index" | _, "chunkIndex" | _, "domain" => .ok [0]
@@ -230,7 +231,6 @@ instance : Probe (List Nat) where
 instance : Probe String where
   args slot := match slot.constructor, slot.binder with
     | _, "state" | _, "root" => .ok [{value := "s", usesState := true}]
-    | _, "pages" => .ok [{value := "pages"}]
     | _, "destination" => constant ("d" ++ slot.salt)
     | "witness", "name" | "witnessCall", "name" => constant "provider"
     | "call", "name" => constant "callee"
@@ -330,13 +330,12 @@ where
       if valid : maximum ≤ Noctium.ScalarPolicy.maxUint then some (.uint maximum valid) else none
     | _ => none
   declaration (name : String) (ty : Ty) :
-      Option (PLift (Noctium.Backend.Impact.UnalignedCellDeclaration state name ty)) :=
+      Option (PLift (Noctium.Backend.Impact.CellDeclaration state name ty)) :=
     match found : state.find? (·.name == name) with
     | none => none
     | some value =>
       if kind : value.kind = .cell ty then
-        if unaligned : value.cellAlignment? = none then some ⟨⟨value, found, kind, unaligned⟩⟩
-        else none
+        some ⟨⟨value, found, kind⟩⟩
       else none
 
 section
@@ -347,14 +346,15 @@ structure Cited where
   name : String
   premises : List String
 
-/-- Resolve a theorem, reject missing `sorry`-backed or non-theorem names, and list its
-propositional premises as they are stated. -/
+/-- Resolve a theorem, reject one that uses an axiom outside Lean's standard three, and list
+its propositional premises as they are stated. -/
 elab "cite% " name:ident : term => do
   let declaration ← realizeGlobalConstNoOverloadWithInfo name
   let .thmInfo info ← getConstInfo declaration
     | throwErrorAt name "{declaration} is not a theorem"
-  if (← collectAxioms declaration).contains ``sorryAx then
-    throwErrorAt name "{declaration} depends on sorry"
+  for used in ← collectAxioms declaration do
+    unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
+      throwErrorAt name "{declaration} depends on the axiom {used}"
   let premises ← Meta.forallTelescope info.type fun binders _ =>
     binders.filterMapM fun binder => do
       let type ← Meta.inferType binder
@@ -393,6 +393,13 @@ def claims : List Claim := [
    scope := "unrewritten guarded entrypoint artifact"
    cited := [cite% Noctium.Verification.GenericStateLedgerWitness.lowered_body_source_witness]
    openPremises := ["producerProfile"]},
+  {id := "helper-circuit", direction := "both", scope := "typed IR circuit of a pure helper"
+   cited := [cite% Noctium.Verification.HelperCertificate.checked_circuit]
+   openPremises := ["a native theorem for the typed IR circuit"]},
+  {id := "helper-entrypoint", direction := "both"
+   scope := "typed IR entrypoint of a ledger helper"
+   cited := [cite% Noctium.Verification.HelperCertificate.checked_entrypoint]
+   openPremises := ["a native theorem for the typed IR entrypoint"]},
   {id := "prune", direction := "both", scope := "typed IR before lowering"
    cited := [cite% Noctium.Passes.pruneCircuit_validate, cite% Noctium.Passes.pruneCircuit_run,
      cite% Noctium.Passes.pruneEntrypoint_validate, cite% Noctium.Passes.pruneEntrypoint_run]},
@@ -459,7 +466,7 @@ def guardedClaims (state : List StateDecl) (entry : Entrypoint) (json : Json) :
   let plan ← (Impact.lower state pruned).mapError (·.message)
   let certified (value : Expr .bool) := (ScalarExpressionAdmission.certify value).isSome
   unless entry.effectGuards.all (Option.all certified) do throw "guard scope"
-  let statement := Noctium.Compiler.nativePlanJson Noctium.TargetProfile.selected321 `Inventory
+  let statement := Noctium.Compiler.nativePlanJson Noctium.TargetProfile.current `Inventory
     state none pruned plan false
   let reverse := plan.guards.all certified &&
     ImpactPlanStatementAgreement.admitsScalarPlan (fun _ => some 3) plan &&
@@ -484,7 +491,6 @@ structure Row where
   surface : String
   op : String
   context : String
-  target : String := "3.2.1"
   labels : List String
   outcome : Outcome
 
@@ -503,27 +509,6 @@ def circuitOutcome (circuit : Circuit) : Outcome := decide' do
   let shipped ← Noctium.Backend.Zkir.lowerCircuit circuit .rangeAndAssertions
   return .admitted (circuitClaims circuit json) (shipped == json)
 
-/-- The local continuation target has its own lowering functions and no whole-call theorem. -/
-def continuationCircuit (circuit : Circuit) : Outcome := decide' do
-  discard (Noctium.Backend.Zkir.lowerCircuitContinuation circuit)
-  return .admitted [] true
-
-def continuationEntrypoint (state : List StateDecl) (entry : Entrypoint) : Outcome := decide' do
-  let contract : Contract := {name := "Inventory", state, entrypoints := [entry]}
-  contract.validate Capabilities.sourceContinuation330
-  Noctium.Disclosure.contract contract
-  discard (Noctium.Backend.Zkir.lowerEntrypointContinuation state entry)
-  return .admitted [] true
-
-/-- Record the continuation target only where its verdict differs. -/
-def withContinuation (selected : Row) (continuation : Unit → Outcome) : List Row :=
-  match selected.outcome, continuation () with
-  | .admitted .., .admitted .. => [selected]
-  | .refused left, right@(.refused message) =>
-    if left == message then [selected]
-    else [selected, {selected with target := "3.3", outcome := right}]
-  | _, right => [selected, {selected with target := "3.3", outcome := right}]
-
 def entrypointOutcome (state : List StateDecl) (entry : Entrypoint) : Outcome := decide' do
   let contract : Contract := {name := "Inventory", state, entrypoints := [entry]}
   contract.validate Capabilities.source
@@ -532,7 +517,11 @@ def entrypointOutcome (state : List StateDecl) (entry : Entrypoint) : Outcome :=
   let shipped ← Noctium.Backend.Zkir.lowerEntrypoint state entry .rangeAndAssertions
   return .admitted (entrypointClaims state entry json) (shipped == json)
 
-def expressionRows (built : Built (Sigma Expr)) : List Row :=
+/-- How a producer judges one entrypoint. `tests/EffectCallInventory.lean` supplies another. -/
+abbrev Judge := List StateDecl → Entrypoint → Outcome
+
+def expressionRows (built : Built (Sigma Expr)) (judge : Judge := entrypointOutcome) :
+    List Row :=
   let ⟨ty, value⟩ := built.value
   let output : Noctium.Output := {name := "r", ty, value}
   let inputs := publicInputs built.inputs
@@ -541,16 +530,14 @@ def expressionRows (built : Built (Sigma Expr)) : List Row :=
   let state : List StateDecl := [{name := "s", kind := .cell ty}]
   let row context outcome : Row :=
     {surface := "expression", op := built.op, context, labels := built.labels, outcome}
-  let entrypoint context state entry := withContinuation
-    (row context (entrypointOutcome state entry)) fun _ => continuationEntrypoint state entry
+  let entrypoint context state entry := row context (judge state entry)
   let output := {circuit with outputs := [output]}
-  withContinuation (row "circuit output" (circuitOutcome output))
-      (fun _ => continuationCircuit output) ++
-    entrypoint "entrypoint return" [] {entry with returns := output.outputs} ++
-    entrypoint "stored" state {entry with effects := [.writeCell "s" ty value]} ++
+  [row "circuit output" (circuitOutcome output),
+    entrypoint "entrypoint return" [] {entry with returns := output.outputs},
+    entrypoint "stored" state {entry with effects := [.writeCell "s" ty value]},
     entrypoint "guarded store" state {entry with
       circuit := {circuit with inputs := inputs ++ publicInputs [("active", .bool)]}
-      effects := [.writeCell "s" ty value], effectGuards := [some (.ref "active")]}
+      effects := [.writeCell "s" ty value], effectGuards := [some (.ref "active")]}]
 
 /-! ### Ledger effects -/
 
@@ -627,63 +614,22 @@ def Schema.fits (schema : Schema) (path types : List Ty) : Bool :=
 
 def effects (slot : Slot) : Except String (List (Built Effect)) := (probes% Effect id) slot
 
-/-- The state a paged upload binding reserves, as `Entrypoint.validateEffectPrechecks` lists it. -/
-def pagedState : List StateDecl := [
-  {name := "s", kind := .cell .opaqueBytes}, {name := "pages", kind := .map .native (.bytes 31)},
-  {name := "marker", kind := .cell .bool}]
-def pagedStateV2 : List StateDecl := [
-  ("s", .cell .opaqueBytes), ("pages", .map .native (.bytes 1023)), ("marker", .cell .bool),
-  ("owner", .cell (.bytes 32)), ("ownerIsContract", .cell .bool), ("session", .cell (.bytes 32)),
-  ("cursor", .cell (.uint uint64)), ("logicalLength", .cell (.uint uint64)),
-  ("lane0", .cell .native), ("lane1", .cell .native), ("lane2", .cell .native),
-  ("pendingRatePresent", .cell .bool), ("pendingRateField", .cell .native),
-  ("rawCarry", .cell (.bytes 30)), ("carryLength", .cell (.uint uint8)),
-  ("expectedRoot", .cell .native)].map fun (name, kind) => {name, kind}
-
-def pagedBindingV2 : Noctium.PagedOpaqueV2Binding := {
-  root := "s", pages := "pages", marker := "marker", owner := "owner"
-  ownerIsContract := "ownerIsContract", session := "session", cursor := "cursor"
-  logicalLength := "logicalLength", lane0 := "lane0", lane1 := "lane1", lane2 := "lane2"
-  pendingRatePresent := "pendingRatePresent", pendingRateField := "pendingRateField"
-  rawCarry := "rawCarry", carryLength := "carryLength", expectedRoot := "expectedRoot"}
-
-/-- Supply the state, binding and operand names that a paged effect fixes. -/
-def pagedProbe (effect : Effect) : Option (List StateDecl × Entrypoint) :=
-  let entry : Entrypoint := {name := "probe", circuit := {name := "probe"}, effects := [effect]}
-  let v1 := {entry with pagedBindings := [{root := "s", pages := "pages", marker := "marker"}]}
-  match effect with
-  | .readPublishedOpaque .. => some (pagedState, v1)
-  | .publishPagedOpaque root pages _ _ => some (pagedState, {v1 with
-      circuit := {v1.circuit with
-        inputs := publicInputs [("rawPage", .bytes 31), ("rootField", .native)]}
-      effects := [.publishPagedOpaque root pages (.ref "rawPage") (.ref "rootField")]})
-  | .beginPagedOpaqueV2 .. | .stagePagedOpaqueV2 .. | .finalizePagedOpaqueV2 .. =>
-    some (pagedStateV2, {entry with pagedBindingsV2 := [pagedBindingV2]})
-  | _ => none
-
-def effectRows (schemas : List Schema) (built again : Built Effect) : List Row :=
+def effectRows (schemas : List Schema) (built again : Built Effect)
+    (judge : Judge := entrypointOutcome) : List Row :=
   let row context labels outcome : Row :=
     {surface := "effect", op := built.op, context, labels := built.labels ++ labels, outcome}
-  match pagedProbe built.value with
-  | some (state, entry) =>
-    let probe context (entry : Entrypoint) := withContinuation
-      (row context [] (entrypointOutcome state entry)) fun _ => continuationEntrypoint state entry
-    let entry := {entry with circuit := {entry.circuit with
-      inputs := publicInputs (("active", .bool) :: built.inputs) ++ entry.circuit.inputs}}
-    probe "unguarded" entry ++ probe "guarded" {entry with effectGuards := [some (.ref "active")]}
-  | none =>
-    let stateless := !built.usesState
-    let schemas := if stateless then schemas.take 1
-      else schemas.filter (·.fits built.path built.types)
-    schemas.flatMap fun schema =>
-      let state := schema.state
-      let inputs := publicInputs (("active", .bool) :: built.inputs)
-      let entry : Entrypoint := {name := "probe", circuit := {name := "probe", inputs}}
-      let row context := row context (if stateless then [] else ["state=" ++ schema.label])
-      [row "unguarded" (entrypointOutcome state {entry with effects := [built.value]}),
-        row "guarded" (entrypointOutcome state
-          {entry with effects := [built.value], effectGuards := [some (.ref "active")]}),
-        row "repeated" (entrypointOutcome state {entry with effects := [built.value, again.value]})]
+  let stateless := !built.usesState
+  let schemas := if stateless then schemas.take 1
+    else schemas.filter (·.fits built.path built.types)
+  schemas.flatMap fun schema =>
+    let state := schema.state
+    let inputs := publicInputs (("active", .bool) :: built.inputs)
+    let entry : Entrypoint := {name := "probe", circuit := {name := "probe", inputs}}
+    let row context := row context (if stateless then [] else ["state=" ++ schema.label])
+    [row "unguarded" (judge state {entry with effects := [built.value]}),
+      row "guarded" (judge state
+        {entry with effects := [built.value], effectGuards := [some (.ref "active")]}),
+      row "repeated" (judge state {entry with effects := [built.value, again.value]})]
 
 /-- Run a pure row producer for each value on the shared thread pool. -/
 def parallel (values : List α) (rows : α → List β) : List β :=
@@ -695,14 +641,14 @@ def stateRows : Except String (List Row) := do
   return parallel schemas.flatten fun schema => [schemaRow schema]
 
 /-- Effects run only against schemas that are admitted on their own. The rest are `state` rows. -/
-def allEffectRows : Except String (List Row) := do
+def allEffectRows (judge : Judge := entrypointOutcome) : Except String (List Row) := do
   return (← [false, true].mapM fun coin => do
     let slot : Slot := {constructor := "", binder := "", coin}
     let pairs := (← effects slot).zip (← effects {slot with salt := "2"})
     let schemas := (← schemas coin).filter fun schema =>
       (schemaRow schema).outcome matches .admitted ..
     let kept := pairs.filter fun (built, _) => star (built.path ++ built.types)
-    return parallel kept fun (built, again) => effectRows schemas built again).flatten
+    return parallel kept fun (built, again) => effectRows schemas built again judge).flatten
 
 /-- `star` leaves out Map pairs of two different types. Check that writing such a pair is
 admitted exactly when each type is admitted beside Native. -/
@@ -719,8 +665,8 @@ def separable : Bool :=
 
 /-! ### Helper terms and statements
 
-A helper compiles to the typed IR first. No theorem relates that step to the native relation, so
-helper rows never carry a claim. -/
+A helper compiles to the typed IR first. A pure or ledger helper row cites that step where the
+helper check accepts the compiled output, and then adds the native claims of that output. -/
 
 open Noctium.Helpers (Term Statement Program Declaration ResultType CurveOp BytesOp)
 
@@ -881,34 +827,47 @@ def helperProgram (inputs : List (String × Ty)) (body : List Statement) (state 
 
 def pureOutcome (program : Program) : Outcome := decide' do
   let circuit ← Noctium.Helpers.compile program "main"
-  discard (Noctium.Backend.Zkir.lowerCircuit circuit .rangeAndAssertions)
-  return .admitted [] true
+  let json ← Noctium.Backend.Zkir.lowerCircuit circuit
+  let shipped ← Noctium.Backend.Zkir.lowerCircuit circuit .rangeAndAssertions
+  let checked := (Noctium.Verification.HelperCertificate.inspectCircuit program "main" circuit).isOk
+  let claims := if checked then "helper-circuit" :: circuitClaims circuit json else []
+  return .admitted claims (shipped == json)
 
 def hostedOutcome (program : Program) : Outcome := decide' do
   discard (Noctium.Witness.compile program "main")
   return .admitted [] true
 
-def ledgerOutcome (program : Program) : Outcome := decide' do
+def ledgerEntrypoint (program : Program) : Except Diagnostic Entrypoint := do
   let (entry, _) ← Noctium.Witness.compileStateEntrypointWithWitness program "main" program.ledger
   let contract : Contract := {name := "Inventory", state := program.ledger, entrypoints := [entry]}
   contract.validate Capabilities.source
   Noctium.Disclosure.contract contract
-  discard (Noctium.Backend.Zkir.lowerEntrypoint program.ledger entry .rangeAndAssertions)
-  return .admitted [] true
+  return entry
+
+def ledgerOutcome (program : Program) : Outcome := decide' do
+  let entry ← ledgerEntrypoint program
+  let json ← Noctium.Backend.Zkir.lowerEntrypoint program.ledger entry
+  let shipped ← Noctium.Backend.Zkir.lowerEntrypoint program.ledger entry .rangeAndAssertions
+  let checked := (Noctium.Verification.HelperCertificate.inspect program "main" entry).isOk
+  let claims :=
+    if checked then "helper-entrypoint" :: entrypointClaims program.ledger entry json else []
+  return .admitted claims (shipped == json)
 
 def portableOutcome (program : Program) : Outcome := decide' do
   discard (Noctium.Control.compile program "main")
   return .admitted [] true
 
-def helperRows (surface op : String) (labels : List String) (program : List Statement → Program)
-    (shapes : List (String × List Statement)) : List Row :=
-  shapes.flatMap fun (shape, body) =>
-    let program := program body
-    let row target outcome : Row :=
-      {surface, op, context := s!"{target}, {shape}", labels, outcome}
-    [row "pure helper" (pureOutcome program), row "hosted helper" (hostedOutcome program),
-      row "ledger helper" (ledgerOutcome program),
-      row "portable helper" (portableOutcome program)]
+/-- The outcome of one helper program in each surface that a producer probes. -/
+abbrev HelperJudge := Program → List (String × Outcome)
+
+def helperOutcomes : HelperJudge := fun program =>
+  [("pure helper", pureOutcome program), ("hosted helper", hostedOutcome program),
+    ("ledger helper", ledgerOutcome program), ("portable helper", portableOutcome program)]
+
+def helperRows (judge : HelperJudge) (surface op : String) (labels : List String)
+    (program : List Statement → Program) (shapes : List (String × List Statement)) : List Row :=
+  shapes.flatMap fun (shape, body) => (judge (program body)).map fun (compiled, outcome) =>
+    {surface, op, context := s!"{compiled}, {shape}", labels, outcome}
 
 def active : Term := .ref "active"
 
@@ -923,7 +882,7 @@ def isPrivate : Term → Bool
   | .witness .. | .witnessCall .. | .effect .. => true
   | _ => false
 
-def termRows (built : Built Term) : List Row :=
+def termRows (judge : HelperJudge) (built : Built Term) : List Row :=
   let witnesses := if built.value matches .witnessCall .. then [provider] else []
   let environment := (("active", Ty.bool) :: built.inputs).eraseDups.map fun (name, ty) =>
     (name, ResultType.scalar ty)
@@ -937,7 +896,7 @@ def termRows (built : Built Term) : List Row :=
     let fallback : Statement := .return (some (if info.ty == .unit then .unit else .ref "fallback"))
     let rows labels (value : Term) :=
       let result : Statement := .return (some value)
-      helperRows "helper term" built.op (built.labels ++ labels)
+      helperRows judge "helper term" built.op (built.labels ++ labels)
         (fun body => helperProgram built.inputs body [] info witnesses) [
           ("straight", [result]),
           ("branch", [.branch active [result] [fallback]]),
@@ -947,14 +906,14 @@ def termRows (built : Built Term) : List Row :=
       rows ["undisclosed"] built.value ++ rows ["disclosed"] (.disclose {} built.value)
     else rows [] built.value
 
-def statementRows (built : Built Statement) : List Row :=
+def statementRows (judge : HelperJudge) (built : Built Statement) : List Row :=
   let state : List StateDecl := match built.value with
     | .readCell _ _ ty | .writeCell _ ty _ => [{name := "s", kind := .cell ty}]
     | .readMap _ _ key value _ | .readMember _ _ key value _ | .writeMap _ key value _ _ =>
       [{name := "s", kind := .map key value}]
     | _ => []
   let statement := built.value
-  helperRows "helper statement" built.op built.labels
+  helperRows judge "helper statement" built.op built.labels
     (fun body => helperProgram built.inputs body state {ty := .unit}) [
       ("straight", [statement]),
       ("branch", [.branch active [statement] []]),
@@ -962,11 +921,11 @@ def statementRows (built : Built Statement) : List Row :=
       ("after conditional return", [.branch active [.return none] [], statement])]
 
 /-- Operands of one constructor share a type, since a mismatch is a typing error. -/
-def allHelperRows : Except String (List Row) := do
+def allHelperRows (judge : HelperJudge := helperOutcomes) : Except String (List Row) := do
   let terms ← tyGrid.mapM terms
   let statements ← tyGrid.mapM statements
-  return parallel (distinct terms.flatten) termRows ++
-    parallel ((distinct statements.flatten).filter (star ·.types)) statementRows
+  return parallel (distinct terms.flatten) (termRows judge) ++
+    parallel ((distinct statements.flatten).filter (star ·.types)) (statementRows judge)
 
 /-! ### Compiler passes -/
 
@@ -1001,7 +960,7 @@ def Row.toJson (row : Row) : Json :=
     | .admitted claims unchanged => (Json.null, claims, unchanged)
     | .refused message => (Lean.toJson message, [], true)
   .mkObj [("surface", row.surface), ("op", row.op), ("context", row.context),
-    ("target", row.target), ("combination", row.combination), ("diagnostic", diagnostic),
+    ("combination", row.combination), ("diagnostic", diagnostic),
     ("claims", Lean.toJson claims),
     ("shippedUnchanged", unchanged)]
 
@@ -1013,7 +972,7 @@ def main : IO Unit := do
   unless separable do
     throw (IO.userError "Map key and value admission interact: probe the full product")
   let rows ← IO.ofExcept do
-    return parallel (← expressions) expressionRows ++ (← stateRows) ++ (← allEffectRows) ++
+    return parallel (← expressions) (expressionRows ·) ++ (← stateRows) ++ (← allEffectRows) ++
       (← allHelperRows) ++ (← passRows)
   -- The plain and coin record passes share every probe that uses neither record.
   let rows := (rows.foldl (init := ((∅ : Std.HashSet String), #[])) fun (seen, kept) row =>

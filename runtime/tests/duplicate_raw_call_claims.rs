@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -25,17 +26,14 @@ fn inputs(first: bool, second: bool, selector: Vec<u8>) -> BTreeMap<String, Json
 #[ignore = "requires fresh NativeCallClaims duplicate artifacts"]
 fn identical_raw_claim_payloads_keep_distinct_sequences() -> anyhow::Result<()> {
     let artifacts = PathBuf::from(std::env::var("NOCTIUM_DUPLICATE_RAW_CLAIMS_DIR")?);
-    let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let receipt: Json = serde_json::from_reader(File::open(
-        repository.join("docs/development/duplicate-raw-call-claims-receipt.json"),
-    )?)?;
+    let oracle: Json = serde_json::from_reader(File::open(artifacts.join("compact.json"))?)?;
     assert!(
-        receipt["oracle"]["compiler"]
+        oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(receipt["oracle"]["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let plan: Plan = serde_json::from_reader(File::open(
         artifacts.join("NativeCallClaims.duplicate.impact.json"),
     )?)?;
@@ -56,7 +54,7 @@ fn identical_raw_claim_payloads_keep_distinct_sequences() -> anyhow::Result<()> 
     .into_iter()
     .enumerate()
     {
-        let oracle = &receipt["oracle"]["cases"][case_index];
+        let oracle = &oracle["cases"][case_index];
         assert_eq!(oracle["firstEnabled"], first);
         assert_eq!(oracle["secondEnabled"], second);
         let execution = prepare(
@@ -120,7 +118,7 @@ fn identical_raw_claim_payloads_keep_distinct_sequences() -> anyhow::Result<()> 
         check(&changed, &relation)?;
         let mut forged = original.preimage;
         forged.public_transcript_inputs = changed.preimage.public_transcript_inputs.clone();
-        assert!(forged.check(&relation).is_err());
+        refused(forged.check(&relation), "Public transcript input mismatch");
     }
     Ok(())
 }

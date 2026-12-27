@@ -20,9 +20,9 @@ private def pinned (dir : System.FilePath) (name digest : String) : IO ByteArray
     throw <| IO.userError s!"unexpected PrivateClaim digest for {name}"
   return bytes
 
-private def serialize (plan : Backend.Impact.Plan) (relation : Json) : Except String Json :=
-  Compiler.nativePlanJsonChecked TargetProfile.selected321 `PrivateClaim PrivateClaim.state
-    PrivateClaim.constructor compiledEntry plan Bool.false [] (some relation)
+private def serialize (plan : Backend.Impact.Plan) : Except String Json :=
+  Compiler.nativePlanJsonChecked TargetProfile.current `PrivateClaim PrivateClaim.state
+    PrivateClaim.constructor compiledEntry plan Bool.false
 
 private def checkPlan (doc : Json) : Except String Unit := do
   let symbols ← NativeStateJson.decode doc
@@ -31,23 +31,23 @@ private def checkPlan (doc : Json) : Except String Unit := do
 private def replay (planBytes relationBytes : ByteArray) : Except String Unit := do
   let .ok (plan, relation) := Backend.Zkir.lowerPrunedEntrypoint PrivateClaim.state compiledEntry
     | throw "production ZKIR lowering failed"
-  let doc ← serialize plan relation
+  let doc ← serialize plan
   unless (doc.compress ++ "\n").toUTF8 == planBytes && doc == planJson &&
       (relation.pretty ++ "\n").toUTF8 == relationBytes do
     throw "production lowering differs from the ledger-only emission"
-  checkPlan doc
+  NativeRelationJson.refuseLayouts (fun raw => (checkPlan raw).isOk) doc
   unless (← NativeRelationJson.decode relation) == callProgram do
     throw "wrong PrivateClaim call relation"
 
   -- Malformed headers and metadata must fail the strict decoder.
   for changed in [{plan with reads := plan.reads.reverse}, {plan with guards := plan.guards.reverse}] do
-    if (NativeStateJson.decode (← serialize changed relation)).isOk then
+    if (NativeStateJson.decode (← serialize changed)).isOk then
       throw "accepted changed PrivateClaim read or guard order"
 
   -- Syntactically valid changes must decode to a different program.
   for (index, op) in ([(7, .index 1), (17, .index 2 Bool.false),
       (18, .push (.field (.ref "campaign"))), (20, .insert 1)] : List (Nat × Backend.Impact.Op)) do
-    let changed ← serialize {plan with operations := plan.operations.set index op} relation
+    let changed ← serialize {plan with operations := plan.operations.set index op}
     discard <| NativeStateJson.decode changed
     if (checkPlan changed).isOk then throw s!"accepted changed PrivateClaim operation {index}"
 
@@ -56,10 +56,10 @@ def main (args : List String) : IO Unit := do
   let dir := System.FilePath.mk directory
   unless (← dir.readDir).size == 3 do throw <| IO.userError "expected exactly three ledger artifacts"
   discard <| pinned dir "noctium.json"
-    "e33208e7c23d9446cf1db66c69e6329f5296ab8afcac5fac555f054956a66f51"
+    "233214ae04c6d6096f76e83cdde0bb8082ee6f1d8f4a562e9b9777c77bb23ec7"
   let plan ← pinned dir "PrivateClaim.claim.impact.json"
-    "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c"
+    "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b"
   let relation ← pinned dir "PrivateClaim.claim.zkir"
-    "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e"
+    "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2"
   IO.ofExcept (replay plan relation)
-  IO.println "PrivateClaim Impact checked 6 theorems, 3 ledger pins, 21 operations, 55 instructions and 6 refusals."
+  IO.println "PrivateClaim Impact checked 6 theorems, 3 ledger pins, 21 operations, 55 instructions and 10 refusals."

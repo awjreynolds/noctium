@@ -87,7 +87,7 @@ class SDKSourceAgreement(unittest.TestCase):
                         original = path.read_bytes()
                         with self.subTest(scope=scope, name=name):
                             path.unlink()
-                            with self.assertRaises(FileNotFoundError):
+                            with self.assertRaisesRegex(FileNotFoundError, path.name):
                                 CHECK["check_inputs"](profile)
                             path.write_bytes(original + b"\n")
                             with self.assertRaisesRegex(ValueError, path.name.replace(".", r"\.")):

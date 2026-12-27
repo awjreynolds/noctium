@@ -65,7 +65,7 @@ grep -F 'public contract event' "$scratch/private-event-guard-error" > /dev/null
 sed 's/nullifier := disclose(nullifier)/nullifier := nullifier/' "$event_source" > "$scratch/private-event-payload.lean"
 reject private-event-payload "undisclosed private parameter 'nullifier'"
 grep -F 'public contract event' "$scratch/private-event-payload-error" > /dev/null
-"$cli" compile "$event_source" --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+"$cli" compile "$event_source" --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/authorized-event-guard"
 
 sed 's/\.branch (\.disclose {} (\.ref "outer"))/\.branch (\.ref "outer")/' \
@@ -109,7 +109,7 @@ LEAN
 reject unrelated-release "public output 'second'"
 
 claim_source=examples/NoctiumPrivateClaim.lean
-claim_target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+claim_target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 "$cli" compile "$claim_source" --target "$claim_target" --emit ledger --output "$scratch/released-claim"
 test -s "$scratch/released-claim/NoctiumExamples.PrivateClaim.claim.zkir"
 test -s "$scratch/released-claim/NoctiumExamples.PrivateClaim.claim.impact.json"

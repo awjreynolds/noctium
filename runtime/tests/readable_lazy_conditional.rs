@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,13 +10,14 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
 const SOURCE_NAMESPACE: &str = "ReadableLazyConditional";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 const PAYLOAD_ID: &str = "ReadableLazyConditional.Payload";
 
 fn payload(amount: &str, enabled: bool) -> Json {
@@ -216,8 +217,10 @@ fn run_case(
     let selected = if choice { "loadLeft" } else { "loadRight" };
     let expected_provider = format!("{SOURCE_NAMESPACE}.{selected}");
     let amount = if choice { "7" } else { "9" };
-    let expects_tail = matches!(fixture.entrypoint.as_str(), "branchChoice" | "branchShadowing")
-        && accepted;
+    let expects_tail = matches!(
+        fixture.entrypoint.as_str(),
+        "branchChoice" | "branchShadowing"
+    ) && accepted;
     let mut providers = 0;
     let outcome = loop {
         let status = session.advance()?;
@@ -282,7 +285,10 @@ fn run_case(
         );
         execution.preimage.private_transcript[amount_index] =
             Fr::from(wrong_expected.parse::<u64>()?);
-        assert!(check(&execution, &fixture.circuit).is_err());
+        refused(
+            execution.preimage.check(&fixture.circuit),
+            "Failed direct assertion",
+        );
         return Ok(());
     }
     assert_eq!(
@@ -296,7 +302,10 @@ fn run_case(
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
     )?;
-    assert!(check(&rejected, &fixture.circuit).is_err());
+    refused(
+        rejected.preimage.check(&fixture.circuit),
+        "Failed direct assertion",
+    );
     Ok(())
 }
 
@@ -347,7 +356,9 @@ fn readable_statement_branch_runs_the_continuation_once() -> Result<()> {
 fn readable_branch_shadowing_keeps_outer_binding_and_checks_both_arms() -> Result<()> {
     let fixture = Fixture::load("branchShadowing")?;
     assert_fixture_shape(&fixture);
-    let calls = fixture.binding["calls"].as_array().expect("native call sites");
+    let calls = fixture.binding["calls"]
+        .as_array()
+        .expect("native call sites");
     assert_eq!(calls.len(), 3);
     assert_eq!(calls[2]["name"], format!("{SOURCE_NAMESPACE}.afterChoice"));
     assert_eq!(calls[2]["guard"], json!({"tag":"bool","value":true}));

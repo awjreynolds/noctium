@@ -11,7 +11,7 @@ import { openNoctium } from '../index.mjs';
 import { authorizeNativeMaintenance, nativeMaintenanceAttempt } from '../transaction.mjs';
 import { SdkError } from '../../typescript/dist/index.js';
 
-const profile = 'midnight-ledger-9-zkir-3.2.1';
+const profile = 'midnight-ledger-10-zkir-4.0.0-rc.2';
 const [attemptId, transactionId, contractAddress, other] = ['a', 'b', 'c', 'd'].map(c => c.repeat(64));
 const ownerSignature = () => new Uint8Array(Buffer.from('owner-signature'));
 const read = bytes => JSON.parse(bytes.toString('utf8'));
@@ -76,10 +76,11 @@ const rejects = (promise, code) => assert.rejects(promise, error => {
 });
 
 const identity = {abiVersion: 1, profile, attemptId, contractAddress, event: 'Maintain'};
-const wallet = {...identity, status: 'need_host', capability: 'wallet', schema: 'test', hasPrivateArguments: true};
+const policy = {networkId: 'undeployed', maxDust: '1000000'};
+const wallet = {...identity, ...policy, entrypoint: null, status: 'need_host', capability: 'wallet', schema: 'test', hasPrivateArguments: true};
 
 // Script the Rust client below the driver, including the host requests it resolves.
-function maintenanceClient({funding = {}} = {}) {
+function maintenanceClient({funding = {}, lostAcknowledgement = false} = {}) {
   const receipt = {transactionId, contractAddress, event: 'Maintain', height: '7', blockHash: '6'.repeat(64),
     finalizedHeight: '8', finalizedHash: '7'.repeat(64), contractStateSha256: '4'.repeat(64)};
   const done = (phase, extra) => ({...identity, transactionId, status: 'step_done', busy: false,
@@ -111,11 +112,8 @@ function maintenanceClient({funding = {}} = {}) {
       assert.equal(entropy.length, operation === 'chain.submit.v1' ? 0 : 32);
       actions.push(operation);
       entropies.push(entropy);
+      if (operation === 'chain.submit.v1' && lostAcknowledgement) return encode(done('Uncertain'));
       return next();
-    },
-    resolveWithDroppedSubmitAcknowledgement() {
-      actions.push('dropped submit');
-      return encode(done('Uncertain'));
     },
     reportServiceFailure(pending) { actions.push('refused ' + read(pending).operation); },
     recoveryContext: () => context
@@ -124,7 +122,7 @@ function maintenanceClient({funding = {}} = {}) {
 
 function attempt(client, options = {}) {
   return nativeMaintenanceAttempt({client, localnet: client.localnet, profile, attemptId, contractAddress,
-    approve: async () => true,
+    ...policy, approve: async () => true,
     checkpoint: async ({context, ...identity}) => {
       assert.equal(context.toString(), 'private-context');
       client.actions.push({checkpoint: identity});
@@ -328,7 +326,8 @@ const scenarios = {
     assert.equal(result.transactionId, transactionId);
     assert.equal(result.finalizedHeight, 7n);
     assert.deepEqual(approved, [['1', 'funding.native.v1'], ['2', 'approval.sign.v1']].map(
-      ([requestId, operation]) => ({attemptId, requestId, operation, capability: 'wallet', profile})));
+      ([requestId, operation]) => ({profile, attemptId, contractAddress, event: 'Maintain',
+        entrypoint: null, ...policy, requestId, operation, capability: 'wallet'})));
     assert.deepEqual(client.context, Buffer.alloc(client.context.length));
     for (const entropy of client.entropies) assert.ok(entropy.every(byte => byte === 0));
 
@@ -343,7 +342,8 @@ const scenarios = {
     }
   },
   'an approval for another event, contract or attempt is never shown to the wallet': async () => {
-    for (const funding of [{event: 'Call'}, {contractAddress: other}, {attemptId: other}]) {
+    for (const funding of [{event: 'Call'}, {contractAddress: other}, {attemptId: other},
+      {entrypoint: 'claim'}, {networkId: 'preview'}, {maxDust: '1000001'}]) {
       const client = maintenanceClient({funding});
       const approve = () => assert.fail('the wallet must not be asked');
       await rejects(attempt(client, {approve}).submit(), 'invalid_reply');
@@ -351,9 +351,9 @@ const scenarios = {
     }
   },
   'a lost submit acknowledgement stays uncertain without another broadcast': async () => {
-    const client = maintenanceClient();
-    await rejects(attempt(client, {dropSubmitAcknowledgement: true}).submit(), 'uncertain');
-    assert.deepEqual(client.actions, [...prepared, 'submit', 'dropped submit']);
+    const client = maintenanceClient({lostAcknowledgement: true});
+    await rejects(attempt(client).submit(), 'uncertain');
+    assert.deepEqual(client.actions, [...prepared, 'submit', 'chain.submit.v1']);
   }
 };
 

@@ -1,5 +1,6 @@
 use super::ledger_tests::{advance_native, complete_native_inputs, source_execution};
 use super::*;
+use crate::refusal::refused;
 use crate::{Plan, create_state};
 use serde_json::json;
 
@@ -116,7 +117,10 @@ fn finite_range_boundary_controls_prepare_and_check() -> anyhow::Result<()> {
         let control = root.join(format!("{stem}.witness.control.json"));
         let binding = root.join(format!("{stem}.witness.json"));
         let plan: Plan = serde_json::from_str(&impact)?;
-        assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+        assert_eq!(
+            plan.target.as_deref(),
+            Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+        );
         let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))]))?;
         let source_inputs = BTreeMap::from([
             ("enabled".into(), json!(true)),
@@ -193,6 +197,6 @@ fn finite_range_boundary_controls_prepare_and_check() -> anyhow::Result<()> {
         &ledger::structure::INITIAL_PARAMETERS,
         Default::default(),
     )?;
-    assert!(crate::check(&rejected, &circuit).is_err());
+    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
     Ok(())
 }

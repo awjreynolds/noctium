@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
@@ -27,8 +25,8 @@ fn private_bytes33_projection_matches_compact() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_PRIVATE_BYTES33_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     assert_eq!(
         oracle.cases.each_ref().map(|case| case.result),
         [[30, 0xa5, 0x5a], [30, 0, 0xff]]

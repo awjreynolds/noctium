@@ -1,12 +1,13 @@
 import Noctium.Verification.ImpactScheduleComparison
 import proofs.EscrowVaultPayout
+import proofs.StoredOperands
 
 namespace Noctium.EscrowVaultSchedule
 
 open Lean Verification Verification.NativeRelation Verification.NativeState
 open ImpactWireDecoder ImpactPlanAgreement ImpactScheduledAgreement
 open ImpactOperationAgreement ImpactExpressionEvaluation
-open EscrowVaultPayout (operations)
+open EscrowVaultPayout (operations amount)
 
 def context : EvalContext :=
   {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}
@@ -33,10 +34,10 @@ private def index (slot : Nat) : Json :=
   Json.mkObj [("op", .str "index"), ("pushPath", .bool Bool.false), ("slot", toJson slot)]
 
 private def popeq (expr : Json) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr), ("op", .str "popeq")]
+  Json.mkObj [("alignment", .str "bytes:8"), ("expression", expr), ("op", .str "popeq")]
 
-private def push (expr : Json) (storage : _root_.Bool) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr),
+private def push (alignment : String) (expr : Json) (storage : _root_.Bool) : Json :=
+  Json.mkObj [("alignment", .str alignment), ("expression", expr),
     ("op", .str "push"), ("storage", .bool storage)]
 
 private def insertOne : Json :=
@@ -48,23 +49,25 @@ def referencePlan : Json :=
   Json.mkObj [("operations", .arr #[
     Json.mkObj [("op", .str "dup")], index 1, popeq (asNative (reference "funded")),
     Json.mkObj [("op", .str "dup")], index 2, popeq (asNative (reference "previousCredit")),
-    push (constant 1) Bool.false, push (asNative uintZero) Bool.true, insertOne,
-    push (constant 2) Bool.false, push (asNative (reference "funded")) Bool.true, insertOne,
-    push (constant 3) Bool.false, push (reference "beneficiary") Bool.true, insertOne])]
+    push "bytes:1" (constant 1) Bool.false, push "bytes:8" (asNative uintZero) Bool.true, insertOne,
+    push "bytes:1" (constant 2) Bool.false,
+    push "bytes:8" (asNative (reference "funded")) Bool.true, insertOne,
+    push "bytes:1" (constant 3) Bool.false,
+    push "field" (reference "beneficiary") Bool.true, insertOne])]
 
 def Matches (raw : Json) : Prop :=
   ImpactScheduleComparison.«matches» 4 raw referencePlan = Bool.true
 
 private def schedule : List ScheduledOperation :=
   [⟨none, .dup⟩, ⟨none, .index 1 Bool.false none⟩,
-   ⟨none, .popeq "field" (asNative (reference "funded"))⟩,
+   ⟨none, .popeq "bytes:8" (asNative (reference "funded"))⟩,
    ⟨none, .dup⟩, ⟨none, .index 2 Bool.false none⟩,
-   ⟨none, .popeq "field" (asNative (reference "previousCredit"))⟩,
-   ⟨none, .push Bool.false "field" (constant 1)⟩,
-   ⟨none, .push Bool.true "field" (asNative uintZero)⟩, ⟨none, .insert 1⟩,
-   ⟨none, .push Bool.false "field" (constant 2)⟩,
-   ⟨none, .push Bool.true "field" (asNative (reference "funded"))⟩, ⟨none, .insert 1⟩,
-   ⟨none, .push Bool.false "field" (constant 3)⟩,
+   ⟨none, .popeq "bytes:8" (asNative (reference "previousCredit"))⟩,
+   ⟨none, .push Bool.false "bytes:1" (constant 1)⟩,
+   ⟨none, .push Bool.true "bytes:8" (asNative uintZero)⟩, ⟨none, .insert 1⟩,
+   ⟨none, .push Bool.false "bytes:1" (constant 2)⟩,
+   ⟨none, .push Bool.true "bytes:8" (asNative (reference "funded"))⟩, ⟨none, .insert 1⟩,
+   ⟨none, .push Bool.false "bytes:1" (constant 3)⟩,
    ⟨none, .push Bool.true "field" (reference "beneficiary")⟩, ⟨none, .insert 1⟩]
 
 private theorem decoded : decodePlanOperations referencePlan = .ok schedule := by
@@ -98,46 +101,17 @@ private theorem nativeRead (env : EvalEnv) (value : Scalar)
 private theorem amountRead (name : String) (env : EvalEnv) (value : Scalar)
     (lookup : env.lookup name = some (.uint (2 ^ 64 - 1) value.val))
     (width : value.val < 2 ^ 64) :
-    evaluateAligned 2 context env "field" (asNative (reference name)) = some (field value) := by
-  have decodedCast : ImpactExpressionNode.decode (asNative (reference name)) =
-      .ok (.cast "Native" (reference name)) := by with_unfolding_all rfl
-  have decodedName : ImpactExpressionNode.decode (reference name) =
-      .ok (.reference name) := by with_unfolding_all rfl
-  have limit : 2 ^ 64 - 1 ≤ ScalarPolicy.maxUint := by decide
-  have bounded : value.val ≤ 2 ^ 64 - 1 := by omega
-  have canonical : ImpactScalarPrimitives.canonical context.modulus
-      (.uint (2 ^ 64 - 1) value.val) = Bool.true := by
-    simp only [ImpactScalarPrimitives.canonical, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨⟨limit, bounded⟩, value.isLt⟩
-  have found : ImpactExpressionEvaluation.evaluate 1 context env (reference name) =
-      some (.uint (2 ^ 64 - 1) value.val) := by
-    rw [evaluate_decoded 0 context env decodedName]
-    simp [evaluateNode, evaluateReference, lookup, canonical]
-  have cast : ImpactExpressionEvaluation.evaluate 2 context env (asNative (reference name)) =
-      some (.native value.val) := by
-    rw [evaluate_decoded 1 context env decodedCast]
-    simp only [evaluateNode, found]
-    change ImpactScalarPrimitives.cast context.modulus .native (.uint (2 ^ 64 - 1) value.val) = _
-    simp [ImpactScalarPrimitives.cast, canonical, ImpactScalarPrimitives.scalarNumber?,
-      ImpactScalarPrimitives.nativeLiteral, show value.val < context.modulus from value.isLt]
-    rfl
-  unfold evaluateAligned
-  rw [cast]
-  change some (field (scalar value.val)) = _
-  rw [show scalar value.val = value from Fin.ext (scalar_no_wrap _ value.isLt)]
+    evaluateAligned 2 context env "bytes:8" (asNative (reference name)) = some (amount value) := by
+  exact StoredOperands.sized_operand (value := value) 8
+    (StoredOperands.uint_cast rfl (by with_unfolding_all rfl) (by with_unfolding_all rfl) lookup
+      (by decide) (Nat.le_of_lt_succ width)) ⟨by decide, by decide, width⟩
 
-private theorem slotOperand (env : EvalEnv) (slot : Nat) (bound : slot < context.modulus) :
-    evaluateAligned 2 context env "field" (constant slot) = some (field (scalar slot)) := by
-  have decodedLiteral : ImpactExpressionNode.decode (constant slot) =
-      .ok (.native (toString slot)) := by with_unfolding_all rfl
-  unfold evaluateAligned
-  rw [evaluate_decoded 1 context env decodedLiteral]
-  simp only [evaluateNode, ImpactDecimal.parseCanonical_toString, Bind.bind, Option.bind_some,
-    ImpactScalarPrimitives.nativeLiteral, ite_eq_left bound]
-  rfl
+private theorem slotOperand (env : EvalEnv) (slot : Nat) (bound : slot < 256) :
+    evaluateAligned 2 context env "bytes:1" (constant slot) = some (slotKey slot) :=
+  StoredOperands.slot_operand slot bound rfl (by with_unfolding_all rfl)
 
 private theorem cleared (env : EvalEnv) :
-    evaluateAligned 2 context env "field" (asNative uintZero) = some (field zero) := by
+    evaluateAligned 2 context env "bytes:8" (asNative uintZero) = some (amount zero) := by
   have decodedCast : ImpactExpressionNode.decode (asNative uintZero) =
       .ok (.cast "Native" uintZero) := by with_unfolding_all rfl
   have decodedZero : ImpactExpressionNode.decode uintZero =

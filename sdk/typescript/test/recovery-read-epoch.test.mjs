@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { entrypoint, fixedBytes, integer, noResult, protocolVersions, record, recoveryTransport } from "@noctium/sdk"
 
-const binding = {profile: "midnight-ledger-9-zkir-3.2.1", contract: "Test.Read", entrypoint: "read"}
+const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "Test.Read", entrypoint: "read"}
 const capabilities = ["recover", "read"]
 const host = {...protocolVersions, binding, capabilities}
 const state = record({first: integer(256n), second: integer(256n)})

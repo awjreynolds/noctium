@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::{refused, refused_in};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -61,11 +62,15 @@ fn explicit_field_arms_match_selected_native_relation() -> Result<()> {
             changed.preimage.communications_commitment.unwrap();
         assert_eq!(changed_randomness, original_randomness);
         assert_ne!(changed_commitment, original_commitment);
-        assert!(
-            changed.preimage.check(&relation).is_err(),
-            "{entrypoint} with choice {choice} accepted a changed bound result"
+        refused_in(
+            format_args!("{entrypoint} with choice {choice} accepted a changed bound result"),
+            changed.preimage.check(&relation),
+            "Communications commitment mismatch",
         );
-        assert!(check(&changed, &relation).is_err());
+        refused(
+            check(&changed, &relation),
+            "native circuit assertion or preimage check failed",
+        );
     }
     Ok(())
 }

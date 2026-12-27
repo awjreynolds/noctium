@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context as _;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -16,6 +16,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::{Serializable, tagged_serialize};
 use std::{
@@ -198,7 +199,10 @@ fn nested_fixed_bytes_record_cell_matches_compact() -> anyhow::Result<()> {
         .first_mut()
         .context("missing packed write input")?;
     *first_chunk = *first_chunk + Fr::from(1u64);
-    assert!(check(&written, &write_relation).is_err());
+    refused(
+        written.preimage.check(&write_relation),
+        "Public transcript input mismatch",
+    );
 
     let cleared = prepare(
         &reset,
@@ -401,7 +405,7 @@ fn sealed_record_cell_preserves_seeded_fields_and_rejects_mutation() -> anyhow::
             expression: Expr::Constant {
                 value: position.to_string(),
             },
-            alignment: "field".into(),
+            alignment: "bytes:1".into(),
         },
         Instruction::PushFields {
             storage: true,

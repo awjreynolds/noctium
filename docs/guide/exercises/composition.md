@@ -9,8 +9,8 @@ Read the [session rules](README.md) first. The exercise has three names:
 | `joint-invariant` | Both, afterwards | `Joint.lean` |
 
 A booth sells tickets, and each sale takes the same number from a quota held by
-another contract. The invariant is that tickets sold plus tickets left never
-changes. Neither contract can prove it alone.
+another contract. The invariant is that no sale changes tickets sold plus
+tickets left. Neither contract can prove it alone.
 
 The teams work in separate directories and share only `Terms.lean`, which
 `start` copies. It fixes the call and states what each team must certify. Do not
@@ -64,6 +64,9 @@ Run `check` on `joint-invariant` and record it as one attempt by both teams.
   that two different counts never share a commitment.
 - The exercise models one booth, one quota and one call. It does not model the
   order of calls inside an intent.
-- Nothing is deployed. The issue also asks for a funded local replay of the
-  exact pair. The project's own [composition evidence](../../development/composition-evidence.md)
-  has such replays for other contracts, and none for this pair.
+- `invariant` covers committed sales. The ledger also accepts a call to `take`
+  without a sale, and that lowers `left` alone.
+- You deploy nothing. The project ran its own reference pair on a local
+  development ledger. The [ticket pair evidence](../../development/ticket-pair-evidence.md)
+  shows what that run adds and which assumptions remain. It contains solutions,
+  so read it after the session.

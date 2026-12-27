@@ -71,7 +71,7 @@ if [[ $mode != exercise ]]; then
     "#print axioms $registry.privacy" >"$work/Axioms.lean"
   lean --root="$work" "$work/Axioms.lean" >"$work/axioms.log"
   lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --emit witness --output "$work/artifacts" >&2
   python3 scripts/proofs/report-eligibility-registry.py --work "$work" --trusted-model-sha256 "$2" >&2
   if [[ $mode == --profile ]]; then cat "$work/proof-profile.json"; else cat "$work/proof-profile.md"; fi
@@ -125,3 +125,4 @@ grep -F "Noctium.Verification.PrivacyObligation $policy" "$work/error"
 grep -F "$location" "$work/error"
 reject proof_scaffold_contract_mismatch scaffold "$module" EscrowVault.release "$policy" functional
 reject proof_scaffold_operation_missing scaffold "$module" EligibilityRegistry.release "$policy" functional
+echo "Eligibility workbench checked"

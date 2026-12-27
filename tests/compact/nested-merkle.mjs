@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   ContractState, createCircuitContext, createConstructorContext, dummyContractAddress,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v2';
 import { Contract, ledger } from './compact/contract/index.js';
 
 const contract = new Contract({});

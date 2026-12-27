@@ -19,8 +19,9 @@ theorem requireAbsent_source_evaluates (state : List StateDecl) (name : String)
       state name keyTy keyExpr base support accepted
   cases projected : (GenericStateWriteEvaluation.scalarProjection support keyExpr).eval ctx env with
   | error message =>
-    simp [operations, List.mapM_cons, GenericStateOps.evalOp, GenericStateOps.evalAligned,
-      projected, bind, Except.bind, pure, Except.pure] at evaluated
+    obtain ⟨reason, failed⟩ := GenericStateOps.evalAligned_stored_error ctx env keyTy projected
+    simp [operations, List.mapM_cons, GenericStateOps.evalOp, failed, bind, Except.bind, pure,
+      Except.pure] at evaluated
   | ok number =>
     obtain ⟨key, sourceEval, _⟩ :=
       GenericStateWriteInversion.scalarProjection_invert ctx env support keyExpr

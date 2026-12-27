@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export pure circuit concatenate(empty0: Bytes<0>, payload3: Bytes<3>): [Bytes<2>, Bytes<3>, Bytes<0>] {

@@ -1,28 +1,38 @@
 {
-  "schemaVersion": 1,
-  "checkedOn": "2026-11-16",
-  "scope": "actual claim scalar/Boolean/hash target relation and JSON-tree certificate",
-  "sourceSha256": "5a2e0f2f8b087567d00a274bc64bfb893b4ddf70fb459923ccd2db05be1bf771",
-  "standaloneArtifactSha256": "c3a8c9aad701302d54e630961ff159a97e5957e699ae6fc14cc7d5aa78d3395c",
-  "proofExportSha256": "cbce2abc5c223b380ab654e2e4dd4c961ae7ae92e59641dedcbe47250f433c4b",
+  "schemaVersion": 2,
+  "commit": "72107f85ef4ed108da100939581e00144b0381fd",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "target": {
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+  },
+  "arbitrarySatisfyingWitnessSoundness": true,
+  "artifactSha256": "b82fad3c2d49ab1ae542f2d1dccfb913c49738051b6c26b9ceb0aafd77739dfb",
   "axioms": [
     "Classical.choice",
     "Quot.sound",
     "propext"
   ],
-  "kernelReplayed": true,
-  "arbitrarySatisfyingWitnessSoundness": true,
-  "sourceCompleteness": true,
+  "byteParserCorrespondenceProved": false,
+  "compiledContractVerified": false,
+  "compilerBuildAuthenticated": false,
   "hashAgreementRequired": true,
+  "kernelReplayed": true,
+  "ledgerStatePreservationProved": false,
   "mutantsRejected": [
     "swapped-first-path-selector",
     "missing-root-assertion"
   ],
+  "proofExportSha256": "357e5781a2066f2b56adac446409804f7c710259d9ec731ed914e6d65e8ca56f",
+  "scope": "actual claim scalar/Boolean/hash target relation and JSON-tree certificate",
+  "sourceCompleteness": true,
+  "sourceSha256": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
+  "status": "passed",
   "nativeQualification": {
-    "scope": "native implementation qualification; no arbitrary-internal-witness proof, ledger call or byte certificate",
-    "sourceRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-    "artifactSha256": "c3a8c9aad701302d54e630961ff159a97e5957e699ae6fc14cc7d5aa78d3395c",
-    "checkerModuleSha256": "a4ec641776c45bd06fe033f25b8d74fccca7900d5e97cc360468ddeacfa2424c",
+    "scope": "official checker on the claim; no ledger call, byte certificate or witness soundness proof",
+    "nativeVersion": "4.0.0-rc.2",
+    "checkerWasmSha256": "cefd2c8505a15b39c4bc6247933c9729e81c8c4b290ea9558abac7e7c7379fb4",
+    "artifactSha256": "b82fad3c2d49ab1ae542f2d1dccfb913c49738051b6c26b9ceb0aafd77739dfb",
     "outputBinding": "Final Impact authenticates the returned nullifier. Standalone Output alone is a host observation.",
     "publicDevelopmentFixture": {
       "secret": "42",
@@ -89,23 +99,9 @@
     ],
     "proof": {
       "nativeKeygenSucceeded": true,
-      "serverSelfVerified": true,
-      "proofBytes": 3852,
-      "proofSha256": "d9a793c602ba642952ffafeaafc0809b42323ca999bc6a82f4ad2fd2f2dfa61e"
+      "otherVerifierKeyRefused": true,
+      "proofBytes": 2993,
+      "proofSha256": "b6d91b0667cdecafda598ee8cf7ebe3378539b053f840646c5c42be0e2e5000f"
     }
-  },
-  "byteParserCorrespondenceProved": false,
-  "compilerBuildAuthenticated": false,
-  "ledgerStatePreservationProved": false,
-  "compiledContractVerified": false,
-  "reproduction": "python3 scripts/proofs/check-private-claim-lowering.py",
-  "nativeReproduction": "node tests/private-claim-lowering-checker.mjs OFFICIAL_321_CHECKER .noctium/audits/private-claim-lowering/emitted/claimRelation.zkir [NATIVE_321_CLI]",
-  "boundary": "Kernel theorem and quoted JSON-tree identity; exact byte/build/key/deployment chain remains open.",
-  "historicalDisplayOnly": true,
-  "originalRecordSha256": "4ff9674d9266a219d10ed48644deac4ba14d72c75acf448703f7fd532dbbbe83",
-  "originalRecordCommit": "d30745c936ed04f90135ee7cb6c2dc6e1b45dae0",
-  "originalRecordPath": "tests/private-claim-lowering-evidence.json",
-  "originalRecordUrl": "https://github.com/awjreynolds/noctium/blob/d30745c936ed04f90135ee7cb6c2dc6e1b45dae0/tests/private-claim-lowering-evidence.json",
-  "currentSourceQualified": false,
-  "historicalScopeNote": "Paths and labels are normalized for current branding. Retained hashes and qualification claims apply to the original record and its pinned source and implementation commits, not to the current renamed source tree."
+  }
 }

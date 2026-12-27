@@ -13,18 +13,18 @@ noctium_circuit issue70DerivedCrypto where
   public pk : JubjubPoint
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
   assert eq(account, persistentHash32(accountSecret))
-  let keyScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let keyScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   assert eq(pk, jubjubMulGenerator(keyScalar))
   assert eq(eq(pk, identity), false)
-  let balanceR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let balanceR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:balance")])) )
-  let memoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:memo")])) )
   assert eq(eq(jubjubScalarToNative(balanceR), 0), false)
   assert eq(eq(jubjubScalarToNative(memoR), 0), false)
   let value : Native := cast(Native, amount)
-  let valuePoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(value))
+  let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(value))
   let c1 : JubjubPoint := jubjubMulGenerator(balanceR)
   let c2 : JubjubPoint := jubjubAdd(valuePoint, jubjubMul(pk, balanceR))
   assert eq(jubjubAdd(c2, jubjubNeg(jubjubMul(c1, keyScalar))), valuePoint)
@@ -57,9 +57,9 @@ noctium_circuit issue70OpenZeppelinVectors where
   let accountHash : Bytes32 := persistentHashVector32([accountKey])
   let encryptionScalarNative : Native := degradeToNative(persistentHashVector32([
     bytes32("ElGamal:secretToScalar"), accountKey]))
-  let encryptionKeyScalar : JubjubScalar := jubjubScalarFromNative(encryptionScalarNative)
-  let recipientScalar : JubjubScalar := jubjubScalarFromNative(111222333444555)
-  let ephemeralScalar : JubjubScalar := jubjubScalarFromNative(424242)
+  let encryptionKeyScalar : JubjubScalar := reduceToJubjubScalar(encryptionScalarNative)
+  let recipientScalar : JubjubScalar := reduceToJubjubScalar(111222333444555)
+  let ephemeralScalar : JubjubScalar := reduceToJubjubScalar(424242)
   let recipientPk : JubjubPoint := jubjubMulGenerator(recipientScalar)
   let ephemeralPk : JubjubPoint := jubjubMulGenerator(ephemeralScalar)
   let shared : JubjubPoint := jubjubMul(recipientPk, ephemeralScalar)

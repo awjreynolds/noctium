@@ -71,7 +71,8 @@ private theorem normalized_return_observations (ctx : EvalContext) (hash : Hash)
 
 /-- The accepted expected return terms observe the same scalar values and
 preserve the source return order. -/
-theorem expected_returns_observe_source (state : List StateDecl) (entry : Entrypoint)
+theorem expected_returns_observe_source (state : List StateDecl) [FlatRoot state]
+    (entry : Entrypoint)
     (plan : Impact.Plan) (expected : Expected) (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash) (witness : Assignment)
     (sourceFrame : OutputFrame) (values returned : EvalEnv)

@@ -6,12 +6,12 @@ open Lean Verification Verification.NativeRelation Verification.NativeState
 open ImpactWireDecoder ImpactPlanAgreement ImpactScheduledAgreement
 open ImpactOperationAgreement ImpactExpressionEvaluation
 
-/-- The stored Bool uses the field alignment of the generated Impact plan. -/
+/-- The stored Bool is a cell of one byte, as in the generated Impact plan. -/
 def initial (registered registeredTag : Scalar) (used : _root_.Bool) : Machine :=
-  ⟨[.vector [.cell (field registered), .cell (field registeredTag), .cell (field (bit used))]], []⟩
+  ⟨[.vector [.cell (field registered), .cell (field registeredTag), .cell (boolean used)]], []⟩
 
 def reads (registered registeredTag : Scalar) (used : _root_.Bool) : List Cell :=
-  [field registered, field registeredTag, field (bit used)]
+  [field registered, field registeredTag, boolean used]
 
 def successor (registered registeredTag : Scalar) (used : _root_.Bool) : Machine :=
   {initial registered registeredTag Bool.true with reads := reads registered registeredTag used}
@@ -19,12 +19,12 @@ def successor (registered registeredTag : Scalar) (used : _root_.Bool) : Machine
 def operations (registered registeredTag : Scalar) (used : _root_.Bool) : List Op :=
   [.dup, .index 0 Bool.false, .popeq (field registered),
    .dup, .index 1 Bool.false, .popeq (field registeredTag),
-   .dup, .index 2 Bool.false, .popeq (field (bit used)),
-   .push (field (scalar 2)) Bool.false, .push (field one) Bool.true, .insert 1]
+   .dup, .index 2 Bool.false, .popeq (boolean used),
+   .push (slotKey 2) Bool.false, .push (boolean Bool.true) Bool.true, .insert 1]
 
 private theorem runWithRead (registered registeredTag : Scalar) (observed used : _root_.Bool) :
     run (operations registered registeredTag observed) (initial registered registeredTag used) =
-      if field (bit used) = field (bit observed) then some (successor registered registeredTag used)
+      if boolean used = boolean observed then some (successor registered registeredTag used)
       else none := by
   unfold operations initial
   rw [run_dup, run_index_vector _ _ _ (.cell (field registered)) _ _ _ rfl]
@@ -33,8 +33,8 @@ private theorem runWithRead (registered registeredTag : Scalar) (observed used :
     run_index_vector _ _ _ (.cell (field registeredTag)) _ _ _ rfl]
   change run (.popeq (field registeredTag) :: _) ⟨.cell (field registeredTag) :: _, _⟩ = _
   rw [run_popeq, ite_eq_left rfl, ite_eq_right (by decide : Bool.false ≠ Bool.true), run_dup,
-    run_index_vector _ _ _ (.cell (field (bit used))) _ _ _ rfl]
-  change run (.popeq (field (bit observed)) :: _) ⟨.cell (field (bit used)) :: _, _⟩ = _
+    run_index_vector _ _ _ (.cell (boolean used)) _ _ _ rfl]
+  change run (.popeq (boolean observed) :: _) ⟨.cell (boolean used) :: _, _⟩ = _
   rw [run_popeq]
   rfl
 
@@ -110,18 +110,18 @@ private def setUsed : Json :=
 private def index (slot : Nat) : Json :=
   Json.mkObj [("op", .str "index"), ("pushPath", .bool Bool.false), ("slot", toJson slot)]
 
-private def popeq (expr : Json) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr), ("op", .str "popeq")]
+private def popeq (alignment : String) (expr : Json) : Json :=
+  Json.mkObj [("alignment", .str alignment), ("expression", expr), ("op", .str "popeq")]
 
 private def push (expr : Json) (storage : _root_.Bool) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr),
+  Json.mkObj [("alignment", .str "bytes:1"), ("expression", expr),
     ("op", .str "push"), ("storage", .bool storage)]
 
 def referencePlan : Json :=
   Json.mkObj [("operations", .arr #[
-    Json.mkObj [("op", .str "dup")], index 0, popeq (reference "registeredBeneficiary"),
-    Json.mkObj [("op", .str "dup")], index 1, popeq (reference "registeredTag"),
-    Json.mkObj [("op", .str "dup")], index 2, popeq spent,
+    Json.mkObj [("op", .str "dup")], index 0, popeq "field" (reference "registeredBeneficiary"),
+    Json.mkObj [("op", .str "dup")], index 1, popeq "field" (reference "registeredTag"),
+    Json.mkObj [("op", .str "dup")], index 2, popeq "bytes:1" spent,
     push (constant 2) Bool.false, push setUsed Bool.true,
     Json.mkObj [("n", toJson (1 : Nat)), ("op", .str "insert")]])]
 
@@ -134,9 +134,9 @@ private def schedule : List ScheduledOperation :=
    ⟨none, .dup⟩, ⟨none, .index 1 Bool.false none⟩,
    ⟨none, .popeq "field" (reference "registeredTag")⟩,
    ⟨none, .dup⟩, ⟨none, .index 2 Bool.false none⟩,
-   ⟨none, .popeq "field" spent⟩,
-   ⟨none, .push Bool.false "field" (constant 2)⟩,
-   ⟨none, .push Bool.true "field" setUsed⟩,
+   ⟨none, .popeq "bytes:1" spent⟩,
+   ⟨none, .push Bool.false "bytes:1" (constant 2)⟩,
+   ⟨none, .push Bool.true "bytes:1" setUsed⟩,
    ⟨none, .insert 1⟩]
 
 private theorem decoded : decodePlanOperations referencePlan = .ok schedule := by
@@ -169,7 +169,7 @@ private theorem nativeRead (name : String) (env : EvalEnv) (value : Scalar)
 
 private theorem spentRead (env : EvalEnv) (used : _root_.Bool)
     (lookup : env.lookup "spent" = some (.bool used)) :
-    evaluateAligned 2 context env "field" spent = some (field (bit used)) := by
+    evaluateAligned 2 context env "bytes:1" spent = some (boolean used) := by
   have decodedCast : ImpactExpressionNode.decode spent =
       .ok (.cast "Native" (reference "spent")) := by with_unfolding_all rfl
   have decodedName : ImpactExpressionNode.decode (reference "spent") =
@@ -193,13 +193,13 @@ private theorem literal (env : EvalEnv) (fuel value : Nat) (bound : value < cont
     ImpactScalarPrimitives.nativeLiteral, ite_eq_left bound]
 
 private theorem slotOperand (env : EvalEnv) :
-    evaluateAligned 2 context env "field" (constant 2) = some (field (scalar 2)) := by
+    evaluateAligned 2 context env "bytes:1" (constant 2) = some (slotKey 2) := by
   unfold evaluateAligned
   rw [literal env 1 2 (by decide)]
   rfl
 
 private theorem updateOperand (env : EvalEnv) :
-    evaluateAligned 2 context env "field" setUsed = some (field one) := by
+    evaluateAligned 2 context env "bytes:1" setUsed = some (boolean Bool.true) := by
   have decodedSelect : ImpactExpressionNode.decode setUsed =
       .ok (.select enabled (constant 1) (constant 0)) := by with_unfolding_all rfl
   have decodedBool : ImpactExpressionNode.decode enabled =

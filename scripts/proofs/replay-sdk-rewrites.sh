@@ -8,7 +8,7 @@ source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/sdk-rewrites.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 compiler=(.lake/build/bin/noctium compile)
 if [[ ${1:-} == --from-inventory ]]; then
   [[ $# -ge 2 && $2 == /* && -f $2/sdk-registry.json ]] || exit 2

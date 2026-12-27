@@ -1,17 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
-use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, Instruction, Plan, Value, check, field_value,
+    Db, Expr, Instruction, Plan, Value, check,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     merkle::merkle_tree_at,
     prepare,
     zkir::IrSource,
 };
-use onchain_runtime::state::{ChargedState, StateValue};
+use onchain_runtime::state::{ChargedState, ContractState};
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{collections::BTreeMap, path::PathBuf};
-use transient_crypto::curve::Fr;
 
 const BASE: ForeignType = ForeignType::new(ForeignFamily::Secp256k1, ForeignRole::Base);
 const SCALAR: ForeignType = ForeignType::new(ForeignFamily::Curve25519, ForeignRole::Scalar);
@@ -24,33 +21,32 @@ fn artifacts() -> PathBuf {
         .expect("set NOCTIUM_FOREIGN_KEY_ARTIFACTS to fresh compiler outputs")
 }
 
-fn foreign_value(ty: ForeignType, round: u8) -> ForeignValue {
+fn number(ty: ForeignType, digits: &[(usize, u8)]) -> ForeignValue {
     let mut bytes = vec![0; ty.byte_len()];
-    if ty == POINT && round == 2 {
-        return ForeignValue::zero(ty).unwrap();
-    }
-    if ty == POINT {
-        bytes.fill(0x66);
-        bytes[0] = 0x58;
-    } else if ty == SECP_POINT && round == 2 {
-        return ForeignValue::zero(ty).unwrap();
-    } else if ty == SECP_POINT {
-        bytes = hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
-            .unwrap();
-    } else {
-        bytes[0] = round;
+    for (position, digit) in digits {
+        bytes[*position] = *digit;
     }
     ForeignValue::from_bytes(ty, &bytes).unwrap()
 }
 
-fn aligned_key(value: &ForeignValue) -> AlignedValue {
-    let fields: Vec<_> = value
-        .encode()
-        .unwrap()
-        .into_iter()
-        .map(field_value)
-        .collect();
-    AlignedValue::concat(fields.iter())
+fn generator(ty: ForeignType, compressed: &str) -> ForeignValue {
+    ForeignValue::from_bytes(ty, &hex::decode(compressed).unwrap()).unwrap()
+}
+
+fn assert_compact_state(state: &ChargedState<Db>, name: &str) {
+    let recorded: Json =
+        serde_json::from_str(include_str!("fixtures/foreign-keys/compact.json")).unwrap();
+    let snapshot = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
+    let mut bytes = Vec::new();
+    tagged_serialize(&snapshot, &mut bytes).unwrap();
+    assert_eq!(
+        json!(hex::encode(bytes)),
+        recorded["states"][name],
+        "{name}"
+    );
 }
 
 fn inputs(
@@ -87,49 +83,6 @@ fn inputs(
     ])
 }
 
-fn slot(plan: &Plan, name: &str) -> usize {
-    plan.state
-        .iter()
-        .position(|declaration| declaration.name == name)
-        .unwrap()
-}
-
-fn assert_map_keys(state: &ChargedState<Db>, slot: usize, keys: &[AlignedValue]) {
-    let StateValue::Array(slots) = state.get_ref() else {
-        panic!("expected state slots")
-    };
-    let StateValue::Map(map) = slots.get(slot).unwrap() else {
-        panic!("expected map state")
-    };
-    assert_eq!(map.size(), keys.len());
-    for key in keys {
-        assert!(map.get(key).is_some(), "expected key in ledger map");
-    }
-}
-
-fn assert_nested_map_keys(
-    state: &ChargedState<Db>,
-    slot: usize,
-    owner: &AlignedValue,
-    keys: &[AlignedValue],
-) {
-    let StateValue::Array(slots) = state.get_ref() else {
-        panic!("expected state slots")
-    };
-    let StateValue::Map(outer) = slots.get(slot).unwrap() else {
-        panic!("expected outer map")
-    };
-    let parent = outer.get(owner).expect("outer map key exists");
-    let StateValue::Map(map) = &*parent else {
-        panic!("expected nested map")
-    };
-    assert_eq!(outer.size(), 1);
-    assert_eq!(map.size(), keys.len());
-    for key in keys {
-        assert!(map.get(key).is_some(), "expected nested foreign key");
-    }
-}
-
 #[test]
 #[ignore = "requires fresh compiler outputs in NOCTIUM_FOREIGN_KEY_ARTIFACTS"]
 fn foreign_keys_work_in_maps_sets_nested_paths_and_merkle_reads() {
@@ -144,40 +97,30 @@ fn foreign_keys_work_in_maps_sets_nested_paths_and_merkle_reads() {
             .as_slice(),
     )
     .unwrap();
-    let base_slot = slot(&plan, "baseValues");
-    let direct_scalar_slot = slot(&plan, "scalarValues");
-    let point_map_slot = slot(&plan, "pointValues");
-    let secp_map_slot = slot(&plan, "secpValues");
-    let set_slot = slot(&plan, "registeredPoints");
-    let scalar_slot = slot(&plan, "nestedScalars");
-    let group_slot = slot(&plan, "pointGroups");
-    let owner_key = field_value(Fr::from(7u64));
     let first = [
-        foreign_value(BASE, 5),
-        foreign_value(SCALAR, 3),
-        foreign_value(POINT, 2),
-        foreign_value(SECP_POINT, 2),
+        number(BASE, &[(0, 5)]),
+        number(SCALAR, &[(0, 3)]),
+        ForeignValue::zero(POINT).unwrap(),
+        ForeignValue::zero(SECP_POINT).unwrap(),
     ];
     let second = [
-        foreign_value(BASE, 9),
-        foreign_value(SCALAR, 6),
-        foreign_value(POINT, 1),
-        foreign_value(SECP_POINT, 1),
+        number(BASE, &[(1, 9), (25, 3)]),
+        number(SCALAR, &[(1, 6), (27, 2)]),
+        generator(POINT, &format!("58{}", "66".repeat(31))),
+        generator(
+            SECP_POINT,
+            "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        ),
     ];
-    let second_base_key = aligned_key(&second[0]);
-    let second_direct_scalar_key = aligned_key(&second[1]);
-    let second_point_map_key = aligned_key(&second[2]);
-    let second_secp_map_key = aligned_key(&second[3]);
-    let second_scalar_key = aligned_key(&second[1]);
-    let second_point_key = aligned_key(&second[2]);
     let mut state = noctium_runtime::constructor::construct_state(&plan, &BTreeMap::new()).unwrap();
+    assert_compact_state(&state, "initial");
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
 
-    for (keys, amount, leaf, removing, before, after) in [
-        (&first, 10, 0xa1, false, false, true),
-        (&second, 20, 0xb2, false, false, true),
-        (&first, 30, 0xc3, true, true, false),
+    for (name, keys, amount, leaf, removing, before, after) in [
+        ("first", &first, 10, 0xa1, false, false, true),
+        ("second", &second, 5120, 0xb2, false, false, true),
+        ("removed", &first, 30, 0xc3, true, true, false),
     ] {
         let execution = prepare(
             &plan,
@@ -219,20 +162,8 @@ fn foreign_keys_work_in_maps_sets_nested_paths_and_merkle_reads() {
             })
         );
         state = execution.after.state;
+        assert_compact_state(&state, name);
     }
-
-    assert_map_keys(&state, base_slot, &[second_base_key.clone()]);
-    assert_map_keys(&state, direct_scalar_slot, &[second_direct_scalar_key]);
-    assert_map_keys(&state, point_map_slot, &[second_point_map_key]);
-    assert_map_keys(&state, secp_map_slot, &[second_secp_map_key]);
-    assert_map_keys(&state, set_slot, &[second_point_key.clone()]);
-    assert_nested_map_keys(
-        &state,
-        scalar_slot,
-        &owner_key,
-        &[second_scalar_key.clone()],
-    );
-    assert_nested_map_keys(&state, group_slot, &owner_key, &[second_point_key.clone()]);
 
     let first_tree = merkle_tree_at(
         &plan.state,

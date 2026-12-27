@@ -1,5 +1,8 @@
 # Structured helper bodies with native state
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 Structured helper bodies express typed cell reads, map reads, membership queries and writes alongside lexical bindings, helper calls and guarded branches. The compiler lowers these statements into the existing ordered `Entrypoint.effects` and `effectGuards`, then uses the native Impact and ZKIR backends. This adds source capability without a new native opcode.
 
 ## Authoring
@@ -61,7 +64,7 @@ State-only cases retain their consumed circuit and ledger plan. Witness cases al
 
 The Lean checks build `Noctium.Witness.Semantics` and exercise its bounded recording and replay model. Cell and Map statements, structured control, and newer Boolean, byte and curve forms stay outside replay admission. Broader preservation qualification remains under [semantic preservation](https://github.com/awjreynolds/noctium/issues/21).
 
-The current compiler build, source export and focused native map case pass. The native case runs in 0.02 seconds after compilation. The shared native build directory occupies 1.1 GiB with the POC build settings.
+The current compiler build, source export and focused native map case pass.
 
 ## State-dependent typed witnesses
 
@@ -75,38 +78,32 @@ The focused Rust case covers balance 3, provider result 7, updated balance/retur
 
 This source integration uses scalar cell/map values and scalar or Unit results. Native and typed byte/curve cases have scoped runtime evidence below. Aggregate state bodies, portable bindings and general source-preservation proofs need separate evidence. No new opcode, key, proof or deployment accompanies this slice.
 
-State-dependent witness implementation revision: `4b3b37e018ed5f8406caa3a91bcbf3428d9925a5`. Four focused runtime cases pass in 0.02 seconds. Two existing guarded-witness cases pass in 0.01 seconds. The compiler and source export pass.
+State-dependent witness implementation revision: `4b3b37e018ed5f8406caa3a91bcbf3428d9925a5`. Four focused runtime cases and two existing guarded-witness cases pass. The compiler and source export pass.
 
-## Nested hosted branches on Ledger 9
+## Nested hosted branches on Ledger 10
 
 The [guarded fixture](../../tests/GuardedLedgerLocalnet.lean) explicitly releases two private activity flags. The active path narrows an input, writes a marker, reads the balance for a typed provider, writes and rereads the balance, and stages the provider result. The other branches mark their selection and skip the provider and stage.
 
 The native bundle validator now observes the ordered scope of grouped `let` bindings in witness guards. Each initializer sees the earlier bindings. A reference to a later binding remains a free reference and must resolve to an available input.
 
-The [Compact oracle](../../tests/compact/GuardedLedger.compact) and [runner](../../tests/compact/guarded-ledger.mjs) exercise the same three public state transitions and two active failures using Compact 0.36.1 and runtime 0.21.0. The Rust fixture uses Noctium's Lean artifacts, native prover and transaction SDK.
+The [Compact oracle](../../tests/compact/GuardedLedger.compact) and [runner](../../tests/compact/guarded-ledger.mjs) exercise the same three public state transitions and two active failures using Compact 0.38.0 and runtime 0.23.0. The Rust fixture uses Noctium's Lean artifacts, native prover and transaction SDK.
 
-The pinned Ledger 9 node finalized the deployment and all three calls at one address. The SDK matched the full predicted contract bytes at each inclusion block. The active call committed its staged private write after finality. The two inactive calls staged zero writes.
+The [Ledger 10 node](guarded-ledger-localnet-receipts.json) finalized the deployment and all three calls at one address. The SDK matched the full predicted contract bytes at each inclusion block. The active call committed its staged private write after finality. The two inactive calls staged zero writes.
 
 | Finalized block | Outer guard | Inner guard | Balance | Mark | Provider calls |
 | ---: | --- | --- | ---: | ---: | ---: |
-| 75 | Deployment | | 3 | 0 | 0 |
-| 78 | True | True | 10 | 1 | 1 |
-| 81 | True | False | 10 | 2 | 0 |
-| 84 | False | True | 10 | 3 | 0 |
+| 455 | Deployment | | 3 | 0 | 0 |
+| 459 | True | True | 10 | 1 | 1 |
+| 462 | True | False | 10 | 2 | 0 |
+| 465 | False | True | 10 | 3 | 0 |
 
-The active native transcript wrote the mark, read the original balance, wrote the updated balance, then read it for the assertion and the return. Inactive calls only wrote the mark and read the balance for the return. The fixture also rejects an active narrowing overflow, a failed active assertion, and a changed proof transcript. The compiled relation uses K9 and 282 rows. [Retained localnet receipts](guarded-ledger-localnet-receipts.json)
+The active native transcript wrote the mark, read the original balance, wrote the updated balance, then read it for the assertion and the return. Inactive calls only wrote the mark and read the balance for the return. The fixture also rejects an active narrowing overflow, a failed active assertion, and a changed proof transcript.
 
-Compile the guarded fixture with `--emit ledger --emit witness` and the 3.2.1 target profile. Assemble its authenticated bundle with the native keys, live ledger parameters and both witness sidecars. [Bundle workflow](portable-artifacts.md#build-and-use)
+One command compiles the fixture, makes the keys and repeats the run on a disposable node.
 
 ```sh
-NOCTIUM_GUARD_BUNDLE=/path/to/bundle \
-NOCTIUM_GUARD_MANIFEST_SHA256=MANIFEST_SHA256 \
-NOCTIUM_GUARD_PARAMETER_CACHE=/path/to/verified/parameters \
-NOCTIUM_GUARD_NODE=http://127.0.0.1:19944 \
-NOCTIUM_GUARD_JOURNAL=/absolute/path/to/development-journal \
-cargo test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321,localnet \
-  --test guarded_ledger_localnet -- --ignored --nocapture
+python3 -B scripts/replay-live-receipts.py --cache PARAMETERS \
+  guarded-ledger-localnet-receipts
 ```
 
 ## Typed byte and curve state
@@ -119,7 +116,7 @@ The focused [Rust case](../../runtime/src/witness_execution/typed_ledger_tests.r
 
 The source type gate covers registered scalar families. This combined native case samples one foreign field family. Other foreign overloads, nested/aggregate helper state, exotic map keys, portable bindings and general preservation remain separate obligations. No new opcode, key, proof or deployment accompanies this extension.
 
-Typed state implementation revision: `fe73696b64e3d1170aab3e31a17f3ae97b799d6a`. The compiler, source export, byte semantics and eight combined/previous runtime cases pass. The native cases finish in 0.04 seconds.
+Typed state implementation revision: `fe73696b64e3d1170aab3e31a17f3ae97b799d6a`. The compiler, source export, byte semantics and eight combined/previous runtime cases pass.
 
 
 ## Finite range loops
@@ -159,7 +156,7 @@ lowering through the Helpers API.
   .stage "private" "loop/last" .native (.ref "delta")]
 ```
 
-The Native index is local to each iteration. Bounds must be ordered constants no greater than `2^248 - 1`. General bodies have a 1,024-iteration cap to bound static expansion. A separate saturating budget rejects oversized nested bodies before cloning. Compact 0.36.1 accepts the same endpoint and rejects counts above 16,777,216. Empty ranges still typecheck their bodies. Returns inside a loop body reject, including unreachable returns. A called helper retains its own return scope. [Compact bound checks](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/analysis-passes/expand-modules-and-types.ss#L1243)
+The Native index is local to each iteration. Bounds must be ordered constants no greater than `2^248 - 1`. General bodies have a 1,024-iteration cap to bound static expansion. A separate saturating budget rejects oversized nested bodies before cloning. Compact 0.38.0 accepts the same endpoint and rejects counts above 16,777,216. Empty ranges still typecheck their bodies. Returns inside a loop body reject, including unreachable returns. A called helper retains its own return scope. [Compact bound checks](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/compiler/analysis-passes/expand-modules-and-types.ss#L1375)
 
 Circuit loops expand statically. Each cloned witness call receives a distinct site identity. Constant scope branches lower only their selected path, avoiding repeated copies of the remaining iterations. Later effects exclude expired iteration-local bindings. Dynamic branch lowering retains its existing guarded continuation behavior.
 
@@ -171,13 +168,13 @@ fixture opts in to a 1,201-request budget, including the reserved CAS request.
 A calculated alias uses the general range budget. The native session stops
 when the request budget is exhausted or a provider fails.
 
-Compact 0.36.1 with Runtime 0.21.0 and Noctium's Ledger 9.1.0.1 and ZKIR 3.2.1 host path both ran the same 1,025 callback indices in order and returned zero. The native test checks the emitted relation, rejects a typed budget of 1,027 and stops after an injected failure at index 3. One local emission produced a 600,979-byte witness control file, a 182-byte relation and a 985-byte Impact plan. Source paths appear in the control file. [Reproduction and scope](https://github.com/awjreynolds/noctium/issues/1468)
+Compact 0.38.0 with Runtime 0.23.0 and Noctium's Ledger 9.1.0.1 and ZKIR 3.2.1 host path both ran the same 1,025 callback indices in order and returned zero. The native test checks the emitted relation, rejects a typed budget of 1,027 and stops after an injected failure at index 3. One local emission produced a 600,979-byte witness control file, a 182-byte relation and a 985-byte Impact plan. Source paths appear in the control file. [Reproduction and scope](https://github.com/awjreynolds/noctium/issues/1468)
 
 The three-iteration fixture initially occupied 1,954,016 bytes for its Impact plan and 42,783 bytes for ZKIR. Selecting constant branches once and excluding expired iteration bindings reduces these to 226,696 and 13,710 bytes respectively. This measures artifact size, without a new timing, K or proof benchmark.
 
 Most ordinary range bodies expand into separate lexical blocks. Their depth
 charge reflects the statements, lexical nesting, and control frames.
-The work budget counts every expanded copy. Compact 0.36.1 and Noctium's
+The work budget counts every expanded copy. Compact 0.38.0 and Noctium's
 native session replay 16 and 32 ordered UInt8 callback arguments with
 distinct Native results. A bad provider value at index 19 stops the loop.
 The native circuit checker also rejects a modified private transcript.
@@ -195,13 +192,8 @@ changed private response. The existing 1,201-request host limit and
 
 The [source example](../../tests/FiniteRangeWitness.lean) performs three ordered read/provider/write/stage iterations. Its [native case](../../runtime/src/witness_execution/range_ledger_tests.rs) checks provider inputs `(1,0)`, `(2,1)`, `(3,3)`, final public total 6 and staged private value 3. An inactive outer branch makes no provider calls, stages no writes and preserves total 0. Both completed paths pass the selected native checker.
 
-On funded isolated Ledger 9 localnet, the native Rust SDK finalized deployment
-at block 27, the inactive call at block 30, and the active call at block 33.
-The inactive call kept total 0 with zero provider requests and no private
-stage. The active call read and wrote the ledger in order, finalized total 6,
-and committed the last private stage only after the finalized contract state
-matched the predicted bytes. Native key generation reported K8 and 220 rows.
-Removing the guard's explicit disclosure rejects the attempted public state
-access before emission. [Finalized receipts](finite-range-localnet-receipts.json)
+The inactive call makes no provider request. The active call reads and writes
+the ledger in order. Removing the guard's explicit disclosure rejects the
+attempted public state access before emission. Finalized calls need evidence on Ledger 10.
 
 [Generic ranges](generics.md#generic-finite-ranges) in the Helpers API resolve compile-time Nat expressions through the same preparation path. Readable [container loops, map and fold](iteration.md#readable-witness-circuits) share the staged Helpers backend.

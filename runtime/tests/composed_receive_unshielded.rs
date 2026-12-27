@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{TokenType, UnshieldedTokenType},
@@ -7,9 +7,12 @@ use coin_structure::{
 };
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::QueryContext;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
+
+const QUERY_REFUSED: &str = "native state transcript rejected (spent nullifier or state mismatch)";
 
 fn artifacts() -> PathBuf {
     env::var_os("NOCTIUM_COMPOSED_RECEIVE_DIR")
@@ -49,9 +52,9 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let rows = oracle["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 3);
 
@@ -130,7 +133,10 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
                 .position(|field| *field == Fr::from(3u64))
                 .expect("second amount public field");
             execution.preimage.public_transcript_inputs[amount_slot] = Fr::from(4u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(
+                execution.preimage.check(&circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
 
@@ -142,27 +148,29 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
     );
     let state = create_state(&plan, &BTreeMap::new())?;
     let context = QueryContext::new(state, ContractAddress::default());
-    assert!(prepare_with_context(&plan, &noncanonical, context, params).is_err());
+    refused(
+        prepare_with_context(&plan, &noncanonical, context, params),
+        "invalid input 'firstAmount': unsigned value outside declared type",
+    );
 
     let mut wide = inputs(first)?;
     wide.insert("firstAmount".into(), json!("18446744073709551616"));
     let state = create_state(&plan, &BTreeMap::new())?;
     let context = QueryContext::new(state, ContractAddress::default());
-    let wide_result = prepare_with_context(&plan, &wide, context.clone(), params);
-    match wide_result {
-        Ok(execution) => {
-            assert!(
-                context
-                    .query(
-                        &execution.program,
-                        None,
-                        &params.cost_model.runtime_cost_model
-                    )
-                    .is_err()
-            );
-        }
-        Err(_) => {}
-    }
+    let mut single = wide.clone();
+    single.insert("secondEnabled".into(), json!(false));
+    let execution = prepare_with_context(&plan, &single, context.clone(), params)?;
+    assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+    let cost_model = &params.cost_model.runtime_cost_model;
+    let received = context.query(&execution.program, None, cost_model)?;
+    refused(
+        received.context.query(&execution.program, None, cost_model),
+        "failed to decode for built-in type u64",
+    );
+    refused(
+        prepare_with_context(&plan, &wide, context, params),
+        QUERY_REFUSED,
+    );
 
     let wide_rows = oracle["wideRows"].as_array().unwrap();
     assert_eq!(wide_rows.len(), 2);
@@ -232,20 +240,10 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
     );
     let state = create_state(&plan, &BTreeMap::new())?;
     let context = QueryContext::new(state, ContractAddress::default());
-    match prepare_with_context(&plan, &inputs(rejected)?, context.clone(), params) {
-        Ok(execution) => {
-            assert!(
-                context
-                    .query(
-                        &execution.program,
-                        None,
-                        &params.cost_model.runtime_cost_model
-                    )
-                    .is_err()
-            );
-        }
-        Err(_) => {}
-    }
+    refused(
+        prepare_with_context(&plan, &inputs(rejected)?, context.clone(), params),
+        QUERY_REFUSED,
+    );
     assert_eq!(context.effects.unshielded_inputs.iter().count(), 0);
     assert_eq!(context.effects.unshielded_outputs.iter().count(), 0);
     assert_eq!(context.effects.claimed_unshielded_spends.iter().count(), 0);

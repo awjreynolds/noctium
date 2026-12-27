@@ -9,15 +9,16 @@ use crate::{
     localnet::Node,
     proof::TrustedParameters,
 };
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use ledger::structure::{ContractAction, PedersenDowngradeable, ProofVersioned, Transaction};
-use onchain_runtime::state::{ContractOperation, ContractState};
+use onchain_runtime::{
+    context::QueryContext, cost_model::CostModel, state::ContractState, transcript::Transcript,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use transient_crypto::proofs::Zkir;
 
 pub const GUARANTEE: &str = "PrivateClaimDeploymentIdentity/v1";
 pub const SOURCE_POLICY: &str = "Noctium.PrivateClaimVerification.policy";
@@ -48,6 +49,7 @@ pub struct Specification {
     pub authority_sha256: String,
     pub source_commit: String,
     pub source_tree: String,
+    pub compiler_digest: String,
     pub entrypoint: String,
     pub initialization: BTreeMap<String, Json>,
     pub policy: NetworkPolicy,
@@ -66,10 +68,7 @@ impl Specification {
             self.schema_version == 1 && self.guarantee_version == GUARANTEE,
             "unsupported_deployment_guarantee"
         );
-        ensure!(
-            crate::profile::NAME == "midnight-ledger-9-zkir-3.2.1" && self.entrypoint == "claim",
-            "wrong_deployment_target"
-        );
+        ensure!(self.entrypoint == "claim", "wrong_deployment_target");
         self.policy.validate()?;
         ensure!(
             pin(&self.ledger_parameters_block_hash)
@@ -83,6 +82,7 @@ impl Specification {
             &self.native_toolchain_sha256,
             &self.runtime_code_hash,
             &self.metadata_sha256,
+            &self.compiler_digest,
         ] {
             ensure!(pin(x), "invalid_deployment_pin");
         }
@@ -187,15 +187,36 @@ fn check_operation_revision(expected: &ContractState<Db>, bytes: &[u8]) -> Resul
     Ok(())
 }
 
+fn check_state_after_transcripts<'a>(
+    before: &[u8],
+    transcripts: impl Iterator<Item = &'a Transcript<Db>>,
+    cost: &CostModel,
+    after: &[u8],
+) -> Result<()> {
+    let mut expected: ContractState<Db> = decode(before)?;
+    let mut context = QueryContext::new(expected.data.clone(), Default::default());
+    for transcript in transcripts {
+        context = context
+            .run_transcript(transcript, cost)
+            .map_err(|error| anyhow!("{error}").context("call_transcript_rejected"))?
+            .context;
+    }
+    expected.data = context.state;
+    ensure!(encode(&expected)? == after, "call_state_mismatch");
+    Ok(())
+}
+
 /// Independently regenerate both keys from the audited CALL bytes and pinned SRS.
 /// The CLI producer's output is compared, never treated as corresponding merely
 /// because a manifest happens to list a circuit hash and key hashes together.
+/// `chain_parameters` are the bytes that the chain held at the block named in `spec`.
 pub async fn qualify<'a>(
     spec: &Specification,
     authority_bytes: &[u8],
     bundle: &'a VerifiedBundle,
     srs: &[u8],
     native_toolchain: &[u8],
+    chain_parameters: &[u8],
 ) -> Result<QualifiedMaterial<'a>> {
     spec.validate()?;
     ensure!(
@@ -221,8 +242,8 @@ pub async fn qualify<'a>(
     );
     ensure!(
         bundle.authenticated_manifest_sha256().is_some()
-            && bundle.manifest().compiler.source_revision == spec.source_commit,
-        "bundle_source_revision_mismatch"
+            && bundle.manifest().compiler.source_digest == spec.compiler_digest,
+        "bundle_compiler_digest_mismatch"
     );
     for (role, name) in [
         (Role::Circuit, "PrivateClaim.claim.zkir"),
@@ -266,36 +287,28 @@ pub async fn qualify<'a>(
         "native_source_revision_mismatch"
     );
     ensure!(
-        hash(bundle.file(Role::LedgerParameters)?) == spec.ledger_parameters_sha256,
+        hash(chain_parameters) == spec.ledger_parameters_sha256,
         "ledger_parameter_pin_mismatch"
     );
-    let ledger_parameters: ledger::structure::LedgerParameters =
-        decode(bundle.file(Role::LedgerParameters)?)?;
-    ensure!(
-        encode(&ledger_parameters)? == bundle.file(Role::LedgerParameters)?,
-        "noncanonical_ledger_parameters"
-    );
+    let ledger_parameters = crate::chain_parameters::decode_chain_parameters(chain_parameters)?;
     let plan_json: Json = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     ensure!(
         plan_json["contractName"] == "PrivateClaim" && plan_json["entrypoint"] == spec.entrypoint,
         "entrypoint_mismatch"
     );
-    let circuit = crate::zkir::IrSource::load(bundle.file(Role::Circuit)?)?;
-    let parameters = TrustedParameters::from_bytes(srs, circuit.k(), &spec.srs_sha256)?;
-    let (pk, vk) = circuit.keygen(&parameters).await?;
-    ensure!(
-        encode(&pk)? == bundle.file(Role::ProverKey)?
-            && encode(&vk)? == bundle.file(Role::VerifierKey)?,
-        "independent_native_keygen_mismatch"
-    );
+    let k = bundle.key_size()?.k;
+    let parameters = TrustedParameters::from_bytes(srs, k, &spec.srs_sha256)?;
+    let verifier = bundle
+        .check_keys(&parameters)
+        .context("independent_native_keygen_mismatch")?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     let mut initial = ContractState::<Db>::default();
     initial.data = crate::create_state(&plan, &spec.initialization)?;
     initial.operations = initial.operations.insert(
         onchain_runtime::state::EntryPointBuf(spec.entrypoint.as_bytes().to_vec()),
-        ContractOperation::new(Some(vk), None),
+        verifier.operation(),
     );
-    let identity = json!({"guaranteeVersion":GUARANTEE,"externalAuthoritySha256":spec.authority_sha256,"build":build,"sourceRecord":authority["record"],"certificateSha256":authority["certificateSha256"],"sourcePolicy":SOURCE_POLICY,"nativePolicy":NATIVE_POLICY,"profile":crate::profile::target_json(),"nativeSourceRevision":crate::profile::REVISION,"ledgerRevision":crate::LEDGER_REVISION,"manifestSha256":bundle.authenticated_manifest_sha256(),"callCircuitSha256":hash(bundle.file(Role::Circuit)?),"planSha256":hash(bundle.file(Role::Plan)?),"proverKeySha256":hash(bundle.file(Role::ProverKey)?),"verifierKeySha256":hash(bundle.file(Role::VerifierKey)?),"ledgerParametersSha256":spec.ledger_parameters_sha256,"ledgerParametersBlockHash":spec.ledger_parameters_block_hash,"ledgerParametersHeight":spec.ledger_parameters_height,"ledgerPricePolicy":spec.ledger_price_policy,"srsSha256":spec.srs_sha256,"nativeToolchain":native,"independentRustKeyRegenerationMatched":true,"initialContractStateSha256":hash(&encode(&initial)?),"businessSpecificationReviewed":false,"universalCompilerVerified":false});
+    let identity = json!({"guaranteeVersion":GUARANTEE,"compilerDigest":spec.compiler_digest,"externalAuthoritySha256":spec.authority_sha256,"build":build,"sourceRecord":authority["record"],"certificateSha256":authority["certificateSha256"],"sourcePolicy":SOURCE_POLICY,"nativePolicy":NATIVE_POLICY,"profile":crate::profile::target_json(),"nativeSourceRevision":crate::profile::REVISION,"ledgerRevision":crate::LEDGER_REVISION,"manifestSha256":bundle.authenticated_manifest_sha256(),"callCircuitSha256":hash(bundle.file(Role::Circuit)?),"planSha256":hash(bundle.file(Role::Plan)?),"proverKeySha256":hash(bundle.file(Role::ProverKey)?),"verifierKeySha256":hash(bundle.file(Role::VerifierKey)?),"ledgerParametersSha256":spec.ledger_parameters_sha256,"ledgerParametersBlockHash":spec.ledger_parameters_block_hash,"ledgerParametersHeight":spec.ledger_parameters_height,"ledgerPricePolicy":spec.ledger_price_policy,"srsSha256":spec.srs_sha256,"nativeToolchain":native,"independentRustKeyRegenerationMatched":true,"initialContractStateSha256":hash(&encode(&initial)?),"businessSpecificationReviewed":false,"universalCompilerVerified":false});
     Ok(QualifiedMaterial {
         bundle,
         plan,
@@ -422,7 +435,7 @@ pub fn observe_record(
                     call.entry_point.0 == spec.entrypoint.as_bytes(),
                     "observed_entrypoint_mismatch"
                 );
-                let ProofVersioned::V3(proof) = &call.proof else {
+                let ProofVersioned::V4(proof) = &call.proof else {
                     return Err(anyhow!("observed_proof_version_mismatch"));
                 };
                 let operation = material
@@ -432,7 +445,16 @@ pub fn observe_record(
                         spec.entrypoint.as_bytes().to_vec(),
                     ))
                     .ok_or_else(|| anyhow!("missing_expected_operation"))?;
-                operation.v3_vk().ok_or_else(||anyhow!("missing_expected_verifier"))?.verify(&material.verifier_parameters,proof,call.public_inputs(<transient_crypto::commitment::PureGeneratorPedersen as PedersenDowngradeable<Db>>::downgrade(&intent.binding_commitment))?.into_iter())?;
+                operation.v4_vk().ok_or_else(||anyhow!("missing_expected_verifier"))?.verify(&material.verifier_parameters,proof,call.public_inputs(<transient_crypto::commitment::PureGeneratorPedersen as PedersenDowngradeable<Db>>::downgrade(&intent.binding_commitment))?.into_iter())?;
+                check_state_after_transcripts(
+                    &record.deployment.receipt.contract_state,
+                    call.guaranteed_transcript
+                        .iter()
+                        .chain(call.fallible_transcript.iter())
+                        .map(|transcript| &**transcript),
+                    &material.ledger_parameters.cost_model.runtime_cost_model,
+                    &item.receipt.contract_state,
+                )?;
             }
         }
         let actual = node
@@ -456,49 +478,33 @@ pub fn observe_record(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn adaptive_quote_changes_never_rewrite_the_pinned_historical_bytes() {
-        let pinned = ledger::structure::INITIAL_PARAMETERS.clone();
-        let original = encode(&pinned).unwrap();
-        let mut live = pinned.clone();
-        live.fee_prices.overall_price = base_crypto::cost_model::FixedPoint::ONE;
-        assert_ne!(encode(&live).unwrap(), original);
-        check_non_price_parameters(&pinned, &live).unwrap();
-        live.global_ttl = base_crypto::time::Duration::from_secs(1);
-        assert!(check_non_price_parameters(&pinned, &live).is_err());
-        assert_eq!(encode(&pinned).unwrap(), original);
-    }
-    #[test]
-    fn full_initial_state_and_operation_revision_are_distinct_checks() {
-        let initial = ContractState::<Db>::default();
-        check_initial_state(&initial, &encode(&initial).unwrap()).unwrap();
-        let mut changed = initial.clone();
-        changed.maintenance_authority.counter += 1;
-        assert!(check_initial_state(&initial, &encode(&changed).unwrap()).is_err());
-        assert!(check_operation_revision(&initial, &encode(&changed).unwrap()).is_err());
-        let mut changed = initial.clone();
-        changed.operations = changed.operations.insert(
-            onchain_runtime::state::EntryPointBuf(b"other".to_vec()),
-            ContractOperation::new(None, None),
-        );
-        assert!(check_operation_revision(&initial, &encode(&changed).unwrap()).is_err());
-        let mut changed = initial.clone();
-        changed.balance = changed
-            .balance
-            .insert(coin_structure::coin::TokenType::Dust, 1);
-        assert!(check_initial_state(&initial, &encode(&changed).unwrap()).is_err());
-        let mut trailing = encode(&initial).unwrap();
-        trailing.push(0);
-        assert!(check_operation_revision(&initial, &trailing).is_err());
-    }
-    #[test]
-    fn public_specification_rejects_wrong_scope_and_nonempty_initial_map() {
-        let mut spec = Specification {
+    use crate::circuit_keys::while_too_large;
+    use crate::{
+        bundles::{Fixture, parameters::TestParameters},
+        field_value,
+        refusal::refused,
+    };
+    use base_crypto::{
+        cost_model::{CostDuration, RunningCost},
+        fab::AlignedValue,
+    };
+    use futures::executor::block_on;
+    use midnight_proofs::utils::SerdeFormat;
+    use onchain_runtime::{
+        ops::{Key, Op},
+        state::{ChargedState, ContractOperation, StateValue},
+    };
+    use storage::{arena::Sp, storage::HashMap};
+    use transient_crypto::{curve::Fr, proofs::ParamsProverProvider};
+
+    fn specification() -> Specification {
+        Specification {
             schema_version: 1,
             guarantee_version: GUARANTEE.into(),
             authority_sha256: "1".repeat(64),
-            source_commit: "1".repeat(40),
+            source_commit: "c".repeat(40),
             source_tree: "2".repeat(40),
+            compiler_digest: "c".repeat(64),
             entrypoint: "claim".into(),
             initialization: BTreeMap::from([
                 ("acceptedRoot".into(), json!("1")),
@@ -508,7 +514,7 @@ mod tests {
             policy: NetworkPolicy {
                 network_id: "undeployed".into(),
                 genesis: "1".repeat(64),
-                spec_version: 2001100,
+                spec_version: 3_000_000,
                 transaction_version: 4,
                 profile: crate::profile::NAME.into(),
                 max_dust: 1,
@@ -521,15 +527,227 @@ mod tests {
             native_toolchain_sha256: "1".repeat(64),
             runtime_code_hash: "1".repeat(64),
             metadata_sha256: "1".repeat(64),
+        }
+    }
+
+    fn claim_authority(spec: &Specification, bundle: &VerifiedBundle) -> Vec<u8> {
+        let digest = |role| hash(bundle.file(role).unwrap());
+        let source = bundle.source("examples/PrivateClaim.lean").unwrap();
+        json!({
+            "schemaVersion": 1, "compiledContractVerified": false,
+            "build": {
+                "sourceCommit": spec.source_commit, "sourceTree": spec.source_tree,
+                "sourcePolicy": SOURCE_POLICY, "nativePolicy": NATIVE_POLICY,
+            },
+            "record": {
+                "source": {"files": {"examples/PrivateClaim.lean": hash(source)}},
+                "artifacts": {
+                    "PrivateClaim.claim.zkir": digest(Role::Circuit),
+                    "PrivateClaim.claim.impact.json": digest(Role::Plan),
+                    "target-profile.json": digest(Role::Profile),
+                    "noctium.json": digest(Role::Metadata),
+                },
+            },
+        })
+        .to_string()
+        .into_bytes()
+    }
+
+    fn claim_fixture(conditions: usize) -> Fixture {
+        let fixture = Fixture::of("PrivateClaim");
+        let mut plan = fixture.json("entry.impact.json");
+        plan["state"] = json!([
+            {"name": "acceptedRoot", "kind": {"cell": "Native"}},
+            {"name": "campaignId", "kind": {"cell": "Native"}},
+            {"name": "spent", "kind": {"map": ["Native", "Bool"]}},
+        ]);
+        std::fs::write(fixture.path("entry.impact.json"), plan.to_string()).unwrap();
+        fixture.assemble_with_conditions(&[("claim", conditions)]);
+        fixture
+    }
+
+    fn qualified(fixture: &Fixture) -> Result<Json> {
+        qualified_by(specification(), fixture)
+    }
+
+    fn qualified_by(mut spec: Specification, fixture: &Fixture) -> Result<Json> {
+        let mut srs = Vec::new();
+        let parameters = block_on(TestParameters.get_params(9)).unwrap();
+        parameters.0.write(&mut srs, SerdeFormat::RawBytes).unwrap();
+        let bundle = fixture.verified("claim");
+        let toolchain = bundle.file(Role::Toolchain).unwrap();
+        let authority = claim_authority(&spec, &bundle);
+        spec.authority_sha256 = hash(&authority);
+        spec.srs_sha256 = hash(&srs);
+        spec.native_toolchain_sha256 = hash(toolchain);
+        let chain = encode(&ledger::structure::INITIAL_PARAMETERS).unwrap();
+        spec.ledger_parameters_sha256 = hash(&chain);
+        block_on(qualify(&spec, &authority, &bundle, &srs, toolchain, &chain))
+            .map(|material| material.identity)
+    }
+
+    #[test]
+    fn a_deployment_with_another_key_or_compiler_does_not_qualify() {
+        let fixture = claim_fixture(2);
+        assert_eq!(
+            qualified(&fixture).unwrap()["compilerDigest"],
+            specification().compiler_digest
+        );
+        let of_another_compiler = Specification {
+            compiler_digest: "3".repeat(64),
+            ..specification()
         };
+        refused(
+            qualified_by(of_another_compiler, &fixture),
+            "bundle_compiler_digest_mismatch",
+        );
+        fixture.use_verifier_of("claim", 1);
+        refused(
+            qualified(&fixture),
+            "verifier key was not made from this circuit",
+        );
+    }
+
+    #[test]
+    fn a_deployment_of_a_circuit_above_the_largest_k_does_not_qualify() {
+        let conditions_of_no_other_test = 8;
+        let fixture = claim_fixture(conditions_of_no_other_test);
+        qualified(&fixture).unwrap();
+        let bundle = fixture.verified("claim");
+        let circuit = crate::load_circuit(bundle.file(Role::Circuit).unwrap()).unwrap();
+        let refusal = while_too_large(&circuit, || qualified(&fixture)).unwrap_err();
+        assert!(refusal.to_string().starts_with("limit_exceeded: "));
+    }
+
+    #[test]
+    fn adaptive_quote_changes_never_rewrite_the_pinned_historical_bytes() {
+        let pinned = ledger::structure::INITIAL_PARAMETERS.clone();
+        let original = encode(&pinned).unwrap();
+        let mut live = pinned.clone();
+        live.fee_prices.overall_price = base_crypto::cost_model::FixedPoint::ONE;
+        assert_ne!(encode(&live).unwrap(), original);
+        check_non_price_parameters(&pinned, &live).unwrap();
+        live.global_ttl = base_crypto::time::Duration::from_secs(1);
+        refused(
+            check_non_price_parameters(&pinned, &live),
+            "non_price_ledger_parameters_changed",
+        );
+        assert_eq!(encode(&pinned).unwrap(), original);
+    }
+    #[test]
+    fn full_initial_state_and_operation_revision_are_distinct_checks() {
+        let initial = ContractState::<Db>::default();
+        check_initial_state(&initial, &encode(&initial).unwrap()).unwrap();
+        let mut changed = initial.clone();
+        changed.maintenance_authority.counter += 1;
+        refused(
+            check_initial_state(&initial, &encode(&changed).unwrap()),
+            "initial_contract_state_mismatch",
+        );
+        refused(
+            check_operation_revision(&initial, &encode(&changed).unwrap()),
+            "deployed_operation_revision_changed",
+        );
+        let mut changed = initial.clone();
+        changed.operations = changed.operations.insert(
+            onchain_runtime::state::EntryPointBuf(b"other".to_vec()),
+            ContractOperation::new(None, None),
+        );
+        refused(
+            check_operation_revision(&initial, &encode(&changed).unwrap()),
+            "deployed_operation_revision_changed",
+        );
+        let mut changed = initial.clone();
+        changed.balance = changed
+            .balance
+            .insert(coin_structure::coin::TokenType::Dust, 1);
+        refused(
+            check_initial_state(&initial, &encode(&changed).unwrap()),
+            "initial_contract_state_mismatch",
+        );
+        let mut trailing = encode(&initial).unwrap();
+        trailing.push(0);
+        refused(
+            check_operation_revision(&initial, &trailing),
+            "Not all bytes read deserializing 'midnight:contract-state[v9]:'; 1 bytes remaining",
+        );
+    }
+    #[test]
+    fn a_claim_must_leave_the_state_that_its_proved_transcript_writes() {
+        let cell = |value: AlignedValue| StateValue::Cell(Sp::new(value));
+        let contract = |spent: Option<AlignedValue>, campaign: u64| {
+            let mut entries = HashMap::new();
+            if let Some(value) = spent {
+                entries = entries.insert(field_value(Fr::from(7u64)), cell(value));
+            }
+            let slots = vec![
+                cell(field_value(Fr::from(campaign))),
+                StateValue::Map(entries),
+            ];
+            encode(&ContractState::<Db> {
+                data: ChargedState::new(StateValue::Array(slots.into())),
+                ..Default::default()
+            })
+            .unwrap()
+        };
+        let push = |value: AlignedValue, storage| Op::Push {
+            storage,
+            value: StateValue::Cell(Sp::new(value.try_into().unwrap())),
+        };
+        let program = vec![
+            Op::Idx {
+                cached: false,
+                push_path: true,
+                path: vec![Key::Value(AlignedValue::from(1u8).try_into().unwrap())].into(),
+            },
+            push(field_value(Fr::from(7u64)), false),
+            push(AlignedValue::from(true), true),
+            Op::Ins {
+                cached: false,
+                n: 2,
+            },
+        ];
+        let limit = CostDuration::from_picoseconds(1_000_000_000_000);
+        let transcript = Transcript {
+            gas: RunningCost {
+                read_time: limit,
+                compute_time: limit,
+                bytes_written: 1 << 20,
+                bytes_deleted: 0,
+            },
+            effects: Default::default(),
+            program: program.into(),
+            version: None,
+        };
+        let cost = &ledger::structure::INITIAL_PARAMETERS
+            .cost_model
+            .runtime_cost_model;
+        let before = contract(None, 9);
+        let check = |after: &[u8]| {
+            check_state_after_transcripts(&before, [&transcript].into_iter(), cost, after)
+        };
+        check(&contract(Some(AlignedValue::from(true)), 9)).unwrap();
+        for wrong in [
+            contract(Some(field_value(Fr::from(1u64))), 9),
+            contract(Some(AlignedValue::from(false)), 9),
+            contract(Some(AlignedValue::from(2u8)), 9),
+            contract(Some(AlignedValue::from(true)), 8),
+            contract(None, 9),
+        ] {
+            refused(check(&wrong), "call_state_mismatch");
+        }
+    }
+    #[test]
+    fn public_specification_rejects_wrong_scope_and_nonempty_initial_map() {
+        let mut spec = specification();
         spec.validate().unwrap();
         spec.entrypoint = "other".into();
-        assert!(spec.validate().is_err());
+        refused(spec.validate(), "wrong_deployment_target");
         spec.entrypoint = "claim".into();
         spec.initialization.insert("spent".into(), json!([true]));
-        assert!(spec.validate().is_err());
+        refused(spec.validate(), "invalid_public_initialization");
         spec.initialization.insert("spent".into(), json!([]));
-        spec.policy.profile = "midnight-ledger-9".into();
-        assert!(spec.validate().is_err());
+        spec.policy.profile = "other".into();
+        refused(spec.validate(), "noctium_client_Policy");
     }
 }

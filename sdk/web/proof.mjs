@@ -1,7 +1,17 @@
 import { protocolVersions, SdkError } from "@noctium/sdk"
 
+async function readParameters(read) {
+  let bytes
+  try { bytes = await read() }
+  catch { throw new SdkError("provider_failed") }
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) throw new SdkError("invalid_value")
+  return new Uint8Array(bytes)
+}
+
 export function openProofHost(options) {
-  const config = structuredClone(options)
+  const {chainParameters, ...rest} = options
+  if (typeof chainParameters !== "function") throw new SdkError("invalid_value")
+  const config = structuredClone(rest)
   const host = Object.freeze({
     ...protocolVersions,
     capabilities: Object.freeze(["prove"]), binding: Object.freeze(config.binding)
@@ -13,6 +23,7 @@ export function openProofHost(options) {
     if (active.size >= 2) throw new SdkError("unavailable_capability")
     const attemptId = Array.from(crypto.getRandomValues(new Uint8Array(32)),
       byte => byte.toString(16).padStart(2, "0")).join("")
+    const inputs = {...call.public, ...call.private}
     const worker = new Worker(new URL("./proof-worker.mjs", import.meta.url), {type: "module"})
     return new Promise((resolve, reject) => {
       function finish(error, value) {
@@ -44,10 +55,13 @@ export function openProofHost(options) {
           finish(error instanceof SdkError ? error : new SdkError("provider_failed"))
         }
       }
-      try {
-        worker.postMessage({kind: "start", config: {...config, inputs: {...call.public, ...call.private},
-          hostContext: {...config.hostContext, attemptId}}})
-      } catch { finish(new SdkError("invalid_value")) }
+      readParameters(chainParameters).then(bytes => {
+        if (!active.has(abort)) return
+        try {
+          worker.postMessage({kind: "start", config: {...config, chainParameters: bytes,
+            inputs, hostContext: {...config.hostContext, attemptId}}})
+        } catch { finish(new SdkError("invalid_value")) }
+      }, finish)
     })
   }
   async function close() {

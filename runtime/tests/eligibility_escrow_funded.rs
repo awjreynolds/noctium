@@ -1,4 +1,4 @@
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
 //! Synthetic DUST only. Two proof owners finalize one registry and vault intent.
 use anyhow::{Context, Result, ensure};
 use base_crypto::{hash::HashOutput, time::Timestamp};
@@ -52,12 +52,15 @@ use transient_crypto::{
 
 #[path = "support/eligibility_escrow_fields.rs"]
 mod escrow_fields;
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{refused, refused_in};
 
 const ROLE: &str = "NOCTIUM_ELIGIBILITY_FUNDED_OWNER";
 const FRAME: &str = "NOCTIUM_ELIGIBILITY_OWNER ";
 const TEST: &str = "eligibility_registry_and_vault_fund_one_intent";
-const NODE: &str = "http://127.0.0.1:29944";
-const GENESIS: &str = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d";
+const NODE: &str = "http://127.0.0.1:27944";
+const GENESIS: &str = "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf";
 
 struct Material {
     bundle: VerifiedBundle,
@@ -77,7 +80,7 @@ fn material(root: &Path, role: &str) -> Result<Material> {
     let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
     let k = circuit.k();
     ensure!(
-        (role == "registry" && k == 8 && plan.entrypoint == "authorize")
+        (role == "registry" && k == 9 && plan.entrypoint == "authorize")
             || (role == "vault" && k == 9 && plan.entrypoint == "release"),
         "unexpected eligibility relation"
     );
@@ -153,13 +156,9 @@ fn deployment(
 ) -> Result<ContractDeploy<Db>> {
     let mut state = ContractState::<Db>::default();
     state.data = data;
-    let mut key = bundle.file(Role::VerifierKey)?;
-    let verifier: VerifierKey = tagged_deserialize(&mut key)?;
-    ensure!(key.is_empty(), "trailing verifier bytes");
-    state.operations = state.operations.insert(
-        EntryPointBuf(entry.as_bytes().to_vec()),
-        ContractOperation::new(Some(verifier), None),
-    );
+    let verifier = bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
+    let entry = EntryPointBuf(entry.as_bytes().to_vec());
+    state.operations = state.operations.insert(entry, verifier.operation());
     Ok(ContractDeploy::new(&mut StdRng::from_entropy(), state))
 }
 fn send(writer: &mut impl Write, value: &Json) -> Result<()> {
@@ -225,7 +224,7 @@ fn policy() -> NetworkPolicy {
     NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -442,7 +441,7 @@ async fn prove_deployment(
     let snapshot = node.sync()?;
     let intent = NativeIntent::empty(&mut StdRng::from_entropy(), Timestamp::from_secs(ttl))
         .add_deploy(deployment.clone());
-    let provider = builtin_zkir::LocalProvingProvider {
+    let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
         rng: StdRng::from_entropy(),
         resolver: dust,
         params: parameters,
@@ -517,10 +516,10 @@ fn audit_material(material: &Material, expected: &Json, role: &str) -> Result<()
     let identity = &expected["bundles"][role];
     ensure!(
         material.bundle.authenticated_manifest_sha256() == identity["manifestSha256"].as_str()
-            && material.bundle.manifest().compiler.source_revision
-                == identity["compilerRevision"]
+            && material.bundle.manifest().compiler.source_digest
+                == identity["compilerDigest"]
                     .as_str()
-                    .context("compiler revision")?
+                    .context("compiler digest")?
             && material.bundle.manifest().profile
                 == expected["chain"]["profile"].as_str().context("profile")?,
         "bundle manifest, source, or profile mismatch"
@@ -824,9 +823,9 @@ fn verify_included_calls(
             .operations
             .get(&call.entry_point)
             .context("missing installed operation")?;
-        let verifier = operation.v3_vk().context("missing V3 verifier")?;
-        let ProofVersioned::V3(proof) = &call.proof else {
-            anyhow::bail!("expected an included V3 proof");
+        let verifier = operation.v4_vk().context("missing V4 verifier")?;
+        let ProofVersioned::V4(proof) = &call.proof else {
+            anyhow::bail!("expected an included V4 proof");
         };
         let mut fields = call.public_inputs(binding)?;
         ensure!(
@@ -853,11 +852,10 @@ fn verify_included_calls(
         for (index, field) in [(0, "binding"), (2, "active operation")] {
             let original = fields[index];
             fields[index] = original + Fr::from(1u64);
-            ensure!(
-                verifier
-                    .verify(&material.verifier_parameters, proof, fields.iter().copied())
-                    .is_err(),
-                "included proof accepted a changed {field}"
+            refused_in(
+                field,
+                verifier.verify(&material.verifier_parameters, proof, fields.iter().copied()),
+                "Invalid outer proof",
             );
             fields[index] = original;
         }
@@ -1059,45 +1057,74 @@ fn independently_audit_funded_public_run() -> Result<()> {
     let mut vault_key = vault.bundle.file(Role::VerifierKey)?;
     let wrong_verifier: VerifierKey = tagged_deserialize(&mut vault_key)?;
     ensure!(vault_key.is_empty(), "vault verifier trailing bytes");
-    ensure!(
+    refused(
         audit_installed_operations(
             &decoded_state(&registry_deployment.contract_state)?,
             &decoded_state(registry_state)?,
             &registry.plan.entrypoint,
             wrong_verifier,
-        )
-        .is_err(),
-        "installed registry accepted the vault verifier in the authorize slot"
+        ),
+        "installed operation slot differs from regenerated verifier",
     );
-    for (field, altered) in [
-        ("genesis", json!("00".repeat(32))),
-        ("profile", json!("wrong-profile")),
-        ("inclusionHash", json!("00".repeat(32))),
-        ("registryStateSha256", json!("00".repeat(32))),
+    let zeros = json!("00".repeat(32));
+    for (field, altered, reason) in [
+        ("genesis", &zeros, "independent chain identity mismatch"),
+        (
+            "profile",
+            &json!("wrong-profile"),
+            "independent chain identity mismatch",
+        ),
+        (
+            "inclusionHash",
+            &zeros,
+            "deployment or call reference mismatch",
+        ),
+        ("registryStateSha256", &zeros, "poststate digest mismatch"),
     ] {
         let mut bad = expected.clone();
         if field == "genesis" || field == "profile" {
-            bad["chain"][field] = altered;
+            bad["chain"][field] = altered.clone();
         } else {
-            bad[field] = altered;
+            bad[field] = altered.clone();
         }
-        ensure!(
-            audit_public(&node, &registry, &vault, &public, &bad).is_err(),
-            "altered {field} accepted"
+        refused_in(
+            field,
+            audit_public(&node, &registry, &vault, &public, &bad),
+            reason,
         );
     }
     let mut bad_slot = public.clone();
     bad_slot["fundedCall"]["receipt"]["secondaryStates"] = json!({});
-    ensure!(
-        audit_public(&node, &registry, &vault, &bad_slot, &expected).is_err(),
-        "swapped or missing operation slot accepted"
+    refused(
+        audit_public(&node, &registry, &vault, &bad_slot, &expected),
+        "missing registry poststate",
     );
-    let mut bad_receipt = public.clone();
-    bad_receipt["fundedCall"]["receipt"]["blockHash"] = json!("00".repeat(32));
-    ensure!(
-        audit_public(&node, &registry, &vault, &bad_receipt, &expected).is_err(),
-        "changed receipt inclusion reference accepted"
-    );
+    let differs_from_the_chain = "stored receipt differs from canonical live receipt";
+    let own_block_is_the_finalized_head = call.finalized_height == call.height;
+    for (field, altered, reason) in [
+        (
+            "blockHash",
+            zeros.clone(),
+            if own_block_is_the_finalized_head {
+                "noctium_client_Receipt"
+            } else {
+                differs_from_the_chain
+            },
+        ),
+        (
+            "extrinsicIndex",
+            json!(call.extrinsic_index + 1),
+            differs_from_the_chain,
+        ),
+    ] {
+        let mut bad = public.clone();
+        bad["fundedCall"]["receipt"][field] = altered;
+        refused_in(
+            field,
+            audit_public(&node, &registry, &vault, &bad, &expected),
+            reason,
+        );
+    }
     let mut bad_finality = public["fundedCall"].clone();
     bad_finality["receipt"]["finalizedHeight"] = json!(
         call.height
@@ -1112,13 +1139,16 @@ fn independently_audit_funded_public_run() -> Result<()> {
             == Some(&noctium_runtime::client::Error::StaleReceipt),
         "stored finality before inclusion did not fail the receipt height check"
     );
-    for field in ["manifestSha256", "verifierKeySha256"] {
+    for (field, reason) in [
+        (
+            "manifestSha256",
+            "bundle manifest, source, or profile mismatch",
+        ),
+        ("verifierKeySha256", "regenerated verifier key mismatch"),
+    ] {
         let mut bad = expected.clone();
         bad["bundles"]["registry"][field] = json!("00".repeat(32));
-        ensure!(
-            audit_material(&registry, &bad, "registry").is_err(),
-            "altered {field} accepted"
-        );
+        refused_in(field, audit_material(&registry, &bad, "registry"), reason);
     }
     println!("NOCTIUM_ESCROW_PUBLIC_AUDIT=passed");
     Ok(())

@@ -114,7 +114,7 @@ private theorem scalarType_supported (ty : Ty) (supported : ScalarType ty) :
 
 /-- Accepted scalar circuit inputs and scalar post-public read bindings give
 the exact nonforeign input schema required by scalar validation. -/
-theorem accepted_nonforeign_input_schema (state : List StateDecl)
+theorem accepted_nonforeign_input_schema (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (plan : Impact.Plan) (expected : Expected)
     (planAccepted : Impact.lower state entry = .ok plan)
     (expectedAccepted : Native.expectedEntrypoint state entry = .ok expected)
@@ -173,7 +173,7 @@ theorem accepted_nonforeign_input_schema (state : List StateDecl)
 
 /-- Every source circuit input and plain post-public scalar read name appears
 in the accepted expected descriptor identifiers. -/
-theorem accepted_source_input_identifier_membership (state : List StateDecl)
+theorem accepted_source_input_identifier_membership (state : List StateDecl) [FlatRoot state]
     (ep : Entrypoint) (plan : Impact.Plan) (shape : Expected)
     (planAccepted : Impact.lower state ep = .ok plan)
     (shapeAccepted : Native.expectedEntrypoint state ep = .ok shape)

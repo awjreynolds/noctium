@@ -7,7 +7,7 @@ unset LEAN_PATH LEAN_SRC_PATH
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/mint.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
-roots=(examples.openzeppelin.ConfidentialToken examples.openzeppelin.ConfidentialTokenComposition)
+roots=(proofs.StoredOperands examples.openzeppelin.ConfidentialToken examples.openzeppelin.ConfidentialTokenComposition)
 for part in Supply Comparison Guarded Frame Effects Examples Circuit Run Inputs AccountFrame \
     Pending Memo History RunExamples Observer Decryption Operation Witness \
     NativeSupply NativeImpact NativeBridge Relation NativeMeaning ImpactPlan Agreement HistoryExamples \
@@ -34,7 +34,7 @@ emit_mint() {
   local output=$1
   shift
   isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --emit witness "$@" --output "$output"
   python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$output"
 }

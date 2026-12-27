@@ -1,6 +1,7 @@
 //! Hosts that find someone else's transaction in the finalized contract.
 use super::*;
-use client::{BoundTransaction, HostFailure, PartialReceipt, Submission};
+use client::{BoundTransaction, HostFailure, OutcomeEvidence, PartialReceipt, Submission};
+use ledger::structure::{MaintenanceUpdate, SingleUpdate};
 use rand::Rng;
 use std::cell::Cell;
 use storage::arena::Sp;
@@ -69,13 +70,23 @@ impl ChainAdapter for Chain {
             }
             None => Observation::Pending,
             Some(item) if item.landed == Landed::InPart => {
-                let failed = transaction.failed_in_part(&receipt(transaction));
+                let failed = failed_in_part(transaction, receipt(transaction));
                 return failed.map_err(|_| HostFailure);
             }
-            Some(item) if item.state != transaction.expected_state() => Observation::Diverged,
+            Some(item) if item.state != transaction.expected_state() => Observation::Superseded,
             Some(_) => Observation::Finalized(receipt(transaction)),
         })
     }
+}
+
+fn failed_in_part(
+    transaction: &BoundTransaction,
+    receipt: FinalizedReceipt,
+) -> std::result::Result<Observation, client::Error> {
+    transaction.check_outcome(&OutcomeEvidence::FailedInPart {
+        receipt,
+        checkpoint: None,
+    })
 }
 
 /// A sealed transaction and the contract state that its host predicted.
@@ -179,7 +190,7 @@ impl Network {
         values: &[(&str, &str)],
     ) -> ProvedIntent {
         let prepared = self.deployed.prepare(target, &mut Some(current), values);
-        self.deployed.prove(&prepared.unwrap(), target.k())
+        self.deployed.prove(&prepared.unwrap())
     }
 
     fn signed(&mut self, proposal: &MaintenanceProposal) -> Flight {
@@ -197,7 +208,7 @@ impl Network {
     }
 
     fn upgrade(&mut self, current: &CurrentStateContext) -> Flight {
-        let proposal = self.migration().propose_upgrade(current, TTL).unwrap();
+        let proposal = self.deployed.propose(current).unwrap();
         self.signed(&proposal)
     }
 
@@ -313,14 +324,14 @@ fn identity() -> ChainIdentity {
     ChainIdentity {
         network_id: "local-test".into(),
         genesis: "1".repeat(64),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: crate::profile::NAME.into(),
     }
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_version_one_call_that_lands_during_the_upgrade_does_not_strand_the_owner() {
     let (mut network, stored, last) = Network::new(1701);
     let upgrade = network.upgrade(&stored);
@@ -358,7 +369,7 @@ fn a_version_one_call_that_lands_during_the_upgrade_does_not_strand_the_owner() 
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn an_upgrade_that_never_lands_can_be_proposed_again_after_it_expires() {
     let (mut network, stored, _) = Network::new(1702);
     let lost = network.upgrade(&stored);
@@ -373,7 +384,7 @@ fn an_upgrade_that_never_lands_can_be_proposed_again_after_it_expires() {
         let (current, outcome) = network.observe_on(&expired, &attempt).unwrap();
         assert_eq!(outcome, AttemptOutcome::Absent, "{phase}");
         network.holds(&current, LayoutStage::Prior, ["44", "1"]);
-        assert!(network.migration().propose_upgrade(&current, TTL).is_ok());
+        assert!(network.deployed.propose(&current).is_ok());
     }
     // It landed as predicted, and the host asks only after the ledger forgot the intent.
     network.include(&lost).unwrap();
@@ -386,12 +397,13 @@ fn an_upgrade_that_never_lands_can_be_proposed_again_after_it_expires() {
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_strangers_migration_leaves_the_owner_able_to_retire_the_contract() {
     let (mut network, upgraded, upgrade) = Network::upgraded(1703);
     let own = network.call("migrate", copied(&upgraded), &[]);
     let stranger = network.call("migrate", upgraded, &[]);
     network.include(&stranger).unwrap();
+    assert_eq!(network.deployed.state_bytes(), own.predicted);
     assert!(matches!(
         network.include(&own),
         Err(Refused::Invalid(TransactionInvalid::Transcript(_)))
@@ -418,7 +430,7 @@ fn a_strangers_migration_leaves_the_owner_able_to_retire_the_contract() {
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_strangers_increase_before_retirement_keeps_its_value() {
     let (mut network, upgraded, _) = Network::upgraded(1704);
     let migrate = network.call("migrate", upgraded, &[]);
@@ -443,31 +455,59 @@ fn a_strangers_increase_before_retirement_keeps_its_value() {
     let mut call = total
         .prepare_call(
             &mut Some(retired),
-            &network.deployed.k7,
+            &network.deployed.k9,
             BTreeMap::new(),
+            &ledger::structure::INITIAL_PARAMETERS,
             &mut rng,
         )
         .unwrap();
     let result = call.take_call_result().unwrap().encode().unwrap();
     let result: Json = serde_json::from_slice(&result).unwrap();
     assert_eq!(result, serde_json::json!({"value": "357"}));
-    let proved = network.deployed.prove(&call, 7);
+    let proved = network.deployed.prove(&call);
     network.deployed.execute(&proved).unwrap();
 }
 
 /// Put the signed update of a public transaction into another caller's own intent.
 fn copied_update(owned: &Flight) -> funding::SealedTransaction {
+    changed_update(owned, |_| {})
+}
+
+fn changed_update(
+    owned: &Flight,
+    change: fn(&mut MaintenanceUpdate<Db>),
+) -> funding::SealedTransaction {
     let Transaction::Standard(standard) = &owned.sealed else {
         panic!("standard transaction")
     };
     let intent = standard.intents.get(&funding::CONTRACT_SEGMENT).unwrap();
-    let actions = intent.actions.clone();
+    let Some(ContractAction::Maintain(update)) = intent.actions.iter_deref().next() else {
+        panic!("signed update")
+    };
+    let mut update = update.clone();
+    change(&mut update);
     funding::one_intent(
         "local-test",
         funding::CONTRACT_SEGMENT,
-        foreign_intent(actions),
+        foreign_intent(vec![ContractAction::Maintain(update)].into()),
     )
     .seal(StdRng::seed_from_u64(1713))
+}
+
+fn exchange_two_new_keys(update: &mut MaintenanceUpdate<Db>) {
+    let mut updates = Vec::from(&update.updates);
+    let mut keys = Vec::new();
+    for change in &mut updates {
+        if let SingleUpdate::VerifierKeyInsert(_, key) = change {
+            keys.push(key);
+        }
+    }
+    let [first, second, ..] = keys.as_mut_slice() else {
+        panic!("two new keys")
+    };
+    assert_ne!(first, second);
+    std::mem::swap(*first, *second);
+    update.updates = updates.into();
 }
 
 /// Combine a public transaction with one of another caller. The owner's intent stays intact.
@@ -491,16 +531,24 @@ fn foreign_intent(
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn an_upgrade_that_fails_after_a_copy_of_it_does_not_strand_the_owner() {
     for one_block in [false, true] {
         let (mut network, stored, _) = Network::new(1715);
         let upgrade = network.upgrade(&stored);
+        let altered = changed_update(&upgrade, exchange_two_new_keys);
+        assert!(matches!(
+            network.include_block(&[&altered]),
+            Err(Refused::Malformed(
+                MalformedTransaction::InvalidCommitteeSignature { key_id: 0, .. }
+            ))
+        ));
         let copy = copied_update(&upgrade);
         let landed = if one_block {
             network.include_block(&[&copy, &upgrade.sealed]).unwrap()
         } else {
             let mut landed = network.include_block(&[&copy]).unwrap();
+            assert_eq!(network.deployed.state_bytes(), upgrade.predicted);
             // The owner's transaction can expire unused although its update took effect.
             let expired = network.chain_at(TTL + 1);
             let observed = network.observe_on(&expired, &upgrade.attempt("Submitted"));
@@ -512,6 +560,7 @@ fn an_upgrade_that_fails_after_a_copy_of_it_does_not_strand_the_owner() {
         };
         // The counter is stale, but the ledger keeps the owner's intent.
         assert_eq!(landed, [Landed::Whole, Landed::InPart]);
+        assert_eq!(network.deployed.state_bytes(), upgrade.predicted);
         for phase in ["Persisted", "Submitted", "Uncertain"] {
             for seconds in [0, TTL + 1] {
                 let chain = network.chain_at(seconds);
@@ -525,32 +574,40 @@ fn an_upgrade_that_fails_after_a_copy_of_it_does_not_strand_the_owner() {
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_failed_update_needs_a_receipt_that_names_it() {
     let (mut network, stored, _) = Network::new(1717);
     let upgrade = network.upgrade(&stored);
     let transaction = upgrade.attempt("Submitted").transaction();
     let good = receipt(&transaction);
     assert!(matches!(
-        transaction.failed_in_part(&good),
-        Ok(Observation::Diverged)
+        failed_in_part(&transaction, good.clone()),
+        Ok(Observation::FailedInPart)
     ));
-    let changes: [fn(&mut FinalizedReceipt); 5] = [
-        |receipt| receipt.transaction_id = "5".repeat(64),
-        |receipt| receipt.intent_id = "5".repeat(64),
-        |receipt| receipt.contract_address = "5".repeat(64),
-        |receipt| receipt.height = 0,
-        |receipt| receipt.chain.genesis = "5".repeat(64),
-    ];
-    for change in changes {
-        let mut wrong = good.clone();
-        change(&mut wrong);
-        assert!(transaction.failed_in_part(&wrong).is_err());
+    let other = || "5".repeat(64);
+    let mut transaction_id = good.clone();
+    transaction_id.transaction_id = other();
+    let mut intent_id = good.clone();
+    intent_id.intent_id = other();
+    let mut contract_address = good.clone();
+    contract_address.contract_address = other();
+    let mut height = good.clone();
+    height.height = 0;
+    let mut genesis = good.clone();
+    genesis.chain.genesis = other();
+    for (wrong, reason) in [
+        (transaction_id, client::Error::Receipt),
+        (intent_id, client::Error::Receipt),
+        (contract_address, client::Error::Receipt),
+        (height, client::Error::StaleReceipt),
+        (genesis, client::Error::Network),
+    ] {
+        assert_eq!(failed_in_part(&transaction, wrong).err(), Some(reason));
     }
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_call_that_landed_inside_a_merged_transaction_is_never_reported_as_absent() {
     let (mut network, migrated) = Network::migrated(1716);
     let increase = network.call("increase", migrated, &[("amount", "50")]);
@@ -572,7 +629,7 @@ fn a_call_that_landed_inside_a_merged_transaction_is_never_reported_as_absent() 
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_call_that_landed_before_another_in_its_block_is_never_reported_as_absent() {
     let (mut network, migrated) = Network::migrated(1718);
     let own = network.call("increase", migrated, &[("amount", "50")]);
@@ -594,7 +651,7 @@ fn a_call_that_landed_before_another_in_its_block_is_never_reported_as_absent() 
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn older_chain_views_and_uncommitted_attempts_yield_no_token() {
     let (mut network, stored, store) = Network::new(1706);
     let older = network.chain_at(0);
@@ -626,14 +683,47 @@ fn older_chain_views_and_uncommitted_attempts_yield_no_token() {
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+fn only_the_hosts_own_chain_settles_a_missing_attempt() {
+    let (attempt, _) = client::tests::prepared_driver_fixture();
+    let expired = 2_000_000_001;
+    let settle = |seconds, answer| {
+        let chain = Chain {
+            ledger: LedgerState::new("undeployed"),
+            height: 21,
+            seconds,
+            included: Vec::new(),
+            submits: Cell::new(0),
+            answer: Some(answer),
+        };
+        block_on(async {
+            let snapshot = chain.snapshot().await.unwrap();
+            settled_outcome(&chain, &attempt, &snapshot).await
+        })
+    };
+    let answers: [(Answer, Result<AttemptOutcome>); 3] = [
+        (|_| Ok(Observation::Pending), Ok(AttemptOutcome::Absent)),
+        (|_| Ok(Observation::Rejected), Ok(AttemptOutcome::Absent)),
+        (
+            |_| Ok(Observation::ReportedExpired),
+            Err(Error::UnresolvedAttempt),
+        ),
+    ];
+    for (answer, outcome) in answers {
+        assert_eq!(settle(expired, answer), outcome);
+        assert_eq!(settle(expired - 1, answer), Err(Error::UnresolvedAttempt));
+    }
+}
+
+#[test]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn the_ledger_and_the_transaction_history_must_both_settle_an_attempt() {
     let (mut network, stored, _) = Network::new(1712);
     let upgrade = network.upgrade(&stored);
     let attempt = upgrade.attempt("Submitted");
-    let answers: [(&str, Answer); 5] = [
+    let answers: [(&str, Answer); 6] = [
         ("pending", |_| Ok(Observation::Pending)),
         ("rejected", |_| Ok(Observation::Rejected)),
+        ("reported expired", |_| Ok(Observation::ReportedExpired)),
         ("unavailable", |_| Err(HostFailure)),
         ("finalized", |own| Ok(Observation::Finalized(receipt(own)))),
         ("partial", |own| {
@@ -654,34 +744,28 @@ fn the_ledger_and_the_transaction_history_must_both_settle_an_attempt() {
             )
         })
     };
-    let unavailable = ("unavailable", Err(Error::Service));
-    let finalized = ("finalized", Err(Error::UnresolvedAttempt));
-    let partial = ("partial", Ok(AttemptOutcome::Included));
+    // A report by another party settles nothing, so the host may not repeat the effect.
+    let expected = |missing: Result<AttemptOutcome>| {
+        [
+            ("pending", missing.clone()),
+            ("rejected", missing),
+            ("reported expired", Err(Error::UnresolvedAttempt)),
+            ("unavailable", Err(Error::Service)),
+            ("finalized", Err(Error::UnresolvedAttempt)),
+            ("partial", Ok(AttemptOutcome::Included)),
+        ]
+    };
     // Without the upgrade, a missing or rejected transaction is final once it has expired.
     let absent = Ok(AttemptOutcome::Absent);
-    let expired = [
-        ("pending", absent),
-        ("rejected", absent),
-        unavailable,
-        finalized,
-        partial,
-    ];
-    assert_eq!(observe(&network, TTL + 1), expired);
+    assert_eq!(observe(&network, TTL + 1), expected(absent));
     // The ledger holds the upgrade, so an answer that it is missing is wrong.
     network.include(&upgrade).unwrap();
     let unresolved = Err(Error::UnresolvedAttempt);
-    let contained = [
-        ("pending", unresolved),
-        ("rejected", unresolved),
-        unavailable,
-        finalized,
-        partial,
-    ];
-    assert_eq!(observe(&network, 0), contained);
+    assert_eq!(observe(&network, 0), expected(unresolved));
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn a_committed_attempt_also_moves_the_oldest_acceptable_view() {
     let (mut network, stored, store) = Network::new(1711);
     let older = network.chain_at(0);
@@ -693,7 +777,7 @@ fn a_committed_attempt_also_moves_the_oldest_acceptable_view() {
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn foreign_contracts_chains_and_data_yield_no_token() {
     let (network, stored, last) = Network::new(1707);
     let (other, foreign, foreign_last) = Network::new(1708);
@@ -720,7 +804,7 @@ fn foreign_contracts_chains_and_data_yield_no_token() {
     let refused = observe(&|state| state.maintenance_authority.counter = 1);
     assert_eq!(refused, Some(Error::BindingMismatch));
     let refused = observe(&|state| {
-        let wide = plan(&network.migration().step).unwrap();
+        let wide = plan(&network.migration().next).unwrap();
         let cells = inputs(&[("sum", "300"), ("layout", "512")]);
         state.data = crate::create_state(&wide, &cells).unwrap();
     });
@@ -737,7 +821,7 @@ fn foreign_contracts_chains_and_data_yield_no_token() {
 }
 
 #[test]
-#[ignore = "requires the five pinned layout migration bundles and K7 and K9 parameters"]
+#[ignore = "requires the pinned layout migration bundles and K9 parameters"]
 fn the_ordinary_call_client_refuses_a_migration_call_and_keeps_its_proof() {
     use crate::witness_execution::Error as ClientError;
     let (mut network, upgraded, _) = Network::upgraded(1709);

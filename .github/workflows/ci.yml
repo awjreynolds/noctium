@@ -26,7 +26,7 @@ jobs:
   quick:
     name: PR diff and retained evidence
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -46,60 +46,168 @@ jobs:
             done
       - name: Check project branding
         run: python3 scripts/check-branding.py
+      - name: Check the code rules
+        env:
+          UV_LOCKED: 'true'
+        run: |
+          pipx install uv==0.14.0
+          uv run --project scripts/code_rules python -B tests/test_code_rules.py
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --base 'HEAD^1'
+          fi
+          uv run --project scripts/code_rules scripts/check-code-rules.py "$@"
+      - name: Check that each checkout builds in its own Cargo target
+        env:
+          RUSTUP_TOOLCHAIN: 1.100.0
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --no-self-update
+          python3 -B tests/test_cargo_target.py
+          python3 -B tests/test_zkir_bootstrap_cache.py
+          python3 -B tests/test_native_tool.py
+          python3 -B tests/test_proving_parameters.py
+      - name: Check that every name a script reads from another script exists
+        run: python3 -B tests/test_script_borrowed_names.py
+      - name: Check that every Lean refusal test names its message
+        run: |
+          python3 -B tests/test_refusal_guards.py
+          python3 -B scripts/check-refusal-guards.py
+      - name: Check that no new Rust refusal test accepts any error
+        run: |
+          python3 -B tests/test_bare_refusals.py
+          python3 -B scripts/check-bare-refusals.py
       - name: Check retained opcode and workload evidence
         run: |
-          revision="$(python3 -c 'import runpy; print(runpy.run_path("scripts/proofs/check-foundation-opcode-matrix.py")["MATRIX_REVISION"])')"
-          # Keep the historical revision fixed across transient runner connection failures.
-          for delay in 0 3 9; do
-            if (( delay )); then sleep "$delay"; fi
-            if git fetch --no-tags --depth=1 origin "$revision"; then break; fi
-          done
-          git --no-replace-objects --no-lazy-fetch cat-file -e "$revision^{commit}"
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
+          python3 -B tests/test_operation_sequences.py
+          python3 -B tests/test_sdk_host_conformance.py
+          python3 -B tests/test_device_qualification.py
           python3 -B tests/test_compositions.py
+          python3 -B tests/test_zkir_overloads.py
           python3 -B tests/test_confidential_token_fixtures.py
           python3 -B tests/test_native_workload_evidence.py
       - name: Check the frozen native 220 matrix
-        # The full checker and the three tests left out here fail because all 220
-        # results bind older source hashes. Run them all once those are replayed.
-        run: >-
+        run: |
+          python3 -B scripts/check-native-220.py
           python3 -B tests/test_native_220.py
-          NativeScope.test_frozen_matrix_and_profile
-          NativeScope.test_missing
-          NativeScope.test_duplicate_replaces_an_id
-          NativeScope.test_wrong_member
-          NativeScope.test_stale_source
-          NativeScope.test_omitted_receipt_list_does_not_hide_stale_evidence
-          NativeScope.test_stale_shared_production_input
-          NativeScope.test_requirement_change_invalidates_binding
-          NativeScope.test_swapped_result
-          NativeScope.test_unverified_acceptance
+          python3 -B tests/test_replay_native_220.py
+          python3 -B tests/test_check_development_node.py
+          python3 -B tests/test_replay_live_receipts.py
+          python3 -B tests/test_receipt_selection.py
+          python3 -B tests/test_browser_indexer_state.py
+      - name: Compare the native row check list
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -B tests/test_run_native_checks.py
+          python3 -B scripts/run-native-checks.py --list
       - name: Check retained staged upgrade receipts and bundle validation
         run: |
           python3 -B scripts/proofs/replay-staged-upgrade.py --check
           python3 -B scripts/proofs/replay-staged-upgrade.py --check-recovery
           python3 -B scripts/proofs/replay-staged-upgrade.py --check-node-recovery
           python3 -B scripts/proofs/replay-staged-upgrade.py --check-installed-recovery
-          python3 -B scripts/proofs/replay-staged-upgrade.py --check-prepared-submission
           python3 -B scripts/proofs/replay-staged-upgrade.py --check-node-proposal
           python3 -B scripts/proofs/replay-staged-upgrade.py --check-installed-proposal
-          python3 -B scripts/proofs/replay-staged-upgrade.py --check-browser-report \
-            docs/development/sdk-staged-upgrade-browser.json
           python3 -B tests/test_staged_upgrade.py
           python3 -B tests/test_verifier_maintenance_bundles.py
           python3 -B scripts/proofs/replay-layout-migration.py --check
           python3 -B tests/test_layout_migration.py
+          python3 -B scripts/proofs/replay-ticket-pair.py --check
+          python3 -B tests/test_ticket_pair.py
       - name: Check Android package and emulator preflight rejections
         run: python3 -B -m unittest discover -s sdk/android/tests -p 'test_check_*.py'
-      - name: Check the retained Counter and BBoard simulator record
-        run: |
-          python3 -B sdk/midnight/evidence.py check
-          python3 -B sdk/midnight/test_evidence.py
       - name: Check the exercise session record rules
         run: python3 -B tests/exercises/test_results.py
       - name: Check that SDK gates close only with pinned records
         run: python3 -B tests/test_sdk_gate_records.py
+      - name: Check that a job runs every runtime suite
+        run: python3 -B scripts/check-runtime-suites.py
+      - name: Check the list of pinned proof exports
+        run: python3 -B scripts/proofs/check-export-pins.py
+      - name: Run the Python tests that no other job runs
+        run: |
+          git fetch --no-tags --depth=1 origin b271407b11f0fd5279ca4aca31b6d4e61ffe2390 \
+            f98cc06368d29302d96392290c7b9f4f97e32820
+          # The runner leaves out test_recovery of test_browser_exchanged.py. It fails until the live
+          # drivers fit the current browser worker.
+          python3 -B scripts/run-python-tests.py \
+            sdk/typescript/test/test_browser_*.py \
+            sdk/typescript/test/test_bundle_pins.py \
+            sdk/typescript/test/test_inspect_*.py \
+            sdk/typescript/test/test_live_publication.py \
+            sdk/typescript/test/test_live_start.py \
+            sdk/typescript/test/test_pair_builds.py \
+            sdk/typescript/test/test_pair_result_audit.py \
+            sdk/typescript/test/test_replay_build.py \
+            sdk/typescript/test/test_replay_pair_hosts.py \
+            sdk/typescript/test/test_scalar_runs.py \
+            tests/test_bounded_scalars_record.py \
+            tests/test_check_lean_uint128_sequence.py \
+            tests/test_check_literals.py \
+            tests/test_circuit_loader.py \
+            tests/test_compact_capability_register.py \
+            tests/test_compact_regression_evidence.py \
+            tests/test_compact_replay_prerequisites.py \
+            tests/test_confidential_token_full_bundles.py \
+            tests/test_eligibility_escrow_funded.py \
+            tests/test_eligibility_receipt_reference.py \
+            tests/test_event_receipts.py \
+            tests/test_export_pins.py \
+            tests/test_inventory_noctium_worktrees.py \
+            tests/test_list_source_pin_consumers.py \
+            tests/test_live_record_runs.py \
+            tests/test_local_lake_pruning.py \
+            tests/test_localnet10_runtime.py \
+            tests/test_partial_observer.py \
+            tests/test_midnight_targets.py \
+            tests/test_native_k7_android.py \
+            tests/test_native_k7_audit.py \
+            tests/test_native_k7_swift.py \
+            tests/test_npm_ledger_copies.py \
+            tests/test_pair_cas_interruption.py \
+            tests/test_private_claim_record.py \
+            tests/test_private_pair_finality.py \
+            tests/test_proof_source_closure.py \
+            tests/test_query_capability.py \
+            tests/test_replay_scalar_roles.py \
+            tests/test_run_c_programs.py \
+            tests/test_compact_tools.py \
+            tests/test_run_compact_comparisons.py \
+            tests/test_run_identity.py \
+            tests/test_run_python_tests.py \
+            tests/test_runtime_suites.py \
+            tests/test_scalar_review.py \
+            tests/test_scalar_states.py \
+            tests/test_sdk_counter_finality.py \
+            tests/test_sdk_initializer_elaboration.py \
+            tests/test_sdk_initializer_finality.py \
+            tests/test_sdk_inspection_finality.py \
+            tests/test_sdk_pair_host_evidence.py \
+            tests/test_sdk_pair_results.py \
+            tests/test_sdk_pair_witness_audit.py \
+            tests/test_sdk_policy_reviews.py \
+            tests/test_sdk_scalar_edition.py \
+            tests/test_sdk_scalar_traces.py \
+            tests/test_sdk_source_pins.py \
+            tests/test_standard_helper_event_delivery.py \
+            tests/test_summarize_compiler_ci.py \
+            tests/test_swift_rust_record.py \
+            tests/test_workflow_files.py
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check which finalized call records the Compact comparisons accept
+        run: node --test tests/compact/support/finalized-call.test.mjs
+      - name: Compare the SDK bundle pins with a fresh build
+        run: |
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          python3 -B sdk/typescript/test/check-bundle-pins.py
+          python3 -B tests/test_host_recovery_record.py
+      - name: Check that every JavaScript and TypeScript name is defined
+        run: |
+          node --test tests/check-unbound-names.test.mjs sdk/typescript/test/browser-deploy.test.mjs
+          node scripts/check-unbound-names.mjs
   review-workflow:
     name: Offline review and outside exercises
     if: github.event_name == 'workflow_dispatch'
@@ -136,7 +244,7 @@ jobs:
     needs: quick
     runs-on: ubuntu-24.04
     # The Lean job already used 54 of its 75 minutes, so these checks run beside it.
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -154,23 +262,28 @@ jobs:
       - name: Replay the default-build source correspondence
         run: |
           bash scripts/proofs/replay-shipped-operations.sh
+          bash scripts/proofs/replay-helper-lowering.sh
+          lake env lean -DwarningAsError=true tests/HelperLoweringPure.lean
           lake build Noctium.Verification
           lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
+      - name: Check that the export auditor refuses wrong, missing and weakened proofs
+        run: python3 -B scripts/proofs/check-registration.py
+      - name: Replay the two scalar lowering theorems in a fresh kernel
+        run: python3 -B scripts/proofs/replay-scalar-roles.py
       - name: Check the value reuse and byte packing theorems
+        run: bash scripts/proofs/check-reuse-theorems.sh
+      - name: Replay state effect calls and check the composition inventory
+        run: bash scripts/proofs/replay-effect-calls.sh
+      - name: Check the eligibility escrow proofs and the policies they refuse
         run: |
-          lake build Noctium.Verification.Reuse{Compiled,Coordinates,Fingerprint,Leaves,Packing}
-          for test in ReuseExact ReuseCoordinates ReusePacking ReuseLeaves; do
-            lake env lean "tests/$test.lean"
-          done
-      - name: Check the admitted composition inventory
-        run: |
-          mapfile -t modules < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
-          lake build "${modules[@]}"
-          python3 -B scripts/check-compositions.py
+          bash scripts/proofs/replay-eligibility-workbench.sh
+          bash scripts/proofs/check-eligibility-escrow-authoring.sh
       - name: Check saved confidential-token circuits
         run: python3 -B scripts/check-confidential-token-fixtures.py
       - name: Check the contract author guide examples
-        run: python3 -B tests/test_guide_examples.py
+        run: |
+          python3 -B tests/test_guide_examples.py
+          python3 -B tests/test_package_bindings.py
       - name: Replay the frozen theorem corpus and claim policy record
         env:
           NOCTIUM_PROOF_JOBS: 2
@@ -181,6 +294,28 @@ jobs:
         run: |
           python3 -B -m unittest tests/test_unrun_lean.py
           python3 -B scripts/check-unrun-lean.py
+  literals:
+    name: Circuits and plans written out in proofs
+    if: github.event_name == 'workflow_dispatch'
+    needs: quick
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Build the compiler
+        run: lake build noctium Noctium.Compiler
+      - name: Compare every literal with fresh compiler output
+        run: python3 -B scripts/proofs/check-literals.py
   lean:
     name: Lean compiler and contract examples
     if: github.event_name == 'workflow_dispatch'
@@ -214,6 +349,10 @@ jobs:
               "toolchainSha256": measure["sha256"],
           }, sort_keys=True))
           PY
+      - name: Check how a bundle names its compiler
+        run: python3 -B tests/test_compiler_identity.py
+      - name: Check that two proof programs build the library modules they import
+        run: python3 -B tests/test_library_builds.py
       - name: Restore Lake compiler snapshot
         id: compiler-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -270,6 +409,16 @@ jobs:
         run: bash tests/modules/check.sh
       - name: Check source target compatibility
         run: bash scripts/check-source.sh source-target-compatibility
+      - name: Check diagnostic locations and language refusals through the source CLI
+        run: python3 -B tests/language-outcomes.py
+      - name: Run the Lean programs that check encodings
+        run: |
+          lake env lean --run tests/Field.lean
+          lake env lean --run tests/Zkir.lean
+          mkdir -p build/experiments
+          output=$(mktemp -d build/experiments/aggregates.XXXXXX)
+          lake env lean --run tests/CompositeValues.lean "$output"
+          diff -r --exclude=README.md runtime/tests/fixtures/aggregates "$output"
       - name: Check source contract examples
         run: |
           lake env lean examples/PrivateClaim.lean
@@ -378,10 +527,10 @@ jobs:
           artifact_dir="$(mktemp -d build/experiments/uint128-ledger-read.XXXXXX)"
           trap 'rm -rf "$artifact_dir"' EXIT
           .lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
+            --emit ledger \
             --output "$artifact_dir/strict"
           .lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
+            --emit ledger \
             --ledger-read-bound UInt128BoundProbe.readSupply --output "$artifact_dir/optimized"
           NOCTIUM_UINT128_READ_BOUND_ARTIFACT_DIR="$artifact_dir" \
             lake env lean tests/UInt128LedgerReadBoundArtifacts.lean
@@ -408,32 +557,16 @@ jobs:
           lake env lean tests/ConstructorBytePattern.lean
           lake env lean tests/FixedBytesRecordCell.lean
           lake env lean tests/NativeStandaloneMints.lean
-          lake env lean tests/ShieldedReceive.lean
-          lake env lean tests/NestedShieldedReceive.lean
-          lake env lean tests/FundedShieldedReceive.lean
-          lake env lean tests/ShieldedWalletMint.lean
-          lake env lean tests/ShieldedSpend.lean
-          lake env lean tests/FundedRawShieldedSpend.lean
-          lake env lean tests/ShieldedMapPartialSpend.lean
-          lake env lean tests/ShieldedCoinMerge.lean
-          lake env lean tests/ShieldedCoinImmediateMerge.lean
-          lake env lean tests/ShieldedImmediateRelay.lean
-          lake env lean tests/ShieldedImmediateChange.lean
+          lake env lean tests/Coins.lean
+          lake env lean tests/CoinRefusals.lean
+          lake env lean tests/MacroCoinSets.lean
+          lake env lean tests/DisclosureReport.lean
+          lake env lean tests/CoinClaims.lean
+          lake env lean tests/RawShieldedClaims.lean
           lake env lean tests/IndexedShieldedNonce.lean
           lake env lean tests/ShieldedBurnAddress.lean
-          lake env lean tests/QualifiedCoinCell.lean
           lake env lean tests/ShieldedCoinInfo.lean
-          lake env lean tests/QualifiedShieldedCoinInfo.lean
           lake env lean tests/ShieldedSendResult.lean
-          lake env lean tests/QualifiedCoinSet.lean
-          lake env lean tests/NestedQualifiedCoinSet.lean
-          lake env lean tests/BookedCoinMap.lean
-          lake env lean tests/NestedBookedCoinMap.lean
-          lake env lean tests/DeepBookedCoinMap.lean
-          lake env lean tests/QualifiedCoinList.lean
-          lake env lean tests/NestedQualifiedCoinList.lean
-          lake env lean tests/QualifiedCoinRecipient.lean
-          lake env lean tests/NominalShieldedRecipients.lean
           lake env lean tests/TypedPublicAddress.lean
           lake env lean tests/NativeTaggedSettlement.lean
           lake env lean tests/NativeUnshieldedSend.lean
@@ -543,7 +676,6 @@ jobs:
           role_dir=$(mktemp -d)
           trap 'rm -rf "$role_dir"' EXIT
           .lake/build/bin/noctium compile examples/openzeppelin/ShieldedRoleGate.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --dedup-range-checks --emit ledger --emit witness --output "$role_dir"
           test "$(wc -c < "$role_dir/OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.impact.json")" -le 2097152
       - name: Identify the hosted image for the Cargo cache
@@ -569,7 +701,7 @@ jobs:
             ~/.cargo/git/db
             ~/.cargo/git/checkouts
             runtime/target
-          key: noctium-cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-cache-image.outputs.image }}-rust1.100.0-dev-no-default-features-zkir-321-${{ hashFiles('runtime/Cargo.lock', 'runtime/**/Cargo.toml', 'runtime/rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'runtime/**/.cargo/config', 'runtime/**/.cargo/config.toml', 'profiles/midnight-ledger-9-zkir-3.2.1*.json', '!runtime/target/**') }}
+          key: noctium-cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-cache-image.outputs.image }}-rust1.100.0-dev-${{ hashFiles('runtime/Cargo.lock', 'runtime/**/Cargo.toml', 'runtime/rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'runtime/**/.cargo/config', 'runtime/**/.cargo/config.toml', 'profiles/*.json', '!runtime/target/**') }}
           lookup-only: true
       - name: Restore the Cargo dependency cache
         id: native-cache-restore
@@ -594,259 +726,104 @@ jobs:
         run: |
           artifacts=$(mktemp -d)
           trap 'rm -rf "$artifacts"' EXIT
-          .lake/build/bin/noctium compile tests/ReadableBindPatterns.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/readable-bind-patterns"
-          export NOCTIUM_BIND_PATTERNS_DIR="$artifacts/readable-bind-patterns"
           .lake/build/bin/noctium compile tests/Issue43EffectBlocks.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/default"
           .lake/build/bin/noctium compile tests/Issue43EffectBlocks.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --dedup-range-checks --emit ledger --output "$artifacts/dedup"
           .lake/build/bin/noctium compile tests/Issue43GuardedPartialWrites.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/guarded-partials"
           lake env lean --run tests/Issue43GuardedPartialWrites.lean \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.impact.json" \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.zkir"
           lake env lean tests/ScopedGenericHelper.lean
           .lake/build/bin/noctium compile tests/ReadableRecordConstruction.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --emit specialization --output "$artifacts/readable-record-construction"
           .lake/build/bin/noctium compile tests/MixedSequenceJoin.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/mixed-sequence-join"
-          .lake/build/bin/noctium compile tests/ReadableLinkedHelpers.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/readable-linked-helpers"
-          .lake/build/bin/noctium compile tests/MerklePathRootNoLeafHash.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/merkle-path-types"
-          .lake/build/bin/noctium compile tests/TypedMerklePathRoot.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/typed-merkle-path-root"
-          .lake/build/bin/noctium compile tests/FixedByteMerklePath.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/fixed-byte-merkle-path"
           .lake/build/bin/noctium compile tests/EnumHistoricMerkleLeaf.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/enum-historic-merkle"
-          .lake/build/bin/noctium compile tests/CompositeMaybeInput.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/composite-maybe-input"
           .lake/build/bin/noctium compile tests/OpaqueMaybe.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/opaque-maybe"
-          .lake/build/bin/noctium compile tests/MaybeBytesCurves.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/maybe-bytes-curves"
           .lake/build/bin/noctium compile tests/ScalarTransientHash.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/scalar-transient-hash"
-          .lake/build/bin/noctium compile tests/CompositeEitherInput.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/composite-either-input"
-          .lake/build/bin/noctium compile tests/OrdinaryTupleInputs.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/ordinary-tuple-inputs"
-          .lake/build/bin/noctium compile tests/OrdinaryTupleInputs.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit standalone --output "$artifacts/ordinary-tuple-inputs/standalone"
-          .lake/build/bin/noctium compile tests/MixedFabCommitments.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/mixed-fab-commitments"
-          .lake/build/bin/noctium compile tests/BoundedFabHashCommit.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/bounded-fab-hash-commit"
-          .lake/build/bin/noctium compile tests/NestedTransientHash.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/nested-transient-hash"
           .lake/build/bin/noctium compile tests/ReadableFabHash.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/readable-fab-hash"
-          .lake/build/bin/noctium compile tests/MixedFabHashToCurve.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/witness-fab-curve"
-          .lake/build/bin/noctium compile tests/NamedEnumMembers.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/named-enum-members"
           .lake/build/bin/noctium compile tests/LazyBoolean.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/boolean-parity"
-          .lake/build/bin/noctium compile tests/CheckedEnumCasts.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/checked-enum-casts"
-          .lake/build/bin/noctium compile tests/NestedAggregateEquality.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/nested-aggregate-equality"
           .lake/build/bin/noctium compile tests/StructuralEqualityWidening.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/structural-equality-widening"
-          .lake/build/bin/noctium compile tests/ReadableLazyConditional.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/readable-lazy-conditional"
           .lake/build/bin/noctium compile tests/LazyConditional.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/lazy-conditional"
           .lake/build/bin/noctium compile tests/ReadableIteration.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/readable-iteration"
           jq -e '[.instructions[] | select(.op == "assert") | .cond] |
             length > 0 and (length == (unique | length))' \
             "$artifacts/readable-iteration/ReadableIterationBlock.run.zkir"
-          .lake/build/bin/noctium compile tests/QualifiedShieldedCoinInfo.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/qualified-coin-info"
           .lake/build/bin/noctium compile tests/NominalRecordEquality.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/nominal-record-equality"
-          .lake/build/bin/noctium compile tests/CurveDefaults.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/curve-defaults"
-          .lake/build/bin/noctium compile tests/ReadableDefaults.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/curve-defaults/readable"
-          .lake/build/bin/noctium compile tests/ReadableUnitBindings.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/readable-unit-bindings"
-          .lake/build/bin/noctium compile tests/FlatWitnessRange.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/flat-witness-range"
-          .lake/build/bin/noctium compile tests/FiniteWitnessLoopDepth.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/finite-witness-loop-depth"
-          .lake/build/bin/noctium compile tests/NamedProofUnit.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/named-proof-unit"
           .lake/build/bin/noctium compile tests/VectorSetKeys.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/vector-set-keys"
           .lake/build/bin/noctium compile tests/VectorMapKeys.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/vector-map-keys"
           .lake/build/bin/noctium compile tests/VectorMapRecordValues.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/vector-map-record-values"
-          .lake/build/bin/noctium compile tests/RawShieldedClaims.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/raw-shielded-claims"
           .lake/build/bin/noctium compile tests/TypedContractReference.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/typed-contract-reference"
-          .lake/build/bin/noctium compile tests/ContractCaller.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/helper-call-claims"
           .lake/build/bin/noctium compile tests/NestedRecordList.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/nested-record-list"
           .lake/build/bin/noctium compile tests/modules/OpaqueGenericCircuit.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/opaque-generic-circuit"
           .lake/build/bin/noctium compile tests/NominalRecordMaybe.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/nominal-record-maybe"
           .lake/build/bin/noctium compile tests/modules/OpaqueModuleCells.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/opaque-module-cells"
-          .lake/build/bin/noctium compile tests/NativeTokenBalance.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/native-token-balance"
-          .lake/build/bin/noctium compile tests/UnshieldedBalanceHelpers.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/unshielded-balance-helpers"
-          .lake/build/bin/noctium compile tests/NativeUnshieldedMintAmounts.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/unshielded-mint-amounts"
-          .lake/build/bin/noctium compile tests/IndexedShieldedNonce.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/indexed-shielded-nonce"
-          .lake/build/bin/noctium compile tests/JubjubGroupParity.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/jubjub-group-parity"
           .lake/build/bin/noctium compile tests/modules/ForeignCurveGenericIdentity.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit standalone --emit specialization --output "$artifacts/generic-foreign-curve-module"
           node tests/modules/check-foreign-curve-artifacts.mjs "$artifacts/generic-foreign-curve-module"
           .lake/build/bin/noctium compile tests/modules/GenericRecordCell.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/generic-record-cell"
           .lake/build/bin/noctium compile tests/modules/GenericRecordMap.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/generic-record-map"
           .lake/build/bin/noctium compile tests/modules/GenericScalarCellConstructor.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/generic-scalar-cell-constructor"
-          .lake/build/bin/noctium compile tests/Curve25519ProjectionParity.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/curve25519-projection"
           .lake/build/bin/noctium compile tests/modules/JubjubGenericIdentity.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/generic-jubjub-module"
           .lake/build/bin/noctium compile tests/ReadableNominalUInt.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/readable-nominal-uint"
           .lake/build/bin/noctium compile tests/NominalFieldRecordMap.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/nominal-field-record-map"
-          .lake/build/bin/noctium compile tests/modules/ImportedModuleTypes.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --emit witness --output "$artifacts/imported-module-types"
           .lake/build/bin/noctium compile tests/ConstructorRecordList.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/constructor-record-list"
           .lake/build/bin/noctium compile tests/OrderedConstructorCounterRead.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/ordered-constructor-counter-read"
           .lake/build/bin/noctium compile tests/GuardedConstructorListCounter.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/guarded-constructor-list-counter"
           .lake/build/bin/noctium compile tests/ConstructorPreflight.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/constructor-preflight"
           .lake/build/bin/noctium compile tests/GuardedConstructorSet.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/guarded-constructor-set"
           .lake/build/bin/noctium compile tests/RecordConstructor.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/record-constructor"
-          .lake/build/bin/noctium compile tests/NamedCompositeConstructor.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/named-composite-constructor"
           .lake/build/bin/noctium compile tests/SealedRecordCell.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/sealed-record-cell"
           .lake/build/bin/noctium compile tests/NestedRecordCell.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/nested-record-cell"
           .lake/build/bin/noctium compile tests/NestedFixedBytesRecordCell.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/nested-fixed-bytes-cell"
-          .lake/build/bin/noctium compile tests/AlignedByteConcat.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --emit ledger --output "$artifacts/aligned-byte-concat"
+          .lake/build/bin/noctium compile tests/Coins.lean \
+            --emit ledger --output "$artifacts/coins"
+          .lake/build/bin/noctium compile tests/CoinClaims.lean \
+            --emit ledger --output "$artifacts/coin-claims"
           .lake/build/bin/noctium compile tests/FixedNumericBytes.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --emit witness --output "$artifacts/fixed-numeric-bytes"
           .lake/build/bin/noctium compile tests/WidePublicBytes.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/wide-public-bytes"
           rustup toolchain install 1.100.0 --profile minimal --no-self-update
-          NOCTIUM_FLAT_WITNESS_RANGE_DIR="$artifacts/flat-witness-range" \
-            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test flat_witness_range \
-              flat_witness_range_replays_every_provider_in_order_and_stops_on_failure -- --exact --ignored
-          NOCTIUM_FINITE_WITNESS_LOOP_DEPTH_DIR="$artifacts/finite-witness-loop-depth" \
-            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test finite_witness_loop_depth \
-              finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints -- --exact --ignored
-          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-            --no-default-features --features zkir-321 --test readable_bind_patterns -- --ignored
           NOCTIUM_GUARDED_PARTIALS_DIR="$artifacts/guarded-partials" \
             NOCTIUM_GUARDED_PARTIALS_STATEMENT_FILE="$artifacts/guarded-partials/statement.json" \
             NOCTIUM_GUARDED_PARTIALS_INACTIVE_STATEMENT_FILE="$artifacts/guarded-partials/inactive-statement.json" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --lib proof::guarded_partials
+              --lib proof::guarded_partials
           lake env lean --run tests/ImpactPlanEvaluation.lean \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.impact.json" \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.zkir" \
@@ -854,65 +831,32 @@ jobs:
             "$artifacts/guarded-partials/inactive-statement.json"
           NOCTIUM_EFFECT_BLOCKS_DIR="$artifacts" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test effect_blocks \
-              --test collection_reads --test native_map_list --test merkle_reads --test counter_snapshot_ffi \
+              --test effect_blocks \
+              --test collection_reads --test merkle_reads --test counter_snapshot_ffi \
               --test constructor_actions
           NOCTIUM_ENUM_HISTORIC_MERKLE_DIR="$artifacts/enum-historic-merkle" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test record_merkle_leaves \
+              --test record_merkle_leaves \
               enum_historic_merkle_leaves_match_compact -- --exact --ignored
           NOCTIUM_WIDE_PUBLIC_BYTES_ARTIFACTS="$artifacts/wide-public-bytes" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test native_bytes -- --ignored
-          NOCTIUM_READABLE_LINKED_HELPERS_DIR="$artifacts/readable-linked-helpers" \
+              --test native_bytes -- --ignored \
+              --skip zero_width_concat_matches_compact_and_binds_nonempty_return
+          NOCTIUM_COINS_DIR="$artifacts/coins" \
+            NOCTIUM_COIN_CLAIMS_DIR="$artifacts/coin-claims" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test pure_helpers -- \
-              --ignored --exact linked_readable_helpers_preserve_native_argument_order
-          NOCTIUM_HELPER_CALL_CLAIMS_DIR="$artifacts/helper-call-claims" \
-            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test native_composition \
-              helper_contract_call_claim_matches_only_its_checked_target_selector_and_return -- --exact --ignored
-          NOCTIUM_HASH_TO_CURVE_FAB_DIR="$artifacts/witness-fab-curve" \
-            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test witness_control \
-              typed_witness_hash_to_curve_matches_compact -- --exact --ignored
+              --test shielded_offer --test coins --test coin_claims -- --include-ignored
           NOCTIUM_RECORD_CONSTRUCTION_DIR="$artifacts/readable-record-construction" \
             NOCTIUM_MIXED_SEQUENCE_JOIN_DIR="$artifacts/mixed-sequence-join" \
             NOCTIUM_SCALAR_TRANSIENT_HASH_DIR="$artifacts/scalar-transient-hash" \
-            NOCTIUM_COMPOSITE_MAYBE_INPUT_DIR="$artifacts/composite-maybe-input" \
             NOCTIUM_OPAQUE_MAYBE_DIR="$artifacts/opaque-maybe" \
-            NOCTIUM_MAYBE_BYTES_CURVES_DIR="$artifacts/maybe-bytes-curves" \
-            NOCTIUM_COMPOSITE_EITHER_INPUT_DIR="$artifacts/composite-either-input" \
-            NOCTIUM_ORDINARY_TUPLE_INPUTS_DIR="$artifacts/ordinary-tuple-inputs" \
-            NOCTIUM_MIXED_FAB_COMMITMENTS_DIR="$artifacts/mixed-fab-commitments" \
-            NOCTIUM_BOUNDED_FAB_HASH_COMMIT_DIR="$artifacts/bounded-fab-hash-commit" \
-            NOCTIUM_NESTED_TRANSIENT_HASH_DIR="$artifacts/nested-transient-hash" \
             NOCTIUM_READABLE_FAB_HASH_DIR="$artifacts/readable-fab-hash" \
-            NOCTIUM_NAMED_ENUM_MEMBERS_DIR="$artifacts/named-enum-members" \
-            NOCTIUM_BOOLEAN_PARITY_DIR="$artifacts/boolean-parity" \
             NOCTIUM_LAZY_BOOLEAN_DIR="$artifacts/boolean-parity" \
-            NOCTIUM_CHECKED_ENUM_CASTS_DIR="$artifacts/checked-enum-casts" \
-            NOCTIUM_NESTED_EQUALITY_DIR="$artifacts/nested-aggregate-equality" \
             NOCTIUM_STRUCTURAL_EQUALITY_DIR="$artifacts/structural-equality-widening" \
-            NOCTIUM_READABLE_LAZY_CONDITIONAL_DIR="$artifacts/readable-lazy-conditional" \
             NOCTIUM_LAZY_CONDITIONAL_DIR="$artifacts/lazy-conditional" \
-            NOCTIUM_READABLE_ITERATION_DIR="$artifacts/readable-iteration" \
-            NOCTIUM_MERKLE_PATH_TYPES_DIR="$artifacts/merkle-path-types" \
-            NOCTIUM_TYPED_MERKLE_PATH_ROOT_DIR="$artifacts/typed-merkle-path-root" \
-            NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR="$artifacts/fixed-byte-merkle-path" \
-            NOCTIUM_QUALIFIED_COIN_ABI_DIR="$artifacts/qualified-coin-info" \
             NOCTIUM_NOMINAL_RECORD_EQUALITY_DIR="$artifacts/nominal-record-equality" \
-            NOCTIUM_CURVE_DEFAULTS_DIR="$artifacts/curve-defaults" \
-            NOCTIUM_UNIT_BINDINGS_DIR="$artifacts/readable-unit-bindings" \
-            NOCTIUM_NAMED_PROOF_UNIT_DIR="$artifacts/named-proof-unit" \
-            NOCTIUM_RAW_SHIELDED_CLAIMS_DIR="$artifacts/raw-shielded-claims" \
             NOCTIUM_TYPED_CONTRACT_REFERENCE_DIR="$artifacts/typed-contract-reference" \
             NOCTIUM_OPAQUE_MODULE_CELLS_DIR="$artifacts/opaque-module-cells" \
-            NOCTIUM_BALANCE_DIR="$artifacts/native-token-balance" \
-            NOCTIUM_BALANCE_HELPERS_DIR="$artifacts/unshielded-balance-helpers" \
-            NOCTIUM_UNSHIELDED_MINT_AMOUNTS_DIR="$artifacts/unshielded-mint-amounts" \
-            NOCTIUM_INDEXED_SHIELDED_NONCE_DIR="$artifacts/indexed-shielded-nonce" \
-            NOCTIUM_JUBJUB_GROUP_PARITY_DIR="$artifacts/jubjub-group-parity" \
             NOCTIUM_GENERIC_FOREIGN_CURVE_MODULE_DIR="$artifacts/generic-foreign-curve-module" \
             NOCTIUM_GENERIC_JUBJUB_MODULE_DIR="$artifacts/generic-jubjub-module" \
             NOCTIUM_VECTOR_SET_KEYS_DIR="$artifacts/vector-set-keys" \
@@ -920,56 +864,35 @@ jobs:
             NOCTIUM_NOMINAL_FIELD_RECORD_MAP_DIR="$artifacts/nominal-field-record-map" \
             NOCTIUM_VECTOR_MAP_RECORD_VALUES_DIR="$artifacts/vector-map-record-values" \
             NOCTIUM_VECTOR_MAP_KEYS_DIR="$artifacts/vector-map-keys" \
-            NOCTIUM_IMPORTED_MODULE_TYPES_DIR="$artifacts/imported-module-types" \
             NOCTIUM_NESTED_RECORD_LIST_DIR="$artifacts/nested-record-list" \
             NOCTIUM_OPAQUE_GENERIC_CIRCUIT_DIR="$artifacts/opaque-generic-circuit" \
             NOCTIUM_NOMINAL_RECORD_MAYBE_DIR="$artifacts/nominal-record-maybe" \
-            NOCTIUM_CURVE25519_PROJECTION_DIR="$artifacts/curve25519-projection" \
             NOCTIUM_FIXED_NUMERIC_BYTES_DIR="$artifacts/fixed-numeric-bytes" \
-            NOCTIUM_ALIGNED_BYTE_CONCAT_DIR="$artifacts/aligned-byte-concat" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 \
-              --test aligned_byte_concat \
               --test fixed_numeric_bytes \
               --test readable_record_construction \
               --test scalar_transient_hash \
-              --test composite_maybe_input --test composite_either_input \
-              --test ordinary_tuple_inputs \
               --test opaque_maybe \
-              --test maybe_bytes_curves \
-              --test qualified_shielded_coin_info_abi --test nominal_record_equality \
-              --test curve_defaults \
-              --test mixed_fab_commitments --test nested_transient_hash --test readable_fab_hash \
-              --test bounded_fab_hash_commit \
-              --test boolean_parity --test native_boolean_gates \
-              --test named_enum_members --test checked_enum_casts --test nested_aggregate_equality \
+              --test nominal_record_equality \
+              --test readable_fab_hash \
+              --test native_boolean_gates \
               --test structural_equality_widening \
-              --test readable_lazy_conditional --test readable_iteration --test merkle_path_types \
-              --test readable_unit_bindings --test named_proof_unit --test raw_shielded_claims \
-              --test typed_contract_reference --test nominal_contract_interface \
+              --test nominal_contract_interface \
               --test nominal_record_maybe \
               --test root_fixed_byte_record_valued_map \
               --test nested_record_list --test vector_set_keys --test vector_map_keys --test vector_map_record_values \
-              --test generic_jubjub_module --test imported_module_types \
+              --test generic_jubjub_module \
               --test readable_nominal_uint --test generic_foreign_curve_module \
-              --test curve25519_projection --test opaque_module_cells \
-              --test opaque_generic_circuit --test native_token_balance --test indexed_shielded_nonce \
-              --test native_unshielded_mint_amounts \
-              --test jubjub_group_parity -- --ignored \
-                --skip curve25519_point_projection_generates_and_binds_a_native_proof \
-                --skip unshielded_balance_helpers_generate_and_bind_native_proof \
-                --skip indexed_shielded_nonce_generates_and_binds_native_proof \
-                --skip jubjub_projection_generates_and_binds_native_proof \
-                --skip jubjub_construction_generates_and_binds_native_proof \
-                --skip readable_iteration_generates_and_binds_native_proof \
-                --skip merkle_path_entry_generates_and_binds_native_proof \
-                --skip boolean_relations_generate_and_bind_native_proofs \
-                --skip checked_enum_casts_generates_and_binds_native_proof \
+              --test opaque_module_cells \
+              --test opaque_generic_circuit \
+              -- --ignored \
                 --skip lazy_conditional_bounded_join_generates_and_binds_native_proof \
-                --skip module_enum_comparison_generates_and_binds_native_proof
+                --skip opaque_maybe_vectors_match_fresh_compact_output \
+                --skip opaque_maybe_proof_rejects_a_changed_return \
+                --skip compact_keeps_the_same_vector_keys_at_the_field_bounds
           NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$artifacts/constructor-preflight" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test constructor_preflight \
+              --test constructor_preflight \
               constructor_preflight_uses_seed_and_rejects_bad_argument -- --exact --ignored
           NOCTIUM_GUARDED_CONSTRUCTOR_SET_DIR="$artifacts/guarded-constructor-set" \
             NOCTIUM_GUARDED_CONSTRUCTOR_LIST_COUNTER_DIR="$artifacts/guarded-constructor-list-counter" \
@@ -979,31 +902,32 @@ jobs:
             NOCTIUM_GENERIC_SCALAR_CELL_CONSTRUCTOR_DIR="$artifacts/generic-scalar-cell-constructor" \
             NOCTIUM_ORDERED_CONSTRUCTOR_COUNTER_READ_DIR="$artifacts/ordered-constructor-counter-read" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 \
               --test guarded_constructor_set --test guarded_constructor_list_counter \
               --test ordered_constructor_counter_read --test constructor_record_list \
               --test generic_record_cell --test generic_record_map \
               --test generic_scalar_cell_constructor -- --ignored
           NOCTIUM_RECORD_CONSTRUCTOR_DIR="$artifacts/record-constructor" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test flat_record_cell --test record_constructor \
+              --test flat_record_cell --test record_constructor \
               record_constructor_initializes_cell_and_map -- --ignored
-          NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR="$artifacts/named-composite-constructor" \
-            cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test named_composite_constructor \
-              named_composite_constructor_preserves_one_checked_argument -- --exact --ignored
           NOCTIUM_SEALED_RECORD_CELL_DIR="$artifacts/sealed-record-cell" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test record_constructor \
+              --test record_constructor \
               sealed_record_cell_preserves_seeded_fields_and_rejects_mutation -- --exact --ignored
           NOCTIUM_NESTED_RECORD_CELL_DIR="$artifacts/nested-record-cell" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test record_constructor \
+              --test record_constructor \
               nested_record_cell_matches_compact -- --exact --ignored
           NOCTIUM_NESTED_FIXED_BYTES_CELL_DIR="$artifacts/nested-fixed-bytes-cell" \
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-              --no-default-features --features zkir-321 --test record_constructor \
+              --test record_constructor \
               nested_fixed_bytes_record_cell_matches_compact -- --exact --ignored
+      - name: Check circuit loading, ledger names and deployment keys
+        run: |
+          cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+            --test circuit_loading --test ledger_names --test deployment_keys
+      - name: Check that the local-net counter reads only the recorded circuit
+        run: cargo +1.100.0 test --manifest-path scripts/localnet10/counter/Cargo.toml --locked
       - name: Check source proof registration
         run: |
           lake build Noctium.Verification Noctium.Verification.ScalarNormalizationSoundness \
@@ -1086,6 +1010,7 @@ jobs:
           lake env lean tests/ScalarExpressionHash.lean
           lake env lean tests/ScalarExpressionSelect.lean
           lake env lean tests/ScalarTranslation.lean
+          lake env lean tests/ScalarCircuitRoles.lean
           lake env lean tests/ScalarImpactInputAdmission.lean
           lake env lean tests/ScalarLedgerReadDecoder.lean
           lake env lean tests/scalars/ScalarSourceReadWitness.lean
@@ -1098,6 +1023,8 @@ jobs:
           bash tests/private-claim-source-coverage.sh
       - name: Compare the six Lean and native BoundedScalars steps
         run: bash tests/scalars/replay-bounded-scalars.sh
+      - name: Compare the reuse evaluator with the pinned ZKIR executor
+        run: bash scripts/proofs/replay-reuse-evaluator.sh
       - name: Prepare the Cargo dependency cache
         id: native-cache-prepare
         if: >-

@@ -14,7 +14,6 @@ noctium_contract NativeCheckpointPartial where
     checkpoint
     blockTimeBefore(cutoff) as beforeDeadline
     require beforeDeadline
-    -- Make the continuation exceed the pinned Ledger 9 guaranteed budget.
     write secondMark := 1
     write secondMark := 2
     write secondMark := 3

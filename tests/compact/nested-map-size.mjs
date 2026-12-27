@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {
   ContractState, createCircuitContext, createConstructorContext, dummyContractAddress, versionString,
-} from '@midnight-ntwrk/compact-runtime';
+} from '@midnightntwrk/compact-runtime-v2';
 import { Contract, ledger } from './compact/contract/index.js';
 
 const compactVersion = process.argv[2];
-assert.match(compactVersion, /^0\.36\.1 \(7fa3a117c/);
-assert.equal(versionString, '0.21.0');
+assert.match(compactVersion, /^0\.38\.0 \(d542da7d7/);
+assert.equal(versionString, '0.23.0');
 const selected = new Uint8Array(32).fill(1);
 const sibling = new Uint8Array(32).fill(2);
 const missing = new Uint8Array(32).fill(3);

@@ -25,11 +25,10 @@ The focused source and native cases are [BooleanGates.lean](../../tests/BooleanG
 
 ```sh
 lake exe noctium compile tests/LazyBoolean.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output build/lazy-boolean
 NOCTIUM_LAZY_BOOLEAN_DIR="$PWD/build/lazy-boolean" \
-  cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features \
-  --features zkir-321 --test native_boolean_gates \
+  cargo test --locked --manifest-path runtime/Cargo.toml --test native_boolean_gates \
   lazy_boolean_gates_skip_inactive_uint1_narrowing -- --ignored --exact
 ```
 

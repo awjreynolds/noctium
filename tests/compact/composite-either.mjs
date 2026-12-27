@@ -23,4 +23,4 @@ assert.deepEqual((await contract.circuits.choose(context('left'), true, left, ri
   { is_left: true, left, right: [false, false] });
 assert.deepEqual((await contract.circuits.choose(context('right'), false, left, right)).result,
   { is_left: false, left: { count: 0n, enabled: false, memo: new Uint8Array(4) }, right });
-console.log('Compact 0.36.1 matched both composite Either arms');
+console.log('Compact 0.38.0 matched both composite Either arms');

@@ -80,6 +80,9 @@ def aligned (storage : Option _root_.Bool) (alignment : Alignment)
   match alignment, v with
   | .field, .native n => some (alignedCell (NativeState.field (scalar n)))
   | .bit, .bool b => some (alignedCell (NativeState.boolean b))
+  | .bytes width, .native n =>
+    let held := NativeState.sized width (scalar n)
+    if held.Fits then some (alignedCell held) else none
   | .bytes32, .bytes 32 bs => some (match storage with
       | none => .popeqBytes bs
       | some flag => .pushBytes flag bs)
@@ -89,6 +92,11 @@ def aligned (storage : Option _root_.Bool) (alignment : Alignment)
       | some flag => .pushU64 flag n)
     else none
   | _, _ => none
+
+example : aligned none (.bytes 1) (.native 255) =
+    some (.scalar (.popeq (NativeState.sized 1 (scalar 255)))) := by decide
+example : aligned none (.bytes 1) (.native 256) = none := by decide
+example : aligned (some Bool.true) (.bytes 16) (.native (2 ^ 128)) = none := by decide
 
 def key (ctx : EvalContext) (env : EvalEnv) (term : Term) : Option (List Nat) := do
   let .bytes 32 bs ← evaluate ctx env term | none
@@ -204,6 +212,15 @@ theorem unguarded (ctx : EvalContext) (env : EvalEnv) (op : Operation) :
       (instantiate ctx env op).map List.singleton := by
   cases h : instantiate ctx env op <;> simp [evaluateScheduled, h] <;> rfl
 
+theorem supply_fits (n : Nat) (bounded : n ≤ uint128Max) :
+    (NativeState.sized 16 (scalar n)).Fits := by
+  have small : n < Field.modulus := Nat.lt_of_le_of_lt bounded uint128_model_bounds.2.2
+  refine ⟨by decide, by decide, ?_⟩
+  change (scalar n).val < 256 ^ 16
+  rw [scalar_no_wrap n small]
+  unfold uint128Max at bounded
+  omega
+
 /-- Instantiating the exact six decoded supply operations performs the wide
 addition followed by checked narrowing. Overflow yields no operation stream. -/
 theorem evaluate_suffix (ctx : EvalContext) (env : EvalEnv)
@@ -224,14 +241,17 @@ theorem evaluate_suffix (ctx : EvalContext) (env : EvalEnv)
   have afterSum := evaluate_addition ctx env modulus old value supply amount ho hv
   change evaluateOperations ctx env [
     ⟨none, .dup⟩, ⟨none, .index 6 Bool.false⟩,
-    ⟨none, .popeq .field (.cast .native (.ref "oldSupply"))⟩,
-    ⟨none, .push Bool.false .field (.field 6)⟩,
-    ⟨none, .push Bool.true .field (.cast .native (.cast (.uint uint128Max) addition))⟩,
+    ⟨none, .popeq (.bytes 16) (.cast .native (.ref "oldSupply"))⟩,
+    ⟨none, .push Bool.false (.bytes 1) (.field 6)⟩,
+    ⟨none, .push Bool.true (.bytes 16)
+      (.cast .native (.cast (.uint uint128Max) addition))⟩,
     ⟨none, .insert 1⟩] = _
   simp only [evaluateOperations, unguarded, instantiate, before, slot]
   rw [evaluate, afterSum]
   by_cases fits : old + value ≤ uint128Max
-  · simp [fits, asNative ctx modulus _ fits, aligned, supplyOps, List.singleton]
+  · have key : (NativeState.sized 1 (scalar 6)).Fits := by decide
+    simp [fits, asNative ctx modulus _ fits, aligned, supplyOps, List.singleton, supply_fits, ho,
+      key, NativeState.slotKey]
   · simp [fits]
 
 /-- Relate a complete accepted artifact to the same concrete supply suffix
@@ -319,7 +339,7 @@ private def trace (memos epochs : _root_.Bool) : List Concrete :=
   [0, 1, 2, 3, 4, 5, 1].flatMap (fun n =>
     [Concrete.scalar (.push (NativeState.field (scalar n)) Bool.false),
      .scalar (.popeq (NativeState.field (scalar n)))]) ++
-  [.scalar .dup, .scalar (.index 5 Bool.false), .scalar (.popeq (NativeState.field one))] ++
+  [.scalar .dup, .scalar (.index 5 Bool.false), .scalar (.popeq (NativeState.boolean Bool.true))] ++
   memberOps 0 Bool.true ++
   [.scalar .dup, .indexPath 0 Bool.false [account], .popeqFields .jubjubKey [zero, one],
    .scalar .dup, .indexPath 2 Bool.false [account], .popeqFields .pending ([2, 3, 4, 5].map scalar)] ++

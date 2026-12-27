@@ -14,13 +14,13 @@ lean_path="$(lake env printenv LEAN_PATH)"
 export LEAN_PATH="$scratch/lean:$lean_path"
 
 for module in examples/EligibilityEscrow proofs/EligibilityEscrow \
-    proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowVerification \
+    proofs/StoredOperands proofs/EligibilityEscrowArtifact proofs/EligibilityEscrowVerification \
     proofs/EligibilityEscrowArtifactProgress proofs/EligibilityEscrowArtifactPrivacy; do
   lean -D warningAsError=true -o "$scratch/lean/$module.olean" "$module.lean"
 done
 
 lean --run NoctiumMain.lean compile examples/EligibilityEscrow.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
 
 python3 - "$scratch" <<'PY'
@@ -124,11 +124,13 @@ def change_call_visibility(rows):
 changed_plan("wrong-credit-operand", change_credit)
 changed_plan("wrong-registration-slot", change_registration_slot)
 changed_plan("reordered-balance-cells", change_state_layout)
-changed_plan("wrong-target", lambda doc: doc.update(target="midnight-ledger-9-zkir-3.3.0"))
+changed_plan("wrong-target", lambda doc: doc.update(target="another-target"))
 changed_plan("changed-target-profile", lambda doc: doc["targetProfile"].update(ledger="9.1.0.2"))
 changed_plan("public-credential-in-plan", change_plan_visibility)
 changed_plan("missing-plan-guard", lambda doc: doc["guards"].pop(0))
 changed_plan("guarded-first-impact-operation", wrap_impact_operation)
+changed_plan("missing-state-layout", lambda doc: doc.pop("stateLayout"))
+changed_plan("state-layout-version-1", lambda doc: doc["stateLayout"].update(version=1))
 changed_plan("extra-plan-field", lambda doc: doc.update(extra=True))
 changed_call("missing-registration-assertion", lambda rows: remove_assertion(rows, "%input_registered", "%input_tag"))
 changed_call("missing-nonzero-funding-assertion", remove_nonzero_assertion)

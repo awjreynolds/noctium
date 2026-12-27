@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
 use serde_json::json;
@@ -11,13 +9,20 @@ use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine};
 fn generic_module_specializations_roundtrip_jubjub_scalar_and_point() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_GENERIC_JUBJUB_MODULE_DIR")?);
     for (entrypoint, cell_type, expected) in [
-        ("scalarIdentity", "JubjubScalar", Value::JubjubScalar(EmbeddedFr::from(37u64))),
-        ("pointIdentity", "JubjubPoint", Value::JubjubPoint(EmbeddedGroupAffine::generator())),
+        (
+            "scalarIdentity",
+            "JubjubScalar",
+            Value::JubjubScalar(EmbeddedFr::from(37u64)),
+        ),
+        (
+            "pointIdentity",
+            "JubjubPoint",
+            Value::JubjubPoint(EmbeddedGroupAffine::generator()),
+        ),
     ] {
         let stem = format!("JubjubGenericIdentity.{entrypoint}");
-        let plan: Plan = serde_json::from_reader(File::open(
-            directory.join(format!("{stem}.impact.json")),
-        )?)?;
+        let plan: Plan =
+            serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
         let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
         assert_eq!(plan.entrypoint, entrypoint);
         assert_eq!(plan.circuit.inputs.len(), 1);
@@ -51,7 +56,10 @@ fn generic_module_specializations_roundtrip_jubjub_scalar_and_point() -> anyhow:
             ContractAddress::default(),
         )?;
         check(&execution, &circuit)?;
-        state_config.insert(result_cell.expect("specialized result cell"), expected_value);
+        state_config.insert(
+            result_cell.expect("specialized result cell"),
+            expected_value,
+        );
         assert_eq!(execution.after.state, create_state(&plan, &state_config)?);
     }
     Ok(())

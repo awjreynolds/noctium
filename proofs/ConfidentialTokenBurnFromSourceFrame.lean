@@ -108,7 +108,7 @@ theorem preserved {ctx : EvalContext} {env outputs : EvalEnv} {state next : Ledg
     (run : burnFromEntry.run ctx env state = .ok (outputs,next)) : Holds state next := by
   obtain ⟨values,circuit⟩ := circuit_success run
   obtain ⟨finalEnv,effects⟩ := burnFrom_effects ctx env values outputs state next circuit run
-  obtain ⟨_,_,_,aligned,guarded,_⟩ := burnFrom_operations
+  obtain ⟨_,aligned,guarded,_⟩ := burnFrom_operations
   have loop := entry_loop _ _ _ _ _ _ aligned guarded effects
   exact ⟨loop_cell _ "initialized" _ _ _ (by with_unfolding_all rfl) loop,
     loop_cell _ "name" _ _ _ (by with_unfolding_all rfl) loop,

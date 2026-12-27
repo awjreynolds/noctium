@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -27,10 +25,11 @@ fn fixture(entry: &str) -> Fixture {
 }
 
 fn identity_vector() -> ([u8; 32], String) {
-    let vectors: Vec<Json> = serde_json::from_str(include_str!(
-        "fixtures/merkle-curve-leaves/compact-0.36.1.json"
+    let record: Json = serde_json::from_str(include_str!(
+        "fixtures/merkle-curve-leaves/compact-0.38.0.json"
     ))
     .unwrap();
+    let vectors = record["vectors"].as_array().unwrap();
     let vector = vectors
         .iter()
         .find(|vector| {

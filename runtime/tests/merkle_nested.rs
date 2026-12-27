@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -7,6 +7,7 @@ use noctium_runtime::{
     Db, Execution, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -236,7 +237,10 @@ fn nested_merkle_operations_match_compact_and_preserve_siblings() {
         Fr::from(1u64)
     );
     read_tampered.preimage.public_transcript_outputs[0] = Fr::from(0u64);
-    assert!(check(&read_tampered, &read.1).is_err());
+    refused(
+        read_tampered.preimage.check(&read.1),
+        "Public transcript input mismatch",
+    );
     assert!(evaluate(&indexed.0, indexed_args(selected, 4, 1, 4), &state).is_err());
 
     let ordinary_tip =

@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 
 export pure circuit addMaxAndBit(value: Uint<248>, bit: Uint<1>): Uint<248> {
   return value + bit;

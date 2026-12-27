@@ -1,8 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/public_value.rs"]
+mod public_value;
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Execution, Plan, Value, check, create_state, prepare, zkir::IrSource};
+use public_value::with_public_value;
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::Path};
 use transient_crypto::curve::Fr;
@@ -85,11 +89,15 @@ fn asymmetric_uint_subtraction_binds_left_maximum_and_rejects_changed_output() -
                 panic!("expected one bound public output of 255");
             };
             outputs[*position] = Fr::from(254u64);
-            assert!(changed.check(&circuit).is_err());
+            refused(changed.check(&circuit), "Public transcript input mismatch");
         }
     }
-    if let Ok(invalid) = run(&plan, 255, 256) {
-        assert!(check(&invalid, &circuit).is_err(), "255-256 must reject");
-    }
+    refused(run(&plan, 255, 256), "unsigned subtraction underflow");
+    let underflow = with_public_value(
+        &run(&plan, 255, 10)?.preimage,
+        Fr::from(10u64),
+        Fr::from(256u64),
+    );
+    refused(underflow.check(&circuit), "Bit bound failed");
     Ok(())
 }

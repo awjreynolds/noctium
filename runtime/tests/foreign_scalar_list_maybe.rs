@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context, Result};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan, Value};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 fn scalar(number: u8) -> Json {
@@ -88,7 +89,10 @@ fn secp256k1_scalar_list_head_returns_a_checked_typed_maybe() -> Result<()> {
         &INITIAL_PARAMETERS,
         address,
     )?;
-    assert!(check(&changed_binding, &head_circuit).is_err());
+    refused(
+        changed_binding.preimage.check(&head_circuit),
+        "Communications commitment mismatch",
+    );
 
     let removed = prepare(
         &pop,

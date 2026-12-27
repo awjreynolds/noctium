@@ -2,8 +2,8 @@
 """Size paired SDK emissions with a trusted, local ZKIR mock compiler.
 
 Supply an emission root with {WitnessSource,ConstructorPreflight}/{baseline,optimized}
-and a native build directory containing build-manifest.json and bin/zkir.
-The caller establishes compiler provenance and mode selection separately.
+and the published zkir program, which scripts/zkir/published_tool.py downloads.
+The caller establishes the mode selection separately.
 This compares current circuit sizes only. It does not generate proofs or measure
 proving time, deployment costs or savings relative to historical artifacts.
 """
@@ -20,9 +20,8 @@ from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-PROFILE_PIN = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-MACOS_ARM64_SIZER = "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+PROFILE_PIN = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 CIRCUITS = {
     "WitnessSource": (
         "TypedWitness.ScalarWitness.claim",
@@ -39,30 +38,7 @@ bind_operation = helpers["bind_operation"]
 require = helpers["require"]
 sha256 = helpers["sha256"]
 strict_json = helpers["strict_json"]
-
-
-def checked_sizer(tool: Path, pin: str) -> tuple[Path, dict]:
-    profile_bytes = PROFILE.read_bytes()
-    require(sha256(profile_bytes) == PROFILE_PIN, "changed target profile")
-    profile = strict_json(profile_bytes, PROFILE.name)
-    native = profile["nativeSource"]
-    manifest = tool / "build-manifest.json"
-    build = strict_json(manifest.read_bytes(), manifest.name)
-    binary = tool / "bin/zkir"
-    require(re.fullmatch("[0-9a-f]{64}", pin) and sha256(binary.read_bytes()) == pin,
-            "untrusted native sizer SHA-256")
-    require(build.get("repository") == native["repository"]
-            and build.get("revision") == native["revision"]
-            and build.get("requestedVersion") == profile["zkir"]
-            and build.get("binarySha256") == pin, "mismatched native build")
-    version = subprocess.check_output([binary, "--version"], text=True, timeout=10).strip()
-    require(version == build.get("version") == native["reportedCliVersion"],
-            "unexpected native CLI version")
-    return binary, {
-        "sha256": pin, "revision": native["revision"], "version": version,
-        "requestedVersion": profile["zkir"],
-        "pinSource": "observed-macos-arm64" if pin == MACOS_ARM64_SIZER else "caller-vetted",
-    }
+published_program = runpy.run_path(str(ROOT / "scripts/zkir/published_tool.py"))["published_program"]
 
 
 def measure(binary: Path, directory: Path, operation: str, scratch: Path) -> dict:
@@ -90,8 +66,8 @@ def measure(binary: Path, directory: Path, operation: str, scratch: Path) -> dic
     return {"sha256": digest, "bytes": len(relation), "binaryBytes": byte_count, "k": k, "rows": rows}
 
 
-def compare(emission: Path, tool: Path, pin: str) -> dict:
-    binary, identity = checked_sizer(tool.resolve(strict=True), pin)
+def compare(emission: Path, program: Path) -> dict:
+    binary, identity = published_program(program)
     scratch = ROOT / "build/experiments"
     scratch.mkdir(parents=True, exist_ok=True)
     operations = {}
@@ -108,7 +84,7 @@ def compare(emission: Path, tool: Path, pin: str) -> dict:
                     for mode, directory in directories.items()}
             require(pair["baseline"] == pair["optimized"], f"circuit or sizing changed for {name}")
             operations[name] = pair
-    require(sha256(binary.read_bytes()) == pin, "native sizer changed during measurement")
+    require(sha256(binary.read_bytes()) == identity["sha256"], "native sizer changed during measurement")
     return {"schemaVersion": 1, "method": "zkir mock-compile", "tool": identity,
             "profileSha256": PROFILE_PIN, "modes": MODES, "operations": operations}
 
@@ -116,13 +92,10 @@ def compare(emission: Path, tool: Path, pin: str) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("emission", type=Path)
-    parser.add_argument("tool", type=Path)
-    parser.add_argument("--sizer-sha256", default=MACOS_ARM64_SIZER,
-                        help="Independently vetted bin/zkir SHA-256. The default pins one macOS ARM64 "
-                             "build. Do not derive this trust decision from the supplied build manifest.")
+    parser.add_argument("program", type=Path, help="the published zkir-v4 program")
     args = parser.parse_args()
     try:
-        report = compare(args.emission, args.tool, args.sizer_sha256)
+        report = compare(args.emission, args.program)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"SDK native sizing rejected: {error}", file=sys.stderr)
         return 1

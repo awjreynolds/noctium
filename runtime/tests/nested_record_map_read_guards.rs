@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Db, Expr, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::ChargedState;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::Serializable;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -37,9 +38,9 @@ fn guarded_nested_record_map_reads_match_compact_without_writing_state() -> Resu
     assert!(
         compact["compactVersion"]
             .as_str()
-            .is_some_and(|pin| pin.starts_with("0.36.1 (7fa3a117c"))
+            .is_some_and(|pin| pin.starts_with("0.38.0 (d542da7d7"))
     );
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["runtime"], "0.23.0");
     assert_eq!(compact["stateUnchanged"], true);
     assert_eq!(compact["missingRejected"], true);
 
@@ -116,6 +117,9 @@ fn guarded_nested_record_map_reads_match_compact_without_writing_state() -> Resu
         json!({"empty": false, "count": "3"})
     );
     assert_eq!(state_bytes(&altered.after.state)?, before);
-    assert!(check(&altered, &inspect_circuit).is_err());
+    refused(
+        altered.preimage.check(&inspect_circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

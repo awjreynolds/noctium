@@ -81,7 +81,7 @@ private def compares (rightHead : Nat) (expected : _root_.Bool) : _root_.Bool :=
 #guard compares 11 Bool.true
 #guard compares 12 Bool.false
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'right.head' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedPrivateSample using sampleWire where
   public left : Payload sampleWire
@@ -89,7 +89,7 @@ noctium_witness_circuit rejectsUndisclosedPrivateSample using sampleWire where
   output equalValue : Bool := eq(left, right)
 end
 
-/- error: eq record operands must have the same nominal type -/
+/-- error: eq record operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMixedIdentity using sampleWire, otherSampleWire where
   public left : Payload sampleWire

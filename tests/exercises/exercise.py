@@ -36,7 +36,7 @@ START = {
 }
 CORPUS = runpy.run_path(str(ROOT / "tests/proof-corpus/corpus.py"))
 require = CORPUS["require"]
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 NOCTIUM = ROOT / ".lake/build/bin/noctium"
 SOURCE_EFFECTS = "Noctium.Verification.SourceEffects"
 # The empty-kernel replay imports this module.

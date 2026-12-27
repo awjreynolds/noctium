@@ -197,7 +197,6 @@ private def treeKind : LedgerValueType → Except String Json
   | _ => throw "unexpected ConfidentialToken tree"
 
 def declaration (slot : StateDecl) : Except String Json := do
-  if slot.cellAlignment?.isSome then throw "unexpected explicit cell alignment"
   let kind ← match slot.kind with
     | .tree value => do pure (Json.mkObj [("tree", ← treeKind value)])
     | .cell .bool => pure (Json.mkObj [("cell", .str "Bool")])

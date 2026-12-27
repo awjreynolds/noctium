@@ -3,7 +3,7 @@ import proofs.ConfidentialTokenMintOracleStep
 import proofs.ConfidentialTokenMintVMReverse
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
-from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
+from the native sidecar. This is an executable comparison, not a Rust VM
 refinement theorem. The JSON sidecar boundary remains trusted. -/
 
 namespace OpenZeppelinPort.ConfidentialTokenMintProcessorAgreement

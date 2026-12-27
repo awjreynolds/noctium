@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused_in;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -20,23 +21,24 @@ fn zero_only_uint_exact_and_padded_wire_match_compact() -> Result<()> {
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["inputType"], "Uint<0..1>");
     assert_eq!(oracle["exclusiveBound"], "1");
     assert_eq!(
         oracle["outputTypes"],
-        json!(["Bytes<0>", "Uint<0..1>", "Bytes<2>", "Uint<0..1>"])
+        json!(["Bytes<2>", "Uint<0..1>", "Bytes<4>", "Uint<0..1>"])
     );
-    assert_eq!(oracle["exact"], json!([]));
+    assert_eq!(oracle["exact"], json!([0, 0]));
     assert_eq!(oracle["exactDecoded"], "0");
-    assert_eq!(oracle["padded"], json!([0, 0]));
+    assert_eq!(oracle["padded"], json!([0, 0, 0, 0]));
     assert_eq!(oracle["paddedDecoded"], "0");
-    assert_eq!(oracle["nonzeroTrailingBytes"], json!([9, 7]));
+    assert_eq!(oracle["nonzeroTrailingBytes"], json!([0, 0, 9, 7]));
     assert_eq!(oracle["nonzeroTrailingDecoded"], "0");
     assert_eq!(oracle["value1Rejected"], true);
     assert_eq!(oracle["boolRejected"], true);
+    assert_eq!(oracle["otherVersionRejected"], true);
 
     let metadata: Value = serde_json::from_reader(File::open(directory.join("noctium.json"))?)?;
     let entries = metadata["contracts"][0]["entrypoints"].as_array().unwrap();
@@ -59,7 +61,7 @@ fn zero_only_uint_exact_and_padded_wire_match_compact() -> Result<()> {
             .iter()
             .map(|ret| ret.ty.as_str())
             .collect::<Vec<_>>(),
-        ["Bytes<0>", "UIntRange<1>", "Bytes<2>", "UIntRange<1>"]
+        ["Bytes<2>", "UIntRange<1>", "Bytes<4>", "UIntRange<1>"]
     );
     let state = create_state(&plan, &BTreeMap::new())?;
     let run = |input: Value| {
@@ -75,38 +77,48 @@ fn zero_only_uint_exact_and_padded_wire_match_compact() -> Result<()> {
     assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
     assert_eq!(
         execution.returns_json()["exactResult"],
-        json!({"kind":"bytes","values":[]})
+        json!({"kind":"bytes","values":[0,0]})
     );
     assert_eq!(execution.returns_json()["decodedResult"], "0");
     assert_eq!(
         execution.returns_json()["paddedResult"],
-        json!({"kind":"bytes","values":[0,0]})
+        json!({"kind":"bytes","values":[0,0,0,0]})
     );
     assert_eq!(execution.returns_json()["paddedDecodedResult"], "0");
-    assert!(
-        run(json!("1")).is_err(),
-        "value 1 passed the zero-only bound"
+    refused_in(
+        "value 1 passed the zero-only bound",
+        run(json!("1")),
+        "invalid input 'value': unsigned value outside declared type",
     );
-    assert!(
-        run(json!(true)).is_err(),
-        "Bool passed the unsigned input boundary"
+    refused_in(
+        "Bool passed the unsigned input boundary",
+        run(json!(true)),
+        "invalid input 'value': unsigned input requires decimal string",
     );
 
     let (decode_plan, decode_relation) = load("decodePadded")?;
-    assert_eq!(decode_plan.circuit.inputs[0].ty, "Bytes<2>");
+    assert_eq!(decode_plan.circuit.inputs[0].ty, "Bytes<4>");
     assert_eq!(decode_plan.returns[0].ty, "UIntRange<1>");
     let decode_state = create_state(&decode_plan, &BTreeMap::new())?;
-    let decoded = prepare(
-        &decode_plan,
-        &BTreeMap::from([("frame".into(), json!({"kind":"bytes","values":[9,7]}))]),
-        &decode_state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )?;
+    let decode = |frame: [u8; 4]| {
+        prepare(
+            &decode_plan,
+            &BTreeMap::from([("frame".into(), json!({"kind":"bytes","values":frame}))]),
+            &decode_state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+    };
+    let decoded = decode([0, 0, 9, 7])?;
     assert_eq!(
         check(&decoded, &decode_relation)?,
         decoded.activity_schedule
     );
     assert_eq!(decoded.returns_json()["result"], "0");
+    refused_in(
+        "another version was decoded",
+        decode([0, 1, 0, 0]),
+        "helper assertion failed",
+    );
     Ok(())
 }

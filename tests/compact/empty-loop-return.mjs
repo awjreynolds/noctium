@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath, outputPath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/empty-loop-return.mjs <compactc-0.36.1> <compact-runtime-0.21.0> [oracle.json]');
+  'usage: node tests/compact/empty-loop-return.mjs <compactc-0.38.0> <compact-runtime-0.23.0> [oracle.json]');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const packageInfo = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(packageInfo.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(packageInfo.version, '0.21.0');
+assert.equal(packageInfo.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(packageInfo.version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(projectRoot, 'build/experiments');
@@ -20,7 +20,7 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'empty-loop-return-'));
 try {
   const invalidOutput = join(scratch, 'invalid');
-  const invalid = spawnSync(compactc, ['--skip-zk',
+  const invalid = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk',
     join(projectRoot, 'tests/compact/EmptyLoopReturnInvalid.compact'), invalidOutput],
   { encoding: 'utf8' });
   assert.notEqual(invalid.status, 0);
@@ -29,11 +29,11 @@ try {
   assert.equal(existsSync(invalidOutput), false, 'invalid source must not generate artifacts');
 
   const validOutput = join(scratch, 'valid');
-  const valid = spawnSync(compactc, ['--skip-zk',
+  const valid = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk',
     join(projectRoot, 'tests/compact/EmptyLoopReturn.compact'), validOutput],
   { encoding: 'utf8' });
   assert.equal(valid.status, 0, valid.stderr || valid.stdout);
-  const runtimeLink = join(validOutput, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(validOutput, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

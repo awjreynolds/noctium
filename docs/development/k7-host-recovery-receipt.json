@@ -1,42 +1,81 @@
 {
   "issue": 1657,
-  "qualification": "Two independent funded K7 attempts on the Ledger 9 development node",
-  "compilerRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
-  "browser": "Google Chrome 158.0.8127.88",
-  "browserWasmSha256": "4d0072a2fd3dbb68a5b8efc0cf3de34d95c5f3a9c9efb712bf2a796ecf034093",
-  "providerSha256": "75beb412ea660f9ce7213ee30cbf4b4f3f296c6b623ac5bc3debc9bef1f4a3a0",
-  "bundleManifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
-  "proofParametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "k": 9,
+  "qualification": "One funded bundle on the Rust and Chrome hosts of one ledger",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+  "revision": "66f67fc754a0749c29966dca6da512e713552d2e",
+  "browser": "Google Chrome 159.0.8154.113",
+  "environment": {
+    "system": "macOS",
+    "version": "26.7.3",
+    "architecture": "arm64",
+    "chrome": "Google Chrome 159.0.8154.113"
+  },
+  "browserWasmSha256": "d7a86b88521baffd8c0c3275a8360d011b7c760a05a4c15c6a6babb897e377e6",
+  "providerSha256": "4caf0d38cc7eab28c7dff091ce6204afdb079380850d9c91a6adf9c034a4200e",
+  "nodeStates": {
+    "rust": {
+      "deployment": {
+        "bytes": 1486,
+        "sha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a"
+      },
+      "call": {
+        "bytes": 1486,
+        "sha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac"
+      }
+    },
+    "browser": {
+      "deployment": {
+        "bytes": 1486,
+        "sha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a"
+      },
+      "call": {
+        "bytes": 1486,
+        "sha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac"
+      }
+    }
+  },
+  "bundleManifestSha256": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+  "bundleCircuitSha256": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+  "bundleImpactSha256": "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+  "bundleVerifierKeySha256": "181c4c1f190500676438a6b401ca2ab6146c58e835c3b431669b825f199e2e14",
+  "proofParametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+  "browserClientGenesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
   "rust": {
-    "circuitSha256": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+    "approvalDenied": true,
+    "circuitSha256": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+    "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
     "deployment": {
-      "blockHash": "cf64a6c73c0f64f128e6696dd62e671470149ac44307d8f4860f20103df091a0",
-      "contractAddress": "7373443423483e6cebcc246fb3e4a3a4834c6ce87776c42afd5a57cc40442523",
-      "contractStateBytes": 1482,
-      "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+      "blockHash": "b1a2be51f7f4f223e3dc9d72b9b72bed1841e49abc3b799c45fda1b95f8517d9",
+      "contractAddress": "8858ea6209050b11f98e0ac7c26497296fdc5cf6faa1255741ce2f9933d8d15b",
+      "contractStateBytes": 1486,
+      "contractStateSha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a",
       "event": "Deploy",
-      "extrinsicHash": "7796817f42b86af3d8ace28bbccf063ffac3e758a480fedb376efe7e11245776",
+      "extrinsicHash": "286b80ab9e5199aac2c62e67b69dac081989e9cdd9718169cc4cdbea20ac1001",
       "extrinsicIndex": 4,
-      "finalizedHash": "cf64a6c73c0f64f128e6696dd62e671470149ac44307d8f4860f20103df091a0",
-      "finalizedHeight": "48996",
-      "height": "48996",
-      "intentId": "54e44952a4f4a55892d2dd744541b7cac357b0a43caad5e5c242011ef9b034ee",
-      "transactionId": "ed4b49c5d93b5b4b5955f80ba1bd3babb0a6c222f9cf8582b0476d039254dd0f"
+      "finalizedHash": "b1a2be51f7f4f223e3dc9d72b9b72bed1841e49abc3b799c45fda1b95f8517d9",
+      "finalizedHeight": "6",
+      "height": "6",
+      "intentId": "ee99133ae258b59ef173f81ad9374d0e761994b073edd9ea64987813613055c2",
+      "transactionId": "ec83219b081231615d61b474f5d772ef952426c6027b2b80a29db94705bafab0"
     },
     "entrypoint": "TypedWitness.ScalarWitness.claim",
     "exactState": {
-      "bytes": 1482,
-      "sha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
+      "bytes": 1486,
+      "sha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac"
     },
-    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-    "impactSha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
-    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
-    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "impactSha256": "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+    "k": 9,
+    "manifestSha256": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+    "maxDust": "10000000000000000000000",
+    "parametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     "privateCommitAfterFinality": true,
     "privateCommits": 1,
     "privateRevision": "r2",
     "privateValue": "14",
-    "profile": "midnight-ledger-9-zkir-3.2.1",
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
     "providerCalls": [
       "cache",
       "cache",
@@ -45,62 +84,72 @@
       "lookup"
     ],
     "receipt": {
-      "blockHash": "4dad659dfd4a68d7db14ac66dd9379944a96104237b642cbbfefb79a65227ba8",
-      "contractAddress": "7373443423483e6cebcc246fb3e4a3a4834c6ce87776c42afd5a57cc40442523",
-      "contractStateBytes": 1482,
-      "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+      "blockHash": "b924eca53208d45d5e90b8824ec9f3daa1d85169d06869d360eb6981127b932e",
+      "contractAddress": "8858ea6209050b11f98e0ac7c26497296fdc5cf6faa1255741ce2f9933d8d15b",
+      "contractStateBytes": 1486,
+      "contractStateSha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac",
       "event": "Call",
-      "extrinsicHash": "4586c310bd8dd9cdd3968cf1bd5f12d840b7201c146716d5aff6eddd4bfa1878",
+      "extrinsicHash": "d934f7c722e2c6538d3ea1c43085c0a5d65496baf327f029fccc8fcfe3b42b45",
       "extrinsicIndex": 4,
-      "finalizedHash": "4dad659dfd4a68d7db14ac66dd9379944a96104237b642cbbfefb79a65227ba8",
-      "finalizedHeight": "48999",
-      "height": "48999",
-      "intentId": "7bc45a9f42f96847ffad5c20a87453ea9139ae4997070f1e53b69428b280de8d",
-      "transactionId": "f23161f03eb9a4e4f0544e1f333f6bf8cafe9681c1bbe89614903372262f54d1"
+      "finalizedHash": "b924eca53208d45d5e90b8824ec9f3daa1d85169d06869d360eb6981127b932e",
+      "finalizedHeight": "9",
+      "height": "9",
+      "intentId": "ef83454f85af458755ea31b5c4db2d1c899f6da59e8882ec46e70375afb62491",
+      "transactionId": "e405b81d7d6e7984acc1ef599c9cd24f0d3a603dc476ba815ae1e538e2e514f6"
     },
-    "sourceResult": "14"
+    "recovery": {
+      "boundary": "clientDroppedBeforeSubmitAck",
+      "broadcasts": 1,
+      "journalReloaded": true,
+      "recoveredSha256": "e405b81d7d6e7984acc1ef599c9cd24f0d3a603dc476ba815ae1e538e2e514f6",
+      "submittedSha256": "e405b81d7d6e7984acc1ef599c9cd24f0d3a603dc476ba815ae1e538e2e514f6"
+    },
+    "sourceResult": "14",
+    "witnessControlSha256": "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3"
   },
   "browserResult": {
     "passed": true,
     "callbacks": 5,
     "result": 14,
-    "k": 7,
-    "proofMs": 365,
-    "publicIntentBytes": 4126,
+    "k": 9,
+    "proofMs": 478,
+    "publicIntentBytes": 3283,
     "entrypoint": "claim",
-    "profile": "midnight-ledger-9-zkir-3.2.1",
-    "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
-    "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "manifestSha256": "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
+    "parametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     "localnet": {
       "deployment": {
-        "blockHash": "f6a2b7022be0beb046b0d33b53871fc8094f3c08c0f48555df47ca6f3f62553f",
-        "contractAddress": "4ef05811b0e0fdd9bb08e65d4d1fdf6fcb66b4d5a831329fc23bcb88385ddaae",
-        "contractStateBytes": 1482,
-        "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+        "blockHash": "79a7c9f964146f5be50cb81cd5e175338e733b171af61335bc7fffa376815009",
+        "contractAddress": "6dab69a779f122bd159de4f1028df2fbdd7ba11bb6bfb44a96d448b443a38cce",
+        "contractStateBytes": 1486,
+        "contractStateSha256": "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a",
         "event": "Deploy",
-        "extrinsicHash": "f21f9d6bff39986640b9a9b5fbce5d7c25297dbe5c85e96c59189858085b8091",
+        "extrinsicHash": "5cfdc8f6516cf2710afbf36f4153e69a7ccee152cb1302207d01d5830cdbd198",
         "extrinsicIndex": 4,
-        "finalizedHash": "f6a2b7022be0beb046b0d33b53871fc8094f3c08c0f48555df47ca6f3f62553f",
-        "finalizedHeight": "49019",
-        "height": "49019",
-        "intentId": "56b5bef98a4806a597833e4b31050d8f2e9c2ee9cc9330ef7847f7d2ebde8f6d",
-        "transactionId": "09a771ccee1635d406eb271669d01089a7fae652f1b8f76c271f34abd1eb08d6"
+        "finalizedHash": "79a7c9f964146f5be50cb81cd5e175338e733b171af61335bc7fffa376815009",
+        "finalizedHeight": "14",
+        "height": "14",
+        "intentId": "8d605ca20fb53773182ca02381a2a9887ed1c22dfc880514d87b308c95f1f9bc",
+        "transactionId": "d3ed57da69d54b62ada2db29525f29f3c02bacb6246b3bd6d6b9ab330187628a"
       },
       "receipt": {
-        "blockHash": "6ba6825b7e9ddd74d7c558d516b07786a3c5d7a492e25f94fbe89576f3510bc9",
-        "contractAddress": "4ef05811b0e0fdd9bb08e65d4d1fdf6fcb66b4d5a831329fc23bcb88385ddaae",
-        "contractStateBytes": 1482,
-        "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+        "blockHash": "478c1f056f679d580f3c62db6cf705eaee3f64f8e6ae192da9b440e330b81fdb",
+        "contractAddress": "6dab69a779f122bd159de4f1028df2fbdd7ba11bb6bfb44a96d448b443a38cce",
+        "contractStateBytes": 1486,
+        "contractStateSha256": "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac",
         "event": "Call",
-        "extrinsicHash": "ef7962a86e286696e567155596e1838489327d472bb862bd23a8503956c9b6e4",
+        "extrinsicHash": "d64561724c9963091d4cd7b9e1e437a1f042f26d920387968fc80e2c05ae36b3",
         "extrinsicIndex": 4,
-        "finalizedHash": "6ba6825b7e9ddd74d7c558d516b07786a3c5d7a492e25f94fbe89576f3510bc9",
-        "finalizedHeight": "49022",
-        "height": "49022",
-        "intentId": "d8df40e7eeaeb779b41e6d3ad629d07f5ab61b34689ef8da53d2ea8f67633b93",
-        "transactionId": "d5596ba26ce3bd1a1acb1bf028b1319eba7d6d087ecf91855223149c862e17f2"
+        "finalizedHash": "478c1f056f679d580f3c62db6cf705eaee3f64f8e6ae192da9b440e330b81fdb",
+        "finalizedHeight": "17",
+        "height": "17",
+        "intentId": "6fb1e2892beff94b11365cc0c332a7c469645b07bac7dc0fd32398986d4f0688",
+        "transactionId": "4bd85d5ba96f8667db4fcf66b0c1056f11b7931969571e46cd3331db7105c481"
       },
       "approvalDenied": true,
+      "alteredStateRefused": true,
+      "maxDust": "10000000000000000000000",
       "recoveredWithoutReproof": true,
       "pendingBeforeRestart": true,
       "broadcasts": 1,
@@ -109,8 +158,5 @@
     },
     "workerRestarted": true
   },
-  "limits": "The attempts use separate generated addresses and transaction IDs. The browser restarts its worker; Rust reopens its journal after finality. The browser test covers approval decline and one idempotent recovery commit.",
-  "bundleCircuitSha256": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
-  "bundleImpactSha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
-  "browserClientGenesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
+  "limits": "The hosts use separate contract addresses and transactions on one disposable development ledger. Each host declines one approval and commits twice with one private exchange. Rust drops its client before the acknowledgement and reopens its journal. The browser restarts its worker while the call is pending and refuses the finalized state with one changed bit."
 }

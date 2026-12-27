@@ -76,7 +76,7 @@ private def rootFixedByteRecordMapRun (tag : List Nat) (firstId lateId : List Na
 #guard match RootFixedByteRecordMap.state with
   | [{kind := .tree (.recordMapKey environment type valueTy), ..}] =>
       (LedgerValueType.recordMapKeyFields environment type).isOk &&
-      (match LedgerValueType.ledgerRecordWriteFields environment type with
+      (match LedgerValueType.ledgerRecordFields environment type with
         | .error _ => _root_.Bool.true
         | .ok _ => _root_.Bool.false) &&
       (match LedgerValueType.validate Capabilities.source

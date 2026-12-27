@@ -1,7 +1,7 @@
 # Portable TypeScript API
 
 This package defines the shared client boundary for [#2669](https://github.com/awjreynolds/noctium/issues/2669).
-Run `npm ci` and `npm test` here with Node 24. Both strict TypeScript projects check
+Run `npm ci --ignore-scripts` and `npm test` here with Node 24. Both strict TypeScript projects check
 the same [consumer](test/consumer.ts). One loads Node declarations and the other
 loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../tests/WitnessSource.lean). Compiler generation and
@@ -20,7 +20,7 @@ give no proof of artifact identity.
 | --- | --- | --- |
 | read | read | Typed public ledger view |
 | prove | prove | Verified public intent and result, before funding |
-| transact | deploy, submit | Finalized receipt following any required private commit |
+| transact | deploy, submit | Finalized receipt following any required private commit. In the browser the application's provider reports the finality. |
 | recover | recover | Resolve the original attempt using its durable journal |
 
 The [control ABI](../../runtime/include/noctium_control.h) handles witnesses.
@@ -29,7 +29,10 @@ transaction checks. Adapters translate requests into typed callbacks and
 correlate replies with the exact pending request, operation, schema, capability
 and attempt. Callbacks return values only. Keep private arguments, journal
 contents and witness timing inside the trusted host. Never log them as public
-progress. Use separate host-selected network and wallet providers. Require
+progress. In the browser the host selects separate network and wallet providers.
+A Node host can today complete a client attempt only on the local development net,
+with a library built with the `localnet` feature. See the
+[Node binding](../node/README.md). Require
 explicit funding and signing decisions and fresh host entropy where requested.
 An approval authorizes a request. Only the runtime validates its checked reply.
 
@@ -47,7 +50,99 @@ or during recovery, an interrupted progress wait reports `uncertain` with
 the attempt ID. A late callback result or exception cannot resume the
 transaction. The callback still owns any work it started.
 
+## Respond to an attempt that has its own outcome
+
+Both adapters throw these codes instead of `uncertain`. Every code except
+`stale_state` and `chain_parameters_changed` carries the attempt ID. None of the call's private writes was
+applied for any of them.
+
+| Code | Meaning | Response |
+| --- | --- | --- |
+| `stale_state` | The contract state changed after the call was proved. The wallet was not asked. | Load the state again and prove a new call. |
+| `chain_parameters_changed` | The chain's ledger parameters differ from the ones that the call was proved with. A difference in the fee prices alone is accepted. The wallet was not asked. | Read the parameters from the chain again and prove a new call. |
+| `no_record` | The journal holds no such attempt. This says nothing about the chain. | Do not wait for this attempt. If the journal was lost, the call may have landed, so read the contract state first. |
+| `rejected` | The attempt can never land. Its time to live passed, and the Node adapter's own complete scan of finalized blocks did not find it. The browser never reports this code from its provider's observation. | Prove a new call if it is still needed. |
+| `conflicted` | The call was accepted and took effect. The private store held another revision than the call was prepared on, so the private writes were not applied. | Never repeat the call. Keep the journal record, because it holds the staged private values. Read the contract state and reconcile the private state. |
+| `included_elsewhere` | Another finalized transaction carried this attempt. The call may have failed there. | Read the contract state before deciding what to do. Never repeat the call blindly. |
+| `state_superseded` | The call is finalized and took effect. Another transaction also changed the contract after the call was prepared. | Never repeat the call. Keep the journal record, because it holds the staged private values. Read the contract state and reconcile them. |
+| `failed_in_part` | The call is finalized, but it failed in part. The fee was taken. `error.guaranteedPartApplied` is true when the part before the checkpoint, or token movements, also took effect. | Read the contract state and the balances. Never repeat the call blindly. |
+| `reported_expired` | The browser's provider reports that the attempt expired. The browser cannot check that, and the transaction may still land. | Never send a replacement on this evidence, because both can take effect. Keep the journal and call `recover` again, or check with a node that you trust. |
+
+Who read the chain decides how far you can rely on a code:
+
+- On Node, Rust read the finalized blocks itself. `included_elsewhere`,
+  `state_superseded` and `failed_in_part` are final there, and observing the
+  attempt again cannot change them. An attempt that was `included_elsewhere` can
+  never land.
+- In the browser, these three codes are a report from your relay, like
+  `reported_expired`. Rust checks the report against its own transaction but
+  cannot check the chain. The journal keeps the attempt as submitted, and a later
+  `finalized` reply is still accepted. The call may therefore land, or may already
+  have taken effect in full. Never send a replacement before you have checked a
+  node that you trust.
+- In the browser, a `partial` reply also gives `failed_in_part`. Rust records that
+  one permanently in the journal on the relay's word alone, so no later reply
+  corrects it. Check a node that you trust here too.
+- `conflicted` is recorded permanently in both adapters. In the browser, the
+  acceptance behind it is the relay's report as well.
+
+After `uncertain` and after every code in the table except `stale_state`,
+`chain_parameters_changed`, `no_record` and `rejected`, a transaction host refuses further submissions. Close
+it and open another once you have read the state. `recover` observes the chain
+again for an outcome that the journal does not hold. The journal holds `rejected`,
+`conflicted` and one kind of `failed_in_part`: a call that left the contract state
+that Rust predicted at the checkpoint.
+
+`recover` also reports `uncertain` when the journal holds an attempt that was
+prepared or cancelled but never submitted. The error holds only the code and the
+attempt ID. The caller does not learn that nothing was sent, and cannot tell this
+case from a submitted attempt with an unknown result. Every later `recover` of it
+gives `uncertain` again. Do not send a replacement on this code alone.
+
+The reply to the driver's first `restore` step does tell them apart. Its `phase` is
+`Prepared` or `Cancelled` for such an attempt. Rust writes `Submitted` to the
+journal before it broadcasts, so the attempt was not sent from this journal.
+
+Swift and Kotlin report the same outcomes through `Refusal`. C and C++ hosts
+read them from the [step result](../../docs/development/native-client-abi.md).
+
+## Who checks each host reply
+
+Rust checks every reply in both adapters, and no JavaScript value is evidence by
+itself. The adapters differ in who supplies the reply. On Node the Rust
+`Localnet` reads the chain, holds the development wallet and keeps the journal.
+JavaScript supplies only the approval and fresh entropy. In the browser the
+application's `provider` and `journal` supply every reply, and Rust in the WASM
+module decodes it. JavaScript on Node cannot supply a chain or wallet reply,
+because the [client ABI](../../docs/development/native-client-abi.md) has no
+call for one.
+
+Both adapters first match the reply to the pending request. An unknown request
+ID, another kind of reply or an extra field is refused.
+
+| Reply | What Rust checks | Taken on trust, Node | Taken on trust, browser |
+| --- | --- | --- | --- |
+| Snapshot | Network ID, genesis, runtime versions and proof profile match the descriptor. The ledger state decodes. A call's contract state equals the state it was proved from. The ledger parameters equal the ones it was proved with, except for the fee prices. | The loopback node's blocks and finality reports. Rust replays the ledger and compares its root. | That the state is the chain's own, finalized and current. |
+| Funding | The proved contract intent is unchanged. The only addition is one fee intent with no contract action. The fee is within `maxDust`. | Nothing more. | Nothing more. |
+| Signing | Every intent is unchanged. The sealed transaction is well formed, pays its fee and succeeds on the snapshot. | That `approve` gives the wallet owner's decision. | The same. |
+| Submit | Only the status. It is never evidence that the transaction landed or never will. | Nothing. | Nothing. A reported refusal counts as `uncertain`. |
+| Observe | Transaction, intent, contract, event, network and heights match the attempt. A finalized receipt must hold the predicted contract state. | The loopback node's blocks and finality reports. Rust reads the blocks itself. | That the block exists and is final, and that the ledger gave this result. Finality is **reported by the application's provider and checked for consistency**. |
+| Journal load | The record decodes, names the attempt and holds the supplied transaction ID. A record that the application removed looks like `no_record`. | The journal directory's contents. | The application's store. |
+| Journal persist | The acknowledgement names this attempt, the SHA-256 of the exact record and the next revision. | That the file system kept the write. | That the store kept the write. |
+| Private compare-and-swap | The receipt names this transaction, attempt and base revision. | That the journal directory applied the staged values once. | That the store applied the staged values once. |
+
+In the browser, `transactionRequest()` gives the provider the contract state that
+Rust predicts. A dishonest provider can therefore build a matching `finalized`
+receipt, and Rust then commits private state for a call that did not happen. Run
+the provider as your own service, or compare it with a second node. The [web README](../web/README.md#what-the-provider-is-trusted-for)
+describes each statement.
+
 ## Value mapping
+
+The generator currently accepts `Bool`, `Native`, bounded unsigned integers,
+fixed bytes, and records of Bool or unsigned fields. Ledger state may use cells
+of these types and `Map<Native, Bool>`. Any other type stops compilation with an
+`unsupported` error. The remaining rows describe the planned mapping.
 
 | Lean value | Application value |
 | --- | --- |
@@ -77,7 +172,7 @@ and llvm-ar on PATH.
 
 ```sh
 lake build noctium
-npm ci --prefix sdk/typescript
+npm ci --prefix sdk/typescript --ignore-scripts
 node sdk/typescript/pack.mjs
 npm install --ignore-scripts /absolute/path/to/build/packages/noctium-sdk-0.1.0.tgz
 ```
@@ -88,7 +183,7 @@ the Rust shared library separately with the same profile as your contract.
 
 ```sh
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+  --features localnet --crate-type cdylib
 ```
 
 | Consumer | Host resolution | Required setup |
@@ -96,16 +191,27 @@ cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
 | Node 24 ESM, NodeNext | node | Absolute runtime library, bundle directory and SRS paths. The packaged addon loads by default. |
 | Chrome, ES2022 ESM | browser | Module workers, secure randomness, manifest and ordered payload bytes, SRS bytes. Use TypeScript Bundler resolution with customConditions set to browser. |
 
-The replay targets Ledger 9 with ZKIR 3.2.1 and typed witness protocol 2.
+The replay targets Ledger 10 with ZKIR 4.0.0-rc.2 and typed witness protocol 2.
 The native build script supports macOS and Linux. Qualify each target on its
-own platform. The proof hosts currently support witness entrypoints without
-ledger returns. The wider API and mapping tables describe planned operations.
+own platform. The proof hosts support witness entrypoints without ledger
+returns. The [transaction hosts](#use-the-transaction-host-inside-a-worker)
+also accept declared returns.
 
 Generate your entrypoint with `--bindings typescript --emit ledger --emit witness`.
 Keep the generated module in the application. Supply the manifest and proof
 parameter SHA-256 pins independently of the downloaded assets. Configure
 the initial state, TTL, proof size parameter k and authorized host context
 outside the generated module. Inject private provider callbacks per call.
+The required option `chainParameters` is a function that returns the chain's
+current ledger parameters as a Uint8Array. Read them from a node of the chain
+that will run the call. The host calls it once for every proof, so do not keep
+an earlier answer. A read that fails gives `provider_failed`. Empty, malformed or
+oversized bytes give `invalid_value` before any witness callback runs.
+The parameters are read before the callbacks answer. If more than the fee prices
+changes on the chain in the meantime, the transaction client refuses the proved
+call with `chain_parameters_changed` before funding or signing. The call then needs
+a new proof, and the callbacks run again.
+No Chrome run has used the parameters of a live chain yet.
 Both projects use the same imports and invocation.
 
 ```ts
@@ -128,7 +234,7 @@ For esbuild, bundle as browser ESM. Copy the files resolved from
 original names. Serve over HTTPS or loopback with JavaScript and WASM MIME
 types. The worker resolves both runtime files relative to its own URL.
 
-Set NOCTIUM_REPLAY_FIXTURE to the K7 fixture directory, NOCTIUM_RUNTIME to
+Set NOCTIUM_REPLAY_FIXTURE to the ScalarWitness fixture directory, NOCTIUM_RUNTIME to
 the absolute shared library path and CHROME to the browser executable.
 Run `sdk/typescript/test/installed.sh` from the repository root to pack,
 install offline in two temporary projects, verify identical source hashes,
@@ -139,7 +245,7 @@ as the first argument to test an existing build. No registry upload occurs.
 
 Run `sdk/typescript/test/qualify.sh` from the repository root after the
 toolchain setup above. Set NOCTIUM_REPLAY_FIXTURE, NOCTIUM_REPLAY_PARAMETERS
-and CHROME to absolute paths for the K7 fixture, Ledger 9 funding parameter
+and CHROME to absolute paths for the ScalarWitness fixture, Ledger 10 funding parameter
 cache and Chrome executable. Use Docker with the pinned development node and
 relay images already present and loopback port 39944 free. The script builds
 the native runtime, addon, WASM and Rust development provider. Each run
@@ -147,11 +253,19 @@ creates four disposable ledgers, one per host and acknowledgement mode.
 
 The worker adapters drive the Rust client through preparation, submission,
 observation and commit. Funding and signing need separate positive decisions.
-Rust assigns the transaction ID after both decisions. Each pending approval
-uses the attempt ID, request ID, capability, operation and profile. The Node
+Rust assigns the transaction ID after both decisions. Each approval callback
+receives a frozen copy of Rust's request with the contract address, event,
+entrypoint, network ID, DUST limit, attempt ID, request ID, capability,
+operation and profile. The adapter first compares the request with the action
+the worker started. Without an expected attempt ID the worker chooses the
+ID, so show the owner the contract, event and entrypoint. The Node
 adapter resolves requests through opaque Rust service tokens. The browser
 passes correlated replies to BrowserClient.complete for validation. Only the
 trusted application journal handles private writes and recovery context.
+
+The approval request omits call arguments and the initial state of a deployment.
+Your application must show the user those values from a source it trusts.
+
 The development wallet uses a public test seed. No custom JavaScript wallet
 or production signing provider qualifies through this check.
 
@@ -180,36 +294,37 @@ enumeration and writes are outside this interface.
 ## Use the transaction host inside a worker
 
 The private package exports `@noctium/sdk/transaction-host`.
-The original fresh hosts require a unit result (`null` on the wire).
-For declared returns use `openResultTransactionHost({binding, result: schema.result}, worker)`
-or `openResultCallHost({binding, result: schema.result}, worker, attemptId)`.
-Use the exact codec exported by the generated binding. A mismatch fails
-before dispatch. Bundle the generated client, shared application and
+Pass `{binding, result: schema.result}` from the generated module to
+`openTransactionHost`. The host decodes every call result with this codec, and
+a client with another codec fails before dispatch. A contract without declared
+returns has the wire result `null`. A Node host can today complete a client attempt
+only on the local development net, with a library built with the `localnet` feature.
+Bundle the generated client, shared application and
 factories in one module graph so recovered reads share the same
 authorization checks. Node and Chrome load the same application modules.
 
 Each trusted worker owns its runtime target, credentials and journal.
-The factories check protocol versions, target address shape and the
+The hosts check protocol versions, target address shape and the
 generated binding against the worker's metadata. The runtime and adapter
 must authenticate the artifacts before opening the host. Providing a
 JavaScript object with matching names does not authenticate a provider.
 
 | Factory | Methods | Resources supplied by the worker |
 | --- | --- | --- |
-| `openTransactionHost` | `deploy`, `submit` | `openDeployment` and `openCall` return a closable attempt with its ID and transaction. A call also supplies the wire result. |
-| `openCallHost` | `submit` | The worker supplies `openCall` for an existing contract. The caller supplies the expected attempt ID. |
-| `openResultTransactionHost` | `deploy`, `submit` | Supply the generated result codec and a worker returning the proved wire result on each call. |
-| `openResultCallHost` | `submit` | Supply the same codec, a call worker and the expected attempt ID. |
+| `openTransactionHost(generated, worker)` | `deploy`, `submit` | `openDeployment` and `openCall` return a closable attempt with its ID and transaction. A call also supplies the proved wire result. |
+| `openTransactionHost(generated, worker, {attemptId})` | `submit` | `openCall` for a deployed target. The caller chooses the attempt ID. |
 | `openRecoveryHost` | `recover`, `read` | `openRecovery` uses the original attempt ID to restore the durable transaction identity, observation and cell reader. |
 
 ```ts
-import { openCallHost, openTransactionHost, openRecoveryHost } from "@noctium/sdk/transaction-host"
+import {
+  openRecoveryHost, openTransactionHost, type CallWorker, type RecoveryWorker, type TransactionWorker
+} from "@noctium/sdk/transaction-host"
 import { binding, client, schema, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
-export async function deployAndCall(
-  worker: Parameters<typeof openTransactionHost>[1], input: Input
-) {
-  const opened = openTransactionHost(binding, worker)
+const generated = {binding, result: schema.result}
+
+export async function deployAndCall(worker: TransactionWorker, input: Input) {
+  const opened = openTransactionHost(generated, worker)
   try {
     const app = client(opened.host, ["transact"], opened.transport)
     await app.deploy({})
@@ -219,10 +334,8 @@ export async function deployAndCall(
   }
 }
 
-export async function callExisting(
-  worker: Parameters<typeof openCallHost>[1], attemptId: string, input: Input
-) {
-  const opened = openCallHost(binding, worker, attemptId)
+export async function callExisting(worker: CallWorker, attemptId: string, input: Input) {
+  const opened = openTransactionHost(generated, worker, {attemptId})
   try {
     return await client(opened.host, ["transact"], opened.transport).submit(input)
   } finally {
@@ -230,7 +343,7 @@ export async function callExisting(
   }
 }
 
-export async function recoverAndRead(worker: Parameters<typeof openRecoveryHost>[1]) {
+export async function recoverAndRead(worker: RecoveryWorker) {
   const opened = openRecoveryHost({binding, state: schema.state}, worker)
   try {
     const app = client(opened.host, ["recover", "read"], opened.transport)
@@ -242,7 +355,7 @@ export async function recoverAndRead(worker: Parameters<typeof openRecoveryHost>
 }
 ```
 
-Use `openCallHost` with an authenticated deployed target. The generated
+Pass an attempt ID only with an authenticated deployed target. The generated
 client still exposes `deploy`. The host rejects deployment before reaching
 the worker. A mismatched attempt ID fails before submission and leaves
 the host available for a corrected attempt. Once the host calls the
@@ -258,14 +371,21 @@ and wipe the worker buffer after decoding.
 
 The fresh host checks and freezes the receipt before returning. An uncertain
 submission disables fresh operations. Close the host and recover the same
-attempt from its journal. A failure to detach after a successful submission
-also returns `uncertain` with the original attempt ID. The recovery host
-keeps the restored handle until another recovery or close. Await each
-operation before closing the host. Busy and closed hosts reject new work
-with `unavailable_capability`.
+attempt from its journal. A refusal at submission is also `uncertain`. Only a
+correlated observation reports `rejected`. A failure to detach after a
+successful submission also returns `uncertain` with the original attempt ID.
+The recovery host keeps the restored handle until another recovery or close.
+Await each operation before closing the host. Busy and closed hosts reject new
+work with `unavailable_capability`.
 
-The replay uses a development wallet and local ledgers. Issues #95 and #98
-still govern release assurance. The worker provides funding, signing,
+A host keeps an attempt whose `close()` throws. `host.close()` tries it again
+before closing the worker. If the attempt still refuses, `host.close()` throws
+and leaves the worker open, so call it again after settling the attempt. Make
+the worker's `close()` methods safe to repeat. A Node worker should release
+each client with [`closeNativeClient`](../node/README.md).
+
+The replay uses a development wallet and local ledgers. Issue #95
+still governs release assurance, and #2673 tracks the host evidence. The worker provides funding, signing,
 observation and storage. The package supplies no production wallet.
 
 ## Read through the lower-level recovery transport

@@ -4,12 +4,12 @@ import Noctium
 import XCTest
 
 final class LedgerSnapshotTests: XCTestCase {
-    private let trustedManifestSHA256 = "3de4ada1aede5fe80791c4374f0ca223f29ff68c1b1377a26e611e427cbbf69f"
+    private let trustedManifestSHA256 = "a002811066a2b611065630c3a6c27cbb2c84dd635de290fd5d455c180410398b"
 
     func testTypedRecordSetPagesAgainstCompact() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/RecordSet"))
         let plan = try resource("plan.impact.json", in: root)
-        let planDigest = "f45e249323b93d109ae17751351b7b0fda9144296eb50fcc42868de50186a683"
+        let planDigest = "44bc0da19a2c97c42aea65199a76a0a4dbd829f3f6e636fbbcfa11691e89938e"
         XCTAssertEqual(sha256(plan), planDigest)
 
         func snapshot(_ name: String, sha256 digest: String) throws -> Data {
@@ -30,7 +30,7 @@ final class LedgerSnapshotTests: XCTestCase {
             return page
         }
 
-        let empty = try snapshot("empty", sha256: "32b1f32bb88d3ccec220f59514a6c005774500d164d408124344d83ff3344121")
+        let empty = try snapshot("empty", sha256: "2387005bb83a8493123f41ad70c1ee3a88c117ccb7b4f97004a8494bd99e5c55")
         let emptyPage = try loadPage(empty, offset: 0, limit: 2)
         XCTAssertEqual(emptyPage.entries, [])
         XCTAssertNil(emptyPage.nextOffset)
@@ -39,7 +39,7 @@ final class LedgerSnapshotTests: XCTestCase {
         let false513 = RecordSetPage.Entry(active: false, amount: "513")
         let true513 = RecordSetPage.Entry(active: true, amount: "513")
         let true514 = RecordSetPage.Entry(active: true, amount: "514")
-        let populated = try snapshot("populated", sha256: "3b6d63714e6e870537461285913b10015d83c83748cb058486362e2d860360f9")
+        let populated = try snapshot("populated", sha256: "62bf899e4ff998244f3bc29a1dea21b41065a8aeef8974a2d5108bfc7e944ad1")
         let first = try loadPage(populated, offset: 0, limit: 2)
         XCTAssertEqual(first.entries, [false513, true513])
         let nextOffset = try XCTUnwrap(first.nextOffset)
@@ -48,7 +48,7 @@ final class LedgerSnapshotTests: XCTestCase {
         XCTAssertEqual(next.entries, [true514])
         XCTAssertNil(next.nextOffset)
 
-        let removed = try snapshot("removed", sha256: "7b98adbec9d607a70f093a71c0e3133ae1e08925355d102a08e0546d3540f637")
+        let removed = try snapshot("removed", sha256: "6ec40a109e15aa129b53e59763ce83d7f8d6f906576f7e2725d03afbadd9f6a4")
         let afterRemoval = try loadPage(removed, offset: 0, limit: 2)
         XCTAssertEqual(afterRemoval.entries, [true513, true514])
         XCTAssertNil(afterRemoval.nextOffset)

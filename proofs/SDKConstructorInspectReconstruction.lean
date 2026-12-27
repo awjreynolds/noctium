@@ -1,14 +1,14 @@
 import proofs.SDKConstructorInspectOperation
 
-/-! Recover the inspect invocation from arbitrary field tapes, two field-aligned
-cells and a candidate Impact evaluation. The two-cell layout and decoded fields
+/-! Recover the inspect invocation from arbitrary field tapes, two cells of
+the stored widths and a candidate Impact evaluation. The two-cell layout and decoded fields
 are inputs. No constructor, deployment, host codec or state authentication proof
 is assumed or established. -/
 namespace Noctium.SDKConstructorInspectReconstruction
 
 open Lean Verification NativeRelation SDKConstructorInspectImpact SDKConstructorInspectVerification
 open ImpactWireDecoder ImpactScheduledAgreement
-open NativeState (Machine field)
+open NativeState (Machine sized)
 open SDKConstructorInspectRelation (groups)
 
 private theorem mapped {α β : Type} (f : α → Option β) (xs : List α) (ys : List β)
@@ -23,7 +23,7 @@ private theorem mapped {α β : Type} (f : α → Option β) (xs : List α) (ys 
     · exact ih vs tail later
 
 /-- Derive the bound on the separate Impact operand from the fifth operation,
-which casts the UInt16 observedAmount to a public field. -/
+which reads the UInt16 observedAmount from its stored cell. -/
 theorem operand_bound (plan : Json) (matched : Matches plan) (allow : _root_.Bool)
     (amount : Scalar) (spent : _root_.Bool) (ops : List NativeState.Op)
     (ran : ImpactPlanAgreement.evaluatePlan 3 context (environment allow amount spent) plan = some ops) :
@@ -40,7 +40,7 @@ theorem operand_bound (plan : Json) (matched : Matches plan) (allow : _root_.Boo
   obtain ⟨lists, ran, _⟩ := Option.map_eq_some_iff.mp ran
   let child := json% {"name":"observedAmount","tag":"reference"}
   let expr := json% {"tag":"cast","type":"Native","value":$(child)}
-  have row : (⟨none, .popeq "field" expr⟩ : ScheduledOperation) ∈ schedule :=
+  have row : (⟨none, .popeq "bytes:2" expr⟩ : ScheduledOperation) ∈ schedule :=
     List.getElem_mem (l := schedule) (n := 4) (by decide)
   obtain ⟨_, ok⟩ := mapped _ schedule lists ran _ row
   have ref : ImpactExpressionNode.decode child = .ok (.reference "observedAmount") := by
@@ -59,28 +59,29 @@ theorem operand_bound (plan : Json) (matched : Matches plan) (allow : _root_.Boo
     ImpactOperationAgreement.evaluateAligned, failed] at ok
 
 def cells (amount spent : Scalar) : Machine :=
-  ⟨[.vector [.cell (field amount), .cell (field spent)]], []⟩
+  ⟨[.vector [.cell (stored amount), .cell (sized 1 spent)]], []⟩
 
-/-- The spent cell starts as a field, without a Boolean premise. A successful
+/-- The spent cell starts as one byte, without a Boolean premise. A successful
 read forces zero. The original typed execution lemma then fixes the update. -/
 theorem run_iff (supplied prior spent : Scalar) (after : Machine) :
     NativeState.run (operations Bool.true supplied Bool.false) (cells prior spent) = some after ↔
     supplied = prior ∧ spent = zero ∧ after = successor prior := by
   by_cases clear : spent = zero
   · subst spent
-    simpa [cells, SDKConstructorInspectImpact.initial, bit] using execute_iff supplied prior Bool.false after
+    simpa [cells, SDKConstructorInspectImpact.initial, NativeState.boolean, bit]
+      using execute_iff supplied prior Bool.false after
   open NativeState in
     unfold operations cells
     rw [run_push, run_popeq, ite_eq_left rfl, run_dup,
-      run_index_vector _ 0 _ (.cell (field prior)) _ _ _ (by rfl)]
-    change run (.popeq (field supplied) :: _) ⟨.cell (field prior) :: _, _⟩ = some after ↔ _
+      run_index_vector _ 0 _ (.cell (stored prior)) _ _ _ (by rfl)]
+    change run (.popeq (stored supplied) :: _) ⟨.cell (stored prior) :: _, _⟩ = some after ↔ _
     rw [run_popeq]
     split
     · rw [ite_eq_right Bool.false_ne_true, run_dup,
-        run_index_vector _ 1 _ (.cell (field spent)) _ _ _ (by rfl)]
-      change run (.popeq _ :: _) ⟨.cell (field spent) :: _, _⟩ = some after ↔ _
+        run_index_vector _ 1 _ (.cell (sized 1 spent)) _ _ _ (by rfl)]
+      change run (.popeq _ :: _) ⟨.cell (sized 1 spent) :: _, _⟩ = some after ↔ _
       rw [run_popeq]
-      simp [field, bit, clear]
+      simp [sized, NativeState.boolean, bit, clear]
     · simp [clear]
 
 /-- Inputs and outcomes vary independently. The two Impact flags are

@@ -30,20 +30,21 @@ def opFields : NativeState.Op → List NativeRelation.Scalar
   | .popeq value => scalar 0x0c :: value.fields
   | .dup => [scalar 0x30]
   | .index slot pushPath =>
-      scalar (if pushPath then 0x70 else 0x50) :: (field (scalar slot)).fields
+      scalar (if pushPath then 0x70 else 0x50) :: (slotKey slot).fields
   | .mapIndex slot key =>
-      scalar 0x51 :: ((field (scalar slot)).fields ++ key.fields)
+      scalar 0x51 :: ((slotKey slot).fields ++ key.fields)
   | .member => [scalar 0x18]
   | .insert levels => [scalar (insertOpcode levels)]
 
 @[simp] theorem fieldCell_fields (value : NativeRelation.Scalar) :
     (NativeState.field value).fields =
-      [one, scalar (Field.modulus - 2), value] := by
-  simp [NativeState.field, NativeState.Cell.fields]
+      [one, scalar (Field.modulus - 2), value] := rfl
 
 @[simp] theorem booleanCell_fields (value : _root_.Bool) :
     (NativeState.boolean value).fields = [one, one, bit value] := by
-  simp [NativeState.boolean, NativeState.Cell.fields]
+  have width : scalar 1 = one := by apply Fin.ext; decide
+  simp [NativeState.boolean, NativeState.sized, NativeState.Cell.fields,
+    NativeState.Alignment.scalar, width]
 
 /-- The pinned VM's field-size equations reduce to these widths for the
 modeled scalar operations. -/

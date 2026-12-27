@@ -139,7 +139,7 @@ theorem accepted_of_frame (control plan call : Json) (ok : checked control = Boo
   have completed := successful_observation control ok r valid
   rw [successful_journal_is_latest_stage r valid] at completed
   exact ⟨⟨r, decoded, rfl, rfl, source, completed⟩,
-    (native_iff plan call matched relation hash r old r.expected r.expected _).mpr
+    (native_iff plan call matched relation hash r old _ _ _).mpr
       ⟨valid, rfl, rfl, rfl⟩⟩
 
 /-- Every accepted execution determines exactly one projected frame, including

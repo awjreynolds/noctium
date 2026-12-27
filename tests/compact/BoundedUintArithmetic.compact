@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 
 export pure circuit add8(left: Uint<8>, right: Uint<8>): Uint<0..511> {
   return left + right;

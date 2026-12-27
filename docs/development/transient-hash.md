@@ -25,7 +25,7 @@ The leading 17 is an explicit application choice. The compiler does not insert o
 value in ordinary and readable circuits. It uses one canonical Native field.
 `false` and `true` encode as zero and one. Equal field representations produce
 the same hash across the supported scalar types, as observed in pinned
-Compact 0.36.1. Private origins and partial operand checks still apply.
+Compact 0.38.0. Private origins and partial operand checks still apply.
 [Source fixture](../../tests/ScalarTransientHash.lean) · [Native test](../../runtime/tests/scalar_transient_hash.rs) · [Compact oracle](../../tests/compact/scalar-transient-hash.mjs)
 
 ## Empty vectors and semantic evaluation
@@ -44,7 +44,7 @@ Empty tuples and vectors contribute zero fields. FAB encoding packs Bytes32
 into a one-byte high field and a 31-byte low field. The native preimage limit
 is 1024 fields. Every input contributes its disclosure origin.
 
-The mixed fixture checks a six-field preimage against Compact 0.36.1. Changing
+The mixed fixture checks a six-field preimage against Compact 0.38.0. Changing
 the UInt16 field changes the hash. Changing either commitment opening leaves the
 hash unchanged. [Lean fixture](../../tests/MixedFabCommitments.lean) · [Native
 test](../../runtime/tests/mixed_fab_commitments.rs) · [Compact oracle](../../tests/compact/mixed-fab-persistent-hash.mjs)
@@ -71,7 +71,7 @@ payload still requires explicit disclosure to publish its digest.
 
 ## Schnorr reference boundary
 
-The pinned Compact Schnorr message is `Vector<N, Field>`. Its challenge preimage is exactly `[announcement.x, announcement.y, publicKey.x, publicKey.y] ++ messageFields`. Source struct/vector flattening preserves that order and emits no extra operands. [Pinned standard library](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/standard-library.compact#L360), [datatype flattening](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/circuit-passes/flatten-datatypes.ss#L80), [ZKIR lowering](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/zkir-v3-passes/reduce-to-zkir.ss#L255).
+The pinned Compact Schnorr message is `Vector<N, Field>`. Its challenge preimage is exactly `[announcement.x, announcement.y, publicKey.x, publicKey.y] ++ messageFields`. Source struct/vector flattening preserves that order and emits no extra operands. [Pinned standard library](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/compiler/ledger-10/standard-library.compact#L339), [datatype flattening](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/compiler/circuit-passes/flatten-datatypes.ss#L81), [ZKIR lowering](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/compiler/zkir-passes/reduce-to-zkir.ss#L324).
 
 The [typed signature helpers](signatures.md) build on this field-vector preimage contract, tracked in [issue 82](https://github.com/awjreynolds/noctium/issues/82).
 

@@ -7,12 +7,12 @@ import { fileURLToPath } from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/nested-either-bundle.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/nested-either-bundle.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c /);
+assert.match(version, /^0\.38\.0 \(d542da7d7 /);
 const runtime = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtime.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtime.version, '0.21.0');
+assert.equal(runtime.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtime.version, '0.23.0');
 
 function leaves(type, path = []) {
   switch (type['type-name']) {
@@ -33,11 +33,11 @@ const experiments = join(root, 'build/experiments');
 mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'nested-either-bundle-'));
 try {
-  execFileSync(compactc, ['--skip-zk', source, scratch]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, scratch]);
   const bytes = readFileSync(join(scratch, 'compiler/contract-info.json'));
   const info = JSON.parse(bytes);
-  assert.equal(info['compiler-version'], '0.36.1');
-  assert.equal(info['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(info['compiler-version'], '0.38.0');
+  assert.equal(info['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
   assert.equal(info['runtime-version'], runtime.version);
   const entry = info.circuits.find(circuit => circuit.name === 'echoNested');
   assert.ok(entry, 'Compact must export echoNested');

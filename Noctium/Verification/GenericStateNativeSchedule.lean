@@ -9,7 +9,7 @@ open ScalarGuardedPlanAdmission (ScalarEffect)
 
 /-- Strict decoding and an arbitrary satisfying witness determine both the
 raw native plan groups and their guarded public observations. -/
-theorem accepted_native_schedule (state : List StateDecl)
+theorem accepted_native_schedule (state : List StateDecl) [FlatRoot state]
     (sourceEntry : Entrypoint) (json : Lean.Json) (relation : Program)
     (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash)

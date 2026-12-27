@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Verify the retained ScalarWitness development evidence against one replay.
 
-The six-operation profile, SDK boundary export and K7 comparison have separate
-trust anchors. This check joins their exact identities. It neither reruns a
-kernel nor authenticates the compiler, host, installed verifier or ledger.
+The six-operation profile, SDK boundary export and processor comparison have
+separate trust anchors. This check joins their exact identities. An edition names
+the commit, compiler and target of the checkout that measured it. A later replay
+may have another commit, but every other value must be the same. No native run is
+part of an edition, because every run already names the edition it used. The check
+neither reruns a kernel nor authenticates the compiler, host, installed verifier or
+ledger. With --write it measures the same inputs and writes them as a new edition.
+Commit all source changes first. Review the new file, then name it in
+CURRENT_RECORD with the printed digest.
 """
 import argparse
 import json
@@ -20,38 +26,10 @@ ART = SDK["ART"]
 OP = COVERAGE["OP"]
 require, digest = SDK["require"], SDK["digest"]
 checked = COVERAGE["VERIFY"]["checked"]
-PREVIOUS_RECORD = ROOT / "docs/development/sdk-scalar-edition-v1.json"
-PREVIOUS_RECORD_PIN = "9a23a916626263cc6a7f0921bd38973571ecc6be3544560c6b67fca3cb5b1438"
-READ_GUARD_RECORD = ROOT / "docs/development/sdk-scalar-edition-read-guard.json"
-READ_GUARD_RECORD_PIN = "7decac2df27397caf4eecb4467fcd36faccc2d25d1fea5c8c91eed560dc00a60"
-UNIQUE_CONFIG_RECORD = ROOT / "docs/development/sdk-scalar-edition-unique-config.json"
-UNIQUE_CONFIG_RECORD_PIN = "acbb571789612325ad8ba6dfa3814f6b42153b90af2207fa58b213603f077a19"
-CELL_REPLY_RECORD = ROOT / "docs/development/sdk-scalar-edition-cell-reply.json"
-CELL_REPLY_RECORD_PIN = "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed"
-TRANSACTION_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-transaction-host.json"
-TRANSACTION_HOST_RECORD_PIN = "b7ce0517b0415cf90df0e139d95de0c90733b67fec8463dcdc12ae2a43cde4f3"
-CALL_HOST_RECORD = ROOT / "docs/development/sdk-scalar-edition-call-host.json"
-CALL_HOST_RECORD_PIN = "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed77fdc650c"
-# Runtime receipts and fixed-commit rebuilds retain their original edition.
-RECORD = CALL_HOST_RECORD
-RECORD_PIN = CALL_HOST_RECORD_PIN
-# Current compiler replay measures the generator even if its scalar output is unchanged.
-PROVIDER_RECORD = ROOT / "docs/development/sdk-scalar-edition-qualified-providers.json"
-PROVIDER_RECORD_PIN = "16b718d52fe98b0b173d6b8af2601dcaafceaaea0d92e3cafdc489303231cb28"
-ABI_RECORD = ROOT / "docs/development/sdk-scalar-edition-abi.json"
-ABI_RECORD_PIN = "6f67cfc55e00035a0e209cb18c36d13bfde4e8865266d16d30feb6183f451db2"
-SOURCE_REPLAY_RECORD = ROOT / "docs/development/sdk-scalar-edition-elaboration.json"
-SOURCE_REPLAY_RECORD_PIN = "76819b1224ee3699cae13e570c01061b096ef542f05da3f33c11f8984d5097f5"
-CELL_FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-finality.json"
-CELL_FINALITY_RECORD_PIN = "94a044072b49404076c94929bdf4556a9cf8ee45a4b4a23bf76ee546bc0d6649"
-FINALITY_RECORD = ROOT / "docs/development/sdk-scalar-edition-map.json"
-FINALITY_RECORD_PIN = "ed758c3cad12baf1ad97327f685621c9a5ed01582950ac0cae141d780a36e599"
-# Keep the named-result replay pinned when the live edition advances.
-NAMED_RESULT_RECORD = ROOT / "docs/development/sdk-scalar-edition-named-result.json"
-NAMED_RESULT_RECORD_PIN = "d6dd03e7abccca92dccaee94fbc97c6628e0705c7c491222abefab4dc9a46b39"
-CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-worker-reply.json"
-CURRENT_RECORD_PIN = "979cdbcfac89cda620d0d0fadd678ecbe9b18d5a9a8b61809f84ae14a0d18ac2"
-COMPARISON_PIN = "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
+DEPLOYED = COVERAGE["SCALAR_FINALIZED"]
+NAMED = COVERAGE["CONFORMANCE"]["NAMED"]
+CURRENT_RECORD = ROOT / "docs/development/sdk-scalar-edition-bigbang-19.json"
+CURRENT_RECORD_PIN = "76931b623a1e38b20cf81a73e331cc6708cb76d70ea1cf537721092c029d1e31"
 
 # These inputs supplement the four-role snapshot. Keep the driver and its
 # production encoders separate from the proposition and proof export pins.
@@ -117,27 +95,42 @@ def boundary_identity(path):
             "proofExportSha256": BOUNDARY["PROOFS"], "totalRoots": len(roots), "selectedRoots": selected}
 
 
+def bundle_identity(rows, coverage):
+    """Name the bundle that every run of this edition must use."""
+    build = DEPLOYED["identity"](rows, coverage["target"], coverage["registrySha256"])
+    return {"manifestSha256": build["bundleManifestSha256"], "verifierKeySha256": build["verifierKeySha256"],
+            "parametersSha256": build["parametersSha256"]}
+
+
+def comparison_identity(path, row, verifier):
+    """Join a proved statement to its circuit, its plan and the verifier key of the bundle."""
+    _, raw = ART["safe_artifact"](path.parent, path.name, "processor comparison")
+    sample = ART["strict_json"](raw, "processor comparison")
+    require(sample["operation"] == OP and
+            sample["callSha256"] == row["artifactSha256"][row["zkir"]] and
+            sample["impactSha256"] == row["artifactSha256"][row["plan"]],
+            "different ScalarWitness processor inputs")
+    require(type(sample["k"]) is int and sample["k"] > 0 and sample["verifierKeySha256"] == verifier,
+            "different ScalarWitness verifier key")
+    return {"sha256": digest(raw), "k": sample["k"], "caseCount": len(sample["cases"]),
+            "statementWidth": len(sample["proofStatement"]), "changes": len(sample["changes"]),
+            "refusals": sum(change[3] is False for change in sample["changes"])}
+
+
 def measure(directory, artifacts, boundaries, fixture):
     coverage = COVERAGE["review"](directory)
-    row = SDK["inventory"](coverage["operations"], "operation", "SDK operation")[OP]
+    rows = SDK["inventory"](coverage["operations"], "operation", "SDK operation")
+    row = rows[OP]
     profile = coverage["reports"][OP]
     roles = profile["evidence"]["roles"]
     abi, = (item for item in row["roles"] if item["role"] == "abi-witness")
     elaboration, = (item for item in row["roles"] if item["role"] == "elaboration")
-    deployed_identity, = (item for item in row["roles"] if item["role"] == "deployed-identity")
-    comparison = checked(fixture, COMPARISON_PIN)
-    sample = json.loads(comparison)
-    require(sample["operation"] == OP and sample["k"] == 7 and
-            sample["callSha256"] == row["artifactSha256"][row["zkir"]] and
-            sample["impactSha256"] == row["artifactSha256"][row["plan"]],
-            "different ScalarWitness processor inputs")
-    observations = {"sha256": digest(comparison), "k": sample["k"], "caseCount": len(sample["cases"]),
-                    "statementWidth": len(sample["proofStatement"]), "changes": len(sample["changes"]),
-                    "refusals": sum(change[3] is False for change in sample["changes"])}
+    bundle = bundle_identity(rows, coverage)
+    observations = comparison_identity(fixture, row, bundle["verifierKeySha256"])
     sources = dict(roles[0]["provenance"]["sourceSha256"])
     sources.update({name: digest(ART["safe_artifact"](ROOT, name, "source")[1]) for name in SUPPLEMENT})
     return {
-        "schema": "noctium-sdk-scalar-edition", "schemaVersion": 1, "releaseApproved": False,
+        "schema": "noctium-sdk-scalar-edition", "schemaVersion": 2, "releaseApproved": False,
         "operation": OP, "entrypointIndex": row["index"], "circuit": row["circuit"],
         "target": coverage["target"], "registrySha256": coverage["registrySha256"],
         "profileSha256": profile["sha256"], "sourceSha256": sources,
@@ -147,17 +140,48 @@ def measure(directory, artifacts, boundaries, fixture):
         "boundary": boundary_identity(boundaries), "processorComparison": observations,
         "abiWitness": abi,
         "elaboration": elaboration,
-        "deployedIdentity": deployed_identity,
-        "assurance": {r["role"]: r["status"] for r in row["roles"]},
+        "bundle": bundle,
+        "assurance": {r["role"]: r["status"] for r in row["roles"] if r["role"] != "deployed-identity"},
         "openGates": [gate["name"] for gate in profile["evidence"]["gates"] if gate["status"] == "missing"],
-        "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic K7 statements.",
+        "scope": "Development comparison of projected SDK values, ordered witness slots and synthetic "
+                 f"K{observations['k']} statements.",
     }
+
+
+def compare_earlier(edition, earlier):
+    """Require the same key from an earlier edition of this circuit and target, if it is one."""
+    circuit = OP + ".zkir"
+    if (earlier["target"] != edition["target"]
+            or earlier["artifacts"]["sha256"][circuit] != edition["artifacts"]["sha256"][circuit]):
+        return False
+    before, after = ({**item["bundle"], "k": item["processorComparison"]["k"]} for item in (earlier, edition))
+    require(all(before[key] == after[key] for key in ("verifierKeySha256", "k", "parametersSha256")),
+            "different key for the circuit of the earlier ScalarWitness edition")
+    return True
+
+
+def encode(edition):
+    return (json.dumps(edition, sort_keys=True, indent=2) + "\n").encode()
+
+
+def write(destination, *inputs):
+    """Write the measured edition to a new file, return its digest and whether an earlier one was compared."""
+    run = NAMED["committed_identity"](SDK["ROOT"])
+    edition = {**measure(*inputs), **run}
+    require(NAMED["committed_identity"](SDK["ROOT"]) == run, "the checkout changed during the measurement")
+    compared = compare_earlier(edition, json.loads(checked(CURRENT_RECORD, CURRENT_RECORD_PIN)))
+    encoded = encode(edition)
+    with destination.open("xb") as stream:
+        stream.write(encoded)
+    return {"record": str(destination), "sha256": digest(encoded), "comparedWithEarlier": compared}
 
 
 def verify(directory, artifacts, boundaries, fixture):
     expected = checked(CURRENT_RECORD, CURRENT_RECORD_PIN)
-    actual = measure(directory, artifacts, boundaries, fixture)
-    encoded = (json.dumps(actual, sort_keys=True, indent=2) + "\n").encode()
+    record = json.loads(expected)
+    run = NAMED["run_identity"](CURRENT_RECORD, record, SDK["ROOT"])
+    NAMED["same_compiler"](CURRENT_RECORD, record, NAMED["identity"](SDK["ROOT"])["compilerDigest"])
+    encoded = encode({**measure(directory, artifacts, boundaries, fixture), **run})
     require(encoded == expected, "ScalarWitness edition changed, review the measured inputs")
     return encoded
 
@@ -166,9 +190,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("directory", "artifacts", "boundaries", "fixture"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--write", type=Path, metavar="NEW_RECORD",
+                        help="write the measured edition here instead of comparing it")
     args = parser.parse_args()
+    inputs = (args.directory, args.artifacts, args.boundaries, args.fixture)
     try:
-        sys.stdout.buffer.write(verify(**vars(args)))
+        if args.write:
+            print(json.dumps(write(args.write, *inputs)))
+        else:
+            sys.stdout.buffer.write(verify(*inputs))
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         print(f"ScalarWitness edition refused: {error}", file=sys.stderr)
         return 2

@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::foreign::{
     ForeignBinaryOp, ForeignFamily, ForeignRole, ForeignType, ForeignValue,
 };
@@ -11,6 +11,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -133,10 +134,9 @@ fn typed_curve25519_witnesses_feed_the_native_relation() {
                     "type":"Curve25519Point",
                     "bytes":torsion,
                 });
-                assert!(
-                    session
-                        .resume_typed(reply(request, &attempt, invalid))
-                        .is_err()
+                refused(
+                    session.resume_typed(reply(request, &attempt, invalid)),
+                    "Invalid Curve25519Point encoding",
                 );
                 returned_point_json.clone()
             }

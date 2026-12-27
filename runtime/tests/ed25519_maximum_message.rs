@@ -1,15 +1,15 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::{refused, refused_in};
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -213,9 +213,10 @@ fn maximum_message_matches_compact_and_rejects_invalid_bindings() -> anyhow::Res
     );
     let original = execution.preimage.public_transcript_outputs[0];
     execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-    assert!(
-        check(&execution, &circuit).is_err(),
-        "altered return was accepted"
+    refused_in(
+        "altered return was accepted",
+        execution.preimage.check(&circuit),
+        "Public transcript input mismatch",
     );
 
     // Ed25519's subgroup order is not a canonical encoded S value.
@@ -224,16 +225,18 @@ fn maximum_message_matches_compact_and_rejects_invalid_bindings() -> anyhow::Res
         "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
     );
     let (mut malformed, malformed_pending, malformed_binding) = start(&control, inputs, &attempt)?;
-    assert!(malformed
-        .resume_typed(response(
+    refused(
+        malformed.resume_typed(response(
             &malformed_pending["request"],
             &attempt,
             signature(r, noncanonical_s),
-        ))
-        .is_err());
+        )),
+        "foreign bytes are not canonical",
+    );
     assert_eq!(malformed.advance()?, malformed_pending);
-    assert!(malformed
-        .private_completion(&malformed_binding["nativeRelation"])
-        .is_err());
+    refused(
+        malformed.private_completion(&malformed_binding["nativeRelation"]),
+        "native witness inputs require a completed bound execution",
+    );
     Ok(())
 }

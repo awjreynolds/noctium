@@ -14,25 +14,25 @@ variable {ctx : EvalContext} {state : LedgerState} {xs : Ledger}
 
 /-- The circuit and plan bytes compute the source entrypoint. -/
 abbrev checked (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
-  check approveEntry "accountId" circuit impact
+  check approveEntry circuit impact
 
 theorem source_to_native (ok : checked circuit impact = Bool.true)
     (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
     (encoded : encodeState state = some xs)
     (source : Called approveEntry ctx state streams prior returned last) :
-    Accepted approveEntry "accountId" circuit impact ctx hash xs streams prior returned last :=
+    Accepted approveEntry circuit impact ctx hash xs streams prior returned last :=
   to_accepted ok modulus law hash encoded source
 
 theorem native_to_source (ok : checked circuit impact = Bool.true) {hash : Hash}
     (encoded : encodeState state = some xs)
-    (native : Accepted approveEntry "accountId" circuit impact ctx hash xs streams prior
+    (native : Accepted approveEntry circuit impact ctx hash xs streams prior
       returned last) : Called approveEntry ctx state streams prior returned last :=
   to_called ok encoded native
 
 theorem iff_source (ok : checked circuit impact = Bool.true)
     (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
     (encoded : encodeState state = some xs) :
-    Accepted approveEntry "accountId" circuit impact ctx hash xs streams prior returned last ↔
+    Accepted approveEntry circuit impact ctx hash xs streams prior returned last ↔
       Called approveEntry ctx state streams prior returned last :=
   ConfidentialTokenNative.iff_source ok modulus law hash encoded
 

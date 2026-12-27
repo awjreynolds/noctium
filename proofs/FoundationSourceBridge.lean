@@ -75,7 +75,7 @@ private def ledger (fields : List StateDecl) : LedgerEffect → Option Effect
   | .require (.equal (.reference left) (.reference right)) => do
     return .require (.eq (.ref (← ident left) : Expr .native) (.ref (← ident right)))
   | .require (.equal (.reference name) (.number n)) => do
-    return .require (.eq (.cast .native (.ref (← ident name) : Expr (.uint 510))) (.native n))
+    return .require (.eq (.ref (← ident name) : Expr (.uint 510)) (.uint 510 n))
   | .write name (.reference value) => do
     return .writeCell (← ident name) (.uint 510) (.ref (← ident value))
   | .absent name (.reference key) => do

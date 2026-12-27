@@ -2,11 +2,11 @@
   "schemaVersion": 2,
   "name": "foundation-source-v1",
   "targetProfile": {
-    "path": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
-    "name": "midnight-ledger-9-zkir-3.2.1",
-    "ledger": "9.1.0.1",
-    "zkir": "3.2.1",
-    "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+    "path": "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+    "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "ledger": "10.1.0.0-rc.2",
+    "zkir": "4.0.0-rc.2",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
   },
   "operations": [
     {
@@ -29,7 +29,7 @@
       "policy": "Noctium.BoundedScalarsVerification.policy",
       "functionalProof": "Noctium.BoundedScalarsVerification.functional",
       "privacyProof": "Noctium.BoundedScalarsVerification.privacy",
-      "modelPinSha256": "f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f",
+      "modelPinSha256": "10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b",
       "reportKind": "bounded-scalars-source-audit-v1",
       "sourceFile": "examples/BoundedScalars.lean",
       "replay": {

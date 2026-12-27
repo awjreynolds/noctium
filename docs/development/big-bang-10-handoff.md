@@ -1,5 +1,8 @@
 # Big Bang 10 handoff, 18 December 2026
 
+The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
+[an earlier target](../guide/README.md#the-target-profile).
+
 [Big Bang 9](https://github.com/awjreynolds/noctium/pull/2685) merged into
 `main` at `ebe656c9`. [Big Bang 10](https://github.com/awjreynolds/noctium/pull/2686)
 merged into [`main` at `1a5847e9`](https://github.com/awjreynolds/noctium/commit/1a5847e9b5512341f35df229cf8b67095d3ab412)
@@ -11,7 +14,7 @@ Release approval is still open. Roadmap work is paused.
 
 | Area | Evidence and limits |
 | --- | --- |
-| SDK and recovery, #2668, #2673 and #2675 | The [four-ledger repeat](sdk-scalar-recovery-repeat-2026-12-18.json) covers Node and Chrome, normal submission and dropped acknowledgement recovery. The historical checks covered 132 receipts. These runs predate the latest provider changes. See the [replay procedure](typescript-sdk-replay.md). |
+| SDK and recovery, #2668, #2673 and #2675 | The four-ledger repeat covered Node and Chrome, normal submission and dropped acknowledgement recovery. Its record was of Ledger 9 and is deleted. The historical checks covered 132 receipts. These runs predate the latest provider changes. See the [replay procedure](typescript-sdk-replay.md). |
 | Operation assurance, #95 | The [coverage report guide](sdk-operation-coverage.md) covers six operations and 24 scoped proofs. Preflight rejected stale coverage, 22 changed inputs and 24 stale bindings across the respective suites. The strict SDK policy reports 43 open findings. The Foundation profile separately reports 18. |
 | Constructors and inspection, #95 and #96 | All 65,536 UInt16 constructor values were checked against native initial state bytes. The [inspection evidence](sdk-initializer-inspection.json) covers 12 propositions. Rust checked 294 inspection histories. |
 | Calls and privacy, #98 | [Argument reconstruction](sdk-pair-arguments-elaboration.json), [linked calls](sdk-pair-linked.json) and [pair codecs](sdk-pair-abi.json) cover decoded input slots, ordered preimages and projected wire fields. Both generated clients matched 512 pair encodings and rejected 22 malformed values. The dispatcher alone does not establish equality with the original private request. |

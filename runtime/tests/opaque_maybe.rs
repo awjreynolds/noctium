@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
+use input::input_path;
 use noctium_runtime::{
-    Expr, Plan, check,
+    Execution, Expr, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
@@ -15,20 +16,27 @@ use noctium_runtime::{
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{collections::BTreeMap, fs};
 use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
-#[test]
-#[ignore = "requires fresh OpaqueMaybe ledger/witness artifacts"]
-fn opaque_maybe_preserves_payloads_and_binds_their_compressed_fields() -> Result<()> {
-    let directory = PathBuf::from(std::env::var("NOCTIUM_OPAQUE_MAYBE_DIR")?);
-    let compact: Json = serde_json::from_str(include_str!(
+struct CheckedCall {
+    circuit: IrSource,
+    execution: Execution,
+    changed: Execution,
+}
+
+fn compact_vectors() -> Result<Json> {
+    Ok(serde_json::from_str(include_str!(
         "../../tests/compact/OpaqueMaybe.expected.json"
-    ))?;
-    if let Some(path) = std::env::var_os("NOCTIUM_OPAQUE_MAYBE_COMPACT") {
-        let live: Json = serde_json::from_reader(fs::File::open(path)?)?;
-        assert_eq!(compact, live, "retained Compact vectors");
-    }
+    ))?)
+}
+
+fn checked_call() -> Result<CheckedCall> {
+    let directory = input_path(
+        "NOCTIUM_OPAQUE_MAYBE_DIR",
+        "the ledger and witness output of tests/OpaqueMaybe.lean",
+    );
+    let compact = compact_vectors()?;
     let mut plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("OpaqueMaybe.inspect.impact.json"),
     )?)?;
@@ -138,39 +146,73 @@ fn opaque_maybe_preserves_payloads_and_binds_their_compressed_fields() -> Result
         changed.preimage.communications_commitment,
     );
     assert!(check(&changed, &circuit).is_err());
+    Ok(CheckedCall {
+        circuit,
+        execution,
+        changed,
+    })
+}
 
-    if let Some(srs_path) = std::env::var_os("NOCTIUM_OPAQUE_MAYBE_PROOF_SRS") {
-        let k = 8;
-        assert_eq!(circuit.k(), k);
-        let bytes = fs::read(srs_path)?;
-        let parameters = TrustedParameters::from_bytes(
-            &bytes,
-            k,
-            "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
-        )?;
-        let verifier_parameters = ParamsVerifier::read(bytes.as_slice())?;
-        let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
-        let (proof, mut statement, activity) =
-            block_on(circuit.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
-        assert_eq!(activity, execution.activity_schedule);
-        let (commitment, _) = execution
-            .preimage
-            .communications_commitment
-            .context("missing commitment")?;
-        assert_eq!(statement.get(1), Some(&commitment));
-        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+#[test]
+#[ignore = "needs fresh OpaqueMaybe ledger and witness output"]
+fn opaque_maybe_preserves_payloads_and_binds_their_compressed_fields() -> Result<()> {
+    checked_call()?;
+    Ok(())
+}
 
-        let (changed_commitment, _) = changed
-            .preimage
-            .communications_commitment
-            .context("missing changed commitment")?;
-        statement[1] = changed_commitment;
-        assert!(
-            verifier_key
-                .verify(&verifier_parameters, &proof, statement.iter().copied())
-                .is_err(),
-            "the proof must reject the changed opaque return"
-        );
-    }
+#[test]
+#[ignore = "needs the output of tests/compact/opaque-maybe.mjs"]
+fn opaque_maybe_vectors_match_fresh_compact_output() -> Result<()> {
+    let path = input_path(
+        "NOCTIUM_OPAQUE_MAYBE_COMPACT",
+        "the output of tests/compact/opaque-maybe.mjs",
+    );
+    let live: Json = serde_json::from_reader(fs::File::open(path)?)?;
+    assert_eq!(compact_vectors()?, live);
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs fresh OpaqueMaybe output and the K9 parameters"]
+fn opaque_maybe_proof_rejects_a_changed_return() -> Result<()> {
+    let srs_path = input_path(
+        "NOCTIUM_OPAQUE_MAYBE_PROOF_SRS",
+        "the K9 parameter file bls_midnight_2p9",
+    );
+    let CheckedCall {
+        circuit,
+        execution,
+        changed,
+    } = checked_call()?;
+    assert_eq!(circuit.k(), 9);
+    let bytes = fs::read(srs_path)?;
+    let parameters = TrustedParameters::from_bytes(
+        &bytes,
+        9,
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    )?;
+    let verifier_parameters = ParamsVerifier::read(bytes.as_slice())?;
+    let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
+    let (proof, mut statement, activity) =
+        block_on(circuit.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
+    assert_eq!(activity, execution.activity_schedule);
+    let (commitment, _) = execution
+        .preimage
+        .communications_commitment
+        .context("missing commitment")?;
+    assert_eq!(statement.get(1), Some(&commitment));
+    verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+
+    let (changed_commitment, _) = changed
+        .preimage
+        .communications_commitment
+        .context("missing changed commitment")?;
+    statement[1] = changed_commitment;
+    assert!(
+        verifier_key
+            .verify(&verifier_parameters, &proof, statement.iter().copied())
+            .is_err(),
+        "the proof must reject the changed opaque return"
+    );
     Ok(())
 }

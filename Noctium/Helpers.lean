@@ -157,12 +157,14 @@ inductive BytesOp where
   | sliceBytes (length start stop : Nat)
   | concatBytes (leftLength rightLength : Nat)
   | foreignToBytes (kind : Foreign.Kind)
-  | foreignFromBytes (kind : Foreign.Kind) (length : Nat)
   | degradeToNative
   | toBytes32 (source : Ty)
+  | encode (source : Ty) (length : Nat)
+  | decode (target : Ty) (length : Nat)
   | serialize (source : Ty) (length : Nat)
   | deserialize (target : Ty) (length : Nat)
-  | fromBytesChecked (target : Ty) (length : Nat)
+  | fromBytes (target : Ty) (length : Nat)
+  | reduceBytes (target : Ty) (length : Nat)
   deriving Repr, BEq, DecidableEq, Inhabited
 
 def BytesOp.operationName : BytesOp → String
@@ -185,16 +187,17 @@ def BytesOp.operationName : BytesOp → String
   | .sliceBytes length start stop => s!"sliceBytes:{length}:{start}:{stop}"
   | .concatBytes leftLength rightLength => s!"concatBytes:{leftLength}:{rightLength}"
   | .foreignToBytes kind => s!"foreignToBytes:{kind.sourceName}"
-  | .foreignFromBytes kind length => s!"foreignFromBytes:{kind.sourceName}:{length}"
   | .degradeToNative => "degradeToNative"
   | .toBytes32 .native => "nativeToBytes32"
   | .toBytes32 .jubjubScalar => "jubjubScalarToBytes32"
   | .toBytes32 .jubjubPoint => "jubjubPointToBytes32"
   | .toBytes32 _ => "unsupportedToBytes32"
+  | .encode source length => s!"encode:{NativeExpression.typeName source}:{length}"
+  | .decode target length => s!"decode:{NativeExpression.typeName target}:{length}"
   | .serialize source length => s!"serialize:{NativeExpression.typeName source}:{length}"
   | .deserialize target length => s!"deserialize:{NativeExpression.typeName target}:{length}"
-  | .fromBytesChecked target length =>
-    s!"fromBytesChecked:{NativeExpression.typeName target}:{length}"
+  | .fromBytes target length => s!"fromBytes:{NativeExpression.typeName target}:{length}"
+  | .reduceBytes target length => s!"reduceBytes:{NativeExpression.typeName target}:{length}"
 
 def BytesOp.signature (operation : BytesOp) (argumentCount : Nat) : Except String (List Ty × Ty) := do
   match operation with
@@ -284,14 +287,6 @@ def BytesOp.signature (operation : BytesOp) (argumentCount : Nat) : Except Strin
   | .foreignToBytes kind => do
     unless argumentCount == 1 do throw "foreignToBytes requires one foreign value"
     pure ([.foreign kind], .bytes kind.byteLength)
-  | .foreignFromBytes kind length => do
-    unless argumentCount == 1 do throw "foreignFromBytes requires one byte-string argument"
-    unless length ≤ maxByteOperationLength do
-      throw "foreignFromBytes input length exceeds the source limit"
-    if let .point _ := kind then
-      unless length == kind.byteLength do
-        throw s!"foreign point decoding requires exactly {kind.byteLength} bytes"
-    pure ([.bytes length], .foreign kind)
   | .degradeToNative =>
     unless argumentCount == 1 do throw "degradeToNative requires one Bytes32 argument"
     pure ([.bytes 32], .native)
@@ -300,24 +295,25 @@ def BytesOp.signature (operation : BytesOp) (argumentCount : Nat) : Except Strin
     unless source == .native || source == .jubjubScalar || source == .jubjubPoint do
       throw "toBytes32 requires Native, JubjubScalar or JubjubPoint"
     pure ([source], .bytes 32)
-  | .serialize type length | .deserialize type length =>
+  | .encode type length | .decode type length | .serialize type length | .deserialize type length =>
     unless argumentCount == 1 do throw "wire codec requires one argument"
-    let some width := Wire.scalarWidth type | throw "wire codec requires a scalar or fixed bytes"
+    let some rawWidth := Wire.scalarWidth type | throw "wire codec requires a scalar or fixed bytes"
+    let width := match operation with
+      | .serialize .. | .deserialize .. => Wire.versionWidth + rawWidth
+      | _ => rawWidth
     unless width ≤ length && length ≤ maxByteOperationLength do
       throw s!"wire codec requires a byte length from {width} through {maxByteOperationLength}"
     match operation with
-    | .serialize .. => pure ([type], .bytes length)
+    | .encode .. | .serialize .. => pure ([type], .bytes length)
     | _ => pure ([.bytes length], type)
-  | .fromBytesChecked target length => do
-    unless argumentCount == 1 do throw "fromBytesChecked requires one argument"
-    unless 0 < length && length ≤ maxByteOperationLength do
-      throw s!"fromBytesChecked requires a byte length from 1 through {maxByteOperationLength}"
-    match target with
-    | .native => pure ([.bytes length], .native)
-    | .uint maximum => do
-      ScalarPolicy.validate (.uint maximum)
-      pure ([.bytes length], .uint maximum)
-    | _ => throw "fromBytesChecked supports only Native and UInt"
+  | .fromBytes target length => do
+    unless argumentCount == 1 do throw "fromBytes requires one argument"
+    let _ ← Wire.canonicalDecoder target length
+    pure ([.bytes length], target)
+  | .reduceBytes target length => do
+    unless argumentCount == 1 do throw "reduceBytes requires one argument"
+    let _ ← Wire.reducingDecoder target length
+    pure ([.bytes length], target)
 
 inductive Term where
   | unit
@@ -343,7 +339,6 @@ inductive Term where
   | witness (name : String) (ty : Ty)
   | witnessCall (site name : String) (arguments : List Term)
   | poseidon2 (domain : Nat) (left right : Term)
-  | poseidonPermutationV1 (lane : Fin 3) (a b c : Term)
   | curve (operation : CurveOp) (arguments : List Term)
   | bytes (operation : BytesOp) (arguments : List Term)
   | bytes32Literal (values : List Nat)
@@ -992,7 +987,6 @@ where
       let children ← match term with
         | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
         | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
-        | .poseidonPermutationV1 _ a b c => pure [a, b, c]
         | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
         | .project value _ | .bytesAt value _ => pure [value]
         | .composite _ leaves => pure leaves
@@ -1045,7 +1039,6 @@ where
           let terms ← match value with
             | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
             | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
-            | .poseidonPermutationV1 _ a b c => pure [a, b, c]
             | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
             | .project value _ | .bytesAt value _ => pure [value]
             | .composite _ leaves => pure leaves
@@ -1098,7 +1091,6 @@ where
           | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
             | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b
           | .index a b => ([a, b], none)
-          | .poseidonPermutationV1 _ a b c => ([a, b, c], none)
           | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
           | .project value _ | .bytesAt value _ => ([value], none)
           | .select c a b | .ite c a b => ([c, a, b], none)
@@ -1368,7 +1360,6 @@ private partial def bodyHasEmptyForRange : List Statement → Bool
 private def traversalTermChildren : Term → List Term
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
   | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right => [left, right]
-  | .poseidonPermutationV1 _ a b c => [a, b, c]
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
   | .project value _ | .bytesAt value _ => [value]
   | .select condition yes no | .ite condition yes no => [condition, yes, no]
@@ -1475,9 +1466,6 @@ private partial def freshenTermWitnessSites (term : Term) : ExpansionM Term := d
     return .witnessCall site name (← arguments.mapM freshenTermWitnessSites)
   | .poseidon2 domain left right =>
     return .poseidon2 domain (← freshenTermWitnessSites left) (← freshenTermWitnessSites right)
-  | .poseidonPermutationV1 lane a b c =>
-    return .poseidonPermutationV1 lane (← freshenTermWitnessSites a)
-      (← freshenTermWitnessSites b) (← freshenTermWitnessSites c)
   | .curve operation arguments => return .curve operation (← arguments.mapM freshenTermWitnessSites)
   | .bytes operation arguments => return .bytes operation (← arguments.mapM freshenTermWitnessSites)
   | .bytesAt value index => return .bytesAt (← freshenTermWitnessSites value) index
@@ -1787,12 +1775,12 @@ private theorem resolveUncheckedPartial_go_mapDeclarationBodies
       unfold resolveUncheckedPartial.go
       rw [mapDeclarationBodies_scopes]
       cases hgroup : program.scopes.find? (fun x => x.id == scope) with
-      | none => simp [hgroup, fail, Except.map, Except.bind]
+      | none => simp [fail, Except.map]
       | some group =>
           cases hhidden : group.values.contains name with
           | true =>
               have hmem : name ∈ group.values := List.contains_iff_mem.mp hhidden
-              simp [hgroup, hhidden, hmem, fail, Except.map, Except.bind]
+              simp [hmem, fail, Except.map]
           | false =>
               have hmem : name ∉ group.values := by
                 intro h
@@ -1801,21 +1789,21 @@ private theorem resolveUncheckedPartial_go_mapDeclarationBodies
                 cases htrue
               have hcandidates := filterHelperCandidates_mapDeclarationBody
                 transform scope name arguments program.declarations
-              simp [hgroup, hhidden, hmem]
+              simp [hmem]
               rw [mapDeclarationBodies_declarations]
               rw [hcandidates]
               rw [selectCandidates_mapDeclarationBody]
               let candidates := program.declarations.filter (helperCandidate false scope name arguments)
               cases hselection : selectCandidates span name candidates with
-              | error error => simp [hselection, candidates, fail, Except.map]
+              | error error => simp [Except.map]
               | ok selected =>
                   cases selected with
-                  | some declaration => simp [hselection, candidates, mapDeclarationBody, Except.map]
+                  | some declaration => simp [mapDeclarationBody, Except.map]
                   | none =>
                       cases hparent : group.parent with
-                      | none => simp [hselection, candidates, hparent, fail, Except.map,
+                      | none => simp [fail, Except.map,
                           overloadFailure_mapDeclarationBodies]
-                      | some parent => simp [hselection, candidates, hparent, ih, fail, Except.map]
+                      | some parent => simp [ih, Except.map]
 
 private theorem resolveUnchecked_mapDeclarationBodies
     (transform : List Statement → List Statement) (program : Program)
@@ -1857,26 +1845,26 @@ theorem resolveWithLimits_mapDeclarationBodies
   rw [sourceResult, mappedResult]
   cases hspan : spanMetadata span with
   | error diagnostic =>
-      simp [hspan, Except.map, Except.bind, Except.instMonad, Monad.toBind,
-        Bind.bind, Functor.discard, Functor.mapConst, Applicative.toFunctor]
+      simp [Except.map, Except.bind,
+        Bind.bind, Functor.discard, Functor.mapConst]
   | ok spanValue =>
       cases hname : textMetadata name with
       | error diagnostic =>
-          simp [hspan, hname, Except.map, Except.bind, Except.instMonad, Monad.toBind,
-            Bind.bind, Functor.discard, Functor.mapConst, Applicative.toFunctor]
+          simp [Except.map, Except.bind,
+            Bind.bind, Functor.discard, Functor.mapConst]
       | ok nameValue =>
           by_cases harguments : limits.maxParameters < arguments.length
           · cases hresource : resource span "call arguments" with
             | error diagnostic =>
-                simp [harguments, hresource, Except.map, Except.bind, Except.instMonad, Monad.toBind,
-                  Bind.bind, Functor.discard, Functor.mapConst, Applicative.toFunctor]
-            | ok unit =>
-                simp [harguments, hresource, hresolve, mapDeclarationBody, Except.map, Except.bind,
-                  Except.instMonad, Monad.toBind, Bind.bind, Functor.discard,
-                  Functor.mapConst, Applicative.toFunctor]
-          · simp [hspan, hname, harguments, hresolve, mapDeclarationBody,
-              Except.map, Except.bind, Except.instMonad, Monad.toBind, Bind.bind,
-              Functor.discard, Functor.mapConst, Applicative.toFunctor]
+                simp [harguments, Except.map, Except.bind,
+                  Bind.bind, Functor.discard, Functor.mapConst]
+            | ok _ =>
+                simp [harguments, hresolve, mapDeclarationBody, Except.map, Except.bind,
+                  Bind.bind, Functor.discard,
+                  Functor.mapConst]
+          · simp [harguments, hresolve, mapDeclarationBody,
+              Except.map, Except.bind, Bind.bind,
+              Functor.discard, Functor.mapConst]
 
 abbrev Environment := List (String × ResultType)
 abbrev PartialEnvironment := List (String × Option ResultType)
@@ -2135,16 +2123,6 @@ private def inferPartialTerm (fuel : Nat) (program : Program) (scope : Nat)
       unless partialSubtype left.ty (.scalar .native) && partialSubtype right.ty (.scalar .native) do
         fail span "helper hash arguments require Native"
       pure (combine (some (.scalar .native)) [left, right])
-    | .poseidonPermutationV1 _ a b c => do
-      let a ← inferPartialTerm fuel program scope env span a nominals
-      let b ← inferPartialTerm fuel program scope env span b nominals
-      let c ← inferPartialTerm fuel program scope env span c nominals
-      for value in [a, b, c] do
-        checkNominalUInt span none value.nominalUInt
-        checkNominalField span none value.nominalField
-        unless partialSubtype value.ty (.scalar .native) do
-          fail span "raw Poseidon permutation arguments require Native"
-      pure (combine (some (.scalar .native)) [a, b, c])
     | .curve operation arguments => do
       validateCurveArity span operation arguments
       if arguments.length > curveArgumentLimit ({} : Limits) operation then
@@ -2183,7 +2161,7 @@ private def inferPartialTerm (fuel : Nat) (program : Program) (scope : Nat)
           fail span s!"{operation.operationName} argument type mismatch"
       pure (combine (some (.scalar result)) values
         (match operation with
-          | .foreignFromBytes (.point _) _ | .deserialize .. => [.fallibleCast]
+          | .fromBytes .. | .decode .. | .deserialize .. => [.fallibleCast]
           | _ => []))
     | .bytesAt value index => do
       let value ← inferPartialTerm fuel program scope env span value nominals
@@ -2978,8 +2956,6 @@ private partial def expressionUsesName (name : String) : Expr ty → Bool
   | .jubjubAdd left right | .add left right | .mul left right | .sub left right
   | .uadd left right | .usub left right | .umul left right | .eq left right
   | .poseidon2 _ left right => expressionUsesName name left || expressionUsesName name right
-  | .poseidonPermutationLane _ a b c =>
-    expressionUsesName name a || expressionUsesName name b || expressionUsesName name c
   | .jubjubFromCoordinates left right => expressionUsesName name left || expressionUsesName name right
   | .boolAnd left right | .boolOr left right | .boolXor left right =>
     expressionUsesName name left || expressionUsesName name right
@@ -3426,7 +3402,7 @@ mutual
         localBindings := entryState.localBindings}
       let no ← lowerTerm program scope env span no
       let noState ← get
-      modify fun state => {noState with
+      set {noState with
         guard := entryState.guard, guardActive := entryState.guardActive,
         localBindings := entryState.localBindings}
       let some ty := commonType yes.ty no.ty
@@ -3449,7 +3425,7 @@ mutual
       let right ← lowerTerm program scope env span right
       let rightExpr ← liftD (boolExpr span right)
       let rightState ← get
-      modify fun state => {rightState with
+      set {rightState with
         guard := entryState.guard, guardActive := entryState.guardActive,
         localBindings := entryState.localBindings}
       let name ← freshTyped .bool
@@ -3550,14 +3526,6 @@ mutual
       let result := scalarValue (.poseidon2 domain
         (← liftD (nativeExpr span left)) (← liftD (nativeExpr span right)))
       pure {result with constraints := left.constraints ++ right.constraints}
-    | .poseidonPermutationV1 lane a b c => do
-      let a ← lowerTerm program scope env span a
-      let b ← lowerTerm program scope env span b
-      let c ← lowerTerm program scope env span c
-      let result := scalarValue (.poseidonPermutationLane lane
-        (← liftD (nativeExpr span a)) (← liftD (nativeExpr span b))
-        (← liftD (nativeExpr span c)))
-      pure {result with constraints := a.constraints ++ b.constraints ++ c.constraints}
     | .curve operation arguments => do
       liftD (validateCurveArity span operation arguments)
       if arguments.length > curveArgumentLimit ({} : Limits) operation then
@@ -3707,26 +3675,32 @@ mutual
         | .foreignToBytes kind, [value] => do
           let value ← liftD (typedExpr span (.foreign kind) value)
           pure (scalarValue (Expr.foreignToBytes value))
-        | .foreignFromBytes kind length, [value] => do
+        | .encode type length, [value] => do
+          let some codec := Wire.scalarCodec type | liftD (fail span "unsupported encoding type")
+          let value ← liftD (typedExpr span type value)
+          if fits : codec.width ≤ length then
+            pure (scalarValue (codec.encodeFrame value length fits))
+          else liftD (fail span "encoding result is too short")
+        | .decode type length, [value] => do
+          let some codec := Wire.scalarCodec type | liftD (fail span "unsupported decoding type")
           let value ← liftD (typedExpr span (.bytes length) value)
-          pure (scalarValue (Expr.foreignFromBytes kind value))
+          pure (scalarValue (codec.decode value))
         | .serialize type length, [value] => do
           let some codec := Wire.scalarCodec type | liftD (fail span "unsupported serialization type")
           let value ← liftD (typedExpr span type value)
-          if fits : codec.width ≤ length then
+          if fits : Wire.versionWidth + codec.width ≤ length then
             pure (scalarValue (codec.serialize value length fits))
           else liftD (fail span "serialization result is too short")
         | .deserialize type length, [value] => do
           let some codec := Wire.scalarCodec type | liftD (fail span "unsupported deserialization type")
           let value ← liftD (typedExpr span (.bytes length) value)
           pure (scalarValue (codec.deserialize value))
-        | .fromBytesChecked target length, [value] => do
-          let value ← liftD (typedExpr span (.bytes length) value)
-          match target with
-          | .native => pure (scalarValue (Wire.checkedNativeFromBytes value))
-          | .uint maximum =>
-            pure (scalarValue (Wire.checkedUIntFromBytes maximum value))
-          | _ => liftD (fail span "fromBytesChecked supports only Native and UInt")
+        | .fromBytes target length, [value] => do
+          let decode ← liftD ((Wire.canonicalDecoder target length).mapError ({span, message := ·}))
+          pure (scalarValue (decode (← liftD (typedExpr span (.bytes length) value))))
+        | .reduceBytes target length, [value] => do
+          let decode ← liftD ((Wire.reducingDecoder target length).mapError ({span, message := ·}))
+          pure (scalarValue (decode (← liftD (typedExpr span (.bytes length) value))))
         | .degradeToNative, [value] => do
           let value ← liftD (typedExpr span (.bytes 32) value)
           pure (scalarValue (Expr.bytesField value 1))
@@ -4245,10 +4219,6 @@ compilation keeps rejecting witness-dependent control. -/
 def compileHostedWitnessWithLimits (limits : Limits) (program : Program) (entryName : String) :
     Except Diagnostic HostedCircuit := compileHostedMode Capabilities.crypto limits program entryName true
 
-def compileHostedWitnessWithCapabilities (capabilities : Capabilities) (limits : Limits)
-    (program : Program) (entryName : String) : Except Diagnostic HostedCircuit :=
-  compileHostedMode capabilities limits program entryName true
-
 def compileWithLimits (limits : Limits) (program : Program) (entryName : String) : Except Diagnostic Circuit :=
   (compileHostedWithLimits limits program entryName).map (·.circuit)
 
@@ -4670,19 +4640,6 @@ mutual
       let value : ScalarPolicy.Value := ⟨.native, result⟩
       liftM (liftError span value.validate)
       pure (some value)
-    | .poseidonPermutationV1 lane a b c => do
-      let a ← traceTerm program ctx scope env span a >>= traceScalar span
-      let b ← traceTerm program ctx scope env span b >>= traceScalar span
-      let c ← traceTerm program ctx scope env span c >>= traceScalar span
-      if a.number >= ctx.modulus || b.number >= ctx.modulus || c.number >= ctx.modulus then
-        liftM (fail span "raw Poseidon permutation input is noncanonical")
-      let values ← liftM (liftError span
-        (ctx.poseidonPermutationV1 a.number b.number c.number))
-      if values.size != 3 || values.any (· >= ctx.modulus) then
-        liftM (fail span "raw Poseidon permutation oracle returned a malformed lane vector")
-      let value : ScalarPolicy.Value := ⟨.native, values[lane.val]!⟩
-      liftM (liftError span value.validate)
-      pure (some value)
     -- Curve terms still need the portable control runtime to produce a point,
     -- but trace every ordered field argument before reporting that boundary.
     | .curve operation arguments => do
@@ -4815,12 +4772,12 @@ theorem argument_failure_preserved (ctx : EvalContext) (env : EvalEnv)
   rfl
 
 /-- The binding introduced for a helper parameter transfers actual origins
-without releasing them, even when parameter and caller spellings coincide. -/
+without releasing them. Helper lowering generates the parameter name, so it is not in scope. -/
 theorem parameter_origins_preserved (env : Disclosure.Environment) (name : String)
-    (argument : Expr source) :
+    (argument : Expr source) (fresh : env.lookup name = none) :
     Disclosure.origins env (Expr.letE name argument (Expr.ref name : Expr source)) =
       Disclosure.origins env argument := by
-  simp only [Disclosure.origins]
+  simp only [Disclosure.origins, fresh]
   cases Disclosure.origins env argument <;> simp [List.lookup]
 
 end Noctium.Helpers

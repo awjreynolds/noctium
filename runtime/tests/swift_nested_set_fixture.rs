@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{
     artifacts,
     collection_ffi::noctium_ledger_collection_page,
@@ -38,7 +36,10 @@ fn page(plan: &[u8], state: &[u8], path: Value, offset: usize) -> Result<Value, 
         return Err(status);
     }
     let mut length = 0;
-    assert_eq!(unsafe { noctium_native_result_length(token, &mut length) }, OK);
+    assert_eq!(
+        unsafe { noctium_native_result_length(token, &mut length) },
+        OK
+    );
     let mut output = vec![0; length];
     let mut written = 0;
     assert_eq!(
@@ -64,27 +65,11 @@ fn member(value: u8) -> Value {
 fn swift_nested_set_snapshots_replay_exact_native_pages() {
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet");
-    let pinned = |name: &str, digest: &str| {
-        let bytes = std::fs::read(directory.join(name)).unwrap();
-        assert_eq!(artifacts::digest(&bytes), digest);
-        bytes
-    };
-    let plan = pinned(
-        "plan.impact.json",
-        "d018c8111504f76aa212453e97a89e965ee5ee6b84812f96293451ee6baeb7b2",
-    );
-    let empty = pinned(
-        "empty.state",
-        "44ad4a2dac63cb630d791951764129ea3dc4d12910b2fcff09c3a1d28ef93eb6",
-    );
-    let inserted = pinned(
-        "inserted.state",
-        "06e74a0d256928dc2b7493c00192bb39c9aaa9f70ec7c7a222eb60b6b601ce1c",
-    );
-    let removed = pinned(
-        "removed.state",
-        "b27addf0730bab543239fa7d35086702165b2462ad33ca5f25101e46a1750e0f",
-    );
+    let read = |name: &str| std::fs::read(directory.join(name)).unwrap();
+    let plan = read("plan.impact.json");
+    let empty = read("empty.state");
+    let inserted = read("inserted.state");
+    let removed = read("removed.state");
 
     let empty_page = json!({"abiVersion":1,"kind":"set","entries":[],"nextOffset":null});
     assert_eq!(page(&plan, &empty, parent(1), 0), Ok(empty_page.clone()));

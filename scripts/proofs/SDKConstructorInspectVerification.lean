@@ -51,7 +51,8 @@ The decoded native operation and deployment have separate obligations. -/
 private def layout (plan : Json) : Except String Unit := do
   let fields := json% {
     "contractName":"ConstructorPreflight","entrypoint":"inspect",
-    "nativeCircuitFile":"ConstructorPreflight.inspect.zkir","target":"midnight-ledger-9-zkir-3.2.1",
+    "nativeCircuitFile":"ConstructorPreflight.inspect.zkir",
+    "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
     "state":[{"name":"initialAmount","kind":{"cell":"UIntRange<65536>"},"sealed":true},
       {"name":"spent","kind":{"cell":"Bool"}}],
     "constructor":{"parameters":[{"name":"seedValue","type":"UIntRange<65536>"}],

@@ -7,7 +7,7 @@ import {authorizeBrowserMaintenance, browserAttempt, browserMaintenanceAttempt} 
 
 // These checks cover the JavaScript control flow. The Rust tests check real signatures,
 // and the Chrome qualification runs the compiled WASM against a development ledger.
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const [attemptId, transactionId, contractAddress, other] = ["a", "b", "c", "d"].map(c => c.repeat(64))
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
@@ -249,6 +249,7 @@ test("browser abort stops authorization before, during and after the owner's dec
 })
 
 const identity = {abiVersion: 1, profile, attemptId, contractAddress, event: "Maintain"}
+const policy = {networkId: "undeployed", maxDust: "1000000"}
 
 // Script the Rust client below the driver, including the host requests it issues.
 function maintenanceClient({funding = {}, error} = {}) {
@@ -256,7 +257,7 @@ function maintenanceClient({funding = {}, error} = {}) {
     finalizedHeight: "8", finalizedHash: "7".repeat(64), contractStateSha256: "4".repeat(64)}
   const done = (phase, extra) => ({...identity, transactionId, status: "step_done", busy: false,
     durableAcknowledged: true, phase, ...extra})
-  const wallet = {...identity, capability: "wallet", hasPrivateArguments: true}
+  const wallet = {...identity, ...policy, entrypoint: null, capability: "wallet", hasPrivateArguments: true}
   const replies = {
     prepare: [{...wallet, requestId: "1", operation: "funding.native.v1", ...funding},
       {...wallet, requestId: "2", operation: "approval.sign.v1"},
@@ -295,7 +296,7 @@ function maintenanceClient({funding = {}, error} = {}) {
 }
 
 function options(io, extra = {}) {
-  return {client: io.client, profile, attemptId, contractAddress, approve: async () => true,
+  return {client: io.client, profile, attemptId, contractAddress, ...policy, approve: async () => true,
     provider: async operation => ({kind: operation}), journal: {reply: () => assert.fail("no scripted journal request")},
     checkpoint: async ({context, ...saved}) => {
       assert.equal(decode(context), "private-context")
@@ -322,7 +323,8 @@ test("a browser maintenance attempt funds, approves, checkpoints, submits once a
   assert.equal(result.transactionId, transactionId)
   assert.equal(result.finalizedHeight, 7n)
   assert.deepEqual(approved, [["1", "funding.native.v1"], ["2", "approval.sign.v1"]].map(
-    ([requestId, operation]) => ({attemptId, requestId, operation, capability: "wallet", profile})))
+    ([requestId, operation]) => ({profile, attemptId, contractAddress, event: "Maintain",
+      entrypoint: null, ...policy, requestId, operation, capability: "wallet"})))
   assert.ok(io.context.every(byte => byte === 0))
   wiped(io)
   await rejects(attempt.submit(), "provider_failed")
@@ -345,7 +347,8 @@ test("a refused browser maintenance approval stops before funding or signing", a
 })
 
 test("a crossed browser maintenance approval is never shown to the wallet", async () => {
-  for (const funding of [{event: "Call"}, {contractAddress: other}, {attemptId: other}]) {
+  for (const funding of [{event: "Call"}, {contractAddress: other}, {attemptId: other},
+    {entrypoint: "claim"}, {networkId: "preview"}, {maxDust: "1000001"}]) {
     const io = maintenanceClient({funding})
     await rejects(browserMaintenanceAttempt(options(io, {approve: unasked, provider: unasked})).submit(), "invalid_reply")
     assert.deepEqual(io.actions, ["prepare", "failed funding.native.v1"])
@@ -379,10 +382,11 @@ test("a lost browser maintenance acknowledgement stays uncertain without another
   const io = maintenanceClient()
   let broadcasts = 0
   const provider = async operation => {
-    if (operation === "chain.submit.v1") broadcasts++
-    return {kind: operation}
+    if (operation !== "chain.submit.v1") return {kind: operation}
+    broadcasts++
+    return {kind: "failure"}
   }
-  await rejects(browserMaintenanceAttempt(options(io, {provider, dropSubmitAcknowledgement: true})).submit(), "uncertain")
+  await rejects(browserMaintenanceAttempt(options(io, {provider})).submit(), "uncertain")
   assert.equal(broadcasts, 1)
   assert.deepEqual(io.actions, [...prepared, "submit", "failed chain.submit.v1"])
 })

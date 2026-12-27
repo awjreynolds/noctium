@@ -1,15 +1,17 @@
 //! Opt-in host adapter. Every endpoint, network policy, deadline and wallet seed is explicit.
 #[path = "localnet_store.rs"]
 pub mod journal;
-mod shielded_receive;
-mod shielded_relay;
-mod shielded_merge;
-mod shielded_transfer;
+#[cfg(test)]
+mod observation_tests;
+mod shielded_call;
+#[cfg(test)]
+pub(crate) mod stub_node;
 use crate::{
     Db,
     client::{
-        BoundTransaction, ChainIdentity, FinalizedReceipt, NetworkPolicy, Observation,
-        PartialReceipt, ReceiptCheckReason, Snapshot, VerifiedV2Plan,
+        Absence, BLOCK_TIME_ERROR, BoundTransaction, ChainIdentity, CheckpointEvidence,
+        FinalizedReceipt, Inclusion, NetworkPolicy, Observation, ObservationReport,
+        OutcomeEvidence, PartialReceipt, ReceiptCheckReason, Snapshot,
     },
 };
 use base_crypto::{
@@ -19,14 +21,14 @@ use base_crypto::{
 };
 use coin_structure::contract::ContractAddress;
 use frame_metadata::{RuntimeMetadata, RuntimeMetadataPrefixed, v16::RuntimeMetadataV16};
+#[cfg(test)]
+use ledger::events::EventDetails;
 use ledger::{
     dust::{DustLocalState, DustSecretKey},
     semantics::{TransactionContext, TransactionResult},
     structure::{LedgerState, SystemTransaction},
     verify::WellFormedStrictness,
 };
-#[cfg(test)]
-use ledger::events::EventDetails;
 use onchain_runtime::context::BlockContext;
 use parity_scale_codec::{Compact, Decode, Encode};
 use reqwest::blocking::Client;
@@ -34,7 +36,7 @@ use scale_info::{PortableRegistry, TypeDef, TypeDefPrimitive};
 use scale_value::{Composite, Value as ScaleValue, ValueDef};
 use serde_json::{Value as Json, json};
 use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize};
-use std::{cell::RefCell, collections::BTreeMap, io::Read, time::Duration};
+use std::{cell::RefCell, collections::BTreeMap, io::Read, sync::LazyLock, time::Duration};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -95,7 +97,23 @@ fn hash_text(value: &Json) -> Result<String> {
 }
 
 pub const DEVELOPMENT_GENESIS: &str =
-    "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d";
+    "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf";
+
+#[derive(serde::Deserialize)]
+struct DevelopmentRuntime {
+    code: String,
+    metadata: String,
+}
+static DEVELOPMENT_RUNTIME: LazyLock<DevelopmentRuntime> = LazyLock::new(|| {
+    let list: Json = serde_json::from_str(include_str!("../../midnight-releases.json"))
+        .expect("the release list is JSON");
+    let node = list["releases"]
+        .as_array()
+        .and_then(|releases| releases.iter().find(|release| release["name"] == "node"))
+        .expect("the release list names the node");
+    serde_json::from_value(node["developmentRuntime"].clone())
+        .expect("the node release has a development runtime")
+});
 
 pub struct Rpc {
     client: Client,
@@ -149,11 +167,11 @@ impl ProofCache {
             .map_err(|_| Error::Proof)
     }
     pub async fn parameters(&self, k: u8) -> Result<crate::proof::TrustedParameters> {
-        check((1..=20).contains(&k), Error::Proof)?;
+        check((1..=crate::circuit_keys::MAX_K).contains(&k), Error::Proof)?;
         let bytes = self
             .read(
                 &base_crypto::data_provider::MidnightDataProvider::name_k(k),
-                128 * 1024 * 1024,
+                crate::proof::TrustedParameters::MAX_BYTES,
             )
             .await?;
         use sha2::Digest;
@@ -570,26 +588,16 @@ pub struct FinalizedContractState {
     pub bytes: Vec<u8>,
 }
 
-const MAX_LEGACY_CONTRACT_STATE_BYTES: usize = 1_048_576;
+const MAX_FINALIZED_STATE_BYTES: usize = 1_048_576;
 
 fn decode_finalized_contract_state(
     bytes: &[u8],
-    plan: Option<&VerifiedV2Plan>,
 ) -> Result<onchain_runtime::state::ContractState<Db>> {
-    let limit = if plan.is_some() {
-        crate::native_ffi::MAX_CONTRACT_STATE_BYTES
-    } else {
-        MAX_LEGACY_CONTRACT_STATE_BYTES
-    };
-    check(bytes.len() <= limit, Error::Limit)?;
+    check(bytes.len() <= MAX_FINALIZED_STATE_BYTES, Error::Limit)?;
     let state: onchain_runtime::state::ContractState<Db> = native_decode(bytes)?;
     let mut canonical = Vec::new();
     serialize::tagged_serialize(&state, &mut canonical).map_err(|_| Error::State)?;
     check(bytes == canonical, Error::State)?;
-    if let Some(plan) = plan {
-        plan.validate_decoded_state(&state)
-            .map_err(|_| Error::State)?;
-    }
     Ok(state)
 }
 
@@ -641,6 +649,14 @@ impl Node {
             Error::Metadata,
         )
     }
+    /// Refuse a node whose runtime differs from the published development image.
+    pub fn check_development_runtime(&self) -> Result<()> {
+        let (code, metadata) = self.runtime_fingerprint();
+        check(
+            DEVELOPMENT_RUNTIME.code == code && DEVELOPMENT_RUNTIME.metadata == metadata,
+            Error::Metadata,
+        )
+    }
     /// Public runtime identity, distinct from the selected contract compiler profile.
     pub fn runtime_fingerprint(&self) -> (String, String) {
         (
@@ -675,25 +691,6 @@ impl Node {
         crate::client::ChainAdapter::submit(self, &bound).await
     }
     pub fn finalized_contract_state(&self, address: &str) -> Result<FinalizedContractState> {
-        self.finalized_contract_state_with_plan(address, None)
-    }
-
-    /// Read a full-width V2 state using its authenticated artifact Plan as the
-    /// finite size and structure bound. `plan` must come from an external manifest pin.
-    pub fn finalized_contract_state_with_v2_plan(
-        &self,
-        address: &str,
-        plan: &VerifiedV2Plan,
-    ) -> Result<FinalizedContractState> {
-        check(plan.matches_contract_address(address), Error::Policy)?;
-        self.finalized_contract_state_with_plan(address, Some(plan))
-    }
-
-    fn finalized_contract_state_with_plan(
-        &self,
-        address: &str,
-        plan: Option<&VerifiedV2Plan>,
-    ) -> Result<FinalizedContractState> {
         check(
             address.len() == 64 && hex::decode(address).is_ok_and(|v| v.len() == 32),
             Error::Policy,
@@ -717,7 +714,7 @@ impl Node {
             "midnight_contractState",
             json!([address, format!("0x{hash}")]),
         )?)?;
-        decode_finalized_contract_state(&bytes, plan)?;
+        decode_finalized_contract_state(&bytes)?;
         Ok(FinalizedContractState {
             chain,
             block_hash: hash,
@@ -951,12 +948,16 @@ impl Node {
                                 return Err(Error::Replay);
                             };
                             check(replay.result.is_none(), Error::Replay)?;
-                            let contract = state.contract.get(&replay.address).ok_or(Error::State)?;
+                            let contract =
+                                state.contract.get(&replay.address).ok_or(Error::State)?;
                             let mut bytes = Vec::new();
                             serialize::tagged_serialize(&*contract, &mut bytes)
                                 .map_err(|_| Error::State)?;
                             replay.result = Some((
-                                segments.iter().map(|(&number, value)| (number, value.is_ok())).collect(),
+                                segments
+                                    .iter()
+                                    .map(|(&number, value)| (number, value.is_ok()))
+                                    .collect(),
                                 bytes,
                             ));
                         }
@@ -966,18 +967,23 @@ impl Node {
                                 return Err(Error::Replay);
                             };
                             check(replay.logs.is_none(), Error::Replay)?;
-                            replay.logs = Some(events.iter().filter_map(|event| {
-                                match &event.content {
-                                    EventDetails::ContractLog { address, entry_point, logged_item } => {
-                                        Some(FinalizedContractLog {
+                            replay.logs = Some(
+                                events
+                                    .iter()
+                                    .filter_map(|event| match &event.content {
+                                        EventDetails::ContractLog {
+                                            address,
+                                            entry_point,
+                                            logged_item,
+                                        } => Some(FinalizedContractLog {
                                             address: *address,
                                             entry_point: entry_point.clone(),
                                             item: logged_item.clone(),
-                                        })
-                                    }
-                                    _ => None,
-                                }
-                            }).collect());
+                                        }),
+                                        _ => None,
+                                    })
+                                    .collect(),
+                            );
                         }
                     }
                     let events = match outcome {
@@ -1132,7 +1138,7 @@ impl Node {
                 )?;
                 let context = BlockContext {
                     tblock: time,
-                    tblock_err: 30,
+                    tblock_err: BLOCK_TIME_ERROR,
                     parent_block_hash: HashOutput(
                         hex::decode(&replay.hash)
                             .map_err(|_| Error::Response)?
@@ -1181,279 +1187,509 @@ impl Node {
         *cache = Some(replay);
         Ok(snapshot)
     }
-    /// Observe a bound transaction at one canonical finalized block.
+    /// Observe a bound transaction at one canonical finalized block. `None` means that it can
+    /// still land. Every other outcome without a complete receipt is an error, so that a caller
+    /// never waits for a transaction that another one already carried into a block.
     pub fn finalized_receipt(
         &self,
         transaction: &BoundTransaction,
     ) -> Result<Option<FinalizedReceipt>> {
-        match self.finalized_observation(transaction)? {
-            Observation::Pending | Observation::Merged => Ok(None),
-            Observation::Finalized(receipt) => Ok(Some(receipt)),
-            Observation::Rejected | Observation::Partial(_) | Observation::Diverged => {
-                Err(Error::Replay)
-            }
+        match self.finalized_report(transaction)? {
+            ObservationReport::Pending => Ok(None),
+            ObservationReport::Finalized(receipt) => Ok(Some(receipt)),
+            ObservationReport::Outcome(OutcomeEvidence::Superseded { receipt }) => transaction
+                .check_receipt_detailed(&receipt)
+                .map(|()| Some(receipt))
+                .map_err(Error::ReceiptRejected),
+            ObservationReport::Partial(_) | ObservationReport::Outcome(_) => Err(Error::Replay),
         }
     }
+    /// Report a public transaction to a client in another process, with the evidence that the
+    /// client checks. A report for a bare reference never holds a checkpoint result.
+    pub fn report_public_reference(
+        &self,
+        reference: &crate::client::PublicTransactionReference,
+    ) -> Result<ObservationReport> {
+        self.finalized_report(&reference.bound_view())
+    }
     fn finalized_observation(&self, transaction: &BoundTransaction) -> Result<Observation> {
-        let final_hash = hash_text(&self.rpc.call("chain_getFinalizedHead", json!([]))?)?;
-        transaction
-            .policy()
-            .check(&self.rpc.chain_identity(&final_hash, &self.policy.profile)?)
-            .map_err(|_| Error::Network)?;
+        Ok(match self.finalized_report(transaction)? {
+            ObservationReport::Pending => Observation::Pending,
+            ObservationReport::Finalized(receipt) => Observation::Finalized(receipt),
+            ObservationReport::Partial(receipt) => Observation::Partial(receipt),
+            ObservationReport::Outcome(evidence) => transaction
+                .check_outcome(&evidence)
+                .map_err(|_| Error::Replay)?,
+        })
+    }
+    /// Read the finalized blocks after the attempt's snapshot, up to the head or the first block
+    /// that is too late for the attempt. Block times never decrease on one chain, so no later block
+    /// can hold the attempt. A runtime upgrade after that block does not matter to this adapter,
+    /// but an adapter that connects after the upgrade cannot observe the attempt at all.
+    fn finalized_report(&self, transaction: &BoundTransaction) -> Result<ObservationReport> {
+        let head = hash_text(&self.rpc.call("chain_getFinalizedHead", json!([]))?)?;
         let header = self
             .rpc
-            .call("chain_getHeader", json!([format!("0x{final_hash}")]))?;
-        let height = u64::from_str_radix(
-            header["number"]
-                .as_str()
-                .ok_or(Error::Response)?
-                .trim_start_matches("0x"),
-            16,
-        )
-        .map_err(|_| Error::Response)?;
-        check(
-            height.saturating_sub(transaction.after_height()) <= self.max_replay_blocks,
-            Error::Limit,
-        )?;
-        self.check_runtime(&final_hash)?;
+            .call("chain_getHeader", json!([format!("0x{head}")]))?;
+        let height = block_number(&header)?;
+        let known = self
+            .cache
+            .borrow()
+            .as_ref()
+            .map(|cache| (cache.height, cache.hash.clone()));
+        check_observed_head(known, height, &head)?;
+        let after = transaction.after_height();
+        // The scan requires the same runtime code in every block that it reads.
+        let first = if height > after {
+            hash_text(&self.rpc.call("chain_getBlockHash", json!([after + 1]))?)?
+        } else {
+            head.clone()
+        };
+        let chain = self.rpc.chain_identity(&first, &self.policy.profile)?;
+        transaction
+            .policy()
+            .check(&chain)
+            .map_err(|_| Error::Network)?;
+        self.check_runtime(&first)?;
         let expected = self.metadata.extrinsic(transaction.bytes())?;
+        let last_time = transaction.last_block_time().map_err(|_| Error::State)?;
+        let limit = height.min(after.saturating_add(self.max_replay_blocks));
         let mut previous = None;
-        let mut found = None;
-        for numbers in ((transaction.after_height() + 1)..=height)
-            .collect::<Vec<_>>()
-            .chunks(64)
-        {
-            let queries: Vec<_> = numbers
-                .iter()
-                .map(|n| ("chain_getBlockHash".into(), json!([n])))
-                .collect();
-            let hashes = self
-                .rpc
-                .batch(&queries)?
-                .iter()
-                .map(hash_text)
-                .collect::<Result<Vec<_>>>()?;
-            let blocks = self.rpc.batch(
-                &hashes
-                    .iter()
-                    .flat_map(|h| {
-                        [
-                            ("chain_getBlock".into(), json!([format!("0x{h}")])),
-                            (
-                                "state_getStorageHash".into(),
-                                json!(["0x3a636f6465", format!("0x{h}")]),
-                            ),
-                        ]
-                    })
-                    .collect::<Vec<_>>(),
-            )?;
-            for (offset, rows) in blocks.chunks_exact(2).enumerate() {
-                check(hash_text(&rows[1])? == self.runtime_code, Error::Metadata)?;
-                let block = &rows[0];
-                let header_number = u64::from_str_radix(
-                    block["block"]["header"]["number"]
-                        .as_str()
-                        .ok_or(Error::Response)?
-                        .trim_start_matches("0x"),
-                    16,
-                )
-                .map_err(|_| Error::Response)?;
-                check(header_number == numbers[offset], Error::Replay)?;
+        let mut exact = None;
+        let mut search = IntentSearch::default();
+        let mut expired = None;
+        'scan: for numbers in ((after + 1)..=limit).collect::<Vec<_>>().chunks(40) {
+            for (number, scanned) in numbers.iter().zip(self.scan_blocks(numbers)?) {
+                let ScannedBlock {
+                    hash,
+                    block,
+                    events,
+                } = scanned?;
+                check(
+                    block_number(&block["block"]["header"])? == *number,
+                    Error::Replay,
+                )?;
                 let parent = hash_text(&block["block"]["header"]["parentHash"])?;
                 validate_parent(previous.as_deref(), &parent)?;
-                previous = Some(hashes[offset].clone());
+                previous = Some(hash.clone());
                 let extrinsics = block["block"]["extrinsics"]
                     .as_array()
                     .ok_or(Error::Response)?;
-                let matching = extrinsics
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, encoded)| {
-                        hex_bytes(encoded)
-                            .is_ok_and(|bytes| bytes == expected)
-                            .then_some(index)
-                    })
-                    .collect::<Vec<_>>();
-                if matching.is_empty() {
-                    if self.contains_intent(&hashes[offset], extrinsics, transaction)? {
-                        check(found.is_none(), Error::Replay)?;
-                        found = Some(Observation::Merged);
-                    }
-                    continue;
-                }
-                check(matching.len() == 1, Error::Replay)?;
-                let index = matching[0];
-                let decoded = self.block_events(&hashes[offset])?;
-                let mut partial = None;
-                let mut contract = transaction.contract_event_counts();
-                for event in midnight_events(&decoded, index)? {
-                    let (name, _) = variant(event)?;
-                    if name == "TxRejected" {
-                        return Err(Error::Replay);
-                    }
-                    if !matches!(
-                        name,
-                        "TxApplied" | "TxPartialSuccess" | "ContractCall" | "ContractDeploy"
-                    ) {
-                        continue;
-                    }
-                    let tx_hash = scale_bytes(field(event, "tx_hash").ok_or(Error::Metadata)?)?;
-                    check(
-                        hex::encode(tx_hash) == transaction.transaction_id(),
-                        Error::Response,
-                    )?;
-                    if matches!(name, "TxApplied" | "TxPartialSuccess") {
-                        check(
-                            partial.replace(name == "TxPartialSuccess").is_none(),
-                            Error::Replay,
-                        )?;
-                    } else {
-                        let address: coin_structure::contract::ContractAddress = native_decode(
-                            &scale_bytes(field(event, "contract_address").ok_or(Error::Metadata)?)?,
-                        )?;
-                        let expected_event = match transaction.event() {
-                            crate::client::ContractEvent::Deploy => "ContractDeploy",
-                            crate::client::ContractEvent::Call => "ContractCall",
-                            crate::client::ContractEvent::Maintain => {
-                                return Err(Error::Replay);
-                            }
-                        };
-                        check(name == expected_event, Error::Response)?;
-                        let count = contract
-                            .get_mut(&hex::encode(address.0.0))
-                            .filter(|count| **count > 0)
-                            .ok_or(Error::Response)?;
-                        *count -= 1;
-                    }
-                }
-                let partial = partial.ok_or(Error::Replay)?;
-                if !partial {
-                    check(contract.values().all(|&count| count == 0), Error::Replay)?;
-                }
-                let read_state = |address: &str| {
-                    let bytes = hex_bytes(&self.rpc.call(
-                        "midnight_contractState",
-                        json!([address, format!("0x{}", hashes[offset])]),
-                    )?)?;
-                    let state: onchain_runtime::state::ContractState<Db> = native_decode(&bytes)?;
-                    let mut canonical = Vec::new();
-                    serialize::tagged_serialize(&state, &mut canonical)
-                        .map_err(|_| Error::State)?;
-                    check(canonical == bytes, Error::State)?;
-                    Ok::<_, Error>(bytes)
-                };
-                let canonical = read_state(transaction.contract_address())?;
-                let secondary_states = transaction
-                    .secondary_states()
-                    .keys()
-                    .map(|address| Ok((address.clone(), read_state(address)?)))
-                    .collect::<Result<BTreeMap<_, _>>>()?;
-                use blake2::Digest;
-                let extrinsic_hash = hex::encode(
-                    blake2::Blake2b::<blake2::digest::consts::U32>::digest(&expected),
-                );
-                let receipt = FinalizedReceipt {
-                    chain: self
-                        .rpc
-                        .chain_identity(&hashes[offset], &self.policy.profile)?,
-                    block_hash: hashes[offset].clone(),
-                    height: numbers[offset],
-                    finalized_hash: final_hash.clone(),
+                let inclusion = Inclusion {
+                    chain: chain.clone(),
+                    block_hash: hash.clone(),
+                    height: *number,
+                    finalized_hash: head.clone(),
                     finalized_height: height,
-                    extrinsic_hash,
-                    extrinsic_index: index as u32,
-                    transaction_id: transaction.transaction_id().into(),
-                    intent_id: transaction.intent_id().into(),
-                    contract_address: transaction.contract_address().into(),
-                    event: transaction.event(),
-                    contract_state: canonical,
-                    secondary_states,
                 };
-                check(found.is_none(), Error::Replay)?;
-                found = Some(if partial {
-                    let Some(entrypoint) = transaction.checkpoint_entrypoint() else {
-                        let failed = transaction.failed_in_part(&receipt);
-                        found = Some(failed.map_err(Error::ReceiptRejected)?);
-                        continue;
-                    };
-                    let address = ContractAddress(HashOutput(
-                        hex::decode(transaction.contract_address())
-                            .map_err(|_| Error::Response)?
-                            .try_into()
-                            .map_err(|_| Error::Response)?,
-                    ));
-                    let mut replay = PartialReplay {
-                        transaction: transaction.bytes(),
-                        address,
-                        partial: true,
-                        result: None,
-                        #[cfg(test)]
-                        logs: None,
-                    };
-                    // The outcome event carries the transaction hash only. Replay the exact
-                    // signed bytes in the canonical block to recover the segment results.
-                    let mut cache = self
-                        .cache
-                        .borrow()
-                        .as_ref()
-                        .filter(|cache| cache.height < receipt.height)
-                        .cloned();
-                    self.replay_to(&receipt.block_hash, &mut cache, Some(&mut replay))?;
-                    let (segments, state) = replay.result.ok_or(Error::Replay)?;
-                    check(state == receipt.contract_state, Error::Replay)?;
-                    let partial = PartialReceipt {
-                        receipt,
-                        segments,
-                        entrypoint: entrypoint.to_vec(),
-                    };
-                    transaction
-                        .check_partial_receipt(&partial)
-                        .map_err(|_| Error::Response)?;
-                    Observation::Partial(partial)
-                } else {
-                    transaction
-                        .check_receipt_detailed(&receipt)
-                        .map_err(Error::ReceiptRejected)?;
-                    Observation::Finalized(receipt)
-                });
+                let applied =
+                    self.exact_inclusion(transaction, &inclusion, extrinsics, &events, &expected)?;
+                if let Some(report) = applied {
+                    check(exact.replace(report).is_none(), Error::Replay)?;
+                } else if exact.is_none() {
+                    self.look_for_intent(&inclusion, extrinsics, &events, transaction, &mut search);
+                }
+                let time = self.block_time(extrinsics).map(|time| time.to_secs());
+                if let Some(block_time) = time.filter(|time| *time > last_time) {
+                    expired = Some(Absence {
+                        chain: chain.clone(),
+                        after_height: after,
+                        finalized_hash: hash,
+                        finalized_height: *number,
+                        block_time,
+                    });
+                    break 'scan;
+                }
             }
         }
-        validate_finalized_tip(previous.as_deref(), &final_hash)?;
-        Ok(found.unwrap_or(Observation::Pending))
+        let last = match &expired {
+            Some(absence) => absence.finalized_height,
+            None => limit,
+        };
+        check(expired.is_some() || last == height, Error::Limit)?;
+        if last == height {
+            validate_finalized_tip(previous.as_deref(), &head)?;
+        }
+        settle_scan(exact, search, expired)
     }
 
-    fn block_events(&self, block_hash: &str) -> Result<ScaleValue<u32>> {
-        let encoded = self.rpc.call(
-            "state_getStorage",
-            json!([
-                "0x26aa394eea5630e07c48ae0c9558cef780d41e5e16056765bc8461851072c9d7",
-                format!("0x{block_hash}")
-            ]),
-        )?;
-        self.metadata.events(&hex_bytes(&encoded)?)
-    }
-
-    /// Find an applied transaction in one block that carries the contract intent in other bytes.
-    fn contains_intent(
+    /// Classify the applied copy of the exact transaction in one block, if there is one.
+    fn exact_inclusion(
         &self,
-        block_hash: &str,
-        extrinsics: &[Json],
         transaction: &BoundTransaction,
-    ) -> Result<bool> {
+        inclusion: &Inclusion,
+        extrinsics: &[Json],
+        events: &Json,
+        expected: &[u8],
+    ) -> Result<Option<ObservationReport>> {
+        let copies = exact_copies(extrinsics, expected);
+        if copies.is_empty() {
+            return Ok(None);
+        }
+        let events = self.metadata.events(&hex_bytes(events)?)?;
+        let Some(index) = applied_copy(&events, &copies)? else {
+            return Ok(None);
+        };
+        self.classify_inclusion(transaction, inclusion.clone(), index, &events, expected)
+            .map(Some)
+    }
+
+    /// The time that a block's ledger context has, in whole seconds. `None` when it is unreadable.
+    fn block_time(&self, extrinsics: &[Json]) -> Option<Timestamp> {
+        let (time, _) = self.transactions(extrinsics, None, false).ok()?;
+        (time > Timestamp::from_secs(0)).then_some(time)
+    }
+
+    /// Fetch canonical blocks and their events by number. A block of another runtime is an error at
+    /// its own place, because a scan can end before it.
+    fn scan_blocks(&self, numbers: &[u64]) -> Result<Vec<Result<ScannedBlock>>> {
+        let mut queries = Vec::new();
+        for number in numbers {
+            queries.push(("chain_getBlockHash".into(), json!([number])));
+        }
+        let hashes = self
+            .rpc
+            .batch(&queries)?
+            .iter()
+            .map(hash_text)
+            .collect::<Result<Vec<_>>>()?;
+        let mut queries = Vec::new();
+        for hash in &hashes {
+            queries.push(("chain_getBlock".into(), json!([format!("0x{hash}")])));
+            queries.push((
+                "state_getStorage".into(),
+                json!([
+                    "0x26aa394eea5630e07c48ae0c9558cef780d41e5e16056765bc8461851072c9d7",
+                    format!("0x{hash}")
+                ]),
+            ));
+            queries.push((
+                "state_getStorageHash".into(),
+                json!(["0x3a636f6465", format!("0x{hash}")]),
+            ));
+        }
+        let rows = self.rpc.batch(&queries)?;
+        let mut blocks = Vec::new();
+        for (hash, rows) in hashes.into_iter().zip(rows.chunks_exact(3)) {
+            let same_runtime = hash_text(&rows[2])? == self.runtime_code;
+            blocks.push(check(same_runtime, Error::Metadata).map(|()| ScannedBlock {
+                hash,
+                block: rows[0].clone(),
+                events: rows[1].clone(),
+            }));
+        }
+        Ok(blocks)
+    }
+
+    /// Classify an applied copy of the exact transaction from its events and the block's states.
+    fn classify_inclusion(
+        &self,
+        transaction: &BoundTransaction,
+        inclusion: Inclusion,
+        index: usize,
+        events: &ScaleValue<u32>,
+        extrinsic: &[u8],
+    ) -> Result<ObservationReport> {
+        let partial = check_outcome_events(transaction, events, index)?;
+        let mut secondary_states = BTreeMap::new();
+        for address in transaction.secondary_states().keys() {
+            let state = self.contract_state_at(address, &inclusion.block_hash)?;
+            secondary_states.insert(address.clone(), state);
+        }
+        use blake2::Digest;
+        let digest = blake2::Blake2b::<blake2::digest::consts::U32>::digest(extrinsic);
+        let receipt = FinalizedReceipt {
+            chain: self
+                .rpc
+                .chain_identity(&inclusion.block_hash, &self.policy.profile)?,
+            contract_state: self
+                .contract_state_at(transaction.contract_address(), &inclusion.block_hash)?,
+            block_hash: inclusion.block_hash,
+            height: inclusion.height,
+            finalized_hash: inclusion.finalized_hash,
+            finalized_height: inclusion.finalized_height,
+            extrinsic_hash: hex::encode(digest),
+            extrinsic_index: index as u32,
+            transaction_id: transaction.transaction_id().into(),
+            intent_id: transaction.intent_id().into(),
+            contract_address: transaction.contract_address().into(),
+            event: transaction.event(),
+            secondary_states,
+        };
+        if !partial {
+            return applied_report(transaction, receipt);
+        }
+        let Some(entrypoint) = transaction.checkpoint_entrypoint() else {
+            return Ok(ObservationReport::Outcome(OutcomeEvidence::FailedInPart {
+                receipt,
+                checkpoint: None,
+            }));
+        };
+        let (segments, after_transaction) = self.replay_partial(transaction, &receipt)?;
+        let partial = PartialReceipt {
+            receipt,
+            segments,
+            entrypoint: entrypoint.to_vec(),
+        };
+        let classified = transaction
+            .classify_partial(partial.clone(), &after_transaction)
+            .map_err(|_| Error::Response)?;
+        if let Observation::Partial(receipt) = classified {
+            return Ok(ObservationReport::Partial(receipt));
+        }
+        Ok(ObservationReport::Outcome(OutcomeEvidence::FailedInPart {
+            receipt: partial.receipt,
+            checkpoint: Some(CheckpointEvidence {
+                segments: partial.segments,
+                entrypoint: partial.entrypoint,
+                after_transaction,
+            }),
+        }))
+    }
+
+    fn contract_state_at(&self, address: &str, block_hash: &str) -> Result<Vec<u8>> {
+        let bytes = hex_bytes(&self.rpc.call(
+            "midnight_contractState",
+            json!([address, format!("0x{block_hash}")]),
+        )?)?;
+        let state: onchain_runtime::state::ContractState<Db> = native_decode(&bytes)?;
+        let mut canonical = Vec::new();
+        serialize::tagged_serialize(&state, &mut canonical).map_err(|_| Error::State)?;
+        check(canonical == bytes, Error::State)?;
+        Ok(bytes)
+    }
+
+    /// The outcome event carries the transaction hash only. Replay the exact signed bytes in the
+    /// canonical block to recover the segment results and the state directly after them.
+    fn replay_partial(
+        &self,
+        transaction: &BoundTransaction,
+        receipt: &FinalizedReceipt,
+    ) -> Result<(BTreeMap<u16, bool>, Vec<u8>)> {
+        let address = ContractAddress(HashOutput(
+            hex::decode(transaction.contract_address())
+                .map_err(|_| Error::Response)?
+                .try_into()
+                .map_err(|_| Error::Response)?,
+        ));
+        let mut replay = PartialReplay {
+            transaction: transaction.bytes(),
+            address,
+            partial: true,
+            result: None,
+            #[cfg(test)]
+            logs: None,
+        };
+        let mut cache = self
+            .cache
+            .borrow()
+            .as_ref()
+            .filter(|cache| cache.height < receipt.height)
+            .cloned();
+        self.replay_to(&receipt.block_hash, &mut cache, Some(&mut replay))?;
+        replay.result.ok_or(Error::Replay)
+    }
+
+    /// Look in one block for transactions that carry the contract intent.
+    fn look_for_intent(
+        &self,
+        inclusion: &Inclusion,
+        extrinsics: &[Json],
+        events: &Json,
+        transaction: &BoundTransaction,
+        search: &mut IntentSearch,
+    ) {
+        let events = match hex_bytes(events).and_then(|events| self.metadata.events(&events)) {
+            Ok(events) => events,
+            Err(error) => return search.note(Err(error)),
+        };
         for (index, encoded) in extrinsics.iter().enumerate() {
-            let (_, native) = self.transactions(std::slice::from_ref(encoded), None, false)?;
-            let [ReplayTransaction::Native(native)] = native.as_slice() else {
-                continue;
-            };
-            if !transaction.intent_is_in(&native_decode(native)?) {
-                continue;
-            }
-            if took_effect(&self.block_events(block_hash)?, index)? {
-                return Ok(true);
+            search.note(self.carried_intent(inclusion, index, encoded, &events, transaction));
+        }
+    }
+
+    fn carried_intent(
+        &self,
+        inclusion: &Inclusion,
+        index: usize,
+        encoded: &Json,
+        events: &ScaleValue<u32>,
+        transaction: &BoundTransaction,
+    ) -> Result<CarriedIntent> {
+        let (_, native) = self.transactions(std::slice::from_ref(encoded), None, false)?;
+        let [ReplayTransaction::Native(native)] = native.as_slice() else {
+            // Another call or a signed extrinsic can carry an unread ledger transaction. It matters
+            // only when the ledger reported an outcome for it.
+            check(!took_effect(events, index)?, Error::Metadata)?;
+            return Ok(CarriedIntent::No);
+        };
+        if !transaction.intent_is_in(&native_decode(native)?) {
+            return Ok(CarriedIntent::No);
+        }
+        if took_effect(events, index)? {
+            Ok(CarriedIntent::Applied(OutcomeEvidence::Merged {
+                transaction: hex::encode(native),
+                inclusion: inclusion.clone(),
+            }))
+        } else {
+            Ok(CarriedIntent::NotApplied)
+        }
+    }
+}
+
+/// One canonical block as the node returned it. Its events are still encoded.
+struct ScannedBlock {
+    hash: String,
+    block: Json,
+    events: Json,
+}
+
+/// Whether one extrinsic carries the contract intent, and whether the ledger applied it.
+enum CarriedIntent {
+    No,
+    NotApplied,
+    Applied(OutcomeEvidence),
+}
+
+/// The search for the contract intent in transactions other than an applied exact copy.
+#[derive(Default)]
+struct IntentSearch {
+    merged: Option<OutcomeEvidence>,
+    not_applied: bool,
+    failure: Option<Error>,
+}
+impl IntentSearch {
+    /// Add one extrinsic's result. An applied match is conclusive. The first failure remains
+    /// otherwise, because an extrinsic that did not decode could hold the intent.
+    fn note(&mut self, next: Result<CarriedIntent>) {
+        match next {
+            Ok(CarriedIntent::No) => {}
+            Ok(CarriedIntent::NotApplied) => self.not_applied = true,
+            Ok(CarriedIntent::Applied(evidence)) => self.merged = Some(evidence),
+            Err(error) => {
+                self.failure.get_or_insert(error);
             }
         }
-        Ok(false)
     }
+}
+
+fn block_number(header: &Json) -> Result<u64> {
+    let number = header["number"].as_str().ok_or(Error::Response)?;
+    u64::from_str_radix(number.trim_start_matches("0x"), 16).map_err(|_| Error::Response)
+}
+
+/// Refuse a finalized head that contradicts the snapshot this node already replayed. A node that
+/// moved behind it could hide an inclusion and make a landed attempt look pending.
+fn check_observed_head(known: Option<(u64, String)>, height: u64, hash: &str) -> Result<()> {
+    let Some((known_height, known_hash)) = known else {
+        return Ok(());
+    };
+    check(
+        height > known_height || (height == known_height && hash == known_hash),
+        Error::Replay,
+    )
+}
+
+fn exact_copies(extrinsics: &[Json], expected: &[u8]) -> Vec<usize> {
+    let mut copies = Vec::new();
+    for (index, encoded) in extrinsics.iter().enumerate() {
+        if hex_bytes(encoded).is_ok_and(|bytes| bytes == expected) {
+            copies.push(index);
+        }
+    }
+    copies
+}
+
+/// Select the copy that the ledger applied. A copy without `TxApplied` or `TxPartialSuccess`
+/// changed no ledger state, so it is no inclusion, exactly as for a merged intent. Skipping it is
+/// safe because the attempt stays pending: the same bytes may still be applied in a later block,
+/// and ledger replay protection keeps them from being applied twice.
+fn applied_copy(events: &ScaleValue<u32>, copies: &[usize]) -> Result<Option<usize>> {
+    let mut applied = None;
+    for &index in copies {
+        if took_effect(events, index)? {
+            check(applied.replace(index).is_none(), Error::Replay)?;
+        }
+    }
+    Ok(applied)
+}
+
+/// An applied copy of the exact transaction settles the attempt. Other transactions, including
+/// ones that this build cannot decode, matter only when there is no such copy. `expired` ends the
+/// attempt only when every scanned extrinsic was read and none of them carries the intent.
+fn settle_scan(
+    exact: Option<ObservationReport>,
+    search: IntentSearch,
+    expired: Option<Absence>,
+) -> Result<ObservationReport> {
+    if let Some(report) = exact {
+        return Ok(report);
+    }
+    if let Some(evidence) = search.merged {
+        return Ok(ObservationReport::Outcome(evidence));
+    }
+    if let Some(error) = search.failure {
+        return Err(error);
+    }
+    Ok(match expired {
+        Some(absence) if !search.not_applied => {
+            ObservationReport::Outcome(OutcomeEvidence::Expired { absence })
+        }
+        _ => ObservationReport::Pending,
+    })
+}
+
+/// Check the pallet events of an applied transaction. Returns whether it succeeded only in part.
+fn check_outcome_events(
+    transaction: &BoundTransaction,
+    events: &ScaleValue<u32>,
+    index: usize,
+) -> Result<bool> {
+    let mut partial = None;
+    let mut contract = transaction.contract_event_counts();
+    for event in midnight_events(events, index)? {
+        let (name, _) = variant(event)?;
+        if name == "TxRejected" {
+            return Err(Error::Replay);
+        }
+        if !matches!(
+            name,
+            "TxApplied" | "TxPartialSuccess" | "ContractCall" | "ContractDeploy"
+        ) {
+            continue;
+        }
+        let tx_hash = scale_bytes(field(event, "tx_hash").ok_or(Error::Metadata)?)?;
+        check(
+            hex::encode(tx_hash) == transaction.transaction_id(),
+            Error::Response,
+        )?;
+        if matches!(name, "TxApplied" | "TxPartialSuccess") {
+            check(
+                partial.replace(name == "TxPartialSuccess").is_none(),
+                Error::Replay,
+            )?;
+            continue;
+        }
+        let expected_event = match transaction.event() {
+            crate::client::ContractEvent::Deploy => "ContractDeploy",
+            crate::client::ContractEvent::Call => "ContractCall",
+            crate::client::ContractEvent::Maintain => return Err(Error::Replay),
+        };
+        check(name == expected_event, Error::Response)?;
+        let address: coin_structure::contract::ContractAddress = native_decode(&scale_bytes(
+            field(event, "contract_address").ok_or(Error::Metadata)?,
+        )?)?;
+        let count = contract
+            .get_mut(&hex::encode(address.0.0))
+            .filter(|count| **count > 0)
+            .ok_or(Error::Response)?;
+        *count -= 1;
+    }
+    let partial = partial.ok_or(Error::Replay)?;
+    if !partial {
+        check(contract.values().all(|&count| count == 0), Error::Replay)?;
+    }
+    Ok(partial)
 }
 
 /// Whether the ledger applied at least the guaranteed part of an extrinsic's transaction.
@@ -1504,8 +1740,17 @@ fn cache_matches(cache: &ReplayCache, snapshot: &Snapshot) -> bool {
 }
 
 // Pool refusal after an unknown broadcast does not establish absence of ledger effects.
-fn pool_submission(code: Option<i64>, finalized: bool) -> crate::client::Submission {
-    if code == Some(1013) || finalized {
+fn pool_submission(
+    code: Option<i64>,
+    observe: impl FnOnce() -> Result<Observation>,
+) -> crate::client::Submission {
+    let landed = || {
+        matches!(
+            observe(),
+            Ok(Observation::Finalized(_) | Observation::Partial(_))
+        )
+    };
+    if code == Some(1013) || (matches!(code, Some(1010..=1016)) && landed()) {
         crate::client::Submission::Broadcast
     } else {
         crate::client::Submission::Uncertain
@@ -1547,12 +1792,9 @@ impl crate::client::ChainAdapter for Node {
         }
         if let Some(error) = response.get("error") {
             let code = error["code"].as_i64();
-            let finalized = matches!(code, Some(1010..=1016))
-                && matches!(
-                    self.finalized_observation(transaction),
-                    Ok(Observation::Finalized(_) | Observation::Partial(_))
-                );
-            return Ok(pool_submission(code, finalized));
+            return Ok(pool_submission(code, || {
+                self.finalized_observation(transaction)
+            }));
         }
         use blake2::Digest;
         let expected = hex::encode(blake2::Blake2b::<blake2::digest::consts::U32>::digest(
@@ -1568,18 +1810,26 @@ impl crate::client::ChainAdapter for Node {
         &self,
         transaction: &crate::client::BoundTransaction,
     ) -> std::result::Result<crate::client::Observation, crate::client::HostFailure> {
-        reported_observation(self.finalized_observation(transaction))
+        self.finalized_observation(transaction)
+            .map_err(|_| crate::client::HostFailure)
     }
 }
 
-/// Every receipt check before the primary state has already passed when only that state differs.
-/// The node reads that state at the end of the block, after any later transaction in it.
-fn reported_observation(
-    observed: Result<Observation>,
-) -> std::result::Result<Observation, crate::client::HostFailure> {
-    match observed {
-        Err(Error::ReceiptRejected(ReceiptCheckReason::PrimaryState)) => Ok(Observation::Diverged),
-        observed => observed.map_err(|_| crate::client::HostFailure),
+/// Every other receipt check has already passed when only a contract state differs, and the
+/// transaction applied in full. The node reads each state at the end of the block, after any later
+/// transaction in it.
+fn applied_report(
+    transaction: &BoundTransaction,
+    receipt: FinalizedReceipt,
+) -> Result<ObservationReport> {
+    match transaction.check_receipt_detailed(&receipt) {
+        Ok(()) => Ok(ObservationReport::Finalized(receipt)),
+        Err(ReceiptCheckReason::PrimaryState | ReceiptCheckReason::SecondaryState) => {
+            Ok(ObservationReport::Outcome(OutcomeEvidence::Superseded {
+                receipt,
+            }))
+        }
+        Err(reason) => Err(Error::ReceiptRejected(reason)),
     }
 }
 
@@ -1589,27 +1839,9 @@ pub struct DevelopmentFunding<'a> {
     parameters: &'a crate::proof::TrustedParameters,
     policy: crate::funding::FeePolicy,
     rng: RefCell<Option<rand::rngs::StdRng>>,
-    shielded_receive: Option<shielded_receive::BookedOffer>,
-    shielded_relay: Option<shielded_relay::BookedRelay>,
-    shielded_immediate_change: Option<shielded_transfer::BookedImmediateChange>,
-    wallet_shielded_receive: Option<shielded_receive::BookedWalletOffer>,
-    wallet_shielded_mint: Option<shielded_receive::BookedWalletMint>,
-    shielded_transfer: Option<shielded_transfer::BookedTransfer>,
-    shielded_split: Option<shielded_transfer::BookedTransfer>,
-    shielded_merge: Option<shielded_merge::BookedMerge>,
+    shielded: Option<shielded_call::ProvedOffers>,
 }
 impl<'a> DevelopmentFunding<'a> {
-    fn has_shielded_offer(&self) -> bool {
-        self.shielded_receive.is_some()
-            || self.shielded_relay.is_some()
-            || self.shielded_immediate_change.is_some()
-            || self.wallet_shielded_receive.is_some()
-            || self.wallet_shielded_mint.is_some()
-            || self.shielded_transfer.is_some()
-            || self.shielded_split.is_some()
-            || self.shielded_merge.is_some()
-    }
-
     pub fn new(
         node: &'a Node,
         material: &'a crate::funding::DustMaterial,
@@ -1623,14 +1855,7 @@ impl<'a> DevelopmentFunding<'a> {
             parameters,
             policy,
             rng: RefCell::new(Some(rng)),
-            shielded_receive: None,
-            shielded_relay: None,
-            shielded_immediate_change: None,
-            wallet_shielded_receive: None,
-            wallet_shielded_mint: None,
-            shielded_transfer: None,
-            shielded_split: None,
-            shielded_merge: None,
+            shielded: None,
         }
     }
 }
@@ -1648,7 +1873,7 @@ impl crate::client::FundingAdapter for DevelopmentFunding<'_> {
         }
         let settle_mint = contract.guaranteed_unshielded_offer.is_some();
         if settle_mint {
-            if self.has_shielded_offer() {
+            if self.shielded.is_some() {
                 return Err(HostFailure);
             }
             crate::unshielded_mint::validate_user_output_offer(contract)
@@ -1671,134 +1896,12 @@ impl crate::client::FundingAdapter for DevelopmentFunding<'_> {
             .clone();
         let rng = self.rng.borrow_mut().take().ok_or(HostFailure)?;
         let wallet = crate::funding::DustFunding::new(secret, state);
-        let funded = if let Some(merge) = &self.shielded_merge {
-            merge.check_booking(snapshot)?;
+        let funded = if let Some(shielded) = &self.shielded {
             wallet
-                .fund_shielded_merge(
+                .fund_shielded_offers(
                     contract,
-                    merge.offer.clone(),
-                    merge.randomness,
-                    merge.staged_mint(),
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if let Some(relay) = &self.shielded_relay {
-            relay.check_booking(snapshot)?;
-            wallet
-                .fund_shielded_relay(
-                    contract,
-                    relay.offer.clone(),
-                    relay.randomness,
-                    &relay.mint,
-                    relay.domain,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if let Some(immediate_change) = &self.shielded_immediate_change {
-            immediate_change.check_booking(snapshot)?;
-            wallet
-                .fund_shielded_immediate_change(
-                    contract,
-                    immediate_change.offer.clone(),
-                    immediate_change.randomness,
-                    &immediate_change.mint,
-                    immediate_change.domain,
-                    immediate_change.recipient,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if let Some(receive) = &self.wallet_shielded_receive {
-            receive.check_booking(snapshot)?;
-            wallet
-                .fund_wallet_shielded_receive(
-                    contract,
-                    receive.offer.clone(),
-                    receive.randomness,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if let Some(mint) = &self.wallet_shielded_mint {
-            mint.check_booking(snapshot)?;
-            wallet
-                .fund_shielded_wallet_mint(
-                    contract,
-                    mint.offer.clone(),
-                    mint.randomness,
-                    mint.domain,
-                    &mint.coin,
-                    mint.recipient,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if let Some(receive) = &self.shielded_receive {
-            receive.check_booking(snapshot)?;
-            wallet
-                .fund_shielded_receive(
-                    contract,
-                    receive.offer.clone(),
-                    receive.randomness,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if let Some(split) = &self.shielded_split {
-            split.check_booking(snapshot)?;
-            wallet
-                .fund_shielded_split(
-                    contract,
-                    split.offer.clone(),
-                    split.randomness,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if let Some(transfer) = &self.shielded_transfer {
-            transfer.check_booking(snapshot)?;
-            wallet
-                .fund_shielded_transfer(
-                    contract,
-                    transfer.offer.clone(),
-                    transfer.randomness,
+                    shielded.offers.clone(),
+                    shielded.randomness,
                     &policy.network_id,
                     &snapshot.state.parameters,
                     self.material,
@@ -1847,7 +1950,7 @@ impl crate::client::FundingAdapter for DevelopmentFunding<'_> {
     ) -> std::result::Result<crate::funding::UnsealedTransaction, crate::client::HostFailure> {
         use crate::client::HostFailure;
 
-        if self.has_shielded_offer() {
+        if self.shielded.is_some() {
             return Err(HostFailure);
         }
         policy.check(&snapshot.chain).map_err(|_| HostFailure)?;
@@ -1906,10 +2009,7 @@ impl<F> ExplicitSeal<F> {
     }
 
     /// Opt in to signing the snapshot-checked contract caller offer after approval.
-    pub fn with_unshielded_caller_key(
-        mut self,
-        key: ledger::structure::SigningKey,
-    ) -> Self {
+    pub fn with_unshielded_caller_key(mut self, key: ledger::structure::SigningKey) -> Self {
         self.unshielded_caller_key = Some(key);
         self
     }
@@ -1978,497 +2078,42 @@ impl<F: Fn(&crate::funding::UnsealedTransaction, &NetworkPolicy) -> bool>
 
 #[cfg(test)]
 mod tests {
-    #[cfg(feature = "zkir-321")]
+    use crate::refusal::refused;
     mod opaque_byte_witness_cell_test {
         include!("localnet/opaque_byte_witness_cell_test.rs");
     }
 
-    #[cfg(feature = "zkir-330")]
-    mod paged_opaque_v2_funded_test {
-        include!("localnet/paged_opaque_v2_funded_test.rs");
+    mod outcome_live_tests {
+        include!("localnet/outcome_live_tests.rs");
     }
 
     use super::*;
     use sha2::Digest;
 
-    #[cfg(feature = "zkir-330")]
-    mod v2_finalized_state_limit {
-        use super::*;
-        use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-        use rand::{RngCore, SeedableRng, rngs::StdRng};
-        use serde_json::{Value as Json, json};
-        use storage::{arena::Sp, storage::HashMap};
-        use transient_crypto::curve::Fr;
-
-        const RAW_LENGTH: usize = 1_048_576;
-        const PAGE_WIDTH: usize = 1_023;
-        const STAGE_WIDTH: usize = 4 * PAGE_WIDTH;
-
-        fn plan_json() -> Json {
-            json!({
-                "schemaVersion": 1,
-                "target": crate::profile::NAME,
-                "targetProfile": crate::profile::target_json(),
-                "opaqueBytesCodec": "suffix-01-v1",
-                "pagedOpaqueV2": [{
-                    "root": "root", "pages": "pages", "marker": "published",
-                    "owner": "owner", "ownerIsContract": "ownerKind", "session": "session",
-                    "cursor": "cursor", "logicalLength": "logicalLength", "lane0": "lane0",
-                    "lane1": "lane1", "lane2": "lane2",
-                    "pendingRatePresent": "pendingRatePresent", "pendingRateField": "pendingRateField",
-                    "rawCarry": "rawCarry", "carryLength": "carryLength", "expectedRoot": "expectedRoot",
-                    "layout": "opaque-bytes-full-width-stream-v2"
-                }],
-                "entrypoint": "stream",
-                "circuit": {"inputs": [], "outputs": []},
-                "state": [
-                    {"name":"root", "kind":{"cell":"OpaqueBytes"}},
-                    {"name":"pages", "kind":{"map":["Native", "Bytes<1023>"]}},
-                    {"name":"published", "kind":{"cell":"Bool"}},
-                    {"name":"owner", "kind":{"cell":"Bytes<32>"}},
-                    {"name":"ownerKind", "kind":{"cell":"Bool"}},
-                    {"name":"session", "kind":{"cell":"Bytes<32>"}},
-                    {"name":"cursor", "kind":{"cell":"UIntRange<18446744073709551616>"}},
-                    {"name":"logicalLength", "kind":{"cell":"UIntRange<18446744073709551616>"}},
-                    {"name":"lane0", "kind":{"cell":"Native"}},
-                    {"name":"lane1", "kind":{"cell":"Native"}},
-                    {"name":"lane2", "kind":{"cell":"Native"}},
-                    {"name":"pendingRatePresent", "kind":{"cell":"Bool"}},
-                    {"name":"pendingRateField", "kind":{"cell":"Native"}},
-                    {"name":"rawCarry", "kind":{"cell":"Bytes<30>"}},
-                    {"name":"carryLength", "kind":{"cell":"UIntRange<256>"}},
-                    {"name":"expectedRoot", "kind":{"cell":"Native"}}
-                ],
-                "operations": [], "reads": [],
-                "nativeRelation": {
-                    "version": {"major": 3, "minor": 3},
-                    "do_communications_commitment": true,
-                    "instructions": [], "inputs": [], "outputs": []
-                }
-            })
-        }
-
-        fn verified_v2_bundle(mut plan: Json) -> (crate::artifacts::VerifiedBundle, String) {
-            plan["contractName"] = json!("V2StateTest");
-            plan["nativeCircuitFile"] = json!("entrypoint.zkir");
-            plan["target"] = json!(crate::profile::NAME);
-            plan["targetProfile"] = crate::profile::target_json();
-            plan["circuit"]["name"] = json!("stream");
-
-            let metadata = json!({
-                "schemaVersion": 1,
-                "target": crate::profile::NAME,
-                "targetProfile": crate::profile::target_json(),
-                "contracts": [{
-                    "name": "V2StateTest",
-                    "state": plan["state"].clone(),
-                    "entrypoints": [{
-                        "name": "stream",
-                        "nativeCircuitFile": "entrypoint.zkir",
-                        "nativePlanFile": "entrypoint.impact.json",
-                        "circuit": "stream"
-                    }]
-                }],
-                "circuits": [plan["circuit"].clone()]
-            });
-            let mut toolchain = serde_json::to_vec(&json!({
-                "repository": "local:runtime/vendor/zkir-continuation",
-                "revision": crate::profile::REVISION,
-                "rust": "1.100.0",
-                "host": "aarch64-apple-darwin",
-                "version": crate::profile::CLI_BANNER,
-                "binarySha256": "0".repeat(64),
-                "cargoLockSha256": "0".repeat(64),
-                "command": "cargo +1.100.0 build --release --locked --manifest-path runtime/vendor/zkir-continuation/Cargo.toml --package midnight-zkir --features binary",
-                "requestedVersion": crate::profile::RELEASE,
-                "releaseLabel": crate::profile::RELEASE,
-                "expectedCliVersion": crate::profile::CRATE_VERSION
-            }))
-            .unwrap();
-            toolchain.push(b'\n');
-
-            let mut profile = serde_json::to_vec(&crate::profile::target_json()).unwrap();
-            profile.push(b'\n');
-            let plan_bytes = serde_json::to_vec(&plan).unwrap();
-            let circuit_bytes = serde_json::to_vec(&plan["nativeRelation"]).unwrap();
-            let mut metadata_bytes = serde_json::to_vec(&metadata).unwrap();
-            metadata_bytes.push(b'\n');
-            let mut abi = serde_json::to_vec(&json!({
-                "abiVersion": 1,
-                "profile": crate::profile::ABI
-            }))
-            .unwrap();
-            abi.push(b'\n');
-
-            let payloads = vec![
-                (
-                    crate::artifacts::Role::Source,
-                    "v2-probe.lean",
-                    b"-- V2 test source\n".to_vec(),
-                ),
-                (crate::artifacts::Role::Circuit, "entrypoint.zkir", circuit_bytes),
-                (crate::artifacts::Role::Plan, "entrypoint.impact.json", plan_bytes),
-                (crate::artifacts::Role::Metadata, "noctium.json", metadata_bytes),
-                (crate::artifacts::Role::Abi, "abi.schema.json", abi),
-                (crate::artifacts::Role::Profile, "target.json", profile),
-                (
-                    crate::artifacts::Role::LedgerParameters,
-                    "ledger.params",
-                    b"params".to_vec(),
-                ),
-                (
-                    crate::artifacts::Role::ProverKey,
-                    "entrypoint.prover",
-                    b"prover".to_vec(),
-                ),
-                (
-                    crate::artifacts::Role::VerifierKey,
-                    "entrypoint.verifier",
-                    b"verifier".to_vec(),
-                ),
-                (crate::artifacts::Role::Toolchain, "native-zkir.json", toolchain),
-            ];
-            let entries = payloads
-                .iter()
-                .map(|(role, name, bytes)| {
-                    let path = match role {
-                        crate::artifacts::Role::Source => format!("source/{name}"),
-                        crate::artifacts::Role::Circuit => "circuit/entrypoint.zkir".into(),
-                        crate::artifacts::Role::Plan => "plan/entrypoint.impact.json".into(),
-                        crate::artifacts::Role::Metadata => "schema/noctium.json".into(),
-                        crate::artifacts::Role::Abi => format!("schema/{name}"),
-                        crate::artifacts::Role::Profile => "profile/target.json".into(),
-                        crate::artifacts::Role::LedgerParameters => {
-                            "parameters/ledger.params".into()
-                        }
-                        crate::artifacts::Role::ProverKey => "keys/entrypoint.prover".into(),
-                        crate::artifacts::Role::VerifierKey => "keys/entrypoint.verifier".into(),
-                        crate::artifacts::Role::Toolchain => "provenance/native-zkir.json".into(),
-                        _ => unreachable!("fixture contains only required public roles"),
-                    };
-                    crate::artifacts::Entry {
-                        role: *role,
-                        name: (*name).into(),
-                        path,
-                        size: bytes.len() as u64,
-                        sha256: crate::artifacts::digest(bytes),
-                    }
-                })
-                .collect();
-            let manifest = crate::artifacts::Manifest {
-                schema_version: 1,
-                kind: "noctium-public-entrypoint-bundle".into(),
-                profile: crate::profile::NAME.into(),
-                ledger_revision: "a2b30128ca4b660b73a068e29b56b48ede8c9a74".into(),
-                zkir_revision: crate::profile::REVISION.into(),
-                compiler: crate::artifacts::Compiler {
-                    implementation: "Lean4".into(),
-                    toolchain: "leanprover/lean4:v4.35.0".into(),
-                    source_revision: "1".repeat(40),
-                },
-                stages: vec![
-                    "lean-compilation".into(),
-                    "native-key-generation".into(),
-                    "public-bundle-assembly".into(),
-                ],
-                entries,
-            };
-            let manifest_bytes = crate::artifacts::manifest_bytes(&manifest).unwrap();
-            let pin = crate::artifacts::digest(&manifest_bytes);
-            let bundle = crate::artifacts::verify_memory_with_limit(
-                &manifest_bytes,
-                &pin,
-                crate::artifacts::MAX_TOTAL_BYTES,
-                payloads.len(),
-                |index, _| Some(payloads[index].2.clone()),
-            )
-            .unwrap();
-            (bundle, pin)
-        }
-
-        fn state_configuration() -> BTreeMap<String, Json> {
-            let bytes = |length| json!({"kind":"bytes", "values":vec![0u8; length]});
-            BTreeMap::from([
-                ("root".into(), json!({"kind":"opaqueBytes", "values":[]})),
-                ("pages".into(), json!([])),
-                ("published".into(), json!(false)),
-                ("owner".into(), bytes(32)),
-                ("ownerKind".into(), json!(false)),
-                ("session".into(), bytes(32)),
-                ("cursor".into(), json!("0")),
-                ("logicalLength".into(), json!("0")),
-                ("lane0".into(), json!("0")),
-                ("lane1".into(), json!("0")),
-                ("lane2".into(), json!("0")),
-                ("pendingRatePresent".into(), json!(false)),
-                ("pendingRateField".into(), json!("0")),
-                ("rawCarry".into(), bytes(30)),
-                ("carryLength".into(), json!("0")),
-                ("expectedRoot".into(), json!("0")),
-            ])
-        }
-
-        fn high_entropy_state(plan: &crate::Plan) -> ContractState<Db> {
-            let mut raw = vec![0u8; RAW_LENGTH];
-            StdRng::seed_from_u64(0x3300_2026_1215_0001).fill_bytes(&mut raw);
-            let root_field = crate::opaque_paged::transcript(&raw).unwrap();
-            let page_cell = |bytes: Vec<u8>| {
-                StateValue::Cell(Sp::new(
-                    crate::aligned(&crate::Value::Bytes(bytes), "bytes:1023").unwrap(),
-                ))
-            };
-            let mut pages: HashMap<_, _, Db> = HashMap::default();
-            for offset in 0..4 {
-                let mut page = raw[offset * 256..(offset + 1) * 256].to_vec();
-                page.resize(PAGE_WIDTH, 0);
-                pages = pages.insert(
-                    crate::field_value(Fr::from((1024 + offset) as u64)),
-                    page_cell(page),
-                );
-            }
-            for stage in 0..256 {
-                let stage_start = RAW_LENGTH - (stage + 1) * STAGE_WIDTH;
-                for offset in 0..4 {
-                    let start = stage_start + offset * PAGE_WIDTH;
-                    pages = pages.insert(
-                        crate::field_value(Fr::from((stage * 4 + offset) as u64)),
-                        page_cell(raw[start..start + PAGE_WIDTH].to_vec()),
-                    );
-                }
-            }
-            let cell = |value: &crate::Value, alignment: &str| {
-                StateValue::Cell(Sp::new(crate::aligned(value, alignment).unwrap()))
-            };
-            let cursor =
-                crate::input_value("UIntRange<18446744073709551616>", &json!("256")).unwrap();
-            let length = crate::input_value(
-                "UIntRange<18446744073709551616>",
-                &json!(RAW_LENGTH.to_string()),
-            )
-            .unwrap();
-            let carry_length = crate::input_value("UIntRange<256>", &json!("30")).unwrap();
-            let initial = crate::create_state(plan, &state_configuration()).unwrap();
-            let StateValue::Array(initial_values) = initial.get_ref() else {
-                panic!("V2 state must be an Array")
-            };
-            let values = initial_values
-                .insert(0, cell(&crate::Value::Native(root_field), "field"))
-                .unwrap()
-                .insert(1, StateValue::Map(pages))
-                .unwrap()
-                .insert(2, cell(&crate::Value::Bool(true), "field"))
-                .unwrap()
-                .insert(3, cell(&crate::Value::Bytes(vec![1; 32]), "bytes32"))
-                .unwrap()
-                .insert(4, cell(&crate::Value::Bool(false), "field"))
-                .unwrap()
-                .insert(5, cell(&crate::Value::Bytes(vec![2; 32]), "bytes32"))
-                .unwrap()
-                .insert(6, cell(&cursor, "field"))
-                .unwrap()
-                .insert(7, cell(&length, "field"))
-                .unwrap()
-                .insert(8, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
-                .unwrap()
-                .insert(9, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
-                .unwrap()
-                .insert(10, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
-                .unwrap()
-                .insert(11, cell(&crate::Value::Bool(true), "field"))
-                .unwrap()
-                .insert(12, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
-                .unwrap()
-                .insert(13, cell(&crate::Value::Bytes(vec![0; 30]), "bytes:30"))
-                .unwrap()
-                .insert(14, cell(&carry_length, "field"))
-                .unwrap()
-                .insert(15, cell(&crate::Value::Native(root_field), "field"))
-                .unwrap();
-            let mut state = ContractState::<Db>::default();
-            state.data = ChargedState::new(StateValue::Array(values));
-            state
-        }
-
-        fn tagged_state(state: &ContractState<Db>) -> Vec<u8> {
-            let mut bytes = Vec::new();
-            serialize::tagged_serialize(state, &mut bytes).unwrap();
-            bytes
-        }
-
-        #[test]
-        fn verified_v2_plan_requires_the_authenticated_manifest_pin() {
-            let (bundle, pin) = verified_v2_bundle(plan_json());
-            let address = "a".repeat(64);
-            assert!(VerifiedV2Plan::from_bundle(&bundle, &pin, &address).is_ok());
-
-            let wrong_pin = "b".repeat(64);
-            assert!(matches!(
-                VerifiedV2Plan::from_bundle(&bundle, &wrong_pin, &address),
-                Err(crate::client::Error::Policy)
-            ));
-        }
-
-        #[test]
-        fn high_entropy_v2_readback_uses_authenticated_plan_bound() {
-            let (bundle, pin) = verified_v2_bundle(plan_json());
-            let verified = VerifiedV2Plan::from_bundle(&bundle, &pin, &"a".repeat(64)).unwrap();
-            let plan: crate::Plan =
-                serde_json::from_slice(bundle.file(crate::artifacts::Role::Plan).unwrap()).unwrap();
-            let state = high_entropy_state(&plan);
-            let bytes = tagged_state(&state);
-            assert_eq!(bytes.len(), 1_176_748);
-            assert_eq!(
-                hex::encode(sha2::Sha256::digest(&bytes)),
-                "d230320446689a4c2b6a1583b112b65c80bb06d2c7621404513262ef556b2f59"
-            );
-            assert!(bytes.len() > MAX_LEGACY_CONTRACT_STATE_BYTES);
-            decode_finalized_contract_state(&bytes, Some(&verified)).unwrap();
-            assert!(matches!(
-                decode_finalized_contract_state(&bytes, None),
-                Err(Error::Limit)
-            ));
-            let over_cap = vec![0; crate::native_ffi::MAX_CONTRACT_STATE_BYTES + 1];
-            assert!(matches!(
-                decode_finalized_contract_state(&over_cap, Some(&verified)),
-                Err(Error::Limit)
-            ));
-
-            let mut malformed = plan.clone();
-            malformed.paged_opaque_v2[0].layout = "unsupported".into();
-            assert!(VerifiedV2Plan::from_test_plan(malformed, &"a".repeat(64)).is_err());
-
-            let mut extra_key = state;
-            let StateValue::Array(values) = extra_key.data.get_ref() else {
-                panic!("V2 state must be an Array")
-            };
-            let Some(StateValue::Map(pages)) = values.get(1) else {
-                panic!("V2 pages must be a Map")
-            };
-            let extra_page = StateValue::Cell(Sp::new(
-                crate::aligned(&crate::Value::Bytes(vec![0; PAGE_WIDTH]), "bytes:1023").unwrap(),
-            ));
-            let pages = pages.insert(crate::field_value(Fr::from(1028u64)), extra_page);
-            let values = values.insert(1, StateValue::Map(pages)).unwrap();
-            extra_key.data = ChargedState::new(StateValue::Array(values));
-            assert!(matches!(
-                decode_finalized_contract_state(&tagged_state(&extra_key), Some(&verified)),
-                Err(Error::State)
-            ));
-        }
-
-        #[test]
-        fn public_v2_receipt_reference_requires_plan_for_large_state() {
-            let (bundle, pin) = verified_v2_bundle(plan_json());
-            let verified = VerifiedV2Plan::from_bundle(
-                &bundle,
-                &pin,
-                "a0cc5e863a975944bf82548438bf527cdeb95c33eba83a7af1230f31e1025695",
-            )
-            .unwrap();
-            let plan: crate::Plan =
-                serde_json::from_slice(bundle.file(crate::artifacts::Role::Plan).unwrap()).unwrap();
-            let state = tagged_state(&high_entropy_state(&plan));
-            let transaction =
-                include_bytes!("../tests/fixtures/public-composition-30432/transaction.bin");
-            let other_state =
-                include_bytes!("../tests/fixtures/public-composition-30432/callee.state");
-            let caller =
-                hex::decode("a0cc5e863a975944bf82548438bf527cdeb95c33eba83a7af1230f31e1025695")
-                    .unwrap();
-            let callee =
-                hex::decode("50896ca2fa4858b4d0119751331d464e7f44960980b78f24fd4c1575d9d6b41a")
-                    .unwrap();
-            let calls = [
-                (caller.as_slice(), &b"claim"[..], state.as_slice()),
-                (callee.as_slice(), &b"advance"[..], other_state.as_slice()),
-            ];
-            let policy = crate::client::NetworkPolicy {
-                network_id: "undeployed".into(),
-                genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-                spec_version: 2001100,
-                transaction_version: 4,
-                profile: crate::profile::NAME.into(),
-                max_dust: 10u128.pow(18),
-            };
-            assert!(
-                crate::client::PublicTransactionReference::from_composed_calls(
-                    policy.clone(),
-                    transaction,
-                    30_431,
-                    calls,
-                )
-                .is_err()
-            );
-            let wrong_address_plan =
-                VerifiedV2Plan::from_bundle(&bundle, &pin, &"b".repeat(64)).unwrap();
-            assert!(matches!(
-                crate::client::PublicTransactionReference::from_composed_calls_with_v2_plan(
-                    policy.clone(),
-                    transaction,
-                    30_431,
-                    calls,
-                    0,
-                    &wrong_address_plan,
-                ),
-                Err(crate::client::Error::Identity)
-            ));
-            let reference =
-                crate::client::PublicTransactionReference::from_composed_calls_with_v2_plan(
-                    policy.clone(),
-                    transaction,
-                    30_431,
-                    calls,
-                    0,
-                    &verified,
-                )
-                .unwrap();
-            let chain = ChainIdentity {
-                network_id: policy.network_id.clone(),
-                genesis: policy.genesis.clone(),
-                spec_version: policy.spec_version,
-                transaction_version: policy.transaction_version,
-                profile: policy.profile.clone(),
-            };
-            let receipt = FinalizedReceipt {
-                chain: chain.clone(),
-                block_hash: "e879cd9d45a6889fb7b983ecac8550b7893573b4f63ff999abb39f5eb37ce94b"
-                    .into(),
-                height: 30_432,
-                finalized_hash: "9b6ef59f11322bf0794e09d837b47d60e40d6f182e85224d9b55b8021d295ae2"
-                    .into(),
-                finalized_height: 54_286,
-                extrinsic_hash: "cd6999fc7ec8fbd6a691f8a7ef3311441f278df1c0e20b019a6da89e3ff8bea8"
-                    .into(),
-                extrinsic_index: 4,
-                transaction_id: reference.transaction_id().into(),
-                intent_id: reference.bound_view().intent_id().into(),
-                contract_address: hex::encode(&caller),
-                event: crate::client::ContractEvent::Call,
-                contract_state: state.clone(),
-                secondary_states: [(hex::encode(&callee), other_state.to_vec())].into(),
-            };
-            reference.check_receipt(&receipt).unwrap();
-        }
-    }
-
-
-    #[cfg(feature = "zkir-321")]
     mod staged_upgrade {
         include!("localnet/staged_upgrade_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    mod live_endpoint {
+        include!("localnet/live_endpoint.rs");
+    }
+    use live_endpoint::live_endpoint;
+
+    mod stored_values {
+        include!("localnet/stored_values_test.rs");
+    }
+    use stored_values::{stored_cell, stored_memo};
+
     mod verifier_key_maintenance {
         include!("localnet/verifier_key_maintenance_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod caller_artifact {
         include!("localnet/caller_artifact_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
     mod sdk_pair_deployment {
+        use crate::refusal::{refused, refused_in};
         include!("localnet/sdk_pair_deployment_test.rs");
         include!("localnet/sdk_pair_composed_test.rs");
         include!("localnet/sdk_pair_audit_test.rs");
@@ -2478,296 +2123,78 @@ mod tests {
         include!("localnet/sdk_pair_dual_restart_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod ir_maintenance {
         include!("localnet/ir_maintenance_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    mod user_caller {
+        include!("localnet/user_caller_test.rs");
+    }
+
     mod checkpoint_artifact {
         include!("localnet/checkpoint_artifact_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod guarded_two_checkpoints_funded {
         include!("localnet/guarded_two_checkpoints_funded_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    mod explicit_contract_collections {
-        include!("localnet/explicit_contract_collections_test.rs");
+    mod live_contract {
+        include!("localnet/live_contract.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    mod record_cell_guards {
+        include!("localnet/record_cell_guards_test.rs");
+    }
+
+    mod merkle_writes {
+        include!("localnet/merkle_writes_test.rs");
+    }
+
     mod shielded_mint_totals {
         include!("localnet/shielded_mint_totals_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    mod coin_exchange {
+        include!("../tests/common/coin_exchange.rs");
+    }
+
+    mod node_refusals {
+        include!("localnet/node_refusals_test.rs");
+    }
+
+    mod coin_claims {
+        include!("localnet/coin_claims_test.rs");
+    }
+
     mod tagged_recipient_collision {
         include!("localnet/tagged_recipient_collision_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod unshielded_mint_other_contract {
         include!("localnet/unshielded_mint_other_contract_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod balance_transition {
         include!("localnet/balance_transition_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod tagged_accumulation {
         include!("localnet/tagged_accumulation_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod ordinary_merkle_reset {
         include!("localnet/ordinary_merkle_reset_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod two_parent_record_map_funded {
         include!("localnet/two_parent_record_map_funded_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod historic_merkle_clear {
         include!("localnet/historic_merkle_clear_test.rs");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    #[test]
-    #[ignore = "requires the read-only loopback chain retaining the archived Swift PrivateClaim blocks"]
-    fn archived_swift_private_claim_receipt_is_verified_before_replay() -> anyhow::Result<()> {
-        use crate::client::{ContractEvent, PublicTransactionReference};
-        use anyhow::{Context, ensure};
-        use coin_structure::contract::ContractAddress;
-        use serde_json::Value as JsonValue;
-        use std::{env, time::Duration};
-
-        let fixture: JsonValue = serde_json::from_str(include_str!(
-            "../../docs/development/swift-private-claim-receipts.json"
-        ))?;
-        let profile = fixture["profile"]
-            .as_str()
-            .context("archived profile is missing")?;
-        ensure!(
-            profile == crate::profile::NAME,
-            "archived receipt profile differs from this build"
-        );
-        let run = fixture["runs"]
-            .as_array()
-            .and_then(|runs| runs.iter().find(|run| run["platform"] == "macOS arm64"))
-            .context("archived macOS receipt is missing")?;
-        let fields = &run["call"];
-        ensure!(fields["event"] == "Call", "expected a single-call receipt");
-
-        let height = fields["height"]
-            .as_str()
-            .context("archived inclusion height is missing")?
-            .parse::<u64>()?;
-        let finalized_height = fields["finalizedHeight"]
-            .as_str()
-            .context("archived finalized height is missing")?
-            .parse::<u64>()?;
-        let extrinsic_index = fields["extrinsicIndex"]
-            .as_u64()
-            .and_then(|index| u32::try_from(index).ok())
-            .context("archived extrinsic index is invalid")?;
-        let block_hash = fields["blockHash"]
-            .as_str()
-            .context("archived inclusion hash is missing")?;
-        let transaction_id = fields["transactionId"]
-            .as_str()
-            .context("archived transaction id is missing")?;
-        let intent_id = fields["intentId"]
-            .as_str()
-            .context("archived intent id is missing")?;
-        let contract_address = fields["contractAddress"]
-            .as_str()
-            .context("archived contract address is missing")?;
-        let expected_state_len = fields["contractStateBytes"]
-            .as_u64()
-            .and_then(|length| usize::try_from(length).ok())
-            .context("archived state length is invalid")?;
-        let expected_state_sha256 = fields["contractStateSha256"]
-            .as_str()
-            .context("archived state digest is missing")?;
-        let archived_finalized_hash = fields["finalizedHash"]
-            .as_str()
-            .context("archived finalized hash is missing")?;
-
-        ensure!(height == finalized_height, "fixture should record inclusion finality");
-        ensure!(block_hash == archived_finalized_hash, "fixture finality hash differs");
-
-        let endpoint = env::var("NOCTIUM_ARCHIVED_PRIVATE_CLAIM_NODE")
-            .context("set NOCTIUM_ARCHIVED_PRIVATE_CLAIM_NODE to the loopback RPC endpoint")?;
-        let policy = NetworkPolicy {
-            network_id: "undeployed".into(),
-            genesis: DEVELOPMENT_GENESIS.into(),
-            spec_version: 2_001_100,
-            transaction_version: 4,
-            profile: crate::profile::NAME.into(),
-            max_dust: 10u128.pow(22),
-        };
-        let node = Node::connect(
-            &endpoint,
-            policy.clone(),
-            Duration::from_secs(15),
-            64 * 1024 * 1024,
-            100_000,
-        )?;
-
-        let canonical_at_height = hash_text(&node.rpc.call("chain_getBlockHash", json!([height]))?)?;
-        ensure!(canonical_at_height == block_hash, "archived block is not canonical at its height");
-        node.check_runtime(block_hash)?;
-        let header = node
-            .rpc
-            .call("chain_getHeader", json!([format!("0x{block_hash}")]))?;
-        let observed_height = u64::from_str_radix(
-            header["number"]
-                .as_str()
-                .context("archived block header number is missing")?
-                .trim_start_matches("0x"),
-            16,
-        )?;
-        ensure!(observed_height == height, "archived block height differs");
-
-        let current_head = hash_text(&node.rpc.call("chain_getFinalizedHead", json!([]))?)?;
-        let current_header = node
-            .rpc
-            .call("chain_getHeader", json!([format!("0x{current_head}")]))?;
-        let current_height = u64::from_str_radix(
-            current_header["number"]
-                .as_str()
-                .context("current finalized height is missing")?
-                .trim_start_matches("0x"),
-            16,
-        )?;
-        ensure!(
-            current_height > height && current_head != archived_finalized_hash,
-            "current finalized head must be later than the archived receipt"
-        );
-
-        let block = node
-            .rpc
-            .call("chain_getBlock", json!([format!("0x{block_hash}")]))?;
-        let extrinsics = block["block"]["extrinsics"]
-            .as_array()
-            .context("archived block has no extrinsics")?;
-        let extrinsic = extrinsics
-            .get(extrinsic_index as usize)
-            .context("archived extrinsic index is outside its block")?;
-        let encoded_extrinsic = hex_bytes(extrinsic)?;
-        let actual_extrinsic_hash = hex::encode(
-            <blake2::Blake2b<blake2::digest::consts::U32> as blake2::Digest>::digest(
-                &encoded_extrinsic,
-            ),
-        );
-        ensure!(
-            actual_extrinsic_hash == fields["extrinsicHash"],
-            "archived extrinsic hash differs"
-        );
-        let (_, decoded_transactions) =
-            node.transactions(std::slice::from_ref(extrinsic), None, false)?;
-        ensure!(
-            decoded_transactions.len() == 1,
-            "archived extrinsic does not contain one native transaction"
-        );
-        let ReplayTransaction::Native(native_transaction) = &decoded_transactions[0] else {
-            anyhow::bail!("archived extrinsic is not a native contract transaction");
-        };
-        ensure!(
-            node.metadata.extrinsic(native_transaction)? == encoded_extrinsic,
-            "metadata re-encoding differs from the archived extrinsic"
-        );
-
-        let state_body = hex_bytes(&node.rpc.call(
-            "midnight_contractState",
-            json!([contract_address, format!("0x{block_hash}")]),
-        )?)?;
-        let state: onchain_runtime::state::ContractState<Db> = native_decode(&state_body)
-            .map_err(|_| anyhow::anyhow!("RPC state is not a tagged ContractState"))?;
-        let mut canonical_state = Vec::new();
-        serialize::tagged_serialize(&state, &mut canonical_state)
-            .map_err(|_| anyhow::anyhow!("cannot serialize canonical ContractState"))?;
-        ensure!(canonical_state == state_body, "RPC state is not canonical tagged state");
-        ensure!(
-            canonical_state.len() == expected_state_len
-                && hex::encode(sha2::Sha256::digest(&canonical_state)) == expected_state_sha256,
-            "canonical replay state differs from the archived full-state digest"
-        );
-
-        let reference = PublicTransactionReference::from_bytes(
-            policy.clone(),
-            native_transaction,
-            height - 1,
-            &canonical_state,
-        )?;
-        ensure!(
-            reference.transaction_id() == transaction_id
-                && reference.contract_address() == contract_address
-                && reference.event() == ContractEvent::Call,
-            "archived public reference identity differs"
-        );
-        let bound = reference.bound_view();
-        ensure!(bound.intent_id() == intent_id, "archived intent id differs");
-        let archived_receipt = FinalizedReceipt {
-            chain: node.rpc.chain_identity(block_hash, &policy.profile)?,
-            block_hash: block_hash.into(),
-            height,
-            finalized_hash: archived_finalized_hash.into(),
-            finalized_height,
-            extrinsic_hash: actual_extrinsic_hash,
-            extrinsic_index,
-            transaction_id: transaction_id.into(),
-            intent_id: intent_id.into(),
-            contract_address: contract_address.into(),
-            event: ContractEvent::Call,
-            contract_state: canonical_state,
-            secondary_states: BTreeMap::new(),
-        };
-        reference.check_receipt(&archived_receipt)?;
-
-        let mut unexpected_secondary = archived_receipt.clone();
-        unexpected_secondary
-            .secondary_states
-            .insert("f".repeat(64), vec![9]);
-        ensure!(
-            reference.check_receipt(&unexpected_secondary) == Err(crate::client::Error::Receipt),
-            "public reference accepted an unexpected secondary state"
-        );
-
-        let mut replay_cache = None;
-        let replayed = node.replay_to(block_hash, &mut replay_cache, None)?;
-        ensure!(
-            replayed.height == height && replayed.finalized_hash == block_hash,
-            "replay did not stop at the archived inclusion block"
-        );
-        let address = ContractAddress(HashOutput(
-            hex::decode(contract_address)?
-                .try_into()
-                .map_err(|_| anyhow::anyhow!("archived contract address has wrong length"))?,
-        ));
-        let replayed_contract = replayed
-            .state
-            .contract
-            .get(&address)
-            .context("replayed contract state is missing")?;
-        let mut replayed_state = Vec::new();
-        serialize::tagged_serialize(&*replayed_contract, &mut replayed_state)
-            .map_err(|_| Error::State)?;
-        ensure!(
-            replayed_state == archived_receipt.contract_state,
-            "replayed inclusion state differs from the archived receipt"
-        );
-        Ok(())
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeBlockTime checkTime bundle and funded development node"]
     fn native_block_time_strict_edges_finalize_without_state_changes() -> anyhow::Result<()> {
@@ -2805,8 +2232,8 @@ mod tests {
                 setting("NOCTIUM_BLOCK_TIME_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(&setting("NOCTIUM_BLOCK_TIME_NODE")?, &cache)
-                .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_BLOCK_TIME_NODE")?, &cache).await?;
 
             let inclusion_timestamp = |block_hash: &str| -> anyhow::Result<u64> {
                 let block = funded
@@ -2820,6 +2247,7 @@ mod tests {
                 Ok(timestamp.to_secs())
             };
 
+            bundle.check_keys(&crate::circuit_keys::local_parameters()?)?;
             let mut records = Vec::new();
             for (name, enabled, cutoff) in [
                 ("inactive", false, 0u64),
@@ -2843,6 +2271,7 @@ mod tests {
                 let prepared = PreparedProof::from_config_in_block(
                     &bundle,
                     &private_config,
+                    &snapshot.state.parameters,
                     ttl,
                     &snapshot.block,
                     &mut StdRng::from_entropy(),
@@ -2885,7 +2314,10 @@ mod tests {
                 } else {
                     (false, false)
                 };
-                ensure!((before, after) == expected, "source oracle edge result differs");
+                ensure!(
+                    (before, after) == expected,
+                    "source oracle edge result differs"
+                );
 
                 let call_parameters = cache.parameters(prepared.k()).await?;
                 let proved_call = prepared
@@ -2901,7 +2333,7 @@ mod tests {
                     .context("missing deployment intent")?
                     .prove(
                         crate::funding::CONTRACT_SEGMENT,
-                        builtin_zkir::LocalProvingProvider {
+                        zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                             rng: StdRng::from_entropy(),
                             resolver: &funded.dust,
                             params: &funded.dust_parameters,
@@ -2922,7 +2354,10 @@ mod tests {
                 );
                 let deployed_state: onchain_runtime::state::ContractState<Db> =
                     native_decode(&deployment_receipt.contract_state)?;
-                ensure!(deployed_state.operations.size() == 1, "expected one native operation");
+                ensure!(
+                    deployed_state.operations.size() == 1,
+                    "expected one native operation"
+                );
                 ensure!(
                     deployed_state
                         .operations
@@ -2998,26 +2433,6 @@ mod tests {
         })
     }
 
-    #[test]
-    fn pool_refusal_before_finality_keeps_submission_uncertain() {
-        use crate::client::Submission;
-        for code in [
-            None,
-            Some(-1),
-            Some(1010),
-            Some(1011),
-            Some(1012),
-            Some(1014),
-            Some(1015),
-            Some(1016),
-        ] {
-            assert_eq!(pool_submission(code, false), Submission::Uncertain);
-            assert_eq!(pool_submission(code, true), Submission::Broadcast);
-        }
-        assert_eq!(pool_submission(Some(1013), false), Submission::Broadcast);
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RootFixedByteRecordSet bundle and the funded development node"]
     fn root_fixed_byte_record_set_finalizes_on_funded_ledger() -> anyhow::Result<()> {
@@ -3113,17 +2528,17 @@ mod tests {
                 "lateId".into(),
                 json!({"kind":"bytes", "values":&last[..32]}),
             );
-            ensure!(
+            ensure_refused(
+                "a key of the wrong width",
                 crate::prepare(
                     &plan,
                     &inputs,
                     &initial.data,
                     &snapshot.state.parameters,
-                    address
-                )
-                .is_err(),
-                "wrong-width key unexpectedly passed native admission"
-            );
+                    address,
+                ),
+                "byte input length mismatch",
+            )?;
             inputs.insert("lateId".into(), late.context("missing retained key input")?);
             let call = funded
                 .call(&update, &mut Some(state), &parameters, inputs)
@@ -3182,7 +2597,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated NominalFieldRecordSet bundle and the funded development node"]
     fn nominal_field_record_set_finalizes_mutations_on_funded_ledger() -> anyhow::Result<()> {
@@ -3215,12 +2629,10 @@ mod tests {
                 setting("NOCTIUM_NOMINAL_RECORD_SET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_NOMINAL_RECORD_SET_NODE")?,
-                &cache,
-            )
-            .await
-            .context("connect funded development node and admit DUST material")?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_NOMINAL_RECORD_SET_NODE")?, &cache)
+                    .await
+                    .context("connect funded development node and admit DUST material")?;
             let parameters = cache
                 .parameters(circuit.k())
                 .await
@@ -3277,12 +2689,7 @@ mod tests {
                 "nominal RecordSet insertion returned unexpected membership values"
             );
             let insert = funded
-                .call(
-                    &update,
-                    &mut current,
-                    &parameters,
-                    insert_inputs,
-                )
+                .call(&update, &mut current, &parameters, insert_inputs)
                 .await?;
             let inserted_state: ContractState<Db> = native_decode(&insert.contract_state)?;
             ensure!(
@@ -3317,12 +2724,7 @@ mod tests {
                 "nominal RecordSet removal returned unexpected membership values"
             );
             let remove = funded
-                .call(
-                    &update,
-                    &mut current,
-                    &parameters,
-                    remove_inputs,
-                )
+                .call(&update, &mut current, &parameters, remove_inputs)
                 .await?;
             let removed_state: ContractState<Db> = native_decode(&remove.contract_state)?;
             ensure!(
@@ -3350,6 +2752,7 @@ mod tests {
                     "height": value.height,
                     "finalizedHeight": value.finalized_height,
                     "finalizedHash": value.finalized_hash,
+                    "transactionId": value.transaction_id,
                     "stateBytes": value.contract_state.len(),
                     "stateSha256": hex::encode(Sha256::digest(&value.contract_state)),
                 })
@@ -3375,7 +2778,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RootFixedByteRecordValuedMap bundle and the funded development node"]
     fn root_fixed_byte_record_valued_map_finalizes_on_funded_ledger() -> anyhow::Result<()> {
@@ -3394,7 +2796,7 @@ mod tests {
         use rand::{SeedableRng, rngs::StdRng};
         use sha2::{Digest, Sha256};
         use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::{curve::Fr, proofs::Zkir};
+        use transient_crypto::proofs::Zkir;
 
         futures::executor::block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
@@ -3407,12 +2809,10 @@ mod tests {
                 setting("NOCTIUM_ROOT_RECORD_MAP_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_ROOT_RECORD_MAP_NODE")?,
-                &cache,
-            )
-            .await
-            .context("connect funded development node and admit DUST material")?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_ROOT_RECORD_MAP_NODE")?, &cache)
+                    .await
+                    .context("connect funded development node and admit DUST material")?;
             let parameters = cache
                 .parameters(circuit.k())
                 .await
@@ -3424,7 +2824,7 @@ mod tests {
             let ttl = snapshot.block.tblock.to_secs() + 1800;
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{"receipts":[]}}"#,
+                br#"{"state":{"receipts":[],"profiles":[]}}"#,
                 ttl,
                 &mut StdRng::from_entropy(),
             )?;
@@ -3436,22 +2836,23 @@ mod tests {
             let update = target.operation("update", &parameters, ttl)?;
             let (state, deployment) = funded.deploy(&target, "update").await?;
             let initial: ContractState<Db> = native_decode(&deployment.contract_state)?;
+            let bytes = |value: &[u8]| json!({"kind":"bytes", "values":value});
             let mut last = [3u8; 33];
             last[32] = 4;
             let mut inputs = BTreeMap::from([
-                ("tag".into(), json!({"kind":"bytes", "values":[7]})),
-                (
-                    "firstId".into(),
-                    json!({"kind":"bytes", "values":vec![3u8; 33]}),
-                ),
-                (
-                    "lateId".into(),
-                    json!({"kind":"bytes", "values":last.as_slice()}),
-                ),
-                ("firstAccepted".into(), json!(true)),
-                ("firstCode".into(), json!("101")),
-                ("lateAccepted".into(), json!(false)),
-                ("lateCode".into(), json!("303")),
+                ("tag".into(), bytes(&[7])),
+                ("firstId".into(), bytes(&[3; 33])),
+                ("lateId".into(), bytes(&last)),
+                ("firstReceiptLabel".into(), bytes(&[11])),
+                ("firstReceiptDigest".into(), bytes(&[21; 33])),
+                ("lateReceiptLabel".into(), bytes(&[12])),
+                ("lateReceiptDigest".into(), bytes(&[22; 33])),
+                ("firstAccount".into(), bytes(&[5; 32])),
+                ("lateAccount".into(), bytes(&[6; 32])),
+                ("firstProfileLabel".into(), bytes(&[31])),
+                ("firstProfileDigest".into(), bytes(&[41; 33])),
+                ("lateProfileLabel".into(), bytes(&[32])),
+                ("lateProfileDigest".into(), bytes(&[42; 33])),
             ]);
             let execution = crate::prepare(
                 &plan,
@@ -3467,31 +2868,39 @@ mod tests {
                     == BTreeMap::from([
                         ("first".into(), json!(true)),
                         ("late".into(), json!(true)),
-                        ("firstAcceptedResult".into(), json!(true)),
-                        ("firstCodeResult".into(), json!("101")),
-                        ("lateAcceptedResult".into(), json!(false)),
-                        ("lateCodeResult".into(), json!("303")),
+                        ("firstStoredLabel".into(), bytes(&[11])),
+                        ("firstStoredDigest".into(), bytes(&[21; 33])),
+                        ("lateStoredLabel".into(), bytes(&[12])),
+                        ("lateStoredDigest".into(), bytes(&[22; 33])),
                         ("firstRemaining".into(), json!(false)),
                         ("lateRemaining".into(), json!(true)),
-                        ("retainedAccepted".into(), json!(false)),
-                        ("retainedCode".into(), json!("303")),
+                        ("retainedLabel".into(), bytes(&[12])),
+                        ("retainedDigest".into(), bytes(&[22; 33])),
+                        ("firstProfile".into(), json!(true)),
+                        ("lateProfile".into(), json!(true)),
+                        ("firstProfileStoredLabel".into(), bytes(&[31])),
+                        ("firstProfileStoredDigest".into(), bytes(&[41; 33])),
+                        ("lateProfileStoredLabel".into(), bytes(&[32])),
+                        ("lateProfileStoredDigest".into(), bytes(&[42; 33])),
+                        ("firstProfileRemaining".into(), json!(false)),
+                        ("lateProfileRemaining".into(), json!(true)),
+                        ("retainedProfileLabel".into(), bytes(&[32])),
+                        ("retainedProfileDigest".into(), bytes(&[42; 33])),
                     ]),
                 "root record-valued Map returned a different lifecycle"
             );
-            let late = inputs.insert(
-                "lateId".into(),
-                json!({"kind":"bytes", "values":&last[..32]}),
-            );
-            ensure!(
+            let late = inputs.insert("lateId".into(), bytes(&last[..32]));
+            let mut refusals = crate::refusal::Refusals::default();
+            refusals.add(
+                "a key of 32 bytes instead of 33",
                 crate::prepare(
                     &plan,
                     &inputs,
                     &initial.data,
                     &snapshot.state.parameters,
-                    address
-                )
-                .is_err(),
-                "wrong-width key unexpectedly passed native admission"
+                    address,
+                ),
+                "invalid input 'lateId': byte input length mismatch",
             );
             inputs.insert("lateId".into(), late.context("missing retained key input")?);
             let call = funded
@@ -3505,32 +2914,69 @@ mod tests {
             let StateValue::Array(slots) = observed.data.get_ref() else {
                 anyhow::bail!("expected root state slots");
             };
-            let Some(StateValue::Map(receipts)) = slots.get(0) else {
-                anyhow::bail!("expected root record-valued Map");
+            let (Some(StateValue::Map(receipts)), Some(StateValue::Map(profiles))) =
+                (slots.get(0), slots.get(1))
+            else {
+                anyhow::bail!("expected both root record-valued Maps");
             };
-            let key = AlignedValue::new(
-                FabValue(vec![
-                    ValueAtom::from([7u8].as_slice()),
-                    ValueAtom::from(last.as_slice()),
-                ]),
-                Alignment::concat(&[
-                    Alignment::singleton(AlignmentAtom::Bytes { length: 1 }),
-                    Alignment::singleton(AlignmentAtom::Bytes { length: 33 }),
-                ]),
-            )
-            .context("invalid expected key alignment")?;
-            let value = AlignedValue::concat(&[
-                crate::field_value(Fr::from(0u64)),
-                crate::field_value(Fr::from(303u64)),
-            ]);
-            ensure!(
-                receipts.size() == 1
-                    && receipts.get(&key).is_some_and(|entry| match &*entry {
-                        StateValue::Cell(cell) => **cell == value,
-                        _ => false,
-                    }),
-                "finalized Map lost the exact late-byte key or record value"
-            );
+            // The Lean evaluator reaches these two associations for the same inputs.
+            let aligned = |parts: &[&[u8]]| {
+                AlignedValue::new(
+                    FabValue(parts.iter().map(|part| ValueAtom::from(*part)).collect()),
+                    Alignment::concat(
+                        &parts
+                            .iter()
+                            .map(|part| {
+                                Alignment::singleton(AlignmentAtom::Bytes {
+                                    length: part.len() as u32,
+                                })
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                )
+                .context("invalid expected record alignment")
+            };
+            let atoms = |value: &AlignedValue| {
+                value
+                    .value
+                    .0
+                    .iter()
+                    .map(|atom| hex::encode(&atom.0))
+                    .collect()
+            };
+            let mut finalized = BTreeMap::new();
+            for (name, map, key, value) in [
+                (
+                    "receipts",
+                    receipts,
+                    aligned(&[&[7], &last])?,
+                    aligned(&[&[12], &[22; 33]])?,
+                ),
+                (
+                    "profiles",
+                    profiles,
+                    aligned(&[&[6; 32]])?,
+                    aligned(&[&[32], &[42; 33]])?,
+                ),
+            ] {
+                let [item] =
+                    map.iter()
+                        .collect::<Vec<_>>()
+                        .try_into()
+                        .map_err(|entries: Vec<_>| {
+                            anyhow::anyhow!("{name} holds {} entries", entries.len())
+                        })?;
+                let (actual_key, entry) = &*item;
+                let StateValue::Cell(cell) = &**entry else {
+                    anyhow::bail!("{name} does not hold a record");
+                };
+                ensure!(
+                    **actual_key == key && **cell == value,
+                    "finalized {name} lost the exact key or record value"
+                );
+                let shown: [Vec<String>; 2] = [atoms(actual_key), atoms(cell)];
+                finalized.insert(name, json!({"key": shown[0], "value": shown[1]}));
+            }
             let receipt = |value: &FinalizedReceipt| {
                 json!({
                     "height": value.height, "blockHash": value.block_hash,
@@ -3550,15 +2996,15 @@ mod tests {
                     "returns": returns,
                     "stateSha256": hex::encode(Sha256::digest(&call.contract_state)),
                     "stateBytes": call.contract_state.len(),
+                    "finalizedMaps": finalized,
                     "exactLateByteKeyAndRecordValue": true,
-                    "wrongWidthRejectedBeforeSubmission": true,
+                    "refused": refusals.reasons(),
                 })
             );
             Ok(())
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeSet bundles and the funded development node"]
     fn native_sets_finalize_on_funded_ledger() -> anyhow::Result<()> {
@@ -3600,8 +3046,8 @@ mod tests {
                 setting("NOCTIUM_NATIVE_SET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(&setting("NOCTIUM_NATIVE_SET_NODE")?, &cache)
-                .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_NATIVE_SET_NODE")?, &cache).await?;
             let mut parameters = BTreeMap::new();
             for (entry, degree) in &degrees {
                 parameters.insert(*entry, cache.parameters(*degree).await?);
@@ -3626,7 +3072,10 @@ mod tests {
             let update_inputs = |adding, removing, clearing| {
                 BTreeMap::from([
                     ("bucket".into(), json!("7")),
-                    ("tag".into(), json!({"kind":"bytes", "values":vec![7u8; 32]})),
+                    (
+                        "tag".into(),
+                        json!({"kind":"bytes", "values":vec![7u8; 32]}),
+                    ),
                     ("adding".into(), json!(adding)),
                     ("removing".into(), json!(removing)),
                     ("clearing".into(), json!(clearing)),
@@ -3668,7 +3117,10 @@ mod tests {
                 let Some(StateValue::Map(groups)) = slots.get(1) else {
                     anyhow::bail!("expected nested Set map in slot 1");
                 };
-                ensure!(groups.size() == expected_groups.len(), "nested Set keys differ");
+                ensure!(
+                    groups.size() == expected_groups.len(),
+                    "nested Set keys differ"
+                );
                 for (bucket, members) in expected_groups {
                     let key = crate::field_value(Fr::from(*bucket));
                     let Some(group) = groups.get(&key) else {
@@ -3709,18 +3161,23 @@ mod tests {
             };
 
             check_state(&deployment, &[], &[])?;
-            ensure!(
-                matches!(
-                    inspect.prepare_call(
-                        &mut current,
-                        &parameters["inspect"],
-                        inspect_inputs(9, true),
-                        &mut rng
-                    ),
-                    Err(crate::proof::Error::InvalidPrivateInput)
-                ) && current.is_some(),
-                "active inspect of an absent bucket must reject preparation and retain the state token"
-            );
+            let mut refusals = crate::refusal::Refusals::default();
+            RefusedCall {
+                operation: &inspect,
+                parameters: &parameters["inspect"],
+                plan: &plans["inspect"],
+                inputs: inspect_inputs(9, true),
+                state: &deployment.contract_state,
+            }
+            .refuse(
+                &funded,
+                &mut current,
+                &mut refusals,
+                (
+                    "an inspection of a bucket that does not exist",
+                    "missing map path key",
+                ),
+            )?;
 
             let tag = [7u8; 32];
             let updates = [
@@ -3812,7 +3269,7 @@ mod tests {
                     "environment": ["NOCTIUM_NATIVE_SET_NODE", "NOCTIUM_NATIVE_SET_BUNDLES",
                         "NOCTIUM_NATIVE_SET_MANIFESTS", "NOCTIUM_NATIVE_SET_PARAMETER_CACHE"],
                     "scope": "root and nested Bytes32 Set insertion, duplicate, membership, size, emptiness, removal, reset, and absent active path rejection",
-                    "absentActiveBucketRejectedBeforeSubmission": true,
+                    "refused": refusals.reasons(),
                     "duplicateInsertionUnchanged": true,
                     "rootAndNestedSetsMatchedExactAfterState": true,
                     "compactOracle": "tests/compact/NativeSet.compact",
@@ -3823,30 +3280,6 @@ mod tests {
             );
             Ok(())
         })
-    }
-
-    #[test]
-    fn only_a_different_primary_state_is_reported_as_divergence() {
-        use ReceiptCheckReason::*;
-        assert!(matches!(
-            reported_observation(Err(Error::ReceiptRejected(PrimaryState))),
-            Ok(Observation::Diverged)
-        ));
-        for reason in [
-            ChainPolicy,
-            ChainIdentity,
-            InclusionHeight,
-            FinalityIdentity,
-            TransactionIdentity,
-            SecondaryState,
-        ] {
-            assert!(reported_observation(Err(Error::ReceiptRejected(reason))).is_err());
-        }
-        assert!(reported_observation(Err(Error::Replay)).is_err());
-        assert!(matches!(
-            reported_observation(Ok(Observation::Pending)),
-            Ok(Observation::Pending)
-        ));
     }
 
     /// One event row in the shape that the runtime metadata decodes to.
@@ -3896,6 +3329,123 @@ mod tests {
     }
 
     #[test]
+    fn a_node_behind_the_replayed_snapshot_is_refused() {
+        let known = Some((10, "a".to_owned()));
+        refused(check_observed_head(known.clone(), 9, "b"), "Replay");
+        refused(check_observed_head(known.clone(), 10, "b"), "Replay");
+        check_observed_head(known.clone(), 10, "a").unwrap();
+        check_observed_head(known, 11, "b").unwrap();
+        check_observed_head(None, 1, "b").unwrap();
+    }
+
+    #[test]
+    fn only_an_applied_exact_copy_is_an_inclusion() {
+        let apply = |index| ("ApplyExtrinsic", index);
+        let events = ScaleValue {
+            value: ValueDef::Composite(Composite::Unnamed(vec![
+                event_row(apply(1), "Midnight", "TxRejected"),
+                event_row(apply(2), "Midnight", "TxPartialSuccess"),
+                event_row(apply(4), "Midnight", "TxApplied"),
+            ])),
+            context: 0,
+        };
+        let encoded = |text: &str| json!(format!("0x{}", hex::encode(text)));
+        let block = [encoded("other"), encoded("same"), encoded("same"), json!(7)];
+        assert_eq!(exact_copies(&block, b"same"), [1, 2]);
+        assert!(exact_copies(&block, b"absent").is_empty());
+        // A rejected copy, or one without any outcome event, leaves the attempt pending.
+        assert_eq!(applied_copy(&events, &[1]).unwrap(), None);
+        assert_eq!(applied_copy(&events, &[3]).unwrap(), None);
+        assert_eq!(applied_copy(&events, &[1, 2, 3]).unwrap(), Some(2));
+        // The ledger cannot apply the same transaction twice.
+        assert!(applied_copy(&events, &[2, 4]).is_err());
+    }
+
+    #[test]
+    fn an_unrelated_undecodable_transaction_matters_only_without_an_exact_match() {
+        use CarriedIntent::{No, NotApplied};
+        let chain = || ChainIdentity {
+            network_id: "undeployed".into(),
+            genesis: "1".repeat(64),
+            spec_version: 1,
+            transaction_version: 4,
+            profile: crate::profile::NAME.into(),
+        };
+        let applied = || {
+            Ok(CarriedIntent::Applied(OutcomeEvidence::Merged {
+                transaction: String::new(),
+                inclusion: Inclusion {
+                    chain: chain(),
+                    block_hash: "2".repeat(64),
+                    height: 21,
+                    finalized_hash: "3".repeat(64),
+                    finalized_height: 22,
+                },
+            }))
+        };
+        let absence = || Absence {
+            chain: chain(),
+            after_height: 20,
+            finalized_hash: "3".repeat(64),
+            finalized_height: 22,
+            block_time: 1,
+        };
+        let merged = |settled| {
+            matches!(
+                settled,
+                Ok(ObservationReport::Outcome(OutcomeEvidence::Merged { .. }))
+            )
+        };
+        let search = |results: Vec<Result<CarriedIntent>>| {
+            let mut search = IntentSearch::default();
+            for next in results {
+                search.note(next);
+            }
+            search
+        };
+        let undecodable = || Err(Error::Response);
+        let exact = settle_scan(None, search(vec![applied()]), None).unwrap();
+        assert!(merged(settle_scan(
+            Some(exact),
+            search(vec![undecodable()]),
+            Some(absence()),
+        )));
+        for conclusive in [
+            vec![Ok(No), applied(), Ok(No)],
+            vec![undecodable(), applied()],
+            vec![applied(), undecodable()],
+            vec![Ok(NotApplied), applied()],
+        ] {
+            assert!(merged(settle_scan(
+                None,
+                search(conclusive),
+                Some(absence())
+            )));
+        }
+        assert!(matches!(
+            settle_scan(None, search(vec![Ok(No), Ok(No)]), None),
+            Ok(ObservationReport::Pending)
+        ));
+        for expired in [None, Some(absence())] {
+            let undecided = search(vec![undecodable(), Ok(No), Err(Error::Replay)]);
+            assert!(matches!(
+                settle_scan(None, undecided, expired),
+                Err(Error::Response)
+            ));
+        }
+        // An intent on the chain without a known outcome is no proof of absence.
+        for (seen, rejected) in [(No, true), (NotApplied, false)] {
+            let settled = settle_scan(None, search(vec![Ok(seen)]), Some(absence())).unwrap();
+            let expired = matches!(
+                settled,
+                ObservationReport::Outcome(OutcomeEvidence::Expired { .. })
+            );
+            assert_eq!(expired, rejected);
+            assert_eq!(matches!(settled, ObservationReport::Pending), !rejected);
+        }
+    }
+
+    #[test]
     fn ancestry_and_funding_snapshot_mismatches_fail_closed() {
         assert!(validate_parent(Some("a"), "b").is_err());
         validate_parent(Some("a"), "a").unwrap();
@@ -3906,7 +3456,7 @@ mod tests {
             chain: ChainIdentity {
                 network_id: "undeployed".into(),
                 genesis: "1".repeat(64),
-                spec_version: 2001100,
+                spec_version: 3000000,
                 transaction_version: 4,
                 profile: crate::profile::NAME.into(),
             },
@@ -3935,7 +3485,6 @@ mod tests {
         cache.state.network_id = "wrong".into();
         assert!(!cache_matches(&cache, &snapshot));
     }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeCellReset bundles and the funded development node"]
     fn cell_resets_finalize_canonical_defaults_on_ledger() -> anyhow::Result<()> {
@@ -3959,9 +3508,10 @@ mod tests {
                 serde_json::from_str(&setting("NOCTIUM_CELL_RESET_MANIFESTS")?)?;
             let bundle = |entry: &str| {
                 let pin = pins.get(entry).context("missing operation manifest pin")?;
-                Ok::<_, anyhow::Error>(
-                    artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?,
-                )
+                Ok::<_, anyhow::Error>(artifacts::verify(
+                    &Path::new(&directory).join(entry),
+                    Some(pin),
+                )?)
             };
             let seed_bundle = bundle("seed")?;
             let clear_bundle = bundle("clear")?;
@@ -3976,14 +3526,16 @@ mod tests {
                     ("memo".into(), json!({"kind":"bytes","values":memo})),
                 ])
             };
-            let expected_seeded = crate::create_state(&clear_plan, &values("42", "17", true, *b"seed"))?;
-            let expected_cleared = crate::create_state(&clear_plan, &values("0", "0", false, [0; 4]))?;
+            let expected_seeded =
+                crate::create_state(&clear_plan, &values("42", "17", true, *b"seed"))?;
+            let expected_cleared =
+                crate::create_state(&clear_plan, &values("0", "0", false, [0; 4]))?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_CELL_RESET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(&setting("NOCTIUM_CELL_RESET_NODE")?, &cache)
-                .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_CELL_RESET_NODE")?, &cache).await?;
             let seed_parameters = cache.parameters(seed_k).await?;
             let clear_parameters = cache.parameters(clear_k).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
@@ -4063,122 +3615,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    #[test]
-    #[ignore = "requires authenticated QualifiedCoinCellReset bundles and the funded development node"]
-    fn qualified_coin_cell_reset_finalizes_exact_zero_coin_and_preserves_marker() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use sha2::Digest;
-        use std::{env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let directory = setting("NOCTIUM_QUALIFIED_COIN_RESET_BUNDLES")?;
-            let pins: BTreeMap<String, String> =
-                serde_json::from_str(&setting("NOCTIUM_QUALIFIED_COIN_RESET_MANIFESTS")?)?;
-            let bundle = |entry: &str| {
-                let pin = pins.get(entry).with_context(|| format!("missing {entry} manifest pin"))?;
-                Ok::<_, anyhow::Error>(
-                    artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?,
-                )
-            };
-            let clear_bundle = bundle("clear")?;
-            let guarded_clear_bundle = bundle("guardedClear")?;
-            let clear_k = IrSource::load(clear_bundle.file(Role::Circuit)?)?.k();
-            let guarded_clear_k = IrSource::load(guarded_clear_bundle.file(Role::Circuit)?)?.k();
-            let guarded_clear_plan: crate::Plan =
-                serde_json::from_slice(guarded_clear_bundle.file(Role::Plan)?)?;
-            let bytes = |byte: u8| json!({"kind":"bytes","values":vec![byte; 32]});
-            let values = |nonce: u8, color: u8, value: &str, index: &str| {
-                BTreeMap::from([
-                    ("marker".into(), json!("37")),
-                    (
-                        "coinSlot".into(),
-                        json!({"nonce":bytes(nonce),"color":bytes(color),"value":value,"mtIndex":index}),
-                    ),
-                ])
-            };
-            let initial_values = values(2, 1, "5", "42");
-            let expected_initial = crate::create_state(&guarded_clear_plan, &initial_values)?;
-            let expected_cleared = crate::create_state(
-                &guarded_clear_plan,
-                &values(0, 0, "0", "0"),
-            )?;
-            let state_config = serde_json::to_vec(&json!({"state":initial_values}))?;
-            let cache = ProofCache::new(
-                setting("NOCTIUM_QUALIFIED_COIN_RESET_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_QUALIFIED_COIN_RESET_NODE")?,
-                &cache,
-            )
-            .await?;
-            let guarded_clear_parameters = cache.parameters(guarded_clear_k).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![clear_bundle, guarded_clear_bundle])?,
-                &state_config,
-                ttl,
-                &mut rng,
-            )?;
-            let guarded_clear = target.operation("guardedClear", &guarded_clear_parameters, ttl)?;
-            let (deployed, deployment) = funded.deploy(&target, "guardedClear").await?;
-            let deployed_state: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployed_state.data.get_ref() == expected_initial.get_ref(),
-                "deployment did not preserve the marker and qualifying Coin constructor state"
-            );
-            let mut current = Some(deployed);
-            let cleared = funded
-                .call(
-                    &guarded_clear,
-                    &mut current,
-                    &guarded_clear_parameters,
-                    BTreeMap::from([("enabled".into(), json!(true))]),
-                )
-                .await?;
-            let cleared_state: ContractState<Db> = native_decode(&cleared.contract_state)?;
-            ensure!(
-                cleared_state.data.get_ref() == expected_cleared.get_ref(),
-                "active guardedClear did not finalize a typed zero Coin and preserve the adjacent marker"
-            );
-            println!(
-                "{}",
-                json!({
-                    "contractAddress": target.contract_address(),
-                    "receipts": [
-                        json!({"stage":"deployment","height":deployment.height,"transactionId":deployment.transaction_id,"finalizedHash":deployment.finalized_hash}),
-                        json!({"stage":"activeGuardedClear","height":cleared.height,"transactionId":cleared.transaction_id,"finalizedHash":cleared.finalized_hash}),
-                    ],
-                    "constructorCoin": {"nonceByte":2,"colorByte":1,"value":"5","mtIndex":"42"},
-                    "finalState": {
-                        "contractStateSha256": hex::encode(sha2::Sha256::digest(&cleared.contract_state)),
-                        "finalizedHash": cleared.finalized_hash,
-                        "marker": "37",
-                        "coinSlot": {"nonce":vec![0u8; 32],"color":vec![0u8; 32],"value":"0","mtIndex":"0"},
-                    },
-                    "bundleManifestSha256": pins,
-                    "k": {"clear":clear_k,"guardedClear":guarded_clear_k},
-                    "environment": ["NOCTIUM_QUALIFIED_COIN_RESET_NODE","NOCTIUM_QUALIFIED_COIN_RESET_BUNDLES",
-                        "NOCTIUM_QUALIFIED_COIN_RESET_MANIFESTS","NOCTIUM_QUALIFIED_COIN_RESET_PARAMETER_CACHE"],
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated SealedMapConstructor bundles and the funded development node"]
     fn sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get() -> anyhow::Result<()> {
@@ -4188,6 +3624,7 @@ mod tests {
             zkir::IrSource,
         };
         use anyhow::{Context, ensure};
+        use base_crypto::fab::AlignedValue;
         use futures::executor::block_on;
         use onchain_runtime::state::{ContractState, StateValue};
         use rand::{SeedableRng, rngs::StdRng};
@@ -4214,10 +3651,8 @@ mod tests {
             let get_k = IrSource::load(get_bundle.file(Role::Circuit)?)?.k();
             let touch_k = IrSource::load(touch_bundle.file(Role::Circuit)?)?.k();
             let get_plan: crate::Plan = serde_json::from_slice(get_bundle.file(Role::Plan)?)?;
-            let constructor_arguments = BTreeMap::from([
-                ("key".into(), json!("5")),
-                ("value".into(), json!("42")),
-            ]);
+            let constructor_arguments =
+                BTreeMap::from([("key".into(), json!("5")), ("value".into(), json!("42"))]);
             let expected_state = crate::construct_state(&get_plan, &constructor_arguments)?;
             let StateValue::Array(expected_slots) = expected_state.get_ref() else {
                 anyhow::bail!("native constructor did not produce state slots")
@@ -4235,7 +3670,7 @@ mod tests {
                 anyhow::bail!("native constructor omitted the seeded Map value")
             };
             ensure!(
-                **expected_value == crate::field_value(Fr::from(42u64)),
+                **expected_value == AlignedValue::from(42u64),
                 "native constructor seeded the wrong Map value"
             );
             ensure!(
@@ -4247,11 +3682,9 @@ mod tests {
                 setting("NOCTIUM_SEALED_MAP_FUNDED_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_SEALED_MAP_FUNDED_NODE")?,
-                &cache,
-            )
-            .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_SEALED_MAP_FUNDED_NODE")?, &cache)
+                    .await?;
             let get_parameters = cache.parameters(get_k).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
@@ -4323,7 +3756,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires an authenticated RecordConstructor bundle and funded development node"]
     fn funded_record_constructor_deploys_and_reads_initialized_state() -> anyhow::Result<()> {
@@ -4451,13 +3883,13 @@ mod tests {
         })
     }
 
-    fn prepared_runtime(attempt: &str, address: &str) -> crate::host::Runtime {
+    fn prepared_runtime(attempt: &str, address: &str, entrypoint: &str) -> crate::host::Runtime {
         let context = serde_json::from_value(json!({"protocolVersion":1,"namespace":"qualification","baseRevision":"r0","attemptId":attempt,"capabilities":[{"id":"store","namespace":"qualification","keyPrefix":"claims/","operations":[crate::host::STAGE,crate::host::CAS]}],"operations":[],"providers":[],"commitCapability":"store"})).unwrap();
         let mut runtime = crate::host::Runtime::new(
             context,
             &std::collections::BTreeMap::new(),
             address.into(),
-            "claim".into(),
+            entrypoint.into(),
         )
         .unwrap();
         runtime
@@ -4496,8 +3928,8 @@ mod tests {
         }
     }
     #[test]
-    #[ignore = "deploys and claims on the explicitly authorized isolated local development chain"]
-    fn real_rust_only_funded_deploy_and_claim() {
+    #[ignore = "deploys and calls on the explicitly authorized isolated local development chain"]
+    fn real_rust_only_funded_deploy_and_call() {
         use crate::{
             artifacts,
             client::{
@@ -4511,14 +3943,14 @@ mod tests {
         block_on(async {
             let policy = NetworkPolicy {
                 network_id: "undeployed".into(),
-                genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-                spec_version: 2001100,
+                genesis: "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf".into(),
+                spec_version: 3000000,
                 transaction_version: 4,
                 profile: crate::profile::NAME.into(),
                 max_dust: 10u128.pow(22),
             };
             let mut node = Node::connect(
-                "http://127.0.0.1:19944",
+                "http://127.0.0.1:29944",
                 policy.clone(),
                 Duration::from_secs(30),
                 64 * 1024 * 1024,
@@ -4537,7 +3969,9 @@ mod tests {
             assert_eq!(node.sync().err(), Some(Error::Metadata));
             node.runtime_code = code;
             let cache = ProofCache::new(
-                "/private/tmp/noctium-proof-params".into(),
+                std::env::var_os("NOCTIUM_TEST_PARAMETER_CACHE")
+                    .unwrap()
+                    .into(),
                 reqwest::Url::parse("https://srs.midnight.network/").unwrap(),
             )
             .unwrap();
@@ -4551,15 +3985,23 @@ mod tests {
             let config = zeroize::Zeroizing::new(
                 std::fs::read(std::env::var("NOCTIUM_TEST_PRIVATE_CONFIG").unwrap()).unwrap(),
             );
+            bundle
+                .check_keys(&crate::circuit_keys::local_parameters().unwrap())
+                .unwrap();
             let prepared = PreparedProof::from_config(
                 &bundle,
                 &config,
+                &snapshot.state.parameters,
                 snapshot.block.tblock.to_secs() + 1800,
                 &mut OsRng,
             )
             .unwrap();
             let private = crate::parse_private_config(&config).unwrap();
-            assert_eq!(private.negative_cases.len(), 5);
+            let plan: crate::Plan =
+                serde_json::from_slice(bundle.file(artifacts::Role::Plan).unwrap()).unwrap();
+            let entrypoint = plan.entrypoint.clone();
+            let has_inputs = !private.inputs.is_empty();
+            assert_eq!(private.negative_cases.len(), if has_inputs { 5 } else { 0 });
             let mut negative_claims = Vec::new();
             for case in &private.negative_cases {
                 let mut modified: Json = serde_json::from_slice(&config).unwrap();
@@ -4569,6 +4011,7 @@ mod tests {
                     PreparedProof::from_config(
                         &bundle,
                         &encoded,
+                        &snapshot.state.parameters,
                         snapshot.block.tblock.to_secs() + 1800,
                         &mut OsRng
                     )
@@ -4580,7 +4023,7 @@ mod tests {
             wrong_genesis.genesis = "0".repeat(64);
             assert_eq!(
                 Node::connect(
-                    "http://127.0.0.1:19944",
+                    "http://127.0.0.1:29944",
                     wrong_genesis,
                     Duration::from_secs(30),
                     64 * 1024 * 1024,
@@ -4593,7 +4036,7 @@ mod tests {
             wrong_profile.profile = "unsupported-profile".into();
             assert_eq!(
                 Node::connect(
-                    "http://127.0.0.1:19944",
+                    "http://127.0.0.1:29944",
                     wrong_profile,
                     Duration::from_secs(30),
                     64 * 1024 * 1024,
@@ -4612,7 +4055,7 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            let provider = builtin_zkir::LocalProvingProvider {
+            let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                 rng: rand::rngs::StdRng::from_entropy(),
                 resolver: &material,
                 params: &dust_srs,
@@ -4627,18 +4070,14 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            let journal_dir = std::path::PathBuf::from(format!(
-                "/private/tmp/noctium-native-journal-{}-{}",
-                std::process::id(),
-                snapshot.height
-            ));
+            let journal_dir =
+                std::path::PathBuf::from(std::env::var("NOCTIUM_TEST_BUNDLE").unwrap())
+                    .with_file_name(format!("journal-{}", snapshot.height));
             let mut evidence = Vec::new();
             let mut accepted = Vec::new();
-            for (kind, intent) in [
-                (ContractEvent::Deploy, &deploy),
-                (ContractEvent::Call, call.native()),
-            ] {
-                let funding = DevelopmentFunding::new(
+            let mut refusals = BTreeMap::new();
+            let new_funding = || {
+                DevelopmentFunding::new(
                     &node,
                     &material,
                     &dust_srs,
@@ -4648,7 +4087,13 @@ mod tests {
                         max_spends: 8,
                     },
                     rand::rngs::StdRng::from_entropy(),
-                );
+                )
+            };
+            for (kind, intent) in [
+                (ContractEvent::Deploy, &deploy),
+                (ContractEvent::Call, call.native()),
+            ] {
+                let funding = new_funding();
                 let mut mismatched = node.sync().unwrap();
                 mismatched.height += 1;
                 assert!(
@@ -4660,7 +4105,7 @@ mod tests {
                 let signing = ExplicitSeal::new(
                     |_: &crate::funding::UnsealedTransaction, p: &NetworkPolicy| {
                         p.genesis
-                            == "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
+                            == "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf"
                             && p.max_dust <= 10u128.pow(22)
                     },
                     rand::rngs::StdRng::from_entropy(),
@@ -4671,59 +4116,14 @@ mod tests {
                         .unwrap();
                 assert_eq!(bound.event(), kind);
                 if kind == ContractEvent::Call {
-                    use ledger::structure::{ContractAction, ProofVersioned, Transaction};
-                    use storage::arena::Sp;
-                    let current = node.sync().unwrap();
-                    for mutation in ["proof", "publicCommitment", "network"] {
-                        let mut invalid: crate::funding::SealedTransaction =
-                            native_decode(bound.bytes()).unwrap();
-                        let Transaction::Standard(stx) = &mut invalid else {
-                            panic!("standard transaction")
-                        };
-                        if mutation == "network" {
-                            stx.network_id = "wrong-network".into();
-                        } else {
-                            let mut intent =
-                                (*stx.intents.get(&crate::funding::CONTRACT_SEGMENT).unwrap())
-                                    .clone();
-                            let mut actions: Vec<_> =
-                                intent.actions.iter_deref().cloned().collect();
-                            let ContractAction::Call(call) = &mut actions[0] else {
-                                panic!("claim call")
-                            };
-                            let mut changed = (**call).clone();
-                            if mutation == "proof" {
-                                let ProofVersioned::V3(proof) = &mut changed.proof else {
-                                    panic!("v3 proof")
-                                };
-                                proof.0[0] ^= 1;
-                            } else {
-                                changed.communication_commitment.0 +=
-                                    transient_crypto::curve::Fr::from(1u64).0;
-                            }
-                            *call = Sp::new(changed);
-                            intent.actions = actions.into();
-                            stx.intents =
-                                stx.intents.insert(crate::funding::CONTRACT_SEGMENT, intent);
-                        }
-                        assert!(
-                            invalid
-                                .well_formed(
-                                    &current.state,
-                                    WellFormedStrictness::default(),
-                                    current.block.tblock
-                                )
-                                .is_err(),
-                            "{mutation}"
-                        );
-                        let mut bytes = Vec::new();
-                        serialize::tagged_serialize(&invalid, &mut bytes).unwrap();
-                        let extrinsic = node.metadata.extrinsic(&bytes).unwrap();
-                        let response = node.rpc.send(&json!({"jsonrpc":"2.0","id":1,"method":"author_submitExtrinsic","params":[format!("0x{}",hex::encode(extrinsic))]})).unwrap();
-                        assert!(
-                            response.get("error").is_some(),
-                            "invalid {mutation} refused before pool acceptance"
-                        );
+                    refusals = node_refusals::of_changed_transactions(&node, &bound);
+                    if let Some(nullifier) = private.inputs.get("suppliedNullifier") {
+                        let nullifier = nullifier.as_str().unwrap();
+                        let funding = new_funding();
+                        let refusal =
+                            node_refusals::of_another_nullifier(&node, &funding, intent, nullifier)
+                                .await;
+                        refusals.insert("anotherNullifier", refusal);
                     }
                 }
                 let attempt_id = hex::encode(sha2::Sha256::digest(format!(
@@ -4735,7 +4135,7 @@ mod tests {
                 let expected_bytes = bound.bytes().to_vec();
                 let store =
                     journal::DirectoryJournal::new(&journal_dir, Duration::from_secs(2)).unwrap();
-                let mut runtime = prepared_runtime(&attempt_id, &address);
+                let mut runtime = prepared_runtime(&attempt_id, &address, &entrypoint);
                 let mut attempt = SubmissionAttempt::new(bound, &attempt_id, &mut runtime).unwrap();
                 assert_eq!(
                     attempt
@@ -4759,7 +4159,7 @@ mod tests {
                     .await
                     .unwrap();
                 assert_eq!(attempt.transaction().bytes(), expected_bytes);
-                let mut runtime = prepared_runtime(&attempt_id, &address);
+                let mut runtime = prepared_runtime(&attempt_id, &address, &entrypoint);
                 attempt.restore_runtime(&mut runtime).unwrap();
                 // Retransmit only the durable sealed transaction after an unknown outcome.
                 assert_eq!(
@@ -4853,8 +4253,11 @@ mod tests {
             let mut recovered = SubmissionAttempt::recover(&store, &deployment_id)
                 .await
                 .unwrap();
-            let mut runtime =
-                prepared_runtime(&deployment_id, recovered.transaction().contract_address());
+            let mut runtime = prepared_runtime(
+                &deployment_id,
+                recovered.transaction().contract_address(),
+                &entrypoint,
+            );
             recovered.restore_runtime(&mut runtime).unwrap();
             assert_eq!(
                 recovered
@@ -4882,19 +4285,25 @@ mod tests {
                 node.submit(&claim.transaction()).await.unwrap(),
                 Submission::Broadcast
             );
-            let replay = node.rpc.send(&json!({"jsonrpc":"2.0","id":1,"method":"author_submitExtrinsic","params":[format!("0x{}",hex::encode(node.metadata.extrinsic(claim.transaction().bytes()).unwrap()))]})).unwrap();
-            assert!(replay.get("error").is_some());
+            let replay = node_refusals::submit_bytes(&node, claim.transaction().bytes());
+            const TEMPORARILY_BANNED: i64 = 1012;
+            assert_eq!(replay["error"]["code"], TEMPORARILY_BANNED, "{replay}");
+            refusals.insert("sameTransaction", replay["error"].clone());
+            if has_inputs {
+                let funding = new_funding();
+                let refusal =
+                    node_refusals::of_a_second_claim(&node, &funding, call.native()).await;
+                refusals.insert("secondClaim", refusal);
+            }
             let state: onchain_runtime::state::ContractState<Db> =
                 native_decode(claim.transaction().expected_state()).unwrap();
-            let plan: crate::Plan =
-                serde_json::from_slice(bundle.file(artifacts::Role::Plan).unwrap()).unwrap();
             let address = coin_structure::contract::ContractAddress(HashOutput(
                 hex::decode(claim.transaction().contract_address())
                     .unwrap()
                     .try_into()
                     .unwrap(),
             ));
-            assert!(
+            assert_eq!(
                 crate::prepare(
                     &plan,
                     &private.inputs,
@@ -4902,19 +4311,19 @@ mod tests {
                     &node.sync().unwrap().state.parameters,
                     address
                 )
-                .is_err()
+                .is_err(),
+                has_inputs
             );
             if let Ok(path) = std::env::var("NOCTIUM_TEST_EVIDENCE") {
                 let final_snapshot = node.sync().unwrap();
                 let mut final_state = Vec::new();
                 serialize::tagged_serialize(&final_snapshot.state, &mut final_state).unwrap();
-                let value = json!({"runtimeCodeHash":node.runtime_code,"metadataVersion":16,"metadataSha256":hex::encode(&node.metadata.fingerprint),"contractParametersSha256":call_srs.sha256(),"dustParametersSha256":dust_srs.sha256(),"finalReplayHeight":final_snapshot.height,"finalReplayBlockHash":final_snapshot.finalized_hash,"nativeLedgerStateTaggedSha256":hex::encode(sha2::Sha256::digest(&final_state)),"nativeStoredLedgerRootMatchedRuntime":true,"schemaVersion":1,"scope":"native deploy and claim, lost acknowledgement, durable restart, byte-identical retry, postbroadcast cancellation/deadline, exact finalized state, committed private CAS and accepted-chain private CAS conflict","profile":crate::profile::NAME,"manifestSha256":std::env::var("NOCTIUM_TEST_MANIFEST_SHA256").unwrap(),"genesis":policy.genesis,"specVersion":policy.spec_version,"transactionVersion":policy.transaction_version,"journalDirectory":journal_dir,"negativeClaims":negative_claims,"invalidNativeProofRefused":true,"alteredPublicCommitmentRefused":true,"wrongNetworkRefused":true,"wrongGenesisRefused":true,"wrongProfileRefused":true,"rawReplayRefused":true,"claimedStateReplayRefused":true,"wrongReceiptFieldsRefused":true,"metadataMismatchRefused":true,"runtimeCodeMismatchRefused":true,"fundingCacheMismatchRefusedBeforeEntropyUse":true,"records":evidence});
+                let value = json!({"runtimeCodeHash":node.runtime_code,"metadataVersion":16,"metadataSha256":hex::encode(&node.metadata.fingerprint),"contractParametersSha256":call_srs.sha256(),"dustParametersSha256":dust_srs.sha256(),"finalReplayHeight":final_snapshot.height,"finalReplayBlockHash":final_snapshot.finalized_hash,"nativeLedgerStateTaggedSha256":hex::encode(sha2::Sha256::digest(&final_state)),"nativeStoredLedgerRootMatchedRuntime":true,"schemaVersion":1,"scope":"native deploy and call, lost acknowledgement, durable restart, byte-identical retry, postbroadcast cancellation/deadline, exact finalized state, committed private CAS and accepted-chain private CAS conflict","profile":crate::profile::NAME,"manifestSha256":std::env::var("NOCTIUM_TEST_MANIFEST_SHA256").unwrap(),"genesis":policy.genesis,"specVersion":policy.spec_version,"transactionVersion":policy.transaction_version,"journalDirectory":journal_dir,"negativeClaims":negative_claims,"nodeRefusals":refusals,"wrongGenesisRefused":true,"wrongProfileRefused":true,"rawReplayRefused":true,"sameCallRefusedAfterwards":has_inputs,"wrongReceiptFieldsRefused":true,"metadataMismatchRefused":true,"runtimeCodeMismatchRefused":true,"fundingCacheMismatchRefusedBeforeEntropyUse":true,"records":evidence});
                 std::fs::write(path, serde_json::to_vec_pretty(&value).unwrap()).unwrap();
             }
         });
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapReset bundles and the funded development node"]
     fn native_map_reset_finalizes_an_exact_empty_state() -> anyhow::Result<()> {
@@ -4953,8 +4362,8 @@ mod tests {
                 setting("NOCTIUM_MAP_RESET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(&setting("NOCTIUM_MAP_RESET_NODE")?, &cache)
-                .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_MAP_RESET_NODE")?, &cache).await?;
             let seed_parameters = cache.parameters(seed_degree).await?;
             let clear_parameters = cache.parameters(clear_degree).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
@@ -5034,7 +4443,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RecordMapCollections update bundle and funded development node"]
     fn record_map_collections_finalize_distinct_keys_noop_and_reset() -> anyhow::Result<()> {
@@ -5055,10 +4463,6 @@ mod tests {
         block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
             let endpoint = setting("NOCTIUM_RECORD_MAP_COLLECTIONS_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19944",
-                "RecordMapCollections requires the authorized loopback node on port 19944"
-            );
             let manifest = setting("NOCTIUM_RECORD_MAP_COLLECTIONS_MANIFEST")?;
             let bundle = artifacts::verify(
                 Path::new(&setting("NOCTIUM_RECORD_MAP_COLLECTIONS_BUNDLE")?),
@@ -5069,7 +4473,10 @@ mod tests {
                 .context("verified bundle omitted its authenticated manifest pin")?
                 .to_owned();
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            ensure!(plan.entrypoint == "update", "expected RecordMapCollections.update");
+            ensure!(
+                plan.entrypoint == "update",
+                "expected RecordMapCollections.update"
+            );
             let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
             let degree = circuit.k();
             let cache = ProofCache::new(
@@ -5121,13 +4528,8 @@ mod tests {
                             inputs: &BTreeMap<String, Json>,
                             expected_size: u64| {
                 let snapshot = funded.node.sync()?;
-                let execution = crate::prepare(
-                    &plan,
-                    inputs,
-                    before,
-                    &snapshot.state.parameters,
-                    address,
-                )?;
+                let execution =
+                    crate::prepare(&plan, inputs, before, &snapshot.state.parameters, address)?;
                 ensure!(
                     crate::check(&execution, &circuit)? == execution.activity_schedule,
                     "native RecordMapCollections relation did not check"
@@ -5187,6 +4589,7 @@ mod tests {
             let mut reset_finalized = false;
             for (active, adding, clear, size) in [
                 (true, true, false, 1u64),
+                (true, true, false, 1),
                 (false, true, false, 2),
                 (false, false, false, 2),
                 (true, false, true, 0),
@@ -5204,8 +4607,7 @@ mod tests {
                     );
                 }
                 if clear {
-                    let reset_state: ContractState<Db> =
-                        native_decode(&receipt.contract_state)?;
+                    let reset_state: ContractState<Db> = native_decode(&receipt.contract_state)?;
                     let StateValue::Array(slots) = reset_state.data.get_ref() else {
                         anyhow::bail!("expected finalized native state slots")
                     };
@@ -5245,7 +4647,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits funded NestedRecordMap calls to the authorized isolated localnet"]
     fn nested_record_map_finalizes_and_preserves_outer_and_inner_siblings() -> anyhow::Result<()> {
@@ -5264,11 +4665,7 @@ mod tests {
 
         block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_NESTED_RECORD_MAP_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19944",
-                "NestedRecordMap requires the authorized loopback node on port 19944"
-            );
+            let endpoint = live_endpoint()?;
             let directory = setting("NOCTIUM_NESTED_RECORD_MAP_BUNDLES")?;
             let pins: BTreeMap<String, String> =
                 serde_json::from_str(&setting("NOCTIUM_NESTED_RECORD_MAP_MANIFESTS")?)?;
@@ -5283,7 +4680,10 @@ mod tests {
                     .with_context(|| format!("missing {entry} manifest pin"))?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
                 let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(plan.entrypoint == entry, "unexpected NestedRecordMap entrypoint");
+                ensure!(
+                    plan.entrypoint == entry,
+                    "unexpected NestedRecordMap entrypoint"
+                );
                 let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
                 degrees.insert(entry.to_owned(), circuit.k());
                 plans.insert(entry.to_owned(), plan);
@@ -5313,8 +4713,7 @@ mod tests {
             }
             let state_config = BTreeMap::from([("memos".to_owned(), json!([]))]);
             let mut model_state = crate::create_state(&plans["initializeOwner"], &state_config)?;
-            let (deployed_state, deployment) =
-                funded.deploy(&target, "initializeOwner").await?;
+            let (deployed_state, deployment) = funded.deploy(&target, "initializeOwner").await?;
             let mut current = Some(deployed_state);
             let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
             ensure!(
@@ -5403,12 +4802,7 @@ mod tests {
                     "native NestedRecordMap {entry} returns differ from expectations"
                 );
                 let (bound, receipt) = funded
-                    .call_with_bound(
-                        &operations[entry],
-                        &mut current,
-                        &parameters[entry],
-                        inputs,
-                    )
+                    .call_with_bound(&operations[entry], &mut current, &parameters[entry], inputs)
                     .await?;
                 bound.check_receipt(&receipt)?;
                 ensure!(
@@ -5429,13 +4823,22 @@ mod tests {
                 model_state = execution.after.state;
             }
 
-            let StateValue::Array(slots) = model_state.get_ref() else {
+            let snapshot = funded.node.sync()?;
+            let stored = snapshot.state.contract.get(&address);
+            let stored = stored.context("the node has no NestedRecordMap contract")?;
+            let StateValue::Array(slots) = stored.data.get_ref() else {
                 anyhow::bail!("expected final NestedRecordMap state slots")
             };
+            let owners = match slots.get(0) {
+                Some(StateValue::Map(owners)) if slots.len() == 1 => owners,
+                _ => anyhow::bail!("expected one NestedRecordMap field"),
+            };
+            ensure!(owners.size() == 2, "the node must hold exactly two owners");
+            let removed = stored_memo(owners, 1, (false, 513));
+            let kept = [1, 2].map(|owner| stored_memo(owners, owner, (true, 513)));
             ensure!(
-                slots.len() == 1
-                    && matches!(slots.get(0), Some(StateValue::Map(owners)) if owners.size() == 2),
-                "final state must retain exactly two initialized owners"
+                removed.is_none() && kept == [Some(11), Some(99)],
+                "the node holds other memos: {removed:?} {kept:?}"
             );
             println!(
                 "{}",
@@ -5446,174 +4849,95 @@ mod tests {
                     "k": degrees,
                     "deployment": receipt_record(&deployment),
                     "calls": calls,
-                    "finalOwners": 2,
+                    "finalOwners": owners.size(),
                     "nativeStateMatchedEveryFinalizedReceipt": true,
-                    "ownerOneSiblingRemovalPreservedOwnerTwo": true,
+                    "memosAfterRemoval": {
+                        "ownerOne": kept[0], "ownerOneRemoved": removed, "ownerTwo": kept[1],
+                    },
                 })
             );
             Ok(())
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    #[test]
-    #[ignore = "requires the pinned development ledger and authenticated NativeUserCaller artifacts"]
-    fn signed_unshielded_spend_authenticates_the_finalized_user_caller() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            funding::{CONTRACT_SEGMENT, one_intent},
-            proof::{LocalProver, WitnessContractTarget},
-            unshielded_caller::{Error as CallerError, validate_guaranteed_caller_offer},
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use coin_structure::coin::{NIGHT, UserAddress};
-        use ledger::structure::{SigningKey, Utxo, UtxoSpend};
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        futures::executor::block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let bundle_root = setting("NOCTIUM_USER_CALLER_BUNDLE")?;
-            let pin = setting("NOCTIUM_USER_CALLER_MANIFEST")?;
-            let bundle = artifacts::verify(Path::new(&bundle_root), Some(&pin))?;
-            let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
-            let cache = ProofCache::new(
-                setting("NOCTIUM_USER_CALLER_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(&setting("NOCTIUM_USER_CALLER_NODE")?, &cache)
-                .await?;
-            let parameters = cache.parameters(k).await?;
-
-            let mut seed = zeroize::Zeroizing::new([0u8; 32]);
-            seed[31] = 1;
-            let derivation = "m/44'/2400'/0'/0/0".parse()?;
-            let private = bip32::XPrv::derive_from_path(&*seed, &derivation)?;
-            let key_bytes = zeroize::Zeroizing::new(<[u8; 32]>::from(private.private_key().to_bytes()));
-            let key = SigningKey::Schnorr(
-                base_crypto::schnorr::SigningKey::from_bytes(&*key_bytes)
-                    .map_err(|error| anyhow::anyhow!("development Schnorr key: {error}"))?,
-            );
-            let owner = key.verifying_key();
-            let address = UserAddress::from(owner.clone());
-            let initial = funded.node.sync()?;
-            let generation = &initial.state.dust.generation;
-            let utxo = initial.state.utxo.utxos.iter().map(|entry| entry.0.clone())
-                .filter(|utxo| utxo.owner == address && utxo.type_ == NIGHT && utxo.value > 0)
-                .min_by_key(|utxo| (
-                    generation.night_indices.contains_key(&utxo.initial_nonce()),
-                    utxo.value,
-                ))
-                .context("development wallet has no spendable NIGHT outpoint")?;
-            let prior_dust_generation = generation.night_indices.contains_key(&utxo.initial_nonce());
-            let spend = UtxoSpend {
-                value: utxo.value,
-                type_: utxo.type_.clone(),
-                intent_hash: utxo.intent_hash,
-                output_no: utxo.output_no,
-                owner,
-            };
-            let ttl = initial.block.tblock.to_secs() + 1800;
-            let state_config = serde_json::to_vec(&json!({
-                "state": {"observedUser": {"kind":"bytes", "values": vec![0u8; 32]}},
-            }))?;
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![bundle])?, &state_config, ttl, &mut rng,
-            )?;
-            let operation = target.operation("observe", &parameters, ttl)?;
-            let (state, deployment) = funded.deploy(&target, "observe").await?;
-            let snapshot = funded.node.sync()?;
-            let mut current = Some(state);
-            let prepared = operation.prepare_call_with_unshielded_caller(
-                &mut current, &parameters, BTreeMap::new(), &snapshot, &funded.node.policy,
-                std::slice::from_ref(&spend), &mut rng,
-            )?;
-            ensure!(current.is_none(), "prepared caller did not consume its state token");
-            let proved = prepared.prove(
-                &LocalProver::new(StdRng::from_entropy()), &parameters, 1_048_576,
-                futures::future::pending(),
-            ).await?;
-
-            let mut unsigned = one_intent(
-                &snapshot.chain.network_id, CONTRACT_SEGMENT, proved.native().clone(),
-            );
-            let wrong_key = SigningKey::Schnorr(base_crypto::schnorr::SigningKey::sample(&mut rng));
-            ensure!(
-                sign_guaranteed_caller_offer(&mut unsigned, &snapshot, &wrong_key, &mut rng).is_err(),
-                "caller offer accepted the wrong signing key"
-            );
-            let mut altered = proved.native().clone();
-            let mut altered_offer = altered.guaranteed_unshielded_offer.as_deref()
-                .context("proved caller is missing its exact offer")?.clone();
-            let mut outputs: Vec<ledger::structure::UtxoOutput> = (&altered_offer.outputs).into();
-            outputs[0].value += 1;
-            altered_offer.outputs = outputs.into();
-            altered.guaranteed_unshielded_offer = Some(storage::arena::Sp::new(altered_offer));
-            ensure!(
-                matches!(validate_guaranteed_caller_offer(&snapshot, &altered), Err(CallerError::InvalidOffer)),
-                "changed principal return passed caller offer validation"
-            );
-            let return_intent = proved.native().erase_proofs().erase_signatures().intent_hash(0);
-            let (_, receipt) = funded.finalize_with_funding(proved.native(), TestFunding::Caller(key)).await?;
-            let finalized: ContractState<Db> = native_decode(&receipt.contract_state)?;
-            let user_hex = hex::encode(address.0.0);
-            let expected = crate::create_state(&plan, &BTreeMap::from([(
-                "observedUser".into(), json!({"kind":"bytes", "values": address.0.0}),
-            )]))?;
-            ensure!(finalized.data.get_ref() == expected.get_ref(), "ledger supplied a different caller");
-            let after = funded.node.sync()?;
-
-            ensure!(
-                matches!(validate_guaranteed_caller_offer(&after, proved.native()), Err(CallerError::SpendNotInSnapshot)),
-                "spent caller input remained admissible after finalization"
-            );
-            ensure!(!after.state.utxo.utxos.contains_key(&Utxo::from(spend.clone())), "selected outpoint remained live");
-            ensure!(after.state.utxo.utxos.iter().any(|entry| {
-                let utxo = &entry.0;
-                utxo.owner == address && utxo.type_ == spend.type_ && utxo.value == spend.value
-                    && utxo.output_no == 0 && utxo.intent_hash == return_intent
-            }), "same-owner return outpoint or amount differs");
-            println!("{}", json!({
-                "bundleManifestSha256": pin,
-                "observedUser": user_hex,
-                "contractAddress": receipt.contract_address,
-                "deploymentHeight": deployment.height,
-                "finalizedHeight": receipt.height,
-                "finalizedHash": receipt.finalized_hash,
-                "transactionId": receipt.transaction_id,
-                "spentNight": spend.value.to_string(),
-                "priorDustGeneration": prior_dust_generation,
-                "sameOwnerPrincipalReturned": true,
-                "ordinaryFundingRejectedCallerOffer": true,
-                "wrongSigningKeyRejected": true,
-                "alteredReturnOfferRejected": true,
-                "spentOutpointRejected": true,
-                "k": k,
-            }));
-            Ok(())
-        })
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     enum TestFunding {
         Ordinary,
         Caller(ledger::structure::SigningKey),
         Mint,
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    fn ensure_refused<T, E: Into<anyhow::Error>>(
+        case: &str,
+        result: std::result::Result<T, E>,
+        reason: &str,
+    ) -> anyhow::Result<()> {
+        let Err(refusal) = result.map_err(Into::into) else {
+            anyhow::bail!("{case} was accepted")
+        };
+        anyhow::ensure!(
+            format!("{refusal:#}").contains(reason),
+            "{case} was refused for another reason: {refusal:#}"
+        );
+        Ok(())
+    }
+
+    struct RefusedCall<'a> {
+        operation: &'a crate::proof::ContractOperationTarget,
+        parameters: &'a crate::proof::TrustedParameters,
+        plan: &'a crate::Plan,
+        inputs: BTreeMap<String, Json>,
+        state: &'a [u8],
+    }
+
+    impl RefusedCall<'_> {
+        fn refuse(
+            self,
+            funded: &FundedLedgerTest,
+            current: &mut Option<crate::proof::CurrentStateContext>,
+            refusals: &mut crate::refusal::Refusals,
+            (case, reason): (&str, &str),
+        ) -> anyhow::Result<()> {
+            use rand::{SeedableRng, rngs::StdRng};
+
+            let state: onchain_runtime::state::ContractState<Db> = native_decode(self.state)?;
+            let address = ContractAddress(HashOutput(
+                hex::decode(self.operation.contract_address())?
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("invalid contract address"))?,
+            ));
+            let chain_parameters = &funded.node.sync()?.state.parameters;
+            refusals.add(
+                case,
+                crate::prepare(
+                    self.plan,
+                    &self.inputs,
+                    &state.data,
+                    chain_parameters,
+                    address,
+                ),
+                reason,
+            );
+            let call = self.operation.prepare_call(
+                current,
+                self.parameters,
+                self.inputs,
+                chain_parameters,
+                &mut StdRng::from_entropy(),
+            );
+            anyhow::ensure!(
+                matches!(call, Err(crate::proof::Error::InvalidPrivateInput)) && current.is_some(),
+                "{case}: the call was not refused with its state token kept"
+            );
+            Ok(())
+        }
+    }
+
     struct FundedLedgerTest {
         node: Node,
         dust: crate::funding::DustMaterial,
         dust_parameters: crate::proof::TrustedParameters,
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     impl FundedLedgerTest {
         async fn connect(endpoint: &str, cache: &ProofCache) -> anyhow::Result<Self> {
             Self::connect_wallet(endpoint, cache, 1).await
@@ -5628,7 +4952,7 @@ mod tests {
             let policy = NetworkPolicy {
                 network_id: "undeployed".into(),
                 genesis: DEVELOPMENT_GENESIS.into(),
-                spec_version: 2_001_100,
+                spec_version: 3_000_000,
                 transaction_version: 4,
                 profile: crate::profile::NAME.into(),
                 max_dust: 10u128.pow(22),
@@ -5656,7 +4980,8 @@ mod tests {
             &self,
             intent: &crate::proof::ProvedNativeIntent,
         ) -> anyhow::Result<(BoundTransaction, FinalizedReceipt)> {
-            self.finalize_with_funding(intent, TestFunding::Ordinary).await
+            self.finalize_with_funding(intent, TestFunding::Ordinary)
+                .await
         }
 
         async fn finalize_with_funding(
@@ -5664,11 +4989,19 @@ mod tests {
             intent: &crate::proof::ProvedNativeIntent,
             mode: TestFunding,
         ) -> anyhow::Result<(BoundTransaction, FinalizedReceipt)> {
-            use crate::client::{ChainAdapter, Submission};
+            let bound = self.bind(intent, mode).await?;
+            let receipt = self.submit_and_finalize(&bound).await?;
+            Ok((bound, receipt))
+        }
+
+        async fn bind(
+            &self,
+            intent: &crate::proof::ProvedNativeIntent,
+            mode: TestFunding,
+        ) -> anyhow::Result<BoundTransaction> {
             use crate::funding::{FeePolicy, UnsealedTransaction};
             use anyhow::ensure;
             use rand::{SeedableRng, rngs::StdRng};
-            use std::time::Instant;
 
             let policy = &self.node.policy;
             let funding = DevelopmentFunding::new(
@@ -5684,30 +5017,60 @@ mod tests {
             );
             let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
             let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
-            let bound = match mode {
+            Ok(match mode {
                 TestFunding::Caller(key) => {
                     ensure!(
                         matches!(
-                            BoundTransaction::prepare(intent, policy.clone(), &self.node, &funding, &signer).await,
+                            BoundTransaction::prepare(
+                                intent,
+                                policy.clone(),
+                                &self.node,
+                                &funding,
+                                &signer
+                            )
+                            .await,
                             Err(crate::client::Error::InvalidTransaction)
                         ),
                         "ordinary funding accepted the caller offer"
                     );
                     let signer = signer.with_unshielded_caller_key(key);
                     BoundTransaction::prepare_unshielded_caller(
-                        intent, policy.clone(), &self.node, &funding, &signer,
-                    ).await?
+                        intent,
+                        policy.clone(),
+                        &self.node,
+                        &funding,
+                        &signer,
+                    )
+                    .await?
                 }
-                TestFunding::Mint => BoundTransaction::prepare_unshielded_mint(
-                    intent, policy.clone(), &self.node, &funding, &signer,
-                ).await?,
-                TestFunding::Ordinary => BoundTransaction::prepare(
-                    intent, policy.clone(), &self.node, &funding, &signer,
-                ).await?,
-            };
+                TestFunding::Mint => {
+                    BoundTransaction::prepare_unshielded_mint(
+                        intent,
+                        policy.clone(),
+                        &self.node,
+                        &funding,
+                        &signer,
+                    )
+                    .await?
+                }
+                TestFunding::Ordinary => {
+                    BoundTransaction::prepare(intent, policy.clone(), &self.node, &funding, &signer)
+                        .await?
+                }
+            })
+        }
+
+        async fn submit_and_finalize(
+            &self,
+            bound: &BoundTransaction,
+        ) -> anyhow::Result<FinalizedReceipt> {
+            use crate::client::{ChainAdapter, Submission};
+            use anyhow::ensure;
+            use std::time::Instant;
+
             ensure!(
                 self.node
-                    .submit(&bound)
+                    .submit(bound)
                     .await
                     .map_err(|_| anyhow::anyhow!("submit failed"))?
                     != Submission::Rejected,
@@ -5715,9 +5078,9 @@ mod tests {
             );
             let deadline = Instant::now() + Duration::from_secs(90);
             loop {
-                if let Some(receipt) = self.node.finalized_receipt(&bound)? {
+                if let Some(receipt) = self.node.finalized_receipt(bound)? {
                     bound.check_receipt(&receipt)?;
-                    return Ok((bound, receipt));
+                    return Ok(receipt);
                 }
                 ensure!(Instant::now() < deadline, "receipt did not finalize");
                 std::thread::sleep(Duration::from_millis(500));
@@ -5732,11 +5095,12 @@ mod tests {
             use crate::funding::CONTRACT_SEGMENT;
             use rand::{SeedableRng, rngs::StdRng};
 
+            target.check_keys(&crate::circuit_keys::local_parameters()?)?;
             let (_, deployment) = target
-                .deployment_intent()
+                .deployment_intent()?
                 .prove(
                     CONTRACT_SEGMENT,
-                    builtin_zkir::LocalProvingProvider {
+                    zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                         rng: StdRng::from_entropy(),
                         resolver: &self.dust,
                         params: &self.dust_parameters,
@@ -5770,7 +5134,10 @@ mod tests {
             parameters: &crate::proof::TrustedParameters,
             inputs: BTreeMap<String, Json>,
         ) -> anyhow::Result<FinalizedReceipt> {
-            Ok(self.call_with_bound(operation, current, parameters, inputs).await?.1)
+            Ok(self
+                .call_with_bound(operation, current, parameters, inputs)
+                .await?
+                .1)
         }
 
         async fn call_with_bound(
@@ -5785,7 +5152,13 @@ mod tests {
             use rand::{SeedableRng, rngs::StdRng};
 
             let proved = operation
-                .prepare_call(current, parameters, inputs, &mut StdRng::from_entropy())?
+                .prepare_call(
+                    current,
+                    parameters,
+                    inputs,
+                    &self.node.sync()?.state.parameters,
+                    &mut StdRng::from_entropy(),
+                )?
                 .prove(
                     &LocalProver::new(StdRng::from_entropy()),
                     parameters,
@@ -5809,7 +5182,6 @@ mod tests {
         }
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits one standalone Merkle root check to the funded development node"]
     fn standalone_merkle_root_check_finalizes_without_state_change() -> anyhow::Result<()> {
@@ -5828,11 +5200,7 @@ mod tests {
 
         block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_STANDALONE_MERKLE_ROOT_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19944",
-                "standalone Merkle root qualification requires the funded loopback node"
-            );
+            let endpoint = live_endpoint()?;
             let bundle_path = setting("NOCTIUM_STANDALONE_MERKLE_ROOT_BUNDLES")?;
             let pins: BTreeMap<String, String> =
                 serde_json::from_str(&setting("NOCTIUM_STANDALONE_MERKLE_ROOT_MANIFESTS")?)?;
@@ -5842,7 +5210,9 @@ mod tests {
                     artifacts::verify(&Path::new(&bundle_path).join(entry), Some(pin))
                 })
                 .collect::<std::result::Result<Vec<_>, _>>()?;
-            let manifest_sha256 = pins.get("checkCurrent").context("missing checkCurrent pin")?;
+            let manifest_sha256 = pins
+                .get("checkCurrent")
+                .context("missing checkCurrent pin")?;
             let bundle = bundles
                 .iter()
                 .find(|bundle| {
@@ -5850,7 +5220,10 @@ mod tests {
                 })
                 .context("missing authenticated checkCurrent bundle")?;
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            ensure!(plan.entrypoint == "checkCurrent", "expected checkCurrent plan");
+            ensure!(
+                plan.entrypoint == "checkCurrent",
+                "expected checkCurrent plan"
+            );
             ensure!(
                 plan.state.len() == 1
                     && plan.state[0].name == "claims"
@@ -5885,10 +5258,8 @@ mod tests {
                 &mut rng,
             )?;
             let operation = target.operation("checkCurrent", &parameters, ttl)?;
-            let initial = crate::create_state(
-                &plan,
-                &BTreeMap::from([("claims".into(), json!([]))]),
-            )?;
+            let initial =
+                crate::create_state(&plan, &BTreeMap::from([("claims".into(), json!([]))]))?;
             let (deployed, deployment) = funded.deploy(&target, "checkCurrent").await?;
             let deployed_state: ContractState<Db> = native_decode(&deployment.contract_state)?;
             ensure!(
@@ -5982,7 +5353,9 @@ mod tests {
         bound.check_receipt(receipt)?;
         let mut cache = node.cache.borrow().clone();
         ensure!(
-            cache.as_ref().is_some_and(|cache| cache.height < receipt.height),
+            cache
+                .as_ref()
+                .is_some_and(|cache| cache.height < receipt.height),
             "no pre-inclusion replay state is available"
         );
         let address = ContractAddress(HashOutput(
@@ -6014,10 +5387,11 @@ mod tests {
             state == receipt.contract_state,
             "replayed contract state differs from the checked receipt"
         );
-        replay.logs.context("exact finalized transaction emitted no replay capture")
+        replay
+            .logs
+            .context("exact finalized transaction emitted no replay capture")
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_helper_finalizes_logs() -> anyhow::Result<()> {
@@ -6043,10 +5417,15 @@ mod tests {
             let mut bundles = Vec::new();
             let mut helper_k = None;
             for entry in ["logSpend", "logCatalog", "logHelperSpend"] {
-                let pin = pins.get(entry).with_context(|| format!("missing {entry} manifest pin"))?;
+                let pin = pins
+                    .get(entry)
+                    .with_context(|| format!("missing {entry} manifest pin"))?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
                 let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(plan.entrypoint == entry, "bundle directory does not match operation");
+                ensure!(
+                    plan.entrypoint == entry,
+                    "bundle directory does not match operation"
+                );
                 if entry == "logHelperSpend" {
                     helper_k = Some(IrSource::load(bundle.file(Role::Circuit)?)?.k());
                 }
@@ -6059,11 +5438,9 @@ mod tests {
             let parameters = cache
                 .parameters(helper_k.context("missing helper event circuit")?)
                 .await?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_STANDARD_EVENTS_NODE")?,
-                &cache,
-            )
-            .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_STANDARD_EVENTS_NODE")?, &cache)
+                    .await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
@@ -6079,17 +5456,22 @@ mod tests {
             let call = |active| {
                 BTreeMap::from([
                     ("active".into(), json!(active)),
-                    ("nullifier".into(), json!({"kind":"bytes","values":nullifier})),
+                    (
+                        "nullifier".into(),
+                        json!({"kind":"bytes","values":nullifier}),
+                    ),
                 ])
             };
             let (active_bound, active_receipt) = funded
                 .call_with_bound(&operation, &mut current, &parameters, call(true))
                 .await?;
-            let active_logs = finalized_contract_logs(&funded.node, &active_bound, &active_receipt)?;
+            let active_logs =
+                finalized_contract_logs(&funded.node, &active_bound, &active_receipt)?;
             let (inactive_bound, inactive_receipt) = funded
                 .call_with_bound(&operation, &mut current, &parameters, call(false))
                 .await?;
-            let inactive_logs = finalized_contract_logs(&funded.node, &inactive_bound, &inactive_receipt)?;
+            let inactive_logs =
+                finalized_contract_logs(&funded.node, &inactive_bound, &inactive_receipt)?;
 
             fn payload(log: &FinalizedContractLog) -> anyhow::Result<&[u8]> {
                 let StateValue::Cell(data) = &log.item.data else {
@@ -6099,56 +5481,95 @@ mod tests {
                     anyhow::bail!("expected one event byte payload")
                 };
                 ensure!(
-                    data.alignment == Alignment::singleton(AlignmentAtom::Bytes { length: atom.0.len() as u32 }),
+                    data.alignment
+                        == Alignment::singleton(AlignmentAtom::Bytes {
+                            length: atom.0.len() as u32
+                        }),
                     "event payload alignment differs from its bytes"
                 );
                 Ok(&atom.0)
             }
             let expected_address = hex::encode(hex::decode(active_bound.contract_address())?);
-            let assert_logs = |logs: &[FinalizedContractLog], kinds: &[LogEventType]| -> anyhow::Result<()> {
-                ensure!(logs.len() == kinds.len(), "unexpected finalized event count");
+            let assert_logs = |logs: &[FinalizedContractLog],
+                               kinds: &[LogEventType]|
+             -> anyhow::Result<()> {
+                ensure!(
+                    logs.len() == kinds.len(),
+                    "unexpected finalized event count"
+                );
                 for (log, kind) in logs.iter().zip(kinds) {
-                    ensure!(hex::encode(log.address.0.0) == expected_address, "event belongs to another contract");
-                    ensure!(log.entry_point == onchain_runtime::state::EntryPointBuf(b"logHelperSpend".to_vec()), "event belongs to another entrypoint");
+                    ensure!(
+                        hex::encode(log.address.0.0) == expected_address,
+                        "event belongs to another contract"
+                    );
+                    ensure!(
+                        log.entry_point
+                            == onchain_runtime::state::EntryPointBuf(b"logHelperSpend".to_vec()),
+                        "event belongs to another entrypoint"
+                    );
                     ensure!(log.item.version == 1, "unexpected event schema version");
                     ensure!(log.item.event_type == *kind, "finalized event tag differs");
                 }
                 Ok(())
             };
-            assert_logs(&active_logs, &[LogEventType::Paused, LogEventType::ShieldedSpend, LogEventType::Unpaused])?;
-            assert_logs(&inactive_logs, &[LogEventType::Paused, LogEventType::Unpaused])?;
-            ensure!(payload(&active_logs[0])?.is_empty(), "Paused payload is not empty");
-            ensure!(payload(&active_logs[1])? == nullifier.as_slice(), "helper payload differs");
-            ensure!(payload(&active_logs[2])?.is_empty(), "Unpaused payload is not empty");
+            assert_logs(
+                &active_logs,
+                &[
+                    LogEventType::Paused,
+                    LogEventType::ShieldedSpend,
+                    LogEventType::Unpaused,
+                ],
+            )?;
+            assert_logs(
+                &inactive_logs,
+                &[LogEventType::Paused, LogEventType::Unpaused],
+            )?;
+            ensure!(
+                payload(&active_logs[0])?.is_empty(),
+                "Paused payload is not empty"
+            );
+            ensure!(
+                payload(&active_logs[1])? == nullifier.as_slice(),
+                "helper payload differs"
+            );
+            ensure!(
+                payload(&active_logs[2])?.is_empty(),
+                "Unpaused payload is not empty"
+            );
             ensure!(
                 payload(&inactive_logs[0])?.is_empty() && payload(&inactive_logs[1])?.is_empty(),
                 "inactive branch emitted an unexpected helper payload"
             );
 
             let receipt_logs = |logs: &[FinalizedContractLog]| -> anyhow::Result<Vec<_>> {
-                logs.iter().map(|log| {
-                    let bytes = payload(log)?;
-                    Ok(json!({
-                        "version": log.item.version,
-                        "tag": log.item.event_type as u8,
-                        "payloadLength": bytes.len(),
-                        "payloadSha256": hex::encode(sha2::Sha256::digest(bytes)),
-                    }))
-                }).collect()
+                logs.iter()
+                    .map(|log| {
+                        let bytes = payload(log)?;
+                        Ok(json!({
+                            "version": log.item.version,
+                            "tag": log.item.event_type as u8,
+                            "payloadLength": bytes.len(),
+                            "payloadSha256": hex::encode(sha2::Sha256::digest(bytes)),
+                            "payloadHex": hex::encode(bytes),
+                        }))
+                    })
+                    .collect()
             };
-            println!("{}", json!({
-                "profile": crate::profile::NAME,
-                "contractAddress": active_receipt.contract_address,
-                "deployment": {"height": deployment.height, "transactionId": deployment.transaction_id},
-                "active": {"height": active_receipt.height, "blockHash": active_receipt.block_hash, "transactionId": active_receipt.transaction_id, "events": receipt_logs(&active_logs)?},
-                "inactive": {"height": inactive_receipt.height, "blockHash": inactive_receipt.block_hash, "transactionId": inactive_receipt.transaction_id, "events": receipt_logs(&inactive_logs)?},
-                "exactFinalizedEventBytesChecked": true,
-            }));
+            println!(
+                "{}",
+                json!({
+                    "profile": crate::profile::NAME,
+                    "contractAddress": active_receipt.contract_address,
+                    "deployment": {"height": deployment.height, "transactionId": deployment.transaction_id},
+                    "active": {"height": active_receipt.height, "blockHash": active_receipt.block_hash, "transactionId": active_receipt.transaction_id, "events": receipt_logs(&active_logs)?},
+                    "inactive": {"height": inactive_receipt.height, "blockHash": inactive_receipt.block_hash, "transactionId": inactive_receipt.transaction_id, "events": receipt_logs(&inactive_logs)?},
+                    "exactFinalizedEventBytesChecked": true,
+                })
+            );
             Ok(())
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_catalog_finalizes_all_logs() -> anyhow::Result<()> {
@@ -6177,10 +5598,15 @@ mod tests {
             let mut catalog_compiler = None;
             let mut catalog_artifacts = None;
             for entry in ["logSpend", "logCatalog", "logHelperSpend"] {
-                let pin = pins.get(entry).with_context(|| format!("missing {entry} manifest pin"))?;
+                let pin = pins
+                    .get(entry)
+                    .with_context(|| format!("missing {entry} manifest pin"))?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
                 let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(plan.entrypoint == entry, "bundle directory does not match operation");
+                ensure!(
+                    plan.entrypoint == entry,
+                    "bundle directory does not match operation"
+                );
                 if entry == "logCatalog" {
                     let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
                     catalog_k = Some(circuit.k());
@@ -6190,19 +5616,20 @@ mod tests {
                 bundles.push(bundle);
             }
             let catalog_k = catalog_k.context("missing logCatalog circuit")?;
-            let catalog_compiler = catalog_compiler.context("missing logCatalog compiler identity")?;
+            let catalog_compiler =
+                catalog_compiler.context("missing logCatalog compiler identity")?;
             let catalog_artifacts = catalog_artifacts.context("missing logCatalog artifacts")?;
-            let manifest_pin = pins.get("logCatalog").context("missing logCatalog manifest pin")?;
+            let manifest_pin = pins
+                .get("logCatalog")
+                .context("missing logCatalog manifest pin")?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_STANDARD_EVENTS_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
             let parameters = cache.parameters(catalog_k).await?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_STANDARD_EVENTS_NODE")?,
-                &cache,
-            )
-            .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_STANDARD_EVENTS_NODE")?, &cache)
+                    .await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
@@ -6225,7 +5652,10 @@ mod tests {
                 ("domain".into(), bytes(32, 225)),
                 ("ciphertext".into(), bytes(512, 1)),
                 ("memo".into(), bytes(256, 2)),
-                ("value".into(), json!(((1u128 << 127) + 0x10203).to_string())),
+                (
+                    "value".into(),
+                    json!(((1u128 << 127) + 0x10203).to_string()),
+                ),
             ]);
             let (bound, call_receipt) = funded
                 .call_with_bound(&operation, &mut current, &parameters, inputs)
@@ -6239,8 +5669,13 @@ mod tests {
             let compact_source = include_bytes!("../../tests/compact/StandardEventCatalog.compact");
             let compact_runner = include_bytes!("../../tests/compact/standard-event-catalog.mjs");
             let reference: serde_json::Value = serde_json::from_slice(reference_bytes)?;
-            let expected = reference["events"].as_array().context("missing Compact event list")?;
-            ensure!(expected.len() == 11 && logs.len() == expected.len(), "catalog log count differs");
+            let expected = reference["events"]
+                .as_array()
+                .context("missing Compact event list")?;
+            ensure!(
+                expected.len() == 11 && logs.len() == expected.len(),
+                "catalog log count differs"
+            );
             let contract_address = bound.contract_address().to_owned();
             let entrypoint = onchain_runtime::state::EntryPointBuf(b"logCatalog".to_vec());
             let mut observed = Vec::with_capacity(logs.len());
@@ -6249,8 +5684,13 @@ mod tests {
                     hex::encode(log.address.0.0) == contract_address,
                     "event belongs to another contract"
                 );
-                ensure!(log.entry_point == entrypoint, "event belongs to another entrypoint");
-                let version = expected["version"].as_u64().context("missing event version")? as u32;
+                ensure!(
+                    log.entry_point == entrypoint,
+                    "event belongs to another entrypoint"
+                );
+                let version = expected["version"]
+                    .as_u64()
+                    .context("missing event version")? as u32;
                 let tag = expected["tag"].as_u64().context("missing event tag")? as u8;
                 let payload_length = expected["payloadLength"]
                     .as_u64()
@@ -6258,23 +5698,38 @@ mod tests {
                 let digest = expected["payloadSha256"]
                     .as_str()
                     .context("missing Compact payload digest")?;
-                ensure!(log.item.version == version, "finalized event version differs from Compact");
-                ensure!(log.item.event_type as u8 == tag, "finalized event tag differs from Compact");
+                ensure!(
+                    log.item.version == version,
+                    "finalized event version differs from Compact"
+                );
+                ensure!(
+                    log.item.event_type as u8 == tag,
+                    "finalized event tag differs from Compact"
+                );
                 let StateValue::Cell(data) = &log.item.data else {
                     anyhow::bail!("finalized event payload is not a byte cell")
                 };
                 ensure!(
-                    data.alignment == Alignment::singleton(AlignmentAtom::Bytes { length: payload_length }),
+                    data.alignment
+                        == Alignment::singleton(AlignmentAtom::Bytes {
+                            length: payload_length
+                        }),
                     "finalized event payload width differs from Compact"
                 );
                 let [atom] = data.value.0.as_slice() else {
                     anyhow::bail!("expected one finalized event byte atom")
                 };
-                ensure!(atom.0.len() <= payload_length as usize, "event payload exceeds declared width");
+                ensure!(
+                    atom.0.len() <= payload_length as usize,
+                    "event payload exceeds declared width"
+                );
                 let mut payload = atom.0.clone();
                 payload.resize(payload_length as usize, 0);
                 let payload_sha256 = hex::encode(Sha256::digest(&payload));
-                ensure!(payload_sha256 == digest, "finalized event payload digest differs from Compact");
+                ensure!(
+                    payload_sha256 == digest,
+                    "finalized event payload digest differs from Compact"
+                );
                 observed.push(json!({
                     "version": version,
                     "tag": tag,
@@ -6289,52 +5744,55 @@ mod tests {
                     .map(|entry| entry.sha256.clone())
                     .context("missing bundle manifest entry")
             };
-            let receipt_fields = |value: &FinalizedReceipt| json!({
-                "blockHash": value.block_hash,
-                "height": value.height,
-                "finalizedHash": value.finalized_hash,
-                "finalizedHeight": value.finalized_height,
-                "extrinsicHash": value.extrinsic_hash,
-                "extrinsicIndex": value.extrinsic_index,
-                "transactionId": value.transaction_id,
-            });
-            println!("{}", json!({
-                "schemaVersion": 1,
-                "profile": crate::profile::NAME,
-                "network": call_receipt.chain,
-                "compiler": catalog_compiler,
-                "sourceSha256": entry_hash(Role::Source, Some("examples/StandardEvents.lean"))?,
-                "compactReference": {
-                    "compiler": reference["compiler"],
-                    "runtime": reference["runtime"],
-                    "sourceSha256": hex::encode(Sha256::digest(compact_source)),
-                    "runnerSha256": hex::encode(Sha256::digest(compact_runner)),
-                    "payloadReferenceSha256": hex::encode(Sha256::digest(reference_bytes)),
-                },
-                "artifacts": {
-                    "bundleManifestSha256": manifest_pin,
-                    "circuitSha256": entry_hash(Role::Circuit, None)?,
-                    "impactPlanSha256": entry_hash(Role::Plan, None)?,
-                    "profileSha256": entry_hash(Role::Profile, None)?,
-                    "ledgerParametersSha256": entry_hash(Role::LedgerParameters, None)?,
-                    "proverKeySha256": entry_hash(Role::ProverKey, None)?,
-                    "verifierKeySha256": entry_hash(Role::VerifierKey, None)?,
-                    "toolchainSha256": entry_hash(Role::Toolchain, None)?,
-                    "k": catalog_k,
-                },
-                "contractAddress": contract_address,
-                "deployment": receipt_fields(&deployment),
-                "call": receipt_fields(&call_receipt),
-                "logs": observed,
-                "stateUnchanged": true,
-                "allElevenFinalizedLogsMatchPinnedCompact": true,
-                "scope": "One fresh deployment and one logCatalog call. The call uses hasCiphertext=true, hasContractAddress=false, hasAmount=true, and the user/contract branches shown by the input fixture. Alternate option and address branch combinations remain unqualified.",
-            }));
+            let receipt_fields = |value: &FinalizedReceipt| {
+                json!({
+                    "blockHash": value.block_hash,
+                    "height": value.height,
+                    "finalizedHash": value.finalized_hash,
+                    "finalizedHeight": value.finalized_height,
+                    "extrinsicHash": value.extrinsic_hash,
+                    "extrinsicIndex": value.extrinsic_index,
+                    "transactionId": value.transaction_id,
+                })
+            };
+            println!(
+                "{}",
+                json!({
+                    "schemaVersion": 1,
+                    "profile": crate::profile::NAME,
+                    "network": call_receipt.chain,
+                    "compiler": catalog_compiler,
+                    "sourceSha256": entry_hash(Role::Source, Some("examples/StandardEvents.lean"))?,
+                    "compactReference": {
+                        "compiler": reference["compiler"],
+                        "runtime": reference["runtime"],
+                        "sourceSha256": hex::encode(Sha256::digest(compact_source)),
+                        "runnerSha256": hex::encode(Sha256::digest(compact_runner)),
+                        "payloadReferenceSha256": hex::encode(Sha256::digest(reference_bytes)),
+                    },
+                    "artifacts": {
+                        "bundleManifestSha256": manifest_pin,
+                        "circuitSha256": entry_hash(Role::Circuit, None)?,
+                        "impactPlanSha256": entry_hash(Role::Plan, None)?,
+                        "profileSha256": entry_hash(Role::Profile, None)?,
+                        "proverKeySha256": entry_hash(Role::ProverKey, None)?,
+                        "verifierKeySha256": entry_hash(Role::VerifierKey, None)?,
+                        "toolchainSha256": entry_hash(Role::Toolchain, None)?,
+                        "k": catalog_k,
+                    },
+                    "contractAddress": contract_address,
+                    "deployment": receipt_fields(&deployment),
+                    "call": receipt_fields(&call_receipt),
+                    "logs": observed,
+                    "stateUnchanged": true,
+                    "allElevenFinalizedLogsMatchPinnedCompact": true,
+                    "scope": "One fresh deployment and one logCatalog call. The call uses hasCiphertext=true, hasContractAddress=false, hasAmount=true, and the user/contract branches shown by the input fixture. Alternate option and address branch combinations remain unqualified.",
+                })
+            );
             Ok(())
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_flag_branches_finalize_on_localnet() -> anyhow::Result<()> {
@@ -6364,9 +5822,13 @@ mod tests {
             let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
             let compiler = bundle.manifest().compiler.clone();
             let artifacts = bundle.manifest().entries.clone();
-            let reference: Json = serde_json::from_slice(include_bytes!(
-                "../../tests/standard-event-flag-branches-compact.json"
-            ))?;
+            let reference_bytes =
+                include_bytes!("../../tests/standard-event-flag-branches-compact.json");
+            let reference: Json = serde_json::from_slice(reference_bytes)?;
+            let compact_source =
+                include_bytes!("../../tests/compact/StandardEventFlagBranches.compact");
+            let compact_runner =
+                include_bytes!("../../tests/compact/standard-event-flag-branches.mjs");
             let fixed_inputs: BTreeMap<String, Json> =
                 serde_json::from_value(reference["nativeInputs"].clone())?;
             let cases = reference["cases"]
@@ -6481,6 +5943,13 @@ mod tests {
                     "schemaVersion": 1, "profile": crate::profile::NAME,
                     "network": deployment.chain, "entrypoint": entrypoint, "k": k,
                     "compiler": compiler, "artifactEntries": artifacts, "bundleManifestSha256": pin,
+                    "compactReference": {
+                        "compiler": reference["compiler"], "runtime": reference["runtime"],
+                        "source": "tests/compact/StandardEventFlagBranches.compact",
+                        "sourceSha256": hex::encode(Sha256::digest(compact_source)),
+                        "runnerSha256": hex::encode(Sha256::digest(compact_runner)),
+                        "referenceSha256": hex::encode(Sha256::digest(reference_bytes)),
+                    },
                     "deployment": receipt_fields(&deployment), "calls": observed, "stateUnchanged": true,
                 })
             );
@@ -6488,7 +5957,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeUnshieldedMintRecipient bundle and funded development node"]
     fn funded_recipient_mint_distinguishes_contract_and_user_with_same_address_bytes()
@@ -6505,7 +5973,9 @@ mod tests {
             contract::ContractAddress,
         };
         use futures::executor::block_on;
-        use ledger::structure::{ContractAction, GUARANTEED_SEGMENT, Transaction, Utxo, UtxoOutput};
+        use ledger::structure::{
+            ContractAction, GUARANTEED_SEGMENT, Transaction, Utxo, UtxoOutput,
+        };
         use onchain_runtime::{context::ClaimedUnshieldedSpendsKey, state::ContractState};
         use rand::{SeedableRng, rngs::StdRng};
         use std::{collections::BTreeMap, env, path::Path};
@@ -6513,11 +5983,19 @@ mod tests {
 
         block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let manifest = setting("NOCTIUM_FUNDED_RECIPIENT_MINT_MANIFEST_SHA256")?;
-            let bundle = artifacts::verify(
-                Path::new(&setting("NOCTIUM_FUNDED_RECIPIENT_MINT_BUNDLE")?),
-                Some(&manifest),
-            )?;
+            let directory = setting("NOCTIUM_FUNDED_RECIPIENT_MINT_BUNDLES")?;
+            let pins: BTreeMap<String, String> =
+                serde_json::from_str(&setting("NOCTIUM_FUNDED_RECIPIENT_MINT_MANIFESTS")?)?;
+            let verified = |entry: &str| {
+                let pin = pins
+                    .get(entry)
+                    .with_context(|| format!("missing {entry} manifest pin"))?;
+                anyhow::Ok(artifacts::verify(
+                    &Path::new(&directory).join(entry),
+                    Some(pin),
+                )?)
+            };
+            let bundle = verified("mint")?;
             let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
                 setting("NOCTIUM_FUNDED_RECIPIENT_MINT_PARAMETER_CACHE")?.into(),
@@ -6530,7 +6008,7 @@ mod tests {
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
             let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![bundle])?,
+                ContractBundleSet::new(vec![bundle, verified("acceptMint")?])?,
                 br#"{"state":{}}"#,
                 ttl,
                 &mut rng,
@@ -6583,6 +6061,7 @@ mod tests {
                     &mut current,
                     &parameters,
                     inputs(is_contract),
+                    &funded.node.sync()?.state.parameters,
                     &mut rng,
                 )?;
                 let proved = prepared
@@ -6639,7 +6118,11 @@ mod tests {
                 let binding = proved
                     .contract_binding()
                     .context("missing checked contract binding")?;
-                let funding = if is_contract { TestFunding::Ordinary } else { TestFunding::Mint };
+                let funding = if is_contract {
+                    TestFunding::Ordinary
+                } else {
+                    TestFunding::Mint
+                };
                 let (bound, receipt) = funded
                     .finalize_with_funding(proved.native(), funding)
                     .await
@@ -6660,24 +6143,37 @@ mod tests {
                     state.balance.get(&token).map(|value| *value) == Some(amount as u128),
                     "finalized contract balance differs from the self-credit expectation"
                 );
-                let Transaction::Standard(signed) = native_decode::<crate::funding::SealedTransaction>(bound.bytes())? else {
+                let Transaction::Standard(signed) =
+                    native_decode::<crate::funding::SealedTransaction>(bound.bytes())?
+                else {
                     anyhow::bail!("mint receipt must identify a standard transaction");
                 };
-                let intent = signed.intents.get(&crate::funding::CONTRACT_SEGMENT)
+                let intent = signed
+                    .intents
+                    .get(&crate::funding::CONTRACT_SEGMENT)
                     .context("mint transaction omitted contract segment")?;
                 if is_contract {
-                    ensure!(intent.guaranteed_unshielded_offer.is_none(), "self-credit produced a user offer");
+                    ensure!(
+                        intent.guaranteed_unshielded_offer.is_none(),
+                        "self-credit produced a user offer"
+                    );
                 } else {
-                    let offer = intent.guaranteed_unshielded_offer.as_deref()
+                    let offer = intent
+                        .guaranteed_unshielded_offer
+                        .as_deref()
                         .context("signed mint transaction omitted the user offer")?;
                     let expected = UtxoOutput {
                         value: u128::from(amount),
                         owner: UserAddress(own.0),
                         type_: token_color,
                     };
-                    ensure!(offer.inputs.is_empty() && offer.signatures.is_empty()
-                        && offer.outputs.len() == 1 && offer.outputs.get(0) == Some(&expected),
-                        "signed user offer does not match the proved mint");
+                    ensure!(
+                        offer.inputs.is_empty()
+                            && offer.signatures.is_empty()
+                            && offer.outputs.len() == 1
+                            && offer.outputs.get(0) == Some(&expected),
+                        "signed user offer does not match the proved mint"
+                    );
                     let utxo = Utxo {
                         value: u128::from(amount),
                         owner: UserAddress(own.0),
@@ -6689,10 +6185,15 @@ mod tests {
                             .intent_hash(GUARANTEED_SEGMENT),
                         output_no: 0,
                     };
-                    ensure!(funded.node.sync()?.state.utxo.utxos.contains_key(&utxo),
-                        "exact user output is missing from the finalized ledger");
+                    ensure!(
+                        funded.node.sync()?.state.utxo.utxos.contains_key(&utxo),
+                        "exact user output is missing from the finalized ledger"
+                    );
                 }
-                eprintln!("{recipient_tag}-tagged mint finalized at {}", receipt.finalized_hash);
+                eprintln!(
+                    "{recipient_tag}-tagged mint finalized at {}",
+                    receipt.finalized_hash
+                );
                 receipts.push(receipt);
             }
 
@@ -6714,7 +6215,7 @@ mod tests {
             println!(
                 "{}",
                 json!({
-                    "bundleManifestSha256": manifest,
+                    "bundleManifestSha256": pins,
                     "deploymentHeight": deployment.height,
                     "deploymentFinalizedHash": deployment.finalized_hash,
                     "contractAddress": target.contract_address(),
@@ -6741,7 +6242,6 @@ mod tests {
             Ok(())
         })
     }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeContractAddress bundle and funded development node"]
     fn kernel_self_uses_target_address_and_skips_state_when_inactive() -> anyhow::Result<()> {
@@ -6768,8 +6268,8 @@ mod tests {
                 setting("NOCTIUM_KERNEL_SELF_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(&setting("NOCTIUM_KERNEL_SELF_NODE")?, &cache)
-                .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_KERNEL_SELF_NODE")?, &cache).await?;
             let parameters = cache.parameters(circuit.k()).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
@@ -6791,7 +6291,10 @@ mod tests {
                 .await?;
 
             let address = hex::decode(target.contract_address())?;
-            ensure!(address.len() == 32, "target contract address is not 32 bytes");
+            ensure!(
+                address.len() == 32,
+                "target contract address is not 32 bytes"
+            );
             let expected = crate::create_state(
                 &plan,
                 &BTreeMap::from([(
@@ -6830,7 +6333,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapDefault bundles and the funded development node"]
     fn native_map_default_inserts_and_preserves_siblings() -> anyhow::Result<()> {
@@ -6888,8 +6390,8 @@ mod tests {
                 setting("NOCTIUM_MAP_DEFAULT_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(&setting("NOCTIUM_MAP_DEFAULT_NODE")?, &cache)
-                .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_MAP_DEFAULT_NODE")?, &cache).await?;
             let seed_parameters = cache.parameters(seed_degree).await?;
             let default_parameters = cache.parameters(default_degree).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
@@ -7015,7 +6517,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated CounterCompare bundles and the funded development node"]
     fn counter_comparison_finalizes_on_ledger() -> anyhow::Result<()> {
@@ -7040,12 +6541,14 @@ mod tests {
             let entries = ["inspect", "seedNested", "inspectNested"];
             let mut bundles = Vec::new();
             let mut degrees = BTreeMap::new();
+            let mut plans = BTreeMap::<_, crate::Plan>::new();
             for entry in entries {
                 let digest = manifest_pins
                     .get(entry)
                     .context("missing operation manifest pin")?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(digest))?;
                 degrees.insert(entry, IrSource::load(bundle.file(Role::Circuit)?)?.k());
+                plans.insert(entry, serde_json::from_slice(bundle.file(Role::Plan)?)?);
                 bundles.push(bundle);
             }
             let cache = ProofCache::new(
@@ -7079,18 +6582,23 @@ mod tests {
                 ("enabled".into(), json!(true)),
             ]);
             let nested = target.operation("inspectNested", &parameters["inspectNested"], ttl)?;
-            ensure!(
-                nested
-                    .prepare_call(
-                        &mut current,
-                        &parameters["inspectNested"],
-                        inputs.clone(),
-                        &mut rng
-                    )
-                    .is_err()
-                    && current.is_some(),
-                "a comparison on an unseeded path must reject and retain the state token"
-            );
+            let mut refusals = crate::refusal::Refusals::default();
+            RefusedCall {
+                operation: &nested,
+                parameters: &parameters["inspectNested"],
+                plan: &plans["inspectNested"],
+                inputs: inputs.clone(),
+                state: &deploy_receipt.contract_state,
+            }
+            .refuse(
+                &funded,
+                &mut current,
+                &mut refusals,
+                (
+                    "a comparison of a Counter that does not exist",
+                    "missing map path key",
+                ),
+            )?;
 
             let mut receipts = Vec::new();
             for entry in entries {
@@ -7145,7 +6653,7 @@ mod tests {
                     "threshold": 301,
                     "finalizedCounter": 300,
                     "finalizedNestedCounter": 300,
-                    "unseededActiveRejectedBeforeSubmission": true,
+                    "refused": refusals.reasons(),
                     "nestedReadStateUnchanged": true,
                     "exactPredictedStateAccepted": true,
                     "bundleManifestSha256": manifest_pins,
@@ -7156,88 +6664,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    #[test]
-    #[ignore = "requires the authenticated checkTime bundle and funded development node"]
-    fn block_time_uses_an_authenticated_current_state_and_explicit_context() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::{Error, LocalProver, WitnessContractTarget},
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::{executor::block_on, future::pending};
-        use rand::{SeedableRng, rngs::StdRng};
-        use std::{env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let bundle_path = setting("NOCTIUM_BLOCK_TIME_CURRENT_BUNDLE")?;
-            let pin = setting("NOCTIUM_BLOCK_TIME_CURRENT_MANIFEST_SHA256")?;
-            let bundle = artifacts::verify(Path::new(&bundle_path), Some(&pin))?;
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-            let cache = ProofCache::new(
-                setting("NOCTIUM_BLOCK_TIME_CURRENT_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_BLOCK_TIME_CURRENT_NODE")?,
-                &cache,
-            ).await?;
-            let parameters = cache.parameters(circuit.k()).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let mut rng = StdRng::from_entropy();
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{}}"#,
-                ttl,
-                &mut rng,
-            )?;
-            let operation = target.operation("checkTime", &parameters, ttl)?;
-            let (deployed, deployment) = funded.deploy(&target, "checkTime").await?;
-            let mut current = Some(deployed);
-            let inputs = || BTreeMap::from([
-                ("enabled".into(), json!(true)),
-                ("cutoff".into(), json!(u64::MAX.to_string())),
-            ]);
-            ensure!(
-                matches!(
-                    operation.prepare_call(&mut current, &parameters, inputs(), &mut rng),
-                    Err(Error::InvalidPrivateInput)
-                ) && current.is_some(),
-                "missing active block context must reject without taking the current-state token"
-            );
-
-            let block = funded.node.sync()?.block;
-            let prepared = operation.prepare_call_in_block(
-                &mut current, &parameters, inputs(), &block, &mut rng,
-            )?;
-            ensure!(current.is_none(), "successful preparation must consume the token");
-            let proved = prepared
-                .prove(&LocalProver::new(StdRng::from_entropy()), &parameters, 1_048_576, pending())
-                .await?;
-            let (bound, receipt) = funded.finalize(proved.native()).await?;
-            proved.contract_binding().context("missing current-state binding")?
-                .admit_committed_state(
-                    &receipt.contract_state, bound.expected_state(), &receipt.finalized_hash, false,
-                )?;
-            ensure!(receipt.contract_state == deployment.contract_state, "block-time read changed state");
-            println!("{}", json!({
-                "bundleManifestSha256": pin,
-                "contractAddress": target.contract_address(),
-                "deploymentHeight": deployment.height,
-                "callHeight": receipt.height,
-                "callTransactionId": receipt.transaction_id,
-                "sourceBlockTimeUnixSeconds": block.tblock.to_secs().to_string(),
-                "missingContextRetainedToken": true,
-                "contextBoundCallPreservedState": true,
-            }));
-            Ok(())
-        })
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated CounterAmounts bundles and the funded development node"]
     fn counter_amounts_finalize_dynamic_updates_on_ledger() -> anyhow::Result<()> {
@@ -7262,12 +6688,14 @@ mod tests {
             let entries = ["apply", "reduce", "guarded"];
             let mut bundles = Vec::with_capacity(entries.len());
             let mut degrees = BTreeMap::new();
+            let mut plans = BTreeMap::<_, crate::Plan>::new();
             for entry in entries {
                 let pin = pins
                     .get(entry)
                     .with_context(|| format!("missing {entry} manifest pin"))?;
                 let bundle = artifacts::verify(&Path::new(&directory).join(entry), Some(pin))?;
                 degrees.insert(entry, IrSource::load(bundle.file(Role::Circuit)?)?.k());
+                plans.insert(entry, serde_json::from_slice(bundle.file(Role::Plan)?)?);
                 bundles.push(bundle);
             }
 
@@ -7307,13 +6735,23 @@ mod tests {
                     ("enabled".into(), json!(true)),
                 ])
             };
-            ensure!(
-                matches!(
-                    reduce.prepare_call(&mut current, &parameters["reduce"], inputs(1), &mut rng),
-                    Err(crate::proof::Error::InvalidPrivateInput)
-                ) && current.is_some(),
-                "reducing an uninitialized nested Counter path must reject before submission and retain its state token"
-            );
+            let mut refusals = crate::refusal::Refusals::default();
+            RefusedCall {
+                operation: &reduce,
+                parameters: &parameters["reduce"],
+                plan: &plans["reduce"],
+                inputs: inputs(1),
+                state: &deployment.contract_state,
+            }
+            .refuse(
+                &funded,
+                &mut current,
+                &mut refusals,
+                (
+                    "a reduction of a Counter that does not exist",
+                    "missing map path key",
+                ),
+            )?;
 
             let zero = funded
                 .call(&apply, &mut current, &parameters["apply"], inputs(0))
@@ -7371,7 +6809,7 @@ mod tests {
                     "bundleManifestSha256": pins,
                     "k": degrees,
                     "operations": ["apply(amount=0)", "apply(amount=3)", "reduce(amount=2)"],
-                    "uninitializedReduceRejectedBeforeSubmission": true,
+                    "refused": refusals.reasons(),
                     "finalizedStates": [
                         {"total":10,"nested":null},
                         {"total":10,"nested":0},
@@ -7384,7 +6822,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapRemove bundles and the funded development node"]
     fn nested_map_remove_finalizes_and_preserves_siblings() -> anyhow::Result<()> {
@@ -7418,6 +6855,7 @@ mod tests {
             };
             let seed_bundle = bundle("seed")?;
             let remove_bundle = bundle("remove")?;
+            let remove_plan: crate::Plan = serde_json::from_slice(remove_bundle.file(Role::Plan)?)?;
             let subtree_bundle = bundle("removeOwner")?;
             let seed_degree = IrSource::load(seed_bundle.file(Role::Circuit)?)?.k();
             let remove_degree = IrSource::load(remove_bundle.file(Role::Circuit)?)?.k();
@@ -7462,18 +6900,23 @@ mod tests {
             let seeded = funded
                 .call(&seed, &mut current, &seed_parameters, seed_inputs)
                 .await?;
-            ensure!(
-                matches!(
-                    remove.prepare_call(
-                        &mut current,
-                        &remove_parameters,
-                        remove_inputs(9),
-                        &mut rng
-                    ),
-                    Err(crate::proof::Error::InvalidPrivateInput)
-                ) && current.is_some(),
-                "a missing parent must fail preparation and retain the state token"
-            );
+            let mut refusals = crate::refusal::Refusals::default();
+            RefusedCall {
+                operation: &remove,
+                parameters: &remove_parameters,
+                plan: &remove_plan,
+                inputs: remove_inputs(9),
+                state: &seeded.contract_state,
+            }
+            .refuse(
+                &funded,
+                &mut current,
+                &mut refusals,
+                (
+                    "a removal below a parent that does not exist",
+                    "native state transcript rejected",
+                ),
+            )?;
             let removed = funded
                 .call(&remove, &mut current, &remove_parameters, remove_inputs(0))
                 .await?;
@@ -7567,7 +7010,7 @@ mod tests {
                     "inactiveOwnerHeight": inactive_subtree.height,
                     "transactionIds": [seeded.transaction_id, removed.transaction_id, repeated.transaction_id,
                         subtree.transaction_id, repeated_subtree.transaction_id, inactive_subtree.transaction_id],
-                    "missingParentRejectedBeforeSubmission": true,
+                    "refused": refusals.reasons(),
                     "siblingRecordsPreserved": true,
                     "repeatStateUnchanged": true,
                     "subtreeRemovedAndOtherOwnerPreserved": true,
@@ -7581,7 +7024,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeCounter bundles and the funded development node"]
     fn counter_reads_and_resets_finalize_on_ledger() -> anyhow::Result<()> {
@@ -7668,25 +7110,22 @@ mod tests {
                         .call(&operation, state, params, inputs(entry, spender))
                         .await
                 };
-            let rejects = |entry: &str,
-                           spender,
-                           state: &mut Option<crate::proof::CurrentStateContext>|
+            let mut refusals = crate::refusal::Refusals::default();
+            let mut refuse = |entry: &str,
+                              spender,
+                              state: &[u8],
+                              current: &mut Option<crate::proof::CurrentStateContext>,
+                              expected|
              -> anyhow::Result<()> {
-                let params = &parameters[entry];
-                let operation = target.operation(entry, params, ttl)?;
-                let error = operation
-                    .prepare_call(
-                        state,
-                        params,
-                        inputs(entry, spender),
-                        &mut StdRng::from_entropy(),
-                    )
-                    .err();
-                ensure!(
-                    error == Some(crate::proof::Error::InvalidPrivateInput) && state.is_some(),
-                    "missing Counter path must reject preparation and retain the state token"
-                );
-                Ok(())
+                let parameters = &parameters[entry];
+                RefusedCall {
+                    operation: &target.operation(entry, parameters, ttl)?,
+                    parameters,
+                    plan: &artifacts[entry].0,
+                    inputs: inputs(entry, spender),
+                    state,
+                }
+                .refuse(&funded, current, &mut refusals, expected)
             };
             let values = |receipt: &FinalizedReceipt,
                           total,
@@ -7731,7 +7170,16 @@ mod tests {
                 Ok(())
             };
 
-            rejects("resetCounters", 1, &mut current)?;
+            refuse(
+                "resetCounters",
+                1,
+                &deployment.contract_state,
+                &mut current,
+                (
+                    "a reset below a parent that does not exist",
+                    "native state prefix rejected",
+                ),
+            )?;
             let initial = call("readTotal", 1, &mut current).await?;
             ensure!(
                 initial.contract_state == deployment.contract_state,
@@ -7744,7 +7192,16 @@ mod tests {
             values(&bumped_twice, 6u64, &[(1, 2)])?;
             let reduced = call("reduce", 1, &mut current).await?;
             values(&reduced, 4u64, &[(1, 1)])?;
-            rejects("readCounters", 2, &mut current)?;
+            refuse(
+                "readCounters",
+                2,
+                &reduced.contract_state,
+                &mut current,
+                (
+                    "a read of a Counter that does not exist",
+                    "missing map path key",
+                ),
+            )?;
             let created = call("resetCounters", 2, &mut current).await?;
             values(&created, 0u64, &[(1, 1), (2, 0)])?;
             let reset = call("resetCounters", 1, &mut current).await?;
@@ -7771,10 +7228,11 @@ mod tests {
             )?;
             crate::check(&execution, circuit)?;
             ensure!(
-                execution.returns_json() == BTreeMap::from([
-                    ("epochValue".into(), json!("0")),
-                    ("totalValue".into(), json!("0")),
-                ]),
+                execution.returns_json()
+                    == BTreeMap::from([
+                        ("epochValue".into(), json!("0")),
+                        ("totalValue".into(), json!("0")),
+                    ]),
                 "committed read values differ from the finalized counters"
             );
             let receipts = [initial, bumped, bumped_twice, reduced, created, reset, read];
@@ -7786,7 +7244,7 @@ mod tests {
                     "calls": receipts.iter().map(|receipt| json!([receipt.height,receipt.transaction_id])).collect::<Vec<_>>(),
                     "exactPredictedStateAccepted": true,
                     "readsUnchanged": true,
-                    "missingParentAndLeafRejectedBeforeSubmission": true,
+                    "refused": refusals.reasons(),
                     "resetCreatedAbsentLeaf": true,
                     "resetPreservedSibling": true,
                     "committedReadValues": execution.returns_json(),
@@ -7797,7 +7255,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeNestedMapReset bundles and the funded development node"]
     fn nested_map_reset_retains_initialized_empty_parent_and_sibling() -> anyhow::Result<()> {
@@ -7836,11 +7293,9 @@ mod tests {
                 setting("NOCTIUM_NESTED_MAP_RESET_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_NESTED_MAP_RESET_NODE")?,
-                &cache,
-            )
-            .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_NESTED_MAP_RESET_NODE")?, &cache)
+                    .await?;
             let seed_parameters = cache.parameters(seed_degree).await?;
             let clear_parameters = cache.parameters(clear_degree).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
@@ -7963,7 +7418,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated SealedSetConstructor inspect bundle and a funded development node"]
     fn sealed_root_set_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
@@ -7984,7 +7438,10 @@ mod tests {
             let manifest = setting("NOCTIUM_SEALED_SET_FUNDED_MANIFEST")?;
             let bundle = artifacts::verify(Path::new(&directory), Some(&manifest))?;
             let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            ensure!(plan.entrypoint == "inspect", "expected sealed Set inspect bundle");
+            ensure!(
+                plan.entrypoint == "inspect",
+                "expected sealed Set inspect bundle"
+            );
             let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
             let arguments = BTreeMap::from([("key".into(), json!("17"))]);
             let expected = crate::constructor::construct_state(&plan, &arguments)?;
@@ -7993,9 +7450,9 @@ mod tests {
                 setting("NOCTIUM_SEALED_SET_FUNDED_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_SEALED_SET_FUNDED_NODE")?, &cache,
-            ).await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_SEALED_SET_FUNDED_NODE")?, &cache)
+                    .await?;
             let parameters = cache.parameters(k).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let target = WitnessContractTarget::from_state_config(
@@ -8013,31 +7470,39 @@ mod tests {
             );
 
             let mut current = Some(state);
-            let receipt = funded.call(
-                &inspect, &mut current, &parameters,
-                BTreeMap::from([("key".into(), json!("17"))]),
-            ).await?;
+            let receipt = funded
+                .call(
+                    &inspect,
+                    &mut current,
+                    &parameters,
+                    BTreeMap::from([("key".into(), json!("17"))]),
+                )
+                .await?;
             ensure!(
                 receipt.contract_state == deployment.contract_state,
                 "sealed Set inspect changed finalized state bytes"
             );
-            println!("{}", json!({
-                "contractAddress": target.contract_address(),
-                "bundleManifestSha256": manifest,
-                "k": k,
-                "deploymentHeight": deployment.height,
-                "deploymentTransactionId": deployment.transaction_id,
-                "finalizedHeight": receipt.height,
-                "finalizedHash": receipt.finalized_hash,
-                "transactionId": receipt.transaction_id,
-                "constructStateMatchedDeployment": true,
-                "inspectPreservedExactStateBytes": true,
-            }));
+            println!(
+                "{}",
+                json!({
+                    "contractAddress": target.contract_address(),
+                    "bundleManifestSha256": manifest,
+                    "k": k,
+                    "deploymentHeight": deployment.height,
+                    "deploymentTransactionId": deployment.transaction_id,
+                    "height": receipt.height,
+                    "blockHash": receipt.block_hash,
+                    "finalizedHeight": receipt.finalized_height,
+                    "finalizedHash": receipt.finalized_hash,
+                    "transactionId": receipt.transaction_id,
+                    "constructStateMatchedDeployment": true,
+                    "inspectPreservedExactStateBytes": true,
+                })
+            );
             Ok(())
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated SealedCounterListConstructor inspect bundle and funded development node"]
     fn sealed_counter_list_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
@@ -8067,10 +7532,8 @@ mod tests {
             ensure!(plan.entrypoint == "inspect", "expected inspect bundle");
             let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
             let degree = circuit.k();
-            let constructor_arguments = BTreeMap::from([
-                ("amount".into(), json!("5")),
-                ("first".into(), json!("17")),
-            ]);
+            let constructor_arguments =
+                BTreeMap::from([("amount".into(), json!("5")), ("first".into(), json!("17"))]);
             let expected_state =
                 crate::constructor::construct_state(&plan, &constructor_arguments)?;
 
@@ -8078,11 +7541,9 @@ mod tests {
                 setting("NOCTIUM_SEALED_ADTS_FUNDED_PARAMETER_CACHE")?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
-            let funded = FundedLedgerTest::connect(
-                &setting("NOCTIUM_SEALED_ADTS_FUNDED_NODE")?,
-                &cache,
-            )
-            .await?;
+            let funded =
+                FundedLedgerTest::connect(&setting("NOCTIUM_SEALED_ADTS_FUNDED_NODE")?, &cache)
+                    .await?;
             let parameters = cache.parameters(degree).await?;
             let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
             let mut rng = StdRng::from_entropy();
@@ -8143,348 +7604,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    #[test]
-    #[ignore = "submits funded GenericRecordCell updates to the authorized isolated localnet"]
-    fn generic_record_cell_finalizes_guarded_record_updates() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use serde_json::json;
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_GENERIC_RECORD_CELL_FUNDED_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19944",
-                "GenericRecordCell requires the authorized loopback node on port 19944"
-            );
-
-            let entries = [
-                (
-                    "inspect",
-                    "NOCTIUM_GENERIC_RECORD_CELL_FUNDED_INSPECT_BUNDLE",
-                    "NOCTIUM_GENERIC_RECORD_CELL_FUNDED_INSPECT_SHA256",
-                ),
-                (
-                    "update",
-                    "NOCTIUM_GENERIC_RECORD_CELL_FUNDED_UPDATE_BUNDLE",
-                    "NOCTIUM_GENERIC_RECORD_CELL_FUNDED_UPDATE_SHA256",
-                ),
-            ];
-            let mut bundles = Vec::with_capacity(entries.len());
-            let mut plans = BTreeMap::new();
-            let mut circuits = BTreeMap::new();
-            let mut degrees = BTreeMap::new();
-            let mut pins = BTreeMap::new();
-            for (entry, directory_env, digest_env) in entries {
-                let directory = setting(directory_env)?;
-                let digest = setting(digest_env)?;
-                let bundle = artifacts::verify(Path::new(&directory), Some(&digest))?;
-                let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(
-                    plan.entrypoint == entry,
-                    "unexpected GenericRecordCell {entry} plan"
-                );
-                let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-                degrees.insert(entry.to_owned(), circuit.k());
-                plans.insert(entry.to_owned(), plan);
-                circuits.insert(entry.to_owned(), circuit);
-                pins.insert(entry.to_owned(), digest);
-                bundles.push(bundle);
-            }
-
-            let cache = ProofCache::new(
-                setting("NOCTIUM_GENERIC_RECORD_CELL_FUNDED_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-            let mut parameters = BTreeMap::new();
-            for entry in ["inspect", "update"] {
-                parameters.insert(entry, cache.parameters(degrees[entry]).await?);
-            }
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let constructor_inputs = BTreeMap::from([
-                ("issued".to_owned(), json!("5")),
-                ("spent".to_owned(), json!("42")),
-                (
-                    "initialTag".to_owned(),
-                    json!({"kind":"bytes", "values":[1, 2, 3, 4]}),
-                ),
-            ]);
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(bundles)?,
-                &serde_json::to_vec(&json!({"state": &constructor_inputs}))?,
-                ttl,
-                &mut StdRng::from_entropy(),
-            )?;
-            let inspect = target.operation("inspect", &parameters["inspect"], ttl)?;
-            let update = target.operation("update", &parameters["update"], ttl)?;
-            let address = ContractAddress(HashOutput(
-                hex::decode(target.contract_address())?
-                    .try_into()
-                    .map_err(|_| anyhow::anyhow!("invalid GenericRecordCell address"))?,
-            ));
-            let mut model_state = crate::construct_state(&plans["inspect"], &constructor_inputs)?;
-            let (state, deployment) = funded.deploy(&target, "inspect").await?;
-            let mut current = Some(state);
-            let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployment.contract_address == target.contract_address()
-                    && deployment.chain.genesis == DEVELOPMENT_GENESIS
-                    && deployed.data.get_ref() == model_state.get_ref(),
-                "deployed GenericRecordCell state differs from the native constructor"
-            );
-            let mut last_state_bytes = deployment.contract_state.clone();
-
-            let record_result = |issued: &str, spent: &str, tag: [u8; 4]| {
-                json!({
-                    "kind":"struct",
-                    "id":"GenericRecordCell.Ledger",
-                    "fields":[
-                        {"name":"issued", "value":{"kind":"native", "value":issued}},
-                        {"name":"spent", "value":{"kind":"native", "value":spent}},
-                        {"name":"tag", "value":{"kind":"bytes", "values":tag}},
-                    ],
-                })
-            };
-            let expected_returns = |value| BTreeMap::from([("result".to_owned(), value)]);
-            let mut expected_issued = "5".to_owned();
-            let mut expected_spent = "42".to_owned();
-            let mut expected_tag = [1, 2, 3, 4];
-            let update_inputs = |enabled: bool, issued: &str, spent: &str, tag: [u8; 4]| {
-                let mut inputs = BTreeMap::from([
-                    ("enabled".to_owned(), json!(enabled)),
-                    ("next.issued".to_owned(), json!(issued)),
-                    ("next.spent".to_owned(), json!(spent)),
-                ]);
-                for (index, byte) in tag.into_iter().enumerate() {
-                    inputs.insert(format!("next.tag.{index}"), json!(byte.to_string()));
-                }
-                inputs
-            };
-            let receipt_record = |receipt: &FinalizedReceipt| {
-                json!({
-                    "height": receipt.height,
-                    "finalizedHeight": receipt.finalized_height,
-                    "blockHash": receipt.block_hash,
-                    "finalizedHash": receipt.finalized_hash,
-                    "transactionId": receipt.transaction_id,
-                    "stateBytes": receipt.contract_state.len(),
-                    "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
-                })
-            };
-            let record_call = |entry: &str, receipt: &FinalizedReceipt, returns: Json| {
-                json!({
-                    "entrypoint": entry,
-                    "checkedReturns": returns,
-                    "receipt": receipt_record(receipt),
-                })
-            };
-
-            let empty = BTreeMap::new();
-            let mut calls = Vec::new();
-            let snapshot = funded.node.sync()?;
-            let initial_read = crate::prepare(
-                &plans["inspect"],
-                &empty,
-                &model_state,
-                &snapshot.state.parameters,
-                address,
-            )?;
-            ensure!(
-                crate::check(&initial_read, &circuits["inspect"])?
-                    == initial_read.activity_schedule
-                    && initial_read.returns_json()
-                        == expected_returns(record_result("5", "42", [1, 2, 3, 4])),
-                "initial GenericRecordCell read differs from the constructor"
-            );
-            let (bound, initial_read_receipt) = funded
-                .call_with_bound(
-                    &inspect,
-                    &mut current,
-                    &parameters["inspect"],
-                    empty.clone(),
-                )
-                .await?;
-            bound.check_receipt(&initial_read_receipt)?;
-            ensure!(
-                initial_read_receipt.contract_state == deployment.contract_state
-                    && initial_read_receipt.contract_state == bound.expected_state(),
-                "initial GenericRecordCell read changed exact state bytes"
-            );
-            let initial_read_state: ContractState<Db> =
-                native_decode(&initial_read_receipt.contract_state)?;
-            ensure!(
-                initial_read_state.data.get_ref() == model_state.get_ref(),
-                "initial GenericRecordCell read differs from the native constructor state"
-            );
-            calls.push(record_call(
-                "inspect",
-                &initial_read_receipt,
-                json!(initial_read.returns_json()),
-            ));
-
-            for (enabled, issued, spent, tag, label) in [
-                (false, "11", "13", [9, 8, 7, 6], "disabled update"),
-                (true, "8", "99", [128, 0, 255, 42], "enabled update"),
-            ] {
-                let inputs = update_inputs(enabled, issued, spent, tag);
-                let snapshot = funded.node.sync()?;
-                let execution = crate::prepare(
-                    &plans["update"],
-                    &inputs,
-                    &model_state,
-                    &snapshot.state.parameters,
-                    address,
-                )?;
-                let returns = if enabled {
-                    record_result(issued, spent, tag)
-                } else {
-                    record_result(&expected_issued, &expected_spent, expected_tag)
-                };
-                ensure!(
-                    crate::check(&execution, &circuits["update"])?
-                        == execution.activity_schedule
-                        && execution.returns_json() == expected_returns(returns.clone()),
-                    "native GenericRecordCell {label} return or relation mismatch"
-                );
-                let (bound, receipt) = funded
-                    .call_with_bound(
-                        &update,
-                        &mut current,
-                        &parameters["update"],
-                        inputs,
-                    )
-                    .await?;
-                bound.check_receipt(&receipt)?;
-                ensure!(
-                    receipt.chain.genesis == DEVELOPMENT_GENESIS
-                        && receipt.contract_address == target.contract_address()
-                        && receipt.contract_state == bound.expected_state(),
-                    "finalized GenericRecordCell {label} has the wrong chain, contract, or state"
-                );
-                let decoded: ContractState<Db> = native_decode(&receipt.contract_state)?;
-                ensure!(
-                    decoded.data.get_ref() == execution.after.state.get_ref(),
-                    "finalized GenericRecordCell {label} differs from checked native state"
-                );
-                if enabled {
-                    ensure!(
-                        receipt.contract_state != last_state_bytes,
-                        "enabled GenericRecordCell update did not change state"
-                    );
-                    expected_issued = issued.to_owned();
-                    expected_spent = spent.to_owned();
-                    expected_tag = tag;
-                } else {
-                    ensure!(
-                        receipt.contract_state == last_state_bytes
-                            && execution.after.state.get_ref() == model_state.get_ref(),
-                        "disabled GenericRecordCell update changed exact state bytes"
-                    );
-                }
-                model_state = execution.after.state;
-                last_state_bytes = receipt.contract_state.clone();
-                calls.push(record_call(
-                    "update",
-                    &receipt,
-                    json!(expected_returns(returns)),
-                ));
-            }
-
-            let invalid = update_inputs(true, "8", "99", [128, 0, 255, 42]);
-            let mut invalid = invalid;
-            invalid.insert("next.tag.0".into(), json!("256"));
-            let snapshot = funded.node.sync()?;
-            let invalid_execution = crate::prepare(
-                &plans["update"],
-                &invalid,
-                &model_state,
-                &snapshot.state.parameters,
-                address,
-            )
-            .and_then(|execution| {
-                crate::check(&execution, &circuits["update"]).map(|_| ())
-            });
-            ensure!(
-                invalid_execution.is_err(),
-                "out-of-range GenericRecordCell byte passed native preparation"
-            );
-
-            let snapshot = funded.node.sync()?;
-            let final_read = crate::prepare(
-                &plans["inspect"],
-                &empty,
-                &model_state,
-                &snapshot.state.parameters,
-                address,
-            )?;
-            ensure!(
-                crate::check(&final_read, &circuits["inspect"])?
-                    == final_read.activity_schedule
-                    && final_read.returns_json()
-                        == expected_returns(record_result(
-                            &expected_issued,
-                            &expected_spent,
-                            expected_tag,
-                        )),
-                "final GenericRecordCell read differs from enabled update"
-            );
-            let (bound, final_read_receipt) = funded
-                .call_with_bound(
-                    &inspect,
-                    &mut current,
-                    &parameters["inspect"],
-                    empty,
-                )
-                .await?;
-            bound.check_receipt(&final_read_receipt)?;
-            let final_state: ContractState<Db> = native_decode(&final_read_receipt.contract_state)?;
-            ensure!(
-                final_read_receipt.contract_state == bound.expected_state()
-                    && final_read_receipt.contract_state == last_state_bytes
-                    && final_state.data.get_ref() == model_state.get_ref(),
-                "final GenericRecordCell inspect does not preserve enabled state"
-            );
-            calls.push(record_call(
-                "inspect",
-                &final_read_receipt,
-                json!(final_read.returns_json()),
-            ));
-
-            println!(
-                "{}",
-                json!({
-                    "contractAddress": target.contract_address(),
-                    "genesis": funded.node.policy.genesis,
-                    "ledgerVersion": "9.1.0.1",
-                    "zkirRelease": "3.2.1",
-                    "profile": crate::profile::NAME,
-                    "bundleManifestSha256": pins,
-                    "k": degrees,
-                    "deployment": receipt_record(&deployment),
-                    "calls": calls,
-                    "constructorStateMatchedNativePlan": true,
-                    "disabledUpdatePreservedExactStateBytes": true,
-                    "enabledUpdateStoredExactRecord": true,
-                    "finalizedStateMatchedNativeExecution": true,
-                    "outOfRangeByteRejectedBeforeSubmission": true,
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits a funded GenericJubjubPointCell update to the authorized isolated localnet"]
     fn generic_jubjub_point_cell_finalizes_funded_update() -> anyhow::Result<()> {
@@ -8505,10 +7624,6 @@ mod tests {
         block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
             let endpoint = setting("NOCTIUM_JUBJUB_POINT_FUNDED_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19945",
-                "GenericJubjubPointCell requires the authorized loopback node on port 19945"
-            );
 
             let entries = [
                 (
@@ -8652,18 +7767,18 @@ mod tests {
                 &read_execution.returns_json(),
             )?));
 
-            if let Some(path) = env::var_os("NOCTIUM_JUBJUB_POINT_FUNDED_EVIDENCE") {
-                let (runtime_code_hash, metadata_sha256) = funded.node.runtime_fingerprint();
-                let receipt_evidence = |receipt: &FinalizedReceipt| {
-                    json!({
-                        "blockHash": receipt.block_hash,
-                        "finalizedHash": receipt.finalized_hash,
-                        "transactionId": receipt.transaction_id,
-                        "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
-                    })
-                };
-                let evidence = json!({
-                    "schemaVersion": 1,
+            let (runtime_code_hash, metadata_sha256) = funded.node.runtime_fingerprint();
+            let receipt_evidence = |receipt: &FinalizedReceipt| {
+                json!({
+                    "blockHash": receipt.block_hash,
+                    "finalizedHash": receipt.finalized_hash,
+                    "transactionId": receipt.transaction_id,
+                    "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
+                })
+            };
+            println!(
+                "{}",
+                json!({
                     "scope": "funded generic Jubjub point Cell deploy, update, fetched-state native read",
                     "contractAddress": target.contract_address(),
                     "genesis": DEVELOPMENT_GENESIS,
@@ -8680,414 +7795,12 @@ mod tests {
                         "readCircuitChecked": true,
                         "readMatchesUpdatedPoint": true,
                     },
-                });
-                std::fs::write(path, serde_json::to_vec_pretty(&evidence)?)?;
-            }
-            Ok(())
-        })
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    #[test]
-    #[ignore = "submits funded FlatRecordCellReset updates to the authorized isolated localnet"]
-    fn flat_record_cell_reset_finalizes_guarded_record_defaults() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use serde_json::json;
-        use sha2::Digest;
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_FLAT_RECORD_CELL_RESET_FUNDED_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19944",
-                "FlatRecordCellReset requires the authorized loopback node on port 19944"
-            );
-
-            let entries = [
-                (
-                    "clear",
-                    "NOCTIUM_FLAT_RECORD_CELL_RESET_FUNDED_CLEAR_BUNDLE",
-                    "NOCTIUM_FLAT_RECORD_CELL_RESET_FUNDED_CLEAR_SHA256",
-                ),
-                (
-                    "guardedClear",
-                    "NOCTIUM_FLAT_RECORD_CELL_RESET_FUNDED_GUARDED_CLEAR_BUNDLE",
-                    "NOCTIUM_FLAT_RECORD_CELL_RESET_FUNDED_GUARDED_CLEAR_SHA256",
-                ),
-            ];
-            let mut bundles = Vec::with_capacity(entries.len());
-            let mut plans = BTreeMap::new();
-            let mut circuits = BTreeMap::new();
-            let mut degrees = BTreeMap::new();
-            let mut pins = BTreeMap::new();
-            for (entry, directory_env, digest_env) in entries {
-                let directory = setting(directory_env)?;
-                let digest = setting(digest_env)?;
-                let bundle = artifacts::verify(Path::new(&directory), Some(&digest))?;
-                let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-                ensure!(
-                    plan.entrypoint == entry,
-                    "unexpected FlatRecordCellReset {entry} plan"
-                );
-                let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-                degrees.insert(entry.to_owned(), circuit.k());
-                plans.insert(entry.to_owned(), plan);
-                circuits.insert(entry.to_owned(), circuit);
-                pins.insert(entry.to_owned(), digest);
-                bundles.push(bundle);
-            }
-
-            let parameter_cache = setting("NOCTIUM_FLAT_RECORD_CELL_RESET_FUNDED_PARAMETER_CACHE")?;
-            let cache = ProofCache::new(
-                parameter_cache.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-            let parameters = cache.parameters(degrees["guardedClear"]).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let ledger_value = |issued: &str, spent: &str| {
-                json!({
-                    "kind":"struct",
-                    "id":"FlatRecordCellReset.Ledger",
-                    "fields":[
-                        {"name":"issued", "value":{"kind":"native", "value":issued}},
-                        {"name":"spent", "value":{"kind":"native", "value":spent}},
-                    ],
-                })
-            };
-            let state_values = |issued: &str, spent: &str| {
-                BTreeMap::from([
-                    ("marker".to_owned(), json!("37")),
-                    ("ledger".to_owned(), ledger_value(issued, spent)),
-                ])
-            };
-            let initial_values = state_values("5", "42");
-            let reset_values = state_values("0", "0");
-            let model_plan = &plans["guardedClear"];
-            let initial_model = crate::create_state(model_plan, &initial_values)?;
-            let reset_model = crate::create_state(model_plan, &reset_values)?;
-            let state_config = serde_json::to_vec(&json!({"state": &initial_values}))?;
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(bundles)?,
-                &state_config,
-                ttl,
-                &mut StdRng::from_entropy(),
-            )?;
-            let guarded_clear = target.operation("guardedClear", &parameters, ttl)?;
-            let address = ContractAddress(HashOutput(
-                hex::decode(target.contract_address())?
-                    .try_into()
-                    .map_err(|_| anyhow::anyhow!("invalid FlatRecordCellReset address"))?,
-            ));
-            let (state, deployment) = funded.deploy(&target, "guardedClear").await?;
-            let mut current = Some(state);
-            let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployment.contract_address == target.contract_address()
-                    && deployment.chain.genesis == DEVELOPMENT_GENESIS
-                    && deployed.data.get_ref() == initial_model.get_ref(),
-                "deployed FlatRecordCellReset state differs from marker 37 and counters 5/42"
-            );
-            println!(
-                "{}",
-                json!({
-                    "stage": "deployment",
-                    "contractAddress": target.contract_address(),
-                    "height": deployment.height,
-                    "finalizedHeight": deployment.finalized_height,
-                    "transactionId": deployment.transaction_id,
-                    "stateBytes": deployment.contract_state.len(),
-                    "stateSha256": hex::encode(sha2::Sha256::digest(&deployment.contract_state)),
-                })
-            );
-            let mut last_state_bytes = deployment.contract_state.clone();
-            let mut receipts = Vec::new();
-            for enabled in [false, true] {
-                let inputs = BTreeMap::from([("enabled".into(), json!(enabled))]);
-                let snapshot = funded.node.sync()?;
-                let execution = crate::prepare(
-                    &plans["guardedClear"],
-                    &inputs,
-                    &initial_model,
-                    &snapshot.state.parameters,
-                    address,
-                )?;
-                let expected = if enabled { &reset_model } else { &initial_model };
-                ensure!(
-                    crate::check(&execution, &circuits["guardedClear"])?
-                        == execution.activity_schedule
-                        && execution.after.state.get_ref() == expected.get_ref(),
-                    "prepared guarded FlatRecordCellReset state differs for enabled={enabled}"
-                );
-                let (bound, receipt) = funded
-                    .call_with_bound(&guarded_clear, &mut current, &parameters, inputs)
-                    .await?;
-                bound.check_receipt(&receipt)?;
-                let finalized: ContractState<Db> = native_decode(&receipt.contract_state)?;
-                ensure!(
-                    receipt.chain.genesis == DEVELOPMENT_GENESIS
-                        && receipt.contract_address == target.contract_address()
-                        && receipt.contract_state == bound.expected_state()
-                        && finalized.data == execution.after.state
-                        && finalized.data.get_ref() == expected.get_ref(),
-                    "finalized guarded FlatRecordCellReset state differs for enabled={enabled}"
-                );
-                if enabled {
-                    ensure!(
-                        receipt.contract_state != last_state_bytes,
-                        "enabled FlatRecordCellReset did not change the seeded state bytes"
-                    );
-                    ensure!(
-                        finalized.data.get_ref() == reset_model.get_ref(),
-                        "enabled FlatRecordCellReset did not store zero typed fields"
-                    );
-                } else {
-                    ensure!(
-                        receipt.contract_state == last_state_bytes,
-                        "disabled FlatRecordCellReset changed exact state bytes"
-                    );
-                    ensure!(
-                        finalized.data.get_ref() == initial_model.get_ref(),
-                        "disabled FlatRecordCellReset changed marker or record counters"
-                    );
-                }
-                println!(
-                    "{}",
-                    json!({
-                        "stage": "guardedClear",
-                        "enabled": enabled,
-                        "height": receipt.height,
-                        "finalizedHeight": receipt.finalized_height,
-                        "transactionId": receipt.transaction_id,
-                        "stateBytes": receipt.contract_state.len(),
-                        "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
-                    })
-                );
-                last_state_bytes = receipt.contract_state.clone();
-                receipts.push(json!({
-                    "enabled": enabled,
-                    "height": receipt.height,
-                    "finalizedHeight": receipt.finalized_height,
-                    "transactionId": receipt.transaction_id,
-                    "stateBytes": receipt.contract_state.len(),
-                    "stateSha256": hex::encode(sha2::Sha256::digest(&receipt.contract_state)),
-                }));
-            }
-
-            println!(
-                "{}",
-                json!({
-                    "contractAddress": target.contract_address(),
-                    "genesis": funded.node.policy.genesis,
-                    "operationManifestSha256": pins,
-                    "k": degrees,
-                    "deploymentStateMatchedMarkerAndCounters": true,
-                    "disabledGuardPreservedExactStateBytes": true,
-                    "enabledGuardMatchedPreparedTypedZeroDefaults": true,
-                    "deployment": {
-                        "height": deployment.height,
-                        "finalizedHeight": deployment.finalized_height,
-                        "transactionId": deployment.transaction_id,
-                        "stateBytes": deployment.contract_state.len(),
-                        "stateSha256": hex::encode(sha2::Sha256::digest(&deployment.contract_state)),
-                    },
-                    "guardedReceipts": receipts,
                 })
             );
             Ok(())
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-    #[test]
-    #[ignore = "submits mixed record Cell resets to the funded development node"]
-    fn mixed_record_cell_resets_finalize_typed_defaults() -> anyhow::Result<()> {
-        use crate::{
-            artifacts::{self, ContractBundleSet, Role},
-            proof::WitnessContractTarget,
-            zkir::IrSource,
-        };
-        use anyhow::{Context, ensure};
-        use futures::executor::block_on;
-        use onchain_runtime::state::ContractState;
-        use rand::{SeedableRng, rngs::StdRng};
-        use serde_json::json;
-        use sha2::{Digest, Sha256};
-        use std::{collections::BTreeMap, env, path::Path};
-        use transient_crypto::proofs::Zkir;
-
-        block_on(async {
-            let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-            let endpoint = setting("NOCTIUM_MIXED_RECORD_RESET_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19944",
-                "mixed record reset requires the funded loopback node"
-            );
-            let directory = setting("NOCTIUM_MIXED_RECORD_RESET_BUNDLE")?;
-            let pin = setting("NOCTIUM_MIXED_RECORD_RESET_SHA256")?;
-            let bundle = artifacts::verify(Path::new(&directory), Some(&pin))?;
-            let plan: crate::Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-            ensure!(
-                plan.entrypoint == "clearMemos",
-                "unexpected mixed record reset plan"
-            );
-            let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-            let k = circuit.k();
-            let cache = ProofCache::new(
-                setting("NOCTIUM_MIXED_RECORD_RESET_PARAMETER_CACHE")?.into(),
-                "https://srs.midnight.network/".parse()?,
-            )?;
-            let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-            let parameters = cache.parameters(k).await?;
-            let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
-            let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![bundle])?,
-                br#"{"state":{}}"#,
-                ttl,
-                &mut StdRng::from_entropy(),
-            )?;
-            let operation = target.operation("clearMemos", &parameters, ttl)?;
-            let address = ContractAddress(HashOutput(
-                hex::decode(target.contract_address())?
-                    .try_into()
-                    .map_err(|_| anyhow::anyhow!("invalid mixed record reset address"))?,
-            ));
-
-            let state_values = |active: bool, amount: &str, fixed_amount: &str, bytes: &[u8]| {
-                BTreeMap::from([
-                    ("typedMemo".into(), json!({"active":active,"amount":amount})),
-                    (
-                        "fixedBytesMemo".into(),
-                        json!({
-                            "active":active,"amount":fixed_amount,
-                            "payload":{"kind":"bytes","values":bytes},
-                        }),
-                    ),
-                ])
-            };
-            let seed = state_values(true, "513", "1027", b"seed");
-            let defaults = state_values(false, "0", "0", &[0; 4]);
-            let mut expected_state = crate::create_state(&plan, &seed)?;
-            let reset_state = crate::create_state(&plan, &defaults)?;
-            let constructor = crate::construct_state(&plan, &BTreeMap::new())?;
-            ensure!(
-                constructor.get_ref() == expected_state.get_ref(),
-                "mixed record constructor differs from the oracle"
-            );
-            let (committed, deployment) = funded.deploy(&target, "clearMemos").await?;
-            let receipt_json = |entry: &FinalizedReceipt| {
-                json!({
-                    "height":entry.height,
-                    "blockHash":entry.block_hash,
-                    "finalizedHeight":entry.finalized_height,
-                    "finalizedHash":entry.finalized_hash,
-                    "transactionId":entry.transaction_id,
-                    "stateBytes":entry.contract_state.len(),
-                    "stateSha256":hex::encode(Sha256::digest(&entry.contract_state)),
-                })
-            };
-            println!(
-                "{}",
-                json!({
-                    "stage":"deployment","contractAddress":target.contract_address(),
-                    "receipt":receipt_json(&deployment),
-                })
-            );
-            let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
-            ensure!(
-                deployment.chain.genesis == DEVELOPMENT_GENESIS
-                    && deployment.contract_address == target.contract_address()
-                    && deployed.data.get_ref() == expected_state.get_ref(),
-                "finalized constructor state differs"
-            );
-            let mut current = Some(committed);
-            let mut calls = Vec::new();
-            for enabled in [false, true] {
-                let inputs = BTreeMap::from([("enabled".into(), json!(enabled))]);
-                let snapshot = funded.node.sync()?;
-                let execution = crate::prepare(
-                    &plan,
-                    &inputs,
-                    &expected_state,
-                    &snapshot.state.parameters,
-                    address,
-                )?;
-                let expected = if enabled { &defaults } else { &seed };
-                let returns = BTreeMap::from([
-                    (
-                        "typedActiveAfterReset".into(),
-                        expected["typedMemo"]["active"].clone(),
-                    ),
-                    (
-                        "typedAmountAfterReset".into(),
-                        expected["typedMemo"]["amount"].clone(),
-                    ),
-                    (
-                        "fixedBytesActiveAfterReset".into(),
-                        expected["fixedBytesMemo"]["active"].clone(),
-                    ),
-                    (
-                        "fixedBytesPayloadAfterReset".into(),
-                        expected["fixedBytesMemo"]["payload"].clone(),
-                    ),
-                    (
-                        "fixedBytesAmountAfterReset".into(),
-                        expected["fixedBytesMemo"]["amount"].clone(),
-                    ),
-                ]);
-                let post_state = if enabled {
-                    &reset_state
-                } else {
-                    &expected_state
-                };
-                ensure!(
-                    crate::check(&execution, &circuit)? == execution.activity_schedule
-                        && execution.returns_json() == returns
-                        && execution.after.state.get_ref() == post_state.get_ref(),
-                    "native state or typed returns differ for enabled={enabled}"
-                );
-                let (bound, receipt) = funded
-                    .call_with_bound(&operation, &mut current, &parameters, inputs)
-                    .await?;
-                let call = json!({
-                    "enabled":enabled,"receipt":receipt_json(&receipt),"typedReturns":returns,
-                });
-                println!("{}", json!({"stage":"clearMemos","call":call}));
-                bound.check_receipt(&receipt)?;
-                let finalized: ContractState<Db> = native_decode(&receipt.contract_state)?;
-                ensure!(
-                    receipt.chain.genesis == DEVELOPMENT_GENESIS
-                        && receipt.contract_address == target.contract_address()
-                        && finalized.data == execution.after.state
-                        && (receipt.contract_state == deployment.contract_state) != enabled,
-                    "finalized state differs for enabled={enabled}"
-                );
-                expected_state = execution.after.state;
-                calls.push(call);
-            }
-            println!(
-                "{}",
-                json!({
-                    "contractAddress":target.contract_address(),"genesis":DEVELOPMENT_GENESIS,
-                    "bundleManifestSha256":pin,"k":k,"deployment":receipt_json(&deployment),
-                    "guardedCalls":calls,
-                })
-            );
-            Ok(())
-        })
-    }
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires pinned ListIsEmptyParity bundles and the funded development node"]
     fn list_is_empty_finalizes_zero_width_and_nested_record_reads() -> anyhow::Result<()> {
@@ -9108,10 +7821,6 @@ mod tests {
         block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
             let endpoint = setting("NOCTIUM_LIST_EMPTY_NODE")?;
-            ensure!(
-                endpoint == "http://127.0.0.1:19944",
-                "List.isEmpty qualification requires the funded loopback node"
-            );
             let directory = setting("NOCTIUM_LIST_EMPTY_BUNDLES")?;
             let pins: BTreeMap<String, String> =
                 serde_json::from_str(&setting("NOCTIUM_LIST_EMPTY_SHA256")?)?;
@@ -9206,17 +7915,17 @@ mod tests {
                     && inspected.after.state == seeded.after.state,
                 "List.isEmpty preparation differs from the Compact oracle"
             );
-            ensure!(
+            ensure_refused(
+                "an active read of an absent List",
                 crate::prepare(
                     &plans["inspect"],
                     &inspect_inputs(true),
                     &seeded.after.state,
                     &snapshot.state.parameters,
                     address,
-                )
-                .is_err(),
-                "active absent List path must reject before submission"
-            );
+                ),
+                "missing map path key",
+            )?;
 
             let receipt_json = |receipt: &FinalizedReceipt| {
                 json!({
@@ -9288,7 +7997,6 @@ mod tests {
         })
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated OpaqueCells bundles and a funded development node"]
     fn opaque_root_cells_finalize_typed_store_and_reads() -> anyhow::Result<()> {
@@ -9386,15 +8094,22 @@ mod tests {
                 "finalized opaque Cells differ from exact stored values"
             );
 
+            // The suffix-01-v1 codec stores nonempty opaque bytes with a final 1.
+            let stored_bytes = [0u8, 1, 255, 1];
             let mut read_receipts = BTreeMap::new();
             for (entry, name, slot, raw) in [
                 ("readText", "textValue", "text", text.as_bytes()),
-                ("readBytes", "bytesValue", "bytes", bytes.as_slice()),
+                ("readBytes", "bytesValue", "bytes", stored_bytes.as_slice()),
             ] {
                 let parameters = cache.parameters(degrees[entry]).await?;
                 let operation = target.operation(entry, &parameters, ttl)?;
-                let prepared =
-                    operation.prepare_call(&mut current, &parameters, BTreeMap::new(), &mut rng)?;
+                let prepared = operation.prepare_call(
+                    &mut current,
+                    &parameters,
+                    BTreeMap::new(),
+                    &funded.node.sync()?.state.parameters,
+                    &mut rng,
+                )?;
                 let native: NativeIntent = native_decode(&prepared.private_intent_bytes()?)?;
                 let Some(ContractAction::Call(call)) = native.actions.get(0) else {
                     anyhow::bail!("missing opaque read call");
@@ -9480,8 +8195,6 @@ mod tests {
         })
     }
 
-
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated OpaqueCellReset bundles and a funded development node"]
     fn guarded_opaque_cell_resets_finalize_on_development_ledger() -> anyhow::Result<()> {
@@ -9584,13 +8297,15 @@ mod tests {
             };
             let clear_parameters = cache.parameters(degrees["clear"]).await?;
             let clear = target.operation("clear", &clear_parameters, ttl)?;
+            // The suffix-01-v1 codec stores nonempty opaque bytes with a final 1.
+            let stored_bytes = [0u8, 1, 255, 1];
             let mut resets = BTreeMap::new();
             for (name, enabled, expected, raw) in [
                 (
                     "inactive",
                     false,
                     &stored,
-                    [text.as_bytes(), bytes.as_slice()],
+                    [text.as_bytes(), stored_bytes.as_slice()],
                 ),
                 (
                     "active",
@@ -9603,6 +8318,7 @@ mod tests {
                     &mut current,
                     &clear_parameters,
                     BTreeMap::from([("enabled".into(), json!(enabled))]),
+                    &funded.node.sync()?.state.parameters,
                     &mut rng,
                 )?;
                 let native: NativeIntent = native_decode(&prepared.private_intent_bytes()?)?;

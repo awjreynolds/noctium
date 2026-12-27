@@ -8,11 +8,11 @@ uses the full value as a Bytes32 key through the byte-alias path.
 secret, explicitly discloses the hash and uses the result directly as the actual
 ledger key. The private secret stays private. An undisclosed output rejects.
 
-The focused selected-3.2.1 Rust case runs the control Session, obtains native
+The focused ZKIR 3.2.1 Rust case runs the control Session, obtains native
 inputs from private completion and checks the emitted entrypoint relation. The
 stored key matches independent SHA-256. Changing only digest byte 31 fails the
 helper equality during preparation. This distinguishes full Bytes32 binding
-from a 248-bit digest projection. The focused case passes in 0.01 seconds.
+from a 248-bit digest projection.
 
 The standalone single-result helper relation has two Native output fields.
 The source/helper metadata keeps one logical `Bytes<32>` result.
@@ -26,8 +26,7 @@ the existing layout codec. The source expression remains typed as Bytes32.
 
 One focused native case covers both result forms. It checks the source Session,
 native relation, full SHA-256 map key and stored count. Changing digest byte 31
-rejects during preparation or official native checking. The case passes in
-0.02 seconds. This does not establish general nominal ABI equivalence, mobile
+rejects during preparation or official native checking. This does not establish general nominal ABI equivalence, mobile
 bindings or proof generation for grouped results.
 
 Readable witness expressions also accept `toBytes32` for Native, JubjubScalar

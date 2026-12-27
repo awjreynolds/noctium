@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compiler, runtimeArgument] = process.argv.slice(2);
 assert.ok(compiler && runtimeArgument,
-  'usage: node tests/compact/deep-opaque-bytes-list-snapshot-size.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/deep-opaque-bytes-list-snapshot-size.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = join(root, 'sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList');
 const oracle = JSON.parse(readFileSync(join(fixture, 'compact.json'), 'utf8'));
@@ -14,7 +14,7 @@ const version = execFileSync(compiler, ['--version'], { encoding: 'utf8' }).trim
 const runtimeDirectory = resolve(runtimeArgument);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
 assert.equal(version, oracle.compact);
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
 assert.equal(runtimePackage.version, oracle.runtime);
 
 const experiments = join(root, 'build/experiments');
@@ -22,8 +22,8 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'deep-opaque-bytes-list-size-'));
 try {
   const compiled = join(scratch, 'compact');
-  execFileSync(compiler, ['--skip-zk', join(root, 'tests/compact/DeepOpaqueBytesList.compact'), compiled]);
-  const runtimeLink = join(compiled, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compiler, ['--feature-ledger-10', '--skip-zk', join(root, 'tests/compact/DeepOpaqueBytesList.compact'), compiled]);
+  const runtimeLink = join(compiled, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context;
-use num_bigint::BigUint;
 use noctium_runtime::{MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
+use num_bigint::BigUint;
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -65,9 +66,10 @@ fn field_keccak_matches_compact_boundaries_and_rejects_the_modulus() -> anyhow::
                 bytes(&hex::decode(expected_digest)?)
             );
         }
-        assert!(
-            prepare(plan, &inputs(MODULUS), &initial, parameters, address).is_err(),
-            "{name} accepted the noncanonical Field modulus"
+        refused_in(
+            format_args!("{name} accepted the noncanonical Field modulus"),
+            prepare(plan, &inputs(MODULUS), &initial, parameters, address),
+            "invalid input 'value': Native input out of range",
         );
     }
     Ok(())

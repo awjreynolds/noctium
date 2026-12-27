@@ -1,0 +1,74 @@
+{
+  "scope": "scalar typed helpers and direct relation; no general compiler preservation or ledger claim",
+  "nativeVersion": "4.0.0-rc.2",
+  "checkerWasmSha256": "cefd2c8505a15b39c4bc6247933c9729e81c8c4b290ea9558abac7e7c7379fb4",
+  "relations": [
+    {
+      "name": "helperDirect",
+      "k": 9,
+      "sourceSha256": "1249d7350a39cf6d850773ca81369d374ffd38093cdbd1f9dd385f7b7369fafc",
+      "binarySha256": "9f9c71b417070421245f7e12bb7e1009e8f50eaf01fec9029149bf7daf8f22b6",
+      "cases": [
+        {
+          "id": "FN-NATIVE-VALID",
+          "accepted": true
+        },
+        {
+          "id": "FN-NATIVE-ZERO",
+          "accepted": true
+        },
+        {
+          "id": "FN-NATIVE-WRONG-SECRET",
+          "accepted": false
+        },
+        {
+          "id": "FN-NATIVE-WRONG-PUBLIC",
+          "accepted": false
+        },
+        {
+          "id": "FN-NATIVE-WRONG-OUTPUT",
+          "accepted": false
+        }
+      ],
+      "proof": {
+        "bytes": 2609,
+        "sha256": "5b01c2ddbfdd763d533dfde797f8e17b0b6da3496e2c2f15567613eecbeea345",
+        "otherVerifierKeyRefused": true
+      }
+    },
+    {
+      "name": "helperComposed",
+      "k": 9,
+      "sourceSha256": "1249d7350a39cf6d850773ca81369d374ffd38093cdbd1f9dd385f7b7369fafc",
+      "binarySha256": "9f9c71b417070421245f7e12bb7e1009e8f50eaf01fec9029149bf7daf8f22b6",
+      "cases": [
+        {
+          "id": "FN-NATIVE-VALID",
+          "accepted": true
+        },
+        {
+          "id": "FN-NATIVE-ZERO",
+          "accepted": true
+        },
+        {
+          "id": "FN-NATIVE-WRONG-SECRET",
+          "accepted": false
+        },
+        {
+          "id": "FN-NATIVE-WRONG-PUBLIC",
+          "accepted": false
+        },
+        {
+          "id": "FN-NATIVE-WRONG-OUTPUT",
+          "accepted": false
+        }
+      ],
+      "proof": {
+        "bytes": 2609,
+        "sha256": "0041757627bf25eec75748bf33dce48a1c6ef9064a750c401f5805f4860b60ba",
+        "otherVerifierKeyRefused": true
+      }
+    }
+  ],
+  "identicalNativeRelations": true
+}

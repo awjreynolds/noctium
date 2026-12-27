@@ -15,7 +15,7 @@ def PlainScalarLedgerRead (read : Impact.Read) : Prop :=
 theorem PlainScalarLedgerRead.bindings (read : Impact.Read)
     (plain : PlainScalarLedgerRead read) (scalarType : ScalarType read.ty) :
     read.bindings = [(read.name, read.ty)] := by
-  rcases read with ⟨name, ty, components, schema, guard, rootCellRead⟩
+  rcases read with ⟨name, ty, components, schema, guard⟩
   have flat : components = [] := plain.1
   subst components
   cases scalarType <;> rfl
@@ -32,7 +32,7 @@ private def ledgerReadBody (name : String) (ty : Ty) : StateM Zkir.LowerState Un
 private theorem lowerLedgerRead_plain_eq (read : Impact.Read)
     (plain : PlainScalarLedgerRead read) (scalarType : ScalarType read.ty) :
     Zkir.lowerLedgerRead read = ledgerReadBody read.name read.ty := by
-  rcases read with ⟨name, ty, components, schema, guard, rootCellRead⟩
+  rcases read with ⟨name, ty, components, schema, guard⟩
   rcases plain with ⟨componentsEmpty, unguarded⟩
   change components = [] at componentsEmpty
   change guard = none at unguarded
@@ -43,7 +43,7 @@ private theorem lowerLedgerRead_plain_eq (read : Impact.Read)
 private theorem no_plain_read_defaults (read : Impact.Read)
     (plain : PlainScalarLedgerRead read) (scalarType : ScalarType read.ty) :
     read.inactiveDefaultConstraints = [] := by
-  rcases read with ⟨name, ty, components, schema, guard, rootCellRead⟩
+  rcases read with ⟨name, ty, components, schema, guard⟩
   rcases plain with ⟨componentsEmpty, unguarded⟩
   change components = [] at componentsEmpty
   change guard = none at unguarded

@@ -7,13 +7,13 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/balanced-uint-product.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/balanced-uint-product.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = name => join(root, `tests/compact/${name}.compact`);
@@ -29,7 +29,7 @@ const expectedPredecessor = 4523128485832663883733241601901871399880329338024824
 try {
   const acceptedOutput = join(scratch, 'positive');
   const accepted = spawnSync(compactc,
-    ['--skip-zk', source('BalancedUintProduct'), acceptedOutput], {encoding: 'utf8'});
+    ['--feature-ledger-10', '--skip-zk', source('BalancedUintProduct'), acceptedOutput], {encoding: 'utf8'});
   assert.equal(accepted.status, 0, accepted.stderr || accepted.stdout);
   const infoBytes = readFileSync(join(acceptedOutput, 'compiler/contract-info.json'));
   const infoText = infoBytes.toString('utf8');
@@ -42,14 +42,14 @@ try {
 
   const rejectedOutput = join(scratch, 'negative');
   const rejected = spawnSync(compactc,
-    ['--skip-zk', source('BalancedUintProductInvalid'), rejectedOutput], {encoding: 'utf8'});
+    ['--feature-ledger-10', '--skip-zk', source('BalancedUintProductInvalid'), rejectedOutput], {encoding: 'utf8'});
   assert.equal(rejected.status, 255);
   const rejectedDiagnostic = (rejected.stderr || rejected.stdout).trim();
   assert.match(rejectedDiagnostic,
     /^Exception: BalancedUintProductInvalid\.compact line 5 char 10:\s+resulting value might exceed largest representable Uint value/);
   assert.equal(existsSync(rejectedOutput), false, 'negative source emitted artifacts');
 
-  const runtimeLink = join(acceptedOutput, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(acceptedOutput, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const {pureCircuits} = await import(pathToFileURL(join(acceptedOutput, 'contract/index.js')).href);

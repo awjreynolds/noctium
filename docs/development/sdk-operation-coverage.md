@@ -1,5 +1,8 @@
 # SDK operation coverage
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 The [named-result build instructions](typescript-sdk-replay.md#compare-a-build-without-a-ledger)
 use checkout `bfe8ddf5` and the original tool versions for live runs and
 preflights. This includes PairWitness, PairCallArguments, inspection and
@@ -33,8 +36,66 @@ for the embedded constructor.
 
 ```sh
 report=build/experiments/sdk-coverage-replay
+mkdir -p build/experiments
+export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$PARAMETERS/bls_midnight_2p9"
+export NOCTIUM_PAIR_CALLER_PROOF_SRS="$PARAMETERS/bls_midnight_2p9"
+export NOCTIUM_SDK_BOUNDARY_REPORT="$PWD/build/experiments/sdk-boundaries.json"
+bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
 bash scripts/proofs/replay-sdk-scalar.sh "$report"
 ```
+
+The replay stops and names the variable when a parameter file or the boundary report is missing.
+The first pass below needs only the two parameter files.
+
+The replay stops at once if the source part of the ScalarWitness review is not signed.
+
+### The two parts of the ScalarWitness review
+
+A reviewer signs two files. The [reader](../../sdk/typescript/test/scalar_review.py) pins the
+SHA-256 of each. A file with the state `not signed` is not an approval, and nothing replaces it
+by a default.
+
+| Part | File | What it signs | Who requires it |
+| --- | --- | --- | --- |
+| Source | [sdk-scalar-policy-review.json](sdk-scalar-policy-review.json) | The proof report, the operation profile, the models, the policy, the entrypoint and the digests of the nine named source files | Every start of one of the three runs, and every check that counts a run as evidence |
+| Run | [sdk-scalar-run-review.json](sdk-scalar-run-review.json) | The source part and the digest of each run record | Every check that counts a run as evidence |
+
+The source part compares the digests that the reviewer read with this checkout and with the proof
+report. `reviewedRevision` is information. Where the checkout has that commit, its files are
+compared too. Where it does not, the command says so and the digests decide. The nine files import
+more files under `Noctium/`. The review covers those only through the model and proof digests of the
+proof report. A run also stops being evidence when one of the nine files changes after the signature.
+
+A signed part has a fixed set of fields. `reviewer` names a coding agent and its model, `scope` says
+what the agent read and concluded, `limits` what it did not read or run, and `findings` lists what
+it found. The reader refuses a missing or an extra field.
+
+Review a new program in this order.
+
+1. Make the report that the reviewer reads:
+
+   ```sh
+   bash scripts/proofs/replay-sdk-scalar.sh "$report" --first-pass
+   ```
+
+   Before any build, both passes compare the pinned source files of all checkers and name every wrong
+   pin (`python3 -B scripts/proofs/check-sdk-source-pins.py` does only this).
+
+   The first pass goes on after a failed check. Before the coverage it lists every failed check and
+   ends with an error. Its folder keeps the new reports, exports and records. Read them, commit them
+   with their digests, and run the first pass again. A failed step that later steps use, such as a
+   Lean build, still ends the pass at once.
+
+   When no check failed, the first pass makes the report, names each missing run and ends with the
+   error `source part not signed`. Its output is no evidence.
+2. The reviewer signs the source part. Enter its digest in `PINS`.
+3. Run the replay again without `--first-pass`. The report must have the signed digest.
+4. Make the runs. The reviewer signs the run part. Enter its digest in `PINS`.
+
+The three runs are the SDK run on Node and Chrome (`sdk-scalar-hosts.json`), the
+[four native hosts](native-k7-audit.md) (`native-scalar-hosts.json`) and the same hosts with a lost
+reply (`native-scalar-lost-reply.json`). The strict policy lists each run without a signature as
+`review/run/<name>`.
 
 The following commands use only local files. The first two print the same
 review in different formats. The final command lists each missing requirement
@@ -64,7 +125,7 @@ report. A direct launch with missing evidence or a different policy fails.
 
 The local wrapper and Linux workflow both [test altered inputs](../../sdk/typescript/test/check-live-qualification.py)
 on disposable copies before starting the four transaction ledgers.
-They reject an extra readback file, a full set from the earlier SDK,
+They reject an extra readback file, a full set from another run,
 and an empty set. The restored profile must still produce the original
 operation. The Linux workflow also prints the [six measured readback
 hashes and counts](../../scripts/proofs/check-named-sdk-readbacks.py).
@@ -84,7 +145,7 @@ from a checkout with the compiled CLI and Lean dependencies available:
 ```sh
 inventory=$(mktemp -d "$PWD/build/experiments/sdk-inventory.XXXXXX")
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$inventory/first"
 bash scripts/proofs/check-sdk-inventory.sh "$inventory" "$inventory/first"
 python3 -B scripts/proofs/sdk-operation-coverage.py "$report" \
@@ -202,7 +263,7 @@ The source evaluator and decoded native relation both refuse a denied
 or already spent call. A malformed record fails at the codec boundary.
 
 The scalar replay checks the Lean frames against a separate Python
-enumeration. With the SDK boundary report or K7 witness parameters set,
+enumeration. With the SDK boundary report or K9 witness parameters set,
 the replay also compiles the generated TypeScript binding and checks its
 encoders and decoders. Both streams contain 262,144 combinations in order
 by amount, permission and spent flag. Each frame exercises the result
@@ -239,7 +300,7 @@ Empty caller witness inputs impose no restriction on internal circuit assignment
 
 ### Constructor deployment
 
-The [K7 deployment report](sdk-initializer-deployment.json) records an
+The [deployment report](sdk-initializer-deployment.json) records an
 executable comparison for the same constructor fixture. It joins the
 65,536 generated SDK frames to tagged deploy actions at seeds 0, 19 and
 65535. The single-operation and operation-map builders produce the same
@@ -251,17 +312,17 @@ The [exhaustive report](sdk-deployment-corpus.json) extends the byte
 comparison to all 65,536 UInt16 inputs with fixed test entropy. Both
 Rust builders consume the generated frame at each ordinal. The
 [Python encoder](../../scripts/proofs/sdk-deployment-oracle.py) independently
-reconstructs the amount and spent cells, storage graph, charged state and
-nonce. Two opaque operation-map payloads come from the pinned zero-seed
-fixture. This comparison does not independently derive the verifier key.
+reconstructs the amount and spent cells, storage graph, charged state,
+operation map and nonce from the layout in the pinned ledger source. Only the
+verifier key comes from the zero-seed fixture, after a comparison with its
+pinned digest. This comparison does not independently derive that key.
 
 The [checker](../../scripts/proofs/check-sdk-deployment-corpus.py) reads
 a little-endian UInt16 seed and UInt32 length before each tagged action.
 It compares every byte, rejects duplicate addresses and hashes the ordered
 binary addresses separately from the framed corpus. Only the compact
-report is retained. Run the scalar replay with
-`NOCTIUM_PAIR_WITNESS_PROOF_SRS` pointing to the pinned K7 parameters
-to repeat the exhaustive comparison.
+report is retained. The scalar replay repeats the exhaustive comparison.
+The report names the commit of its run. A new replay may differ only there.
 
 The offline reviewer checks the retained sample and corpus hashes, SDK
 registry, schema, target, frame count and digest, and embedding files.
@@ -272,7 +333,7 @@ gate stay open.
 The [funded replay](sdk-initializer-finality.json) follows the same three
 tagged actions onto one disposable Ledger 9 network. The
 [builder](../../scripts/proofs/build-sdk-initializer-finality.sh) regenerates
-the Lean inventory, SDK frames and K7 actions and compares them with the
+the Lean inventory, SDK frames and deploy actions and compares them with the
 retained deployment report. Its SHA-256 binds the public receipts to the
 reviewed operation, target, schema, generated inputs and action addresses.
 
@@ -311,13 +372,13 @@ deployments and one funded call per deployment. For each seed, the
 [Rust caller](../../runtime/tests/sdk_initializer_finality/call.rs)
 compares the deployment receipt with the current ledger snapshot and
 checks the installed verifier against the key generated from the pinned
-K7 circuit. With permission granted, the native execution must return
+circuit. With permission granted, the native execution must return
 the original UInt16 amount.
 
 Before broadcast, the [statement check](../../runtime/tests/sdk_initializer_finality/verify.rs)
 uses the ledger's binding field from the sealed intent. It independently
 reconstructs the return commitment and 38 Impact fields. The installed
-verifier checks the V3 proof with the pinned K7 parameters and the
+verifier checks the V4 proof with the pinned K9 parameters and the
 ledger parameters. Under the pinned parameters, changing any one of the
 40 fields must invalidate the proof. The six receipts identify the
 included transactions. Each finalized successor matches a separately
@@ -327,9 +388,9 @@ The two [refusal checks](../../runtime/tests/sdk_initializer_finality/refusal.rs
 per seed run locally against finalized state. The first denies permission
 before the call. The second requests another permitted inspection after
 the spent flag changes. In each case the native checker must reject the
-preimage and the state on the node must stay unchanged. A control changes
-only the failing guard's reads on a copy of the preimage and requires all
-eleven groups to pass. Neither refused attempt reaches funding or broadcast.
+preimage. A control changes only the failing guard's reads on a copy of the
+preimage and requires all eleven groups to pass. Neither
+refused attempt reaches funding or broadcast.
 
 The generated TypeScript codec supplies the constructor frames. Rust
 prepares and submits the inspections. These development samples leave
@@ -352,8 +413,7 @@ result with the tagged action. The generated public arguments drive both
 refusals and the successful inspection. Rust checks the proof, submits
 the accepted transactions and reads both cells from each finalized receipt
 through the native ABI. A wrong plan digest or state digest must fail.
-The client reads the last accepted snapshot after each refusal. Rust
-separately checks the unchanged state on the node.
+The client reads the last accepted snapshot after each refusal.
 
 Node checks the returned amount and spent flag before reporting success.
 Each transcript digest covers the address, seed, deployment and call
@@ -375,32 +435,22 @@ python3 -B scripts/proofs/replay-sdk-initializer-finality.py --generated
 
 ### Installed inspection bundle on Node
 
-The [installed SDK run](sdk-node-bundle-inspection-finality.json) used
-archive `3574cc3d` and a browser-targeted module executed by Node.
-The [driver](../../sdk/typescript/test/replay_browser_inspect.py) checks
-the installed package and the non-browser tools against the named-result
-build. TypeScript emitted all 65,536 constructor frames. Rust reconstructed
-the three deploy actions and verified each successful inspection proof.
-The SDK checked the result and both state cells after permission denial,
-acceptance and a second refusal after spending.
+There is no Ledger 10 run yet, on Node or in Chrome. The
+[driver](../../sdk/typescript/test/replay_browser_inspect.py) runs a browser-targeted module in
+Node. It compares the installed package with the [recorded build](typescript-sdk-replay.md#independent-builds-for-the-pair-runs).
+TypeScript emits all 65,536 constructor frames. Rust reconstructs the three deploy actions, with
+the seeds 0, 19 and 65535, and verifies each successful inspection proof. The SDK checks the
+result and both state cells after permission denial, acceptance and a second refusal after
+spending.
 
-| Seed | Deployment height | Call height |
-| ---: | ---: | ---: |
-| 0 | 4 | 7 |
-| 19 | 10 | 13 |
-| 65535 | 16 | 19 |
-
-All six public receipts matched the earlier Node replay on event, address,
-state length and state digest. The audit rejected reuse of transaction,
-extrinsic or block identities. The three transcript digests bind each
-pair of inclusions to its seed, result and both refusal reasons.
+The audit rejects reuse of transaction, extrinsic or block identities. The three transcript
+digests bind each pair of inclusions to its seed, result and both refusal reasons.
 
 The following commands run without a browser. Set `prepared` to the
-qualified named-result SDK directory. Only the last command starts a
+prepared SDK directory. Only the last command starts a
 disposable ledger.
 
 ```sh
-python3 -B sdk/typescript/test/replay_browser_inspect.py --check
 python3 -B sdk/typescript/test/replay_browser_inspect.py --preflight "$prepared"
 python3 -B sdk/typescript/test/replay_browser_inspect.py --live "$prepared"
 ```
@@ -721,6 +771,15 @@ The [replay receipt](sdk-scalar-registration-replay.json) binds the successful
 compiler check to both syntax reports, six artifacts, and the kernel record.
 Offline coverage checks the retained receipt and any supplied replay copy.
 
+Both registration receipts name the commit, compiler digest and target of their
+run. The kernel record of the scalar registration names its commit. The replay reads them from Git and the checkout, and refuses uncommitted
+changes outside `docs`. Only the commit of a new replay may differ from the
+retained receipt. After a change of the program or the compiler, the replay stops
+at the old file and keeps the new one in its work folder: `report.json` for the
+kernel record, `replay.json` for a receipt. Read it, copy it over the retained
+file, set `REPORT` or `REPLAY_RECEIPT_SHA256` in the checker, commit, and run the
+replay again.
+
 To inspect the theorem and receipt alongside the six operations,
 use the report directory from the full replay.
 
@@ -826,9 +885,7 @@ and the ZKIR preimage check accept only the 16 completed rows. The
 source entrypoint receives the entire reply set and rejects pending
 cases too. Only the host model distinguishes waiting from failure.
 
-Set `NOCTIUM_PAIR_WITNESS_PROOF_SRS` to the pinned K7 parameter file
-before running the [SDK replay](#reproduce-the-review) to include upstream
-proving. The [prover check](../../runtime/tests/common/scalar_matrix_prover.rs)
+The [SDK replay](#reproduce-the-review) includes upstream proving. The [prover check](../../runtime/tests/common/scalar_matrix_prover.rs)
 reuses one key pair. It submits the complete reply vector against a
 valid preview even when preparation rejects those inputs. All 496
 invalid assignments stopped at the upstream direct assertion during
@@ -859,7 +916,7 @@ can produce a preview for an invalid reply. The preimage check and
 must refuse those replies. The test also changes only the private
 reply in an otherwise valid preview.
 
-The successful proofs use separate pinned K7 key pairs. PairWitness
+The successful proofs use separate pinned key pairs. PairWitness
 keeps the request private in the transcript and has an empty call
 header and return. PairCallArguments commits to amount then flag and
 returns the expected amount. The test reconstructs each commitment
@@ -874,7 +931,9 @@ and a directory from `prepare-replay-build.sh` with the installed SDK.
 The wrapper checks the archive against the installed files and both
 generated clients against the retained registration receipt before
 and after replay. It builds fresh Lean policy imports in a temporary
-directory. Run from the repository root.
+directory. The wrapper does not notice an old library module, so run
+`lake build Noctium.Frontend Noctium.Verification` first. Run from the
+repository root.
 
 ```sh
 bash sdk/typescript/test/check-pair-processors.sh "$work" "$w/pair-deploy-bundles"
@@ -884,7 +943,7 @@ bash sdk/typescript/test/check-pair-processors.sh "$work" "$w/pair-deploy-bundle
 
 Run the [comparison](../../sdk/typescript/test/check-caller-inspect-processors.sh)
 on a prepared SDK with `NOCTIUM_REPLAY_PARAMETERS` set to the directory
-containing `bls_midnight_2p8`. The wrapper recompiles the Lean policies,
+containing `bls_midnight_2p9`. The wrapper recompiles the Lean policies,
 checks both ordered schedules and verifies the installed archive and
 operation registry before and after the native and TypeScript checks.
 
@@ -897,7 +956,7 @@ checks two routes, three openings, two amounts, both flags and three
 expected values. Lean checks the ordered hash inputs using a test digest
 and refuses foreign dispatch. The [native test](../../runtime/tests/sdk_caller_matrix.rs)
 checks a single claim at sequence zero, its route, selector and commitment,
-unchanged state and all 36 statement fields. All 72 K8 proofs verified.
+unchanged state and all 36 statement fields. All 72 K8 proofs verified on ZKIR 3.2.1.
 This comparison covers claim construction. It leaves hash equivalence,
 callee execution and finality open.
 
@@ -906,7 +965,7 @@ uses seeds 0, 1, 255, 256, 32768 and 65535, both spent states and both
 permission values. Lean reported six successes, twelve permission
 failures and six spent guards. The [native check](../../runtime/tests/sdk_inspect_matrix.rs)
 uses the first accepted call to obtain spent state. It checks the initial
-cells, return, successor cells and 40 statement fields. Six K7 proofs
+cells, return, successor cells and 40 statement fields. Six K7 proofs of ZKIR 3.2.1
 verified. The upstream prover rejected all 18 invalid assignments during
 preprocessing with a failed direct assertion. The native checker rejected
 the same 18 calls with one generic error. The test infers the reason from the reads and assertion order.
@@ -927,11 +986,10 @@ does not supply a call receipt for another run.
 
 The [scalar verifier](../../scripts/proofs/check-sdk-scalar-deployed-identity.py)
 checks the six artifacts against the [cold rebuild](sdk-module-rebuild-2026-12-18.json)
-and compares the two regenerated state identities to the independently
-[audited Rust and C++ receipts](native-k7-audit-2026-12-18.json). The
-[operation profile](sdk-scalar-recovery-2026-12-17.json) distinguishes the
-compiler metadata digest from the bundle manifest digest. The historical
-Rust receipt identifies a separate deployment.
+and compares the regenerated state identities with the audited receipts of the signed SDK run
+and the signed run of the [four native hosts](native-k7-audit.md). Without both signatures the
+deployed identity stays open. The operation profile distinguishes the compiler metadata digest
+from the bundle manifest digest.
 
 The [pair replay](sdk-pair-deployment-replay.md) rebuilt the three
 authenticated bundles and deployed the two claims before the caller.
@@ -941,10 +999,11 @@ to the finalized PairCallArguments address. The deployment run submitted no call
 verified a call and recovery after a dropped submission acknowledgement.
 The [composed call](sdk-pair-deployment-replay.md#funded-caller-and-callee)
 links PairCaller and PairCallArguments to one inclusion and two snapshots.
-Each role carries both deployments from the same run.
-Only PairCallArguments carries the [callee recovery](sdk-pair-callee-recovery.json)
-record. The recovery report binds both deployments and the public call
-from a separate run to one private commit and zero terminal exchanges.
+Both operations cite one run and one [record](sdk-pair-callee-recovery.json).
+PairCaller carries its deployments, its public call and the result of the
+separate reader. PairCallArguments also carries the recovery, one private
+commit and zero terminal exchanges, and the run with a killed writer.
+A record of another target is refused.
 The proof count and release gates stay unchanged.
 
 Offline checks trust the original nodes for finality and the retained runs
@@ -953,9 +1012,10 @@ network identity or the deployment release gate.
 
 ## Agent reviews of the development policies
 
-[Six source reviews](sdk-policy-reviews.json), each by a separate agent, cover the inputs, success
-conditions, observer and exclusions for each operation at revision
-`22a96a09`. No human or outside review is recorded. The coverage
+Six agents separately reviewed the source, specification, admitted inputs,
+observer and proof scope. A further agent read the changes through the
+[reviewed revision](sdk-policy-reviews.json) and found no mismatch within
+those scopes. No human or outside review is recorded. The coverage
 checker verifies the review file, exact profile, functional and privacy
 declarations and supporting files. The existing profile verifier checks
 the source and proof provenance. A changed review or supporting file

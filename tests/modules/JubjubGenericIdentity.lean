@@ -81,6 +81,6 @@ def mismatchedJubjubRequest : Noctium.Modules.Request := {
   sourceName := `mismatchedJubjubRoot
   arguments := []
 }
-/- error: type mismatch for 'result' -/
+/-- type mismatch for 'result' -/
 #guard_msgs (substring := true) in
 noctium_module_contract MismatchedJubjubIdentity from mismatchedJubjubRequest

@@ -1,5 +1,4 @@
 //! ScalarPolicy.lean-compatible unsigned bounds and checked conversions.
-#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 use crate::foreign::ForeignType;
 use crate::{MODULUS, Value, canonical_field};
 use anyhow::{Result, anyhow, bail, ensure};
@@ -9,7 +8,7 @@ use num_bigint::BigUint;
 pub const MAX_UINT_BITS: usize = 248;
 // Logical sequence length and physical native work have separate bounds.
 pub const MAX_BYTES_LENGTH: usize = 1 << 24;
-pub const MAX_LEGACY_BYTE_INPUT_LENGTH: usize = 34 * 31;
+pub const MAX_BYTEWISE_INPUT_LENGTH: usize = 34 * 31;
 pub const MAX_PACKED_INPUT_LENGTH: usize = 31 * 2048;
 pub const MAX_BYTE_SEQUENCE_OPERATION_LENGTH: usize = 31 * 4096;
 pub const MAX_BYTE_INDEX_LENGTH: usize = MAX_BYTES_LENGTH;
@@ -21,21 +20,33 @@ pub(crate) const MAX_OPAQUE_STRING_LENGTH: usize = 1_048_576;
 pub(crate) const MAX_FAB_ATOM_LENGTH: usize = (1 << 19) - 1;
 
 pub(crate) fn opaque_bytes_atom(bytes: &[u8]) -> Result<ValueAtom> {
-    ensure!(bytes.len() <= MAX_OPAQUE_BYTES_LENGTH, "opaque byte value exceeds native limit");
+    ensure!(
+        bytes.len() <= MAX_OPAQUE_BYTES_LENGTH,
+        "opaque byte value exceeds native limit"
+    );
     let mut encoded = bytes.to_vec();
     if !encoded.is_empty() {
         encoded.push(1);
     }
-    ensure!(encoded.len() <= MAX_FAB_ATOM_LENGTH, "opaque byte atom exceeds ledger limit");
+    ensure!(
+        encoded.len() <= MAX_FAB_ATOM_LENGTH,
+        "opaque byte atom exceeds ledger limit"
+    );
     Ok(ValueAtom(encoded))
 }
 
 pub(crate) fn decode_opaque_bytes_atom(atom: &ValueAtom) -> Result<Vec<u8>> {
-    ensure!(atom.0.len() <= MAX_FAB_ATOM_LENGTH, "opaque byte atom exceeds ledger limit");
+    ensure!(
+        atom.0.len() <= MAX_FAB_ATOM_LENGTH,
+        "opaque byte atom exceeds ledger limit"
+    );
     if atom.0.is_empty() {
         return Ok(Vec::new());
     }
-    ensure!(atom.0.len() >= 2 && atom.0.last() == Some(&1), "invalid opaque byte codec atom");
+    ensure!(
+        atom.0.len() >= 2 && atom.0.last() == Some(&1),
+        "invalid opaque byte codec atom"
+    );
     Ok(atom.0[..atom.0.len() - 1].to_vec())
 }
 
@@ -102,9 +113,15 @@ pub enum ScalarType {
     OpaqueString,
     JubjubScalar,
     JubjubPoint,
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     Foreign(ForeignType),
 }
+
+/// The bytes of the largest value of a UInt, and at least one. Ledger state and hash inputs both
+/// use this width.
+pub(crate) fn unsigned_byte_width(maximum: &BigUint) -> usize {
+    maximum.to_bytes_le().len()
+}
+
 impl ScalarType {
     pub fn bytes_length(&self) -> Option<usize> {
         match self {
@@ -113,17 +130,23 @@ impl ScalarType {
             _ => None,
         }
     }
+    /// The byte width of a stored Bool or UInt. Other scalars keep the Field form.
+    pub(crate) fn stored_width(&self) -> Option<usize> {
+        match self {
+            Self::Bool => Some(1),
+            Self::UInt(maximum) => Some(unsigned_byte_width(maximum)),
+            _ => None,
+        }
+    }
     pub(crate) fn call_return_fields(&self) -> usize {
         match self {
             Self::Bytes32 | Self::JubjubPoint => 2,
             Self::Bytes(length) => length.div_ceil(31),
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(ty) => ty.native_type().encoded_len(),
             _ => 1,
         }
     }
     pub fn parse(text: &str) -> Result<Self> {
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         if let Ok(ty) = ForeignType::parse_source_name(text) {
             return Ok(Self::Foreign(ty));
         }
@@ -196,7 +219,6 @@ impl Value {
             Self::OpaqueString(_) => ScalarType::OpaqueString,
             Self::JubjubScalar(_) => ScalarType::JubjubScalar,
             Self::JubjubPoint(_) => ScalarType::JubjubPoint,
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(value) => ScalarType::Foreign(value.foreign_type()),
         }
     }
@@ -227,7 +249,6 @@ impl Value {
             Self::JubjubScalar(_) | Self::JubjubPoint(_) => {
                 bail!("Jubjub values require explicit typed conversions")
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(_) => bail!("foreign values require explicit typed conversions"),
         })
     }
@@ -240,7 +261,6 @@ impl Value {
             | Self::OpaqueString(_)
             | Self::JubjubScalar(_)
             | Self::JubjubPoint(_) => true,
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(_) => true,
             _ => false,
         };
@@ -268,7 +288,6 @@ impl Value {
             ScalarType::JubjubScalar | ScalarType::JubjubPoint => {
                 bail!("scalars cannot be cast to Jubjub values")
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(_) => bail!("scalars cannot be cast to foreign values"),
         };
         result.validate()?;
@@ -301,7 +320,6 @@ impl Value {
                     "kind":"jubjubPoint", "x":crate::field_decimal(x), "y":crate::field_decimal(y)
                 })
             }
-            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(value) => serde_json::json!({
                 "kind":"foreign",
                 "type":value.foreign_type().source_name(),
@@ -318,7 +336,10 @@ mod opaque_codec_tests {
     #[test]
     fn opaque_bytes_suffix_codec_preserves_empty_and_trailing_zero() {
         assert_eq!(opaque_bytes_atom(&[]).unwrap().0, Vec::<u8>::new());
-        assert_eq!(decode_opaque_bytes_atom(&ValueAtom(vec![])).unwrap(), Vec::<u8>::new());
+        assert_eq!(
+            decode_opaque_bytes_atom(&ValueAtom(vec![])).unwrap(),
+            Vec::<u8>::new()
+        );
         let raw = [0, 255, 0];
         let atom = opaque_bytes_atom(&raw).unwrap();
         assert_eq!(atom.0, vec![0, 255, 0, 1]);
@@ -331,8 +352,13 @@ mod opaque_codec_tests {
 
     #[test]
     fn opaque_bytes_reject_oversize_atom_before_storage() {
-        assert_eq!(opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH - 1]).unwrap().0.len(),
-            MAX_FAB_ATOM_LENGTH);
+        assert_eq!(
+            opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH - 1])
+                .unwrap()
+                .0
+                .len(),
+            MAX_FAB_ATOM_LENGTH
+        );
         assert!(opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH]).is_err());
         assert!(decode_opaque_bytes_atom(&ValueAtom(vec![1; MAX_FAB_ATOM_LENGTH + 1])).is_err());
     }

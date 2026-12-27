@@ -6,7 +6,8 @@
 enum {
     CONTROL_BYTES = 1024 * 1024,
     DESCRIPTOR_BYTES = 64 * 1024,
-    SRS_BYTES = 128 * 1024 * 1024,
+    CHAIN_PARAMETER_BYTES = 1024 * 1024,
+    SRS_BYTES = INT32_MAX,
     COLLECTION_REQUEST_BYTES = 64 * 1024,
     COLLECTION_PLAN_BYTES = 1024 * 1024,
     COLLECTION_SNAPSHOT_BYTES = 2 * 1024 * 1024,
@@ -56,6 +57,13 @@ static bool borrow_inputs(JNIEnv *env, Input inputs[], size_t count) {
         }
     }
     return true;
+}
+
+static bool chain_parameters_fit(JNIEnv *env, jbyteArray parameters) {
+    jsize length = parameters ? (*env)->GetArrayLength(env, parameters) : 0;
+    if (length > 0 && length <= CHAIN_PARAMETER_BYTES) return true;
+    fail(env, NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS);
+    return false;
 }
 
 typedef struct {
@@ -171,6 +179,18 @@ JNIEXPORT void JNICALL Java_org_noctium_sdk_Native_close(
     if (status != NOCTIUM_CONTROL_OK) fail(env, status);
 }
 
+JNIEXPORT void JNICALL Java_org_noctium_sdk_Native_checkChainParameters(
+        JNIEnv *env, jobject self, jbyteArray chain_parameters) {
+    (void)self;
+    if (!chain_parameters_fit(env, chain_parameters)) return;
+    jsize length;
+    jbyte *bytes = borrow_input(env, chain_parameters, &length, CHAIN_PARAMETER_BYTES);
+    if (!bytes) return;
+    int32_t status = noctium_native_check_chain_parameters((const uint8_t *)bytes, (size_t)length);
+    (*env)->ReleaseByteArrayElements(env, chain_parameters, bytes, JNI_ABORT);
+    if (status != NOCTIUM_NATIVE_OK) fail(env, status);
+}
+
 JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_targetOpen(
         JNIEnv *env, jobject self, jbyteArray descriptor, jbyteArray state, jbyteArray srs, jbyteArray entropy) {
     (void)self;
@@ -216,20 +236,22 @@ JNIEXPORT void JNICALL Java_org_noctium_sdk_Native_targetClose(JNIEnv *env, jobj
 
 JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_proofPrepare(
         JNIEnv *env, jobject self, jlong target, jlong witness, jbyteArray descriptor,
-        jbyteArray srs, jbyteArray entropy) {
+        jbyteArray chain_parameters, jbyteArray srs, jbyteArray entropy) {
     (void)self;
     Input inputs[] = {
         {.array = descriptor, .limit = DESCRIPTOR_BYTES},
+        {.array = chain_parameters, .limit = CHAIN_PARAMETER_BYTES},
         {.array = srs, .limit = SRS_BYTES},
         {.array = entropy, .limit = 32},
     };
-    if (!borrow_inputs(env, inputs, 3)) return 0;
+    if (!chain_parameters_fit(env, chain_parameters) || !borrow_inputs(env, inputs, 4)) return 0;
     uint64_t proof = 0;
     int32_t status = noctium_native_begin_from_witness(
         (const uint8_t *)inputs[0].bytes, (size_t)inputs[0].length, (uint64_t)target, (uint64_t)witness,
         (const uint8_t *)inputs[1].bytes, (size_t)inputs[1].length,
-        (const uint8_t *)inputs[2].bytes, (size_t)inputs[2].length, &proof);
-    release_inputs(env, inputs, 3);
+        (const uint8_t *)inputs[2].bytes, (size_t)inputs[2].length,
+        (const uint8_t *)inputs[3].bytes, (size_t)inputs[3].length, &proof);
+    release_inputs(env, inputs, 4);
     if (status != NOCTIUM_NATIVE_OK) fail(env, status);
     return (jlong)proof;
 }
@@ -242,22 +264,24 @@ JNIEXPORT jbyteArray JNICALL Java_org_noctium_sdk_Native_proofAdvance(
 
 JNIEXPORT jlong JNICALL Java_org_noctium_sdk_Native_proofOpen(
         JNIEnv *env, jobject self, jbyteArray descriptor, jbyteArray configuration,
-        jbyteArray srs, jbyteArray entropy) {
+        jbyteArray chain_parameters, jbyteArray srs, jbyteArray entropy) {
     (void)self;
     Input inputs[] = {
         {.array = descriptor, .limit = DESCRIPTOR_BYTES},
         {.array = configuration, .limit = CONTROL_BYTES},
+        {.array = chain_parameters, .limit = CHAIN_PARAMETER_BYTES},
         {.array = srs, .limit = SRS_BYTES},
         {.array = entropy, .limit = 32},
     };
-    if (!borrow_inputs(env, inputs, 4)) return 0;
+    if (!chain_parameters_fit(env, chain_parameters) || !borrow_inputs(env, inputs, 5)) return 0;
     uint64_t proof = 0;
     int32_t status = noctium_native_begin(
         (const uint8_t *)inputs[0].bytes, (size_t)inputs[0].length,
         (const uint8_t *)inputs[1].bytes, (size_t)inputs[1].length,
         (const uint8_t *)inputs[2].bytes, (size_t)inputs[2].length,
-        (const uint8_t *)inputs[3].bytes, (size_t)inputs[3].length, &proof);
-    release_inputs(env, inputs, 4);
+        (const uint8_t *)inputs[3].bytes, (size_t)inputs[3].length,
+        (const uint8_t *)inputs[4].bytes, (size_t)inputs[4].length, &proof);
+    release_inputs(env, inputs, 5);
     if (status != NOCTIUM_NATIVE_OK) fail(env, status);
     return (jlong)proof;
 }
@@ -338,7 +362,7 @@ JNIEXPORT jbyteArray JNICALL Java_org_noctium_sdk_Native_collectionPage(
 }
 
 #ifdef NOCTIUM_LOCALNET
-enum { RECOVERY_CONTEXT_BYTES = 1200000 };
+enum { RECOVERY_CONTEXT_BYTES = 1200000, TRANSACTION_ID_BYTES = 64 };
 
 static const ResultAccess native_private = {
     noctium_native_private_length, noctium_native_private_copy, noctium_native_private_free
@@ -421,18 +445,20 @@ JNIEXPORT jlong JNICALL Java_org_noctium_sdk_LocalnetBridge_startFromWitness(
 }
 
 JNIEXPORT jlong JNICALL Java_org_noctium_sdk_LocalnetBridge_recover(
-        JNIEnv *env, jobject self, jbyteArray descriptor, jbyteArray context) {
+        JNIEnv *env, jobject self, jbyteArray descriptor, jbyteArray context, jbyteArray transaction_id) {
     (void)self;
     Input inputs[] = {
         {.array = descriptor, .limit = DESCRIPTOR_BYTES},
         {.array = context, .limit = RECOVERY_CONTEXT_BYTES},
+        {.array = transaction_id, .limit = TRANSACTION_ID_BYTES},
     };
-    if (!borrow_inputs(env, inputs, 2)) return 0;
+    if (!borrow_inputs(env, inputs, 3)) return 0;
     uint64_t client = 0;
-    int32_t status = noctium_client_recover(
+    int32_t status = noctium_client_recover_checked(
         (const uint8_t *)inputs[0].bytes, (size_t)inputs[0].length,
-        (const uint8_t *)inputs[1].bytes, (size_t)inputs[1].length, &client);
-    release_inputs(env, inputs, 2);
+        (const uint8_t *)inputs[1].bytes, (size_t)inputs[1].length,
+        (const uint8_t *)inputs[2].bytes, (size_t)inputs[2].length, &client);
+    release_inputs(env, inputs, 3);
     if (status != NOCTIUM_NATIVE_OK) fail(env, status);
     return (jlong)client;
 }
@@ -462,17 +488,17 @@ JNIEXPORT jbyteArray JNICALL Java_org_noctium_sdk_LocalnetBridge_resolve(
     size_t count = entropy == NULL ? 1 : 2;
     if (!borrow_inputs(env, inputs, count)) return NULL;
     uint64_t request = 0, reply = 0, result = 0;
-    int32_t status = noctium_client_request((uint64_t)client, &request);
-    if (status == NOCTIUM_NATIVE_OK) {
+    int32_t status = noctium_client_request_or_reply((uint64_t)client, &request, &reply);
+    if (status == NOCTIUM_NATIVE_OK && request) {
         status = adapter ? noctium_localnet_resolve((uint64_t)adapter, request, approve ? 1 : 0,
             (const uint8_t *)inputs[1].bytes, (size_t)inputs[1].length, &reply) :
             noctium_client_service_failure(request, &reply);
         noctium_client_service_free(request);
-        if (status == NOCTIUM_NATIVE_OK) {
-            status = noctium_client_resume((uint64_t)client,
-                (const uint8_t *)inputs[0].bytes, (size_t)inputs[0].length, reply, &result);
-            noctium_client_service_free(reply);
-        }
+    }
+    if (status == NOCTIUM_NATIVE_OK) {
+        status = noctium_client_resume((uint64_t)client,
+            (const uint8_t *)inputs[0].bytes, (size_t)inputs[0].length, reply, &result);
+        if (status != NOCTIUM_NATIVE_LIMIT) noctium_client_service_free(reply);
     }
     release_inputs(env, inputs, count);
     if (status != NOCTIUM_NATIVE_OK) {

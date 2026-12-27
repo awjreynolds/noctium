@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, TokenType, UnshieldedTokenType, UserAddress},
@@ -7,6 +7,7 @@ use coin_structure::{
 };
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -133,7 +134,12 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
     assert_eq!(check(&changed, &circuit)?, changed.activity_schedule);
     assert_ne!(changed.returns_json()["color"], bytes(&expected_color.0));
     assert_eq!(
-        changed.after.effects.unshielded_mints.get(&changed_domain).map(|value| *value),
+        changed
+            .after
+            .effects
+            .unshielded_mints
+            .get(&changed_domain)
+            .map(|value| *value),
         Some(amount)
     );
 
@@ -148,9 +154,17 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
             QueryContext::new(create_state(&receive_plan, &BTreeMap::new())?, other),
             params,
         )?;
-        assert_eq!(check(&receiving, &receive_circuit)?, receiving.activity_schedule);
         assert_eq!(
-            receiving.after.effects.unshielded_inputs.get(&token).map(|value| *value),
+            check(&receiving, &receive_circuit)?,
+            receiving.activity_schedule
+        );
+        assert_eq!(
+            receiving
+                .after
+                .effects
+                .unshielded_inputs
+                .get(&token)
+                .map(|value| *value),
             enabled.then_some(u128::from(amount))
         );
         assert_eq!(
@@ -166,16 +180,16 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
         "../../docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
     ))?;
     let address = |role: &str| {
-        let raw = hex::decode(receipt[role]["contractAddress"].as_str().unwrap()).unwrap();
+        let raw = hex::decode(receipt[role].as_str().unwrap()).unwrap();
         ContractAddress(HashOutput(raw.try_into().unwrap()))
     };
-    let issuer = address("issuer");
-    let destination = address("recipient");
+    let issuer = address("issuerAddress");
+    let destination = address("recipientAddress");
     let funded_color = issuer.custom_unshielded_token_type(domain);
     let funded_token = TokenType::Unshielded(funded_color);
-    assert_eq!(hex::encode(domain.0), receipt["mint"]["domain"]);
-    assert_eq!(hex::encode(funded_color.0.0), receipt["mint"]["color"]);
-    assert_eq!(receipt["mint"]["amount"], amount.to_string());
+    assert_eq!(hex::encode(domain.0), receipt["domain"]);
+    assert_eq!(hex::encode(funded_color.0.0), receipt["color"]);
+    assert_eq!(receipt["amount"], amount.to_string());
     let credit = prepare_with_context(
         &receive_plan,
         &BTreeMap::from([
@@ -187,21 +201,34 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
         params,
     )?;
     check(&credit, &receive_circuit)?;
-    let accepted = *credit.after.effects.unshielded_inputs.get(&funded_token).unwrap();
+    let accepted = *credit
+        .after
+        .effects
+        .unshielded_inputs
+        .get(&funded_token)
+        .unwrap();
     assert_eq!(accepted, u128::from(amount));
-    assert_eq!(receipt["recipient"]["finalBalance"], accepted.to_string());
-    assert_eq!(receipt["issuer"]["finalBalance"], "0");
-    for (target, matches) in [(destination, true), (ContractAddress(HashOutput([41; 32])), false)] {
+    assert_eq!(receipt["recipientBalance"], accepted.to_string());
+    assert_eq!(receipt["issuerBalance"], "0");
+    for (target, matches) in [
+        (destination, true),
+        (ContractAddress(HashOutput([41; 32])), false),
+    ] {
         let mint = prepare_with_context(
-            &plan, &inputs(true, &target.0.0, true),
-            QueryContext::new(create_state(&plan, &BTreeMap::new())?, issuer), params,
+            &plan,
+            &inputs(true, &target.0.0, true),
+            QueryContext::new(create_state(&plan, &BTreeMap::new())?, issuer),
+            params,
         )?;
         check(&mint, &circuit)?;
         let effects = mint.after.effects;
         assert_eq!(effects.unshielded_inputs.size(), 0);
         assert_eq!(effects.claimed_unshielded_spends.size(), 1);
         let key = ClaimedUnshieldedSpendsKey(funded_token, PublicAddress::Contract(destination));
-        assert_eq!(effects.claimed_unshielded_spends.get(&key).as_deref(), matches.then_some(&accepted));
+        assert_eq!(
+            effects.claimed_unshielded_spends.get(&key).as_deref(),
+            matches.then_some(&accepted)
+        );
     }
     assert_eq!(receipt["mismatchedDestinationRejected"], true);
 
@@ -217,6 +244,6 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
             .preimage
             .public_transcript_inputs
             .clone();
-    assert!(forged.check(&circuit).is_err());
+    refused(forged.check(&circuit), "Public transcript input mismatch");
     Ok(())
 }

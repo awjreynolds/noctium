@@ -1,17 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use noctium_runtime::{
-    check, create_state, field_decimal,
+    Plan, Value, check, create_state, field_decimal,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     prepare,
     zkir::IrSource,
-    Plan, Value,
 };
 use num_bigint::BigUint;
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
-use transient_crypto::curve::Fr;
 
 fn decimal(value: &Json) -> BigUint {
     BigUint::parse_bytes(value.as_str().unwrap().as_bytes(), 10).unwrap()
@@ -29,12 +28,14 @@ fn foreign(role: ForeignRole, bytes: &[u8]) -> ForeignValue {
 }
 
 fn atoms(value: &ForeignValue) -> Json {
-    json!(value
-        .encode()
-        .unwrap()
-        .into_iter()
-        .map(field_decimal)
-        .collect::<Vec<_>>())
+    json!(
+        value
+            .encode()
+            .unwrap()
+            .into_iter()
+            .map(field_decimal)
+            .collect::<Vec<_>>()
+    )
 }
 
 #[test]
@@ -48,16 +49,19 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c"),
+            .starts_with("0.38.0 (d542da7d7"),
         true
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let stem = "Curve25519NonGenerator.project";
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
     let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     assert_eq!(
         plan.returns
             .iter()
@@ -102,7 +106,7 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
             coin_structure::contract::ContractAddress::default(),
         )
     };
-    let mut execution = run(&inputs)?;
+    let execution = run(&inputs)?;
     assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
     assert_eq!(execution.after.state.get_ref(), initial.get_ref());
     assert_eq!(
@@ -120,9 +124,21 @@ fn non_generator_projection_and_scalar_transport_match_compact() -> Result<()> {
             ),
         ])
     );
-    let original = execution.preimage.public_transcript_outputs[0];
-    execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-    assert!(check(&execution, &relation).is_err());
+    // The honest call of the generator has other results than the committed ones.
+    let mut generator = [0x66; 32];
+    generator[0] = 0x58;
+    let mut other_inputs = inputs.clone();
+    other_inputs.insert(
+        "point".into(),
+        Value::Foreign(foreign(ForeignRole::Point, &generator)).public_json(),
+    );
+    let mut other = run(&other_inputs)?;
+    check(&other, &relation)?;
+    other.preimage.communications_commitment = execution.preimage.communications_commitment;
+    refused(
+        other.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
 
     let mut wrong_width = inputs.clone();
     wrong_width.insert(

@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::{Context, Result, bail};
 use noctium_runtime::zkir::{
     ir_instructions::{

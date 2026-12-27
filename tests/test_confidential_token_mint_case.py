@@ -6,8 +6,11 @@ from contextlib import redirect_stdout
 import hashlib
 from io import StringIO
 import json
+import os
 from pathlib import Path
+import re
 import runpy
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -20,8 +23,21 @@ REPORT = ROOT / "docs/development/confidential-token-mint-case.json"
 CHECKER = runpy.run_path(str(SCRIPT))
 RUNNER_SCRIPT = ROOT / "scripts/proofs/replay-confidential-token-mint-case.py"
 RUNNER = runpy.run_path(str(RUNNER_SCRIPT))
-ADAPTER_PINS = runpy.run_path(str(ROOT / RUNNER["FUNDED_ADAPTER"]))["PINS"]
-VERIFIERS = {pin["entrypoint"]: pin["verifierSha256"] for pin in ADAPTER_PINS.values()}
+VERIFIERS = {"registerWithKey": "c" * 64} | {
+    RUNNER["FUNDED_OPERATION_ENTRYPOINTS"][index]: verifier
+    for _, index, verifier in RUNNER["FUNDED_DEPLOYMENTS"]}
+IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
+SOURCE_LISTING = b"".join(f"{path}\t{'e' * 40}\0".encode() for path in sorted(IDENTITY["SOURCES"]))
+COMPILER = hashlib.sha256(SOURCE_LISTING).hexdigest()
+
+
+def copied_root(root: Path) -> Path:
+    """Copy each file that the checker reads from disk."""
+    for relative in (*CHECKER["CURRENT_FILE_SHA256"],
+                     "scripts/proofs/check-source-operation-artifacts.py"):
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, root / relative)
+    return root
 
 
 def make_deployments(operations: list[dict], receipts: dict) -> list[dict]:
@@ -91,12 +107,12 @@ class FakeReplayCommands:
         self.history_environment: dict[str, str] | None = None
         self.artifacts_path: Path | None = None
         self.ledger_parameter_hashes: list[str] = []
-        profile = root / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+        profile = root / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
         profile.parent.mkdir(parents=True)
         profile.write_bytes(b"fresh target profile")
         self.checker_pins = {
             "examples/openzeppelin/ConfidentialToken.lean": "1" * 64,
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json":
+            "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json":
                 hashlib.sha256(profile.read_bytes()).hexdigest(),
         }
         self.artifact_bytes = {
@@ -125,7 +141,7 @@ class FakeReplayCommands:
                 RUNNER["FUNDED_OPERATION_K"], strict=True), 1):
             operations.append({
                 "entrypoint": entrypoint,
-                "compilerRevision": self.revision,
+                "compilerDigest": COMPILER,
                 "manifestSha256": f"{index:064x}",
                 "circuitSha256": (self.artifact_pins[
                     "OpenZeppelinPort.ConfidentialToken.mint.zkir"]
@@ -134,7 +150,7 @@ class FakeReplayCommands:
                     "OpenZeppelinPort.ConfidentialToken.mint.impact.json"]
                     if entrypoint == "mint" else f"{index + 20:064x}"),
                 "profileSha256": self.checker_pins[
-                    "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+                    "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"],
                 "verifierSha256": VERIFIERS[entrypoint],
                 "k": degree,
                 "srsSha256": (RUNNER["OFFICIAL_K15_SRS_SHA256"] if degree == 15
@@ -182,10 +198,12 @@ class FakeReplayCommands:
             report["schemaVersion"] = 1.0
         elif self.funded_mode == "wrong_revision":
             report["compilerRevision"] = "c" * 40
+        elif self.funded_mode == "wrong_compiler":
+            report["operations"][0]["compilerDigest"] = "c" * 64
         elif self.funded_mode == "k_float":
             report["operations"][-1]["k"] = 15.0
         elif self.funded_mode == "spec_version_float":
-            chain["specVersion"] = 2_001_100.0
+            chain["specVersion"] = 3_000_000.0
         elif self.funded_mode == "transaction_version_float":
             chain["transactionVersion"] = 4.0
         elif self.funded_mode == "stale_circuit":
@@ -276,16 +294,18 @@ class FakeReplayCommands:
 def run_fake_replay(root: Path, fake: FakeReplayCommands,
                     environment: dict[str, str] | None = None,
                     hash_file=None, full: bool = False) -> dict:
-    return RUNNER["replay"](
-        root,
-        fake.checker_pins,
-        fake.artifact_pins,
-        fake.rejections,
-        command_runner=fake,
-        environment=fake.environment if environment is None else environment,
-        hash_file=hash_file or (lambda _path: RUNNER["OFFICIAL_K15_SRS_SHA256"]),
-        full=full,
-    )
+    replay = RUNNER["replay"]
+    with mock.patch.dict(replay.__globals__, compiler_digest=lambda _root, _revision: COMPILER):
+        return replay(
+            root,
+            fake.checker_pins,
+            fake.artifact_pins,
+            fake.rejections,
+            command_runner=fake,
+            environment=fake.environment if environment is None else environment,
+            hash_file=hash_file or (lambda _path: RUNNER["OFFICIAL_K15_SRS_SHA256"]),
+            full=full,
+        )
 
 
 def assert_scratch_empty(test: unittest.TestCase, root: Path) -> None:
@@ -300,8 +320,7 @@ def make_checker_full_evidence(revision: str = "a" * 40) -> dict:
             "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
         "impactSha256": CHECKER["ARTIFACT_SHA256"][
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-        "profileSha256": CHECKER["BASIS_FILE_SHA256"][
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+        "profileSha256": CHECKER["LEDGER_10_PROFILE_SHA256"],
         "k": 15,
         "srsSha256": RUNNER["OFFICIAL_K15_SRS_SHA256"],
     }
@@ -311,7 +330,7 @@ def make_checker_full_evidence(revision: str = "a" * 40) -> dict:
             RUNNER["FUNDED_OPERATION_K"], strict=True), 1):
         operations.append({
             "entrypoint": entrypoint,
-            "compilerRevision": revision,
+            "compilerDigest": COMPILER,
             "manifestSha256": f"{index:064x}",
             "circuitSha256": (mint["circuitSha256"] if degree == 15
                               else f"{index + 10:064x}"),
@@ -416,6 +435,42 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         self.assertFalse(result["sameHeadConformance"])
         self.assertFalse(result["rawReceiptsRetained"])
 
+    def test_rejects_ledger_10_in_the_ledger_9_basis(self) -> None:
+        case = deepcopy(self.baseline)
+        del case["files"][CHECKER["BASIS_PROFILE"]]
+        case["files"][CHECKER["LEDGER_10_PROFILE"]] = CHECKER["LEDGER_10_PROFILE_SHA256"]
+        self.rejected(case, "file_digest_map_mismatch")
+        case = deepcopy(self.baseline)
+        case["artifacts"]["targetProfileSha256"] = CHECKER["LEDGER_10_PROFILE_SHA256"]
+        self.rejected(case, "artifact_or_profile_digest_mismatch")
+        case = deepcopy(self.baseline)
+        case["artifacts"]["impactSha256"] = CHECKER["ARTIFACT_SHA256"][
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json"]
+        self.rejected(case, "artifact_or_profile_digest_mismatch")
+
+    def test_rejects_ledger_9_in_live_reports(self) -> None:
+        for field, reason in (
+            ("profile", "funded_public_report_chain_profile_mismatch"),
+            ("profileSha256", "funded_public_report_operation_identity_mismatch:2"),
+        ):
+            with self.subTest(field=field):
+                evidence = make_checker_full_evidence()
+                report = evidence["fundedPublicReport"]
+                markers = evidence["runs"]["fundedObserver"]["stdoutMarkers"]
+                if field == "profile":
+                    report[field] = "midnight-ledger-9-zkir-3.2.1"
+                else:
+                    report["operations"][2][field] = CHECKER["BASIS_FILE_SHA256"][
+                        CHECKER["BASIS_PROFILE"]]
+                del report["canonicalReportSha256"]
+                digest = hashlib.sha256(RUNNER["canonical_json"](report).encode()).hexdigest()
+                report["canonicalReportSha256"] = digest
+                markers["canonicalReportSha256"] = digest
+                with self.assertRaisesRegex(CHECKER["CaseError"], reason):
+                    CHECKER["validate_funded_public_report"](
+                        report, evidence["revision"], COMPILER,
+                        evidence["freshArtifactSha256"], markers)
+
     def test_static_case_schema_rejects_float_and_boolean_versions(self) -> None:
         for version in (True, 1.0):
             with self.subTest(version=version):
@@ -431,22 +486,39 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         self.assertNotEqual(CHECKER["BASIS_FILE_SHA256"][
             "scripts/proofs/run-native-assurance.py"], CHECKER["CURRENT_FILE_SHA256"][
                 "scripts/proofs/run-native-assurance.py"])
-        case["sameHeadReplay"]["currentNativeAssuranceRunnerSha256"] = "0" * 64
-        self.rejected(case,
-                      "current_file_pin_mismatch:scripts/proofs/run-native-assurance.py")
 
-    def test_current_live_driver_and_funded_adapter_have_separate_pins(self) -> None:
-        case = deepcopy(self.baseline)
+    def test_current_live_driver_has_a_separate_pin(self) -> None:
         self.assertNotEqual(CHECKER["BASIS_FILE_SHA256"][
             "runtime/tests/confidential_token.rs"], CHECKER["CURRENT_FILE_SHA256"][
                 "runtime/tests/confidential_token.rs"])
-        case["sameHeadReplay"]["currentNativeTestDriverSha256"] = "0" * 64
-        self.rejected(case, "current_file_pin_mismatch:runtime/tests/confidential_token.rs")
 
-        case = deepcopy(self.baseline)
-        case["sameHeadReplay"]["currentFundedObserverAdapterSha256"] = "0" * 64
-        self.rejected(case,
-                      "current_file_pin_mismatch:scripts/proofs/replay-confidential-token-funded-public.py")
+    def test_rejects_a_changed_driver_on_disk(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = copied_root(Path(directory).resolve())
+            git_directory = subprocess.run(
+                ["git", "rev-parse", "--absolute-git-dir"], cwd=ROOT, check=True,
+                capture_output=True, text=True).stdout.strip()
+            with mock.patch.dict(os.environ, {"GIT_DIR": git_directory}):
+                CHECKER["validate_case"](deepcopy(self.baseline), root)
+                for relative in ("scripts/proofs/run-native-assurance.py",
+                                 "runtime/tests/confidential_token.rs",
+                                 "scripts/proofs/replay-confidential-token-funded-public.py"):
+                    with self.subTest(path=relative):
+                        original = (root / relative).read_bytes()
+                        (root / relative).write_bytes(original + b"\n")
+                        with self.assertRaisesRegex(
+                                CHECKER["CaseError"], f"^stale_file:{re.escape(relative)}$"):
+                            CHECKER["validate_case"](deepcopy(self.baseline), root)
+                        (root / relative).write_bytes(original)
+
+    def test_rejects_a_current_pin_in_the_record(self) -> None:
+        self.validate(deepcopy(self.baseline))
+        for field in ("currentNativeAssuranceRunnerSha256", "currentNativeTestDriverSha256",
+                      "currentFundedObserverAdapterSha256"):
+            with self.subTest(field=field):
+                case = deepcopy(self.baseline)
+                case["sameHeadReplay"][field] = "0" * 64
+                self.rejected(case, "^same_head_replay_shape_mismatch$")
 
     def test_historical_guard_repair_and_live_source_have_separate_pins(self) -> None:
         relative = "proofs/ConfidentialTokenMintGuardCompleteness.lean"
@@ -654,6 +726,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             "schema_float": "funded_public_schema_mismatch",
             "wrong_digest": "funded_public_canonical_digest_mismatch",
             "wrong_revision": "funded_public_revision_mismatch",
+            "wrong_compiler": "funded_public_operation_identity_mismatch:0",
             "k_float": r"operation\[2\].k",
             "spec_version_float": "receipt.deployToken.chain.specVersion",
             "transaction_version_float": "receipt.deployToken.chain.transactionVersion",
@@ -690,7 +763,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                           else "funded_public_schema_mismatch")
                 with self.subTest(label=label), self.assertRaisesRegex(RUNNER["ReplayError"], reason):
                     validate(marker + RUNNER["canonical_json"](changed), fake.revision,
-                             artifacts, fake.checker_pins, fake.artifact_pins, root)
+                             COMPILER, artifacts, fake.checker_pins, fake.artifact_pins, root)
 
     def test_full_checker_rejects_rehashed_deployment_substitutions(self) -> None:
         evidence = make_checker_full_evidence()
@@ -700,7 +773,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                       else "funded_public_report_fields_mismatch")
             with self.subTest(label=label), self.assertRaisesRegex(CHECKER["CaseError"], reason):
                 CHECKER["validate_funded_public_report"](
-                    changed, evidence["revision"], evidence["freshArtifactSha256"],
+                    changed, evidence["revision"], COMPILER, evidence["freshArtifactSha256"],
                     dict(markers, canonicalReportSha256=changed["canonicalReportSha256"]))
 
     def test_full_runner_requires_funded_child_exit_zero(self) -> None:
@@ -822,6 +895,8 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, revision + "\n", "")
             if command[:2] == ["git", "status"]:
                 return subprocess.CompletedProcess(command, 0, "", "")
+            if command[:2] == ["git", "ls-tree"]:
+                return subprocess.CompletedProcess(command, 0, SOURCE_LISTING, b"")
             raise AssertionError(command)
 
         with mock.patch.object(CHECKER["subprocess"], "run", side_effect=clean_snapshot):
@@ -857,7 +932,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         evidence = make_checker_full_evidence()
         revision = evidence["revision"]
         report = evidence["fundedPublicReport"]
-        report["receipts"]["deployToken"]["chain"]["specVersion"] = 2_001_100.0
+        report["receipts"]["deployToken"]["chain"]["specVersion"] = 3_000_000.0
         unsigned = {key: value for key, value in report.items()
                     if key != "canonicalReportSha256"}
         report["canonicalReportSha256"] = hashlib.sha256(json.dumps(
@@ -871,6 +946,8 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, revision + "\n", "")
             if command[:2] == ["git", "status"]:
                 return subprocess.CompletedProcess(command, 0, "", "")
+            if command[:2] == ["git", "ls-tree"]:
+                return subprocess.CompletedProcess(command, 0, SOURCE_LISTING, b"")
             raise AssertionError(command)
 
         with mock.patch.object(CHECKER["subprocess"], "run", side_effect=clean_snapshot):
@@ -889,6 +966,8 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, revision + "\n", "")
             if command[:2] == ["git", "status"]:
                 return subprocess.CompletedProcess(command, 0, "", "")
+            if command[:2] == ["git", "ls-tree"]:
+                return subprocess.CompletedProcess(command, 0, SOURCE_LISTING, b"")
             raise AssertionError(command)
 
         injections = [
@@ -1059,6 +1138,8 @@ class MintAssuranceTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, self.revision + "\n", "")
             if command[:2] == ["git", "status"]:
                 return subprocess.CompletedProcess(command, 0, "", "")
+            if command[:2] == ["git", "ls-tree"]:
+                return subprocess.CompletedProcess(command, 0, SOURCE_LISTING, b"")
             raise AssertionError(command)
 
         patch = mock.patch.object(subprocess, "run", side_effect=clean)

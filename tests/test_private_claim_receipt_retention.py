@@ -100,6 +100,8 @@ class RetainedReceiptTest(unittest.TestCase):
         with (
             patch.object(sys, "argv", args),
             patch.object(REPLAY.handoff, "retained_fixture", return_value=self.work),
+            patch.dict(REPLAY.handoff.K9, bundle_compiler=lambda _fixture, record:
+                       record["specification"]["compilerDigest"]),
             patch.object(REPLAY.handoff, "stage", side_effect=lambda host, work, proof, funding: work),
             patch.object(REPLAY.native, "stage", side_effect=stage_rust),
             patch.object(REPLAY.native, "fixture_pins", return_value={"srs": sha256(srs).hexdigest()}),
@@ -134,7 +136,7 @@ class RetainedReceiptTest(unittest.TestCase):
         for changed in (raw.rstrip(b"\n"), json.dumps(json.loads(raw), indent=2).encode() + b"\n"):
             with self.subTest(size=len(changed)):
                 self.assertEqual(json.loads(changed), json.loads(raw))
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
                     self.review(changed, pin=reviewed_pin)
 
     def test_single_host_stdout_keeps_its_own_mode(self):
@@ -142,13 +144,13 @@ class RetainedReceiptTest(unittest.TestCase):
             with self.subTest(host=host):
                 raw = self.emit(host)
                 self.assertEqual(self.review(raw, mode=host)["checkedReceipts"], 2)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, READER["INVALID"]):
                     self.review(raw)
 
     def test_rust_producer_stdout_requires_the_matching_reader_cli_mode(self):
         recovery = {"boundary": "lostSubmitAcknowledgement", "callSubmitDispatches": 1,
                     "recoveredSameTransaction": True, "seedless": True}
-        suffix = {"arity": 75, "sha256": "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68"}
+        suffix = {"arity": 75, "sha256": "0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958"}
         self.hosts["rust"] = FIXTURE["host_record"]("rust") | {"recovery": recovery}
         modes = {
             "rust": (False, False),
@@ -185,14 +187,19 @@ class RetainedReceiptTest(unittest.TestCase):
 
     def test_changed_report_bytes_do_not_substitute_external_binary_pins(self):
         raw = self.emit()
+        self.assertEqual(self.review(raw)["checkedReceipts"], 4)
         report = json.loads(raw)
         report["hosts"]["swift"]["binaries"]["swiftTests"] = self.binary_pins["androidApk"]
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+        ):
             self.review(json.dumps(report).encode())
 
         report = json.loads(raw)
         report["auditorSha256"] = self.binary_pins["swiftRuntime"]
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError, "invalid retained PrivateClaim K9 SDK receipt report"
+        ):
             self.review(json.dumps(report).encode())
 
 

@@ -36,10 +36,13 @@ class InspectReadback(unittest.TestCase):
         )
         cls.path.write_bytes(cls.canonical)
 
-    def assert_rejected(self, altered):
+    def setUp(self):
+        CHECK["check_results"](self.path)
+
+    def assert_rejected(self, altered, text="wrong inspection result or successor for seed 19"):
         self.path.write_bytes(altered)
         try:
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, text):
                 CHECK["check_results"](self.path)
         finally:
             self.path.write_bytes(self.canonical)
@@ -59,20 +62,20 @@ class InspectReadback(unittest.TestCase):
             self.assertEqual(sha256((ROOT / name).read_bytes()).hexdigest(), pin, name)
         scratch = self.path.parent
         with patch.dict(CHECK["VERIFY"]) as verify:
-            checked = {}
-            verify["check"] = checked.__setitem__
+            calls = []
+            verify["check"] = lambda path, pin: calls.append((path, pin))
             CHECK["check_inputs"](scratch, runtime=True)
+        checked = dict(calls)
         for name, pin in pins.items():
             self.assertEqual(checked[ROOT / name], pin, name)
         self.assertEqual(checked[scratch / "inspect-abi/lean.jsonl"], CHECK["INSPECTION_FRAMES"])
         self.assertEqual(checked[scratch / "inspect-abi/sdk.jsonl"], CHECK["INSPECTION_FRAMES"])
-        constructor = json.loads((ROOT / CONSTRUCTOR_REPORT).read_bytes())
         self.assertEqual(checked[scratch / "inspect-abi/constructor.ndjson"],
-                         constructor["framesSha256"])
+                         CHECK["CTOR"]["FRAMES"])
         self.assertEqual(
-            tuple(path.relative_to(scratch / "inspect-abi/client").as_posix()
-                  for path in checked if (scratch / "inspect-abi/client") in path.parents),
-            CLIENT_PATHS,
+            sorted(path.relative_to(scratch / "inspect-abi/client").as_posix()
+                   for path, _ in calls if (scratch / "inspect-abi/client") in path.parents),
+            sorted(CLIENT_PATHS),
         )
 
     def test_retained_reports(self):
@@ -85,9 +88,10 @@ class InspectReadback(unittest.TestCase):
                 "agreement", "refused",
             )
         ))
-        runtime = json.loads((ROOT / REPORT).read_bytes())
+        runtime = CHECK["NAMED"]["retained"](ROOT / CHECK["RUNTIME"], CHECK, ROOT)
         self.assertEqual(runtime, {
-            "schemaVersion": 1,
+            "schemaVersion": CHECK["NAMED"]["SCHEMA"],
+            **{key: runtime[key] for key in CHECK["NAMED"]["IDENTITY"]},
             "operation": "ConstructorPreflight.inspect",
             "releaseCredit": False,
             "proofReportSha256": sha256(proof_bytes).hexdigest(),
@@ -138,15 +142,23 @@ class InspectReadback(unittest.TestCase):
 
     def test_exact_end_of_file(self):
         before_last, last = self.canonical[:-1].rsplit(b"\n", 1)
-        for change, altered in (
-            ("missing row", before_last + b"\n"),
-            ("missing LF", self.canonical[:-1]),
-            ("extra row", self.canonical + last + b"\n"),
-            ("blank line", self.canonical + b"\n"),
-            ("trailing space", self.canonical + b" "),
+        for change, altered, text in (
+            (
+                "missing row",
+                before_last + b"\n",
+                "incomplete run: wrong inspection result or successor for seed 65535",
+            ),
+            (
+                "missing LF",
+                self.canonical[:-1],
+                "incomplete run: wrong inspection result or successor for seed 65535",
+            ),
+            ("extra row", self.canonical + last + b"\n", "extra inspection records"),
+            ("blank line", self.canonical + b"\n", "extra inspection records"),
+            ("trailing space", self.canonical + b" ", "extra inspection records"),
         ):
             with self.subTest(change=change):
-                self.assert_rejected(altered)
+                self.assert_rejected(altered, text)
 
 
 if __name__ == "__main__":

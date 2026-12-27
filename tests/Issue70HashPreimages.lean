@@ -46,7 +46,9 @@ private def issue70UndisclosedPreimage : Entrypoint :=
     | other => other}
 
 #guard match Disclosure.entrypoint issue70UndisclosedPreimage with
-  | .error _ => Bool.true
+  | .error diagnostic =>
+    diagnostic.message.startsWith "undisclosed private parameter 'secret' at " &&
+      (diagnostic.message.splitOn " reaches public map write key 'registered';").length == 2
   | .ok _ => Bool.false
 
 private def issue70UndisclosedNativeHash : Entrypoint :=
@@ -57,19 +59,21 @@ private def issue70UndisclosedNativeHash : Entrypoint :=
     | other => other}
 
 #guard match Disclosure.entrypoint issue70UndisclosedNativeHash with
-  | .error _ => Bool.true
+  | .error diagnostic =>
+    diagnostic.message.startsWith "undisclosed private parameter 'count' at " &&
+      (diagnostic.message.splitOn " reaches public map write key 'registered';").length == 2
   | .ok _ => Bool.false
 
 #guard match (Expr.persistentHashVector32 ([] : List (Expr (.bytes 32)))).validate issue70PreimageCapabilities [] with
-  | .error _ => Bool.true
+  | .error message => message == "persistent hash vector must contain 1 to 32 Bytes32 values"
   | .ok _ => Bool.false
 
 #guard match (Expr.persistentHashVector32 (List.replicate 33 (Expr.bytes32Literal (List.replicate 32 0)))).validate issue70PreimageCapabilities [] with
-  | .error _ => Bool.true
+  | .error message => message == "persistent hash vector must contain 1 to 32 Bytes32 values"
   | .ok _ => Bool.false
 
 #guard match (Expr.bytes32Literal (List.replicate 31 0)).validate issue70PreimageCapabilities [] with
-  | .error _ => Bool.true
+  | .error message => message == "Bytes32 literal must contain exactly 32 byte values"
   | .ok _ => Bool.false
 
 private def issue70PreimageReplace (value : Json) (name : String) (replacement : Json) : Json :=
@@ -102,14 +106,17 @@ private def issue70ShortenFirstHashAlignment (program : Json) : Json :=
         ("value", Json.mkObj [("tag", toJson ("bytes" : String)), ("length", toJson (32 : Nat))])]])
     else instruction
 
-private def issue70PreimageProducerRejects (transform : Json → Json) : _root_.Bool :=
+private def issue70PreimageProducerRejects (transform : Json → Json)
+    (text : String) : _root_.Bool :=
   match Backend.Native.expectedEntrypoint Issue70HashPreimages.state issue70PreimageEntry with
   | .error _ => Bool.false
   | .ok expected => match Backend.Zkir.lowerEntrypoint Issue70HashPreimages.state issue70PreimageEntry with
     | .error _ => Bool.false
     | .ok program => match Backend.Native.validate expected (transform program) with
-      | .error _ => Bool.true
+      | .error message => message.endsWith text
       | .ok _ => Bool.false
 
 #guard issue70PreimageProducerRejects issue70SwapFirstHashOperands
+  "Bytes32 persistent_hash operands lack byte-aligned range constraints"
 #guard issue70PreimageProducerRejects issue70ShortenFirstHashAlignment
+  "Bytes32 persistent_hash requires exactly two aligned field operands"

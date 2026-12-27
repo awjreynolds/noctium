@@ -1,8 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
 //! Compare Jubjub coordinate admission at each native boundary with the Lean
-//! predicate `Noctium.Jubjub.pointValid`, on ZKIR revision 7a51b33.
+//! predicate `Noctium.Jubjub.pointValid`, on ZKIR 4.0.0-rc.2.
 
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Environment, Execution, Expr, Plan, canonical_field,
@@ -11,6 +11,7 @@ use noctium_runtime::{
     zkir::{IrSource, ir_instructions::from_bytes::from_bytes_offcircuit, ir_types::IrType},
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::Deserializable;
 use std::collections::BTreeMap;
@@ -22,24 +23,12 @@ use transient_crypto::{
 
 type Pair = [Fr; 2];
 
-const OFFICIAL_K6_SRS_SHA256: &str =
-    "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df";
-
-/// What `from_coordinates` stores when `check` runs it outside the circuit.
-#[derive(Clone, Copy)]
-enum OffCircuit {
-    /// The point has the supplied coordinates.
-    Exact,
-    /// The pair is accepted, but the stored point has these coordinates.
-    Replaced(Pair),
-    Rejected,
-}
-use OffCircuit::{Exact, Rejected, Replaced};
+const K9_SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 struct Case {
     label: &'static str,
     pair: Pair,
-    off_circuit: OffCircuit,
+    exact: bool,
 }
 
 fn pair(x: &str, y: &str) -> Pair {
@@ -53,7 +42,8 @@ fn generator() -> Pair {
     )
 }
 
-/// `Noctium.Jubjub.pointValid` returns true exactly for the `Exact` rows.
+/// `Noctium.Jubjub.pointValid` returns true exactly for the first three rows. The next three keep y
+/// and change only x. ZKIR 3 replaced such a pair by the point with that y; ZKIR 4 refuses it.
 /// The small-order points were computed separately from the curve equation.
 fn cases() -> Vec<Case> {
     let [zero, one, two] = [0u64, 1, 2].map(Fr::from);
@@ -67,33 +57,30 @@ fn cases() -> Vec<Case> {
         "52435875175126190475982595682112313518914282969839895044333406231173219221505",
         "0",
     );
-    let case = |label, pair, off_circuit| Case {
-        label,
-        pair,
-        off_circuit,
-    };
-    vec![
-        case("generator", [x, y], Exact),
-        case("negated generator", negated, Exact),
-        case("identity", [zero, one], Exact),
-        // Only the low bit of x reaches the decompression step. Subgroup
-        // membership is then checked for the recovered point.
-        case("changed x, same parity", [x + two, y], Replaced([x, y])),
-        case("changed x, other parity", [x + one, y], Replaced(negated)),
-        case(
-            "changed identity x, even",
-            [two, one],
-            Replaced([zero, one]),
-        ),
-        case("changed identity x, odd", [one, one], Rejected),
-        case("origin", [zero, zero], Rejected),
-        case("y without a curve point", [zero, two], Rejected),
-        case("changed y", [x, y + one], Rejected),
-        case("order two", [zero, zero - one], Rejected),
-        case("order four", order_four, Rejected),
-        case("order eight", order_eight, Rejected),
-        case("generator plus order two", [zero - x, zero - y], Rejected),
-    ]
+    let valid = [
+        ("generator", [x, y]),
+        ("negated generator", negated),
+        ("identity", [zero, one]),
+    ];
+    let refused = [
+        ("changed x, same parity", [x + two, y]),
+        ("changed x, other parity", [x + one, y]),
+        ("changed identity x, even", [two, one]),
+        ("changed identity x, odd", [one, one]),
+        ("origin", [zero, zero]),
+        ("y without a curve point", [zero, two]),
+        ("changed y", [x, y + one]),
+        ("order two", [zero, zero - one]),
+        ("order four", order_four),
+        ("order eight", order_eight),
+        ("generator plus order two", [zero - x, zero - y]),
+    ];
+    let case = |exact| move |(label, pair)| Case { label, pair, exact };
+    valid
+        .map(case(true))
+        .into_iter()
+        .chain(refused.map(case(false)))
+        .collect()
 }
 
 fn relation(input_type: &str) -> IrSource {
@@ -110,7 +97,6 @@ fn relation(input_type: &str) -> IrSource {
     instructions.extend([
         json!({"op":"into_coordinates", "point":"%p", "outputs":["%px", "%py"]}),
         json!({"op":"impact", "guard":"0x01", "inputs":["%px", "%py"]}),
-        // The hash raises the relation to degree six, the smallest pinned SRS.
         json!({"op":"transient_hash", "inputs":["%px", "%py"], "output":"%hash"}),
         json!({"op":"output", "vals":[]}),
     ]);
@@ -119,7 +105,7 @@ fn relation(input_type: &str) -> IrSource {
 
 fn load(instructions: Vec<Json>) -> IrSource {
     let source = json!({
-        "version": {"major": 3, "minor": 2}, "inputs": [], "outputs": [],
+        "version": {"major":4,"minor":0}, "inputs": [], "outputs": [],
         "do_communications_commitment": false, "instructions": instructions,
     });
     IrSource::load(source.to_string().as_bytes()).unwrap()
@@ -134,11 +120,12 @@ fn preimage(outputs: Pair, statement: &[Pair]) -> ProofPreimage {
         binding_input: Fr::from(0u64),
         communications_commitment: None,
         key_location: KeyLocation("jubjub-coordinate-admission".into()),
+        inner_proofs: vec![],
     }
 }
 
 #[test]
-fn off_circuit_construction_uses_y_and_the_parity_of_x() {
+fn off_circuit_construction_refuses_changed_coordinates() {
     let read = |name| {
         json!({
             "op":"public_input", "guard":null, "type":"Scalar<BLS12-381>", "output":name
@@ -152,49 +139,23 @@ fn off_circuit_construction_uses_y_and_the_parity_of_x() {
         json!({"op":"output", "vals":[]}),
     ]);
     let ir = relation("Scalar<BLS12-381>");
-    for Case {
-        label,
-        pair,
-        off_circuit,
-    } in cases()
-    {
+    for Case { label, pair, exact } in cases() {
         let admitted = preimage(pair, &[]).check(&admission).is_ok();
-        assert_eq!(admitted, !matches!(off_circuit, Rejected), "{label}");
-        let accepts = |stored| preimage(pair, &[pair, stored]).check(&ir).is_ok();
-        match off_circuit {
-            Exact => assert!(accepts(pair), "{label}"),
-            Replaced(stored) => {
-                assert_ne!(stored, pair, "{label}");
-                assert!(accepts(stored), "{label}: canonical point");
-                assert!(!accepts(pair), "{label}: supplied pair");
-            }
-            Rejected => {}
-        }
+        assert_eq!(admitted, exact, "{label}");
+        let accepted = preimage(pair, &[pair, pair]).check(&ir).is_ok();
+        assert_eq!(accepted, exact, "{label}: supplied pair");
     }
 }
 
 #[test]
 fn typed_inputs_and_noctium_construction_admit_only_exact_points() {
     let ir = relation("Point<Jubjub>");
-    for Case {
-        label,
-        pair,
-        off_circuit,
-    } in cases()
-    {
-        let exact = matches!(off_circuit, Exact);
-        let stored = if let Replaced(stored) = off_circuit {
-            stored
-        } else {
-            pair
-        };
-        for statement in [pair, stored] {
-            assert_eq!(
-                preimage(pair, &[statement]).check(&ir).is_ok(),
-                exact,
-                "{label}: typed"
-            );
-        }
+    for Case { label, pair, exact } in cases() {
+        assert_eq!(
+            preimage(pair, &[pair]).check(&ir).is_ok(),
+            exact,
+            "{label}: typed"
+        );
         let [x, y] = pair.map(|field| {
             Box::new(Expr::Constant {
                 value: field_decimal(field),
@@ -265,8 +226,8 @@ fn without_coordinate_comparisons(source: &[u8]) -> (IrSource, usize) {
     )
 }
 
-/// Noctium's compiler reads each constructed point back and compares it with
-/// the supplied pair, so its circuits reject the changed pairs in `check`.
+/// Noctium's compiler reads each constructed point back and compares it with the supplied pair.
+/// ZKIR 4 refuses a changed pair without these comparisons too.
 #[test]
 fn compiled_contracts_compare_constructed_points_with_their_inputs() {
     const CIRCUIT: &[u8] = include_bytes!("fixtures/jubjub-storage/321/JubjubStorage.update.zkir");
@@ -283,11 +244,8 @@ fn compiled_contracts_compare_constructed_points_with_their_inputs() {
     assert!(execution.preimage.check(&compiled).is_ok());
     let mut changed = execution.preimage.clone();
     changed.public_transcript_outputs[index] = generator()[0] + Fr::from(2u64);
-    assert!(changed.check(&compiled).is_err());
-    assert!(
-        changed.check(&weakened).is_ok(),
-        "the comparison is what rejects the pair"
-    );
+    refused(changed.check(&compiled), "Cannot build a Jubjub point from");
+    refused(changed.check(&weakened), "Cannot build a Jubjub point from");
 
     let directory = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -306,32 +264,6 @@ fn compiled_contracts_compare_constructed_points_with_their_inputs() {
     assert!(comparisons > 0);
 }
 
-/// The upstream ledger value decoder shares the coordinate lookup above. It
-/// returns a different point instead of an error when x was changed. The
-/// tests above cover pairs that the lookup rejects.
-#[test]
-fn upstream_value_decoding_replaces_a_changed_x() {
-    for Case {
-        label,
-        pair,
-        off_circuit,
-    } in cases()
-    {
-        let expected = match off_circuit {
-            Exact => pair,
-            Replaced(stored) => stored,
-            Rejected => continue,
-        };
-        let encoded = AlignedValue::concat(pair.map(field_value).iter());
-        let point = EmbeddedGroupAffine::try_from(&*encoded.value).unwrap();
-        assert_eq!(
-            [point.x().unwrap(), point.y().unwrap()],
-            expected,
-            "{label}"
-        );
-    }
-}
-
 #[test]
 fn noctium_rejects_a_stored_point_with_changed_coordinates() {
     let plan = storage_plan();
@@ -341,12 +273,7 @@ fn noctium_rejects_a_stored_point_with_changed_coordinates() {
         .iter()
         .position(|field| field.name == "pointCell")
         .unwrap();
-    for Case {
-        label,
-        pair,
-        off_circuit,
-    } in cases()
-    {
+    for Case { label, pair, exact } in cases() {
         let StateValue::Array(array) = initial.get_ref() else {
             panic!("state array")
         };
@@ -354,23 +281,20 @@ fn noctium_rejects_a_stored_point_with_changed_coordinates() {
         let cell = StateValue::Cell(Sp::new(encoded));
         let state = ChargedState::new(StateValue::Array(array.insert(slot, cell).unwrap()));
         let result = prepare_storage(&state);
-        match off_circuit {
-            Exact => {
-                let returned: Json = result.unwrap().returns_json()["oldPointCell"].clone();
-                let [x, y] = pair.map(field_decimal);
-                assert_eq!(
-                    returned,
-                    json!({"kind":"jubjubPoint", "x":x, "y":y}),
-                    "{label}"
-                );
-            }
-            Replaced(_) | Rejected => {
-                let error = result.err().expect(label);
-                assert!(
-                    error.root_cause().to_string().contains("Jubjub"),
-                    "{label}: {error:#}"
-                );
-            }
+        if exact {
+            let returned: Json = result.unwrap().returns_json()["oldPointCell"].clone();
+            let [x, y] = pair.map(field_decimal);
+            assert_eq!(
+                returned,
+                json!({"kind":"jubjubPoint", "x":x, "y":y}),
+                "{label}"
+            );
+        } else {
+            let error = result.err().expect(label);
+            assert!(
+                error.root_cause().to_string().contains("Jubjub"),
+                "{label}: {error:#}"
+            );
         }
     }
 }
@@ -400,9 +324,8 @@ fn compressed_points_reject_noncanonical_encodings() {
     }
 }
 
-/// `check` accepts the changed pairs above, so a real proof must decide them.
 #[test]
-#[ignore = "requires the official k6 SRS in NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS"]
+#[ignore = "requires the official k9 SRS in NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS"]
 fn verified_proofs_require_exact_coordinates() -> anyhow::Result<()> {
     use futures::executor::block_on;
     use noctium_runtime::proof::TrustedParameters;
@@ -410,42 +333,19 @@ fn verified_proofs_require_exact_coordinates() -> anyhow::Result<()> {
     use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
     let ir = relation("Scalar<BLS12-381>");
-    assert_eq!(ir.k(), 6);
+    assert_eq!(ir.k(), 9);
     let path = std::env::var("NOCTIUM_JUBJUB_CONSTRUCTION_PROOF_PARAMETERS")?;
     let bytes = std::fs::read(path)?;
-    let parameters = TrustedParameters::from_bytes(&bytes, 6, OFFICIAL_K6_SRS_SHA256)?;
+    let parameters = TrustedParameters::from_bytes(&bytes, 9, K9_SRS_SHA256)?;
     let verifier_parameters = ParamsVerifier::read(bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(ir.keygen(&parameters))?;
-    for Case {
-        label,
-        pair,
-        off_circuit,
-    } in cases()
-    {
-        let (stored, valid) = match off_circuit {
-            Exact => (pair, true),
-            Replaced(stored) => (stored, false),
-            Rejected => (pair, false),
-        };
-        let candidate = preimage(pair, &[pair, stored]);
+    for Case { label, pair, exact } in cases() {
+        let candidate = preimage(pair, &[pair, pair]);
         let proved = block_on(ir.prove(OsRng, &parameters, prover_key.clone(), &candidate));
-        let outcome = match (off_circuit, proved) {
-            (Rejected, Err(_)) => "no proof",
-            (Exact | Replaced(_), Ok((proof, statement, _))) => {
-                let verified = verifier_key
-                    .verify(&verifier_parameters, &proof, statement.iter().copied())
-                    .is_ok();
-                assert_eq!(verified, valid, "{label}");
-                if verified {
-                    "verified"
-                } else {
-                    "proof rejected"
-                }
-            }
-            (_, Ok(_)) => panic!("{label}: built a proof"),
-            (_, Err(error)) => panic!("{label}: {error}"),
-        };
-        println!("{label}: {outcome}");
+        assert_eq!(proved.is_ok(), exact, "{label}");
+        if let Ok((proof, statement, _)) = proved {
+            verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+        }
     }
     Ok(())
 }

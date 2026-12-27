@@ -86,7 +86,7 @@ end
 LEAN
   env LEAN_PATH="$scratch/imports:$PWD/.lake/build/lib/lean" \
     .lake/build/bin/noctium compile "$scratch/imported.lean" \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --output "$scratch/imported-output"
   test -f "$scratch/imported-output/ImportedCircuitLibrary.claimRelation.zkir"
   test -f "$scratch/imported-output/ImportedCircuitContract.claim.impact.json"

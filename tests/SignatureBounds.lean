@@ -21,14 +21,14 @@ elab "schnorrCases " ordinary:ident readable:ident size:num : command => do
   elabCommand (← `(noctium_circuit $ordinary where
     public $last:ident : Native
     public announcement : JubjubPoint
-    public response : Native
+    public response : JubjubScalar
     public key : JubjubPoint
     output valid : Bool := jubjubSchnorrVerify([$fields:nlexpr,*], $r, response, key)
   end))
   elabCommand (← `(noctium_witness_circuit $readable where
     public $last:ident : Native
     public announcement : JubjubPoint
-    public response : Native
+    public response : JubjubScalar
     public key : JubjubPoint
     output valid : Bool := jubjubSchnorrVerify([$fields:nlexpr,*], $r, response, key)
   end))

@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
@@ -31,11 +29,11 @@ fn direct_typed_scalar_admission_matches_compact_and_binds_native_relation() -> 
     }
     assert_eq!(
         receipt["tools"]["compactCompiler"],
-        "0.36.1 (7fa3a117c 2026-11-11)"
+        "0.38.0 (d542da7d7 2026-12-18)"
     );
-    assert_eq!(receipt["tools"]["compactRuntime"], "0.21.0");
-    assert_eq!(receipt["tools"]["ledger"], "9.1.0.1");
-    assert_eq!(receipt["tools"]["zkir"], "3.2.1");
+    assert_eq!(receipt["tools"]["compactRuntime"], "0.23.0");
+    assert_eq!(receipt["tools"]["ledger"], "10.1.0.0-rc.2");
+    assert_eq!(receipt["tools"]["zkir"], "4.0.0-rc.2");
     assert_eq!(receipt["cases"][0]["input"], "37");
     assert_eq!(receipt["cases"][0]["compact"]["value"], "37");
     assert_eq!(receipt["cases"][1]["input"], ORDER);
@@ -54,7 +52,10 @@ fn direct_typed_scalar_admission_matches_compact_and_binds_native_relation() -> 
     assert_eq!(sha256(&zkir), receipt["selectedArtifact"]["zkirSha256"]);
     let plan: Plan = serde_json::from_slice(&impact)?;
     let circuit = IrSource::load(zkir.as_slice())?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     assert_eq!(plan.entrypoint, "scalarIdentity");
     assert_eq!(plan.circuit.inputs.len(), 1);
     assert_eq!(plan.circuit.inputs[0].name, "value");

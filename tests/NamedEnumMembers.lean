@@ -63,13 +63,13 @@ private def enumMemberEvalContext : EvalContext := {
       ("result.selectedTagValue", .native 2)]
   | .error _ => Bool.false
 
-/- error: unknown enum member 'Missing' -/
+/-- error: unknown enum member 'Missing' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMissingMember using recipientWire where
   output selectedTagValue : Native := enumTag(enumMember(recipientWire, Missing))
 end
 
-/- error: eq enum operands must have the same nominal type -/
+/-- error: eq enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOtherNominalType using recipientWire, otherRecipientWire where
   public choice : Payload recipientWire
@@ -83,7 +83,7 @@ noctium_witness_circuit compareAcrossModules using recipientWire, sameNameRecipi
   output converted := cast(Payload sameNameRecipientWire, choice)
 end
 
-/- error: eq enum operands must have the same nominal type -/
+/-- error: eq enum operands must have the same nominal type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsReorderedMembers using recipientWire, reorderedRecipientWire where
   public choice : Payload recipientWire
@@ -91,21 +91,21 @@ noctium_witness_circuit rejectsReorderedMembers using recipientWire, reorderedRe
   output equals : Bool := eq(choice, selected)
 end
 
-/- error: enum casts require a Native or UInt value -/
+/-- error: enum casts require a Native or UInt value -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOtherEnumCast using recipientWire, otherRecipientWire where
   public choice : Payload recipientWire
   output changed := cast(Payload otherRecipientWire, choice)
 end
 
-/- error: enum casts require a Native or UInt value -/
+/-- error: enum casts require a Native or UInt value -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsChangedEnumMembers using recipientWire, changedRecipientWire where
   public choice : Payload recipientWire
   output changed := cast(Payload changedRecipientWire, choice)
 end
 
-/- error: expected a checked fieldless enum -/
+/-- error: expected a checked fieldless enum -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsPayloadVariant using payloadRecipientWire where
   output selectedTagValue : Native := enumTag(enumMember(payloadRecipientWire, Contract))

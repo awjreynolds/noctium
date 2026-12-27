@@ -16,7 +16,7 @@ noctium_circuit wrongEnumLeafInput where
   private marker : OtherMarker
 end
 
-/- error: MerkleTree enum leaf type mismatch -/
+/-- error: MerkleTree enum leaf type mismatch -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongEnumHistoricLeaf where
   historicMerkleTree history : 2 of LeafMarker

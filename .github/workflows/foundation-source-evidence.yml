@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: foundation-source-evidence-${{ github.ref }}-${{ inputs.policy }}
+  group: foundation-source-evidence-${{ github.ref }}-${{ inputs.policy || 'source-v1' }}
   cancel-in-progress: true
 
 jobs:
@@ -52,7 +52,7 @@ jobs:
         run: bash scripts/proofs/replay-foundation-supplement.sh > /dev/null
 
   source-evidence:
-    name: Replay Foundation with ${{ inputs.policy }}
+    name: Replay Foundation with ${{ inputs.policy || 'source-v1' }}
     runs-on: ubuntu-24.04
     # Include cold Lean builds and the separate BoundedScalars operation audit.
     timeout-minutes: 45
@@ -70,7 +70,7 @@ jobs:
           use-github-cache: false
       - name: Replay both policies, verify pinned reports and enforce the selected policy
         env:
-          REVIEW_POLICY: ${{ inputs.policy }}
+          REVIEW_POLICY: ${{ inputs.policy || 'source-v1' }}
         run: bash scripts/proofs/replay-foundation-source-profile.sh "$REVIEW_POLICY"
 
   linked-vault-policy:
@@ -91,7 +91,6 @@ jobs:
           use-github-cache: false
       - name: Check sequence failure classification
         run: |
-          python3 -B tests/test_compare_funded_escrow_receipts.py
           python3 -B tests/test_linked_escrow_sequence.py
           python3 -B tests/test_escrow_linked_policy_diff.py
       - name: Check both operations, policy controls and observer evidence
@@ -109,6 +108,7 @@ jobs:
       - name: Verify retained public mint evidence against recorded Git revisions
         run: |
           mkdir -p build/experiments
+          python3 -B tests/test_native_assurance.py
           python3 -B tests/test_confidential_token_funded_public.py
           python3 -B tests/test_confidential_token_mint_case.py
           python3 -B tests/test_funded_mint_evidence_join.py
@@ -130,7 +130,7 @@ jobs:
   token-operations:
     name: Replay token source and native equivalences
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -152,7 +152,19 @@ jobs:
           NOCTIUM_PROOF_JOBS: "2"
         run: |
           mkdir -p build/experiments
+          export NOCTIUM_BURN_FROM_PROOF_SRS="$RUNNER_TEMP/bls_midnight_2p16"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p16 --output "$NOCTIUM_BURN_FROM_PROOF_SRS"
+          printf '%s  %s\n' \
+            09c877216d6589b370263e18af40a030a901b41a7a7c37ef58c9901db41f05c6 \
+            "$NOCTIUM_BURN_FROM_PROOF_SRS" | sha256sum --check --status
           bash scripts/proofs/replay-confidential-token-transfer.sh
+      - name: Compare the pilot ledger instructions in Lean and Rust
+        run: python3 -B tests/operation-sequences/sequences.py --traces
+      - name: Refuse changed burns and transfers on the unrewritten and shipped token relations
+        run: |
+          source scripts/noctium-dev-env.sh
+          python3 -B scripts/proofs/replay-token-rewrite-cost.py --native-only
   observer-policy:
     name: Replay observer policy and mint supplements
     runs-on: ubuntu-24.04
@@ -177,3 +189,63 @@ jobs:
         env:
           NOCTIUM_PROOF_JOBS: "2"
         run: python3 -B tests/operation-policy/edits.py mint
+  other-export-pins:
+    name: Rebuild the pinned exports that no other job rebuilds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - name: Rebuild the byte witness, mint profile, observer, corpus and claim record exports
+        env:
+          NOCTIUM_PROOF_JOBS: "2"
+        run: python3 -B scripts/proofs/check-export-pins.py --rebuild opaque-byte mint-profile-model observer-historical corpus claim-record
+  sdk-export-pins:
+    name: Rebuild the pinned SDK exports
+    runs-on: ubuntu-24.04
+    # The sdk-proof-roles job runs these replays and more checks, and took 61 to 103 minutes.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build the compiler and fetch the SDK and Rust dependencies
+        run: |
+          lake build noctium
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
+      - name: Rebuild the SDK boundary, operation and terminal persistence exports
+        run: |
+          export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$RUNNER_TEMP/bls_midnight_2p9"
+          export NOCTIUM_PAIR_CALLER_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+          export NOCTIUM_SDK_BOUNDARY_REPORT="$RUNNER_TEMP/sdk-boundaries.json"
+          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
+            https://srs.midnight.network/midnight-srs-2p9 --output "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+          printf '%s  %s\n' \
+            b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd \
+            "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" | sha256sum --check --status
+          bash scripts/proofs/replay-sdk-boundaries.sh > "$NOCTIUM_SDK_BOUNDARY_REPORT"
+          python3 -B scripts/proofs/check-export-pins.py --rebuild sdk-operations sdk-terminal-persistence

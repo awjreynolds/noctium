@@ -6,12 +6,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
-assert.ok(compactc && runtimePath, 'pass Compact 0.36.1 and Runtime 0.21.0 paths');
+assert.ok(compactc && runtimePath, 'pass Compact 0.38.0 and Runtime 0.23.0 paths');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = name => join(root, 'tests/compact', name);
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -21,10 +21,10 @@ const scratch = mkdtempSync(join(root, 'build/experiments/1897-compact-'));
 try {
   const calleeDir = join(scratch, 'callee');
   const callerDir = join(scratch, 'caller');
-  execFileSync(compactc, [source('OrderedSiblingCallee.compact'), calleeDir]);
-  execFileSync(compactc, ['--skip-zk', source('OrderedSiblingCaller.compact'), callerDir]);
+  execFileSync(compactc, ['--feature-ledger-10', source('OrderedSiblingCallee.compact'), calleeDir]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source('OrderedSiblingCaller.compact'), callerDir]);
   for (const generated of [calleeDir, callerDir]) {
-    const link = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+    const link = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
     mkdirSync(dirname(link), { recursive: true });
     symlinkSync(runtimeDirectory, link, 'dir');
   }
@@ -37,7 +37,7 @@ try {
   assert.deepEqual(calleeInfo.circuits[0].arguments.map(argument => argument.type['type-name']), ['Field']);
   assert.equal(calleeInfo.circuits[0]['result-type']['type-name'], 'Field');
   assert.deepEqual(callerInfo.circuits.map(circuit => circuit.name), ['run']);
-  assert.equal(callerInfo.circuits[0].arguments[0].type.name, 'Accumulator');
+  assert.equal(callerInfo.circuits[0].arguments[0].type.name, 'RunningTotal');
 
   const wallet = '00'.repeat(32);
   const calleeAddress = '11'.repeat(32);

@@ -53,7 +53,7 @@ private def guardRows : List Instruction := [
 
 private def route : List Instruction := [
   emit [imm 48],
-  emit [imm 80, imm 1, imm (Field.modulus - 2), imm 0],
+  emit [imm 80, imm 1, imm 1, imm 0],
   emit [imm 12, imm 1, imm 32, ref "%input__noctium_bytes_target_0", ref "%input__noctium_bytes_target_1"],
   emit [imm 64],
   emit [imm 128, imm 1, imm 1, imm 3],
@@ -91,7 +91,7 @@ theorem decode_checked {raw : Json} (ok : checked raw = true) :
 
 def groups (hi lo commitment : Scalar) : List (List Scalar) :=
   let marker := scalar (Field.modulus - 2)
-  [[scalar 48], [scalar 80, one, marker, zero],
+  [[scalar 48], [scalar 80, one, one, zero],
    [scalar 12, one, scalar 32, hi, lo], [scalar 64], [scalar 128, one, one, scalar 3],
    [scalar 48], [scalar 4],
    [scalar 16, one, scalar 3, scalar 32, scalar 32, marker, hi, lo, scalar 138,

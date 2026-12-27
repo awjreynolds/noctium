@@ -40,7 +40,7 @@ private def checkLayout : Except String Unit := do
 #guard ((Expr.keccak256 (.bytesLiteral 1024 (List.replicate 1024 0))).validate
   Capabilities.source []).isOk
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'payload' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit privateSha512 where
   private payload : Bytes 32

@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -7,6 +7,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
@@ -130,7 +131,10 @@ fn typed_bytes4_and_prehashed_history_match_compact_through_capacity() {
         assert_eq!(status.returns_json()["fullStatus"], json!(full));
         assert_eq!(status.after.state, state);
         status.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!full));
-        assert!(check(&status, &fullness.1).is_err());
+        refused(
+            status.preimage.check(&fullness.1),
+            "Public transcript input mismatch",
+        );
 
         for old_root in &retained {
             let inspection = run(

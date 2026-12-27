@@ -56,18 +56,14 @@ theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
     (validGuardMetadata : entry.effectGuards.isEmpty ∨
       entry.effectGuards.length = entry.effects.length)
     (allGuardsNone : entry.effectGuards.all Option.isNone = true)
-    (orderedFold : Noctium.Verification.SourceEffects.fold
-      {ctx with pagedBindings := entry.pagedBindings, pagedBindingsV2 := entry.pagedBindingsV2}
-      entry.effects
+    (orderedFold : Noctium.Verification.SourceEffects.fold ctx entry.effects
       (outputs ++ env,
         {state with
           unshieldedInputs := [],
           unshieldedOutputs := [],
           unshieldedSpendClaims := []}) = .ok (orderedEnv, next)) :
     entry.run ctx env state = .ok (outputs, next) := by
-  let effectCtx := {ctx with
-    pagedBindings := entry.pagedBindings, pagedBindingsV2 := entry.pagedBindingsV2}
-  have orderedEffects : runEffectsWithEnv effectCtx entry.effects (outputs ++ env)
+  have orderedEffects : runEffectsWithEnv ctx entry.effects (outputs ++ env)
       {state with
         unshieldedInputs := [],
         unshieldedOutputs := [],
@@ -80,7 +76,7 @@ theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
     · simp [empty]
     · simp [length]
   have guardsNone : entry.effectGuards.all Option.isNone := allGuardsNone
-  have effectsResult : runEffectsWithGuardsAndEnv effectCtx entry.effects entry.effectGuards
+  have effectsResult : runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards
       (outputs ++ env)
       {state with
         unshieldedInputs := [],
@@ -88,7 +84,6 @@ theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
         unshieldedSpendClaims := []} = .ok (orderedEnv, next) := by
     simp [runEffectsWithGuardsAndEnv, guardLength, guardsNone, guard_at allGuardsNone,
       orderedEffects]
-  unfold effectCtx at effectsResult
   simp [Entrypoint.run, Entrypoint.evalReturns, disclosure, circuitRun, noReturns,
     effectsResult, bind_ok]
 

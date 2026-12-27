@@ -8,7 +8,7 @@ const pairCapability = "pair"
 export const pairKey = "cache/last"
 export const pairSchema = "Aggregate:t0"
 export const pairNamespace = "noctium"
-export const pairPlanSha256 = "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048"
+export const pairPlanSha256 = "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92"
 
 export function pairHostContext({baseRevision = "r0", namespace = pairNamespace, attemptId} = {}) {
   return {
@@ -37,8 +37,8 @@ export function pairConfig(pin) {
     throw Error("missing verified pair manifest digest")
   return {
     trustedManifestSha256: pin,
-    proofParametersSha256: "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-    k: 7,
+    proofParametersSha256: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    k: 9,
     ttl: Math.floor(Date.now() / 1000) + 1800,
     state: {total: "0"},
     hostContext: pairHostContext()

@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};

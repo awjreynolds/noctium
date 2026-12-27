@@ -47,8 +47,9 @@ def check_outputs(directory, baseline):
     assert not dev_json.stderr and not dev_markdown.stderr
     assert dev_json.stdout == opt_json.stdout and dev_markdown.stdout == opt_markdown.stdout
     assert default_json.stderr == default_markdown.stderr == opt_json.stderr == opt_markdown.stderr
-    assert len(default_json.stderr.splitlines()) == 24
-    assert all(line.startswith(strict + " ") for line in default_json.stderr.splitlines())
+    findings = default_json.stderr.splitlines()
+    assert all(line.startswith(strict + " ") for line in findings)
+    assert len([line for line in findings if " gate/" in line]) == 24
 
     assert json.loads(default_json.stdout) == baseline
     assert baseline["releaseApproved"] is False
@@ -160,6 +161,15 @@ def main():
         path = shadow / "sdk-scalar-registration-replay.json"
         path.write_bytes((ROOT / REGISTRATION["REPLAY_RECEIPT"]).read_bytes())
         assert COVERAGE["review"](shadow) == baseline
+        receipt = json.loads(path.read_bytes())
+        for fields, accepted in (({"commit": "1" * 40}, True), ({"commit": "uncommitted"}, False),
+                                 ({"commit": "1" * 40, "diagnosticSha256": "0" * 64}, False)):
+            path.write_bytes(COVERAGE["CONFORMANCE"]["NAMED"]["render"]({**receipt, **fields}))
+            try:
+                assert COVERAGE["review"](shadow) == baseline and accepted, f"accepted {fields}"
+            except ValueError:
+                assert not accepted, f"refused {fields}"
+        path.write_bytes((ROOT / REGISTRATION["REPLAY_RECEIPT"]).read_bytes())
         pair = shadow / "sdk-pair-registration-replay.json"
         pair.write_bytes((ROOT / COVERAGE["PAIR_REGISTRATION"]["REPLAY_RECEIPT"]).read_bytes())
         assert COVERAGE["review"](shadow) == baseline
@@ -178,7 +188,7 @@ def main():
             pass
         else:
             raise AssertionError("conditional proof substituted for the compiler replay receipt")
-    print("SDK registration coverage checked JSON and Markdown, reported 24 strict findings, "
+    print("SDK registration coverage checked JSON and Markdown, reported 24 open gates, "
           "and rejected crossed or missing fixture inputs.")
 
 

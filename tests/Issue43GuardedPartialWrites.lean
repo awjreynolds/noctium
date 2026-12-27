@@ -194,7 +194,7 @@ def main (args : List String) : IO Unit := do
     throw (IO.userError "the fixture values are outside the lowered scalar type environment")
   if checkEnvironment (("wide", .native Field.modulus) :: values) then
     throw (IO.userError "scalar environment admission accepted a noncanonical field value")
-  let expected := Compiler.nativePlanJson TargetProfile.selected321 `Issue43GuardedPartialWrites
+  let expected := Compiler.nativePlanJson TargetProfile.current `Issue43GuardedPartialWrites
     contract.state contract.constructor selected plan Bool.false
   let checkSchedule := fun bytes =>
     Verification.ImpactPlanStatementAgreement.matchesBytes 64 bytes expected

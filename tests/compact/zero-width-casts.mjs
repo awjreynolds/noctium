@@ -7,13 +7,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync }
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/zero-width-casts.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/zero-width-casts.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -23,7 +23,7 @@ const source = name => join(root, `tests/compact/${name}.compact`);
 const sourceSha256 = name => createHash('sha256').update(readFileSync(source(name))).digest('hex');
 const compile = name => {
   const output = join(scratch, name);
-  const result = spawnSync(compactc, ['--skip-zk', source(name), output], { encoding: 'utf8' });
+  const result = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source(name), output], { encoding: 'utf8' });
   return { output, status: result.status, diagnostic: (result.stderr || result.stdout).trim() };
 };
 try {
@@ -40,7 +40,7 @@ try {
   assert.equal(existsSync(byteToField.output), false);
   assert.equal(existsSync(fieldToByte.output), false);
 
-  const runtimeLink = join(control.output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(control.output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(

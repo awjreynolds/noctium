@@ -8,27 +8,25 @@ namespace Noctium.ShippedOperationsReplay
 
 open Lean Backend Verification NativeRelation ScalarNormalization ShippedOperations
 open ScalarCellZkirByteBinding (decodeScalarCallBytes)
+open ShippedApplicability (stateRefusal)
 open ShippedCertificate (check checkCircuit)
 
 /-- The claim for one ledger operation, with no project definition of the
-accepted execution left folded. -/
+accepted execution left folded. The operations are any whose fields are the
+public inputs of the circuit. The compiled plan is not mentioned. -/
 def Pinned (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
-  ∃ call plan,
-    Impact.lower operation.state (Passes.pruneEntrypoint operation.source) = .ok plan ∧
+  ∃ call,
     decodeScalarCallBytes bytes = .ok call ∧
     ∀ (ctx : EvalContext) (hash : Hash), HashAgreement ctx hash →
       ∀ (values : EvalEnv) (inputs : Assignment) (initial : LedgerState)
         (slots next : List NativeState.Slot) (returned : List Scalar),
         CanonicalInputs operation.source.circuit values inputs →
         GenericStateEncoding.AdmittedState operation.state initial slots →
-        ((∃ assignment streams operations finalReads,
-            CanonicalInputs operation.source.circuit values assignment ∧
-            (do
-              let outputs ← operation.source.circuit.outputs.mapM (evalOutput ctx values)
-              let reads ← GenericStateInputValues.decodeReads (plan.reads.drop
-                (Impact.publicInputReadCount operation.source.circuit.inputs)) assignment
-              GenericStateOps.evalPlan ctx ((outputs ++ values) ++ reads) plan) = .ok operations ∧
-            CircuitSatisfies hash call.body streams assignment (NativeState.groups operations) ∧
+        ((∃ assignment, CanonicalInputs operation.source.circuit values assignment ∧
+            ∃ streams publicGroups operations finalReads,
+            CircuitSatisfies hash call.body streams assignment publicGroups ∧
+            publicGroups.flatten = (operations.map NativeState.Op.fields).flatten ∧
+            (∀ op ∈ operations, ShippedTranscript.Fits op) ∧
             call.body.returns assignment = returned ∧
             NativeState.run operations (GenericStateEncoding.initial slots) =
               some ⟨[.vector next], finalReads⟩) ↔
@@ -38,29 +36,23 @@ def Pinned (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
               fun binding => scalar (valueNumber binding.2))
 
 /-- The claim for one operation whose effects run under guards. The operations
-come from the guarded plan, which leaves out groups whose guard is false, and
-the artifact consumes the public transcript of exactly those operations. -/
+are any whose fields the artifact consumes, and it skips each group whose guard
+is false. The compiled plan is not mentioned. -/
 def GuardedPinned (operation : Operation) (bytes : ArtifactBytes.Bytes) : Prop :=
-  ∃ rows plan,
-    Impact.lower operation.state (Passes.pruneEntrypoint operation.source) = .ok plan ∧
+  ∃ rows,
     (GuardedZkirArtifact.decodeBytes bytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
     ∀ (ctx : EvalContext) (hash : Hash), HashAgreement ctx hash →
       ∀ (values : EvalEnv) (inputs : Assignment) (initial : LedgerState)
         (slots next : List NativeState.Slot) (returned : List Scalar),
         CanonicalInputs operation.source.circuit values inputs →
         GenericStateEncoding.AdmittedState operation.state initial slots →
-        ((∃ assignment operations finalReads observations,
-            CanonicalInputs operation.source.circuit values assignment ∧
-            (do
-              let outputs ← operation.source.circuit.outputs.mapM (evalOutput ctx values)
-              let reads ← GenericStateInputValues.decodeReads (plan.reads.drop
-                (Impact.publicInputReadCount operation.source.circuit.inputs)) assignment
-              GuardedPlanExecution.evalPlan ctx ((outputs ++ values) ++ reads) plan) =
-                .ok operations ∧
+        ((∃ assignment, CanonicalInputs operation.source.circuit values assignment ∧
+            ∃ operations finalReads observations,
             (∀ row ∈ rows, GuardedImpactTranscript.ordinaryHolds hash assignment row) ∧
             GuardedStatementConsumption.consumeArtifact bytes assignment
               ⟨operations.flatMap ImpactStatementScalar.opFields,
                 finalReads.map NativeState.Cell.value⟩ = some observations ∧
+            (∀ op ∈ operations, ShippedTranscript.Fits op) ∧
             GuardedOutputRows.emittedReturnValues assignment rows = returned ∧
             NativeState.run operations (GenericStateEncoding.initial slots) =
               some ⟨[.vector next], finalReads⟩) ↔
@@ -100,20 +92,18 @@ theorem transcript_apply
 theorem transcript_returns
     (accepted : check ScalarCellTranscript.state transcriptApply.source bytes =
       _root_.Bool.true) :
-    ∃ call plan,
-      Impact.lower transcriptApply.state (Passes.pruneEntrypoint transcriptApply.source) =
-        .ok plan ∧
+    ∃ call,
       decodeScalarCallBytes bytes = .ok call ∧
       ∀ hash,
         let takes (delta after : Nat) (returned : List Scalar) :=
-          ShippedCertificate.Accepted transcriptApply.source call plan (context hash) hash
-            [("delta", .uint 255 delta)] [.cell (NativeState.field (scalar 65500))]
-            [.cell (NativeState.field (scalar after))] returned
+          ShippedCertificate.Accepted transcriptApply.source call hash
+            [("delta", .uint 255 delta)] [.cell (NativeState.sized 2 (scalar 65500))]
+            [.cell (NativeState.sized 2 (scalar after))] returned
         takes 5 65505 [scalar 65505] ∧
         (∀ after returned, takes 5 after returned → returned = [scalar 65505]) ∧
         ∀ after returned, ¬ takes 255 after returned := by
-  obtain ⟨call, plan, planned, parsed, decided⟩ := transcript_apply_decides accepted
-  exact ⟨call, plan, planned, parsed, fun hash => ⟨(decided hash).1,
+  obtain ⟨call, parsed, decided⟩ := transcript_apply_decides accepted
+  exact ⟨call, parsed, fun hash => ⟨(decided hash).1,
     fun _ _ execution => ((decided hash).2.1 _ _ execution).2, fun _ _ => (decided hash).2.2 _ _⟩⟩
 
 theorem guarded_round_trip
@@ -133,27 +123,46 @@ returns 5. The second leaves the map empty and returns 0. -/
 theorem round_trip_guard
     (accepted : ShippedGuardedCertificate.check GuardedScalarMapAdmission.state
       guardedRoundTrip.source bytes = _root_.Bool.true) :
-    ∃ rows plan,
-      Impact.lower guardedRoundTrip.state (Passes.pruneEntrypoint guardedRoundTrip.source) =
-        .ok plan ∧
+    ∃ rows,
       (GuardedZkirArtifact.decodeBytes bytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
       ∀ hash,
-        let takes (enabled : _root_.Bool) (after : List (Scalar × Scalar))
+        let takes (enabled : _root_.Bool) (after : List (NativeState.Cell × NativeState.Cell))
             (returned : List Scalar) :=
-          ShippedGuardedCertificate.Accepted guardedRoundTrip.source bytes rows plan
-            (context hash) hash
+          ShippedGuardedCertificate.Accepted guardedRoundTrip.source bytes rows hash
             [("account", .native 7), ("amount", .uint 255 5), ("enabled", .bool enabled)]
             [.map []] [.map after] returned
         (∀ after returned, takes _root_.Bool.true after returned ↔
-          after = [(scalar 7, scalar 5)] ∧ returned = [scalar 5]) ∧
+          after = [(NativeState.field (scalar 7), NativeState.sized 1 (scalar 5))] ∧
+            returned = [scalar 5]) ∧
         ∀ after returned, takes _root_.Bool.false after returned ↔
           after = [] ∧ returned = [scalar 0] := by
-  obtain ⟨rows, plan, planned, parsed, decided⟩ := guarded_round_trip_decides accepted
-  refine ⟨rows, plan, planned, parsed, fun hash => ⟨fun after returned => ?_,
+  obtain ⟨rows, parsed, decided⟩ := guarded_round_trip_decides accepted
+  refine ⟨rows, parsed, fun hash => ⟨fun after returned => ?_,
     fun after returned => ?_⟩⟩
   · exact (decided hash _ (List.mem_cons_self) _ _).trans (by simp [eq_comm])
   · exact (decided hash _ (List.mem_cons_of_mem _ List.mem_cons_self) _ _).trans
       (by simp [eq_comm])
+
+/-- A prover chooses the assignment, so nothing outside the circuit makes the
+inputs canonical. Whatever assignment the shipped call accepts carries inputs
+within their source types, and the call is the source run of those inputs. -/
+theorem any_assignment {state : List StateDecl} {source : Entrypoint}
+    (accepted : check state source bytes = _root_.Bool.true)
+    {call : NativeRelationJson.ScalarCall} (decoded : decodeScalarCallBytes bytes = .ok call)
+    {ctx : EvalContext} {hash : Hash} (implementation : HashAgreement ctx hash)
+    {assignment : Assignment} {initial : LedgerState} {slots next : List NativeState.Slot}
+    {returned : List Scalar} (admitted : GenericStateEncoding.AdmittedState state initial slots)
+    (ran : ShippedCertificate.AcceptedBy call hash assignment slots next returned) :
+    let values := ShippedApplicability.assignedInputs source.circuit assignment
+    CanonicalInputs source.circuit values assignment ∧
+      ∃ result after, source.run ctx values initial = .ok (result, after) ∧
+        GenericStateEncoding.encodeState state after = some next ∧
+        returned = ShippedCertificate.returnedValues source result := by
+  have canonical := ShippedCertificate.checked_bytes_canonical accepted decoded ran
+  obtain ⟨_, parsed, exact⟩ := ShippedCertificate.checked_bytes_accepted_iff accepted
+  cases Except.ok.inj (decoded.symm.trans parsed)
+  exact ⟨canonical, (exact ctx hash implementation _ _ _ _ _ _ canonical admitted).mp
+    ⟨assignment, canonical, ran⟩⟩
 
 theorem bounded_circuit (accepted : checkCircuit boundedRelation bytes = _root_.Bool.true) :
     ∃ relation, (ArtifactBytes.parse bytes).bind NativeRelationJson.decode = .ok relation ∧
@@ -214,6 +223,8 @@ run_cmd do
       ``ShippedCertificate.check_sound, ``ShippedCertificate.checkCircuit_sound,
       ``ShippedCertificate.checked_bytes_accepted_iff,
       ``ShippedCertificate.checked_circuit_accepted_iff,
+      ``ShippedCertificate.checked_bytes_canonical, ``any_assignment,
+      ``ShippedGuardedCertificate.checked_bytes_canonical,
       ``ShippedGuarded.guarded_entrypoint_run_sound,
       ``ShippedGuardedWitness.guarded_run_complete, ``ShippedGuardedCertificate.check_sound,
       ``ShippedGuardedCertificate.checked_bytes_accepted_iff, ``guarded_round_trip,
@@ -271,6 +282,8 @@ private structure Artifact where
   path : System.FilePath
   admits : ArtifactBytes.Bytes → _root_.Bool
   decodes : ArtifactBytes.Bytes → _root_.Bool
+  /-- Why the check refuses the contract state whatever the file holds. -/
+  refusal : Option String
 
 private def Artifact.parse (artifact : Artifact) : IO Json := do
   IO.ofExcept (ArtifactBytes.parse (← IO.FS.readBinFile artifact.path).data.toList)
@@ -294,7 +307,7 @@ private def Artifact.replay (artifact : Artifact) (changed : _root_.Bool)
   let name := artifact.name
   let bytes := (← IO.FS.readBinFile artifact.path).data.toList
   unless artifact.admits bytes do
-    throw (IO.userError s!"{name}: shipped bytes failed the check")
+    throw (IO.userError s!"{name}: {artifact.refusal.getD "shipped bytes failed the check"}")
   let shipped ← artifact.parse
   unless fileBytes shipped == bytes do
     throw (IO.userError s!"{name}: re-encoding changed the unaltered file")
@@ -329,13 +342,13 @@ private def baselineOf (operation : Operation) : IO Json :=
 private def strictArtifact (name : String) (operation : Operation) (path : System.FilePath) :
     Artifact :=
   ⟨name, path, check operation.state operation.source,
-    fun bytes => (decodeScalarCallBytes bytes).isOk⟩
+    fun bytes => (decodeScalarCallBytes bytes).isOk, stateRefusal operation.state⟩
 
 /-- The strict decoder refuses guarded files, so these use the guarded one. -/
 private def guardedArtifact (name : String) (operation : Operation) (path : System.FilePath) :
     Artifact :=
   ⟨name, path, ShippedGuardedCertificate.check operation.state operation.source,
-    fun bytes => (GuardedZkirArtifact.decodeBytes bytes).isOk⟩
+    fun bytes => (GuardedZkirArtifact.decodeBytes bytes).isOk, stateRefusal operation.state⟩
 
 /-- Run the source that the kernel cannot evaluate, once accepted and once refused. -/
 private def replayCounterSource : IO Unit := do
@@ -375,7 +388,7 @@ def replay (directory : System.FilePath) : IO Unit := do
   let baseline ← IO.ofExcept ((Zkir.lowerCircuit boundedRelation).mapError (·.message))
   let standalone : Artifact := ⟨"boundedRelation", directory / "boundedRelation.zkir",
     checkCircuit boundedRelation,
-    fun bytes => ((ArtifactBytes.parse bytes).bind NativeRelationJson.decode).isOk⟩
+    fun bytes => ((ArtifactBytes.parse bytes).bind NativeRelationJson.decode).isOk, none⟩
   standalone.replay _root_.Bool.true baseline
   replayCounterSource
   IO.println ("Shipped operations passed. Removed checks, removed assertions, altered " ++

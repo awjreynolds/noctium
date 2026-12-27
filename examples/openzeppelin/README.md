@@ -11,7 +11,7 @@ include encrypted balances, account authentication, a supply getter or the
 complete token deployment.
 
 The source includes small reference-evaluator checks. The focused
-`runtime/tests/openzeppelin_supply.rs` test consumes the source-generated 3.2.1
+`runtime/tests/openzeppelin_supply.rs` test consumes the source-generated
 artifacts, checks supply `0 → 5 → 3` against the native circuit, and rejects
 overflow and underflow. It performs no key generation or deployment.
 

@@ -13,13 +13,13 @@ SUPPORT = {
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "scripts/proofs/SDKInitializerABI.lean":
-        "f3dbd728f56f0947ff7833b726df62a050f96f515554c151641f0a210988980f",
+        "9bdc5164e06232594e72f41a2d0c6434c44303fc7ab75f3ceec6f5916cfe1b45",
 }
 PLAN = "ConstructorPreflight.inspect.impact.json"
-PLAN_SHA256 = "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+PLAN_SHA256 = "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
 RETAINED = "docs/development/sdk-initializer-abi.json"
 REPORT = "214629283359f8b24d91929bbc4fb60e38154b7096ebf494c6c393909cc59461"
-PROOFS = "a27cc0f584e76cf53e3865daa4f03716d066e3c2550c772d2429c680f17a2d2a"
+PROOFS = "7344729b19d15157b6d519515c36e393eba580f0db2ce80875e81fdfd3042977"
 
 
 def check_inputs(root):

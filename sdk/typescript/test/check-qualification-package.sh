@@ -6,8 +6,8 @@ source scripts/noctium-dev-env.sh
 work=${1:?Pass an absolute directory for the SDK archive}
 [[ "$work" == /* && ! -e "$work" && ! -L "$work" ]]
 mkdir -m 700 "$work"
-: "${NOCTIUM_REPLAY_FIXTURE:?Set the absolute K7 fixture root}"
-: "${NOCTIUM_REPLAY_PARAMETERS:?Set the Ledger 9 development parameter cache}"
+: "${NOCTIUM_REPLAY_FIXTURE:?Set the absolute ScalarWitness fixture root}"
+: "${NOCTIUM_REPLAY_PARAMETERS:?Set the Ledger 10 development parameter cache}"
 : "${CHROME:?Set the absolute Chrome executable}"
 [[ "$(node -p 'process.versions.node.split(".")[0]')" == 24 ]] || { echo "Requires Node 24" >&2; exit 1; }
 [[ -x "$CHROME" && -d "$NOCTIUM_REPLAY_PARAMETERS" && -d "$NOCTIUM_REPLAY_FIXTURE" ]]
@@ -23,7 +23,7 @@ sdk/typescript/node_modules/.bin/esbuild --version
 "$CHROME" --version
 # Resolve the locked native dependencies before the offline constructor tests.
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+  --features localnet --crate-type cdylib
 tests/typescript-bindings.sh --native-constructor
 bash tests/typescript-map-readback.sh
 node sdk/typescript/pack.mjs "$work"

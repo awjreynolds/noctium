@@ -1,121 +1,56 @@
 {
-  "schemaVersion": 1,
-  "issue": 2015,
-  "baseRevision": "8e4bf1825e3cf9b909eb77d91eec8ac1ecd607f5",
-  "scope": "Packaged macOS ARM64 Swift pages for a nested List of OpaqueBytes with a present empty item",
-  "profile": "midnight-ledger-9-zkir-3.2.1",
-  "toolchains": {
-    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
-    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
-    "compactRuntime": "0.21.0",
-    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
-    "lean": "4.35.0",
-    "rust": "1.100.0",
-    "swift": "Apple Swift 6.4.2",
-    "xcode": "27.2",
-    "ledger": "9.1.0.1",
-    "zkir": "3.2.1",
-    "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-  },
-  "observed": {
-    "selectedOwner": "Bytes32([0x61; 32])",
-    "selectedGroup": "Bytes32([0x62; 32])",
-    "siblingGroup": "Bytes32([0x63; 32])",
-    "limit": 1,
-    "selectedBinaryPage": {"offset": 0, "entries": [[0, 255]], "nextOffset": 1},
-    "selectedPresentEmptyPage": {"offset": 1, "entries": [[]], "nextOffset": null},
-    "selectedTerminalPage": {"offset": 2, "entries": [], "nextOffset": null},
-    "selectedAfterFinalPop": {"offset": 0, "entries": [], "nextOffset": null},
-    "siblingBeforeAndAfter": {"entries": [[128, 0, 254]], "nextOffset": null, "byteIdentical": true},
-    "wrongWidthGroup": "native status 1",
-    "wrongTrustedStateDigest": "native status 1",
-    "successfulReadAfterRejections": true
-  },
-  "sha256": {
-    "leanSource": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
-    "compactSource": "4b668a51ae0ae4d5179d5fc651ba25457fa3f6c9b76fcffe219663b66e5d63c3",
-    "compactRunner": "8b85f975fbc6d264e841ae8195fc84c253459b6a7606c6575d84d6a9f496ffc7",
-    "nativeTest": "968a44fde2ce2f97f983f96299354096fe15434e586008483325c2e146fba1ae",
-    "swiftTest": "16b1afa85956b9936bdf964f86da12a9e18039e237ccb60212b0525ea3812388",
-    "compactOracle": "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261",
-    "inspectPlan": "b68c8e063aaea4689981242400e2227617fda916f2c8df94f15e6c68cf4a3539",
-    "inspectZkir": "142c3e6197bff531d282265a867ed46d6644cbd6acb6fa918407325d590cf569",
-    "afterBinaryPushTaggedSnapshot": "a0526a5d53875a2c77bd4b8faa82dadcee6f1046765fffa81c2a0326e4327855",
-    "afterFinalPopTaggedSnapshot": "66eb68d536048d6df6d5bbb1107d2bf79e1f2ffc34048f6c00af677a121728a5",
-    "packagedMacosArm64Library": "5b8d1f98487651d9e9eccbf34308fe964dcf325d30c4d4d94c7df303d1aebbda"
-  },
-  "checks": {
-    "leanBuild": "52 jobs passed",
-    "leanSource": "passed",
-    "selectedEmission": "four native entrypoint relations",
-    "compactComparator": "passed",
-    "focusedRust": "1 passed, 0 failed",
-    "packagedSwiftXCTest": "1 passed, 0 failed",
-    "registerValidator": "221 cases passed",
-    "registerTests": "7 passed, 0 failed"
-  },
-  "replaySetup": "Run from the checkout root on macOS ARM64 with Node, jq, Python 3 and the pinned tools. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths and install Compact Runtime dependencies. Put the Rustup Cargo shim on PATH. The replay inherits caller Rustup, Cargo and Lake caches and keeps Swift and Clang module caches in owned scratch.",
-  "replayBash": [
-    "set -euo pipefail",
-    ": \"${COMPACTC_0361:?Set the absolute path to Compact 0.36.1}\"",
-    ": \"${COMPACT_RUNTIME_0210:?Set the absolute path to installed Compact Runtime 0.21.0}\"",
-    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
-    "test \"$(uname -s):$(uname -m)\" = Darwin:arm64",
-    "receipt=\"docs/development/deep-opaque-bytes-list-swift-pages-receipt.json\"",
-    "profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json",
-    "fixtures=sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList",
-    "check_pin() {",
-    "  local field=\"$1\" path=\"$2\" expected actual",
-    "  expected=$(jq -er \"$field\" \"$receipt\")",
-    "  actual=$(shasum -a 256 \"$path\")",
-    "  if [[ \"${actual%% *}\" != \"$expected\" ]]; then",
-    "    printf 'SHA-256 mismatch for %s\\n' \"$path\" >&2",
-    "    return 1",
-    "  fi",
-    "  printf 'Verified SHA-256 for %s\\n' \"$path\"",
-    "}",
-    "check_pin .toolchains.compactCompilerSha256 \"$COMPACTC_0361\"",
-    "check_pin .toolchains.compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
-    "check_pin .toolchains.targetProfileSha256 \"$profile\"",
-    "check_pin .sha256.leanSource tests/DeepOpaqueBytesList.lean",
-    "check_pin .sha256.compactSource tests/compact/DeepOpaqueBytesList.compact",
-    "check_pin .sha256.compactRunner tests/compact/deep-opaque-bytes-list.mjs",
-    "check_pin .sha256.nativeTest runtime/tests/deep_opaque_bytes_list.rs",
-    "check_pin .sha256.swiftTest sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift",
-    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
-    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
-    "swift --version | grep -F 'Swift version 6.4.2 '",
-    "xcodebuild -version | grep -Fx 'Xcode 27.2'",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/2015-opaque-list-swift.XXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "node tests/compact/deep-opaque-bytes-list.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean tests/DeepOpaqueBytesList.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/DeepOpaqueBytesList.lean --target \"$profile\" --emit ledger --emit witness --output \"$scratch/native\"",
-    "NOCTIUM_DEEP_OPAQUE_BYTES_LIST_DIR=\"$scratch/native\" NOCTIUM_DEEP_OPAQUE_BYTES_LIST_COMPACT=\"$scratch/compact.json\" NOCTIUM_DEEP_OPAQUE_BYTES_LIST_SWIFT_EXPORT_DIR=\"$scratch/export\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test deep_opaque_bytes_list -- --ignored --exact deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group",
-    "cmp \"$scratch/native/DeepOpaqueBytesList.inspect.impact.json\" \"$scratch/export/plan.impact.json\"",
-    "cmp \"$scratch/export/plan.impact.json\" \"$fixtures/plan.impact.json\"",
-    "cmp \"$scratch/export/afterBinaryPush.state\" \"$fixtures/afterBinaryPush.state\"",
-    "cmp \"$scratch/export/afterFinalPop.state\" \"$fixtures/afterFinalPop.state\"",
-    "cmp \"$scratch/compact.json\" \"$fixtures/compact.json\"",
-    "check_pin .sha256.inspectPlan \"$scratch/export/plan.impact.json\"",
-    "check_pin .sha256.inspectZkir \"$scratch/native/DeepOpaqueBytesList.inspect.zkir\"",
-    "check_pin .sha256.afterBinaryPushTaggedSnapshot \"$scratch/export/afterBinaryPush.state\"",
-    "check_pin .sha256.afterFinalPopTaggedSnapshot \"$scratch/export/afterFinalPop.state\"",
-    "check_pin .sha256.compactOracle \"$scratch/compact.json\"",
-    "bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
-    "archive=\"$scratch/package/CNoctium.xcframework/macos-arm64/libnoctium_runtime.a\"",
-    "test \"$(lipo -archs \"$archive\")\" = arm64",
-    "shasum -a 256 \"$archive\"",
-    "export CLANG_MODULE_CACHE_PATH=\"$scratch/clang-cache\"",
-    "export SWIFTPM_MODULECACHE_OVERRIDE=\"$scratch/swift-module-cache\"",
-    "export XDG_CACHE_HOME=\"$scratch/xdg-cache\"",
-    "swift test --disable-sandbox --package-path \"$scratch/package\" --scratch-path \"$scratch/swift-build\" --cache-path \"$scratch/swift-cache\" --manifest-cache local --filter DeepOpaqueBytesListPageTests",
-    "export PYTHONDONTWRITEBYTECODE=1",
-    "python3 scripts/check-compact-capability-register.py",
-    "python3 -m unittest discover -s tests -p test_compact_capability_register.py"
+  "schemaVersion": 2,
+  "source": [
+    "tests/DeepOpaqueBytesList.lean"
   ],
-  "replayRun": "bash -o pipefail -c 'jq -er \".replayBash[]\" docs/development/deep-opaque-bytes-list-swift-pages-receipt.json | bash'",
-  "packagedArchive": "The recorded archive digest identifies the package from the original run. The replay verifies the rebuilt archive architecture, prints its SHA-256 and runs XCTest against that package after checking the exact fixture bytes."
+  "scope": "Packaged macOS ARM64 Swift pages of a nested List of opaque bytes, compared with Compact",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "recordedOn": "2026-12-26",
+  "check": "packaged_swift_snapshot_pages",
+  "outcome": "passed",
+  "compact": {
+    "version": "0.38.0 (d542da7d7 2026-12-18)",
+    "sha256": {
+      "compactc": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+      "compactc.bin": "07528345226058e6f596e5bff7bfe61c35fd9d823e9fe0b63d1e606a3d390d66"
+    }
+  },
+  "programs": {
+    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
+    "build/native-220/local/target/debug/build/noctium-runtime/b8ea302d13291a8b/out/collection_reads-b8ea302d13291a8b": "68af51f2400a0b35350f91bf0d879a7f700fbca1f680b6b16bf9348e9d94bdf6",
+    "build/native-220/local/target/debug/build/noctium-runtime/e498a2a61979403f/out/counter_snapshot_ffi-e498a2a61979403f": "d3d3bd80398ea3e0d9cd6dc6165b081719e207afe2eb40991b576168542a4ba5",
+    "build/native-220/local/target/debug/build/noctium-runtime/7c2a46e237cb3a41/out/deep_opaque_bytes_list-7c2a46e237cb3a41": "ed5ff2a60e769e4d623ef00beae06440f171adde3ad81abb77f426897eeb54f0",
+    "build/native-220/local/target/swift-snapshot-pages": "3afcd26d56ab47282892984484fa0f45109653ad297f07c8c0c338c4af1f8b94"
+  },
+  "sourceSha256": {
+    "tests/DeepOpaqueBytesList.lean": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
+    "tests/compact/DeepOpaqueBytesList.compact": "8efe034c1fefbc0e24fb07b450032f795e931124834a1864432afe2d61f8828c",
+    "tests/compact/deep-opaque-bytes-list.mjs": "691b0de68839077f72f0e80ca8ee5f61c8c96ee322a64a10323039f26c9b3c25",
+    "runtime/tests/deep_opaque_bytes_list.rs": "509d3ea1084e7f215f1b274e8db50e772b915423958152b0877df22c46c8b917",
+    "tests/swift-snapshot-pages.sh": "97799f1c93ba7632a2b41a3ba5d924d720b6d7081c88883740f94dfd79279eca",
+    "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift": "92634fc3bbf0b0908385877019dda53b7dbe9209e68ff539465ede70e7218ea9",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/plan.impact.json": "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterBinaryPush.state": "266aab210074eff863017b276e397a19504830b0a33c67b964b5ce7a1bf8451d",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterFinalPop.state": "b4fd0567f45d2a514afd4fc27b23aba3af3caf1b142e18301ac3fc5337267456",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/compact.json": "deb991008673fc4cd5d53ae6f6229059e771566f7a878a42460d280549f43a15"
+  },
+  "artifacts": {
+    "clear": {
+      "circuitSha256": "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970",
+      "impactPlanSha256": "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d"
+    },
+    "push": {
+      "circuitSha256": "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0",
+      "impactPlanSha256": "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18"
+    },
+    "inspect": {
+      "circuitSha256": "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9",
+      "impactPlanSha256": "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3"
+    },
+    "pop": {
+      "circuitSha256": "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f",
+      "impactPlanSha256": "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c"
+    }
+  }
 }

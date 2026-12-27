@@ -1,6 +1,10 @@
 """Reject missing or changed public inputs before SDK qualification."""
+from contextlib import redirect_stderr
 from hashlib import sha256
+from io import StringIO
+import json
 import os
+import re
 from pathlib import Path
 import runpy
 import tempfile
@@ -10,13 +14,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = runpy.run_path(str(ROOT / "sdk/typescript/test/prepare-qualification.py"))
-PARAMETERS = (
-    "bls_midnight_2p7",
-    "bls_midnight_2p13",
-    "dust/10/spend.bzkir",
-    "dust/10/spend.prover",
-    "dust/10/spend.verifier",
-)
+PARAMETERS = tuple(HELPER["PARAMETERS"])
+COMPILER = SimpleNamespace(digest="c" * 64, header=ROOT / "runtime/include/noctium_native.h")
 
 
 class Preparation(unittest.TestCase):
@@ -32,11 +31,27 @@ class Preparation(unittest.TestCase):
             pins[name] = sha256(data).hexdigest()
         return work, tools, pins
 
-    def mock_pin_sources(self, pins):
-        return patch.object(HELPER["runpy"], "run_path", side_effect=[
-            {"SRS": {13: pins[PARAMETERS[1]]}, "DUST": {name: pins[name] for name in PARAMETERS[2:]}},
-            {"SRS": pins[PARAMETERS[0]], "GENESIS": ""},
-        ])
+    def mock_pins(self, pins, **changes):
+        return patch.dict(HELPER["main"].__globals__, PARAMETERS=pins,
+                          committed_compiler=lambda *_inputs: COMPILER, **changes)
+
+    def test_refuses_a_compiler_from_outside_the_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            other = Path(directory) / "noctium"
+            other.touch()
+            destination = Path(directory) / "prepared"
+            arguments = ["prepare", str(destination)]
+            for name in ("compiler", "zkir", "bundler", "parameters"):
+                arguments += ["--" + name, str(other)]
+            with patch.object(HELPER["sys"], "argv", arguments), redirect_stderr(StringIO()) as output:
+                self.assertEqual(HELPER["main"](), 2)
+            self.assertIn("--compiler must be .lake/build/bin/noctium of this checkout", output.getvalue())
+            self.assertFalse(destination.exists())
+
+    def test_requires_the_circuit_funding_and_dust_parameters(self):
+        self.assertEqual(PARAMETERS, (
+            "bls_midnight_2p9", "bls_midnight_2p12",
+            "dust/11/spend.bzkir", "dust/11/spend.prover", "dust/11/spend.verifier"))
 
     def test_each_parameter_is_required_and_pinned_before_using_tools(self):
         for name in PARAMETERS:
@@ -48,9 +63,12 @@ class Preparation(unittest.TestCase):
                         path.unlink()
                     else:
                         path.write_bytes(b"altered")
-                    with self.mock_pin_sources(pins), patch.object(HELPER["subprocess"], "run") as command:
-                        with self.assertRaisesRegex(FileNotFoundError if missing else ValueError, path.name):
-                            HELPER["stage"](ROOT, work, tools)
+                    with self.mock_pins(pins), patch.object(HELPER["subprocess"], "run") as command:
+                        old, new = pins[name], sha256(b"altered").hexdigest()
+                        message = f"{path.name}: pinned {old}, found {new}. This is not the published"
+                        with self.assertRaisesRegex(FileNotFoundError if missing else ValueError,
+                                                    path.name if missing else message):
+                            HELPER["stage_scalar"](ROOT, work, tools)
                         command.assert_not_called()
 
     def test_refuses_nonregular_parameter_without_waiting_for_a_writer(self):
@@ -67,18 +85,56 @@ class Preparation(unittest.TestCase):
             def compile_wrong_circuit(args, **kwargs):
                 self.assertEqual(args[0], tools.compiler)
                 args[-1].mkdir()
-                (args[-1] / (HELPER["OPERATION"] + ".zkir")).write_bytes(b"different circuit")
+                (args[-1] / (HELPER["SCALAR"].name + ".zkir")).write_bytes(b"different circuit")
                 return SimpleNamespace(stdout=b"")
 
             with (
-                self.mock_pin_sources(pins),
+                self.mock_pins(pins),
                 patch.object(HELPER["subprocess"], "run", side_effect=compile_wrong_circuit) as command,
-                self.assertRaisesRegex(ValueError, "changed compiled ScalarWitness circuit"),
+                self.assertRaisesRegex(ValueError, re.escape(
+                    "changed compiled TypedWitness.ScalarWitness.claim circuit: pinned "
+                    f"{HELPER['SCALAR'].circuit_sha}, found {sha256(b'different circuit').hexdigest()}. "
+                    "tests/WitnessSource.lean, the compiler")),
             ):
-                HELPER["stage"](ROOT, work, tools)
+                HELPER["stage_scalar"](ROOT, work, tools)
             command.assert_called_once()
 
-    def test_checks_manifest_bytes_even_if_the_bundler_reports_success(self):
+    def emitted(self):
+        name = HELPER["SCALAR"].name
+        files = {name + ".zkir": b"circuit", name + ".impact.json": b"plan",
+                 name + ".witness.control.json": b"control"}
+        scalar = HELPER["SCALAR"]._replace(
+            **{pin: sha256(data).hexdigest()
+               for pin, data in (("circuit_sha", b"circuit"), ("plan_sha", b"plan"), ("control_sha", b"control"))})
+        return files, scalar
+
+    def test_refuses_a_changed_plan_or_control_before_the_bundle(self):
+        files, scalar = self.emitted()
+        for suffix, role in ((".impact.json", "plan"), (".witness.control.json", "witnessControl")):
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
+                work, tools, pins = self.setup_work(directory)
+                changed = files | {scalar.name + suffix: b"changed"}
+                calls = []
+
+                def command(args, **kwargs):
+                    calls.append(args[0])
+                    if args[0] == tools.compiler:
+                        args[-1].mkdir()
+                        for name, data in changed.items():
+                            (args[-1] / name).write_bytes(data)
+                    return SimpleNamespace(stdout=b"")
+
+                with (
+                    self.mock_pins(pins, SCALAR=scalar),
+                    patch.object(HELPER["subprocess"], "run", side_effect=command),
+                    self.assertRaisesRegex(ValueError, f"changed compiled {scalar.name} {role}"),
+                ):
+                    HELPER["stage_scalar"](ROOT, work, tools)
+                self.assertNotIn(tools.bundler, calls)
+
+    def test_a_changed_manifest_is_refused_with_both_digests_and_its_parts(self):
+        manifest = json.dumps({"entries": [{"role": "plan", "sha256": "ab" * 32}]}).encode()
+        files, scalar = self.emitted()
         with tempfile.TemporaryDirectory() as directory:
             work, tools, pins = self.setup_work(directory)
             calls = []
@@ -87,21 +143,32 @@ class Preparation(unittest.TestCase):
                 calls.append(args[0])
                 if args[0] == tools.compiler:
                     args[-1].mkdir()
-                    (args[-1] / (HELPER["OPERATION"] + ".zkir")).write_bytes(b"circuit")
+                    for name, data in files.items():
+                        (args[-1] / name).write_bytes(data)
                 elif args[:2] == (tools.bundler, "assemble"):
                     args[-1].mkdir()
-                    (args[-1] / "manifest.json").write_bytes(b"changed")
+                    (args[-1] / "manifest.json").write_bytes(manifest)
                 return SimpleNamespace(stdout=b"")
 
-            stage = HELPER["stage"]
             with (
-                self.mock_pin_sources(pins),
+                self.mock_pins(pins, SCALAR=scalar),
                 patch.object(HELPER["subprocess"], "run", side_effect=command),
-                patch.dict(stage.__globals__, CIRCUIT_SHA=sha256(b"circuit").hexdigest()),
-                self.assertRaisesRegex(ValueError, "changed historical bundle manifest"),
+                self.assertRaisesRegex(ValueError, (
+                    f"changed bundle manifest: pinned {HELPER['SCALAR'].manifest_sha}, "
+                    f"found {sha256(manifest).hexdigest()}.*: plan {'ab' * 32}")),
             ):
-                stage(ROOT, work, tools)
-            self.assertEqual(calls, [tools.compiler, tools.zkir, "git", tools.bundler, tools.bundler])
+                HELPER["stage_scalar"](ROOT, work, tools)
+            self.assertEqual(calls, [tools.compiler, tools.zkir, tools.bundler])
+
+    def test_a_changed_descriptor_is_refused_with_both_digests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work, tools, pins = self.setup_work(directory)
+            with (
+                self.mock_pins(pins, assemble=lambda *_: None, GENESIS="0" * 64),
+                self.assertRaisesRegex(ValueError, f"changed browser descriptor: pinned "
+                                       f"{HELPER['DESCRIPTOR_SHA']}, found [0-9a-f]{{64}}. The desc"),
+            ):
+                HELPER["stage_scalar"](ROOT, work, tools)
 
 
 if __name__ == "__main__":

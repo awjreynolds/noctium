@@ -13,6 +13,7 @@ const { Contract, ledger } = await import(
 );
 
 const contract = new Contract({});
+const OUT_OF_BOUNDS = { name: 'CompactError', message: 'Error: exceeded structure bounds' };
 const walletKey = '00'.repeat(32);
 const owner = new Uint8Array(32).fill(7);
 const defaultOwner = new Uint8Array(32).fill(8);
@@ -86,8 +87,22 @@ assert.deepEqual(ordinaryDefaultPath.steps, [
   { sibling: '16269725032600942909660038356041045750696080929036521903437319435369768500842', goesLeft: true },
 ]);
 assert.throws(() => defaultedOrdinary.pathForLeaf(4n, false));
-await assert.rejects(async () => invoke('writeOrdinary', 4n, true));
+await assert.rejects(async () => invoke('writeOrdinary', 4n, true), OUT_OF_BOUNDS);
 assert.deepEqual(ordinarySnapshot(), ordinary[2]);
+const leafHash = new Uint8Array(32).fill(1);
+await invoke('hashOrdinary', 1n, leafHash);
+const hashedOrdinary = ordinarySnapshot();
+assert.equal(hashedOrdinary.firstFree, '4');
+for (const index of [4n, 2n ** 64n - 1n]) {
+  await assert.rejects(async () => invoke('hashOrdinary', index, leafHash), OUT_OF_BOUNDS);
+  await assert.rejects(async () => invoke('defaultOrdinary', index), OUT_OF_BOUNDS);
+}
+await assert.rejects(async () => invoke('appendOrdinary', true), OUT_OF_BOUNDS);
+assert.deepEqual(ordinarySnapshot(), hashedOrdinary);
+await invoke('writeOrdinary', 3n, false);
+const replacedOrdinary = ordinarySnapshot();
+assert.equal(replacedOrdinary.firstFree, '4');
+assert.notEqual(replacedOrdinary.root, hashedOrdinary.root);
 
 const archives = [];
 await invoke('insertDefaultArchive', owner);
@@ -119,8 +134,13 @@ await invoke('writeArchive', owner, 3n, true);
 archives.push(archiveSnapshot());
 await invoke('defaultArchive', owner, 0n);
 archives.push(archiveSnapshot());
-await assert.rejects(async () => invoke('writeArchive', owner, 4n, true));
+await assert.rejects(async () => invoke('writeArchive', owner, 4n, true), OUT_OF_BOUNDS);
+await assert.rejects(async () => invoke('defaultArchive', owner, 4n), OUT_OF_BOUNDS);
 assert.deepEqual(archiveSnapshot(), archives[2]);
+await invoke('writeArchive', owner, 3n, false);
+const replacedArchive = archiveSnapshot();
+assert.equal(replacedArchive.firstFree, '4');
+assert.deepEqual(replacedArchive.history, [...archives[2].history, replacedArchive.root].sort());
 
 await invoke('insertDefaultArchive', defaultOwner);
 const defaultOnly = archiveSnapshot(defaultOwner);
@@ -155,8 +175,11 @@ assert.deepEqual(archives.map(({ history }, index) => history), archives.map((_,
 
 console.log(JSON.stringify({
   ordinary,
+  hashedOrdinary,
+  replacedOrdinary,
   ordinaryDefaultPath,
   archives,
+  replacedArchive,
   historySemantics: {
     mapDefaultArchive,
     mapDefaultHasZeroRoot,

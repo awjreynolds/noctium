@@ -79,4 +79,4 @@ assert.equal(nestedValues.lookup(20n).size(), 1n);
 assert.equal(nestedValues.lookup(20n).lookup(3n), 31n);
 assert.equal(nestedValues.member(30n), true, 'active reset initializes a missing parent');
 assert.equal(nestedValues.lookup(30n).size(), 0n);
-console.log('Compact 0.36.1 matched root and nested Map reset, retaining initialized empty parents and sibling state');
+console.log('Compact 0.38.0 matched root and nested Map reset, retaining initialized empty parents and sibling state');

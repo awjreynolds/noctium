@@ -42,7 +42,7 @@ theorem claim_run (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
   have success : claim.circuit.run ctx (inputs x choice) = .ok [("result", .native x)] :=
     circuit_run ctx modulus x choice canonical
   have effect : runEffectsWithGuardsAndEnv
-      {ctx with pagedBindings := claim.pagedBindings, pagedBindingsV2 := claim.pagedBindingsV2}
+      ctx
       claim.effects claim.effectGuards (("result", .native x) :: inputs x choice) (state total) =
       .ok (("result", .native x) :: inputs x choice, state x) := by
     simp! [claim, GuardedWitness, state, runEffectsWithGuardsAndEnv, runEffectsWithEnv,

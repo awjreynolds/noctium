@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -122,5 +123,8 @@ fn membership_read_initializes_only_absent_map_keys_and_binds_native_result() {
     let mut forged_membership = first;
     let index = member_result_index(&plan);
     forged_membership.preimage.public_transcript_inputs[index] = Fr::from(1u64);
-    assert!(check(&forged_membership, &circuit).is_err());
+    refused(
+        forged_membership.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
 }

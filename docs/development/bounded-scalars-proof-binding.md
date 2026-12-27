@@ -1,7 +1,7 @@
 # Offline native proof for BoundedScalars.apply
 
-This check generates fresh keys and an offline proof for the optimized
-`BoundedScalars.apply` relation on Ledger 9.1.0.1 and ZKIR 3.2.1. It starts with
+This check generates fresh keys and an offline proof for the
+`BoundedScalars.apply` relation on Ledger 10 and ZKIR 4.0.0-rc.2. It starts with
 the public fixture `total = 0`, `expected = 510` and two synthetic private
 operands of 255. The native checker accepts the prepared operation, whose
 local state transition writes 510 and has no committed returns.
@@ -31,8 +31,8 @@ lists the official parameters for the measured circuit size.
   mkdir -p build/experiments
   scratch=$(mktemp -d "$PWD/build/experiments/bounded-scalars-proof.XXXXXX")
   trap 'rm -rf "$scratch"' EXIT
-  profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
-  profile_sha=02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093
+  profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
+  profile_sha=3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871
 
   lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
   lake env lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
@@ -42,14 +42,14 @@ lists the official parameters for the measured circuit size.
     --contract BoundedScalars --entrypoint apply
 
   curl --fail --location --silent --show-error \
-    https://srs.midnight.network/midnight-srs-2p7 --output "$scratch/srs"
-  printf '%s  %s\n' e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d "$scratch/srs" | shasum -a 256 --check
+    https://srs.midnight.network/midnight-srs-2p9 --output "$scratch/srs"
+  printf '%s  %s\n' b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd "$scratch/srs" | shasum -a 256 --check
 
   NOCTIUM_BOUNDED_SCALARS_PROOF_DIR="$scratch/artifacts" \
   NOCTIUM_BOUNDED_SCALARS_PROOF_SRS="$scratch/srs" \
     cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test bounded_scalars_proof_binding \
-      -- --ignored --nocapture
+      --test bounded_scalars_proof_binding \
+      -- --ignored --nocapture --exact bounded_scalars_apply_generates_and_binds_a_native_proof
 )
 ```
 

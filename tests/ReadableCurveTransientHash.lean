@@ -55,7 +55,7 @@ private def compiledCurvePayload := Noctium.Witness.compile hashCurvePayload.__p
     (compiled.plan.compress.splitOn "\"tag\":\"foreignEncodedField\"").length == 13
   | .error _ => _root_.Bool.false
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'payload.inner.scalar' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectUndisclosedCurveDigest using curveFabWire where
   private payload : Payload curveFabWire

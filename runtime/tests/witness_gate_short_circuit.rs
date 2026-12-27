@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -139,9 +140,9 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["seed"], "7");
     assert_eq!(
         oracle["falseGate"],
@@ -221,7 +222,10 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let relation = serde_json::to_value(&circuit)?;
     let instructions = relation["instructions"].as_array().unwrap();
@@ -345,6 +349,9 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
     check(&execution, &circuit)?;
     execution.preimage.private_transcript[1] = Fr::from(0u64);
     assert_eq!(execution.returns_json()["acceptedResult"], true);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

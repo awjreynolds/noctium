@@ -7,19 +7,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/own-public-key.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/own-public-key.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')));
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const scratch = await mkdtemp(join(tmpdir(), 'noctium-own-public-key-'));
 try {
   const generated = join(scratch, 'compact');
   const source = fileURLToPath(new URL('./OwnPublicKey.compact', import.meta.url));
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   await mkdir(dirname(runtimeLink), { recursive: true });
   await symlink(runtimeDirectory, runtimeLink, 'dir');
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')));

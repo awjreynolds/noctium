@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import * as ledger from '@midnight-ntwrk/ledger-v9';
+import * as ledger from '@midnightntwrk/ledger-v10';
 
 const [reportPath] = process.argv.slice(2);
 if (!reportPath || process.argv.length !== 3) {
   throw Error('Usage: node check-staged-upgrade.mjs REPORT');
 }
-const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnight-ntwrk/ledger-v9/package.json', import.meta.url)));
-assert.equal(packageInfo.version, '1.0.2');
+const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnightntwrk/ledger-v10/package.json', import.meta.url)));
+assert.equal(packageInfo.version, '1.0.0-rc.2');
 
 const report = JSON.parse(await readFile(reportPath, 'utf8'));
 assert.equal(report.releaseCredit, false, 'development evidence only');
@@ -18,9 +18,9 @@ assert.equal(receipts.length, 5, 'expected five finalized states');
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const pins = {
-  prior: '8a2e42da66f62f55e4b7ff05edf81445bd541e2158c6420a51f8a8510058618d',
-  replacement: 'bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88',
-  sibling: 'a376621c6915f53ad3276a5231976c1bda7d192f1b8f4f03e96c1eba5e578f15',
+  prior: '2090541963108e7c59573570204f942173e6b614e02428ae5b32e9eec0302ea6',
+  replacement: '45232b4871f079cee3f6bb719c0765399c64fb6c92493056e3326faffe20dbc9',
+  sibling: 'f822a879baeb315dc8ac5e7c7b8f6980d658a5ac654aa25790bb0483dfde8346',
 };
 const events = ['Deploy', 'Call', 'Maintain', 'Call', 'Maintain'];
 const counters = [0n, 0n, 1n, 1n, 2n];

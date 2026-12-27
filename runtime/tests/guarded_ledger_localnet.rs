@@ -1,9 +1,12 @@
 //! Opt-in qualification of a hosted guarded call on the pinned development genesis.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
+use coin_structure::contract::ContractAddress;
 use futures::{executor::block_on, future::pending};
-use ledger::structure::{ContractAction, ProofPreimageVersioned};
+use ledger::structure::{ContractAction, LedgerParameters, ProofPreimageVersioned};
 use noctium_runtime::{
     Db, Plan,
     artifacts::{self, ContractBundleSet, Role},
@@ -18,12 +21,13 @@ use noctium_runtime::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
         journal::DirectoryJournal,
     },
+    prepare,
     proof::{
         CurrentStateContext, LocalProver, ProofRequest, ProofService, PublicProvedNativeIntent,
         ServiceError, TrustedParameters, WitnessContractTarget,
     },
     witness_execution::{
-        GeneratedBinding, PrivateJson, WitnessClient, WitnessClientCommand as Command,
+        self, GeneratedBinding, PrivateJson, WitnessClient, WitnessClientCommand as Command,
         WitnessClientReply as Reply, WitnessExecution,
     },
     zkir::IrSource,
@@ -38,6 +42,7 @@ use rand::{
 };
 use serde_json::{Value as Json, json};
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     env,
     path::Path,
@@ -318,7 +323,49 @@ fn run_source(
     }
 }
 
-struct CheckTranscript<'a>(&'a IrSource);
+const VALUES_OF_THE_ACTIVE_BRANCH: [&str; 6] = ["3", "7", "10", "10", "0", "0"];
+
+fn native_inputs(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<BTreeMap<String, Json>> {
+    let mut native = inputs.clone();
+    let hidden: Vec<_> = plan
+        .circuit
+        .inputs
+        .iter()
+        .filter(|input| !inputs.contains_key(&input.name))
+        .collect();
+    ensure!(
+        hidden.len() == VALUES_OF_THE_ACTIVE_BRANCH.len(),
+        "the relation has {} hidden inputs",
+        hidden.len()
+    );
+    for (input, value) in hidden.into_iter().zip(VALUES_OF_THE_ACTIVE_BRANCH) {
+        native.insert(input.name.clone(), json!(value));
+    }
+    Ok(native)
+}
+
+fn check_relation(
+    plan: &Plan,
+    circuit: &IrSource,
+    state: &ChargedState<Db>,
+    inputs: &BTreeMap<String, Json>,
+    chain_parameters: &LedgerParameters,
+) -> Result<()> {
+    let execution = prepare(
+        plan,
+        &native_inputs(plan, inputs)?,
+        state,
+        chain_parameters,
+        ContractAddress::default(),
+    )?;
+    execution.preimage.check(circuit)?;
+    Ok(())
+}
+
+struct CheckTranscript<'a> {
+    circuit: &'a IrSource,
+    refusals: &'a RefCell<refusal::Refusals>,
+}
 
 impl ProofService for CheckTranscript<'_> {
     async fn prove(&self, request: ProofRequest<'_>) -> Result<Vec<u8>, ServiceError> {
@@ -332,14 +379,16 @@ impl ProofService for CheckTranscript<'_> {
             return Err(ServiceError);
         };
         let mut changed = (*preimage).clone();
+        changed.check(self.circuit).map_err(|_| ServiceError)?;
         let first = changed
             .public_transcript_inputs
             .first_mut()
             .ok_or(ServiceError)?;
         *first = *first + Fr::from(1u64);
-        assert!(
-            changed.check(self.0).is_err(),
-            "changed transcript passed the checker"
+        self.refusals.borrow_mut().add(
+            "a changed public transcript",
+            changed.check(self.circuit),
+            "Public transcript input mismatch",
         );
         request.prove_locally(StdRng::from_entropy()).await
     }
@@ -385,7 +434,7 @@ async fn run() -> Result<Json> {
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -443,6 +492,7 @@ async fn run() -> Result<Json> {
     let setup = serde_json::to_vec(
         &json!({"hostContext":host.context(&attempt_id(), false)?,"stages":[]}),
     )?;
+    target.check_keys(&parameters)?;
     let deployment = target.start_deployment_client("advance", &descriptor, &setup)?;
     let (initial, deployed) = host
         .finalize(deployment, &expected_state("3", "0")?, false)
@@ -457,7 +507,42 @@ async fn run() -> Result<Json> {
             ("expected".into(), json!(expected)),
         ])
     };
-    for (bound, expected, calls) in [("8", "10", 0), ("7", "99", 1)] {
+    let refusals = RefCell::new(refusal::Refusals::default());
+    check_relation(
+        &plan,
+        &circuit,
+        &expected_state("3", "0")?,
+        &inputs(true, true, "7", "10"),
+        &node.sync()?.state.parameters,
+    )
+    .context("the relation must accept the valid inputs")?;
+    for (bound, expected, calls, case, reason) in [
+        (
+            "8",
+            "10",
+            0,
+            "a bound that does not fit its type",
+            "unsigned value outside declared type",
+        ),
+        (
+            "7",
+            "99",
+            1,
+            "an expected balance that is wrong",
+            "Failed direct assertion",
+        ),
+    ] {
+        refusals.borrow_mut().add(
+            case,
+            check_relation(
+                &plan,
+                &circuit,
+                &expected_state("3", "0")?,
+                &inputs(true, true, bound, expected),
+                &node.sync()?.state.parameters,
+            ),
+            reason,
+        );
         let attempt = attempt_id();
         let mut execution = WitnessExecution::begin_contract_operation(
             &operation,
@@ -465,15 +550,20 @@ async fn run() -> Result<Json> {
             inputs(true, true, bound, expected),
             host.context(&attempt, true)?,
             &parameters,
+            &node.sync()?.state.parameters,
         )?;
         let result = run_source(&mut execution, &attempt, calls)?;
         ensure!(
-            result["status"] == "failed" && result["error"]["code"] == "execution_rejected",
-            "active invalid input was not rejected"
+            result["status"] == "failed"
+                && result["error"] == json!({"code": "execution_rejected"}),
+            "{case}: the source did not refuse the input"
         );
         ensure!(
-            execution.prepare_contract_proof(&mut OsRng).is_err(),
-            "failed source invocation prepared a proof"
+            matches!(
+                execution.prepare_contract_proof(&mut OsRng),
+                Err(witness_execution::Error::InvalidSource)
+            ),
+            "{case}: the failed invocation was not refused as an invalid source"
         );
         current = Some(execution.cancel_contract_operation()?.1);
         ensure!(
@@ -495,6 +585,7 @@ async fn run() -> Result<Json> {
             inputs(outer, inner, bound, expected),
             host.context(&attempt, true)?,
             &parameters,
+            &node.sync()?.state.parameters,
         )?;
         let result = run_source(&mut execution, &attempt, calls)?;
         ensure!(
@@ -505,7 +596,10 @@ async fn run() -> Result<Json> {
         let mut proved = if calls == 1 {
             proof
                 .prove(
-                    &CheckTranscript(&circuit),
+                    &CheckTranscript {
+                        circuit: &circuit,
+                        refusals: &refusals,
+                    },
                     &parameters,
                     1_048_576,
                     pending(),
@@ -541,13 +635,13 @@ async fn run() -> Result<Json> {
         "genesis": policy.genesis, "profile": policy.profile, "manifestSha256": pin,
         "circuitSha256": circuit_sha256, "impactSha256": impact_sha256,
         "parametersSha256": parameters.sha256(), "receipts": receipts,
-        "checks": {"activeCastRejected": true, "activeAssertionRejected": true, "changedTranscriptRejected": true}
+        "refused": refusals.borrow().reasons()
     }))
 }
 
 #[test]
-#[ignore = "requires the authenticated guarded witness bundle and a funded Ledger 9 development node"]
-fn nested_guarded_witness_finalizes_on_ledger_9() {
+#[ignore = "needs a guarded witness bundle with real keys and a funded local node"]
+fn nested_guarded_witness_finalizes_on_localnet() {
     println!(
         "{}",
         block_on(run()).expect("guarded witness qualification")

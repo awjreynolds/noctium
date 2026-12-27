@@ -4,10 +4,10 @@ import Noctium
 import XCTest
 
 final class FixedRecordMapPageTests: XCTestCase {
-    private let planDigest = "76413eb11cd722434b4c4ccb1529eae65fd69983b510547764aebab0cd8f0c4a"
-    private let populatedDigest = "84d1bf49cb9cb04b8ba97c0dcc9501ff913573e9ba91d6a3a0c64e5490544387"
-    private let malformedDigest = "0971eed94cb83c6d8bc8fbe255f207c161bb67444ef0e600ad2b28688e15a9cf"
-    private let compactDigest = "dc3f300b95cf4026ed40ce4337728de7a73805f1490365cd03adbabb11cbaf94"
+    private let planDigest = "12d2b61068e462e1c371ca6e4ebf3ef865ef543573b8a83812fb98a38517cdd0"
+    private let populatedDigest = "e0e1902f38793f81a0be77a15508d6df1ea7d2f840dec9a6456d9c7fed9a0bc3"
+    private let malformedDigest = "9c9fc7a46effd33a894e91d6da5e5bc55947d1cd1b5b7a4c906147427f7614e4"
+    private let compactDigest = "224a8b97651b7f51308b2eb8913ff411ba28cd465220b80fd050a837506dd128"
 
     func testFixedByteRecordMapPagesMatchCompact() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/FixedRecordMap"))
@@ -21,8 +21,8 @@ final class FixedRecordMapPageTests: XCTestCase {
         let populated = try fixture("populated.state", digest: populatedDigest)
         let malformed = try fixture("malformed.state", digest: malformedDigest)
         let oracle = try JSONDecoder().decode(CompactOracle.self, from: fixture("compact.json", digest: compactDigest))
-        XCTAssertEqual(oracle.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(oracle.runtime, "0.21.0")
+        XCTAssertEqual(oracle.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(oracle.runtime, "0.23.0")
         XCTAssertEqual(oracle.recordMapPageEntries.count, 2)
         let firstKey = try XCTUnwrap(oracle.recordMapPageEntries.first?.key)
         let secondKey = try XCTUnwrap(oracle.recordMapPageEntries.last?.key)

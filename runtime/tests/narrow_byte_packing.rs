@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -55,9 +56,9 @@ fn narrow_tuple_packing_matches_compact_and_binds_output() -> Result<()> {
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["inputTypes"],
         json!(["Uint<3>", "Uint<4>", "Uint<1>"])
@@ -103,13 +104,7 @@ fn narrow_tuple_packing_matches_compact_and_binds_output() -> Result<()> {
         Some(&pin),
         target,
     );
-    match wrong {
-        Ok(mut session) => assert!(
-            session.advance().is_err(),
-            "middle 16 passed typed admission"
-        ),
-        Err(_) => {}
-    }
+    refused(wrong, "aggregate scalar outside declared range");
 
     let plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
@@ -145,6 +140,9 @@ fn narrow_tuple_packing_matches_compact_and_binds_output() -> Result<()> {
         length: 3,
         values: vec![7, 15, 2],
     };
-    assert!(check(&execute(&changed)?, &relation).is_err());
+    refused(
+        execute(&changed)?.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

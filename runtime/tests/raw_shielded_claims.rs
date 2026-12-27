@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{Commitment, Nullifier},
@@ -10,12 +8,11 @@ use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
 #[test]
-#[ignore = "requires fresh RawShieldedClaims ZKIR 3.2.1 artifacts"]
+#[ignore = "requires fresh RawShieldedClaims artifacts"]
 fn emitted_raw_claims_match_native_effects() -> anyhow::Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_RAW_SHIELDED_CLAIMS_DIR")?);
     let cases = [
         ("claimNullifier", 6, None, [1, 0, 0]),
-        ("claimNullifierTwice", 6, None, [1, 0, 0]),
         ("claimReceive", 7, None, [0, 1, 0]),
         ("claimSpend", 8, None, [0, 0, 1]),
         ("guardedClaimReceive", 7, Some(false), [0, 0, 0]),
@@ -23,11 +20,17 @@ fn emitted_raw_claims_match_native_effects() -> anyhow::Result<()> {
         ("helperClaimReceive", 7, Some(false), [0, 0, 0]),
         ("helperClaimReceive", 7, Some(true), [0, 1, 0]),
     ];
+    let fixture = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+        let open = |suffix: &str| {
+            File::open(directory.join(format!("RawShieldedClaims.{entry}.{suffix}")))
+        };
+        Ok((
+            serde_json::from_reader(open("impact.json")?)?,
+            IrSource::load(open("zkir")?)?,
+        ))
+    };
     for (entry, byte, enabled, counts) in cases {
-        let stem = format!("RawShieldedClaims.{entry}");
-        let plan: Plan =
-            serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let (plan, circuit) = fixture(entry)?;
         let digest = [byte; 32];
         let mut inputs =
             BTreeMap::from([("digest".into(), json!({"kind": "bytes", "values": digest}))]);
@@ -71,11 +74,25 @@ fn emitted_raw_claims_match_native_effects() -> anyhow::Result<()> {
         );
     }
 
+    for entry in [
+        "claimNullifierTwice",
+        "claimReceiveTwice",
+        "claimSpendTwice",
+    ] {
+        let (plan, _) = fixture(entry)?;
+        let digest = json!({"kind": "bytes", "values": vec![6; 32]});
+        let repeated = prepare(
+            &plan,
+            &BTreeMap::from([("digest".into(), digest)]),
+            &create_state(&plan, &BTreeMap::new())?,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress(HashOutput([4; 32])),
+        );
+        assert!(repeated.is_err(), "{entry} claimed one digest twice");
+    }
+
     let entry = "guardedHelperClaimSpendNullifier";
-    let stem = format!("RawShieldedClaims.{entry}");
-    let plan: Plan =
-        serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let (plan, circuit) = fixture(entry)?;
     let digest = [0x61; 32];
     let other_digest = [0x62; 32];
     assert_ne!(digest, other_digest);

@@ -59,8 +59,8 @@ class GateRecords(unittest.TestCase):
         return record
 
     def host(self):
-        ran = {key: self.subjects[FIRST]["identity"][key] for key in ("genesis", "verifierKeySha256")}
-        ran.update(operation=FIRST, hostSourceSha256=GATES["host_source_digest"](self.root))
+        ran = {key: self.subjects[FIRST]["identity"][key] for key in ("genesis", "verifierKeySha256", "targetProfile")}
+        ran.update(operation=FIRST, status="passed", results=[{"status": "passed"}], hostSourceSha256=GATES["host_source_digest"](self.root))
         paths = {host: f"synthetic/{host}.json" for host in ("chrome", "node")}
         return self.record("host", "host-runs", {"network": "localnet", "hosts": paths},
                            {path: ENCODED({**ran, "host": host}) for host, path in paths.items()})
@@ -125,6 +125,22 @@ class GateRecords(unittest.TestCase):
                     fewer = {k: v for k, v in record["identity"].items() if k != key}
                     self.rejects("wrong identity fields", {**record, "identity": fewer})
 
+    def test_web_client_change_stales_the_host_record(self):
+        self.write("runtime/web/src/client.rs", b"client")
+        host = self.host()
+        self.write("runtime/web/src/client.rs", b"changed")
+        self.rejects("is stale, hostSourceSha256 changed", host)
+
+    def test_failed_or_empty_host_reports_cannot_close_a_gate(self):
+        record = self.host()
+        path = record["scope"]["hosts"]["chrome"]
+        ran = GATES["ART"]["strict_json"]((self.root / path).read_bytes(), path)
+        for change in ({"status": "failed"}, {"results": []}, {"results": [{"status": "failed"}]},
+                       {"results": [{}]}, {"targetProfile": {"name": "other"}}):
+            with self.subTest(change=change):
+                record["evidence"][path] = self.write(path, ENCODED({**ran, **change}))
+                self.rejects("chrome report", record)
+
     def test_host_source_change_stales_only_host_records(self):
         host, deployment = self.host(), self.deployment()
         self.write("sdk/node/synthetic.mjs", b"changed host source")
@@ -175,7 +191,7 @@ class GateRecords(unittest.TestCase):
         kept = {hosts["chrome"]: record["evidence"][hosts["chrome"]]}
         self.rejects("node report is not in the evidence", {**record, "evidence": kept})
         ran = GATES["ART"]["strict_json"]((self.root / hosts["node"]).read_bytes(), "synthetic")
-        for key in ran:
+        for key in ran.keys() - {"results", "status"}:
             with self.subTest(key=key):
                 pin = self.write(hosts["node"], ENCODED({**ran, key: "stale"}))
                 evidence = {**record["evidence"], hosts["node"]: pin}
@@ -190,7 +206,7 @@ class GateRecords(unittest.TestCase):
         self.rejects("cannot be closed by agent-review", {**self.review(), "basis": "agent-review"})
 
     def test_retained_agent_reviews_cannot_close_policy_review(self):
-        for name in ("sdk-policy-reviews.json", "sdk-scalar-policy-review.json"):
+        for name in ("sdk-policy-reviews.json", "sdk-scalar-policy-review.json", "sdk-scalar-run-review.json"):
             path = f"docs/development/{name}"
             with self.subTest(name=name):
                 raw = (ROOT / path).read_bytes()
@@ -239,7 +255,8 @@ class GateRecords(unittest.TestCase):
 
     def test_closed_gate_leaves_the_findings_and_keeps_its_scope(self):
         ops = COVERAGE["REPORT_DIRS"]
-        result = {"operations": [], "reports": {op: {"evidence": {"operation": op, "gates": [
+        reviews = {"operation": FIRST, "parts": {"source": "signed", "run": "signed"}, "runs": {"native": "signed"}}
+        result = {"operations": [], "reviews": reviews, "reports": {op: {"evidence": {"operation": op, "gates": [
             {"name": gate, "status": "missing", "repairAction": "Synthetic."} for gate in GATE_NAMES]}} for op in ops}}
         gaps = COVERAGE["gaps"]
         before = list(gaps(result))

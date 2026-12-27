@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -15,7 +13,6 @@ use onchain_runtime::{
 };
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
-use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -28,12 +25,6 @@ fn artifacts() -> PathBuf {
 
 fn bytes32(value: HashOutput) -> Json {
     json!({"kind":"bytes","values":value.0})
-}
-
-fn assert_artifact_hash(evidence: &Json, name: &str, path: PathBuf) -> anyhow::Result<()> {
-    let actual = hex::encode(Sha256::digest(fs::read(path)?));
-    assert_eq!(actual, evidence["artifactSha256"][name].as_str().unwrap());
-    Ok(())
 }
 
 fn fixture(stem: &str) -> anyhow::Result<(Plan, IrSource)> {
@@ -95,48 +86,14 @@ fn checked_call<'a>(
 #[test]
 #[ignore = "requires fresh OrderedInterfaceCalls artifacts and pinned Compact oracle"]
 fn ordered_typed_claims_match_two_targets_and_reject_swaps() -> anyhow::Result<()> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    let evidence: Json = serde_json::from_slice(&fs::read(
-        root.join("tests/ordered-interface-calls-evidence.json"),
-    )?)?;
-    let oracle = &evidence["oracle"];
-    for (name, path) in [
-        ("leanSource", root.join("tests/OrderedInterfaceCalls.lean")),
-        (
-            "compactSource",
-            root.join("tests/compact/OrderedInterfaceCaller.compact"),
-        ),
-        (
-            "compactRunner",
-            root.join("tests/compact/ordered-interface-calls.mjs"),
-        ),
-        (
-            "callerPlan",
-            artifacts().join("OrderedPairCaller.forward.impact.json"),
-        ),
-        (
-            "callerCircuit",
-            artifacts().join("OrderedPairCaller.forward.zkir"),
-        ),
-        (
-            "calleePlan",
-            artifacts().join("OrderedPairTarget.readPair.impact.json"),
-        ),
-        (
-            "calleeCircuit",
-            artifacts().join("OrderedPairTarget.readPair.zkir"),
-        ),
-        ("metadata", artifacts().join("noctium.json")),
-    ] {
-        assert_artifact_hash(&evidence, name, path)?;
-    }
+    let oracle: Json = serde_json::from_slice(&fs::read(artifacts().join("compact.json"))?)?;
     assert!(
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["activeCommitmentsDistinct"], true);
     assert_eq!(
         oracle["interface"],

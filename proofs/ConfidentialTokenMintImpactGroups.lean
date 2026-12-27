@@ -21,7 +21,7 @@ def bytesFields (bs : List Nat) : List Scalar :=
 
 def indexFields (slot : Nat) (path : _root_.Bool) (keys : List (List Nat)) : List Scalar :=
   scalar ((if path then 0x70 else 0x50) + keys.length) ::
-    (NativeState.field (scalar slot)).fields ++ keys.flatMap bytesFields
+    (NativeState.slotKey slot).fields ++ keys.flatMap bytesFields
 
 def recordFields (values : List Scalar) : List Scalar :=
   scalar values.length :: List.replicate values.length (scalar (Field.modulus - 2)) ++ values
@@ -48,7 +48,7 @@ def concreteGroups : Concrete → Groups
   | .newMap => [[scalar 0x05]]
   | .listReset slot keys =>
     match keys.getLast? with
-    | none => [push Bool.false (NativeState.field (scalar slot)).fields, emptyList, [scalar 0x91]]
+    | none => [push Bool.false (NativeState.slotKey slot).fields, emptyList, [scalar 0x91]]
     | some last =>
       [indexFields slot Bool.true keys.dropLast, push Bool.false (bytesFields last), emptyList,
        [scalar (0x91 + keys.length)]]
@@ -230,7 +230,7 @@ def exercise (ctx : EvalContext) (env : EvalEnv) (plan : Plan) (groups : Groups)
     throw (IO.userError "mint cap activity padding changed")
   let key := [1, 2] ++ List.replicate 29 0 ++ [3]
   let keyPush := [16, 1, 1, 32, 3, 513].map scalar
-  let index := fun slot => [scalar 112, one, scalar (Field.modulus - 2), scalar slot]
+  let index := fun slot => [scalar 112, one, one, scalar slot]
   let resetFields := [index 3, keyPush, [17, 51, 0, 0, 1, 1, 8, 0].map scalar, [scalar 146]]
   let initFields := [index 4, keyPush, [17, 1, 1, 8, 0].map scalar, [scalar 146]]
   for memos in [Bool.true, Bool.false] do

@@ -7,7 +7,13 @@ macOS ARM64 machine and a GitHub-hosted Ubuntu x86-64 runner. The
 [comparison tool](../../scripts/proofs/compare-sdk-scalar-builders.py) joins one
 record from each.
 
+The [release manifest](release-manifest.md) covers this operation with the claim, the
+escrow pair, the constructor and the counter. The release manifest describes the Ledger 9 commit it names and was not rebuilt for this change.
+
 ## Result on 23 December 2026
+
+> **New evidence is needed.** Both builders ran the Ledger 9 target with ZKIR 3.2.1.
+> No two builders have been compared on Ledger 10 and ZKIR 4.0.0-rc.2 yet.
 
 Both builders built `fd984afe`. All four inputs and all 11 outputs are equal,
 including the prover key, the verifier key and both proof reports. The hosted
@@ -43,7 +49,7 @@ gh run download "$run" --name scalar-builder-linux --dir build/experiments/scala
 ```
 
 On macOS, check out the same commit with no modified tracked files. Pass the
-[official ZKIR 3.2.1 build](../../scripts/zkir/bootstrap-native.mjs) and the K7
+[official ZKIR 4.0.0-rc.2 build](../../scripts/zkir/bootstrap-native.mjs) and the K9
 parameters. The command archives `HEAD`, builds the compiler with an empty Lake
 cache, emits the fixtures, rechecks the four proof roles and generates both keys.
 
@@ -81,14 +87,14 @@ Run the offline checks with `python3 -B tests/test_sdk_scalar_builders.py`.
 
 ## Key generation randomness
 
-ScalarWitness key generation takes the circuit and the K7 parameters. It takes
+ScalarWitness key generation takes the circuit and the public parameters. It takes
 no random number generator, seed or entropy input.
 
 - Both builders call the ZKIR `compile` command. The hosted call is in
   [`prepare-qualification.py`](../../sdk/typescript/test/prepare-qualification.py),
   lines 69 and 70. `zkir/src/main.rs:264` in `midnight-zkir` at `7a51b338`
   passes only the parameters to `keygen`.
-- [`sdk_scalar_key.rs:26`](../../runtime/tests/sdk_scalar_key.rs#L26) makes the
+- The `verifier` function of [`sdk_scalar_key.rs`](../../runtime/tests/sdk_scalar_key.rs) makes the
   same call from the Rust runtime.
 - `zkir/src/ir.rs:122-133` calls `setup_vk` and `setup_pk`. Their signatures in
   `midnight-zk-stdlib` 2.4.0, `src/lib.rs:1938` and `src/lib.rs:1959`, have no
@@ -111,8 +117,8 @@ circuit.
 
 Two other inputs carry randomness.
 
-- The K7 parameters come from Midnight's published setup. Both builders use the
-  same file, pinned to `e82ae890…53fd9d`. This comparison does not audit the
+- The parameters come from Midnight's published setup. On Ledger 9 both builders used the
+  same K7 file of ZKIR 3.2.1, pinned to `e82ae890…53fd9d`. This comparison does not audit the
   setup ceremony.
 - Proofs use fresh operating system randomness, as in
   [`witness_checker.rs:592`](../../runtime/tests/witness_checker.rs#L592).

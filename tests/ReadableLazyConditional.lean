@@ -93,7 +93,7 @@ noctium_witness_circuit branchShadowing using payloadWire where
   output selectedEnabled : Bool := choice
 end
 
-/- error: duplicate readable witness value -/
+/-- error: duplicate readable witness value -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsSameBlockShadowing where
   public source : Native
@@ -102,7 +102,7 @@ noctium_witness_circuit rejectsSameBlockShadowing where
   output observed : Native := x
 end
 
-/- error: readable witness expression type mismatch -/
+/-- error: readable witness expression type mismatch -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsNonBoolBranch where
   if 1 then
@@ -110,7 +110,7 @@ noctium_witness_circuit rejectsNonBoolBranch where
   end
 end
 
-/- error: unknown readable witness value -/
+/-- error: unknown readable witness value -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsEscapedBranchBinding where
   public choice : Bool
@@ -120,21 +120,21 @@ noctium_witness_circuit rejectsEscapedBranchBinding where
   output value : Native := localValue
 end
 
-/- error: short-circuit operands require Bool -/
+/-- error: short-circuit operands require Bool -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsNonBoolShortCircuit where
   public choice : Bool
   output invalid : Bool := andThen(choice, 1)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private control from parameter 'choice' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedShortCircuit where
   private choice : Bool
   output result : Bool := andThen(choice, true)
 end
 
-/- error: conditional branches require a common type -/
+/-- error: conditional branches require a common type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsIncompatibleBranches using payloadWire where
   public choice : Bool
@@ -144,7 +144,7 @@ noctium_witness_circuit rejectsIncompatibleBranches using payloadWire where
   output observed : Native := field(selected, amount)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'ReadableLazyConditional.loadLeft' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedSelection using payloadWire where
   public choice : Bool
@@ -155,7 +155,7 @@ noctium_witness_circuit rejectsUndisclosedSelection using payloadWire where
   output enabled : Bool := field(field(selected, extra), enabled)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private control from parameter 'choice' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedChoice using payloadWire where
   private choice : Bool

@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
@@ -8,6 +8,7 @@ use noctium_runtime::{
     Db, Execution, Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -102,15 +103,15 @@ fn one_owner_nested_record_list_seed_read_reset_and_bound_checks() -> Result<()>
     let reset = fixture(&directory, "resetSelected")?;
     let empty = create_state(&seed.0, &BTreeMap::from([("records".into(), json!([]))]))?;
 
-    assert!(
+    refused(
         prepare(
             &read.0,
             &inputs(&read.0, 1, 65_535),
             &empty,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "missing map path key",
     );
 
     let seeded = run(&seed, 1, &empty)?;
@@ -173,21 +174,27 @@ fn one_owner_nested_record_list_seed_read_reset_and_bound_checks() -> Result<()>
         reset_result.preimage.communications_commitment.unwrap();
     assert_eq!(forged_randomness, accepted_randomness);
     assert_ne!(forged_commitment, accepted_commitment);
-    assert!(check(&forged, &reset.1).is_err());
+    refused(
+        forged.preimage.check(&reset.1),
+        "Communications commitment mismatch",
+    );
 
     let mut changed = run(&reset, 1, &seeded.after.state)?;
     assert!(!changed.preimage.public_transcript_outputs.is_empty());
     changed.preimage.public_transcript_outputs[0] = Fr::from(42u64);
-    assert!(check(&changed, &reset.1).is_err());
-    assert!(
+    refused(
+        changed.preimage.check(&reset.1),
+        "Public transcript input mismatch",
+    );
+    refused(
         prepare(
             &seed.0,
             &inputs(&seed.0, 1, 65_536),
             &empty,
             &INITIAL_PARAMETERS,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "invalid input 'first': unsigned value outside declared type",
     );
     Ok(())
 }

@@ -34,16 +34,16 @@ theorem approve_spendable_before (ctx : EvalContext) (env values outputs : EvalE
     (circuit : approveEntry.circuit.run ctx env = .ok values)
     (run : approveEntry.run ctx env state = .ok (outputs, next)) :
     spendableAt state owner = some (spendableCiphertext p.1 p.2 q.1 q.2) := by
-  obtain ⟨_, legacy, v2, aligned, guarded⟩ := approve_operations
+  obtain ⟨_, aligned, guarded⟩ := approve_operations
   obtain ⟨_, _, after, same, _, checks⟩ := entry_checks_from_run approveEntry 19
-    legacy v2 aligned guarded (by with_unfolding_all rfl) ctx env outputs state next run
+    aligned guarded (by with_unfolding_all rfl) ctx env outputs state next run
   cases Except.ok.inj (circuit.symm.trans same)
   rw [balance_checks_shape] at checks
   unfold runEffectsWithEnv at checks
   rw [List.foldlM_append] at checks
   obtain ⟨⟨middle, ledger⟩, before, tail⟩ := bind_ok checks
-  change runEffectsWithEnv (mintEffectContext ctx) balanceChecks middle ledger = _ at tail
-  have frame := fun name ok => reads_preserve name (mintEffectContext ctx) rfl rfl
+  change runEffectsWithEnv ctx balanceChecks middle ledger = _ at tail
+  have frame := fun name ok => reads_preserve name ctx
     (approveEntry.effects.take 14) _ middle _ ledger ok before
   obtain ⟨rfl, retained⟩ := frame "accountId" (by with_unfolding_all rfl)
   have account := retained.trans ((input_unshadowed ctx _ _ _ "accountId" circuit
@@ -60,7 +60,7 @@ theorem approve_spendable_before (ctx : EvalContext) (env values outputs : EvalE
       rcases belongs with rfl | rfl | rfl | rfl <;> with_unfolding_all rfl
     exact (frame name ok).2.trans (unused name belongs)
   unfold balanceChecks at tail
-  obtain ⟨_, _, record, tail⟩ := next_input (by rfl) tail
+  obtain ⟨_, _, record, tail⟩ := next_input tail
   obtain ⟨entries, fields, added, root, selected, checked, rfl, rfl⟩ :=
     ConfidentialTokenBurn.read_record account record
   obtain ⟨coords, count, rfl, rfl⟩ := native_fields (names := oldNames) checked
@@ -91,20 +91,19 @@ private theorem writes_shape : approveEntry.effects.zipIdx =
 
 private theorem composite_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     (name : String) (keys : List PathKey) (ty : Types.CompositeType) (fields : List LedgerFieldExpr) :
-    (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+    (mint_semantics_helper% runGuardedEffectStep) ctx
       env state (.writeCompositePath name keys ty fields) none =
-      runEffectWithEnv (mintEffectContext ctx) (.writeCompositePath name keys ty fields)
+      runEffectWithEnv ctx (.writeCompositePath name keys ty fields)
         env state := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [runEffectWithEnv, bind_pure_comp]
-  rfl
 
 private theorem last_writes (ctx : EvalContext) (env finalEnv : EvalEnv)
     (state next : LedgerState)
     (run : forIn [(balanceWrite, 28), (approveWrite, 29)] (env, state)
-      (callerStep approveEntry (mintEffectContext ctx)) = .ok (finalEnv, next)) :
-    ∃ middle ledger, runEffectWithEnv (mintEffectContext ctx) balanceWrite env state =
+      (callerStep approveEntry ctx) = .ok (finalEnv, next)) :
+    ∃ middle ledger, runEffectWithEnv ctx balanceWrite env state =
       .ok (middle, ledger) ∧ next.trees.lookup "balances" = ledger.trees.lookup "balances" := by
   rw [List.forIn_cons] at run
   obtain ⟨_, stepping, last⟩ := bind_ok run
@@ -118,9 +117,9 @@ private theorem last_writes (ctx : EvalContext) (env finalEnv : EvalEnv)
   obtain ⟨⟨after, updated⟩, second, yielded⟩ := bind_ok stepping
   cases yielded
   cases finish
-  change (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+  change (mint_semantics_helper% runGuardedEffectStep) ctx
     env state balanceWrite none = _ at first
-  change (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+  change (mint_semantics_helper% runGuardedEffectStep) ctx
     middle ledger approveWrite none = _ at second
   unfold balanceWrite at first
   unfold approveWrite at second
@@ -148,8 +147,8 @@ theorem approve_spendable_after (ctx : EvalContext) (env values outputs : EvalEn
     (circuit : approveEntry.circuit.run ctx env = .ok values)
     (run : approveEntry.run ctx env state = .ok (outputs, next)) :
     spendableAt next owner = some (spendableCiphertext p.1 p.2 q.1 q.2) := by
-  obtain ⟨_, legacy, v2, aligned, guarded⟩ := approve_operations
-  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+  obtain ⟨_, aligned, guarded⟩ := approve_operations
+  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv ctx
       approveEntry.effects approveEntry.effectGuards (values ++ env)
       (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
     unfold Entrypoint.run at run
@@ -164,7 +163,6 @@ theorem approve_spendable_after (ctx : EvalContext) (env values outputs : EvalEn
       obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
       obtain ⟨_, _, doneRun⟩ := bind_ok returned
       cases doneRun
-      rw [legacy, v2] at effects
       exact ⟨_, effects⟩
   obtain ⟨finalEnv, effects⟩ := evaluated
   have loop := entry_loop approveEntry _ _ _ _ _ aligned guarded effects
@@ -172,7 +170,7 @@ theorem approve_spendable_after (ctx : EvalContext) (env values outputs : EvalEn
   obtain ⟨⟨before, input⟩, first, suffix⟩ := cut_loop approveEntry _ priorWrites _ _ _ loop
   have kept (name : String) (listed : name ∈ writtenNames) {v : Value}
       (found : (values ++ env).lookup name = some v) : before.lookup name = some v :=
-    loop_keeps approveEntry (mintEffectContext ctx) name v priorWrites
+    loop_keeps approveEntry ctx name v priorWrites
       (values ++ env, ConfidentialTokenBurn.initial state) (before, input)
       (List.all_eq_true.mp write_inputs _ listed) found first
   have projected (name : String) (listed : name ∈ writtenNames) {v : Value}

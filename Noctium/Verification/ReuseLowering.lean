@@ -53,16 +53,16 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
     (motive8 := fun expression => Keeps True layout [] (lowerOpaqueString expression))
   all_goals intros
   case case1 | case3 | case4 | case5 | case8 | case9 => (simp only [lowerOpaqueBytes, *]; keep)
-  case case151 | case153 | case154 | case155 | case158 | case159 =>
+  case case150 | case152 | case153 | case154 | case157 | case158 =>
     simp only [lowerOpaqueString, *]
     keep
   case case10 | case11 | case12 | case13 | case14 | case15 | case16 | case17 | case18 | case19
       | case20 | case21 | case22 | case23 | case24 | case25 | case26 | case27 | case28 | case29
       | case30 | case34 | case35 | case36 | case37 | case38 | case39 | case41 | case45 | case47
       | case52 | case53 | case54 | case55 | case56 | case57 | case58 | case59 | case60 | case62
-      | case63 | case64 | case65 | case70 | case71 | case72 | case73 | case74 | case75 | case77
-      | case78 | case79 | case80 | case81 | case82 | case83 | case84 | case85 | case86 | case87
-      | case88 | case89 | case90 | case91 | case92 | case93 | case94 | case95 | case96 | case97 =>
+      | case63 | case64 | case65 | case70 | case71 | case72 | case73 | case74 | case75
+      | case77 | case78 | case79 | case80 | case81 | case82 | case83 | case84 | case85 | case86
+      | case87 | case88 | case89 | case90 | case91 | case92 | case93 | case94 | case95 | case96 =>
     simp only [lowerExpr, *]
     keep
   case case2 => simp only [lowerOpaqueBytes]; exact keeps_reference _
@@ -70,8 +70,8 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
     simp only [lowerOpaqueBytes]
     refine Keeps.bind (by assumption) fun value => ?_
     ends (keeps_scope _ value (by assumption))
-  case case152 => simp only [lowerOpaqueString]; exact keeps_reference _
-  case case156 | case157 =>
+  case case151 => simp only [lowerOpaqueString]; exact keeps_reference _
+  case case155 | case156 =>
     simp only [lowerOpaqueString]
     refine Keeps.bind (by assumption) fun value => ?_
     ends (keeps_scope _ value (by assumption))
@@ -115,72 +115,72 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
     refine Keeps.bind (by assumption) fun a => Keeps.bind (by keep) fun b => ?_
     ends (keeps_shaped (keeps_hashRow "transient_hash" (by decide) [fieldImmediate domain, a, b])
       (by cached_shape ("transient_hash", [fieldImmediate domain, a, b], none)))
-  case case111 => simp only [lowerBytes]; exact keeps_byteReference _ _
-  case case143 =>
+  case case110 => simp only [lowerBytes]; exact keeps_byteReference _ _
+  case case142 =>
     simp only [lowerBytes]
     refine Keeps.bind (by assumption) fun value => ?_
     ends (keeps_byteScope _ value (by assumption))
-  case case144 =>
+  case case143 =>
     simp only [lowerBytes, *]
     refine Keeps.bind (by assumption) fun value => ?_
     ends (keeps_scope _ value (by assumption))
-  case case112 | case114 | case115 | case116 | case117 | case118 | case119 | case120
-      | case121 | case124 | case133 | case136 | case146 | case127 | case129 | case130 | case131
-          | case132 | case139 | case140 | case141 | case145 =>
+  case case111 | case113 | case114 | case115 | case116 | case117 | case118 | case119
+      | case120 | case123 | case132 | case135 | case145 | case126 | case128 | case129 | case130
+          | case131 | case138 | case139 | case140 | case144 =>
     simp only [lowerBytes, *]
     keep
-  case case113 =>
+  case case112 =>
     simp only [lowerBytes]
     refine Keeps.bind (by assumption) fun operand => ?_
     refine Keeps.bind (Keeps.mapTexts fun value member => (keeps_copy value).weaken ?_) fun _ =>
       by keep
     held_names
-  case case98 | case99 | case100 => (simp only [lowerFabHashFields, *]; keep)
-  case case101 | case102 | case103 | case104 | case105 | case106 | case107 | case110 =>
+  case case97 | case98 | case99 => (simp only [lowerFabHashFields, *]; keep)
+  case case100 | case101 | case102 | case103 | case104 | case105 | case106 | case109 =>
     simp only [lowerFabHashField]
     keep
-  case case147 | case148 => (simp only [lowerNativeVectorFields]; keep)
-  case case149 | case150 => (simp only [lowerBytes32VectorFields]; keep)
-  case case108 | case109 =>
+  case case146 | case147 => (simp only [lowerNativeVectorFields]; keep)
+  case case148 | case149 => (simp only [lowerBytes32VectorFields]; keep)
+  case case107 | case108 =>
     simp only [lowerFabHashField, *]
     keep
-  case case122 environment type values compiled valid fields accepted payload =>
+  case case121 environment type values compiled valid fields accepted payload =>
     simp only [lowerBytes, valid, accepted, pure_bind]
     refine Keeps.bind (payload fields) fun operands => ?_
     refine (keeps_sha512Fab _ _ operands fun _ => ?_).fewer (by held_names)
     exact fab.hash _ _ _ _ _ valid accepted
-  case case123 environment type values compiled valid message refused payload =>
+  case case122 environment type values compiled valid message refused payload =>
     simp only [lowerBytes, valid, refused, pure_bind]
     refine keeps_rejected (Keeps.bind ((payload []).weaken (by simp)) fun operands => ?_)
     exact (keeps_sha512Fab _ _ operands False.elim).fewer (by held_names)
-  case case125 environment type values compiled valid fields accepted payload =>
+  case case124 environment type values compiled valid fields accepted payload =>
     simp only [lowerBytes, valid, accepted, pure_bind]
     refine Keeps.bind (payload fields) fun operands => ?_
     refine (keeps_keccak256Fab _ _ operands fun _ => ?_).fewer (by held_names)
     exact fab.hash _ _ _ _ _ valid accepted
-  case case126 environment type values compiled valid message refused payload =>
+  case case125 environment type values compiled valid message refused payload =>
     simp only [lowerBytes, valid, refused, pure_bind]
     refine keeps_rejected (Keeps.bind ((payload []).weaken (by simp)) fun operands => ?_)
     exact (keeps_keccak256Fab _ _ operands False.elim).fewer (by held_names)
-  case case128 =>
+  case case127 =>
     simp only [lowerBytes]
     refine Keeps.bind (by assumption) fun point => ?_
     refine Keeps.bindKnown (fact := fun fields => fields.length = 5) (by keep)
       (fun state => .inr (encodePoint_five point state)) fun fields => ?_
     exact (keeps_pointDigest fields).fewer (by held_names)
-  case case134 environment type values compiled valid fields accepted payload =>
+  case case133 environment type values compiled valid fields accepted payload =>
     simp only [lowerBytes, valid, accepted, pure_bind]
     refine Keeps.bind (payload fields) fun operands => ?_
     refine Keeps.bind ((keeps_persistentHash _ _ operands fun _ => ?_).fewer (by held_names))
       fun _ => by keep
     rw [alignment_fab]
     exact fab.hash _ _ _ _ _ valid accepted
-  case case135 environment type values compiled valid message refused payload =>
+  case case134 environment type values compiled valid message refused payload =>
     simp only [lowerBytes, valid, refused, pure_bind]
     refine keeps_rejected (Keeps.bind ((payload []).weaken (by simp)) fun operands => ?_)
     refine Keeps.bind ((keeps_persistentHash _ _ operands False.elim).fewer (by held_names))
       fun _ => by keep
-  case case142 =>
+  case case141 =>
     simp only [lowerBytes]
     refine Keeps.bind (by assumption) fun bit => Keeps.bind (by keep) fun yes =>
       Keeps.bind (by keep) fun yes => Keeps.bind (by keep) fun no =>
@@ -222,7 +222,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
       refine Keeps.bind ((payload []).weaken (by simp)) fun operands => ?_
       ends (keeps_shaped (keeps_hashRow "transient_hash" (by decide) (opening :: operands))
         (by cached_shape ("transient_hash", opening :: operands, none)))
-  case case137 environment type opening values compiled valid fields accepted first payload =>
+  case case136 environment type opening values compiled valid fields accepted first payload =>
     simp only [lowerBytes, valid, accepted, pure_bind]
     split
     all_goals try refine Keeps.bind (keeps_reject _) fun _ => ?_
@@ -234,7 +234,7 @@ private theorem lowering_keeps (fab : FabLayouts layout) :
         fun _ => by keep
       rw [alignment_commit]
       exact fab.commit _ _ _ _ _ valid accepted
-  case case138 environment type opening values compiled valid message refused first payload =>
+  case case137 environment type opening values compiled valid message refused first payload =>
     simp only [lowerBytes, valid, refused, pure_bind]
     refine keeps_rejected ?_
     split
@@ -261,5 +261,21 @@ theorem keeps_lowerOpaqueBytes (fab : FabLayouts layout) (value : Expr .opaqueBy
 theorem keeps_lowerOpaqueString (fab : FabLayouts layout) (value : Expr .opaqueString) :
     Keeps True layout [] (lowerOpaqueString value) :=
   (lowering_keeps fab).2.2.2.2.2.2.2 value
+
+theorem keeps_lowerFabHashFields (fab : FabLayouts layout) (fields : List (String × Types.Layout))
+    (values : List (Sigma Expr)) : Keeps True layout [] (lowerFabHashFields fields values) :=
+  (lowering_keeps fab).2.2.1 fields values
+
+theorem keeps_lowerNativeVectorFields (fab : FabLayouts layout) (values : List (Expr .native)) :
+    Keeps True layout [] (lowerNativeVectorFields values) :=
+  (lowering_keeps fab).2.2.2.2.2.1 values
+
+theorem keeps_lowerBytes32VectorFields (fab : FabLayouts layout)
+    (values : List (Expr (.bytes 32))) : Keeps True layout [] (lowerBytes32VectorFields values) :=
+  (lowering_keeps fab).2.2.2.2.2.2.1 values
+
+theorem keeps_lowerFabHashField (fab : FabLayouts layout) (shape : Types.Layout)
+    (value : Sigma Expr) : Keeps True layout [] (lowerFabHashField shape value) :=
+  (lowering_keeps fab).2.2.2.1 shape value
 
 end Noctium.Verification.ReuseLowering

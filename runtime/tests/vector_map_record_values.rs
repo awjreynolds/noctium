@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
@@ -79,10 +77,7 @@ fn assert_receipts(state: &ChargedState<Db>, plan: &Plan, expected: &[([u64; 2],
         let StateValue::Cell(value) = &*record else {
             panic!("expected Receipt in one native cell")
         };
-        let fields = [
-            field_value(Fr::from(*amount)),
-            field_value(Fr::from(if *active { 1u64 } else { 0u64 })),
-        ];
+        let fields = [field_value(Fr::from(*amount)), AlignedValue::from(*active)];
         assert_eq!(**value, AlignedValue::concat(fields.iter()));
     }
 }

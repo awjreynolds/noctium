@@ -3,7 +3,7 @@ import {openRecoveryHost} from "@noctium/sdk/transaction-host"
 import {test} from "node:test"
 import {entrypoint, nativeBoolMap, noResult, protocolVersions, record, recoveryTransport} from "@noctium/sdk"
 
-const binding = {profile: "midnight-ledger-9-zkir-3.2.1", contract: "Test.MapRecovery", entrypoint: "read"}
+const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", contract: "Test.MapRecovery", entrypoint: "read"}
 const capabilities = ["recover", "read"]
 const host = {...protocolVersions, binding, capabilities}
 const state = record({spent: nativeBoolMap})

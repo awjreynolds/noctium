@@ -6,15 +6,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync } 
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/mixed-record-cell-reset.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/mixed-record-cell-reset.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/,
-  `expected pinned Compact 0.36.1 compiler, got ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/,
+  `expected pinned Compact 0.38.0 compiler, got ${compilerVersion}`);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments/mixed-record-cell-reset');
@@ -24,19 +24,19 @@ const scratch = mkdtempSync(join(experiments, 'run-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(root, 'tests/compact/MixedRecordCellReset.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], {
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {
     cwd: root,
     encoding: 'utf8',
   });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
   const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
 
   const contract = new Contract({});
   const wallet = '00'.repeat(32);
@@ -59,8 +59,8 @@ try {
       fixedBytesMemo: view.fixedBytesMemo,
     };
   };
-  const context = state => runtime.createCircuitContext({
-    circuitId: 'clearMemos',
+  const context = (state, circuitId) => runtime.createCircuitContext({
+    circuitId,
     contractAddress: runtime.dummyContractAddress(),
     coinPublicKeyOrZswapState: wallet,
     contractState: state,
@@ -75,7 +75,18 @@ try {
   assert.deepEqual(read(initialState), initial);
   for (const enabled of [false, true]) {
     const before = stateBytes(initialState);
-    const call = await contract.circuits.clearMemos(context(initialState), enabled);
+    const call = await contract.circuits.writeMemo(
+      context(initialState, 'writeMemo'), enabled, false, 700n);
+    const afterState = call.context.callContext.currentQueryContext.state;
+    const typedMemo = enabled ? { active: false, amount: 700n } : initial.typedMemo;
+    assert.equal(before.equals(stateBytes(afterState)), !enabled);
+    assert.deepEqual(read(afterState), { ...initial, typedMemo });
+    assert.deepEqual(call.result, [typedMemo.active, typedMemo.amount]);
+  }
+  for (const enabled of [false, true]) {
+    const before = stateBytes(initialState);
+    const call = await contract.circuits.clearMemos(
+      context(initialState, 'clearMemos'), enabled);
     const afterState = call.context.callContext.currentQueryContext.state;
     if (enabled) {
       assert.notDeepEqual(stateBytes(afterState), before, 'enabled reset must change ledger bytes');
@@ -101,6 +112,7 @@ try {
       fixedBytesMemo: { active: true, payload: [115, 101, 101, 100], amount: '1027' } },
     disabledPreserved: true,
     enabledResetBothToDefaults: true,
+    enabledWriteStoredBothFields: true,
     typedReturnsChecked: true,
   }, null, 2));
 } finally {

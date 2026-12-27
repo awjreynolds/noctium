@@ -84,6 +84,11 @@ theorem field_exact (x : Scalar) : fieldCell x.val = field x := by
   rw [fieldCell, same]
   rfl
 
+theorem amount_exact (x : Scalar) : uint128Cell x.val = amount x := by
+  have same : scalar x.val = x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
+  rw [uint128Cell, same]
+  rfl
+
 theorem Encoded.encode (h : Encoded state r supply) :
     ConfidentialTokenMintImpactMachine.encode state = some (r.ledger supply) := by
   obtain ⟨bs, balance, balances⟩ := h.balances
@@ -91,7 +96,7 @@ theorem Encoded.encode (h : Encoded state r supply) :
   unfold ConfidentialTokenMintImpactMachine.encode
   erw [h.keys, h.pending, h.memos, h.epochs]
   simp only [Root.ledger, balance, balances, escrow, spend, name, symbol, decimals, tail,
-    h.initialized, h.supplyCell, guard, h.supplyBound, and_self, ↓reduceIte, field_exact]
+    h.initialized, h.supplyCell, guard, h.supplyBound, and_self, ↓reduceIte, amount_exact]
   rfl
 
 
@@ -136,7 +141,7 @@ theorem decompose
   refine ⟨r, ?_, keyOk, pendingOk, memosOk, epochsOk, initialized, supplyCell, fits,
     ⟨bs, balance, rfl⟩, ⟨esc, spent, nm, sym, dec, escrow, spend, name, symbol, decimals, rfl⟩⟩
   cases ok
-  rw [field_exact supply]
+  rw [amount_exact supply]
   rfl
 
 

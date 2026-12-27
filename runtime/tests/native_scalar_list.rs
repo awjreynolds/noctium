@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
 use onchain_runtime::{
@@ -9,6 +9,7 @@ use onchain_runtime::{
     result_mode::ResultModeGather,
     state::{ChargedState, StateValue},
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -309,52 +310,14 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
 
     let zeros = [0; 128];
     let root_pop = run(&pop_root, &pop_root_circuit, 0, &zeros, &empty);
-    let StateValue::Array(empty_root) = empty.get_ref() else {
-        panic!("expected initial state array")
-    };
-    let StateValue::Array(popped_root) = root_pop.after.state.get_ref() else {
-        panic!("expected state array after root pop")
-    };
-    let values = pop_root
-        .state
-        .iter()
-        .position(|decl| decl.name == "values")
-        .unwrap();
-    assert!(matches!(popped_root.get(values), Some(StateValue::Null)));
-    for slot in (0..empty_root.len()).filter(|slot| *slot != values) {
-        assert_eq!(popped_root.get(slot), empty_root.get(slot));
-    }
-    assert!(native_query_succeeds(&empty, &root_pop));
-
     let nested_pop = run(&pop_nested, &pop_nested_circuit, 0, &zeros, &empty);
-    let StateValue::Array(popped_nested) = nested_pop.after.state.get_ref() else {
-        panic!("expected state array after nested pop")
-    };
-    let memos = pop_nested
-        .state
-        .iter()
-        .position(|decl| decl.name == "memos")
-        .unwrap();
-    let StateValue::Map(owners) = popped_nested.get(memos).unwrap() else {
-        panic!("expected memo map")
-    };
-    assert!(matches!(
-        owners.get(&AlignedValue::from([7u8; 32])),
-        Some(value) if matches!(&*value, StateValue::Null)
-    ));
-    assert_eq!(popped_nested.get(values), empty_root.get(values));
-    assert!(native_query_succeeds(&empty, &nested_pop));
-
-    for after in [&root_pop.after.state, &nested_pop.after.state] {
-        assert!(
-            prepare(
-                &inspect,
-                &inputs(&inspect, 7, 0, &zeros, true),
-                after,
-                &ledger::structure::INITIAL_PARAMETERS,
-                coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
+    for popped in [&root_pop, &nested_pop] {
+        assert_eq!(popped.after.state, empty, "an empty pop changes nothing");
+        assert!(native_query_succeeds(&empty, popped));
+        let view = run(&inspect, &inspect_circuit, 0, &zeros, &popped.after.state);
+        assert_eq!(
+            view.returns_json(),
+            expected_snapshot(false, 0, false, false, &zeros, 0, 0, 0)
         );
     }
 
@@ -370,15 +333,15 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     assert_eq!(guarded_empty_or_absent.after.state, base);
     assert!(native_query_succeeds(&base, &guarded_empty_or_absent));
 
-    assert!(
+    refused(
         prepare(
             &pop_nested,
             &inputs(&pop_nested, 8, 0, &vec![0; 128], true),
             &base,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "missing map path key",
     );
 
     let empty_view = run(&inspect, &inspect_circuit, 0, &vec![0; 128], &empty);
@@ -531,15 +494,15 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     assert!(!native_query_succeeds(&base, &nested_only_pop));
 
     let malformed = replace_nested_payload_head(&state, &append, &second);
-    assert!(
+    refused(
         prepare(
             &inspect,
             &inputs(&inspect, 7, 0, &vec![0; 128], true),
             &malformed,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "state cell encoding mismatch",
     );
 
     let popped = run(&pop, &pop_circuit, 0, &vec![0; 128], &state);

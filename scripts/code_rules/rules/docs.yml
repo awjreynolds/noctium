@@ -1,0 +1,119 @@
+id: private-doc-rust
+language: rust
+severity: error
+rule:
+  any:
+    - kind: line_comment
+      regex: '^///([^/]|$)'
+    - kind: block_comment
+      regex: '^/\*\*[^*/]'
+  not:
+    any:
+      - inside: {kind: enum_variant_list}
+      - inside:
+          kind: declaration_list
+          inside: {kind: trait_item}
+      - precedes:
+          stopBy: {not: {any: [{kind: line_comment}, {kind: attribute_item}]}}
+          any:
+            - has: {kind: visibility_modifier}
+            - kind: macro_definition
+              follows:
+                stopBy: {not: {any: [{kind: line_comment}, {kind: attribute_item}]}}
+                kind: attribute_item
+                regex: macro_export
+---
+id: text-rust
+language: rust
+severity: error
+rule:
+  kind: line_comment
+  regex: '^//!'
+  follows:
+    stopBy: end
+    not: {any: [{kind: line_comment}, {kind: inner_attribute_item}]}
+---
+id: private-doc-typescript
+language: typescript
+severity: error
+rule:
+  kind: comment
+  regex: '^/\*\*'
+  any:
+    - inside: {kind: statement_block}
+    - precedes:
+        any:
+          - kind: function_declaration
+          - kind: generator_function_declaration
+          - kind: class_declaration
+          - kind: lexical_declaration
+          - kind: variable_declaration
+          - kind: expression_statement
+---
+id: private-doc-javascript
+language: javascript
+severity: error
+rule:
+  kind: comment
+  regex: '^/\*\*'
+  any:
+    - inside: {kind: statement_block}
+    - precedes:
+        any:
+          - kind: function_declaration
+          - kind: generator_function_declaration
+          - kind: class_declaration
+          - kind: lexical_declaration
+          - kind: variable_declaration
+          - kind: expression_statement
+---
+id: private-doc-swift
+language: swift
+severity: error
+rule:
+  regex: '^(///|/\*\*)'
+  all:
+    - any: [{kind: comment}, {kind: multiline_comment}]
+    - any:
+        - inside: {kind: statements}
+        - precedes:
+            stopBy: {not: {any: [{kind: comment}, {kind: multiline_comment}]}}
+            has: {kind: modifiers, regex: '\b(private|fileprivate)\b'}
+---
+id: private-doc-kotlin
+language: kotlin
+severity: error
+rule:
+  kind: multiline_comment
+  regex: '^/\*\*'
+  any:
+    - inside: {kind: statements}
+    - precedes: {has: {kind: modifiers, regex: '\bprivate\b'}}
+---
+id: private-doc-python
+language: python
+severity: error
+rule:
+  kind: expression_statement
+  has: {kind: string}
+  nthChild: 1
+  inside:
+    kind: block
+    inside:
+      any: [{kind: function_definition}, {kind: class_definition}]
+      has: {field: name, regex: '^_[^_]'}
+---
+id: docstring-python
+language: python
+severity: error
+rule:
+  kind: expression_statement
+  has: {kind: string}
+  nthChild: 1
+---
+id: reason-rust
+language: rust
+severity: error
+rule:
+  any: [{kind: attribute_item}, {kind: inner_attribute_item}]
+  regex: '\b(allow|expect|ignore)\b.*"'

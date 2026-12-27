@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, ImmediateAmount, Instruction, Plan, check, create_state, prepare, zkir::IrSource,
@@ -8,6 +8,7 @@ use onchain_runtime::{
     ops::Op,
     state::{ChargedState, ContractState, StateValue},
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
@@ -182,7 +183,10 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
                 address,
             )
             .expect("tampered amount still prepares against the same input");
-            assert!(check(&dishonest, circuit).is_err());
+            refused(
+                dishonest.preimage.check(circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
 
@@ -210,15 +214,15 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
         AlignedValue::from(u16::MAX as u64)
     );
 
-    assert!(
+    refused(
         prepare(
             &apply,
             &inputs(&apply, 4, 7, u16::MAX as u64 + 1, true),
             &max_state,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "invalid input 'amount': unsigned value outside declared type",
     );
 
     let zero_state = create_state(
@@ -236,15 +240,15 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
     .unwrap()
     .after
     .state;
-    assert!(
+    refused(
         prepare(
             &reduce,
             &inputs(&reduce, 4, 7, 1, true),
             &seeded,
             parameters,
             address,
-        )
-        .is_err()
+        ),
+        "native state prefix rejected",
     );
 
     let inactive = prepare(
@@ -377,9 +381,10 @@ fn nested_counter_underflow_after_valid_root_decrement_preserves_state() {
         address,
     )
     .expect("altered nested subtraction still prepares");
-    assert!(
-        check(&dishonest, &reduce_circuit).is_err(),
-        "native relation accepted an altered selected Subi"
+    refused_in(
+        "native relation accepted an altered selected Subi",
+        dishonest.preimage.check(&reduce_circuit),
+        "Public transcript input mismatch",
     );
 }
 

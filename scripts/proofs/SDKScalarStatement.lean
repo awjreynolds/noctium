@@ -21,8 +21,8 @@ private def header : ImpactCallStatement.Header :=
   ⟨zero, ⟨9620025776880078320084866401708960911381310259544672466178048295274965038202,
     by decide⟩⟩
 
-private def impactDigest := "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
-private def callDigest := "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
+private def impactDigest := "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+private def callDigest := "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
 
 private def decimal (x : Scalar) := toString x.val
 private def decimals (xs : List Scalar) := xs.map decimal
@@ -70,7 +70,7 @@ private def changeRow (tape : String) (index : Nat) (v : Scalar) (passed : _root
 
 private def verify (plan call : Json) : Except String Json := do
   unless SDKScalarRelation.checked call &&
-      ImpactScheduleComparison.«matches» 4 plan SDKScalarImpact.referencePlan do
+      SDKScalarImpact.matchesPlan plan do
     throw "unexpected ScalarWitness circuit or Impact schedule"
   let high := scalar 255
   let (_, first) ← replay plan zero high high
@@ -103,9 +103,17 @@ private def verify (plan call : Json) : Except String Json := do
     throw "accepted wrong statement width"
   return Json.mkObj [("schemaVersion", toJson (1 : Nat)),
     ("operation", .str "TypedWitness.ScalarWitness.claim"),
-    ("callSha256", .str callDigest), ("impactSha256", .str impactDigest), ("k", toJson (7 : Nat)),
+    ("callSha256", .str callDigest), ("impactSha256", .str impactDigest), ("k", toJson (9 : Nat)),
     ("cases", .arr #[first, second, third]), ("proofStatement", toJson (decimals t.statement)),
     ("changes", .arr changes)]
+
+private def withKey (fixture : Option System.FilePath) (expected : Json) : IO Json := do
+  let some path := fixture | return expected
+  let found ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
+  let digest ← IO.ofExcept (found.getObjValAs? String "verifierKeySha256")
+  unless digest.length == 64 && digest.all fun c => c.isDigit || ('a' ≤ c && c ≤ 'f') do
+    throw (IO.userError "expected a SHA-256 of the verifier key in the Rust ScalarWitness fixture")
+  return expected.setObjVal! "verifierKeySha256" (.str digest)
 
 def main (args : List String) : IO Unit := do
   let (dir, fixture) ← match args with
@@ -121,10 +129,10 @@ def main (args : List String) : IO Unit := do
     IO.ofExcept (Json.parse text)
   let plan ← loadArtifact "impact.json" impactDigest
   let call ← loadArtifact "zkir" callDigest
-  let expected ← IO.ofExcept (verify plan call)
+  let expected ← withKey fixture (← IO.ofExcept (verify plan call))
   if let some path := fixture then
     -- Comparing canonical bytes rejects duplicates, extra fields and noncanonical scalars.
     unless (← IO.FS.readBinFile path) == expected.compress.toUTF8 do
-      throw (IO.userError "Rust ScalarWitness K7 fixture differs from the Lean replay")
-    IO.println "Rust K7 fixture matched 3 transcripts, 22 proof fields and 50 changes."
+      throw (IO.userError "Rust ScalarWitness fixture differs from the Lean replay")
+    IO.println "Rust fixture matched 3 transcripts, 22 proof fields and 50 changes."
   IO.println "ScalarWitness statement checked 5 theorems, 3 processor cases, 6 splits each and 51 refusals."

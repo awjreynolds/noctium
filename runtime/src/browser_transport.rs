@@ -1,14 +1,16 @@
 //! Bounded browser host replies. The native driver owns transaction and receipt validation.
 use crate::{
     client::{
-        self, BoundTransaction, CasReceipt, ChainIdentity, FinalizedReceipt, JournalIdentity,
-        NetworkPolicy, Observation, PublicTransactionReference, Snapshot, StoreAcknowledgement,
-        StoredRecord, Submission,
+        self, Absence, BoundTransaction, CasReceipt, ChainIdentity, FinalizedReceipt, Inclusion,
+        JournalIdentity, NetworkPolicy, Observation, ObservationReport, OutcomeEvidence,
+        PartialReceipt, PublicTransactionReference, Snapshot, StoreAcknowledgement, StoredRecord,
+        Submission,
     },
     witness_execution::{Error, Result, WitnessClientReply},
 };
 use serde::{Deserialize, Serialize};
 use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize};
+use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
 const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
@@ -145,12 +147,37 @@ enum SubmissionStatus {
     Uncertain,
 }
 
+/// Every status except `pending` needs exactly its own evidence.
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum ObservationStatus {
-    Pending,
-    Rejected,
-    Finalized,
+#[serde(
+    tag = "status",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Observed {
+    Pending {},
+    Finalized {
+        receipt: FinalizedReceipt,
+    },
+    Partial {
+        receipt: FinalizedReceipt,
+        segments: BTreeMap<String, bool>,
+        entrypoint: String,
+    },
+    Expired {
+        absence: Absence,
+    },
+    Merged {
+        transaction: String,
+        inclusion: Inclusion,
+    },
+    Superseded {
+        receipt: FinalizedReceipt,
+    },
+    FailedInPart {
+        receipt: FinalizedReceipt,
+    },
 }
 
 #[derive(Deserialize)]
@@ -173,14 +200,12 @@ enum Reply {
     Submitted {
         status: SubmissionStatus,
     },
-    Observed {
-        status: ObservationStatus,
-        receipt: Option<FinalizedReceipt>,
-    },
+    Observed(Observed),
     Loaded {
         revision: String,
         record: String,
     },
+    Absent,
     Persisted {
         identity: JournalIdentity,
         record_sha256: String,
@@ -194,7 +219,82 @@ enum Reply {
     Failure,
 }
 
-pub fn decode_reply(input: &[u8]) -> Result<WitnessClientReply> {
+/// The tagged reply reads map keys as text, so the segment numbers need a canonical check.
+fn decode_segments(segments: BTreeMap<String, bool>) -> Result<BTreeMap<u16, bool>> {
+    let mut decoded = BTreeMap::new();
+    for (segment, succeeded) in segments {
+        let number = u16::try_from(decimal(&segment)?).map_err(|_| invalid())?;
+        decoded.insert(number, succeeded);
+    }
+    Ok(decoded)
+}
+
+fn decode_observed(observed: Observed, host_time: u64) -> Result<WitnessClientReply> {
+    let evidence = match observed {
+        Observed::Pending {} => return Ok(WitnessClientReply::Observed(Observation::Pending)),
+        Observed::Finalized { receipt } => {
+            return Ok(WitnessClientReply::Observed(Observation::Finalized(
+                receipt,
+            )));
+        }
+        Observed::Partial {
+            receipt,
+            segments,
+            entrypoint,
+        } => {
+            return Ok(WitnessClientReply::Observed(Observation::Partial(
+                PartialReceipt {
+                    receipt,
+                    segments: decode_segments(segments)?,
+                    entrypoint: entrypoint.into_bytes(),
+                },
+            )));
+        }
+        Observed::Expired { absence } => OutcomeEvidence::Expired { absence },
+        Observed::Merged {
+            transaction,
+            inclusion,
+        } => OutcomeEvidence::Merged {
+            transaction,
+            inclusion,
+        },
+        Observed::Superseded { receipt } => OutcomeEvidence::Superseded { receipt },
+        Observed::FailedInPart { receipt } => OutcomeEvidence::FailedInPart {
+            receipt,
+            checkpoint: None,
+        },
+    };
+    Ok(WitnessClientReply::Outcome {
+        evidence,
+        host_time,
+    })
+}
+
+/// The `chain.observe.v1` reply of a relay that observed a public transaction. A checkpoint result
+/// has no wire form, because its reader cannot check the replay behind it.
+pub fn encode_observation(report: &ObservationReport) -> Result<serde_json::Value> {
+    use serde_json::json;
+    let mut reply = match report {
+        ObservationReport::Pending => json!({"status": "pending"}),
+        ObservationReport::Finalized(receipt) => {
+            json!({"status": "finalized", "receipt": receipt})
+        }
+        ObservationReport::Outcome(OutcomeEvidence::FailedInPart {
+            checkpoint: Some(_),
+            ..
+        })
+        | ObservationReport::Partial(_) => return Err(invalid()),
+        ObservationReport::Outcome(evidence) => {
+            serde_json::to_value(evidence).map_err(|_| invalid())?
+        }
+    };
+    reply["kind"] = json!("observed");
+    Ok(reply)
+}
+
+/// Read one host reply. `host_time` is the host clock in whole seconds. It limits the block time
+/// that a relay can report for an expired attempt.
+pub fn decode_reply(input: &[u8], host_time: u64) -> Result<WitnessClientReply> {
     if input.len() > MAX_REPLY_BYTES {
         return Err(Error::ResourceLimit);
     }
@@ -209,21 +309,16 @@ pub fn decode_reply(input: &[u8]) -> Result<WitnessClientReply> {
         }
         Reply::Submitted { status } => WitnessClientReply::Submitted(match status {
             SubmissionStatus::Broadcast => Submission::Broadcast,
-            SubmissionStatus::Rejected => Submission::Rejected,
-            SubmissionStatus::Uncertain => Submission::Uncertain,
+            // A relay can report a refusal after it already broadcast the same bytes. Only a
+            // correlated observation can end a browser attempt.
+            SubmissionStatus::Rejected | SubmissionStatus::Uncertain => Submission::Uncertain,
         }),
-        Reply::Observed { status, receipt } => {
-            WitnessClientReply::Observed(match (status, receipt) {
-                (ObservationStatus::Pending, None) => Observation::Pending,
-                (ObservationStatus::Rejected, None) => Observation::Rejected,
-                (ObservationStatus::Finalized, Some(receipt)) => Observation::Finalized(receipt),
-                _ => return Err(invalid()),
-            })
-        }
+        Reply::Observed(observed) => decode_observed(observed, host_time)?,
         Reply::Loaded { revision, record } => WitnessClientReply::Loaded(StoredRecord {
             private_bytes: hex_bytes(&Zeroizing::new(record), MAX_RECORD)?,
             revision: decimal(&revision)?,
         }),
+        Reply::Absent => WitnessClientReply::Absent,
         Reply::Persisted {
             identity,
             record_sha256,
@@ -248,8 +343,135 @@ pub fn decode_reply(input: &[u8]) -> Result<WitnessClientReply> {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_bootstrap_key;
+    use super::*;
+    use crate::refusal::{refused, refused_in};
     use rand::{SeedableRng, rngs::StdRng};
+    use serde_json::json;
+
+    fn decode(value: serde_json::Value) -> Result<WitnessClientReply> {
+        decode_reply(&serde_json::to_vec(&value).unwrap(), 7)
+    }
+
+    #[test]
+    fn a_relay_refusal_is_no_evidence_against_a_broadcast() {
+        for (status, expected) in [
+            ("broadcast", Submission::Broadcast),
+            ("rejected", Submission::Uncertain),
+            ("uncertain", Submission::Uncertain),
+        ] {
+            let reply = decode(json!({"kind": "submitted", "status": status})).unwrap();
+            assert!(
+                matches!(reply, WitnessClientReply::Submitted(value) if value == expected),
+                "{status}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_final_observation_needs_exactly_its_own_evidence() {
+        let chain = json!({"networkId": "undeployed", "genesis": "1".repeat(64),
+            "specVersion": 1, "transactionVersion": 4, "profile": crate::profile::NAME});
+        let absence = json!({"chain": chain, "afterHeight": 20, "finalizedHash": "3".repeat(64),
+            "finalizedHeight": 22, "blockTime": 5});
+        let inclusion = json!({"chain": chain, "blockHash": "2".repeat(64), "height": 21,
+            "finalizedHash": "3".repeat(64), "finalizedHeight": 22});
+        let receipt = json!({"chain": chain, "blockHash": "2".repeat(64), "height": 21,
+            "finalizedHash": "3".repeat(64), "finalizedHeight": 22,
+            "extrinsicHash": "4".repeat(64), "extrinsicIndex": 2,
+            "transactionId": "5".repeat(64), "intentId": "6".repeat(64),
+            "contractAddress": "7".repeat(64), "event": "Call", "contractState": [1, 2]});
+        for (status, evidence) in [
+            ("expired", json!({"absence": absence})),
+            (
+                "merged",
+                json!({"transaction": "00", "inclusion": inclusion}),
+            ),
+            ("superseded", json!({"receipt": receipt})),
+            ("failedInPart", json!({"receipt": receipt})),
+        ] {
+            let mut reply = evidence.clone();
+            reply["kind"] = json!("observed");
+            reply["status"] = json!(status);
+            let Ok(WitnessClientReply::Outcome {
+                evidence: outcome,
+                host_time: 7,
+            }) = decode(reply.clone())
+            else {
+                panic!("{status}")
+            };
+            let report = ObservationReport::Outcome(outcome);
+            assert_eq!(encode_observation(&report).unwrap(), reply);
+            for name in evidence.as_object().unwrap().keys() {
+                let mut incomplete = reply.clone();
+                incomplete.as_object_mut().unwrap().remove(name);
+                assert!(decode(incomplete).is_err(), "{status} without {name}");
+            }
+            for extra in ["segments", "entrypoint", "checkpoint", "reason"] {
+                let mut crossed = reply.clone();
+                crossed[extra] = json!({});
+                assert!(decode(crossed).is_err(), "{status} with {extra}");
+            }
+        }
+        // A relay has no word that ends an attempt.
+        let bare = json!({"kind": "observed", "status": "rejected"});
+        let mut supported = bare.clone();
+        supported["absence"] = absence.clone();
+        assert!(decode(bare).is_err() && decode(supported).is_err());
+        let pending = json!({"kind": "observed", "status": "pending"});
+        assert!(matches!(
+            decode(pending.clone()),
+            Ok(WitnessClientReply::Observed(Observation::Pending))
+        ));
+        assert_eq!(
+            encode_observation(&ObservationReport::Pending).unwrap(),
+            pending
+        );
+        let crossed = json!({"kind": "observed", "status": "pending", "receipt": receipt});
+        assert!(decode(crossed).is_err());
+    }
+
+    #[test]
+    fn a_partial_receipt_needs_its_segments_and_entrypoint() {
+        let receipt = json!({
+            "chain": {"networkId": "undeployed", "genesis": "1".repeat(64), "specVersion": 1,
+                "transactionVersion": 4, "profile": crate::profile::NAME},
+            "blockHash": "2".repeat(64), "height": 21, "finalizedHash": "3".repeat(64),
+            "finalizedHeight": 22, "extrinsicHash": "4".repeat(64), "extrinsicIndex": 2,
+            "transactionId": "5".repeat(64), "intentId": "6".repeat(64),
+            "contractAddress": "7".repeat(64), "event": "Call", "contractState": [1, 2]
+        });
+        let partial = json!({"kind": "observed", "status": "partial", "receipt": receipt,
+            "segments": {"0": true, "1": false}, "entrypoint": "claim"});
+        let Ok(WitnessClientReply::Observed(Observation::Partial(decoded))) =
+            decode(partial.clone())
+        else {
+            panic!("expected a partial receipt")
+        };
+        assert_eq!(decoded.segments, [(0, true), (1, false)].into());
+        assert_eq!(decoded.entrypoint, b"claim");
+        assert_eq!(decoded.receipt.height, 21);
+        for missing in ["receipt", "segments", "entrypoint"] {
+            let mut incomplete = partial.clone();
+            incomplete.as_object_mut().unwrap().remove(missing);
+            refused_in(
+                format_args!("{missing}"),
+                decode(incomplete),
+                "InvalidTransaction",
+            );
+        }
+        for segment in ["01", "65536", "-1", "x"] {
+            let mut malformed = partial.clone();
+            malformed["segments"] = json!({segment: true});
+            refused_in(
+                format_args!("{segment}"),
+                decode(malformed),
+                "InvalidTransaction",
+            );
+        }
+        let mut crossed = partial;
+        crossed["status"] = json!("finalized");
+        refused(decode(crossed), "InvalidTransaction");
+    }
 
     #[test]
     fn browser_staged_restore_requires_a_canonical_tagged_bootstrap_key() {

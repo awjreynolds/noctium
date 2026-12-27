@@ -1,0 +1,54 @@
+id: module-rust
+language: rust
+severity: error
+rule:
+  kind: mod_item
+  not: {has: {kind: declaration_list}}
+  has: {field: name, pattern: $NAME}
+  any:
+    - follows:
+        stopBy: {not: {any: [{kind: attribute_item}, {kind: line_comment}]}}
+        kind: attribute_item
+        regex: '^#\[path\s*='
+        has: {stopBy: end, kind: string_content, pattern: $PATH}
+    - kind: mod_item
+---
+id: test-module-rust
+language: rust
+severity: error
+rule:
+  kind: mod_item
+  not: {has: {kind: declaration_list}}
+  has: {field: name, pattern: $NAME}
+  follows:
+    stopBy: {not: {any: [{kind: attribute_item}, {kind: line_comment}]}}
+    matches: test-only-attribute
+  any:
+    - follows:
+        stopBy: {not: {any: [{kind: attribute_item}, {kind: line_comment}]}}
+        kind: attribute_item
+        regex: '^#\[path\s*='
+        has: {stopBy: end, kind: string_content, pattern: $PATH}
+    - kind: mod_item
+---
+id: include-rust
+language: rust
+severity: error
+rule:
+  kind: macro_invocation
+  regex: '^include!'
+  has: {stopBy: end, kind: string_content, pattern: $PATH}
+---
+id: test-include-rust
+language: rust
+severity: error
+rule:
+  kind: macro_invocation
+  regex: '^include!'
+  has: {stopBy: end, kind: string_content, pattern: $PATH}
+  inside:
+    stopBy: end
+    kind: mod_item
+    follows:
+      stopBy: {not: {any: [{kind: attribute_item}, {kind: line_comment}]}}
+      matches: test-only-attribute

@@ -17,23 +17,25 @@ assert.ok(process.argv[2], "pass the prepared SDK directory")
 const fixture = resolve(process.argv[2])
 const wasm = join(fixture, "node_modules/@noctium/sdk/web")
 const load = path => import(pathToFileURL(resolve(path)))
-const { k7 } = await load("sdk/typescript/test/proof/k7.mjs")
+const { scalarFixture } = await load("sdk/typescript/test/proof/scalar-fixture.mjs")
 const { AuthenticatedWitness, initSync } = await load(join(wasm, "noctium_witness.js"))
 initSync({ module: await readFile(join(wasm, "noctium_witness_bg.wasm")) })
 const { binding, client } = await load(join(fixture, "TypedWitness.ScalarWitness.claim.ts"))
 const bundle = join(fixture, "web/bundle")
 const manifest = await readFile(join(bundle, "manifest.json"))
-assert.equal(createHash("sha256").update(manifest).digest("hex"), k7.trustedManifestSha256)
+assert.equal(createHash("sha256").update(manifest).digest("hex"), scalarFixture.trustedManifestSha256)
 const payloads = await Promise.all(JSON.parse(manifest).entries.map(entry => readFile(join(bundle, entry.path))))
 const srs = await readFile(join(fixture, "web/srs"))
+const chainParameters = await readFile(new URL(
+  "../../../runtime/tests/fixtures/ledger-parameters/development.params", import.meta.url))
 const encode = value => Buffer.from(JSON.stringify(value))
 function decode(bytes) {
   try { return JSON.parse(new TextDecoder().decode(bytes)) }
   finally { bytes.fill(0) }
 }
 const descriptor = encode({ abiVersion: 1, profile: binding.profile,
-  trustedManifestSha256: k7.trustedManifestSha256, proofParametersSha256: k7.proofParametersSha256,
-  k: k7.k, ttl: k7.ttl })
+  trustedManifestSha256: scalarFixture.trustedManifestSha256, proofParametersSha256: scalarFixture.proofParametersSha256,
+  k: scalarFixture.k, ttl: scalarFixture.ttl })
 const host = { binding, sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, capabilities: ["prove"] }
 const read = { name: "cache", operation: "private_state.read.v1", capability: "private" }
 const lookup = { name: "lookup", operation: "noctium.lookup.v1", capability: "lookup" }
@@ -41,7 +43,7 @@ const routes = [read, read, lookup, read, lookup]
 
 async function replay(expected, seed, replies, attemptId) {
   const initial = encode({ state: { total: String(seed) } })
-  const hostContext = { ...k7.hostContext, attemptId }
+  const hostContext = { ...scalarFixture.hostContext, attemptId }
   const trace = []
   const record = (name, args) => {
     trace.push({ name, args })
@@ -51,7 +53,7 @@ async function replay(expected, seed, replies, attemptId) {
   const app = client(host, ["prove"], {
     async prove(call) {
       const begin = encode({ abiVersion: 1, inputs: { ...call.public, ...call.private }, hostContext })
-      const witness = new AuthenticatedWitness(descriptor, manifest, payloads, srs, initial, begin)
+      const witness = new AuthenticatedWitness(descriptor, manifest, payloads, chainParameters, srs, initial, begin)
       begin.fill(0)
       try {
         const seen = new Set()

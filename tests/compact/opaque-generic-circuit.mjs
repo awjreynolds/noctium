@@ -7,15 +7,15 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync } 
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/opaque-generic-circuit.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/opaque-generic-circuit.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/,
-  `expected pinned Compact 0.36.1 compiler, got ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/,
+  `expected pinned Compact 0.38.0 compiler, got ${compilerVersion}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/OpaqueGenericCircuit.compact');
@@ -25,7 +25,7 @@ const scratch = mkdtempSync(join(experiments, 'run-'));
 
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
   const contractInfoBytes = readFileSync(join(generated, 'compiler/contract-info.json'));
   const contractInfo = JSON.parse(contractInfoBytes);
@@ -46,7 +46,7 @@ try {
     { name: 'bytes_identity', arguments: [{ name: 'value', typeName: 'Opaque', tsType: 'Uint8Array' }], resultType: { typeName: 'Opaque', tsType: 'Uint8Array' } },
   ]);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 

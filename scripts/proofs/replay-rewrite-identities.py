@@ -87,30 +87,36 @@ def check_pairs(root: Path) -> None:
     require(before != after, "comparison reuse did not change inspectPayment")
 
 
-def native_checks(root: Path) -> list[str]:
+CASES = (
+    "inspect_payment_modes_reject_at_the_kept_comparison",
+    "folded_literal_packing_binds_the_literal",
+)
+
+
+def native_checks(
+    root: Path, drivers: tuple = ("rewrite_identities",), cases: tuple = CASES
+) -> list[str]:
     runtime = root / "runtime"
     (runtime / "tests").mkdir(parents=True)
     for name in ("Cargo.toml", "Cargo.lock"):
         (runtime / name).write_bytes((ROOT / "runtime" / name).read_bytes())
-    for name in ("src", "web", "examples", "vendor"):
+    for name in ("src", "web", "examples", "tests/common"):
         (runtime / name).symlink_to(ROOT / "runtime" / name)
     parts = (
         ROOT / "runtime/tests/aggregate_serialization.rs",
-        ROOT / "scripts/proofs/native/rewrite_identities.rs",
+        *(ROOT / f"scripts/proofs/native/{name}.rs" for name in drivers),
     )
     (runtime / "tests/rewrite_current.rs").write_text("".join(part.read_text() for part in parts))
     log = []
-    for case in (
-        "inspect_payment_modes_reject_at_the_kept_comparison",
-        "folded_literal_packing_binds_the_literal",
-    ):
+    for case in cases:
         output = run(
             *("cargo", "+1.100.0", "test", "--manifest-path", runtime / "Cargo.toml"),
-            *("--locked", "--offline", "--no-default-features", "--features", "zkir-321"),
+            *("--locked", "--offline"),
             *("--test", "rewrite_current", case, "--", "--exact", "--ignored", "--nocapture"),
             env={**os.environ, "NOCTIUM_REWRITE_DIR": str(root)},
         ).stdout
-        require("test result: ok. 1 passed; 0 failed" in output, f"{case} did not run")
+        require("test result: ok. 1 passed; 0 failed" in output
+                and output.splitlines().count(f"test {case} ... ok") == 1, f"{case} did not run")
         log.append(f"{case} passed")
         log += [line for line in output.splitlines() if " rejected: " in line]
     return log
@@ -140,10 +146,10 @@ def identities(root: Path, binary: Path, params: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tool", type=Path, help="pinned ZKIR 3.2.1 build directory")
+    parser.add_argument("program", type=Path, help="the published zkir-v4 program")
     parser.add_argument("parameters", type=Path, help="directory with K9, K10 and K13 parameters")
     args = parser.parse_args()
-    binary, tool = COST["checked_sizer"](args.tool.resolve(strict=True), COST["MACOS_ARM64_SIZER"])
+    binary, tool = COST["published_program"](args.program)
     params = args.parameters.resolve(strict=True)
     for k, pin in SRS.items():
         require(

@@ -25,7 +25,7 @@ def bindClaim (c : Witness.Compiled) : Except Diagnostic Witness.Compiled := do
   let relation ← Backend.Zkir.lowerEntrypoint TypedWitness.ScalarWitness.state
     {subject.entry with circuit := c.circuit}
   Witness.bindEntrypoint c relation "TypedWitness.ScalarWitness" "claim"
-    "TypedWitness.ScalarWitness.claim.zkir" "midnight-ledger-9-zkir-3.2.1"
+    "TypedWitness.ScalarWitness.claim.zkir" "midnight-ledger-10-zkir-4.0.0-rc.2"
 
 def boundOK (c : Witness.Compiled) : _root_.Bool :=
   match bindClaim c with

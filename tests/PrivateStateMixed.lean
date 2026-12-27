@@ -100,21 +100,21 @@ noctium_witness_circuit acceptsExplicitNativePrivateFieldStage where
   stage Wallet.amount := cast(Amount, raw)
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitNativePrivateFieldStage where
   private raw : Native
   stage Wallet.amount := raw
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDistinctAliasPrivateFieldStage where
   private count : Count
   stage Wallet.amount := count
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedPrivateFieldOutput where
   read private Wallet.amount as amount

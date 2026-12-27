@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
@@ -201,8 +199,8 @@ fn record_key_byte_map_reset_matches_compact() -> Result<()> {
         .context("set NOCTIUM_RECORD_KEY_BYTE_MAP_RESET_COMPACT to pinned Compact output JSON")?;
     let compact: Json = serde_json::from_slice(&fs::read(compact_path)?)?;
     assert_eq!(compact["fixture"], "RecordKeyByteMapReset");
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let store = fixture("store")?;
     let clear = fixture("clearSelected")?;

@@ -1,0 +1,34 @@
+ruleDirs: [rules]
+utilDirs: [utils]
+languageInjections:
+  - hostLanguage: yaml
+    rule:
+      pattern: $CONTENT
+      kind: block_scalar
+      inside:
+        kind: block_node
+        inside:
+          kind: block_mapping_pair
+          has: {field: key, regex: '^run$'}
+    injected: bash
+  - hostLanguage: bash
+    rule:
+      kind: heredoc_redirect
+      all:
+        - has: {kind: heredoc_start, regex: PY}
+        - has: {pattern: $CONTENT, kind: heredoc_body}
+    injected: python
+  - hostLanguage: bash
+    rule:
+      kind: heredoc_redirect
+      all:
+        - has: {kind: heredoc_start, regex: 'JS|NODE'}
+        - has: {pattern: $CONTENT, kind: heredoc_body}
+    injected: javascript
+  - hostLanguage: bash
+    rule:
+      kind: heredoc_redirect
+      all:
+        - has: {kind: heredoc_start, regex: '^.?SH'}
+        - has: {pattern: $CONTENT, kind: heredoc_body}
+    injected: bash

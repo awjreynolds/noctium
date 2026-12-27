@@ -15,36 +15,27 @@ open TotalCounter (Kept)
 variable {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
   {owner spender : List Nat}
 
-private theorem after_scan {β : Type} {scan : Except String PUnit}
-    {rest : PUnit → Except String β} (ok : scan = .ok PUnit.unit) :
-    (scan >>= rest) = rest PUnit.unit := by
-  rw [ok]
-  rfl
-
 private theorem append {xs ys : Items} {start middle finish : Frame}
-    (first : forIn xs start (callerStep burnFromEntry (mintEffectContext ctx)) = .ok middle)
-    (second : forIn ys middle (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish) :
-    forIn (xs ++ ys) start (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish := by
+    (first : forIn xs start (callerStep burnFromEntry ctx) = .ok middle)
+    (second : forIn ys middle (callerStep burnFromEntry ctx) = .ok finish) :
+    forIn (xs ++ ys) start (callerStep burnFromEntry ctx) = .ok finish := by
   induction xs generalizing start with
   | nil => cases first; exact second
   | cons item rest ih =>
     obtain ⟨_, act, more⟩ := cons first
     exact advance act (ih more)
 
-/-- The guarded loop is the whole effect evaluation. Its preliminary scan
-only rejects paged roots, and this entrypoint has none. -/
+/-- The guarded loop is the whole effect evaluation. -/
 theorem of_loop {finish : Frame}
     (run : forIn burnFromEntry.effects.zipIdx (env, state)
-      (callerStep burnFromEntry (mintEffectContext ctx)) = .ok finish) :
-    runEffectsWithGuardsAndEnv (mintEffectContext ctx) burnFromEntry.effects
+      (callerStep burnFromEntry ctx) = .ok finish) :
+    runEffectsWithGuardsAndEnv ctx burnFromEntry.effects
       burnFromEntry.effectGuards env state = .ok finish := by
-  obtain ⟨_, _, _, aligned, guarded, _⟩ := burnFrom_operations
+  obtain ⟨_, aligned, guarded, _⟩ := burnFrom_operations
   rw [runEffectsWithGuardsAndEnv, aligned, guarded]
   simp only [ite_true]
-  refine (after_scan ?_).trans ?_
-  · with_unfolding_all rfl
   change (forIn burnFromEntry.effects.zipIdx (env, state)
-    (callerStep burnFromEntry (mintEffectContext ctx)) >>= fun frame : Frame =>
+    (callerStep burnFromEntry ctx) >>= fun frame : Frame =>
       (pure (frame.1, frame.2) : Except String Frame)) = _
   rw [run]
   rfl
@@ -120,22 +111,20 @@ private theorem supply_ok (modulus : ctx.modulus = Field.modulus)
     (cell_ : state.cells.lookup "totalSupply" = some (.uint uint128Max supply.val))
     (value : env.lookup "value" = some (.uint uint128Max amount.val)) :
     let e := ("currentSupply", Value.uint uint128Max supply.val) :: env
-    runEffectWithEnv (mintEffectContext ctx) readSupply env state = .ok (e, state) ∧
-    ∃ after, runEffectWithEnv (mintEffectContext ctx) writeSupply e state = .ok (e, after) := by
+    runEffectWithEnv ctx readSupply env state = .ok (e, state) ∧
+    ∃ after, runEffectWithEnv ctx writeSupply e state = .ok (e, after) := by
   intro e
-  have m : (mintEffectContext ctx).modulus = Field.modulus := modulus
   have bound : supply.val ≤ uint128Max := Nat.le_sub_one_of_lt supply.isLt
   have small := Nat.lt_of_le_of_lt bound uint128_model_bounds.2.2
   constructor
-  · simp [runEffectWithEnv, readSupply, mintEffectContext, cell_, Value.as, canonical_eq,
+  · simp [runEffectWithEnv, readSupply, cell_, Value.as, canonical_eq,
       modulus, bound, uint128_model_bounds.1, small, e]
     rfl
-  · have arithmetic : newSupply.eval (mintEffectContext ctx) e = _ :=
-      burnFrom_subtract (mintEffectContext ctx) e supply.val amount.val m rfl value bound
+  · have arithmetic : newSupply.eval ctx e = _ :=
+      burnFrom_subtract ctx e supply.val amount.val modulus rfl value bound
         (Nat.le_sub_one_of_lt amount.isLt)
     rw [ite_eq_right (Nat.not_lt.mpr enough)] at arithmetic
-    have unpaged : (mintEffectContext ctx).pagedBindings = [] := rfl
-    simp [runEffectWithEnv, writeSupply, unpaged, cell_, Value.as, arithmetic]
+    simp [runEffectWithEnv, writeSupply, cell_, Value.as, arithmetic]
     exact ⟨_, rfl⟩
 
 set_option maxRecDepth 8192 in
@@ -170,12 +159,11 @@ theorem run {a : Params} (out : Result) {supply : DebitWitness.Amount} {prior : 
     (epochs : SourceEncoding.priorAt state a.owner a.digests.caller prior)
     (advanced : a.req.val = prior.getD 0 + 1)
     (enough : a.input.amount.val ≤ supply.val) :
-    ∃ finalEnv next, runEffectsWithGuardsAndEnv (mintEffectContext ctx) burnFromEntry.effects
+    ∃ finalEnv next, runEffectsWithGuardsAndEnv ctx burnFromEntry.effects
       burnFromEntry.effectGuards (entering a out) state = .ok (finalEnv, next) ∧
       finalEnv.lookup "spenderId" = some (.bytes 32 a.digests.caller) := by
   have vo := ready.valid
   have vs := ready.digests.validCaller
-  have m : (mintEffectContext ctx).modulus = Field.modulus := modulus
   obtain ⟨present, s1, update, kept⟩ := TotalCounter.run (ctx := ctx) (state := state)
     (supplied := loaded a out) (request := a.req.val) modulus vo vs ⟨rfl, rfl, rfl⟩ epochs
     advanced (Nat.le_sub_one_of_lt a.req.isLt)
@@ -188,8 +176,8 @@ theorem run {a : Params} (out : Result) {supply : DebitWitness.Amount} {prior : 
     simp only [ImpactOperands.outputNames, ImpactOperands.result, List.zip_cons_cons,
       List.zip_nil_right, List.forall_mem_cons, List.not_mem_nil, false_implies]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => trivial⟩
-  obtain ⟨s2, stored, cells⟩ := write_ok (ctx := mintEffectContext ctx) (env := e1) (state := s1)
-    m vo vs rfl rfl rfl ((kept.2 "escrow" (by decide)).trans root) outer names
+  obtain ⟨s2, stored, cells⟩ := write_ok (ctx := ctx) (env := e1) (state := s1)
+    modulus vo vs rfl rfl rfl ((kept.2 "escrow" (by decide)).trans root) outer names
   obtain ⟨readAt, s3, finish⟩ := supply_ok (ctx := ctx) (env := e1) (state := s2) modulus
     supply a.input.amount enough (by rw [cells, kept.1]; exact found.supply) rfl
   refine ⟨("currentSupply", Value.uint uint128Max supply.val) :: e1, s3, of_loop ?_, ?_⟩

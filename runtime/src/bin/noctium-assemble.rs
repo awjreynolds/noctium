@@ -2,6 +2,7 @@ use anyhow::{Context, Result, anyhow, ensure};
 use noctium_runtime::{
     artifacts,
     assembly::{Inputs, assemble, assemble_verified},
+    circuit_keys::local_parameters,
 };
 use std::{
     ffi::OsString,
@@ -9,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "usage: noctium-assemble --bundle DIRECTORY --manifest-sha256 TRUSTED_DIGEST --config PRIVATE_CONFIG.json --ttl-unix UNIX_SECONDS NEW_OUTPUT_DIRECTORY | PLAN.json CIRCUIT.zkir KEY.prover KEY.verifier NEW_OUTPUT_DIRECTORY --ledger-params LEDGER.params --config PRIVATE_CONFIG.json --ttl-unix UNIX_SECONDS";
+const USAGE: &str = "usage: noctium-assemble --bundle DIRECTORY --manifest-sha256 TRUSTED_DIGEST --chain-params CHAIN.params --config PRIVATE_CONFIG.json --ttl-unix UNIX_SECONDS NEW_OUTPUT_DIRECTORY | PLAN.json CIRCUIT.zkir NEW_OUTPUT_DIRECTORY --metadata noctium.json --chain-params CHAIN.params --config PRIVATE_CONFIG.json --ttl-unix UNIX_SECONDS";
 fn ttl(value: &OsString) -> Result<u64> {
     let text = value
         .to_str()
@@ -37,11 +38,12 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>> {
 fn run() -> Result<()> {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if args.first().is_some_and(|value| value == "--bundle") {
-        ensure!(args.len() == 9, USAGE);
+        ensure!(args.len() == 11, USAGE);
         let mut digest = None;
         let mut config = None;
         let mut expiry = None;
-        for pair in args[2..8].chunks_exact(2) {
+        let mut parameters = None;
+        for pair in args[2..10].chunks_exact(2) {
             match pair[0].to_str() {
                 Some("--manifest-sha256") if digest.is_none() => {
                     digest = Some(
@@ -49,6 +51,9 @@ fn run() -> Result<()> {
                             .to_str()
                             .ok_or_else(|| anyhow!("manifest digest must be UTF-8 hex"))?,
                     )
+                }
+                Some("--chain-params") if parameters.is_none() => {
+                    parameters = Some(PathBuf::from(&pair[1]))
                 }
                 Some("--config") if config.is_none() => config = Some(PathBuf::from(&pair[1])),
                 Some("--ttl-unix") if expiry.is_none() => expiry = Some(ttl(&pair[1])?),
@@ -61,22 +66,27 @@ fn run() -> Result<()> {
             Some(digest.ok_or_else(|| anyhow!(USAGE))?),
         )?;
         let config = read(&config.ok_or_else(|| anyhow!(USAGE))?, 1_048_576)?;
+        let parameters = read(&parameters.ok_or_else(|| anyhow!(USAGE))?, 1_048_576)?;
         let summary = assemble_verified(
             &bundle,
             &config,
+            &parameters,
             expiry.ok_or_else(|| anyhow!(USAGE))?,
-            Path::new(&args[8]),
+            &local_parameters()?,
+            Path::new(&args[10]),
         )?;
         println!("{}", serde_json::to_string_pretty(&summary)?);
         return Ok(());
     }
     ensure!(args.len() == 11, USAGE);
+    let mut metadata = None;
     let mut parameters = None;
     let mut config = None;
     let mut ttl = None;
-    for pair in args[5..].chunks_exact(2) {
+    for pair in args[3..].chunks_exact(2) {
         match pair[0].to_str() {
-            Some("--ledger-params") if parameters.is_none() => {
+            Some("--metadata") if metadata.is_none() => metadata = Some(PathBuf::from(&pair[1])),
+            Some("--chain-params") if parameters.is_none() => {
                 parameters = Some(PathBuf::from(&pair[1]))
             }
             Some("--config") if config.is_none() => config = Some(PathBuf::from(&pair[1])),
@@ -86,30 +96,29 @@ fn run() -> Result<()> {
             _ => return Err(anyhow!(USAGE)),
         }
     }
+    let metadata = read(&metadata.ok_or_else(|| anyhow!(USAGE))?, 4_194_304)?;
     let plan = read(Path::new(&args[0]), 1_048_576)?;
     let circuit = read(Path::new(&args[1]), 4_194_304)?;
-    let prover = read(Path::new(&args[2]), 134_217_728)?;
-    let verifier = read(Path::new(&args[3]), 1_048_576)?;
     let parameters = read(&parameters.ok_or_else(|| anyhow!(USAGE))?, 1_048_576)?;
     let config = read(&config.ok_or_else(|| anyhow!(USAGE))?, 1_048_576)?;
     let summary = assemble(
         Inputs {
+            metadata: &metadata,
             plan: &plan,
             circuit: &circuit,
-            prover_key: &prover,
-            verifier_key: &verifier,
-            ledger_parameters: &parameters,
+            chain_parameters: &parameters,
             config: &config,
             ttl_unix: ttl.ok_or_else(|| anyhow!(USAGE))?,
         },
-        Path::new(&args[4]),
+        &local_parameters()?,
+        Path::new(&args[2]),
     )?;
     println!("{}", serde_json::to_string_pretty(&summary)?);
     Ok(())
 }
 fn main() {
     if let Err(error) = run() {
-        eprintln!("noctium-assemble: {error}");
+        eprintln!("noctium-assemble: {error:#}");
         std::process::exit(1)
     }
 }

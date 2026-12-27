@@ -129,7 +129,7 @@ if [[ $native_only == 0 ]]; then
   check_composition_proofs
 fi
 
-target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 artifacts="$scratch/artifacts"
 mkdir -p "$artifacts" "$scratch/oleans/examples/openzeppelin"
 # The proof closure already compiled the token. Native-only runs need the
@@ -195,9 +195,10 @@ mkdir -m 700 "$scratch/parents"
 NOCTIUM_MINT_PARENT_DIR="$scratch/parents" \
 NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-    --no-default-features --features zkir-321 --test confidential_token \
+    --test confidential_token \
     confidential_token_mint_binds_recipient_and_amount_across_calls \
     -- --ignored --exact --nocapture | tee "$scratch/native.log"
+grep -Fxq "test confidential_token_mint_binds_recipient_and_amount_across_calls ... ok" "$scratch/native.log"
 grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/native.log" || {
   echo 'expected exactly one passing mint integration test' >&2
   exit 1
@@ -205,9 +206,10 @@ grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/native.log" || {
 
 NOCTIUM_MINT_PARENT_DIR="$scratch/parents" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-    --no-default-features --features zkir-321 --lib \
+    --lib \
     assembly::mint_parent_replay::replay_mint_parents \
     -- --ignored --exact | tee "$scratch/parent-test.log"
+grep -Fxq "test assembly::mint_parent_replay::replay_mint_parents ... ok" "$scratch/parent-test.log"
 grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/parent-test.log" || {
   echo 'expected exactly one passing mint parent replay' >&2
   exit 1
@@ -226,12 +228,13 @@ if [[ $linked == 1 ]]; then
     python3 -B scripts/proofs/run-native-assurance.py confidential_token \
       confidential_token_mint_proves_linked_intent -- --ignored --exact --nocapture \
       | tee "$scratch/linked.log"
+  grep -Fxq "test confidential_token_mint_proves_linked_intent ... ok" "$scratch/linked.log"
   grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/linked.log" || {
     echo 'expected exactly one passing linked mint proof test' >&2
     exit 1
   }
   cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline \
-    --no-default-features --features zkir-321 --example mint_processor_oracle
+    --example mint_processor_oracle
   isolated_lean --run scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean --pair \
     "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" \
     "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.zkir" \

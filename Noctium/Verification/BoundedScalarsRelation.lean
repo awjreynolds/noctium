@@ -4,7 +4,7 @@ namespace Noctium.Verification.BoundedScalarsRelation
 
 open NativeRelation
 
-/-- The selected 3.2.1 ledger call after range and assertion elimination.
+/-- The ZKIR 4 ledger call after range and assertion elimination.
 The byte decoder must match this entire program, including the output row. -/
 def program : Program := {
   instructions := [
@@ -40,13 +40,13 @@ def program : Program := {
       .immediate (scalar (Field.modulus - 2)), .reference "%input_expected"],
     .impact (.immediate one) [.immediate (scalar 0x30)],
     .impact (.immediate one) [.immediate (scalar 0x50), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate zero],
+      .immediate one, .immediate zero],
     .impact (.immediate one) [.immediate (scalar 0x0c), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .reference "%input_old"],
+      .immediate (scalar 2), .reference "%input_old"],
     .impact (.immediate one) [.immediate (scalar 0x10), .immediate one, .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate zero],
+      .immediate one, .immediate zero],
     .impact (.immediate one) [.immediate (scalar 0x11), .immediate one, .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .reference "%input_expected"],
+      .immediate (scalar 2), .reference "%input_expected"],
     .impact (.immediate one) [.immediate (scalar 0x91)],
     .output []]
   outputArity := 0
@@ -61,10 +61,10 @@ private def transcript (expected old : Scalar) : List (List Scalar) :=
   [[scalar 0x10, one, one, field, expected],
    [scalar 0x0c, one, field, expected],
    [scalar 0x30],
-   [scalar 0x50, one, field, zero],
-   [scalar 0x0c, one, field, old],
-   [scalar 0x10, one, one, field, zero],
-   [scalar 0x11, one, one, field, expected],
+   [scalar 0x50, one, one, zero],
+   [scalar 0x0c, one, scalar 2, old],
+   [scalar 0x10, one, one, one, zero],
+   [scalar 0x11, one, one, scalar 2, expected],
    [scalar 0x91]]
 
 /-- Preserve each VM operation boundary and its complete field encoding. -/

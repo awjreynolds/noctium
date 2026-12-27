@@ -26,8 +26,8 @@ theorem layout (header : Header) (x : Scalar) :
       [header.bindingInput, header.communicationsCommitment,
        scalar 16, one, one, marker, x,
        scalar 12, one, marker, x,
-       scalar 16, one, one, marker, zero,
-       scalar 17, one, one, marker, x,
+       scalar 16, one, one, one, zero,
+       scalar 17, one, one, one, x,
        scalar 145] := rfl
 
 theorem fields_eq_iff (h k : Header) (x y : Scalar) :
@@ -78,7 +78,7 @@ theorem accepted_transcript (plan call : Json) (matched : Matches plan)
         (fun _ => none) plan = some (List.replicate 5 none) ∧
       ∀ w, SDKScalarRelation.program.returns w = [] := by
   obtain ⟨bound, _, rfl, rfl, rfl⟩ :=
-    (accepted_raw_iff plan call matched checked hash _ _ _ _ _ _).mp native
+    (accepted_iff plan call matched checked hash _ _ _ _ _ _).mp native
   exact ⟨evaluate plan matched _ _ (Nat.le_of_lt_succ bound) (Nat.le_of_lt_succ bound),
     rfl, rfl, activity plan matched _, fun _ => rfl⟩
 

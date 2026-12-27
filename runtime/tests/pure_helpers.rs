@@ -1,12 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/public_value.rs"]
+mod public_value;
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use noctium_runtime::{
     Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
 };
+use public_value::with_public_value;
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs, fs::File, path::PathBuf};
 use transient_crypto::{
@@ -15,7 +19,7 @@ use transient_crypto::{
 };
 
 #[test]
-#[ignore = "requires fresh PureHelpers artifacts and official K6 parameters"]
+#[ignore = "requires fresh PureHelpers artifacts and official K9 parameters"]
 fn declared_pure_helper_preserves_its_assertion_and_checked_cast() -> Result<()> {
     let directory =
         PathBuf::from(env::var_os("NOCTIUM_PURE_HELPERS_DIR").expect("NOCTIUM_PURE_HELPERS_DIR"));
@@ -43,17 +47,28 @@ fn declared_pure_helper_preserves_its_assertion_and_checked_cast() -> Result<()>
         assert_eq!(execution.returns_json()["answer"], json!(output));
         assert_eq!(execution.after.state, state);
     }
-    for (value, expected) in [("7", "8"), ("256", "256")] {
-        if let Ok(execution) = evaluate(value, expected) {
-            assert!(check(&execution, &circuit).is_err());
-        }
-    }
+    refused(evaluate("7", "8"), "helper assertion failed");
+    refused(
+        evaluate("256", "256"),
+        "unsigned value outside declared type",
+    );
     let execution = evaluate("7", "7")?;
+    let seven = Fr::from(7u64);
+    let too_wide = with_public_value(&execution.preimage, seven, Fr::from(256u64));
+    refused(too_wide.check(&circuit), "Bit bound failed");
+    let mut unequal = execution.preimage.clone();
+    assert_eq!(unequal.public_transcript_outputs, [seven, seven]);
+    unequal.public_transcript_outputs[1] = Fr::from(8u64);
+    let bound = unequal.public_transcript_inputs.iter_mut().rev();
+    for expected in bound.filter(|value| **value == seven).take(2) {
+        *expected = Fr::from(8u64);
+    }
+    refused(unequal.check(&circuit), "Failed direct assertion");
     let parameter_bytes =
-        fs::read(env::var_os("NOCTIUM_PURE_HELPERS_K6_SRS").expect("NOCTIUM_PURE_HELPERS_K6_SRS"))?;
-    const K6_SRS_SHA256: &str = "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df";
-    assert_eq!(circuit.k(), 6);
-    let parameters = TrustedParameters::from_bytes(&parameter_bytes, 6, K6_SRS_SHA256)?;
+        fs::read(env::var_os("NOCTIUM_PURE_HELPERS_SRS").expect("NOCTIUM_PURE_HELPERS_SRS"))?;
+    const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+    assert_eq!(circuit.k(), 9);
+    let parameters = TrustedParameters::from_bytes(&parameter_bytes, 9, SRS_SHA256)?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
     let (proof, mut statement, activity) =
@@ -63,10 +78,9 @@ fn declared_pure_helper_preserves_its_assertion_and_checked_cast() -> Result<()>
     assert_eq!(statement.get(1), Some(&commitment));
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
     statement[1] = commitment + Fr::from(1u64);
-    assert!(
-        verifier_key
-            .verify(&verifier_parameters, &proof, statement.iter().copied())
-            .is_err()
+    refused(
+        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied()),
+        "Invalid outer proof",
     );
     Ok(())
 }

@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Expr, Plan, check,
@@ -9,12 +9,13 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 const SOURCE: &str = "PairedSequenceFold.run";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 
 fn context(control: &Json, attempt_id: &str) -> Context {
     let mut operations = Vec::new();
@@ -173,6 +174,9 @@ fn paired_fold_observes_provider_order_and_binds_return() -> anyhow::Result<()> 
         ContractAddress::default(),
     )?;
     assert_eq!(changed.returns_json()["folded"], "759");
-    assert!(check(&changed, &relation).is_err());
+    refused(
+        changed.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

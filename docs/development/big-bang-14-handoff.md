@@ -1,5 +1,8 @@
 # Big Bang 14 assurance, Android and browser maintenance
 
+The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
+[an earlier target](../guide/README.md#the-target-profile).
+
 Building on [Big Bang 13](big-bang-13-handoff.md), this batch extends the Lean
 proofs from source to shipped bytes and token calls. It also qualifies the
 Android host again, lets a browser worker propose maintenance, and prepares
@@ -26,7 +29,7 @@ the material an outside reviewer needs.
 | Shipped builds | Source and shipped bytes agree in both directions for scalar cells and plain maps, including returned values and guards. | [Assurance](assurance.md) |
 | Token calls | `burnFrom`, `approve` and `transfer` accept exactly the successful source calls, under the premises stated in the guide. | [Confidential token](confidential-token.md) |
 | Compiler rewrites | Shared cached rows and Jubjub coordinate reuse are exact for accepted lowerings with the default passes off. Packing and byte-leaf reuse are proved for each lowering step only. | [Rewrite readiness](zkir-optimization-readiness.md) |
-| Compositions | A checked inventory lists 614 admitted and 153 refused type combinations. | [Compositions](../compatibility/compositions.md) |
+| Compositions | The compiler admits 8,591 effect combinations and refuses 69,430. Proofs cover both directions for 3,393 admitted combinations. Another 9 have conditional proofs and 5,189 lack proofs. See [open proof families](../compatibility/zkir-compositions.json). | [Compositions](../compatibility/compositions.md) |
 | Android | The emulator qualification and the paired page-refusal checks ran again on current code. | [Qualification](android-1598-qualification.md) |
 | Builders | A macOS build and a hosted Linux build of `ScalarWitness` at `fd984afe` gave the same bytes for 11 outputs. One owner ran both. | [Scalar builders](sdk-scalar-builders.md) |
 | Browser | A Chrome worker opened a staged contract, replaced a verifier and locked it on a development ledger, and recovered each change. | [Upgrade guide](staged-verifier-upgrade.md) |

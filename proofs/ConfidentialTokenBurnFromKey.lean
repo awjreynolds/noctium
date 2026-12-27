@@ -41,7 +41,7 @@ def unguardedChecks (count : Nat) : _root_.Bool :=
   (burnFromEntry.effects.zipIdx.take count).all (fun item =>
     (burnFromEntry.effectGuards[item.2]?.getD none).isNone && readCheck item.1)
 
-/-- These four read and assertion forms have no write target. The guarded
+/-- These four forms only read or assert. The guarded
 evaluator takes the ordinary effect path when the corresponding guard is absent. -/
 private theorem key_action (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     (state : LedgerState) (kind : readCheck effect = _root_.Bool.true) :
@@ -49,26 +49,24 @@ private theorem key_action (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       runEffectWithEnv ctx effect env state := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
   cases effect <;> simp only [readCheck, _root_.Bool.false_eq_true] at kind
   all_goals
-    simp [Effect.writeTarget, runEffectWithEnv, Bind.bind, Except.bind]
-    rfl
+    simp [runEffectWithEnv, Bind.bind, Except.bind]
 
 private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × Nat))
     (step : KeyStep) (start finish : KeyFrame)
     (success : forIn (items ++ rest) start step = .ok finish)
     (same : ∀ item ∈ items, ∀ frame, step item frame =
-      ForInStep.yield <$> runEffectWithEnv (mintEffectContext ctx) item.1 frame.1 frame.2) :
-    ∃ after, runEffectsWithEnv (mintEffectContext ctx) (items.map Prod.fst)
+      ForInStep.yield <$> runEffectWithEnv ctx item.1 frame.1 frame.2) :
+    ∃ after, runEffectsWithEnv ctx (items.map Prod.fst)
       start.1 start.2 = .ok after := by
   induction items generalizing start with
   | nil => exact ⟨_, rfl⟩
   | cons head tail ih =>
     rw [List.cons_append, List.forIn_cons, same head List.mem_cons_self] at success
     rw [List.map_cons,
-      Verification.SourceEffects.runEffectsWithEnv_cons_unpaged (mintEffectContext ctx) rfl rfl]
-    cases action : runEffectWithEnv (mintEffectContext ctx) head.1 start.1 start.2 with
+      Verification.SourceEffects.runEffectsWithEnv_cons_step ctx]
+    cases action : runEffectWithEnv ctx head.1 start.1 start.2 with
     | error => rw [action] at success; contradiction
     | ok middle =>
       rw [action] at success
@@ -77,7 +75,6 @@ private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × N
 /-- Extract an unguarded prefix of reads and assertions from the guarded
 entry. Later conditional epoch writes cannot affect these checks. -/
 theorem entry_checks_from_run (ep : Entrypoint) (count : Nat)
-    (legacy : ep.pagedBindings = []) (v2 : ep.pagedBindingsV2 = [])
     (aligned : (ep.effectGuards.isEmpty ||
       ep.effectGuards.length == ep.effects.length) = _root_.Bool.true)
     (guarded : ep.effectGuards.all Option.isNone = _root_.Bool.false)
@@ -88,7 +85,7 @@ theorem entry_checks_from_run (ep : Entrypoint) (count : Nat)
     (run : ep.run ctx env state = .ok (outputs, next)) :
     ∃ values returned after,
       ep.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
-      runEffectsWithEnv (mintEffectContext ctx) (ep.effects.take count)
+      runEffectsWithEnv ctx (ep.effects.take count)
         (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
   unfold Entrypoint.run at run
   cases disclosure : Disclosure.entrypoint ep with
@@ -101,12 +98,10 @@ theorem entry_checks_from_run (ep : Entrypoint) (count : Nat)
     obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
     obtain ⟨results, _, doneRun⟩ := bind_ok returned
     cases doneRun
-    rw [legacy, v2] at effects
-    change runEffectsWithGuardsAndEnv (mintEffectContext ctx) ep.effects
+    change runEffectsWithGuardsAndEnv ctx ep.effects
       ep.effectGuards (values ++ env) (ConfidentialTokenBurn.initial state) = _ at effects
     rw [runEffectsWithGuardsAndEnv, aligned, guarded] at effects
     simp only [ite_true] at effects
-    mint_peel_success effects
     change ((forIn (m := Except String) ep.effects.zipIdx
       (values ++ env, ConfidentialTokenBurn.initial state) (_ : KeyStep)) >>= fun
         (frame : KeyFrame) => (pure (frame.1, frame.2) : Except String KeyFrame)) = _
@@ -132,7 +127,7 @@ theorem entry_checks_from_run (ep : Entrypoint) (count : Nat)
         dsimp only [Prod.fst, Prod.snd] at noGuard kind ⊢
         simp only [Option.isNone_iff_eq_none] at noGuard
         rw [noGuard, key_action _ _ _ _ kind]
-        cases runEffectWithEnv (mintEffectContext ctx) effect frame.1 frame.2 with
+        cases runEffectWithEnv ctx effect frame.1 frame.2 with
         | error => rfl
         | ok result => cases result; rfl)
     simp only [List.map_take, List.zipIdx_map_fst] at prefixRun
@@ -144,17 +139,17 @@ theorem read_checks_from_run (count : Nat) (unguarded : unguardedChecks count = 
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
     ∃ values returned after,
       burnFromEntry.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
-      runEffectsWithEnv (mintEffectContext ctx) (burnFromEntry.effects.take count)
+      runEffectsWithEnv ctx (burnFromEntry.effects.take count)
         (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
-  obtain ⟨_, legacy, v2, aligned, guarded, _⟩ := burnFrom_operations
-  exact entry_checks_from_run _ count legacy v2 aligned guarded unguarded ctx env outputs state next run
+  obtain ⟨_, aligned, guarded, _⟩ := burnFrom_operations
+  exact entry_checks_from_run _ count aligned guarded unguarded ctx env outputs state next run
 
 private theorem key_checks_from_run (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState)
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
     ∃ values returned after,
       burnFromEntry.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
-      runEffectsWithEnv (mintEffectContext ctx) keyChecks
+      runEffectsWithEnv ctx keyChecks
         (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
   rw [← key_checks_shape]
   exact read_checks_from_run 9 (by with_unfolding_all rfl) ctx env outputs state next run
@@ -203,11 +198,11 @@ private theorem before_key {ctx : EvalContext} {env : EvalEnv} {state : LedgerSt
       (("spenderRegistered", .bool spender) :: ("ownerRegistered", .bool owner) ::
        ("isInitialized", .bool init) :: env) state = .ok after := by
   unfold keyChecks at success
-  obtain ⟨_, _, readInit, rest⟩ := next_input (by simp [Effect.writeTarget]) success
+  obtain ⟨_, _, readInit, rest⟩ := next_input success
   obtain ⟨_, rest⟩ := require_input rest
-  obtain ⟨_, _, readOwner, rest⟩ := next_input (by simp [Effect.writeTarget]) rest
+  obtain ⟨_, _, readOwner, rest⟩ := next_input rest
   obtain ⟨_, rest⟩ := require_input rest
-  obtain ⟨_, _, readSpender, rest⟩ := next_input (by simp [Effect.writeTarget]) rest
+  obtain ⟨_, _, readSpender, rest⟩ := next_input rest
   obtain ⟨_, rest⟩ := require_input rest
   simp only [runEffectWithEnv, bind_pure_comp] at readInit readOwner readSpender
   repeat' first | contradiction | mint_peel_success readInit | split at readInit
@@ -299,7 +294,7 @@ theorem burnFrom_checked_key (ctx : EvalContext) (env outputs values : EvalEnv)
   change runEffectsWithEnv _ keyChecks combined _ = _ at checks
   obtain ⟨init, ownerReg, spenderReg, tail⟩ := before_key checks
   simp only [keyChecks, List.drop] at tail
-  obtain ⟨_, _, keyRead, tail⟩ := next_input (by simp [Effect.writeTarget]) tail
+  obtain ⟨_, _, keyRead, tail⟩ := next_input tail
   obtain ⟨keyEntries, fields, added, keyRoot, selectedKey, bindings, rfl, rfl⟩ :=
     read_record (account := spender) (by simp [List.lookup, accountRead]) keyRead
   obtain ⟨coords, count, rfl, rfl⟩ :=

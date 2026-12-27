@@ -1,5 +1,10 @@
-#![cfg(feature = "zkir-321")]
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::refused;
+#[path = "common/constraints.rs"]
+mod constraints;
 
+use constraints::{BYTES, Classes, Relation, alias_byte};
 use noctium_runtime::{
     Expr, MODULUS, Plan, ScalarType, check, create_state, prepare, zkir::IrSource,
 };
@@ -93,18 +98,80 @@ fn scalar_decoders_reduce_full_byte_values_and_keep_empty_operand_assertions() {
         assert!(prepare(&plan, &disabled, &initial, params, address).is_err());
         let mut altered = prepare(&plan, &supplied, &initial, params, address).unwrap();
         altered.preimage.private_transcript[private_index(&plan, guard)] = Fr::from(0u64);
-        assert!(check(&altered, &circuit).is_err());
+        refused(altered.preimage.check(&circuit), "Failed direct assertion");
     }
     let mut changed = prepare(&plan, &supplied, &initial, params, address).unwrap();
     changed.preimage.private_transcript[0] = Fr::from(256u64);
-    assert!(check(&changed, &circuit).is_err());
+    refused(changed.preimage.check(&circuit), "Bit bound failed");
     let mut forged = plan.clone();
     forged.returns[0].expression = Expr::Constant { value: "0".into() };
     let forged = prepare(&forged, &supplied, &initial, params, address).unwrap();
-    assert!(check(&forged, &circuit).is_err());
+    refused(
+        forged.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     for (name, length) in [("wide64", 63), ("maximum1024", 1025), ("empty0", 1)] {
         let mut invalid = supplied.clone();
         invalid.insert(name.into(), bytes(&vec![0; length]));
         assert!(prepare(&plan, &invalid, &initial, params, address).is_err());
     }
+}
+
+#[test]
+fn each_scalar_input_constraint_is_noticed_or_repeated_by_another_instruction() {
+    let relation = Relation::new(CIRCUIT);
+    let plan: Plan = serde_json::from_str(PLAN).unwrap();
+    let initial = create_state(&plan, &BTreeMap::new()).unwrap();
+    let raw = |length: usize| {
+        (0..length)
+            .map(|index| (index % 255) as u8 + 1)
+            .collect::<Vec<_>>()
+    };
+    let supplied = BTreeMap::from([
+        ("wide64".into(), bytes(&raw(64))),
+        ("maximum1024".into(), bytes(&raw(1024))),
+        ("empty0".into(), bytes(&[])),
+        ("nativeEnabled".into(), json!(true)),
+        ("scalarEnabled".into(), json!(true)),
+    ]);
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let mut claim = prepare(&plan, &supplied, &initial, params, address).unwrap();
+    relation.classify_constants(&claim);
+    let width = |name: &str| relation.find(&format!("constrain_bits {name} 8"));
+
+    let alone = [("maximum1024", 1023)];
+    for (input, length) in [("wide64", 64), ("maximum1024", 1024)] {
+        let start = relation.offset("private_input", &format!("%input_{input}_byte_0"));
+        for byte in (0..length).filter(|byte| !alone.contains(&(input, *byte))) {
+            let limb = byte / 31 * 31;
+            let mut altered = claim.preimage.clone();
+            let packed = start + limb..start + (limb + 31).min(length);
+            alias_byte(&mut altered.private_transcript[packed], byte - limb);
+            let name = format!("%input_{input}_byte_{byte}");
+            relation.refused_only_by(width(&name), &mut claim, &altered, &name);
+        }
+    }
+    for (input, byte) in alone {
+        let name = format!("%input_{input}_byte_{byte}");
+        let altered =
+            relation.with_input(&claim.preimage, "private_input", &name, &[Fr::from(256u64)]);
+        relation.refused_again(&[width(&name)], BYTES, &altered, &name);
+    }
+    for name in ["%input_nativeEnabled", "%input_scalarEnabled"] {
+        let disabled =
+            relation.with_input(&claim.preimage, "private_input", name, &[Fr::from(0u64)]);
+        let enabled = relation.find(&format!("assert {name}"));
+        relation.refused_only_by(enabled, &mut claim, &disabled, name);
+        // The executor reads an asserted value as a boolean. The circuit only checks for zero.
+        let two = relation.with_input(&claim.preimage, "private_input", name, &[Fr::from(2u64)]);
+        let boolean = relation.find(&format!("constrain_to_boolean {name}"));
+        relation.bound_in_the_system(boolean, &claim, &two, &[]);
+    }
+    relation.assert_classes(&Classes {
+        noticed: 64 + 1023 + 2,
+        system_only: 2,
+        repeated: 1,
+        ..Classes::default()
+    });
 }

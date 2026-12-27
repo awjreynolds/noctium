@@ -1,14 +1,14 @@
 # Archived Compact parity plan
 
-This plan records the earlier pinned comparison strategy. The user retired Compact-only delivery work on 2026-12-11. Its programme issue #1549 and work packages are closed as not planned. Do not use the workstreams or ticket-creation instructions below to create or claim implementation work. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) owns current priorities and release gates. Existing fixtures and observations remain available when a specific Noctium discrepancy needs an external oracle.
+This plan records the earlier pinned comparison strategy. Compact-only delivery work was retired on 2026-12-11. Its programme issue #1549 and work packages are closed as not planned. Do not use the workstreams or ticket-creation instructions below to create or claim implementation work. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) owns current priorities and release gates. On 2026-12-24 all work moved to Ledger 10 and ZKIR 4.0.0-rc.2. The current [Compact reference](GOAL.md#compact-reference) is Compact 0.38.0 with `--feature-ledger-10`, and Noctium follows it unless a stated reason says otherwise. The versions and counts below belong to the retired plan.
 
 The former plan compared each supported Compact capability with Noctium's observable behavior. The [Compact register](compact-feature-matrix.json) retains case IDs, source references and recorded evidence. The instructions below document that retired method. They do not define current acceptance or ready work.
 
-Use Compact 0.36.1, language 0.28.0, source revision `7fa3a117c5e7efe9d2c51da04263e5f0b3509144` and Compact Runtime 0.21.0 where the oracle needs the runtime. Use the selected Noctium Ledger 9.1.0.1 and ZKIR 3.2.1 profile. Record each tool and artifact identity. Compact is an external comparison tool for fixtures. Lean and Rust remain the Noctium implementation.
+The plan used Compact 0.36.1, language 0.28.0, source revision `7fa3a117c5e7efe9d2c51da04263e5f0b3509144` and Compact Runtime 0.21.0 where the oracle needed the runtime. It used the Noctium Ledger 9.1.0.1 and ZKIR 3.2.1 profile, and recorded each tool and artifact identity. Compact is an external comparison tool for fixtures. Lean and Rust remain the Noctium implementation.
 
 ## Former workstreams
 
-Assign each row to one package by matching the selectors below from top to bottom. Counts describe the register at `c4bf8ec4`. Of 220 Compact reference rows, 70 already have verified scope and 150 still need work. Retain the verified cases as regressions. The register also contains one Noctium extension.
+Assign each row to one package by matching the selectors below from top to bottom. Counts describe the register at `c4bf8ec4`. Of 220 Compact reference rows, 70 gave the same results as Compact in the compared cases and 150 still needed work. No Compact circuit was proved or put on a ledger for any row. [How far each row was compared](#what-the-register-says-about-each-row) Retain the verified cases as regressions. The register also contains one Noctium extension.
 
 | Register selector | Rows | Work to complete | Tracking |
 | --- | ---: | --- | --- |
@@ -38,6 +38,68 @@ The first List.head case records cover two executed UInt8 heads and an open Secp
 
 Extend that case-to-row mapping by workstream. Each case records its admitted domain, oracle, expected observations, evidence by kind and disposition. Include widened bounds, zero-width side effects, unsupported source forms and excluded host or ledger observations where they apply. Link the new work package to #35 when the issue's native sub-issue limit prevents a direct child.
 
+## What the register says about each row
+
+`compared` gives one level for each side:
+
+| Side | Level | Meaning |
+| --- | --- | --- |
+| Compact | `compiler` | The compiler accepted or refused the source. |
+| Compact | `generated-javascript` | The JavaScript that Compact generates ran in Compact's runtime. It was compiled without keys. |
+| Noctium | `source` | Only the source was checked or evaluated. |
+| Noctium | `checker` | The native checker accepted or refused the emitted circuit, without a proof. |
+| Noctium | `proof` | `proofTest` names a test that calls the prover. That does not say that the test passed on Ledger 10. |
+| Noctium | `ledger` | A record shows a finalized call on the current target, which `ledgerTargets` names. `ledgerCall` says whether the call was for the feature, or only of a program that the row cites. |
+
+`proof` says that such a test exists. It does not say that the test passed on Ledger 10. `proofTest` names
+the file and the test, and the checker looks for it and for the call of a prover, in the test or in a
+function of the same file that it calls. A cited source file alone gives no more than `checker`.
+
+Read `ledger` together with `ledgerCall`, because the level covers two different facts:
+
+| `ledgerCall` | What the record shows |
+| --- | --- |
+| `feature` | A finalized call for this feature. The record has a `rows` map, which names the row and its operations. Each of them has an applied, finalized call. |
+| `program-only` | A finalized call of a program that the row cites. The record has no `rows` map, so it does not show that the call used the feature. |
+
+The checker works out `ledgerCall` from the records and refuses another value. `--update` writes it into the
+register. A record counts only if its `target` is the current target, it names no other target, and nothing in it
+has the status `needs evidence`. A `rows` map names operations, not contracts, so an operation name must belong
+to one contract of the record. The checker does not test that. A record without a `rows` map must have the form
+that `replay-live-receipts.py` writes, with a `ContractCall` whose outcome is `TxApplied`. The checker tests the
+form, not who wrote it. The row must cite every Lean program that the record names as its `source`, because the
+record does not say which of them a call ran. A refused call, a deployment and a maintenance update do not count.
+
+`same-results` means that both sides gave the same results in the compared cases, and nothing more.
+A row may say `equivalent` or `verified` only when it cites a proof test and a finalized record on the
+current target. No row does. `ledgerTargets` names Ledger 10 only in a row that cites a finalized call on it.
+It is empty in every other row, because a ledger record from Ledger 9 does not count. The checker prints how
+many rows need evidence of a call on Ledger 10.
+
+`compactRun` rests on [compact-runs.json](compact-runs.json). `run-compact-comparisons.py --record` writes
+one entry for each program that ran: the digest of the program, the digests of the files that it names, the
+version of the compiler, the result and the seconds. A program counts as passed only if the entry says so, all digests
+still match and the version is Compact 0.38.0. The checker refuses a verdict that the entries do not support:
+
+| Result | Meaning |
+| --- | --- |
+| `same` | Every cited program passed. The programs check the results that the row states. |
+| `partly` | Some cited programs passed, and at least one did not run or did not pass. |
+| `changed` | Compact gives other results now. The note says which, and what they mean for Noctium. |
+| `removed` | Compact 0.38.0 does not have the name for Ledger 10. The note names the replacement. |
+| `not-run` | No cited program passed. |
+| `none` | No Compact program stands behind the row. |
+
+A note ends with `Not passed:` and the names of the cited programs that did not pass. The checker refuses a
+note whose names differ from the record, also when a named program has passed since.
+
+Three statuses mark what Noctium does not have. `missing` is a feature that Noctium does not have.
+`later` is one that is planned for later. `not-offered` is a feature that Compact refuses for
+Ledger 10 too. Such a row may cite a Compact program, but no evidence and no level for Noctium.
+
+`by-design` marks what Noctium does in another form on purpose. The note names the form that gives the same
+capability. Where there is none, the row is `missing`.
+
 ## Check the capability register
 
 Run the Foundation comparison baseline's offline register check from the repository root with Python 3.
@@ -47,59 +109,19 @@ python3 scripts/check-compact-capability-register.py
 python3 tests/test_compact_capability_register.py
 ```
 
-The first command checks the pinned Compact and Noctium profile identities, case IDs, source keys and local evidence files. It reports Noctium status and equivalence together and counts the native extension separately. The second command checks rejection of a duplicate ID, a missing evidence file and a changed Compact version using temporary copies of the register. Compact is optional for these checks. The reported counts reflect the recorded evidence status, which individual conformance cases establish. [Validator ticket](https://github.com/awjreynolds/noctium/issues/1384) · [Target profile](../../profiles/midnight-ledger-9-zkir-3.2.1-target.json)
+After a change of a program in `tests/compact`, write its run again:
+
+```sh
+python3 -B scripts/run-compact-comparisons.py --record PROGRAM.mjs
+```
+
+The first command checks the pinned Compact and Noctium profile identities, case IDs, source keys and local evidence files. It works out the strongest level that the cited files support and refuses a row that claims more. It reports how many rows stand at each level and counts the native extension separately. The second command checks rejection of a duplicate ID, a missing evidence file, a changed Compact version and a claim stronger than its evidence using temporary copies of the register. Compact is optional for these checks. The reported counts reflect the recorded evidence status, which individual conformance cases establish. [Validator ticket](https://github.com/awjreynolds/noctium/issues/1384) · Target profile
 
 For the structured List.head records, the validator also checks pinned oracle
 outcome, declared context and local evidence by kind. An executed case needs
 its required evidence. A compiler-assertion case stays open. The focused tests
 remove required evidence and attempt to promote the failed oracle outcome.
 [Existing List.head fixtures and reproduction commands](../development/native-lists.md)
-
-## Verify the retained List.head comparison
-
-The record binds two root UInt8 List.head observations to the exact
-Noctium source commit, Compact 0.36.1 and Runtime 0.21.0. The input digests
-include the Foundation source profile and the selected Ledger 9.1.0.1 /
-ZKIR 3.2.1 target. The retained outputs are the Compact runner's JSON and
-the fresh Lean compiler head relation. Lean checks the two typed source
-results. [Comparison record](../../tests/compact/list-head-comparison-v1/record.json) ·
-[Foundation source profile](../../profiles/foundation-source-v1.json)
-
-From a checkout with the recorded commit in its Git history, run:
-
-```sh
-python3 scripts/check-compact-capability-register.py
-python3 scripts/check-compact-comparison-record.py
-python3 tests/test_compact_comparison_record.py
-```
-
-The offline checker reads the input bytes from the pinned Git revision and
-checks the retained output bytes against their digests. The focused tests
-accept the retained record and reject a copy with a changed Lean fixture
-digest. Compact is only needed to replay the oracle.
-
-To replay, check out the record's `noctiumCommit` in an isolated worktree.
-Set `COMPACTC_0361` and `COMPACT_RUNTIME_0210` to absolute paths to the pinned
-compiler and runtime package. Run these commands from that worktree:
-
-```sh
-set -eu
-scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
-lake build noctium
-lake env lean tests/NativeScalarListMaybe.lean
-.lake/build/bin/noctium compile tests/NativeScalarListMaybe.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --output "$scratch/native"
-node tests/compact/list-head-maybe.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
-  > "$scratch/compact.json"
-shasum -a 256 "$scratch/compact.json" "$scratch/native/NativeScalarListMaybe.head.zkir"
-```
-
-Compare both SHA-256 values with the `outputs` entries in the record.
-This run covers empty absence with zero and present 37 after a push to the
-list. It records source checks, the Compact runtime observation and native
-relation emission. [List fixture and native checker scope](../development/native-lists.md)
 
 ## Former qualification order
 
@@ -113,7 +135,7 @@ relation emission. [List fixture and native checker scope](../development/native
 - **Semantic parity.** Compare the agreed observable behavior. Retain each compiler's source syntax and artifacts. Check numeric bounds, the scope of serialization and interface forms against the pinned compiler when the reference prose and implementation differ. For host ordering, compare exactly when the reference specifies order. Otherwise compare members under a documented normalization.
 - **Interoperability.** Qualify any interoperation the release advertises on isolated localnet. For calls across compilers, exercise both caller/callee directions and check selector, installed keys, typed argument and result commitments, failure, state and finality. Separate same-behavior fixtures from these mixed-compiler checks. [Composition #105](https://github.com/awjreynolds/noctium/issues/105)
 - **Host interfaces.** Validate the supported generated or native APIs, wire formats and observation contracts. Qualify event consumption through the advertised boundary and explicitly identify reliance on an external indexer. Wallet UIs, indexer services and explorers have their own product scope.
-- **Upstream limits.** [Six-parent booked Map comparison #797](https://github.com/awjreynolds/noctium/issues/797) waits on a usable pinned build for [Compact #734](https://github.com/LFDT-Minokawa/compact/issues/734). The [foreign scalar List head probe](../../tests/compact/foreign-scalar-list-maybe.mjs) and the [scalar serialization notes](../development/scalar-serialization.md) record separate compiler limitations. Record the exact control that worked, the failed case, the qualifying Noctium scope, and the retest trigger.
+- **Upstream limits.** Compact 0.38.0 compiles a Map under six other Maps and [runs it correctly](../../tests/compact/six-parent-map.mjs), but the compilation takes about seven minutes. [Compact #734](https://github.com/LFDT-Minokawa/compact/issues/734) tracks that. The [foreign scalar List head probe](../../tests/compact/foreign-scalar-list-maybe.mjs) and the [scalar serialization notes](../development/scalar-serialization.md) record separate compiler limitations. Record the exact control that worked, the failed case, the qualifying Noctium scope, and the retest trigger.
 - **Admitted resources.** Keep known narrower limits visible, including Noctium's 1,024-byte bound for the scoped bytes cases and its weighted finite-range budget. Record the accepted intersection and the remaining work for broader parity.
 
 Close a parity case when it has the required evidence for its declared profile or an agreed, evidence-backed disposition for an intentional difference. Keep blocked cases open in the register. Full native coverage includes additional obligations from the [native inventory](zkir-feature-matrix.json). Release assurance adds its own proof-to-deployment gates.

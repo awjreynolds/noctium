@@ -19,21 +19,21 @@ OP = runpy.run_path(str(PROOFS / "check-bounded-scalars-operation.py"))
 PROFILE_V1 = runpy.run_path(str(PROOFS / "proof-profile-v1.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
-OPERATION_PIN = "d16c33cec4c1c7593a995353885f77d2892419dfc0d37523d10acb3734b58fc8"
+OPERATION_PIN = "0bee924d658619770bd183fcec14dfdf86a70f6da2e42feec63935484091fa7f"
 # Captured from the checked operation declarations and accepted wrapper export.
-OPERATION_PROOF_EXPORT_PIN = "a3df32a37f3427edc484d80aab8c5267568a12ab3a36b9b8a7cda977b1de2859"
+OPERATION_PROOF_EXPORT_PIN = "50e15f58ea8cf0bdbaf0cec48c5504fde94c258b24613962dc5b2012ec17d6ef"
 OPERATION_ROLE_PROPOSITION_SHA256 = {
     "operation-soundness": "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f",
     "operation-completeness": "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3",
 }
 SOURCE_PINS = {
     "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-    "proofs/BoundedScalarsVerification.lean": "9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691",
+    "proofs/BoundedScalarsVerification.lean": "1e8890b89efc2b4ffe88a6c2484de1484fad6db437bb81c3fe7ca5702a63c42f",
     "proofs/BoundedScalarsOperation.lean": "04febca78913781de017ff16df2f352ef90de76bbc9488fe3551a0c9188b7460",
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]
 RECEIPT = ROOT / "docs/development/bounded-scalars-funded-receipt.json"
-RECEIPT_SHA256 = "bbc0ff51806bdfcbbb96cc7b4027378ae8c8114dc8a1d68df67a341b48d5b2b6"
+RECEIPT_SHA256 = "b77211198d442fbde73f9338a5afcef2340c4f68c4ae4e885df32fa7801f8273"
 
 
 def funded_reference(identity: dict, path: Path = RECEIPT) -> tuple[dict, str]:

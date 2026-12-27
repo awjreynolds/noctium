@@ -1,0 +1,42 @@
+{
+ "checked only by a replay that no job runs": [
+  "proofs/BoundedScalarsProcessorReuse.lean: no checker uses Noctium.BoundedScalarsProcessorReuse.replay",
+  "proofs/BoundedScalarsProcessorReuse.lean: no checker uses _private.proofs.BoundedScalarsProcessorReuse.0.Noctium.BoundedScalarsProcessorReuse.controls",
+  "proofs/ConfidentialTokenMintBitProcessor.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintBitProcessor.controls",
+  "proofs/ConfidentialTokenMintProcessorCases.lean: no checker imports it",
+  "proofs/ConfidentialTokenMintProcessorComparison.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.passControls",
+  "proofs/ConfidentialTokenMintProcessorComparison.lean: no checker uses _private.proofs.ConfidentialTokenMintProcessorComparison.0.OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.exampleRow",
+  "proofs/ConfidentialTokenMintProcessorTyped.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.runCoverage",
+  "proofs/ConfidentialTokenMintProcessorWhole.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.runProjectionControls"
+ ],
+ "names of wires in a statement about a run": [
+  "proofs/ConfidentialTokenMintGuardCompleteness.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintGuardCompleteness.dependencies",
+  "proofs/ConfidentialTokenMintGuardCompleteness.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintGuardCompleteness.readNames",
+  "proofs/ConfidentialTokenMintGuardCompleteness.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintGuardCompleteness.wireNames",
+  "proofs/ConfidentialTokenMintNativeBalance.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintNativeBalance.readFirst",
+  "proofs/ConfidentialTokenMintNativeBalance.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintNativeBalance.readKey",
+  "proofs/ConfidentialTokenMintNativeBalance.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintNativeBalance.readSecond",
+  "proofs/ConfidentialTokenMintNativeImpact.lean: no checker uses _private.proofs.ConfidentialTokenMintNativeImpact.0.OpenZeppelinPort.ConfidentialTokenMintNativeImpact.schedule",
+  "proofs/ConfidentialTokenMintProcessorCredit.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorCredit.Account",
+  "proofs/ConfidentialTokenMintProcessorCredit.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorCredit.Transition",
+  "proofs/ConfidentialTokenMintProcessorPair.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorPair.recovered"
+ ],
+ "start states of a processor model": [
+  "proofs/ConfidentialTokenMintProcessorScalar.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.start",
+  "proofs/ConfidentialTokenMintProcessorScalar.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.startSupply",
+  "proofs/ConfidentialTokenMintProcessorTyped.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.assembled",
+  "proofs/ConfidentialTokenMintProcessorTyped.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.assembledMemory",
+  "proofs/ConfidentialTokenMintProcessorTyped.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.missingValue",
+  "proofs/ConfidentialTokenMintProcessorTyped.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.occupiedExponent",
+  "proofs/ConfidentialTokenMintProcessorTyped.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.startMemory"
+ ],
+ "inputs of an example": [
+  "proofs/EligibilityEscrowComposition.lean: no checker uses Noctium.EligibilityEscrowCompositionProof.registryInputs",
+  "proofs/EligibilityEscrowComposition.lean: no checker uses Noctium.EligibilityEscrowCompositionProof.request",
+  "proofs/EligibilityEscrowComposition.lean: no checker uses Noctium.EligibilityEscrowCompositionProof.vaultInputs"
+ ],
+ "operation names in a processor model": [
+  "proofs/ConfidentialTokenMintProcessorComparison.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.stepCopy",
+  "proofs/ConfidentialTokenMintProcessorReuse.lean: no checker uses OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.rawStep"
+ ]
+}

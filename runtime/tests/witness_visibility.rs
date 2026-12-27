@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -91,7 +92,6 @@ fn private_arguments_and_provider_release_only_selected_byte() -> Result<()> {
 }
 
 fn check_release(entrypoint: &str, public_amount: bool) -> Result<()> {
-    // Retained 0.36.1 observation in docs/development/swift-private-witness-visibility-receipt.json.
     // The private route has no public argument transcript.
     let directory = PathBuf::from(std::env::var("NOCTIUM_WITNESS_VISIBILITY_DIR")?);
     let stem = format!("WitnessVisibility.{entrypoint}");
@@ -143,14 +143,13 @@ fn check_release(entrypoint: &str, public_amount: bool) -> Result<()> {
             "amount":"9", "secret":{"kind":"bytes","values":[11,22,33,44]}
         })
     );
-    assert!(
-        session
-            .resume_typed(reply(
-                &pending["request"],
-                &attempt_id,
-                json!({"kind":"bytes","values":[55,66,77]})
-            )?)
-            .is_err()
+    refused(
+        session.resume_typed(reply(
+            &pending["request"],
+            &attempt_id,
+            json!({"kind":"bytes","values":[55,66,77]}),
+        )?),
+        "byte input length mismatch",
     );
     assert_eq!(session.advance()?, pending);
     session.resume_typed(reply(
@@ -169,7 +168,10 @@ fn check_release(entrypoint: &str, public_amount: bool) -> Result<()> {
     } else {
         "public_input"
     });
-    assert!(session.private_completion(&altered).is_err());
+    refused(
+        session.private_completion(&altered),
+        "native witness relation mismatch",
+    );
     let completion = session.private_completion(&relation)?;
     let native_inputs: BTreeMap<String, Json> =
         serde_json::from_value(completion["inputs"].clone())?;
@@ -229,6 +231,9 @@ fn check_release(entrypoint: &str, public_amount: bool) -> Result<()> {
     );
     // Keep the original return commitment while altering byte 2 of the provider reply.
     execution.preimage.private_transcript[private.len() - 2] = Fr::from(78u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

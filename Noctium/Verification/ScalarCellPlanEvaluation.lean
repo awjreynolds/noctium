@@ -24,6 +24,7 @@ structure ScalarLedgerPlanEvaluation (ctx : EvalContext) (entry : Entrypoint)
 plan. Operation chunks use the admitted source scope at their own step.
 Returns use the same decoded read bindings as the emitted circuit body. -/
 theorem lower_cell_plan_evaluation (circuitCtx effectCtx : EvalContext) (state : List StateDecl)
+    [FlatRoot state]
     (entry : Entrypoint) (plan : Impact.Plan) (values outputs returned readValues : EvalEnv)
     (inputs : Assignment) (before after : Frame) (entries : List (Impact.Read × Scalar))
     (baseShape : before.1 = outputs ++ values)
@@ -58,7 +59,7 @@ theorem lower_cell_plan_evaluation (circuitCtx effectCtx : EvalContext) (state :
       circuit modulus source metadata canonical decoded
       (fun inputPlan prefixAccepted lookup =>
         ScalarCellPublicFields.publicInputPlan_group_fields_eval_from entry
-          {pagedBindings := entry.pagedBindings} inputPlan effectCtx values complete
+          {} inputPlan effectCtx values complete
           inputs inputAdmission compatible rfl prefixAccepted lookup modulus)
   have typesEq := ScalarCellReturnValidation.lower_cell_final_types state ep plan
     accepted unguarded admission finalTypes validated

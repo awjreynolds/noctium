@@ -1,0 +1,167 @@
+pragma language_version 0.30;
+import CompactStandardLibrary;
+
+export ledger balance: Uint<128>;
+export ledger pot: ShieldedCoinInfo;
+export ledger coins: Map<Bytes<32>, ShieldedCoinInfo>;
+export ledger queue: List<ShieldedCoinInfo>;
+export ledger bag: Set<ShieldedCoinInfo>;
+
+circuit recipientOf(isContract: Boolean, address: Bytes<32>): Either<ZswapCoinPublicKey, ContractAddress> {
+  return isContract
+    ? right<ZswapCoinPublicKey, ContractAddress>(ContractAddress{bytes: address})
+    : left<ZswapCoinPublicKey, ContractAddress>(ZswapCoinPublicKey{bytes: address});
+}
+
+export circuit deposit(offered: ShieldedCoinInfo, key: Bytes<32>): [] {
+  assert(disclose(offered).color == nativeToken(), "unexpected color");
+  receiveShielded(disclose(offered));
+  assert(!coins.member(disclose(key)), "used key");
+  coins.insert(disclose(key), disclose(offered));
+  balance = (balance + disclose(offered).value) as Uint<128>;
+}
+
+export circuit store(offered: ShieldedCoinInfo): [] {
+  receiveShielded(disclose(offered));
+  pot = disclose(offered);
+  queue.pushFront(disclose(offered));
+  bag.insert(disclose(offered));
+}
+
+export circuit pay(
+  key: Bytes<32>, changeKey: Bytes<32>, amount: Uint<128>, isContract: Boolean, recipient: Bytes<32>
+): ShieldedSendResult {
+  const coin = coins.lookup(disclose(key));
+  coins.remove(disclose(key));
+  const result = sendShielded(coin, disclose(recipientOf(isContract, recipient)), disclose(amount));
+  if (result.change.is_some) {
+    coins.insert(disclose(changeKey), result.change.value);
+  }
+  return result;
+}
+
+export circuit payAnyone(
+  key: Bytes<32>, partKey: Bytes<32>, changeKey: Bytes<32>, amount: Uint<128>,
+  isContract: Boolean, recipient: Bytes<32>
+): ShieldedSendResult {
+  const coin = coins.lookup(disclose(key));
+  coins.remove(disclose(key));
+  const result = sendShielded(coin, disclose(recipientOf(isContract, recipient)), disclose(amount));
+  if (disclose(isContract) && disclose(recipient) == kernel.self().bytes) {
+    coins.insert(disclose(partKey), result.sent);
+  }
+  if (result.change.is_some) {
+    coins.insert(disclose(changeKey), result.change.value);
+  }
+  return result;
+}
+
+export circuit split(
+  key: Bytes<32>, partKey: Bytes<32>, changeKey: Bytes<32>, amount: Uint<128>
+): [] {
+  const coin = coins.lookup(disclose(key));
+  coins.remove(disclose(key));
+  const result = sendShielded(coin,
+    right<ZswapCoinPublicKey, ContractAddress>(kernel.self()), disclose(amount));
+  coins.insert(disclose(partKey), result.sent);
+  if (result.change.is_some) {
+    coins.insert(disclose(changeKey), result.change.value);
+  }
+}
+
+circuit payContract(
+  coin: ShieldedCoinInfo, recipient: Bytes<32>, amount: Uint<128>
+): Maybe<ShieldedCoinInfo> {
+  return sendShielded(coin, recipientOf(true, recipient), amount).change;
+}
+
+export circuit inTwoParts(
+  first: ShieldedCoinInfo, offered: ShieldedCoinInfo, amount: Uint<128>, recipient: Bytes<32>
+): [] {
+  receiveShielded(disclose(first));
+  pot = disclose(first);
+  kernel.checkpoint();
+  receiveShielded(disclose(offered));
+  const change = sendShielded(disclose(offered), disclose(recipientOf(false, recipient)),
+    disclose(amount)).change;
+  if (change.is_some) {
+    coins.insert(pad(32, "held"), change.value);
+  }
+}
+
+export circuit readBack(offered: ShieldedCoinInfo, key: Bytes<32>): [] {
+  receiveShielded(disclose(offered));
+  pot = disclose(offered);
+  kernel.checkpoint();
+  assert(!coins.member(disclose(key)), "used key");
+  coins.insert(disclose(key), pot);
+}
+
+export circuit throughCell(offered: ShieldedCoinInfo, amount: Uint<128>, recipient: Bytes<32>): [] {
+  receiveShielded(disclose(offered));
+  pot = disclose(offered);
+  const change = payContract(pot, disclose(recipient), disclose(amount));
+  if (change.is_some) {
+    pot = change.value;
+  }
+}
+
+export circuit throughMap(offered: ShieldedCoinInfo, amount: Uint<128>, recipient: Bytes<32>): [] {
+  receiveShielded(disclose(offered));
+  coins.insert(pad(32, "held"), disclose(offered));
+  const stored = coins.lookup(pad(32, "held"));
+  coins.remove(pad(32, "held"));
+  const change = payContract(stored, disclose(recipient), disclose(amount));
+  if (change.is_some) {
+    coins.insert(pad(32, "held"), change.value);
+  }
+}
+
+export circuit throughList(offered: ShieldedCoinInfo, amount: Uint<128>, recipient: Bytes<32>): [] {
+  receiveShielded(disclose(offered));
+  queue.pushFront(disclose(offered));
+  const stored = queue.head().value;
+  queue.popFront();
+  const change = payContract(stored, disclose(recipient), disclose(amount));
+  if (change.is_some) {
+    queue.pushFront(change.value);
+  }
+}
+
+export circuit merge(first: Bytes<32>, second: Bytes<32>, result: Bytes<32>): [] {
+  const a = coins.lookup(disclose(first));
+  const b = coins.lookup(disclose(second));
+  coins.remove(disclose(first));
+  coins.remove(disclose(second));
+  coins.insert(disclose(result), mergeCoin(a, b));
+}
+
+export circuit payReceived(
+  offered: ShieldedCoinInfo, partKey: Bytes<32>, changeKey: Bytes<32>, amount: Uint<128>,
+  isContract: Boolean, recipient: Bytes<32>
+): ShieldedSendResult {
+  receiveShielded(disclose(offered));
+  const result = sendShielded(disclose(offered), disclose(recipientOf(isContract, recipient)),
+    disclose(amount));
+  if (disclose(isContract) && disclose(recipient) == kernel.self().bytes) {
+    coins.insert(disclose(partKey), result.sent);
+  }
+  if (result.change.is_some) {
+    coins.insert(disclose(changeKey), result.change.value);
+  }
+  return result;
+}
+
+export circuit mergeReceived(offered: ShieldedCoinInfo, key: Bytes<32>): ShieldedCoinInfo {
+  receiveShielded(disclose(offered));
+  const stored = coins.lookup(disclose(key));
+  coins.remove(disclose(key));
+  const merged = mergeCoin(stored, disclose(offered));
+  coins.insert(disclose(key), merged);
+  return merged;
+}
+
+export circuit mint(domain: Bytes<32>, nonce: Bytes<32>, amount: Uint<64>): [] {
+  pot = mintShieldedToken(disclose(domain), disclose(amount), disclose(nonce),
+    right<ZswapCoinPublicKey, ContractAddress>(kernel.self()));
+}

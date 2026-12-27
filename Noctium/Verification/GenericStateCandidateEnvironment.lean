@@ -15,7 +15,7 @@ open ScalarGuardedPlanAdmission (ScalarEffect)
 frame for the exact plan emitted by the strict ledger lowerer. The caller
 supplies the source circuit and guarded effect admissions used to construct
 that frame. -/
-theorem accepted_candidate_environment (state : List StateDecl)
+theorem accepted_candidate_environment (state : List StateDecl) [FlatRoot state]
     (sourceEntry : Entrypoint) (json : Lean.Json) (relation : Program)
     (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash)
@@ -44,7 +44,7 @@ theorem accepted_candidate_environment (state : List StateDecl)
   let ep := Passes.pruneEntrypoint sourceEntry
   obtain ⟨plan, expected, planAccepted, expectedAccepted, validationAccepted,
     _emittedInstructions⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions state sourceEntry json lowered
+    FlatRoot.lowerEntrypoint_validation_and_instructions state sourceEntry json lowered
   obtain ⟨_instructionRows, inputHeader, _parsedRows, _decodedRows⟩ :=
     NativeRelationInstructionProjection.decode_headerAndInstructions decoded
   obtain ⟨rawInputsEmpty, _driverInstructions, _driverFinal, _driverFacts⟩ :=

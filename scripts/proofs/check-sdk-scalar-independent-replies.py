@@ -10,7 +10,7 @@ HOST = runpy.run_path(str(HERE / "check-sdk-scalar-host-inputs.py"))
 REGISTRATION = runpy.run_path(str(HERE / "check-sdk-scalar-registration.py"))
 VERIFIER = HOST["VERIFIER"]
 REPORT = "c6baab400481cdd0c4847c4a782d4c00049e2b3198a31273d5d8b2d2b66c367b"
-PROOFS = "c4b9ac1c5bfcec437b393075aba36809d330e43ef63c3194d9d7123d3eff1816"
+PROOFS = "d433d8513c84fb07d064f7f28345158453604457d1d8fe8011b3003cd11d19ec"
 INPUTS = {
     "docs/development/sdk-scalar-independent-replies.json": REPORT,
     "proofs/SDKScalarIndependentReplies.lean":
@@ -18,7 +18,7 @@ INPUTS = {
     "scripts/proofs/SDKScalarIndependentReplies.lean":
         "fc89be7df9faf1d435ed1bc3b11006977a797506545fe70e9a26ab24669a2cfa",
     "proofs/SDKScalarFinality.lean":
-        "08d415f8a07bff83b4cb4dea78dbf0475aad2d255b18669ed4e8f1093095b8ef",
+        "ab51d13ee5753e5a1e5916ad60f4f259195eb3fe98a8574992e1207dfc0d647c",
 }
 
 

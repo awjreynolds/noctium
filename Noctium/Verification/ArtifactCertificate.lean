@@ -26,9 +26,11 @@ structure Profile where
   reportedCliVersion : String
   deriving DecidableEq
 
-def selectedProfile : Profile := ⟨1, "midnight-ledger-9-zkir-3.2.1", "9.1.0.1", "3.2.1", "7.3.0", "2.4.0",
-  "9.0.0", "4.0.1", "selected-native-subset-qualified", "https://github.com/midnightntwrk/midnight-zkir",
-  "zkir-3.2.1", "7a51b3385bbf4bce3604df87a7c70867c9ab43c0", "3.2.0", "midnight-zkir 3.2.0"⟩
+def selectedProfile : Profile := ⟨
+  1, "midnight-ledger-10-zkir-4.0.0-rc.2", "10.1.0.0-rc.2", "4.0.0-rc.2", "8.0.0-rc.2",
+  "3.0.0-rc.2", "10.0.0-rc.2", "5.0.0-rc.2", "unqualified",
+  "https://github.com/midnightntwrk/midnight-zkir", "zkir-4.0.0-rc.2",
+  "57039d9cb4648424f563197b07be89dd198df704", "4.0.0-rc.2", "midnight-zkir 4.0.0-rc.2"⟩
 
 private def fields (json : Lean.Json) (expected : List String) : Except String Unit := do
   let found := (← json.getObj?).toList.map Prod.fst

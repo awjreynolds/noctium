@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Plan, Value, check, create_state, evaluate, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -100,19 +101,25 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
     );
 
     let reversed = digest("ae826922b7f31441f9a9c3a84f6daf6b66e939190675fad84f341782e4aeda84");
-    if let Ok(execution) = prepare(
+    let wrong_order = prepare(
         &plan,
         &inputs(&zero, &reversed, &zero_credit),
         &initial,
         params,
         address,
-    ) {
-        assert!(check(&execution, &circuit).is_err());
-    }
+    )
+    .unwrap();
+    refused(
+        wrong_order.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     // Change the private Native count, retaining the published keys and VM transcript.
     assert_eq!(second.preimage.private_transcript.len(), 33);
     second.preimage.private_transcript[32] = Fr::from(8u64);
-    assert!(check(&second, &circuit).is_err());
+    refused(
+        second.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
 
     let native: Expr = serde_json::from_value(
         json!({"tag":"persistentHashNative","value":{"tag":"constant","value":"7"}}),
@@ -127,7 +134,10 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
     let bad_literal = Expr::Bytes32Literal {
         values: vec![0; 31],
     };
-    assert!(evaluate(&bad_literal, &BTreeMap::new()).is_err());
+    refused(
+        evaluate(&bad_literal, &BTreeMap::new()),
+        "Bytes32 literal must contain exactly 32 bytes",
+    );
     for values in [
         vec![],
         vec![
@@ -137,19 +147,22 @@ fn source_ordered_hash_preimages_match_native_vectors_and_bind_keys() {
             33
         ],
     ] {
-        assert!(evaluate(&Expr::PersistentHashVector32 { values }, &BTreeMap::new()).is_err());
+        refused(
+            evaluate(&Expr::PersistentHashVector32 { values }, &BTreeMap::new()),
+            "persistent hash vector must contain 1 to 32 Bytes32 values",
+        );
     }
-    assert!(
+    refused(
         evaluate(
             &Expr::PersistentHashNative {
-                value: Box::new(Expr::Bool { value: true })
+                value: Box::new(Expr::Bool { value: true }),
             },
-            &BTreeMap::new()
-        )
-        .is_err()
+            &BTreeMap::new(),
+        ),
+        "expected Native value",
     );
-    assert!(
-        serde_json::from_value::<Expr>(json!({"tag":"bytes32Literal","values":vec![256;32]}))
-            .is_err()
+    refused(
+        serde_json::from_value::<Expr>(json!({"tag":"bytes32Literal","values":vec![256;32]})),
+        "invalid value: integer `256`, expected u8",
     );
 }

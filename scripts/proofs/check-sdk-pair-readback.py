@@ -16,15 +16,16 @@ ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 SDK = ARGUMENTS["SDK"]
 VERIFY = ABI["VERIFIER"]
 FRAMES = "b5aa787d8b3c77fe398858c63184d9f634fcaeb5db5542401a1830c3722eaf23"
+COUNT = 131072
 OPERATIONS = {"witness": "TypedWitness.PairWitness.claim", "arguments": ARGUMENTS["OP"]}
 SUPPORT = {
-    "runtime/tests/sdk_pair_readback.rs": "6a7cc939242a71435c14a3dd2573a2871f0f915d52d4f93df5d4e073aef53d73",
-    "runtime/tests/sdk_pair_cell.rs": "7ba4489f4357f54272371b1d419a24f3d4aabd7eeb18d000f1f64f93e36381e2",
+    "runtime/tests/sdk_pair_readback.rs": "cfb2740b3169ec8f9a0056d0ade37186a30b200682fcc3a3bac9510271385d34",
+    "runtime/tests/sdk_pair_cell.rs": "5796fef5719da799c5731e2434abcefad26c3ab2f6191826e192b093c9e949b0",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/src/collection_ffi.rs": "f1c81491f6f02494a7f91770e62ffdeb33790a6ac2c64cbed40b9613fc925746",
-    "sdk/typescript/src/index.ts": "65b2d9d7c5bd2114cdad2afcc6a35793d067a914acb7039138bf71754da071d9",
+    "runtime/src/collection_ffi.rs": "7351719417b706d9a7c7541139289a798f3998f64ad7989937aaaca74de4ebb7",
+    "sdk/typescript/src/index.ts": "565551aab7d663b58fec68934759e7357e313985d0d4705d460b55bfad009b3a",
     "scripts/proofs/build-sdk-pair-client.sh": "3b4e406a8af54824ed659ad5036afa63d69b7f0e1bfc2c5f1b9efa7b6f3cef65",
-    "scripts/proofs/sdk-pair-readback.mjs": "bd1cc4fb8adb3fc295b4933792efa5d9618bca76047f11b4c5f761865ff2bcc6",
+    "scripts/proofs/sdk-pair-readback.mjs": "7c8389aa7c9078cafd78cdc7dfc2d1d6ccaa50c0228b5219fd26efcece17fe71",
     **ABI["SUPPORT"], **PROVIDER["SUPPORT"],
     ABI["SOURCE"]: ABI["SOURCE_SHA256"],
     ABI["FRAME"]: ABI["FRAME_SHA256"],
@@ -43,20 +44,21 @@ def profile(tag, source_pin, report_pin, proofs_pin, readback_pin):
                 FRAME_SHA256="2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
                 RETAINED=f"docs/development/sdk-pair-{tag}-conformance.json",
                 REPORT=report_pin, PROOFS=proofs_pin, SUPPORT=SUPPORT,
-                RUNTIME=f"docs/development/sdk-pair-{tag}-readback.json", READBACK=readback_pin)
+                RUNTIME=f"docs/development/sdk-pair-{tag}-readback.json", READBACK=readback_pin,
+                COUNT=COUNT)
 
 
 PROFILES = {
     "witness": profile("witness",
-        "0c9d697351edac40c9b26bceef22d9b590aa89f6ee7b036c93657bec3d91d5d5",
+        "b43e12b226efc5dbeb996d56af7fced246ef7fab407bda34a69171552b31a110",
         "5342f82cb6f7be4d6de1007902ab6492dd722b460961e1c3a2c67a171e26db1b",
-        "1daa7adddf6a5af1e91a8d53cc272f64933d1352bd7b6863fcb5a6ca74e4e0f0",
-        "a41e3342f12ca869eb35b8d927a63497846b02eb434fa129c4c84180c4f22991"),
+        "07239e6ab1e284ff7bbecd2203b9cf37accaae3f56c15209b5c952c3122ab7ad",
+        "ba27ddc1b1d1c2c05279fff1a9f326a9516a096683507f06b9ce229918b75d94"),
     "arguments": profile("arguments",
-        "f8c8f307bfa6dab3a42329e889872ad6b290de83167218d0e94924b78b36f767",
+        "6e20b0871fac4611d86626fab66f9c89541ede65ba068e0f36620973be788be2",
         "ca3df6b70cb687710340d98554ae4cab3e46ba0e989d78f338f67a2f9072e4d4",
-        "dac1d94fabf2edbe75f7915882e7b94392b34f855b80af15c66780a223ad4b29",
-        "56eed163809a179a87fe03f6e27b158b3ba47b9a12d8608ea1351cd41cd36a3e"),
+        "b56e3c9a7f212e7189265a9d6c9e357671c4af13b645cb3ba850b04e34a1069c",
+        "eb0a7546602bf7c579d438fec5ea39f9298f8f61c79c9b175bf2d3e6a7a6eed2"),
 }
 
 
@@ -77,11 +79,12 @@ def check_results(path, tag):
                            % (expected, amount, b'true' if flag else b'false', result, expected, args))
                     actual = stream.read(len(row))
                     if actual != row:
-                        raise ValueError(f"wrong {tag} readback at {expected}, {amount}, {flag}")
+                        raise NAMED["row_error"](
+                            actual, row, f"wrong {tag} readback at {expected}, {amount}, {flag}")
                     digest.update(actual)
         if stream.read(1):
             raise ValueError(f"extra {tag} records")
-    return {"count": 131072, "resultsSha256": digest.hexdigest()}
+    return {"count": COUNT, "resultsSha256": digest.hexdigest()}
 
 
 def check_inputs(scratch):
@@ -111,12 +114,9 @@ def audit(directory, exporter):
 
 
 CLIENT = {
-    "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
-    "dist/TypedWitness.PairWitness.claim.js": "c5745021ecb4a9c8c81a92216c3a4b172d96a1d567aebc4a062af05de5fbb19f",
-    "dist/TypedWitness.PairCallArguments.claim.js": "56b8e9143ad27ebddfd4596478c3a5e5466136961a20a03ec03ec33a673df128",
-    "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
-    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44"
+    **NAMED["CLIENT"],
+    "dist/TypedWitness.PairWitness.claim.js": "503882f84c6494a9222b3e27c51f7d0a7b7fb933a2b81a693cd89a19cc2a5820",
+    "dist/TypedWitness.PairCallArguments.claim.js": "75a3d57ac0571a18fb4bb1ed166953b7b1bb0719022f73ccca918768fe0cd10c",
 }
 CASES = {
     "sdk_pair_readback": ["generated_pair_claims_abi_readback", "generated_pair_claims_reject_each_wrong_reply"],
@@ -128,7 +128,7 @@ CASES = {
 
 
 def check_client(directory):
-    for path, pin in NAMED["client"](CLIENT).items():
+    for path, pin in CLIENT.items():
         VERIFY["check"](directory / "client" / path, pin)
 
 
@@ -146,41 +146,42 @@ def run_native(scratch, directory):
                NOCTIUM_PAIR_WITNESS_ABI_RESULTS=str(outputs["witness"]),
                NOCTIUM_PAIR_ARGUMENTS_ABI_RESULTS=str(outputs["arguments"]))
     for test, names in CASES.items():
-        run = subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                              "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-                              "--test", test, "--", "--ignored", "--exact", "--color", "never",
-                              "--format", "pretty", *names], env=env, cwd=ROOT, check=True,
-                             stdout=subprocess.PIPE, text=True, timeout=1800)
-        if any(run.stdout.splitlines().count(f"test {case} ... ok") != 1 for case in names):
-            raise ValueError(f"missing native test in {test}")
+        with (directory / f"{test}.log").open("x") as log:
+            subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                            "runtime/Cargo.toml",
+                            "--test", test, "--", "--ignored", "--exact", "--color", "never",
+                            "--format", "pretty", *names], env=env, cwd=ROOT, check=True,
+                           stdout=log, timeout=1800)
     counts = {tag: check_results(path, tag) for tag, path in outputs.items()}
     subprocess.run(["node", HERE / "sdk-pair-readback.mjs", "readback", *bindings, *outputs.values()],
                    check=True, cwd=ROOT, timeout=300)
-    check_client(directory)
-    VERIFY["check"](frames, FRAMES)
     for tag, path in outputs.items():
         VERIFY["check"](path, counts[tag]["resultsSha256"])
-    return counts
+    for name, body in measure(scratch).items():
+        NAMED["record"](scratch / "readbacks" / name, scratch / "first/noctium.json", ROOT, body)
 
 
-def report(tag, artifacts, counts):
-    spec = PROFILES[tag]
-    return {"schemaVersion": 1, "operation": spec["OPERATION"], "releaseCredit": False,
-            "proofReportSha256": spec["REPORT"], "rustTests": CASES, "clientSha256": NAMED["client"](CLIENT),
-            "artifactSha256": artifacts, "framesSha256": FRAMES, **counts}
+def measure(scratch):
+    """Read the kept rows, client and artifacts of a finished native run again."""
+    directory = scratch / "pair-conformance"
+    artifacts = check_inputs(scratch)
+    check_client(directory)
+    VERIFY["check"](directory / "sdk.jsonl", FRAMES)
+    for test, names in CASES.items():
+        NAMED["passed"](directory / f"{test}.log", names)
+    return {Path(spec["RUNTIME"]).name: {
+        "operation": spec["OPERATION"], "releaseCredit": False,
+        "proofReportSha256": spec["REPORT"], "rustTests": CASES, "clientSha256": CLIENT,
+        "artifactSha256": artifacts[tag], "framesSha256": FRAMES,
+        **check_results(directory / f"{tag}.ndjson", tag)} for tag, spec in PROFILES.items()}
 
 
 def replay(scratch, exporter, runtime):
     directory = scratch / "pair-conformance"
-    artifacts = check_inputs(scratch)
+    check_inputs(scratch)
     audit(directory, exporter)
     if runtime:
-        counts = run_native(scratch, directory)
-        for tag, spec in PROFILES.items():
-            path = directory / tag / "readback.json"
-            with path.open("x") as stream:
-                stream.write(json.dumps(report(tag, artifacts[tag], counts[tag]), indent=2, sort_keys=True) + "\n")
-            NAMED["check"](path, ROOT / spec["RUNTIME"], spec["READBACK"])
+        run_native(scratch, directory)
     check_inputs(scratch)
 
 

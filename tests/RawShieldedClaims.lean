@@ -39,10 +39,8 @@ private def guardedRawShieldedClaimHelper : Helpers.Program := {
       result := .unit, body := [
         .claimShielded .nullifier (.disclose {} (.ref "digest")),
         .claimShielded .nullifier (.disclose {} (.ref "otherDigest")),
-        .claimShielded .nullifier (.disclose {} (.ref "digest")),
         .claimShielded .spend (.disclose {} (.ref "digest")),
         .claimShielded .spend (.disclose {} (.ref "otherDigest")),
-        .claimShielded .spend (.disclose {} (.ref "digest")),
         .return none]},
     {id := ⟨0, 1⟩, name := "guardedClaims",
       parameters := [
@@ -71,7 +69,23 @@ noctium_contract RawShieldedClaims where
     claimShielded(receive, disclose(digest))
   end
 
+  entry claimReceiveTwice uses rawShieldedClaimInputs where
+    claimShielded(receive, disclose(digest))
+    claimShielded(receive, disclose(digest))
+  end
+
   entry claimSpend uses rawShieldedClaimInputs where
+    claimShielded(spend, disclose(digest))
+  end
+
+  entry claimSpendTwice uses rawShieldedClaimInputs where
+    claimShielded(spend, disclose(digest))
+    claimShielded(spend, disclose(digest))
+  end
+
+  entry claimEachKind uses rawShieldedClaimInputs where
+    claimShielded(nullifier, disclose(digest))
+    claimShielded(receive, disclose(digest))
     claimShielded(spend, disclose(digest))
   end
 
@@ -129,8 +143,7 @@ private def guardedRawClaimPairInputs (enabled : _root_.Bool) : EvalEnv := [
 #guard ((rawClaimEntry "guardedHelperClaimSpendNullifier").effects.map fun effect =>
   match effect with
   | .claimShielded kind _ => some kind
-  | _ => none) == [some .nullifier, some .nullifier, some .nullifier,
-    some .spend, some .spend, some .spend]
+  | _ => none) == [some .nullifier, some .nullifier, some .spend, some .spend]
 
 #guard (Disclosure.entrypoint (rawClaimEntry "claimNullifier")).isOk
 #guard (Disclosure.entrypoint (rawClaimEntry "claimNullifierTwice")).isOk
@@ -171,7 +184,7 @@ private def privateHelperDigest : Helpers.Program := {
 private def rawClaimPlanOperation (name : String) : Except String (String × String) := do
   let selected := rawClaimEntry name
   let plan ← (Backend.Impact.lower RawShieldedClaims.state selected).mapError (·.message)
-  let json := Compiler.nativePlanJson TargetProfile.selected321 `RawShieldedClaims
+  let json := Compiler.nativePlanJson TargetProfile.current `RawShieldedClaims
     RawShieldedClaims.state none selected plan
   let operations ← json.getObjVal? "operations"
   let .arr operations := operations | throw "native plan operations are not an array"
@@ -195,8 +208,13 @@ private def rawClaimPlanOperation (name : String) : Except String (String × Str
 #guard match Entrypoint.run rawClaimContext (rawClaimEntry "claimNullifier") rawClaimInputs {} with
   | .ok state => state.2.shieldedClaims == [(ShieldedClaimKind.nullifier, claimBytes)]
   | .error _ => _root_.Bool.false
-#guard match Entrypoint.run rawClaimContext (rawClaimEntry "claimNullifierTwice") rawClaimInputs {} with
-  | .ok state => state.2.shieldedClaims == [(ShieldedClaimKind.nullifier, claimBytes)]
+#guard ["claimNullifierTwice", "claimReceiveTwice", "claimSpendTwice"].all fun name =>
+  match Entrypoint.run rawClaimContext (rawClaimEntry name) rawClaimInputs {} with
+  | .ok _ => _root_.Bool.false
+  | .error message => message == "shielded claim repeated in one call"
+#guard match Entrypoint.run rawClaimContext (rawClaimEntry "claimEachKind") rawClaimInputs {} with
+  | .ok state => state.2.shieldedClaims == [(ShieldedClaimKind.nullifier, claimBytes),
+      (ShieldedClaimKind.receive, claimBytes), (ShieldedClaimKind.spend, claimBytes)]
   | .error _ => _root_.Bool.false
 #guard match Entrypoint.run rawClaimContext (rawClaimEntry "claimReceive") rawClaimInputs {} with
   | .ok state => state.2.shieldedClaims == [(ShieldedClaimKind.receive, claimBytes)]
@@ -237,12 +255,12 @@ private def rawClaimPlanOperation (name : String) : Except String (String × Str
       (ShieldedClaimKind.spend, otherClaimBytes)]
   | .error _ => _root_.Bool.false
 
-#guard match (Backend.Impact.Op.claimShielded .nullifier (.ref "digest")).fieldGroups with
-  | [_, [.native 0x80, .native 1, .native 1, .native 0], _, _, _, _] => _root_.Bool.true
-  | _ => _root_.Bool.false
-#guard match (Backend.Impact.Op.claimShielded .receive (.ref "digest")).fieldGroups with
-  | [_, [.native 0x80, .native 1, .native 1, .native 1], _, _, _, _] => _root_.Bool.true
-  | _ => _root_.Bool.false
-#guard match (Backend.Impact.Op.claimShielded .spend (.ref "digest")).fieldGroups with
-  | [_, [.native 0x80, .native 1, .native 1, .native 2], _, _, _, _] => _root_.Bool.true
+-- The host builds the same words in `runtime/src/shielded.rs`, and Compact 0.37.0 emits them.
+#guard [(ShieldedClaimKind.nullifier, 0), (.receive, 1), (.spend, 2)].all fun (kind, slot) =>
+  match (Backend.Impact.Op.claimShielded kind (.ref "digest")).fieldGroups with
+  | [[.native 0x40], [.native 0x80, .native 1, .native 1, .native found],
+      [.native 0x10, .native 1, .native 1, .native 32, .bytesField _ 0, .bytesField _ 1],
+      [.native 0x10, .native 0x13, .native 0], [.native 0x32], [.native 0x32], [.native 0x18],
+      [.native 0x60, .native last], [.native 0xa2], [.native 0x40]] =>
+    found == slot && last == Field.modulus - 1
   | _ => _root_.Bool.false

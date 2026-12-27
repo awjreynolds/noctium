@@ -4,7 +4,7 @@ import {browserAttempt} from "../../web/transaction.mjs"
 
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
-const binding = {profile: "midnight-ledger-9-zkir-3.2.1", attemptId: "a".repeat(64),
+const binding = {profile: "midnight-ledger-10-zkir-4.0.0-rc.2", attemptId: "a".repeat(64),
   contractAddress: "c".repeat(64), event: "Call"}
 const transactionId = "b".repeat(64)
 const block = "e".repeat(64)
@@ -21,7 +21,7 @@ const casReply = {kind: "cas", committed: true, revision: "r1", identity: {
 
 // The pending request only settles when the adapter delivers a correlated reply.
 // No provider exception is turned into another command or retried by JavaScript.
-function recoverWithJournalFailure(failedOperation, failedCommand) {
+function recoverWithJournalFailure(failedOperation, failedCommand, pause) {
   const commands = [], requests = [], completions = [], privateBuffers = [], wireBuffers = []
   let pending = [], nextId = 1
   let status = {...binding, transactionId, abiVersion: 1, status: "step_done",
@@ -67,12 +67,13 @@ function recoverWithJournalFailure(failedOperation, failedCommand) {
       else assert.deepEqual(decode(bytes).identity, casReply.identity)
       requests.push({operation, requestId})
       privateBuffers.push(bytes)
+      if (pause) await pause()
       if (operation === failedOperation) throw Error("private IndexedDB failure")
       assert.equal(operation, cas)
       return casReply
     }
   }})
-  return {result: attempt.recover(transactionId), client, commands, requests, completions,
+  return {attempt, result: attempt.recover(transactionId), client, commands, requests, completions,
     privateBuffers, wireBuffers}
 }
 
@@ -112,4 +113,25 @@ test("crossed journal operations never complete a different recovery request", a
     assert.equal(run.privateBuffers.length, 1)
     assert.ok(run.privateBuffers[0].every(byte => byte === 0))
   }
+})
+
+test("a paused private write refuses overlapping recovery and submit before dispatch", {timeout: 3000}, async () => {
+  const entered = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const run = recoverWithJournalFailure(cas, "commit", () => {
+    entered.resolve()
+    return release.promise
+  })
+  await entered.promise
+  const busy = {name: "SdkError", code: "transaction_busy", message: "transaction_busy"}
+  const overlapping = run.attempt.recover(transactionId)
+  assert.equal(run.requests.length, 1)
+  await assert.rejects(overlapping, busy)
+  await assert.rejects(run.attempt.submit(), busy)
+  assert.deepEqual(run.commands, ["observe", "commit"])
+  assert.deepEqual(run.requests, [{operation: cas, requestId: "1"}])
+  assert.deepEqual(run.completions, [])
+  release.resolve()
+  await assert.rejects(run.result, {code: "uncertain"})
+  await assert.rejects(run.attempt.recover(""), {code: "invalid_reply"})
 })

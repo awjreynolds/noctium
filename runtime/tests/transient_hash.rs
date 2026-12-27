@@ -1,6 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{curve::Fr, hash::transient_hash};
@@ -54,12 +55,21 @@ fn transient_hash_binds_order_length_legacy_form_and_cached_operand_assertions()
     assert_ne!(digest(&values), digest(&[2, 1, 3, 4, 5]));
     assert_ne!(digest(&values), digest(&[1, 2, 3, 4]));
     assert_ne!(digest(&[1]), digest(&[1, 0]));
-    assert!(prepare(&plan, &inputs(&values, false), &initial, params, address).is_err());
+    refused(
+        prepare(&plan, &inputs(&values, false), &initial, params, address),
+        "helper assertion failed",
+    );
     execution.preimage.private_transcript[5] = Fr::from(0u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     execution.preimage.private_transcript[5] = Fr::from(1u64);
     execution.preimage.private_transcript[0] = Fr::from(9u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
 
     let mut changed_order = plan.clone();
     let value = &mut changed_order
@@ -74,9 +84,15 @@ fn transient_hash_binds_order_length_legacy_form_and_cached_operand_assertions()
     };
     values.swap(0, 1);
     let changed = prepare(&changed_order, &supplied, &initial, params, address).unwrap();
-    assert!(check(&changed, &circuit).is_err());
+    refused(
+        changed.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     let mut changed_return = plan.clone();
     changed_return.returns[4].expression = Expr::Constant { value: "0".into() };
     let changed = prepare(&changed_return, &supplied, &initial, params, address).unwrap();
-    assert!(check(&changed, &circuit).is_err());
+    refused(
+        changed.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
 }

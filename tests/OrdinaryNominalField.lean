@@ -12,7 +12,7 @@ noctium_field_type Count := Field
 noctium_uint_type Small := UInt 8
 noctium_uint_type OtherSmall := UInt 8
 
-/- error: nominal Field aliases are only supported in ordinary circuit declarations -/
+/-- error: nominal Field alias 'Amount' is not supported here; use Native -/
 #guard_msgs (substring := true) in
 noctium_interface FieldAliasInterface where
   entry takeAmount accepts [amount : Amount] yields [result : Amount]
@@ -36,7 +36,7 @@ noctium_contract FieldContractAlias where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectImplicitFieldErasure where
   entry echo uses addAmount where
@@ -44,7 +44,7 @@ noctium_contract RejectImplicitFieldErasure where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectForeignFieldErasure where
   entry echo uses addAmount where
@@ -56,11 +56,11 @@ noctium_interface NativeFieldEcho where
   entry echo accepts [] yields [returned : Native]
 end
 
-/- error: entry 'echo' does not match interface -/
+/-- error: entry 'echo' does not match interface -/
 #guard_msgs (substring := true) in
 noctium_implements FieldContractAlias implements NativeFieldEcho
 
-/- error: nominal Field interface values are unsupported in callCommitment -/
+/-- error: nominal Field interface values are unsupported in callCommitment -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsNominalFieldCommitment where
   output commitment : Native := callCommitment(FieldContractAlias, "echo", 1, [], [1])
@@ -79,7 +79,7 @@ noctium_circuit inlineFieldCasts where
   output result : Amount := disclose(total)
 end
 
-/- error: nominal Field arithmetic requires matching nominal operands -/
+/-- error: nominal Field arithmetic requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsMixedAliases where
   private amount : Amount
@@ -87,14 +87,14 @@ noctium_circuit rejectsMixedAliases where
   output result : Amount := disclose(add(amount, count))
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsImplicitOutputCast where
   private amount : Amount
   output result : Native := disclose(amount)
 end
 
-/- error: nominal Field arithmetic requires matching nominal operands -/
+/-- error: nominal Field arithmetic requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsMixedAliasBinding where
   private amount : Amount
@@ -103,7 +103,7 @@ noctium_circuit rejectsMixedAliasBinding where
   output result : Amount := disclose(total)
 end
 
-/- error: nominal Field arithmetic requires matching nominal operands -/
+/-- error: nominal Field arithmetic requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsFieldAndNominalUIntMix where
   private amount : Amount
@@ -111,7 +111,7 @@ noctium_circuit rejectsFieldAndNominalUIntMix where
   output result : Amount := disclose(add(amount, count))
 end
 
-/- error: nominal UInt arithmetic requires matching nominal operands -/
+/-- error: nominal UInt arithmetic requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_circuit retainsNominalUIntChecksInsideFieldExpression where
   private amount : Amount

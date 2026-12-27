@@ -12,10 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-SCRIPT = (
-    Path(__file__).resolve().parents[1]
-    / "scripts/proofs/check-private-claim-deployment.py"
-)
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/proofs/check-private-claim-deployment.py"
 spec = importlib.util.spec_from_file_location("deployment_controller", SCRIPT)
 controller = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(controller)
@@ -78,7 +76,7 @@ class PinRaces(unittest.TestCase):
             patch.object(controller, "CLAIM_SRS", digest(srs.read_bytes())),
             patch.object(controller, "run") as execute,
         ):
-            with self.assertRaises(AssertionError):
+            with self.assertRaisesRegex(AssertionError, "external_input_pin_mismatch"):
                 controller.keygen(
                     args, artifacts, work, digest(call), authenticated, tool_pin
                 )
@@ -140,6 +138,8 @@ class PinRaces(unittest.TestCase):
             Path(__file__).with_name("private-claim-current.json").read_text()
         )["audit"]
         for field in (
+            "compilerDigest",
+            "deploymentRecordSha256",
             "sourceAudit",
             "auditorRustHelperSha256",
             "sourceAuthoritySha256",
@@ -190,10 +190,18 @@ class PinRaces(unittest.TestCase):
                 expected,
             )
         self.assertEqual(sorted(p.name for p in work.iterdir()), ["native.json"])
-        for key in ("transactionId", "contractStateSha256"):
+        for key in ("compilerDigest", "deploymentRecordSha256"):
+            changed_result = json.loads(json.dumps(expected))
+            changed_result["audit"][key] = "0" * 64
+            with self.assertRaisesRegex(AssertionError, "unexpected native audit fields"):
+                controller.validate_execution(changed_result, record)
+        for key, reason in (
+            ("transactionId", "native observation differs from receipt"),
+            ("contractStateSha256", "native state digest differs from receipt"),
+        ):
             changed_result = json.loads(json.dumps(expected))
             changed_result["audit"]["observations"][1][key] = "0" * 64
-            with self.assertRaises(AssertionError):
+            with self.assertRaisesRegex(AssertionError, reason):
                 controller.validate_execution(changed_result, record)
 
     def test_private_helper_diagnostics_stay_out_of_public_output(self):
@@ -205,10 +213,13 @@ class PinRaces(unittest.TestCase):
         request = {"mode": "execute", "record": str(self.root / "record")}
         work = self.root / "work"
         work.mkdir()
-        for code, body in [(1, "sensitive"), (0, '{"diagnostic":"sensitive"}')]:
+        for code, body, text in [
+            (1, "sensitive", "qualified_process_rejected: execution.log"),
+            (0, '{"diagnostic":"sensitive"}', "invalid_public_execution_result"),
+        ]:
             reply = subprocess.CompletedProcess([], code, body, "private error")
             with patch.object(controller.subprocess, "run", return_value=reply):
-                with self.assertRaises((AssertionError, ValueError)) as error:
+                with self.assertRaisesRegex((AssertionError, ValueError), text) as error:
                     controller.helper(args, request, work, "execution")
                 self.assertNotIn("sensitive", str(error.exception))
                 self.assertEqual(list(work.iterdir()), [])
@@ -222,7 +233,7 @@ class PinRaces(unittest.TestCase):
         work = self.root / "work"
         work.mkdir()
         with patch.object(controller, "run") as execute:
-            with self.assertRaises(AssertionError):
+            with self.assertRaisesRegex(AssertionError, "external_input_pin_mismatch"):
                 controller.helper(args, {"mode": "verify"}, work, "native")
             execute.assert_not_called()
 
@@ -244,7 +255,7 @@ class PinRaces(unittest.TestCase):
             patch.object(controller.os, "open", side_effect=replace),
             patch.object(controller, "run") as execute,
         ):
-            with self.assertRaises(AssertionError):
+            with self.assertRaisesRegex(AssertionError, "invalid_bounded_input"):
                 controller.keygen(
                     args, artifacts, work, digest(call), authenticated, tool_pin
                 )
@@ -278,6 +289,7 @@ class PinRaces(unittest.TestCase):
             "record": {"artifacts": {"PrivateClaim.claim.zkir": digest(call)}},
         }
         spec = {
+            "compilerDigest": "9" * 64,
             "ledgerParametersSha256": controller.sha(args.ledger_parameters),
             "nativeToolchainSha256": tool_pin,
             "srsSha256": controller.sha(srs),
@@ -294,7 +306,9 @@ class PinRaces(unittest.TestCase):
             Path(command[3]).write_bytes(b"generated proving key")
             Path(command[4]).write_bytes(b"generated verifier key")
 
-        def prepare(_, request, output, name):
+        def prepare(_, request, work, name):
+            output = Path(request["nativeBundle"]).parent
+            self.assertEqual(work, args.output)
             self.assertEqual(request["mode"], "prepare")
             self.assertTrue(
                 {"endpoint", "privateConfig", "journalDirectory"}.isdisjoint(request)
@@ -302,28 +316,19 @@ class PinRaces(unittest.TestCase):
             self.assertEqual(Path(request["auditedArtifacts"]), self.root / "artifacts")
             self.assertEqual(Path(request["auditedSource"]), self.root / "source")
             native = Path(request["nativeBundle"])
-            self.assertEqual(native, output / "native-bundle")
+            self.assertEqual(native.name, "native-bundle")
             self.assertFalse(native.exists())
             if output != args.deployment_bundle:
+                self.assertEqual(output, output.resolve(), "bundles refuse symbolic links")
                 self.assertEqual(output.stat().st_mode & 0o077, 0)
                 self.assertEqual(
                     Path(request["ledgerParameters"]), output / "ledger.params"
                 )
-                self.assertEqual(
-                    Path(request["proverKey"]), args.output / "keygen/claim.prover"
-                )
-                self.assertEqual(
-                    Path(request["verifierKey"]), args.output / "keygen/claim.verifier"
-                )
             (native / "keys").mkdir(parents=True)
             for role in ("prover", "verifier"):
                 (native / "keys" / ("entrypoint." + role)).write_bytes(
-                    Path(request[role + "Key"]).read_bytes()
+                    (args.output / "keygen" / ("claim." + role)).read_bytes()
                 )
-            (native / "parameters").mkdir()
-            (native / "parameters/ledger.params").write_bytes(
-                Path(request["ledgerParameters"]).read_bytes()
-            )
             return {
                 "status": "public-native-material-qualified",
                 "privateInvocationInputsConsumed": False,
@@ -335,6 +340,11 @@ class PinRaces(unittest.TestCase):
                 },
             }
 
+        (self.root / "temporary").mkdir()
+        (self.root / "linked").symlink_to(self.root / "temporary")
+        linked = patch.object(controller.tempfile, "tempdir", str(self.root / "linked"))
+        linked.start()
+        self.addCleanup(linked.stop)
         for name, value in (
             ("CLAIM_SRS", spec["srsSha256"]),
             ("source_audit", audit),
@@ -415,19 +425,83 @@ class PinRaces(unittest.TestCase):
 
     def test_reconstruction_rejects_changed_ledger_parameters(self):
         args = self.public_material()
-        ledger = args.deployment_bundle / "native-bundle/parameters/ledger.params"
+        ledger = args.deployment_bundle / "chain.params"
         ledger.write_bytes(b"changed ledger parameters")
         with self.assertRaisesRegex(AssertionError, "external_input_pin_mismatch"):
             controller.verify(args)
 
+    def test_execution_and_audit_send_the_pinned_ledger_parameters(self):
+        args = self.public_material()
+        args.record = self.root / "deployment.json"
+        controller.save(args.record, {"address": "a" * 64})
+        args.record_sha256 = controller.sha(args.record)
+        args.expected_address, args.endpoint = "a" * 64, "http://127.0.0.1:1"
+        args.private_config = self.root / "private.json"
+        args.private_journal = self.root / "journal"
+        args.parameter_cache = self.root / "parameters"
+        native, sent = controller.helper, {}
+
+        def later(args, request, work, name):
+            if request["mode"] == "prepare":
+                return native(args, request, work, name)
+            sent[request["mode"]] = controller.sha(Path(request["ledgerParameters"]))
+            return {}
+
+        with patch.object(controller, "helper", side_effect=later):
+            for mode in (controller.execute, controller.verify):
+                args.output = self.root / mode.__name__
+                mode(args)
+        pin = controller.sha(args.ledger_parameters)
+        self.assertEqual(sent, {"execute": pin, "verify": pin})
+
+    def test_audit_names_the_verified_deployment_record(self):
+        args = self.public_material()
+        args.record = self.root / "deployment.json"
+        controller.save(args.record, {"address": "a" * 64})
+        args.expected_address, args.endpoint = "a" * 64, "http://127.0.0.1:1"
+        native, requests = controller.helper, []
+
+        def verified(args, request, work, name):
+            if name != "public-verification":
+                return native(args, request, work, name)
+            requests.append(request)
+            return {"publicOnly": True}
+
+        with patch.object(controller, "helper", side_effect=verified):
+            args.record_sha256 = "0" * 64
+            with self.assertRaisesRegex(AssertionError, "external_input_pin_mismatch"):
+                controller.verify(args)
+            self.assertEqual(requests, [])
+            args.record_sha256 = controller.sha(args.record)
+            args.output = self.root / "matching-audit"
+            controller.verify(args)
+        self.assertEqual([item["recordSha256"] for item in requests], [args.record_sha256])
+        audit = controller.load(args.output / "audit.json")
+        self.assertEqual(audit["deploymentRecordSha256"], args.record_sha256)
+        self.assertEqual(audit["compilerDigest"], "9" * 64)
+
+    def test_only_the_tool_of_the_target_profile_generates_keys(self):
+        path = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+        profile = json.loads(path.read_bytes())
+        source = profile["nativeSource"]
+        tool = {"repository": source["repository"], "revision": source["revision"],
+                "requestedVersion": profile["zkir"], "rust": "1.100.0"}
+        controller.check_tool(tool)
+        old = "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
+        for name, value in (("revision", old), ("requestedVersion", "3.2.1"), ("rust", "1.99.0"),
+                            ("repository", source["repository"] + "-fork")):
+            with self.subTest(name), self.assertRaisesRegex(
+                    AssertionError, "^wrong_keygen_tool_revision$"):
+                controller.check_tool({**tool, name: value})
+
     def test_special_files_and_links_are_bounded_rejections(self):
         fifo = self.root / "fifo"
         os.mkfifo(fifo)
-        with self.assertRaises(AssertionError):
+        with self.assertRaisesRegex(AssertionError, "invalid_bounded_input"):
             controller.retained(fifo)
         link = self.root / "link"
         link.symlink_to(self.root / "absent")
-        with self.assertRaises(OSError):
+        with self.assertRaisesRegex(OSError, "symbolic links"):
             controller.retained(link)
 
 

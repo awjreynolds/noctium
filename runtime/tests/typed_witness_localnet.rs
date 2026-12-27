@@ -1,5 +1,5 @@
-//! Opt-in Rust qualification of typed witnesses on a funded Ledger 9 localnet.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+//! Opt-in Rust qualification of typed witnesses on a funded local network.
+#![cfg(feature = "localnet")]
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use futures::{executor::block_on, future::pending};
@@ -7,11 +7,11 @@ use noctium_runtime::{
     Db, Plan,
     artifacts::{self, ContractBundleSet, Role},
     client::{
-        ChainAdapter, FundingAdapter, JournalStore, NetworkPolicy, RecoveryRecord, SigningAdapter,
-        Snapshot,
+        CasReceipt, ChainAdapter, FundingAdapter, JournalStore, NetworkPolicy, RecoveryRecord,
+        SigningAdapter, Snapshot,
     },
     create_state,
-    funding::{DustMaterial, FeePolicy, UnsealedTransaction},
+    funding::{DustMaterial, FeePolicy, SealedTransaction, UnsealedTransaction},
     host,
     localnet::{
         DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache,
@@ -30,9 +30,11 @@ use rand::{
 };
 use serde_json::{Value as Json, json};
 use std::{
+    cell::Cell,
     collections::BTreeMap,
     env,
     path::Path,
+    sync::LazyLock,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -43,15 +45,23 @@ mod counter;
 mod guarded;
 #[path = "typed_witness_localnet/pair.rs"]
 mod pair;
+#[path = "common/refusal.rs"]
+mod refusal;
+#[path = "common/scalar_states.rs"]
+mod scalar_states;
+use scalar_states::ScalarStates;
 
 const LOOKUP: &str = "noctium.lookup.v1";
 const KEY: &str = "cache/last";
 const EXPECTED_PARAMETERS_SHA256: &str =
-    "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
-const EXPECTED_CIRCUIT_SHA256: &str =
-    "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7";
-const EXPECTED_STATE_SHA256: &str =
-    "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600";
+    "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+const EXPECTED_K: u8 = 9;
+static STATES: LazyLock<ScalarStates> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../tests/fixtures/scalar-witness/states.json"
+    ))
+    .expect("the recorded scalar states")
+});
 
 fn decode<T: serialize::Deserializable + serialize::Tagged>(bytes: &[u8]) -> Result<T> {
     let mut input = bytes;
@@ -66,6 +76,16 @@ fn attempt_id() -> String {
     hex::encode(bytes)
 }
 
+fn copy_snapshot(live: &Snapshot) -> Snapshot {
+    Snapshot {
+        chain: live.chain.clone(),
+        finalized_hash: live.finalized_hash.clone(),
+        height: live.height,
+        state: live.state.clone(),
+        block: live.block.clone(),
+    }
+}
+
 type CallAudit = fn(&[u8], &ContractState<Db>, &str, &str) -> Result<()>;
 
 struct Host<'a> {
@@ -77,9 +97,207 @@ struct Host<'a> {
     namespace: &'a str,
     key: &'a str,
     audit_call: Option<CallAudit>,
+    private_commits: Cell<u64>,
+}
+
+fn open_journal() -> Result<DirectoryJournal> {
+    DirectoryJournal::new(
+        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_JOURNAL")?),
+        Duration::from_secs(2),
+    )
+    .map_err(|_| anyhow!("typed-witness journal unavailable"))
 }
 
 impl Host<'_> {
+    fn private_revision(&self) -> Result<String> {
+        self.store
+            .revision(self.namespace)
+            .map_err(|_| anyhow!("typed-witness private revision unavailable"))
+    }
+
+    async fn fund(&self, proved: &[u8], snapshot: &Snapshot) -> Result<UnsealedTransaction> {
+        DevelopmentFunding::new(
+            self.node,
+            self.dust,
+            self.dust_parameters,
+            FeePolicy {
+                max_dust: self.policy.max_dust,
+                margin_blocks: 3,
+                max_spends: 8,
+            },
+            StdRng::from_entropy(),
+        )
+        .fund(&decode(proved)?, snapshot, self.policy)
+        .await
+        .map_err(|_| anyhow!("native funding failed"))
+    }
+
+    async fn seal(
+        &self,
+        unsealed: &[u8],
+        snapshot: &Snapshot,
+        approve: bool,
+    ) -> Result<Option<SealedTransaction>> {
+        let asked = Cell::new(false);
+        let sealed = ExplicitSeal::new(
+            |_: &UnsealedTransaction, policy: &NetworkPolicy| {
+                asked.set(policy == self.policy);
+                approve && asked.get()
+            },
+            StdRng::from_entropy(),
+        )
+        .approve_and_sign(&decode(unsealed)?, snapshot, self.policy)
+        .await
+        .ok();
+        ensure!(asked.get(), "signing did not ask for approval");
+        ensure!(sealed.is_some() == approve, "signing ignored the approval");
+        Ok(sealed)
+    }
+
+    async fn exchange(
+        &self,
+        store: &DirectoryJournal,
+        record: &RecoveryRecord,
+    ) -> Result<CasReceipt> {
+        let receipt = store
+            .compare_exchange(record)
+            .await
+            .map_err(|_| anyhow!("private CAS failed"))?;
+        self.private_commits.set(self.private_commits.get() + 1);
+        Ok(receipt)
+    }
+
+    async fn decline_signing(&self, client: &mut WitnessClient, attempt: &str) -> Result<bool> {
+        let private = (self.private_value()?, self.private_revision()?);
+        let mut snapshot = None;
+        let mut declined = false;
+        let mut status = client.command(Command::Prepare)?;
+        for _ in 0..8 {
+            let Some(request) = client.request()? else {
+                break;
+            };
+            let payload = || request.private_payload().context("request has no payload");
+            let reply = match request.metadata["operation"].as_str().unwrap_or_default() {
+                "chain.snapshot.v1" => {
+                    let live = self.node.sync()?;
+                    snapshot = Some(copy_snapshot(&live));
+                    Reply::Snapshot(live)
+                }
+                "funding.native.v1" => Reply::Funded(
+                    self.fund(payload()?, snapshot.as_ref().context("funding snapshot")?)
+                        .await?,
+                ),
+                "approval.sign.v1" => {
+                    ensure!(!declined, "a declined approval was asked again");
+                    let sealed = self
+                        .seal(
+                            payload()?,
+                            snapshot.as_ref().context("signing snapshot")?,
+                            false,
+                        )
+                        .await?;
+                    declined = sealed.is_none();
+                    sealed.map_or(Reply::Failure, Reply::Signed)
+                }
+                other => bail!("the client requested {other} without an approval"),
+            };
+            status = client.complete(request.id, reply)?;
+        }
+        ensure!(
+            client.request()?.is_none() && status["busy"] == false,
+            "the declined client is still waiting"
+        );
+        ensure!(
+            status["phase"].is_null()
+                && status["transactionId"].is_null()
+                && status["receipt"].is_null(),
+            "a declined approval left a transaction"
+        );
+        ensure!(
+            self.store.is_absent(attempt).await,
+            "a declined approval left a journal record"
+        );
+        ensure!(
+            (self.private_value()?, self.private_revision()?) == private,
+            "a declined approval changed private state"
+        );
+        Ok(declined
+            && status["status"] == "step_error"
+            && status["error"] == "noctium_client_Approval")
+    }
+
+    async fn commit_again(
+        &self,
+        target: &WitnessContractTarget,
+        attempt: &str,
+        descriptor: &[u8],
+        context: &[u8],
+    ) -> Result<()> {
+        let store = open_journal()?;
+        let private = (self.private_value()?, self.private_revision()?);
+        let mut client = target
+            .recover_client(&store, attempt, descriptor, context)
+            .await?;
+        let mut commands = [Command::Observe, Command::Commit].into_iter();
+        let mut revision = None;
+        for _ in 0..16 {
+            let status = client.poll()?;
+            let Some(request) = client.request()? else {
+                ensure!(
+                    status["status"] != "failed"
+                        && status["status"] != "step_error"
+                        && status["phase"] == "Committed",
+                    "second recovery failed: {status}"
+                );
+                if let Some(command) = commands.next() {
+                    client.command(command)?;
+                    continue;
+                }
+                ensure!(
+                    status["privateAcknowledged"] == true && status["privateCommitted"] == true,
+                    "second commit was not acknowledged"
+                );
+                ensure!(
+                    (self.private_value()?, self.private_revision()?) == private,
+                    "second commit changed private state"
+                );
+                return Ok(());
+            };
+            let payload = || request.private_payload().context("request has no payload");
+            let reply = match request.metadata["operation"].as_str().unwrap_or_default() {
+                "journal.load.v1" => {
+                    let record = store
+                        .load(attempt)
+                        .await
+                        .map_err(|_| anyhow!("second journal load failed"))?;
+                    revision = Some(record.revision);
+                    Reply::Loaded(record)
+                }
+                "chain.observe.v1" => Reply::Observed(
+                    self.node
+                        .observe(request.transaction().context("observe binding")?)
+                        .await
+                        .map_err(|_| anyhow!("second receipt observation failed"))?,
+                ),
+                "journal.persist.v1" => {
+                    let acknowledgement = store
+                        .persist(&serde_json::from_slice(payload()?)?, revision)
+                        .await
+                        .map_err(|_| anyhow!("second journal persist failed"))?;
+                    revision = Some(acknowledgement.revision);
+                    Reply::Persisted(acknowledgement)
+                }
+                "private_state.compare_exchange.v1" => Reply::Cas(
+                    self.exchange(&store, &serde_json::from_slice(payload()?)?)
+                        .await?,
+                ),
+                other => bail!("second recovery requested {other}"),
+            };
+            client.complete(request.id, reply)?;
+        }
+        bail!("second recovery exceeded the request bound")
+    }
+
     fn private_value(&self) -> Result<Option<Json>> {
         self.store
             .private_value(self.namespace, self.key)
@@ -87,10 +305,7 @@ impl Host<'_> {
     }
 
     fn context(&self, attempt: &str, providers: bool) -> Result<host::Context> {
-        let revision = self
-            .store
-            .revision(self.namespace)
-            .map_err(|_| anyhow!("typed-witness private revision unavailable"))?;
+        let revision = self.private_revision()?;
         let mut context: host::Context = serde_json::from_value(json!({
             "protocolVersion": 1,
             "namespace": self.namespace,
@@ -211,47 +426,21 @@ impl Host<'_> {
                 let reply = match request.metadata["operation"].as_str().unwrap_or_default() {
                     "chain.snapshot.v1" => {
                         let live = self.node.sync()?;
-                        snapshot = Some(Snapshot {
-                            chain: live.chain.clone(),
-                            finalized_hash: live.finalized_hash.clone(),
-                            height: live.height,
-                            state: live.state.clone(),
-                            block: live.block.clone(),
-                        });
+                        snapshot = Some(copy_snapshot(&live));
                         Reply::Snapshot(live)
                     }
                     "funding.native.v1" => Reply::Funded(
-                        DevelopmentFunding::new(
-                            self.node,
-                            self.dust,
-                            self.dust_parameters,
-                            FeePolicy {
-                                max_dust: self.policy.max_dust,
-                                margin_blocks: 3,
-                                max_spends: 8,
-                            },
-                            StdRng::from_entropy(),
-                        )
-                        .fund(
-                            &decode(payload()?)?,
-                            snapshot.as_ref().context("funding snapshot")?,
-                            self.policy,
-                        )
-                        .await
-                        .map_err(|_| anyhow!("native funding failed"))?,
+                        self.fund(payload()?, snapshot.as_ref().context("funding snapshot")?)
+                            .await?,
                     ),
                     "approval.sign.v1" => Reply::Signed(
-                        ExplicitSeal::new(
-                            |_: &UnsealedTransaction, policy: &NetworkPolicy| policy == self.policy,
-                            StdRng::from_entropy(),
-                        )
-                        .approve_and_sign(
-                            &decode(payload()?)?,
+                        self.seal(
+                            payload()?,
                             snapshot.as_ref().context("signing snapshot")?,
-                            self.policy,
+                            true,
                         )
-                        .await
-                        .map_err(|_| anyhow!("native signing failed"))?,
+                        .await?
+                        .context("native signing failed")?,
                     ),
                     "chain.submit.v1" => {
                         ensure!(submitted.is_none(), "unexpected rebroadcast");
@@ -272,11 +461,7 @@ impl Host<'_> {
                                 self.private_value()? == previous,
                                 "early write after broadcast"
                             );
-                            let reopened = DirectoryJournal::new(
-                                Path::new(&required_env("NOCTIUM_TYPED_WITNESS_JOURNAL")?),
-                                Duration::from_secs(2),
-                            )
-                            .map_err(|_| anyhow!("reopen after broadcast failed"))?;
+                            let reopened = open_journal()?;
                             client = target
                                 .recover_client(
                                     &reopened,
@@ -345,12 +530,8 @@ impl Host<'_> {
                             ensure!(writes.is_empty(), "unexpected private write");
                         }
                         Reply::Cas(
-                            reopened_store
-                                .as_ref()
-                                .unwrap_or(self.store)
-                                .compare_exchange(&record)
-                                .await
-                                .map_err(|_| anyhow!("private CAS failed"))?,
+                            self.exchange(reopened_store.as_ref().unwrap_or(self.store), &record)
+                                .await?,
                         )
                     }
                     _ => bail!("unexpected native service request"),
@@ -452,7 +633,7 @@ fn audit_proved_call(
     impact: &[transient_crypto::curve::Fr],
 ) -> Result<()> {
     use ledger::structure::{ContractAction, PedersenDowngradeable, ProofVersioned, Transaction};
-    use noctium_runtime::funding::{CONTRACT_SEGMENT, SealedTransaction};
+    use noctium_runtime::funding::CONTRACT_SEGMENT;
     use transient_crypto::{curve::Fr, proofs::ParamsVerifier};
 
     let Transaction::Standard(tx) = decode::<SealedTransaction>(bytes)? else {
@@ -474,15 +655,15 @@ fn audit_proved_call(
         .operations
         .get(&call.entry_point)
         .context("missing installed operation")?;
-    let verifier = operation.v3_vk().context("missing V3 verifier")?;
+    let verifier = operation.v4_vk().context("missing V4 verifier")?;
     let mut encoded = Vec::new();
     serialize::tagged_serialize(verifier, &mut encoded)?;
     ensure!(
         artifacts::digest(&encoded) == verifier_pin,
         "wrong installed operation verifier"
     );
-    let ProofVersioned::V3(proof) = &call.proof else {
-        bail!("expected V3 call proof");
+    let ProofVersioned::V4(proof) = &call.proof else {
+        bail!("expected V4 call proof");
     };
     let binding = <transient_crypto::commitment::PureGeneratorPedersen as PedersenDowngradeable<
         Db,
@@ -495,7 +676,7 @@ fn audit_proved_call(
         "unexpected call public statement"
     );
     let params = std::fs::read(
-        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?).join("bls_midnight_2p7"),
+        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?).join("bls_midnight_2p9"),
     )?;
     ensure!(
         artifacts::digest(&params) == EXPECTED_PARAMETERS_SHA256,
@@ -626,7 +807,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
     )?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     let circuit_sha256 = artifacts::digest(bundle.file(Role::Circuit)?);
-    let compiler_revision = bundle.manifest().compiler.source_revision.clone();
+    let compiler_digest = bundle.manifest().compiler.source_digest.clone();
     let control_sha256 = artifacts::digest(bundle.file(Role::WitnessControl)?);
     let plan_sha256 = artifacts::digest(bundle.file(Role::Plan)?);
     let pair_identity = if scenario == Scenario::Pair {
@@ -637,8 +818,8 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let (key, entrypoint, cell, audit_call): (_, _, _, Option<CallAudit>) = match scenario {
         Scenario::Scalar => {
             ensure!(
-                circuit_sha256 == EXPECTED_CIRCUIT_SHA256,
-                "bundle circuit differs from published K7 typed-witness receipts"
+                circuit_sha256 == STATES.circuit_sha256,
+                "bundle circuit differs from published K9 typed-witness receipts"
             );
             (KEY, "claim", "total", None)
         }
@@ -656,15 +837,15 @@ async fn run(scenario: Scenario) -> Result<Json> {
         required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,
     )?;
-    let parameters = cache.parameters(7).await?;
+    let parameters = cache.parameters(EXPECTED_K).await?;
     ensure!(
         parameters.sha256() == EXPECTED_PARAMETERS_SHA256,
-        "unexpected trusted K7 parameter digest"
+        "unexpected trusted K9 parameter digest"
     );
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -697,11 +878,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         &mut OsRng,
     )?;
     let namespace = format!("rust-typed-witness-{}", target.contract_address());
-    let store = DirectoryJournal::new(
-        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_JOURNAL")?),
-        Duration::from_secs(2),
-    )
-    .map_err(|_| anyhow!("typed-witness journal unavailable"))?;
+    let store = open_journal()?;
     let host = Host {
         node: &node,
         policy: &policy,
@@ -711,6 +888,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         namespace: &namespace,
         key,
         audit_call,
+        private_commits: Cell::new(0),
     };
     ensure!(
         host.private_value()?.is_none(),
@@ -732,6 +910,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "hostContext": host.context(&attempt_id(), false)?,
         "stages": []
     }))?;
+    target.check_keys(&parameters)?;
     let deployment = target.start_deployment_client(entrypoint, &descriptor, &deployment_setup)?;
     let expected_state =
         |total: &str| create_state(&plan, &BTreeMap::from([(cell.into(), json!(total))]));
@@ -760,7 +939,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         identity.insert("genesis".into(), json!(policy.genesis));
         identity.insert("profile".into(), json!(policy.profile));
         identity.insert("parametersSha256".into(), json!(parameters.sha256()));
-        identity.insert("compilerRevision".into(), json!(compiler_revision));
+        identity.insert("compilerDigest".into(), json!(compiler_digest));
         return Ok(Json::Object(identity));
     }
     if scenario == Scenario::Counter {
@@ -811,6 +990,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         ]),
         host.context(&attempt, true)?,
         &parameters,
+        &node.sync()?.state.parameters,
     )?;
     let callbacks = run_source(&mut execution, &attempt)?;
     let mut proof = execution.prepare_contract_proof(&mut OsRng)?;
@@ -826,14 +1006,28 @@ async fn run(scenario: Scenario) -> Result<Json> {
         proved.contract_address() == target.contract_address(),
         "proof changed the contract target"
     );
+    let mut client = proved.start_call_client(&descriptor)?;
+    let context = zeroize::Zeroizing::new(client.recovery_context()?.to_vec());
+    let deployed = node.finalized_contract_state(target.contract_address())?;
+    let approval_denied = host.decline_signing(&mut client, &attempt).await?;
+    ensure!(
+        node.finalized_contract_state(target.contract_address())?
+            .bytes
+            == deployed.bytes,
+        "a declined approval changed the contract"
+    );
+    let deployment_commits = host.private_commits.get();
     let (final_state, receipt, recovery) = host
         .finalize_with_restart(
-            proved.start_call_client(&descriptor)?,
+            client,
             &expected_state("14")?,
             Some("14"),
             Some((&target, &attempt, &descriptor)),
         )
         .await?;
+    host.commit_again(&target, &attempt, &descriptor, &context)
+        .await?;
+    let private_commits = host.private_commits.get() - deployment_commits;
     ensure!(receipt["event"] == "Call", "wrong call receipt");
     ensure!(
         receipt["contractAddress"] == target.contract_address(),
@@ -842,11 +1036,11 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let finalized = node.finalized_contract_state(target.contract_address())?;
     let state_sha256 = artifacts::digest(&finalized.bytes);
     ensure!(
-        state_sha256 == EXPECTED_STATE_SHA256,
+        state_sha256 == STATES.call_sha256,
         "finalized state differs from browser and Swift receipts"
     );
     ensure!(
-        finalized.bytes.len() == 1_482,
+        finalized.bytes.len() == STATES.state_bytes,
         "unexpected finalized state length"
     );
     ensure!(
@@ -863,11 +1057,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
             .is_some_and(|value| value["value"] == "14"),
         "private commit missing"
     );
-    let reopened = DirectoryJournal::new(
-        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_JOURNAL")?),
-        Duration::from_secs(2),
-    )
-    .map_err(|_| anyhow!("typed-witness journal did not reopen"))?;
+    let reopened = open_journal()?;
     let private_revision = reopened
         .revision(&namespace)
         .map_err(|_| anyhow!("typed-witness private revision unavailable"))?;
@@ -887,12 +1077,13 @@ async fn run(scenario: Scenario) -> Result<Json> {
 
     Ok(json!({
         "entrypoint": "TypedWitness.ScalarWitness.claim",
-        "compilerRevision": compiler_revision,
+        "compilerDigest": compiler_digest,
         "witnessControlSha256": control_sha256,
-        "k": 7,
+        "k": EXPECTED_K,
         "recovery": recovery,
         "profile": policy.profile,
         "genesis": policy.genesis,
+        "maxDust": policy.max_dust.to_string(),
         "manifestSha256": bundle_pin,
         "circuitSha256": circuit_sha256,
         "impactSha256": plan_sha256,
@@ -900,7 +1091,8 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "providerCalls": callbacks,
         "sourceResult": "14",
         "privateValue": "14",
-        "privateCommits": 1,
+        "approvalDenied": approval_denied,
+        "privateCommits": private_commits,
         "privateRevision": private_revision,
         "deployment": deployment_receipt,
         "receipt": receipt,
@@ -920,15 +1112,15 @@ async fn run_block_time() -> Result<Json> {
         required_env("NOCTIUM_BLOCK_TIME_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,
     )?;
-    let parameters = cache.parameters(7).await?;
+    let parameters = cache.parameters(EXPECTED_K).await?;
     ensure!(
         parameters.sha256() == EXPECTED_PARAMETERS_SHA256,
-        "unexpected trusted K7 parameter digest"
+        "unexpected trusted K9 parameter digest"
     );
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -970,6 +1162,7 @@ async fn run_block_time() -> Result<Json> {
         namespace: &namespace,
         key: KEY,
         audit_call: None,
+        private_commits: Cell::new(0),
     };
     ensure!(
         host.private_value()?.is_none(),
@@ -991,6 +1184,7 @@ async fn run_block_time() -> Result<Json> {
         "hostContext": host.context(&attempt_id(), false)?,
         "stages": []
     }))?;
+    target.check_keys(&parameters)?;
     let deployment = target.start_deployment_client("checkTime", &descriptor, &deployment_setup)?;
     let expected_state =
         |total: &str| create_state(&plan, &BTreeMap::from([("total".into(), json!(total))]));
@@ -1016,11 +1210,14 @@ async fn run_block_time() -> Result<Json> {
         ]),
         host.block_time_context(&attempt)?,
         &parameters,
+        &node.sync()?.state.parameters,
     )?;
     run_block_time_source(&mut execution, &attempt)?;
-    ensure!(
-        execution.prepare_contract_proof(&mut OsRng).is_err(),
-        "block-time proof prepared without authenticated block context"
+    let mut refusals = refusal::Refusals::default();
+    refusals.add(
+        "a proof without the finalized block",
+        execution.prepare_contract_proof(&mut OsRng),
+        "noctium_proof_InvalidPrivateInput",
     );
     let mut proof = node.prepare_contract_witness_proof(&mut execution, &mut OsRng)?;
     let mut proved = proof
@@ -1064,21 +1261,21 @@ async fn run_block_time() -> Result<Json> {
         "deployment": deployment_receipt,
         "receipt": receipt,
         "exactStateSha256": artifacts::digest(&finalized.bytes),
-        "blockTimeBound": true
+        "refused": refusals.reasons()
     }))
 }
 
 #[test]
-#[ignore = "requires the pinned K7 bundle, SRS/dust cache, and funded Ledger 9 development node"]
+#[ignore = "requires the pinned K9 bundle, SRS/dust cache, and funded development node"]
 fn rust_typed_witness_k7_finalizes_and_commits() {
     println!(
         "{}",
-        block_on(run(Scenario::Scalar)).expect("Rust K7 typed-witness localnet qualification")
+        block_on(run(Scenario::Scalar)).expect("Rust K9 typed-witness localnet qualification")
     );
 }
 
 #[test]
-#[ignore = "requires the pinned block-time witness bundle, SRS/dust cache, and funded Ledger 9 development node"]
+#[ignore = "requires the pinned block-time witness bundle, SRS/dust cache, and funded development node"]
 fn rust_typed_witness_block_time_uses_finalized_node_context() {
     println!(
         "{}",

@@ -204,7 +204,7 @@ theorem lowerEntrypoint_scalarCall_impactPayloads
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected →
         ∀ requirement ∈ expected.inputs, requirement.activityGuard = none) :
     ∃ plan expected,
-      Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       ∀ {hash streams witness groups},
         CircuitSatisfies hash call.body streams witness groups →

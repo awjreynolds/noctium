@@ -12,7 +12,7 @@ private def instruction (opcode : String) (fields : List (String × Json)) : Jso
   Json.mkObj (("op", toJson opcode) :: fields)
 
 private def root (instructions : List Json) : Json := Json.mkObj [
-  ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
+  ("version", Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
   ("inputs", Json.arr #[]), ("outputs", Json.arr #[nativeType]),
   ("do_communications_commitment", toJson false), ("instructions", toJson instructions)]
 

@@ -66,7 +66,7 @@ The theorem does not assume normalization preservation, a cache invariant, sourc
 
 `ScalarImmediate.fieldImmediate_exact` proves exact emitted-constant parsing. `ScalarInstructionEncoding` proves actual emitted instruction encodings. `ScalarRangeLowering` proves actual UInt constraint-emission witness extension. `ScalarAllocation` proves actual allocation/count monotonicity. `ScalarAdmission` derives identifier and resource facts from actual entry checks, including the final allocation budget used for every recursive subtree. `ScalarStateExtensions`, `ScalarCache` and `ScalarWitness` establish alias, cache and old-assignment frames from the actual empty initial state.
 
-CSE formerly stored pretty-printed tuple keys. Its cache now uses the actual opcode, ordered operand list and optional Nat hash domain as a flat structural key. This removes an unrelated printer-injectivity obligation. Exact byte parity passed across 38 freshly emitted scalar, helper, private-claim and host-control artifact files. A direct IR fixture also preserved bytes across nested shadowing/CSE, escaped and Unicode operand names, opcode/arity differences and distinct hash domains. Its eight independent raw-witness cases passed the pinned 3.2.1 checker. Native compilation used k=7 and 108 rows. The native proof server produced and self-verified a 3,852-byte proof (SHA256 `bf03b67318b56c866bcae312917c0cfe91d9f408204cd5b23ecefaea9583eb76`), after the dedicated server cache received the official k=7 parameters. No ledger transaction was submitted.
+CSE formerly stored pretty-printed tuple keys. Its cache now uses the actual opcode, ordered operand list and optional Nat hash domain as a flat structural key. This removes an unrelated printer-injectivity obligation. [ScalarCseParity](../../tests/ScalarCseParity.lean) checks that keys differ for another opcode, arity, operand order or hash domain.
 
 Claim-specific exact byte parsing and artifact certificates were qualified in issue #56. Generic raw-byte implementation agreement and artifact binding remain outside this scalar library package. Guarded source lowering stays disabled until its separate qualification. Composite and foreign representations, general state lowering, frontend helper elaboration, other native primitives and whole-compiler claims remain outside this scalar theorem package.
 
@@ -80,11 +80,15 @@ Export/replay of the normalization and expected-circuit roots admits only `prope
 
 ## Exact proof-role audit
 
-`ScalarExportAudit` requires both generic soundness and native-witness completeness roles. It obtains their required kernel types from fixed declarations in an independently reviewed model export. Candidate proof names never select their expected statements. The checker requires each role in the candidate export, merges exact trusted declarations, replays the data in a fresh kernel environment, compares types with `Kernel.isDefEq` and traverses actual bodies through `Verification.Audit.axiomsIn`.
+`tests/ScalarCircuitRoles.lean` states both generic roles in full: soundness and native-witness completeness. It gives each statement the maintained theorem as its proof, so a theorem that proves less does not compile. It also lists the axioms of both theorems, which must be exactly `propext`, `Classical.choice` and `Quot.sound`. The lean job of `ci.yml` runs it. `scripts/proofs/replay-scalar-roles.py` exports both theorems, checks that the export holds them and no axiom beyond those three, and replays it in a fresh kernel. The assurance job runs it. Neither check pins the definitions that the statements use.
 
-`scripts/proofs/audit-scalar-proof.py` requires an explicit trusted model SHA256, retains input bytes before checking and strips custom Lean import paths. Candidate modules and initializers are not imported. The result explicitly leaves compiler-build authentication, whole-compiler verification, general ledger state preservation and deployed identity unchecked.
+The qualification below used a separate auditor, which was removed later because nothing else used it. The files are still present at the qualified commit:
 
-The regression driver `check-scalar-proof-audit.py` tests swapped, missing and weakened roles, a transitive forbidden axiom and a wrong model pin. Its locally generated baseline is a test fixture, not independent model review. The final package requires the externally reviewed model pin. A model or candidate missing the completeness role is rejected. Soundness alone never receives a complete audit result. The final two-role export measures 71,177,434 bytes, so this isolated checker uses a 96 MiB cap with early oversized-file rejection. Bounded regular-file retention also rejects FIFO input before parsing.
+- `ScalarExportAudit` obtained the required kernel types from fixed declarations in an independently reviewed model export. Candidate proof names never selected their expected statements. It required both roles in the candidate export, replayed the data in a fresh kernel environment and compared types with `Kernel.isDefEq`.
+- `scripts/proofs/audit-scalar-proof.py` required an explicit trusted model SHA256, retained input bytes before checking and stripped custom Lean import paths. Its result left compiler-build authentication, whole-compiler verification, general ledger state preservation and deployed identity unchecked.
+- `scripts/proofs/check-scalar-proof-audit.py` tested swapped, missing and weakened roles, a transitive forbidden axiom, a wrong model pin, an oversized export and a FIFO.
+
+The maintained export auditor is `scripts/proofs/audit-source-proof.py`. `scripts/proofs/check-registration.py` shows the same refusals there, for the functional and privacy roles of a source proof.
 
 ## Published qualification
 
@@ -92,7 +96,7 @@ The regression driver `check-scalar-proof-audit.py` tests swapped, missing and w
 
 A separate export from that fresh build reproduced the reviewed 71,177,434-byte model, SHA-256 `6e9b4da95bc6bdf305b5a8e32be7585e62ed74efc6942287ff8c38d7828c98d9`. The parent supplied this independent pin to a separate fresh-kernel audit of both candidate roles. Both roles passed exact statement and three-axiom checks. The worker's local mutation suite also rejected all seven swapped/missing/weakened/axiom/pin/size/FIFO cases. Its locally generated baseline is labelled as local, separately from the parent's independently rebuilt model.
 
-Reproduce the reviewed model from the pinned source and Lean toolchain:
+Reproduce the reviewed model from the pinned source and Lean toolchain. The commands use the auditor of that commit:
 
 ```sh
 git worktree add --detach /absolute/path/to/scalar-proof-source 6ed98d2991b14146176da7028588404464d0ba5a

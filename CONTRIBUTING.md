@@ -148,11 +148,15 @@ lake env lean tests/StructuredCells.lean
 
 Run the affected checks locally and include their results in the PR. Automatic
 PR checks cover changed lines, Python and shell syntax, branding and retained
-evidence. Documentation-only Markdown and factory changes skip compiler checks.
+evidence. They read stored receipts and repeat no ledger call, so a green result
+shows that the records agree, not that the current code works. They never build
+the compiler or run a Lean test. A PR that changes
+only Markdown or factory files skips this workflow. A separate workflow checks
+relative links on every PR.
 
 For a broad local Lean pass, run `bash scripts/check-lean.sh`. For full Linux
 integration, manually run [POC compiler checks](.github/workflows/ci.yml)
-on the desired branch. [Native proof generation](.github/workflows/zkir321-proof-smoke.yml)
+on the desired branch. [Native proof generation](.github/workflows/native-proofs.yml)
 is a separate manual run. Neither integration workflow runs on merge.
 
 Choose a source check after building the compiler:
@@ -169,10 +173,10 @@ For Rust changes, install Rust 1.100.0 and a native C build toolchain, then run 
 
 ```sh
 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-  --no-default-features --features zkir-321 --test structured_cells
+  --test structured_cells
 ```
 
-The [native client guide](docs/development/native-client.md#retained-qualification) adds the optional `localnet` feature, exclusive 3.2.1 profile and real-chain prerequisites. Do not interpret an ordinary test pass as a new proof or ledger qualification.
+The [native client guide](docs/development/native-client.md#retained-qualification) adds the optional `localnet` feature and real-chain prerequisites. Do not interpret an ordinary test pass as a new proof or ledger qualification.
 
 ## Look up capability evidence
 
@@ -184,9 +188,11 @@ python3 scripts/query-capability.py zkir ZKIR-OP-ENCODE
 python3 scripts/query-capability.py composition effect.writeCell
 ```
 
-Add `--full` for the row's acceptance details and evidence paths. The ZKIR view includes the later source snapshot alongside the historical audit row. Registration records a source route. Qualification still depends on the evidence for the exact profile and scope.
+Add `--full` for the row's acceptance details and evidence paths. The ZKIR view includes an earlier source snapshot alongside the audited row, each with its date. Registration records a source route. Qualification still depends on the evidence for the exact profile and scope.
 
-The `composition` view shows which operation, type and control-flow combinations the compiler admits, with their proof status or diagnostic. After a compiler change, run `python3 scripts/check-compositions.py`. The [composition guide](docs/compatibility/compositions.md) explains how to update the inventory.
+The `composition` view shows which operation, type and control-flow combinations the compiler admits, with their proof status or diagnostic. After a compiler change, run `python3 scripts/check-compositions.py`. It builds the library modules that it reads. The [composition guide](docs/compatibility/compositions.md) explains how to update the inventory.
+
+Each ZKIR row lists the operand types that the pinned circuit synthesis admits. `python3 scripts/check-zkir-overloads.py` derives that list again from the pinned source and compares it with the rows. The [overload guide](docs/compatibility/zkir-overloads.md) explains the statuses and how to update them.
 
 ## Focused local fixture generation
 
@@ -195,7 +201,7 @@ Run the CLI through Lean's interpreter to emit fixtures for local checks.
 ```sh
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 lake env lean --run NoctiumMain.lean compile examples/PrivateClaim.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output build/experiments/private-claim
 ```
 
@@ -204,8 +210,8 @@ Choose a new or empty output directory and remove it after the check. Use `lake 
 ## Reuse Lean builds across worktrees
 
 Source the local environment helper from any worktree. It finds the shared
-main checkout and sets common Lake and Cargo caches. It also selects the pinned
-project toolchains when they are installed. Caller-provided paths take priority.
+main checkout and sets a common Lake cache. It also selects the pinned project
+toolchains when they are installed. Caller-provided paths take priority.
 Standalone Cargo tools and experiments share the runtime's lean development
 settings. The helper disables incremental compilation and debug symbols by
 default. Set `CARGO_INCREMENTAL=1` or `CARGO_PROFILE_DEV_DEBUG=2` before
@@ -217,9 +223,18 @@ source scripts/noctium-dev-env.sh
 lake build noctium Noctium:shared
 ```
 
+Rust programs go to `runtime/target` in the checkout that you source the helper
+from. Do not share that directory between checkouts. Cargo gives our crates the
+same name in every checkout and compares only file times, so it can run the
+library, tools and tests of another checkout without a message. The same holds
+for an unpacked `git archive`, whose files keep the time of the commit: build it
+in an empty target. A worktree's target takes about 5 to 8 GB and goes away with
+`git worktree remove`.
+
 For an isolated build, set `LAKE_CACHE_DIR` or `CARGO_TARGET_DIR` before
-sourcing the helper. Package scripts use the shared Cargo target by default and
-respect an explicit `CARGO_TARGET_DIR`.
+sourcing the helper. Scripts choose the target through `scripts/cargo-target.sh`
+or `scripts/cargo_target.py` and respect an explicit `CARGO_TARGET_DIR`. Run
+`python3 -B tests/test_cargo_target.py` after a change to that rule.
 
 The first build populates the cache. Lake matches artifacts to their build
 inputs, so branches reuse the matching modules and rebuild changed ones and
@@ -232,9 +247,9 @@ run `python3 scripts/prune-local-lake-cache.py` to preview entries older than
 old Lake artifacts unused by retained records. Records from other packages
 also protect their artifacts. The pruner refuses linked cache directories.
 Run `python3 -B tests/test_local_lake_pruning.py` for disposable cache tests.
-Keep Rust builds on one shared `runtime/target` and
-use `cargo clean --manifest-path runtime/Cargo.toml -p noctium-runtime --dry-run`
-to preview package cleanup when Rust builds stop. Remove completed worktrees
+When Rust builds stop, use
+`cargo clean --manifest-path runtime/Cargo.toml -p noctium-runtime --dry-run`
+to preview package cleanup. Remove completed worktrees
 with `git worktree remove` after checking their source changes and private
 state. Do not delete Cargo's internal hash directories by hand.
 

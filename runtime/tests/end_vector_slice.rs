@@ -1,8 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
+use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -17,18 +15,21 @@ fn terminal_empty_vector_slice_preserves_type_and_checks_discarded_input() -> Re
     let oracle: serde_json::Value =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
     assert_eq!(oracle["terminal"], json!([]));
-    assert!(oracle["wrongTypeDiagnostic"]
-        .as_str()
-        .unwrap()
-        .contains("terminal argument 1"));
+    assert!(
+        oracle["wrongTypeDiagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("terminal argument 1")
+    );
     assert_eq!(plan.circuit.inputs.len(), 2);
     assert_eq!(plan.circuit.inputs[0].name, "payload.0");
     assert_eq!(plan.circuit.inputs[1].name, "payload.1");
-    assert!(plan
-        .circuit
-        .inputs
-        .iter()
-        .all(|input| input.visibility == "public"));
+    assert!(
+        plan.circuit
+            .inputs
+            .iter()
+            .all(|input| input.visibility == "public")
+    );
     assert!(
         plan.circuit.outputs.is_empty(),
         "empty vector emitted a flattened result field"

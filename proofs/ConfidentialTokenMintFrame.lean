@@ -202,8 +202,8 @@ private theorem readCell_none_preserves (ctx : EvalContext) (frame result : Fram
       (.readCell name destination ty) none = .ok result) :
     projection result = projection frame := by
   rw [runGuardedEffectStep_unguarded_readCell] at success
-  rw [runEffectsWithEnv_singleton_no_writeTarget ctx
-    (.readCell name destination ty) frame.1 frame.2 rfl] at success
+  rw [runEffectsWithEnv_singleton ctx
+    (.readCell name destination ty) frame.1 frame.2] at success
   obtain ⟨value, rfl⟩ := readCell_success_shape ctx frame.1 frame.2
     name destination ty result success
   simp [projection, lookup_cons_fresh destination (Value.pack ty value) frame.1
@@ -215,8 +215,8 @@ private theorem require_none_preserves (ctx : EvalContext) (frame result : Frame
       (.require condition) none = .ok result) :
     projection result = projection frame := by
   rw [runGuardedEffectStep_unguarded_require] at success
-  rw [runEffectsWithEnv_singleton_no_writeTarget ctx
-    (.require condition) frame.1 frame.2 rfl] at success
+  rw [runEffectsWithEnv_singleton ctx
+    (.require condition) frame.1 frame.2] at success
   dsimp [runEffectWithEnv] at success
   cases guardEval : condition.eval ctx frame.1 with
   | error message => simp [guardEval, Except.bind, Bind.bind] at success
@@ -232,19 +232,17 @@ private theorem memberPath_none_preserves (ctx : EvalContext) (frame result : Fr
     projection result = projection frame := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
   have shape : ∃ value,
       result = ((destination, .bool value) :: frame.1, frame.2) := by
     cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+    | error message => simp [path, Except.bind, Bind.bind] at success
     | ok evaluated =>
       cases rootLookup : frame.2.trees.lookup name with
       | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
       | some root =>
         cases memberResult : (mint_semantics_helper% treeMember) root evaluated with
         | error message => simp [path, rootLookup, memberResult, Except.bind,
-            Bind.bind, Pure.pure, Except.pure] at success
+            Bind.bind] at success
         | ok value =>
           refine ⟨value, ?_⟩
           simp [path, rootLookup, memberResult, Except.bind, Bind.bind,
@@ -263,19 +261,17 @@ private theorem counterRead_none_preserves (ctx : EvalContext) (frame result : F
     projection result = projection frame := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
   have shape : ∃ value,
       result = ((destination, .uint (2 ^ 64 - 1) value) :: frame.1, frame.2) := by
     cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+    | error message => simp [path, Except.bind, Bind.bind] at success
     | ok evaluated =>
       cases rootLookup : frame.2.trees.lookup name with
       | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
       | some root =>
         cases counterResult : (mint_semantics_helper% counterValueAt) ctx root evaluated with
         | error message => simp [path, rootLookup, counterResult, Except.bind,
-            Bind.bind, Pure.pure, Except.pure] at success
+            Bind.bind] at success
         | ok value =>
           refine ⟨value, ?_⟩
           simp [path, rootLookup, counterResult, Except.bind, Bind.bind,
@@ -294,8 +290,7 @@ private theorem counterAdjust_none_preserves (ctx : EvalContext) (frame result :
     projection result = projection frame := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
+  dsimp only at success
   repeat' first
     | (cases success; rfl)
     | mint_peel_success success
@@ -307,24 +302,20 @@ private theorem counterReset_active_preserves (ctx : EvalContext) (frame result 
       (.counterReset name keys) = .ok result) :
     projection result = projection frame := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.counterReset name keys) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : frame.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases updated : (mint_semantics_helper% treeSet) root evaluated
-            (.scalar (.uint (2 ^ 64 - 1) 0)) with
-        | none => simp [preflight, path, rootLookup, updated, Except.bind,
-            Bind.bind] at success
-        | some nextTree =>
-          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-          cases success
-          rfl
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : frame.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases updated : (mint_semantics_helper% treeSet) root evaluated
+          (.scalar (.uint (2 ^ 64 - 1) 0)) with
+      | none => simp [path, rootLookup, updated, Except.bind,
+          Bind.bind] at success
+      | some nextTree =>
+        simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+        cases success
+        rfl
 
 private theorem counterReset_some_preserves (ctx : EvalContext) (frame result : Frame)
     (name : String) (keys : List PathKey) (guard : Expr .bool)
@@ -349,23 +340,19 @@ private theorem listReset_active_preserves (ctx : EvalContext) (frame result : F
       (.listReset name keys) = .ok result) :
     projection result = projection frame := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.listReset name keys) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : frame.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
-        | none => simp [preflight, path, rootLookup, updated, Except.bind,
-            Bind.bind] at success
-        | some nextTree =>
-          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-          cases success
-          rfl
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : frame.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
+      | none => simp [path, rootLookup, updated, Except.bind,
+          Bind.bind] at success
+      | some nextTree =>
+        simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+        cases success
+        rfl
 
 private theorem listReset_some_preserves (ctx : EvalContext) (frame result : Frame)
     (name : String) (keys : List PathKey) (guard : Expr .bool)
@@ -392,8 +379,7 @@ private theorem listPushFront_none_preserves (ctx : EvalContext) (frame result :
     projection result = projection frame := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
+  dsimp only at success
   repeat' first
     | (cases success; rfl)
     | mint_peel_success success
@@ -407,8 +393,7 @@ private theorem writeCompositePath_none_preserves (ctx : EvalContext) (frame res
     projection result = projection frame := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
+  dsimp only at success
   repeat' first
     | (cases success; rfl)
     | mint_peel_success success
@@ -423,8 +408,7 @@ private theorem readCompositePath_none_preserves (ctx : EvalContext) (frame resu
     projection result = projection frame := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
+  dsimp only at success
   repeat' first
     | (cases success; rfl)
     | mint_peel_success success
@@ -452,7 +436,6 @@ private theorem mint_prefix_projection (ctx : EvalContext) (env : EvalEnv) (stat
   unfold runMintPrefix at success
   rw [runEffectsWithGuardsAndEnv, valid, guarded] at success
   simp only [ite_true] at success
-  mint_peel_success success
   change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
     (_ : Effect × Nat → Frame → Except String (ForInStep Frame))) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at success

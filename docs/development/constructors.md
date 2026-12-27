@@ -116,20 +116,16 @@ Entry points and helpers read a sealed Map. Source validation rejects writes
 to it, and the native checker rejects a prepared call that changes it.
 
 The fixture compares a seeded Native/Field-to-UInt64 Map and an empty sealed
-Map against Compact 0.36.1. Both preserve the Maps during a write to a
+Map against Compact 0.38.0. Both preserve the Maps during a write to a
 neighboring Cell. The native checker rejects a constructor insert aimed at
 a scalar Cell and an entrypoint write aimed at the sealed Map. Point
-`NOCTIUM_SEALED_MAP_CONSTRUCTOR_DIR` at fresh ZKIR 3.2.1 compiler output to
+`NOCTIUM_SEALED_MAP_CONSTRUCTOR_DIR` at fresh compiler output to
 run the Rust case. Other Map layouts remain open.
 [Lean fixture](../../tests/SealedMapConstructor.lean) ·
 [Compact oracle](../../tests/compact/sealed-map-constructor.mjs) ·
 [Native checker](../../runtime/tests/sealed_map_constructor.rs)
 
-Ledger 9.1.0.1 finalized deployment at localnet height 50646. Decoded state
-matched the exact native constructor output with key 5, value 42 and an empty
-neighboring sealed Map. The `get` call finalized at height 50649 with the
-same full contract state digest. The lookup relation used K7 and 84 rows.
-[Finalized receipt](sealed-map-localnet-receipt.json)
+The funded read returned 42 for key 5 and preserved the adjacent empty Map. [Finalized receipt](sealed-map-localnet-receipt.json)
 
 ## Seed a Counter and a scalar List
 
@@ -153,15 +149,12 @@ writes to them.
 With `amount = 5` and `first = 17`, the pinned Compact oracle and the native
 checker agree on Counter 70005, List length 2 and head 42. The Compact
 fixture splits the constant 70000 into two UInt16 increments. Noctium's
-native `inspect` relation uses K7 and 116 rows.
+native `inspect` relation uses the K9 parameters.
 [Lean fixture](../../tests/SealedRootCounterListConstructor.lean) ·
 [Compact oracle](../../tests/compact/sealed-counter-list-constructor.mjs) ·
 [Native checker](../../runtime/tests/sealed_counter_list_constructor.rs)
 
-Ledger 9.1.0.1 finalized deployment at localnet height 51062. The state
-matched the native constructor output. The `inspect` call finalized at
-height 51065 and preserved the exact deployed state bytes.
-[Finalized receipt](sealed-counter-list-localnet-receipt.json)
+The deployed state matched the constructor output. Inspection preserved every byte. [Finalized receipt](sealed-counter-list-localnet-receipt.json)
 
 ## Seed a Set
 
@@ -179,14 +172,12 @@ reject entrypoint mutations. Ordinary Sets share the same constructor syntax.
 
 The Lean artifact and Compact reference cover two inserts of key 17, a read
 confirming size 1, and an adjacent empty sealed Set. The Compact reference also
-checks an absent key. The native relation uses K7 and 120 rows.
+checks an absent key. The native relation uses the K9 parameters.
 [Lean fixture](../../tests/SealedRootSetConstructor.lean) ·
 [Compact oracle](../../tests/compact/sealed-set-constructor.mjs) ·
 [Native checker](../../runtime/tests/sealed_set_constructor.rs)
 
-Ledger 9.1.0.1 finalized deployment at localnet height 51343. The state
-matched the native constructor output. The read at 51346 preserved the full
-deployed state bytes. [Finalized receipt](sealed-set-localnet-receipt.json)
+Inspection left the deployed Set unchanged. [Finalized receipt](sealed-set-localnet-receipt.json)
 
 ## Guard a Set insert
 
@@ -216,12 +207,10 @@ This initializes a root record Cell and inserts into a root Bytes32-keyed
 record Map. Field order and nominal types follow the declared schema.
 Actions run in source order, so the second insert overwrites the first.
 The compiler rejects substituting another alias or a raw UInt for a nominal
-field. [Lean fixture](../../tests/RecordConstructor.lean) · [Compact 0.36.1 comparison](../../tests/compact/nominal-uint.mjs)
+field. [Lean fixture](../../tests/RecordConstructor.lean) · [Compact 0.38.0 comparison](../../tests/compact/nominal-uint.mjs)
 
-The native constructor, the pinned Compact fixture and the finalized Ledger
-9.1.0.1 state agree on the selected fields. The funded inspect call returned
-both records and preserved the exact deployed state bytes.
-[Finalized receipt](record-constructor-localnet-receipt.json)
+The native constructor and the pinned Compact fixture agree on the selected
+fields. The Cell and Map both returned amount 19, count 7 and an active flag. The read preserved the state. [Finalized receipt](record-constructor-localnet-receipt.json)
 
 Use `when enabled insert positions[key] := fields(...)` for a guarded record
 Map insertion. The constructor evaluates the Bool guard before the key and
@@ -240,13 +229,12 @@ rejects an Impact plan that writes the sealed slot.
 
 The nested Bytes40 case initializes a sealed record Cell with 35 nonzero
 bytes followed by five zero bytes, a Native marker, and a UInt64 maximum.
-Compact 0.36.1 and the native checker read back the exact fields. The
+Compact 0.38.0 and the native checker read back the exact fields. The
 neighboring `touch` entrypoint writes 37 to an ordinary Cell while the sealed
 record's serialized bytes stay identical. Lean and Compact reject a direct
-write to the record, and the native runtime rejects a forged write plan. A
-funded Ledger 9.1.0.1 deployment and call finalized at heights 55627 and
-55630, preserving the sealed slot digest `381bfaa97dd0e3b73738dcc16e344e8d053bcbf10ee88d8ba4dde44eb82a6c8c`.
-[Lean fixture](../../tests/SealedNestedBytes40Cell.lean) · [Compact comparison](../../tests/compact/sealed-nested-bytes40-cell.mjs) · [Native replay](../../runtime/tests/sealed_nested_bytes40.rs) · [Funded test](../../runtime/tests/sealed_nested_bytes40_localnet.rs) · [Finalized receipt](sealed-nested-bytes40-localnet-receipt.json)
+write to the record, and the native runtime rejects a forged write plan.
+The finalized call changed the neighboring Cell to 37 and preserved the sealed bytes. [Finalized receipt](sealed-nested-bytes40-localnet-receipt.json)
+[Lean fixture](../../tests/SealedNestedBytes40Cell.lean) · [Compact comparison](../../tests/compact/sealed-nested-bytes40-cell.mjs) · [Native replay](../../runtime/tests/sealed_nested_bytes40.rs) · [Funded test](../../runtime/tests/sealed_nested_bytes40_localnet.rs)
 
 ## Initialize a nested record Cell
 
@@ -289,17 +277,17 @@ uses the exact UTF-8 byte count. `decode_opaque_string` checks Compress alignmen
 the byte limit, FAB normal form and UTF-8. The pinned reference exercises the
 same text in a Compact constructor and Map. [Reference runner](../../tests/compact/opaque-string-cases.mjs)
 
-Run the reference with absolute paths for Compact 0.36.1 (`COMPACTC_0361`)
-and `@midnight-ntwrk/compact-runtime` 0.21.0 (`COMPACT_RUNTIME_0210`).
+Run the reference with absolute paths for Compact 0.38.0 (`COMPACTC`)
+and `@midnightntwrk/compact-runtime-v2` 0.23.0 (`COMPACT_RUNTIME`).
 
 ```sh
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-"$COMPACTC_0361" --version | grep -E '^0\.36\.1 \(7fa3a117c'
-test "$(node -p 'require(process.argv[1]).version' "$COMPACT_RUNTIME_0210/package.json")" = '0.21.0'
-"$COMPACTC_0361" --skip-zk tests/compact/OpaqueStringCases.compact "$scratch/compact"
-mkdir -p "$scratch/node_modules/@midnight-ntwrk"
-ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+"$COMPACTC" --version | grep -E '^0\.38\.0 \(d542da7d7'
+test "$(node -p 'require(process.argv[1]).version' "$COMPACT_RUNTIME/package.json")" = '0.23.0'
+"$COMPACTC" --feature-ledger-10 --skip-zk tests/compact/OpaqueStringCases.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnightntwrk"
+ln -s "$COMPACT_RUNTIME" "$scratch/node_modules/@midnightntwrk/compact-runtime-v2"
 cp tests/compact/opaque-string-cases.mjs "$scratch/opaque-string-cases.mjs"
 node "$scratch/opaque-string-cases.mjs"
 ```

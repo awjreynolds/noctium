@@ -5,29 +5,62 @@ import io
 import json
 from pathlib import Path
 import runpy
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/replay-native-k7-audit.py"))
 FINALITY = CHECK["FINALITY"]
+SYNTHETIC = runpy.run_path(str(ROOT / "tests/synthetic_scalar_runs.py"))
+with patch.object(sys, "path", [str(ROOT / "sdk/typescript/test"), *sys.path]):
+    import scalar_review
+    import synthetic_run
 
 
-def record(name):
-    return json.loads((ROOT / "docs/development" / (name + ".json")).read_bytes())
+class Refusals(unittest.TestCase):
+    def refused(self, reason, call, *args, **options):
+        """The call stops with exactly this reason."""
+        with self.assertRaises(ValueError) as caught:
+            call(*args, **options)
+        self.assertEqual(str(caught.exception), "unexpected scalar witness " + reason)
 
 
-class NativeK7AuditTests(unittest.TestCase):
+class NativeK7AuditTests(Refusals):
     def setUp(self):
         self.reports = {
-            "rust": record("rust-typed-witness-localnet-receipt"),
-            "cpp": record("cpp-scalar-k7-recovery"),
+            "rust": SYNTHETIC["rust_report"]("rust") | CHECK["COMMON"] | {
+                "genesis": FINALITY["GENESIS"], "impactSha256": CHECK["IMPACT"],
+                "witnessControlSha256": CHECK["CONTROL"], "approvalDenied": True,
+                "maxDust": "10000000000000000000000"},
+            "cpp": SYNTHETIC["cpp_report"]("cpp") | CHECK["COMMON"],
         }
 
+    def test_the_bundle_pins_are_checked_before_a_build(self):
+        for role in ("circuit", "plan", "witnessControl"):
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
+                pins = dict(circuit=CHECK["CIRCUIT"], plan=CHECK["IMPACT"], witnessControl=CHECK["CONTROL"])
+                manifest = Path(directory) / "manifest.json"
+
+                def write():
+                    entries = [dict(role=name, path=name, sha256=pin) for name, pin in pins.items()]
+                    manifest.write_text(json.dumps(dict(entries=entries)))
+
+                def digest(path):
+                    return CHECK["MANIFEST"] if path.name == "manifest.json" else pins[path.name]
+
+                with patch.dict("os.environ", NOCTIUM_TYPED_WITNESS_BUNDLE=directory), patch.dict(
+                        CHECK["verified_bundle"].__globals__, digest=digest):
+                    write()
+                    self.assertEqual(CHECK["verified_bundle"](), Path(directory).resolve())
+                    pins[role] = "0" * 64
+                    write()
+                    with self.assertRaisesRegex(ValueError, role + " pin"):
+                        CHECK["verified_bundle"]()
+
     def test_raw_projection_for_all_native_receipt_shapes(self):
-        sources = [self.reports["cpp"], record("android-localnet-receipt"),
-                   *record("swift-localnet-receipts")["runs"]]
-        for report in sources:
+        for report in (self.reports["cpp"], SYNTHETIC["raw_pair"]("android")):
             pair = CHECK["project"](report)
             self.assertEqual(set(pair), {"deployment", "call"})
             for role, row in pair.items():
@@ -39,7 +72,8 @@ class NativeK7AuditTests(unittest.TestCase):
             call = "receipt" if host == "rust" else "call"
             for key, value in (
                 ("event", "Deploy"), ("height", "08"), ("extrinsicIndex", True),
-                ("contractStateBytes", 1482.0), ("contractStateSha256", "0" * 64),
+                ("contractStateBytes", float(CHECK["STATE_BYTES"])),
+                ("contractStateBytes", CHECK["STATE_BYTES"] - 1), ("contractStateSha256", "0" * 64),
                 ("intentId", source["deployment"]["intentId"]), ("intentId", "a"),
                 ("transactionId", source["deployment"]["transactionId"]),
                 ("outcome", "partial"), ("privateJournal", "sentinel"),
@@ -51,10 +85,11 @@ class NativeK7AuditTests(unittest.TestCase):
 
     def test_host_evidence_is_required(self):
         for host, source in self.reports.items():
-            fields = dict(manifestSha256="1" * 64, circuitSha256="0" * 64, k=7.0)
+            fields = dict(manifestSha256="1" * 64, circuitSha256="0" * 64, k=9.0)
             if host == "rust":
                 fields.update(privateCommitAfterFinality=1, privateCommits=True, privateRevision="r1",
-                              providerCalls=source["providerCalls"][:-1], witnessControlSha256="0" * 64)
+                              providerCalls=source["providerCalls"][:-1], witnessControlSha256="0" * 64,
+                              exactState={"bytes": CHECK["STATE_BYTES"] - 1, "sha256": FINALITY["STATES"]["Call"]})
                 for key, value in (("journalReloaded", 1), ("broadcasts", True), ("boundary", "ordinary"),
                                    ("recoveredSha256", "1" * 64), ("submittedSha256", "2" * 64)):
                     bad = copy.deepcopy(source)
@@ -67,6 +102,36 @@ class NativeK7AuditTests(unittest.TestCase):
             for key, value in fields.items():
                 with self.subTest(host=host, field=key), self.assertRaises(ValueError):
                     CHECK["host_pair"](host, {**source, key: value})
+
+    def test_the_rust_report_shows_a_refused_signature_the_fee_limit_and_one_commit(self):
+        source = self.reports["rust"]
+        CHECK["host_pair"]("rust", source)
+        for key, values in dict(approvalDenied=(False, 1, "true", None),
+                                maxDust=(10**22, "10000000000000000000001", "1e22", None),
+                                privateCommits=(0, 2, 1.0, "1")).items():
+            for value in values:
+                with self.subTest(field=key, value=value), self.assertRaisesRegex(ValueError, "Rust"):
+                    CHECK["host_pair"]("rust", {**source, key: value})
+        for key in ("approvalDenied", "maxDust"):
+            with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "Rust"):
+                CHECK["host_pair"]("rust", {name: item for name, item in source.items() if name != key})
+
+    def test_each_changed_field_is_refused_by_its_own_check(self):
+        other, call = "1" * 64, self.reports["rust"]["recovery"]
+        changes = {
+            ("rust", "Rust corpus"): [dict(impactSha256=other), dict(genesis=other)],
+            ("rust", "Rust recovery"): [dict(recovery=call | {"broadcasts": count}) for count in (0, 2)],
+            ("rust", "Rust effects"): [dict(privateValue="15"), dict(sourceResult="15"),
+                                       dict(privateValue="15", sourceResult="15"), dict(privateValue=14)],
+            ("cpp", "C++ recovery"): [dict(contractAddress=other), dict(providerCallCount=4),
+                                      dict(providerCallCount=6)],
+        }
+        for host, source in self.reports.items():
+            CHECK["host_pair"](host, source)
+        for (host, reason), rows in changes.items():
+            for change in rows:
+                with self.subTest(host=host, change=change):
+                    self.refused(reason, CHECK["host_pair"], host, self.reports[host] | change)
 
     def test_cross_host_reuse(self):
         pairs = {k: CHECK["host_pair"](k, v) for k, v in self.reports.items()}
@@ -81,9 +146,8 @@ class NativeK7AuditTests(unittest.TestCase):
 
     @patch("sys.stderr", new=io.StringIO())
     def test_optional_receipts_are_closed_and_keep_the_submission_boundary(self):
-        swift = record("swift-localnet-receipts")["runs"][0]
-        for host, source in [("swift", swift), ("android", record("android-localnet-receipt"))]:
-            pair = {key: source[key] for key in ("deployment", "call")}
+        for host in ("swift", "android"):
+            pair = SYNTHETIC["raw_pair"](host)
             self.reports[host] = pair
             with self.assertRaises(ValueError):
                 CHECK["host_pair"](host, dict(pair, extra="sentinel"))
@@ -126,9 +190,8 @@ class NativeK7AuditTests(unittest.TestCase):
 
     @patch("sys.stderr", new=io.StringIO())
     def test_package_loss_requires_one_discarded_dispatch_on_each_host(self):
-        swift = record("swift-localnet-receipts")["runs"][0]
-        for host, source in [("swift", swift), ("android", record("android-localnet-receipt"))]:
-            pair = {key: source[key] for key in ("deployment", "call")}
+        for host in ("swift", "android"):
+            pair = SYNTHETIC["raw_pair"](host)
             dropped = dict(pair, submitReplyDiscarded=True, callSubmitDispatches=1)
             self.reports[host] = dropped
             with self.assertRaises(ValueError):
@@ -207,6 +270,138 @@ class NativeK7AuditTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "rejected"):
                     CHECK["audit"](runners, "auditor", "srs")
             self.assertEqual(log, ["open", "capture", "rust", "close"])
+
+
+class Inputs(Refusals):
+    """The digests of real files are compared, before and after they are copied."""
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.source, self.bundle = self.root / "parameters", self.root / "bundle"
+        for folder in (self.source / "dust", self.bundle):
+            folder.mkdir(parents=True)
+        names = ("srs", "dust/key")
+        for name in names:
+            (self.source / name).write_text(name)
+        roles = dict(circuit="CIRCUIT", plan="IMPACT", witnessControl="CONTROL")
+        for role in roles:
+            (self.bundle / role).write_text(role)
+        entries = [dict(role=role, path=role, sha256=CHECK["digest"](self.bundle / role)) for role in roles]
+        self.manifest = self.bundle / "manifest.json"
+        self.manifest.write_text(json.dumps(dict(entries=entries)))
+        self.pins = {name: CHECK["digest"](self.source / name) for name in names}
+        self.enterContext(patch.dict(CHECK["verified_bundle"].__globals__, {
+            "MANIFEST": CHECK["digest"](self.manifest), "PARAMETERS": self.pins,
+            **{pin: CHECK["digest"](self.bundle / role) for role, pin in roles.items()}}))
+        self.enterContext(patch.dict("os.environ", NOCTIUM_TYPED_WITNESS_BUNDLE=str(self.bundle),
+                                     NOCTIUM_REPLAY_PARAMETERS=str(self.source)))
+
+    def test_a_changed_manifest_is_refused(self):
+        self.assertEqual(CHECK["verified_bundle"](), self.bundle)
+        self.manifest.write_text(self.manifest.read_text() + " ")
+        self.refused("manifest", CHECK["verified_bundle"])
+
+    def test_each_changed_bundle_file_is_refused(self):
+        self.assertEqual(CHECK["verified_bundle"](), self.bundle)
+        for role in ("circuit", "plan", "witnessControl"):
+            with self.subTest(role):
+                (self.bundle / role).write_text("changed")
+                self.refused("bundle payload", CHECK["verified_bundle"])
+                (self.bundle / role).write_text(role)
+
+    def test_each_changed_or_missing_parameter_is_named(self):
+        self.assertEqual(CHECK["parameters"](), (self.source, self.pins))
+        for name, pin in self.pins.items():
+            with self.subTest(name):
+                stop = f"parameters in {self.source}: {name} (SHA-256 {pin}) is "
+                (self.source / name).write_text("changed")
+                self.refused(stop + "different", CHECK["parameters"])
+                (self.source / name).unlink()
+                self.refused(stop + "missing", CHECK["parameters"])
+                (self.source / name).write_text(name)
+
+    def test_a_parameter_that_changes_after_its_check_is_not_copied(self):
+        def changed_afterwards(names=None):
+            checked = CHECK["parameters"](names)
+            (self.source / "dust/key").write_text("changed")
+            return checked
+
+        bundle, copies = CHECK["prepare_inputs"](self.root / "good")
+        self.assertEqual((bundle, {name: CHECK["digest"](copies / name) for name in self.pins}),
+                         (self.bundle, self.pins))
+        with patch.dict(CHECK["prepare_inputs"].__globals__, parameters=changed_afterwards):
+            self.refused("proof parameters", CHECK["prepare_inputs"], self.root / "bad")
+        self.assertFalse((self.root / "bad/params/dust/key").exists())
+
+
+class Start(Refusals):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.work, self.ledgers = Path(folder), []
+        cpp = dict(CHECK["CPP"], prepare=lambda *_args, **_opts: None)
+        self.enterContext(patch.dict(CHECK["replay"].__globals__, {
+            "prepare_inputs": lambda work: (work, work), "build": lambda *_args: self.work / "program",
+            "digest": lambda path: path.name, "CPP": cpp, "audit": self.audit}))
+        self.enterContext(patch("sys.stderr", new=io.StringIO()))
+
+    def replay(self, preflight):
+        return CHECK["replay"](Path(tempfile.mkdtemp(dir=self.work)), preflight)
+
+    def audit(self, runners, *_args, **_opts):
+        self.ledgers.extend(runners)
+        return {}
+
+    def test_no_ledger_starts_without_the_signed_source_part(self):
+        with synthetic_run.signed_parts(synthetic_run.UNSIGNED):
+            with self.assertRaises(scalar_review.NotSigned):
+                self.replay(False)
+            self.assertNotIn("sourceReviewSha256", self.replay(True))
+        with synthetic_run.signed_parts(synthetic_run.OLDER_SOURCE_PART), \
+                self.assertRaisesRegex(ValueError, "SDKScalarPolicy.lean changed after"):
+            self.replay(False)
+        self.assertEqual(self.ledgers, [])
+
+    def test_the_record_names_the_review_that_allowed_it(self):
+        with synthetic_run.signed_parts():
+            self.assertEqual(self.replay(False)["sourceReviewSha256"], synthetic_run.SOURCE_REVIEW)
+        self.assertEqual(self.ledgers, ["rust", "cpp"])
+
+    def test_a_program_that_changes_during_the_run_is_refused(self):
+        def prepare(folder, **_opts):
+            library = folder / "runtime" / CHECK["CPP"]["LIBRARY"]
+            library.parent.mkdir()
+            library.write_text("runtime")
+            (folder / "host").write_text("cpp")
+
+        def build(target, _command, _kind, name):
+            target.mkdir(exist_ok=True)
+            (target / name).write_text(name)
+            return target / name
+
+        programs = {"rust": "cargo/typed_witness_localnet", "auditor": "cargo/sdk_scalar_receipt_audit",
+                    "cpp": "cpp/host", "runtime": "cpp/runtime/" + CHECK["CPP"]["LIBRARY"]}
+        for changed in (None, *programs.values()):
+            def audit(*_args, **_opts):
+                if changed:
+                    (work / changed).write_text("changed")
+                return {}
+
+            work = Path(tempfile.mkdtemp(dir=self.work))
+            with self.subTest(changed), synthetic_run.signed_parts(), patch.dict(
+                    CHECK["replay"].__globals__, build=build, digest=CHECK["digest"], audit=audit,
+                    CPP=dict(CHECK["CPP"], prepare=prepare)):
+                if changed:
+                    self.refused("build stability", CHECK["replay"], work, False)
+                else:
+                    self.assertEqual(set(CHECK["replay"](work, False)["binaries"]), set(programs))
+
+    def test_the_command_names_the_missing_signature_before_a_build(self):
+        checks = {"parameters": lambda: None, "verified_bundle": lambda: None,
+                  "replay": lambda *_args, **_opts: self.fail("built")}
+        with patch.dict(CHECK["main"].__globals__, checks), patch("sys.argv", ["audit"]), \
+                synthetic_run.signed_parts(synthetic_run.UNSIGNED), \
+                self.assertRaisesRegex(SystemExit, "source part of the ScalarWitness review is not signed"):
+            CHECK["main"]()
 
 
 if __name__ == "__main__":

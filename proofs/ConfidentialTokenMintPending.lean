@@ -159,24 +159,20 @@ private theorem pending_counterReset_active_preserves (ctx : EvalContext)
       (.counterReset name keys) = .ok result) :
     beforePending env state result := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx current.2
-      (.counterReset name keys) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : current.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases updated : (mint_semantics_helper% treeSet) root evaluated
-            (.scalar (.uint (2 ^ 64 - 1) 0)) with
-        | none => simp [preflight, path, rootLookup, updated, Except.bind,
-            Bind.bind] at success
-        | some nextTree =>
-          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-          cases success
-          exact beforePending_update preserved _ (bne_iff_ne.mpr notPending)
+  cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : current.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases updated : (mint_semantics_helper% treeSet) root evaluated
+          (.scalar (.uint (2 ^ 64 - 1) 0)) with
+      | none => simp [path, rootLookup, updated, Except.bind,
+          Bind.bind] at success
+      | some nextTree =>
+        simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+        cases success
+        exact beforePending_update preserved _ (bne_iff_ne.mpr notPending)
 
 private theorem pending_listReset_active_preserves (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
@@ -186,23 +182,19 @@ private theorem pending_listReset_active_preserves (ctx : EvalContext)
       (.listReset name keys) = .ok result) :
     beforePending env state result := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx current.2
-      (.listReset name keys) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : current.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
-        | none => simp [preflight, path, rootLookup, updated, Except.bind,
-            Bind.bind] at success
-        | some nextTree =>
-          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-          cases success
-          exact beforePending_update preserved _ (bne_iff_ne.mpr notPending)
+  cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : current.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
+      | none => simp [path, rootLookup, updated, Except.bind,
+          Bind.bind] at success
+      | some nextTree =>
+        simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+        cases success
+        exact beforePending_update preserved _ (bne_iff_ne.mpr notPending)
 
 private theorem pending_counterReset_some_preserves (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
@@ -262,13 +254,10 @@ private theorem pending_write_active_success (ctx : EvalContext) (env : EvalEnv)
       .ok result) :
     runEffectWithEnv ctx pendingWrite env state = .ok result := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx state pendingWrite with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    simp only [preflight, Except.bind, Bind.bind] at success
-    dsimp [pendingWrite] at success ⊢
-    unfold runEffectWithEnv
-    simpa [Bind.bind, Except.bind, Pure.pure, Except.pure] using success
+  simp only [Except.bind, Bind.bind] at success
+  dsimp [pendingWrite] at success ⊢
+  unfold runEffectWithEnv
+  simpa [Bind.bind, Except.bind, Pure.pure, Except.pure] using success
 
 private theorem pendingSplit :
     mintPrefixEffects.zipIdx = initialEffects.zipIdx ++ [(pendingWrite, 20)] := by
@@ -294,7 +283,6 @@ private theorem pending_write_reached (ctx : EvalContext) (env : EvalEnv) (state
   unfold runMintPrefix at success
   rw [runEffectsWithGuardsAndEnv, valid, guarded] at success
   simp only [ite_true] at success
-  mint_peel_success success
   change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
       (_ : PendingStep)) >>= fun (frame : PendingFrame) => pure (frame.1, frame.2)) =
       .ok (env', state') at success
@@ -357,8 +345,7 @@ private theorem pending_write_reached (ctx : EvalContext) (env : EvalEnv) (state
         try (rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at stepSuccess)
         try mint_unfold_semantics runGuardedEffectStep
         mint_unfold_semantics runGuardedActiveEffect
-        mint_unfold_semantics protectPagedEffect
-        dsimp [Effect.writeTarget] at stepSuccess
+        dsimp only at stepSuccess
         repeat' first
           | mint_peel_success stepSuccess
           | split at stepSuccess

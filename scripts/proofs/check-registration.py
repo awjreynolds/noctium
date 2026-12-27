@@ -22,6 +22,11 @@ MODEL_ROOTS = [
 ]
 
 
+def require(condition: object, detail: object = "proof check failed") -> None:
+    if not condition:
+        raise AssertionError(detail)
+
+
 def run(args: list[str], env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True, timeout=180)
     if result.returncode:
@@ -63,16 +68,16 @@ def main() -> int:
             checked = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, timeout=180)
             result = json.loads(checked.stdout)
             if expected_error:
-                assert checked.returncode != 0, result
-                assert expected_error in result["error"], result
+                require(checked.returncode != 0, result)
+                require(expected_error in result["error"], result)
             else:
-                assert checked.returncode == 0, result
-                assert result["compiledContractVerified"] is False
-                assert result["sourceFunctionalChecked"] is True
-                assert result["sourcePrivacyChecked"] is privacy
-                assert "precondition" in result["specification"]
-                assert "enabled" in result["specification"]
-                assert "releaseDefinition" in result["specification"]
+                require(checked.returncode == 0, result)
+                require(result["compiledContractVerified"] is False)
+                require(result["sourceFunctionalChecked"] is True)
+                require(result["sourcePrivacyChecked"] is privacy)
+                require("precondition" in result["specification"])
+                require("enabled" in result["specification"])
+                require("releaseDefinition" in result["specification"])
             return result
 
         build(source)
@@ -82,24 +87,24 @@ def main() -> int:
                                                "VerificationFixture.releasingFunctional"])
         accepted = audit(model, proofs, pin, privacy=True)
         missing_privacy = audit(model, proofs, pin)
-        assert missing_privacy["status"] == "source-functional-only"
+        require(missing_privacy["status"] == "source-functional-only")
         paired_roles = accepted["roleRecords"]
-        assert [record["role"] for record in paired_roles] == ["functional", "privacy"]
+        require([record["role"] for record in paired_roles] == ["functional", "privacy"])
         for record, obligation in zip(paired_roles, ("FunctionalObligation", "PrivacyObligation"), strict=True):
             declaration = f"Noctium.Verification.{obligation}"
-            assert record["schemaVersion"] == 1
-            assert record["obligationDeclaration"] == declaration
-            assert record["policyDeclaration"] == "VerificationFixture.policy"
-            assert record["proofDeclaration"] == f"VerificationFixture.{record['role']}"
-            assert record["proposition"] == f"{declaration} VerificationFixture.policy"
-            assert record["axioms"] == ["propext", "Classical.choice", "Quot.sound"]
-        assert missing_privacy["roleRecords"] == paired_roles[:1]
-        assert missing_privacy["axioms"] == paired_roles[0]["axioms"]
-        assert set(accepted["axioms"]) == {axiom for record in paired_roles for axiom in record["axioms"]}
+            require(record["schemaVersion"] == 1)
+            require(record["obligationDeclaration"] == declaration)
+            require(record["policyDeclaration"] == "VerificationFixture.policy")
+            require(record["proofDeclaration"] == f"VerificationFixture.{record['role']}")
+            require(record["proposition"] == f"{declaration} VerificationFixture.policy")
+            require(record["axioms"] == ["propext", "Classical.choice", "Quot.sound"])
+        require(missing_privacy["roleRecords"] == paired_roles[:1])
+        require(missing_privacy["axioms"] == paired_roles[0]["axioms"])
+        require(set(accepted["axioms"]) == {axiom for record in paired_roles for axiom in record["axioms"]})
         audit(model, proofs, pin, policy_name="wrongContractPolicy", expected_error="wrong_obligation")
         audit(model, proofs, pin, policy_name="wrongSpecPolicy", expected_error="wrong_obligation")
         release_only = audit(model, proofs, pin, name="releasingFunctional", policy_name="releasingPolicy")
-        assert release_only["sourcePrivacyChecked"] is False
+        require(release_only["sourcePrivacyChecked"] is False)
         audit(model, proofs, pin, name="releasingFunctional", policy_name="releasingPolicy",
               privacy=True, privacy_name="releasingFunctional", expected_error="wrong_obligation")
         run(["lake", "env", "leanchecker", "--from-export", str(proofs)])
@@ -121,8 +126,8 @@ def main() -> int:
         ])
         failure_accepted = audit(failure_model, failure_proofs, failure_pin, name="failureFunctional",
                                  privacy=True, policy_name="failurePolicy", privacy_name="failureSuccessfulPrivacy")
-        assert failure_accepted["specification"]["privacyScope"] == "successful-only-under-pinned-precondition"
-        assert failure_accepted["specification"]["releasePolicy"] == "none"
+        require(failure_accepted["specification"]["privacyScope"] == "successful-only-under-pinned-precondition")
+        require(failure_accepted["specification"]["releasePolicy"] == "none")
         audit(failure_model, failure_proofs, failure_pin, name="failureFunctional", privacy=True,
               policy_name="failureAllOutcomesPolicy", privacy_name="failureSuccessfulPrivacy",
               expected_error="wrong_obligation")
@@ -135,12 +140,25 @@ def main() -> int:
             audit(model, bad, pin, name=name, expected_error="forbidden_axiom:")
         irrelevant = export("irrelevant.ndjson", ["VerificationFixture.irrelevant"])
         audit(model, irrelevant, pin, name="irrelevant", expected_error="wrong_obligation")
+        audit(model, irrelevant, pin, expected_error="unknown_proof: functional")
+        audit(model, proofs, pin, privacy=True, privacy_name="absent",
+              expected_error="unknown_proof: privacy")
+        audit(model, proofs, pin, name="privacy", privacy=True, privacy_name="functional",
+              expected_error="wrong_obligation: functional")
+        oversized, fifo = scratch / "oversized.ndjson", scratch / "candidate.fifo"
+        with oversized.open("wb") as handle:
+            handle.truncate(64 * 1024 * 1024 + 1)
+        os.mkfifo(fifo)
+        for refused, expected_error in (
+                (oversized, "export_limit"), (fifo, "export_not_regular_file")):
+            audit(refused, proofs, pin, expected_error=expected_error)
+            audit(model, refused, pin, expected_error=expected_error)
         audit(model, proofs, "0" * 64, expected_error="model_pin_mismatch")
 
         # Same module and declaration names, valid changed specification/proofs.
         original_postcondition = "outputs = [] ∧ after = withoutSettlementEffects before"
         changed_postcondition = "after = withoutSettlementEffects before ∧ outputs = []"
-        assert source.count(original_postcondition) == 1, "registration fixture postcondition mutation target changed"
+        require(source.count(original_postcondition) == 1, "registration fixture postcondition mutation target changed")
         build(source.replace(original_postcondition, changed_postcondition))
         changed_model = export("changed-model.ndjson", MODEL_ROOTS)
         changed_proofs = export("changed-proofs.ndjson", ["VerificationFixture.functional", "VerificationFixture.privacy"])

@@ -6,12 +6,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
-assert.ok(compactc && runtimePath, 'pass Compact 0.36.1 compiler and Runtime 0.21.0 directory');
+assert.ok(compactc && runtimePath, 'pass Compact 0.38.0 compiler and Runtime 0.23.0 directory');
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtime.version, '0.21.0');
+assert.equal(runtime.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const sourceRoot = join(root, 'tests/compact');
@@ -36,7 +36,7 @@ try {
   const base = join(scratch, 'base');
   const input = writeSources(base, left);
   const output = join(base, 'generated');
-  const compiled = spawnSync(compactc, ['--skip-zk', input, output], { encoding: 'utf8' });
+  const compiled = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', input, output], { encoding: 'utf8' });
   assert.equal(compiled.status, 0, compiled.stderr || compiled.stdout);
   const metadata = JSON.parse(readFileSync(join(output, 'compiler/contract-info.json'), 'utf8'));
   assert.deepEqual(metadata.circuits.map(circuit => circuit.name), ['chooseLeft', 'chooseRight']);
@@ -51,7 +51,7 @@ try {
   const generatedSource = readFileSync(join(output, 'contract/index.js'), 'utf8');
   assert.match(generatedSource, /_chooseLeft_0\(value_0\) \{ return this\._offset_0\(value_0\); \}/);
   assert.match(generatedSource, /_chooseRight_0\(value_0\) \{ return this\._offset_1\(value_0\); \}/);
-  const link = join(output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const link = join(output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(runtimeDirectory, link, 'dir');
   const generated = await import(pathToFileURL(join(output, 'contract/index.js')).href);
@@ -66,7 +66,7 @@ try {
   assert.notEqual(duplicateLeft, left);
   const duplicateInput = writeSources(duplicate, duplicateLeft);
   const duplicateOutput = join(duplicate, 'generated');
-  const rejected = spawnSync(compactc, ['--skip-zk', duplicateInput, duplicateOutput], { encoding: 'utf8' });
+  const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', duplicateInput, duplicateOutput], { encoding: 'utf8' });
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /call site ambiguity \(multiple compatible functions\) in call to Left\$offset/);
   assert.equal(existsSync(duplicateOutput), false);

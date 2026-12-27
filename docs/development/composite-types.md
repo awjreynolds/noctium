@@ -1,5 +1,8 @@
 # Canonical composite types and source layouts
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 `Noctium.Types.Composite` defines the Lean-owned type/layout foundation for unit, scalar leaves, structural tuples, nominal structs, nominal enums, fixed vectors and fixed byte sequences. [Checked composite values](composite-values.md) adds construction, flattening, native relation constraints and a Rust/C++ value codec. The source ledger path below reuses these checked layouts for a narrow Native-only record case.
 
 ## Identity and ordering
@@ -28,7 +31,7 @@ The enum tag and padding rules describe the source layout proposal. This package
 
 ## Bytes32 map-key slice
 
-The selected ZKIR 3.2.1 path supports fixed-width `Bytes32` map keys with scalar map values. Circuit inputs expand to 32 ordered UInt8 leaves. Native map operations retain all 32 bytes under the pinned Bytes32 alignment and two-field encoding, and public byte inputs bind each leaf into the Impact transcript. `runtime/tests/fixtures/generic-state/issue69-bytes32/321` is generated from `tests/Issue69Bytes32Map.lean`. `runtime/tests/bytes32_map.rs` checks membership, guarded missing-key reads, insertion, scalar reads, and distinct byte strings whose scalar reductions would collide.
+The compiler supports fixed-width `Bytes32` map keys with scalar map values. Native map operations retain all 32 bytes under the pinned Bytes32 alignment and two-field encoding, and a public byte input binds both fields into the Impact transcript. `runtime/tests/fixtures/public-bytes32/321` is generated from `tests/Issue69Bytes32Map.lean`. `runtime/tests/public_bytes32.rs` checks membership, guarded missing-key reads, insertion, scalar reads, and distinct byte strings whose scalar reductions would collide.
 
 This slice does not enable byte arithmetic, equality, scalar casts, byte-valued state, circuit outputs, or direct byte witness bindings. `CompositeType.bytes` keeps its checked aggregate layout and codec. A scalar `.bytes` layout is rejected; a 32-byte composite layout retains 32 leaves.
 
@@ -67,7 +70,7 @@ Use an explicit checked cast to convert from an unbranded UInt.
 The plan records alias names and maxima in `nominalUIntFields` at paths such
 as `["value", "amount"]`. Native transcript fields retain their existing
 encoding. The runtime checks the declared UInt maximum at each selected path.
-Compact 0.36.1 and the native checker agree on both the empty-list default
+Compact 0.38.0 and the native checker agree on both the empty-list default
 and present `{amount = 19, count = 7, active = true}` payload.
 [Lean fixture](../../tests/NominalRecordMaybe.lean) · [Native checker](../../runtime/tests/nominal_record_maybe.rs)
 
@@ -112,7 +115,7 @@ new false value. The sibling keeps count 1 and key 2 with value true.
 An inactive query returns zero for a missing owner. An active query for
 the same owner rejects. The native checker rejects a substituted count
 of 9 for the accepted one-key bucket. The replay uses Lean 4.35.0,
-Compact 0.36.1 (`7fa3a117c`), Runtime 0.21.0 and Rust 1.100.0 with
+Compact 0.38.0 (`d542da7d7`), Runtime 0.23.0 and Rust 1.100.0 with
 Ledger 9.1.0.1 and ZKIR 3.2.1.
 
 ```sh
@@ -121,18 +124,18 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/nested-map-size.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 lake build noctium Noctium:shared
-"$COMPACTC_0361" --skip-zk tests/compact/NestedMapSize.compact "$scratch/compact"
-mkdir -p "$scratch/node_modules/@midnight-ntwrk"
-ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+"$COMPACTC" --feature-ledger-10 --skip-zk tests/compact/NestedMapSize.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnightntwrk"
+ln -s "$COMPACT_RUNTIME" "$scratch/node_modules/@midnightntwrk/compact-runtime-v2"
 cp tests/compact/nested-map-size.mjs "$scratch/"
-node "$scratch/nested-map-size.mjs" "$("$COMPACTC_0361" --version)" > "$scratch/compact.json"
+node "$scratch/nested-map-size.mjs" "$("$COMPACTC" --version)" > "$scratch/compact.json"
 .lake/build/bin/noctium compile tests/NestedMapSize.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_NESTED_MAP_SIZE_DIR="$scratch/native" \
 NOCTIUM_NESTED_MAP_SIZE_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test structured_maps \
+  --test structured_maps \
   nested_map_size_matches_compact_and_preserves_sibling -- --ignored --exact
 ```
 
@@ -148,7 +151,7 @@ Use `insertLeaf claims := disclose(eligible)` to append,
 index, and `insertLeafDefault claims at position` to write a hashed default.
 These use the declared FAB byte layout and the ledger leaf hash. The explicit
 `insertHash` and `insertHashIndex` forms accept a precomputed digest.
-[Source example](../../tests/TypedMerkleLeaves.lean)
+The funded test makes five writes on one deployment: an append, a write at an index, a default at an index, a prehashed leaf at an index, and a second write at an index that replaces the last leaf of the full tree. [Finalized receipt](merkle-writes-localnet-receipt.json) · [Source example](../../tests/TypedMerkleLeaves.lean)
 
 Declare a fieldless enum with `noctium_enum`, then use its name as the leaf
 type in `historicMerkleTree history : 2 of LeafMarker`. An `insertLeaf` accepts
@@ -186,6 +189,6 @@ the same ledger leaf domain. Its indexed default uses the curve identity.
 
 The ZKIR 3.2.1 foreign append check uses Base and Scalar value `1` and generator
 points for Secp256k1, Secp256r1, and Curve25519. All nine leaf digests and roots
-match the pinned Compact 0.36.1 vectors. Each cursor advances to `1`, and the
+match the pinned Compact 0.38.0 vectors. Each cursor advances to `1`, and the
 native runtime rejects an append to a full tree.
 [Source](../../tests/ForeignMerkleLeaves.lean) · [Native check](../../runtime/tests/foreign_merkle_leaves.rs)

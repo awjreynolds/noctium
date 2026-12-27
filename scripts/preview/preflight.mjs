@@ -2,13 +2,12 @@ import { readFile, lstat, stat, realpath } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { WalletSeeds } from '@midnightntwrk/wallet-sdk/hd';
-import { createKeystore } from '@midnightntwrk/wallet-sdk/unshielded';
 import { Token } from '@midnightntwrk/wallet-sdk-abstractions';
-import { buildPreviewWallet, localProofServerUrl } from './wallet-full.mjs';
+import { deriveIdentity } from './wallet.mjs';
+import { buildWallet, localProofServerUrl, preview } from './wallet-full.mjs';
 
 const exec = promisify(execFile);
-const nativeImage = 'midnightntwrk/midnight-node-toolkit@sha256:904f824f3350530bc2fb03448906cc5f9f200b98e98bd9fbb274a1cc25b9f89c';
+const nativeImage = 'midnightntwrk/midnight-node-toolkit@sha256:dda61f30d1a596f658398a47fcf2746184acfc765befde1ddda7543c52a22cdc';
 const options = process.argv.slice(2);
 let artifacts;
 let checkToolkit = false;
@@ -76,10 +75,8 @@ await check('identity', async () => {
   const text = (await readFile(seedPath, 'utf8')).trim();
   if (!/^[0-9a-f]{64}$/.test(text)) throw Error('Invalid identity');
   const master = Buffer.from(text, 'hex');
-  const seeds = WalletSeeds.fromMasterSeed(master);
+  identity = { ...deriveIdentity(master, 'preview'), seedPath };
   master.fill(0);
-  const keystore = createKeystore({ kind: 'schnorr', secret: seeds.unshielded }, 'preview');
-  identity = { seeds, keystore, directory, seedPath, address: keystore.getBech32Address().asString() };
   return { ok: true, address: identity.address };
 });
 
@@ -98,7 +95,7 @@ if (identity && checkToolkit) await check('toolkitIdentity', async () => {
 });
 
 if (identity) await check('wallet', async () => {
-  const wallet = await buildPreviewWallet(identity);
+  const wallet = await buildWallet(identity, preview);
   let timeout;
   try {
     const operation = (async () => { await wallet.start(identity.seeds); return await wallet.waitForSyncedState(); })();

@@ -36,6 +36,7 @@ class ReceiptBatchesTest(unittest.TestCase):
             "auditorSha256": DESKTOP_AUDITOR,
             "hosts": {host: FIXTURE["host_record"](host) for host in ("rust", "cpp")},
         }
+        self.compare()
 
     def recovery_run(self, host, report=None, *, suffix=False, auditor=None):
         mode = f"{host}-recovery"
@@ -92,9 +93,16 @@ class ReceiptBatchesTest(unittest.TestCase):
             {"mobile_binary_pins": MOBILE_BINARIES | {"swiftTests": "1" * 64}},
             {"desktop_binary_pins": DESKTOP_BINARIES | {"rustTests": "1" * 64}},
         ):
-            with self.subTest(override=override), self.assertRaises(ValueError):
+            with (
+                self.subTest(override=override),
+                self.assertRaisesRegex(
+                    ValueError, "invalid retained PrivateClaim K9 receipt batch comparison"
+                ),
+            ):
                 self.compare(**override)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError, "invalid retained PrivateClaim K9 receipt batch comparison"
+        ):
             self.compare(desktop=self.mobile)
 
     def test_rejects_identity_reuse_between_individually_valid_reports(self):
@@ -117,7 +125,12 @@ class ReceiptBatchesTest(unittest.TestCase):
 
     def test_rejects_different_state_pins_with_fresh_report_pins(self):
         for field, value in (("contractStateSha256", "1" * 64), ("contractStateBytes", 1)):
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(
+                    ValueError, "invalid retained PrivateClaim K9 receipt batch comparison"
+                ),
+            ):
                 desktop = deepcopy(self.desktop)
                 desktop["hosts"]["rust"]["receipts"]["call"][field] = value
                 self.compare(desktop=desktop)
@@ -245,6 +258,7 @@ class ReceiptBatchesTest(unittest.TestCase):
         rust = self.recovery_run("rust")
         cpp = self.recovery_run("cpp")
         mode, raw, pin, auditor, binaries = rust
+        self.assertEqual(self.compare(recovery_reports=(rust, cpp))["checkedReceipts"], 12)
         for runs in (
             (("rust", raw, pin, auditor, binaries),),
             ((mode, raw, cpp[2], auditor, binaries), cpp),

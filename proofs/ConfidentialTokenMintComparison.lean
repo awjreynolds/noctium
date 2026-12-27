@@ -20,12 +20,12 @@ private def pruned := Passes.pruneEntrypoint mintEntry
 /-- Rebuild the ledger-only files from the source witness program and the
 accepted lowering. Both modes must also agree on the host control program. -/
 def render (mode : Zkir.Rewrites) (plan : Impact.Plan) (relation : Json) : Option Files := do
-  let profile := TargetProfile.selected321
+  let profile := TargetProfile.current
   let impact ← (Compiler.nativePlanJsonChecked profile `OpenZeppelinPort.ConfidentialToken
-    ConfidentialToken.state ConfidentialToken.constructor pruned plan Bool.false [] (some relation)).toOption
+    ConfidentialToken.state ConfidentialToken.constructor pruned plan Bool.false).toOption
   let compiled ← (Witness.compile creditPending.__program
     "noctium.witness-circuit.OpenZeppelinPort.creditPending.v1" "OpenZeppelinPort.creditPending"
-    "" mode [] profile).toOption
+    "" mode []).toOption
   let bound ← (Witness.bindEntrypoint compiled relation "OpenZeppelinPort.ConfidentialToken"
     pruned.name "OpenZeppelinPort.ConfidentialToken.mint.zkir" profile.name
     ((plan.reads.drop (Impact.publicInputReadCount pruned.circuit.inputs)).flatMap (·.bindings))

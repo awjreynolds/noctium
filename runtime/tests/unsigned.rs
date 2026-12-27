@@ -1,3 +1,6 @@
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::refused;
 mod common;
 use noctium_runtime::{
     Expr, Plan, ScalarType, Value, canonical_field, canonical_unsigned, create_state, environment,
@@ -34,15 +37,30 @@ fn unsigned_type_and_decimal_boundaries() {
         ScalarType::parse(&largest).unwrap(),
         ScalarType::UInt(max.clone())
     );
-    assert!(ScalarType::parse(&format!("UIntRange<{}>", &max + 2u8)).is_err());
+    refused(
+        ScalarType::parse(&format!("UIntRange<{}>", &max + 2u8)),
+        "unsigned exclusive bound outside target range",
+    );
     assert!(canonical_unsigned(&max.to_string(), &max).is_ok());
-    assert!(canonical_unsigned(&(&max + 1u8).to_string(), &max).is_err());
+    refused(
+        canonical_unsigned(&(&max + 1u8).to_string(), &max),
+        "unsigned value outside declared type",
+    );
     assert!(canonical_unsigned("0", &BigUint::from(0u8)).is_ok());
-    assert!(canonical_unsigned("1", &BigUint::from(0u8)).is_err());
+    refused(
+        canonical_unsigned("1", &BigUint::from(0u8)),
+        "unsigned value outside declared type",
+    );
     for malformed in ["", "00", "01", "-1", "+1", " 1", "1.0", "1e1", "١"] {
-        assert!(canonical_unsigned(malformed, &max).is_err());
+        refused(
+            canonical_unsigned(malformed, &max),
+            "expected canonical unsigned decimal string",
+        );
     }
-    assert!(canonical_unsigned(&"9".repeat(10_000), &max).is_err());
+    refused(
+        canonical_unsigned(&"9".repeat(10_000), &max),
+        "expected canonical unsigned decimal string",
+    );
     for malformed in [
         "UIntRange<0>",
         "UIntRange<01>",
@@ -205,18 +223,20 @@ fn source_generated_unsigned_plan_passes_official_checker() {
     let mut wrong = inputs.clone();
     wrong.insert("expected".into(), json!("509"));
     let wrong_execution = noctium_runtime::prepare(&p, &wrong, &state, params, address).unwrap();
-    assert!(noctium_runtime::check(&wrong_execution, &ir).is_err());
+    refused(
+        wrong_execution.preimage.check(&ir),
+        "Failed direct assertion",
+    );
     let mut out_of_range = inputs.clone();
     out_of_range.insert("left".into(), json!("256"));
     assert!(noctium_runtime::prepare(&p, &out_of_range, &state, params, address).is_err());
-    assert!(
+    refused(
         noctium_runtime::prepare(&p, &inputs, &execution.after.state, params, address)
-            .and_then(|e| noctium_runtime::check(&e, &ir))
-            .is_err()
+            .and_then(|e| noctium_runtime::check(&e, &ir)),
+        "native circuit assertion or preimage check failed",
     );
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh BoundedUintHelper artifacts in NOCTIUM_BOUNDED_HELPER_DIR"]
 fn bounded_uint_addition_crosses_the_checked_helper_boundary() -> anyhow::Result<()> {
@@ -271,4 +291,24 @@ fn bounded_uint_addition_crosses_the_checked_helper_boundary() -> anyhow::Result
         BTreeMap::from([("sum".into(), json!("510"))])
     );
     Ok(())
+}
+
+/// The compiler writes this object in place of a schema that it could not encode.
+#[test]
+fn a_plan_with_an_invalid_schema_is_refused() {
+    let plan = |changes: Json| {
+        let mut value = json!({
+            "schemaVersion":1,"entrypoint":"invalid","circuit":{"inputs":[],"outputs":[]},
+            "state":[],"operations":[],"reads":[]
+        });
+        for (name, change) in changes.as_object().unwrap() {
+            value[name] = change.clone();
+        }
+        serde_json::from_value::<Plan>(value)
+    };
+    let invalid = json!({"invalidSchema":"unknown structure 'Missing'"});
+    assert!(plan(json!({})).is_ok());
+    assert!(plan(json!({"state":[invalid]})).is_err());
+    assert!(plan(json!({"returnViews":invalid})).is_err());
+    assert!(plan(json!({"constructor":invalid})).is_err());
 }

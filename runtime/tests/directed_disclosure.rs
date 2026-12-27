@@ -1,5 +1,7 @@
 //! Opt-in qualification using the publicly funded development genesis and synthetic values.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use anyhow::{Context, Result, ensure};
 use futures::{executor::block_on, future::pending};
@@ -8,7 +10,7 @@ use noctium_runtime::{
     client::{BoundTransaction, ChainAdapter, NetworkPolicy, Submission},
     field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
-    localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
+    localnet::{DEVELOPMENT_GENESIS, DevelopmentFunding, ExplicitSeal, Node, ProofCache},
     proof::{LocalProver, PreparedProof},
 };
 use onchain_runtime::state::{ContractState, StateValue};
@@ -64,14 +66,14 @@ async fn run() -> Result<Json> {
     )?;
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
-        genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-        spec_version: 2001100,
+        genesis: DEVELOPMENT_GENESIS.into(),
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10_000_000_000_000_000_000_000,
     };
     let node = Node::connect(
-        "http://127.0.0.1:19944",
+        &settings("NOCTIUM_DISCLOSURE_NODE")?,
         policy.clone(),
         Duration::from_secs(30),
         64 * 1024 * 1024,
@@ -87,19 +89,20 @@ async fn run() -> Result<Json> {
     let secret = EmbeddedFr::from(11u64);
     let other = EmbeddedFr::from(23u64);
     let recipient = generator * secret;
-    let prepared =
-        PreparedProof::from_config(&bundle, &config(recipient, recipient, 17), ttl, &mut OsRng)?;
-    for rejected in [
-        config(recipient, generator * other, 17),
-        config(recipient, recipient, 0),
+    bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
+    let prepare = |config: &[u8]| {
+        PreparedProof::from_config(&bundle, config, &snapshot.state.parameters, ttl, &mut OsRng)
+    };
+    let prepared = prepare(&config(recipient, recipient, 17))?;
+    let mut refusals = refusal::Refusals::default();
+    for (case, refused) in [
+        (
+            "a recipient that is not the receiver",
+            config(recipient, generator * other, 17),
+        ),
+        ("a zero nonce", config(recipient, recipient, 0)),
     ] {
-        ensure!(
-            matches!(
-                PreparedProof::from_config(&bundle, &rejected, ttl, &mut OsRng),
-                Err(noctium_runtime::proof::Error::InvalidPrivateInput)
-            ),
-            "bad disclosure was admitted"
-        );
+        refusals.add(case, prepare(&refused), "noctium_proof_InvalidPrivateInput");
     }
     let k = prepared.k();
     let parameters = cache.parameters(k).await?;
@@ -118,7 +121,7 @@ async fn run() -> Result<Json> {
         .context("missing deployment")?
         .prove(
             CONTRACT_SEGMENT,
-            builtin_zkir::LocalProvingProvider {
+            zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                 rng: StdRng::from_entropy(),
                 resolver: &dust,
                 params: &dust_parameters,
@@ -205,7 +208,8 @@ async fn run() -> Result<Json> {
         "parametersSha256": parameters.sha256(),
         "stateSha256": hex::encode(Sha256::digest(&call.contract_state)),
         "receiver": public_point(receiver), "ephemeral": public_point(c1), "ciphertext": public_point(c2),
-        "checks": {"recipientRecovered": true, "wrongKeyRejected": true, "wrongRecipientRejected": true, "zeroNonceRejected": true},
+        "checks": {"recipientRecovered": true, "wrongKeyRejected": true},
+        "refused": refusals.reasons(),
         "receipts": receipts.iter().map(|r| json!({
             "event": r.event, "height": r.height, "blockHash": r.block_hash,
             "transactionId": r.transaction_id, "contractAddress": r.contract_address
@@ -214,7 +218,7 @@ async fn run() -> Result<Json> {
 }
 
 #[test]
-#[ignore = "requires the pinned disclosure bundle, public parameters and funded localnet"]
+#[ignore = "needs a disclosure bundle with real keys and a funded local node"]
 fn directed_disclosure_on_localnet() {
     let evidence = block_on(run()).unwrap();
     println!("{}", serde_json::to_string(&evidence).unwrap());

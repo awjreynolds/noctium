@@ -137,7 +137,7 @@ private theorem creation_guard (ctx : EvalContext) (env : EvalEnv) (present : _r
 private theorem ensure_map {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
     {owner : List Nat} (present : _root_.Bool)
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
-    (run : (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+    (run : (mint_semantics_helper% runGuardedEffectStep) ctx
       (ownerEnv present env) state createMap (some creationGuard) = .ok (e,s)) :
     e = ownerEnv present env ∧
       (present = Bool.true → s = state) ∧
@@ -150,14 +150,13 @@ private theorem ensure_map {ctx : EvalContext} {env e : EvalEnv} {state s : Ledg
     cases run
     exact ⟨rfl, fun _ => rfl, by simp⟩
   case «false» =>
-    change (((mint_semantics_helper% runGuardedActiveEffect) (mintEffectContext ctx)
+    change (((mint_semantics_helper% runGuardedActiveEffect) ctx
       (ownerEnv Bool.false env) state createMap) >>= fun frame =>
         (pure (frame.1, frame.2) : Except String (EvalEnv × LedgerState))) = .ok (e,s) at run
     obtain ⟨⟨_, _⟩, active, finish⟩ := bind_ok run
     cases finish
     unfold createMap at active
     mint_unfold_semantics runGuardedActiveEffect
-    obtain ⟨_, _, active⟩ := bind_ok active
     obtain ⟨path, pathRun, active⟩ := bind_ok active
     have account : (ownerEnv Bool.false env).lookup "accountId" = some (.bytes 32 owner) := by
       simpa [ownerEnv, List.lookup] using ownerAt
@@ -184,10 +183,10 @@ theorem membership_result {ctx : EvalContext} {env a b c : EvalEnv}
     {state sa sb sc : LedgerState} {owner spender : List Nat}
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
     (spenderAt : env.lookup "spender" = some (.bytes 32 spender))
-    (ownerTest : runEffectWithEnv (mintEffectContext ctx) ownerMember env state = .ok (a,sa))
-    (create : (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+    (ownerTest : runEffectWithEnv ctx ownerMember env state = .ok (a,sa))
+    (create : (mint_semantics_helper% runGuardedEffectStep) ctx
       a sa createMap (some creationGuard) = .ok (b,sb))
-    (allowanceTest : runEffectWithEnv (mintEffectContext ctx) spenderMember b sb = .ok (c,sc)) :
+    (allowanceTest : runEffectWithEnv ctx spenderMember b sb = .ok (c,sc)) :
     ∃ hasOwner hasAllowance, c = allowanceEnv hasAllowance (ownerEnv hasOwner env) ∧
       (hasAllowance = Bool.true → sc = state) ∧
       (hasAllowance = Bool.false → NoAllowance state owner spender) := by

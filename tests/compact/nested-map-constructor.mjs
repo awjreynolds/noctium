@@ -9,9 +9,9 @@ assert.ok(compactc && runtimeArgument,
   'usage: node nested-map-constructor.mjs <compactc> <compact-runtime>');
 const runtimeDirectory = resolve(runtimeArgument);
 const version = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version,
-  '0.21.0');
+  '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -19,8 +19,8 @@ mkdirSync(experiments, {recursive: true});
 const scratch = mkdtempSync(join(experiments, 'nested-map-constructor-'));
 try {
   const generated = join(scratch, 'compiled');
-  execFileSync(compactc, ['--skip-zk', join(root, 'tests/compact/NestedMapConstructor.compact'), generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', join(root, 'tests/compact/NestedMapConstructor.compact'), generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

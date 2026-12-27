@@ -12,7 +12,6 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
-import sys
 from typing import Any
 
 
@@ -69,7 +68,8 @@ def named_inventory(values: Any, key: str, label: str) -> dict[str, dict[str, An
 
 
 def select_operation(manifest: dict[str, Any], contract: str, entrypoint: str) -> dict[str, Any]:
-    require(manifest.get("schemaVersion") == 3, "manifest_requires_plan_digest_schema")
+    require(manifest.get("schemaVersion") == 4, "unsupported_manifest_schema")
+    require("standalone" not in manifest.get("roles", ["standalone"]), "combined_emission")
     contracts = named_inventory(manifest.get("contracts"), "name", "contract")
     require(contract in contracts, "contract_selection_mismatch")
     files = named_inventory(manifest.get("artifacts"), "file", "artifact")
@@ -133,6 +133,8 @@ def bind_operation(directory: Path, profile_path: Path, profile_pin: str,
     require(plan.get("targetProfile") == profile, "impact_target_profile_mismatch")
     plan_digest = sha256(plan_bytes)
     require(operation.get("nativePlanSha256") == plan_digest, "impact_manifest_digest_mismatch")
+    require(operation.get("nativeCircuitSha256") == sha256(call_bytes),
+            "circuit_manifest_digest_mismatch")
 
     return {
         "schemaVersion": 1,

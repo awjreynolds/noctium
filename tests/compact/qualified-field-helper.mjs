@@ -6,14 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/qualified-field-helper.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/qualified-field-helper.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compact = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compact, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compact, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const testDirectory = dirname(fileURLToPath(import.meta.url));
 const source = join(testDirectory, 'QualifiedFieldHelper.compact');
@@ -23,8 +23,8 @@ const scratch = mkdtempSync(join(experiments, 'qualified-field-helper-'));
 
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -66,7 +66,7 @@ export pure circuit wrongNominal(units: Uint<8>, amount: OtherQualifiedAmount): 
 }
 `);
   const wrongNominal = spawnSync(compactc,
-    ['--skip-zk', wrongNominalSource, join(scratch, 'wrong-nominal')], { encoding: 'utf8' });
+    ['--feature-ledger-10', '--skip-zk', wrongNominalSource, join(scratch, 'wrong-nominal')], { encoding: 'utf8' });
   assert.notEqual(wrongNominal.status, 0);
   assert.match(wrongNominal.stderr,
     /no compatible function named addUnits[\s\S]*\(Uint<8>, OtherQualifiedAmount\)[\s\S]*\(Uint<8>, QualifiedAmount\)/);

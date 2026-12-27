@@ -1,8 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::zkir::IrSource;
-use noctium_runtime::{Expr, Plan, check, create_state, field_value, prepare};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare};
 use onchain_runtime::state::StateValue;
+use refusal::refused;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha512};
 use sha3::Keccak256;
@@ -37,7 +39,7 @@ fn native_hashes_accept_empty_fab_preimages() {
                 );
             }
             instructions.push(json!({"op":"output","vals":[]}));
-            let source = json!({"version":{"major":3,"minor":2},"inputs":[],"outputs":[],"do_communications_commitment":false,"instructions":instructions});
+            let source = json!({"version":{"major":4,"minor":0},"inputs":[],"outputs":[],"do_communications_commitment":false,"instructions":instructions});
             let source = serde_json::to_vec(&source).unwrap();
             let circuit = IrSource::load(source.as_slice()).unwrap();
             if alignment.as_array().unwrap().is_empty() {
@@ -51,6 +53,7 @@ fn native_hashes_accept_empty_fab_preimages() {
                 binding_input: Fr::from(0u64),
                 communications_commitment: None,
                 key_location: KeyLocation(Cow::Borrowed("noctium/empty-byte-hash")),
+                inner_proofs: vec![],
             };
             preimage.check(&circuit).unwrap();
         }
@@ -144,13 +147,19 @@ fn source_hashes_bind_full_preimages_and_typed_digest_results() {
         let StateValue::Cell(cell) = state.get(index).unwrap() else {
             panic!("expected byte cell");
         };
-        assert_eq!(**cell, field_value(Fr::from(byte as u64)));
+        assert_eq!(**cell, AlignedValue::from(byte));
     }
     execution.preimage.private_transcript[63] = Fr::from(62u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     execution.preimage.private_transcript[63] = Fr::from(63u64);
     execution.preimage.private_transcript[64] = Fr::from(0u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     let mut forged = plan.clone();
     forged.returns[3].expression = Expr::BytesLiteral {
         length: 32,
@@ -164,7 +173,10 @@ fn source_hashes_bind_full_preimages_and_typed_digest_results() {
         coin_structure::contract::ContractAddress::default(),
     )
     .unwrap();
-    assert!(check(&forged, &circuit).is_err());
+    refused(
+        forged.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     assert_eq!(
         hex::encode(Keccak256::digest([])),
         "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
@@ -181,9 +193,9 @@ fn fixed_width_hashes_match_complete_compact_digests() -> anyhow::Result<()> {
     assert!(
         oracle["compactVersion"]
             .as_str()
-            .is_some_and(|pin| pin.starts_with("0.36.1 (7fa3a117c"))
+            .is_some_and(|pin| pin.starts_with("0.38.0 (d542da7d7"))
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let rows = oracle["results"].as_array().expect("Compact results");
     let entries = [
         ("hashEmpty", 0),
@@ -237,7 +249,10 @@ fn fixed_width_hashes_match_complete_compact_digests() -> anyhow::Result<()> {
             assert_ne!(sha, original_sha);
             assert_ne!(keccak, original_keccak);
             assert_eq!(oracle["wrongWidthRejected"], true);
-            assert!(prepare(&plan, &input(&payload[..32]), &state, params, address).is_err());
+            refused(
+                prepare(&plan, &input(&payload[..32]), &state, params, address),
+                "invalid input 'payload': byte input length mismatch",
+            );
 
             let mut changed = plan.clone();
             let output = changed
@@ -254,7 +269,10 @@ fn fixed_width_hashes_match_complete_compact_digests() -> anyhow::Result<()> {
                 altered.returns_json()["keccak"],
                 execution.returns_json()["keccak"]
             );
-            assert!(check(&altered, &circuit).is_err());
+            refused(
+                altered.preimage.check(&circuit),
+                "Communications commitment mismatch",
+            );
         }
     }
     Ok(())

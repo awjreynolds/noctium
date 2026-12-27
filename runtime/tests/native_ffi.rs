@@ -1,8 +1,23 @@
 //! Native proof ABI phase A. Real fixtures are supplied by the host, never embedded.
-use noctium_runtime::{native_ffi::*, profile};
+#[path = "common/parameters.rs"]
+mod parameters;
+use futures::executor::block_on;
+use noctium_runtime::{
+    artifacts::{self, Manifest, Role},
+    native_ffi::*,
+    profile,
+    zkir::IrSource,
+};
+use parameters::TestParameters;
 use rand::RngCore;
 use serde_json::{Value, json};
-use std::{fs, ptr};
+use serialize::tagged_serialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    ptr,
+};
+use transient_crypto::proofs::Zkir;
 fn coins() -> [u8; 32] {
     let mut bytes = [0; 32];
     rand::rngs::OsRng.fill_bytes(&mut bytes);
@@ -47,7 +62,12 @@ fn status(s: u64) -> Value {
 fn reply(request: &Value) -> Value {
     json!({"abiVersion":1,"requestId":request["requestId"],"operation":request["operation"],"capability":request["capability"],"profile":request["profile"]})
 }
-unsafe fn begin(desc: &Value, private: &[u8], parameters: &[u8]) -> (i32, u64) {
+unsafe fn begin(
+    desc: &Value,
+    private: &[u8],
+    chain_parameters: &[u8],
+    parameters: &[u8],
+) -> (i32, u64) {
     let d = serde_json::to_vec(desc).unwrap();
     let seed = coins();
     let mut out = 99;
@@ -57,6 +77,8 @@ unsafe fn begin(desc: &Value, private: &[u8], parameters: &[u8]) -> (i32, u64) {
             d.len(),
             private.as_ptr(),
             private.len(),
+            chain_parameters.as_ptr(),
+            chain_parameters.len(),
             parameters.as_ptr(),
             parameters.len(),
             seed.as_ptr(),
@@ -96,6 +118,8 @@ fn forged_tokens_nulls_and_foreign_token_classes_reject() {
                 0,
                 ptr::null(),
                 0,
+                ptr::null(),
+                0,
                 &mut token
             ),
             INVALID_ARGUMENT
@@ -103,20 +127,106 @@ fn forged_tokens_nulls_and_foreign_token_classes_reject() {
         assert_eq!(token, 0);
         assert_eq!(noctium_native_advance(1, &mut token), INVALID_HANDLE);
         assert_eq!(token, 0);
-        assert_eq!(
-            noctium_native_advance(1, ptr::null_mut()),
-            INVALID_ARGUMENT
-        );
+        assert_eq!(noctium_native_advance(1, ptr::null_mut()), INVALID_ARGUMENT);
         assert_eq!(noctium_native_result_length(1, &mut size), INVALID_HANDLE);
         assert_eq!(size, 0);
-        assert_eq!(
-            noctium_native_private_length(1, &mut size),
-            INVALID_HANDLE
-        );
+        assert_eq!(noctium_native_private_length(1, &mut size), INVALID_HANDLE);
         assert_eq!(noctium_native_cancel(1), INVALID_HANDLE);
         assert_eq!(noctium_native_free(1), INVALID_HANDLE);
         assert_eq!(noctium_native_result_free(1), INVALID_HANDLE);
         assert_eq!(noctium_native_private_free(1), INVALID_HANDLE);
+    }
+}
+fn descriptor(bundle: &Path, manifest_sha256: &str) -> Value {
+    json!({
+        "abiVersion": 1,
+        "profile": profile::NAME,
+        "bundleDirectory": bundle,
+        "trustedManifestSha256": manifest_sha256,
+        "proofParametersSha256": std::env::var("NOCTIUM_TEST_PROOF_PARAMETERS_SHA256").unwrap(),
+        "k": 9,
+        "ttl": 2_000_000_000u64,
+        "proofServiceCapability": "host.prover",
+        "maxResponseBytes": MAX_BYTES
+    })
+}
+struct BundleCopy {
+    root: PathBuf,
+    manifest: Manifest,
+}
+impl BundleCopy {
+    fn new(source: &Path) -> Self {
+        let manifest: Manifest =
+            serde_json::from_slice(&fs::read(source.join("manifest.json")).unwrap()).unwrap();
+        let root =
+            std::env::temp_dir().join(format!("noctium-ffi-{}", rand::rngs::OsRng.next_u64()));
+        fs::create_dir(&root).unwrap();
+        let root = fs::canonicalize(root).unwrap();
+        for entry in &manifest.entries {
+            let path = root.join(&entry.path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::copy(source.join(&entry.path), path).unwrap();
+        }
+        Self { root, manifest }
+    }
+    fn read(&self, role: Role) -> Vec<u8> {
+        let mut entries = self.manifest.entries.iter();
+        let entry = entries.find(|entry| entry.role == role).unwrap();
+        fs::read(self.root.join(&entry.path)).unwrap()
+    }
+    fn descriptor_with(&mut self, role: Role, key: &[u8]) -> Value {
+        let mut entries = self.manifest.entries.iter_mut();
+        let entry = entries.find(|entry| entry.role == role).unwrap();
+        entry.size = key.len() as u64;
+        entry.sha256 = artifacts::digest(key);
+        fs::write(self.root.join(&entry.path), key).unwrap();
+        let manifest = artifacts::manifest_bytes(&self.manifest).unwrap();
+        fs::write(self.root.join("manifest.json"), &manifest).unwrap();
+        descriptor(&self.root, &artifacts::digest(&manifest))
+    }
+}
+impl Drop for BundleCopy {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.root).expect("remove the copied bundle");
+    }
+}
+#[test]
+#[ignore = "requires the PrivateClaim bundle, its private config and the K9 parameters"]
+fn keys_made_with_other_parameters_are_refused_before_a_payload_exists() {
+    let private = fs::read(std::env::var("NOCTIUM_TEST_PRIVATE_CONFIG").unwrap()).unwrap();
+    let parameters = fs::read(std::env::var("NOCTIUM_TEST_PROOF_PARAMETERS").unwrap()).unwrap();
+    let chain = include_bytes!("fixtures/ledger-parameters/development.params");
+    let source = std::env::var("NOCTIUM_TEST_BUNDLE").unwrap();
+    let mut copy = BundleCopy::new(Path::new(&source));
+    let circuit = IrSource::load(copy.read(Role::Circuit).as_slice()).unwrap();
+    let (prover, verifier) = block_on(circuit.keygen(&TestParameters)).unwrap();
+    let mut others = [
+        (Role::ProverKey, Vec::new()),
+        (Role::VerifierKey, Vec::new()),
+    ];
+    tagged_serialize(&prover, &mut others[0].1).unwrap();
+    tagged_serialize(&verifier, &mut others[1].1).unwrap();
+    let own = copy.read(Role::ProverKey);
+    let mut accepted = copy.descriptor_with(Role::ProverKey, &own);
+    unsafe {
+        for (role, other) in others {
+            let own = copy.read(role);
+            assert_ne!(other, own);
+            let refused = copy.descriptor_with(role, &other);
+            assert_eq!(
+                begin(&refused, &private, chain, &parameters),
+                (INVALID_ARGUMENT, 0),
+                "{role:?}"
+            );
+            accepted = copy.descriptor_with(role, &own);
+        }
+        let (code, session) = begin(&accepted, &private, chain, &parameters);
+        assert_eq!(code, OK);
+        let mut payload = 0;
+        assert_eq!(noctium_native_private_request(session, &mut payload), OK);
+        let payload = bytes(payload, true);
+        assert!(payload.windows(own.len()).any(|part| part == own));
+        assert_eq!(noctium_native_free(session), OK);
     }
 }
 #[test]
@@ -124,20 +234,24 @@ fn forged_tokens_nulls_and_foreign_token_classes_reject() {
 fn real_native_pull_resume_rejects_crossed_duplicate_corrupt_and_cancelled_replies() {
     let private = fs::read(std::env::var("NOCTIUM_TEST_PRIVATE_CONFIG").unwrap()).unwrap();
     let parameters = fs::read(std::env::var("NOCTIUM_TEST_PROOF_PARAMETERS").unwrap()).unwrap();
-    let desc = json!({"abiVersion":1,"profile":profile::NAME,"bundleDirectory":std::env::var("NOCTIUM_TEST_BUNDLE").unwrap(),"trustedManifestSha256":std::env::var("NOCTIUM_TEST_MANIFEST_SHA256").unwrap(),"proofParametersSha256":std::env::var("NOCTIUM_TEST_PROOF_PARAMETERS_SHA256").unwrap(),"k":9,"ttl":2000000000u64,"proofServiceCapability":"host.prover","maxResponseBytes":MAX_BYTES});
+    let chain = include_bytes!("fixtures/ledger-parameters/development.params");
+    let desc = descriptor(
+        Path::new(&std::env::var("NOCTIUM_TEST_BUNDLE").unwrap()),
+        &std::env::var("NOCTIUM_TEST_MANIFEST_SHA256").unwrap(),
+    );
     unsafe {
         for field in ["profile", "trustedManifestSha256", "proofParametersSha256"] {
             let mut bad = desc.clone();
             bad[field] = json!("0".repeat(64));
-            assert_eq!(begin(&bad, &[], &parameters), (INVALID_ARGUMENT, 0));
+            assert_eq!(begin(&bad, &[], chain, &parameters), (INVALID_ARGUMENT, 0));
         }
         assert_eq!(
-            begin(&desc, b"SENTINEL_PRIVATE_VALUE", &parameters),
+            begin(&desc, b"SENTINEL_PRIVATE_VALUE", chain, &parameters),
             (INVALID_ARGUMENT, 0)
         );
-        let (code, a) = begin(&desc, &private, &parameters);
+        let (code, a) = begin(&desc, &private, chain, &parameters);
         assert_eq!(code, OK);
-        let (code, b) = begin(&desc, &private, &parameters);
+        let (code, b) = begin(&desc, &private, chain, &parameters);
         assert_eq!(code, OK);
         let req = status(a);
         assert_eq!(status(a), req);
@@ -151,7 +265,15 @@ fn real_native_pull_resume_rejects_crossed_duplicate_corrupt_and_cancelled_repli
             INVALID_HANDLE
         );
         let private_payload = bytes(payload, true);
-        assert!(private_payload.len() > 400_000 && private_payload.len() < MAX_BYTES);
+        let bundle = std::env::var("NOCTIUM_TEST_BUNDLE").unwrap();
+        let prover_key =
+            fs::read(std::path::Path::new(&bundle).join("keys/entrypoint.prover")).unwrap();
+        assert!(
+            private_payload
+                .windows(prover_key.len())
+                .any(|part| part == prover_key)
+        );
+        assert!(private_payload.len() < MAX_BYTES);
         let mut extra_private = Vec::new();
         for _ in 0..15 {
             let mut token = 0;
@@ -291,12 +413,12 @@ fn real_native_pull_resume_rejects_crossed_duplicate_corrupt_and_cancelled_repli
         assert_eq!(noctium_native_free(a), OK);
         assert_eq!(noctium_native_free(a), INVALID_HANDLE);
         assert_eq!(noctium_native_free(b), OK);
-        let (code, c) = begin(&desc, &private, &parameters);
+        let (code, c) = begin(&desc, &private, chain, &parameters);
         assert_eq!(code, OK);
         assert_eq!(noctium_native_cancel(c), OK);
         assert_eq!(noctium_native_private_request(c, &mut out), INVALID_STATE);
         assert_eq!(noctium_native_free(c), OK);
-        let (code, c) = begin(&desc, &private, &parameters);
+        let (code, c) = begin(&desc, &private, chain, &parameters);
         assert_eq!(code, OK);
         assert_eq!(noctium_native_private_request(c, &mut out), OK);
         assert_eq!(noctium_native_private_free(out), OK);

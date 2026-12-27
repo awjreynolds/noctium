@@ -41,7 +41,7 @@ theorem native_signal (raw call : Json) (matched : Matches raw)
     (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus) (r : Request) (old : Fin 256) :
     (callerView ctx r old).isSome = Bool.true ↔
       ∃ given proposed after, Accepted raw call hash (embed r.expected) (embed old)
-        (embed given) (embed proposed) r.privateFields after := by
+        given proposed r.privateFields after := by
   constructor
   · intro visible
     by_cases valid : r.valid

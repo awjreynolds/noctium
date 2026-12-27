@@ -1,7 +1,6 @@
 """Bind scalar ABI proofs to the generated client and native witness replay."""
 import argparse
 import hashlib
-import json
 import os
 from pathlib import Path
 import runpy
@@ -22,26 +21,24 @@ MODULE = "proofs.SDKScalarConformance"
 OPERATION = HOST["OPERATION"]
 CASE = "generated_scalar_claim_abi_readback"
 REFUSALS = "generated_scalar_claim_rejects_each_wrong_witness"
-SOURCE_SHA256 = "135544ce5dd6da327d4c12d69ddd5ec0f2863f74f0f35af2e7bcaa088c986794"
+COUNT = 65536
+SOURCE_SHA256 = "ada3b3e039d375d88bc1a859d64e5f6e236f6e8749c19a06f96e02cdc749b532"
 REPORT = "50376c72fd3af6a0df8f405de849e729c00ce2abd1c2446b7d468100d26b7a96"
-PROOFS = "8bd7b936803e87ef87109873d060de73fb0bd6b0b7298e01fe04acbb8a901a03"
+PROOFS = "b7b275502fc693228550fdd2e0d6a9c603cbf04b6c7b7ea7f612434c3b7ed741"
 FRAMES = "e7539872d206b70305edd49859cdff47b2ea3dad9e9dff1562f9a8db37881564"
-READBACK = "732c0422dc57af4c1c2427ed976a3052c29c61658564ae0559bf775e9dd4b337"
+READBACK = "138bd5721f6093365074f0d30c061c05551a5180c3ed6d492c9bdaf6d065207d"
 SUPPORT = {
     **HOST["SUPPORT"],
     HOST["SOURCE"]: HOST["SOURCE_SHA256"],
     HOST["RETAINED"]: HOST["REPORT"],
     "scripts/proofs/SDKScalarFrames.lean": "c801fe491427aabe5922060b7c10aa6e2ea7704a2033f71bb8818d609ae5e931",
-    "scripts/proofs/sdk-scalar-readback.mjs": "2a1302496797e130e4159484a485b0fd1a89c2761c42d312105628885fcf6319",
+    "scripts/proofs/sdk-scalar-readback.mjs": "853cf0c698a4534809f1798988108481d3297aad522eaade6e9f2d0385f07e39",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
-    "runtime/tests/sdk_scalar_readback.rs": "9d2bea87844219ceedabec044681a14a89cdd4126d22ac4c062e65a1ff6693ed",
+    "runtime/tests/sdk_scalar_readback.rs": "ab69aae3b0d22efd17e63245abd3ab8a737b8655e686267f6bdfdf1efa3f338a",
 }
 CLIENT = {
-    "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
-    "dist/TypedWitness.ScalarWitness.claim.js": "1e1d6d525ec82786f5f2b5717d38e66976279514d6133bdedb178ba467bdee78",
-    "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
-    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7ef8666750b5b08bc37a98654954edb1cd823c39180da2023f23f4ca54aa1d44"
+    **NAMED["CLIENT"],
+    "dist/TypedWitness.ScalarWitness.claim.js": "2ccaa90a5c750fef5b7a513a4c0cecd8d0d1d638f863b0e0537950198a11905c",
 }
 
 
@@ -54,11 +51,12 @@ def check_results(path):
                        % (expected, seed, expected))
                 actual = stream.read(len(row))
                 if actual != row:
-                    raise ValueError(f"wrong scalar result or successor for {expected}, {seed}")
+                    raise NAMED["row_error"](
+                        actual, row, f"wrong scalar result or successor for {expected}, {seed}")
                 digest.update(actual)
         if stream.read(1):
             raise ValueError("extra scalar records")
-    return {"count": 65536, "resultsSha256": digest.hexdigest()}
+    return {"count": COUNT, "resultsSha256": digest.hexdigest()}
 
 
 def check_inputs(scratch, runtime):
@@ -69,7 +67,7 @@ def check_inputs(scratch, runtime):
     directory = scratch / "scalar-conformance"
     VERIFY["check"](directory / "lean.jsonl", FRAMES)
     if runtime:
-        for path, pin in NAMED["client"](CLIENT).items():
+        for path, pin in CLIENT.items():
             VERIFY["check"](directory / "client" / path, pin)
 
 
@@ -83,26 +81,34 @@ def run_runtime(scratch, directory):
     VERIFY["check"](frames, FRAMES)
     env = dict(os.environ, NOCTIUM_SCALAR_ARTIFACT_DIR=str(scratch / "first"),
                NOCTIUM_SCALAR_SDK_FRAMES=str(frames), NOCTIUM_SCALAR_ABI_RESULTS=str(results))
-    run = subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                          "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-                          "--test", "sdk_scalar_readback", "--", "--ignored", "--exact",
-                          "--color", "never", "--format", "pretty", CASE, REFUSALS],
-                         env=env, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True, timeout=1200)
-    if any(run.stdout.splitlines().count(f"test {case} ... ok") != 1 for case in (CASE, REFUSALS)):
-        raise ValueError("wrong scalar readback test selection")
+    with (directory / "native.log").open("x") as log:
+        subprocess.run(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                        "runtime/Cargo.toml",
+                        "--test", "sdk_scalar_readback", "--", "--ignored", "--exact",
+                        "--color", "never", "--format", "pretty", CASE, REFUSALS],
+                       env=env, cwd=ROOT, check=True, stdout=log, timeout=1200)
     counts = check_results(results)
     subprocess.run(["node", HERE / "sdk-scalar-readback.mjs", "readback", binding, results],
                    check=True, cwd=ROOT, timeout=180)
-    VERIFY["check"](frames, FRAMES)
     VERIFY["check"](results, counts["resultsSha256"])
-    edition = json.loads((ROOT / HOST["EDITION"]).read_bytes())
-    report = {"schemaVersion": 1, "operation": OPERATION, "releaseCredit": False,
-              "proofReportSha256": REPORT, "rustTest": CASE, "refusalTest": REFUSALS, "clientSha256": NAMED["client"](CLIENT),
-              "artifactSha256": edition["artifacts"]["sha256"], "framesSha256": FRAMES, **counts}
-    path = directory / "readback.json"
-    with path.open("x") as stream:
-        stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
-    NAMED["check"](path, ROOT / RUNTIME, READBACK)
+    for name, body in measure(scratch).items():
+        NAMED["record"](scratch / "readbacks" / name, scratch / "first/noctium.json", ROOT, body)
+
+
+def measure(scratch):
+    """Read the kept rows, client and artifacts of a finished native run again."""
+    directory = scratch / "scalar-conformance"
+    check_inputs(scratch, runtime=True)
+    VERIFY["check"](directory / "sdk.jsonl", FRAMES)
+    NAMED["passed"](directory / "native.log", (CASE, REFUSALS))
+    _, emitted = TAPE["REGISTRATION"]["SDK"]["emitted_operation"](scratch / "first", OPERATION)
+    for path, pin in emitted.items():
+        VERIFY["check"](scratch / "first" / path, pin)
+    body = {"operation": OPERATION, "releaseCredit": False,
+            "proofReportSha256": REPORT, "rustTest": CASE, "refusalTest": REFUSALS,
+            "clientSha256": CLIENT, "artifactSha256": emitted, "framesSha256": FRAMES,
+            **check_results(directory / "results.ndjson")}
+    return {Path(RUNTIME).name: body}
 
 
 def replay(scratch, exporter, runtime):

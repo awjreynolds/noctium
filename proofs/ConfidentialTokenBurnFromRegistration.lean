@@ -8,7 +8,7 @@ open ConfidentialTokenMintImpactPlan (Scheduled Term plain decodeOperation)
 open NativeEscrow (Entries start)
 
 def initialized : List Concrete :=
-  [.scalar .dup, .scalar (.index 5 Bool.false), .scalar (.popeq (NativeState.field one))]
+  [.scalar .dup, .scalar (.index 5 Bool.false), .scalar (.popeq (NativeState.boolean Bool.true))]
 
 def probe (id : List Nat) : List Concrete :=
   [.scalar .dup, .indexPath 0 Bool.false [], .pushBytes Bool.false id,
@@ -21,24 +21,25 @@ def ops (owner spender : List Nat) (sk ok : List Scalar) :=
   initialized ++ (probe owner ++ (probe spender ++ (loadKey spender sk ++ loadKey owner ok)))
 
 def trace (reads : List Cell) (sk ok : List Scalar) :=
-  ((((reads ++ [fieldCell 1]) ++ [bitCell Bool.true]) ++ [bitCell Bool.true]) ++
+  ((((reads ++ [bitCell Bool.true]) ++ [bitCell Bool.true]) ++ [bitCell Bool.true]) ++
     [.record .jubjubKey sk]) ++ [.record .jubjubKey ok]
 
 variable {xs : Ledger} {keys : Entries}
 
 theorem init_iff (xs : Ledger) (reads : List Cell) (final : Machine) :
     initialized.foldlM applyOp (start xs reads) = some final ↔
-      xs[5]? = some (.cell (fieldCell 1)) ∧ final = start xs (reads ++ [fieldCell 1]) := by
-  have get : getChild (.array xs) (fieldCell 5) = xs[5]? := by
-    have k : arrayKey (fieldCell 5) = some 5 := by decide
+      xs[5]? = some (.cell (bitCell Bool.true)) ∧
+      final = start xs (reads ++ [bitCell Bool.true]) := by
+  have get : getChild (.array xs) (slotCell 5) = xs[5]? := by
+    have k : arrayKey (slotCell 5) = some 5 := by decide
     simp [getChild, k]
   cases atFive : xs[5]? with
   | none => simp [initialized, start, applyOp, expand, step, index, get, atFive]
   | some node =>
     cases node with
     | «cell» c =>
-      have fieldOne : fieldCell 1 = .scalar (NativeState.field one) := rfl
-      by_cases same : c = .scalar (NativeState.field one)
+      have fieldOne : bitCell Bool.true = .scalar (NativeState.boolean Bool.true) := rfl
+      by_cases same : c = .scalar (NativeState.boolean Bool.true)
       · subst c
         simp [initialized, start, applyOp, expand, step, index, get, atFive, guard, fieldOne, eq_comm]
       · simp [initialized, start, applyOp, expand, step, index, get, atFive, guard, fieldOne,
@@ -46,8 +47,8 @@ theorem init_iff (xs : Ledger) (reads : List Cell) (final : Machine) :
     | _ => simp [initialized, start, applyOp, expand, step, index, get, atFive]
 
 private theorem get_keys (root : xs[0]? = some (.map keys)) :
-    getChild (.array xs) (fieldCell 0) = some (.map keys) := by
-  have k : arrayKey (fieldCell 0) = some 0 := by decide
+    getChild (.array xs) (slotCell 0) = some (.map keys) := by
+  have k : arrayKey (slotCell 0) = some 0 := by decide
   simp [getChild, k, root]
 
 theorem probe_iff (root : xs[0]? = some (.map keys)) (id : List Nat)
@@ -65,9 +66,10 @@ theorem record_iff (slot : Nat) (kind : ConfidentialTokenMintImpactPlan.RecordKi
     ([.scalar .dup, .indexPath slot Bool.false [id], .popeqFields kind values] : List Concrete).foldlM applyOp (start xs reads) = some final ↔
       keys.lookup id = some (.cell (.record kind values)) ∧
       final = start xs (reads ++ [.record kind values]) := by
-  have atSlot : getChild (.array xs) (fieldCell slot) = some (.map keys) := by
+  have atSlot : getChild (.array xs) (slotCell slot) = some (.map keys) := by
     have bound : slot < Field.modulus := Nat.lt_trans small (by decide)
-    simp [getChild, arrayKey, fieldCell, NativeState.field, scalar_no_wrap _ bound, small, root]
+    simp [getChild, arrayKey, slotCell, NativeState.slotKey, NativeState.sized,
+      scalar_no_wrap _ bound, small, root]
   have child : getChild (.map keys) (.bytes32 id) = keys.lookup id := rfl
   cases found : keys.lookup id with
   | none => simp [start, applyOp, expand, step, index, atSlot, child, found]
@@ -104,7 +106,7 @@ theorem chain {head : List Concrete} {before after : Machine} {p : Prop}
 theorem run_iff (root : xs[0]? = some (.map keys))
     (owner spender : List Nat) (sk ok : List Scalar) (reads : List Cell) (final : Machine) :
     (ops owner spender sk ok).foldlM applyOp (start xs reads) = some final ↔
-      xs[5]? = some (.cell (fieldCell 1)) ∧
+      xs[5]? = some (.cell (bitCell Bool.true)) ∧
       keys.lookup spender = some (.cell (.record .jubjubKey sk)) ∧
       keys.lookup owner = some (.cell (.record .jubjubKey ok)) ∧
       final = start xs (trace reads sk ok) := by
@@ -129,7 +131,7 @@ def keyPlan (name stored : String) : List Scheduled :=
 
 def schedule : List Scheduled :=
   [plain .dup, plain (.index 5 Bool.false),
-    plain (.popeq .field (.cast .native (.ref "isInitialized")))] ++
+    plain (.popeq (.bytes 1) (.cast .native (.ref "isInitialized")))] ++
   memberPlan "fromAddress" "ownerRegistered" ++ memberPlan "spenderId" "spenderRegistered" ++
   keyPlan "spenderId" "storedSpenderKey" ++ keyPlan "fromAddress" "storedOwnerKey"
 
@@ -143,8 +145,11 @@ theorem evaluate_reads {ctx : EvalContext} {env : EvalEnv}
     (storedS : fields ctx env .jubjubKey (coords "storedSpenderKey") = some sk)
     (storedO : fields ctx env .jubjubKey (coords "storedOwnerKey") = some ok) :
     evaluateOperations ctx env schedule = some (ops owner spender sk ok) := by
+  have ready : NativeState.boolean Bool.true = NativeState.sized 1 one := rfl
+  have fits : (NativeState.sized 1 one).Fits := by decide
   simp [schedule, plain, memberPlan, keyPlan, evaluateOperations, evaluateScheduled, instantiate,
-    key, fromKey, spenderKey, flag, o, s, storedS, storedO, aligned, ops, initialized, probe, loadKey]
+    key, fromKey, spenderKey, flag, o, s, storedS, storedO, aligned, ready, fits, ops, initialized,
+    probe, loadKey]
 
 def initFlag := "%input_isInitialized"
 def ownerFlag := "%input_ownerRegistered"
@@ -164,7 +169,7 @@ def fragment : Program :=
   let a := keyWords "fromAddress"
   let b := keyWords "spenderId"
   let dup := Instruction.impact (imm 1) [imm 0x30]
-  let root := Instruction.impact (imm 1) [imm 0x50, imm 1, marker, imm 0]
+  let root := Instruction.impact (imm 1) [imm 0x50, imm 1, imm 1, imm 0]
   let memberOp := Instruction.impact (imm 1) [imm 0x18]
   ⟨[.input .public initFlag, .boolean (.reference initFlag),
     .input .public ownerFlag, .boolean (.reference ownerFlag),
@@ -177,17 +182,17 @@ def fragment : Program :=
     .testEq (.reference sy) (.reference "%v265") "%v281", .assert (.reference "%v281"),
     .testEq (.reference ox) (.reference "%v1") "%v282", .assert (.reference "%v282"),
     .testEq (.reference oy) (.reference "%v2") "%v283", .assert (.reference "%v283"),
-    dup, .impact (imm 1) [imm 0x50, imm 1, marker, imm 5],
-    .impact (imm 1) [imm 12, imm 1, marker, .reference initFlag],
+    dup, .impact (imm 1) [imm 0x50, imm 1, imm 1, imm 5],
+    .impact (imm 1) [imm 12, imm 1, imm 1, .reference initFlag],
     dup, root, .impact (imm 1) ([imm 16, imm 1] ++ a), memberOp,
     .select (.reference ownerFlag) (imm 1) (imm 0) "%v295",
     .impact (imm 1) [imm 12, imm 1, imm 1, .reference "%v295"],
     dup, root, .impact (imm 1) ([imm 16, imm 1] ++ b), memberOp,
     .select (.reference spenderFlag) (imm 1) (imm 0) "%v296",
     .impact (imm 1) [imm 12, imm 1, imm 1, .reference "%v296"],
-    dup, .impact (imm 1) ([imm 0x51, imm 1, marker, imm 0] ++ b),
+    dup, .impact (imm 1) ([imm 0x51, imm 1, imm 1, imm 0] ++ b),
     .impact (imm 1) [imm 12, imm 2, marker, marker, .reference sx, .reference sy],
-    dup, .impact (imm 1) ([imm 0x51, imm 1, marker, imm 0] ++ a),
+    dup, .impact (imm 1) ([imm 0x51, imm 1, imm 1, imm 0] ++ a),
     .impact (imm 1) [imm 12, imm 2, marker, marker, .reference ox, .reference oy]], 0, Bool.false⟩
 
 def checkProjection (body plan : Array Lean.Json) : Except String Unit := do

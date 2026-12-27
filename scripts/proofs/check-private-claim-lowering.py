@@ -7,16 +7,23 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 NS = "Noctium.PrivateClaimLowering"
+IDENTITY = runpy.run_path(str(ROOT / "scripts/run_identity.py"))
 PROOF_ROOTS = [f"{NS}.{name}" for name in [
     "native_constraints_sound", "native_constraints_pruned_sound", "source_acceptance_complete",
     "eligible_source_complete", "decoded_constraints_sound", "decoded_eligible_constraints_complete",
     "fixture_native_nonvacuity"]]
 APPROVED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+
+
+def require(condition: object, detail: object = "proof check failed") -> None:
+    if not condition:
+        raise AssertionError(detail)
 
 
 def run(args: list[str], env: dict[str, str] | None = None, *, allow_failure: bool = False) -> subprocess.CompletedProcess[str]:
@@ -119,12 +126,12 @@ def exported_axioms(path: Path) -> list[str]:
         if "axiom" in item:
             axiom = item["axiom"]
             name = names[axiom["name"]]
-            assert name in APPROVED_AXIOMS and not axiom.get("isUnsafe"), name
+            require(name in APPROVED_AXIOMS and not axiom.get("isUnsafe"), name)
             axioms.append(name)
         for kind in ["def", "thm", "opaque"]:
             if kind in item:
-                assert not item[kind].get("isUnsafe", False), item[kind]
-                assert item[kind].get("safety", "safe") == "safe", item[kind]
+                require(not item[kind].get("isUnsafe", False), item[kind])
+                require(item[kind].get("safety", "safe") == "safe", item[kind])
     return sorted(set(axioms))
 
 
@@ -163,7 +170,9 @@ def main() -> int:
             raise AssertionError(f"malformed JSON accepted: {malformed!r}")
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    (output / "summary.json").unlink(missing_ok=True)
     run(["lake", "build", "noctium", "Noctium", "Noctium.Frontend", "Noctium.Verification.NativeRelationJson"])
+    before = IDENTITY["checkout"](ROOT)
     run(["lake", "env", "lean", "tests/NativeRelationJson.lean"])
     with tempfile.TemporaryDirectory(prefix="noctium-claim-lowering-") as directory:
         scratch = Path(directory)
@@ -179,11 +188,11 @@ def main() -> int:
                 (output / "direct-axioms.txt").write_text(built.stdout)
         emitted = output / "emitted"
         run([str(ROOT / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
-             "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--output", str(emitted)])
+             "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--output", str(emitted)])
         artifact = emitted / "claimRelation.zkir"
         original_bytes = artifact.read_bytes()
         tree = strict_json_bytes(original_bytes)
-        assert len(tree["instructions"]) == 27, tree
+        require(len(tree["instructions"]) == 27, tree)
         source_dir = scratch / "source"
         (source_dir / "proofs").mkdir(parents=True)
 
@@ -196,13 +205,13 @@ def main() -> int:
                                                 "-o", str(imports / "proofs" / Path(filename).with_suffix(".olean")),
                                                 str(candidate)], environment, allow_failure=negative)
             if negative:
-                assert result.returncode != 0, filename
+                require(result.returncode != 0, filename)
                 proof_line = next(index for index, line in enumerate(text.splitlines(), 1)
                                   if "some " + NS + ".program := by decide +kernel" in line)
-                assert f"{filename}:{proof_line}:" in result.stdout, result.stdout + result.stderr
-                assert "decide" in result.stdout and "error:" in result.stdout, result.stdout
-                assert "theorems cannot use" not in result.stdout, result.stdout
-                assert "unknown module" not in result.stdout and "unknown identifier" not in result.stdout, result.stdout
+                require(f"{filename}:{proof_line}:" in result.stdout, result.stdout + result.stderr)
+                require("decide" in result.stdout and "error:" in result.stdout, result.stdout)
+                require("theorems cannot use" not in result.stdout, result.stdout)
+                require("unknown module" not in result.stdout and "unknown identifier" not in result.stdout, result.stdout)
                 (output / (filename + ".rejection.txt")).write_text(result.stdout + result.stderr)
             return result.stdout
 
@@ -233,7 +242,9 @@ def main() -> int:
                    "sourceCompleteness": True, "hashAgreementRequired": True,
                    "byteParserCorrespondenceProved": False, "compilerBuildAuthenticated": False,
                    "ledgerStatePreservationProved": False, "compiledContractVerified": False,
+                   "run": IDENTITY["run_identity"](ROOT, emitted / "noctium.json"),
                    "retainedArtifacts": str(output)}
+        require(before.items() <= summary["run"].items(), "the checkout changed during the run")
         (output / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
         print(json.dumps(summary, sort_keys=True))
     return 0

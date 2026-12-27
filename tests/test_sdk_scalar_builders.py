@@ -228,6 +228,8 @@ class BuilderRecord(unittest.TestCase):
         names = {row["role"]: row["name"] for row in bundle["entries"]}
         self.assertEqual({role: Path(path).name for role, path in TOOL["KEYS"].items()},
                          {role: names[role] for role in ("proverKey", "verifierKey")})
+        self.assertEqual({role: PINS["outputs"][role] for role in TOOL["KEYS"]},
+                         {row["role"]: row["sha256"] for row in bundle["entries"] if row["role"] in TOOL["KEYS"]})
 
     def test_unusable_outputs_are_refused(self):
         for name, path in self.files.items():
@@ -274,18 +276,38 @@ class BuilderRecord(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "clean checkout"):
                 TOOL["checkout"]()
 
-    def test_hosted_job_uploads_only_the_record(self):
-        steps = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text().split("\n      - ")
-        recording = [i for i, step in enumerate(steps) if "compare-sdk-scalar-builders.py record" in step]
+    def test_hosted_job_uploads_only_the_public_records(self):
+        workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
+        steps = workflow.split("\n      - ")
+        recording, = [i for i, step in enumerate(steps) if "compare-sdk-scalar-builders.py record" in step]
+        replay, = [i for i, step in enumerate(steps) if "test/localnet.py" in step]
         uploads = [i for i, step in enumerate(steps) if "actions/upload-artifact@" in step]
-        replay = [i for i, step in enumerate(steps) if "test/localnet.py" in step]
-        self.assertEqual((len(recording), len(uploads), len(replay)), (1, 1, 1))
-        self.assertLess(replay[0], recording[0])
-        self.assertEqual(uploads[0], recording[0] + 1)
-        for index in (*recording, *uploads):
-            self.assertNotRegex(steps[index], r"(?m)^        (?:if|continue-on-error):")
-        self.assertIn("path: ${{ runner.temp }}/scalar-builder-linux.json\n", steps[uploads[0]])
-        self.assertIn("if-no-files-found: error", steps[uploads[0]])
+        self.assertEqual(workflow.count("actions/upload-artifact@"), 4)
+        self.assertEqual(len(uploads), 4)
+        self.assertLess(replay, recording)
+        self.assertEqual(uploads[0], recording + 1)
+        expected = (
+            ("Upload the ScalarWitness builder record", "scalar-builder-linux", ["scalar-builder-linux.json"]),
+            ("Upload the Chrome report", "host-conformance-browser", ["browser.json"]),
+            ("Upload the Chrome and indexer record", "indexer-sdk-state", [
+                "indexer-sdk-state/indexer-sdk-state-fixture.json",
+                "indexer-sdk-state/indexer-sdk-state-receipt.json",
+            ]),
+            ("Upload the Rust and Chrome recovery record", "k7-host-recovery", ["k7-host-recovery-receipt.json"]),
+        )
+        for index in (recording, *uploads, uploads[2] - 1, uploads[3] - 1):
+            self.assertNotRegex(steps[index], r"(?m)^\s*(?:if|continue-on-error):")
+        for index, (title, name, files) in zip(uploads, expected, strict=True):
+            step = steps[index]
+            self.assertEqual(step.splitlines()[0], "name: " + title)
+            paths = ["${{ runner.temp }}/" + file for file in files]
+            value = paths[0] if len(paths) == 1 else "|\n            " + "\n            ".join(paths)
+            self.assertEqual(step.split("        with:\n", 1)[1].rstrip(),
+                             f"          name: {name}\n          path: {value}\n          if-no-files-found: error")
+        for index, script in zip(uploads[2:], ("record-browser-indexer-state.py", "record-host-recovery.py"), strict=True):
+            step = steps[index - 1]
+            self.assertIn("scripts/localnet/" + script, step)
+            self.assertNotRegex(step, r"\btee\b")
 
 
 if __name__ == "__main__":

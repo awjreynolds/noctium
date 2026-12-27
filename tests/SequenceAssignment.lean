@@ -68,7 +68,7 @@ end
     some ["SequenceAssignment.firstArg", "SequenceAssignment.secondArg",
       "SequenceAssignment.thirdArg", "SequenceAssignment.callArgs"]
 
-/- error: assignment requires a compatible Payload type -/
+/-- error: assignment requires a compatible Payload type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsNarrowing using vectorWire, wideTuple where
   public pair : Payload wideTuple
@@ -76,7 +76,7 @@ noctium_witness_circuit rejectsNarrowing using vectorWire, wideTuple where
   output result := items
 end
 
-/- error: assignment requires a compatible Payload type -/
+/-- error: assignment requires a compatible Payload type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitField using vectorWire, fieldTuple where
   public pair : Payload vectorWire
@@ -84,7 +84,7 @@ noctium_witness_circuit rejectsImplicitField using vectorWire, fieldTuple where
   output result := fields
 end
 
-/- error: conditional branches require a common type -/
+/-- error: conditional branches require a common type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitFieldJoin using tupleWire, fieldTuple where
   public choose : Bool
@@ -93,14 +93,14 @@ noctium_witness_circuit rejectsImplicitFieldJoin using tupleWire, fieldTuple whe
   output result := ite(choose, pair, fields)
 end
 
-/- error: witness callback aggregate argument must use the declared Payload codec -/
+/-- error: witness callback aggregate argument must use the declared Payload codec -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsBool using vectorWire, boolTuple where
   public pair : Payload boolTuple
   output result := disclose(witness asVector(pair))
 end
 
-/- error: assignment requires a compatible Payload type -/
+/-- error: assignment requires a compatible Payload type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsLength using vectorWire, shortTuple where
   public pair : Payload shortTuple
@@ -169,14 +169,14 @@ private def ambiguous : Helpers.Program := {
   declarations := [readTuple, {readVector with name := "readTuple"}]
 }
 
-/- error: ambiguous helper overload 'readTuple' -/
+/-- error: ambiguous helper overload 'readTuple' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit ambiguousCall using vectorWire, wideTuple with ambiguous where
   public pair : Payload vectorWire
   output result : UInt 16 := invoke(readTuple, [pair])
 end
 
-/- error: no compatible helper overload 'readVector' -/
+/-- error: no compatible helper overload 'readVector' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsHelperNarrowing using wideTuple, vectorWire with readers where
   public pair : Payload wideTuple
@@ -185,21 +185,21 @@ end
 
 noctium_uint_type Amount := UInt 8
 
-/- error: Payload arguments cannot erase nominal UInt fields -/
+/-- error: Payload arguments cannot erase nominal UInt fields -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsNominalErasure using vectorWire with readers where
   public amount : Amount
   output result : UInt 8 := invoke(readVector, [tuple(amount, amount)])
 end
 
-/- error: Payload arguments cannot erase nominal UInt fields -/
+/-- error: Payload arguments cannot erase nominal UInt fields -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsCallbackErasure using vectorWire where
   public amount : Amount
   output result : Bool := disclose(witness asVector(tuple(amount, amount)))
 end
 
-/- error: Payload arguments cannot erase nominal UInt fields -/
+/-- error: Payload arguments cannot erase nominal UInt fields -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsConditionalErasure using vectorWire with readers where
   public flag : Bool
@@ -207,7 +207,7 @@ noctium_witness_circuit rejectsConditionalErasure using vectorWire with readers 
   output result : UInt 8 := invoke(readVector, [ite(flag, tuple(amount, amount), tuple(amount, amount))])
 end
 
-/- error: Payload arguments cannot erase nominal UInt fields -/
+/-- error: Payload arguments cannot erase nominal UInt fields -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsConditionalCallbackErasure using vectorWire where
   public flag : Bool
@@ -215,7 +215,7 @@ noctium_witness_circuit rejectsConditionalCallbackErasure using vectorWire where
   output result : Bool := disclose(witness asVector(ite(flag, tuple(amount, amount), tuple(amount, amount))))
 end
 
-/- error: conditional branches require the same nominal UInt fields -/
+/-- error: conditional branches require the same nominal UInt fields -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUnequalLabels where
   public flag : Bool
@@ -224,7 +224,7 @@ noctium_witness_circuit rejectsUnequalLabels where
   output result := ite(flag, tuple(amount, raw), tuple(raw, amount))
 end
 
-/- error: Payload arguments cannot erase nominal UInt fields -/
+/-- error: Payload arguments cannot erase nominal UInt fields -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsPatternErasure using vectorWire with readers where
   public amount : Amount

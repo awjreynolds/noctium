@@ -11,15 +11,15 @@ FRAME = "proofs/SDKPairArgumentsFrame.lean"
 FRAME_SHA256 = "6528bde7d9ee5e0c3679ef4ebdaa574ffe261e46c269d3e5f69eccf09d4e248f"
 SUPPORT = {
     "runtime/tests/pair_callback_identity.rs":
-        "87302e1b4a6fa53dc728c9a0ca65869aa352250a9c78378bb3997f37aaa37dc1",
+        "f2336dbd1aeb0099dd6b3b6de1348f1c00f7402f9649453b87e0fa3928ff3da9",
     "proofs/SDKScalarABI.lean":
-        "e51dc9b07b00d1fc076d29d91872f57a8b489ceda4e259929cb8e5cb984e3fe8",
+        "eb61cd8480d4fcf73d74517fa614fc7f3ebf0b9619910122f314e171242ad077",
     "Noctium/Verification/ImpactDecimal.lean":
         "ec28a7db165f042786a71b2188caa17ef82e53e49f4a1e699a08b02c7238237d",
     "scripts/proofs/SDKPairABI.lean":
         "9f2d4771ee6f8313166315140bc17e5ed6c3b6c19630d072376035f02ea0181d",
     "sdk/typescript/src/binding.ts":
-        "1090323ff7450c939b42cd9e0ab9504fe53d064e46ae90e0f7825b9650f40b4a",
+        "cf25f6f0013e0ce922b30c1cae8dfc6980ec1286eb55137cda19840bc63daae2",
     "sdk/typescript/test/pair-abi.sh":
         "2d153b065bb22ac9d78cead8466457676314dacad2324a93e160a4334ebb8fb3",
     "sdk/typescript/test/generated/pair-abi.mjs":
@@ -27,7 +27,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-pair-abi.json"
 REPORT = "a22812e411315f5fd081283bf7d9468237880fdf136676257d571d4a792edec1"
-PROOFS = "0473fad5b46ed1519d1aab653aecf4535f034c84ba2e86d6a24c05f72ada07fd"
+PROOFS = "ae2deda8b54ce95c207e3148e104c8917c980d6f77e5023e82ffeeba01602c44"
 
 
 def check_inputs():

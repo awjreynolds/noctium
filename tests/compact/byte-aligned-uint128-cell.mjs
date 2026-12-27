@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/byte-aligned-uint128-cell.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/byte-aligned-uint128-cell.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const experiments = resolve(fixtures, '../../build/experiments');
@@ -20,21 +20,21 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'byte-aligned-uint128-cell-'));
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', join(fixtures, 'ByteAlignedUInt128Cell.compact'), generated]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', join(fixtures, 'ByteAlignedUInt128Cell.compact'), generated]);
   const info = readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8');
-  assert.match(info, /"compiler-commit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144"/);
+  assert.match(info, /"compiler-commit": "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56"/);
   assert.match(info, /"maxval": 340282366920938463463374607431768211455/);
   assert.deepEqual(JSON.parse(info).ledger.map(({ name, storage, type }) =>
     [name, storage, type['type-name']]), [
     ['totalSupply', 'Cell', 'Uint'],
     ['ordinary', 'Cell', 'Uint'],
   ]);
-  const link = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const link = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(runtimeDirectory, link, 'dir');
 
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);

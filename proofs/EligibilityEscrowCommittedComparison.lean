@@ -148,7 +148,7 @@ private def fixtureContext : EvalContext :=
 
 private theorem fixtureAgreement (q : Request) : Agreement fixtureContext fixtureHash q := by
   exact ⟨⟨rfl, fun d c b => by simp [fixtureContext, fixtureHash, Nat.add_comm, Nat.add_left_comm]⟩,
-    rfl, rfl, rfl⟩
+    rfl⟩
 
 private def fixtureState : State :=
   ⟨⟨List.replicate 32 0, by simp, by simp⟩, scalar 7, scalar 33, Bool.false, scalar 42,

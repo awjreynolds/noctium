@@ -1,9 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{artifacts, check, create_state, prepare, zkir::IrSource, Plan};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 #[test]
@@ -13,17 +11,20 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
     let oracle: Json = serde_json::from_slice(&fs::read(env::var(
         "NOCTIUM_FIXED_BYTES_CODEC_PADDING_COMPACT",
     )?)?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["shortFrameRejected"], true);
+    assert_eq!(oracle["otherVersionRejected"], true);
     assert_eq!(oracle["reverseCompileStatus"], 255);
     assert_eq!(oracle["reverseTargetOutputs"], 0);
     assert_eq!(
         oracle["reverseDiagnostic"],
-        "actual serialized size 33 exceeds specified length 32 for type Bytes<33>"
+        "actual serialized size 35 exceeds specified length 34 for type Bytes<33>"
     );
     assert_eq!(
         oracle["sourceSha256"],
@@ -42,20 +43,26 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
     let relation_bytes = fs::read(directory.join("FixedBytesCodecPadding.normalize.zkir"))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "1ecd67ccfc1e4404ae3e80cdb77024e3df66614e55c4688c75d49ceb15fd1e6c"
+        "f0105dc82b9a4987078b84d839adc0adbc8227b25a026412990d20b7558243a6"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),
-        "b4dd67138a52bab75c1cedc52ee6b72de6a13b9c028eb15ffece2ae056e3d868"
+        "ad6f56b98ad93c471894f3b3b0f3941bd07e852573b81744c8b818ba83052243"
     );
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let relation = IrSource::load(relation_bytes.as_slice())?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
-    assert_eq!(plan.target_profile.as_ref().unwrap()["ledger"], "9.1.0.1");
-    assert_eq!(plan.target_profile.as_ref().unwrap()["zkir"], "3.2.1");
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
+    assert_eq!(
+        plan.target_profile.as_ref().unwrap()["ledger"],
+        "10.1.0.0-rc.2"
+    );
+    assert_eq!(plan.target_profile.as_ref().unwrap()["zkir"], "4.0.0-rc.2");
     assert_eq!(plan.circuit.inputs.len(), 1);
     assert_eq!(plan.circuit.inputs[0].name, "frame");
-    assert_eq!(plan.circuit.inputs[0].ty, "Bytes<33>");
+    assert_eq!(plan.circuit.inputs[0].ty, "Bytes<35>");
     assert_eq!(
         plan.returns
             .iter()
@@ -63,7 +70,7 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
             .collect::<Vec<_>>(),
         [
             ("decodedValue", "Bytes<32>"),
-            ("canonicalFrame", "Bytes<33>")
+            ("canonicalFrame", "Bytes<35>")
         ]
     );
 
@@ -78,13 +85,12 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
         )
     };
     let prefix: Vec<u8> = (0..30).chain([128, 255]).collect();
-    let mut canonical = prefix.clone();
-    canonical.push(0);
+    let serialized = |version: [u8; 2], padding: u8| [&version[..], &prefix, &[padding]].concat();
+    let canonical = serialized([0, 0], 0);
     let accepted_cases = oracle["accepted"].as_array().unwrap();
     assert_eq!(accepted_cases.len(), 2);
     for (padding, accepted) in [37u8, 241].into_iter().zip(accepted_cases) {
-        let mut frame = prefix.clone();
-        frame.push(padding);
+        let frame = serialized([0, 0], padding);
         assert_eq!(accepted["frame"], json!(frame));
         assert_eq!(accepted["decoded"], json!(prefix));
         assert_eq!(accepted["canonical"], json!(canonical));
@@ -98,6 +104,12 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
             execution.returns_json()["canonicalFrame"],
             json!({"kind":"bytes", "values":canonical})
         );
+    }
+    for version in [[1, 0], [0, 1]] {
+        let error = execute(&serialized(version, 0))
+            .err()
+            .expect("another version rejected");
+        assert_eq!(format!("{error:#}"), "helper assertion failed");
     }
     let error = execute(&prefix).err().expect("32-byte frame rejected");
     assert_eq!(

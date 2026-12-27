@@ -8,18 +8,18 @@ const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
   'usage: node tests/compact/record-set-constructor.mjs <compactc> <compact-runtime>');
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')));
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 const experiments = fileURLToPath(new URL('../../build/experiments/', import.meta.url));
 mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'record-set-constructor-'));
 try {
   const source = fileURLToPath(new URL('./RecordSetConstructor.compact', import.meta.url));
   const standard = join(scratch, 'standard');
-  execFileSync(compactc, ['--skip-zk', source, standard]);
-  const link = join(scratch, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, standard]);
+  const link = join(scratch, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(runtimeDirectory, link, 'dir');
   const { Contract, ledger } = await import(pathToFileURL(join(standard, 'contract/index.js')));
@@ -46,7 +46,7 @@ try {
 
   const nominalSource = fileURLToPath(new URL('./NominalFieldRecordSetConstructor.compact', import.meta.url));
   const nominal = join(scratch, 'nominal');
-  execFileSync(compactc, ['--skip-zk', nominalSource, nominal]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', nominalSource, nominal]);
   const nominalModule = await import(pathToFileURL(join(nominal, 'contract/index.js')));
   const registry = new nominalModule.Contract({});
   for (const enabled of [false, true]) {
@@ -69,7 +69,7 @@ try {
   for (const [index, rejectedType] of ['Field', 'Count'].entries()) {
     const invalid = join(scratch, `invalid-${index}.compact`);
     writeFileSync(invalid, validSource.replace('seed: Amount', `seed: ${rejectedType}`));
-    const rejected = spawnSync(compactc, ['--skip-zk', invalid, join(scratch, `invalid-${index}`)], {
+    const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', invalid, join(scratch, `invalid-${index}`)], {
       encoding: 'utf8',
     });
     assert.notEqual(rejected.status, 0);

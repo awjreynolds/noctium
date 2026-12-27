@@ -1,44 +1,48 @@
-import { WalletFacade, WalletSeeds, ShieldedWallet, UnshieldedWallet, DustWallet, createKeystore, PublicKey, InMemoryTransactionHistoryStorage, WalletEntrySchema, mergeWalletEntries } from '@midnightntwrk/wallet-sdk';
-import { WebSocket } from 'ws';
-globalThis.WebSocket = WebSocket;
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { filter, firstValueFrom, throwError, timeout } from 'rxjs';
+import { rpc } from '../localnet10/stack.mjs';
+import { NIGHT, genesis, open, send } from '../localnet10/wallet.mjs';
+import { registerDust, unregisteredNight } from './wallet-full.mjs';
 
-const expectedGenesis = '0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d';
-const node = 'http://127.0.0.1:19944';
-async function rpc(method, params = []) {
-  const response = await fetch(node, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(5000) });
-  const body = await response.json();
-  if (!response.ok || body.error) throw new Error(`Local RPC failed: ${method}`);
-  return body.result;
-}
-export async function buildLocalWallet() {
-  if (await rpc('chain_getBlockHash', [0]) !== expectedGenesis) throw new Error('Refusing non-development genesis');
-  const runtime = await rpc('state_getRuntimeVersion');
-  if (runtime.specVersion !== 2001100 || runtime.transactionVersion !== 4) throw new Error('Unexpected local ledger profile');
-  // The development chain publishes this synthetic genesis identity. Never use on a public network.
-  const master = Buffer.alloc(32); master[31] = 1;
-  const seeds = WalletSeeds.fromMasterSeed(master); master.fill(0);
-  const keystore = createKeystore({ kind: 'schnorr', secret: seeds.unshielded }, 'undeployed');
-  const wallet = await WalletFacade.init({
-    configuration: {
-      networkId: 'undeployed', relayURL: new URL('ws://127.0.0.1:19944'),
-      indexerClientConnection: { indexerHttpUrl: 'http://127.0.0.1:18088/api/v4/graphql', indexerWsUrl: 'ws://127.0.0.1:18088/api/v4/graphql/ws' },
-      costParameters: { feeBlocksMargin: 5 },
-      provers: { v9: { kind: 'server', url: new URL('http://127.0.0.1:16300') } },
-      txHistoryStorage: new InMemoryTransactionHistoryStorage(WalletEntrySchema, mergeWalletEntries),
-    },
-    shielded: (cfg) => ShieldedWallet(cfg).startWithSeed(seeds.shielded),
-    unshielded: (cfg) => UnshieldedWallet(cfg).startWithPublicKey(PublicKey.fromKeyStore(keystore)),
-    dust: (cfg) => DustWallet({ ...cfg, chainVersionProbe: async () => BigInt(runtime.specVersion) }).startWithSeed(seeds.dust),
-  });
-  return { wallet, seeds, keystore };
+const amount = 1_000_000_000_000n;
+
+const until = (wallet, event, holds) => firstValueFrom(wallet.state().pipe(
+  filter((state) => state.isSynced && holds(state)),
+  timeout({ first: 120_000, with: () => throwError(() => new Error(`Not seen in 120 seconds: ${event}`)) })));
+
+async function registersNothing({ wallet, keystore }, message) {
+  const transactionId = await registerDust(wallet, keystore)
+    .catch((cause) => { throw new Error(message, { cause }); });
+  assert.equal(transactionId, undefined, message);
 }
 
-if (process.argv[1]?.endsWith('/wallet-local.mjs')) {
-  const timeout = setTimeout(() => { console.error('Local wallet synchronization timed out'); process.exit(2); }, 90_000);
-  const { wallet, seeds, keystore } = await buildLocalWallet();
-  try {
-    await wallet.start(seeds);
-    const state = await wallet.waitForSyncedState();
-    console.log(JSON.stringify({ network: 'undeployed', genesis: expectedGenesis, synced: state.isSynced, protocolVersion: state.activeProtocolVersion, address: keystore.getBech32Address().asString(), balances: state.unshielded.balances, dust: state.dust.balance(new Date()), availableDustCoins: state.dust.availableCoins.length }, (_key, value) => typeof value === 'bigint' ? value.toString() : value));
-  } finally { clearTimeout(timeout); await wallet.stop(); }
+const funder = await open(genesis);
+const receiver = await open(randomBytes(32));
+try {
+  const empty = await receiver.wallet.waitForSyncedState();
+  assert.equal(empty.unshielded.balances[NIGHT] ?? 0n, 0n, 'The new wallet has NIGHT');
+  assert.equal(empty.dust.balance(new Date()), 0n, 'The new wallet has DUST');
+  await registersNothing(receiver, 'A wallet without NIGHT tried to register DUST');
+
+  await funder.wallet.waitForSyncedState();
+  await send(funder, { type: 'unshielded',
+    outputs: [{ type: NIGHT, receiverAddress: empty.unshielded.address, amount }] });
+  const funded = await until(receiver.wallet, 'the NIGHT of the transfer',
+    (state) => state.unshielded.balances[NIGHT] === amount);
+  assert.equal(unregisteredNight(funded).length, 1, 'New NIGHT is not offered for registration');
+
+  const transactionId = await registerDust(receiver.wallet, receiver.keystore);
+  const state = await until(receiver.wallet, 'registered NIGHT that generates DUST', ({ unshielded, dust }) =>
+    dust.balance(new Date()) > 0n && unshielded.balances[NIGHT] === amount &&
+    unshielded.availableCoins.every((coin) => coin.meta?.registeredForDustGeneration === true));
+  assert.equal(unregisteredNight(state).length, 0, 'Registered NIGHT is offered for registration again');
+  await registersNothing(receiver, 'A wallet with registered NIGHT tried to register it again');
+
+  console.log(JSON.stringify({
+    genesis: await rpc('chain_getBlockHash', [0]), protocolVersion: state.activeProtocolVersion,
+    night: state.unshielded.balances[NIGHT], transactionId, dust: state.dust.balance(new Date()),
+  }, (_key, value) => typeof value === 'bigint' ? value.toString() : value));
+} finally {
+  await Promise.all([funder.wallet.stop(), receiver.wallet.stop()]);
 }

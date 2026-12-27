@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run against the pinned public K7 artifacts and isolated development genesis.
+# Run against the pinned public ScalarWitness artifacts and isolated development genesis.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source scripts/noctium-dev-env.sh

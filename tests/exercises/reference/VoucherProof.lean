@@ -64,7 +64,6 @@ theorem circuit_result (valid : Canonical ctx tag amount code) (outputs : EvalEn
         simp [Except.bind, large, matched, beq_eq_false_iff_ne.mpr matched]
 
 theorem effects_result (valid : Canonical ctx tag amount code)
-    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (registeredOk : registered < ctx.modulus) (remainingOk : remaining ≤ 2 ^ 32 - 1) :
     (runEffectsWithGuardsAndEnv ctx redeem.effects redeem.effectGuards (inputs tag amount code)
       (state registered remaining)).map Prod.snd =
@@ -87,14 +86,14 @@ theorem effects_result (valid : Canonical ctx tag amount code)
   have differenceWidth := width (Nat.le_trans (Nat.sub_le remaining amount) remainingOk)
   by_cases tagMatches : registered = tag <;> by_cases short : remaining < amount <;>
     simp! [redeem, Voucher, inputs, state,
-      SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2, doneEffects,
+      SourceEffects.runEffectsWithEnv_cons_step ctx, doneEffects,
       runEffectWithEnv, Expr.eval, Value.as, Value.pack, canonical_eq,
       sameValue_native_eq, valid.tag, valid.code, registeredOk,
       amountWidth, remainingWidth, differenceWidth, Nat.not_le.mp differenceWidth.2,
       show 4294967295 ≤ ScalarPolicy.maxUint by decide,
       Nat.not_le.mpr valid.tag, Nat.not_le.mpr registeredOk,
       show ¬ ScalarPolicy.maxUint < 4294967295 by decide,
-      updateAssoc, legacy, v2, beq_eq_false_iff_ne, Except.pure, Except.bind,
+      updateAssoc, beq_eq_false_iff_ne, Except.pure, Except.bind,
       Bind.bind, Pure.pure, Except.map, tagMatches, short]
   · rfl
   · rw [ite_eq_left (by omega : remaining ≤ 4294967295 + amount)]
@@ -120,17 +119,13 @@ theorem redeem_iff (valid : Canonical ctx tag amount code)
     simp [rejected, Bind.bind, Except.bind]
   | ok published =>
     obtain ⟨opened, rfl⟩ := (circuit_result valid published).mp execution
-    let bound := {ctx with
-      pagedBindings := redeem.pagedBindings
-      pagedBindingsV2 := redeem.pagedBindingsV2}
-    have effects := effects_result (ctx := bound) (registered := registered)
-      (remaining := remaining) ⟨valid.modulus, valid.tag, valid.amount, valid.code⟩ rfl rfl
+    have effects := effects_result (registered := registered) (remaining := remaining) valid
       registeredOk remainingOk
     change ((do
-        let (_, next) ← runEffectsWithGuardsAndEnv bound redeem.effects redeem.effectGuards
+        let (_, next) ← runEffectsWithGuardsAndEnv ctx redeem.effects redeem.effectGuards
           (inputs tag amount code) (state registered remaining)
         pure ([], next)) : Except String (EvalEnv × LedgerState)) = .ok (outputs, after) ↔ _
-    cases frame : runEffectsWithGuardsAndEnv bound redeem.effects redeem.effectGuards
+    cases frame : runEffectsWithGuardsAndEnv ctx redeem.effects redeem.effectGuards
         (inputs tag amount code) (state registered remaining) with
     | error message =>
       rw [frame] at effects

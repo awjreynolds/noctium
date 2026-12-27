@@ -5,9 +5,9 @@ open Noctium
 private def name : String := "a\"\\b,(\"x\", \"y\")💠"
 private def left : Expr .native := .ref name
 private def right : Expr .native := .ref "right"
-private def expression : Expr .native := .letE "shadow" (.add left right)
-  (.letE "shadow" (.mul (.ref "shadow") right)
-    (.add (.ref "shadow") (.mul (.add left right) right)))
+private def expression : Expr .native := .letE "outer" (.add left right)
+  (.letE "inner" (.mul (.ref "outer") right)
+    (.add (.ref "inner") (.mul (.add left right) right)))
 
 private def fixture : Circuit := {
   name := "scalarCseParity"
@@ -24,7 +24,7 @@ private def fixture : Circuit := {
     {name := "hashZero", ty := .native, value := .poseidon2 0 left right},
     {name := "hashOne", ty := .native, value := .poseidon2 1 left right},
     {name := "hashRepeat", ty := .native, value := .poseidon2 1 left right},
-    {name := "shadowing", ty := .native, value := expression}]
+    {name := "nested", ty := .native, value := expression}]
 }
 
 #guard (Backend.Zkir.lowerCircuit fixture).isOk

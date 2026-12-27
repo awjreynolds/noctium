@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fund and audit the three pinned ConstructorPreflight deployments on one new Ledger 9 node."""
+"""Fund and audit the three pinned ConstructorPreflight deployments on one new Ledger 10 node."""
 import argparse
 import hashlib
 from itertools import combinations
@@ -15,39 +15,41 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 COUNTER = runpy.run_path(str(HERE / "replay-private-counter-finality.py"))
 AUDIT = COUNTER["AUDIT"]
+IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 BUILDER = runpy.run_path(str(HERE / "check-sdk-initializer-deployment.py"))
 DEPLOYMENTS = ROOT / "docs/development/sdk-initializer-deployment.json"
-DEPLOYMENT_PIN = "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc"
+DEPLOYMENT_PIN = "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline",
-         "--manifest-path", "runtime/Cargo.toml", "--no-default-features",
-         "--features", "localnet,zkir-321", "--test", "sdk_initializer_finality"]
+         "--manifest-path", "runtime/Cargo.toml",
+         "--features", "localnet", "--test", "sdk_initializer_finality"]
 CASE = "sdk_initializer_funded_finality"
 GENERATED_CASE = "sdk_generated_inspection_funded_finality"
 GENERATED_DRIVER = "dist/inspect-live.mjs"
 # The live driver's local runtime import closure and Node package resolution metadata.
 GENERATED_PINS = {
     "package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
-    "dist/ConstructorPreflight.inspect.js": "b2319982d14b92b276bffece4362d86891b38de40cb5f031f32ced124263e75a",
+    "dist/ConstructorPreflight.inspect.js": "8244559d9ac272fafed59e681cea06cd13255e38981f80a8fcc4bc62dc66eafd",
     GENERATED_DRIVER: "7c84510f3ec37b4b6e852e8e4a5108f77e200703f2913557cb1e0a701d22e2e8",
     "node_modules/@noctium/sdk/package.json": "d847535b5fe9250b0fcb1954f097d7a9c653e0570e16b9ded1b213038a09d4af",
-    "node_modules/@noctium/sdk/dist/index.js": "c798b3b954984ad8ef297f0eda456b6bf1ee8827da8f0b612679452991dea90a",
-    "node_modules/@noctium/sdk/dist/binding.js": "7d45c1f44936ccc17af35a5ce07c16f595b14f5e230fe139b6e65fd12b75240d",
+    "node_modules/@noctium/sdk/dist/index.js": "0d9a93b67ed8037988ae1c320c23a9a028ccb1bb4db83ee73c11c478512bde09",
+    "node_modules/@noctium/sdk/dist/binding.js": "4820a2ac3d6c07981fc7d1e5d2e3f9db411d7204e5894b1862b1d58f5bb688cc",
 }
 # Tagged ContractState bytes decoded from the three pinned deploy actions before funding.
 STATES = {
-    "0": (1520, "30a8f43684efad1a13025e34b946662517dfce74bb34580a617894a2b0a1bad6"),
-    "19": (1528, "e9ca3441bea7869e2452de89c235eab69f93403587a8bc0d91cf631cfa401a27"),
-    "65535": (1532, "8a28474157238a02bfcb01d2cda57d8b4043011e9b84681a62f4e1dde574ef17"),
+    "0": (1532, "5a08159520104af53ec8fd8d2a57b752d4d08e18456f336a0a3ce19a7cc07983"),
+    "19": (1532, "86bc60006162bb9848614ade563d7d396064a7953916f55f2f2692fe4b2f53c1"),
+    "65535": (1536, "08eac39e92f2643c5c3a6ba76bc4a05470ba215c871fe2e080b0577d6eeb988f"),
 }
 
 
 # Independently replace only the spent cell in each pinned deployment.
 SPENT = {
-    "0": (1528, "b7f3c5defd58fc829364e1c20a366993b634e253467df82767d10128b6f55caa"),
-    "19": (1528, "7afa5b1e8888195ad45fbff83cbec256f327b381c711bb01ad97277d4da298f1"),
-    "65535": (1532, "fde78599915d595a79c09f5277359d8836a883e98255ff0efef8f3ea4fe59684"),
+    "0": (1532, "90c8700d2414e96f075ecc3998e7935d7002fcc764d77f31ca24362d78d7d534"),
+    "19": (1532, "cfb62d925502d9489214594982cfa3b9b360efc7ced7ab2e9d62fc3a7b9f9e4a"),
+    "65535": (1536, "edb2c56194f8045e315d6d0721afed228d74b9139a97abd84f24f131e108cb8e"),
 }
 
 
@@ -77,6 +79,13 @@ def transcript_digest(entry):
 
 
 def validate(report, *, inspect=False, generated=False):
+    require(type(report) is dict, "identity")
+    IDENTITY["check_compiler"](report)
+    return validate_finality({key: value for key, value in report.items() if key != "compilerDigest"},
+                             inspect=inspect, generated=generated)
+
+
+def validate_finality(report, *, inspect=False, generated=False):
     inspect = inspect or generated
     fields = {"operation", "deploymentEvidenceSha256", "genesis", "releaseCredit", "start", "deployments"}
     if generated:
@@ -143,21 +152,23 @@ def prepare_generated(client, env):
 def prepare(work, env, *, inspect=False, generated=False):
     inspect = inspect or generated
     cache = Path(env.get("NOCTIUM_CHECKOUT", ROOT))
-    env.setdefault("CARGO_TARGET_DIR", str(cache / "runtime/target"))
+    USE_CHECKOUT_TARGET(ROOT, env)
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
-    srs = cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+    srs = cache / "build/verified-params/bls_midnight_2p9"
     assets = work / "assets"
     subprocess.run(["bash", HERE / "build-sdk-initializer-finality.sh", assets, srs],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, timeout=1200)
+    compiler = IDENTITY["committed_compiler"](ROOT).digest
     actions = assets / "initializer-deployment/deploy-actions"
-    env["NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS"] = str(actions)
+    env.update(NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS=str(actions),
+               NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(assets / "ctor"),
+               NOCTIUM_CONSTRUCTOR_PROOF_SRS=str(srs))
     run_test("sdk_initializer_action_preflight", env)
     if inspect:
-        env.update(NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(assets / "ctor"),
-                   NOCTIUM_CONSTRUCTOR_PROOF_SRS=str(srs))
         run_test("sdk_inspection_preflight", env)
     if generated:
         prepare_generated(assets / "inspect-abi/client", env)
+    return compiler
 
 
 def run_test(name, env):
@@ -167,7 +178,7 @@ def run_test(name, env):
     require(result.stdout.splitlines().count(f"test {name} ... ok") == 1, "Rust test selection")
 
 
-def settle(work, env, *, inspect=False, generated=False):
+def settle(work, env, compiler, *, inspect=False, generated=False):
     inspect = inspect or generated
     case = "sdk_inspection_funded_finality" if inspect else CASE
     metadata = {}
@@ -186,8 +197,8 @@ def settle(work, env, *, inspect=False, generated=False):
         start = AUDIT["capture_start"](url)
         env["NOCTIUM_CONSTRUCTOR_NODE"] = url
         run_test(case, env)
-        report = {"operation": operation(inspect), "deploymentEvidenceSha256": DEPLOYMENT_PIN,
-                  "genesis": AUDIT["GENESIS"], "releaseCredit": False, "start": start,
+        report = {"operation": operation(inspect), "compilerDigest": compiler,
+                  "deploymentEvidenceSha256": DEPLOYMENT_PIN, "genesis": AUDIT["GENESIS"], "releaseCredit": False, "start": start,
                   "deployments": json.loads(evidence.read_bytes(), object_pairs_hook=AUDIT["unique"]),
                   **metadata}
         rows = validate(report, inspect=inspect, generated=generated)
@@ -206,10 +217,10 @@ def main():
     env = dict(os.environ, CARGO_NET_OFFLINE="true")
     with tempfile.TemporaryDirectory(dir=base, prefix="initializer-finality.") as directory:
         work = Path(directory)
-        prepare(work, env, inspect=args.inspect, generated=args.generated)
+        compiler = prepare(work, env, inspect=args.inspect, generated=args.generated)
         if args.preflight:
             return
-        report = settle(work, env, inspect=args.inspect, generated=args.generated)
+        report = settle(work, env, compiler, inspect=args.inspect, generated=args.generated)
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
 
 

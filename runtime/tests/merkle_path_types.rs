@@ -1,17 +1,19 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
+use futures::executor::block_on;
 use noctium_runtime::{
-    Execution, Plan, canonical_field, check,
+    Db, Execution, MODULUS, Plan, canonical_field, check,
     control::{InvocationTarget, Session, TypedResponse},
-    create_state, field_value,
+    create_state, field_decimal, field_value,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     proof::TrustedParameters,
     zkir::IrSource,
 };
-use futures::executor::block_on;
+use onchain_runtime::state::ChargedState;
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -27,8 +29,7 @@ use transient_crypto::{
 const EXPECTED_ROOT: &str =
     "23615363679718302500648733510038242834016166715802047945282536128750549339216";
 const PROOF_K: u8 = 9;
-const RELATION_SHA256: &str =
-    "654f463d8adad531e45220fe4f62e546b1c1c124d61b7b05f96d02106a9b3d7c";
+const RELATION_SHA256: &str = "e520c5af4e9f66197348bcfbf954d4b5e6f16e9f8ee84ae5c84c2375dc64d65e";
 const OFFICIAL_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
@@ -143,6 +144,20 @@ fn path_entry(sibling: &str, direction: Json) -> Json {
     })
 }
 
+/// The Native leaf that `insertHash` stores for a Bytes32 hash, as an honest caller computes it.
+fn stored_leaf(hash: &[u8]) -> String {
+    field_decimal(Fr::from_le_bytes(&hash[..31]).unwrap())
+}
+
+fn leaf_payload(leaf: &str, entries: Vec<Json>) -> Json {
+    json!({
+        "kind":"struct", "id":"MerklePathRootNoLeafHash.Path", "fields":[
+            {"name":"leaf","value":{"kind":"native","value":leaf}},
+            {"name":"path","value":{"kind":"vector","items":entries}}
+        ]
+    })
+}
+
 fn path_payload(direction: Option<Json>, depth: usize) -> Json {
     let siblings = ["17", "29", "41"];
     let directions = [json!(true), json!(false), json!(true)];
@@ -156,12 +171,7 @@ fn path_payload(direction: Option<Json>, depth: usize) -> Json {
             )
         })
         .collect::<Vec<_>>();
-    json!({
-        "kind":"struct", "id":"MerklePathRootNoLeafHash.Path", "fields":[
-            {"name":"leaf","value":{"kind":"bytes","values":(1u8..=32).collect::<Vec<_>>()}},
-            {"name":"path","value":{"kind":"vector","items":entries}}
-        ]
-    })
+    leaf_payload(&stored_leaf(&(1u8..=32).collect::<Vec<_>>()), entries)
 }
 
 fn reject_provider_payload(control: &Json, value: Json) {
@@ -186,6 +196,18 @@ fn check_path_root(
     Ok(execution.returns_json()["root"].clone())
 }
 
+fn completed_inputs(control: &Json, payload: Json) -> anyhow::Result<BTreeMap<String, Json>> {
+    let attempt_id = "a".repeat(64);
+    let mut session = session(control, &attempt_id);
+    let pending = session.advance()?;
+    assert_eq!(pending["status"], "need_host");
+    session.resume_typed(reply(&pending["request"], &attempt_id, payload))?;
+    assert_eq!(session.advance()?["status"], "completed");
+    let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
+    let completion = session.private_completion(&binding["nativeRelation"])?;
+    Ok(serde_json::from_value(completion["inputs"].clone())?)
+}
+
 fn check_path_execution(
     directory: &Path,
     stem: &str,
@@ -196,15 +218,7 @@ fn check_path_execution(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
     let relation = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
-    let attempt_id = "a".repeat(64);
-    let mut session = session(control, &attempt_id);
-    let pending = session.advance()?;
-    assert_eq!(pending["status"], "need_host");
-    session.resume_typed(reply(&pending["request"], &attempt_id, payload))?;
-    assert_eq!(session.advance()?["status"], "completed");
-    let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
-    let completion = session.private_completion(&binding["nativeRelation"])?;
-    let inputs = serde_json::from_value(completion["inputs"].clone())?;
+    let inputs = completed_inputs(control, payload)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
@@ -276,6 +290,77 @@ fn no_leaf_hash_root_matches_compact_at_depth_zero_and_three() -> anyhow::Result
 }
 
 #[test]
+#[ignore = "requires fresh MerklePathRootNoLeafHash outputs in NOCTIUM_MERKLE_PATH_TYPES_DIR"]
+fn a_leaf_is_spent_once_for_every_encoding() -> anyhow::Result<()> {
+    let directory = artifacts();
+    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+        let stem = directory.join(format!("SpentLeafSource.{entry}"));
+        let file = |suffix: &str| fs::File::open(format!("{}.{suffix}", stem.display()));
+        Ok((
+            serde_json::from_reader(file("impact.json")?)?,
+            IrSource::load(file("zkir")?)?,
+        ))
+    };
+    let (add_plan, add_relation) = load("addHash")?;
+    let (plan, relation) = load("spend")?;
+    let control: Json = serde_json::from_reader(fs::File::open(
+        directory.join("SpentLeafSource.spend.witness.control.json"),
+    )?)?;
+    let hash: Vec<u8> = (1u8..=32).collect();
+    let empty = create_state(
+        &add_plan,
+        &BTreeMap::from([("entries".into(), json!([])), ("spent".into(), json!([]))]),
+    )?;
+    let added = prepare(
+        &add_plan,
+        &BTreeMap::from([("leafHash".into(), json!({"kind":"bytes", "values":hash}))]),
+        &empty,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    check(&added, &add_relation)?;
+    let payload = |leaf: &str| {
+        leaf_payload(
+            leaf,
+            vec![path_entry("0", json!(true)), path_entry("0", json!(true))],
+        )
+    };
+    let spend = |leaf: &str, state: &ChargedState<Db>| -> anyhow::Result<Execution> {
+        let execution = prepare(
+            &plan,
+            &completed_inputs(&control, payload(leaf))?,
+            state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )?;
+        check(&execution, &relation)?;
+        Ok(execution)
+    };
+    let leaf = stored_leaf(&hash);
+    let spent = spend(&leaf, &added.after.state)?.after.state;
+    assert!(
+        spend(&leaf, &spent).is_err(),
+        "the same leaf is spent twice"
+    );
+
+    // The dropped byte does not reach the leaf, so no choice of it gives a second marker.
+    for last in [0u8, 33, 255] {
+        let mut other = hash.clone();
+        other[31] = last;
+        assert_eq!(stored_leaf(&other), leaf);
+    }
+    // A second name of the same field element is refused before it reaches the circuit.
+    let unreduced = num_bigint::BigUint::parse_bytes(leaf.as_bytes(), 10).unwrap()
+        + num_bigint::BigUint::parse_bytes(MODULUS.as_bytes(), 10).unwrap();
+    reject_provider_payload(&control, payload(&unreduced.to_string()));
+    reject_provider_payload(&control, payload(&format!("0{leaf}")));
+    // Any other field element has a root that the tree never had.
+    let next = field_decimal(canonical_field(&leaf)? + Fr::from(1u64));
+    assert!(spend(&next, &spent).is_err(), "an unknown leaf is spent");
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires fresh MerklePathRootNoLeafHash outputs and the pinned trusted SRS"]
 fn merkle_path_entry_generates_and_binds_native_proof() -> anyhow::Result<()> {
     let directory = artifacts();
@@ -284,7 +369,10 @@ fn merkle_path_entry_generates_and_binds_native_proof() -> anyhow::Result<()> {
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
-    assert_eq!(hex::encode(Sha256::digest(&relation_bytes)), RELATION_SHA256);
+    assert_eq!(
+        hex::encode(Sha256::digest(&relation_bytes)),
+        RELATION_SHA256
+    );
     let relation = IrSource::load(relation_bytes.as_slice())?;
     assert_eq!(relation.k(), PROOF_K);
     let plan: Plan = serde_json::from_reader(fs::File::open(
@@ -316,15 +404,16 @@ fn merkle_path_entry_generates_and_binds_native_proof() -> anyhow::Result<()> {
     assert_eq!(execution.returns_json()["root"], digest(EXPECTED_ROOT));
     assert_eq!(
         execution.preimage.private_transcript,
-        (1u64..=32)
-            .chain([17u64, 1, 29, 0])
-            .map(Fr::from)
-            .collect::<Vec<_>>()
+        std::iter::once(canonical_field(&stored_leaf(
+            &(1u8..=32).collect::<Vec<_>>()
+        ))?)
+        .chain([17u64, 1, 29, 0].map(Fr::from))
+        .collect::<Vec<_>>()
     );
 
     let mut invalid_direction = execution.preimage.clone();
-    invalid_direction.private_transcript[33] = Fr::from(2u64);
-    assert!(invalid_direction.check(&relation).is_err());
+    invalid_direction.private_transcript[2] = Fr::from(2u64);
+    refused(invalid_direction.check(&relation), "Bit bound failed");
 
     let parameter_bytes = fs::read(
         env::var_os("NOCTIUM_MERKLE_PATH_PROOF_PARAMETERS")
@@ -334,12 +423,8 @@ fn merkle_path_entry_generates_and_binds_native_proof() -> anyhow::Result<()> {
     assert_eq!(parameters.sha256(), OFFICIAL_SRS_SHA256);
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
-    let (proof, statement, activity) = block_on(relation.prove(
-        OsRng,
-        &parameters,
-        prover_key,
-        &execution.preimage,
-    ))?;
+    let (proof, statement, activity) =
+        block_on(relation.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
     assert_eq!(activity, execution.activity_schedule);
     let (return_commitment, _) = execution
         .preimage
@@ -350,13 +435,14 @@ fn merkle_path_entry_generates_and_binds_native_proof() -> anyhow::Result<()> {
 
     let mut changed_return_commitment = statement;
     changed_return_commitment[1] = return_commitment + Fr::from(1u64);
-    assert!(verifier_key
-        .verify(
+    refused(
+        verifier_key.verify(
             &verifier_parameters,
             &proof,
             changed_return_commitment.iter().copied(),
-        )
-        .is_err());
+        ),
+        "Invalid outer proof",
+    );
     Ok(())
 }
 
@@ -449,7 +535,10 @@ fn fixed_byte_merkle_path_matches_compact_in_both_directions() -> anyhow::Result
         assert_eq!(commitment, commit_root(root));
         execution.preimage.communications_commitment =
             Some((commit_root(root + Fr::from(1u64)), randomness));
-        assert!(execution.preimage.check(&relation).is_err());
+        refused(
+            execution.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
 
     let mut short_leaf = payload(true);
@@ -499,7 +588,10 @@ fn typed_fixed_byte_leaf_hashes_once_at_depth_zero() -> anyhow::Result<()> {
         randomness,
     );
     first.preimage.communications_commitment = Some((switched, randomness));
-    assert!(first.preimage.check(&first_relation).is_err());
+    refused(
+        first.preimage.check(&first_relation),
+        "Communications commitment mismatch",
+    );
 
     reject_provider_payload(&control, payload(vec![1, 128, 0]));
     let mut nonempty_path = payload(vec![1, 128, 0, 255]);

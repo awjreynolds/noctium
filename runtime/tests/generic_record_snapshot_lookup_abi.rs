@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use noctium_runtime::{
     artifacts,
@@ -65,8 +63,8 @@ fn generic_receipt_point_lookup_validates_selected_record() -> Result<()> {
     let original_populated = populated.clone();
     let original_malformed = malformed.clone();
     let oracle: Value = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["entries"],
         json!([

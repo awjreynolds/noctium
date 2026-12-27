@@ -3,7 +3,7 @@ import { test } from "node:test"
 import { boolean, entrypoint, fixedBytes, integer, noResult, protocolVersions, provider, record, SdkError } from "../dist/index.js"
 
 const binding = {
-  profile: "midnight-ledger-9-zkir-3.2.1",
+  profile: "midnight-ledger-10-zkir-4.0.0-rc.2",
   contract: "OpenZeppelinPort.ConfidentialToken",
   entrypoint: "mint"
 }

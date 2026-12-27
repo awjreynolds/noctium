@@ -1,6 +1,9 @@
 use super::*;
 use base_crypto::schnorr::{SigningKey, VerifyingKey};
-use ledger::structure::{MaintenanceUpdate, SingleUpdate};
+use ledger::structure::{
+    ContractOperationVersion, ContractOperationVersionedVerifierKey, MaintenanceUpdate,
+    SingleUpdate,
+};
 use serde::Deserialize;
 use storage::storage::Array;
 
@@ -29,6 +32,27 @@ impl MaintenanceRequest {
             return Err(Error::InvalidIntent);
         }
         Ok(request)
+    }
+}
+
+pub(super) enum KeyUpdate {
+    Remove(EntryPointBuf),
+    Insert(EntryPointBuf, CircuitVerifier),
+    ReplaceAuthority(ContractMaintenanceAuthority),
+}
+
+impl From<KeyUpdate> for SingleUpdate {
+    fn from(update: KeyUpdate) -> Self {
+        match update {
+            KeyUpdate::Remove(entry) => {
+                Self::VerifierKeyRemove(entry, ContractOperationVersion::V5)
+            }
+            KeyUpdate::Insert(entry, verifier) => Self::VerifierKeyInsert(
+                entry,
+                ContractOperationVersionedVerifierKey::V5(verifier.into_key()),
+            ),
+            KeyUpdate::ReplaceAuthority(authority) => Self::ReplaceAuthority(authority),
+        }
     }
 }
 
@@ -137,9 +161,28 @@ impl MaintenanceProposal {
     }
 }
 
+fn state_after(current: &ContractState<Db>, updates: &[KeyUpdate]) -> Result<ContractState<Db>> {
+    let mut state = current.clone();
+    let counter = state.maintenance_authority.counter.checked_add(1);
+    state.maintenance_authority.counter = counter.ok_or(Error::BindingMismatch)?;
+    for update in updates {
+        match update {
+            KeyUpdate::Remove(entry) => state.operations = state.operations.remove(entry),
+            KeyUpdate::Insert(entry, verifier) => {
+                let operation = verifier.operation();
+                state.operations = state.operations.insert(entry.clone(), operation);
+            }
+            KeyUpdate::ReplaceAuthority(authority) => {
+                state.maintenance_authority = authority.clone();
+            }
+        }
+    }
+    Ok(state)
+}
+
 fn verifier_digest(operation: &ContractOperation) -> Result<Option<String>> {
     operation
-        .v3
+        .v4
         .as_ref()
         .map(|verifier| Ok(hex::encode(Sha256::digest(encode(verifier)?))))
         .transpose()
@@ -165,7 +208,7 @@ impl WitnessContractTarget {
         &self,
         current: &CurrentStateContext,
         expected: &ContractState<Db>,
-        updates: Vec<SingleUpdate>,
+        updates: Vec<KeyUpdate>,
         ttl: u64,
     ) -> Result<MaintenanceProposal> {
         let authority = &current.state.maintenance_authority;
@@ -175,10 +218,13 @@ impl WitnessContractTarget {
         if authority.threshold != 1 {
             return Err(Error::BindingMismatch);
         }
+        if state_after(&current.state, &updates)? != *expected {
+            return Err(Error::BindingMismatch);
+        }
         Ok(MaintenanceProposal {
             update: MaintenanceUpdate {
                 address: parse_contract_address(self.contract_address())?,
-                updates: Array::from(updates),
+                updates: updates.into_iter().map(SingleUpdate::from).collect(),
                 counter: authority.counter,
                 signatures: Array::from(vec![]),
             },
@@ -211,6 +257,7 @@ impl WitnessContractTarget {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::refusal::refused;
     use rand::{SeedableRng, rngs::StdRng};
 
     const TTL: u64 = 1800;
@@ -281,6 +328,6 @@ mod tests {
 
         let moved = proposal(&owner, 4, b"before a call", TTL);
         assert_ne!(moved.signing_bytes(), original.signing_bytes());
-        assert!(moved.authorize(&signature, &mut rng).is_err());
+        refused(moved.authorize(&signature, &mut rng), "BindingMismatch");
     }
 }

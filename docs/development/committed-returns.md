@@ -1,5 +1,8 @@
 # Committed getter results
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 Entrypoints return named Native, Bool, bounded UInt, fixed Bytes, Jubjub and
 supported foreign-curve values. Helper entrypoints also return checked composite
 values. Return expressions resolve after state effects, including ledger reads after writes.
@@ -111,13 +114,6 @@ an explicit `encode` call. `arguments [payment]` commits the private record in
 layout order. Explicit `disclose` still governs releases from its fields.
 [Readable payment example](../../examples/AggregateSerialization.lean)
 
-Two builds at compiler revision `0ede45d` reproduced all 12 selected compiler
-files, including the generated Rust binding. The authenticated Rust witness
-API completed the provider call, generated the K9 proof for
-`HostedCallArguments.review` (159 rows), verified it and attached it to the
-native intent. The bundle manifest SHA-256 was
-`9a600a97daa29d304e39e04b1979d8dc7d892887f9f2cb969483515cd26d71ee`.
-This qualification ends at the proved intent.
 The [typed argument example](../../tests/TypedCallArguments.lean) exercises mixed
 input types, an independent private witness and the field order through the
 native checker. A reordered header or an out-of-range byte chunk rejects even
@@ -195,21 +191,18 @@ The paired `tests/compact/MixedOpaqueReturns.compact` circuit returns a supplied
 Bytes32 digest, JubjubScalar, derived JubjubPoint and marker Field in that order.
 Its `mixed-opaque-returns.mjs` runner hashes the same 32-byte secret as Noctium,
 then checks the typed Compact result. This comparison isolates the returned ABI;
-the native checker verifies SHA-256 separately. The two pinned Compact 0.36.1
-(`7fa3a117c`) and Runtime 0.21.0 cases are:
+the native checker verifies SHA-256 separately. The two pinned Compact 0.38.0
+(`d542da7d7`) and Runtime 0.23.0 cases are:
 
 | Secret | Scalar | Digest | Point `(x, y)` |
 | --- | --- | --- | --- |
 | 32 zero bytes | `7` | `66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925` | `(47805549206756120863994733988949966563868680443409072344285414365387721651928, 10883866336127360287053583923937114185802477515052223349661086820822299756070)` |
 | 32 bytes of `09` | `6554484396890773809930967563523245729705921265872317281365359162392183254198` (Jubjub `q−1`) | `8c0cc17a04942cc4f8e0fe0b302606d3108860c126428ba2ceeb5f9ed41c2b05` | `(24099593272001199611859947497116392445306570212805395906252702526560627494940, 39385640392217313770878525135509063452020585410343666726093009378539878503883)` |
 
+`printf '\x09%.0s' {1..32} | shasum -a 256` prints the SHA-256 digest of the 32 bytes of `09`.
+
 Both Noctium calls supply `enabled = true`, and both results end with marker
-`7`. Fresh Ledger 9.1.0.1 / ZKIR 3.2.1 output
-from `tests/NativeOpaqueReturns.lean` at base `cd7d7500` has Impact SHA-256
-`bd2c74991d8c556360d8df14448a56dc9793f7c7c8af7f1a3a5a85f85d8b0988`
-and ZKIR SHA-256
-`181f17b961b372b287b0431dfd44fd258b371f54ba43a63fd3dffe46424ec8c7`.
-The native checker reads the Compact JSON alongside those fresh artifacts,
+`7`. The native checker reads the Compact JSON alongside those fresh artifacts,
 matches the four typed values, checks the six ordered commitment fields and
 rejects a changed high digest byte under the original relation. FAB places the
 trailing digest octet in its separate high-byte field and packs the first 31
@@ -222,12 +215,12 @@ they are `5`,
 the `q−1` scalar, the second point coordinates, and `7`. The retained fixture
 path remains a separate control.
 
-With `COMPACTC_0361` and `COMPACT_RUNTIME_0210` set to the pinned compiler and
+With `COMPACTC` and `COMPACT_RUNTIME` set to the pinned compiler and
 runtime package paths, reproduce this comparison in a fresh directory:
 
 ```sh
 mkdir -p build/experiments/mixed-opaque-returns/native
-node tests/compact/mixed-opaque-returns.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
+node tests/compact/mixed-opaque-returns.mjs "$COMPACTC" "$COMPACT_RUNTIME" \
   > build/experiments/mixed-opaque-returns/compact.json
 lake build Noctium.Cli Noctium.Frontend Noctium.Compiler
 lake env lean tests/NativeOpaqueReturns.lean
@@ -235,12 +228,12 @@ lake env lean tests/FlatFabTuple.lean
 lake env lean tests/CurveDefaults.lean
 lake env lean tests/JubjubGroupParity.lean
 lake env lean --run NoctiumMain.lean compile tests/NativeOpaqueReturns.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output build/experiments/mixed-opaque-returns/native
 NOCTIUM_NATIVE_OPAQUE_RETURNS_DIR="$PWD/build/experiments/mixed-opaque-returns/native" \
 NOCTIUM_NATIVE_OPAQUE_RETURNS_COMPACT="$PWD/build/experiments/mixed-opaque-returns/compact.json" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features zkir-321 --test native_opaque_returns
+    --test native_opaque_returns -- --include-ignored
 ```
 
 `tests/NativeBytes.lean`, `tests/ForeignOperations.lean` and `tests/Curve25519.lean`
@@ -267,16 +260,5 @@ and rejects a modified private frame under the original commitment.
 Two fresh compilations reproduced all 21 ledger and witness files byte for
 byte. The empty-vector example compiled with one logical view and zero physical
 fields.
-
-The selected `readPayment` entrypoint at compiler revision `d470fa2` used K9
-and 298 rows. Its fresh native proof finalized on the Ledger 9.1.0.1 localnet.
-The Rust client funded both transactions and checked the exact finalized state.
-The authenticated bundle manifest digest was
-`ebd3bb550d1be33f3cf6c691f7e979bcef5d76a8f0b9f30a3c447f03016f043c`.
-
-| Action | Finalized block | Transaction ID |
-| --- | ---: | --- |
-| Deploy | 31695 | `93def8d638e89909ff83c4b5bed5c617695b587d4b0567d3cdc10fe42e78390d` |
-| Call | 31698 | `60e77ad6397c52625ecb4871841b3b8843561862110b978a62db4cff7690dd4c` |
 
 See the [native call protocol](native-call-claims.md) for composition evidence.

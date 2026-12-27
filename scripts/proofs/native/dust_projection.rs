@@ -99,7 +99,7 @@ mod funded_mint_dust {
                         v_fee,
                         old_nullifier: DustNullifier(Fr::from(0u64)),
                         new_commitment: DustCommitment(Fr::from(1u64)),
-                        proof: Proof(Vec::new()),
+                        proof: Proof::from_bytes(Vec::new()),
                     })
                     .collect::<Vec<_>>()
                     .into(),

@@ -13,10 +13,10 @@ private def low := ref "%input_recipient_call_chunk_1"
 
 private def emit (xs : List Operand) : Row := .scalar (.impact (.immediate one) xs)
 private def dup : Row := emit [lit 48]
-private def slotRead (slot : Nat) : Row := emit [lit 80, lit 1, fieldTag, lit slot]
+private def slotRead (slot : Nat) : Row := emit [lit 80, lit 1, lit 1, lit slot]
 private def singleRead (name : String) : Row := emit [lit 12, lit 1, fieldTag, ref name]
 private def accountOp (op slot : Nat) : Row :=
-  emit [lit op, lit 1, fieldTag, lit slot, lit 1, lit 32, high, low]
+  emit [lit op, lit 1, lit 1, lit slot, lit 1, lit 32, high, low]
 private def accountKey := emit [lit 16, lit 1, lit 1, lit 32, high, low]
 private def echo (name : String) : List Row :=
   [emit [lit 16, lit 1, lit 1, fieldTag, ref name], singleRead name]
@@ -57,7 +57,7 @@ private def guardedReset (slot : Nat) (flag test enabled lo hi : String)
     (payload : List Operand) : List Row := [
   .scalar (.testEq (ref flag) (lit 0) test),
   .scalar (.select (lit 1) (ref test) (lit 0) enabled),
-  .guardedImpact enabled [lit 112, lit 1, fieldTag, lit slot],
+  .guardedImpact enabled [lit 112, lit 1, lit 1, lit slot],
   .scalar (.select (ref enabled) low (lit 0) lo),
   .scalar (.select (ref enabled) high (lit 0) hi),
   .guardedImpact enabled [lit 16, lit 1, lit 1, lit 32, ref hi, ref lo],
@@ -70,7 +70,7 @@ def expectedRows : List Row :=
   inputs ++ checks ++
   echo "%v1" ++ echo "%v2" ++ echo "%input_previousC1X" ++ echo "%input_previousC1Y" ++
   echo "%input_previousC2X" ++ echo "%input_previousC2Y" ++ echo "%input_epoch" ++
-  [dup, slotRead 5, singleRead "%input_isInitialized"] ++
+  [dup, slotRead 5, emit [lit 12, lit 1, lit 1, ref "%input_isInitialized"]] ++
   membership 0 "%input_registered" "%v126" ++
   [dup, accountOp 81 0, emit [lit 12, lit 2, fieldTag, fieldTag,
       ref "%input_recipientKey_x", ref "%input_recipientKey_y"],
@@ -90,7 +90,7 @@ def expectedRows : List Row :=
      ref "%v114", ref "%v115", ref "%v116", lit 0, lit 0],
    emit [lit 64], emit [lit 16, lit 1, lit 1, lit 1, lit 2], emit [lit 64],
    emit [lit 145], emit [lit 64], emit [lit 16, lit 1, lit 1, lit 1, lit 1],
-   emit [lit 64], emit [lit 147], emit [lit 112, lit 1, fieldTag, lit 2], accountKey,
+   emit [lit 64], emit [lit 147], emit [lit 112, lit 1, lit 1, lit 2], accountKey,
    emit [lit 17, lit 1, lit 4, fieldTag, fieldTag, fieldTag, fieldTag,
      ref "%v110", ref "%v111", ref "%v112", ref "%v113"], emit [lit 146]]
 

@@ -1,16 +1,21 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{refused, refused_in};
+#[path = "common/input.rs"]
+mod input;
 #[path = "common/pair_matrix_prover.rs"]
 mod pair_matrix_prover;
 
 use anyhow::{Context as _, Result, ensure};
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
+use input::input_path;
 use noctium_runtime::{
     Db, Execution, Plan,
     artifacts::digest,
     check,
     control::{InvocationTarget, Session, TypedResponse},
-    create_state, field_value, host, prepare,
+    create_state, host, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -252,7 +257,7 @@ impl Row {
 
         let terminal = session.advance()?;
         assert_eq!(session.advance()?, terminal);
-        assert!(session.private_request().is_err());
+        refused(session.private_request(), "invalid control lifecycle state");
         let completion = session.private_completion(&claim.relation);
         if expected_success {
             assert_eq!(terminal["status"], "completed", "{self:?}");
@@ -268,9 +273,10 @@ impl Row {
             assert_eq!(terminal["error"]["code"], "execution_rejected");
             assert!(terminal["result"].is_null());
             assert!(terminal["hostWrites"].is_null());
-            assert!(
-                completion.is_err(),
-                "failed reply exposed private completion"
+            refused_in(
+                "failed reply exposed private completion",
+                completion,
+                "native witness inputs require a completed bound execution",
             );
         }
         Ok(())
@@ -281,7 +287,7 @@ impl Row {
         claim: &Claim,
         expected_success: bool,
         initial: &ChargedState<Db>,
-        prover: Option<&mut MatrixProver>,
+        prover: &mut MatrixProver,
     ) -> Result<()> {
         let prepared = claim.prepare(&self.native_inputs(), initial)?;
         check_outcome(&prepared, &claim.circuit, expected_success)?;
@@ -305,7 +311,7 @@ impl Row {
             };
             assert_eq!(
                 &**total,
-                &field_value(field(self.expected)),
+                &AlignedValue::from(self.expected),
                 "native total for {self:?}"
             );
         }
@@ -349,12 +355,10 @@ impl Row {
             "native private transcript for {self:?}"
         );
         let checked = check_outcome(&execution, &claim.circuit, expected_success);
-        let proof =
-            prover.map(|prover| prover.verify(&claim.circuit, &execution, expected_success));
+        let proof = prover.verify(&claim.circuit, &execution, expected_success);
         execution.preimage.private_transcript[reply_start..].copy_from_slice(&reply_fields);
         checked?;
-        proof.transpose()?;
-        Ok(())
+        proof
     }
 }
 
@@ -383,7 +387,7 @@ fn field(value: u8) -> Fr {
 }
 
 #[test]
-#[ignore = "requires generated pair witness artifacts and a Lean pair matrix"]
+#[ignore = "needs WitnessSource output, a Lean pair matrix and the K9 parameters"]
 fn pair_processor_matrix() -> Result<()> {
     let artifacts = env::var_os("NOCTIUM_PAIR_ARTIFACT_DIR")
         .context("NOCTIUM_PAIR_ARTIFACT_DIR must point to the generated pair artifacts")?;
@@ -391,11 +395,13 @@ fn pair_processor_matrix() -> Result<()> {
         env::var_os("NOCTIUM_PAIR_MATRIX")
             .context("NOCTIUM_PAIR_MATRIX must point to the generated pair matrix TSV")?,
     )?;
+    let parameters = input_path(
+        "NOCTIUM_PAIR_WITNESS_PROOF_SRS",
+        "the K9 parameter file bls_midnight_2p9",
+    );
     for (contract, has_call_arguments) in [("PairWitness", false), ("PairCallArguments", true)] {
         let claim = Claim::load(Path::new(&artifacts), contract, has_call_arguments)?;
-        let mut prover = env::var_os("NOCTIUM_PAIR_WITNESS_PROOF_SRS")
-            .map(|path| MatrixProver::new(&claim.circuit, Path::new(&path), has_call_arguments))
-            .transpose()?;
+        let mut prover = MatrixProver::new(&claim.circuit, &parameters, has_call_arguments)?;
         let mut lines = matrix.lines();
         for expected in BOUNDARIES {
             for amount in BOUNDARIES {
@@ -418,7 +424,7 @@ fn pair_processor_matrix() -> Result<()> {
                                 .parse_status(lines.next().with_context(label)?)
                                 .with_context(label)?;
                             row.check_host(&claim, status).with_context(label)?;
-                            row.check_native(&claim, status, &initial, prover.as_mut())
+                            row.check_native(&claim, status, &initial, &mut prover)
                                 .with_context(label)?;
                         }
                     }
@@ -426,9 +432,7 @@ fn pair_processor_matrix() -> Result<()> {
             }
         }
         ensure!(lines.next().is_none(), "extra pair matrix row");
-        if let Some(prover) = prover {
-            prover.finish()?;
-        }
+        prover.finish()?;
     }
     Ok(())
 }

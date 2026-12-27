@@ -459,7 +459,7 @@ private def nominalAmountListsAppendEntry : Entrypoint :=
           (match push.value with | .ref "initial" => Bool.true | _ => Bool.false))
   | _ => Bool.false
 
-/- error: use 'entry from' to bind a structured nominal UInt circuit to its contract -/
+/-- error: use 'entry from' to bind a structured nominal UInt circuit to its contract -/
 #guard_msgs (substring := true) in
 noctium_contract WrongOwnerNominalHelper where
   cell balance : Count
@@ -868,7 +868,7 @@ private def crossedNominalHelperProgram : Program := {
   | .ok [("result", .uint 255 2)] => Bool.true
   | _ => Bool.false
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitRawConversion where
   private amount : Amount
@@ -876,7 +876,7 @@ noctium_witness_circuit rejectsImplicitRawConversion where
   output result : UInt 8 := raw
 end
 
-/- error: nominal UInt arithmetic requires matching nominal operands -/
+/-- error: nominal UInt arithmetic requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsLowLevelAliasMix where
   private amount : Amount
@@ -884,7 +884,7 @@ noctium_circuit rejectsLowLevelAliasMix where
   output result : Amount := add(amount, count)
 end
 
-/- error: nominal UInt equality requires matching nominal operands -/
+/-- error: nominal UInt equality requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsLowLevelAliasAssertion where
   private amount : Amount
@@ -892,21 +892,21 @@ noctium_circuit rejectsLowLevelAliasAssertion where
   assert eq(amount, count)
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsLowLevelImplicitRawOutput where
   private amount : Amount
   output result : UInt 8 := amount
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsLowLevelImplicitNominalOutput where
   private raw : UInt 8
   output result : Amount := raw
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalCellRawWrite where
   cell balance : Amount
@@ -915,7 +915,7 @@ noctium_contract rejectsNominalCellRawWrite where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalListAliasPush where
   list amounts : Amount
@@ -924,7 +924,7 @@ noctium_contract rejectsNominalListAliasPush where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalListRawPush where
   list amounts : Amount
@@ -933,7 +933,7 @@ noctium_contract rejectsNominalListRawPush where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalListHeadAliasReturn where
   list amounts : Amount
@@ -943,7 +943,7 @@ noctium_contract rejectsNominalListHeadAliasReturn where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalMapConstructorKey where
   sealed map balances : Count => Amount
@@ -952,7 +952,7 @@ noctium_contract rejectsNominalMapConstructorKey where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalMapValue where
   map balances : Count => Amount
@@ -961,7 +961,7 @@ noctium_contract rejectsNominalMapValue where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalMapRawKey where
   map balances : Count => Amount
@@ -970,7 +970,7 @@ noctium_contract rejectsNominalMapRawKey where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalMapAbsentKey where
   map balances : Count => Amount
@@ -979,7 +979,7 @@ noctium_contract rejectsNominalMapAbsentKey where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalMapRawValue where
   map balances : Count => Amount
@@ -988,7 +988,7 @@ noctium_contract rejectsNominalMapRawValue where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalNestedMapKey where
   tree balances : Count => Count => Amount
@@ -997,7 +997,7 @@ noctium_contract rejectsNominalNestedMapKey where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalSetConstructorKey where
   set amounts : Amount
@@ -1006,7 +1006,7 @@ noctium_contract rejectsNominalSetConstructorKey where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalSetCountElement where
   set amounts : Amount
@@ -1015,7 +1015,7 @@ noctium_contract rejectsNominalSetCountElement where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalSetRawElement where
   set amounts : Amount
@@ -1024,7 +1024,7 @@ noctium_contract rejectsNominalSetRawElement where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalNestedSetCountElement where
   tree amountSets : Count => Set Amount
@@ -1033,7 +1033,7 @@ noctium_contract rejectsNominalNestedSetCountElement where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalNestedSetRawElement where
   tree amountSets : Count => Set Amount
@@ -1042,7 +1042,7 @@ noctium_contract rejectsNominalNestedSetRawElement where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalNestedSetParentKey where
   tree amountSets : Count => Set Amount
@@ -1051,7 +1051,7 @@ noctium_contract rejectsNominalNestedSetParentKey where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalMapReadReturn where
   map balances : Count => Amount
@@ -1061,7 +1061,7 @@ noctium_contract rejectsNominalMapReadReturn where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalCellCountWrite where
   cell balance : Amount
@@ -1070,7 +1070,7 @@ noctium_contract rejectsNominalCellCountWrite where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalCellRawConstructor where
   cell balance : Amount
@@ -1079,7 +1079,7 @@ noctium_contract rejectsNominalCellRawConstructor where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalTypedReturn where
   cell balance : Amount
@@ -1088,7 +1088,7 @@ noctium_contract rejectsNominalTypedReturn where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalCellReadReturn where
   cell balance : Amount
@@ -1098,21 +1098,21 @@ noctium_contract rejectsNominalCellReadReturn where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalCellHelperRead where
   cell balance : Amount
   entry readBalance from nominalCellReadProgram entry "readBalance" end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalCellHelperWrite where
   cell balance : Amount
   entry writeBalance from nominalCellWriteProgram entry "writeBalance" end
 end
 
-/- error: nominal UInt equality requires matching nominal operands -/
+/-- error: nominal UInt equality requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalRequireAliasMismatch where
   cell scratch : UInt 8
@@ -1121,7 +1121,7 @@ noctium_contract rejectsNominalRequireAliasMismatch where
   end
 end
 
-/- error: nominal UInt equality requires matching nominal operands -/
+/-- error: nominal UInt equality requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalBranchAliasMismatch where
   cell scratch : UInt 8
@@ -1132,7 +1132,7 @@ noctium_contract rejectsNominalBranchAliasMismatch where
   end
 end
 
-/- error: nominal UInt equality requires matching nominal operands -/
+/-- error: nominal UInt equality requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalEffectGuardAliasMismatch where
   cell scratch : UInt 8
@@ -1141,7 +1141,7 @@ noctium_contract rejectsNominalEffectGuardAliasMismatch where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalCircuitOutputReturn where
   cell balance : Amount
@@ -1150,7 +1150,7 @@ noctium_contract rejectsNominalCircuitOutputReturn where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalRecordCellWrite where
   cell position : struct Position { amount : Amount }
@@ -1159,7 +1159,7 @@ noctium_contract rejectsNominalRecordCellWrite where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalRecordMapRawWrite where
   tree positions : Bytes32 => struct Position { amount : Amount }
@@ -1168,7 +1168,7 @@ noctium_contract rejectsNominalRecordMapRawWrite where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalRecordReadReturn where
   tree positions : Bytes32 => struct Position { amount : Amount }
@@ -1178,7 +1178,7 @@ noctium_contract rejectsNominalRecordReadReturn where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalRecordListRawReturn where
   list history : struct Position { amount : Amount }
@@ -1188,7 +1188,7 @@ noctium_contract rejectsNominalRecordListRawReturn where
   end
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract rejectsNominalRecordWriteToPlainField where
   cell position : struct Position { amount : Amount }
@@ -1199,7 +1199,7 @@ noctium_contract rejectsNominalRecordWriteToPlainField where
   end
 end
 
-/- error: nominal UInt arithmetic requires matching nominal operands -/
+/-- error: nominal UInt arithmetic requires matching nominal operands -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDistinctAliases where
   private amount : Amount
@@ -1207,7 +1207,7 @@ noctium_witness_circuit rejectsDistinctAliases where
   output result : Amount := add(amount, count)
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsRawHelperArgument where
   private raw : UInt 8
@@ -1233,11 +1233,11 @@ noctium_circuit rejectsContractRefDefaultWithNominalBinding where
   output result : Bytes32 := default(ContractRef DefaultTarget)
 end
 
-/- error: unsigned width exceeds target maximum -/
+/-- error: unsigned width exceeds target maximum -/
 #guard_msgs (substring := true) in
 noctium_uint_type TooWide := UInt 249
 
-/- error: unsigned type exceeds target maximum -/
+/-- error: unsigned type exceeds target maximum -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsWideIntermediate where
   private left : MaxAmount

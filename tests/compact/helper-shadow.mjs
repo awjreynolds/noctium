@@ -7,13 +7,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/helper-shadow.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/helper-shadow.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.equal(compiler, '0.36.1 (7fa3a117c 2026-11-11)');
+assert.equal(compiler, '0.38.0 (d542da7d7 2026-12-18)');
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const sources = ['HelperShadow', 'HelperShadowInvalid'];
@@ -25,7 +25,7 @@ const scratch = mkdtempSync(join(experiments, 'helper-shadow-'));
 try {
   const compile = name => {
     const output = join(scratch, name);
-    const result = spawnSync(compactc, ['--skip-zk', source(name), output], { encoding: 'utf8' });
+    const result = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source(name), output], { encoding: 'utf8' });
     assert.ifError(result.error);
     return { output, status: result.status, diagnostic: (result.stderr || result.stdout).trim() };
   };
@@ -37,11 +37,11 @@ try {
     /HelperShadowInvalid\.compact line 10 char 10:\s+invalid context for reference to variable name measure$/);
   assert.equal(existsSync(rejected.output), false);
 
-  const runtimeLink = join(accepted.output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(accepted.output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const { Contract } = await import(pathToFileURL(join(accepted.output, 'contract/index.js')).href);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);

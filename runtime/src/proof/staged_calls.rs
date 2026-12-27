@@ -1,6 +1,8 @@
 //! Explicit calls on the two authenticated revisions of a staged verifier replacement.
 use super::*;
-use onchain_runtime::state::StateValue;
+use crate::root_layout::split_root;
+use anyhow::ensure;
+use onchain_runtime::state::ChargedState;
 
 impl WitnessContractInner {
     // Bootstrap installations allow a partial operation set. A staged deployment
@@ -67,37 +69,43 @@ impl WitnessContractInner {
         else {
             return false;
         };
-        let (StateValue::Array(before), StateValue::Array(after)) =
-            (expected.data.get_ref(), state.data.get_ref())
-        else {
-            return false;
-        };
-        if before.len() != plan.state.len()
-            || after.len() != before.len()
-            || crate::constructor::check_sealed_state(&plan, &expected.data, &state.data).is_err()
-        {
-            return false;
-        }
-        // Only mutable scalar cells may differ. Other storage must still match the deployment.
-        plan.state.iter().enumerate().all(|(index, declaration)| {
-            before.get(index) == after.get(index)
-                || (declaration.kind.get("cell").is_some()
-                    && after.get(index).is_some_and(|value| {
-                        crate::collection_ffi::root_cell_value(declaration, value).is_ok()
-                    }))
-        })
+        check_staged_storage(&plan, &expected.data, &state.data).is_ok()
     }
 }
 
+fn check_staged_storage(
+    plan: &Plan,
+    deployed: &ChargedState<Db>,
+    current: &ChargedState<Db>,
+) -> anyhow::Result<()> {
+    let entries = crate::root_entries(plan);
+    let before = split_root(deployed.get_ref(), entries)?;
+    let after = split_root(current.get_ref(), entries)?;
+    crate::validate_declared_opaque_bytes_state(plan, current)?;
+    crate::constructor::check_sealed_state(plan, deployed, current)?;
+    for (declaration, (before, after)) in plan.state.iter().zip(before.iter().zip(&after)) {
+        let name = &declaration.name;
+        ensure!(
+            before == after || declaration.kind.get("cell").is_some(),
+            "field {name} is not a scalar cell and differs from the deployment"
+        );
+        ensure!(
+            before == after || crate::collection_ffi::root_cell_value(declaration, after).is_ok(),
+            "cell {name} holds no value of its type"
+        );
+    }
+    Ok(())
+}
+
 impl ContractOperationTarget {
-    /// Opt in to an unlocked development call before or immediately after the staged replacement.
-    /// The original and successor must use the same SRS. The ordinary call path stays locked.
-    pub fn prepare_staged_verifier_call(
+    #[cfg(test)]
+    pub(crate) fn prepare_staged_verifier_call(
         &self,
         current: &mut Option<CurrentStateContext>,
         bundle: &VerifiedBundle,
         parameters: &TrustedParameters,
         inputs: BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<PreparedProof> {
         let inputs = SecretInputs(inputs);
@@ -139,7 +147,7 @@ impl ContractOperationTarget {
             material,
             bundle,
             &state.state,
-            Map::new(),
+            chain_parameters,
             None,
             None,
             rng,
@@ -160,3 +168,6 @@ impl ContractOperationTarget {
         Ok(prepared)
     }
 }
+
+#[cfg(test)]
+mod tests;

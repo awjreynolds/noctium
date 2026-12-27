@@ -1,16 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -217,13 +217,17 @@ fn mixed_sequence_conditional_preserves_selected_arm_and_tuple_widths() -> anyho
             "kind": if choice { "vector" } else { "tuple" },
             "items": [uint("7", "255"), uint(invalid, maximum)],
         });
-        assert!(invocation
-            .resume_typed(reply(&pending["request"], &attempt, value))
-            .is_err());
+        assert!(
+            invocation
+                .resume_typed(reply(&pending["request"], &attempt, value))
+                .is_err()
+        );
         assert_eq!(invocation.advance()?, pending);
-        assert!(invocation
-            .private_completion(&binding["nativeRelation"])
-            .is_err());
+        assert!(
+            invocation
+                .private_completion(&binding["nativeRelation"])
+                .is_err()
+        );
     }
     Ok(())
 }
@@ -306,8 +310,14 @@ fn check_named_case(
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
         )?;
-        assert_eq!(changed.returns_json()[return_name], reading_record("13", "18", true));
-        assert!(check(&changed, &circuit).is_err());
+        assert_eq!(
+            changed.returns_json()[return_name],
+            reading_record("13", "18", true)
+        );
+        refused(
+            changed.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
     Ok(binding)
 }
@@ -318,9 +328,9 @@ fn readable_record_construction_preserves_provider_order_and_field_order() -> an
     check_case(
         "build",
         [
-            ("observeReading", "10", json!("9")),
-            ("observeCount", "9", json!("17")),
             ("observeActive", "8", json!(true)),
+            ("observeCount", "9", json!("17")),
+            ("observeReading", "10", json!("9")),
         ],
         reading_record("9", "17", true),
     )
@@ -334,8 +344,8 @@ fn record_spread_evaluates_each_base_once_and_preserves_override_order() -> anyh
         "patch",
         [
             ("loadBase", "7", base.clone()),
-            ("observeCount", "9", json!("17")),
             ("observeActive", "8", json!(true)),
+            ("observeCount", "9", json!("17")),
             ("loadBase", "10", base),
         ],
         reading_record("13", "17", true),

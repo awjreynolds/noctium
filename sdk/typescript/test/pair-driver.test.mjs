@@ -24,6 +24,7 @@ const parse = bytes => JSON.parse(bytes.toString("utf8"))
 const planSha256 = "c".repeat(64)
 const contractAddress = "a".repeat(64)
 const transactionId = "b".repeat(64)
+const notEqual = (actual, expected) => ({name: "AssertionError", actual, expected})
 
 function nodeHelpers(source = nodeSource) {
   const driverAssert = {
@@ -70,8 +71,9 @@ test("Node driver inclusion assertion checks native receipt identity and finalit
   const {checkInclusion} = nodeHelpers()
   const {receipt, native} = inclusionFixture()
   assert.doesNotThrow(() => checkInclusion(receipt, native))
-  assert.throws(() => checkInclusion({...receipt, transactionId: "9".repeat(64)}, native), assert.AssertionError)
-  assert.throws(() => checkInclusion(receipt, {...native, height: "13"}), assert.AssertionError)
+  assert.throws(() => checkInclusion({...receipt, transactionId: "9".repeat(64)}, native),
+    notEqual("9".repeat(64), transactionId))
+  assert.throws(() => checkInclusion(receipt, {...native, height: "13"}), notEqual(14n, 13n))
 })
 
 test("Node finalized assertion accepts committed state and checks its receipt cell", () => {
@@ -90,13 +92,13 @@ test("Node finalized assertion rejects wrong state digest, cell value, or commit
   const badState = finalizedFixture()
   badState.client.finalizedState = () => Buffer.from("fake-final-state")
   assert.throws(() => finalized(badState.client, "Call", contractAddress, 14n, Buffer.from("plan")),
-    assert.AssertionError)
+    notEqual(sha256(Buffer.from("fake-final-state")), badState.receipt.contractStateSha256))
   const badCell = finalizedFixture({cellValue: "13"})
   assert.throws(() => finalized(badCell.client, "Call", contractAddress, 14n, Buffer.from("plan")),
-    assert.AssertionError)
+    notEqual({abiVersion: 1, kind: "cell", value: "13"}, {abiVersion: 1, kind: "cell", value: "14"}))
   const badStatus = finalizedFixture({privateCommitted: false})
   assert.throws(() => finalized(badStatus.client, "Call", contractAddress, 14n, Buffer.from("plan")),
-    assert.AssertionError)
+    {name: "AssertionError", operator: "==", message: /assert\.ok\(status\.phase === 'Committed'/})
 })
 
 function webHelpers(source = webSource) {
@@ -183,7 +185,8 @@ test("in-memory Node digest mutation is killed by the finalized-state test", () 
   const fixture = finalizedFixture()
   fixture.client.finalizedState = () => Buffer.from("fake-final-state")
   const testExpectation = () => assert.throws(() =>
-    mutant.finalized(fixture.client, "Call", contractAddress, 14n, Buffer.from("plan")), assert.AssertionError)
+    mutant.finalized(fixture.client, "Call", contractAddress, 14n, Buffer.from("plan")),
+    notEqual(sha256(Buffer.from("fake-final-state")), fixture.receipt.contractStateSha256))
   assert.throws(testExpectation, /Missing expected exception/)
 })
 

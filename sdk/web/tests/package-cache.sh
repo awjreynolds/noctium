@@ -32,12 +32,12 @@ BINDGEN
 chmod +x "$CARGO_HOME/bin/"{cargo,wasm-bindgen}
 export CC_wasm32_unknown_unknown=custom-clang AR_wasm32_unknown_unknown=custom-ar
 
-common=$(git rev-parse --path-format=absolute --git-common-dir)
-export EXPECTED_TARGET="$(dirname "$common")/runtime/target"
-bash sdk/web/package.sh "$scratch/shared"
-test -f "$scratch/shared/noctium_witness_bg.wasm"
+export EXPECTED_TARGET="$PWD/runtime/target"
+bash sdk/web/package.sh "$scratch/default"
+test -f "$scratch/default/noctium_witness_bg.wasm"
 
 export CARGO_TARGET_DIR="$scratch/explicit target"
 export EXPECTED_TARGET="$CARGO_TARGET_DIR"
 bash sdk/web/package.sh "$scratch/isolated"
 test -f "$scratch/isolated/noctium_witness_bg.wasm"
+echo "Web package Cargo target checked"

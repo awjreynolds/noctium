@@ -6,12 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/vector-tuple-equality.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/vector-tuple-equality.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimePath);
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtime = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtime.version, '0.21.0');
+assert.equal(runtime.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/VectorTupleEquality.compact');
@@ -20,8 +20,8 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'vector-tuple-equality-'));
 try {
   const output = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, output]);
-  const runtimeLink = join(output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, output]);
+  const runtimeLink = join(output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(output, 'contract/index.js')).href);
@@ -46,7 +46,7 @@ try {
     const invalid = join(scratch, `${name}.compact`);
     writeFileSync(invalid, replacement);
     const rejectedOutput = join(scratch, name);
-    const rejected = spawnSync(compactc, ['--skip-zk', invalid, rejectedOutput],
+    const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', invalid, rejectedOutput],
       { encoding: 'utf8' });
     assert.ifError(rejected.error);
     assert.equal(rejected.status, 255, `${name} should reject at source`);

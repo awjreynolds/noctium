@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use ledger::structure::INITIAL_PARAMETERS;
@@ -11,6 +11,7 @@ use noctium_runtime::{
 };
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -107,19 +108,21 @@ fn guarded_context_and_composed_parent_bind_to_checked_native_relation() -> anyh
         if enabled {
             let mut wrong = context;
             wrong.call_context.caller = Some(PublicAddress::Contract(external));
-            assert!(
-                wrong
-                    .query(
-                        &execution.program,
-                        None,
-                        &INITIAL_PARAMETERS.cost_model.runtime_cost_model
-                    )
-                    .is_err()
+            refused(
+                wrong.query(
+                    &execution.program,
+                    None,
+                    &INITIAL_PARAMETERS.cost_model.runtime_cost_model,
+                ),
+                "mismatch between expected",
             );
             let mut altered = execution.preimage;
             let returned = altered.public_transcript_outputs.last_mut().unwrap();
             *returned = *returned + Fr::from(1u64);
-            assert!(altered.check(&child_circuit).is_err());
+            refused(
+                altered.check(&child_circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
 
@@ -189,7 +192,13 @@ fn guarded_context_and_composed_parent_bind_to_checked_native_relation() -> anyh
         Ok(())
     };
     assemble(parent, parent.0.0, "17")?;
-    assert!(assemble(parent, external.0.0, "17").is_err());
-    assert!(assemble(parent, parent.0.0, "18").is_err());
+    refused(
+        assemble(parent, external.0.0, "17"),
+        "supplied caller context does not match the contract call forest",
+    );
+    refused(
+        assemble(parent, parent.0.0, "18"),
+        "contract claim has no matching later call in this intent",
+    );
     Ok(())
 }

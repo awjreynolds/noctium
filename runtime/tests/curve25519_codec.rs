@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::field_decimal;
 use noctium_runtime::foreign::{
     ForeignBinaryOp, ForeignFamily, ForeignRole, ForeignType, ForeignUnaryOp, ForeignValue,
 };
 use noctium_runtime::zkir::ir_types::IrType;
 use num_bigint::BigUint;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 
 fn le32(value: &BigUint) -> [u8; 32] {
@@ -85,7 +86,10 @@ fn curve25519_native_codecs_cover_fields_points_and_checked_boundaries() {
             assert_eq!(decoded.to_bytes().unwrap(), bytes);
             assert_eq!(ForeignValue::decode(ty, &fields).unwrap(), decoded);
         }
-        assert!(ForeignValue::from_bytes(ty, &le32(modulus)).is_err());
+        refused(
+            ForeignValue::from_bytes(ty, &le32(modulus)),
+            "foreign bytes are not canonical",
+        );
         assert_eq!(ForeignValue::zero(ty).unwrap().to_bytes().unwrap(), [0; 32]);
     }
 
@@ -170,11 +174,17 @@ fn curve25519_native_codecs_cover_fields_points_and_checked_boundaries() {
     let mut torsion = [0xff; 32];
     torsion[0] = 0xec;
     torsion[31] = 0x7f;
-    assert!(ForeignValue::from_bytes(point_ty, &torsion).is_err());
+    refused(
+        ForeignValue::from_bytes(point_ty, &torsion),
+        "Invalid Curve25519Point encoding",
+    );
 
     let mut noncanonical = torsion;
     noncanonical[0] = 0xed;
-    assert!(ForeignValue::from_bytes(point_ty, &noncanonical).is_err());
+    refused(
+        ForeignValue::from_bytes(point_ty, &noncanonical),
+        "Invalid Curve25519Point encoding",
+    );
 
     let curve_base = ForeignValue::from_bytes(
         ForeignType::new(ForeignFamily::Curve25519, ForeignRole::Base),
@@ -186,5 +196,26 @@ fn curve25519_native_codecs_cover_fields_points_and_checked_boundaries() {
         &le32(&BigUint::from(1u8)),
     )
     .unwrap();
-    assert!(curve_base.binary(ForeignBinaryOp::Add, &secp_base).is_err());
+    refused(
+        curve_base.binary(ForeignBinaryOp::Add, &secp_base),
+        "foreign curve family mismatch",
+    );
+}
+
+#[test]
+fn curve25519_point_decoding_accepts_the_identity_and_refuses_its_noncanonical_encoding() {
+    let point = ForeignType::new(ForeignFamily::Curve25519, ForeignRole::Point);
+    let mut canonical = [0; 32];
+    canonical[0] = 1;
+    assert_eq!(
+        ForeignValue::from_bytes(point, &canonical).unwrap(),
+        ForeignValue::zero(point).unwrap()
+    );
+    let mut noncanonical = [0xff; 32];
+    noncanonical[0] = 0xee;
+    noncanonical[31] = 0x7f;
+    refused(
+        ForeignValue::from_bytes(point, &noncanonical),
+        "The bytes of type Curve25519Point are not in canonical form",
+    );
 }

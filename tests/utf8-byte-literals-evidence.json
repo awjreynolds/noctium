@@ -1,10 +1,11 @@
 {
-  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
-  "runtime": "0.21.0",
+  "commit": "120523d22e8ed67cbe6c7dc0d1f73e6fdceff454",
+  "compiler": "0.38.0 (d542da7d7 2026-12-18)",
+  "runtime": "0.23.0",
   "sources": {
-    "Utf8ByteLiterals": "673b40a8617e80bd8d7fe3e9416ca8390b4834492f61a32d69ee3e7fb12e4930",
-    "Utf8ByteLiteralsInvalid": "036438cf5590db00bee35a93135315bbf1e8cff67ec07c0099016ca8f2c49a9f",
-    "Utf8ByteLiteralsInvalidDestination": "55c046d136ed4698aba7962eee475a5bd43c2d59d51b78f08e8bba99e3c9ce1f"
+    "Utf8ByteLiterals": "44eb0f6c4e2abab2571dee68c3a70dbb8c95158813f241d51f0eeebc3de5e654",
+    "Utf8ByteLiteralsInvalid": "fdacd5e0876bec271b8e097a8c6f3bc7a248490a4b461ed2f9bb14286ab5b43d",
+    "Utf8ByteLiteralsInvalidDestination": "275fb0054bf6065b7516a6c17600bdce90e5c9c9ee11192d335ec6380bff13b2"
   },
   "abi": [
     "Bytes<2>",
@@ -27,6 +28,6 @@
     "oneByteDestination": "Exception: Utf8ByteLiteralsInvalidDestination.compact line 5 char 3:\n  mismatch between actual return type Bytes<2> and declared return type Bytes<1> of circuit\n  tooNarrowDestination",
     "outputDirectoriesAbsent": true
   },
-  "compactContractInfoSha256": "e7d4625ce821087909694ad185049574044bcf8d2a38538db914544a0812015d",
-  "compactDeclarationSha256": "5aea7a1be66af55186a38db0cb4440d2104ec0e5000c4a3d4c3fba879df354ed"
+  "compactContractInfoSha256": "ba1254ba17008ac0ae527c244bb117eb5ef0ae5b2e3109685f7e7f9e7f612a1f",
+  "compactDeclarationSha256": "d4619ffd6e9f0c1770698407a00bc8a5820e2fb2c451a68eaea62153a2144239"
 }

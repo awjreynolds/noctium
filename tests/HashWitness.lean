@@ -20,19 +20,19 @@ noctium_witness_circuit register where
   public recipient : JubjubPoint
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
   prove eq(account, persistentHash32(accountSecret))
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   prove eq(recipient, jubjubMulGenerator(encryptionScalar))
   prove eq(eq(recipient, identity), false)
-  let balanceR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let balanceR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:balance")])))
-  let memoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("Noctium:memo")])))
   prove eq(eq(jubjubScalarToNative(encryptionScalar), 0), false)
   prove eq(eq(jubjubScalarToNative(balanceR), 0), false)
   prove eq(eq(jubjubScalarToNative(memoR), 0), false)
   let amount : Native := cast(Native, plaintextField)
-  let amountPoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(amount))
+  let amountPoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(amount))
   let c1 : JubjubPoint := jubjubMulGenerator(balanceR)
   let c2 : JubjubPoint := jubjubAdd(amountPoint, jubjubMul(recipient, balanceR))
   prove eq(jubjubAdd(c2, jubjubNeg(jubjubMul(c1, encryptionScalar))), amountPoint)

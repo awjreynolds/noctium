@@ -1,0 +1,41 @@
+name: Committed circuits
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Compare committed circuits with current output
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: false
+          use-github-cache: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install Compact 0.38.0
+        run: python3 -B scripts/compact_tools.py --install
+      - name: Build the compiler and compare its output
+        run: python3 -B scripts/replay-native-220.py committed
+      - name: Compare the SDK bundle pins with a build from the compiled client binding
+        run: |
+          npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
+          python3 -B sdk/typescript/test/check-bundle-pins.py --compile

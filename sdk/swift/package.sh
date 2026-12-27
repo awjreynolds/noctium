@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-features=zkir-321
+features=
 if [[ ${1:-} == --localnet ]]; then
-  features+=,localnet
+  features=localnet
   shift
 fi
 if (( $# < 2 )); then
@@ -48,9 +48,9 @@ cp "$fixture_directory/manifest.json" "$fixture_directory/plan.impact.json" \
   "$fixture_directory/empty.state" "$fixture_directory/populated.state" \
   "$fixture_directory/removed.state" "$fixture_resources/"
 cp "$repo/tests/compact/composite-either-nested-maybe-cases.json" "$fixture_resources/"
-cp "$repo/runtime/tests/fixtures/native-counter-snapshot/compact-0.36.1.json" \
+cp "$repo/runtime/tests/fixtures/native-counter-snapshot/compact-0.38.0.json" \
   "$fixture_resources/CounterSnapshot/compact.json"
-if [[ $features == *,localnet ]]; then
+if [[ -n $features ]]; then
   sed -i '' 's/let localnet = false/let localnet = true/' "$stage/package/Package.swift"
 fi
 
@@ -59,7 +59,7 @@ for target in "${targets[@]}"; do
   archive="$(
     MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0 \
       cargo +1.100.0 rustc --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
-        --no-default-features --features "$features" --target "$target" \
+        --features "$features" --target "$target" \
         --crate-type staticlib --message-format=json-render-diagnostics |
       python3 -c '
 import json
@@ -104,5 +104,6 @@ for entry in plistlib.loads((framework / "Info.plist").read_bytes())["AvailableL
 if sorted(actual) != expected:
     sys.exit(f"Expected Swift SDK platforms {expected}, got {actual}")
 PY
+python3 -B "$sdk/check-package.py" "$stage/package"
 mkdir "$output"
 mv "$stage/package/"* "$output/"

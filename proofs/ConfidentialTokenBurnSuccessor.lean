@@ -139,7 +139,7 @@ theorem source_successor {G : Type} (model : TransferJubjubModel ctx G)
       (canonical p q ↔ ∃ t, prepare next = some t ∧
         ImpactBytes.execute plan ctx (Reads.inputs s.roots.supply.val cost account v p q)
           (machine s reads) = some (machine t (Reads.trace reads account v.keyFields v.balance ++
-            [.scalar (NativeState.field (scalar s.roots.supply.val))]))) := by
+            [.scalar (NativeState.sized 16 (scalar s.roots.supply.val))]))) := by
   obtain ⟨_, _, key, a, b, p, q, _, enough, _, _, written, _, _, _, run⟩ :=
     source_executes model planOk ok reads modulus keyInput validKey valueInput success
   let v : Reads.Values := ⟨scalar key.1, scalar key.2, scalar a.1, scalar a.2,

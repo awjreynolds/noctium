@@ -1,17 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -61,11 +58,13 @@ fn zswap_coin_public_key_echo_preserves_nominal_bytes() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_ZSWAP_KEY_ECHO_DIR")?);
     let path = |suffix: &str| directory.join(format!("{STEM}.{suffix}"));
     let oracle: Json = serde_json::from_reader(fs::File::open(directory.join("compact.json"))?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["argument"]["type"], oracle["resultType"]);
     assert_eq!(oracle["argument"]["type"]["name"], "ZswapCoinPublicKey");
     assert_eq!(oracle["argument"]["type"]["elements"][0]["name"], "bytes");
@@ -73,10 +72,12 @@ fn zswap_coin_public_key_echo_preserves_nominal_bytes() -> Result<()> {
         oracle["argument"]["type"]["elements"][0]["type"]["length"],
         32
     );
-    assert!(oracle["shortDiagnostic"]
-        .as_str()
-        .unwrap()
-        .contains("echoKey argument 1"));
+    assert!(
+        oracle["shortDiagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("echoKey argument 1")
+    );
 
     let control: Json = serde_json::from_reader(fs::File::open(path("witness.control.json"))?)?;
     let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;

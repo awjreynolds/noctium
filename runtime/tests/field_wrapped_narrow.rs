@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use std::str::FromStr;
@@ -12,15 +13,15 @@ const PLAN: &[u8] =
     include_bytes!("fixtures/field-wrapped-narrow/321/FieldWrappedNarrow.narrow.impact.json");
 const RELATION: &[u8] =
     include_bytes!("fixtures/field-wrapped-narrow/321/FieldWrappedNarrow.narrow.zkir");
-const ORACLE: &str = include_str!("fixtures/field-wrapped-narrow/compact-0.36.1.json");
+const ORACLE: &str = include_str!("fixtures/field-wrapped-narrow/compact.json");
 const LEAN_SOURCE: &[u8] = include_bytes!("../../tests/FieldWrappedNarrow.lean");
 const COMPACT_SOURCE: &[u8] = include_bytes!("../../tests/compact/FieldWrappedNarrow.compact");
 
 #[test]
 fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
     let oracle: Json = serde_json::from_str(ORACLE)?;
-    assert_eq!(oracle["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["sourceSha256"], artifacts::digest(COMPACT_SOURCE));
     assert_eq!(
         artifacts::digest(LEAN_SOURCE),
@@ -28,15 +29,15 @@ fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
     );
     assert_eq!(
         artifacts::digest(ORACLE.as_bytes()),
-        "819167af8aa52d7a0d8739ea3f9623283eda6141874d10f25afd71532a3884a7"
+        "0332adb2777c48176fdf52872a46cbe59e8e7cfb1b77b99001966d10b1425778"
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "30a9ef1274da1783c75a1e5d3974d30e7d74f2d8214a5ae906e145e54c834aed"
+        "d35d826911e53e189a3e75775433c5fe00cc7656d821cff14892eff331ab33da"
     );
     assert_eq!(
         artifacts::digest(RELATION),
-        "04638a3f14fadca208747e5981c0e02d26b469bbb6f76eabf53a7c7eeb07b87c"
+        "f9f084a706f7df8cda5872d1f9cde90e90240fad4fc878d55e6d9bb92bfaeb8c"
     );
     assert_eq!(oracle["outputType"], "Uint<0..11>");
     assert_eq!(oracle["accepted"].as_array().unwrap().len(), 2);
@@ -57,9 +58,9 @@ fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
         "52435875175126190479447740508185965837690552500527637822603658699938581184513"
     );
     let plan_json: Json = serde_json::from_slice(PLAN)?;
-    assert_eq!(plan_json["target"], "midnight-ledger-9-zkir-3.2.1");
-    assert_eq!(plan_json["targetProfile"]["ledger"], "9.1.0.1");
-    assert_eq!(plan_json["targetProfile"]["zkir"], "3.2.1");
+    assert_eq!(plan_json["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");
     let plan: Plan = serde_json::from_slice(PLAN)?;
     assert_eq!(plan.circuit.inputs.len(), 2);
     assert_eq!(plan.circuit.inputs[0].ty, "Native");
@@ -147,9 +148,10 @@ fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
         changed.preimage.communications_commitment,
         original.preimage.communications_commitment
     );
-    assert!(
-        check(&changed, &relation).is_err(),
-        "changed in-range result accepted"
+    refused_in(
+        "changed in-range result accepted",
+        changed.preimage.check(&relation),
+        "Communications commitment mismatch",
     );
     Ok(())
 }

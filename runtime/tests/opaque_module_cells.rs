@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::{Result, bail, ensure};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, construct_state, create_state, prepare, zkir::IrSource};
@@ -11,18 +9,14 @@ const TEXT: &str = "A\0B";
 const BYTES: [u8; 4] = [0, 255, 0, 1];
 const TEXT_DIGEST: &str =
     "22320326593834792867740549375846381842323839331830720512622781725421649163502";
-// Compact 0.36.1 hashes the suffix-01-v1 storage atom [0, 255, 0, 1, 1].
+// Compact 0.38.0 hashes the suffix-01-v1 storage atom [0, 255, 0, 1, 1].
 const ENCODED_BYTES_DIGEST: &str =
     "37463475219758322246677059297871594796070440064064329547993867733481710844423";
 
 fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("OpaqueModuleCells.{entry}");
-    let plan = serde_json::from_slice(&fs::read(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
-    let relation = IrSource::load(
-        fs::read(directory.join(format!("{stem}.zkir")))?.as_slice(),
-    )?;
+    let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    let relation = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, relation))
 }
 
@@ -34,14 +28,19 @@ fn state_types(plan: &Plan) -> Result<BTreeMap<String, String>> {
         } else if let Some(ty) = declaration.kind.get("cell").and_then(Json::as_str) {
             ty
         } else {
-            bail!("unexpected OpaqueModuleCells state kind for {}", declaration.name);
+            bail!(
+                "unexpected OpaqueModuleCells state kind for {}",
+                declaration.name
+            );
         };
         ensure!(
             matches!(ty, "OpaqueString" | "OpaqueBytes"),
             "unexpected OpaqueModuleCells state type {ty}"
         );
         ensure!(
-            result.insert(declaration.name.clone(), ty.to_owned()).is_none(),
+            result
+                .insert(declaration.name.clone(), ty.to_owned())
+                .is_none(),
             "duplicate OpaqueModuleCells state name {}",
             declaration.name
         );
@@ -83,7 +82,10 @@ fn check_digest(
     entrypoint: &str,
     expected: &str,
 ) -> Result<()> {
-    ensure!(plan.entrypoint == entrypoint, "wrong OpaqueModuleCells entrypoint");
+    ensure!(
+        plan.entrypoint == entrypoint,
+        "wrong OpaqueModuleCells entrypoint"
+    );
     ensure!(
         plan.circuit.inputs.is_empty(),
         "opaque module hash entrypoint should not take inputs"
@@ -108,7 +110,10 @@ fn opaque_generic_module_cells_match_concrete_state_and_compact_hashes() -> Resu
     let directory = PathBuf::from(std::env::var("NOCTIUM_OPAQUE_MODULE_CELLS_DIR")?);
     let (string_plan, string_relation) = fixture(&directory, "hashString")?;
     let (bytes_plan, bytes_relation) = fixture(&directory, "hashBytes")?;
-    assert_eq!(bytes_plan.opaque_bytes_codec.as_deref(), Some("suffix-01-v1"));
+    assert_eq!(
+        bytes_plan.opaque_bytes_codec.as_deref(),
+        Some("suffix-01-v1")
+    );
     assert_eq!(state_types(&string_plan)?, state_types(&bytes_plan)?);
 
     let constructor_arguments = BTreeMap::from([

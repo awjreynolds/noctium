@@ -100,6 +100,11 @@ private def recordEntry (name : String) : Entrypoint :=
 #guard ((recordEntry "pushList").validate Capabilities.source RecordStorage.state).isOk
 #guard ((recordEntry "readList").validate Capabilities.source RecordStorage.state).isOk
 
+#guard match (recordEntry "writeCell").validate
+    {Capabilities.source with stateCells := _root_.Bool.false} RecordStorage.state with
+  | .error diagnostic => diagnostic.message == "target lacks state cells"
+  | .ok _ => _root_.Bool.false
+
 private def recordStorageContext : EvalContext := {
   modulus := Field.modulus
   poseidon2 := fun _ _ _ => .error "unused by nominal Field record fixture"
@@ -185,7 +190,7 @@ noctium_contract RejectAmountListGuard where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongListRecordAlias where
   list records : struct Memo {

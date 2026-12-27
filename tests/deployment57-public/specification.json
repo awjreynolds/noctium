@@ -1,5 +1,6 @@
 {
-  "authoritySha256": "5911db364d99b11fdaab6af215264fc59e8c8f8f86d13d2981eb7c246d2ca9eb",
+  "authoritySha256": "279c487047757946aaa88d1e136650f04e05f7286da8f51c91cd960ea3162006",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "entrypoint": "claim",
   "guaranteeVersion": "PrivateClaimDeploymentIdentity/v1",
   "initialization": {
@@ -7,30 +8,23 @@
     "campaignId": "9",
     "spent": []
   },
-  "ledgerParametersBlockHash": "7df8d599767bc405fd9824c723165fed1b9384298df3dee281b3a431eebd06e3",
-  "ledgerParametersHeight": 5308,
-  "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+  "ledgerParametersBlockHash": "d1a9968858d52dc404677f50f8b2b26345137db3aea8402fef0062da62eb9fbb",
+  "ledgerParametersHeight": 1,
+  "ledgerParametersSha256": "de2d812f9bdcf0ea73beace6c44363930d44009fa209429238fa3473d1b5da55",
   "ledgerPricePolicy": "adaptive-fee-prices-v1",
-  "metadataSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
-  "nativeToolchainSha256": "61360c9c8c3e79b13c53b338ae4f978601d5a6aa4ce44d1ae95a3f518ed6a497",
+  "metadataSha256": "7c2eff83af6f7042d31695cd5491bd55d1c72ae5b1a2d945256ed967e3f21fa4",
+  "nativeToolchainSha256": "4b88619e34924c3e6655530fb76461dba01462f5168bc9e271d54634d3201079",
   "policy": {
-    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
     "maxDust": 10000000000000000000000,
     "networkId": "undeployed",
-    "profile": "midnight-ledger-9-zkir-3.2.1",
-    "specVersion": 2001100,
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "specVersion": 3000000,
     "transactionVersion": 4
   },
-  "runtimeCodeHash": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
+  "runtimeCodeHash": "d787f5676f2355d6ee7e22ff46e690fe0123f6b38b8e3879aaf0cc0181d0ecae",
   "schemaVersion": 1,
-  "sourceCommit": "925164d0e17d994038d77d3b2b71c410619557d3",
-  "sourceTree": "380ced01c6ced4409c7aedf59a9985d21b50f582",
-  "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-  "historicalDisplayOnly": true,
-  "originalRecordSha256": "17cae31f6a73eec24a729a6ef74187ccf11264a96c8bc1355f18672f94db1d1e",
-  "originalRecordCommit": "d30745c936ed04f90135ee7cb6c2dc6e1b45dae0",
-  "originalRecordPath": "tests/deployment57-public/specification.json",
-  "originalRecordUrl": "https://github.com/awjreynolds/noctium/blob/d30745c936ed04f90135ee7cb6c2dc6e1b45dae0/tests/deployment57-public/specification.json",
-  "currentSourceQualified": false,
-  "historicalScopeNote": "Paths and labels are normalized for current branding. Retained hashes and qualification claims apply to the original record and its pinned source and implementation commits, not to the current renamed source tree."
+  "sourceCommit": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "sourceTree": "a55e028f2d4e9f362455e97b86e980c34d787b9b",
+  "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
 }

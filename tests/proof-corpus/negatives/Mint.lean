@@ -31,7 +31,7 @@ theorem impossible_premise (ctx : EvalContext) (env outputs : EvalEnv)
     (_valueInput : (outputs ++ env).lookup "value" = some (.uint uint128Max value))
     (supplyBound : supply ≤ uint128Max) (_valueBound : value ≤ uint128Max)
     (_circuit : mintEntry.circuit.run ctx env = .ok outputs)
-    (_prefixSuccess : runMintPrefix (mintEffectContext ctx) (outputs ++ env)
+    (_prefixSuccess : runMintPrefix ctx (outputs ++ env)
       (mintInitial state) = .ok (prefEnv, prefState))
     (overflow : uint128Max < supply) :
     mintEntry.run ctx env state = .error "scalar conversion exceeds unsigned bound" :=

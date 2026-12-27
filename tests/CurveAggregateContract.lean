@@ -35,7 +35,7 @@ end
 #guard (Noctium.Witness.compile inspect.__program
   "noctium.witness-circuit.CurveAggregateContract.inspect.v1").isOk
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'payload.jubjubScalar' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectPrivateEcho using curveAggregateWire where
   private payload : Payload curveAggregateWire

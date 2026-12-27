@@ -110,12 +110,12 @@ fn private_caller_witness(
     );
     if status["status"] == "failed" {
         ensure!(
-            reply != amount
-                && status["error"]["code"] == "execution_rejected"
-                && inputs.is_err()
-                && session.private_completion(&relation).is_err(),
-            "unexpected private caller witness failure or usable handoff"
+            reply != amount && status["error"]["code"] == "execution_rejected",
+            "unexpected private caller witness failure"
         );
+        let reason = "native witness inputs require a completed bound execution";
+        crate::refusal::refused(inputs, reason);
+        crate::refusal::refused(session.private_completion(&relation), reason);
         anyhow::bail!(PRIVATE_CALLER_REPLY_REJECTED);
     }
     ensure!(

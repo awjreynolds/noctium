@@ -246,7 +246,7 @@ Preserve `examples/PrivateClaim.lean` at its existing path and bytes. Proof modu
 
 The exact private-claim source authority is `925164d0e17d994038d77d3b2b71c410619557d3`. Its deployment implementation qualification separately records `c48fc4b7aa1a06926c15fb83026fb51ce80c203c`. Typed-witness qualification records `b1afd9f4afa9525a5031820ab7eeaaddbee7e299`. Preserve retained manifests, proof identities, ABI identifiers, wire names and receipt bytes. A new branded example does not inherit an exact-source receipt merely because its computation appears equivalent.
 
-Relevant records: [private-claim certificates](../development/private-claim-artifact-certificates.md), [deployment audit](../development/private-claim-deployment-audit.md), [typed-witness qualification](../development/typed-witness-qualification.md), and [retained witness evidence](../../tests/witness62-public/README.md). Branding alone does not justify an expensive proof requalification.
+Relevant records: [private-claim certificates](../development/private-claim-artifact-certificates.md), [deployment audit](../development/private-claim-deployment-audit.md) and [typed-witness qualification](../development/typed-witness-qualification.md). Branding alone does not justify an expensive proof requalification.
 
 ## Delivery order and minimum acceptance
 

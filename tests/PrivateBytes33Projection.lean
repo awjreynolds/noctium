@@ -14,7 +14,7 @@ noctium_contract PrivateBytes33Projection where
   end
 end
 
-/- error: undisclosed private parameter 'payload' -/
+/-- undisclosed private parameter 'payload' -/
 #guard_msgs (substring := true) in
 noctium_contract UndisclosedBytes33Projection where
   entry project uses privateBytes33Input where

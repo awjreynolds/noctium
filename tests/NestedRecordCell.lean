@@ -36,7 +36,7 @@ noctium_contract NestedRecordCell where
   end
 end
 
-/- error: sealed state 'position' cannot be written by an entrypoint -/
+/-- sealed state 'position' cannot be written by an entrypoint -/
 #guard_msgs (substring := true) in
 noctium_contract RejectSealedNestedRecordWrite where
   sealed cell position : struct Position {

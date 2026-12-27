@@ -54,7 +54,7 @@ private theorem parent_ok (vo : ValidDigest owner)
       test _ (by rw [missing]; rfl), ?_, kept_replaced _ _,
       _, [], List.lookup_cons_self, inserted _ _ _, rfl⟩
     rw [create_step, ite_eq_right Bool.false_ne_true]
-    have at_ := owner_eval (ctx := mintEffectContext ctx) (owner := owner)
+    have at_ := owner_eval (ctx := ctx) (owner := owner)
       (env := ("spendEpochOwnerPresent", .bool Bool.false) :: env) vo fromAt 989 32
     have changed : (mint_semantics_helper% resetMapAt) state name [.bytes 32 owner] =
         .ok (replaced state (.map (updateAssoc (.bytes 32 owner) (.map []) owners))) := by
@@ -108,7 +108,7 @@ private theorem child_ok (vo : ValidDigest owner) (vs : ValidDigest spender)
     refine ⟨replaced state (.map changed), test, ?_, kept_replaced _ _,
       changed, _, List.lookup_cons_self, parentAt, inserted _ _ _⟩
     rw [resetEpoch_step]
-    have at_ := pair_eval (ctx := mintEffectContext ctx)
+    have at_ := pair_eval (ctx := ctx)
       (env := ("spendEpochPresent", .bool Bool.false) :: env) vo vs fromAt spenderAt 994 31 54
     unfold counterValue at change_
     simp only [Option.isSome_none, Bool.false_eq_true, ite_false, resetEpoch, runEffectWithEnv,
@@ -140,13 +140,12 @@ private theorem bump_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
   refine ⟨replaced state (.map changed), ?_, kept_replaced _ _,
     changed, _, List.lookup_cons_self, parentAt, inserted _ _ _⟩
   rw [bump_step]
-  have at_ := pair_eval (ctx := mintEffectContext ctx) (env := env) vo vs fromAt spenderAt 997 33 56
-  have m : (mintEffectContext ctx).modulus = Field.modulus := modulus
-  have old := current (ctx := mintEffectContext ctx) m (Nat.le_of_succ_le bound) outer inner
-  have one : (Expr.uint (2 ^ 32 - 1) 1).eval (mintEffectContext ctx) env = .ok 1 := by
-    have fits : (mint_semantics_helper% canonical) (mintEffectContext ctx)
+  have at_ := pair_eval (ctx := ctx) (env := env) vo vs fromAt spenderAt 997 33 56
+  have old := current (ctx := ctx) modulus (Nat.le_of_succ_le bound) outer inner
+  have one : (Expr.uint (2 ^ 32 - 1) 1).eval ctx env = .ok 1 := by
+    have fits : (mint_semantics_helper% canonical) ctx
         (.uint (2 ^ 32 - 1)) 1 = Bool.true := by
-      rw [canonical_eq, m]
+      rw [canonical_eq, modulus]
       exact (by decide : (decide (2 ^ 32 - 1 ≤ ScalarPolicy.maxUint) &&
         decide (1 ≤ 2 ^ 32 - 1) && decide (1 < Field.modulus)) = Bool.true)
     rw [Expr.eval, fits]
@@ -169,9 +168,8 @@ private theorem fetch_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
       .ok (("actualSpendEpoch", .uint maximum n) :: env, state) := by
   obtain ⟨owners, spenders, root, outer, inner⟩ := initial
   rw [fetch_step]
-  have at_ := pair_eval (ctx := mintEffectContext ctx) (env := env) vo vs fromAt spenderAt 998 28 51
-  have m : (mintEffectContext ctx).modulus = Field.modulus := modulus
-  have old := current (ctx := mintEffectContext ctx) m bound outer inner
+  have at_ := pair_eval (ctx := ctx) (env := env) vo vs fromAt spenderAt 998 28 51
+  have old := current (ctx := ctx) modulus bound outer inner
   simp only [fetch, runEffectWithEnv, at_, root, old, Bind.bind, Except.bind]
   rfl
 
@@ -180,14 +178,13 @@ private theorem compare_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
     (right : env.lookup "spendEpoch" = some (.uint maximum n)) :
     step ctx (env, state) (compareEpoch, 31) = .ok (env, state) := by
   rw [compareEpoch_step]
-  have m : (mintEffectContext ctx).modulus = Field.modulus := modulus
   have small : n < Field.modulus := Nat.lt_of_le_of_lt bound (by decide)
   have read_ (name : String) := ConfidentialTokenBurn.ForwardPrefix.number (name := name)
-    (ctx := mintEffectContext ctx) (env := env) m (by decide) bound small
+    (ctx := ctx) (env := env) modulus (by decide) bound small
   have same : (mint_semantics_helper% sameValue) (.uint maximum) n n = Bool.true :=
     beq_self_eq_true n
   have value : (Expr.eq (.ref "actualSpendEpoch" : Expr (.uint maximum))
-      (.ref "spendEpoch")).eval (mintEffectContext ctx) env = .ok Bool.true := by
+      (.ref "spendEpoch")).eval ctx env = .ok Bool.true := by
     rw [Expr.eval, read_ _ left, read_ _ right]
     simp only [Bind.bind, Except.bind, same]
     rfl
@@ -202,7 +199,7 @@ theorem run {supplied : EvalEnv} (modulus : ctx.modulus = Field.modulus)
     (initial : SourceEncoding.priorAt state owner spender prior)
     (advanced : request = prior.getD 0 + 1) (bound : request ≤ maximum) :
     ∃ (present : _root_.Bool) (after : LedgerState),
-      forIn segment (supplied, state) (callerStep burnFromEntry (mintEffectContext ctx)) =
+      forIn segment (supplied, state) (callerStep burnFromEntry ctx) =
         .ok (("actualSpendEpoch", .uint maximum request) ::
           ("spendEpochPresent", .bool prior.isSome) ::
           ("spendEpochOwnerPresent", .bool present) :: supplied, after) ∧ Kept state after := by

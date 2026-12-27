@@ -331,6 +331,7 @@ def wait_for_loopback_release(port):
 def replay(args, work):
     with phase("retained input verification"):
         proof = handoff.retained_fixture(work, args.raw)
+        compiler = handoff.K9["bundle_compiler"](proof, handoff.reviewed_record())
     fixtures = {}
     hosts = args.host or ("swift", "android")
     recover_call = getattr(args, "drop_call_submit", False)
@@ -403,7 +404,7 @@ def replay(args, work):
                     == 2 * len(reports))
     return dict(mode="disposableDevelopmentReplay", operation="PrivateClaim.claim", k=9,
                 manifestSha256=handoff.reviewed_record()["material"]["manifestSha256"],
-                auditorSha256=args.auditor_sha256, hosts=reports)
+                compilerDigest=compiler, auditorSha256=args.auditor_sha256, hosts=reports)
 
 
 def main():

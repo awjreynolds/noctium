@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Db, Expr, Instruction, Plan};
+use noctium_runtime::{Db, Expr, Instruction, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{json, Value as Json};
+use refusal::{refused, refused_in};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 fn inputs(adding: bool, member: &[u8]) -> BTreeMap<String, Json> {
@@ -54,8 +55,8 @@ fn guarded_zero_width_set_matches_compact_and_binds_guard() -> Result<()> {
         std::env::var_os("NOCTIUM_GUARDED_ZERO_WIDTH_SET_COMPACT")
             .expect("set NOCTIUM_GUARDED_ZERO_WIDTH_SET_COMPACT to pinned runner output"),
     )?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["oneByte"], "rejected-before-write");
     let steps = oracle["steps"]
         .as_array()
@@ -114,7 +115,10 @@ fn guarded_zero_width_set_matches_compact_and_binds_guard() -> Result<()> {
     }
 
     let initial = create_state(&plan, &BTreeMap::from([("members".into(), json!([]))]))?;
-    assert!(prepare(&plan, &inputs(true, &[7]), &initial, parameters, address).is_err());
+    refused(
+        prepare(&plan, &inputs(true, &[7]), &initial, parameters, address),
+        "invalid input 'memberValue': byte input length mismatch",
+    );
     assert_eq!(
         snapshot(&initial),
         json!({"members": [], "size": "0", "empty": true})
@@ -133,9 +137,10 @@ fn guarded_zero_width_set_matches_compact_and_binds_guard() -> Result<()> {
         parameters,
         address,
     )?;
-    assert!(
-        check(&altered, &circuit).is_err(),
-        "changed guard must reject in ZKIR check"
+    refused_in(
+        "changed guard must reject in ZKIR check",
+        altered.preimage.check(&circuit),
+        "Public transcript input mismatch",
     );
 
     let mut changed_result = plan.clone();
@@ -147,9 +152,10 @@ fn guarded_zero_width_set_matches_compact_and_binds_guard() -> Result<()> {
         parameters,
         address,
     )?;
-    assert!(
-        check(&altered, &circuit).is_err(),
-        "changed result must reject in ZKIR check"
+    refused_in(
+        "changed result must reject in ZKIR check",
+        altered.preimage.check(&circuit),
+        "Communications commitment mismatch",
     );
     Ok(())
 }

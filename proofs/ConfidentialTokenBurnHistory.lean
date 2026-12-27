@@ -14,15 +14,15 @@ private theorem reject_supply (r : Frame) (balances : Accounts)
     (total : Scalar) (account : List Nat) (xs : List Scalar) (reads : List Cell) :
     (Settlement.ops claimed total account xs).foldlM applyOp
       (Settlement.start r balances actual reads) = none := by
-  let supplyCell := Cell.scalar (NativeState.field actual)
+  let supplyCell := Cell.scalar (NativeState.sized 16 actual)
   let stack := (Settlement.start r balances actual reads).stack
   have checked : step ⟨⟨Bool.true, .cell supplyCell⟩ :: stack, reads⟩
-      (.popeq (.scalar (NativeState.field claimed))) = none := by
-    simp [step, guard, supplyCell, NativeState.field, different]
+      (.popeq (.scalar (NativeState.sized 16 claimed))) = none := by
+    simp [step, guard, supplyCell, NativeState.sized, different]
   have failed : (Settlement.ops claimed total account xs |>.take 3).foldlM applyOp
       (Settlement.start r balances actual reads) = none := by
     change (applyOp ⟨⟨Bool.true, .cell supplyCell⟩ :: stack, reads⟩
-      (.scalar (.popeq (NativeState.field claimed))) >>= pure) = _
+      (.scalar (.popeq (NativeState.sized 16 claimed))) >>= pure) = _
     simp only [applyOp, expand, Option.bind_eq_bind, Option.bind_some, List.foldlM_cons,
       List.foldlM_nil, bind_pure]
     exact checked

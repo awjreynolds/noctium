@@ -265,8 +265,8 @@ private theorem account_readCell_step_preserves (ctx : EvalContext)
   cases guard with
   | none =>
     rw [runGuardedEffectStep_unguarded_readCell] at success
-    rw [runEffectsWithEnv_singleton_no_writeTarget ctx
-      (.readCell name destination ty) frame.1 frame.2 rfl] at success
+    rw [runEffectsWithEnv_singleton ctx
+      (.readCell name destination ty) frame.1 frame.2] at success
     obtain ⟨value, rfl⟩ := account_readCell_success_shape ctx frame.1 frame.2
       name destination ty after success
     constructor
@@ -318,8 +318,6 @@ private theorem account_memberPath_active_shape (ctx : EvalContext) (frame after
       (.memberPath name destination keys) = .ok after) :
     ∃ value, after = ((destination, .bool value) :: frame.1, frame.2) := by
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
   cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
   | ok evaluated =>
@@ -355,7 +353,7 @@ private theorem account_memberPath_step_shape (ctx : EvalContext) (frame after :
       cases value with
       | «true» =>
         mint_unfold_semantics runGuardedEffectStep
-        simp [active, Effect.writeTarget, Bind.bind, Except.bind] at success
+        simp [active, Bind.bind, Except.bind] at success
         cases activeResult : (mint_semantics_helper% runGuardedActiveEffect)
             ctx frame.1 frame.2 (.memberPath name destination keys) with
         | error message => simp [activeResult] at success
@@ -373,7 +371,7 @@ private theorem account_memberPath_step_shape (ctx : EvalContext) (frame after :
             rfl
       | «false» =>
         mint_unfold_semantics runGuardedEffectStep
-        simp [active, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
+        simp [active, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
         cases success
         exact ⟨_root_.Bool.false, rfl⟩
 
@@ -383,8 +381,6 @@ private theorem account_counterRead_active_shape (ctx : EvalContext) (frame afte
       (.counterRead name destination keys) = .ok after) :
     ∃ value, after = ((destination, .uint (2 ^ 64 - 1) value) :: frame.1, frame.2) := by
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
-  dsimp [Effect.writeTarget] at success
   cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
   | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
   | ok evaluated =>
@@ -454,41 +450,37 @@ private theorem account_counterAdjust_active_preserves (ctx : EvalContext)
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.counterAdjust name keys subtract amount) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : frame.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases counterResult : (mint_semantics_helper% counterValueAt) ctx root evaluated with
-        | error message => simp [preflight, path, rootLookup, counterResult,
-            Except.bind, Bind.bind] at success
-        | ok current =>
-          cases amountResult : amount.eval ctx frame.1 with
-          | error message => simp [preflight, path, rootLookup, counterResult,
-              amountResult, Except.bind, Bind.bind] at success
-          | ok amountValue =>
-            cases adjusted : (mint_semantics_helper% adjustCounter) current amountValue subtract with
-            | error message => simp [preflight, path, rootLookup, counterResult,
-                amountResult, adjusted, Except.bind, Bind.bind] at success
-            | ok nextValue =>
-              cases updated : (mint_semantics_helper% treeSet) root evaluated
-                  (.scalar (.uint (2 ^ 64 - 1) nextValue)) with
-              | none => simp [preflight, path, rootLookup, counterResult,
-                  amountResult, adjusted, updated, Except.bind, Bind.bind] at success
-              | some nextTree =>
-                simp [preflight, path, rootLookup, counterResult,
-                  amountResult, adjusted, updated, Except.bind, Bind.bind] at success
-                cases success
-                constructor
-                · exact binding
-                · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
-                    (.scalar (.uint (2 ^ 64 - 1) nextValue)) nextTree binding allowed key
-                    path rootLookup updated
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : frame.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases counterResult : (mint_semantics_helper% counterValueAt) ctx root evaluated with
+      | error message => simp [path, rootLookup, counterResult,
+          Except.bind, Bind.bind] at success
+      | ok current =>
+        cases amountResult : amount.eval ctx frame.1 with
+        | error message => simp [path, rootLookup, counterResult,
+            amountResult, Except.bind, Bind.bind] at success
+        | ok amountValue =>
+          cases adjusted : (mint_semantics_helper% adjustCounter) current amountValue subtract with
+          | error message => simp [path, rootLookup, counterResult,
+              amountResult, adjusted, Except.bind, Bind.bind] at success
+          | ok nextValue =>
+            cases updated : (mint_semantics_helper% treeSet) root evaluated
+                (.scalar (.uint (2 ^ 64 - 1) nextValue)) with
+            | none => simp [path, rootLookup, counterResult,
+                amountResult, adjusted, updated, Except.bind, Bind.bind] at success
+            | some nextTree =>
+              simp [path, rootLookup, counterResult,
+                amountResult, adjusted, updated, Except.bind, Bind.bind] at success
+              cases success
+              constructor
+              · exact binding
+              · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
+                  (.scalar (.uint (2 ^ 64 - 1) nextValue)) nextTree binding allowed key
+                  path rootLookup updated
 
 private theorem account_counterAdjust_step_preserves (ctx : EvalContext)
     (recipient : List Nat) (frame after : AccountState) (name : String)
@@ -541,26 +533,22 @@ private theorem account_counterReset_active_preserves (ctx : EvalContext)
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.counterReset name keys) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : frame.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases updated : (mint_semantics_helper% treeSet) root evaluated
-            (.scalar (.uint (2 ^ 64 - 1) 0)) with
-        | none => simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-        | some nextTree =>
-          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-          cases success
-          constructor
-          · exact binding
-          · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
-              (.scalar (.uint (2 ^ 64 - 1) 0)) nextTree binding allowed key path rootLookup updated
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : frame.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases updated : (mint_semantics_helper% treeSet) root evaluated
+          (.scalar (.uint (2 ^ 64 - 1) 0)) with
+      | none => simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+      | some nextTree =>
+        simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+        cases success
+        constructor
+        · exact binding
+        · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
+            (.scalar (.uint (2 ^ 64 - 1) 0)) nextTree binding allowed key path rootLookup updated
 
 private theorem account_counterReset_step_preserves (ctx : EvalContext)
     (recipient : List Nat) (frame after : AccountState) (name : String)
@@ -613,46 +601,41 @@ private theorem account_readCompositePath_active_shape (ctx : EvalContext)
         (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") =
         .ok bindings := by
   mint_unfold_semantics runGuardedActiveEffect
-  dsimp [Effect.writeTarget] at success
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.readCompositePath name destination keys type destinations) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : frame.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases selected : (mint_semantics_helper% treeLookup) root evaluated with
-        | none => simp [preflight, path, rootLookup, selected, Except.bind, Bind.bind] at success
-        | some selectedValue =>
-          cases selectedValue <;>
-            try simp [preflight, path, rootLookup, selected, Bind.bind, Except.bind] at success
-          case composite found leaves =>
-            cases typeEq : (found == type) with
-            | «false» =>
-              by_cases foundEq : found = type
-              · have hbeq : (found == type) = _root_.Bool.true := beq_iff_eq.mpr foundEq
-                rw [hbeq] at typeEq
-                contradiction
-              · simp [preflight, path, rootLookup, selected, typeEq, foundEq,
-                  Bind.bind, Except.bind] at success
-            | «true» =>
-              have foundEq := eq_of_beq typeEq
-              subst found
-              cases recordResult : (mint_semantics_helper% checkedRecordBindings) ctx
-                  destinations leaves
-                  (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
-                  (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
-              | error message =>
-                simp [preflight, path, rootLookup, selected, typeEq, recordResult,
-                  Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
-              | ok bindings =>
-                simp [preflight, path, rootLookup, selected, typeEq, recordResult,
-                  Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
-                cases success
-                exact ⟨bindings, leaves, rfl, recordResult⟩
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : frame.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases selected : (mint_semantics_helper% treeLookup) root evaluated with
+      | none => simp [path, rootLookup, selected, Except.bind, Bind.bind] at success
+      | some selectedValue =>
+        cases selectedValue <;>
+          try simp [path, rootLookup, selected, Bind.bind, Except.bind] at success
+        case composite found leaves =>
+          cases typeEq : (found == type) with
+          | «false» =>
+            by_cases foundEq : found = type
+            · have hbeq : (found == type) = _root_.Bool.true := beq_iff_eq.mpr foundEq
+              rw [hbeq] at typeEq
+              contradiction
+            · simp [path, rootLookup, selected, typeEq, foundEq,
+                Bind.bind, Except.bind] at success
+          | «true» =>
+            have foundEq := eq_of_beq typeEq
+            subst found
+            cases recordResult : (mint_semantics_helper% checkedRecordBindings) ctx
+                destinations leaves
+                (toString "nested composite state type mismatch '" ++ toString name ++ toString "'")
+                (toString "noncanonical nested composite value '" ++ toString name ++ toString "'") with
+            | error message =>
+              simp [path, rootLookup, selected, typeEq, recordResult,
+                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+            | ok bindings =>
+              simp [path, rootLookup, selected, typeEq, recordResult,
+                Bind.bind, Except.bind, Functor.map, Except.map, beq_iff_eq] at success
+              cases success
+              exact ⟨bindings, leaves, rfl, recordResult⟩
 
 private theorem account_readCompositePath_step_preserves (ctx : EvalContext)
     (recipient : List Nat) (frame after : AccountState) (name destination : String)
@@ -724,33 +707,28 @@ private theorem account_writeCompositePath_active_preserves (ctx : EvalContext)
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   mint_unfold_semantics runGuardedActiveEffect
-  dsimp [Effect.writeTarget] at success
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.writeCompositePath name keys type values) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases leaves : values.mapM
-          (fun field => (mint_semantics_helper% evalLedgerField) ctx frame.1 field) with
-      | error message => simp [preflight, path, leaves, Except.bind, Bind.bind] at success
-      | ok fields =>
-        cases rootLookup : frame.2.trees.lookup name with
-        | none => simp [preflight, path, leaves, rootLookup, Except.bind, Bind.bind] at success
-        | some root =>
-          cases updated : (mint_semantics_helper% treeSet) root evaluated
-              (.composite type fields) with
-          | none => simp [preflight, path, leaves, rootLookup, updated,
-              Except.bind, Bind.bind] at success
-          | some nextTree =>
-            simp [preflight, path, leaves, rootLookup, updated,
-              Except.bind, Bind.bind] at success
-            cases success
-            constructor
-            · exact binding
-            · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
-                (.composite type fields) nextTree binding allowed key path rootLookup updated
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases leaves : values.mapM
+        (fun field => (mint_semantics_helper% evalLedgerField) ctx frame.1 field) with
+    | error message => simp [path, leaves, Except.bind, Bind.bind] at success
+    | ok fields =>
+      cases rootLookup : frame.2.trees.lookup name with
+      | none => simp [path, leaves, rootLookup, Except.bind, Bind.bind] at success
+      | some root =>
+        cases updated : (mint_semantics_helper% treeSet) root evaluated
+            (.composite type fields) with
+        | none => simp [path, leaves, rootLookup, updated,
+            Except.bind, Bind.bind] at success
+        | some nextTree =>
+          simp [path, leaves, rootLookup, updated,
+            Except.bind, Bind.bind] at success
+          cases success
+          constructor
+          · exact binding
+          · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
+              (.composite type fields) nextTree binding allowed key path rootLookup updated
 
 private theorem account_writeCompositePath_step_preserves (ctx : EvalContext)
     (recipient : List Nat) (frame after : AccountState) (name : String)
@@ -803,45 +781,40 @@ private theorem account_listPushFront_active_preserves (ctx : EvalContext)
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   mint_unfold_semantics runGuardedActiveEffect
-  dsimp [Effect.writeTarget] at success
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.listPushFront name keys type values) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases leaves : values.mapM
-          (fun field => (mint_semantics_helper% evalLedgerField) ctx frame.1 field) with
-      | error message => simp [preflight, path, leaves, Except.bind, Bind.bind] at success
-      | ok fields =>
-        by_cases empty : fields = []
-        · simp [preflight, path, leaves, empty, Except.bind, Bind.bind] at success
-        · cases rootLookup : frame.2.trees.lookup name with
-          | none => simp [preflight, path, leaves, empty, rootLookup,
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases leaves : values.mapM
+        (fun field => (mint_semantics_helper% evalLedgerField) ctx frame.1 field) with
+    | error message => simp [path, leaves, Except.bind, Bind.bind] at success
+    | ok fields =>
+      by_cases empty : fields = []
+      · simp [path, leaves, empty, Except.bind, Bind.bind] at success
+      · cases rootLookup : frame.2.trees.lookup name with
+        | none => simp [path, leaves, empty, rootLookup,
+            Except.bind, Bind.bind] at success
+        | some root =>
+          cases payload : (mint_semantics_helper% listPayloadAt) root evaluated with
+          | error message =>
+            simp [path, leaves, empty, rootLookup, payload,
               Except.bind, Bind.bind] at success
-          | some root =>
-            cases payload : (mint_semantics_helper% listPayloadAt) root evaluated with
-            | error message =>
-              simp [preflight, path, leaves, empty, rootLookup, payload,
+          | ok entries =>
+            by_cases overflow : 2 ^ 64 - 1 ≤ entries.length
+            · simp [path, leaves, empty, rootLookup, payload, overflow,
                 Except.bind, Bind.bind] at success
-            | ok entries =>
-              by_cases overflow : 2 ^ 64 - 1 ≤ entries.length
-              · simp [preflight, path, leaves, empty, rootLookup, payload, overflow,
-                  Except.bind, Bind.bind] at success
-              · cases updated : (mint_semantics_helper% treeSet) root evaluated
-                    (.list (fields :: entries)) with
-                | none =>
-                  simp [preflight, path, leaves, empty, rootLookup, payload, overflow,
-                    updated, Except.bind, Bind.bind] at success
-                | some nextTree =>
-                  simp [preflight, path, leaves, empty, rootLookup, payload, overflow,
-                    updated, Except.bind, Bind.bind] at success
-                  cases success
-                  constructor
-                  · exact binding
-                  · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
-                      (.list (fields :: entries)) nextTree binding allowed key path rootLookup updated
+            · cases updated : (mint_semantics_helper% treeSet) root evaluated
+                  (.list (fields :: entries)) with
+              | none =>
+                simp [path, leaves, empty, rootLookup, payload, overflow,
+                  updated, Except.bind, Bind.bind] at success
+              | some nextTree =>
+                simp [path, leaves, empty, rootLookup, payload, overflow,
+                  updated, Except.bind, Bind.bind] at success
+                cases success
+                constructor
+                · exact binding
+                · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
+                    (.list (fields :: entries)) nextTree binding allowed key path rootLookup updated
 
 private theorem account_listPushFront_step_preserves (ctx : EvalContext)
     (recipient : List Nat) (frame after : AccountState) (name : String)
@@ -894,25 +867,21 @@ private theorem account_listReset_active_preserves (ctx : EvalContext)
     after.1.lookup "recipient" = some (.bytes 32 recipient) ∧
       MintAccountFrame recipient frame.2 after.2 := by
   mint_unfold_semantics runGuardedActiveEffect
-  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
-      (.listReset name keys) with
-  | error message => simp [preflight, Except.bind, Bind.bind] at success
-  | ok ignored =>
-    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
-    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
-    | ok evaluated =>
-      cases rootLookup : frame.2.trees.lookup name with
-      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
-      | some root =>
-        cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
-        | none => simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-        | some nextTree =>
-          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
-          cases success
-          constructor
-          · exact binding
-          · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
-              (.list []) nextTree binding allowed key path rootLookup updated
+  cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+  | error message => simp [path, Except.bind, Bind.bind] at success
+  | ok evaluated =>
+    cases rootLookup : frame.2.trees.lookup name with
+    | none => simp [path, rootLookup, Except.bind, Bind.bind] at success
+    | some root =>
+      cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
+      | none => simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+      | some nextTree =>
+        simp [path, rootLookup, updated, Except.bind, Bind.bind] at success
+        cases success
+        constructor
+        · exact binding
+        · exact tree_write ctx frame.1 frame.2 recipient name keys evaluated root
+            (.list []) nextTree binding allowed key path rootLookup updated
 
 private theorem account_listReset_step_preserves (ctx : EvalContext)
     (recipient : List Nat) (frame after : AccountState) (name : String)
@@ -964,8 +933,8 @@ private theorem account_require_step_preserves (ctx : EvalContext)
   cases guard with
   | none =>
     rw [runGuardedEffectStep_unguarded_require] at success
-    rw [runEffectsWithEnv_singleton_no_writeTarget ctx
-      (.require condition) frame.1 frame.2 rfl] at success
+    rw [runEffectsWithEnv_singleton ctx
+      (.require condition) frame.1 frame.2] at success
     have same := account_require_success_same ctx frame after condition success
     cases same
     exact ⟨binding, unchanged _ _⟩
@@ -1039,8 +1008,6 @@ private theorem account_step_preserves (ctx : EvalContext) (recipient : List Nat
     | none =>
       rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
       mint_unfold_semantics runGuardedActiveEffect
-      mint_unfold_semantics protectPagedEffect
-      dsimp [Effect.writeTarget] at success
       repeat' first | mint_peel_success success | split at success
       all_goals
         simp only [Prod.fst, Prod.snd]
@@ -1060,8 +1027,6 @@ private theorem account_step_preserves (ctx : EvalContext) (recipient : List Nat
     | some condition =>
       mint_unfold_semantics runGuardedEffectStep
       mint_unfold_semantics runGuardedActiveEffect
-      mint_unfold_semantics protectPagedEffect
-      dsimp [Effect.writeTarget] at success
       repeat' first | mint_peel_success success | split at success
       all_goals
         simp only [Prod.fst, Prod.snd]
@@ -1126,7 +1091,6 @@ theorem mint_prefix_account_frame (ctx : EvalContext) (env : EvalEnv) (state : L
   unfold runMintPrefix at success
   rw [runEffectsWithGuardsAndEnv, valid, guarded] at success
   simp only [ite_true] at success
-  mint_peel_success success
   change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
     (_ : Effect × Nat → AccountState → Except String (ForInStep AccountState))) >>= fun
       (frame : AccountState) => (pure (frame.1, frame.2) : Except String AccountState)) = _

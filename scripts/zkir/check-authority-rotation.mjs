@@ -1,22 +1,22 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import * as ledger from '@midnight-ntwrk/ledger-v9';
+import * as ledger from '@midnightntwrk/ledger-v10';
 
 const [rustLogPath, evidencePath, fundedFixturePath] = process.argv.slice(2);
 if (!rustLogPath || !evidencePath || !fundedFixturePath) {
   throw Error('Usage: node check-authority-rotation.mjs RUST_TEST_LOG NATIVE_EVIDENCE FUNDED_FIXTURE');
 }
 
-const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnight-ntwrk/ledger-v9/package.json', import.meta.url)));
-assert.equal(packageInfo.version, '1.0.2');
+const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnightntwrk/ledger-v10/package.json', import.meta.url)));
+assert.equal(packageInfo.version, '1.0.0-rc.2');
 const lines = (await readFile(rustLogPath, 'utf8')).split('\n');
 const fixture = lines.map((line) => {
   try { return JSON.parse(line).authorityRotationAbiFixture; } catch { return undefined; }
 }).find(Boolean);
 assert.ok(fixture, 'Rust did not emit the authority rotation fixture');
 const native = JSON.parse(await readFile(evidencePath, 'utf8'));
-assert.equal(native.profile, 'midnight-ledger-9-zkir-3.2.1');
+assert.equal(native.profile, 'midnight-ledger-10-zkir-4.0.0-rc.2');
 assert.equal(fixture.address, native.contract.address);
 
 const signer = ledger.signingKeyFromBip340(new Uint8Array(32).fill(29));

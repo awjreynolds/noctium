@@ -258,12 +258,12 @@ def Carries (evaluate : Evaluator) (layout : String → Json) (names : List Stri
   ∃ packed, Runs evaluate layout names values operation (held packed ys) fun out =>
     out.packed = packed ∧ Counted out ys.length
 
-private theorem sliced_length {xs : List Nat} {start stop : Nat} (ordered : start ≤ stop)
+theorem sliced_length {xs : List Nat} {start stop : Nat} (ordered : start ≤ stop)
     (inside : stop ≤ xs.length) : ((xs.drop start).take (stop - start)).length = stop - start := by
   simp
   omega
 
-private theorem sliced_small {xs : List Nat} {start count : Nat} (small : ∀ x ∈ xs, x < 256) :
+theorem sliced_small {xs : List Nat} {start count : Nat} (small : ∀ x ∈ xs, x < 256) :
     ∀ x ∈ (xs.drop start).take count, x < 256 :=
   fun x member => small x (List.mem_of_mem_drop (List.mem_of_mem_take member))
 
@@ -611,14 +611,16 @@ theorem byteAt_reuse_exact (rules : ByteRows evaluate limit) {value : ByteOperan
   have runs := runs_fixedByteAt rules counted inside fits small
   ⟨runs.1.replaces runs.2, runs.2.replaces runs.1⟩
 
-/-- A byte of a reversed Bytes32 reads the mirrored source byte. -/
-theorem reversedByte_reuse_exact (rules : ByteRows evaluate limit) {value : ByteOperands}
+/-- A byte of a reversed Bytes32 is the mirrored source byte, read directly or
+after the native reverse. -/
+theorem runs_reversedByte (rules : ByteRows evaluate limit) {value : ByteOperands}
     {xs : List Nat} {index : Nat} (counted : Counted value xs.length) (width : xs.length = 32)
     (inside : index < 32) (fits : 32 ≤ limit) (small : ∀ x ∈ xs, x < 256) :
-    let reused := lowerReversedBytes32ByteAt index value
-    let native := lowerFixedReverse 32 value >>= lowerFixedByteAt 32 index
-    Replaces evaluate layout value.values (held value.packed xs) reused native ∧
-      Replaces evaluate layout value.values (held value.packed xs) native reused := by
+    Runs evaluate layout value.values (held value.packed xs)
+        (lowerReversedBytes32ByteAt index value) [.native xs[31 - index]] (fun _ => True) ∧
+      Runs evaluate layout value.values (held value.packed xs)
+        (lowerFixedReverse 32 value >>= lowerFixedByteAt 32 index) [.native xs[31 - index]]
+          fun _ => True := by
   have mirrored : 31 - index < xs.length := by omega
   have one := (runs_fixedByteAt (layout := layout) rules counted mirrored (by omega) small).1
   obtain ⟨packed, reversed⟩ := carries_reverse (layout := layout) rules counted (by omega)
@@ -635,10 +637,18 @@ theorem reversedByte_reuse_exact (rules : ByteRows evaluate limit) {value : Byte
   have shape : lowerReversedBytes32ByteAt index value = lowerFixedByteAt 32 (31 - index) value := by
     have before : ¬ index ≥ 32 := by omega
     simp [lowerReversedBytes32ByteAt, before]
-  intro reused native
-  unfold reused native
-  rw [shape]
-  exact ⟨one.replaces two, two.replaces one⟩
+  exact ⟨shape ▸ one, two⟩
+
+/-- A byte of a reversed Bytes32 reads the mirrored source byte. -/
+theorem reversedByte_reuse_exact (rules : ByteRows evaluate limit) {value : ByteOperands}
+    {xs : List Nat} {index : Nat} (counted : Counted value xs.length) (width : xs.length = 32)
+    (inside : index < 32) (fits : 32 ≤ limit) (small : ∀ x ∈ xs, x < 256) :
+    let reused := lowerReversedBytes32ByteAt index value
+    let native := lowerFixedReverse 32 value >>= lowerFixedByteAt 32 index
+    Replaces evaluate layout value.values (held value.packed xs) reused native ∧
+      Replaces evaluate layout value.values (held value.packed xs) native reused :=
+  have runs := runs_reversedByte rules counted width inside fits small
+  ⟨runs.1.replaces runs.2, runs.2.replaces runs.1⟩
 
 /-- The leaves of a native value known to be one byte. -/
 def widenedLeaves (byte : String) : ByteOperands :=
@@ -649,6 +659,58 @@ def nativeToBytes32 (value : String) : StateM LowerState ByteOperands := do
   let (low, high) ← lowerToBytes32 value
   pure {values := [low, high], packed := true}
 
+theorem widened_small {x : Nat} (small : x < 256) :
+    ∀ y ∈ x :: List.replicate 31 0, y < 256 := by
+  intro y member
+  rcases List.mem_cons.mp member with rfl | zero
+  · exact small
+  · rw [(List.mem_replicate.mp zero).2]
+    decide
+
+/-- The leaves of a value below 256 read its low byte and 31 zeros. -/
+theorem runs_widenedLeaves (byte : String) (x : Nat) :
+    Runs evaluate layout [byte] [.native x]
+      (pure (widenedLeaves byte) : StateM LowerState ByteOperands)
+      ((x :: List.replicate 31 0).map .native) fun out => out.packed = false ∧ Counted out 32 := by
+  refine Runs.pure ⟨rfl, by simp [Counted, widenedLeaves]⟩ (fun text member => ?_)
+    fun assignment given => ?_
+  · rcases List.mem_cons.mp member with rfl | zero
+    · exact .inl (List.mem_singleton_self _)
+    · rw [(List.mem_replicate.mp zero).2]
+      exact .inr Below.zero
+  · have zeros : ∀ count, readTexts assignment (List.replicate count "0x00") =
+        some ((List.replicate count 0).map .native) := by
+      intro count
+      induction count with
+      | zero => rfl
+      | succ count ih => exact reads_cons.mpr ⟨_, _, rfl, read_zero assignment, ih⟩
+    exact reads_cons.mpr ⟨_, _, rfl, reads_one.mp given, zeros 31⟩
+
+theorem carries_nativeToBytes32 (rules : ByteRows evaluate limit) (byte : String) {x : Nat}
+    (small : x < 256) (fits : 32 ≤ limit) :
+    Carries evaluate layout [byte] [.native x] (nativeToBytes32 byte)
+      (x :: List.replicate 31 0) := by
+  have shape : nativeToBytes32 byte = (do
+      let output ← cachedRow ("to_bytes", [byte], none) fun out =>
+        instruction "to_bytes" [("input", toJson byte), ("output", toJson out)]
+      encodeFixedBytes 32 output) := by
+    unfold nativeToBytes32 lowerToBytes32
+    rw [toBytes_shape, bind_assoc]
+    rfl
+  rw [shape]
+  refine ⟨true, Runs.chain (middle := [.bytes 32 (x :: List.replicate 31 0)])
+    (fact := fun _ => True) ?_ fun output _ =>
+      ⟨[output], _, fun _ member => .inl member, fun _ left _ => left, ?_⟩⟩
+  · refine runs_row (toBytes_shape byte ▸ keeps_toBytes byte)
+      (single_key (stem := "to_bytes") (by show family "to_bytes" = _; decide) (by decide))
+      (fun out => toBytes_row layout byte out) (fun assignment out given => ?_)
+      (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
+    rw [← rules.toBytes x small]
+    congr 1 <;>
+      simp [operands, readField, instruction, field_mkObj, texts_string, given] <;> rfl
+  · exact runs_encodeFixed rules output (xs := x :: List.replicate 31 0) (by simp)
+      (by simpa using fits) (widened_small small)
+
 /-- The leaves of a value below 256 replace its native Bytes32 encoding, and
 the native encoding replaces them. -/
 theorem widenedByte_reuse_exact (rules : ByteRows evaluate limit) (byte : String) {x : Nat}
@@ -657,51 +719,11 @@ theorem widenedByte_reuse_exact (rules : ByteRows evaluate limit) (byte : String
     let native := nativeToBytes32 byte >>= byteChunks 32
     Replaces evaluate layout [byte] [.native x] reused native ∧
       Replaces evaluate layout [byte] [.native x] native reused := by
-  have low : ∀ y ∈ x :: List.replicate 31 0, y < 256 := by
-    intro y member
-    rcases List.mem_cons.mp member with rfl | zero
-    · exact small
-    · rw [(List.mem_replicate.mp zero).2]
-      decide
   have leaves : Carries evaluate layout [byte] [.native x] (pure (widenedLeaves byte))
-      (x :: List.replicate 31 0) := by
-    refine ⟨false, Runs.pure ⟨rfl, by simp [Counted, widenedLeaves]⟩ (fun text member => ?_)
-      fun assignment given => ?_⟩
-    · rcases List.mem_cons.mp member with rfl | zero
-      · exact .inl (List.mem_singleton_self _)
-      · rw [(List.mem_replicate.mp zero).2]
-        exact .inr Below.zero
-    · have zeros : ∀ count, readTexts assignment (List.replicate count "0x00") =
-          some ((List.replicate count 0).map .native) := by
-        intro count
-        induction count with
-        | zero => rfl
-        | succ count ih => exact reads_cons.mpr ⟨_, _, rfl, read_zero assignment, ih⟩
-      exact reads_cons.mpr ⟨_, _, rfl, reads_one.mp given, zeros 31⟩
-  have encoded : Carries evaluate layout [byte] [.native x] (nativeToBytes32 byte)
-      (x :: List.replicate 31 0) := by
-    have shape : nativeToBytes32 byte = (do
-        let output ← cachedRow ("to_bytes", [byte], none) fun out =>
-          instruction "to_bytes" [("input", toJson byte), ("output", toJson out)]
-        encodeFixedBytes 32 output) := by
-      unfold nativeToBytes32 lowerToBytes32
-      rw [toBytes_shape, bind_assoc]
-      rfl
-    rw [shape]
-    refine ⟨true, Runs.chain (middle := [.bytes 32 (x :: List.replicate 31 0)])
-      (fact := fun _ => True) ?_ fun output _ =>
-        ⟨[output], _, fun _ member => .inl member, fun _ left _ => left, ?_⟩⟩
-    · refine runs_row (toBytes_shape byte ▸ keeps_toBytes byte)
-        (single_key (stem := "to_bytes") (by show family "to_bytes" = _; decide) (by decide))
-        (fun out => toBytes_row layout byte out) (fun assignment out given => ?_)
-        (fun _ => ordinary_instruction (by simp) (by decide)) fun _ => instruction_real _ _
-      rw [← rules.toBytes x small]
-      congr 1 <;>
-        simp [operands, readField, instruction, field_mkObj, texts_string, given] <;> rfl
-    · exact runs_encodeFixed rules output (xs := x :: List.replicate 31 0) (by simp)
-        (by simpa using fits) low
-  have one := leaves.chunks rules.toArithmetic low
-  have two := encoded.chunks rules.toArithmetic low
+      (x :: List.replicate 31 0) := ⟨false, runs_widenedLeaves byte x⟩
+  have one := leaves.chunks rules.toArithmetic (widened_small small)
+  have two := (carries_nativeToBytes32 (layout := layout) rules byte small fits).chunks
+    rules.toArithmetic (widened_small small)
   exact ⟨one.replaces two, two.replaces one⟩
 
 end Rules

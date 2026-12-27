@@ -78,7 +78,8 @@ private def issue70JubjubRoundtripIsRequired : _root_.Bool :=
     match Noctium.Backend.Zkir.lowerEntrypoint Issue70Jubjub.state issue70JubjubEntry with
     | .error _ => _root_.Bool.false
     | .ok program => match Noctium.Backend.Native.validate expected (issue70JubjubMutation program) with
-      | .error _ => _root_.Bool.true
+      | .error message => message ==
+          "typed source range/Boolean requirement is absent from native constraints"
       | .ok _ => _root_.Bool.false
 
 #guard issue70JubjubRoundtripIsRequired
@@ -98,6 +99,7 @@ private def issue70JubjubPointMutation (program : Json) : Json :=
     Noctium.Backend.Zkir.lowerEntrypoint Issue70Jubjub.state issue70JubjubEntry with
   | .ok expected, .ok program =>
     match Noctium.Backend.Native.validate expected (issue70JubjubPointMutation program) with
-    | .error _ => _root_.Bool.true
+    | .error message => message ==
+        "Jubjub FromCoordinates lacks exact Native x/y roundtrip constraints"
     | .ok _ => _root_.Bool.false
   | _, _ => _root_.Bool.false

@@ -109,7 +109,7 @@ private def run (amount raw : Nat) (adding removing : _root_.Bool) (state : Ledg
       state.trees.lookup "plain" == some (.map [])
   | .error _ => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawKey where
   set members : Amount
@@ -119,7 +119,7 @@ noctium_contract RejectRawKey where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongConstructorAlias where
   set members : Amount
@@ -129,7 +129,7 @@ noctium_contract RejectWrongConstructorAlias where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawConstructorKey where
   set members : Amount
@@ -139,7 +139,7 @@ noctium_contract RejectRawConstructorKey where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongAlias where
   set members : Amount
@@ -149,7 +149,7 @@ noctium_contract RejectWrongAlias where
   end
 end
 
-/- error: nominal Field effects require a direct scalar Cell write -/
+/-- error: nominal Field effects require a direct scalar Cell write -/
 #guard_msgs (substring := true) in
 noctium_contract RejectNominalGuard where
   set members : Amount

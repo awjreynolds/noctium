@@ -6,12 +6,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/raw-partial-claims.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/raw-partial-claims.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const scratchRoot = join(root, 'build/experiments');
@@ -22,10 +22,10 @@ const hex = (byte) => byte.toString(16).padStart(2, '0').repeat(32);
 
 try {
   const generated = join(scratch, 'compact');
-  const result = spawnSync(compactc, ['--skip-zk', join(root, 'tests/compact/RawPartialClaims.compact'), generated],
+  const result = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', join(root, 'tests/compact/RawPartialClaims.compact'), generated],
     { encoding: 'utf8' });
   assert.equal(result.status, 0, `Compact compilation failed:\n${result.stderr || result.stdout}`);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -51,10 +51,8 @@ try {
   assert.deepEqual(distinct, {
     nullifiers: [hex(0x30)], spends: [hex(0x31), hex(0x32)], receives: [hex(0x32)],
   });
-  const repeated = await invoke(0x30, 0x31, 0x31, true);
-  assert.deepEqual(repeated, {
-    nullifiers: [hex(0x30)], spends: [hex(0x31)], receives: [hex(0x31)],
-  });
+  await assert.rejects(() => invoke(0x30, 0x31, 0x31, true),
+    error => error?.isCompactError === true, 'one spend was claimed twice');
   const inactive = await invoke(0x30, 0x31, 0x32, false);
   assert.deepEqual(inactive, { nullifiers: [], spends: [], receives: [] });
   const changed = await invoke(0x30, 0x31, 0x33, true);
@@ -62,7 +60,7 @@ try {
     nullifiers: [hex(0x30)], spends: [hex(0x31), hex(0x33)], receives: [hex(0x33)],
   });
   console.log(JSON.stringify({ fixture: 'raw-partial-claims', compiler, runtime: runtime.versionString,
-    distinct, repeated, inactive, changed }));
+    distinct, repeatedRejected: true, inactive, changed }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

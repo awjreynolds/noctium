@@ -47,16 +47,16 @@ def checker(prefix, export, snapshot, model, proofs, native_model, native_proofs
 CHECKERS = {
     CALLER: checker(
         "Noctium.SDKPairCallerVerification.", "caller-", caller_sources,
-        "48ce23666718cb257293a8992205d7011e7446d8d8a9ced102fd3448e28a4cf3",
-        "923ad38a71cf6eb12acfc5d34dd1de62bd359b5204b5aac1929329934148c563",
-        "53098b192516a5703b88ccab9067d5c3b5f5dec3439e0ae3faed7f683279cf09",
-        "0846513db1a1ca53ea5c0214d5e3027368597be4124485a1118db4bf31255802"),
+        "cf21c6968b1e359a83d9befe5c73055a197bd84a7f2c129b2271ba68b10cfb10",
+        "051bb939ce5c2e46bce83c32b52f4c4d42b26284707b98c52133becdfab39de1",
+        "b58119bbac7e458f353f4908df610e687aeb2efd5e4531dba90b6f3b9d680e1a",
+        "51dd4473a105c776cbbb2ab4adcd463fbba7d813ef2670ebc9b0367a89612b7d"),
     INITIALIZER: checker(
         "Noctium.SDKInitializerVerification.", "initializer-", initializer_sources,
-        "6b2d00f15b33a9e9f3b9c1b580dbee815907c5ebe3bc478d553c713e3bcc16a7",
-        "6c4e2b1736bf73f81684b690391e9e3301236879a111d786497fdc80438455e6",
-        "b8f363e5a22bac6050339bfb36f95f5e30b30b522b4ee82d36d06b3cb5a476e6",
-        "d925a16ace48358b1cc92b863127e9c0d50a8f352b2941a1426566703bbc8881"),
+        "4af2f65368a25aac16ad1649393e537b9c1df91aed88ad02db1956da59a15d73",
+        "8d0d791dde56329e34ef669d863b54a72d291e604c0800cf67cca4988b169dca",
+        "1e4e957051244993a806c8f2927aa606254fcf7a83942c14a14816110e6a158e",
+        "00852306ca99d580fe2fe30e549efee27f9be7b3cf03a6d4adbe9d66d8574a46"),
 }
 
 
@@ -147,7 +147,7 @@ def replay(work, output, operation):
                             "description": "The source transient hash succeeds and equals the native hash of the ordered private fields.",
                             "usedBy": used_by})
     report = PROFILE["build"](
-        operation=operation, profile={"name": "midnight-ledger-9-zkir-3.2.1", "sha256": registry["targetSha256"]},
+        operation=operation, profile={"name": "midnight-ledger-10-zkir-4.0.0-rc.2", "sha256": registry["targetSha256"]},
         role_records=records, expected_roles=expected, provenance=provenance, assumptions=assumptions,
         gates=[{"name": name, "status": "missing" if repair else "checked",
                 "evidence": evidence, "repairAction": repair} for name, evidence, repair in gates(operation)])

@@ -34,11 +34,9 @@ theorem active_read (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect =
       runEffectWithEnv ctx effect env state := by
   mint_unfold_semantics runGuardedActiveEffect
-  mint_unfold_semantics protectPagedEffect
   cases effect <;> simp only [readCheck, Bool.false_eq_true] at kind
   all_goals
-    simp [Effect.writeTarget, runEffectWithEnv, Bind.bind, Except.bind]
-    rfl
+    simp [runEffectWithEnv, Bind.bind, Except.bind]
 
 private theorem read_escrow {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
     {owner spender : List Nat}

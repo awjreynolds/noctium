@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 
 from replay_host import proof_passed
-from installed.archive import CHUNK, FILES, HISTORICAL_FILES, WASM, validate_archive_pins, verify_archive
+from installed.archive import CHUNK, FILES, WASM, validate_archive_pins, verify_archive
 
 ROOT = Path(__file__).resolve().parents[3]
 ARCHIVE = None
@@ -99,7 +99,7 @@ class InstalledArchive(unittest.TestCase):
                 self.assertEqual(pins[name], hashlib.file_digest(stream, "sha256").hexdigest())
         for bad in (None, pins | {MARKER: "0" * 64}, {k: v for k, v in pins.items() if k != "LICENSE"},
                     *(pins | {"LICENSE": v} for v in (False, "A" * 64, "0" * 63, MARKER))):
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "invalid SDK archive or installed files"):
                 validate_archive_pins(bad)
 
     def test_member_modes_are_independent_of_the_build_umask(self):
@@ -116,17 +116,13 @@ class InstalledArchive(unittest.TestCase):
                 archive.addfile(member, original.extractfile(member))
         self.refuse(changed)
 
-    def test_historical_inventory_requires_explicit_context(self):
+    def test_an_incomplete_inventory_is_refused(self):
         pins = verify_archive(self.work, self.archive)
-        archived = {name: value for name, value in pins.items() if name in HISTORICAL_FILES}
-        self.assertEqual(len(archived), 24)
-        self.assertEqual(validate_archive_pins(archived, historical=True), archived)
-        with self.assertRaises(ValueError):
-            validate_archive_pins(archived)
-        with self.assertRaises(ValueError):
-            validate_archive_pins(pins, historical=True)
-        for name in FILES - HISTORICAL_FILES:
-            with self.subTest(name=name), self.assertRaises(ValueError):
+        for name in FILES:
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(ValueError, "invalid SDK archive or installed files"),
+            ):
                 validate_archive_pins({key: value for key, value in pins.items() if key != name})
 
     def test_replay_package_must_match_reviewed_typescript_output(self):

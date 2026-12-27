@@ -28,7 +28,7 @@ private def mismatched : Child := {linked with commitment := 52}
 
 private theorem fixture_agreement (request : Request) : Agreement fixtureContext fixtureHash request :=
   ⟨⟨rfl, fun d c b => by simp [fixtureContext, fixtureHash, Nat.add_comm, Nat.add_left_comm]⟩,
-    rfl, rfl, rfl⟩
+    rfl⟩
 
 private def outcome (request : Request) (child : Child) : Except String Owners :=
   submit fixtureContext request child fixtureState.before.1 fixtureState.before.2

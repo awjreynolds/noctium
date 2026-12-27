@@ -9,7 +9,7 @@ noctium_circuit encrypt where
   private value : UInt 8
   private nonce : JubjubScalar
   let c1 : JubjubPoint := jubjubMulGenerator(nonce)
-  let message : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(cast(Native, value)))
+  let message : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(cast(Native, value)))
   let c2 : JubjubPoint := jubjubAdd(message, jubjubMul(recipient, nonce))
   assert eq(eq(recipient, jubjubFromCoordinates(0, 1)), false)
   assert eq(eq(jubjubScalarToNative(nonce), 0), false)

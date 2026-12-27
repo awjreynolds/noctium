@@ -30,4 +30,4 @@ const touched = await contract.circuits.touch(context('touch'));
 const after = touched.context.callContext.currentQueryContext.state;
 assert.equal(ledger(after).marker, 37n);
 checkMaps(after);
-console.log('Compact 0.36.1 preserved the seeded and empty sealed Maps');
+console.log('Compact 0.38.0 preserved the seeded and empty sealed Maps');

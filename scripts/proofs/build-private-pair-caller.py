@@ -16,22 +16,22 @@ run, stage_files = PAIR["run"], PAIR["stage_files"]
 
 OPERATION = "TypedWitness.PairPrivateCaller.forward"
 DIRECTORY = "pair-private-caller"
-K = 8
+K = PAIR["K"]
 SOURCES = {
     "tests/PairPrivateCaller.lean": "6856d66d61595ae3060944393972b507b744f306edc08cffe0a6c4604a587d04",
     "tests/WitnessSource.lean": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
 }
 ARTIFACTS = (
     ("metadata", "noctium.json",
-     "091d52dfd3741eb0e43073d2c4514bd82fbc7cdbeda09665805e559e161f9eb5"),
+     "2df7d65e928e46cdeb40c088a91a43e68ecc96ec2eadd6985301df2e03d17dd6"),
     ("circuit", OPERATION + ".zkir",
-     "32edd62b6348f21d67dcb074b589ef8567bce24aba510f8526f7162dd3675184"),
+     "00bc65b746d6b04de69d9e4bcadcc526817da3f047c1981040b2afa99f69ee7f"),
     ("plan", OPERATION + ".impact.json",
-     "d67d485a16840a84a413c715baa16fe085e889cbf7dc8e1f6cdbf6749a55de3f"),
+     "3bd6e21fc38848c9f412fd6cdeb0581b9c8db2870845e2658cde607b13bfe204"),
     ("witnessBinding", OPERATION + ".witness.json",
-     "4e6e1cbc58f554b03a2ea133f8c2441eab8d4cc60081fccbc07b0b3a20f8c1ea"),
+     "f213ec1fa010e6dcadc762bbd3699d0db88b7b5aa30e93d47df71adccbe5bb52"),
     ("witnessControl", OPERATION + ".witness.control.json",
-     "0a70034cb02fc07bc729c879d494480c7139e516fe9c825c5349a0771540a4b2"),
+     "21602a33c5773022642e9cc753e6b09431f312702c32ba21cb10be6f0692c2e6"),
 )
 
 
@@ -41,26 +41,21 @@ def selection(artifacts, root=ROOT):
     parts.extend((role, name, checked(artifacts / name, pin)) for role, name, pin in ARTIFACTS)
     parts.extend([
         ("profile", "target.json", checked(root / SDK["target"].relative_to(ROOT), SDK["target_pin"])),
-        ("abi", "noctium_runtime.h", checked(root / "runtime/include/noctium_runtime.h", PAIR["ABI"])),
-        ("ledgerParameters", "ledger.params",
-         checked(root / "tests/deployment57-public/ledger.params", PAIR["LEDGER"])),
+        ("abi", "noctium_native.h", checked(root / "runtime/include/noctium_native.h", PAIR["ABI"])),
     ])
     return parts
 
 
 def build(args):
-    require(re.fullmatch("[0-9a-f]{40}", args.compiler_revision) is not None,
-            "expected a 40-character compiler source revision")
     parts = selection(args.artifacts)
-    toolchain = checked(args.zkir.parent.parent / "build-manifest.json", PAIR["TOOL"])
-    tool = ART["strict_json"](toolchain, "native-zkir manifest")
-    checked(args.zkir, tool["binarySha256"])
+    toolchain, tool = PAIR["reviewed_tool"](args.zkir)
     require(run([args.zkir, "--version"]).stdout.decode().strip() == tool["version"],
             "unexpected local ZKIR CLI version")
     parts.append(("toolchain", "native-zkir.json", toolchain))
 
     parameter = f"bls_midnight_2p{K}"
     parameter_bytes = checked(args.parameters / parameter, PAIR["SRS"][K])
+    compiler = PAIR["committed_compiler"](ROOT, *SOURCES, SDK["target"].relative_to(ROOT))
     destination = args.output.absolute()
     with tempfile.TemporaryDirectory(prefix=".private-pair-caller-", dir=destination.parent) as scratch_name:
         scratch = Path(scratch_name)
@@ -74,23 +69,19 @@ def build(args):
         sizing = work / "sizing.zkir"
         sizing.write_bytes(relation)
         size = run([args.zkir, "mock-compile", sizing]).stderr.decode()
-        require(re.findall(r"\(k=(\d+), rows=\d+\)", size) == [str(K)],
+        require([PAIR["key_degree"](int(k)) for k in re.findall(r"\(k=(\d+), rows=\d+\)", size)] == [K],
                 f"unexpected circuit size for {OPERATION}")
-        prover, verifier = work / "entrypoint.prover", work / "entrypoint.verifier"
-        run([args.zkir, "compile", circuit, prover, verifier], {**os.environ, "MIDNIGHT_PP": str(params)})
-        require(circuit.read_bytes() == relation, f"keygen changed {OPERATION} circuit")
-        for role, path in (("proverKey", prover), ("verifierKey", verifier)):
-            entries.append({"role": role, "name": path.name, "input": str(path)})
         recipe = work / "recipe.json"
-        recipe.write_bytes(SDK["encoded"]({"schemaVersion": 1, "compilerRevision": args.compiler_revision,
+        recipe.write_bytes(SDK["encoded"]({"schemaVersion": 2, "compilerDigest": compiler.digest,
                                            "files": entries}))
 
         published = scratch / "published"
         published.mkdir()
         bundle = published / DIRECTORY
-        assembled = run([args.bundle_cli, "assemble", recipe, bundle])
+        env = {**os.environ, "MIDNIGHT_PP": str(params)}
+        assembled = run([args.bundle_cli, "assemble", recipe, bundle], env)
         pin = ART["strict_json"](assembled.stdout, "bundle output")["manifestSha256"]
-        run([args.bundle_cli, "verify", bundle, pin])
+        run([args.bundle_cli, "verify", bundle, pin], env)
         checked(bundle / "manifest.json", pin)
         config = {OPERATION: {"bundle": str(destination / DIRECTORY), "manifestSha256": pin}}
         (published / "deployments.json").write_bytes(SDK["encoded"](config))
@@ -107,7 +98,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("artifacts", "parameters", "zkir", "bundle-cli", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--compiler-revision", required=True)
     args = parser.parse_args()
     try:
         print(build(args))

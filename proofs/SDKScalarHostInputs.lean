@@ -190,11 +190,12 @@ theorem decode_iff (h : Invocation) (r : Request) :
 open Verification NativeRelation SDKScalarImpact in
 theorem native_iff (plan call : Lean.Json) (matched : SDKScalarImpact.Matches plan)
     (checked : SDKScalarRelation.checked call = Bool.true) (hash : Hash)
-    (h : Invocation) (r : Request) (old given proposed : Fin 256) (after : NativeState.Machine) :
+    (h : Invocation) (r : Request) (old : Fin 256) (given proposed : Scalar)
+    (after : NativeState.Machine) :
     ((project h >>= decode) = some r ∧
-      Accepted plan call hash (embed r.expected) (embed old) (embed given) (embed proposed)
+      Accepted plan call hash (embed r.expected) (embed old) given proposed
         r.privateFields after) ↔
-      Conforms h r ∧ r.valid ∧ given = r.expected ∧ proposed = r.expected ∧
+      Conforms h r ∧ r.valid ∧ given = embed r.expected ∧ proposed = embed r.expected ∧
         after = successor (embed r.expected) := by
   rw [decode_iff, SDKScalarVerification.native_iff plan call matched checked]
 

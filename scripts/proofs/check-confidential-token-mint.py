@@ -20,20 +20,20 @@ CONTRACT = "OpenZeppelinPort.ConfidentialToken"
 CIRCUIT = "OpenZeppelinPort.creditPending"
 PREFIX = f"{CONTRACT}.mint"
 SOURCE = "examples/openzeppelin/ConfidentialToken.lean"
-PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 MANIFEST = "noctium.json"
 IMPACT = PREFIX + ".impact.json"
 ZKIR = PREFIX + ".zkir"
 WITNESS = PREFIX + ".witness.json"
 CONTROL = PREFIX + ".witness.control.json"
 PINS = {
-    SOURCE: "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
-    PROFILE: "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    MANIFEST: "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
-    IMPACT: "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
-    ZKIR: "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
-    WITNESS: "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
-    CONTROL: "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
+    SOURCE: "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb",
+    PROFILE: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+    MANIFEST: "0e1fdeb10aef38e80d89fb0e3024db637b11459ed37ddbe19a547e7829d70e6f",
+    IMPACT: "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
+    ZKIR: "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
+    WITNESS: "9240e3f9908fcce4ecbc5d375de9bc058af8244658d31e5440c75579a994e804",
+    CONTROL: "261d5682bdd1314696165eae30c2f02a56009139f799366ce6ae637e94d3a09a",
 }
 
 

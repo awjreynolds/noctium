@@ -243,7 +243,7 @@ theorem accepted_input_row_assertion_count_unchanged {expected : Expected}
 /-- For the production ledger-call constructor, each accepted producer row is
 the next element of the same ordered input list built from source inputs and
 the checked Impact read fold. -/
-theorem accepted_generic_state_input_row_step (state : List StateDecl)
+theorem accepted_generic_state_input_row_step (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) {expected : Expected} {producerState next : State}
     {raw : Json} {visibility : Visibility}
     (expectedAccepted : Backend.Native.expectedEntrypoint state entry = .ok expected)
@@ -724,7 +724,7 @@ theorem accepted_input_row_descriptor_agrees {expected : Expected}
 
 /-- The ordered production read row agrees with the strict decoded input
 descriptor and advances the producer cursor once. -/
-theorem accepted_generic_state_input_row_descriptor_agrees (state : List StateDecl)
+theorem accepted_generic_state_input_row_descriptor_agrees (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) {expected : Expected} {producerState next : State}
     {raw : Json} {visibility : Visibility} {decodedOutput : String}
     (expectedAccepted : Backend.Native.expectedEntrypoint state entry = .ok expected)

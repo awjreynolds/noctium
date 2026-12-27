@@ -1,5 +1,6 @@
 //! Finalize one PairWitness claim and acknowledge its private stage after finality.
 use super::*;
+use refusal::refused;
 use serde_json::Map;
 use transient_crypto::curve::Fr;
 
@@ -7,15 +8,13 @@ use transient_crypto::curve::Fr;
 mod impact;
 
 const ENTRYPOINT: &str = "TypedWitness.PairWitness.claim";
-const MANIFEST: &str = "05539d4d5eab3c198e2d4862269b1948aa960e9d29e8c5cb67cf6678350ba666";
+const MANIFEST: &str = "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743";
 const SOURCE: &str = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8";
-const CIRCUIT: &str = "7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab";
-const PLAN: &str = "4a8ed37f277a5acd1192f2ac85b0fee6fb343f62a1f3e2af9a97971135800048";
-const BINDING: &str = "3546da7ec46ddb5def530d194b0f1c4f85a3c2874aaf7308aa3dc537f441f7ad";
-const CONTROL: &str = "e7b50e68dab10019d65ed30376c4acc3125731d2211b02822bab2102dd359eeb";
-const VERIFIER: &str = "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd";
-const RUNTIME_CODE: &str = "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6";
-const RUNTIME_METADATA: &str = "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713";
+const CIRCUIT: &str = "86ffbce1736c76294b3d08381966be03c2ec25d0253d675a29731053a55669c2";
+const PLAN: &str = "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92";
+const BINDING: &str = "366ea68324ae21ccfc31cd1896f3b5ee3e181e6af4b31f778c5d8ea030c8dfcb";
+const CONTROL: &str = "0a8ee7d1bd3d313303fce2e2c68c54ab6a5f04abb8c9db8ad579823c972300df";
+const VERIFIER: &str = "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe";
 const PROVIDER: (&str, &str, &str, &str) = ("pair", "noctium.pair.v1", "pair", "Aggregate:t0");
 const TOTAL: &str = "14";
 
@@ -28,11 +27,7 @@ pub(super) fn check_endpoint(endpoint: &str) -> Result<()> {
 }
 
 pub(super) fn check_runtime(node: &Node) -> Result<()> {
-    let (code, metadata) = node.runtime_fingerprint();
-    ensure!(
-        code == RUNTIME_CODE && metadata == RUNTIME_METADATA,
-        "unexpected development runtime"
-    );
+    node.check_development_runtime()?;
     Ok(())
 }
 
@@ -76,7 +71,7 @@ pub(super) fn check_bundle(
 
 fn expected_impact(total: &str) -> Result<[Fr; 20]> {
     ensure!(total == TOTAL, "wrong audited PairWitness total");
-    Ok(impact::expected(Fr::from(14u64)))
+    Ok(impact::expected(Fr::from(14u64), 1))
 }
 
 pub(super) fn audit_call(
@@ -208,6 +203,7 @@ pub(super) async fn call(
         ]),
         context(host, &attempt)?,
         parameters,
+        &host.node.sync()?.state.parameters,
     )?;
     run_source(&mut execution, &attempt, &argument)?;
     ensure!(
@@ -267,9 +263,10 @@ pub(super) async fn call(
             .private_value(host.namespace, KEY)
             .map_err(|_| anyhow!("PairWitness durable write unavailable"))?,
     )?;
+    let (code, metadata) = host.node.runtime_fingerprint();
     Ok(Map::from_iter([
-        ("runtimeCodeFingerprint".into(), json!(RUNTIME_CODE)),
-        ("runtimeMetadataFingerprint".into(), json!(RUNTIME_METADATA)),
+        ("runtimeCodeFingerprint".into(), json!(code)),
+        ("runtimeMetadataFingerprint".into(), json!(metadata)),
         ("k".into(), json!(parameters.k())),
         ("providerCalls".into(), json!(["pair"])),
         ("total".into(), json!(TOTAL)),
@@ -289,7 +286,7 @@ pub(super) async fn call(
 }
 
 #[test]
-#[ignore = "requires the authenticated PairWitness bundle and local K7 parameters"]
+#[ignore = "requires the authenticated PairWitness bundle and local K9 parameters"]
 fn pair_witness_preflight() -> Result<()> {
     let pin = required_env("NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(
@@ -301,10 +298,10 @@ fn pair_witness_preflight() -> Result<()> {
         required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?.into(),
         "http://127.0.0.1:39944".parse()?,
     )?;
-    let parameters = block_on(cache.parameters(7))?;
+    let parameters = block_on(cache.parameters(super::EXPECTED_K))?;
     ensure!(
         parameters.sha256() == EXPECTED_PARAMETERS_SHA256,
-        "wrong PairWitness K7 parameters"
+        "wrong PairWitness K9 parameters"
     );
     let bundles = ContractBundleSet::new(vec![bundle])?;
     ensure!(
@@ -317,7 +314,7 @@ fn pair_witness_preflight() -> Result<()> {
 }
 
 #[test]
-#[ignore = "requires an explicitly supplied disposable Ledger 9 node and authenticated PairWitness bundle"]
+#[ignore = "requires an explicitly supplied disposable node and authenticated PairWitness bundle"]
 fn pair_witness_funded_finality() -> Result<()> {
     let report = block_on(run(Scenario::Pair))?;
     println!("NOCTIUM_PAIR_WITNESS_FINALITY={report}");
@@ -330,9 +327,15 @@ fn pair_witness_checks_callback_and_committed_stage() -> Result<()> {
     let argument = pair(7, true);
     let mut private = json!({"arguments":{"request":argument},"invocationWrites":{}});
     check_callback(&request, &private, &argument)?;
-    assert!(check_callback(&request, &private, &pair(7, false)).is_err());
+    refused(
+        check_callback(&request, &private, &pair(7, false)),
+        "wrong PairWitness provider argument",
+    );
     private["invocationWrites"] = json!({"cache/last":{"type":"UIntRange<256>","value":TOTAL}});
-    assert!(check_callback(&request, &private, &argument).is_err());
+    refused(
+        check_callback(&request, &private, &argument),
+        "PairWitness staged before the callback",
+    );
     let write = json!({"type":"UIntRange<256>","value":TOTAL});
     check_committed("r2", Some(write.clone()))?;
     assert!(check_committed("r1", Some(write)).is_err());

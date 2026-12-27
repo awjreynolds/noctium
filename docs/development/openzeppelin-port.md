@@ -1,5 +1,8 @@
 # OpenZeppelin contract POC
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 The [implementation milestone](https://github.com/awjreynolds/noctium/issues/68)
 rebuilds OpenZeppelin's confidential token with public supply in Lean. The
 reference revision is `f85f1a23685c6bbedfc8c2589ae3aa128aff7c46` of
@@ -15,17 +18,17 @@ Different instruction sequences and constraint counts are acceptable.
 | Needed capability | Immediate use | Current boundary |
 | --- | --- | --- |
 | Dynamic map-value and membership reads | Balances, registered keys and allowances | Scalar value reads use native two-part index paths. Membership binds a Bool from the native VM, including after writes. Focused 3.2.1 cases pass and reject forged reads. Missing value keys fail; membership returns false. |
-| Multi-entrypoint calls on current state | Registration, transfer and supply calls on one deployed contract | Bundle collection, retained deployment and source/proof/client handoff are implemented. Scalar-only operations also prepare calls without a witness-control sidecar. A focused add/subtract test covers distinct k9/k8 parameters and client startup after one real proof. Integrated multi-operation ledger execution remains open in issue 67. |
+| Multi-entrypoint calls on current state | Registration, transfer and supply calls on one deployed contract | Bundle collection, retained deployment and source/proof/client handoff are implemented. Scalar-only operations also prepare calls without a witness-control sidecar. A focused add/subtract test covers K9 parameters and client startup after one real proof. Integrated multi-operation ledger execution remains open in issue 67. |
 | Ledger-backed getter returns | totalSupply, balanceOf and isRegistered | Scalar, Bytes32 and Jubjub entrypoint results now resolve after ledger effects and bind to Midnight’s native communication output commitment. Rust and the C runtime expose named, typed results. Composite returns and the cross-contract claim protocol remain in [issue 50](https://github.com/awjreynolds/noctium/issues/50). |
-| Guarded native execution | Missing accounts, balance checks and conditional updates | Scalar reads/writes/require and nested effect-block branches support guarded activity and safe inactive values. Selected-3.2.1 native checks pass; separate write fixtures have real proof/attachment evidence with native Noop/gas agreement. General helper/witness branches and aggregate reads remain open in issue 43. |
+| Guarded native execution | Missing accounts, balance checks and conditional updates | Scalar reads/writes/require and nested effect-block branches support guarded activity and safe inactive values. ZKIR 3.2.1 native checks pass; separate write fixtures have real proof/attachment evidence with native Noop/gas agreement. General helper/witness branches and aggregate reads remain open in issue 43. |
 | Composite ledger values and byte keys | Account identifiers, encrypted balances and escrow records | Ledger 3.2.1 examples cover Bytes32 keys, nested scalar maps, and guarded record reads and writes with per-field disclosure. Record cells and memo Lists preserve Native, Bytes32 and JubjubPoint types in one aligned payload. Native Counter reads, adjustments, reset and strict less-than comparison use the ledger Bytes8 codec. [Ledger record and List example](native-lists.md). |
 | Jubjub and cryptographic source operations | ElGamal balances, key registration, memos and account identifiers | Typed curve operations, byte-derived keys/randomness, affine point hashing, ElGamal binding and ECDH memo recovery have source/native examples. Bytes32 equality checks both field chunks. Typed scalar and point callbacks now use the existing private host protocol. Curve helper calculations now run through the same private host protocol. Curve ledger schemas and further helper byte operations remain open in [issue 70](https://github.com/awjreynolds/noctium/issues/70). |
-| Lean port integration | Register, mint, transfer, approve, transferFrom and burn | All sixteen source entrypoints have a completed native-proof localnet scenario with seventeen finalized calls. Nominal return layouts and composition remain open. See the [receipt evidence](../../tests/confidential-token-localnet-evidence.json). |
+| Lean port integration | Register, mint, transfer, approve, transferFrom and burn | A localnet scenario makes seventeen calls to all sixteen source entrypoints. A finished run on Ledger 10 needs evidence. Nominal return layouts and composition remain open. |
 
 The complete 47-instruction, 15-type native inventory remains the wider target.
 The token workload does not exercise every native instruction.
 
-The account-ID slice has a source-derived selected-3.2.1 native test in
+The account-ID slice has a source-derived ZKIR 3.2.1 native test in
 `runtime/tests/persistent_hash.rs`. It checks independent SHA-256 vectors for
 32 zero bytes and `00..1f`, exact byte-aligned ledger keys, replacement of an
 existing key and preservation of a second key. A wrong expected key and an
@@ -42,7 +45,7 @@ does not implement curve operations or typed CALL returns. Modern `encode`
 converts each typed digest to two field chunks for ledger-key alignment. A
 computed digest does not act as 32 byte leaves.
 
-The selected-3.2.1 native test `runtime/tests/hash_preimages.rs` matches independent
+The ZKIR 3.2.1 native test `runtime/tests/hash_preimages.rs` matches independent
 SHA-256 vectors for two secrets, preserves all four resulting ledger keys, and
 rejects reversed tag order and a changed private count. The source rejects
 undisclosed vector and Native hashes, malformed lengths and changed alignment.
@@ -61,7 +64,7 @@ coordinates enter the ledger as one existing checked Native-field record. The
 record itself carries no point-validity claim. This initial curve fixture does not exercise provider/control witness schemas.
 Typed callback transport now has separate evidence in `tests/CurveWitness.lean`.
 
-The selected-3.2.1 native test `runtime/tests/jubjub.rs` passes exact ciphertext
+The ZKIR 3.2.1 native test `runtime/tests/jubjub.rs` passes exact ciphertext
 coordinates for two accounts and a full-range public scalar `q - 1`. It rejects
 wrong keys, identity keys, zero randomness, changed plaintext, and a private
 scalar changed to `q + 7` while retaining the public statement. Typed input
@@ -69,7 +72,9 @@ decoding rejects malformed, off-curve and non-subgroup points and noncanonical
 scalars. Source producer checks reject removed scalar and coordinate equality
 bridges. The source compiler and Rust evaluator also expose `degradeToNative`:
 the first 31 digest bytes interpreted little-endian, matching the pinned native
-`degrade_to_transient` builtin. Hashing and degradation retain private origins.
+`degrade_to_transient` builtin. It drops the last byte, so it is not injective:
+do not use its input as an identity, such as the marker of a spent note. Hashing
+and degradation retain private origins.
 `upgradeFromNative` uses the same 31-byte boundary in the other direction. It
 keeps the low bytes of a Native field and appends one zero byte. `toBytes32`
 preserves the full canonical field encoding.
@@ -78,7 +83,7 @@ selected source fragments. Curve operations still need separate preservation evi
 
 ### Hash domain conversion evidence
 
-The generated Compact 0.36.1 pure circuits and native ZKIR 3.2.1 checker
+The generated Compact 0.38.0 pure circuits and native ZKIR 3.2.1 checker
 agree on both conversion boundaries. A short or overlong digest and a
 field value at the modulus fail input checks. Native arguments use canonical
 decimal fields and typed Bytes32 values, and the plan declares both
@@ -89,13 +94,7 @@ Changing either result rejected the proof. Changing only the discarded
 digest byte preserved its public statement. The check uses the declared
 native proof statement and the same communication randomness in each case.
 
-Compile the source using the ZKIR 3.2.1 target and `--emit ledger`, then
-generate keys for `inspect` and assemble its public bundle. Compiler
-revision `e82c5d46f6a4e9052142fd8d39deda60450aace1` reproduced the plan
-and ZKIR bytes. The checked circuit used 391 rows. The authenticated bundle
-digest was `d973ae638da5de85b667a8b1c49d6de1c2795bb655145b6905ba73e7549ec1bd`.
-Its K9 parameters digest was `b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd`.
-[Bundle assembly](portable-artifacts.md)
+Compile the source using `--emit ledger`, then generate keys for `inspect` and assemble its public bundle. Its K9 parameters digest is `b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd`. [Bundle assembly](portable-artifacts.md)
 
 ```sh
 NOCTIUM_HASH_DOMAIN_CONVERSIONS_DIR=PATH_TO_COMPILER_OUTPUT \
@@ -104,7 +103,7 @@ NOCTIUM_HASH_DOMAIN_CONVERSIONS_MANIFEST_SHA256=VERIFIED_MANIFEST_DIGEST \
 NOCTIUM_HASH_DOMAIN_CONVERSIONS_PROOF_PARAMETERS=PATH_TO_TRUSTED_K9_PARAMETERS \
 NOCTIUM_HASH_DOMAIN_CONVERSIONS_PROOF_PARAMETERS_SHA256=TRUSTED_K9_DIGEST \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test hash_domain_conversions -- --ignored
+  --test hash_domain_conversions -- --ignored
 ```
 
 [`tests/Issue70DerivedCrypto.lean`](../../tests/Issue70DerivedCrypto.lean)
@@ -120,7 +119,7 @@ each as 32 little-endian bytes. `persistentHashPoint(p)` hashes affine
 and the native persistent-hash encoding. Compressed point bytes produce a
 different digest. These representations are not interchangeable.
 
-The selected-3.2.1 native case in `runtime/tests/derived_crypto.rs` matches raw
+The ZKIR 3.2.1 native case in `runtime/tests/derived_crypto.rs` matches raw
 SHA-256 reference preimages, checks two accounts including zero amount, preserves
 the first encrypted record, and recovers the memo. Wrong secrets, a changed
 account high byte and an altered private plaintext reject. Private point hashes
@@ -131,16 +130,16 @@ Fresh, secret production seeds remain a wallet obligation. No new keys, proofs
 or deployments were generated.
 
 [`tests/NativeByteConversions.lean`](../../tests/NativeByteConversions.lean)
-adds `toBytes32(value)` and `fromBytes32(Type, bytes)` for Native, JubjubScalar
-and JubjubPoint. Fields serialize as canonical little-endian bytes and decode
-with explicit modular reduction. Points use canonical compressed bytes, with
+adds `toBytes32(value)` and `fromBytes(Type, bytes)` for Native, JubjubScalar
+and JubjubPoint. Fields serialize as canonical little-endian bytes, and decoding
+refuses every other encoding. Points use canonical compressed bytes, with
 subgroup validation. This compressed representation differs from the affine
 point preimage used by `persistentHashPoint`.
 
 Raw inputs and computed byte values use the same bounded native-chunk bridge.
 Discarded malformed point decodes still reject. Inactive guarded decodes use
 the canonical identity encoding, not zero-filled bytes. Compilation and one
-focused selected-3.2.1 native smoke passed. Other byte lengths, other curves
+focused ZKIR 3.2.1 native smoke passed. Other byte lengths, other curves
 and helper/control conversion routes remain outside this slice.
 
 [`tests/NativeByteIndexing.lean`](../../tests/NativeByteIndexing.lean) adds
@@ -150,7 +149,7 @@ Hash digests, typed serialization and selected byte strings use native `nth`
 followed by one-limb `encode`. Raw byte inputs keep their existing leaf path.
 Indexing retains private origins and needs explicit disclosure at public sinks.
 
-The focused selected-3.2.1 example compares first/last SHA-256 bytes, serialized
+The focused ZKIR 3.2.1 example compares first/last SHA-256 bytes, serialized
 field bytes and both selector branches against independent byte values. General
 byte lengths, slicing, concatenation and dynamic byte indexing remain separate
 capabilities. This slice generates no keys, proofs or deployment.
@@ -181,8 +180,7 @@ List operations now have separate source/native examples below.
 
 [`tests/NativeCounter.lean`](../../tests/NativeCounter.lean) adds native Counter
 reads, immediate increment/decrement and reset for standalone and nested paths.
-Storage uses the ledger's eight-byte u64 cell encoding, distinct from Field-aligned
-UInt64 values. Updates use native Addi/Subi and retain overflow/underflow rejection.
+Storage uses the ledger's eight-byte u64 cell encoding. Updates use native Addi/Subi and retain overflow/underflow rejection.
 A focused native sequence checks current-state reads, reset, inactive guards and
 codec rejection. `counterLessThan` checks strict UInt64 comparison on standalone
 and nested Counters. The paired source and native fixture also checks UInt16
@@ -194,7 +192,7 @@ The first source component is
 It rebuilds the public-supply extension's two accounting blocks with 128-bit
 overflow/underflow rejection and explicit public disclosure. It is an ungated
 component that still needs atomic pairing with encrypted token effects.
-One focused selected-3.2.1 native test checks supply `0 → 5 → 3`, unchanged
+One focused ZKIR 3.2.1 native test checks supply `0 → 5 → 3`, unchanged
 initial state, overflow rejection and underflow rejection. It generates no keys,
 proof or deployment.
 
@@ -240,10 +238,8 @@ registration, pending credit, sweep, transfer, burn, self-moves, epoch-checked m
 clearing, encrypted escrow approval/replacement, delegated transfer/burn and views through native source-witness
 execution. It preserves the pending/spendable split and checks a valid forged
 candidate against actual ledger state. This covers all sixteen reference circuit entrypoints,
-with source-constructor initialization and sealed metadata. A native Rust host
-completed seventeen accepted localnet calls across all sixteen entrypoints.
-[Public receipts](../../tests/confidential-token-localnet-evidence.json) record
-exact state hashes and the final checked balances. Nominal ABI and composition
+with source-constructor initialization and sealed metadata. Finalized calls need evidence on Ledger 10.
+Nominal ABI and composition
 remain open.
 
 ## Minimum checks

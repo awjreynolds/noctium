@@ -12,6 +12,7 @@
         "event", "transactionId", "contractAddress", "height", "blockHash", "finalizedHeight",
         "finalizedHash", "extrinsicHash", "extrinsicIndex", "contractStateSha256",
     ])
+    const refusalNames = ["crossedIdRefused", "noRecordRefused", "staleStateRefused", "changedParametersRefused"]
     let writeStep = "initial"
     let workerRestarted = false
     let reported = false
@@ -105,7 +106,8 @@
     }
 
     function recoveryResult(result) {
-        if (!exactKeys(result, ["passed", "receipt", "observed"]) || result.passed !== true
+        if (!exactKeys(result, ["passed", "receipt", "observed", "refusals"]) || result.passed !== true
+            || !exactKeys(result.refusals, refusalNames) || !refusalNames.every(name => result.refusals[name] === true)
             || !isRecord(result.receipt) || !isRecord(result.observed)
             || !isHex(result.observed.transactionId, 64)
             || !Object.entries(result.observed).every(([key, value]) => publicFinality.has(key)
@@ -114,7 +116,8 @@
             return
         }
         // The raw SDK receipt carries the private attempt ID. Send only the public view.
-        report({ passed: true, observed: result.observed, writerLockAvailableOnRestart: true }, "passed")
+        report({ passed: true, observed: result.observed, refusals: result.refusals,
+            writerLockAvailableOnRestart: true }, "passed")
     }
 
     async function main() {

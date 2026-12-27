@@ -1,17 +1,17 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Expr, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
     zkir::IrSource,
-    Expr, Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused_in;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
@@ -121,9 +121,10 @@ fn compare(directory: &Path, entrypoint: &str, second: u16, attempt: usize) -> R
         ContractAddress::default(),
     )?;
     assert_eq!(flipped.returns_json()["same"], json!(!expected));
-    assert!(
-        check(&flipped, &circuit).is_err(),
-        "flipped bound Boolean must fail"
+    refused_in(
+        "flipped bound Boolean must fail",
+        flipped.preimage.check(&circuit),
+        "Communications commitment mismatch",
     );
     Ok(())
 }

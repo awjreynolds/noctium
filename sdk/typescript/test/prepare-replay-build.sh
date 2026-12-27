@@ -6,12 +6,12 @@ shift
 [[ "$work" == /* && -d "$work" && $# -le 1 ]] || exit 2
 web="$work/web"
 sdk="$PWD/sdk/typescript"
-fixture=${NOCTIUM_REPLAY_FIXTURE:?Set the absolute K7 fixture directory}
+fixture=${NOCTIUM_REPLAY_FIXTURE:?Set the absolute ScalarWitness fixture directory}
 npm test --prefix sdk/node
 cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 --crate-type cdylib
+  --features localnet --crate-type cdylib
 cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features localnet,zkir-321 --example browser_localnet_provider --example sdk_scalar_receipt_audit
+  --features localnet --example browser_localnet_provider --example sdk_scalar_receipt_audit
 if [[ $# -eq 1 ]]; then
   cp "$1" "$work/sdk.tgz"
 else
@@ -29,7 +29,7 @@ cp "$package"/web/noctium_witness* "$web/"
 python3 -B "$sdk/test/check-replay-package.py" "$work" "${tarball[0]}"
 shasum -a 256 "${tarball[0]}" "$package"/node/noctium_node.node "$web/noctium_witness_bg.wasm"
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$work/compiled"
 bash scripts/proofs/check-sdk-inventory.sh "$work" "$work/compiled"
 node sdk/typescript/test/check-operation.mjs "$work" "$fixture/bundle"
@@ -38,10 +38,11 @@ cp "$work/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
   "$sdk/test/proof/recover.ts" "$sdk/test/proof/app.ts" "$work/"
 shasum -a 256 "$work"/*.ts
 cp sdk/node/tests/localnet-replay.mjs "$work/native.mjs"
+cp sdk/node/tests/replay-worker.mjs "$work/"
 cp "$fixture/web/srs" "$fixture/web/client.json" sdk/web/tests/{witness-smoke.html,browser-localnet.ts} "$web/"
 cp sdk/web/tests/transaction-replay.mjs "$web/witness-smoke.js"
-cp "$sdk/test/proof/k7.mjs" "$work/"
-cp "$work/k7.mjs" "$web/"
+cp "$sdk/test/proof/scalar-fixture.mjs" "$work/"
+cp "$work/scalar-fixture.mjs" "$web/"
 # Keep esbuild's module comments independent of the random workspace name.
 (
   cd "$work"
@@ -53,11 +54,11 @@ node --input-type=module - "$fixture" "$web" <<'JS'
 import {createHash} from "node:crypto"
 import {readFileSync, writeFileSync, mkdirSync, copyFileSync} from "node:fs"
 import {join, dirname} from "node:path"
-import {k7} from "./sdk/typescript/test/proof/k7.mjs"
+import {scalarFixture} from "./sdk/typescript/test/proof/scalar-fixture.mjs"
 const [fixture, web] = process.argv.slice(2)
 const manifest = readFileSync(join(fixture, "bundle/manifest.json"))
-if (createHash("sha256").update(manifest).digest("hex") !== k7.trustedManifestSha256)
-  throw Error("incorrect K7 manifest")
+if (createHash("sha256").update(manifest).digest("hex") !== scalarFixture.trustedManifestSha256)
+  throw Error("incorrect ScalarWitness manifest")
 for (const {path} of JSON.parse(manifest).entries) {
   const output = join(web, "bundle", path)
   mkdirSync(dirname(output), {recursive: true})
@@ -79,8 +80,8 @@ node "$sdk/test/shared-client.mjs" "$work"
 import assert from "node:assert/strict"
 import {writeFileSync} from "node:fs"
 import {protocolVersions} from "@noctium/sdk"
-import {k7} from "./k7.mjs"
-const versions = {...protocolVersions, hostContextVersion: k7.hostContext.protocolVersion}
+import {scalarFixture} from "./scalar-fixture.mjs"
+const versions = {...protocolVersions, hostContextVersion: scalarFixture.hostContext.protocolVersion}
 assert.deepEqual(versions, {sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, hostContextVersion: 1})
 writeFileSync("protocols.json", JSON.stringify(versions), {flag: "wx"})
 JS

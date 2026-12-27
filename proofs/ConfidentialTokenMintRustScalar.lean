@@ -1,9 +1,9 @@
 import proofs.ConfidentialTokenMintBitProcessor
 import proofs.ConfidentialTokenMintRustDigest
 
-/-! Model the native-field branches of midnight-zkir 7a51b33, ir_vm.rs
-lines 283–295, 348–372, 401–422, 466, 538–588 and 725–745. Field addition and multiplication
-use Fin arithmetic. Equality compares canonical representatives. The VM
+/-! Model the native-field branches of midnight-zkir 57039d9, ir_vm.rs
+lines 309–321, 374–398, 427–448, 497, 569–619 and 756–776. Field addition and
+multiplication use Fin arithmetic. Equality compares canonical representatives. The VM
 inserts into its memory map, whereas the typed checker requires a fresh
 wire. We prove the relationship without assuming a fresh destination. -/
 

@@ -47,8 +47,8 @@ theorem attempt_erased (r : Reply) (head : Head) (event hash attempt : String) (
     project { r with target := { r.target with attempt } } head event hash index =
       project r head event hash index := rfl
 
-def deployedState := "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
-def calledState := "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
+def deployedState := "2dfc6ffd3246a718803603317af48277d6a628ad75a88e27d7ff8d138c80444a"
+def calledState := "30b870e204dfb45f07d75d9d95f61944ee7339ccbbbeacc44224f905c8dd89ac"
 
 abbrev Shape (r : Row) (event digest : String) : Prop :=
   r.included.event = event ∧ r.included.snapshot.stateHash = digest ∧
@@ -77,8 +77,8 @@ structure Node where
   cold : String → String → Option (Nat × String)
 
 abbrev Reads (n : Node) (r : Row) (digest : String) : Prop :=
-  n.cold r.included.address r.included.snapshot.blockHash = some (1482, digest) ∧
-  n.cold r.included.address r.head.blockHash = some (1482, digest)
+  n.cold r.included.address r.included.snapshot.blockHash = some (1486, digest) ∧
+  n.cold r.included.address r.head.blockHash = some (1486, digest)
 
 abbrev Authenticated (n : Node) (r : Row) : Prop :=
   n.verified r.included.transaction = some r.included ∧

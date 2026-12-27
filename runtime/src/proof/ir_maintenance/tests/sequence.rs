@@ -1,3 +1,5 @@
+mod layouts;
+
 use super::*;
 use crate::artifacts;
 use base_crypto::{schnorr::SigningKey, time::Timestamp};
@@ -31,12 +33,14 @@ fn assert_frame(before: &ContractState<Db>, after: &ContractState<Db>) {
     );
 }
 
+fn recorded_run(path: &str) -> Json {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    serde_json::from_slice(&std::fs::read(root.join(path)).unwrap()).unwrap()
+}
+
 #[test]
 fn both_finalized_rotations_bind_predecessor_keys_and_exact_envelopes() {
-    let record: Json = serde_json::from_str(include_str!(
-        "../../../../../tests/native-second-authority-rotation-state-fixture.json"
-    ))
-    .unwrap();
+    let record = recorded_run("tests/native-second-authority-rotation-state-fixture.json");
     let r = &record["authorityStateFixture"];
     assert_eq!(r["entrypoint"], UPDATE);
     assert_eq!(r["sibling"], SIBLING);
@@ -55,17 +59,14 @@ fn both_finalized_rotations_bind_predecessor_keys_and_exact_envelopes() {
         assert_eq!(encode(&state).unwrap(), raw);
         state
     };
-    let mut before = state("installed");
-    let retained: Json = serde_json::from_str(include_str!(
-        "../../../../../tests/native-verifier-key-replacement-localnet-evidence.json"
-    ))
-    .unwrap();
+    let mut before = state("replacement");
+    let retained = recorded_run("tests/native-verifier-key-replacement-localnet-evidence.json");
     for (name, pin) in [
         (UPDATE, "replacementVerifierSha256"),
         (SIBLING, "siblingVerifierSha256"),
     ] {
         let operation = before.operations.get(&entry(name)).unwrap();
-        let verifier = operation.v3.as_ref().unwrap();
+        let verifier = operation.v4.as_ref().unwrap();
         assert_eq!(
             artifacts::digest(&encode(verifier).unwrap()),
             retained["result"][pin]
@@ -115,7 +116,7 @@ fn both_finalized_rotations_bind_predecessor_keys_and_exact_envelopes() {
     }
     assert_ne!(
         before.maintenance_authority.committee,
-        state("installed").maintenance_authority.committee
+        state("replacement").maintenance_authority.committee
     );
 }
 
@@ -168,7 +169,7 @@ fn client_inputs(attempt: &str) -> (Vec<u8>, Vec<u8>) {
     let descriptor = serde_json::json!({
         "abiVersion": 1,
         "policy": {
-            "networkId": "local-test", "genesis": "1".repeat(64), "specVersion": 2_001_100,
+            "networkId": "local-test", "genesis": "1".repeat(64), "specVersion": 3_000_000,
             "transactionVersion": 4, "profile": crate::profile::NAME, "maxDust": "1"
         },
         "capabilities": {
@@ -228,7 +229,7 @@ fn authorized_change(
     );
     let verifier = |state: &ContractState<Db>| {
         let operation = state.operations.get(&entry(UPDATE)).unwrap();
-        digest(&encode(operation.v3.as_ref().unwrap()).unwrap())
+        digest(&encode(operation.v4.as_ref().unwrap()).unwrap())
     };
     let changes = if locks {
         serde_json::json!([])
@@ -325,9 +326,7 @@ fn recovers_through_the_journal_service(
     use crate::witness_execution::{
         WitnessClient, WitnessClientCommand as Command, WitnessClientReply,
     };
-    let proved =
-        crate::native_client::prove_maintenance(intent, &ledger::structure::INITIAL_PARAMETERS)
-            .unwrap();
+    let proved = crate::native_client::proofless_maintenance(intent).unwrap();
     let sealed = funding::one_intent("local-test", funding::CONTRACT_SEGMENT, proved)
         .seal(StdRng::seed_from_u64(15));
     let attempt_id = "a".repeat(64);
@@ -345,7 +344,7 @@ fn recovers_through_the_journal_service(
     let policy = NetworkPolicy {
         network_id: "local-test".into(),
         genesis: "1".repeat(64),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: crate::profile::NAME.into(),
         max_dust: 1,
@@ -442,7 +441,7 @@ fn rejects_changed_signature(
     ));
 }
 
-fn stale_counter_preserves_contract(
+pub(super) fn stale_counter_preserves_contract(
     ledger: &LedgerState<Db>,
     update: MaintenanceUpdate<Db>,
     rng: &mut StdRng,
@@ -468,7 +467,7 @@ fn stale_counter_preserves_contract(
     assert_eq!(after.index(address), ledger.index(address));
 }
 
-fn signed_update(intent: &NativeIntent) -> MaintenanceUpdate<Db> {
+pub(super) fn signed_update(intent: &NativeIntent) -> MaintenanceUpdate<Db> {
     let Some(ContractAction::Maintain(update)) = intent.actions.iter_deref().next() else {
         panic!("missing update")
     };
@@ -488,6 +487,7 @@ fn proved_call(
             context,
             bundle,
             BTreeMap::from([("value".into(), Json::from(value))]),
+            &ledger::structure::INITIAL_PARAMETERS,
             TTL,
             rng,
         )
@@ -507,16 +507,13 @@ fn proved_call(
 }
 
 #[test]
-#[ignore = "requires three externally pinned VerifierMaintenance bundles and public K6 parameters"]
+#[ignore = "requires the three VerifierMaintenance bundles and the K9 parameters"]
 fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
     let root = PathBuf::from(env::var_os("NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES").unwrap());
     let pins: BTreeMap<String, String> =
         serde_json::from_str(&env::var("NOCTIUM_VERIFIER_MAINTENANCE_PINS").unwrap()).unwrap();
     let load = |name: &str| artifacts::verify(&root.join(name), Some(&pins[name])).unwrap();
-    let retained: Json = serde_json::from_str(include_str!(
-        "../../../../../tests/native-verifier-key-replacement-localnet-evidence.json"
-    ))
-    .unwrap();
+    let retained = recorded_run("tests/native-verifier-key-replacement-localnet-evidence.json");
     let record = &retained["result"];
     for name in ["prior", "replacement", "sibling"] {
         assert_eq!(
@@ -525,15 +522,16 @@ fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
         );
     }
     let params = TrustedParameters::from_bytes(
-        &std::fs::read(PathBuf::from(env::var_os("MIDNIGHT_PP").unwrap()).join("bls_midnight_2p6"))
+        &std::fs::read(PathBuf::from(env::var_os("MIDNIGHT_PP").unwrap()).join("bls_midnight_2p9"))
             .unwrap(),
-        6,
-        "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
+        9,
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )
     .unwrap();
     let mut rng = StdRng::seed_from_u64(2641);
     let [a, b, c] = std::array::from_fn(|_| SigningKey::sample(&mut rng));
     let prior = load("prior");
+    prior.check_keys(&params).unwrap();
     let target = WitnessContractTarget::from_staged_verifier_replacement_config(
         ContractBundleSet::new(vec![load("replacement"), load("sibling")]).unwrap(),
         &prior,
@@ -543,10 +541,11 @@ fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
         &mut rng,
     )
     .unwrap();
+    target.check_keys(&params).unwrap();
     let address = parse_contract_address(target.contract_address()).unwrap();
     let mut ledger = apply(
         &LedgerState::<Db>::new("local-test"),
-        &transaction(target.deployment_intent().clone()),
+        &transaction(target.deployment_intent().unwrap().clone()),
     );
     let raw = encode(&ledger.index(address).unwrap()).unwrap();
     let initial = target
@@ -570,10 +569,10 @@ fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
     let update = signed_update(&change.0);
     let mut steps = update.updates.iter_deref();
     assert!(
-        matches!(steps.next(),Some(SingleUpdate::VerifierKeyRemove(op,ContractOperationVersion::V4)) if *op == entry(UPDATE))
+        matches!(steps.next(),Some(SingleUpdate::VerifierKeyRemove(op,ContractOperationVersion::V5)) if *op == entry(UPDATE))
     );
     assert!(
-        matches!(steps.next(),Some(SingleUpdate::VerifierKeyInsert(op,ContractOperationVersionedVerifierKey::V4(_))) if *op == entry(UPDATE))
+        matches!(steps.next(),Some(SingleUpdate::VerifierKeyInsert(op,ContractOperationVersionedVerifierKey::V5(_))) if *op == entry(UPDATE))
     );
     assert!(steps.next().is_none());
     drop(steps);
@@ -677,14 +676,14 @@ fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
         ))
     );
     assert_eq!(
-        installed.v3,
+        installed.v4,
         target
             .inner
             .ready_state
             .operations
             .get(&entry(UPDATE))
             .unwrap()
-            .v3
+            .v4
     );
     assert!(
         target
@@ -739,17 +738,17 @@ fn replace_rotate_insert_remove_and_lock_on_one_native_deployment() {
 }
 
 #[test]
-#[ignore = "requires pinned VerifierMaintenance bundles and K6 parameters"]
+#[ignore = "requires the three VerifierMaintenance bundles and the K9 parameters"]
 fn post_call_replacement_preserves_storage_and_accepts_successor() {
     let root = PathBuf::from(env::var_os("NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES").unwrap());
     let pins: BTreeMap<String, String> =
         serde_json::from_str(&env::var("NOCTIUM_VERIFIER_MAINTENANCE_PINS").unwrap()).unwrap();
     let load = |name: &str| artifacts::verify(&root.join(name), Some(&pins[name])).unwrap();
     let params = TrustedParameters::from_bytes(
-        &std::fs::read(PathBuf::from(env::var_os("MIDNIGHT_PP").unwrap()).join("bls_midnight_2p6"))
+        &std::fs::read(PathBuf::from(env::var_os("MIDNIGHT_PP").unwrap()).join("bls_midnight_2p9"))
             .unwrap(),
-        6,
-        "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
+        9,
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )
     .unwrap();
     let mut rng = StdRng::seed_from_u64(2685);
@@ -757,6 +756,7 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
     let foreign = SigningKey::sample(&mut rng);
     let prior = load("prior");
     let next = load("replacement");
+    prior.check_keys(&params).unwrap();
     let target = WitnessContractTarget::from_staged_verifier_replacement_config(
         ContractBundleSet::new(vec![load("replacement"), load("sibling")]).unwrap(),
         &prior,
@@ -766,10 +766,11 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
         &mut rng,
     )
     .unwrap();
+    target.check_keys(&params).unwrap();
     let address = parse_contract_address(target.contract_address()).unwrap();
     let mut ledger = apply(
         &LedgerState::<Db>::new("local-test"),
-        &transaction(target.deployment_intent().clone()),
+        &transaction(target.deployment_intent().unwrap().clone()),
     );
     let raw = encode(&ledger.index(address).unwrap()).unwrap();
     let initial = target
@@ -801,20 +802,47 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
     let mut current = Some(initial);
     for (bundle, wrong, value) in [(&prior, &next, "14"), (&next, &prior, "15")] {
         assert!(
-            op.prepare_call(&mut current, &params, inputs(value), &mut rng)
-                .is_err()
+            op.prepare_call(
+                &mut current,
+                &params,
+                inputs(value),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut rng
+            )
+            .is_err()
         );
         assert!(
-            op.prepare_staged_verifier_call(&mut current, wrong, &params, inputs(value), &mut rng)
-                .is_err()
+            op.prepare_staged_verifier_call(
+                &mut current,
+                wrong,
+                &params,
+                inputs(value),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut rng
+            )
+            .is_err()
         );
         assert!(
-            op.prepare_staged_verifier_call(&mut current, bundle, &params, inputs("12"), &mut rng)
-                .is_err()
+            op.prepare_staged_verifier_call(
+                &mut current,
+                bundle,
+                &params,
+                inputs("12"),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut rng
+            )
+            .is_err()
         );
         let before = current.as_ref().unwrap().state.clone();
         let prepared = op
-            .prepare_staged_verifier_call(&mut current, bundle, &params, inputs(value), &mut rng)
+            .prepare_staged_verifier_call(
+                &mut current,
+                bundle,
+                &params,
+                inputs(value),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut rng,
+            )
             .unwrap();
         assert!(current.is_none());
         let proof = block_on(prepared.prove(
@@ -855,7 +883,7 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
         let policy = NetworkPolicy {
             network_id: "local-test".into(),
             genesis: "1".repeat(64),
-            spec_version: 2_001_100,
+            spec_version: 3_000_000,
             transaction_version: 4,
             profile: crate::profile::NAME.into(),
             max_dust: 10u128.pow(22),
@@ -933,7 +961,8 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
             recovers_through_the_journal_service(&target, &change);
             let upgraded = applied(&mut ledger, &called, change, &owner);
             assert_eq!(upgraded.state.data, expected("14"));
-            let admits = |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
+            let admits =
+                |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
             assert!(admits(&upgraded.state));
             let mut crossed = upgraded.state.clone();
             crossed.maintenance_authority.counter = 0;
@@ -972,7 +1001,8 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                 .expect("new owner must be able to lock after an update");
             let retired = applied(&mut fork, &rotated, retire, &foreign);
             assert_eq!(retired.state.maintenance_authority.counter, 3);
-            let admits = |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
+            let admits =
+                |state: &ContractState<Db>| target.inner.admits_maintenance_successor(state);
             assert!(admits(&rotated.state));
             assert!(admits(&retired.state));
             let mut incomplete = rotated.state.clone();
@@ -1014,12 +1044,19 @@ fn post_call_replacement_preserves_storage_and_accepts_successor() {
                     &next,
                     &params,
                     inputs("15"),
+                    &ledger::structure::INITIAL_PARAMETERS,
                     &mut rng
                 )
                 .is_err()
             );
-            op.prepare_call(&mut locked, &params, inputs("15"), &mut rng)
-                .unwrap();
+            op.prepare_call(
+                &mut locked,
+                &params,
+                inputs("15"),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut rng,
+            )
+            .unwrap();
         }
     }
 }

@@ -51,14 +51,14 @@ private theorem mint_operation_prefix_facts (ctx : EvalContext) (env outputs : E
     (pk old1 old2 : Nat × Nat)
     (inputs : MintInputBindings (outputs ++ env) recipient pk.1 pk.2
       old1.1 old1.2 old2.1 old2.2)
-    (prefixRun : runMintPrefix (mintEffectContext ctx) (outputs ++ env) (mintInitial state) =
+    (prefixRun : runMintPrefix ctx (outputs ++ env) (mintInitial state) =
       .ok (prefEnv, prefState)) :
     MintEnteringRecords state recipient pk.1 pk.2 old1.1 old1.2 old2.1 old2.2 ∧
     MintAccountFrame recipient (mintInitial state) prefState := by
-  have records := mint_prefix_inputs (mintEffectContext ctx) (outputs ++ env)
+  have records := mint_prefix_inputs ctx (outputs ++ env)
     (mintInitial state) prefEnv prefState recipient pk.1 pk.2 old1.1 old1.2 old2.1 old2.2
     inputs prefixRun
-  refine ⟨?_, mint_prefix_account_frame (mintEffectContext ctx) (outputs ++ env)
+  refine ⟨?_, mint_prefix_account_frame ctx (outputs ++ env)
       (mintInitial state) prefEnv prefState recipient inputs.recipientInput prefixRun⟩
   obtain ⟨registered, pending⟩ := records
   exact ⟨registered, pending⟩
@@ -69,7 +69,7 @@ private theorem mint_operation_pending_fact (ctx : EvalContext) (env outputs : E
     (next1 next2 memo : Nat × Nat) (memoAmount : Nat)
     (recipientInput : (outputs ++ env).lookup "recipient" = some (.bytes 32 recipient))
     (result : outputs = mintCircuitOutputs next1 next2 memo memoAmount)
-    (prefixRun : runMintPrefix (mintEffectContext ctx) (outputs ++ env) (mintInitial state) =
+    (prefixRun : runMintPrefix ctx (outputs ++ env) (mintInitial state) =
       .ok (prefEnv, prefState))
     (finalState : next = supplyUpdatedState prefState (supply + value)) :
     mintPendingAt next recipient = some
@@ -83,7 +83,7 @@ private theorem mint_operation_pending_fact (ctx : EvalContext) (env outputs : E
     rw [result]; rfl
   have y2 : (outputs ++ env).lookup "result.nextC2Y" = some (.native next2.2) := by
     rw [result]; rfl
-  exact mint_prefix_pending_lookup (mintEffectContext ctx) (outputs ++ env) (mintInitial state)
+  exact mint_prefix_pending_lookup ctx (outputs ++ env) (mintInitial state)
     prefEnv prefState recipient next1.1 next1.2 next2.1 next2.2 recipientInput x1 y1 x2 y2
     prefixRun
 

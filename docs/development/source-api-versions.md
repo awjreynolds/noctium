@@ -17,26 +17,26 @@ The source API version describes Noctium's Lean authoring surface. The CLI and
 Lean toolchain report their versions through `noctium --version`. Use
 `noctium_require_target` to constrain the selected Midnight profile.
 
-## Compact 0.36.1 observation
+## Compact 0.38.0 observation
 
-The pinned compiler reports language version `0.28.0` and runtime version
-`0.21.0`. Use the pinned Compact 0.36.1 executable.
+The pinned compiler reports language version `0.30.0` and runtime version
+`0.23.0`. Use the pinned Compact 0.38.0 executable.
 
 ```text
 compactc --version
-0.36.1 (7fa3a117c 2026-11-11)
+0.38.0 (d542da7d7 2026-12-18)
 compactc --language-version
-0.28.0
+0.30.0
 compactc --runtime-version
-0.21.0
+0.23.0
 ```
 
-`compactc --skip-zk source.compact output/` accepted exact `0.28`,
-`>= 0.28`, `>= 0.27`, and `>= 0.27 && <= 0.29`. It rejected exact `0.27` and
-`>= 0.29` with `language version 0.28.0 mismatch`; malformed and
+`compactc --feature-ledger-10 --skip-zk source.compact output/` accepted exact `0.30`,
+`>= 0.30`, `>= 0.29`, and `>= 0.29 && <= 0.31`. It rejected exact `0.29` and
+`>= 0.31` with `language version 0.30.0 mismatch`; malformed and
 four-component versions failed during pragma parsing. OR ranges such as
-`>= 0.27 || >= 0.29` passed. Contradictory constraints such as
-`>= 0.29 && <= 0.27` failed with a language-version mismatch. Repeated
+`>= 0.29 || >= 0.31` passed. Contradictory constraints such as
+`>= 0.31 && <= 0.29` failed with a language-version mismatch. Repeated
 compatible pragmas passed. A conflicting second pragma failed in the declaring
 file. When a file imported an external module, a requirement in the module's
 source was enforced. The compiler reported the imported file as the source of

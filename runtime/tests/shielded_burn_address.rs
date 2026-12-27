@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Plan, check, create_state, field_value, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -15,7 +16,7 @@ const BURN_RELATION_K: u8 = 9;
 // The production rangeAndAssertions pass retains one assertion for the
 // repeated zero-byte equality in the two address arms.
 const BURN_RELATION_SHA256: &str =
-    "d0748b15895a10817a6a73a1eab36e8556d0c3c2a28f338d576801bd524159e0";
+    "e070b40d78d1bc86018b724bf785f0065dab4c39b9f0267d251f6dfcb9070737";
 const OFFICIAL_K9_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
@@ -101,10 +102,9 @@ fn burn_returns_both_typed_address_arms_without_ledger_effects() -> anyhow::Resu
     let mut changed = statement;
     for forged in [burn_commitment(false), return_commitment + Fr::from(1u64)] {
         changed[1] = forged;
-        assert!(
-            verifier_key
-                .verify(&verifier_parameters, &proof, changed.iter().copied())
-                .is_err()
+        refused(
+            verifier_key.verify(&verifier_parameters, &proof, changed.iter().copied()),
+            "Invalid outer proof",
         );
     }
     Ok(())

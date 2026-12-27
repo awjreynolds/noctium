@@ -1,6 +1,6 @@
-import { k7 } from "../../typescript/test/proof/k7.mjs"
+import { scalarFixture } from "../../typescript/test/proof/scalar-fixture.mjs"
 import assert from "node:assert/strict"
-import { cp, mkdtemp, rm, appendFile, writeFile } from "node:fs/promises"
+import { cp, mkdtemp, readFile, rm, appendFile, writeFile } from "node:fs/promises"
 import { createHash } from "node:crypto"
 import { Worker } from "node:worker_threads"
 import { once } from "node:events"
@@ -10,15 +10,18 @@ import { openProofHost } from "../proof.mjs"
 const {binding, client} = await import(join(process.argv[2], "TypedWitness.ScalarWitness.claim.js"))
 const {runClaim} = await import(join(process.argv[2], "app.js"))
 const fixture = process.env.NOCTIUM_REPLAY_FIXTURE
-const config = {
+const ledger = new Uint8Array(await readFile(new URL(
+  "../../../runtime/tests/fixtures/ledger-parameters/development.params", import.meta.url)))
+const workerConfig = {
   binding,
   addonPath: process.argv[3] === "--scratch-addon"
     ? join(process.argv[2], "noctium_node.node")
     : resolve("build/node-sdk/noctium_node.node"),
   runtimePath: process.env.NOCTIUM_RUNTIME,
   bundleDirectory: join(fixture, "bundle"), srsPath: join(fixture, "web/srs"),
-  ...k7
+  ...scalarFixture
 }
+const config = {...workerConfig, chainParameters: async () => ledger}
 const rejectCode = code => error => error.code === code
 async function rejectBeforeCallback(options) {
   const adapter = openProofHost(options)
@@ -38,14 +41,26 @@ try {
   await rejectBeforeCallback({...config, binding: {...binding, contract: "Other"}})
 } finally { await rm(scratch, {recursive: true, force: true}) }
 
+for (const chainParameters of [async () => ledger.slice(1), async () => ledger.slice(0, -1),
+  async () => new Uint8Array([...ledger, 0]), async () => new Uint8Array(1048577)]) {
+  const malformed = openProofHost({...config, chainParameters})
+  const progress = []
+  try {
+    await assert.rejects(runClaim(malformed.host, malformed.transport,
+      {onProgress: e => progress.push(e.kind)}), rejectCode("invalid_value"))
+    assert.deepEqual(progress, [])
+  } finally { await malformed.close() }
+}
+
 // Exercise correlation at the worker boundary without exposing native handles.
 for (const stale of [false, true]) {
   const attemptId = "a".repeat(64)
   const worker = new Worker(new URL("../proof-worker.mjs", import.meta.url), {
-    workerData: {...config, inputs: {expected: "14", seed: "7"},
+    workerData: {...workerConfig, inputs: {expected: "14", seed: "7"},
       hostContext: {...config.hostContext, attemptId}}
   })
   const exited = once(worker, "exit")
+  worker.postMessage({kind: "start", chainParameters: ledger})
   async function cacheRequest() {
     const [step] = await once(worker, "message")
     assert.equal(step.kind, "witness")

@@ -18,8 +18,8 @@ The [quoter](../../Noctium/Authoring/QuoteModule.lean) accepts a nonempty
 set of ordinary, unsealed Native or UInt cells with default alignment.
 All generated circuits must use circuit exports. Supported effects are
 cell reads, cell writes and `require` conditions. Witness exports,
-constructors, explicit call inputs, returns, effect guards and paged
-bindings retain the previous elaboration path.
+constructors, explicit call inputs, returns and effect guards retain the
+previous elaboration path.
 
 `Noctium.Authoring.QuoteModule.restored` proves reconstruction preserves
 the entire contract for every successful projection. The

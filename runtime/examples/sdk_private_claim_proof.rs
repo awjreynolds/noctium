@@ -11,10 +11,10 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
 
-const MANIFEST: &str = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523";
+const MANIFEST: &str = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5";
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 const TTL: u64 = 2_000_000_000;
 
 fn check(root: &Path) -> Result<Value> {
@@ -33,12 +33,8 @@ fn check(root: &Path) -> Result<Value> {
     // Exercise exactly one payload mutation per verification, with the original manifest.
     for role in [Role::VerifierKey, Role::Plan] {
         let mut changed = false;
-        let candidate = artifacts::verify_memory_with_limit(
-            &manifest,
-            MANIFEST,
-            artifacts::MAX_TOTAL_BYTES,
-            entries.len(),
-            |i, expected| {
+        let candidate =
+            artifacts::verify_memory(&manifest, MANIFEST, entries.len(), |i, expected| {
                 let mut data = fs::read(bundle_dir.join(&entries[i].path)).ok()?;
                 if data.len() != expected {
                     return None;
@@ -48,10 +44,10 @@ fn check(root: &Path) -> Result<Value> {
                     changed = true;
                 }
                 Some(data)
-            },
-        );
+            });
         ensure!(changed && matches!(candidate, Err(error) if error.code == "digest_mismatch"));
     }
+    bundle.check_keys(&parameters)?;
     let mut invalid: Value = serde_json::from_slice(&config)?;
     ensure!(
         invalid["inputs"]["secret"]
@@ -60,11 +56,23 @@ fn check(root: &Path) -> Result<Value> {
     );
     invalid["inputs"]["secret"] = json!("0");
     ensure!(matches!(
-        PreparedProof::from_config(&bundle, &serde_json::to_vec(&invalid)?, TTL, &mut OsRng),
+        PreparedProof::from_config(
+            &bundle,
+            &serde_json::to_vec(&invalid)?,
+            &ledger::structure::INITIAL_PARAMETERS,
+            TTL,
+            &mut OsRng
+        ),
         Err(Error::InvalidPrivateInput)
     ));
 
-    let prepared = PreparedProof::from_config(&bundle, &config, TTL, &mut OsRng)?;
+    let prepared = PreparedProof::from_config(
+        &bundle,
+        &config,
+        &ledger::structure::INITIAL_PARAMETERS,
+        TTL,
+        &mut OsRng,
+    )?;
     ensure!(prepared.k() == 9 && prepared.profile() == PROFILE);
     let deployment = prepared.deployment_intent().context("missing deployment")?;
     ensure!(deployment.actions.iter_deref().count() == 1);
@@ -85,7 +93,7 @@ fn check(root: &Path) -> Result<Value> {
         anyhow::bail!("unexpected proof action");
     };
     ensure!(call.address == deployed.address() && call.entry_point.0 == b"claim");
-    ensure!(matches!(&call.proof, ProofVersioned::V3(_)));
+    ensure!(matches!(&call.proof, ProofVersioned::V4(_)));
     let bytes = proved.public_serialized()?;
     ensure!(!bytes.is_empty());
     Ok(json!({

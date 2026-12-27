@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
   "compact": {
-    "version": "0.36.1",
-    "sourceRevision": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
-    "runtimeVersion": "0.21.0",
+    "version": "0.38.0",
+    "sourceRevision": "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56",
+    "runtimeVersion": "0.23.0",
     "source": "tests/compact/UnshieldedSendZero.compact",
-    "sourceSha256": "698acddbe8f647d8b1063fc03b62534c0dd412f2f6bb4647578da9212687ce32"
+    "sourceSha256": "39277f2cad58c521a971416f90ee6f2b971de9870e0f7af0243faa9574bb7246"
   },
   "native": {
     "source": "tests/NativeUnshieldedSendZero.lean",
     "sourceSha256": "f93d879de80465cb4a046f33cd9095d7b1b04b76234c9a79022f5606d697c69e",
-    "circuitSha256": "8cba91727e98b88c8737d3fa6b900d58edeb19f71efcb72098590f9c67f05f8c",
-    "impactPlanSha256": "9773b335a4faa43bfc786d9f196a44af0201605f50c8b8a7a0216ca2f2812151"
+    "circuitSha256": "b6de9fd6c6ab26ba84d0c504e5192be2b03e5e8f1ad917d46aa006d3534eeb9d",
+    "impactPlanSha256": "bdc22eaea9ef9a2986477603607aaeab92291838516dc96967a48c57f036614e"
   },
   "context": {
     "contractAddress": "0909090909090909090909090909090909090909090909090909090909090909",

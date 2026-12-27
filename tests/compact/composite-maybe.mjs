@@ -22,4 +22,4 @@ assert.deepEqual(result.result, [
   { is_some: true, value: sample },
   { is_some: false, value: { count: 0n, enabled: false, memo: new Uint8Array(4) } },
 ]);
-console.log('Compact 0.36.1 matched present and absent composite Maybe values');
+console.log('Compact 0.38.0 matched present and absent composite Maybe values');

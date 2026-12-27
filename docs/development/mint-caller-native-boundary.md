@@ -83,7 +83,7 @@ The script runs the following Rust check with fresh temporary artifacts.
 ```sh
 NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-    --no-default-features --features zkir-321 --test confidential_token \
+    --test confidential_token \
     confidential_token_mint_binds_recipient_and_amount_across_calls \
     -- --ignored --exact --nocapture
 ```

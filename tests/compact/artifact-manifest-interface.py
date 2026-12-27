@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests/fixtures/artifact-manifest-interface"
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 
 
 def read_json(path):
@@ -22,8 +22,8 @@ def main():
         raise SystemExit("usage: artifact-manifest-interface.py <compactc> <noctium> <lean-library-path>")
     compactc, noctium, lean_path = sys.argv[1:]
     version = subprocess.check_output([compactc, "--version"], text=True).strip()
-    if not version.startswith("0.36.1 (7fa3a117c "):
-        raise SystemExit(f"expected pinned Compact 0.36.1, got {version}")
+    if not version.startswith("0.38.0 (d542da7d7 "):
+        raise SystemExit(f"expected pinned Compact 0.38.0, got {version}")
 
     experiments = ROOT / "build/experiments"
     experiments.mkdir(parents=True, exist_ok=True)
@@ -32,7 +32,7 @@ def main():
         compact_output = scratch / "compact"
         native_output = scratch / "native"
         subprocess.run(
-            [compactc, "--skip-zk", str(ROOT / "tests/compact/ArtifactManifestInterface.compact"), str(compact_output)],
+            [compactc, "--feature-ledger-10", "--skip-zk", str(ROOT / "tests/compact/ArtifactManifestInterface.compact"), str(compact_output)],
             check=True,
         )
         subprocess.run(
@@ -54,7 +54,7 @@ def main():
         ]:
             if (native_output / file).read_bytes() != (FIXTURE / file).read_bytes():
                 raise SystemExit(f"Noctium output bytes differ from pinned fixture: {file}")
-    print("Compact 0.36.1 and Noctium emitted the pinned two-entrypoint interfaces and payloads")
+    print("Compact 0.38.0 and Noctium emitted the pinned two-entrypoint interfaces and payloads")
 
 
 if __name__ == "__main__":

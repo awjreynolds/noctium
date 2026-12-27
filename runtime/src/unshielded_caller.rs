@@ -1,29 +1,19 @@
-//! Snapshot-bound validation for an unshielded caller input scope.
+//! Snapshot-bound validation for the coin that proves an unshielded caller.
 use crate::{Db, client::Snapshot, proof::ProvedNativeIntent};
 use coin_structure::coin::UserAddress;
-use ledger::structure::{
-    ContractAction, Signature, UnshieldedOffer, Utxo, UtxoOutput, UtxoSpend,
-};
-use serialize::Serializable;
-use std::collections::BTreeSet;
+use ledger::structure::{ContractAction, Signature, UnshieldedOffer, Utxo, UtxoOutput, UtxoSpend};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Error {
-    Empty,
     ZeroValue,
-    Size,
-    MixedOwners,
-    NonCanonicalOrder,
-    DuplicateOutpoint,
     SpendNotInSnapshot,
     InvalidOffer,
 }
 
-/// The exact ordered spend inputs accepted against one retained client snapshot.
+/// The exact spend accepted against one retained client snapshot.
 pub(crate) struct SnapshotUnshieldedSpendScope<'snapshot> {
     snapshot: &'snapshot Snapshot,
-    address: UserAddress,
-    spends: Vec<UtxoSpend>,
+    spend: UtxoSpend,
 }
 
 impl<'snapshot> SnapshotUnshieldedSpendScope<'snapshot> {
@@ -32,82 +22,42 @@ impl<'snapshot> SnapshotUnshieldedSpendScope<'snapshot> {
     }
 
     pub(crate) fn address(&self) -> UserAddress {
-        self.address
+        UserAddress::from(self.spend.owner.clone())
     }
 
-    /// Build the guaranteed offer with one same-owner return per exact spend.
+    /// Build the guaranteed offer that returns the spent coin to its owner.
     ///
-    /// The signatures stay empty here. The later approved `Intent::sign` stage
-    /// fills them from the caller's signing keys.
+    /// The signature stays empty here. The later approved `Intent::sign` stage
+    /// fills it from the caller's signing key.
     pub(crate) fn guaranteed_offer(&self) -> UnshieldedOffer<Signature, Db> {
-        let inputs = self.spends.clone().into();
-        let outputs = self
-            .spends
-            .iter()
-            .map(|spend| UtxoOutput {
-                value: spend.value,
-                owner: self.address,
-                type_: spend.type_.clone(),
-            })
-            .collect::<Vec<_>>()
-            .into();
-
+        let returned = UtxoOutput {
+            value: self.spend.value,
+            owner: self.address(),
+            type_: self.spend.type_,
+        };
         UnshieldedOffer {
-            inputs,
-            outputs,
+            inputs: vec![self.spend.clone()].into(),
+            outputs: vec![returned].into(),
             signatures: Default::default(),
         }
     }
 }
 
-/// Validate ledger-ordered, owner-consistent spends against the snapshot's exact UTXO keys.
-pub(crate) fn check_snapshot_spends<'snapshot>(
+/// Validate a spend against the snapshot's exact UTXO keys.
+pub(crate) fn check_snapshot_spend<'snapshot>(
     snapshot: &'snapshot Snapshot,
-    spends: &[UtxoSpend],
+    spend: &UtxoSpend,
 ) -> Result<SnapshotUnshieldedSpendScope<'snapshot>, Error> {
-    let Some(first) = spends.first() else {
-        return Err(Error::Empty);
-    };
-
-    let limit = snapshot.state.parameters.limits.transaction_byte_limit;
-    spends.iter().try_fold(0u64, |size, spend| {
-        if spend.value == 0 {
-            return Err(Error::ZeroValue);
-        }
-        let length = u64::try_from(spend.serialized_size()).map_err(|_| Error::Size)?;
-        size.checked_add(length)
-            .filter(|&total| total <= limit)
-            .ok_or(Error::Size)
-    })?;
-
-    let owner = &first.owner;
-    if spends.iter().any(|spend| &spend.owner != owner) {
-        return Err(Error::MixedOwners);
+    if spend.value == 0 {
+        return Err(Error::ZeroValue);
     }
-    if !spends.is_sorted() {
-        return Err(Error::NonCanonicalOrder);
+    let live = &snapshot.state.utxo.utxos;
+    if !live.contains_key(&Utxo::from(spend.clone())) {
+        return Err(Error::SpendNotInSnapshot);
     }
-
-    let mut outpoints = BTreeSet::new();
-    if spends
-        .iter()
-        .any(|spend| !outpoints.insert((spend.intent_hash.clone(), spend.output_no)))
-    {
-        return Err(Error::DuplicateOutpoint);
-    }
-
-    for spend in spends {
-        let utxo = Utxo::from(spend.clone());
-        if !snapshot.state.utxo.utxos.contains_key(&utxo) {
-            return Err(Error::SpendNotInSnapshot);
-        }
-    }
-
-    let address = UserAddress::from(owner.clone());
     Ok(SnapshotUnshieldedSpendScope {
         snapshot,
-        address,
-        spends: spends.to_vec(),
+        spend: spend.clone(),
     })
 }
 
@@ -127,30 +77,28 @@ pub(crate) fn validate_guaranteed_caller_offer(
         .guaranteed_unshielded_offer
         .as_deref()
         .ok_or(Error::InvalidOffer)?;
-    if !offer.signatures.is_empty()
-        || offer.inputs.len() != offer.outputs.len()
-        || u64::try_from(offer.inputs.len()).map_err(|_| Error::Size)?
-            > snapshot.state.parameters.limits.transaction_byte_limit
-    {
-        return Err(Error::InvalidOffer);
-    }
-    let spends: Vec<UtxoSpend> = (&offer.inputs).into();
-    let scope = check_snapshot_spends(snapshot, &spends)?;
-    if *offer != scope.guaranteed_offer() {
+    let spend = offer.inputs.get(0).ok_or(Error::InvalidOffer)?;
+    if *offer != check_snapshot_spend(snapshot, spend)?.guaranteed_offer() {
         return Err(Error::InvalidOffer);
     }
     Ok(())
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::client::ChainIdentity;
     use base_crypto::{hash::HashOutput, time::Timestamp};
     use coin_structure::coin::{NIGHT, UnshieldedTokenType};
-    use ledger::structure::{LedgerState, SignatureVerifyingKey, UtxoMeta, UtxoState};
-    use onchain_runtime::context::BlockContext;
+    use ledger::structure::{
+        ContractCall, LedgerState, ProofVersioned, SignatureVerifyingKey, UtxoMeta, UtxoState,
+    };
+    use onchain_runtime::{context::BlockContext, state::EntryPointBuf};
+    use rand::{Rng, SeedableRng, rngs::StdRng};
     use storage::arena::Sp;
+    use transient_crypto::{curve::Fr, proofs::Proof};
+
+    type Offer = UnshieldedOffer<Signature, Db>;
 
     fn test_spend(value: u128, token: UnshieldedTokenType, hash: u8) -> UtxoSpend {
         UtxoSpend {
@@ -162,7 +110,7 @@ mod tests {
         }
     }
 
-    fn snapshot_with(spends: &[UtxoSpend]) -> Snapshot {
+    pub(crate) fn snapshot_with(spends: &[UtxoSpend]) -> Snapshot {
         let utxos = spends
             .iter()
             .fold(UtxoState::<Db>::default(), |state, spend| {
@@ -192,52 +140,128 @@ mod tests {
     }
 
     #[test]
-    fn accepted_scope_builds_exact_balanced_guaranteed_offer() {
+    fn a_live_coin_returns_to_its_owner_in_full() {
         let token = UnshieldedTokenType(HashOutput([0x44; 32]));
-        let mut spends = vec![test_spend(9, NIGHT, 2), test_spend(4, token, 1)];
-        spends.sort();
-        let snapshot = snapshot_with(&spends);
+        for spend in [test_spend(9, NIGHT, 2), test_spend(4, token, 1)] {
+            let snapshot = snapshot_with(std::slice::from_ref(&spend));
+            let scope = check_snapshot_spend(&snapshot, &spend).unwrap();
+            let owner = UserAddress::from(spend.owner.clone());
+            assert_eq!(scope.address(), owner);
+            assert_eq!(scope.snapshot().height, snapshot.height);
 
-        let scope = check_snapshot_spends(&snapshot, &spends).unwrap();
-        assert_eq!(scope.address(), UserAddress::from(spends[0].owner.clone()));
-        assert_eq!(scope.snapshot().height, snapshot.height);
-
-        let offer = scope.guaranteed_offer();
-        let offer_inputs: Vec<UtxoSpend> = (&offer.inputs).into();
-        let offer_outputs: Vec<UtxoOutput> = (&offer.outputs).into();
-        assert_eq!(offer_inputs, spends);
-        assert_eq!(offer_outputs.len(), spends.len());
-        for (spend, output) in spends.iter().zip(&offer_outputs) {
+            let offer = scope.guaranteed_offer();
+            let inputs: Vec<UtxoSpend> = (&offer.inputs).into();
+            let outputs: Vec<UtxoOutput> = (&offer.outputs).into();
+            assert_eq!(inputs, [spend.clone()]);
             assert_eq!(
-                output,
-                &UtxoOutput {
+                outputs,
+                [UtxoOutput {
                     value: spend.value,
-                    owner: scope.address(),
-                    type_: spend.type_.clone(),
-                }
+                    owner,
+                    type_: spend.type_,
+                }]
             );
+            assert_eq!(offer.signatures.len(), 0);
         }
-        assert!(offer_outputs.is_sorted());
-        assert_eq!(offer.signatures.len(), 0);
+    }
 
-        let mut wrong_value = spends[0].clone();
-        wrong_value.value += 1;
-        assert!(matches!(
-            check_snapshot_spends(&snapshot, &[wrong_value]),
-            Err(Error::SpendNotInSnapshot)
-        ));
+    fn refusal(snapshot: &Snapshot, spend: &UtxoSpend) -> Option<Error> {
+        check_snapshot_spend(snapshot, spend).err()
+    }
+
+    #[test]
+    fn a_coin_that_is_not_live_or_is_worth_nothing_is_refused() {
+        let live = test_spend(9, NIGHT, 2);
+        let snapshot = snapshot_with(std::slice::from_ref(&live));
+        assert_eq!(refusal(&snapshot, &live), None);
+
+        let wrong_value = UtxoSpend {
+            value: 10,
+            ..live.clone()
+        };
+        let wrong_owner = UtxoSpend {
+            owner: SignatureVerifyingKey::ECDSA(Default::default()),
+            ..live
+        };
+        for spend in [wrong_value, wrong_owner] {
+            assert_eq!(refusal(&snapshot, &spend), Some(Error::SpendNotInSnapshot));
+        }
 
         let zero = test_spend(0, NIGHT, 3);
-        assert!(matches!(
-            check_snapshot_spends(&snapshot_with(std::slice::from_ref(&zero)), &[zero]),
-            Err(Error::ZeroValue)
-        ));
+        let snapshot = snapshot_with(std::slice::from_ref(&zero));
+        assert_eq!(refusal(&snapshot, &zero), Some(Error::ZeroValue));
+    }
 
-        let mut mixed_owner = spends[0].clone();
-        mixed_owner.owner = SignatureVerifyingKey::ECDSA(Default::default());
-        assert!(matches!(
-            check_snapshot_spends(&snapshot, &[spends[0].clone(), mixed_owner]),
-            Err(Error::MixedOwners)
-        ));
+    fn call_with(offer: Option<Offer>) -> ProvedNativeIntent {
+        let call = ContractAction::Call(Sp::new(ContractCall {
+            address: Default::default(),
+            entry_point: EntryPointBuf(b"observe".to_vec()),
+            guaranteed_transcript: None,
+            fallible_transcript: None,
+            communication_commitment: Fr::from(1u64),
+            proof: ProofVersioned::V4(Proof::from_bytes(Vec::new())),
+        }));
+        ProvedNativeIntent {
+            guaranteed_unshielded_offer: offer.map(Sp::new),
+            fallible_unshielded_offer: None,
+            actions: vec![call].into(),
+            dust_actions: None,
+            ttl: Timestamp::from_secs(1),
+            binding_commitment: StdRng::seed_from_u64(1).r#gen(),
+        }
+    }
+
+    #[test]
+    fn only_the_full_return_of_one_live_coin_to_its_owner_is_admitted() {
+        let spend = test_spend(9, NIGHT, 2);
+        let snapshot = snapshot_with(std::slice::from_ref(&spend));
+        let offer = check_snapshot_spend(&snapshot, &spend)
+            .unwrap()
+            .guaranteed_offer();
+        let returned = offer.outputs.get(0).unwrap().clone();
+        let returning = |outputs: Vec<UtxoOutput>| {
+            let changed = Offer {
+                outputs: outputs.into(),
+                ..offer.clone()
+            };
+            validate_guaranteed_caller_offer(&snapshot, &call_with(Some(changed)))
+        };
+        assert_eq!(returning(vec![returned.clone()]), Ok(()));
+
+        let other_key = SignatureVerifyingKey::ECDSA(Default::default());
+        let changed_returns = [
+            UtxoOutput {
+                value: spend.value + 1,
+                ..returned.clone()
+            },
+            UtxoOutput {
+                value: spend.value - 1,
+                ..returned.clone()
+            },
+            UtxoOutput {
+                owner: UserAddress::from(other_key),
+                ..returned.clone()
+            },
+            UtxoOutput {
+                type_: UnshieldedTokenType(HashOutput([0x44; 32])),
+                ..returned.clone()
+            },
+        ];
+        for output in changed_returns {
+            assert_eq!(returning(vec![output]), Err(Error::InvalidOffer));
+        }
+        assert_eq!(returning(vec![]), Err(Error::InvalidOffer));
+        assert_eq!(
+            returning(vec![returned.clone(), returned]),
+            Err(Error::InvalidOffer)
+        );
+        assert_eq!(
+            validate_guaranteed_caller_offer(&snapshot, &call_with(None)),
+            Err(Error::InvalidOffer)
+        );
+        assert_eq!(
+            validate_guaranteed_caller_offer(&snapshot_with(&[]), &call_with(Some(offer))),
+            Err(Error::SpendNotInSnapshot)
+        );
     }
 }

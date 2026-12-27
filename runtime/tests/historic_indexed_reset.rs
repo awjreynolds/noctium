@@ -1,22 +1,22 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    artifacts, check,
+    Db, Execution, Plan, Value, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
     create_state, field_decimal,
     merkle::merkle_tree_at,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Execution, Plan, Value,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -373,23 +373,28 @@ fn selected_historic_indexed_transitions_match_compact_and_preserve_sibling() {
             assert_eq!(state_bytes(&inspection.after.state), state_bytes(&state));
             let mut altered = inspection.preimage;
             altered.public_transcript_outputs[0] = Fr::from(0u64);
-            assert!(altered.check(&inspect.1).is_err());
+            refused(
+                altered.check(&inspect.1),
+                "Public transcript input mismatch",
+            );
         }
     }
 
     let before_invalid = state_bytes(&state);
-    assert!(prepare(
-        &sparse.0,
-        &BTreeMap::from([
-            ("owner".into(), owner(7)),
-            ("position".into(), json!("4")),
-            ("leafHash".into(), owner(1)),
-        ]),
-        &state,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &sparse.0,
+            &BTreeMap::from([
+                ("owner".into(), owner(7)),
+                ("position".into(), json!("4")),
+                ("leafHash".into(), owner(1)),
+            ]),
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .is_err()
+    );
     assert_eq!(state_bytes(&state), before_invalid);
     assert_eq!(snapshot(&sparse.0, &state, 8), sibling);
 

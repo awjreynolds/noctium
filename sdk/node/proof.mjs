@@ -4,11 +4,21 @@ import { fileURLToPath } from "node:url"
 import { isAbsolute } from "node:path"
 import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 
+async function readParameters(read) {
+  let bytes
+  try { bytes = await read() }
+  catch { throw new SdkError("provider_failed") }
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) throw new SdkError("invalid_value")
+  return new Uint8Array(bytes)
+}
+
 export function openProofHost(options) {
-  const config = structuredClone(options)
+  const {chainParameters, ...rest} = options
+  const config = structuredClone(rest)
   config.addonPath ??= fileURLToPath(new URL("./noctium_node.node", import.meta.url))
   for (const path of [config.addonPath, config.runtimePath, config.srsPath, config.bundleDirectory])
     if (!isAbsolute(path)) throw new SdkError("invalid_value")
+  if (typeof chainParameters !== "function") throw new SdkError("invalid_value")
   const host = Object.freeze({
     ...protocolVersions,
     capabilities: Object.freeze(["prove"]), binding: Object.freeze(config.binding)
@@ -41,6 +51,9 @@ export function openProofHost(options) {
       }))
       active.set(worker, {abort, stopped})
       worker.once("error", () => cancel(new SdkError("proof_failed")))
+      readParameters(chainParameters).then(bytes => {
+        if (!done) worker.postMessage({kind: "start", chainParameters: bytes})
+      }, cancel)
       worker.on("message", async message => {
         if (done) return
         try {

@@ -73,7 +73,7 @@ private def eitherSchema : Except String Lean.Json := do
 
 private def entryPlanJson : Except String Lean.Json := do
   let plan ← (Backend.Impact.lower NativeScalarEitherReturns.state eitherEntry).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `NativeScalarEitherReturns
+  pure (Compiler.nativePlanJson TargetProfile.current `NativeScalarEitherReturns
     NativeScalarEitherReturns.state none eitherEntry plan)
 
 #guard eitherId == "NativeScalarEitherReturns.EitherLeftUInt8RightUInt16"

@@ -19,17 +19,17 @@ def op (c : Concrete) : Action := fun m => applyOp m c
 
 variable {xs : Ledger} {reads : List Cell} {rest : Stack} {node : Node} {i : Nat}
 
-private theorem arrayKey_field (small : i < 256) : arrayKey (fieldCell i) = some i := by
+private theorem arrayKey_slot (small : i < 256) : arrayKey (slotCell i) = some i := by
   have : (scalar i).val = i := scalar_no_wrap i (Nat.lt_trans small (by decide))
-  simp [arrayKey, fieldCell, NativeState.field, this, small]
+  simp [arrayKey, slotCell, NativeState.slotKey, NativeState.sized, this, small]
 
-private theorem get_slot (small : i < 256) : getChild (.array xs) (fieldCell i) = xs[i]? := by
-  rw [getChild, arrayKey_field small]
+private theorem get_slot (small : i < 256) : getChild (.array xs) (slotCell i) = xs[i]? := by
+  rw [getChild, arrayKey_slot small]
   rfl
 
 private theorem set_slot {value : Node} (small : i < 256) (inside : i < xs.length) :
-    setChild (.array xs) (fieldCell i) value = some (.array (xs.set i value)) := by
-  rw [setChild, arrayKey_field small]
+    setChild (.array xs) (slotCell i) value = some (.array (xs.set i value)) := by
+  rw [setChild, arrayKey_slot small]
   simp [guard, inside]
 
 private theorem index_get (ks : List (List Nat)) (s : _root_.Bool) :
@@ -153,11 +153,11 @@ private theorem in_range {node : Node} (found : xs[i]? = some node) : i < xs.len
 
 private theorem path_step (save : _root_.Bool) (ks : List (List Nat)) (m : Machine) :
     op (.indexPath i save ks) m =
-      (index save (fieldCell i :: ks.map Cell.bytes32) m.stack).map fun s =>
+      (index save (slotCell i :: ks.map Cell.bytes32) m.stack).map fun s =>
         { m with stack := s } := by
   change ([Opcode.idx save _].foldlM step m) = _
   simp only [List.foldlM_cons, List.foldlM_nil, step]
-  cases index save (fieldCell i :: ks.map Cell.bytes32) m.stack <;> rfl
+  cases index save (slotCell i :: ks.map Cell.bytes32) m.stack <;> rfl
 
 theorem single (m : Machine) (c : Opcode) : [c].foldlM step m = step m c := by
   simp only [List.foldlM_cons, List.foldlM_nil]
@@ -256,7 +256,7 @@ private theorem open_run (small : i < 256) (ks : List (List Nat)) :
     | none => (xs[i]?).bind (getPath · ks) = none := by
   have shape : op (.indexPath i Bool.true ks) (start xs reads) = (xs[i]?).bind fun node =>
       (index Bool.true (ks.map Cell.bytes32) (⟨Bool.true, node⟩ ::
-        ⟨Bool.false, .cell (fieldCell i)⟩ :: ⟨Bool.true, .array xs⟩ :: [])).map fun s =>
+        ⟨Bool.false, .cell (slotCell i)⟩ :: ⟨Bool.true, .array xs⟩ :: [])).map fun s =>
           ⟨s, reads⟩ := by
     rw [path_step]
     change (index Bool.true _ (⟨Bool.true, .array xs⟩ :: [])).map _ = _
@@ -268,7 +268,7 @@ private theorem open_run (small : i < 256) (ks : List (List Nat)) :
   | some node =>
     simp only [Option.bind_some]
     have below := index_set (node := node)
-      (rest := [⟨Bool.false, .cell (fieldCell i)⟩, ⟨Bool.true, .array xs⟩]) ks
+      (rest := [⟨Bool.false, .cell (slotCell i)⟩, ⟨Bool.true, .array xs⟩]) ks
     split at below
     · rename_i stack eq
       obtain ⟨child, tail, rfl, at_, build⟩ := below
@@ -281,6 +281,26 @@ private theorem open_run (small : i < 256) (ks : List (List Nat)) :
     · rename_i eq
       rw [eq]
       exact below
+
+/-- Replace a scalar slot. -/
+theorem cell_run (small : i < 256) (inside : i < xs.length) (c : NativeState.Cell) :
+    performs [op (.scalar (.push (NativeState.slotKey i) Bool.false)),
+      op (.scalar (.push c Bool.true)), op (.scalar (.insert 1))] (start xs reads) =
+        some (start (xs.set i (.cell (.scalar c))) reads) := by
+  have first : op (.scalar (.push (NativeState.slotKey i) Bool.false)) (start xs reads) =
+      some ⟨⟨Bool.false, .cell (slotCell i)⟩ :: (start xs reads).stack, reads⟩ := rfl
+  have second : op (.scalar (.push c Bool.true))
+      ⟨⟨Bool.false, .cell (slotCell i)⟩ :: (start xs reads).stack, reads⟩ = some
+        ⟨⟨Bool.true, .cell (.scalar c)⟩ :: ⟨Bool.false, .cell (slotCell i)⟩ ::
+          (start xs reads).stack, reads⟩ := rfl
+  have third : op (.scalar (.insert 1))
+      ⟨⟨Bool.true, .cell (.scalar c)⟩ :: ⟨Bool.false, .cell (slotCell i)⟩ ::
+        (start xs reads).stack, reads⟩ = some (start (xs.set i (.cell (.scalar c))) reads) := by
+    simp only [op_insert, step, start, insertPath, set_slot small inside]
+    rfl
+  simp only [performs, List.foldlM_cons, List.foldlM_nil, first, second, third,
+    Option.bind_eq_bind, Option.bind_some]
+  rfl
 
 /-- Write a value under the last key of a path. `make` is any instruction sequence that
 pushes the value as a strong item. -/
@@ -327,7 +347,7 @@ theorem remove_run (small : i < 256) (parents : List (List Nat)) (key : List Nat
   unfold removeOp
   simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or, List.dropLast_concat,
     Option.bind_eq_bind, Option.bind_some, List.length_append, List.length_singleton]
-  cases eq : index Bool.true (fieldCell i :: parents.map Cell.bytes32)
+  cases eq : index Bool.true (slotCell i :: parents.map Cell.bytes32)
       (start xs reads).stack with
   | none =>
     rw [eq] at opened
@@ -429,7 +449,7 @@ private def consOps (fields : List Scalar) : List Opcode :=
 
 private theorem push_expand (key : List Nat) (fields : List Scalar) :
     expand (.listPushFront i [key] .memo fields) =
-      some (.idx Bool.true [fieldCell i, .bytes32 key] :: (consOps fields ++ [.ins 3])) := rfl
+      some (.idx Bool.true [slotCell i, .bytes32 key] :: (consOps fields ++ [.ins 3])) := rfl
 
 private theorem cons_run (fields : List Scalar) (head tail : Node) (n : Nat) (rest : Stack) :
     (consOps fields).foldlM step ⟨⟨Bool.true, .array [head, tail, .cell (.u64 n)]⟩ :: rest, reads⟩ =
@@ -470,7 +490,7 @@ theorem list_push_run (small : i < 256) (key : List Nat) (fields : List Scalar) 
         simp only [Option.bind_some, guard]
         split <;> try rfl
         rw [push_expand, show expand (.indexPath i Bool.true [key]) =
-          some [.idx Bool.true [fieldCell i, .bytes32 key]] from rfl]
+          some [.idx Bool.true [slotCell i, .bytes32 key]] from rfl]
         simp only [pure, Option.bind_some, List.foldlM_cons, List.foldlM_nil, List.foldlM_append,
           Option.bind_eq_bind, Option.bind_assoc]
         congr 1

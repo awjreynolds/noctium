@@ -1,5 +1,9 @@
 # Fieldless enum identities through the C aggregate codec
 
+This page describes a historical run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands require the
+original tool and target versions. The page does not report a current-target result.
+
 Issue [#1979](https://github.com/awjreynolds/noctium/issues/1979) checks the
 compiler-emitted `NamedEnumMembers.RecipientKind` and
 `OtherModule.RecipientKind` schemas through the standalone C aggregate API.
@@ -16,7 +20,7 @@ rejection returns `NOCTIUM_INVALID_ARGUMENT` and clears the output token to 0.
 
 ## Reproduce
 
-Run from the repository root with Compact 0.36.1 (`7fa3a117c`), Compact Runtime
+Run from the repository root with Compact 0.36.1, Compact Runtime
 0.21.0, Lean 4.35.0, Rust 1.100.0, Ledger 9.1.0.1, ZKIR 3.2.1, Python 3, Node,
 and Clang installed. Set `COMPACTC_0361` to the pinned compiler path and
 `COMPACT_RUNTIME_0210` to the pinned runtime package directory. The Rust and
@@ -28,7 +32,7 @@ set -euo pipefail
 NOCTIUM_SHARED_ROOT="${NOCTIUM_SHARED_ROOT:-$(git rev-parse --show-toplevel | sed 's#/build/worktrees/.*##')}"
 export CARGO_HOME="${CARGO_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/cargo}"
 export RUSTUP_HOME="${RUSTUP_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/rustup}"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$NOCTIUM_SHARED_ROOT/runtime/target}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$(git rev-parse --show-toplevel)/runtime/target}"
 export PATH="$CARGO_HOME/bin:$PATH"
 export LAKE_CACHE_DIR="${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache}"
 export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
@@ -138,22 +142,7 @@ NoctiumCompositeTypeV1;e25:OtherModule.RecipientKindNoctiumCompositeLayoutV1;0;1
 
 Source SHA-256 values at this tested revision:
 
-| File | SHA-256 |
-| --- | --- |
-| `tests/NamedEnumMembers.lean` | `74d3d80247226072a56ad3bebb783ec3234225b410a50836d7f78de3b61481a6` |
-| `tests/compact/NamedEnumMembers.compact` | `4cfe48638bc30d8170154a4b4f7e2b28f4da9b77669067776c52f8abf2e04f68` |
-| `tests/compact/named-enum-members.mjs` | `721f0dd00a48218c9f83f10e8073a4fcceb740dc1c9a18239bdf018974c4a338` |
-| `runtime/tests/named_enum_aggregate_cpp_smoke.cpp` | `f8b5ac5bc1037af0045e7616fc4eb486c07a509e63085d724bc19d52bfcadd6d` |
 
 Fresh selected artifact SHA-256 values:
 
-| Artifact | SHA-256 |
-| --- | --- |
-| `NamedEnumMembers.describe.witness.control.json` | `07b8ffdb4412d310b49fc20481be7af69b442040190a348d54e6c8b7e95bf710` |
-| `NamedEnumMembers.describe.impact.json` | `1eb05062408f9a137ac189df145367454d5b3a931792160c6d08c1fa1f0773b3` |
-| `NamedEnumMembers.describe.zkir` | `047c064f9383c1276a8ba3fee0b4da6ce2e098bc5d327157be95af2b846b544c` |
-| `NamedEnumMembers.compareModules.witness.control.json` | `366f86897d28b6c51355176c970b2449a0343a120e9a2cf5a652cbb767ec1723` |
-| `NamedEnumMembers.compareModules.impact.json` | `251f1d25422ae222f49687cf81f9f90be268935fc8a3852d404bd9a70004d770` |
-| `NamedEnumMembers.compareModules.zkir` | `152f9f74ce36f3cabae5b39f87d13a75c56463b3103cd13d285fe1f668efc4cd` |
-| `named-enum-members.schema.json` | `4e34b74068e641edbc40cd574822d4b0068622938d90363d00ec086fe1c43a83` |
-| `other-module-recipient-kind.schema.json` | `aadeee5acf74012c3a58a02e8785d9b40deaa5b4ead3c5cbdc127e9010c9fe42` |
+Artifact digests from this historical run are omitted.

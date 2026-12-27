@@ -4,8 +4,8 @@ import Noctium
 import XCTest
 
 final class ForeignPointMerklePathTests: XCTestCase {
-    private let planDigest = "201a5ebd7b61427d0b8b88179135146195be2cda89f9f142fc1d5b80f52a5084"
-    private let stateDigest = "fcf23529bf18e87872137e8b3370801aadafac3d2691d033aa4b4eefe7be1873"
+    private let planDigest = "489f0de32a818e8ddacf45779a490eca8f78f9820761eaa981e94c50eb68ef91"
+    private let stateDigest = "97f18bba54cc02276a6c7983d6405b9e4f259487ad1081031b2fc94bb912ba5a"
     private let compactDigest = "0a86d7267fbd23a16573d8118e62c8561ad980c73872c3b14a938321979d4468"
     private let expectedRoot = "17865294659918532450170579375912081156927611529862550924677711585931925144957"
     private let generator = Array(Data(hex: "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"))

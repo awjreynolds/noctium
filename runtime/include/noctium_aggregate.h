@@ -8,7 +8,15 @@ extern "C" {
 #define NOCTIUM_AGGREGATE_ABI_VERSION 1u
 #define NOCTIUM_AGGREGATE_MAX_BYTES 1048576u
 #define NOCTIUM_AGGREGATE_MAX_BUFFERS 64u
-/* ABI version 1. Status codes match noctium_runtime.h. Inputs are borrowed
+enum {
+  NOCTIUM_AGGREGATE_OK = 0,
+  NOCTIUM_AGGREGATE_INVALID_ARGUMENT = 1,
+  NOCTIUM_AGGREGATE_INVALID_HANDLE = 2,
+  NOCTIUM_AGGREGATE_LIMIT = 5,
+  NOCTIUM_AGGREGATE_INTERNAL = 6,
+  NOCTIUM_AGGREGATE_BUFFER_TOO_SMALL = 7
+};
+/* ABI version 1. Inputs are borrowed
  * UTF-8 schema/value JSON or canonical aggregate wire bytes. Output tokens use
  * a separate namespace and each successful allocation requires buffer_free.
  * Tokens are process-local ownership IDs, not security capabilities.

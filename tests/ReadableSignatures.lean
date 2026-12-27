@@ -44,8 +44,8 @@ noctium_contract ReadableSignatures where
   end
 end
 
+/-- undisclosed private provider result 'ed25519Signature' -/
 #guard_msgs (substring := true) in
-/- error: undisclosed private -/
 noctium_witness_circuit rejectsUndisclosedSignatureResult using ed25519Wire where
   public message : Bytes 0
   public key : Curve25519Point

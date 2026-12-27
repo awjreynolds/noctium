@@ -22,7 +22,7 @@ def expectedPlan : Plan := {
     .dup, .index 1, .popeq (fieldRef "storedCampaign"),
     .dup, .index 2, .push (fieldRef "nullifier"), .member, .popeq (.bit Bool.false),
     .index 2 Bool.true, .push (fieldRef "nullifier"),
-    .push (.field (.select (.bool Bool.true) (.native 1) (.native 0))) Bool.true,
+    .push (.sized 1 (.select (.bool Bool.true) (.native 1) (.native 0))) Bool.true,
     .insert 2]
   reads := [{name := "root", ty := .native}, {name := "campaign", ty := .native},
     {name := "suppliedNullifier", ty := .native}, {name := "storedRoot", ty := .native},
@@ -42,12 +42,12 @@ theorem plan_lowered :
   rw [Backend.Impact.lower, plan_and_boundaries]
   rfl
 
-def planJson := Compiler.nativePlanJson TargetProfile.selected321 `PrivateClaim
+def planJson := Compiler.nativePlanJson TargetProfile.current `PrivateClaim
   PrivateClaim.state PrivateClaim.constructor compiledEntry expectedPlan Bool.false
 
-theorem checked (relation : Lean.Json) :
-    Compiler.nativePlanJsonChecked TargetProfile.selected321 `PrivateClaim PrivateClaim.state
-      PrivateClaim.constructor compiledEntry expectedPlan Bool.false [] (some relation) =
+theorem checked :
+    Compiler.nativePlanJsonChecked TargetProfile.current `PrivateClaim PrivateClaim.state
+      PrivateClaim.constructor compiledEntry expectedPlan Bool.false =
         .ok planJson := by
   with_unfolding_all rfl
 
@@ -68,8 +68,8 @@ theorem decoded (symbols : List Verification.NativeStateJson.SymbolicOp)
   unfold Verification.NativeStateJson.decode at ok
   rw [operations] at ok
   simp only [bind_ok] at ok
-  -- The decoder checks the header, state, ordered reads and guards before reading operations.
-  iterate 15 obtain ⟨_, _, ok⟩ := ok
+  -- The decoder checks the header, layout, state, ordered reads and guards before reading operations.
+  iterate 16 obtain ⟨_, _, ok⟩ := ok
   obtain ⟨body, hbody, rows, hrows, h⟩ := ok
   cases hbody
   let expectedRows := (Compiler.nativeOperationsJson expectedPlan).getArr?.toOption.getD #[]
@@ -83,8 +83,8 @@ private theorem wrapper_plan {state : List StateDecl} {ep : Entrypoint}
     Backend.Impact.lower state ep = .ok actual := by
   unfold Backend.Zkir.lowerPrunedEntrypoint at produced
   simp only [bind_ok] at produced
-  obtain ⟨plan, lowering, rest⟩ := produced
-  cases pair : (Backend.Zkir.lowerEntrypointBody ep plan).run {} with
+  obtain ⟨plan, lowering, nested, _, rest⟩ := produced
+  cases pair : (Backend.Zkir.lowerEntrypointBody ep nested).run {} with
   | mk value result =>
     simp only [pair, bind_ok] at rest
     obtain ⟨_, _, emitted, _, final⟩ := rest
@@ -98,10 +98,10 @@ theorem emitted {actual : Plan} {relation : Lean.Json} {rewrites : Backend.Zkir.
     (produced : Backend.Zkir.lowerPrunedEntrypoint PrivateClaim.state compiledEntry rewrites =
       .ok (actual, relation)) :
     actual = expectedPlan ∧
-    Compiler.nativePlanJsonChecked TargetProfile.selected321 `PrivateClaim PrivateClaim.state
-      PrivateClaim.constructor compiledEntry actual Bool.false [] (some relation) =
+    Compiler.nativePlanJsonChecked TargetProfile.current `PrivateClaim PrivateClaim.state
+      PrivateClaim.constructor compiledEntry actual Bool.false =
         .ok planJson := by
   have exactPlan := Except.ok.inj ((wrapper_plan produced).symm.trans plan_lowered)
-  exact ⟨exactPlan, exactPlan.symm ▸ checked relation⟩
+  exact ⟨exactPlan, exactPlan.symm ▸ checked⟩
 
 end Noctium.PrivateClaimImpactLowering

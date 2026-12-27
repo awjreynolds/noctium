@@ -26,9 +26,9 @@ theorem readMap_scalar_chunk (state : List StateDecl) (name destination : String
     ∃ slot, state.findIdx? (·.name == name) = some slot ∧
       after.operations = before.operations ++
         [.dup,
-          .mapIndex slot (.field (GenericStateWriteEvaluation.scalarProjection
+          .mapIndex slot (Impact.storedAligned keyTy (GenericStateWriteEvaluation.scalarProjection
             keySupport keyExpr)),
-          .popeq (.field (GenericStateReadCellEvaluation.readExpression
+          .popeq (Impact.storedAligned valueTy (GenericStateReadCellEvaluation.readExpression
             valueSupport destination))] ∧
       after.reads = before.reads ++ [{name := destination, ty := valueTy}] := by
   simp only [Impact.appendEffect, bind_ok] at accepted
@@ -41,7 +41,7 @@ theorem readMap_scalar_chunk (state : List StateDecl) (name destination : String
       | some index => (pure index : Except String Nat)
       | none => throw s!"unknown ledger state '{name}'") = .ok slot at slotAccepted
     exact slotAccepted
-  have keyShape : alignedKey = .field
+  have keyShape : alignedKey = Impact.storedAligned keyTy
       (GenericStateWriteEvaluation.scalarProjection keySupport keyExpr) := by
     cases keySupport with
     | native =>
@@ -49,14 +49,14 @@ theorem readMap_scalar_chunk (state : List StateDecl) (name destination : String
         .ok alignedKey at keyAccepted
       exact (Except.ok.inj keyAccepted).symm
     | bool =>
-      change (Except.ok (.field (.select keyExpr (.native 1) (.native 0))) :
+      change (Except.ok (.sized 1 (.select keyExpr (.native 1) (.native 0))) :
         Except String Impact.Aligned) = .ok alignedKey at keyAccepted
       exact (Except.ok.inj keyAccepted).symm
     | uint maximum =>
-      change (Except.ok (.field (.cast .native keyExpr)) :
+      change (Except.ok (.sized (unsignedByteWidth maximum) (.cast .native keyExpr)) :
         Except String Impact.Aligned) = .ok alignedKey at keyAccepted
       exact (Except.ok.inj keyAccepted).symm
-  have readShape : readValue = .popeq (.field
+  have readShape : readValue = .popeq (Impact.storedAligned valueTy
       (GenericStateReadCellEvaluation.readExpression valueSupport destination)) := by
     cases valueSupport with
     | native =>
@@ -65,21 +65,22 @@ theorem readMap_scalar_chunk (state : List StateDecl) (name destination : String
       exact (Except.ok.inj readValueAccepted).symm
     | bool =>
       change (Except.ok (.popeq
-        (.field (.cast .native (.ref destination : Expr .bool))) :
+        (.sized 1 (.cast .native (.ref destination : Expr .bool))) :
         Impact.Op) : Except String Impact.Op) = .ok readValue at readValueAccepted
       exact (Except.ok.inj readValueAccepted).symm
     | uint maximum valid =>
       change (Except.ok (.popeq
-        (.field (.cast .native (.ref destination : Expr (.uint maximum)))) :
+        (.sized (unsignedByteWidth maximum)
+          (.cast .native (.ref destination : Expr (.uint maximum)))) :
         Impact.Op) : Except String Impact.Op) = .ok readValue at readValueAccepted
       exact (Except.ok.inj readValueAccepted).symm
   rw [keyShape, readShape] at resultAccepted
   change (Except.ok ({ before with
     operations := before.operations ++
       [.dup,
-        .mapIndex slot (.field (GenericStateWriteEvaluation.scalarProjection
+        .mapIndex slot (Impact.storedAligned keyTy (GenericStateWriteEvaluation.scalarProjection
           keySupport keyExpr)),
-        .popeq (.field (GenericStateReadCellEvaluation.readExpression
+        .popeq (Impact.storedAligned valueTy (GenericStateReadCellEvaluation.readExpression
           valueSupport destination))]
     reads := before.reads ++ [{name := destination, ty := valueTy}] } : Impact.Plan)) =
       .ok after at resultAccepted
@@ -103,8 +104,8 @@ theorem readMap_candidate_eval (state : List StateDecl) (name destination : Stri
       (after.operations.drop before.operations.length).mapM
         (GenericStateOps.evalOp ctx env) =
         .ok (GenericStateVM.readMapOps slot
-          (NativeRelation.scalar (GenericStateEncoding.number keyTy key))
-          (NativeRelation.scalar (GenericStateEncoding.number valueTy value))) := by
+          (GenericStateEncoding.storedCell keyTy key)
+          (GenericStateEncoding.storedCell valueTy value)) := by
   obtain ⟨keySupport⟩ :=
     GenericStateWriteEvaluation.scalarType_of_canonical keyCanonical
   let valueSupport := GenericStateReadCellEvaluation.scalarCellTypeOfCanonical valueCanonical
@@ -113,9 +114,9 @@ theorem readMap_candidate_eval (state : List StateDecl) (name destination : Stri
     valueSupport accepted
   have suffixShape : after.operations.drop before.operations.length =
       [.dup,
-        .mapIndex slot (.field (GenericStateWriteEvaluation.scalarProjection
+        .mapIndex slot (Impact.storedAligned keyTy (GenericStateWriteEvaluation.scalarProjection
           keySupport keyExpr)),
-        .popeq (.field (GenericStateReadCellEvaluation.readExpression
+        .popeq (Impact.storedAligned valueTy (GenericStateReadCellEvaluation.readExpression
           valueSupport destination))] := by
     rw [operationsShape]
     simp
@@ -126,6 +127,9 @@ theorem readMap_candidate_eval (state : List StateDecl) (name destination : Stri
   refine ⟨slot, located, ?_⟩
   rw [suffixShape]
   simp [GenericStateVM.readMapOps, GenericStateOps.evalOp,
-    GenericStateOps.evalAligned, keyValue, readValue, Except.map, Functor.map] <;> rfl
+    GenericStateOps.evalAligned_stored ctx env _ _
+      (GenericStateWriteEvaluation.storedCell_fits keyCanonical) keyValue,
+    GenericStateOps.evalAligned_stored ctx env _ _
+      (GenericStateWriteEvaluation.storedCell_fits valueCanonical) readValue] <;> rfl
 
 end Noctium.Verification.GenericStateMapReadEvaluation

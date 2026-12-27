@@ -30,7 +30,7 @@ inductive ScalarEffect (state : List StateDecl) : Effect → Prop where
       ScalarEffect state (.requireAbsent name keyTy key)
 
 private theorem append_admitted_ops
-    (state : List StateDecl) (before after : Impact.Plan) (effect : Effect)
+    (state : List StateDecl) [FlatRoot state] (before after : Impact.Plan) (effect : Effect)
     (guard : Option (Expr .bool)) (source : ScalarEffect state effect)
     (guardAdmitted : ∀ condition, guard = some condition → ScalarExpression condition)
     (accepted : Impact.appendEffectWithActivity state effect guard before = .ok after)
@@ -54,7 +54,7 @@ private theorem append_admitted_ops
     exact ScalarRequireOperationAdmission.append_require_absent_fields_admitted
       state before after name keyTy key keyScalar keyAdmitted guard accepted previous
 
-private theorem guarded_trace_admitted_ops {state : List StateDecl}
+private theorem guarded_trace_admitted_ops {state : List StateDecl} [FlatRoot state]
     {guards : List (Option (Expr .bool))} {items : List (Effect × Nat)}
     {initial final : Impact.Plan} {offsets : List Nat}
     (trace : Impact.GuardedEffectTrace state guards items initial final offsets)
@@ -202,7 +202,7 @@ private theorem publicInputScalarOperationFieldsAdmitted (input : Input)
 
 /-- The exact accepted public-input and effect trace preserves both opcode
 support and field-expression admission. Interpreter success plays no role. -/
-theorem lower_admitted_ops (state : List StateDecl) (entry : Entrypoint)
+theorem lower_admitted_ops (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (plan : Impact.Plan) (lowered : Impact.lower state entry = .ok plan)
     (compatible : ∀ input ∈ entry.circuit.inputs, Impact.publicInputScalarCompatible input)
     (effects : ∀ effect ∈ entry.effects, ScalarEffect state effect)
@@ -210,7 +210,7 @@ theorem lower_admitted_ops (state : List StateDecl) (entry : Entrypoint)
       ScalarExpression condition) : AdmittedOps plan.operations := by
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
-  let initial : Impact.Plan := {pagedBindings := entry.pagedBindings}
+  let initial : Impact.Plan := {}
   have initialSupported :
       ∀ operation ∈ initial.operations, GenericStateOps.ScalarOperation operation := by
     simp [initial]
@@ -227,11 +227,20 @@ theorem lower_admitted_ops (state : List StateDecl) (entry : Entrypoint)
     obtain ⟨input, inputMember, operationMember⟩ := List.mem_flatMap.mp member
     exact publicInputScalarOperationFieldsAdmitted input operation operationMember
       (compatible input inputMember) group groupMember field fieldMember
+  have initialBounded :
+      ∀ operation ∈ inputPlan.operations, GenericStateOps.Bounded operation := by
+    intro operation member
+    rw [actualOperations] at member
+    simp only [initial, List.nil_append] at member
+    obtain ⟨_, _, inside⟩ := List.mem_flatMap.mp member
+    obtain ⟨_, rfl | rfl⟩ := GenericStateOps.publicInputScalarOperation_shape inside <;>
+      exact fun _ _ _ => trivial
   have initialAdmitted : AdmittedOps inputPlan.operations := by
     intro operation member
     exact ⟨initialSupported operation member,
       fun field fieldMember =>
-        ScalarOperationSyntax.field_of_group (initialFields operation member) fieldMember⟩
+        ScalarOperationSyntax.field_of_group (initialFields operation member) fieldMember,
+      initialBounded operation member⟩
   apply guarded_trace_admitted_ops trace _ guardsAdmitted initialAdmitted
   intro item member
   apply effects item.1
@@ -240,7 +249,8 @@ theorem lower_admitted_ops (state : List StateDecl) (entry : Entrypoint)
 
 /-- An accepted scalar source plan with checked requirements evaluates to the
 ordered native groups selected by the compiler's expected entrypoint. -/
-theorem lower_expected_scalar_schedule (state : List StateDecl) (entry : Entrypoint)
+theorem lower_expected_scalar_schedule (state : List StateDecl) [FlatRoot state]
+    (entry : Entrypoint)
     (expected : Native.Expected) (plan : Impact.Plan) (frame : OutputFrame)
     (aliases : Native.AliasEnvironment) (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash) (witness : Assignment) (values : EvalEnv)

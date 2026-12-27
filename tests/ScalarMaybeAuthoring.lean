@@ -9,7 +9,7 @@ noctium_witness_circuit scalarMaybeAuthoring where
   let absentUInt := none(UInt 8)
   let presentBool := some(true)
   let absentBool := none(Bool)
-  let presentNative := some(17)
+  let presentNative := some(cast(Native, 17))
   let absentNative := none(Native)
   let fallbackUInt := select(
     field(absentUInt, is_some), field(absentUInt, value), uint(9))

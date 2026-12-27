@@ -12,8 +12,8 @@ noctium_circuit directRead where
 end
 
 noctium_contract UInt128LedgerReadBoundFixture where
-  cell totalSupply : UInt 128 alignedBytes
-  cell ordinary : UInt 128
+  cell totalSupply : UInt 128
+  cell smaller : UInt 64
   entry directSupply uses directRead where
     read totalSupply as direct
     return amount : UInt 128 := direct
@@ -42,18 +42,9 @@ open Noctium.Backend.LedgerReadBound
   | .ok _ => _root_.Bool.false
   | .error message => message == "guarded ledger reads do not have an unconditional UInt128 bound"
 
-private def dropAlignment (declaration : StateDecl) : StateDecl :=
-  if declaration.name == "totalSupply" then
-    {declaration with cellAlignment? := none}
-  else declaration
-
-private def unalignedFixture : Contract :=
-  {UInt128LedgerReadBoundFixture with
-    state := UInt128LedgerReadBoundFixture.state.map dropAlignment}
-
-#guard match check unalignedFixture "getSupply" "totalSupply" "current" with
+#guard match check UInt128LedgerReadBoundFixture "getSupply" "smaller" "current" with
   | .ok _ => _root_.Bool.false
-  | .error message => message == "state cell 'totalSupply' is not an aligned UInt 128 root cell"
+  | .error message => message == "state cell 'smaller' is not a UInt 128 root cell"
 
 #guard match Backend.LedgerReadOptimization.lower
     UInt128LedgerReadBoundFixture "directSupply" "totalSupply" "direct" with

@@ -1,9 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, check, create_state, field_value, parse_private_config, prepare, zkir::IrSource,
+    Db, Plan, check, create_state, parse_private_config, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde::Deserialize;
@@ -36,7 +35,10 @@ fn assert_total(state: &ChargedState<Db>, expected: u64) {
     let StateValue::Cell(value) = cells.get(0).unwrap() else {
         panic!("expected total Cell")
     };
-    assert_eq!(**value, field_value(Fr::from(expected)));
+    assert_eq!(
+        **value,
+        AlignedValue::from(u16::try_from(expected).unwrap())
+    );
 }
 
 #[test]
@@ -150,11 +152,13 @@ fn bounded_scalars_abi_matches_lean_projection() {
         );
         if case.prior > 510 {
             assert!(initial.is_err() && case.fields.is_none() && !case.accepted);
-            // Exercise a pre-existing field cell independently of the initializer.
+            // Exercise a pre-existing cell independently of the initializer.
             // An invalid argument would trigger the same unsigned-range error.
             noctium_runtime::environment(&plan, &case.inputs)
                 .expect("the bad cell control requires valid arguments");
-            let cell = StateValue::Cell(Sp::new(field_value(Fr::from(case.prior))));
+            let cell = StateValue::Cell(Sp::new(AlignedValue::from(
+                u16::try_from(case.prior).unwrap(),
+            )));
             let stored = ChargedState::new(StateValue::Array(vec![cell].into()));
             let error = prepare(
                 &plan,
@@ -329,42 +333,46 @@ fn bounded_scalars_raw_abi_matches_lean_projection() {
         );
 
         let checked = check(&execution, &circuit);
-        assert_eq!(
-            checked.is_ok(),
-            outcome == RawOutcome::Accepted,
-            "native circuit check at case {index}"
-        );
         assert_total(&state, prior);
-        if outcome == RawOutcome::Circuit {
-            assert!(
-                checked.as_ref().is_err_and(|error| {
-                    error.to_string() == "native circuit assertion or preimage check failed"
-                }),
-                "unexpected circuit refusal at case {index}"
-            );
-        }
-        if let Ok(schedule) = checked {
-            assert_eq!(schedule, vec![None; 8], "call schedule at case {index}");
-            assert_total(&execution.after.state, fields.popeq[0]);
-            accepted_zero |= fields.popeq == [0, 0] && fields.tape == [0, 0];
-            accepted_maximum |= fields.popeq == [510, 0] && fields.tape == [255, 255];
+        match checked {
+            Err(error) => {
+                assert!(
+                    outcome == RawOutcome::Circuit,
+                    "circuit refused case {index}: {error}"
+                );
+                assert_eq!(
+                    error.to_string(),
+                    "native circuit assertion or preimage check failed",
+                    "circuit refusal at case {index}"
+                );
+            }
+            Ok(schedule) => {
+                assert!(
+                    outcome == RawOutcome::Accepted,
+                    "circuit accepted case {index}"
+                );
+                assert_eq!(schedule, vec![None; 8], "call schedule at case {index}");
+                assert_total(&execution.after.state, fields.popeq[0]);
+                accepted_zero |= fields.popeq == [0, 0] && fields.tape == [0, 0];
+                accepted_maximum |= fields.popeq == [510, 0] && fields.tape == [255, 255];
 
-            let reordered_keys = [
-                r#""state""#,
-                r#""\u0074otal""#,
-                r#""inputs""#,
-                r#""right""#,
-                r#""\u006ceft""#,
-                r#""expected""#,
-            ];
-            let reordered_escape = reordered_keys
-                .into_iter()
-                .try_fold(case.raw.as_str(), |rest, key| {
-                    rest.split_once(key).map(|(_, tail)| tail)
-                })
-                .is_some();
-            accepted_reordered_escape |=
-                fields.popeq == [3, 0] && fields.tape == [1, 2] && reordered_escape;
+                let reordered_keys = [
+                    r#""state""#,
+                    r#""\u0074otal""#,
+                    r#""inputs""#,
+                    r#""right""#,
+                    r#""\u006ceft""#,
+                    r#""expected""#,
+                ];
+                let reordered_escape = reordered_keys
+                    .into_iter()
+                    .try_fold(case.raw.as_str(), |rest, key| {
+                        rest.split_once(key).map(|(_, tail)| tail)
+                    })
+                    .is_some();
+                accepted_reordered_escape |=
+                    fields.popeq == [3, 0] && fields.tape == [1, 2] && reordered_escape;
+            }
         }
     }
 

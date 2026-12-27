@@ -20,4 +20,4 @@ const read = await contract.circuits.inspect(createCircuitContext({
   contractAddress: dummyContractAddress(), coinPublicKeyOrZswapState: coinPublicKey,
 }));
 assert.deepEqual(read.result, [70005n, 2n, 42n]);
-console.log('Compact 0.36.1 seeded and read the sealed Counter and List');
+console.log('Compact 0.38.0 seeded and read the sealed Counter and List');

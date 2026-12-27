@@ -15,14 +15,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         original_sha,
         "0a1c9229f315fc1868ff25f668fb83aec4d09f4f23a706b5197c692c619d72c6"
     );
-    let params = ParamsProver(Arc::new(ParamsKZG::read_custom(
+    let params = ParamsProver(Arc::new(ParamsKZG::read(
         &mut input.as_slice(),
         SerdeFormat::RawBytes,
     )?));
     let mut smaller = (*params.0).clone();
     smaller.downsize(4);
     let mut output = Vec::new();
-    smaller.write_custom(&mut output, SerdeFormat::RawBytes)?;
+    smaller.write(&mut output, SerdeFormat::RawBytes)?;
     let output_sha = hex::encode(Sha256::digest(&output));
     let path = &args[1];
     if let Ok(prior) = fs::read(path) {
@@ -35,6 +35,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .open(path)?
             .write_all(&output)?;
     }
-    println!("{{\"operation\":\"pinned ParamsKZG::downsize(4)\",\"parentK\":5,\"parentSha256\":\"{}\",\"k\":4,\"sha256\":\"{}\",\"bytes\":{}}}", original_sha, output_sha, output.len());
+    println!(
+        "{{\"operation\":\"pinned ParamsKZG::downsize(4)\",\"parentK\":5,\"parentSha256\":\"{}\",\"k\":4,\"sha256\":\"{}\",\"bytes\":{}}}",
+        original_sha,
+        output_sha,
+        output.len()
+    );
     Ok(())
 }

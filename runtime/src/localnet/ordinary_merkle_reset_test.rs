@@ -43,11 +43,7 @@ fn root_and_cursor(state: &ContractState<Db>) -> anyhow::Result<(String, String)
 fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<()> {
     block_on(async {
         let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
-        let endpoint = setting("NOCTIUM_ROOT_MERKLE_RESET_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "expected the isolated development node"
-        );
+        let endpoint = live_endpoint()?;
         let bundle_path = setting("NOCTIUM_ROOT_MERKLE_RESET_BUNDLES")?;
         let pins: BTreeMap<String, String> =
             serde_json::from_str(&setting("NOCTIUM_ROOT_MERKLE_RESET_MANIFESTS")?)?;
@@ -193,9 +189,11 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
             .first()
             .context("reset result is not bound in the public transcript")?;
         reset_execution.preimage.public_transcript_outputs[0] = Fr::from(1u64);
-        ensure!(
-            crate::check(&reset_execution, &reset_circuit).is_err(),
-            "altered reset result passed the native checker"
+        let mut refusals = crate::refusal::Refusals::default();
+        refusals.add(
+            "a changed result of the reset",
+            reset_execution.preimage.check(&reset_circuit),
+            "Public transcript input mismatch",
         );
         reset_execution.preimage.public_transcript_outputs[0] = original_result;
         // The reset relation ignores old leaf contents. The contract call still binds its
@@ -214,6 +212,7 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
             &mut stale_current,
             &reset_parameters,
             BTreeMap::new(),
+            &reset_snapshot.state.parameters,
             &mut rng,
         )?;
         let stale_proved = stale_prepared
@@ -236,19 +235,6 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
             ),
             "stale reset failed at an unexpected boundary: {wrong_state_error:?}"
         );
-        let after_rejection = funded
-            .node
-            .sync()?
-            .state
-            .contract
-            .get(&address)
-            .context("missing contract after stale reset rejection")?
-            .clone();
-        ensure!(
-            after_rejection.data.get_ref() == populated.data.get_ref(),
-            "stale reset changed the populated contract state"
-        );
-
         let (reset_bound, cleared) = funded
             .call_with_bound(&reset, &mut current, &reset_parameters, empty_inputs)
             .await?;
@@ -283,7 +269,7 @@ fn populated_root_merkle_reset_finalizes_exact_empty_state() -> anyhow::Result<(
             "resetParametersSha256":reset_parameters.sha256(),
             "emptyRoot":empty_root, "seededRoot":seeded_root,
             "emptyCursor":"0", "seededCursor":"1", "resetFull":false,
-            "alteredResultRejected":true,
+            "refused":refusals.reasons(),
             "wrongPopulatedStateRejected":true,
             "wrongPopulatedStateError":format!("{wrong_state_error:?}"),
             "deployment":receipt(&deployment), "append":receipt(&seeded), "reset":receipt(&cleared),

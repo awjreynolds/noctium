@@ -32,8 +32,8 @@ noctium_circuit foreignOperations where
   assert eq(foreignAdd(kPoint, foreignNeg(kPoint)), secp256k1Identity())
   assert eq(foreignSub(foreignAdd(kPoint, curveMulGenerator(kScalar)), curveMulGenerator(kScalar)), kPoint)
   assert eq(curveFromCoordinates(curveX(kPoint), curveY(kPoint)), kPoint)
-  assert eq(foreignFromBytes(Secp256k1Point, foreignToBytes(kPoint)), kPoint)
-  assert eq(foreignFromBytes(Secp256k1Base, foreignToBytes(kBase)), kBase)
+  assert eq(fromBytes(Secp256k1Point, foreignToBytes(kPoint)), kPoint)
+  assert eq(fromBytes(Secp256k1Base, foreignToBytes(kBase)), kBase)
   assert eq(foreignAdd(rBase, foreignNeg(rBase)), secp256r1Base(0))
   assert eq(foreignSub(foreignAdd(rBase, secp256r1Base(1)), secp256r1Base(1)), rBase)
   assert eq(foreignMul(rScalar, foreignInv(rScalar)), secp256r1Scalar(1))
@@ -41,8 +41,8 @@ noctium_circuit foreignOperations where
   assert eq(foreignAdd(rPoint, foreignNeg(rPoint)), secp256r1Identity())
   assert eq(foreignSub(foreignAdd(rPoint, curveMulGenerator(rScalar)), curveMulGenerator(rScalar)), rPoint)
   assert eq(curveFromCoordinates(curveX(rPoint), curveY(rPoint)), rPoint)
-  assert eq(foreignFromBytes(Secp256r1Point, foreignToBytes(rPoint)), rPoint)
-  assert eq(foreignFromBytes(Secp256r1Base, foreignToBytes(rBase)), rBase)
+  assert eq(fromBytes(Secp256r1Point, foreignToBytes(rPoint)), rPoint)
+  assert eq(fromBytes(Secp256r1Base, foreignToBytes(rBase)), rBase)
   output kBaseValue : Secp256k1Base := disclose(kBaseResult)
   output kScalarValue : Secp256k1Scalar := disclose(kScalarResult)
   output kPointValue : Secp256k1Point := disclose(kPointResult)
@@ -51,9 +51,9 @@ noctium_circuit foreignOperations where
   output rScalarValue : Secp256r1Scalar := disclose(rScalarResult)
   output rPointValue : Secp256r1Point := disclose(rPointResult)
   output rPointBytesValue : Bytes 33 := disclose(foreignToBytes(rPointResult))
-  output rawKBaseValue : Secp256k1Base := disclose(foreignFromBytes(Secp256k1Base, raw))
-  output rawRScalarValue : Secp256r1Scalar := disclose(foreignFromBytes(Secp256r1Scalar, raw))
-  output emptyKBaseValue : Secp256k1Base := disclose(foreignFromBytes(Secp256k1Base, assertThen(enabled, bytes(0, ""))))
+  output rawKBaseValue : Secp256k1Base := disclose(reduceBytes(Secp256k1Base, raw))
+  output rawRScalarValue : Secp256r1Scalar := disclose(reduceBytes(Secp256r1Scalar, raw))
+  output emptyKBaseValue : Secp256k1Base := disclose(reduceBytes(Secp256k1Base, assertThen(enabled, bytes(0, ""))))
 end
 
 noctium_contract ForeignOperations where
@@ -65,7 +65,7 @@ noctium_contract ForeignOperations where
     when disclose(guardInv) write inverseMarker := disclose(byteAt(foreignToBytes(foreignInv(secp256k1Base(0))), 0))
     when disclose(guardIdentityX) write identityXMarker := disclose(byteAt(foreignToBytes(curveX(secp256k1Identity())), 0))
     when disclose(guardCoordinates) write coordinatesMarker := disclose(byteAt(foreignToBytes(curveFromCoordinates(secp256k1Base(0), secp256k1Base(0))), 0))
-    when disclose(guardDecode) write decodeMarker := disclose(byteAt(foreignToBytes(foreignFromBytes(Secp256k1Point, bytes(33, "invalid"))), 0))
+    when disclose(guardDecode) write decodeMarker := disclose(byteAt(foreignToBytes(fromBytes(Secp256k1Point, bytes(33, "invalid"))), 0))
     return kBaseResult : Secp256k1Base := kBaseValue
     return kScalarResult : Secp256k1Scalar := kScalarValue
     return kPointResult : Secp256k1Point := kPointValue

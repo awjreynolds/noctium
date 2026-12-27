@@ -6,13 +6,13 @@ import {mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node swift-generic-record-map.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node swift-generic-record-map.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compilerVersion = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -21,14 +21,14 @@ const scratch = mkdtempSync(join(experiments, 'swift-generic-record-map-'));
 try {
   const generated = join(scratch, 'compact');
   const compiled = spawnSync(compactc, [
-    '--skip-zk', join(root, 'tests/compact/GenericRecordMap.compact'), generated,
+    '--feature-ledger-10', '--skip-zk', join(root, 'tests/compact/GenericRecordMap.compact'), generated,
   ], {encoding: 'utf8'});
   assert.equal(compiled.status, 0, 'Compact compilation failed:\n' + (compiled.stderr || compiled.stdout));
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const {Contract, ledger} = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);

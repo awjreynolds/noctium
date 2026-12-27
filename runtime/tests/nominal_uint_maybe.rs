@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
@@ -46,19 +44,16 @@ fn maybe(id: &str, is_some: bool, value: &str) -> Json {
 }
 
 #[test]
-#[ignore = "requires fresh NominalUIntMaybeNative.consume Ledger 9 / ZKIR 3.2.1 artifacts in NOCTIUM_NOMINAL_UINT_MAYBE_DIR"]
+#[ignore = "requires fresh NominalUIntMaybeNative.consume artifacts in NOCTIUM_NOMINAL_UINT_MAYBE_DIR"]
 fn nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes() -> Result<()> {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_NOMINAL_UINT_MAYBE_DIR")
             .expect("NOCTIUM_NOMINAL_UINT_MAYBE_DIR must point to fresh compiler outputs"),
     );
     let stem = "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume";
-    let plan: Plan = serde_json::from_slice(&fs::read(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
-    let circuit = IrSource::load(
-        fs::read(directory.join(format!("{stem}.zkir")))?.as_slice(),
-    )?;
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
 
     assert_eq!(plan.entrypoint, "consume");
     assert_eq!(plan.call_inputs, ["amount"]);
@@ -69,7 +64,10 @@ fn nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes() -
     let amount_id = view_id(&plan, "presentChoice");
     assert_eq!(view_id(&plan, "absentChoice"), amount_id);
     let other_id = view_id(&plan, "otherAbsent");
-    assert_ne!(other_id, amount_id, "same-shaped nominal types keep distinct ABI identities");
+    assert_ne!(
+        other_id, amount_id,
+        "same-shaped nominal types keep distinct ABI identities"
+    );
 
     let state = create_state(&plan, &BTreeMap::new())?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
@@ -98,18 +96,19 @@ fn nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes() -
                 .iter()
                 .map(|(_, value)| value.clone())
                 .collect::<Vec<_>>(),
-            [1u64, physical_payload, 0, 0, 0, 0]
-                .map(|value| Value::Native(Fr::from(value)))
+            [1u64, physical_payload, 0, 0, 0, 0].map(|value| Value::Native(Fr::from(value)))
         );
     }
 
-    assert!(prepare(
-        &plan,
-        &BTreeMap::from([("amount".into(), json!("256"))]),
-        &state,
-        parameters,
-        address,
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &plan,
+            &BTreeMap::from([("amount".into(), json!("256"))]),
+            &state,
+            parameters,
+            address,
+        )
+        .is_err()
+    );
     Ok(())
 }

@@ -7,7 +7,7 @@ const [generatedDirectory] = process.argv.slice(2);
 const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory);
 const runtimePackage = JSON.parse(readFileSync(resolve(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 const runtime = await import(pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href);
 const { Contract } = await import(
   pathToFileURL(resolve(generatedDirectory, 'contract/index.js')).href,
@@ -33,5 +33,5 @@ for (const [label, time, enabled, expected] of [
   assert.deepEqual(result, expected, label);
   cases.push({ label, time, cutoff: '10', enabled, result });
 }
-console.log(JSON.stringify({ compiler: 'Compact 0.36.1', runtime: runtimePackage.version,
+console.log(JSON.stringify({ compiler: 'Compact 0.38.0', runtime: runtimePackage.version,
   circuit: 'observe', cases }, null, 2));

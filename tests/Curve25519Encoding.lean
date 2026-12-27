@@ -12,7 +12,10 @@ private def generatorY :=
 private def generator : Point := .affine generatorX generatorY
 private def generatorPlusOrderTwo : Point := .affine (p - generatorX) (p - generatorY)
 
-private def rejected (value : Except String α) : Bool := !value.isOk
+private def rejected (value : Except String α) (text : String) : Bool :=
+  match value with
+  | .error message => message == text
+  | .ok _ => false
 
 #guard curve.name == "Curve25519"
 #guard (Kind.base curve).nativeName == "Base<Curve25519>"
@@ -31,9 +34,12 @@ private def rejected (value : Except String α) : Bool := !value.isOk
 #guard (encodeField (.scalar curve) (2 ^ 200 + 1)).toOption == some [2 ^ 200, 0]
 #guard (encodeField (.scalar curve) (2 ^ 200 + 1) >>= decodeField (.scalar curve)).toOption ==
   some (2 ^ 200 + 1)
-#guard rejected (encodeField (.base curve) p) && rejected (encodeField (.scalar curve) l)
-#guard rejected (decodeField (.scalar curve) [2 ^ 204, 0])
+#guard rejected (encodeField (.base curve) p)
+  "foreign field value is not canonical" && rejected (encodeField (.scalar curve) l)
+  "foreign field value is not canonical"
+#guard rejected (decodeField (.scalar curve) [2 ^ 204, 0]) "foreign field limb is out of range"
 #guard rejected (decodeField (.scalar curve) [0, 2 ^ 48 + 1])
+  "foreign field encoding is not canonical"
 #guard pointValid curve .identity
 #guard pointValid curve generator
 #guard !pointValid curve (.affine 0 1)
@@ -45,11 +51,13 @@ private def rejected (value : Except String α) : Bool := !value.isOk
   [(p - 1) % lowRadix, (p - 1) / lowRadix, 0, 0]
 #guard (encodePoint curve .identity).toOption == some (identityEncoding curve)
 #guard (decodePoint curve (identityEncoding curve)).toOption == some .identity
-#guard rejected (decodePoint curve [lowRadix, 0, 0, 0])
-#guard rejected (decodePoint curve [0, highRadix, 0, 0])
+#guard rejected (decodePoint curve [lowRadix, 0, 0, 0]) "foreign field limb is out of range"
+#guard rejected (decodePoint curve [0, highRadix, 0, 0]) "foreign field limb is out of range"
 #guard rejected (decodeField (.base curve) [p % lowRadix, p / lowRadix])
+  "foreign field encoding is not canonical"
 #guard rejected (decodePoint curve [p % lowRadix, p / lowRadix, 0, 0])
-#guard rejected (encodePoint curve (.affine p 1))
+  "foreign field encoding is not canonical"
+#guard rejected (encodePoint curve (.affine p 1)) "foreign point is not canonical or on curve"
 #guard (encodePoint curve generator >>= decodePoint curve).toOption == some generator
 #guard [Curve.secp256k1, .secp256r1].all fun secp =>
   (identityEncoding secp).length == 5 &&

@@ -8,16 +8,6 @@ open GenericStatePrefixEnvironment GenericStateEffectValidation GenericStateChec
 open ScalarGuardedPlanAdmission (ScalarEffect)
 open GenericStateConverseSource (ReadDestinationAgrees)
 
-def PagedMarkerAgrees (effect : Effect) (bindings : List PagedOpaqueBinding)
-    (ordinal : Nat) (ctx : EvalContext) (candidate : EvalEnv) : Prop :=
-  match effect with
-  | .writeMap name .. =>
-      ∀ binding ∈ bindings, binding.pages = name →
-        (Expr.cast .native
-          (.ref ("_noctium_paged_marker_" ++ ordinal.repr) : Expr .bool)
-          : Expr .native).eval ctx candidate = .ok 0
-  | _ => True
-
 /-- A successful source effect drives the exact emitted operation suffix,
 its native successor, and the environment for subsequent source effects. -/
 theorem source_effect_native (ctx : EvalContext) (state : List StateDecl)
@@ -33,12 +23,10 @@ theorem source_effect_native (ctx : EvalContext) (state : List StateDecl)
     (agrees : AgreesOnTypes types sourceEnv complete)
     (readCandidate : ReadDestinationAgrees effect sourceAfter complete)
     (compiled : Impact.appendEffectWithActivity state effect guard beforePlan = .ok afterPlan)
-    (planBindings : beforePlan.pagedBindings = ctx.pagedBindings)
-    (markerValues : PagedMarkerAgrees effect ctx.pagedBindings
-      beforePlan.reads.length ctx complete)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus) (modulus : ctx.modulus = Field.modulus) :
+    (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
+    (modulus : ctx.modulus = Field.modulus) :
     ∃ activity segment nextSlots nextReads,
       GuardedPlanExecution.evalChunk ctx complete guard
         (afterPlan.operations.drop beforePlan.operations.length) = .ok (activity, segment) ∧
@@ -126,8 +114,7 @@ theorem source_effect_native (ctx : EvalContext) (state : List StateDecl)
         GenericStateConverseWrite.guarded_source_writeMap_converse ctx sourceEnv complete state
           guard current slots name keyTy valueTy key value keyAdmitted valueAdmitted
           sourceAfter beforePlan afterPlan reads sourceStep guardAgreement keyAgreement.symm
-          valueAgreement.symm declaration found named kind compiled planBindings
-          (by simpa [PagedMarkerAgrees] using markerValues)
+          valueAgreement.symm declaration found named kind compiled
           encoded distinct stateBound modulus
       exact ⟨activity, segment, nextSlots, nextReads, evaluated, nativeRun, nextEncoded,
         by rw [frame]; exact agrees⟩

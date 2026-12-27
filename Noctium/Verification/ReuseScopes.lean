@@ -4,7 +4,8 @@ import Noctium.Verification.ReusePoints
 expression lowerer. -/
 namespace Noctium.Verification.ReuseHelpers
 
-open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
+open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCode ReuseKeys
+  ReuseTrace
   ReuseTactic
 
 open_lowering rejectLowering insertAlias insertByteAlias lowerPersistentHash bytes32Alignment
@@ -24,6 +25,7 @@ theorem rename {state : LowerState} (traced : Traced layout state)
   have grows : Grows state {state with aliases, byteAliases} :=
     ⟨Nat.le_refl _, ⟨[], by simp⟩, fun _ member => member⟩
   exact ⟨{
+    built := traced.built
     rows := traced.rows
     cache := traced.cache.imp (·.grows grows) fun cached key out member =>
       (cached key out member).grows grows
@@ -38,6 +40,7 @@ theorem keeps_reference (name : String) :
       let state ← get
       pure ((state.aliases.lookup name).getD ("%input_" ++ name)) : StateM LowerState String) := by
   unfold Keeps
+  refine ⟨?_, .blind fun _ => rfl⟩
   intro state traced _ _
   refine ⟨traced, Grows.refl _, fun text member => ?_⟩
   have same : text = (state.aliases.lookup name).getD ("%input_" ++ name) :=
@@ -57,12 +60,16 @@ theorem keeps_typedReference (name message : String) :
         pure "0x00" : StateM LowerState String) := by
   have rejected := Keeps.bind (clean := clean) (layout := layout) (inputs := inputs)
     (keeps_reject message) fun _ => Keeps.pure (value := "0x00") (by held_names)
-  unfold Keeps at rejected ⊢
+  unfold Keeps
+  refine ⟨?_, .blind fun state => ?_⟩
+  rotate_left
+  · cases hit : state.aliases.lookup name <;>
+      simp [forget, hit] <;> rfl
   intro state traced sound below
   cases hit : state.aliases.lookup name with
   | none =>
     simp only [StateT.run_bind, StateT.run_get, pure_bind, hit]
-    exact rejected state traced sound below
+    exact rejected.at state traced sound below
   | some found =>
     simp only [StateT.run_bind, StateT.run_get, pure_bind, hit]
     refine ⟨traced, Grows.refl _, fun text member => ?_⟩
@@ -80,16 +87,43 @@ theorem keeps_byteReference (name message : String) :
   have rejected := Keeps.bind (clean := clean) (layout := layout) (inputs := inputs)
     (keeps_reject message) fun _ => Keeps.pure (value := ({values := []} : ByteOperands))
       (by held_names)
-  unfold Keeps at rejected ⊢
+  unfold Keeps
+  refine ⟨?_, .blind fun state => ?_⟩
+  rotate_left
+  · cases hit : state.byteAliases.lookup name <;>
+      simp [forget, hit] <;> rfl
   intro state traced sound below
   cases hit : state.byteAliases.lookup name with
   | none =>
     simp only [StateT.run_bind, StateT.run_get, pure_bind, hit]
-    exact rejected state traced sound below
+    exact rejected.at state traced sound below
   | some found =>
     simp only [StateT.run_bind, StateT.run_get, pure_bind, hit]
     exact ⟨traced, Grows.refl _,
       traced.byteAliases name found (ScalarValidationMeaning.lookup_member hit)⟩
+
+/-- Lookups inside a scope happen between its start and its end. -/
+private theorem covers_scope {body : StateM LowerState α} (inside : Covers True layout [] body)
+    {enter : StateM LowerState γ} {leave : γ → StateM LowerState Unit} (first : Blind enter)
+    (last : ∀ saved, Blind (leave saved))
+    (entered : ∀ state, Traced layout state → (∀ text ∈ inputs, Below state.next text) →
+      Traced layout (enter.run state).2 ∧ Grows state (enter.run state).2)
+    (left : ∀ saved state, Grows state ((leave saved).run state).2) :
+    Covers clean layout inputs (do
+      let saved ← enter
+      let result ← body
+      leave saved
+      pure result) := by
+  obtain ⟨code, rfl, covered⟩ := inside
+  refine ⟨.step enter first fun saved => code.bind fun result =>
+    .step (leave saved) (last saved) fun _ => .done result,
+    by simp [Code.run, Code.run_bind], ?_⟩
+  intro state traced _ below here found finds
+  obtain ⟨start, grows⟩ := entered state traced below
+  rcases Code.finds_bind.mp finds with early | late
+  · obtain ⟨there, before, after⟩ := covered _ start (.inr trivial) (by simp) here found early
+    exact ⟨there, grows.trans before, after.trans (left _ _)⟩
+  · exact late.elim
 
 /-- A local binding is in scope for its body and gone afterwards. -/
 theorem keeps_scope [Texts α] (name value : String) {body : StateM LowerState α}
@@ -100,14 +134,24 @@ theorem keeps_scope [Texts α] (name value : String) {body : StateM LowerState �
       let result ← body
       modify fun current => {current with aliases := state.aliases}
       pure result) := by
+  have enters : ∀ state, Traced layout state → (∀ text ∈ [value], Below state.next text) →
+      Traced layout {state with aliases := (name, value) :: state.aliases} ∧
+        Grows state {state with aliases := (name, value) :: state.aliases} :=
+    fun state traced below => rename traced (byteAliases := state.byteAliases)
+      (fun found text member => by
+        rcases List.mem_cons.mp member with same | old
+        · cases same; exact below _ (by simp)
+        · exact traced.aliases found text old) traced.byteAliases
   unfold Keeps at inside ⊢
+  refine ⟨?_, covers_scope inside.2 (leave := fun saved => modify fun current =>
+      {current with aliases := saved})
+    (enter := fun state => (state.aliases, {state with aliases := (name, value) :: state.aliases}))
+    (fun _ => rfl) (fun _ _ => rfl) enters
+    (by exact fun _ state =>
+      ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩)⟩
   intro state traced sound below
-  have entered := rename traced (aliases := (name, value) :: state.aliases)
-    (byteAliases := state.byteAliases) (fun found text member => by
-      rcases List.mem_cons.mp member with same | old
-      · cases same; exact below _ (by simp)
-      · exact traced.aliases found text old) traced.byteAliases
-  obtain ⟨final, grows, names⟩ := inside _ entered.1 (.inr trivial) (by simp)
+  have entered := enters state traced below
+  obtain ⟨final, grows, names⟩ := inside.1 _ entered.1 (.inr trivial) (by simp)
   have left := rename final (aliases := state.aliases)
     (byteAliases := (body.run {state with aliases := (name, value) :: state.aliases}).2.byteAliases)
     (fun found text member => (traced.aliases found text member).mono grows.next) final.byteAliases
@@ -121,14 +165,25 @@ theorem keeps_byteScope [Texts α] (name : String) (value : ByteOperands)
       let result ← body
       modify fun current => {current with byteAliases := state.byteAliases}
       pure result) := by
+  have enters : ∀ state, Traced layout state → (∀ text ∈ value.values, Below state.next text) →
+      Traced layout {state with byteAliases := (name, value) :: state.byteAliases} ∧
+        Grows state {state with byteAliases := (name, value) :: state.byteAliases} :=
+    fun state traced below => rename traced (aliases := state.aliases) traced.aliases
+      fun found bytes member => by
+        rcases List.mem_cons.mp member with same | old
+        · cases same; exact below
+        · exact traced.byteAliases found bytes old
   unfold Keeps at inside ⊢
+  refine ⟨?_, covers_scope inside.2 (leave := fun saved => modify fun current =>
+      {current with byteAliases := saved})
+    (enter := fun state =>
+      (state.byteAliases, {state with byteAliases := (name, value) :: state.byteAliases}))
+    (fun _ => rfl) (fun _ _ => rfl) enters
+    (by exact fun _ state =>
+      ⟨Nat.le_refl _, ⟨[], (List.append_nil _).symm⟩, fun _ member => member⟩)⟩
   intro state traced sound below
-  have entered := rename traced (aliases := state.aliases)
-    (byteAliases := (name, value) :: state.byteAliases) traced.aliases (fun found bytes member => by
-      rcases List.mem_cons.mp member with same | old
-      · cases same; exact below
-      · exact traced.byteAliases found bytes old)
-  obtain ⟨final, grows, names⟩ := inside _ entered.1 (.inr trivial) (by simp)
+  have entered := enters state traced below
+  obtain ⟨final, grows, names⟩ := inside.1 _ entered.1 (.inr trivial) (by simp)
   have left := rename final
     (aliases := (body.run {state with byteAliases := (name, value) :: state.byteAliases}).2.aliases)
     (byteAliases := state.byteAliases) final.aliases
@@ -139,6 +194,7 @@ theorem keeps_byteScope [Texts α] (name : String) (value : ByteOperands)
 @[keep_rule] theorem keeps_insertAlias (name value : String) :
     Keeps clean layout [value] (insertAlias name value) := by
   unfold Keeps insertAlias
+  refine ⟨?_, .blind fun _ => rfl⟩
   intro state traced _ below
   have entered := rename traced (aliases := (name, value) :: state.aliases)
     (byteAliases := state.byteAliases) (fun found text member => by
@@ -150,6 +206,7 @@ theorem keeps_byteScope [Texts α] (name : String) (value : ByteOperands)
 @[keep_rule] theorem keeps_insertByteAlias (name : String) (value : ByteOperands) :
     Keeps clean layout value.values (insertByteAlias name value) := by
   unfold Keeps insertByteAlias
+  refine ⟨?_, .blind fun _ => rfl⟩
   intro state traced _ below
   have entered := rename traced (aliases := state.aliases)
     (byteAliases := (name, value) :: state.byteAliases) traced.aliases (fun found bytes member => by

@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export pure circuit terminal(payload: Vector<2, Uint<8>>): Vector<0, Uint<8>> {

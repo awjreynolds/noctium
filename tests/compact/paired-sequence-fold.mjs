@@ -6,12 +6,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/paired-sequence-fold.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/paired-sequence-fold.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimePath);
-assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.36\.1 \(7fa3a117c/);
+assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/PairedSequenceFold.compact');
@@ -20,7 +20,7 @@ mkdirSync(scratchRoot, { recursive: true });
 const scratch = mkdtempSync(join(scratchRoot, 'paired-sequence-fold-'));
 try {
   const generated = join(scratch, 'generated');
-  const compiled = spawnSync(compactc, ['--skip-zk', source, generated], { cwd: root, encoding: 'utf8' });
+  const compiled = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { cwd: root, encoding: 'utf8' });
   assert.equal(compiled.status, 0, `Compact compilation failed:\n${compiled.stderr || compiled.stdout}`);
 
   const unequalSource = join(scratch, 'unequal.compact');
@@ -30,7 +30,7 @@ export circuit unequal(): Field {
     foldSeed(), foldLeft(), [3 as Uint<8>]));
 }\n`);
   const unequalOutput = join(scratch, 'unequal');
-  const unequal = spawnSync(compactc, ['--skip-zk', unequalSource, unequalOutput],
+  const unequal = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', unequalSource, unequalOutput],
     { cwd: root, encoding: 'utf8' });
   assert.ifError(unequal.error);
   assert.ok(unequal.status > 0, 'unequal sequence lengths must fail at source compilation');
@@ -38,12 +38,12 @@ export circuit unequal(): Field {
     /^Exception: unequal\.compact line 17 char 19:\r?\n  mismatch in fold-argument vector lengths$/);
   assert.equal(existsSync(unequalOutput), false, 'unequal fold must not emit output');
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const order = [];
   const contract = new Contract({
     foldSeed: ({ privateState }) => {

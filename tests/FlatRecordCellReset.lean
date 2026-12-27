@@ -59,7 +59,8 @@ private def flatCellResetGuarded := flatCellResetEntry "guardedClear"
 #guard match Backend.Impact.lower FlatRecordCellReset.state flatCellResetClear with
   | .ok plan =>
       match plan.operations, plan.activityGuards with
-      | [.push (.field (.native 1)) Bool.false, .pushFields schema values Bool.true, .insert 1], [] =>
+      | [.push (.sized 1 (.native 1)) Bool.false, .pushFields schema values Bool.true,
+          .insert 1], [] =>
           isZeroLedger values &&
             match FlatRecordCellReset.state with
             | [_, {kind := .tree (.composite environment type), ..}] =>
@@ -73,7 +74,7 @@ private def flatCellResetGuarded := flatCellResetEntry "guardedClear"
 #guard match Backend.Impact.lower FlatRecordCellReset.state flatCellResetGuarded with
   | .ok plan =>
       match plan.operations.drop 2, plan.activityGuards.drop 2 with
-      | [.push (.field (.native 1)) Bool.false, .pushFields _ _ Bool.true, .insert 1],
+      | [.push (.sized 1 (.native 1)) Bool.false, .pushFields _ _ Bool.true, .insert 1],
         [some (.ref "enabled"), some (.ref "enabled"), some (.ref "enabled")] =>
           Bool.true
       | _, _ => Bool.false

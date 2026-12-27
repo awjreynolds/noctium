@@ -15,23 +15,29 @@ ART = SDK["ART"]
 require, digest = SDK["require"], SDK["digest"]
 
 OPERATIONS = {
-    "TypedWitness.PairWitness.claim": ("pair-witness", 7),
-    "TypedWitness.PairCallArguments.claim": ("pair-arguments", 7),
-    "TypedWitness.PairCaller.forward": ("pair-caller", 8),
+    "TypedWitness.PairWitness.claim": "pair-witness",
+    "TypedWitness.PairCallArguments.claim": "pair-arguments",
+    "TypedWitness.PairCaller.forward": "pair-caller",
 }
-SRS = {
-    7: "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-    8: "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
-}
-LEDGER = "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679"
-ABI = "551b849cf4c3d05efd9efc498369fa301b14d9d12bf16e0649f1c19fff7eaa0e"
-TOOL = "57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b"
+PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))
+K, key_degree = PARAMETERS["SMALLEST"], PARAMETERS["key_degree"]
+SRS = {K: PARAMETERS["SRS"][K]}
+ABI = "5378ce6a1fca470af460a58164872612ac3a6a6c3fc5f388465ca8e04ce84e84"
+committed_compiler = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["committed_compiler"]
+VERIFIED_TOOL = runpy.run_path(str(ROOT / "scripts/zkir/native_tool.py"))["verified_tool"]
 
 
 def checked(path, pin):
     _, raw = ART["safe_artifact"](path.parent, path.name, "bundle_input")
     require(digest(raw) == pin, f"unexpected SHA-256 for {path.name}")
     return raw
+
+
+def reviewed_tool(zkir):
+    directory = zkir.parent.parent
+    require(VERIFIED_TOOL(directory) == zkir, "the key tool must be bin/zkir of its build directory")
+    raw = (directory / "build-manifest.json").read_bytes()
+    return raw, ART["strict_json"](raw, "native-zkir manifest")
 
 
 def selection(registry_path, artifacts):
@@ -46,8 +52,7 @@ def selection(registry_path, artifacts):
          checked(ROOT / "tests/WitnessSource.lean", source["sourceSha256"])),
         ("metadata", "noctium.json", metadata),
         ("profile", "target.json", checked(SDK["target"], SDK["target_pin"])),
-        ("abi", "noctium_runtime.h", checked(ROOT / "runtime/include/noctium_runtime.h", ABI)),
-        ("ledgerParameters", "ledger.params", checked(ROOT / "tests/deployment57-public/ledger.params", LEDGER)),
+        ("abi", "noctium_native.h", checked(ROOT / "runtime/include/noctium_native.h", ABI)),
     ]
     selected = {}
     for operation in OPERATIONS:
@@ -84,15 +89,12 @@ def stage_files(destination, parts):
 
 
 def build(args):
-    require(re.fullmatch("[0-9a-f]{40}", args.compiler_revision) is not None,
-            "expected a 40-character compiler source revision")
     shared, selected = selection(args.registry, args.artifacts)
-    toolchain = checked(args.zkir.parent.parent / "build-manifest.json", TOOL)
-    tool = ART["strict_json"](toolchain, "native-zkir manifest")
-    checked(args.zkir, tool["binarySha256"])
+    toolchain, tool = reviewed_tool(args.zkir)
     require(run([args.zkir, "--version"]).stdout.decode().strip() == tool["version"],
             "unexpected local ZKIR CLI version")
     shared.append(("toolchain", "native-zkir.json", toolchain))
+    compiler = committed_compiler(ROOT, "tests/WitnessSource.lean", SDK["target"].relative_to(ROOT))
     destination = args.output.absolute()
     destination.mkdir()
     try:
@@ -106,7 +108,7 @@ def build(args):
             env = {**os.environ, "MIDNIGHT_PP": str(params)}
             common = stage_files(scratch / "common", shared)
             config = {}
-            for operation, (directory, k) in OPERATIONS.items():
+            for operation, directory in OPERATIONS.items():
                 work = scratch / directory
                 entries = stage_files(work, selected[operation])
                 circuit = work / (operation + ".zkir")
@@ -114,24 +116,19 @@ def build(args):
                 sizing = work / "sizing.zkir"
                 sizing.write_bytes(relation)
                 size = run([args.zkir, "mock-compile", sizing]).stderr.decode()
-                require(re.findall(r"\(k=(\d+), rows=\d+\)", size) == [str(k)],
+                require([key_degree(int(k)) for k in re.findall(r"\(k=(\d+), rows=\d+\)", size)] == [K],
                         f"unexpected circuit size for {operation}")
-                prover, verifier = work / "entrypoint.prover", work / "entrypoint.verifier"
-                run([args.zkir, "compile", circuit, prover, verifier], env)
-                require(circuit.read_bytes() == relation, f"keygen changed {operation} circuit")
-                for role, path in (("proverKey", prover), ("verifierKey", verifier)):
-                    entries.append({"role": role, "name": path.name, "input": str(path)})
                 recipe = work / "recipe.json"
-                recipe.write_bytes(SDK["encoded"]({"schemaVersion": 1, "compilerRevision": args.compiler_revision,
+                recipe.write_bytes(SDK["encoded"]({"schemaVersion": 2, "compilerDigest": compiler.digest,
                                                    "files": [*common, *entries]}))
                 bundle = scratch / "bundles" / directory
                 bundle.parent.mkdir(exist_ok=True)
-                assembled = run([args.bundle_cli, "assemble", recipe, bundle])
+                assembled = run([args.bundle_cli, "assemble", recipe, bundle], env)
                 pin = ART["strict_json"](assembled.stdout, "bundle output")["manifestSha256"]
-                run([args.bundle_cli, "verify", bundle, pin])
+                run([args.bundle_cli, "verify", bundle, pin], env)
                 checked(bundle / "manifest.json", pin)
                 config[operation] = {"bundle": str(destination / directory), "manifestSha256": pin}
-            for directory, _ in OPERATIONS.values():
+            for directory in OPERATIONS.values():
                 (scratch / "bundles" / directory).rename(destination / directory)
             with (destination / "deployments.json").open("xb") as output:
                 output.write(SDK["encoded"](config))
@@ -146,7 +143,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("registry", "artifacts", "parameters", "zkir", "bundle-cli", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
-    parser.add_argument("--compiler-revision", required=True)
     args = parser.parse_args()
     try:
         print(build(args))

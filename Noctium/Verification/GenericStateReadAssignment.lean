@@ -26,7 +26,7 @@ theorem keys_nodup_of_names (entries : List (Impact.Read × Scalar))
   simpa only [keys, identifier, List.map_map, Function.comp_def]
     using pairwiseIdentifiers
 
-/-- Marker-aware scalar source recording and production lowering agree on the
+/-- Scalar source recording and production lowering agree on the
 projected names and types of every post-public read. -/
 theorem source_read_metadata (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext)
@@ -35,29 +35,27 @@ theorem source_read_metadata (state : List StateDecl) (entry : Entrypoint)
     (accepted : Impact.lower state entry = .ok plan)
     (effects : ∀ effect ∈ entry.effects,
       ScalarGuardedPlanAdmission.ScalarEffect state effect)
-    (source : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers ctx entry.effectGuards
-      entry.pagedBindings entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
+    (source : ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards
+      entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
       before = .ok (entries, after)) :
     (entries.map Prod.fst).map GenericStateCheckedReadTrace.readMetadata =
       (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map
         GenericStateCheckedReadTrace.readMetadata := by
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state entry plan accepted effects
-  have sourceShape := (ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_sound ctx
-    entry.effectGuards entry.pagedBindings entry.effects.zipIdx
+  have sourceShape := (ScalarSourceReadTape.sourceReadInputs_sound ctx
+    entry.effectGuards entry.effects.zipIdx
     (Impact.publicInputReadCount entry.circuit.inputs) before after entries source).2.1
   rw [List.zipIdx_map_fst] at sourceShape
   obtain ⟨inputPlan, prefixAccepted, planShape⟩ :=
     ScalarEffectReadFacts.lower_postPublic_read_metadata state entry plan accepted scope
   have inputReadCount := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl prefixAccepted
-  have inputBindings := Impact.publicInputPlan_pagedBindings entry.circuit.inputs
-    {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
-  rw [inputBindings, inputReadCount] at planShape
+    entry.circuit.inputs {} inputPlan rfl prefixAccepted
+  rw [inputReadCount] at planShape
   exact sourceShape.trans planShape.symm
 
-/-- The plain source recorder counts only source reads. Generated absence
-names stay distinct and fresh independently of the plan's page markers. -/
+/-- The source recorder counts only source reads. Generated absence names stay
+distinct and fresh. -/
 private theorem source_names (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext)
     (before after : SourceEffects.Frame)
@@ -137,7 +135,7 @@ theorem assign_fresh (inputs : Assignment)
   rfl
 
 /-- A source read key never shadows a declared circuit input under scalar
-read admission, including plans with page markers. -/
+read admission. -/
 theorem assign_circuit_input (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext)
     (before after : SourceEffects.Frame)

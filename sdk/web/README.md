@@ -10,8 +10,10 @@ Build the WASM module with `bash sdk/web/package.sh NEW_WEB_DIRECTORY`.
 Copy `proof.mjs`, `proof.d.mts` and `proof-worker.mjs` next to the generated
 `noctium_witness.js` and WASM file. Map `@noctium/sdk` to the built shared
 SDK. Pass the generated binding, independent manifest and SRS pins, manifest
-bytes, payload bytes in manifest order, SRS bytes, initial state and
-authorized provider context to `openProofHost`. See [ProofOptions](proof.d.mts).
+bytes, payload bytes in manifest order, SRS bytes, initial state,
+authorized provider context and a function that reads the chain's
+[current ledger parameters](../typescript/README.md#install-the-private-proof-sdk) to
+`openProofHost`. See [ProofOptions](proof.d.mts).
 Keep private state in the host. Supply only the invocation inputs and witness
 replies needed for this proof. The host receives the declared callback
 arguments and correlation fields. Staged writes stay in the worker.
@@ -31,13 +33,16 @@ page or its workers. Call it from a module worker with a restored target and
 the current state token. The main thread is refused with
 `unavailable_capability`.
 
+The package does not export `transaction.mjs` yet. Import it by file path, for
+example `./node_modules/@noctium/sdk/web/transaction.mjs`.
+
 ```js
 const client = await authorizeBrowserMaintenance({
   target, state, action: {kind: "lock"}, ttl, profile, contractAddress,
   authorize: proposal => askOwner(proposal), clientDescriptor, setup
 }, signal)
 const receipt = await browserMaintenanceAttempt({
-  client, profile, attemptId, contractAddress, approve, checkpoint, journal, provider
+  client, profile, attemptId, contractAddress, networkId, maxDust, approve, checkpoint, journal, provider
 }).submit()
 ```
 
@@ -45,6 +50,11 @@ const receipt = await browserMaintenanceAttempt({
 client's `takeState()`. The application supplies `journal` and `provider`. Keep
 the journal durable on the page's origin. The provider funds, seals, broadcasts
 and observes. It never needs the owner key.
+
+Call `target.checkKeys(parameters, k, sha256)` once before a deployment or a verifier
+insertion. Rust makes the keys of every operation again from its circuit and
+compares them with the bundles. Without it, both are refused. A page that only
+calls an existing contract does not need it.
 
 `ttl` is a Unix time in seconds. `authorize` receives a frozen proposal and
 returns the canonical tagged signature over `proposal.signingBytes`. Returning
@@ -73,18 +83,83 @@ bundle's manifest and payloads after those of the operations. The bootstrap
 key is the public key fixed at deployment.
 
 The [upgrade guide](../../docs/development/staged-verifier-upgrade.md#propose-and-submit-from-a-browser)
-describes the Chrome check.
+describes the Chrome check. It needs new evidence on Ledger 10.
+
+## What the provider is trusted for
+
+`browserAttempt` compares each funding or signing request with the options you
+pass. Supply `profile`, `attemptId`, `contractAddress`, `networkId` and
+`maxDust`. A call also needs `event: "Call"` and its `entrypoint`. `approve`
+receives a frozen copy of those fields with the request ID, operation and
+capability. `maxDust` is the policy's fee limit in atomic DUST, not a quote.
+
+The approval request omits call arguments and the initial state of a deployment.
+Your application must show the user those values from a source it trusts.
+
+Rust in the browser has no connection to a node. It believes the application's
+`provider` for the statements below. The [reply table](../typescript/README.md#who-checks-each-host-reply)
+compares every reply with the Node adapter.
+
+- Finality. An `observed` reply with status `finalized` supplies the receipt
+  that permits the private commit. Rust checks its transaction, contract, event
+  and network against the submitted transaction. It cannot check that the
+  block was finalized. The receipt's finality is reported by your provider and
+  checked for consistency.
+- Expiry. An `observed` reply with status `expired` says that the attempt's time
+  to live passed and no finalized block holds it. Rust checks the reported range
+  and time, but it cannot check that the blocks lack the attempt. The step
+  therefore throws `reported_expired`, which is not final. The transaction may
+  still land. Never send a replacement on this evidence. A later `finalized`
+  reply is still accepted. The status `rejected` is refused.
+- Other outcomes. The statuses `merged`, `superseded` and `failedInPart` end the
+  step as `included_elsewhere`, `state_superseded` and `failed_in_part`. Each is
+  only the relay's report. Rust compares the evidence with its own transaction.
+  It cannot check that the block is final, that the ledger applied the
+  transaction, or that the reported contract state is the chain's own. The journal
+  keeps the attempt as submitted, and a later `finalized` reply is still accepted.
+  Never send a replacement before you have checked a node that you trust.
+- Partial acceptance. The status `partial` also ends the attempt as
+  `failed_in_part`. Rust records that one permanently in the journal on the
+  relay's word alone. No later reply corrects it, even when the report was wrong.
+  Check a node that you trust before you act on it.
+- Conflicts. `conflicted` means that the relay reported finality, and then your
+  private store held another revision than the call was prepared on. The call took
+  effect, but none of its private writes was applied. Never repeat it. Read the
+  contract state and reconcile the private state.
+
+The [reply table](../../docs/development/web-witness-sdk.md#reply-to-an-observation)
+lists the exact fields. When the evidence is incomplete, reply `pending`.
+
+A refusal from a transaction pool or relay proves nothing. Another node may
+already hold the same bytes. A `submitted` reply with status `rejected` counts
+as `uncertain`, and `submit` throws `uncertain` with the attempt ID. Keep the
+journal and recover that attempt. Never build a replacement transaction.
+
+Answer `journal.load.v1` with `{kind: "absent"}` when the journal was read and
+holds no such attempt. `recover` then throws `no_record`. Throw for any other
+journal failure, so the attempt stays `uncertain`. The
+[SDK README](../typescript/README.md#respond-to-an-attempt-that-has-its-own-outcome)
+lists the response to each outcome.
+
+An exception from a witness callback or a provider reaches the application
+only as a fixed error code. Log the original error inside the callback.
+A witness value that cannot be serialized, or that Rust refuses, gives
+`invalid_reply`.
+
+`free()` always drops the WASM client. Call `detachable()` first. If it returns
+false, send `reload` and answer its `journal.load.v1` request. The journal
+record stays the only way back to an attempt that was dropped.
 
 ## Run the Chrome proof check
 
 From the repository root, set CHROME to the Chrome executable and
-NOCTIUM_REPLAY_FIXTURE to the same absolute K7 fixture root as the Node
+NOCTIUM_REPLAY_FIXTURE to the same absolute ScalarWitness fixture root as the Node
 replay. Use wasm-bindgen 0.2.130, the wasm32-unknown-unknown Rust target,
 and WebAssembly-capable clang and llvm-ar on PATH.
 
 ```sh
 lake build noctium
-npm ci --prefix sdk/typescript
+npm ci --prefix sdk/typescript --ignore-scripts
 sdk/web/tests/proof-replay.sh
 ```
 

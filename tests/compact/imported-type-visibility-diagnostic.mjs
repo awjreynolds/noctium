@@ -6,12 +6,12 @@ import { fileURLToPath } from 'node:url';
 
 const [compactc, noctium] = process.argv.slice(2);
 assert.ok(compactc && noctium,
-  'usage: node tests/compact/imported-type-visibility-diagnostic.mjs <compactc-0.36.1> <noctium>');
+  'usage: node tests/compact/imported-type-visibility-diagnostic.mjs <compactc-0.38.0> <noctium>');
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const profile = join(root, 'profiles/midnight-ledger-9-zkir-3.2.1-target.json');
+const profile = join(root, 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json');
 const compactSourcePath = join(root, 'tests/compact/ImportedTypeVisibilityDiagnostic.compact');
 const leanSourcePath = join(root, 'tests/modules/ImportedTypeVisibilityDiagnostic.lean');
 const compactSource = readFileSync(compactSourcePath, 'utf8');
@@ -39,7 +39,7 @@ function compile(compactDir, leanDir, shifted) {
     `${shifted ? '\n' : ''}noctium_module_type LocalCount`);
   writeFileSync(join(compactDir, 'ImportedTypeVisibilityRejected.compact'), compactText);
   writeFileSync(join(leanDir, 'ImportedTypeVisibilityRejected.lean'), leanText);
-  const compactResult = spawnSync(compactc, ['--skip-zk',
+  const compactResult = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk',
     'ImportedTypeVisibilityRejected.compact', 'output'],
     { cwd: compactDir, encoding: 'utf8' });
   const leanResult = spawnSync(noctium, ['compile',
@@ -61,7 +61,7 @@ function compile(compactDir, leanDir, shifted) {
 }
 
 try {
-  const compactPositive = spawnSync(compactc, ['--skip-zk', compactSourcePath,
+  const compactPositive = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', compactSourcePath,
     join(scratch, 'compact-positive')], { cwd: root, encoding: 'utf8' });
   assert.equal(compactPositive.status, 0, compactPositive.stderr || compactPositive.stdout);
   assert.equal(existsSync(join(scratch, 'compact-positive/contract/index.js')), true);

@@ -12,17 +12,15 @@ SOURCE = "proofs/SDKScalarCompilerAgreement.lean"
 SOURCE_SHA256 = "4346ebe64c865e654a3c5ad7e647b666154d5697a59622c2b1460c07d35c1de4"
 FRAME = "tests/WitnessSource.lean"
 FRAME_SHA256 = "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8"
-EDITION = "docs/development/sdk-scalar-edition-cell-reply.json"
 SUPPORT = {
-    EDITION: "9ac3e2e35a436def46fefa79f0509f029218f4bce5b72db057a65367d7c4e9ed",
     "Noctium/Frontend/Core.lean":
-        "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
+        "1226c34cdfaa803579c33faaff066a7338b201c842c3ca897b41cb79073c2b08",
     "Noctium/Helpers.lean":
-        "d8fad06c38b14b41d533654b806e6ab9026582ec22fdd662e1fcba688861d033",
+        "cb5d5fe423944f11cf54abc07dcea164d08d1f6d76fd84d5264d844a84db7511",
     "Noctium/Witness.lean":
-        "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
+        "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
     "Noctium/Witness/Semantics.lean":
-        "c777c11ec7259fbe749276dc78d9dc10458a0605d630eba48a8bcacd97eb2b03",
+        "e2c804a27b900661d96721f321605e7d3606a21ec2c07c41c9e6c19792fff487",
     "proofs/SDKScalarElaboration.lean":
         "eb24682da8ebc7c1c77454b731af65e39d91699e1305eefdb9c46ed43c44266d",
     "proofs/SDKScalarElaborationJoin.lean":
@@ -38,7 +36,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-scalar-compiler-agreement.json"
 REPORT = "7d607c6248987b73dfe401a125ee65c1ffef17f414c08984cdf99551d72ab43d"
-PROOFS = "6c45ba27efa920d8ba60e655694dab33de7c400e0c949b1022e0fb49483f260f"
+PROOFS = "7b0033d78b32c85b9031d10aac0468e18c5ad31f666322ff75f567cd208aec73"
 
 
 def check_inputs(root=None):

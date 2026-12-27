@@ -16,7 +16,7 @@ use onchain_runtime::{
 };
 use rand::{SeedableRng, rngs::StdRng};
 use serde_json::json;
-use std::{collections::BTreeMap, env, fs, io::Write, path::Path};
+use std::{collections::BTreeMap, env, path::Path};
 use transient_crypto::{curve::Fr, proofs::Zkir};
 
 #[test]
@@ -25,10 +25,6 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
     block_on(async {
         let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
         let endpoint = setting("NOCTIUM_TWO_CHECKPOINTS_FUNDED_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "expected owned loopback node"
-        );
         let root = setting("NOCTIUM_TWO_CHECKPOINTS_FUNDED_BUNDLE")?;
         let root = Path::new(&root);
         let pin = setting("NOCTIUM_TWO_CHECKPOINTS_FUNDED_PIN")?;
@@ -55,11 +51,10 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
                 ("lastMark".into(), json!("3")),
             ]),
         )?;
-        let source_sha = artifacts::digest(bundle.source("tests/GuardedTwoCheckpoints.lean")?);
         let circuit_sha = artifacts::digest(bundle.file(Role::Circuit)?);
         let plan_sha = artifacts::digest(bundle.file(Role::Plan)?);
         let key_sha = artifacts::digest(bundle.file(Role::VerifierKey)?);
-        let compiler_revision = bundle.manifest().compiler.source_revision.clone();
+        let compiler_digest = bundle.manifest().compiler.source_digest.clone();
 
         let cache = ProofCache::new(
             setting("NOCTIUM_TWO_CHECKPOINTS_FUNDED_PARAMETER_CACHE")?.into(),
@@ -100,7 +95,7 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
                 .get(&EntryPointBuf(b"apply".to_vec()))
                 .context("deployed checkpoint operation missing")?;
             let installed = operation_state
-                .v3
+                .v4
                 .as_ref()
                 .context("deployed checkpoint verifier missing")?;
             let mut installed_bytes = Vec::new();
@@ -162,10 +157,11 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
             for position in &marker_positions {
                 let mut altered = execution.preimage.clone();
                 altered.public_transcript_inputs[*position] = Fr::from(0u64);
-                ensure!(
-                    altered.check(&circuit).is_err(),
-                    "changed marker passed before signing"
-                );
+                ensure_refused(
+                    "a changed marker",
+                    altered.check(&circuit),
+                    "Public transcript input mismatch",
+                )?;
             }
             let mut altered_return = execution.preimage.clone();
             let returned = altered_return
@@ -174,14 +170,15 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
                 .context("missing public return")?;
             ensure!(*returned == Fr::from(3u64), "wrong public return binding");
             *returned = *returned + Fr::from(1u64);
-            ensure!(
-                altered_return.check(&circuit).is_err(),
-                "changed return passed before signing"
-            );
+            ensure_refused(
+                "a changed return",
+                altered_return.check(&circuit),
+                "Public transcript input mismatch",
+            )?;
 
             let mut current = Some(deployed);
             let proved = operation
-                .prepare_call(&mut current, &parameters, inputs, &mut rng)?
+                .prepare_call(&mut current, &parameters, inputs, &funded.node.sync()?.state.parameters, &mut rng)?
                 .prove(
                     &LocalProver::new(StdRng::from_entropy()),
                     &parameters,
@@ -241,9 +238,8 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
             "profile": crate::profile::NAME,
             "genesis": funded.node.policy.genesis,
             "entrypoint": "GuardedTwoCheckpoints.apply",
-            "compilerRevision": compiler_revision,
+            "compilerDigest": compiler_digest,
             "manifestSha256": pin,
-            "sourceSha256": source_sha,
             "circuitSha256": circuit_sha,
             "planSha256": plan_sha,
             "verifierKeySha256": key_sha,
@@ -252,13 +248,6 @@ fn two_guarded_checkpoints_finalize_exact_ordered_writes() -> anyhow::Result<()>
             "cases": cases,
         });
         println!("{evidence}");
-        if let Some(path) = env::var_os("NOCTIUM_TWO_CHECKPOINTS_FUNDED_EVIDENCE") {
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path)?;
-            file.write_all(&serde_json::to_vec_pretty(&evidence)?)?;
-        }
         Ok(())
     })
 }

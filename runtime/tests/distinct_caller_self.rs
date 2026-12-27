@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
@@ -69,7 +67,7 @@ fn call<'a>(
 }
 
 #[test]
-#[ignore = "requires fresh DistinctCallerSelf Ledger 9 / ZKIR 3.2.1 artifacts"]
+#[ignore = "requires fresh DistinctCallerSelf artifacts"]
 fn distinct_callee_self_and_immediate_caller_bind_checked_call() -> Result<()> {
     let root = PathBuf::from(std::env::var("NOCTIUM_DISTINCT_CALLER_SELF_DIR")?);
     let (parent_plan, parent_relation) = load(&root, "DistinctCallerA.run")?;

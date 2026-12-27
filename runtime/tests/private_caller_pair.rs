@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -273,14 +271,14 @@ fn private_caller_and_callee_stage_and_assemble_linked_calls() -> Result<()> {
             (callee_address, b"claim".as_slice())
         );
         let ProofPreimageVersioned::V2(caller_preimage) = &first.proof else {
-            panic!("expected Ledger 9 caller preimage");
+            panic!("expected a caller preimage");
         };
         assert_eq!(
             caller_preimage.private_transcript,
             [OPENING, 7, 1, 14, 7].map(Fr::from)
         );
         let ProofPreimageVersioned::V2(callee_preimage) = &second.proof else {
-            panic!("expected Ledger 9 callee preimage");
+            panic!("expected a callee preimage");
         };
         assert_eq!(callee_preimage.inputs, [7u64, 1].map(Fr::from));
         assert_eq!(

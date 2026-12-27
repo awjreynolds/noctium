@@ -1,17 +1,22 @@
 //! Opt-in qualification against the pinned, publicly funded development genesis.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
 
 use anyhow::{Context, Result, anyhow, ensure};
 use futures::{executor::block_on, future::pending};
-use ledger::structure::ContractAction;
+use ledger::{
+    dust::DustNullifier,
+    structure::{ContractAction, LedgerState, Transaction},
+};
 use noctium_runtime::{
     Db, Plan, artifacts,
     client::{
-        BoundTransaction, ChainAdapter, NetworkPolicy, Observation, ObservedReceipt, Submission,
-        SubmissionAttempt,
+        self, BoundTransaction, ChainAdapter, NetworkPolicy, Observation, ObservedReceipt,
+        Submission, SubmissionAttempt,
     },
     create_state,
-    funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
+    funding::{
+        CONTRACT_SEGMENT, FUNDING_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction,
+    },
     host,
     lifecycle::Phase,
     localnet::{
@@ -59,6 +64,46 @@ fn staged_runtime(attempt_id: &str, address: &str, revision: &str) -> Result<hos
     Ok(runtime)
 }
 
+struct Fee {
+    dust: u128,
+    nullifiers: Vec<DustNullifier>,
+}
+
+impl Fee {
+    fn signed_in(mut transaction: &[u8]) -> Result<Self> {
+        let Transaction::Standard(transaction): SealedTransaction =
+            serialize::tagged_deserialize(&mut transaction)?
+        else {
+            anyhow::bail!("the call is not a standard transaction");
+        };
+        let mut fee = Self {
+            dust: 0,
+            nullifiers: Vec::new(),
+        };
+        for intent in transaction.intents.iter() {
+            let Some(actions) = intent.1.dust_actions.as_ref() else {
+                continue;
+            };
+            for spend in actions.spends.iter_deref() {
+                fee.dust = fee
+                    .dust
+                    .checked_add(spend.v_fee)
+                    .context("the fee exceeds 128 bits")?;
+                fee.nullifiers.push(spend.old_nullifier);
+            }
+        }
+        ensure!(fee.dust > 0, "the call pays no fee");
+        Ok(fee)
+    }
+
+    fn spent_in(&self, state: &LedgerState<Db>) -> Vec<bool> {
+        self.nullifiers
+            .iter()
+            .map(|nullifier| state.dust.utxo.nullifiers.member(nullifier))
+            .collect()
+    }
+}
+
 async fn run() -> Result<Json> {
     let setting = |name| env::var(name).with_context(|| format!("missing {name}"));
     let bundle_path = setting("NOCTIUM_CHECKPOINT_BUNDLE")?;
@@ -72,7 +117,7 @@ async fn run() -> Result<Json> {
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -96,9 +141,11 @@ async fn run() -> Result<Json> {
         "state": {"firstMark": "0", "secondMark": "0"},
         "inputs": {"cutoff": cutoff.to_string()}
     }))?;
+    bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let prepared = PreparedProof::from_config_in_block(
         &bundle,
         &configuration,
+        &snapshot.state.parameters,
         now + 600,
         &snapshot.block,
         &mut OsRng,
@@ -133,7 +180,7 @@ async fn run() -> Result<Json> {
         .context("missing deployment")?
         .prove(
             CONTRACT_SEGMENT,
-            builtin_zkir::LocalProvingProvider {
+            zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                 rng: StdRng::from_entropy(),
                 resolver: &dust,
                 params: &dust_srs,
@@ -193,6 +240,12 @@ async fn run() -> Result<Json> {
     ensure!(
         matches!(node.observe(&bound).await, Ok(Observation::Pending)),
         "new call was not pending"
+    );
+
+    let fee = Fee::signed_in(bound.bytes())?;
+    ensure!(
+        !fee.spent_in(&node.sync()?.state).contains(&true),
+        "the fee was spent before the call"
     );
 
     let digest = |bytes: &[u8]| hex::encode(Sha256::digest(bytes));
@@ -273,6 +326,11 @@ async fn run() -> Result<Json> {
         partial.entrypoint == b"apply" && partial.segments.get(&CONTRACT_SEGMENT) == Some(&false),
         "wrong signed operation or segment"
     );
+    ensure!(
+        partial.segments.get(&FUNDING_SEGMENT) == Some(&true)
+            && !fee.spent_in(&node.sync()?.state).contains(&false),
+        "the node did not take the fee of the partial call"
+    );
 
     let staged_digest = digest(attempt.record().journal_bytes());
     drop(attempt);
@@ -295,18 +353,18 @@ async fn run() -> Result<Json> {
         "recovery changed the partial outcome or staged journal"
     );
     ensure!(
-        recovered
-            .submit_once(&mut runtime, &node, &store)
-            .await
-            .is_err(),
-        "recovery resubmitted a finalized call"
+        matches!(
+            recovered.submit_once(&mut runtime, &node, &store).await,
+            Err(client::Error::State)
+        ),
+        "a finalized call was not refused as one that cannot be sent again"
     );
     ensure!(
-        recovered
-            .commit_private(&mut runtime, &store, 1)
-            .await
-            .is_err(),
-        "recovery committed a partial call"
+        matches!(
+            recovered.commit_private(&mut runtime, &store, 1).await,
+            Err(client::Error::State)
+        ),
+        "a partial call was not refused as one that commits nothing"
     );
     ensure!(
         store
@@ -328,6 +386,7 @@ async fn run() -> Result<Json> {
         "finalizedState": hex::encode(&partial.receipt.contract_state), "finalizedStateSha256": digest(&partial.receipt.contract_state),
         "signedTransactionSha256": transaction_digest, "transactionId": partial.receipt.transaction_id,
         "contractAddress": address, "entrypoint": "apply", "segments": partial.segments,
+        "feeDust": fee.dust.to_string(), "feeSpentInFinalizedState": true,
         "blockHash": partial.receipt.block_hash, "blockHeight": partial.receipt.height,
         "extrinsicHash": partial.receipt.extrinsic_hash, "extrinsicIndex": partial.receipt.extrinsic_index,
         "event": {"name": "TxPartialSuccess", "txHash": partial.receipt.transaction_id},
@@ -336,7 +395,7 @@ async fn run() -> Result<Json> {
 }
 
 #[test]
-#[ignore = "requires the compiled checkpoint bundle and funded isolated development genesis"]
+#[ignore = "needs a checkpoint bundle with real keys and a funded local node"]
 fn checkpoint_prefix_finalizes_as_partial_and_recovers_with_private_writes_staged() {
     println!("{}", block_on(run()).unwrap());
 }

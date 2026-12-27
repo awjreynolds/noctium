@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{
     Db, Instruction, Plan, PreparationCursor, PreparationStep, Value, check, create_state,
     field_decimal, zkir::IrSource,

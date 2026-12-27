@@ -45,7 +45,7 @@ private def request : Request := ⟨scalar 11, scalar 7, scalar 33, scalar 9⟩
 
 private theorem fixtureScope : Scope context fixtureHash request funded :=
   ⟨⟨⟨rfl, fun d c b => by simp [context, fixtureHash, Nat.add_comm, Nat.add_left_comm]⟩,
-    rfl, rfl, rfl⟩, by decide, by decide⟩
+    rfl⟩, by decide, by decide⟩
 
 set_option maxRecDepth 6000 in
 /-- With the approved registry, selector, digest and tag unchanged, changing

@@ -30,7 +30,7 @@ private def inspectEntry : Entrypoint :=
 private def constructorSetInserts (ctor : Noctium.Constructor) : Except String (Array Json) := do
   let plan ← (Backend.Impact.lower GuardedConstructorSet.state inspectEntry).mapError
     (·.message)
-  let artifact := Compiler.nativePlanJson TargetProfile.selected321
+  let artifact := Compiler.nativePlanJson TargetProfile.current
     `GuardedConstructorSet GuardedConstructorSet.state (some ctor)
     inspectEntry plan
   let metadata ← artifact.getObjVal? "constructor"
@@ -88,7 +88,7 @@ private def wrongConstructorGuardRejected : _root_.Bool :=
 
 #guard wrongConstructorGuardRejected
 
-/- error: type mismatch -/
+/-- error: Noctium expression type mismatch -/
 #guard_msgs (substring := true) in
 noctium_contract WrongGuardedConstructorSet where
   set privileged : Bytes32

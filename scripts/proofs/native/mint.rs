@@ -23,18 +23,18 @@ fn load_pinned_mint(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSour
     };
     let plan: Plan = serde_json::from_slice(&checked(
         ".impact.json",
-        "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+        "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
     )?)?;
     let circuit = IrSource::load(
         checked(
             ".zkir",
-            "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+            "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
         )?
         .as_slice(),
     )?;
     let control: Json = serde_json::from_slice(&checked(
         ".witness.control.json",
-        "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
+        "261d5682bdd1314696165eae30c2f02a56009139f799366ce6ae637e94d3a09a",
     )?)?;
     Ok((plan, circuit, control))
 }
@@ -53,7 +53,13 @@ impl<'a> ObservedMint<'a> {
     fn register(
         directory: &'a std::path::Path,
     ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
-        let (plan, circuit, control) = load_pinned_mint(directory)?;
+        Self::register_with(directory, load_pinned_mint(directory)?)
+    }
+
+    fn register_with(
+        directory: &'a std::path::Path,
+        (plan, circuit, control): (Plan, IrSource, Json),
+    ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
         let account_secret = [17u8; 32];
         let encryption_secret = [7u8; 32];
         let account = account_id(&account_secret);
@@ -105,7 +111,7 @@ impl<'a> ObservedMint<'a> {
         let amount = returns["supply"].as_str().unwrap().parse::<u128>()?;
         assert_eq!(
             state_cell(&self.plan, state, "totalSupply"),
-            &field_value(Fr::from_le_bytes(&amount.to_le_bytes()).unwrap())
+            &AlignedValue::from(amount)
         );
         Ok(amount)
     }
@@ -388,6 +394,8 @@ fn confidential_token_mint_proves_and_binds_native_statement() -> anyhow::Result
     );
     Ok(())
 }
+
+include!("sequences.rs");
 
 #[path = "mint_seed_owners.rs"]
 mod mint_seed_owners;

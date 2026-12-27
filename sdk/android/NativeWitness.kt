@@ -7,18 +7,26 @@ import org.json.JSONObject
 class NativeWitness private constructor(
     private var target: Long,
     val session: WitnessSession,
+    private val chainParameters: ByteArray,
     private val parameters: ByteArray,
 ) : AutoCloseable {
     companion object {
-        /** Pass the exact control plan bytes held in the authenticated bundle. */
+        /**
+         * Pass the exact control plan bytes held in the authenticated bundle.
+         * [chainParameters] holds the current ledger parameters of the chain that will run the call, in tagged
+         * Ledger 10 encoding. Read them again for each attempt. Empty, malformed or oversized bytes give status 8
+         * before the session exists, so no provider is asked in a call that cannot be proved.
+         */
         fun open(
-            targetDescriptor: ByteArray, initialState: ByteArray, parameters: ByteArray,
+            targetDescriptor: ByteArray, initialState: ByteArray, chainParameters: ByteArray, parameters: ByteArray,
             plan: ByteArray, begin: ByteArray,
         ): NativeWitness {
+            val checked = chainParameters.copyOf()
+            Native.checkChainParameters(checked)
             val target = withEntropy { Native.targetOpen(targetDescriptor, initialState, parameters, it) }
             try {
                 val session = WitnessSession.openBound(target, plan, begin)
-                return NativeWitness(target, session, parameters)
+                return NativeWitness(target, session, checked, parameters)
             } catch (error: Throwable) {
                 Native.targetClose(target)
                 throw error
@@ -31,7 +39,7 @@ class NativeWitness private constructor(
     fun prepareProof(descriptor: ByteArray): NativeProof {
         check(target != 0L) { "Noctium witness target is closed" }
         val proof = session.consume { witness ->
-            withEntropy { Native.proofPrepare(target, witness, descriptor, parameters, it) }
+            withEntropy { Native.proofPrepare(target, witness, descriptor, chainParameters, parameters, it) }
         }
         target = 0L
         return NativeProof(proof)
@@ -50,9 +58,16 @@ class NativeWitness private constructor(
 /** A native proof session. Run the synchronous prover on a worker thread. */
 class NativeProof internal constructor(private var handle: Long) : AutoCloseable {
     companion object {
-        /** Prepares a call from explicit inputs and initial state using an authenticated bundle. */
-        fun open(descriptor: ByteArray, configuration: ByteArray, parameters: ByteArray): NativeProof =
-            NativeProof(withEntropy { Native.proofOpen(descriptor, configuration, parameters, it) })
+        /**
+         * Prepares a call from explicit inputs and initial state using an authenticated bundle.
+         * [chainParameters] holds the current ledger parameters of the chain that will run the call, in tagged
+         * Ledger 10 encoding. Read them again for each attempt. Empty, malformed or oversized bytes give
+         * status 8.
+         */
+        fun open(
+            descriptor: ByteArray, configuration: ByteArray, chainParameters: ByteArray, parameters: ByteArray,
+        ): NativeProof =
+            NativeProof(withEntropy { Native.proofOpen(descriptor, configuration, chainParameters, parameters, it) })
     }
 
     /** Generates and verifies the local proof before returning the public intent projection. */

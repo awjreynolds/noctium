@@ -15,14 +15,13 @@ ANDROID = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ANDROID)
 ARCHIVE = runpy.run_path(str(ANDROID.SDK / "tests/test_check_android_aar.py"))
 ENDPOINT = ANDROID.FINALITY["ENDPOINT"]
+SYNTHETIC = runpy.run_path(str(ROOT / "tests/synthetic_scalar_runs.py"))
+STATE_BYTES = ANDROID.FINALITY["STATE_BYTES"]
 ENV = {"ADB": "adb", "ANDROID_EMULATOR": "emulator"}
 
 
 def pair():
-    # Exercise the parser with a public archived pair. Freshness belongs to
-    # the independent verifier while its own disposable node stays alive.
-    record = json.loads((ROOT / "docs/development/android-localnet-receipt.json").read_bytes())
-    return {k: record[k] for k in ("deployment", "call")}
+    return SYNTHETIC["raw_pair"]("android")
 
 
 def stream(report):
@@ -46,40 +45,82 @@ class AndroidK7(unittest.TestCase):
     def test_lost_submit_requires_exclusive_marker_and_one_dispatch(self):
         report = lost_pair()
         self.assertEqual(ANDROID.instrumentation(lost_stream(report), lost_submit=True), report)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Android K7 instrumentation failed"):
             ANDROID.instrumentation(lost_stream(report))
-        for output in (stream(pair()), stream(report), lost_stream(pair()),
-                       lost_stream(dict(report, extra=True))):
-            with self.assertRaises(ValueError):
+        for output, text in (
+            (stream(pair()), "Android K7 instrumentation failed"),
+            (stream(report), "Android K7 instrumentation failed"),
+            (lost_stream(pair()), "Android K7 host controls"),
+            (lost_stream(dict(report, extra=True)), "Android K7 host controls"),
+        ):
+            with self.assertRaisesRegex(ValueError, text):
                 ANDROID.instrumentation(output, lost_submit=True)
-        for field, value in (("submitReplyDiscarded", 1), ("submitReplyDiscarded", False),
-                             ("callSubmitDispatches", 0), ("callSubmitDispatches", 2),
-                             ("callSubmitDispatches", True), ("callSubmitDispatches", 1.0),
-                             ("recoveredTransactionId", "0" * 64), ("privateAcknowledged", False)):
-            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+        for field, value, text in (
+            ("submitReplyDiscarded", 1, "Android K7 submit loss controls"),
+            ("submitReplyDiscarded", False, "Android K7 submit loss controls"),
+            ("callSubmitDispatches", 0, "Android K7 submit loss controls"),
+            ("callSubmitDispatches", 2, "Android K7 submit loss controls"),
+            ("callSubmitDispatches", True, "Android K7 submit loss controls"),
+            ("callSubmitDispatches", 1.0, "Android K7 submit loss controls"),
+            ("recoveredTransactionId", "0" * 64, "Android K7 crossed recovery"),
+            ("privateAcknowledged", False, "Android K7 host controls"),
+        ):
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, text):
                 ANDROID.instrumentation(lost_stream({**report, field: value}), lost_submit=True)
+
+    def test_the_offline_report_needs_the_whole_success_stream(self):
+        first, last = "INSTRUMENTATION_RESULT: stream=Noctium Android witness passed", "INSTRUMENTATION_CODE: -1"
+        report = '{"callbacks": 5}'
+        good = [first, report, "", last]
+        self.assertEqual(ANDROID.witness_report("\r\n".join(good)), {"callbacks": 5})
+        for name, bad in {
+            "no code": [first, report], "another code": [first, report, "INSTRUMENTATION_CODE: 0"],
+            "another line for the code": [first, report, "private-sentinel"],
+            "no pass": [report, last], "another first line": ["private-sentinel", report, last],
+            "one line more": [first, report, "private-sentinel", last],
+        }.items():
+            with self.subTest(name), self.assertRaises(ValueError) as caught:
+                ANDROID.witness_report("\n".join(bad))
+            self.assertEqual(str(caught.exception), "Android K7 instrumentation failed")
 
     def test_success_only_no_unexpected_diagnostics(self):
         output = stream(pair())
         self.assertEqual(ANDROID.instrumentation(output), pair())
-        for bad in (output + "\nINSTRUMENTATION_CODE: -1", output.replace("-1", "0"),
-                    output.replace(ANDROID.PASS, "pass"), output + "\nprivate-sentinel",
-                    output.replace('"deployment":', '"deployment":null,"deployment":'),
-                    stream(dict(pair(), privateJournal="private-sentinel"))):
-            with self.assertRaises(ValueError) as err:
+        for bad, text in (
+            (output + "\nINSTRUMENTATION_CODE: -1", "Android K7 instrumentation failed"),
+            (output.replace("-1", "0"), "Android K7 instrumentation failed"),
+            (output.replace(ANDROID.PASS, "pass"), "Android K7 instrumentation failed"),
+            (output + "\nprivate-sentinel", "Android K7 instrumentation failed"),
+            (
+                output.replace('"deployment":', '"deployment":null,"deployment":'),
+                "duplicate JSON key",
+            ),
+            (stream(dict(pair(), privateJournal="private-sentinel")), "Android K7 host controls"),
+        ):
+            with self.assertRaisesRegex(ValueError, text) as err:
                 ANDROID.instrumentation(bad)
             self.assertNotIn("private-sentinel", str(err.exception))
-        for field, value in (("staleReplyRejected", False), ("sameTransactionBytes", 1),
-                             ("privateAcknowledged", "true"), ("sourcePrivateValueMatched", None),
-                             ("callbacks", ["cache"]), ("recoveredTransactionId", "0" * 64)):
-            with self.subTest(field=field), self.assertRaises(ValueError):
+        for field, value, text in (
+            ("staleReplyRejected", False, "Android K7 host controls"),
+            ("sameTransactionBytes", 1, "Android K7 host controls"),
+            ("privateAcknowledged", "true", "Android K7 host controls"),
+            ("sourcePrivateValueMatched", None, "Android K7 host controls"),
+            ("callbacks", ["cache"], "Android K7 host controls"),
+            ("recoveredTransactionId", "0" * 64, "Android K7 crossed recovery"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, text):
                 ANDROID.instrumentation(stream({**pair(), field: value}))
-        for field, value in (("intentId", pair()["deployment"]["intentId"]),
-                             ("contractStateBytes", 1482.0), ("event", "Deploy"),
-                             ("contractStateSha256", "0" * 64), ("private", "private-sentinel")):
+        for field, value, text in (
+            ("intentId", pair()["deployment"]["intentId"], "Android K7 duplicate intent"),
+            ("contractStateBytes", float(STATE_BYTES), "Android K7 receipt fields"),
+            ("contractStateBytes", STATE_BYTES - 1, "Android K7 receipt fields"),
+            ("event", "Deploy", "invalid ScalarWitness finality evidence"),
+            ("contractStateSha256", "0" * 64, "invalid ScalarWitness finality evidence"),
+            ("private", "private-sentinel", "Android K7 receipt fields"),
+        ):
             report = pair()
             report["call"][field] = value
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, text):
                 ANDROID.instrumentation(stream(report))
 
     def test_closed_apk_and_development_jni(self):
@@ -99,13 +140,18 @@ class AndroidK7(unittest.TestCase):
             with patch.object(ANDROID, "command") as command, patch.dict(ANDROID.PROOF, check_bundle=Mock()):
                 check({})
                 self.assertEqual(command.call_args.args[0][1:], ["verify", apk])
-                for key in ("assets/proof/synthetic-claim.json", "assets/extra",
-                            "assets/proof/localnet/localnet.json", "assets/plan.json",
-                            "lib/x86/lib.so", ANDROID.PROOF["LIB"]):
-                    with self.subTest(key=key), self.assertRaises(ValueError):
+                for key, text in (
+                    ("assets/proof/synthetic-claim.json", "Android K7 APK assets"),
+                    ("assets/extra", "Android K7 APK assets"),
+                    ("assets/proof/localnet/localnet.json", "Android K7 APK assets"),
+                    ("assets/plan.json", "Android K7 APK assets"),
+                    ("lib/x86/lib.so", "Android K7 wrong JNI package"),
+                    (ANDROID.PROOF["LIB"], "Android K7 wrong JNI package"),
+                ):
+                    with self.subTest(key=key), self.assertRaisesRegex(ValueError, text):
                         check({key: b"unexpected"})
                 aar.write_bytes(ARCHIVE["archive_bytes"](ARCHIVE["aar_members"](False)))
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "invalid Android development archive"):
                     check({})
 
     def test_loss_hook_only_in_matching_test_aar_and_apk(self):
@@ -120,11 +166,12 @@ class AndroidK7(unittest.TestCase):
                     "assets/plan.json": ANDROID.PLAN.read_bytes()}))
                 env = {"ANDROID_SDK_ROOT": directory}
                 ANDROID.check_packages(aar, apk, {}, env, lost_submit=loss)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "Android K7 wrong JNI package"):
                     ANDROID.check_packages(aar, apk, {}, env, lost_submit=not loss)
 
     def test_preflight_no_emulator_and_stale_apk_refused_before_boot(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(ANDROID, "environment", return_value=ENV), \
+        with tempfile.TemporaryDirectory() as directory, patch.object(ANDROID, "toolchain", return_value=ENV), \
+                patch.object(ANDROID, "environment", side_effect=ValueError("no emulator")) as emulator, \
                 patch.object(ANDROID, "check_packages"), patch.object(ANDROID, "assets", return_value={}), \
                 patch.object(ANDROID, "run_emulator") as run:
             root = Path(directory)
@@ -132,28 +179,65 @@ class AndroidK7(unittest.TestCase):
                 (root / ("development." + suffix)).write_bytes(suffix.encode())
             pins = {"android" + suffix.title(): hashlib.sha256(suffix.encode()).hexdigest()
                     for suffix in ("apk", "aar")}
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "Android K7 changed package"):
                 ANDROID.verified_runner(root, None, None, dict(pins, androidApk="0" * 64))
             invoke, files = ANDROID.verified_runner(root, None, None, pins)
             self.assertEqual(files.keys(), pins.keys())
+            with self.assertRaisesRegex(ValueError, "no emulator"):
+                invoke(ENDPOINT)
+            emulator.side_effect, emulator.return_value = None, ENV
             files["androidApk"].write_bytes(b"mutated")
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "changed package"):
                 invoke(ENDPOINT)
             run.assert_not_called()
 
+    def test_only_an_emulator_run_needs_the_emulator_and_its_device(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.dict("os.environ", NOCTIUM_CHECKOUT=directory, CARGO_TARGET_DIR="/shared"):
+            work, tools = Path(directory) / "work", Path(directory) / "build/toolchains"
+            sdk = tools / "android-sdk"
+
+            def tool(path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch(0o755)
+
+            for path in ("platform-tools/adb", "build-tools/35.0.0/apksigner"):
+                tool(sdk / path)
+            tool(tools / "android-kotlin-1.9.24/kotlinc/bin/kotlinc")
+            with self.assertRaisesRegex(ValueError, "missing local tool"):
+                ANDROID.toolchain(work)
+            tool(tools / "android-jdk21/jdk-21.0.13.1+2/Contents/Home/bin/keytool")
+            self.assertEqual(ANDROID.toolchain(work)["CARGO_TARGET_DIR"], str(work / "cargo"))
+            with self.assertRaisesRegex(ValueError, "missing local tool"):
+                ANDROID.environment(work)
+            tool(sdk / "emulator/emulator")
+            with self.assertRaisesRegex(FileNotFoundError, f"{ANDROID.AVD}.ini"):
+                ANDROID.environment(work)
+            config = sdk / f"avd/{ANDROID.AVD}.avd/config.ini"
+            config.parent.mkdir(parents=True)
+            (sdk / f"avd/{ANDROID.AVD}.ini").write_text(f"path={config.parent}\n")
+            config.write_text("abi.type=x86_64\n")
+            with self.assertRaisesRegex(ValueError, "unexpected AVD"):
+                ANDROID.environment(work)
+            config.write_text("abi.type=arm64-v8a\nimage.sysdir.1=system-images/android-35/default/arm64-v8a/\n")
+            self.assertEqual(ANDROID.environment(work), ANDROID.toolchain(work))
+
     def test_refuse_wrong_endpoint_or_preexisting_serial_before_start(self):
         with patch.object(ANDROID, "command") as command, patch.object(subprocess, "Popen") as launch:
-            with self.assertRaises(ValueError):
-                ANDROID.run_emulator(ENV, "apk", "http://127.0.0.1:19944")
+            with self.assertRaisesRegex(ValueError, "Android K7 wrong endpoint"):
+                ANDROID.run_emulator(ENV, "apk", "http://127.0.0.1:29944")
             command.assert_not_called()
             for state in ("device", "offline", "unauthorized"):
                 command.return_value = "List of devices attached\nemulator-5554\t" + state
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "Android K7 occupied emulator"):
                     ANDROID.run_emulator(ENV, "apk", ENDPOINT)
             launch.assert_not_called()
 
     def test_device_order_cleanup_and_failure_paths(self):
-        for failure in (None, "avd", "identity", "existing", "reverse", "install", "instrument", "loss"):
+        causes = {"avd": "Android K7 wrong AVD", "identity": "check-smoke-emulator",
+                  "existing": "Android K7 existing package", "reverse": "--no-rebind",
+                  "install": "'install'", "instrument": "'instrument'"}
+        for failure in (None, *causes, "loss"):
             actions = []
             lost_submit = failure == "loss"
             options = ("-e", "noctiumLostSubmit", "1") if lost_submit else ()
@@ -196,7 +280,9 @@ class AndroidK7(unittest.TestCase):
                     self.assertEqual(ANDROID.run_emulator(ENV, "apk", ENDPOINT, lost_submit=lost_submit),
                                      lost_pair() if lost_submit else pair())
                 else:
-                    with self.assertRaises((ValueError, subprocess.CalledProcessError)):
+                    with self.assertRaisesRegex(
+                        (ValueError, subprocess.CalledProcessError), causes[failure]
+                    ):
                         ANDROID.run_emulator(ENV, "apk", ENDPOINT)
                 self.assertIn("-read-only", launch.call_args.args[0])
                 self.assertIn("-no-snapshot", launch.call_args.args[0])

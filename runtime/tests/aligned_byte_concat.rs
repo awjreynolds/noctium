@@ -1,7 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
-use noctium_runtime::{artifacts, check, create_state, prepare, zkir::IrSource, Plan};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -17,42 +15,33 @@ fn aligned_byte_concat_preserves_the_last_byte_and_binds_the_return() -> anyhow:
             .expect("NOCTIUM_ALIGNED_BYTE_CONCAT_DIR"),
     );
     let stem = "AlignedByteConcat.joinTail";
-    let oracle: Option<Json> = std::env::var_os("NOCTIUM_ALIGNED_BYTE_CONCAT_COMPACT")
-        .map(|path| -> anyhow::Result<Json> { Ok(serde_json::from_slice(&fs::read(path)?)?) })
-        .transpose()?;
-    if let Some(oracle) = &oracle {
-        assert!(oracle["compiler"]
-            .as_str()
-            .unwrap()
-            .starts_with("0.36.1 (7fa3a117c"));
-        assert_eq!(oracle["runtime"], "0.21.0");
-        assert_eq!(
-            oracle["sourceSha256"],
-            artifacts::digest(include_bytes!(
-                "../../tests/compact/AlignedByteConcat.compact"
-            ))
-        );
-        assert_eq!(oracle["shortFrontRejected"], true);
-        assert_eq!(oracle["shortSourceRejected"], true);
-        assert_eq!(oracle["tightReturnStatus"], 255);
-        assert_eq!(oracle["tightReturnArtifacts"], 0);
-        assert_eq!(
-            oracle["tightReturnDiagnostic"],
-            "actual return type Bytes<32> and declared return type Bytes<31>"
-        );
-    }
+    let compact = std::env::var_os("NOCTIUM_ALIGNED_BYTE_CONCAT_COMPACT").expect(
+        "set NOCTIUM_ALIGNED_BYTE_CONCAT_COMPACT to the output of tests/compact/aligned-byte-concat.mjs",
+    );
+    let oracle: Json = serde_json::from_slice(&fs::read(compact)?)?;
+    let compiler = oracle["compiler"].as_str().unwrap();
+    assert!(compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle["runtime"], "0.23.0");
+    let source = include_bytes!("../../tests/compact/AlignedByteConcat.compact");
+    assert_eq!(oracle["sourceSha256"], artifacts::digest(source));
+    assert_eq!(oracle["shortFrontRejected"], true);
+    assert_eq!(oracle["shortSourceRejected"], true);
+    assert_eq!(oracle["tightReturnStatus"], 255);
+    assert_eq!(oracle["tightReturnArtifacts"], 0);
+    assert_eq!(
+        oracle["tightReturnDiagnostic"],
+        "actual return type Bytes<32> and declared return type Bytes<31>"
+    );
     let plan_bytes = fs::read(directory.join(format!("{stem}.impact.json")))?;
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
-    if oracle.is_some() {
-        assert_eq!(
-            artifacts::digest(&plan_bytes),
-            "73d99d50b95241d7f70991ed830e5554142baf78f9f7d20328950105669894e2"
-        );
-        assert_eq!(
-            artifacts::digest(&relation_bytes),
-            "45c70ed2375e1a03aa5b69f592749cbef2ffaa5e29eda4a35e35005af40b4543"
-        );
-    }
+    assert_eq!(
+        artifacts::digest(&plan_bytes),
+        "072d4fab078e864cb00ff9de6c6dfe0dd5fc59b7c800cd84e328f161a70e7be7"
+    );
+    assert_eq!(
+        artifacts::digest(&relation_bytes),
+        "df604c1822d13c53879d3c588d41ceef729a10f4dc498720a9cc12943b9abb36"
+    );
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit = IrSource::load(relation_bytes.as_slice())?;
     assert_eq!(plan.circuit.inputs[0].ty, "Bytes<31>");
@@ -60,10 +49,8 @@ fn aligned_byte_concat_preserves_the_last_byte_and_binds_the_return() -> anyhow:
     assert_eq!(plan.returns[0].ty, "Bytes<32>");
     let initial = create_state(&plan, &BTreeMap::new())?;
     let front: Vec<u8> = (1..=31).collect();
-    if let Some(oracle) = &oracle {
-        assert_eq!(oracle["front"], json!(front));
-        assert_eq!(oracle["cases"].as_array().unwrap().len(), 3);
-    }
+    assert_eq!(oracle["front"], json!(front));
+    assert_eq!(oracle["cases"].as_array().unwrap().len(), 3);
     let execute = |front: &[u8], source: &[u8]| {
         prepare(
             &plan,
@@ -82,11 +69,9 @@ fn aligned_byte_concat_preserves_the_last_byte_and_binds_the_return() -> anyhow:
     {
         let mut expected = front.clone();
         expected.push(selected);
-        if let Some(oracle) = &oracle {
-            let oracle_case = &oracle["cases"][index];
-            assert_eq!(oracle_case["sourceBytes"], json!(source));
-            assert_eq!(oracle_case["joined"], json!(expected));
-        }
+        let oracle_case = &oracle["cases"][index];
+        assert_eq!(oracle_case["sourceBytes"], json!(source));
+        assert_eq!(oracle_case["joined"], json!(expected));
         let mut execution = execute(&front, &source)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         assert_eq!(

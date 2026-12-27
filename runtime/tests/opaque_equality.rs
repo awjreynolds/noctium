@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -11,6 +11,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::StateValue;
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -27,9 +28,9 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
         compact["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["runtime"], "0.23.0");
     let address = ContractAddress::default();
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let mut unicode_cases = 0;
@@ -152,9 +153,10 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
                 execution.preimage.communications_commitment,
                 changed.preimage.communications_commitment,
             );
-            assert!(
-                check(&changed, &relation).is_err(),
-                "{entry} accepted a flipped public equality result for {case}"
+            refused_in(
+                format_args!("{entry} accepted a flipped public equality result for {case}"),
+                changed.preimage.check(&relation),
+                "Communications commitment mismatch",
             );
         }
     }

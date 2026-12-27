@@ -1,5 +1,13 @@
-import init, { WitnessSession } from './noctium_witness.js';
+import { readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
+const [folder, planPath, ...extra] = process.argv.slice(2);
+if (!folder || !planPath || extra.length) {
+  throw Error('Usage: node sdk/web/tests/readable-container-loop.mjs WEB_PACKAGE CONTROL_PLAN');
+}
+const { initSync, WitnessSession } =
+  await import(pathToFileURL(resolve(folder, 'noctium_witness.js')).href);
 const assert = (condition, label) => { if (!condition) throw new Error(label); };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -11,8 +19,8 @@ const cas = 'private_state.compare_exchange.v1';
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 async function run() {
-  await init();
-  const plan = await (await fetch('./plan.json')).json();
+  initSync({ module: await readFile(join(folder, 'noctium_witness_bg.wasm')) });
+  const plan = JSON.parse(await readFile(planPath, 'utf8'));
   for (const invalid of [false, true]) {
     const attemptId = (invalid ? 'b' : 'a').repeat(64);
     const capabilities = plan.witnesses.map(({ operation, capability, privateKey }) => ({
@@ -69,8 +77,7 @@ async function run() {
       }
     } finally { session.free(); }
   }
-  return 'PASS 9 and rejected invalid step before empty';
 }
 
-try { document.body.textContent = await run(); }
-catch (error) { document.body.textContent = 'FAIL ' + String(error); }
+await run();
+console.log('The WebAssembly session returned 9 and refused the invalid step before the empty loop');

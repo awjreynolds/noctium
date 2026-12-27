@@ -16,7 +16,7 @@ private def kind257 : Wire.Codec := {
 }
 
 noctium_witness_circuit invalid using kind257 where
-  output encoded : Bytes 1 := disclose(serialize(enumMember(kind257, V256), 1))
+  output encoded : Bytes 3 := disclose(serialize(enumMember(kind257, V256), 3))
 end
 
 end EnumOrdinalBoundaryInvalid

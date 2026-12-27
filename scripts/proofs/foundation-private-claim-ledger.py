@@ -65,7 +65,7 @@ def attach(rows, *, path, pin, profile, profile_sha, operation, target,
     ):
         raise ValueError("PrivateClaim ledger review differs from the Foundation identity")
     audit = record["artifactAudit"]
-    for key in ("auxiliaryStandaloneSha256", "sourceReportSha256"):
+    for key in ("auxiliaryStandaloneSha256", "sourceReportSha256", "compilerDigest"):
         if not isinstance(record.get(key), str) or not re.fullmatch("[0-9a-f]{64}", record[key]):
             raise ValueError(f"invalid PrivateClaim ledger review {key}")
     if (audit.get("status") != "exact-retained-artifact-bytes-and-scoped-privacy-checked"

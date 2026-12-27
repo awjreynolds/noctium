@@ -1,5 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{refused, refused_in};
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
 
@@ -407,11 +408,12 @@ fn generated_scalar_claim_rejects_each_wrong_witness() -> Result<()> {
             let terminal = fulfill(&mut session, &s, &bad, &attempt)?;
             assert_eq!(terminal["status"], "failed", "wrong lookup at slot {index}");
             assert_eq!(session.advance()?, terminal);
-            assert!(session.private_request().is_err());
+            refused(session.private_request(), "invalid control lifecycle state");
         }
-        assert!(
-            session.private_completion(&claim.relation).is_err(),
-            "refusal produced completion at slot {index}"
+        refused_in(
+            format_args!("refusal produced completion at slot {index}"),
+            session.private_completion(&claim.relation),
+            "native witness inputs require a completed bound execution",
         );
         assert_eq!(
             claim

@@ -68,15 +68,15 @@ def main (args : List String) : IO Unit := do
   let (dir, fixture) ← match args with
     | [dir] => pure (dir, none)
     | [dir, "--fixture", file] => do
-      let data ← load file "082d69a9fb80a63b2f6646c2e8520c8668a100196cef91f2ac2d665c468c3c23"
+      let data ← load file "651db2e2df0796904a759b81e855c133811b3a34d34f49923d536e2889258097"
       pure (dir, some data)
     | _ => throw (IO.userError "expected SDK artifact directory [--fixture PATH]")
   let path := fun suffix => System.FilePath.mk dir / ("TypedWitness.ScalarWitness.claim." ++ suffix)
-  let plan ← load (path "impact.json") "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
-  let call ← load (path "zkir") "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
+  let plan ← load (path "impact.json") "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+  let call ← load (path "zkir") "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720"
   let control ← IO.ofExcept (Json.parse (← IO.FS.readFile (path "witness.control.json")))
   unless SDKScalarReplay.checked && SDKScalarControl.checked control && SDKScalarRelation.checked call &&
-      ImpactScheduleComparison.«matches» 4 plan SDKScalarImpact.referencePlan do
+      SDKScalarImpact.matchesPlan plan do
     throw (IO.userError "changed admission, control, circuit or schedule")
   let cases : List (Fin 256 × Fin 256 × Fin 256) := [(0, 255, 255), (255, 0, 0), (14, 7, 19)]
   for ((x, seed, old), i) in cases.zipIdx do
@@ -86,6 +86,6 @@ def main (args : List String) : IO Unit := do
       IO.ofExcept do
         compareCase (← (← data.getObjVal? "cases").getArrVal? i) x seed old t
         if i == 2 && (← data.getObjVal? "proofStatement") != toJson (decimals t.statement) then
-          throw "different K7 proof statement"
-  if fixture.isSome then IO.println "K7 comparison matched three replay-derived tapes and the 22-field statement."
+          throw "different proof statement"
+  if fixture.isSome then IO.println "Rust fixture matched three replay-derived tapes and the 22-field statement."
   IO.println "All 256 seed choices passed the transcript check. Only the recorded seed passed the private comparison."

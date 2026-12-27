@@ -36,7 +36,7 @@ def reviewed : Contract :=
       circuit := circuit
       effectGuards := [none, none, none]
       effects := [.readCell "total" "old" (.uint 510),
-        .require ((Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eq (.native 0)),
+        .require ((Expr.ref "old" : Expr (.uint 510)).eq (.uint 510 0)),
         .writeCell "total" (.uint 510) (.ref "result")] }] }
 
 theorem exact_declaration : eraseLocations BoundedScalars = reviewed := by
@@ -85,7 +85,7 @@ private def swapVisibility : Contract :=
       else input } }
 
 private def changedGuard : Contract :=
-  let requirement : Effect := .require ((Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eq (.native 1))
+  let requirement : Effect := .require ((Expr.ref "old" : Expr (.uint 510)).eq (.uint 510 1))
   mutateEntry fun operation => { operation with effects := operation.effects.set 1 requirement }
 
 private def addedReturn : Contract :=

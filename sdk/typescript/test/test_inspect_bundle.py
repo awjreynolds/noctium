@@ -1,6 +1,4 @@
 """Check the installed inspection bundle without opening a browser or ledger."""
-from copy import deepcopy
-import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -20,46 +18,40 @@ class InspectionBundle(unittest.TestCase):
         with patch.object(versions, "_probe", side_effect=probe):
             self.assertNotIn("chrome", versions.capture_non_browser_versions())
 
-    def test_node_mode(self):
-        with patch.object(runner.build, "capture_versions", side_effect=AssertionError("browser probe")), \
-                patch.object(runner.build, "verify_qualification", return_value=b"op"), \
-                patch.object(runner.build, "build_identity", return_value={}), \
-                patch.object(runner, "capture_non_browser_versions", return_value={}), \
-                patch.dict(runner.os.environ, CARGO_TARGET_DIR="target"), \
-                patch.object(Path, "read_bytes", return_value=b"{}"), \
-                patch.dict(runner.build.SDK, head_report=lambda name: b'{"toolVersions":{"chrome":"1"}}',
-                           HEAD_REPORTS={runner.NAMED_CRASH_NAME: runner.build.sha(b'{"toolVersions":{"chrome":"1"}}')}):
-            with self.assertRaisesRegex(ValueError, "Node SDK build"):
-                runner.inputs(Path("prepared"), False)
+    def test_each_host_probes_its_own_tools(self):
+        for chrome, probe in ((False, "capture_non_browser_versions"), (True, "capture_versions")):
+            with self.subTest(chrome=chrome), \
+                    patch.object(runner.build, "inputs", return_value=(b"op", {"archive": "a"}, {})) as inputs, \
+                    patch.dict(runner.os.environ, CARGO_TARGET_DIR="target"):
+                self.assertEqual(runner.inputs(Path("prepared"), chrome), {"archive": "a"})
+                [used] = inputs.call_args.kwargs.values()
+                self.assertEqual(used.__name__, probe)
 
-    def test_host_identity(self):
-        record = json.loads(runner.RECORD.read_bytes())
-        self.assertEqual(len(runner.review(runner.RECORD.read_bytes(), runner.PIN)), 6)
-        self.assertEqual(record["client"]["host"], "node-bundle")
-        self.assertNotIn(runner.BRIDGE, record["client"]["driverSha256"])
-        with self.assertRaises(ValueError):
-            runner.validate(record, chrome=True)
-        for key in record["client"]:
-            changed = deepcopy(record)
-            changed["client"][key] = "other"
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                runner.validate(changed)
+    def test_a_report_names_its_archive_host_and_drivers(self):
+        for chrome in (False, True):
+            expected = runner.identity("a" * 64, chrome)
+            self.assertEqual(runner.BRIDGE in expected["driverSha256"], chrome)
+            for client in (*({**expected, key: "other"} for key in expected), runner.identity("a" * 64, not chrome)):
+                with self.subTest(client=client), self.assertRaisesRegex(ValueError, "browser identity"):
+                    runner.validate({"client": client, "finality": {}}, expected)
+            with self.assertRaisesRegex(ValueError, "browser receipts"):
+                runner.validate({"client": expected, "finality": {}}, expected)
 
-    def test_transcript_and_scope(self):
-        record = json.loads(runner.RECORD.read_bytes())
-        for key, value in (("transcriptSha256", "0" * 64), ("attemptId", "private"), ("seedValue", "1")):
-            changed = deepcopy(record)
-            changed["finality"]["deployments"][0][key] = value
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                runner.validate(changed)
-        record["finality"]["releaseCredit"] = True
-        with self.assertRaises(ValueError):
-            runner.validate(record)
+    def test_transcript_and_fields(self):
+        expected = runner.identity("a" * 64, False)
+        entry = {"seedValue": "0", "receipt": {}, "call": {}, "transcriptSha256": "b" * 64}
 
-    def test_reject_old_receipts(self):
-        record = json.loads(runner.RECORD.read_bytes())
-        previous = json.loads((runner.DOCS / "sdk-generated-inspection-finality.json").read_bytes())
-        del previous["generatedClientSha256"]
-        record["finality"] = previous
-        with self.assertRaises(ValueError):
-            runner.validate(record)
+        def validate(row, digest="b" * 64):
+            with patch.dict(runner.INIT, validate_finality=lambda data, inspect: ["row"],
+                            transcript_digest=lambda _: digest):
+                return runner.validate({"client": expected, "finality": {"deployments": [row]}}, expected)
+
+        self.assertEqual(validate(entry), ["row"])
+        with self.assertRaisesRegex(ValueError, "browser transcript"):
+            validate(entry, "c" * 64)
+        with self.assertRaisesRegex(ValueError, "browser inspection fields"):
+            validate({**entry, "attemptId": "private"})
+
+
+if __name__ == "__main__":
+    unittest.main()

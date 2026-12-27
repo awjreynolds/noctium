@@ -3,32 +3,36 @@ import {readFileSync} from "node:fs"
 import {join, resolve} from "node:path"
 import {test} from "node:test"
 import {pathToFileURL} from "node:url"
-import {k7} from "../../../sdk/typescript/test/proof/k7.mjs"
+import {scalarFixture} from "../../../sdk/typescript/test/proof/scalar-fixture.mjs"
 
-// Run with Node 24 and local outputs from sdk/web/package.sh and the K7 replay:
-// node runtime/web/tests/retained-target.mjs WASM_DIRECTORY K7_WEB_DIRECTORY
+// Run with Node 24 and local outputs from sdk/web/package.sh and the proof replay:
+// node runtime/web/tests/retained-target.mjs WASM_DIRECTORY FIXTURE_WEB_DIRECTORY
 const [wasmDirectory, fixture] = process.argv.slice(2)
-assert.ok(wasmDirectory && fixture, "expected the WASM and K7 web directories")
-const {initSync, BrowserContractTarget, BrowserContractState} =
+assert.ok(wasmDirectory && fixture, "expected the WASM and fixture web directories")
+const {initSync, AuthenticatedWitness, BrowserContractTarget, BrowserContractState} =
   await import(pathToFileURL(resolve(wasmDirectory, "noctium_witness.js")))
 initSync({module: readFileSync(join(wasmDirectory, "noctium_witness_bg.wasm"))})
 
 const bundle = join(fixture, "bundle")
 const manifest = readFileSync(join(bundle, "manifest.json"))
 const payloads = JSON.parse(manifest).entries.map(({path}) => readFileSync(join(bundle, path)))
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const chainParameters = readFileSync(
+  new URL("../../tests/fixtures/ledger-parameters/development.params", import.meta.url))
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const targetDescriptor = {
-  abiVersion: 1, profile, ttl: k7.ttl,
-  operations: [{trustedManifestSha256: k7.trustedManifestSha256}]
+  abiVersion: 1, profile, ttl: scalarFixture.ttl,
+  operations: [{trustedManifestSha256: scalarFixture.trustedManifestSha256}]
 }
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const invalidArgument = error => error === 1
 const invalidState = error => error === 3
 const invalidResponse = error => error === 4
+const invalidChainParameters = error => error === 8
+const missingPointer = {message: "null pointer passed to rust"}
 
 function openTarget({descriptor = targetDescriptor, manifests = [manifest], bundles = [payloads]} = {}) {
-  return new BrowserContractTarget(encode(descriptor), manifests, bundles, encode({state: k7.state}))
+  return new BrowserContractTarget(encode(descriptor), manifests, bundles, encode({state: scalarFixture.state}))
 }
 
 test("retained WASM target authenticates the complete operation map", () => {
@@ -52,6 +56,9 @@ test("retained WASM target starts one deployment and withholds unverified state"
   try {
     assert.throws(() => target.startDeployment("unknown", descriptor, setup), invalidArgument,
       "an invalid operation must leave the deployment available")
+    assert.throws(() => target.startDeployment(operation, descriptor, setup), invalidState,
+      "a deployment needs keys that were compared with the circuit")
+    target.checkKeys(readFileSync(join(fixture, "srs")), scalarFixture.k, scalarFixture.proofParametersSha256)
     assert.doesNotThrow(() => { deployment = target.startDeployment(operation, descriptor, setup) },
       "a rejected startup must not consume the deployment")
     const context = deployment.recoveryContext()
@@ -84,7 +91,8 @@ test("a JavaScript object cannot supply an opaque WASM state checkpoint", () => 
   const target = openTarget()
   const forged = Object.create(BrowserContractState.prototype)
   try {
-    assert.throws(() => target.beginWitness(forged, new Uint8Array(), new Uint8Array(), new Uint8Array()))
+    assert.throws(() => target.beginWitness(forged, encode({}), chainParameters,
+      readFileSync(join(fixture, "srs")), encode({})), /null pointer passed to rust/)
   } finally {
     target.free()
   }
@@ -97,7 +105,7 @@ const deploymentCheckpoint = {
 function restoreTarget(load, {checkpoint = deploymentCheckpoint, descriptor = targetDescriptor,
   clientDescriptor = readFileSync(join(fixture, "client.json"))} = {}) {
   return BrowserContractTarget.restoreDeployment(encode(descriptor), [manifest], [payloads],
-    encode({state: k7.state}), clientDescriptor, encode(checkpoint), load)
+    encode({state: scalarFixture.state}), clientDescriptor, encode(checkpoint), load)
 }
 
 test("retained WASM validates artifacts, deployment identity and client policy before journal load", async () => {
@@ -105,7 +113,7 @@ test("retained WASM validates artifacts, deployment identity and client policy b
   const load = () => { ++loads }
   await assert.rejects(restoreTarget(load, {checkpoint: {...deploymentCheckpoint, attemptId: "A".repeat(64)}}),
     invalidArgument)
-  await assert.rejects(restoreTarget(load, {checkpoint: {...deploymentCheckpoint, state: k7.state}}), invalidArgument)
+  await assert.rejects(restoreTarget(load, {checkpoint: {...deploymentCheckpoint, state: scalarFixture.state}}), invalidArgument)
   const wrong = {...targetDescriptor, operations: [{trustedManifestSha256: "0".repeat(64)}]}
   await assert.rejects(restoreTarget(load, {descriptor: wrong}), invalidArgument)
   const client = decode(readFileSync(join(fixture, "client.json")))
@@ -149,9 +157,60 @@ test("a fresh retained WASM target cannot recover a client before deployment", (
 test("a JavaScript object cannot propose or start WASM maintenance", () => {
   const target = openTarget()
   const forged = Object.create(BrowserContractState.prototype)
-  const request = encode({abiVersion: 1, ttl: k7.ttl, action: {kind: "lock"}})
+  const request = encode({abiVersion: 1, ttl: scalarFixture.ttl, action: {kind: "lock"}})
   try {
-    assert.throws(() => target.proposeMaintenance(forged, request))
-    assert.throws(() => target.startMaintenance(forged, request, new Uint8Array(64), encode({}), encode({})))
+    assert.throws(() => target.proposeMaintenance(forged, request), missingPointer)
+    assert.throws(() => target.startMaintenance(forged, request, new Uint8Array(64), encode({}), encode({})),
+      missingPointer)
   } finally { target.free() }
+})
+
+function openWitness({parameters = chainParameters, srs = readFileSync(join(fixture, "srs"))} = {}) {
+  const {k, ttl, state, hostContext, trustedManifestSha256, proofParametersSha256} = scalarFixture
+  return new AuthenticatedWitness(
+    encode({abiVersion: 1, profile, trustedManifestSha256, proofParametersSha256, k, ttl}),
+    manifest, payloads, parameters, srs, encode({state}),
+    encode({abiVersion: 1, inputs: {expected: "14", seed: "7"},
+      hostContext: {...hostContext, attemptId: "a".repeat(64)}}))
+}
+
+function answer(witness, values) {
+  let step = decode(witness.advance())
+  for (; step.status === "need_host"; step = decode(witness.advance())) {
+    const {name, attemptId, requestId, operation, capability, schema} = step.request
+    witness.privateRequest().fill(0)
+    witness.resume(encode({protocolVersion: 2, attemptId, requestId, operation, capability, schema,
+      outcome: "value", value: values[name]}))
+  }
+  return step
+}
+
+test("WASM refuses a wrong SRS and unreadable chain parameters before it opens a witness", () => {
+  assert.throws(() => openWitness({srs: new Uint8Array(32)}), invalidArgument)
+  for (const parameters of [new Uint8Array(), chainParameters.subarray(1), chainParameters.subarray(0, -1),
+    new Uint8Array(1048577)])
+    assert.throws(() => openWitness({parameters}), invalidChainParameters)
+})
+
+test("WASM proves the authenticated witness and verifies its public intent", async () => {
+  const witness = openWitness()
+  let proof
+  try {
+    assert.equal(answer(witness, {cache: "1", lookup: "14"}).status, "completed")
+    proof = witness.prepareProof()
+    const proved = await proof.proveLocally()
+    try { assert.ok(proved.publicIntent().length > 0) } finally { proved.free() }
+  } finally {
+    proof?.free()
+    witness.free()
+  }
+})
+
+test("WASM refuses a witness reply that breaks the contract assertion", () => {
+  const witness = openWitness()
+  try {
+    assert.deepEqual(answer(witness, {cache: "1", lookup: "13"}),
+      {abiVersion: 1, status: "failed", error: {code: "execution_rejected"}})
+    assert.throws(() => witness.prepareProof(), invalidState)
+  } finally { witness.free() }
 })

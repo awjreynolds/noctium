@@ -22,4 +22,4 @@ const inspect = (key) => contract.circuits.inspect(createCircuitContext({
 
 assert.deepEqual((await inspect(17n)).result, [true, 1n, true]);
 assert.deepEqual((await inspect(42n)).result, [false, 1n, true]);
-console.log('Compact 0.36.1 deduplicated sealed Set constructor inserts and kept its neighbor empty');
+console.log('Compact 0.38.0 deduplicated sealed Set constructor inserts and kept its neighbor empty');

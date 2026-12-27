@@ -1,0 +1,244 @@
+{
+  "run": [
+    {
+      "program": "aggregate_cpp_smoke.cpp",
+      "assertions": 94,
+      "inputs": [
+        "runtime/tests/fixtures/aggregates/schema.json",
+        "runtime/tests/fixtures/aggregates/value.json",
+        "runtime/tests/fixtures/aggregates/wire.hex"
+      ]
+    },
+    {
+      "program": "balanced_uint_product_control_smoke.c",
+      "assertions": 50,
+      "inputs": [
+        {
+          "source": "tests/BalancedUintProductControlSource.lean"
+        }
+      ]
+    },
+    {
+      "program": "c_smoke.c",
+      "assertions": 20,
+      "inputs": []
+    },
+    {
+      "program": "composite_witness_arguments_control_smoke.c",
+      "assertions": 77,
+      "inputs": [
+        {
+          "source": "tests/CompositeWitnessArgumentsControlSource.lean",
+          "module": "tests/CompositeWitnessArguments.lean"
+        }
+      ]
+    },
+    {
+      "program": "control_cpp_smoke.cpp",
+      "assertions": 263,
+      "inputs": [
+        "runtime/tests/fixtures/control/conditionalProviders.control.json",
+        "runtime/tests/fixtures/control/activeFailure.control.json",
+        "runtime/tests/fixtures/control/unitConditional.control.json",
+        "runtime/tests/fixtures/control/unitPrivateBranches.control.json",
+        "runtime/tests/fixtures/control/constantInactiveReturn.control.json"
+      ]
+    },
+    {
+      "program": "crossed_tuple_uint_equality_control_smoke.c",
+      "assertions": 85,
+      "inputs": [
+        {
+          "source": "tests/CrossedTupleUIntEqualityControlSource.lean",
+          "module": "tests/CrossedTupleUIntEquality.lean",
+          "arguments": [
+            "narrowFirst"
+          ]
+        },
+        {
+          "source": "tests/CrossedTupleUIntEqualityControlSource.lean",
+          "module": "tests/CrossedTupleUIntEquality.lean",
+          "arguments": [
+            "wideFirst"
+          ]
+        }
+      ]
+    },
+    {
+      "program": "end_vector_slice_control_smoke.c",
+      "assertions": 38,
+      "inputs": [
+        {
+          "source": "tests/EndVectorSliceControlSource.lean",
+          "module": "tests/EndVectorSlice.lean"
+        }
+      ]
+    },
+    {
+      "program": "finite_witness_loop_c_control_smoke.c",
+      "assertions": 1206,
+      "inputs": [
+        {
+          "source": "tests/FiniteWitnessLoopDepthControlSource.lean",
+          "module": "tests/FiniteWitnessLoopDepth.lean"
+        }
+      ]
+    },
+    {
+      "program": "framed_record_vector_control_smoke.c",
+      "assertions": 56,
+      "inputs": [
+        {
+          "source": "runtime/tests/FramedRecordVectorControl.lean",
+          "module": "tests/FramedRecordVectorCodec.lean"
+        }
+      ]
+    },
+    {
+      "program": "inactive_either_maybe_transient_hash_control_smoke.c",
+      "assertions": 70,
+      "inputs": [
+        {
+          "source": "tests/InactiveEitherMaybeTransientHashControlSource.lean",
+          "module": "tests/InactiveEitherMaybeTransientHash.lean"
+        }
+      ]
+    },
+    {
+      "program": "named_enum_aggregate_cpp_smoke.cpp",
+      "assertions": 205,
+      "inputs": [
+        {
+          "source": "tests/NamedEnumSchemaSource.lean",
+          "module": "tests/NamedEnumMembers.lean",
+          "arguments": [
+            "NamedEnumMembers.RecipientKind"
+          ]
+        },
+        {
+          "source": "tests/NamedEnumSchemaSource.lean",
+          "module": "tests/NamedEnumMembers.lean",
+          "arguments": [
+            "OtherModule.RecipientKind"
+          ]
+        }
+      ]
+    },
+    {
+      "program": "nested_either_control_cpp.cpp",
+      "assertions": 51,
+      "inputs": [
+        {
+          "source": "tests/NestedEitherCppControl.lean",
+          "module": "tests/NestedEitherReturn.lean"
+        }
+      ]
+    },
+    {
+      "program": "native_client_refusal_cpp_smoke.cpp",
+      "assertions": 113,
+      "inputs": [
+        "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+        "runtime/tests/fixtures/private-state/context.json"
+      ]
+    },
+    {
+      "program": "nominal_scalar_serialization_control_smoke.c",
+      "assertions": 152,
+      "inputs": [
+        {
+          "source": "tests/ReadableNominalScalarSerializationControlSource.lean",
+          "module": "tests/ReadableNominalScalarSerialization.lean"
+        }
+      ]
+    },
+    {
+      "program": "opaque_string_provider_control_smoke.c",
+      "assertions": 75,
+      "inputs": [
+        {
+          "source": "tests/OpaqueWitnessDisclosureControlSource.lean",
+          "module": "tests/OpaqueWitnessDisclosure.lean"
+        }
+      ]
+    },
+    {
+      "program": "padded_maybe_uint8_control_smoke.c",
+      "assertions": 66,
+      "inputs": [
+        {
+          "source": "tests/PaddedMaybeUInt8ControlSource.lean",
+          "module": "tests/PaddedMaybeUInt8Codec.lean"
+        }
+      ]
+    },
+    {
+      "program": "private_record_control_cpp_smoke.cpp",
+      "assertions": 837,
+      "inputs": [
+        {
+          "source": "tests/PrivateRecordControlSource.lean",
+          "module": "tests/PrivateStateMixed.lean"
+        }
+      ]
+    },
+    {
+      "program": "public_address_control_smoke.c",
+      "assertions": 356,
+      "inputs": [
+        {
+          "source": "tests/PublicAddressControlSource.lean",
+          "module": "tests/PublicAddressProvider.lean"
+        }
+      ]
+    },
+    {
+      "program": "typed_octet_control_smoke.c",
+      "assertions": 29,
+      "inputs": [
+        {
+          "source": "tests/TypedOctetCastControlSource.lean",
+          "module": "tests/TypedOctetCast.lean"
+        }
+      ]
+    }
+  ],
+  "notRun": [
+    {
+      "reason": "tests/collection-cpp.sh builds it, and runtime/tests/merkle_reads.rs compares its output.",
+      "programs": [
+        "collection_cpp_smoke.cpp"
+      ]
+    },
+    {
+      "reason": "Needs a proof bundle and its public parameters. No job runs it.",
+      "programs": [
+        "native_cpp_smoke.cpp"
+      ]
+    },
+    {
+      "reason": "runtime/tests/native_composition/owner.rs starts it when NOCTIUM_COMPOSITION_CPP_OWNER is set. Needs prover keys. No job runs it.",
+      "programs": [
+        "native_composition/cpp_owner.cpp"
+      ]
+    },
+    {
+      "reason": "Needs a ledger, or a funded fixture and its keys. scripts/proofs/private_claim_native_handoff.py and replay-cpp-modules.py start it by hand. No job runs it.",
+      "programs": [
+        "native_client_cpp_smoke.cpp"
+      ]
+    },
+    {
+      "reason": "Needs a proof target and its public parameters. scripts/proofs/replay-sdk-host-conformance.py and replay-cpp-rust-k7.sh start it by hand. No job runs it.",
+      "programs": [
+        "witness_public_cpp_smoke.cpp"
+      ]
+    },
+    {
+      "reason": "Links only with the localnet feature, which this library build leaves out. Its native mode also needs a ledger. scripts/proofs/replay-sdk-host-conformance.py and replay-native-k7-audit.py start it by hand. No job runs it.",
+      "programs": [
+        "witness_cpp_smoke.cpp"
+      ]
+    }
+  ]
+}

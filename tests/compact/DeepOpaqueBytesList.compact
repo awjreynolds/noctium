@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export ledger payloads: Map<Bytes<32>, Map<Bytes<32>, List<Opaque<"Uint8Array">>>>;

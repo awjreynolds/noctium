@@ -12,16 +12,16 @@ The [privacy theorem](../../proofs/EligibilityEscrowArtifactPrivacy.lean) compar
 
 Build the Lean prerequisites listed at the top of the [artifact replay](../../scripts/proofs/replay-eligibility-escrow-artifact.sh). Run `bash scripts/proofs/replay-eligibility-escrow-artifact.sh` to compile the standalone operation, compare the decoded Impact and ZKIR programs and exercise rejection cases. The comparison accepts equivalent JSON encodings. The theorem covers the decoded programs. Rust processor agreement, proof verification and deployment identity require separate checks.
 
-Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` from the repository root with the pinned Lean and Rust toolchains and the official K8 parameters. The script uses the shared build caches, compiles both source files in a temporary directory and checks the native transition and proof against one set of emitted artifacts. The directory is removed on exit.
+The two tests below run in the groups `emitted` and `proofs` of the [native proofs workflow](../../.github/workflows/native-proofs.yml). It compiles the source again and fails when an expected test did not run.
 
 The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit.
 
-The [offline K8 test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The single operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.
+The [offline proof test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The single operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.
 
 ## Registry preservation
 
 The [operation proof](../../proofs/EligibilityRegistryOperation.lean) covers
-`EligibilityRegistry.authorize` on the selected 3.2.1 target. For a canonical
+`EligibilityRegistry.authorize` on the earlier 3.2.1 target. For a canonical
 three-cell registration, every successful source call has a satisfying
 assignment. Conversely, any satisfying assignment whose ledger comparisons
 succeed gives the same authorized transition. The credential must match
@@ -118,7 +118,7 @@ execution for every valid input with the specified claim and successor.
 
 The first four operations read a Bytes32 address and issue the claim.
 The [address proof](../../proofs/EscrowVaultAddress.lean) reads the registry
-from the source vault in an unpaged context. For any canonical 32 bytes,
+from the source vault. For any canonical 32 bytes,
 the high byte and little-endian low 31 bytes uniquely recover the address.
 When those limbs enter the payout proof and the transient hash agrees,
 the observed target, selector and commitment match the evaluated source
@@ -146,8 +146,8 @@ vault transfers the whole balance to the beneficiary. For a funded vault,
 and the supplied child matches the address, selector, commitment, beneficiary
 and tag. Otherwise the modeled atomic host retains both starting states.
 
-The proof assumes an unpaged context, agreement on the registry hash
-and agreement on the transient hash for this request. The host must
+The proof assumes agreement on the registry hash and agreement on the
+transient hash for this request. The host must
 authenticate the deployed child, bind the shared request to the intent and
 commit both states atomically. The theorem does not establish these host
 properties or infer equal arguments from equal digests.
@@ -166,8 +166,8 @@ The linked vault needs a child call. The ordinary evaluator refuses
 belong to `EligibilityEscrow.release`, a different contract.
 
 The [linked functional proof](../../proofs/EligibilityEscrowLinkedFunctional.lean)
-starts with a positive UInt64 balance and an agreement between the source
-and modeled hash operations. A matching eligible child pays the full balance
+starts with a positive UInt64 balance, zero prior credit and a zero payee.
+The source and modeled hash operations must agree. A matching eligible child pays the full balance
 once. The 42-unit example also checks a changed child commitment. Refusal
 preserves both ledgers. No retry from the paid state succeeds.
 
@@ -275,14 +275,14 @@ The two-attempt pilot commits both owner states only on success. The first attem
 
 The [authenticated source proof](../../proofs/EligibilityEscrowAuthenticated.lean) checks the child against the evaluated claim and supplied call. For a funded vault, a matching unused registration and the stated field bounds, the operation credits the full locked amount to the beneficiary and preserves the sum of locked and credited funds. The model uses sum oracles and assumes the host authenticates the installed child and commits both states atomically.
 
-The [history proof](../../proofs/EligibilityEscrowHistory.lean) starts with a canonical three-cell registration and any vault state. Each request supplies field-bounded registry inputs, an opening and a child. Across any finite sequence, either all attempts fail and both states stay unchanged, or exactly one request commits and its entire result survives the suffix. The [registry success criterion](../../proofs/EligibilityRegistryVerification.lean) rules out a second success even if callers change their inputs. For a vault with a 32-byte registry address, positive UInt64 funding and zero initial credit, `funded_history` determines the exact final states. Either every request fails, or one eligible request spends the registration, reduces locked funds to zero and credits the registered beneficiary in full. The sum of locked funds and credit stays constant. The proof derives beneficiary agreement from successful authorization. One checked sequence rejects a changed child, credits 42 on the next attempt and retains both states across arbitrary retries. The theorem assumes serial execution without intervening writes. It does not prove that native execution implements the host rule. Independent policy review and verification of the host’s serial commit rule remain open.
+The [history proof](../../proofs/EligibilityEscrowHistory.lean) starts with a canonical three-cell registration and any vault state. Each request supplies field-bounded registry inputs, an opening and a child. Across any finite sequence, either all attempts fail and both states stay unchanged, or exactly one request commits and its entire result survives the suffix. The [registry success criterion](../../proofs/EligibilityRegistryVerification.lean) rules out a second success even if callers change their inputs. For a vault with a 32-byte registry address, positive UInt64 funding, zero initial credit and a zero initial payee, `funded_history` determines the exact final states. Either every request fails, or one eligible request spends the registration, reduces locked funds to zero and credits the registered beneficiary in full. The sum of locked funds and credit stays constant. The proof derives beneficiary agreement from successful authorization. One checked sequence rejects a changed child, credits 42 on the next attempt and retains both states across arbitrary retries. The theorem assumes serial execution without intervening writes. It does not prove that native execution implements the host rule. Independent policy review and verification of the host’s serial commit rule remain open.
 
 Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh` for fresh compiler output and the [native assembly check](../../runtime/tests/eligibility_escrow_composition.rs). The test checks both exact first post-states and one parent-child intent. Each operation rejects a second check from its first post-state; a second pair built from those replay executions is rejected, so no second checked intent is adopted. The replay also compiles a source copy with only `write credited := funded` removed. Its separately pinned ZKIR and Impact files assemble a first pair with public credit 0. The one-request prefix distinguishes the policies in source and native checks. Changed target, committed tag, selector, opening and missing child reject. This local assembly check stops before cryptographic proof or ledger submission. The changed source copy has no funded receipt.
 
-To run the assembly checks and the unfunded [two-proof check](../../runtime/tests/eligibility_escrow_proof_pair.rs) together, use `bash scripts/proofs/replay-eligibility-escrow-composition.sh --with-proofs`. Both checks use the same freshly emitted registry and vault artifacts. The proof test pins both relations and official K8/K9 parameters, attaches a registry proof and a vault proof to one checked intent, and verifies each in its own slot. Swapped proof slots and a changed intent commitment reject. Both keys and proofs come from one local process.
+To run the assembly checks and the unfunded [two-proof check](../../runtime/tests/eligibility_escrow_proof_pair.rs) together, use `bash scripts/proofs/replay-eligibility-escrow-composition.sh --with-proofs`. Both checks use the same freshly emitted registry and vault artifacts. The proof test pins both relations and official K9 parameters, attaches a registry proof and a vault proof to one checked intent, and verifies each in its own slot. Swapped proof slots and a changed intent commitment reject. Both keys and proofs come from one local process.
 
 The same command compiles the pair again with `--dedup-range-checks`.
-For this example on the selected 3.2.1 target, both ZKIR files, both
+For this example on the earlier 3.2.1 target, both ZKIR files, both
 Impact plans and the manifest match the default build byte for byte.
 The replay compares the complete directories before reusing one proof
 run. Any difference stops the check. This comparison establishes no

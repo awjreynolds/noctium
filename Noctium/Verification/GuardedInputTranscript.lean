@@ -214,7 +214,7 @@ and the compiler's expected input schedule. Successful consumption requires
 zero witness values at inactive reads and consumes no fields for them. Raw
 call arguments stay in the header. -/
 theorem lowerEntrypoint_guardedInputTranscript
-    {state : List StateDecl} {entry : Entrypoint} (rewrites : Zkir.Rewrites)
+    {state : List StateDecl} [FlatRoot state] {entry : Entrypoint} (rewrites : Zkir.Rewrites)
     {json : Json} {instructions : Array Json} {rows : List Row}
     (lowered : Zkir.lowerEntrypoint state entry rewrites = .ok json)
     (instructionsParsed : Native.arrayField json "instructions" = .ok instructions)
@@ -235,7 +235,7 @@ theorem lowerEntrypoint_guardedInputTranscript
           transcript = activeReadValues reads ++ remaining ∧
             ∀ read ∈ reads, read.guard = one ∨ (read.guard = zero ∧ read.value = zero) := by
   obtain ⟨plan, expected, planAccepted, expectedAccepted, validated, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites
       state entry rewrites json lowered
   let optimized := Zkir.optimizedExpected rewrites expected
   obtain ⟨actualInstructions, _, seed, final, driver⟩ :=

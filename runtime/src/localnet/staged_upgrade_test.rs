@@ -11,6 +11,7 @@ use onchain_runtime::state::ContractState;
 use rand::{SeedableRng, rngs::StdRng};
 use serde_json::json;
 use std::{env, future::pending, path::PathBuf};
+use transient_crypto::proofs::Zkir;
 
 #[test]
 #[ignore = "requires pinned K6 bundles and a fresh disposable development node"]
@@ -64,12 +65,14 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             serde_json::from_str(&env::var("NOCTIUM_VERIFIER_MAINTENANCE_PINS")?)?;
         let load = |name: &str| artifacts::verify(&root.join(name), Some(&pins[name]));
         let prior = load("prior")?;
+        prior.check_keys(&crate::circuit_keys::local_parameters()?)?;
         let next = load("replacement")?;
         let cache = ProofCache::new(
             env::var("NOCTIUM_STAGED_UPGRADE_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,
         )?;
-        let params = cache.parameters(6).await?;
+        let circuit = crate::zkir::IrSource::load(next.file(Role::Circuit)?)?;
+        let params = cache.parameters(circuit.k()).await?;
         let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
         let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;
         let mut rng = StdRng::from_entropy();
@@ -78,7 +81,7 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             Ok(
                 WitnessContractTarget::from_staged_verifier_replacement_config(
                     ContractBundleSet::new(vec![load("replacement")?, load("sibling")?])?,
-                    &load("prior")?,
+                    &prior,
                     br#"{"state":{"saved":"0"}}"#,
                     owner.verifying_key(),
                     ttl,
@@ -143,6 +146,7 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
                 bundle,
                 &params,
                 BTreeMap::from([("value".into(), json!(value))]),
+                &funded.node.sync()?.state.parameters,
                 &mut rng,
             )?;
             let proved = prepared
@@ -186,10 +190,7 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             } else {
                 target.prepare_verifier_key_replacement(&called, OP, &owner, ttl, &mut rng)?
             };
-            let update = crate::native_client::prove_maintenance(
-                &draft,
-                &funded.node.sync()?.state.parameters,
-            )?;
+            let update = crate::native_client::proofless_maintenance(&draft)?;
             let action = if lock {
                 json!({"kind": "lock"})
             } else {

@@ -26,7 +26,7 @@ def CheckedPlan (ctx : EvalContext) (sourceEntry : Entrypoint)
 accepted plan and candidate frame. The relation supplies the complete ordered
 schedule, and the VM trace records the active operations of each source
 effect after the public-input prefix. -/
-theorem accepted_checked_trace (state : List StateDecl)
+theorem accepted_checked_trace (state : List StateDecl) [FlatRoot state]
     (sourceEntry : Entrypoint) (json : Lean.Json) (relation : Program)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)
@@ -63,8 +63,7 @@ theorem accepted_checked_trace (state : List StateDecl)
       GuardedPlanExecution.evalPlan ctx env plan = .ok active ∧
       Impact.lowerWithEffectBoundaries state ep = .ok (plan, offsets) ∧
       Impact.publicInputPlan ep.circuit.inputs
-        {pagedBindings := ep.pagedBindings} = .ok inputPlan ∧
-      inputPlan.pagedBindings = ep.pagedBindings ∧
+        {} = .ok inputPlan ∧
       GuardedEffectOperationChunks state ep.effectGuards ep.effects.zipIdx
         inputPlan plan offsets chunks ∧
       inputPlan.operations.mapM (GenericStateOps.evalOp ctx env) = .ok publicNative ∧
@@ -88,15 +87,6 @@ theorem accepted_checked_trace (state : List StateDecl)
       slots result candidates final sourceRun candidatesDecoded checked
   have prunedEffects : ∀ effect ∈ ep.effects, ScalarEffect state effect := by
     simpa only [ep, Passes.pruneEntrypoint] using effects
-  have noEpBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings
-    state ep plan planAccepted
-  have noPagedMapWrites : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
-    rw [noEpBindings]
-    change MapWriteTargetsDisjoint [] (ep.effects.zipIdx.map Prod.fst)
-    rw [List.zipIdx_map_fst]
-    intro effect present
-    cases effect <;> simp [MapWriteTargetDisjoint,
-      GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   have admittedReads :=
     (ScalarGuardedReadAdmission.lower_read_admission state ep plan planAccepted prunedEffects).1
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
@@ -118,14 +108,14 @@ theorem accepted_checked_trace (state : List StateDecl)
   have compatible := ScalarCellPublicFields.canonical_inputs_scalar_compatible
     sourceEntry.circuit values assignment admittedInputs
   obtain ⟨offsets, inputPlan, chunks, publicNative, groups, publicReads,
-    boundaries, publicAccepted, inputBindings, compiled, publicEvaluated, effectsEvaluated, sequence,
+    boundaries, publicAccepted, compiled, publicEvaluated, effectsEvaluated, sequence,
     publicRun, trace⟩ :=
     GuardedPlanTrace.lower_checked_effect_chunks state ep plan ctx env active slots final
-      planAccepted scope noPagedMapWrites compatible evaluated assertions vmRun
+      planAccepted scope compatible evaluated assertions vmRun
   exact ⟨expected, result, candidates, scheduled, active, offsets, inputPlan, chunks, publicNative, groups,
     publicReads, expectedAccepted, sourceRun, candidatesDecoded, scheduledEval,
     scheduledObservations, scheduledGroups,
-    evaluated, boundaries, publicAccepted, inputBindings, compiled, publicEvaluated, effectsEvaluated,
+    evaluated, boundaries, publicAccepted, compiled, publicEvaluated, effectsEvaluated,
     sequence, publicRun, trace⟩
 
 end Noctium.Verification.GenericStateCheckedSchedule

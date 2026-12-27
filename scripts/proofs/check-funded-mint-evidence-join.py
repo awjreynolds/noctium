@@ -8,14 +8,43 @@ import runpy
 
 
 HERE = Path(__file__).resolve().parent
-RECORD = HERE.parents[1] / "docs/development/mint-replays-2026-12-18.json"
-SOURCE_PIN = "0eedd494b0c173cccbd13a01a25d4b073395e823f81140b0ab165b157ba9e46c"
-NONFUNDED_PIN = "f8edac1f49825c7568904cf4e6c802939554ab57e304376db3bc5466c62cbe3d"
-FUNDED_PIN = "43d3720f0063a3d332d335d01fffbdcc1f243052b4dc4ec0da3ed00aaac4fe1d"
+RECORD = HERE.parents[1] / "docs/development/mint-replays-2026-12-26.json"
+SOURCE_PIN = "1dabcd8c063cc4f047e662ae439cb69039cbc46fa4372c9c6ffecd8dbb6f6fd6"
+NONFUNDED_PIN = "cb62c2ec77ba0e7cfdd7c99a3f7c094ea8572af99f0c13081c40f13e2d7803c0"
+FUNDED_PIN = "c34107d69d1bba8cddf95c7f624bfe002d7bfe1612ab9aea35df70dd9d484b74"
 DUST = runpy.run_path(str(HERE / "check-funded-mint-dust.py"))
 CHECKER = runpy.run_path(str(HERE / "check-confidential-token-mint-case.py"))
-PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 MINT = "OpenZeppelinPort.ConfidentialToken.mint"
+PINS = {
+    "caller": {
+        "contract": "OpenZeppelinPort.TokenMinter",
+        "entrypoint": "claimMint",
+        "circuitSha256": "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",
+        "impactSha256": "20fdef88be3ca791d94648bda3d593be70c0b7165d382dc0eb0123d29fc96b55",
+        "proverSha256": "79bafcae613e732c1049f471a3644f0cb4b702075846785daba1e9b972da5e61",
+        "verifierSha256": "0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc",
+        "k": 9,
+    },
+    "register": {
+        "contract": "OpenZeppelinPort.ConfidentialToken",
+        "entrypoint": "registerWithKey",
+        "circuitSha256": "587537acc38d5e48362b0444c397cfd17d4e498fff60ff7b09a41293a1000977",
+        "impactSha256": "f982c32819b69b3234a618cda378b50ea74f2afbce5bf73e9a304acb64d6edee",
+        "proverSha256": "3c2bfeb95fad61b8b4526cdd52dc00ec9ab60d096dc7f4584293d4d11de76d30",
+        "verifierSha256": "a6cb7949a73503a01c71d78260fcf37a4435e125515369173c81dba608c3cdd7",
+        "k": 13,
+    },
+    "mint": {
+        "contract": "OpenZeppelinPort.ConfidentialToken",
+        "entrypoint": "mint",
+        "circuitSha256": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
+        "impactSha256": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
+        "proverSha256": "e58a888b622d5d954f86459765429f129d40bfb47e0a60aa50eee31bd767fc58",
+        "verifierSha256": "1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6",
+        "k": 15,
+    },
+}
 
 
 def require(condition, message):
@@ -23,7 +52,7 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check_funded_report(report, adapter, revision, profile_sha256, artifacts):
+def check_funded_report(report, adapter, revision, compiler, profile_sha256, artifacts):
     require(report["compilerRevision"] == revision, "different replay revisions")
     operations = report["operations"]
     roles = adapter["OPERATION_ORDER"]
@@ -31,18 +60,18 @@ def check_funded_report(report, adapter, revision, profile_sha256, artifacts):
             "unexpected funded operations")
     expected = {}
     for role, operation in zip(roles, operations, strict=True):
-        spec = adapter["PINS"][role]
+        spec = PINS[role]
         # The reviewed capture supplies the revision-specific manifest digest.
         expected[role] = {
             "entrypoint": spec["entrypoint"],
-            "compilerRevision": revision,
+            "compilerDigest": compiler,
             "manifestSha256": operation["manifestSha256"],
             "circuitSha256": spec["circuitSha256"],
             "impactSha256": spec["impactSha256"],
             "profileSha256": profile_sha256,
             "verifierSha256": spec["verifierSha256"],
             "k": spec["k"],
-            "srsSha256": adapter["FUND_SRS"][spec["k"]],
+            "srsSha256": adapter["SRS"][spec["k"]],
         }
     mint = expected["mint"]
     require(mint["circuitSha256"] == artifacts[MINT + ".zkir"]
@@ -66,25 +95,40 @@ def check_funded_report(report, adapter, revision, profile_sha256, artifacts):
             "funded report differs from the reviewed public schema")
 
 
+def recorded_capture(record):
+    """Return the funded report and its DUST observation when their joint pin holds."""
+    encode = DUST["canonical_bytes"]
+    capture = (b"NOCTIUM_MINT_DUST_PUBLIC=" + encode(record["dust"]) + b"\n" +
+               b"NOCTIUM_MINT_FUNDED_PUBLIC=" + encode(record["funded"]) + b"\n")
+    return DUST["read_capture"](capture, FUNDED_PIN)
+
+
+def write_funded_report(record, path):
+    """Write the checked funded report for the Lean comparison and return its digest."""
+    report, _ = recorded_capture(record)
+    data = DUST["canonical_bytes"](report)
+    path.write_bytes(data)
+    return hashlib.sha256(data).hexdigest()
+
+
 def verify(record, artifacts=None):
     """Recover exact producer bytes and bind the shared revision to its Git objects."""
     require(set(record) == {"schemaVersion", "nonfunded", "funded", "dust", "sourceSha256"} and
             type(record["schemaVersion"]) is int and record["schemaVersion"] == 1, "wrong evidence schema")
     encode = DUST["canonical_bytes"]
     nonfunded = encode(record["nonfunded"]) + b"\n"
-    funded = (b"NOCTIUM_MINT_DUST_PUBLIC=" + encode(record["dust"]) + b"\n" +
-              b"NOCTIUM_MINT_FUNDED_PUBLIC=" + encode(record["funded"]) + b"\n")
     require(hashlib.sha256(nonfunded).hexdigest() == NONFUNDED_PIN, "nonfunded evidence changed")
-    report, dust = DUST["read_capture"](funded, FUNDED_PIN)
+    report, dust = recorded_capture(record)
     evidence = CHECKER["child_runner_evidence"](nonfunded.decode("utf-8"))
     reviewed = CHECKER["validate_nonfunded_record"](evidence)
     sources = record["sourceSha256"]
     require(hashlib.sha256(encode(sources)).hexdigest() == SOURCE_PIN,
             "historical source or tool pins changed")
     profile_sha256 = sources[PROFILE]
-    check_funded_report(report, DUST["ADAPTER"], reviewed["revision"], profile_sha256,
-                        reviewed["freshArtifactSha256"])
     checkout = HERE.parents[1]
+    compiler = CHECKER["compiler_digest"](checkout, reviewed["revision"])
+    check_funded_report(report, DUST["ADAPTER"], reviewed["revision"], compiler, profile_sha256,
+                        reviewed["freshArtifactSha256"])
     # The reviewed historical case was pending. Later live-tree pins belong
     # to the live validator and must not invalidate a historical observation.
     for path, digest in sources.items():
@@ -117,9 +161,15 @@ def verify(record, artifacts=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--artifacts", type=Path, help="also verify fresh public compiler output bytes")
+    parser.add_argument("--funded-report", type=Path, metavar="FILE",
+                        help="only write the checked funded report to FILE and print its digest")
     args = parser.parse_args()
     try:
-        result = verify(CHECKER["load_report"](RECORD), args.artifacts)
+        record = CHECKER["load_report"](RECORD)
+        if args.funded_report is not None:
+            print(write_funded_report(record, args.funded_report))
+            return
+        result = verify(record, args.artifacts)
     except (OSError, ValueError, RuntimeError, TypeError, LookupError) as error:
         parser.error(str(error))
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))

@@ -31,10 +31,10 @@ example (raw : Json) (ok : checked raw = Bool.true) (n : Fin 65536) :
 private def production : Except String ByteArray := do
   let contract := subject.contract
   let ep := Passes.pruneEntrypoint subject.entry
-  let (carrier, call) ← (Backend.Zkir.lowerPrunedEntrypoint contract.state ep .rangeAndAssertions).mapError
+  let (carrier, _) ← (Backend.Zkir.lowerPrunedEntrypoint contract.state ep .rangeAndAssertions).mapError
     (·.message)
-  let raw ← Compiler.nativePlanJsonChecked TargetProfile.selected321 ``ConstructorPreflight
-    contract.state contract.constructor ep carrier Bool.false [] (some call)
+  let raw ← Compiler.nativePlanJsonChecked TargetProfile.current ``ConstructorPreflight
+    contract.state contract.constructor ep carrier Bool.false
   pure (raw.compress ++ "\n").toUTF8
 
 private def checkArguments (raw : Json) : Except String Nat := do
@@ -54,7 +54,7 @@ private def checkArguments (raw : Json) : Except String Nat := do
   pure rejected.length
 
 private def checkPlan (raw : Json) : Except String Nat := do
-  unless checked raw do throw "initializer plan identity mismatch"
+  NativeRelationJson.refuseLayouts checked raw
   let ctor ← raw.getObjVal? "constructor"
   let params ← ctor.getObjValAs? (Array Json) "parameters"
   let inits ← ctor.getObjValAs? (Array Json) "initializers"
@@ -95,7 +95,7 @@ private def checkPlan (raw : Json) : Except String Nat := do
     updateInit 1 "value" (json% {"kind":"scalarExpression","expression":{"tag":"bool","value":false,"extra":1}})]
   for changed in mutations do
     if checked changed then throw "initializer checker accepted a changed plan"
-  pure mutations.length
+  pure (mutations.length + 4)
 
 def replay (root : System.FilePath) : IO Unit := do
   let bytes ← IO.FS.readBinFile (root / "ConstructorPreflight.inspect.impact.json")

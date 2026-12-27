@@ -1,5 +1,5 @@
 {
-  "version": { "major": 3, "minor": 2 },
+  "version": { "major": 4, "minor": 0 },
   "inputs": [
     { "name": "%byte", "type": "Scalar<BLS12-381>" },
     { "name": "%flag", "type": "Scalar<BLS12-381>" },

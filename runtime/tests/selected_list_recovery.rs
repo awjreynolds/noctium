@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -138,9 +139,9 @@ fn selected_empty_list_recovers_in_one_call_and_rejects_changed_bound_reads() {
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["owner"], hex::encode([1u8; 32]));
     assert_eq!(oracle["sibling"], hex::encode([2u8; 32]));
     assert_eq!(oracle["value"], hex::encode([37u8; 128]));
@@ -154,7 +155,7 @@ fn selected_empty_list_recovers_in_one_call_and_rejects_changed_bound_reads() {
         json!({"selectedLength":1, "selectedHasHead":true,
         "siblingLength":1, "siblingHasHead":true})
     );
-    assert_eq!(oracle["nullReadRejected"], true);
+    assert_eq!(oracle["emptyPopRead"], json!({"length":0, "hasHead":false}));
     assert_eq!(oracle["missingOwnerRejected"], true);
     let (seed, seed_circuit) = fixture(&directory, "seed");
     let (recover, recover_circuit) = fixture(&directory, "recover");
@@ -205,10 +206,16 @@ fn selected_empty_list_recovers_in_one_call_and_rejects_changed_bound_reads() {
     );
     for output_index in [0, 1] {
         let mut changed = run(&recover, &recover_circuit, 1, 2, &value, &seeded);
-        changed.preimage.public_transcript_outputs[output_index] = Fr::from(1u64);
-        assert!(
-            check(&changed, &recover_circuit).is_err(),
-            "changed bound count or presence rejects"
+        let read = &mut changed.preimage.public_transcript_outputs;
+        read[output_index] = Fr::from(1u64);
+        if output_index == 1 {
+            // A present head also has a value. The value of the sibling is a valid one.
+            let head = read[4..].to_vec();
+            read.splice(2..2, head);
+        }
+        refused(
+            changed.preimage.check(&recover_circuit),
+            "Public transcript input mismatch",
         );
     }
 
@@ -225,42 +232,32 @@ fn selected_empty_list_recovers_in_one_call_and_rejects_changed_bound_reads() {
     assert_list(&pushed, &push, 2, std::slice::from_ref(&value));
 
     let popped = run(&pop, &pop_circuit, 1, 2, &value, &recovered.after.state);
-    let StateValue::Array(root) = popped.after.state.get_ref() else {
-        panic!("expected root array")
-    };
-    let StateValue::Map(lists) = root.get(0).unwrap() else {
-        panic!("expected List map")
-    };
-    assert!(matches!(
-        &*lists.get(&AlignedValue::from([1u8; 32])).unwrap(),
-        StateValue::Null
-    ));
-    assert_list(&popped.after.state, &pop, 2, std::slice::from_ref(&value));
-    assert!(
-        prepare(
-            &inspect,
-            &inputs(&inspect, 1, 2, &value),
-            &popped.after.state,
-            &ledger::structure::INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err()
+    assert_eq!(popped.after.state, recovered.after.state);
+    let emptied = run(
+        &inspect,
+        &inspect_circuit,
+        1,
+        2,
+        &value,
+        &popped.after.state,
     );
-    assert!(
+    assert_eq!(emptied.returns_json()["listLength"], json!("0"));
+    assert_eq!(emptied.returns_json()["hasHead"], json!(false));
+    refused(
         prepare(
             &recover,
             &inputs(&recover, 3, 2, &value),
             &seeded,
             &ledger::structure::INITIAL_PARAMETERS,
-            ContractAddress::default()
-        )
-        .is_err()
+            ContractAddress::default(),
+        ),
+        "missing map path key",
     );
 }
 
 #[test]
 #[ignore = "requires fresh selected-profile artifacts and pinned Compact oracle"]
-fn list_push_requires_reset_after_an_empty_pop_returns_null() {
+fn list_push_works_after_a_pop_of_an_empty_list() {
     let directory = artifacts();
     let oracle_path = std::env::var_os("NOCTIUM_SELECTED_LIST_RECOVERY_COMPACT")
         .expect("set pinned Compact oracle output");
@@ -270,15 +267,13 @@ fn list_push_requires_reset_after_an_empty_pop_returns_null() {
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["separatePop"],
         json!({
-            "selectedNullReadRejected":true,
-            "ordinaryPushRejected":true,
-            "predecessorPreserved":true,
+            "emptyPopKeepsState":true,
             "selectedLength":1,
             "selectedHead":hex::encode([53u8;128]),
             "siblingLength":1,
@@ -288,7 +283,7 @@ fn list_push_requires_reset_after_an_empty_pop_returns_null() {
 
     let (seed, seed_circuit) = fixture(&directory, "seed");
     let (pop, pop_circuit) = fixture(&directory, "popOnly");
-    let (push, _) = fixture(&directory, "push");
+    let (push, push_circuit) = fixture(&directory, "push");
     let (reset_and_push, reset_and_push_circuit) = fixture(&directory, "resetAndPush");
     let (inspect, inspect_circuit) = fixture(&directory, "inspect");
     let old_value = vec![25u8; 128];
@@ -303,36 +298,13 @@ fn list_push_requires_reset_after_an_empty_pop_returns_null() {
     let predecessor = run(&pop, &pop_circuit, 1, 2, &old_value, &seeded)
         .after
         .state;
-    let StateValue::Array(root) = predecessor.get_ref() else {
-        panic!("expected root array")
-    };
-    let slot = pop
-        .state
-        .iter()
-        .position(|decl| decl.name == "lists")
-        .unwrap();
-    let StateValue::Map(lists) = root.get(slot).unwrap() else {
-        panic!("expected List map")
-    };
-    assert!(matches!(
-        &*lists.get(&AlignedValue::from([1u8; 32])).unwrap(),
-        StateValue::Null
-    ));
-    assert_list(&predecessor, &pop, 2, std::slice::from_ref(&old_value));
+    assert_eq!(predecessor, seeded);
     let predecessor_bytes = tagged(&predecessor);
-    for (plan, value) in [(&inspect, &new_value), (&push, &new_value)] {
-        assert!(
-            prepare(
-                plan,
-                &inputs(plan, 1, 2, value),
-                &predecessor,
-                &ledger::structure::INITIAL_PARAMETERS,
-                ContractAddress::default(),
-            )
-            .is_err()
-        );
-        assert_eq!(tagged(&predecessor), predecessor_bytes);
-    }
+    let pushed = run(&push, &push_circuit, 1, 2, &new_value, &predecessor)
+        .after
+        .state;
+    assert_list(&pushed, &push, 1, std::slice::from_ref(&new_value));
+    assert_list(&pushed, &push, 2, std::slice::from_ref(&old_value));
 
     let restored = run(
         &reset_and_push,

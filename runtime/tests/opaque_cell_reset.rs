@@ -1,7 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, evaluate, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -56,10 +57,16 @@ fn guarded_opaque_reset_clears_canonical_cells_and_binds_returns() -> anyhow::Re
             assert_eq!([*text_output, *bytes_output], [Fr::from(0u64); 2]);
         }
         *text_output = *text_output + Fr::from(1u64);
-        assert!(check(&execution, &relation).is_err());
+        refused(
+            execution.preimage.check(&relation),
+            "Public transcript input mismatch",
+        );
     }
 
     let invalid: Expr = serde_json::from_value(json!({"tag":"opaqueEmpty","type":"Native"}))?;
-    assert!(evaluate(&invalid, &BTreeMap::new()).is_err());
+    refused(
+        evaluate(&invalid, &BTreeMap::new()),
+        "opaqueEmpty requires OpaqueBytes or OpaqueString",
+    );
     Ok(())
 }

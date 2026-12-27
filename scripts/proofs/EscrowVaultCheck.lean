@@ -48,6 +48,8 @@ private def controls (call : ArtifactBytes.Bytes) : Except String Unit := do
 private def planControls (plan call : ArtifactBytes.Bytes) : Except String Unit := do
   let raw := ArtifactBytes.tree plan
   let obj ← raw.getObj?
+  NativeRelationJson.refuseLayouts
+    (fun changed => EscrowVaultIdentity.check EscrowVaultSchedule.referencePlan (fileBytes changed.compress) call) raw
   let ops ← raw.getObjValAs? (Array Json) "operations"
   let reject := fun (changed : Array Json) => do
     let j := Json.obj (obj.insert "operations" (.arr changed))
@@ -115,4 +117,4 @@ def main (args : List String) : IO Unit := do
   IO.ofExcept (controls call)
   IO.ofExcept (planControls plan call)
   checkHistory
-  IO.println "EscrowVault.release: 105 instructions, 19 operations, 27 groups, 14 mutations rejected"
+  IO.println "EscrowVault.release: 105 instructions, 19 operations, 27 groups, 18 mutations rejected"

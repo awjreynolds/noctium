@@ -132,7 +132,7 @@ private def nativeCallMatches (plan : Impact.Plan) (complete : EvalEnv) (next : 
   | some initialSlots, some finalSlots, .ok operations, some assignment =>
     let fieldCell := fun value => NativeState.field (scalar value)
     let expected : NativeState.Machine := ⟨[.vector finalSlots], [fieldCell 1, fieldCell 17, fieldCell 42]⟩
-    let planJson := Compiler.nativePlanJson TargetProfile.selected321 `ScalarLedgerFixture
+    let planJson := Compiler.nativePlanJson TargetProfile.current `ScalarLedgerFixture
       declarations none (Passes.pruneEntrypoint fixtureEntry) plan _root_.Bool.false
     let bytes := artifactBytes planJson
     let extended := ScalarWitness.assign assignment "%proof_fixture_temp" one

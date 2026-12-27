@@ -57,10 +57,12 @@ structure Decoded where
 interpret the constructor or prove correspondence of the embedded circuit. -/
 def decode (raw : Json) : Except String Decoded := do
   exactFields raw ["schemaVersion","target","targetProfile","contractName","entrypoint",
-    "nativeCircuitFile","reads","guards","operations","state","constructor","circuit","returns"]
+    "nativeCircuitFile","reads","guards","operations","stateLayout","state",
+    "constructor","circuit","returns"]
   let profile ← (← raw.getObjValAs? TargetProfile "targetProfile").validate
-  ensure (profile.name == "midnight-ledger-9-zkir-3.2.1" &&
+  ensure (profile.name == "midnight-ledger-10-zkir-4.0.0-rc.2" &&
     (← stringField raw "target") == profile.name && (← raw.getObjVal? "targetProfile") == toJson profile &&
+    NativeRelationJson.currentLayout raw &&
     (← naturalField raw "schemaVersion") == 2 &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
     (← stringField raw "entrypoint") == "burnFrom" &&
@@ -109,6 +111,7 @@ theorem sound {bytes : ArtifactBytes.Bytes} (ok : check bytes = Bool.true) :
   unless d.inputs = declarations do throw <| IO.userError "unexpected read schema"
   unless d.conditions = guards do throw <| IO.userError "unexpected guards"
   unless check bytes do throw <| IO.userError "unexpected schedule"
+  IO.ofExcept (NativeRelationJson.refuseLayouts (fun changed => (decode changed).isOk) raw)
   let ops ← IO.ofExcept (arrayField raw "operations")
   let conditions ← IO.ofExcept (arrayField raw "guards")
   let inputs ← IO.ofExcept (arrayField raw "reads")

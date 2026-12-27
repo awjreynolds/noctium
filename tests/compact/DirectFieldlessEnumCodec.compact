@@ -1,19 +1,19 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 enum Status { Pending, Done }
 
-export pure circuit serializeDone(): [Bytes<1>, Bytes<2>, Status] {
-  const exactOrdinal = serialize<Status, 1>(Status.Done);
-  const paddedOrdinal = serialize<Status, 2>(Status.Done);
-  const decoded = deserialize<Status, 1>(exactOrdinal);
+export pure circuit serializeDone(): [Bytes<3>, Bytes<4>, Status] {
+  const exactOrdinal = serialize<Status, 3>(Status.Done);
+  const paddedOrdinal = serialize<Status, 4>(Status.Done);
+  const decoded = deserialize<Status, 3>(exactOrdinal);
   return [exactOrdinal, paddedOrdinal, decoded];
 }
 
-export pure circuit deserializeStatus(input: Bytes<1>): Status {
-  return deserialize<Status, 1>(input);
+export pure circuit deserializeStatus(input: Bytes<3>): Status {
+  return deserialize<Status, 3>(input);
 }
 
-export pure circuit deserializePaddedStatus(input: Bytes<2>): Status {
-  return deserialize<Status, 2>(input);
+export pure circuit deserializePaddedStatus(input: Bytes<4>): Status {
+  return deserialize<Status, 4>(input);
 }

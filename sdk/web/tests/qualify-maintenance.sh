@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Replace and lock a verifier from Chrome on a new local development ledger.
 # Run after sdk/typescript/test/prepare-localnet.sh. The work directory holds the SDK package,
-# its served WASM, the built ZKIR tool and the public K13 and dust parameters.
+# its served WASM, the built ZKIR tool and the public K12 and dust parameters.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 source scripts/noctium-dev-env.sh
@@ -11,13 +11,13 @@ package=("$work"/package/*.tgz)
 [[ "$work" == /* && ${#package[@]} == 1 && -f "${package[0]}" ]]
 
 # The bundle builder and the replay check every digest before using these files.
-toolchain="$NOCTIUM_CHECKOUT/build/experiments/1608-zkir"
-params="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321"
+toolchain="$NOCTIUM_CHECKOUT/build/zkir"
+params="$NOCTIUM_CHECKOUT/build/verified-params"
 mkdir -p "$params/dust" "$NOCTIUM_CHECKOUT/build/experiments" build/experiments
 [[ -e "$toolchain" ]] || ln -s "$work/zkir" "$toolchain"
-[[ -e "$params/dust/10" ]] || cp -R "$work/public-parameters/dust/10" "$params/dust/10"
-[[ -e "$params/bls_midnight_2p13" ]] || cp "$work/public-parameters/bls_midnight_2p13" "$params/"
-for k in 6 8 9 10 15; do
+[[ -e "$params/dust/11" ]] || cp -R "$work/public-parameters/dust/11" "$params/dust/11"
+[[ -e "$params/bls_midnight_2p12" ]] || cp "$work/public-parameters/bls_midnight_2p12" "$params/"
+for k in 9 10 15; do
   [[ -e "$params/bls_midnight_2p$k" ]] ||
     curl --proto '=https' --proto-redir '=https' --fail --location --retry 3 \
       --max-time 60 --max-filesize 16777216 --silent --show-error \

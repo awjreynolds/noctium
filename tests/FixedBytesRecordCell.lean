@@ -63,7 +63,7 @@ private def fixedBytesRecordCellFields : List (String × Ty) :=
     (fixedBytesRecordCellEntry "storeMemo") with
   | .ok plan =>
       match plan.operations with
-      | [.push (.field (.native 0)), .pushFields schema values _root_.Bool.true, .insert 1] =>
+      | [.push (.sized 1 (.native 0)), .pushFields schema values _root_.Bool.true, .insert 1] =>
           values.map LedgerFieldExpr.ty == [.bool, .bytes 4, .uint 65535] &&
           match FixedBytesRecordCell.state with
           | [{kind := .tree (.composite environment type), ..}] =>
@@ -87,7 +87,7 @@ private def fixedBytesRecordCellFields : List (String × Ty) :=
     (fixedBytesRecordCellEntry "clearMemo") with
   | .ok plan =>
       match plan.operations with
-      | [.push (.field (.native 0)), .pushFields _ values _root_.Bool.true, .insert 1] =>
+      | [.push (.sized 1 (.native 0)), .pushFields _ values _root_.Bool.true, .insert 1] =>
           values.map LedgerFieldExpr.ty == [.bool, .bytes 4, .uint 65535] &&
           match values with
           | [.mk .bool (.bool _root_.Bool.false),
@@ -113,7 +113,7 @@ private def fixedByteWidthProbeType : Types.CompositeType :=
   | .ok fields => fields == [("empty", .bytes 0), ("wide", .bytes 64)]
   | .error _ => _root_.Bool.false
 
-#guard match LedgerValueType.cellWriteRecordFields fixedByteWidthProbe fixedByteWidthProbeType with
+#guard match LedgerValueType.cellRecordFields fixedByteWidthProbe fixedByteWidthProbeType with
   | .ok fields => fields == [("empty", .bytes 0), ("wide", .bytes 64)]
   | .error _ => _root_.Bool.false
 
@@ -121,7 +121,7 @@ private def fixedByteWidthProbeType : Types.CompositeType :=
   | .error _ => _root_.Bool.true
   | .ok _ => _root_.Bool.false
 
-#guard match LedgerValueType.ledgerRecordWriteFields fixedByteWidthProbe fixedByteWidthProbeType with
+#guard match LedgerValueType.ledgerRecordFields fixedByteWidthProbe fixedByteWidthProbeType with
   | .error _ => _root_.Bool.true
   | .ok _ => _root_.Bool.false
 

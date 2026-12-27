@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{coin::PublicAddress, contract::ContractAddress};
 use noctium_runtime::{
     Db, Instruction, Plan, check, create_state, prepare_with_context, zkir::IrSource,
 };
 use onchain_runtime::{context::QueryContext, state::ChargedState};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -87,15 +88,14 @@ fn own_address_comes_from_context_binds_proof_and_writes_guarded_state() {
 
         if enabled {
             let wrong = if address == first { second } else { first };
-            assert!(
-                QueryContext::new(initial.clone(), wrong)
-                    .query(
-                        &execution.program,
-                        None,
-                        &params.cost_model.runtime_cost_model
-                    )
-                    .is_err(),
-                "an execution for another contract address must fail"
+            refused_in(
+                "an execution for another contract address must fail",
+                QueryContext::new(initial.clone(), wrong).query(
+                    &execution.program,
+                    None,
+                    &params.cost_model.runtime_cost_model,
+                ),
+                "mismatch between expected",
             );
 
             let mut altered = execution.preimage.clone();
@@ -103,8 +103,9 @@ fn own_address_comes_from_context_binds_proof_and_writes_guarded_state() {
                 .public_transcript_outputs
                 .last_mut()
                 .expect("the native proof has a public output");
-            *last = *last + Fr::from(1u64);
-            assert!(altered.check(&circuit).is_err());
+            // One less stays within the 31 bytes of this limb.
+            *last = *last - Fr::from(1u64);
+            refused(altered.check(&circuit), "Public transcript input mismatch");
         } else {
             assert!(
                 execution

@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, Value, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::EmbeddedGroupAffine;
@@ -17,9 +18,9 @@ fn selected_point_wrapper_checks_typed_result_and_rejects_changed_bound_output()
         compact["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["runtime"], "0.23.0");
     assert_eq!(compact["exportedType"], "Point");
     assert_eq!(compact["exportedCircuit"], "addPoints");
     assert_eq!(
@@ -90,12 +91,12 @@ fn selected_point_wrapper_checks_typed_result_and_rejects_changed_bound_output()
             changed_execution = Some(execution);
         }
     }
-    assert!(
-        check(
-            &changed_execution.expect("changed execution"),
-            &original_circuit.expect("original relation"),
-        )
-        .is_err()
+    refused(
+        changed_execution
+            .expect("changed execution")
+            .preimage
+            .check(&original_circuit.expect("original relation")),
+        "Communications commitment mismatch",
     );
     Ok(())
 }

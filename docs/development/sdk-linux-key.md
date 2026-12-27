@@ -1,19 +1,23 @@
-# Check the ScalarWitness K7 verifier on Linux ARM64
+# Check the ScalarWitness verifier on Linux ARM64
+
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
 
 The [clean SDK build](sdk-clean-build.md) provides the macOS reference for
 `TypedWitness.ScalarWitness.claim`. To pass, a fresh Linux Rust test must
-regenerate the K7 verifier from the pinned circuit, check the installed
+regenerate the verifier from the pinned circuit, check the installed
 verifier bytes and reconstruct the complete deploy and call states. Both
-canonical encodings must match the retained Ledger 9 bytes.
+canonical encodings must match the retained Ledger 10 bytes.
 
 ## Status on 22 December 2026
 
 The same Rust test passed on GitHub-hosted Ubuntu x86-64 on 20 December.
 [Run 50648926520](https://github.com/awjreynolds/noctium/actions/runs/50648926520)
 on `26ec4aef` compiled the ScalarWitness fixture on the runner, regenerated
-the K7 verifier and reconstructed both ledger states. The run checked them
+the K7 verifier of ZKIR 3.2.1 and reconstructed both ledger states. The run checked them
 against the pinned digests and retained no separate output record. A later run
-is compared with macOS in the [two-builder comparison](sdk-scalar-builders.md).
+is compared with macOS in the [two-builder comparison](sdk-scalar-builders.md). All of
+these runs used Ledger 9. The comparison needs new evidence on Ledger 10.
 
 The offline ARM64 container replay described below still has no passing
 result. The first attempt lost its
@@ -31,10 +35,9 @@ reproduction credit.
 
 ## Prerequisites
 
-Keep commit `4b26e704f0298ea78a02f9d75b78d4d86a7ed8c3` in the local Git
-history. Use a macOS K7 summary from the clean build, the earlier six-operation
+Keep the commit named by `COMMIT` in the [rebuild script](../../scripts/proofs/rebuild-sdk-scalar.py) in local Git history. Use the macOS summary from the clean build, the earlier six-operation
 report, and both SDK compiler output directories. The checker requires
-summary SHA-256 `5ff3a38a2f7af54f07809405133124446a87af6d22c482d139f14ac711e40fc6`.
+summary SHA-256 `b70cb68217052fbd78b46a56b760c30d6299d93f57c2c0b96dce52045417ddc1`.
 It checks all 27 selected files against the summary and registry, including
 the manifests. Downstream products in the supplied directories stay outside
 the container.
@@ -62,12 +65,11 @@ commands from the checkout with a built compiler.
 ```sh
 mkdir -p build/experiments
 inputs=$(mktemp -d "$PWD/build/experiments/sdk-pair.XXXXXX")
-profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 witness="$inputs/first"
 constructor="$inputs/ctor"
-.lake/build/bin/noctium compile tests/WitnessSource.lean --target "$profile" \
+.lake/build/bin/noctium compile tests/WitnessSource.lean \
   --emit ledger --emit witness --emit control --bindings typescript --output "$witness"
-.lake/build/bin/noctium compile tests/ConstructorPreflight.lean --target "$profile" \
+.lake/build/bin/noctium compile tests/ConstructorPreflight.lean \
   --emit ledger --bindings typescript --output "$constructor"
 ```
 
@@ -76,7 +78,7 @@ Reuse the clean JSON summary when available. Running
 
 ```sh
 source scripts/noctium-dev-env.sh
-srs="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
+srs="$NOCTIUM_CHECKOUT/build/verified-params/bls_midnight_2p9"
 summary=build/experiments/sdk-mac-key.json
 python3 -B scripts/proofs/rebuild-sdk-scalar.py "$before" --srs "$srs" > "$summary"
 python3 -B scripts/proofs/replay-sdk-scalar-linux.py \

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { k7 } from '../../typescript/test/proof/k7.mjs';
+import { scalarFixture } from '../../typescript/test/proof/scalar-fixture.mjs';
 import { loadTransactionAdapter } from './contract-request.mjs';
 
 const {checkedWitnessRequest, driveNativeWitness} = await loadTransactionAdapter();
@@ -10,7 +10,7 @@ const control = JSON.parse(readFileSync(new URL(
   '../../../runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json',
   import.meta.url)));
 const attemptId = 'a'.repeat(64);
-const context = { ...k7.hostContext, attemptId };
+const context = { ...scalarFixture.hostContext, attemptId };
 const secret = 'PRIVATE-REQUEST-SENTINEL';
 
 // contract_witness_status exposes five fields. Only the private channel names the provider.

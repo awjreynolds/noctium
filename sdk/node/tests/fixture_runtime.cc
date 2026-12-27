@@ -5,7 +5,7 @@ static const char metadata[] = "{\"target\":\"ready\"}";
 static const char pending[] =
     R"({"abiVersion":1,"status":"need_host","requestId":"123","operation":"approval.sign.v1",)"
     R"("capability":"dev.approval","schema":"native.sealed-transaction.v1",)"
-    R"("profile":"midnight-ledger-9-zkir-3.2.1","hasPrivateArguments":true,)"
+    R"("profile":"midnight-ledger-10-zkir-4.0.0-rc.2","hasPrivateArguments":true,)"
     R"("attemptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",)"
     R"("contractAddress":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",)"
     R"("event":"Deploy"})";
@@ -14,7 +14,7 @@ static const char maintenance_accepted[] = R"({"status":"accepted","event":"Main
 static const char maintenance_reload[] =
     R"({"status":"need_host","event":"Maintain","operation":"journal.load.v1"})";
 static const char maintenance_proposal[] =
-    R"({"abiVersion":1,"profile":"midnight-ledger-9-zkir-3.2.1",)"
+    R"({"abiVersion":1,"profile":"midnight-ledger-10-zkir-4.0.0-rc.2",)"
     R"("contractAddress":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",)"
     R"("counter":3,"ttl":"1800","authorityKeyHex":"0a0b",)"
     R"("currentStateSha256":"3333333333333333333333333333333333333333333333333333333333333333",)"
@@ -117,9 +117,17 @@ int32_t noctium_native_contract_target_restore(const uint8_t *d, size_t dl, cons
 int32_t noctium_native_contract_target_free(uint64_t target) {
   return target == 11 || target == 21 ? 0 : NOCTIUM_NATIVE_INVALID_HANDLE;
 }
+static bool keys_checked = false;
+int32_t noctium_native_contract_target_check_keys(uint64_t target, const uint8_t *d, size_t dl,
+  const uint8_t *p, size_t pl) {
+  (void)d; (void)p;
+  if (target != 11 || !dl || !pl) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  keys_checked = true; return 0;
+}
 int32_t noctium_client_contract_deployment_start(uint64_t target, const uint8_t *op, size_t ol,
   const uint8_t *d, size_t dl, const uint8_t *s, size_t sl, uint64_t *client) {
   (void)op; (void)d; (void)s;
+  if (target == 11 && !keys_checked) return NOCTIUM_NATIVE_INVALID_STATE;
   if (target != 11 || !ol || !dl || !sl) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   *client = 99; return 0;
 }
@@ -293,14 +301,27 @@ int32_t noctium_client_contract_maintenance_start(uint64_t target, uint64_t stat
 }
 int32_t noctium_native_contract_witness_begin(uint64_t target, uint64_t state,
   const uint8_t *d, size_t dl, const uint8_t *i, size_t il,
-  const uint8_t *h, size_t hl, const uint8_t *s, size_t sl,
+  const uint8_t *h, size_t hl, const uint8_t *p, size_t pl, const uint8_t *s, size_t sl,
   const uint8_t *c, size_t cl, uint64_t *witness) {
-  (void)d; (void)i; (void)h; (void)s; (void)c;
+  (void)d; (void)i; (void)h; (void)c;
+  if (!matches(p, pl, "chain-parameters")) return NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS;
   const bool bound = (target == 11 && state == 66) || (target == 21 && state == 68);
-  if (!bound || !dl || !il || !hl || !sl || cl != 32)
+  if (!bound || !dl || !il || !hl || !matches(s, sl, "srs") || cl != 32)
     return NOCTIUM_NATIVE_INVALID_ARGUMENT;
   witness_phase = WitnessPhase::Pending;
   *witness = 12; return 0;
+}
+int32_t noctium_native_check_chain_parameters(const uint8_t *p, size_t pl) {
+  return matches(p, pl, "chain-parameters") ? NOCTIUM_NATIVE_OK : NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS;
+}
+int32_t noctium_native_begin_from_witness(const uint8_t *d, size_t dl,
+  uint64_t target, uint64_t control, const uint8_t *p, size_t pl,
+  const uint8_t *s, size_t sl, const uint8_t *c, size_t cl, uint64_t *session) {
+  (void)c;
+  if (!matches(p, pl, "chain-parameters")) return NOCTIUM_NATIVE_INVALID_CHAIN_PARAMETERS;
+  if (!matches(d, dl, "{}") || target != 71 || control != 72 ||
+      !matches(s, sl, "srs") || cl != 32) return NOCTIUM_NATIVE_INVALID_ARGUMENT;
+  *session = 73; return 0;
 }
 int32_t noctium_native_contract_witness_advance(uint64_t witness, uint64_t *result) {
   if (witness != 12) return NOCTIUM_NATIVE_INVALID_HANDLE;

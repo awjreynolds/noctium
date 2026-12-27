@@ -1,85 +1,47 @@
 {
-  "issue": 1988,
-  "scope": "Portable C snapshot page replay for a source-emitted Bytes32 to Bytes32 to List OpaqueBytes",
-  "profile": "midnight-ledger-9-zkir-3.2.1",
-  "ledger": "9.1.0.1",
-  "lean": "4.35.0",
-  "rust": "1.100.0",
-  "compact": {
-    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
-    "compilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
-    "runtime": "0.21.0",
-    "runtimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
-    "source": "tests/compact/DeepOpaqueBytesList.compact",
-    "sourceSha256": "4b668a51ae0ae4d5179d5fc651ba25457fa3f6c9b76fcffe219663b66e5d63c3",
-    "oracleRunner": "tests/compact/deep-opaque-bytes-list.mjs",
-    "oracleRunnerSha256": "8b85f975fbc6d264e841ae8195fc84c253459b6a7606c6575d84d6a9f496ffc7",
-    "oracleOutputSha256": "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261"
-  },
-  "noctium": {
-    "baseRevision": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
-    "source": "tests/DeepOpaqueBytesList.lean",
-    "sourceSha256": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
-    "pagePlan": "DeepOpaqueBytesList.inspect.impact.json",
-    "pagePlanSha256": "b68c8e063aaea4689981242400e2227617fda916f2c8df94f15e6c68cf4a3539",
-    "test": "runtime/tests/deep_opaque_bytes_list.rs",
-    "testSha256": "7f63a8fc2a3e2928d497f81635fc685791045d87abd4b08a03ca653cde323a6d"
-  },
-  "pageRequest": {
-    "abiVersion": 1,
-    "name": "payloads",
-    "keys": [
-      "Bytes<32> owner filled with 0x61",
-      "Bytes<32> group filled with 0x62 or 0x63"
-    ],
-    "limit": 1,
-    "planAndTaggedStateSha256": "computed from exact page plan and tagged snapshot bytes for each stage"
-  },
-  "selectedPages": {
-    "afterClear": [{"offset": 0, "entries": [], "nextOffset": null}],
-    "afterEmptyPush": [
-      {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": []}], "nextOffset": null},
-      {"offset": 1, "entries": [], "nextOffset": null}
-    ],
-    "afterBinaryPush": [
-      {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": [0, 255]}], "nextOffset": 1},
-      {"offset": 1, "entries": [{"kind": "opaqueBytes", "values": []}], "nextOffset": null},
-      {"offset": 2, "entries": [], "nextOffset": null}
-    ],
-    "afterFirstPop": [
-      {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": []}], "nextOffset": null},
-      {"offset": 1, "entries": [], "nextOffset": null}
-    ],
-    "afterFinalPop": [{"offset": 0, "entries": [], "nextOffset": null}]
-  },
-  "siblingPagesAtEveryStage": [
-    {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": [128, 0, 254]}], "nextOffset": null},
-    {"offset": 1, "entries": [], "nextOffset": null}
+  "schemaVersion": 2,
+  "source": [
+    "tests/DeepOpaqueBytesList.lean"
   ],
-  "rejections": {
-    "missingOwner": "INVALID_ARGUMENT (1), token 0",
-    "missingGroup": "INVALID_ARGUMENT (1), token 0",
-    "groupWith31Bytes": "INVALID_ARGUMENT (1), token 0"
+  "scope": "C snapshot pages of a nested List of opaque bytes, compared with Compact",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "recordedOn": "2026-12-26",
+  "check": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group",
+  "outcome": "passed",
+  "compact": {
+    "version": "0.38.0 (d542da7d7 2026-12-18)",
+    "sha256": {
+      "compactc": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+      "compactc.bin": "07528345226058e6f596e5bff7bfe61c35fd9d823e9fe0b63d1e606a3d390d66"
+    }
   },
-  "successResultToken": "nonzero, length/copy/free return OK (0)",
-  "snapshotBytesUnchangedAfterPages": true,
-  "replaySetup": "Run from this checkout. The script archives original merge 80d665911d052117543d1bcaf9c81d0e1539e921 into owned scratch. COMPACTC_0361 and COMPACT_RUNTIME_0210 may name absolute pinned Compact 0.36.1 and Runtime 0.21.0 paths. It otherwise uses retained tools, pinned Rust 1.100.0, and shared caches.",
-  "replayRun": "bash tests/compact/replay-deep-opaque-bytes-list-c-pages.sh",
-  "checks": {
-    "leanFixture": "pass",
-    "sourceEmission": "4 native entrypoint relations",
-    "compactOracle": "pass",
-    "focusedRustTest": "1 passed, 0 failed"
+  "programs": {
+    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
+    "build/native-220/local/target/debug/build/noctium-runtime/7c2a46e237cb3a41/out/deep_opaque_bytes_list-7c2a46e237cb3a41": "ed5ff2a60e769e4d623ef00beae06440f171adde3ad81abb77f426897eeb54f0"
   },
-  "replayVerification": {
-    "originalMergeRevision": "80d665911d052117543d1bcaf9c81d0e1539e921",
-    "passes": 2,
-    "sourcePinsMatchedPerPass": 4,
-    "compactToolPinsMatchedPerPass": 2,
-    "exactCompactOracleMatchedPerPass": true,
-    "selectedPlanPinMatchedPerPass": true,
-    "tamperControl": "An all-zero inspect plan digest failed by naming DeepOpaqueBytesList.inspect.impact.json before the native test in both passes.",
-    "nativeControl": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group passed 1/1 in each pass, retaining page order, empty and binary values, and invalid parent paths.",
-    "observedDifference": "None. The original merge reproduced the retained oracle and selected plan digest."
+  "sourceSha256": {
+    "tests/DeepOpaqueBytesList.lean": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
+    "tests/compact/DeepOpaqueBytesList.compact": "8efe034c1fefbc0e24fb07b450032f795e931124834a1864432afe2d61f8828c",
+    "tests/compact/deep-opaque-bytes-list.mjs": "691b0de68839077f72f0e80ca8ee5f61c8c96ee322a64a10323039f26c9b3c25",
+    "runtime/tests/deep_opaque_bytes_list.rs": "509d3ea1084e7f215f1b274e8db50e772b915423958152b0877df22c46c8b917"
+  },
+  "artifacts": {
+    "clear": {
+      "circuitSha256": "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970",
+      "impactPlanSha256": "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d"
+    },
+    "push": {
+      "circuitSha256": "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0",
+      "impactPlanSha256": "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18"
+    },
+    "inspect": {
+      "circuitSha256": "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9",
+      "impactPlanSha256": "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3"
+    },
+    "pop": {
+      "circuitSha256": "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f",
+      "impactPlanSha256": "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c"
+    }
   }
 }

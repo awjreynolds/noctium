@@ -16,12 +16,12 @@ const {outputFiles} = await build({
   stdin: {
     resolveDir: fileURLToPath(new URL(".", import.meta.url)),
     contents: "export {entrypoint, integer} from '../dist/index.js'; export {binding, client, schema} from " + generatedModule + "\n" +
-      'export {openCallHost, openRecoveryHost, openTransactionHost} from "../dist/transaction-host.js"'
+      'export {openRecoveryHost, openTransactionHost} from "../dist/transaction-host.js"'
   },
   alias: {"@noctium/sdk": fileURLToPath(new URL("../dist/index.js", import.meta.url))},
   bundle: true, platform: "neutral", format: "esm", target: "es2022", write: false
 })
-const {binding, client, schema, entrypoint, integer, openCallHost, openRecoveryHost, openTransactionHost} = await import(
+const {binding, client, schema, entrypoint, integer, openRecoveryHost, openTransactionHost} = await import(
   "data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"))
 
 const contractAddress = "a".repeat(64)
@@ -32,7 +32,7 @@ const planSha256 = "e".repeat(64)
 const stateSha256 = "f".repeat(64)
 const metadata = () => ({...protocolVersions, binding: {...binding}, contractAddress})
 const encode = value => Buffer.from(JSON.stringify(value))
-const generated = {binding, state: schema.state}
+const generated = {binding, result: schema.result, state: schema.state}
 const input = {public: {expected: 14n}, private: {seed: 7n}, witnesses: {
   async cache() { return 1n },
   async lookup({seed}) { return seed * 2n }
@@ -100,7 +100,7 @@ async function replay(adapter) {
   const freshSteps = ["prepare", "checkpoint", "submit", "observe", "commit", "close"]
   const effects = []
   const worker = freshWorker(adapter, effects)
-  const ready = openTransactionHost(binding, worker)
+  const ready = openTransactionHost(generated, worker)
   worker.metadata.binding.entrypoint = "altered"
   for (const value of [ready, ready.host, ready.host.binding, ready.host.capabilities, ready.transport])
     assert.ok(Object.isFrozen(value))
@@ -125,7 +125,7 @@ async function replay(adapter) {
   assert.deepEqual(effects, [...freshSteps, ...freshSteps, "close worker"])
 
   effects.length = 0
-  const uncertain = openTransactionHost(binding, freshWorker(adapter, effects, {submit: "Uncertain"}))
+  const uncertain = openTransactionHost(generated, freshWorker(adapter, effects, {submit: "Uncertain"}))
   const callApp = client(uncertain.host, ["transact"], uncertain.transport)
   await assert.rejects(callApp.submit(input), {code: "uncertain", attemptId: callId})
   await assert.rejects(callApp.submit(input), {code: "unavailable_capability"})
@@ -164,7 +164,7 @@ async function replay(adapter) {
       }
       return open(...args)
     }
-    const ready = openTransactionHost(binding, worker)
+    const ready = openTransactionHost(generated, worker)
     const app = client(ready.host, ["transact"], ready.transport)
     await assert.rejects(app.submit(input), error => error.code === "provider_failed" &&
       error.attemptId === undefined && !error.stack.includes("private startup failure"))
@@ -188,7 +188,7 @@ async function replay(adapter) {
       }
       return attempt
     }
-    const ready = openTransactionHost(binding, worker)
+    const ready = openTransactionHost(generated, worker)
     const app = client(ready.host, ["transact"], ready.transport)
     const deploy = method === "openDeployment"
     const run = () => deploy ? app.deploy({}) : app.submit(input)
@@ -212,7 +212,7 @@ if (isMainThread) {
     const effects = []
     const worker = freshWorker(browserAttempt, effects)
     Object.defineProperty(worker, "openDeployment", {get() { assert.fail("deployment was inspected") }})
-    const ready = openCallHost(binding, worker, callId)
+    const ready = openTransactionHost(generated, worker, {attemptId: callId})
     const app = client(ready.host, ["transact"], ready.transport)
     await assert.rejects(app.deploy({}), {code: "unavailable_capability"})
     await assert.rejects(app.deploy({}, {signal: AbortSignal.abort()}), {code: "unavailable_capability"})
@@ -220,11 +220,11 @@ if (isMainThread) {
     await ready.close()
     assert.deepEqual(effects, ["close worker"])
   })
-  for (const [phase, code] of [["Rejected", "rejected"], ["Conflicted", "conflicted"]]) {
-    test("call-only host retires after durable " + code + " even when cleanup succeeds", async () => {
+  for (const [phase, code] of [["Rejected", "uncertain"], ["Conflicted", "conflicted"]]) {
+    test("call-only host retires after durable " + phase + " even when cleanup succeeds", async () => {
       const effects = []
       const worker = freshWorker(browserAttempt, effects, {submit: phase})
-      const ready = openCallHost(binding, worker, callId)
+      const ready = openTransactionHost(generated, worker, {attemptId: callId})
       const app = client(ready.host, ["transact"], ready.transport)
       await assert.rejects(app.submit(input), {code, attemptId: callId})
       const completed = [...effects]
@@ -243,10 +243,10 @@ if (isMainThread) {
       [callId, {contractAddress: "invalid"}, "invalid_value"]
     ]) {
       worker.metadata = {...metadata(), ...patch}
-      assert.throws(() => openCallHost(binding, worker, attempt), {code})
+      assert.throws(() => openTransactionHost(generated, worker, {attemptId: attempt}), {code})
     }
     delete worker.openCall
-    assert.throws(() => openCallHost(binding, worker, callId), {code: "invalid_value"})
+    assert.throws(() => openTransactionHost(generated, worker, {attemptId: callId}), {code: "invalid_value"})
     assert.deepEqual(effects, [])
   })
   test("call-only host checks identity before native work and retires after success", async () => {
@@ -263,7 +263,7 @@ if (isMainThread) {
       }
       return attempt
     }
-    const ready = openCallHost(binding, worker, callId)
+    const ready = openTransactionHost(generated, worker, {attemptId: callId})
     const app = client(ready.host, ["transact"], ready.transport)
     await assert.rejects(app.submit(input), {code: "invalid_reply"})
     assert.deepEqual(effects, ["close"])
@@ -289,7 +289,7 @@ if (isMainThread) {
       const effects = []
       const worker = freshWorker(browserAttempt, effects, {submit: "Uncertain"})
       if (interruptedOpen) worker.openCall = async () => { throw new SdkError("uncertain", deployId) }
-      const ready = openCallHost(binding, worker, callId)
+      const ready = openTransactionHost(generated, worker, {attemptId: callId})
       const app = client(ready.host, ["transact"], ready.transport)
       await assert.rejects(app.submit(input), {code: "uncertain", attemptId: callId})
       await assert.rejects(app.submit(input), {code: "unavailable_capability"})
@@ -380,11 +380,11 @@ if (isMainThread) {
     ]) {
       const worker = freshWorker(browserAttempt, effects)
       Object.assign(worker.metadata, patch)
-      assert.throws(() => openTransactionHost(binding, worker), {code})
+      assert.throws(() => openTransactionHost(generated, worker), {code})
     }
     const incomplete = freshWorker(browserAttempt, effects)
     delete incomplete.openCall
-    assert.throws(() => openTransactionHost(binding, incomplete), {code: "invalid_value"})
+    assert.throws(() => openTransactionHost(generated, incomplete), {code: "invalid_value"})
     const restore = restoreWorker(browserAttempt, effects)
     delete restore.openRecovery
     assert.throws(() => openRecoveryHost(generated, restore), {code: "invalid_value"})
@@ -392,7 +392,7 @@ if (isMainThread) {
   })
   test("fresh calls and recovery keep the original signal across the first await", async () => {
     const effects = []
-    const fresh = openTransactionHost(binding, freshWorker(browserAttempt, effects))
+    const fresh = openTransactionHost(generated, freshWorker(browserAttempt, effects))
     const freshApp = client(fresh.host, ["transact"], fresh.transport)
     const options = {signal: new AbortController().signal}
     const freshPending = freshApp.submit(input, options)
@@ -424,7 +424,7 @@ if (isMainThread) {
         return open(...args)
       }
     }
-    const fresh = openTransactionHost(binding, worker)
+    const fresh = openTransactionHost(generated, worker)
     const recovery = openRecoveryHost(generated, restore)
     const app = client(fresh.host, ["transact"], fresh.transport)
     const restored = client(recovery.host, ["recover", "read"], recovery.transport)
@@ -445,7 +445,7 @@ if (isMainThread) {
       signal: {get() { reads++; return signal }, enumerable: true},
       unrelated: {get() { throw Error("unexpected option access") }, enumerable: true}
     })
-    const fresh = openTransactionHost(binding, freshWorker(browserAttempt, effects))
+    const fresh = openTransactionHost(generated, freshWorker(browserAttempt, effects))
     const recovery = openRecoveryHost(generated, restoreWorker(browserAttempt, effects))
     const app = client(fresh.host, ["transact"], fresh.transport)
     const restored = client(recovery.host, ["recover", "read"], recovery.transport)
@@ -462,7 +462,7 @@ if (isMainThread) {
 
   test("a non-unit generated client cannot deploy or submit through a unit host", async () => {
     const effects = []
-    const fresh = openTransactionHost(binding, freshWorker(browserAttempt, effects))
+    const fresh = openTransactionHost(generated, freshWorker(browserAttempt, effects))
     const nonUnit = entrypoint(binding, {...schema, result: integer(256n)})
     assert.throws(() => nonUnit(fresh.host, ["transact"], fresh.transport), {code: "artifact_mismatch"})
     assert.deepEqual(effects, [])
@@ -476,7 +476,7 @@ if (isMainThread) {
       get phases() { return this.#phases }
     }
     const effects = []
-    const fresh = openTransactionHost(binding, freshWorker(browserAttempt, effects))
+    const fresh = openTransactionHost(generated, freshWorker(browserAttempt, effects))
     const recovery = openRecoveryHost(generated, restoreWorker(browserAttempt, effects))
     const observer = new Subscriber()
     await client(fresh.host, ["transact"], fresh.transport).submit(input, observer)
@@ -505,7 +505,7 @@ if (isMainThread) {
         return attempt
       }
       const restored = operation === "recover"
-      const owned = restored ? openRecoveryHost(generated, worker) : openTransactionHost(binding, worker)
+      const owned = restored ? openRecoveryHost(generated, worker) : openTransactionHost(generated, worker)
       const app = client(owned.host, [restored ? "recover" : "transact"], owned.transport)
       const value = {deploy: {}, submit: input, recover: callId}[operation]
       await assert.rejects(app[operation](value, {signal: abort.signal}), {code: "cancelled"})
@@ -535,7 +535,7 @@ if (isMainThread) {
       }
       return attempt
     }
-    const ready = openTransactionHost(binding, worker)
+    const ready = openTransactionHost(generated, worker)
     const app = client(ready.host, ["transact"], ready.transport)
     await assert.rejects(app.submit(input), {code: "invalid_reply"})
     shape = "accessor"
@@ -570,7 +570,7 @@ if (isMainThread) {
         }
         return attempt
       }
-      const ready = openTransactionHost(binding, worker)
+      const ready = openTransactionHost(generated, worker)
       const app = client(ready.host, ["transact"], ready.transport)
       if (key !== undefined) {
         await assert.rejects(app.submit(input), {code: "uncertain", attemptId: callId})
@@ -592,16 +592,22 @@ if (isMainThread) {
     const open = worker.openCall.bind(worker)
     worker.openCall = async (...args) => {
       const attempt = await open(...args)
-      attempt.close = () => { throw Error("private native diagnostic") }
+      const release = attempt.close.bind(attempt)
+      let refused = false
+      attempt.close = () => {
+        if (refused) return release()
+        refused = true
+        throw Error("private native diagnostic")
+      }
       return attempt
     }
-    const ready = openTransactionHost(binding, worker)
+    const ready = openTransactionHost(generated, worker)
     const app = client(ready.host, ["transact"], ready.transport)
     await assert.rejects(app.submit(input), error => error.code === "uncertain" &&
       error.attemptId === callId && error.cause === undefined && !error.stack.includes("private native diagnostic"))
     await assert.rejects(app.submit(input), {code: "unavailable_capability"})
     await ready.close()
-    assert.deepEqual(effects, ["prepare", "checkpoint", "submit", "observe", "commit", "close worker"])
+    assert.deepEqual(effects, ["prepare", "checkpoint", "submit", "observe", "commit", "close", "close worker"])
   })
 } else {
   await replay(nativeAttempt)

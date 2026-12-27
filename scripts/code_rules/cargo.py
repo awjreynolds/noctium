@@ -1,0 +1,51 @@
+"""Find Cargo features that a command names and no crate has."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+import re
+import tomllib
+
+from code_rules.hits import Hit
+
+PLACES = (".github/", "scripts/", "sdk/", "runtime/")
+COMMANDS = (".yml", ".yaml", ".sh", ".py", ".js", ".mjs", ".ts", ".kts", ".swift")
+NAMES = r"(\w[\w/-]*(?:,\w[\w/-]*)*)"
+OPTION = re.compile(rf"""--features(?:["'],\s*["']|[=\s]\s*["']?){NAMES}""")
+VALUE = re.compile(rf"""\bfeatures\s*=\s*["']{NAMES}["']""", re.IGNORECASE)
+SHELL_VALUE = re.compile(rf"^\s*features={NAMES}", re.IGNORECASE | re.MULTILINE)
+OTHER_CRATE = re.compile(r"--package\b.*--features")
+
+
+def crate_features(root: Path, files: list[str]) -> set[str]:
+    """Return the features and optional dependencies of every crate."""
+    found = {"default"}
+    for name in files:
+        if Path(name).name == "Cargo.toml":
+            manifest = tomllib.loads((root / name).read_text())
+            found |= manifest.get("features", {}).keys()
+            for crate, wanted in manifest.get("dependencies", {}).items():
+                if isinstance(wanted, dict) and wanted.get("optional"):
+                    found.add(crate)
+    return found
+
+
+def named_features(name: str, text: str) -> Iterator[tuple[int, str]]:
+    """Yield the line and the names of each feature list that a file gives to Cargo."""
+    lines = text.splitlines()
+    for form in (OPTION, VALUE, SHELL_VALUE) if name.endswith(".sh") else (OPTION, VALUE):
+        for found in form.finditer(text):
+            line = text.count("\n", 0, found.start(1)) + 1
+            if not OTHER_CRATE.search(lines[line - 1]):
+                yield line, found[1]
+
+
+def feature_hits(root: Path, files: list[str]) -> Iterator[Hit]:
+    """Report each feature that a workflow or a script passes and no crate has."""
+    known = crate_features(root, files)
+    for name in files:
+        if name.startswith(PLACES) and name.endswith(COMMANDS):
+            for line, names in named_features(name, (root / name).read_text()):
+                for feature in sorted(set(names.split(",")) - known):
+                    yield Hit("unknown-feature", name, line, f"--features {feature}")

@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
 
@@ -115,7 +113,7 @@ fn generated_constructor_abi_cells() -> Result<()> {
     let impact = fs::read(artifacts.join("ConstructorPreflight.inspect.impact.json"))?;
     assert_eq!(
         digest(&impact),
-        "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     check_native_inputs(&plan, &impact)?;

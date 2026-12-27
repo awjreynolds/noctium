@@ -1,0 +1,491 @@
+{"targetProfile":
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
+  "schemaVersion": 1,
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
+  "nativeSource":
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
+   "repository": "https://github.com/midnightntwrk/midnight-zkir",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
+ "state":
+ [{"name": "pad1", "kind": {"cell": "Native"}},
+  {"name": "pad2", "kind": {"cell": "Native"}},
+  {"name": "pad3", "kind": {"cell": "Native"}},
+  {"name": "pad4", "kind": {"cell": "Native"}},
+  {"name": "pad5", "kind": {"cell": "Native"}},
+  {"name": "pad6", "kind": {"cell": "Native"}},
+  {"name": "pad7", "kind": {"cell": "Native"}},
+  {"name": "pad8", "kind": {"cell": "Native"}},
+  {"name": "pad9", "kind": {"cell": "Native"}},
+  {"name": "pad10", "kind": {"cell": "Native"}},
+  {"name": "pad11", "kind": {"cell": "Native"}},
+  {"name": "pad12", "kind": {"cell": "Native"}},
+  {"name": "coinSlot",
+   "kind":
+   {"tree":
+    {"composite":
+     {"id": "NestedCollections.Coin",
+      "fields":
+      [{"type": "Bytes<32>", "name": "nonce"},
+       {"type": "Bytes<32>", "name": "color"},
+       {"type": "UIntRange<340282366920938463463374607431768211456>",
+        "name": "value"}]}}}},
+  {"name": "coinMap",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"composite":
+       {"id": "NestedCollections.Coin",
+        "fields":
+        [{"type": "Bytes<32>", "name": "nonce"},
+         {"type": "Bytes<32>", "name": "color"},
+         {"type": "UIntRange<340282366920938463463374607431768211456>",
+          "name": "value"}]}}]}}},
+  {"name": "deepCoinMap",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map":
+       ["Bytes<32>",
+        {"map":
+         ["Bytes<32>",
+          {"map":
+           ["Bytes<32>",
+            {"composite":
+             {"id": "NestedCollections.Coin",
+              "fields":
+              [{"type": "Bytes<32>", "name": "nonce"},
+               {"type": "Bytes<32>", "name": "color"},
+               {"type": "UIntRange<340282366920938463463374607431768211456>",
+                "name": "value"}]}}]}]}]}]}}},
+  {"name": "coinSet",
+   "kind":
+   {"tree":
+    {"set":
+     {"composite":
+      {"id": "NestedCollections.Coin",
+       "fields":
+       [{"type": "Bytes<32>", "name": "nonce"},
+        {"type": "Bytes<32>", "name": "color"},
+        {"type": "UIntRange<340282366920938463463374607431768211456>",
+         "name": "value"}]}}}}},
+  {"name": "deepCoinSet",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map":
+       ["Bytes<32>",
+        {"map":
+         ["Bytes<32>",
+          {"map":
+           ["Bytes<32>",
+            {"set":
+             {"composite":
+              {"id": "NestedCollections.Coin",
+               "fields":
+               [{"type": "Bytes<32>", "name": "nonce"},
+                {"type": "Bytes<32>", "name": "color"},
+                {"type": "UIntRange<340282366920938463463374607431768211456>",
+                 "name": "value"}]}}}]}]}]}]}}},
+  {"name": "coinList",
+   "kind":
+   {"tree":
+    {"list":
+     {"composite":
+      {"id": "NestedCollections.Coin",
+       "fields":
+       [{"type": "Bytes<32>", "name": "nonce"},
+        {"type": "Bytes<32>", "name": "color"},
+        {"type": "UIntRange<340282366920938463463374607431768211456>",
+         "name": "value"}]}}}}},
+  {"name": "deepCoinList",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map":
+       ["Bytes<32>",
+        {"map":
+         ["Bytes<32>",
+          {"map":
+           ["Bytes<32>",
+            {"list":
+             {"composite":
+              {"id": "NestedCollections.Coin",
+               "fields":
+               [{"type": "Bytes<32>", "name": "nonce"},
+                {"type": "Bytes<32>", "name": "color"},
+                {"type": "UIntRange<340282366920938463463374607431768211456>",
+                 "name": "value"}]}}}]}]}]}]}}},
+  {"name": "claims", "kind": {"merkleTree": 4}},
+  {"name": "history", "kind": {"merkleTree": 4, "historic": true}},
+  {"name": "archives",
+   "kind":
+   {"tree": {"map": ["Bytes<32>", {"merkleTree": 4, "historic": true}]}}},
+  {"name": "plain", "kind": {"map": ["Bytes<32>", "Native"]}},
+  {"name": "nested",
+   "kind":
+   {"tree":
+    {"map":
+     ["Bytes<32>",
+      {"map": ["Bytes<32>", {"scalar": "UIntRange<18446744073709551616>"}]}]}}},
+  {"name": "queue", "kind": {"tree": {"list": {"scalar": "Native"}}}},
+  {"name": "total", "kind": {"tree": {"counter": true}}}],
+ "schemaVersion": 1,
+ "reads":
+ [{"type": "Bytes<32>", "name": "owner"},
+  {"type": "Bytes<32>", "name": "key"},
+  {"type": "Bytes<32>", "name": "offered_nonce"},
+  {"type": "Bytes<32>", "name": "offered_color"},
+  {"type": "UIntRange<340282366920938463463374607431768211456>",
+   "name": "offered_value"},
+  {"type": "Bytes<32>",
+   "projections":
+   [{"type": "UIntRange<256>", "name": "_noctium_bytes_noctium_if_local_0_0"},
+    {"type":
+     "UIntRange<452312848583266388373324160190187140051835877600158453279131187530910662656>",
+     "name": "_noctium_bytes_noctium_if_local_0_1"}],
+   "name": "noctium_if_local_0"},
+  {"type": "Bool", "name": "noctium_coin_key_1"},
+  {"type": "Bool", "name": "noctium_coin_key_2"}],
+ "operations":
+ [{"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "owner"},
+   "alignment": "bytes32"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "owner"},
+   "alignment": "bytes32"},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "key"},
+   "alignment": "bytes32"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "key"},
+   "alignment": "bytes32"},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "offered_nonce"},
+   "alignment": "bytes32"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "offered_nonce"},
+   "alignment": "bytes32"},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "offered_color"},
+   "alignment": "bytes32"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "offered_color"},
+   "alignment": "bytes32"},
+  {"storage": false,
+   "op": "push",
+   "expression":
+   {"value": {"tag": "reference", "name": "offered_value"},
+    "type": "Native",
+    "tag": "cast"},
+   "alignment": "field"},
+  {"op": "popeq",
+   "expression":
+   {"value": {"tag": "reference", "name": "offered_value"},
+    "type": "Native",
+    "tag": "cast"},
+   "alignment": "field"},
+  {"op": "readContractAddress", "destination": "noctium_if_local_0"},
+  {"op": "receiveShielded",
+   "nonce": {"tag": "reference", "name": "offered_nonce"},
+   "commitment":
+   {"value":
+    {"tag": "concatBytes",
+     "rightLength": 113,
+     "right":
+     {"tag": "concatBytes",
+      "rightLength": 81,
+      "right":
+      {"tag": "concatBytes",
+       "rightLength": 49,
+       "right":
+       {"tag": "concatBytes",
+        "rightLength": 33,
+        "right":
+        {"tag": "concatBytes",
+         "rightLength": 32,
+         "right": {"tag": "reference", "name": "noctium_if_local_0"},
+         "leftLength": 1,
+         "left": {"values": [0], "tag": "bytesLiteral", "length": 1}},
+        "leftLength": 16,
+        "left":
+        {"value":
+         {"value":
+          {"value": {"tag": "reference", "name": "offered_value"},
+           "type": "Native",
+           "tag": "cast"},
+          "tag": "toBytes32"},
+         "tag": "sliceBytes",
+         "start": 0,
+         "length": 32,
+         "end": 16}},
+       "leftLength": 32,
+       "left": {"tag": "reference", "name": "offered_color"}},
+      "leftLength": 32,
+      "left": {"tag": "reference", "name": "offered_nonce"}},
+     "leftLength": 21,
+     "left":
+     {"values":
+      [109,
+       105,
+       100,
+       110,
+       105,
+       103,
+       104,
+       116,
+       58,
+       122,
+       115,
+       119,
+       97,
+       112,
+       45,
+       99,
+       99,
+       91,
+       118,
+       49,
+       93],
+      "tag": "bytesLiteral",
+      "length": 21}},
+    "tag": "sha256",
+    "length": 134},
+   "color": {"tag": "reference", "name": "offered_color"},
+   "amount": {"tag": "reference", "name": "offered_value"}},
+  {"storage": false,
+   "op": "push",
+   "expression": {"value": "12", "tag": "constant"},
+   "alignment": "bytes:1"},
+  {"storage": true,
+   "schema":
+   {"id": "NestedCollections.Coin",
+    "fields":
+    [{"type": "Bytes<32>", "name": "nonce"},
+     {"type": "Bytes<32>", "name": "color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "value"}]},
+   "op": "pushFields",
+   "expressions":
+   [{"tag": "reference", "name": "offered_nonce"},
+    {"tag": "reference", "name": "offered_color"},
+    {"tag": "reference", "name": "offered_value"}]},
+  {"op": "insert", "n": 1},
+  {"op": "dup"},
+  {"slot": 13, "pushPath": false, "op": "indexPath", "keys": []},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "key"},
+   "alignment": "bytes32"},
+  {"op": "member"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "noctium_coin_key_1"},
+   "alignment": "bit"},
+  {"slot": 13, "pushPath": true, "op": "indexPath", "keys": []},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "key"},
+   "alignment": "bytes32"},
+  {"storage": true,
+   "schema":
+   {"id": "NestedCollections.Coin",
+    "fields":
+    [{"type": "Bytes<32>", "name": "nonce"},
+     {"type": "Bytes<32>", "name": "color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "value"}]},
+   "op": "pushFields",
+   "expressions":
+   [{"tag": "reference", "name": "offered_nonce"},
+    {"tag": "reference", "name": "offered_color"},
+    {"tag": "reference", "name": "offered_value"}]},
+  {"op": "insert", "n": 2},
+  {"op": "dup"},
+  {"slot": 14,
+   "pushPath": false,
+   "op": "indexPath",
+   "keys":
+   [{"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"}]},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "key"},
+   "alignment": "bytes32"},
+  {"op": "member"},
+  {"op": "popeq",
+   "expression": {"tag": "reference", "name": "noctium_coin_key_2"},
+   "alignment": "bit"},
+  {"slot": 14,
+   "pushPath": true,
+   "op": "indexPath",
+   "keys":
+   [{"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"}]},
+  {"storage": false,
+   "op": "push",
+   "expression": {"tag": "reference", "name": "key"},
+   "alignment": "bytes32"},
+  {"storage": true,
+   "schema":
+   {"id": "NestedCollections.Coin",
+    "fields":
+    [{"type": "Bytes<32>", "name": "nonce"},
+     {"type": "Bytes<32>", "name": "color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "value"}]},
+   "op": "pushFields",
+   "expressions":
+   [{"tag": "reference", "name": "offered_nonce"},
+    {"tag": "reference", "name": "offered_color"},
+    {"tag": "reference", "name": "offered_value"}]},
+  {"op": "insert", "n": 5},
+  {"slot": 15, "pushPath": true, "op": "indexPath", "keys": []},
+  {"storage": false,
+   "schema":
+   {"id": "NestedCollections.Coin",
+    "fields":
+    [{"type": "Bytes<32>", "name": "nonce"},
+     {"type": "Bytes<32>", "name": "color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "value"}]},
+   "op": "pushFields",
+   "expressions":
+   [{"tag": "reference", "name": "offered_nonce"},
+    {"tag": "reference", "name": "offered_color"},
+    {"tag": "reference", "name": "offered_value"}]},
+  {"storage": false,
+   "op": "push",
+   "expression": {"value": "1", "tag": "constant"},
+   "alignment": "field"},
+  {"op": "new"},
+  {"op": "insert", "n": 2},
+  {"slot": 16,
+   "pushPath": true,
+   "op": "indexPath",
+   "keys":
+   [{"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"}]},
+  {"storage": false,
+   "schema":
+   {"id": "NestedCollections.Coin",
+    "fields":
+    [{"type": "Bytes<32>", "name": "nonce"},
+     {"type": "Bytes<32>", "name": "color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "value"}]},
+   "op": "pushFields",
+   "expressions":
+   [{"tag": "reference", "name": "offered_nonce"},
+    {"tag": "reference", "name": "offered_color"},
+    {"tag": "reference", "name": "offered_value"}]},
+  {"storage": false,
+   "op": "push",
+   "expression": {"value": "1", "tag": "constant"},
+   "alignment": "field"},
+  {"op": "new"},
+  {"op": "insert", "n": 6},
+  {"slot": 17,
+   "schema":
+   {"id": "NestedCollections.Coin",
+    "fields":
+    [{"type": "Bytes<32>", "name": "nonce"},
+     {"type": "Bytes<32>", "name": "color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "value"}]},
+   "op": "listPushFront",
+   "keys": [],
+   "expressions":
+   [{"tag": "reference", "name": "offered_nonce"},
+    {"tag": "reference", "name": "offered_color"},
+    {"tag": "reference", "name": "offered_value"}]},
+  {"slot": 18,
+   "schema":
+   {"id": "NestedCollections.Coin",
+    "fields":
+    [{"type": "Bytes<32>", "name": "nonce"},
+     {"type": "Bytes<32>", "name": "color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "value"}]},
+   "op": "listPushFront",
+   "keys":
+   [{"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"},
+    {"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"}],
+   "expressions":
+   [{"tag": "reference", "name": "offered_nonce"},
+    {"tag": "reference", "name": "offered_color"},
+    {"tag": "reference", "name": "offered_value"}]},
+  {"slot": 21,
+   "op": "merkleTreeInsertHash",
+   "keys":
+   [{"expression": {"tag": "reference", "name": "owner"},
+     "alignment": "bytes32"}],
+   "hash": {"tag": "reference", "name": "key"},
+   "depth": 4}],
+ "nativeCircuitFile": "NestedCollections.book.zkir",
+ "guards":
+ [{"tag": "eq",
+   "right": {"value": false, "tag": "bool"},
+   "left": {"tag": "reference", "name": "noctium_coin_key_1"}},
+  {"tag": "eq",
+   "right": {"value": false, "tag": "bool"},
+   "left": {"tag": "reference", "name": "noctium_coin_key_2"}}],
+ "entrypoint": "book",
+ "contractName": "NestedCollections",
+ "constructor": {"parameters": [], "initializers": []},
+ "circuit":
+ {"outputs": [],
+  "name": "collectionCoin",
+  "inputs":
+  [{"visibility": "public", "type": "Bytes<32>", "name": "owner"},
+   {"visibility": "public", "type": "Bytes<32>", "name": "key"},
+   {"visibility": "public", "type": "Bytes<32>", "name": "offered_nonce"},
+   {"visibility": "public", "type": "Bytes<32>", "name": "offered_color"},
+   {"visibility": "public",
+    "type": "UIntRange<340282366920938463463374607431768211456>",
+    "name": "offered_value"}],
+  "inputViews":
+  [{"name": "offered",
+    "fields":
+    [{"type": "Bytes<32>", "name": "offered_nonce"},
+     {"type": "Bytes<32>", "name": "offered_color"},
+     {"type": "UIntRange<340282366920938463463374607431768211456>",
+      "name": "offered_value"}]}],
+  "file": "collectionCoin.zkir",
+  "constraints": []}}

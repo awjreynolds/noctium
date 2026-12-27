@@ -86,7 +86,7 @@ noctium_witness_circuit typedMerklePathRootInputs using typedPathWire
   output root := disclose(invoke(merklePathRootTypedLeaf, [proof]))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'proofPath' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedTypedMerklePathRoot using typedPathWire
     with typedMerklePathRootProgram where

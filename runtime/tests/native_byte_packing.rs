@@ -1,6 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -8,12 +9,10 @@ const PLAN: &str =
     include_str!("fixtures/native-byte-packing/321/NativeBytePacking.pack.impact.json");
 const CIRCUIT: &[u8] =
     include_bytes!("fixtures/native-byte-packing/321/NativeBytePacking.pack.zkir");
-const ZERO_SUFFIX_PLAN: &str = include_str!(
-    "fixtures/byte-pack-zero-padding/321/BytePackZeroPadding.decode.impact.json"
-);
-const ZERO_SUFFIX_CIRCUIT: &[u8] = include_bytes!(
-    "fixtures/byte-pack-zero-padding/321/BytePackZeroPadding.decode.zkir"
-);
+const ZERO_SUFFIX_PLAN: &str =
+    include_str!("fixtures/byte-pack-zero-padding/321/BytePackZeroPadding.decode.impact.json");
+const ZERO_SUFFIX_CIRCUIT: &[u8] =
+    include_bytes!("fixtures/byte-pack-zero-padding/321/BytePackZeroPadding.decode.zkir");
 
 #[test]
 fn mixed_byte_pack_zero_suffix_matches_zero_and_one_and_rejects_forged_values() {
@@ -24,10 +23,7 @@ fn mixed_byte_pack_zero_suffix_matches_zero_and_one_and_rejects_forged_values() 
     let address = coin_structure::contract::ContractAddress::default();
 
     for value in [0u8, 1] {
-        let inputs = BTreeMap::from([(
-            "value".into(),
-            json!({"kind":"bytes","values":[value]}),
-        )]);
+        let inputs = BTreeMap::from([("value".into(), json!({"kind":"bytes","values":[value]}))]);
         let expected = value.to_string();
         let execution = prepare(&plan, &inputs, &initial, params, address).unwrap();
         check(&execution, &circuit).unwrap();
@@ -38,7 +34,10 @@ fn mixed_byte_pack_zero_suffix_matches_zero_and_one_and_rejects_forged_values() 
             value: (1 - value).to_string(),
         };
         let forged = prepare(&forged, &inputs, &initial, params, address).unwrap();
-        assert!(check(&forged, &circuit).is_err());
+        refused(
+            forged.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
 }
 
@@ -90,7 +89,10 @@ fn typed_byte_packing_preserves_chunk_order_and_committed_results() {
         values: changed,
     };
     let execution = prepare(&forged, &inputs, &initial, params, address).unwrap();
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
 }
 
 #[test]
@@ -113,7 +115,6 @@ fn mixed_hash_vector_matches_reference_and_rejects_changed_digest() -> anyhow::R
     let execution = prepare(&plan, &inputs, &state, params, address)?;
     check(&execution, &circuit)?;
 
-    // Compact runtime 0.21.0 persistentHash over Vector<2, Bytes<32>>.
     let mut digest =
         hex::decode("eb0509340ad024a26240beabba4fec0cb19825494f6fbeea40e7e4ea553a9cd0")?;
     assert_eq!(
@@ -131,6 +132,9 @@ fn mixed_hash_vector_matches_reference_and_rejects_changed_digest() -> anyhow::R
         values: digest,
     };
     let changed = prepare(&plan, &inputs, &state, params, address)?;
-    assert!(check(&changed, &circuit).is_err());
+    refused(
+        changed.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

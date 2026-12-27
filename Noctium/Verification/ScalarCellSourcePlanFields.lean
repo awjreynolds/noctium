@@ -1,3 +1,4 @@
+import Noctium.Verification.FlatRoot
 import Noctium.Verification.GenericStateCellAdmission
 import Noctium.Verification.GenericStateReadCellEvaluation
 import Noctium.Verification.GenericStateWriteEvaluation
@@ -30,13 +31,6 @@ private theorem native_validation_bound (types : TypeEnv) (value : Nat)
   by_cases bound : value < Field.modulus
   · exact bound
   · simp [Expr.validate, Capabilities.crypto, bound] at valid
-
-private theorem native_literal_eval_of_valid (ctx : EvalContext) (env : EvalEnv)
-    (types : TypeEnv) (modulus : ctx.modulus = Field.modulus) (value : Nat)
-    (valid : (Expr.native value).validate Capabilities.crypto types = .ok ()) :
-    (Expr.native value).eval ctx env = .ok value := by
-  have bound := native_validation_bound types value valid
-  simp [Expr.eval, modulus, bound] <;> rfl
 
 private theorem scalarOperation_groups_singleton {operation : Impact.Op}
     (supported : ScalarOperation operation) :
@@ -160,7 +154,8 @@ private theorem suffix_group_fields_evaluate (ctx : EvalContext) (env : EvalEnv)
 operands evaluate in the complete candidate environment after its source step.
 Literal fields are covered by accepted plan validation evidence. -/
 theorem append_cell_effect_group_fields_eval (ctx : EvalContext)
-    (state : List StateDecl) (effect : Effect) (source : ScalarCellEffect state effect)
+    (state : List StateDecl) [FlatRoot state] (effect : Effect)
+    (source : ScalarCellEffect state effect)
     (operand : ScalarCellSourceReads.ScalarCellOperand effect)
     (plan next : Impact.Plan) (planTypes sourceTypes nextTypes : TypeEnv)
     (accepted : Impact.appendEffect state effect plan = .ok next)
@@ -190,7 +185,7 @@ theorem append_cell_effect_group_fields_eval (ctx : EvalContext)
           after modulus sourceStep
       subst after
       let readExpr := GenericStateCellAdmission.scalarCellReadExpression scalar destination
-      let suffix : List Impact.Op := [.dup, .index slot, .popeq (.field readExpr)]
+      let suffix : List Impact.Op := [.dup, .index slot, .popeq (Impact.storedAligned ty readExpr)]
       have suffixShape : next.operations = plan.operations ++ suffix := by
         simpa [suffix] using operationsShape
       have readExprEq : readExpr = GenericStateReadCellEvaluation.readExpression scalar destination := by
@@ -211,10 +206,10 @@ theorem append_cell_effect_group_fields_eval (ctx : EvalContext)
         rcases member with rfl | rfl | rfl
         · exact ⟨.dup, rfl⟩
         · exact ⟨.index slot false, rfl⟩
-        · exact ⟨.popeq (NativeState.field
-            (NativeRelation.scalar (GenericStateEncoding.number ty value))), by
-            simp [GenericStateOps.evalOp, GenericStateOps.evalAligned, readExprEval,
-              Except.map, Functor.map]⟩
+        · exact ⟨.popeq (GenericStateEncoding.storedCell ty value), by
+            simp only [GenericStateOps.evalOp, GenericStateOps.evalAligned_stored ctx complete _ _
+              (GenericStateWriteEvaluation.storedCell_fits canonical) readExprEval]
+            rfl⟩
       exact ⟨suffix, suffixShape,
         suffix_group_fields_evaluate ctx complete planTypes modulus plan next suffix suffixShape
           nextSupported validated suffixEvaluated⟩
@@ -247,32 +242,23 @@ theorem append_cell_effect_group_fields_eval (ctx : EvalContext)
         exact GenericStateWriteEvaluation.scalarProjection_eval (scalarTypeOfCell scalar)
           ctx complete expression value modulus expressionEvalComplete canonical
       let suffix : List Impact.Op := [
-        .push (.field (.native slot)), .push (.field writeExpr) true, .insert 1]
+        .push (Impact.slotKey slot), .push (Impact.storedAligned ty writeExpr) true, .insert 1]
       have suffixShape : next.operations = plan.operations ++ suffix := by
         simpa [suffix] using operationsShape
-      have firstOperation : Impact.Op.push (.field (.native slot)) ∈ next.operations := by
-        rw [suffixShape]
-        exact List.mem_append.mpr (Or.inr (by simp [suffix]))
-      have firstSupported := nextSupported _ firstOperation
-      have firstFieldsValid := operation_fields_valid_of_groups planTypes _ firstSupported
-        (fun group groupMember => validated _ firstOperation group groupMember)
-      have slotMember : (.native slot : Impact.Scalar) ∈
-          (Impact.Op.push (.field (.native slot))).fields := by
-        simp [Impact.Op.fields, Impact.Aligned.fields]
-      have slotEval := native_literal_eval_of_valid ctx complete planTypes modulus slot
-        (firstFieldsValid (.native slot) slotMember)
+      have slotEval := GenericStateOps.evalAligned_slotKey ctx complete slot modulus
+        (FlatRoot.slot_small (GenericStateWriteEvaluation.written_slot_lt accepted operationsShape))
       have suffixEvaluated : ∀ operation ∈ suffix, ∃ native : NativeState.Op,
           GenericStateOps.evalOp ctx complete operation = .ok native := by
         intro operation member
         simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl | rfl
-        · exact ⟨.push (NativeState.field (NativeRelation.scalar slot)) false, by
-            simp [GenericStateOps.evalOp, GenericStateOps.evalAligned, slotEval,
-              Except.map, Functor.map]⟩
-        · exact ⟨.push (NativeState.field
-            (NativeRelation.scalar (GenericStateEncoding.number ty value))) true, by
-            simp [GenericStateOps.evalOp, GenericStateOps.evalAligned, writeExprEvalComplete,
-              Except.map, Functor.map]⟩
+        · exact ⟨.push (NativeState.slotKey slot) false, by
+            simp only [GenericStateOps.evalOp, slotEval]
+            rfl⟩
+        · exact ⟨.push (GenericStateEncoding.storedCell ty value) true, by
+            simp only [GenericStateOps.evalOp, GenericStateOps.evalAligned_stored ctx complete _ _
+              (GenericStateWriteEvaluation.storedCell_fits canonical) writeExprEvalComplete]
+            rfl⟩
         · exact ⟨.insert 1, rfl⟩
       exact ⟨suffix, suffixShape,
         suffix_group_fields_evaluate ctx complete planTypes modulus plan next suffix suffixShape

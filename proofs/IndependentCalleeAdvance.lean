@@ -108,8 +108,7 @@ theorem advance_effects_success
     (balanceCanonical : balance < ctx.modulus)
     (counterCanonical : count < ctx.modulus)
     (counterRoom : count < 2 ^ 64 - 1)
-    (canonicalOne : 1 < ctx.modulus)
-    (unpaged : ctx.pagedBindings = []) (unpagedV2 : ctx.pagedBindingsV2 = []) :
+    (canonicalOne : 1 < ctx.modulus) :
     runEffectsWithEnv ctx (advanceEffects span)
       (callEnvironment credential secret amount) state =
     .ok (("beforeBalance", .native balance) ::
@@ -131,7 +130,7 @@ theorem advance_effects_success
         (callEnvironment credential secret amount) state =
       .ok (expectedEnv, state) := by
     simp [runEffectWithEnv, expectedEnv, callEnvironment,
-      canonical_eq, Value.as, Value.pack, storedCredential, unpaged, unpagedV2,
+      canonical_eq, Value.as, Value.pack, storedCredential,
       Nat.not_le_of_gt credentialCanonical]
     rfl
   have requireEval :
@@ -152,7 +151,7 @@ theorem advance_effects_success
       runEffectWithEnv ctx (.readCell "balance" "beforeBalance" .native)
         expectedEnv state = .ok (beforeEnv, state) := by
     simp [runEffectWithEnv, expectedEnv, beforeEnv,
-      callEnvironment, canonical_eq, Value.as, Value.pack, storedBalance, unpaged, unpagedV2,
+      callEnvironment, canonical_eq, Value.as, Value.pack, storedBalance,
       Nat.not_le_of_gt balanceCanonical]
     rfl
   have beforeEval :
@@ -173,7 +172,7 @@ theorem advance_effects_success
           (Expr.disclose span (Expr.add (Expr.ref (ty := .native) "beforeBalance")
             (Expr.ref (ty := .native) "amount"))))
         beforeEnv state = .ok (beforeEnv, afterWrite) := by
-    simp [runEffectWithEnv, afterWrite, Value.as, storedBalance, addEval, unpaged, unpagedV2]
+    simp [runEffectWithEnv, afterWrite, Value.as, storedBalance, addEval]
     rfl
   have counterLookup : afterWrite.trees.lookup "count" =
       some (.scalar (.uint (2 ^ 64 - 1) count)) := by
@@ -181,7 +180,7 @@ theorem advance_effects_success
   have counterStep := runEffectWithEnv_counterAdjust_top_increment ctx beforeEnv afterWrite
     "count" count counterLookup counterCanonical counterRoom canonicalOne
   simp only [advanceEffects,
-    Noctium.Verification.SourceEffects.runEffectsWithEnv_cons_unpaged ctx unpaged unpagedV2,
+    Noctium.Verification.SourceEffects.runEffectsWithEnv_cons_step ctx,
     readExpected, requireCredential, readBalance, writeBalance, counterStep,
     Except.bind, Bind.bind]
   simp [runEffectsWithEnv, afterWrite, beforeEnv, expectedEnv, Pure.pure, Except.pure]
@@ -199,8 +198,7 @@ theorem advance_entry_effects_success
     (balanceCanonical : balance < ctx.modulus)
     (counterCanonical : count < ctx.modulus)
     (counterRoom : count < 2 ^ 64 - 1)
-    (canonicalOne : 1 < ctx.modulus)
-    (unpaged : ctx.pagedBindings = []) (unpagedV2 : ctx.pagedBindingsV2 = []) :
+    (canonicalOne : 1 < ctx.modulus) :
     runEffectsWithEnv ctx advanceEntry.effects
       (callEnvironment credential secret amount) state =
     .ok (("beforeBalance", .native balance) ::
@@ -212,7 +210,7 @@ theorem advance_entry_effects_success
   rw [effectsExact]
   exact advance_effects_success ctx credential secret amount balance count span state
     storedCredential storedBalance storedCounter credentialCanonical amountCanonical
-    balanceCanonical counterCanonical counterRoom canonicalOne unpaged unpagedV2
+    balanceCanonical counterCanonical counterRoom canonicalOne
 
 theorem independentCallee_advance_admissible_success
     (ctx : EvalContext) (credential secret amount balance count : Nat)
@@ -229,7 +227,6 @@ theorem independentCallee_advance_admissible_success
     (counterCanonical : count < ctx.modulus)
     (counterRoom : count < 2 ^ 64 - 1)
     (canonicalOne : 1 < ctx.modulus)
-    (unpaged : ctx.pagedBindings = []) (unpagedV2 : ctx.pagedBindingsV2 = [])
     (hashAgreement : ctx.transientHash [secret] = .ok credential) :
     runConstraints ctx (callEnvironment credential secret amount)
         independentCalleeInputs.constraints = .ok () ∧
@@ -257,7 +254,7 @@ theorem independentCallee_advance_admissible_success
       credentialEval secretEval credentialCanonical secretCanonical hashAgreement
   · exact advance_entry_effects_success ctx credential secret amount balance count state
       storedCredential storedBalance storedCounter credentialCanonical amountCanonical
-      balanceCanonical counterCanonical counterRoom canonicalOne unpaged unpagedV2
+      balanceCanonical counterCanonical counterRoom canonicalOne
 
 private def concreteContext : EvalContext := {
   modulus := Field.modulus

@@ -73,7 +73,8 @@ theorem validate_scalarCall_input_schedule {expected : Expected}
 /-- Witness construction starts from the byte-exact default call relation.
 The proof separates its raw input names from its transcript descriptors and
 uses the native producer's output-slot budget for fresh names. -/
-theorem lowerEntrypoint_witness_preflight (state : List StateDecl) (entry : Entrypoint)
+theorem lowerEntrypoint_witness_preflight (state : List StateDecl) [FlatRoot state]
+    (entry : Entrypoint)
     (plan : Impact.Plan) {json : Json} {call : ScalarCall}
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
     (decoded : decodeScalarCall json = .ok call)
@@ -101,7 +102,7 @@ theorem lowerEntrypoint_witness_preflight (state : List StateDecl) (entry : Entr
     parsed, exactRows, decodedRows⟩ :=
     ScalarCallInstructionProjection.lowerEntrypoint_decodeScalarCall_instructionProjection
       lowered decoded
-  have samePlan := Except.ok.inj (actualAccepted.symm.trans planAccepted)
+  have samePlan := Except.ok.inj ((FlatRoot.lowered actualAccepted).symm.trans planAccepted)
   subst actualPlan
   subst rows
   obtain ⟨header, body, identifiers⟩ :=
@@ -109,7 +110,7 @@ theorem lowerEntrypoint_witness_preflight (state : List StateDecl) (entry : Entr
       (schema expected expectedAccepted)
   obtain ⟨boundedPlan, boundedAccepted, budget⟩ :=
     GenericStateLedgerAllocation.lowerEntrypoint_budget state entry json lowered
-  have sameBounded := Except.ok.inj (boundedAccepted.symm.trans planAccepted)
+  have sameBounded := Except.ok.inj ((FlatRoot.lowered boundedAccepted).symm.trans planAccepted)
   subst boundedPlan
   have instructionBudget :=
     NativeRelationInstructionProjection.decodedRows_budget nativeAccepted parsed decodedRows
@@ -119,7 +120,7 @@ theorem lowerEntrypoint_witness_preflight (state : List StateDecl) (entry : Entr
 /-- Assemble the admission facts for constructing a witness of the default
 strict ledger relation. Source names are checked for ordinary scalar inputs
 and plain scalar reads, and allocations are bounded by emitted output slots. -/
-theorem lowerEntrypoint_strict_witness_preflight (state : List StateDecl)
+theorem lowerEntrypoint_strict_witness_preflight (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) {json : Json} {program : Program}
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
     (decoded : decode json = .ok program) :
@@ -148,12 +149,13 @@ theorem lowerEntrypoint_strict_witness_preflight (state : List StateDecl)
   have instructionBudget :=
     NativeRelationInstructionProjection.decodedRows_budget validated parsed decodedRows
   subst rows
+  have accepted := FlatRoot.lowered accepted
   obtain ⟨noRawInputs, inputs, reads⟩ := GenericStateLedgerIdentifiers.accepted_input_identifiers
     state (Passes.pruneEntrypoint entry) plan expected json program accepted
     expectedAccepted validated decoded
   obtain ⟨boundedPlan, bounded, capacity⟩ :=
     GenericStateLedgerAllocation.lowerEntrypoint_budget state entry json lowered
-  have samePlan := Except.ok.inj (bounded.symm.trans accepted)
+  have samePlan := Except.ok.inj ((FlatRoot.lowered bounded).symm.trans accepted)
   subst boundedPlan
   exact ⟨plan, expected, accepted, expectedAccepted, validated, decodedRows, noRawInputs,
     ScalarAdmission.input_schema validated decoded, inputs, reads, capacity, instructionBudget⟩

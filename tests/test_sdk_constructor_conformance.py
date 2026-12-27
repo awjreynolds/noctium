@@ -37,19 +37,22 @@ class ConstructorConformance(unittest.TestCase):
     def check_frames(self):
         return CHECK["check_frames"](*(path for path, _ in self.inputs.values()))
 
-    def assert_rejected(self, replacements):
+    def setUp(self):
+        self.check_frames()
+
+    def assert_rejected(self, replacements, text):
         try:
             for stream, content in replacements.items():
                 path, _ = self.inputs[stream]
                 path.write_bytes(content)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, text):
                 self.check_frames()
         finally:
             for stream in replacements:
                 path, original = self.inputs[stream]
                 path.write_bytes(original)
 
-    def test_reviewed_support_and_reports(self):
+    def test_reviewed_support(self):
         support = {
             "runtime/Cargo.lock", "runtime/src/constructor.rs", "runtime/src/collection_ffi.rs",
             "runtime/src/lib.rs", "runtime/src/native_ffi.rs", "runtime/tests/common/cell_snapshot.rs",
@@ -63,9 +66,10 @@ class ConstructorConformance(unittest.TestCase):
         self.assertEqual(set(CHECK["SUPPORT"]), support)
         for name, pin in CHECK["SUPPORT"].items():
             self.assertEqual(sha256((ROOT / name).read_bytes()).hexdigest(), pin, name)
-        raw = (ROOT / CHECK["RUNTIME"]).read_bytes()
-        self.assertEqual(sha256(raw).hexdigest(), CHECK["READBACK"])
-        runtime = json.loads(raw)
+
+    def test_retained_report(self):
+        self.assertEqual(self.expected["framesSha256"], CHECK["FRAMES"])
+        runtime = CHECK["NAMED"]["retained"](ROOT / CHECK["RUNTIME"], CHECK, ROOT)
         for key, value in self.expected.items():
             self.assertEqual(runtime[key], value)
         self.assertEqual(runtime["rustTest"], "generated_constructor_abi_cells")
@@ -83,22 +87,25 @@ class ConstructorConformance(unittest.TestCase):
         frame = b'{"seedValue":"19"}\n'
         wrong_frame = b'{"seedValue":"20"}\n'
         cell = b'{"initialAmount":"19","spent":false}\n'
-        for streams, row, replacement in (
-            (("lean",), frame, wrong_frame),
-            (("generated",), frame, wrong_frame),
-            (("lean", "generated"), frame, wrong_frame),
-            (("cells",), cell, b'{"initialAmount":"20","spent":false}\n'),
-            (("cells",), cell, b'{"initialAmount":"19","spent":true}\n'),
+        for streams, row, replacement, text in (
+            (("lean",), frame, wrong_frame, "wrong Lean row for seed 19"),
+            (("generated",), frame, wrong_frame, "wrong SDK row for seed 19"),
+            (("lean", "generated"), frame, wrong_frame, "wrong Lean row for seed 19"),
+            (("cells",), cell, b'{"initialAmount":"20","spent":false}\n',
+             "wrong native Cell row for seed 19"),
+            (("cells",), cell, b'{"initialAmount":"19","spent":true}\n',
+             "wrong native Cell row for seed 19"),
         ):
             with self.subTest(streams=streams, replacement=replacement):
                 self.assert_rejected({
                     stream: self.inputs[stream][1].replace(row, replacement, 1)
                     for stream in streams
-                })
+                }, text)
 
     def test_noncanonical_records(self):
         frame = b'{"seedValue":"19"}\n'
         cell = b'{"initialAmount":"19","spent":false}\n'
+        rows = {"lean": "Lean", "generated": "SDK", "cells": "native Cell"}
         for stream, row, replacement in (
             ("lean", frame, b'{"seedValue":19}\n'),
             ("generated", frame, b'{"seedValue":"019"}\n'),
@@ -112,7 +119,7 @@ class ConstructorConformance(unittest.TestCase):
             with self.subTest(stream=stream, replacement=replacement):
                 self.assert_rejected({
                     stream: self.inputs[stream][1].replace(row, replacement, 1)
-                })
+                }, f"wrong {rows[stream]} row for seed 19")
 
     def test_reordered_records(self):
         in_order = b'{"seedValue":"19"}\n{"seedValue":"20"}\n'
@@ -120,19 +127,21 @@ class ConstructorConformance(unittest.TestCase):
         self.assert_rejected({
             stream: self.inputs[stream][1].replace(in_order, reordered, 1)
             for stream in ("lean", "generated")
-        })
+        }, "wrong Lean row for seed 19")
 
     def test_truncated_and_extra_records(self):
+        rows = {"lean": "Lean", "generated": "SDK", "cells": "native Cell"}
         for stream, (_, content) in self.inputs.items():
             before_last, last = content[:-1].rsplit(b"\n", 1)
-            for change, replacement in (
-                ("truncated", content[:-1]),
-                ("missing last row", before_last + b"\n"),
-                ("extra row", content + last + b"\n"),
-                ("trailing newline", content + b"\n"),
+            wrong = f"incomplete run: wrong {rows[stream]} row for seed 65535"
+            for change, replacement, text in (
+                ("truncated", content[:-1], wrong),
+                ("missing last row", before_last + b"\n", wrong),
+                ("extra row", content + last + b"\n", "extra constructor rows"),
+                ("trailing newline", content + b"\n", "extra constructor rows"),
             ):
                 with self.subTest(stream=stream, change=change):
-                    self.assert_rejected({stream: replacement})
+                    self.assert_rejected({stream: replacement}, text)
 
 
 if __name__ == "__main__":

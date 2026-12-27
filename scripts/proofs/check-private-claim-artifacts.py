@@ -29,7 +29,7 @@ SOURCE_POLICY = "Noctium.PrivateClaimVerification.policy"
 NATIVE_POLICY = "Noctium.PrivateClaimNativePrivacy.policy"
 NS = "Noctium.PrivateClaimArtifacts"
 CERT = "PrivateClaimArtifactCertificate"
-PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 QUALIFIED_SOURCE_SYMLINKS = {
     f".claude/skills/{name}": f"../../.agents/skills/{name}"
     for name in ["factory-improvement", "factory-setup", "implementer", "implementer-loop",
@@ -190,7 +190,7 @@ def archive(commit: str, destination: Path) -> dict:
 
 
 def check_ledger(artifacts: Path, profile: Path) -> None:
-    """Check the v3 ledger manifest and its operation bytes before certificate generation."""
+    """Check the ledger manifest and its operation bytes before certificate generation."""
     bound = BIND["bind_operation"](artifacts, profile, sha(profile), "PrivateClaim", "claim")
     manifest = json_file(artifacts / "noctium.json")
     inventory = BIND["named_inventory"](manifest["artifacts"], "file", "artifact")
@@ -203,8 +203,8 @@ def check_ledger(artifacts: Path, profile: Path) -> None:
 
 
 def emit_artifacts(source: Path, directory: Path, env: dict) -> Path:
-    # A combined emission adds circuit.file to the plan and omits the v3
-    # manifest binding. Keep the independent circuit as certificate input only.
+    # A combined emission adds circuit.file to the plan. Keep the independent
+    # circuit as certificate input only.
     compiler = [str(source / ".lake/build/bin/noctium"), "compile", "examples/PrivateClaim.lean",
                 "--target", PROFILE, "--emit"]
     artifacts = directory / "artifacts"
@@ -214,7 +214,8 @@ def emit_artifacts(source: Path, directory: Path, env: dict) -> Path:
         standalone = Path(temp)
         run([*compiler, "standalone", "--output", temp], source, env)
         manifest = json_file(standalone / "noctium.json")
-        assert (manifest["schemaVersion"] == 2 and manifest["contracts"] == []
+        assert (manifest["schemaVersion"] == 4 and manifest["contracts"] == []
+                and manifest["roles"] == ["standalone"]
                 and manifest["target"] == manifest["targetProfile"]["name"]
                 and manifest["targetProfile"] == json_file(source / PROFILE)
                 and manifest["artifacts"] == [{"role": "standalone", "file": ARTIFACTS[0]}]
@@ -658,7 +659,7 @@ def regress(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
         ("specification", bundle / "source/proofs/PrivateClaimVerification.lean", lambda b: b.replace(b'outputs = [("nullifier", .native input.nullifier)]', b'outputs = []', 1), "source_file_mismatch"),
         ("theorem-body", bundle / "source/proofs/PrivateClaimNativePrivacy.lean", lambda b: b.replace("⟨rfl, bound_native_privacy⟩".encode(), "by exact ⟨rfl, bound_native_privacy⟩".encode(), 1), "source_file_mismatch"),
         ("imported-product", bundle / "products" / authority["record"]["imports"][0][0], lambda b: b + b"\x00", "import_product_mismatch"),
-        ("selected-target", bundle / "artifacts/target-profile.json", lambda b: b.replace(b'"zkir": "3.2.1"', b'"zkir": "3.2.0"', 1), "artifact_file_mismatch"),
+        ("selected-target", bundle / "artifacts/target-profile.json", lambda b: b.replace(b'"zkir": "4.0.0-rc.2"', b'"zkir": "another"', 1), "artifact_file_mismatch"),
         ("certificate-axioms", bundle / "certificate-axioms.txt", lambda b: b + b" ", "certificate_axioms_mismatch"),
         ("kernel-replay", bundle / "kernel-replay.txt", lambda b: b + b" ", "kernel_replay_mismatch"),
         ("certificate-body", bundle / "certificate.ndjson", lambda b: b + b" ", "certificate_body_mismatch"),

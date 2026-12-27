@@ -70,6 +70,8 @@ open Noctium Noctium.Backend Noctium.Verification
 open NativeRelation ScalarValidationMeaning ScalarValidationProjection
 open ScalarValidationArithmeticLoop (NativeDefinitions)
 
+private instance : Noctium.Verification.FlatRoot NativeReturns.state := ⟨by decide⟩
+
 private def advance := nativeReturnsEntry "advance"
 
 #guard (Zkir.lowerEntrypoint NativeReturns.state advance).isOk
@@ -141,7 +143,7 @@ theorem advanceCallBodyMatchesNativeRows
   obtain ⟨plan, _, instructions, impactAccepted, _, _, parsed, bodyRows, decodedRows⟩ :=
     ScalarCallInstructionProjection.lowerEntrypoint_decodeScalarCall_instructionProjection
       lowered decoded
-  exact ⟨plan, instructions, impactAccepted, parsed, bodyRows, decodedRows⟩
+  exact ⟨plan, instructions, FlatRoot.lowered impactAccepted, parsed, bodyRows, decodedRows⟩
 
 /-- Carry the actual seeded argument meaning through every accepted decoded
 instruction in the scalar profile, for any assignment satisfying those rows. -/

@@ -12,11 +12,10 @@ open Lean Verification NativeRelation BoundedScalarsVerification BoundedScalarsR
 open BoundedScalarsRelation (streams)
 open BoundedScalarsOperation (certifiedBytes)
 
-/-- Exact checked declaration including its sole unsealed, default-alignment
-cell. The result feeds the write and is absent from the committed ABI. -/
+/-- Exact checked declaration including its sole unsealed cell. The result feeds the write and is absent from the committed ABI. -/
 theorem layout :
-    policy.subject.contract.state.map (fun s => (s.name, s.kind, s.sealed, s.cellAlignment?)) =
-      [("total", .cell (.uint 510), Bool.false, none)] ∧
+    policy.subject.contract.state.map (fun s => (s.name, s.kind, s.sealed)) =
+      [("total", .cell (.uint 510), Bool.false)] ∧
     policy.subject.entry.circuit = boundedRelation ∧
     policy.subject.entry.circuit.inputs.map (fun i => (i.name, i.ty, i.visibility)) =
       [("expected", .uint 510, .«public»), ("left", .uint 255, .«private»),

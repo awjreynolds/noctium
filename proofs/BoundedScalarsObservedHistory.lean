@@ -17,7 +17,7 @@ open BoundedScalarsSourceHistory (Call replay writes Shape)
 
 def cellTotal (machine : NativeState.Machine) : Option Nat :=
   match machine.stack with
-  | [.vector [.cell ⟨.field, value⟩]] => some value.val
+  | [.vector [.cell ⟨.bytes 2, value⟩]] => some value.val
   | _ => none
 
 private theorem successorTotal (expected prior : Nat) (bounded : expected ≤ 510) :

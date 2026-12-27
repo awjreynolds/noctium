@@ -23,7 +23,6 @@ struct InterruptedMigration {
 
 struct LayoutHost {
     funded: FundedLedgerTest,
-    k7: TrustedParameters,
     k9: TrustedParameters,
     journal: PathBuf,
     ttl: u64,
@@ -40,7 +39,7 @@ fn layout_versions(owner: VerifyingKey, ttl: u64) -> anyhow::Result<LayoutMigrat
         }
         Ok(ContractBundleSet::new(bundles)?)
     };
-    Ok(LayoutMigration::new(
+    let migration = LayoutMigration::new(
         load(&["prior-store", "prior-total"])?,
         load(&["migration-migrate"])?,
         load(&["next-increase", "next-total"])?,
@@ -48,7 +47,12 @@ fn layout_versions(owner: VerifyingKey, ttl: u64) -> anyhow::Result<LayoutMigrat
         owner,
         ttl,
         &mut StdRng::from_entropy(),
-    )?)
+    )?;
+    let parameters = crate::circuit_keys::local_parameters()?;
+    for target in [migration.prior(), migration.migration(), migration.next()] {
+        target.check_keys(&parameters)?;
+    }
+    Ok(migration)
 }
 
 fn layout_inputs(values: &[(&str, &str)]) -> BTreeMap<String, Json> {
@@ -106,7 +110,6 @@ impl LayoutHost {
             None => funded.node.sync()?.block.tblock.to_secs() + 1800,
         };
         Ok(Self {
-            k7: cache.parameters(7).await?,
             k9: cache.parameters(9).await?,
             funded,
             journal,
@@ -119,14 +122,7 @@ impl LayoutHost {
         version: &WitnessContractTarget,
         name: &str,
     ) -> anyhow::Result<ContractOperationTarget> {
-        // Only the wide arithmetic of the migration and version 1's total needs K9.
-        Ok(version
-            .operation(name, &self.k7, self.ttl)
-            .or_else(|_| version.operation(name, &self.k9, self.ttl))?)
-    }
-
-    fn parameters(&self, target: &ContractOperationTarget) -> &TrustedParameters {
-        if target.k() == 9 { &self.k9 } else { &self.k7 }
+        Ok(version.operation(name, &self.k9, self.ttl)?)
     }
 
     fn refused(
@@ -138,8 +134,9 @@ impl LayoutHost {
         let result = migration.prepare_call(
             target,
             current,
-            self.parameters(target),
+            &self.k9,
             BTreeMap::new(),
+            &self.funded.node.sync()?.state.parameters,
             &mut StdRng::from_entropy(),
         );
         ensure!(
@@ -150,14 +147,9 @@ impl LayoutHost {
         Ok(())
     }
 
-    async fn prove(
-        &self,
-        target: &ContractOperationTarget,
-        prepared: &PreparedProof,
-    ) -> anyhow::Result<ProvedIntent> {
+    async fn prove(&self, prepared: &PreparedProof) -> anyhow::Result<ProvedIntent> {
         let prover = LocalProver::new(StdRng::from_entropy());
-        let parameters = self.parameters(target);
-        Ok(prepared.prove(&prover, parameters, 1_048_576, pending()).await?)
+        Ok(prepared.prove(&prover, &self.k9, 1_048_576, pending()).await?)
     }
 
     /// Prepare through the layout check and prove, without submitting.
@@ -171,12 +163,13 @@ impl LayoutHost {
         let mut prepared = migration.prepare_call(
             target,
             current,
-            self.parameters(target),
+            &self.k9,
             layout_inputs(inputs),
+            &self.funded.node.sync()?.state.parameters,
             &mut StdRng::from_entropy(),
         )?;
         let result = prepared.take_call_result().context("missing call result")?.encode()?;
-        Ok((self.prove(target, &prepared).await?, serde_json::from_slice(&result)?))
+        Ok((self.prove(&prepared).await?, serde_json::from_slice(&result)?))
     }
 
     /// Submit once through the private journal, then admit the state from that journal.
@@ -421,7 +414,12 @@ async fn use_prior_version(
     let target = host.target(migration.prior(), "store")?;
     let (late_store, _) = host.proved(migration, &target, &mut Some(again), values).await?;
     let (current, _, _) = host.readmit(migration, &id).await?;
-    let proposal = migration.propose_upgrade(&current, host.ttl)?;
+    let proposal = migration.propose_upgrade(
+        &current,
+        host.ttl,
+        &host.funded.node.sync()?.state.parameters,
+        &mut StdRng::from_entropy(),
+    )?;
     Ok(PriorVersion {
         receipts: vec![deploy, store, count],
         current,
@@ -453,8 +451,8 @@ async fn use_next_version(
     let target = host.target(migration.next(), "increase")?;
     let mut rng = StdRng::from_entropy();
     let inputs = layout_inputs(&[("amount", "5")]);
-    let prepared = target.prepare_call(&mut Some(retired), &host.k7, inputs, &mut rng)?;
-    let proved = host.prove(&target, &prepared).await?;
+    let prepared = target.prepare_call(&mut Some(retired), &host.k9, inputs, &host.funded.node.sync()?.state.parameters, &mut rng)?;
+    let proved = host.prove(&prepared).await?;
     let (last, ordinary) = host.settle(migration, "increase", proved.native()).await?;
     at(migration, &last, LayoutStage::Retired, ["355", "512"])?;
     Ok(vec![count, raise, lock, ordinary])
@@ -489,7 +487,7 @@ fn write_layout_report(
 }
 
 #[test]
-#[ignore = "requires pinned K7 and K9 bundles and a fresh disposable development node"]
+#[ignore = "requires pinned K9 bundles and a fresh disposable development node"]
 fn stored_layout_migrates_after_an_interrupted_upgrade() -> anyhow::Result<()> {
     block_on(async {
         let journal = PathBuf::from(env::var("NOCTIUM_STAGED_UPGRADE_JOURNAL")?);

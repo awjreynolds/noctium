@@ -4,12 +4,18 @@ import { protocolVersions, SdkError } from "../typescript/dist/index.js"
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 
+// An application's provider cannot show that a refused broadcast never reached a block.
+function submission(reply) {
+  const wire = encode(reply)
+  const {kind, status} = decode(wire)
+  return kind === "submitted" && status === "rejected" ? encode({kind, status: "uncertain"}) : wire
+}
+
 // The worker owns the BrowserClient. The journal stays on the application's origin.
 // Rust decodes and checks each service reply against the pending request.
-function browserDriver({client, profile, attemptId, contractAddress, event,
-  approve, checkpoint, journal, provider, dropSubmitAcknowledgement = false}) {
-  const decide = approvals(profile, attemptId, approve, contractAddress, event)
-  let dropped = false
+function browserDriver({client, profile, attemptId, contractAddress, event, entrypoint = null,
+  networkId, maxDust, approve, checkpoint, journal, provider}) {
+  const decide = approvals({profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust}, approve)
   function fail(requestId) {
     client.complete(requestId, encode({kind: "failure"}))
     client.poll()
@@ -71,14 +77,10 @@ function browserDriver({client, profile, attemptId, contractAddress, event,
             throw new SdkError("provider_failed")
           }
           if (signal?.aborted) throw preparationInterrupted
-          if (dropSubmitAcknowledgement && operation === "chain.submit.v1" && !dropped) {
-            dropped = true
-            reply = {kind: "failure"}
-          }
         }
         // A provider getter or toJSON hook can abort during serialization.
         let wire
-        try { wire = encode(reply) }
+        try { wire = operation === "chain.submit.v1" ? submission(reply) : encode(reply) }
         catch (error) {
           if (signal?.aborted) throw preparationInterrupted
           if (command !== "prepare") throw error
@@ -196,10 +198,37 @@ function failedProviderStatus(status) {
     Object.keys(status.error).length === 1
 }
 
+// The callback's own error can hold private text. Keep only a code the generated dispatcher
+// can report, read from own data properties, and never the error or its message.
+function witnessFailure(error) {
+  try {
+    if (error instanceof Error) {
+      const {name, message, code} = Object.getOwnPropertyDescriptors(error)
+      if (name?.value === "SdkError" && message?.value === code?.value &&
+          ["invalid_reply", "invalid_value"].includes(code?.value)) return code.value
+    }
+  } catch { /* A malformed exception has no authority. */ }
+  return "provider_failed"
+}
+
 // Only cancellation before prepareProof leaves the original state in the witness.
 export const witnessInterrupted = new SdkError("cancelled")
 
-async function proveWitness(witness, config, call, retained, signal, named = false) {
+// A witness value's serializer can throw private text or abort before the WASM handoff.
+function resumeWitness(witness, reply, signal) {
+  let wire
+  try { wire = encode(reply) }
+  catch { throw signal?.aborted ? witnessInterrupted : new SdkError("invalid_reply") }
+  try {
+    if (signal?.aborted) throw witnessInterrupted
+    try { return witness.resume(wire) } catch { throw new SdkError("invalid_reply") }
+  } finally { wire.fill(0) }
+}
+
+// Proves one call of a contract with or without declared returns. The caller owns the
+// witness, and can return its state after `witnessInterrupted`. On success the caller also
+// owns `proved`. A call without declared returns has the wire result null.
+export async function proveTransaction(witness, config, call, signal) {
   const {binding, manifest, payloads, hostContext: {attemptId, namespace}} = config
   // The WASM owner authenticated the manifest and its ordered payloads.
   const {entries} = decode(manifest)
@@ -208,36 +237,61 @@ async function proveWitness(witness, config, call, retained, signal, named = fal
   const signatures = artifact("witnessControl").witnesses
   if (plan.contractName !== binding.contract || plan.entrypoint !== binding.entrypoint)
     throw new SdkError("artifact_mismatch")
-  const returnNames = Array.isArray(plan.returns) ? plan.returns.map(item => item?.name) : []
-  if (named) {
-    if (!retained || !Array.isArray(plan.returns) || !returnNames.length ||
-        returnNames.some(name => typeof name !== "string" || !name.length) ||
-        new Set(returnNames).size !== returnNames.length)
-      throw new SdkError("artifact_mismatch")
-  } else if (plan.returns?.length) throw new SdkError("unavailable_capability")
-  const expectedReturns = new Set(returnNames)
-  if (named && plan.returnViews != null) {
-    if (!Array.isArray(plan.returnViews)) throw new SdkError("artifact_mismatch")
-    for (const view of plan.returnViews) {
-      if (typeof view?.name !== "string" || !view.name.length ||
-          !Array.isArray(view.fields) || !view.fields.length || expectedReturns.has(view.name))
-        throw new SdkError("artifact_mismatch")
-      for (const field of view.fields) {
-        if (typeof field !== "string" || !expectedReturns.delete(field))
-          throw new SdkError("artifact_mismatch")
-      }
-      expectedReturns.add(view.name)
+  const expectedReturns = returnNames(plan)
+  await answerWitness(witness, call, signatures, attemptId, namespace, signal)
+  if (signal?.aborted) throw witnessInterrupted
+  const proof = witness.prepareProof()
+  try {
+    const proved = await proof.proveLocally()
+    try {
+      // Proof preparation consumed the witness. A late abort cannot restore its state.
+      if (signal?.aborted) throw new SdkError("cancelled")
+      return {proved, result: expectedReturns.size ? provedResult(proved, expectedReturns) : null}
+    } catch (error) {
+      proved.free()
+      throw error
     }
+  } finally { proof.free() }
+}
+
+// The names of the returned values. A view replaces the physical fields that it covers.
+function returnNames({returns = [], returnViews}) {
+  const mismatch = () => new SdkError("artifact_mismatch")
+  if (!Array.isArray(returns)) throw mismatch()
+  const names = new Set(returns.map(item => item?.name))
+  if (names.size !== returns.length || [...names].some(name => typeof name !== "string" || !name.length))
+    throw mismatch()
+  if (returnViews == null) return names
+  if (!Array.isArray(returnViews)) throw mismatch()
+  for (const view of returnViews) {
+    if (typeof view?.name !== "string" || !view.name.length ||
+        !Array.isArray(view.fields) || !view.fields.length || names.has(view.name)) throw mismatch()
+    for (const field of view.fields)
+      if (typeof field !== "string" || !names.delete(field)) throw mismatch()
+    names.add(view.name)
   }
+  return names
+}
+
+function provedResult(proved, names) {
+  const bytes = proved.privateCallResult()
+  let result
+  try { result = decodeWitnessReply(bytes) } finally { bytes.fill(0) }
+  if (!result || typeof result !== "object" || Array.isArray(result) ||
+      Object.keys(result).length !== names.size || ![...names].every(name => Object.hasOwn(result, name)))
+    throw new SdkError("invalid_reply")
+  return result
+}
+
+async function answerWitness(witness, call, signatures, attemptId, namespace, signal) {
   const seen = new Set()
   for (;;) {
     if (signal?.aborted) throw witnessInterrupted
     const status = decodeWitnessReply(witness.advance())
     if (status?.abiVersion !== protocolVersions.abiVersion) throw new SdkError("invalid_reply")
     if (status.status === "completed") {
-      if (retained && Object.keys(status).length !== 2)
-        throw new SdkError("invalid_reply")
-      break
+      if (Object.keys(status).length !== 2) throw new SdkError("invalid_reply")
+      return
     }
     if (status.status !== "need_host" || !status.request || Object.keys(status).length !== 3 ||
         seen.has(status.request.requestId))
@@ -251,77 +305,19 @@ async function proveWitness(witness, config, call, retained, signal, named = fal
     try { value = await interruptible(signal, () => call.respond(name, args, identity)) }
     catch (error) {
       if (signal?.aborted) throw witnessInterrupted
-      if (retained && error instanceof Error && error.code === "provider_failed") {
-        const failure = encode({...reply, outcome: "error", error: {code: "provider_failed"}})
-        try {
-          if (!failedProviderStatus(decodeWitnessReply(witness.resume(failure))) ||
-              !failedProviderStatus(decodeWitnessReply(witness.advance())))
-            throw new SdkError("invalid_reply")
-        } finally { failure.fill(0) }
-      }
-      throw error
-    }
-    const success = encode({...reply, outcome: "value", value})
-    try {
-      if (signal?.aborted) throw witnessInterrupted
-      const response = witness.resume(success)
-      if (retained) {
-        const ready = decodeWitnessReply(response)
-        // Successful typed resume uses the witness protocol version.
-        if (ready?.abiVersion !== protocolVersions.witnessProtocolVersion || ready.status !== "ready" ||
-            Object.keys(ready).length !== 2)
+      const code = witnessFailure(error)
+      if (code === "provider_failed") {
+        const response = resumeWitness(witness, {...reply, outcome: "error", error: {code}}, signal)
+        if (!failedProviderStatus(decodeWitnessReply(response)) ||
+            !failedProviderStatus(decodeWitnessReply(witness.advance())))
           throw new SdkError("invalid_reply")
       }
-    } finally { success.fill(0) }
-  }
-  if (signal?.aborted) throw witnessInterrupted
-  const proof = witness.prepareProof()
-  try {
-    const proved = await proof.proveLocally()
-    if (!named) return proved
-    try {
-      // Proof preparation consumed the witness. A late abort cannot restore its state.
-      if (signal?.aborted) throw new SdkError("cancelled")
-      const bytes = proved.privateCallResult()
-      let result
-      try { result = decodeWitnessReply(bytes) } finally { bytes.fill(0) }
-      if (!result || typeof result !== "object" || Array.isArray(result) ||
-          Object.keys(result).length !== expectedReturns.size ||
-          ![...expectedReturns].every(name => Object.hasOwn(result, name)))
-        throw new SdkError("invalid_reply")
-      return {proved, result}
-    } catch (error) {
-      proved.free()
-      throw error
+      throw new SdkError(code)
     }
-  } finally { proof.free() }
-}
-
-// The caller owns the retained witness and can return its state on refusal.
-export function proveRetainedTransaction(witness, config, call, signal) {
-  return proveWitness(witness, config, call, true, signal)
-}
-
-// Explicit opt-in for retained calls with named source returns.
-export function proveRetainedNamedTransaction(witness, config, call, signal) {
-  return proveWitness(witness, config, call, true, signal, true)
-}
-
-// Prepare a fresh proof and deployment for the legacy preflight controls.
-export async function proveTransaction(Witness, config, call) {
-  const {binding, manifest, payloads, srs, trustedManifestSha256, proofParametersSha256,
-    k, ttl, state, hostContext} = config
-  const descriptor = encode({abiVersion: protocolVersions.abiVersion, profile: binding.profile, trustedManifestSha256,
-    proofParametersSha256, k, ttl})
-  const initial = encode({state})
-  const begin = encode({abiVersion: protocolVersions.abiVersion, hostContext, inputs: {...call.public, ...call.private}})
-  let witness
-  try {
-    witness = new Witness(descriptor, manifest, payloads, srs, initial, begin)
-    return await proveWitness(witness, config, call, false)
-  } finally {
-    witness?.free()
-    initial.fill(0)
-    begin.fill(0)
+    // Successful typed resume uses the witness protocol version.
+    const ready = decodeWitnessReply(resumeWitness(witness, {...reply, outcome: "value", value}, signal))
+    if (ready?.abiVersion !== protocolVersions.witnessProtocolVersion || ready.status !== "ready" ||
+        Object.keys(ready).length !== 2)
+      throw new SdkError("invalid_reply")
   }
 }

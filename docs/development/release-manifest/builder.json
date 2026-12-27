@@ -1,0 +1,27 @@
+{
+ "kind": "noctium-release-builder",
+ "manifestSha256": "e0ce1bf2752dcd569f13c629184496b35748805e100a6eed5c068882a2a2e30e",
+ "platform": {
+  "machine": "arm64",
+  "release": "25.6.0",
+  "system": "Darwin"
+ },
+ "releaseApproved": false,
+ "run": {
+  "attempt": "",
+  "id": "",
+  "provider": "local"
+ },
+ "schemaVersion": 1,
+ "sharedLakeCache": false,
+ "source": {
+  "commit": "3ebc7119431b4c4683601c8e15525f47a825e607",
+  "tree": "0e2b2a67292ab673810d9dd16826d6917c22d1ed"
+ },
+ "tools": {
+  "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "zkirBinarySha256": "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc",
+  "zkirHost": "darwin-arm64"
+ }
+}

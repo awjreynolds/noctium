@@ -167,7 +167,7 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
     (spenderInputAt : sourceEnv.lookup "spenderId" = some (.bytes 32 spender))
     (source : burnFromEntry.run ctx sourceEnv state = .ok (outputs, nextState))
     (encoded : EncodesPath state accounts owner spender)
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field (w NativeSupply.current)))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 (w NativeSupply.current)))))
     (reads : List Cell) :
     ∃ coords allowances readOps ownerOps setup steps writes ys parents entries,
       StoredRecord state owner spender coords ∧
@@ -194,9 +194,9 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
         coords.map scalar = oldFields w ∧ next = (w SpendEpoch.requested).val ∧
         final = start (((SpendEpoch.advance ys parents entries owner spender next).set 7
             (NativeEscrow.updated accounts allowances owner spender (NativeEscrow.resultFields w))).set 6
-            (.cell (fieldCell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
+            (.cell (uint128Cell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
             ((((trace reads (oldFields w) ++ [bitCell previous.isSome]) ++ [bitCell prior.isSome]) ++ [.u64 next]) ++
-              [.scalar (NativeState.field (w NativeSupply.current))]) := by
+              [.scalar (NativeState.sized 16 (w NativeSupply.current))]) := by
   obtain ⟨coords, storedRecord⟩ := burnFrom_stored_record ownerInputAt spenderInputAt source
   obtain ⟨_, allowances, account, inner⟩ := encoded coords storedRecord
   obtain ⟨ownerOps, setup, steps, writes, ys, parents, entries, ownerEval, initEval,

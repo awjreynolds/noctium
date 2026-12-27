@@ -1,20 +1,20 @@
 {
   "fixture": "ForeignCurveGenericIdentity",
-  "compactCompiler": "0.36.1",
-  "compactCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
-  "compactRuntime": "0.21.0",
-  "target": "midnight-ledger-9-zkir-3.2.1",
+  "compactCompiler": "0.38.0",
+  "compactCommit": "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56",
+  "compactRuntime": "0.23.0",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
   "sourceSha256": {
     "tests/compact/GenericForeignCurveModule.compact": "6504635e6b4e9d8188879a090bcd6d766d910ad070499e9a8144d446d5cdd0f9",
     "tests/modules/ForeignCurveGenericIdentity.lean": "d72d92273de15b62834cdfc2286cc2afb0859c918f86d2258e73b5d5d3cc0f7a"
   },
   "artifactsSha256": {
-    "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c",
-    "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6",
-    "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb",
-    "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06",
-    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a",
-    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74"
+    "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "bfc2ca1248e5f38af0d07721f1554864b898c5f14555ce26802510ba86e31c78",
+    "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "6aea37aee71c8108754a3d81c1595bb62f5042aca870b4eb926e5c8c0deb307f",
+    "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "bda9c54e9b34812c62526f14eb4c910d275190246166fdc1f2eb823a9e391564",
+    "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "bbae8225d955e0cef555692f40afc3b7f448ab536ed3c522d08f346e98a848bd",
+    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "bb078fe13ee84f5ed6ef4d02120a4a9178bb06d68a29dabfa7751aeca564c1bb",
+    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "d2770923be853f2a8449c6c9655aa8318d1c3c00615e78893b32ca8931e881b3"
   },
   "modulus": {
     "base": "57896044618658097711785492504343953926634992332820282019728792003956564819949",
@@ -86,9 +86,9 @@
     "scratch=$(mktemp -d \"$PWD/build/experiments/2166-typed-admission-XXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
-    "node tests/compact/curve25519-typed-admission.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" \"$scratch/native\" runtime/tests/fixtures/curve25519-typed-admission/receipt.json --verify",
-    "NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored --nocapture",
+    "lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output \"$scratch/native\"",
+    "node tests/compact/curve25519-typed-admission.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME\" \"$scratch/native\" runtime/tests/fixtures/curve25519-typed-admission/receipt.json --verify",
+    "NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --test curve25519_typed_admission -- --ignored --nocapture",
     "python3 scripts/check-compact-capability-register.py"
   ],
   "retestTrigger": "Rerun all three direct typed entrypoints when either host changes point subgroup admission, field canonical admission, or artifact binding; retain both outcomes if they diverge."

@@ -1,7 +1,8 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::{EmbeddedFr, Fr};
@@ -77,15 +78,31 @@ fn native_and_scalar_inverse_keep_zero_rejection_and_safe_inactive_guards() {
             results(&valid.after.state, native_inverse, scalar_inverse);
         }
         for (native, scalar) in [(0, 5), (7, 0)] {
-            if let Ok(invalid) = prepare(
+            let prepared = prepare(
                 &plan,
                 &inputs(native, scalar, enabled),
                 &initial,
                 params,
                 address,
-            ) {
-                assert!(check(&invalid, &circuit).is_err());
+            );
+            if operation == "discard" {
+                refused(
+                    prepared.unwrap().preimage.check(&circuit),
+                    "Failed direct assertion",
+                );
+            } else {
+                refused(prepared, "cannot invert zero");
             }
+        }
+        assert_eq!(valid.preimage.private_transcript.len(), 2);
+        for position in [0, 1] {
+            let mut replaced = valid.preimage.clone();
+            replaced.private_transcript[position] = Fr::from(0u64);
+            refused_in(
+                operation,
+                replaced.check(&circuit),
+                "Failed direct assertion",
+            );
         }
         if operation == "guarded" {
             let inactive =

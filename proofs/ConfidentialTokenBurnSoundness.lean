@@ -50,8 +50,7 @@ theorem execute (modulus : ctx.modulus = Field.modulus)
   unfold Entrypoint.run
   rw [disclosure]
   simp only [Bind.bind, Except.bind, evaluated modulus ok funds]
-  unfold installed initial at effects
-  unfold installed at returned
+  unfold initial at effects
   rw [effects]
   dsimp only
   rw [returned]
@@ -66,7 +65,7 @@ def matched (ctx : EvalContext) (state : LedgerState) (s : SourceState.Snapshot)
     burnEntry.run ctx (Admission.environment res.address v i) state = .ok (outputs v res,next) ∧
     SourceState.prepare next = some t ∧
     last = SourceState.machine t (Reads.trace reads res.address v.keyFields v.balance ++
-      [.scalar (NativeState.field (scalar s.roots.supply.val))])
+      [.scalar (NativeState.sized 16 (scalar s.roots.supply.val))])
 
 /-- A satisfying assignment and successful decoded plan suffice. No successful
 source run, coordinate-preservation law or group model is assumed. -/
@@ -98,7 +97,7 @@ def source (ctx : EvalContext) (state : LedgerState) (s : SourceState.Snapshot)
     burnEntry.run ctx (Admission.environment addr v i) state = .ok (out,next) ∧
     SourceState.prepare next = some t ∧
     last = SourceState.machine t (Reads.trace reads addr v.keyFields v.balance ++
-      [.scalar (NativeState.field (scalar s.roots.supply.val))])
+      [.scalar (NativeState.sized 16 (scalar s.roots.supply.val))])
 
 theorem iff_source (checked : CompleteWitness.check circuit = Bool.true)
     (decoded : Circuit.decodeBytes circuit = .ok steps)

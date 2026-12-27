@@ -1,11 +1,11 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
-contract Accumulator {
+contract RunningTotal {
   circuit advance(delta: Field): Field;
 }
 
-contract implements Accumulator;
+contract implements RunningTotal;
 
 export ledger total: Field;
 

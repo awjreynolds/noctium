@@ -1,4 +1,6 @@
 {
+  "commit": "63cc3aecd562f82568aaf10085e437b5b2d39501",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "axioms": [
     "propext",
     "Classical.choice",
@@ -19,22 +21,22 @@
   "operationArtifacts": {
     "artifacts": [
       {
-        "bytes": 2456,
+        "bytes": 2531,
         "file": "BoundedScalars.apply.impact.json",
         "role": "impact",
-        "sha256": "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c"
+        "sha256": "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410"
       },
       {
-        "bytes": 3048,
+        "bytes": 2726,
         "file": "BoundedScalars.apply.zkir",
         "role": "zkir",
-        "sha256": "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364"
+        "sha256": "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f"
       }
     ],
     "manifest": {
-      "bytes": 1636,
+      "bytes": 1832,
       "file": "noctium.json",
-      "sha256": "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208"
+      "sha256": "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6"
     },
     "operation": {
       "circuit": "boundedRelation",
@@ -46,9 +48,9 @@
     "schemaVersion": 1,
     "status": "operation-artifacts-associated",
     "targetProfile": {
-      "bytes": 528,
-      "name": "midnight-ledger-9-zkir-3.2.1",
-      "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+      "bytes": 560,
+      "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+      "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
     }
   },
   "operationSubjectCheckedByKernel": true,
@@ -61,7 +63,7 @@
     "releasePolicy": "none"
   },
   "privacyProof": "Noctium.BoundedScalarsVerification.privacy",
-  "proofExportSha256": "f5b2f650297e904a0bc165995055b563f46b1a309db2583a3f148899bc804983",
+  "proofExportSha256": "3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7",
   "rejections": {
     "missingRequestedPrivacyProof": "unknown_proof: privacy",
     "substitutedProofRole": "wrong_obligation: functional"
@@ -72,7 +74,7 @@
     "deployed identity",
     "reviewed privacy/native observation correspondence"
   ],
-  "reviewedModelRevision": "5e843ebdfcfcc3b5656d842d7ccafa0eb375a2e7",
+  "reviewedModelRevision": "1f3dde248dcedd4185324c7f7b5de86eb713ac85",
   "roleRecords": [
     {
       "axioms": [
@@ -96,7 +98,7 @@
       ],
       "obligationDeclaration": "Noctium.Verification.PrivacyObligation",
       "policyDeclaration": "Noctium.BoundedScalarsVerification.policy",
-      "policyNormalizedProposition": "\u2200 (left right : Noctium.Verification.Invocation),\n  Noctium.BoundedScalarsVerification.policy.subject.admissible left \u2192\n    Noctium.BoundedScalarsVerification.policy.subject.admissible right \u2192\n      Noctium.BoundedScalarsVerification.policy.subject.publicEquivalent left right \u2192\n        Noctium.BoundedScalarsVerification.policy.privacy.releases.agrees left right \u2192\n          Noctium.BoundedScalarsVerification.policy.privacy.scope.covers\n              (Noctium.BoundedScalarsVerification.policy.subject.execute left)\n              (Noctium.BoundedScalarsVerification.policy.subject.execute right) \u2192\n            @Eq Noctium.Verification.Outcome (Noctium.BoundedScalarsVerification.policy.subject.execute left)\n              (Noctium.BoundedScalarsVerification.policy.subject.execute right)",
+      "policyNormalizedProposition": "∀ (left right : Noctium.Verification.Invocation),\n  Noctium.BoundedScalarsVerification.policy.subject.admissible left →\n    Noctium.BoundedScalarsVerification.policy.subject.admissible right →\n      Noctium.BoundedScalarsVerification.policy.subject.publicEquivalent left right →\n        Noctium.BoundedScalarsVerification.policy.privacy.releases.agrees left right →\n          Noctium.BoundedScalarsVerification.policy.privacy.scope.covers\n              (Noctium.BoundedScalarsVerification.policy.subject.execute left)\n              (Noctium.BoundedScalarsVerification.policy.subject.execute right) →\n            @Eq Noctium.Verification.Outcome (Noctium.BoundedScalarsVerification.policy.subject.execute left)\n              (Noctium.BoundedScalarsVerification.policy.subject.execute right)",
       "proofDeclaration": "Noctium.BoundedScalarsVerification.privacy",
       "proposition": "Noctium.Verification.PrivacyObligation Noctium.BoundedScalarsVerification.policy",
       "role": "privacy",
@@ -104,15 +106,76 @@
     }
   ],
   "scope": "BoundedScalars.apply",
+  "selectedOperations": [
+    "BoundedScalars.apply"
+  ],
   "sourceAuthorizationCorrespondenceProved": false,
+  "sourceProofCoverage": [
+    {
+      "binding": {
+        "entrypointIndex": "policy.subject.entrypoint.val",
+        "policyContract": "kernel-definitional-equality",
+        "rolePairing": "kernel-definitional-equality-of-full-AuditPolicy"
+      },
+      "contract": "BoundedScalars",
+      "deployedVerification": false,
+      "entrypoints": [
+        {
+          "ambiguousRoles": [],
+          "compatiblePolicyPairs": [
+            {
+              "functionalPolicy": "Noctium.BoundedScalarsVerification.policy",
+              "privacyPolicy": "Noctium.BoundedScalarsVerification.policy"
+            }
+          ],
+          "entrypoint": "apply",
+          "index": 0,
+          "mismatchedPolicyPairs": [],
+          "missingRoles": [],
+          "policyPairing": "matched",
+          "roles": [
+            {
+              "duplicateRegistrationCount": 0,
+              "registrations": [
+                {
+                  "policy": "Noctium.BoundedScalarsVerification.policy",
+                  "proof": "Noctium.BoundedScalarsVerification.functional"
+                }
+              ],
+              "role": "functional",
+              "status": "covered"
+            },
+            {
+              "duplicateRegistrationCount": 0,
+              "registrations": [
+                {
+                  "policy": "Noctium.BoundedScalarsVerification.policy",
+                  "proof": "Noctium.BoundedScalarsVerification.privacy"
+                }
+              ],
+              "role": "privacy",
+              "status": "covered"
+            }
+          ],
+          "status": "covered"
+        }
+      ],
+      "invalidRegistrations": [],
+      "kind": "source-proof-coverage",
+      "nativeVerification": false,
+      "schemaVersion": 1,
+      "sourceProofsRechecked": true,
+      "status": "covered"
+    }
+  ],
   "specificationReviewVerified": false,
   "status": "passed",
   "targetProfile": {
-    "ledger": "9.1.0.1",
-    "name": "midnight-ledger-9-zkir-3.2.1",
-    "path": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
-    "sha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    "zkir": "3.2.1"
+    "ledger": "10.1.0.0-rc.2",
+    "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "path": "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+    "zkir": "4.0.0-rc.2"
   },
-  "trustedModelSha256": "f570ba99a309ae2dd26d532a01ed38e98e2336c910e0fe634398cab0ae33c25e"
+  "trustedModelSha256": "10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b"
 }

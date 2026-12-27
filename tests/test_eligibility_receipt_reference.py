@@ -98,11 +98,11 @@ class SourceCoverageTests(unittest.TestCase):
                               proposition=proposition, policyNormalizedProposition=proposition, axioms=[]))
         audit = dict(roleRecords=roles, proofExportSha256=pin,
                      specification={"privacyScope": "successful-only-under-pinned-precondition"})
-        bound = dict(targetProfile={"name": "midnight-ledger-9-zkir-3.2.1", "sha256": pin},
+        bound = dict(targetProfile={"name": "midnight-ledger-10-zkir-4.0.0-rc.2", "sha256": pin},
                      manifest={"file": "noctium.json", "sha256": pin}, artifacts=[])
         build = REPORT["build"]
         self.check([self.registry, self.vault])
-        output = b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 8 mutations rejected\n"
+        output = b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 12 mutations rejected\n"
         with (
             patch.dict(build.__globals__, check_audit=lambda *_: (audit, b"fixture audit", roles),
                        bind=lambda _: (bound, OPERATIONS, "fixture receipt", {})),
@@ -164,3 +164,7 @@ class ReceiptReferenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, role + "_artifact_mismatch"):
                     CHECK(PATH, self.registry, self.vault)
                 item["sha256"] = original
+
+
+if __name__ == "__main__":
+    unittest.main()

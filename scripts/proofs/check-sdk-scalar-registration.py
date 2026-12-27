@@ -14,19 +14,22 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 BODY = runpy.run_path(str(HERE / "check-sdk-scalar-body.py"))
 WRAPPER = BODY["WRAPPER"]
+SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 AGREEMENT = runpy.run_path(str(HERE / "check-sdk-scalar-compiler-agreement.py"))
-MODEL = "234ae18d5b93aad24a8eb3cd7adce3a5626a8131f7b129ac3e9f0711f5e5c315"
-PROOFS = "3b429698ba2cde8dd83f0316c1279c651d63b1105e6af90cd6c8823b4b497f93"
+OPERATION = "TypedWitness.ScalarWitness.claim"
+MODEL = "043712de12ccd7628ccbaa1473e393f44726c332a6535e70a133fb68f40e7241"
+PROOFS = "8ac82a18325b0af0b05605a53c7fbe847760ffc78a5d6fff4ec155a6fb5acfe6"
 RETAINED = "docs/development/sdk-scalar-registration.json"
-REPORT = "fc185bd289cc35e843c647e9e7d11d7c319cb2219e6b02edb20eae2c050323ec"
+REPORT = "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b"
 DIAGNOSTIC = b"Scalar registration checked the selected claim, compiled control, five changes and five refusals.\n"
 REPLAY_RECEIPT = "docs/development/sdk-scalar-registration-replay.json"
-REPLAY_RECEIPT_SHA256 = "408a3ad8f53c8fa65f025cc31f6340698b085778a859952bb75dcb734d57cfd0"
+REPLAY_RECEIPT_SHA256 = "db4e0afe8ed9f3cb7d7695fad5864ea63edbc47ea92e8b123fa1dac533846c13"
 REPLAY_FILENAME = "replay.json"
 INPUTS = {
     RETAINED: REPORT,
     "proofs/SDKScalarRegistrationModel.lean":
-        "e7fc4f3087bcb49842c87c8309299c6e15c90bc4c7ea965753e292507bba45a1",
+        "3d958725d0d64bbf97fa389db682a7716ee833f899b73857774a4edb978a5d28",
     "proofs/SDKScalarRegistration.lean":
         "ca81e7769d63295a6ed56a51149e23709f25a7458d7b4c78b6d02b758e3f3e1c",
     "scripts/proofs/SDKScalarRegistration.lean":
@@ -38,9 +41,9 @@ INPUTS = {
     "Noctium/Verification/GenericStateExportAudit.lean":
         "af435a7064882fa2a0a0b6f98fc8737d5e4d6bd9ffffa1b6560918e18d04c56f",
     "Noctium/Backend/Zkir.lean":
-        "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+        "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
     "proofs/SDKScalarControl.lean":
-        "00276cb195d05619a3f681ba8ce98fa6165ac3c28b645e9728bb0a8a3b90bb3e",
+        "e3ba5b70213121125ad74273e825c9be2eeb7580e0df05f1b7c050d0e294e5bb",
     "proofs/SDKScalarControlElaboration.lean":
         "7ac11b8520bd96fce18b270f86d2d79240d5c00c5e8f5b1f52a001b150d011ea",
 }
@@ -59,10 +62,10 @@ def check_inputs(root, artifacts):
     AGREEMENT["check_inputs"](root)
     for path, pin in INPUTS.items():
         check_file(root / path, pin)
-    edition = json.loads((root / BODY["EDITION"]).read_bytes())
-    if (edition["operation"], edition["entrypointIndex"]) != ("TypedWitness.ScalarWitness.claim", 0):
+    index, emitted = SDK["emitted_operation"](artifacts, OPERATION)
+    if index != 0:
         raise ValueError("wrong registration subject")
-    for path, pin in edition["artifacts"]["sha256"].items():
+    for path, pin in emitted.items():
         check_file(artifacts / path, pin)
 
 
@@ -70,10 +73,9 @@ def output(command):
     return subprocess.run(command, check=True, stdout=subprocess.PIPE, cwd=ROOT).stdout
 
 
-def receipt_bytes(operation, entrypoint_index, artifact_sha256, reports):
-    receipt = {"schemaVersion": 1, "operation": operation, "entrypointIndex": entrypoint_index,
-               "artifactSha256": artifact_sha256, **reports}
-    return (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode("utf-8")
+def receipt_bytes(operation, entrypoint_index, artifact_sha256, reports, run):
+    return NAMED["render"]({"schemaVersion": 2, "operation": operation, **run, **reports,
+                            "entrypointIndex": entrypoint_index, "artifactSha256": artifact_sha256})
 
 
 def check_replay_receipt(root, operation, entrypoint_index, artifact_sha256):
@@ -84,20 +86,22 @@ def check_replay_receipt(root, operation, entrypoint_index, artifact_sha256):
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != REPLAY_RECEIPT_SHA256:
         raise ValueError(f"unexpected registration replay receipt {path.name}")
+    receipt = json.loads(raw)
     expected = receipt_bytes(operation, entrypoint_index, artifact_sha256, {
         "wrapperReportSha256": WRAPPER["REPORT"],
         "bodyReportSha256": BODY["REPORT"],
         "diagnosticSha256": hashlib.sha256(DIAGNOSTIC).hexdigest(),
         "proofReportSha256": REPORT,
-    })
+    }, NAMED["run_identity"](path, receipt, ROOT))
     if raw != expected:
         raise ValueError("registration replay receipt does not match the selected evidence")
-    return json.loads(raw)
+    return receipt
 
 
 def replay(directory, artifacts, exporter):
     artifacts = artifacts.resolve()
     directory = directory.resolve()
+    run = NAMED["committed_identity"](ROOT)
     check_inputs(ROOT, artifacts)
     lean = ["lean", "-DElab.async=false", "-DwarningAsError=true"]
     reports = {}
@@ -124,19 +128,28 @@ def replay(directory, artifacts, exporter):
     result = output([sys.executable, "-B", "scripts/proofs/audit-sdk-scalar-registration.py",
                      "--model-export", str(model), "--trusted-model-sha256", MODEL,
                      "--proof-export", str(proof)])
-    reports["proofReportSha256"] = hashlib.sha256(result).hexdigest()
-    if reports["proofReportSha256"] != REPORT:
-        raise ValueError("unexpected registration proof report")
+    record = NAMED["render"]({**json.loads(result), "commit": run["commit"]})
     check_inputs(ROOT, artifacts)
-    edition = json.loads((ROOT / BODY["EDITION"]).read_bytes())
-    receipt = receipt_bytes(edition["operation"], edition["entrypointIndex"],
-                            edition["artifacts"]["sha256"], reports)
-    if hashlib.sha256(receipt).hexdigest() != REPLAY_RECEIPT_SHA256:
-        raise ValueError("unexpected registration replay receipt")
-    with (directory / "report.json").open("xb") as stream:
-        stream.write(result)
-    with (directory / REPLAY_FILENAME).open("xb") as stream:
-        stream.write(receipt)
+    subject = SDK["emitted_operation"](artifacts, OPERATION)
+    if NAMED["committed_identity"](ROOT) != run:
+        raise ValueError("the checkout changed during the registration replay")
+    report = directory / "report.json"
+    with report.open("xb") as stream:
+        stream.write(record)
+    changed = None
+    try:
+        NAMED["RUN"]["repeated"](report, ROOT / RETAINED)
+        reports["proofReportSha256"] = REPORT
+    except ValueError as error:
+        changed = error
+        reports["proofReportSha256"] = hashlib.sha256(record).hexdigest()
+    receipt = directory / REPLAY_FILENAME
+    with receipt.open("xb") as stream:
+        stream.write(receipt_bytes(OPERATION, *subject, reports, run))
+    if changed is not None:
+        raise changed
+    check_replay_receipt(ROOT, OPERATION, *subject)
+    NAMED["repeated"](receipt, ROOT / REPLAY_RECEIPT, ROOT)
 
 
 if __name__ == "__main__":

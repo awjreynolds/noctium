@@ -43,7 +43,7 @@ private def caseCast : Json :=
 private def Op.json : Op → Json
   | .pushCase => json% {"op":"push","storage":false,"alignment":"field","expression":$(caseCast)}
   | .checkCase => json% {"op":"popeq","alignment":"field","expression":$(caseCast)}
-  | .pushSlot => json% {"op":"push","storage":false,"alignment":"field",
+  | .pushSlot => json% {"op":"push","storage":false,"alignment":"bytes:1",
       "expression":{"tag":"constant","value":"0"}}
   | .pushBytes => json% {"op":"push","storage":true,"alignment":"compress",
       "expression":{"tag":"reference","name":"disclosedBytes"}}
@@ -62,9 +62,10 @@ private def plan (writing : _root_.Bool) (operations : Json) : Json :=
   let common := json% {
     "schemaVersion":1,
     "opaqueBytesCodec":"suffix-01-v1",
-    "target":"midnight-ledger-9-zkir-3.2.1",
-    "targetProfile":$(toJson TargetProfile.selected321),
+    "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "targetProfile":$(toJson TargetProfile.current),
     "contractName":"OpaqueByteWitnessCell.OpaqueByteWitnessCell",
+    "stateLayout":$(NativeRelationJson.checkedLayout),
     "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
     "guards":[],"operations":$(operations)}
   let fields := if writing then json% {
@@ -113,11 +114,11 @@ def expected : Decoded where
     .input .private "%input_$helper2",
     emit [lit (scalar 16), lit one, lit one, lit fieldTag, caseWire],
     emit [lit (scalar 12), lit one, lit fieldTag, caseWire],
-    emit [lit (scalar 16), lit one, lit one, lit fieldTag, lit zero],
+    emit [lit (scalar 16), lit one, lit one, lit one, lit zero],
     emit [lit (scalar 17), lit one, lit one, lit compressTag, byteWire],
     emit [lit (scalar 145)], .output []], 0, Bool.true⟩
   readBytes := ⟨[.input .public "%input_stored", emit [lit (scalar 48)],
-    emit [lit (scalar 80), lit one, lit fieldTag, lit zero],
+    emit [lit (scalar 80), lit one, lit one, lit zero],
     emit [lit (scalar 12), lit one, lit compressTag, storedWire], .output [storedWire]], 1, Bool.true⟩
   discloseBytes := ⟨[.input .public "%input_caseId", .bits caseWire 8, emit [caseWire],
     .input .private "%input_$helper2", emit [byteWire], .output [byteWire]], 1, Bool.false⟩
@@ -146,11 +147,11 @@ field even when the underlying byte list is empty. -/
 def fields (k x : Scalar) : Op → List Scalar
   | .pushCase => [scalar 16, one, one, fieldTag, k]
   | .checkCase => [scalar 12, one, fieldTag, k]
-  | .pushSlot => [scalar 16, one, one, fieldTag, zero]
+  | .pushSlot => [scalar 16, one, one, one, zero]
   | .pushBytes => [scalar 17, one, one, compressTag, x]
   | .insert => [scalar 145]
   | .dup => [scalar 48]
-  | .index => [scalar 80, one, fieldTag, zero]
+  | .index => [scalar 80, one, one, zero]
   | .checkBytes => [scalar 12, one, compressTag, x]
 
 abbrev Groups := List (List Scalar)
@@ -380,6 +381,10 @@ def run (directory : System.FilePath) : IO Unit := do
   let _ ← IO.ofExcept (decode substituted)
   if check substituted then throw (IO.userError "accepted caseId as the public Compress field")
   let writePlan := ArtifactBytes.tree f.writePlan
+  IO.ofExcept (NativeRelationJson.refuseLayouts
+    (fun changed => check {f with writePlan := bytesOf changed}) writePlan)
+  IO.ofExcept (NativeRelationJson.refuseLayouts
+    (fun changed => check {f with readPlan := bytesOf changed}) (ArtifactBytes.tree f.readPlan))
   let ops ← IO.ofExcept (arrayField writePlan "operations")
   let some store := ops[3]? | throw (IO.userError "missing raw Cell write")
   let wrongOp := store.setObjVal! "alignment" (.str "field")

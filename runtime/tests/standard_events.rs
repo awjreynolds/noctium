@@ -1,12 +1,14 @@
 //! Focused checks against freshly compiled event artifacts.
-#![cfg(feature = "zkir-321")]
 
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::{ops::LogEventType, state::StateValue};
+use refusal::{refused, refused_in};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -61,7 +63,7 @@ fn assertion_after_event_preserves_seed_for_retry() -> Result<()> {
     let rejected = execute(false)?;
     assert_eq!(rejected.after.state, one);
     assert_eq!(rejected.logs, accepted.logs);
-    assert!(check(&rejected, &circuit).is_err());
+    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
     assert_eq!(seed, before);
     let retried = execute(true)?;
     check(&retried, &circuit)?;
@@ -125,7 +127,10 @@ fn standard_events_bind_payload_order_and_activity() -> Result<()> {
         .preimage
         .public_transcript_inputs
         .clone();
-    assert!(check(&active, &circuit).is_err());
+    refused(
+        active.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }
 
@@ -197,7 +202,10 @@ fn standard_event_from_checked_helper_preserves_activity_and_order() -> Result<(
         .preimage
         .public_transcript_inputs
         .clone();
-    assert!(check(&active, &circuit).is_err());
+    refused(
+        active.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }
 
@@ -248,7 +256,10 @@ fn guarded_pause_events_bind_empty_ordered_logs() -> Result<()> {
     }
     assert!(inactive.logs.is_empty());
     active.preimage.public_transcript_inputs = inactive.preimage.public_transcript_inputs.clone();
-    assert!(check(&active, &circuit).is_err());
+    refused(
+        active.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }
 
@@ -299,8 +310,8 @@ fn standard_event_catalog_matches_pinned_reference_payloads() -> Result<()> {
     let compact: serde_json::Value = serde_json::from_str(include_str!(
         "../../tests/standard-event-catalog-compact.json"
     ))?;
-    assert_eq!(compact["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     let expected = compact["events"].as_array().expect("Compact event catalog");
     let event_types = [
         ShieldedSpend,
@@ -365,9 +376,10 @@ fn standard_event_catalog_matches_pinned_reference_payloads() -> Result<()> {
             .preimage
             .public_transcript_inputs
             .clone_from(&alternate.preimage.public_transcript_inputs);
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "changed {event:?} payload must fail"
+        refused_in(
+            format_args!("changed {event:?} payload must fail"),
+            execution.preimage.check(&circuit),
+            "Public transcript input mismatch",
         );
     }
     Ok(())

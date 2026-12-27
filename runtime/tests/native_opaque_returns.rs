@@ -1,12 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
+use input::input_path;
 use noctium_runtime::{
     Expr, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs, path::PathBuf};
+use std::{collections::BTreeMap, fs};
 use transient_crypto::{
     curve::{EmbeddedFr, EmbeddedGroupAffine, Fr},
     fab::AlignedValueExt,
@@ -28,49 +32,50 @@ fn inputs(secret: [u8; 32], scalar: &str) -> BTreeMap<String, Json> {
 
 #[test]
 fn opaque_getter_returns_match_sha_curve_and_full_width_commitments() {
-    let fresh_directory = std::env::var_os("NOCTIUM_NATIVE_OPAQUE_RETURNS_DIR").map(PathBuf::from);
-    let compact_path = std::env::var_os("NOCTIUM_NATIVE_OPAQUE_RETURNS_COMPACT");
-    assert_eq!(fresh_directory.is_some(), compact_path.is_some());
-    let plan: Plan = match &fresh_directory {
-        Some(directory) => serde_json::from_slice(
-            &fs::read(directory.join("NativeOpaqueReturns.compute.impact.json")).unwrap(),
-        )
-        .unwrap(),
-        None => serde_json::from_str(include_str!(
-            "fixtures/native-opaque-returns/321/NativeOpaqueReturns.compute.impact.json"
-        ))
-        .unwrap(),
-    };
-    let circuit = match &fresh_directory {
-        Some(directory) => IrSource::load(
-            fs::read(directory.join("NativeOpaqueReturns.compute.zkir"))
-                .unwrap()
-                .as_slice(),
-        )
-        .unwrap(),
-        None => IrSource::load(
-            include_bytes!("fixtures/native-opaque-returns/321/NativeOpaqueReturns.compute.zkir")
-                .as_slice(),
-        )
-        .unwrap(),
-    };
-    let compact: Option<Json> =
-        compact_path.map(|path| serde_json::from_slice(&fs::read(path).unwrap()).unwrap());
-    if let Some(oracle) = &compact {
-        assert_eq!(oracle["fixture"], "MixedOpaqueReturns.compute");
-        assert!(
-            oracle["compact"]
-                .as_str()
-                .unwrap()
-                .starts_with("0.36.1 (7fa3a117c")
-        );
-        assert_eq!(oracle["runtime"], "0.21.0");
-        assert_eq!(
-            oracle["outputOrder"],
-            json!(["Bytes32", "JubjubScalar", "JubjubPoint", "Field"])
-        );
-        assert_eq!(oracle["cases"].as_array().unwrap().len(), 2);
-    }
+    let plan = include_bytes!(
+        "fixtures/native-opaque-returns/321/NativeOpaqueReturns.compute.impact.json"
+    );
+    let circuit =
+        include_bytes!("fixtures/native-opaque-returns/321/NativeOpaqueReturns.compute.zkir");
+    check_getter_returns(plan, circuit, None);
+}
+
+#[test]
+#[ignore = "needs fresh NativeOpaqueReturns output and the output of tests/compact/mixed-opaque-returns.mjs"]
+fn opaque_getter_returns_match_fresh_compact_output() {
+    let directory = input_path(
+        "NOCTIUM_NATIVE_OPAQUE_RETURNS_DIR",
+        "the ledger output of tests/NativeOpaqueReturns.lean",
+    );
+    let compact = input_path(
+        "NOCTIUM_NATIVE_OPAQUE_RETURNS_COMPACT",
+        "the output of tests/compact/mixed-opaque-returns.mjs",
+    );
+    let read = |name: &str| fs::read(directory.join(name)).unwrap();
+    let oracle: Json = serde_json::from_slice(&fs::read(compact).unwrap()).unwrap();
+    assert_eq!(oracle["fixture"], "MixedOpaqueReturns.compute");
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
+    assert_eq!(
+        oracle["outputOrder"],
+        json!(["Bytes32", "JubjubScalar", "JubjubPoint", "Field"])
+    );
+    assert_eq!(oracle["cases"].as_array().unwrap().len(), 2);
+    check_getter_returns(
+        &read("NativeOpaqueReturns.compute.impact.json"),
+        &read("NativeOpaqueReturns.compute.zkir"),
+        Some(&oracle),
+    );
+}
+
+fn check_getter_returns(plan: &[u8], circuit: &[u8], compact: Option<&Json>) {
+    let plan: Plan = serde_json::from_slice(plan).unwrap();
+    let circuit = IrSource::load(circuit).unwrap();
     let state = create_state(&plan, &BTreeMap::from([("marker".into(), json!("0"))])).unwrap();
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -110,7 +115,7 @@ fn opaque_getter_returns_match_sha_curve_and_full_width_commitments() {
                 ("markerValue".into(), json!("7")),
             ])
         );
-        if let Some(oracle) = &compact {
+        if let Some(oracle) = compact {
             let case = &oracle["cases"][case_index];
             assert_eq!(case["secret"], json!(secret));
             assert_eq!(case["scalar"], scalar_text);
@@ -186,6 +191,12 @@ fn opaque_getter_returns_match_sha_curve_and_full_width_commitments() {
         address,
     )
     .unwrap();
-    assert!(execution.preimage.check(&circuit).is_err());
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
+    refused(
+        check(&execution, &circuit),
+        "native circuit assertion or preimage check failed",
+    );
 }

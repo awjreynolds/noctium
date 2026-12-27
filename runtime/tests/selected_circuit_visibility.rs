@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -15,9 +16,9 @@ fn selected_import_keeps_identity_and_source_change_updates_native_result() -> R
         compact["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["runtime"], "0.23.0");
     assert_eq!(compact["hiddenAccess"], "rejected-before-output");
     assert_eq!(compact["base"]["selected"], json!(["run"]));
     assert_eq!(compact["changed"]["selected"], json!(["run"]));
@@ -29,7 +30,9 @@ fn selected_import_keeps_identity_and_source_change_updates_native_result() -> R
 #[test]
 #[ignore = "requires both selected import variants in NOCTIUM_SELECTED_CIRCUIT_DIR"]
 fn selected_import_binds_each_library_body() -> Result<()> {
-    check_selected_imports(PathBuf::from(std::env::var("NOCTIUM_SELECTED_CIRCUIT_DIR")?))
+    check_selected_imports(PathBuf::from(std::env::var(
+        "NOCTIUM_SELECTED_CIRCUIT_DIR",
+    )?))
 }
 
 fn check_selected_imports(root: PathBuf) -> Result<()> {
@@ -71,7 +74,13 @@ fn check_selected_imports(root: PathBuf) -> Result<()> {
         circuits.push(circuit);
         executions.push(execution);
     }
-    assert!(check(&executions[1], &circuits[0]).is_err());
-    assert!(check(&executions[0], &circuits[1]).is_err());
+    refused(
+        executions[1].preimage.check(&circuits[0]),
+        "Communications commitment mismatch",
+    );
+    refused(
+        executions[0].preimage.check(&circuits[1]),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

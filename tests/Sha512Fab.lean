@@ -37,7 +37,7 @@ noctium_witness_circuit hostedFabDigests using digestWire where
   output checkedKeccak : Bytes32 := disclose(keccak)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'payload.octets.0' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectedPrivateDigest using digestWire where
   private payload : Payload digestWire

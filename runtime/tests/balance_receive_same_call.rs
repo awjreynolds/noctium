@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{TokenType, UnshieldedTokenType},
@@ -7,6 +7,7 @@ use coin_structure::{
 };
 use noctium_runtime::{Db, Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::{context::QueryContext, state::ChargedState};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -45,9 +46,9 @@ fn same_call_balance_is_starting_balance_and_rejection_preserves_context() -> an
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let rows = oracle["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 3);
     let stem = "BalanceReceiveSameCall.inspect";
@@ -102,14 +103,17 @@ fn same_call_balance_is_starting_balance_and_rejection_preserves_context() -> an
             let mut changed = execution.preimage.clone();
             let returned = changed.public_transcript_outputs.last_mut().unwrap();
             *returned = *returned + Fr::from(1u64);
-            assert!(changed.check(&relation).is_err());
+            refused(changed.check(&relation), "Failed direct assertion");
         }
     }
     assert_eq!(oracle["rejectedExpectation"], "24");
     assert_eq!(oracle["originalStateRetry"], true);
     let original = context(&state, Some(17));
     let rejected = prepare_with_context(&plan, &inputs(true, 24), original.clone(), params)?;
-    assert!(check(&rejected, &relation).is_err());
+    refused(
+        rejected.preimage.check(&relation),
+        "Failed direct assertion",
+    );
     assert_eq!(original.state, state);
     assert_eq!(original.effects.unshielded_inputs.iter().count(), 0);
     assert_eq!(original.effects.unshielded_outputs.iter().count(), 0);

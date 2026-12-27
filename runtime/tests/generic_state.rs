@@ -1,62 +1,40 @@
 //! Source-backed native state effects and adversarial transcript bindings.
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, check, create_state, field_decimal, field_value, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::ops::Op;
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use transient_crypto::curve::Fr;
 use transient_crypto::fab::AlignedValueExt;
 
-#[cfg(feature = "zkir-320")]
-const PLAN: &str = include_str!("fixtures/generic-state/320/Issue66MixedState.apply.impact.json");
-#[cfg(feature = "zkir-321")]
 const PLAN: &str = include_str!("fixtures/generic-state/321/Issue66MixedState.apply.impact.json");
-#[cfg(feature = "zkir-320")]
-const CIRCUIT: &[u8] = include_bytes!("fixtures/generic-state/320/Issue66MixedState.apply.zkir");
-#[cfg(feature = "zkir-321")]
 const CIRCUIT: &[u8] = include_bytes!("fixtures/generic-state/321/Issue66MixedState.apply.zkir");
-#[cfg(feature = "zkir-320")]
-const OUTPUT_PLAN: &str =
-    include_str!("fixtures/generic-state/320/Issue66OutputState.apply.impact.json");
-#[cfg(feature = "zkir-321")]
 const OUTPUT_PLAN: &str =
     include_str!("fixtures/generic-state/321/Issue66OutputState.apply.impact.json");
-#[cfg(feature = "zkir-320")]
-const OUTPUT_CIRCUIT: &[u8] =
-    include_bytes!("fixtures/generic-state/320/Issue66OutputState.apply.zkir");
-#[cfg(feature = "zkir-321")]
 const OUTPUT_CIRCUIT: &[u8] =
     include_bytes!("fixtures/generic-state/321/Issue66OutputState.apply.zkir");
-#[cfg(feature = "zkir-321")]
 const MAP_READ_PLAN: &str =
     include_str!("fixtures/generic-state/issue68/321/Issue68MapReads.update.impact.json");
-#[cfg(feature = "zkir-321")]
 const MAP_READ_CIRCUIT: &[u8] =
     include_bytes!("fixtures/generic-state/issue68/321/Issue68MapReads.update.zkir");
-
-#[cfg(feature = "zkir-320")]
-const PROFILE: &str = "320";
-#[cfg(feature = "zkir-321")]
-const PROFILE: &str = "321";
 
 fn plan() -> Plan {
     serde_json::from_str(PLAN).expect("source-generated Impact plan parses")
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn source_backed_dynamic_map_value_read_is_checked_and_transcript_bound() {
     let plan: Plan = serde_json::from_str(MAP_READ_PLAN).expect("source-generated map plan parses");
     let inputs = BTreeMap::from([("account".to_owned(), json!("17"))]);
-    let initial = create_state(
-        &plan,
-        &BTreeMap::from([("balances".to_owned(), json!([]))]),
-    )
-    .expect("source map schema creates native state");
+    let initial = create_state(&plan, &BTreeMap::from([("balances".to_owned(), json!([]))]))
+        .expect("source map schema creates native state");
     let execution = prepare(
         &plan,
         &inputs,
@@ -79,9 +57,15 @@ fn source_backed_dynamic_map_value_read_is_checked_and_transcript_bound() {
             .collect::<Vec<_>>(),
         ["17", "7", "8"]
     );
-    assert_eq!(map_value_decimal(&execution.after.state, 0, 17), "8");
+    assert_eq!(
+        map_value_decimal(&execution.after.state, 0, &field_value(Fr::from(17u64))),
+        "8"
+    );
     let circuit = IrSource::load(MAP_READ_CIRCUIT).expect("source ZKIR parses");
-    assert_eq!(check(&execution, &circuit).unwrap().len(), execution.program.len());
+    assert_eq!(
+        check(&execution, &circuit).unwrap().len(),
+        execution.program.len()
+    );
 
     let mut dishonest = plan.clone();
     let map_index = dishonest
@@ -95,14 +79,16 @@ fn source_backed_dynamic_map_value_read_is_checked_and_transcript_bound() {
     *expression = Expr::Constant {
         value: "99".to_owned(),
     };
-    assert!(prepare(
-        &dishonest,
-        &inputs,
-        &initial,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    refused(
+        prepare(
+            &dishonest,
+            &inputs,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "native state prefix rejected",
+    );
 }
 
 fn source_json() -> Json {
@@ -149,7 +135,7 @@ fn cell_decimal(state: &ChargedState<Db>, slot: usize) -> String {
     field_decimal(fields[0])
 }
 
-fn map_value_decimal(state: &ChargedState<Db>, slot: usize, key: u64) -> String {
+fn map_value_decimal(state: &ChargedState<Db>, slot: usize, key: &AlignedValue) -> String {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected array state")
     };
@@ -157,8 +143,8 @@ fn map_value_decimal(state: &ChargedState<Db>, slot: usize, key: u64) -> String 
         panic!("expected map slot {slot}")
     };
     let value = map
-        .get(&field_value(Fr::from(key)))
-        .unwrap_or_else(|| panic!("missing map key {key}"));
+        .get(key)
+        .unwrap_or_else(|| panic!("missing map key {key:?}"));
     let StateValue::Cell(value) = &*value else {
         panic!("expected map cell value")
     };
@@ -172,9 +158,10 @@ fn assert_checker_rejects_plan_mutation(label: &str, mut changed: Json) {
     let plan: Plan = serde_json::from_value(changed.take()).expect("adversarial plan still parses");
     let initial = initial_state(&plan);
     let execution = prepare_source(&plan, &initial);
-    assert!(
-        check(&execution, &circuit()).is_err(),
-        "native checker accepted {label}"
+    refused_in(
+        format_args!("native checker accepted {label}"),
+        execution.preimage.check(&circuit()),
+        "Public transcript input mismatch",
     );
     println!("native-check rejected {label}; prepare passed");
 }
@@ -217,8 +204,14 @@ fn source_backed_generic_state_passes_native_vm_and_checker() {
     assert_eq!(cell_decimal(&execution.after.state, 1), "1");
     assert_eq!(cell_decimal(&execution.after.state, 2), "4");
     assert_eq!(cell_decimal(&execution.after.state, 3), "9");
-    assert_eq!(map_value_decimal(&execution.after.state, 4, 3), "1");
-    assert_eq!(map_value_decimal(&execution.after.state, 5, 7), "11");
+    assert_eq!(
+        map_value_decimal(&execution.after.state, 4, &AlignedValue::from(3u8)),
+        "1"
+    );
+    assert_eq!(
+        map_value_decimal(&execution.after.state, 5, &field_value(Fr::from(7u64))),
+        "11"
+    );
     let StateValue::Array(after) = execution.after.state.get_ref() else {
         panic!("expected array")
     };
@@ -255,25 +248,28 @@ fn native_checker_rejects_slot_key_value_order_read_and_guard_mutations() {
     let initial = initial_state(&plan);
     let mut reordered = prepare_source(&plan, &initial);
     reordered.preimage.public_transcript_inputs.reverse();
-    assert!(
-        check(&reordered, &circuit()).is_err(),
-        "native checker accepted reordered operation transcript"
+    refused_in(
+        "native checker accepted reordered operation transcript",
+        reordered.preimage.check(&circuit()),
+        "Public transcript input mismatch",
     );
     println!("native-check rejected reordered operation transcript");
 
     let mut changed_read = prepare_source(&plan, &initial);
     changed_read.preimage.public_transcript_outputs[1] = Fr::from(8u64);
-    assert!(
-        check(&changed_read, &circuit()).is_err(),
-        "native checker accepted changed after-write read"
+    refused_in(
+        "native checker accepted changed after-write read",
+        changed_read.preimage.check(&circuit()),
+        "Failed direct assertion",
     );
     println!("native-check rejected after-write read binding");
 
     let mut changed_guard = prepare_source(&plan, &initial);
     changed_guard.preimage.public_transcript_outputs[5] = Fr::from(1u64);
-    assert!(
-        check(&changed_guard, &circuit()).is_err(),
-        "native checker accepted false map-absence guard"
+    refused_in(
+        "native checker accepted false map-absence guard",
+        changed_guard.preimage.check(&circuit()),
+        "Failed direct assertion",
     );
     println!("native-check rejected map-absence guard binding");
 }
@@ -321,48 +317,63 @@ fn computed_circuit_output_binds_the_write_and_later_read() {
     for index in 0..2 {
         let honest = execution.preimage.public_transcript_outputs[index];
         execution.preimage.public_transcript_outputs[index] = Fr::from(6u64);
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "unchecked output-binding read {index}"
+        refused_in(
+            format_args!("unchecked output-binding read {index}"),
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
         );
         execution.preimage.public_transcript_outputs[index] = honest;
         check(&execution, &circuit).unwrap();
     }
 }
 
+/// `--emit ledger` leaves out the name of the standalone relation file.
 #[test]
-fn fixture_bytes_match_source_manifest() {
-    let manifest: Json =
-        serde_json::from_str(include_str!("fixtures/generic-state/source-manifest.json")).unwrap();
-    let source = include_bytes!("../../tests/Issue66GenericState.lean");
-    assert_eq!(
-        hex::encode(Sha256::digest(source)),
-        manifest["sourceSha256"]
-    );
-    let output_source = include_bytes!("../../tests/Issue66OutputBinding.lean");
-    assert_eq!(
-        hex::encode(Sha256::digest(output_source)),
-        manifest["additionalSources"][0]["sourceSha256"]
-    );
-    let profile = manifest["profiles"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|entry| entry["profile"] == PROFILE)
+fn ledger_only_plans_execute_like_plans_that_name_a_relation_file() {
+    let named = source_json();
+    let mut ledger_only = named.clone();
+    let circuit_fields = ledger_only["circuit"].as_object_mut().unwrap();
+    assert!(circuit_fields.remove("file").is_some());
+    let run = |source: &Json, quota: &str| {
+        let plan: Plan = serde_json::from_value(source.clone()).unwrap();
+        let initial = create_state(
+            &plan,
+            &serde_json::from_value(json!({
+                "counter":"0", "flag":false, "quota":quota, "untouched":"9",
+                "claims":[], "receipts":[]
+            }))
+            .unwrap(),
+        )
         .unwrap();
-    let files = profile["files"].as_array().unwrap();
-    assert_eq!(files.len(), 4);
-    for (name, bytes) in [
-        ("Issue66MixedState.apply.impact.json", PLAN.as_bytes()),
-        ("Issue66MixedState.apply.zkir", CIRCUIT),
-        (
-            "Issue66OutputState.apply.impact.json",
-            OUTPUT_PLAN.as_bytes(),
-        ),
-        ("Issue66OutputState.apply.zkir", OUTPUT_CIRCUIT),
-    ] {
-        let entry = files.iter().find(|entry| entry["file"] == name).unwrap();
-        assert_eq!(bytes.len() as u64, entry["bytes"].as_u64().unwrap());
-        assert_eq!(hex::encode(Sha256::digest(bytes)), entry["sha256"]);
+        prepare(
+            &plan,
+            &BTreeMap::new(),
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+        .map(|execution| {
+            let checked = check(&execution, &circuit()).map_err(|error| error.to_string());
+            (
+                checked,
+                execution.after.state,
+                execution.preimage,
+                execution.program,
+            )
+        })
+        .unwrap()
+    };
+    for (quota, accepted) in [("3", true), ("2", false)] {
+        let outcome = run(&named, quota);
+        assert_eq!(
+            outcome.0.is_ok(),
+            accepted,
+            "quota {quota}: {:?}",
+            outcome.0
+        );
+        assert_eq!(
+            format!("{outcome:?}"),
+            format!("{:?}", run(&ledger_only, quota))
+        );
     }
 }

@@ -21,8 +21,8 @@ private def production (decl : Name) (contract : Contract) (selected : Entrypoin
   let ep := Passes.pruneEntrypoint selected
   let (plan, call) ← (Backend.Zkir.lowerPrunedEntrypoint contract.state ep .rangeAndAssertions).mapError
     (·.message)
-  let raw ← Compiler.nativePlanJsonChecked TargetProfile.selected321 decl
-    contract.state contract.constructor ep plan Bool.false [] (some call)
+  let raw ← Compiler.nativePlanJsonChecked TargetProfile.current decl
+    contract.state contract.constructor ep plan Bool.false
   pure ((raw.compress ++ "\n").toUTF8, (call.pretty ++ "\n").toUTF8)
 
 private def replay (root : System.FilePath) (decl : Name) (contract : Contract) (selected : Entrypoint) :

@@ -1,26 +1,22 @@
-// node tests/check-sdk-scalar-state.mjs [--bundle DIR] [--report DIR]
-// Exercise the semantic checks behind the public file pins with real Ledger 9 values.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {parseArgs} from 'node:util';
-import {checkBundleIdentity, checkReportIdentity, checkTransition, decodeState, review}
+import {checkBundleIdentity, checkReportIdentity, checkTransition, decodeState, review, states}
   from '../scripts/proofs/check-sdk-scalar-state.mjs';
 
 const {values} = parseArgs({options: {bundle: {type: 'string'}, report: {type: 'string'}}});
-const baseline = review({...values, retained: true});
-assert.equal(baseline.retainedReceiptConsistency, true);
+const op = 'TypedWitness.ScalarWitness.claim';
+const profile = 'midnight-ledger-10-zkir-4.0.0-rc.2';
+const baseline = review(values);
+assert.deepEqual(baseline.total, [0, 14, 18]);
 assert.equal(baseline.receiptsAuthenticated, false);
 assert.equal(baseline.currentDeploymentVerified, false);
 assert.equal(baseline.releaseApproved, false);
-assert.equal(baseline.auditedStateConsistency, values.report === undefined ? undefined : true);
-const fixture = path => readFileSync(new URL('./witness62-public/' + path, import.meta.url));
-const deploy = fixture('states/321-deploy.bin');
-const call = fixture('states/321-call.bin');
-const subject = JSON.parse(readFileSync(new URL('../docs/development/sdk-scalar-localnet-2026-12-17.json',
-  import.meta.url)))[0].operationProfile;
-const historical = JSON.parse(fixture('bundles/321-scalar.manifest.json'));
-const entries = new Map(historical.entries.map(row => [row.role, row]));
+const fixture = name => readFileSync(new URL('./fixtures/scalar-witness/' + name, import.meta.url));
+const deploy = fixture('deployment.bin');
+const call = fixture('call.bin');
+const second = fixture('second-call.bin');
 
 let rejected = 0;
 function reject(run, reason) {
@@ -28,8 +24,9 @@ function reject(run, reason) {
   rejected++;
 }
 
-reject(() => checkTransition(call, deploy), /total field/);
-reject(() => checkTransition(deploy, deploy), /total field/);
+reject(() => checkTransition(call, deploy, 0n, 14n), /total cell/);
+reject(() => checkTransition(deploy, deploy, 0n, 14n), /total cell/);
+reject(() => checkTransition(deploy, second, 0n, 14n), /total cell/);
 reject(() => decodeState(call.subarray(1), 14n), Error);
 reject(() => decodeState(Buffer.concat([call, Buffer.of(0)]), 14n), Error);
 function mutate(change, reason) {
@@ -37,11 +34,10 @@ function mutate(change, reason) {
   change(state);
   const altered = state.serialize();
   assert.notDeepEqual(altered, new Uint8Array(call));
-  reject(() => checkTransition(deploy, altered), reason);
+  reject(() => checkTransition(deploy, altered, 0n, 14n), reason);
 }
 mutate(state => state.setOperation('extra', state.operation('claim')), /operation set/);
 mutate(state => {
-  // Modify key material inside the tagged serialization, keeping the enclosing state canonical.
   const claim = state.operation('claim');
   const key = claim.verifierKey;
   key[100] ^= 1;
@@ -52,39 +48,49 @@ mutate(state => {
   const data = state.data;
   state.data = new data.constructor(data.state.arrayPush(data.state.asArray()[0]));
 }, /state layout/);
+for (const [value, length] of [[14, undefined], [14, 2], [15, 1]]) {
+  const tag = length ? {tag: 'bytes', length} : {tag: 'field'};
+  mutate(state => {
+    const {constructor: Charged, state: {constructor: StateValue}} = state.data;
+    const cell = StateValue.newCell({value: [Uint8Array.of(value)], alignment: [{tag: 'atom', value: tag}]});
+    state.data = new Charged(StateValue.newArray().arrayPush(cell));
+  }, /total cell/);
+}
 mutate(state => {
   const authority = state.maintenanceAuthority;
   state.maintenanceAuthority = new authority.constructor(authority.committee, authority.threshold, authority.counter + 1n);
 }, /change outside total/);
 
-// Historical source and plan identities are not current K7 operation identities.
-reject(() => checkBundleIdentity(historical, entries, subject), /source identity/);
-if (values.bundle !== undefined) {
-  const manifest = JSON.parse(readFileSync(join(values.bundle, 'manifest.json')));
-  for (const [role, reason] of [['source', /source identity/], ['profile', /target identity/],
-    ['verifierKey', /bundle verifier key/], ['plan', /plan identity/], ['circuit', /circuit identity/],
-    ['witnessBinding', /witnessBinding identity/], ['witnessControl', /witnessControl identity/]]) {
+function rejectBundles(manifest) {
+  checkBundleIdentity(manifest);
+  for (const [role, reason] of [['circuit', /circuit identity/], ['verifierKey', /bundle verifier key/]]) {
     const changed = structuredClone(manifest);
     changed.entries.find(item => item.role === role).sha256 = '0'.repeat(64);
-    reject(() => checkBundleIdentity(changed, entries, subject), reason);
+    reject(() => checkBundleIdentity(changed), reason);
   }
-  manifest.entries.push(manifest.entries[0]);
-  reject(() => checkBundleIdentity(manifest, entries, subject), /duplicate bundle role/);
+  reject(() => checkBundleIdentity({...manifest, profile: 'midnight-ledger-9-zkir-3.2.1'}), /ledger profile/);
+  reject(() => checkBundleIdentity({...manifest, entries: [...manifest.entries, manifest.entries[0]]}),
+    /duplicate bundle role/);
 }
-if (values.report !== undefined) {
-  const report = JSON.parse(readFileSync(join(values.report, 'proof-profile.json')));
-  const check = changed => checkReportIdentity(changed, entries, subject);
-  reject(() => check({...report, operation: 'TypedWitness.PairWitness.claim'}), /proof subject/);
-  reject(() => check({...report, roles: report.roles.slice(1)}), /proof roles/);
-  for (const [index, file, reason] of [
-    [0, 'bindings/typescript/TypedWitness.ScalarWitness.claim.ts', /proof binding/],
-    [1, 'TypedWitness.ScalarWitness.claim.impact.json', /proof plan/],
-    [2, 'TypedWitness.ScalarWitness.claim.zkir', /proof circuit/],
-    [3, 'TypedWitness.ScalarWitness.claim.witness.control.json', /proof witnessControl/],
-  ]) {
+
+function rejectReports(report) {
+  checkReportIdentity(report);
+  reject(() => checkReportIdentity({...report, operation: 'TypedWitness.PairWitness.claim'}), /proof subject/);
+  reject(() => checkReportIdentity({...report, profile: {name: 'midnight-ledger-9-zkir-3.2.1'}}), /proof profile/);
+  reject(() => checkReportIdentity({...report, roles: report.roles.slice(1)}), /proof roles/);
+  report.roles.forEach((_, index) => {
     const changed = structuredClone(report);
-    changed.roles[index].provenance.artifactSha256[file] = '0'.repeat(64);
-    reject(() => check(changed), reason);
-  }
+    changed.roles[index].provenance.artifactSha256[op + '.zkir'] = '0'.repeat(64);
+    reject(() => checkReportIdentity(changed), /proof circuit/);
+  });
 }
-console.log('ScalarWitness public states and historical receipt consistency passed. Rejected %d mutations.', rejected);
+
+rejectBundles(values.bundle === undefined
+  ? {profile, entries: [{role: 'circuit', name: op + '.zkir', sha256: states.circuitSha256},
+      {role: 'verifierKey', name: 'entrypoint.verifier', sha256: states.verifierKeySha256}]}
+  : JSON.parse(readFileSync(join(values.bundle, 'manifest.json'))));
+rejectReports(values.report === undefined
+  ? {operation: op, profile: {name: profile}, roles: ['functional', 'privacy', 'native-soundness', 'native-completeness']
+      .map(role => ({role, provenance: {artifactSha256: {[op + '.zkir']: states.circuitSha256}}}))}
+  : JSON.parse(readFileSync(join(values.report, 'proof-profile.json'))));
+console.log('ScalarWitness public states passed. Rejected %d mutations.', rejected);

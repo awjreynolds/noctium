@@ -20,3 +20,4 @@ for name in ("artifacts", "deployment"):
         "error": "optimized_python_is_not_qualified",
     }:
         raise SystemExit(f"{name} audit did not reject disabled assertions")
+print("Both audits refuse Python without assertions")

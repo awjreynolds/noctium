@@ -8,7 +8,15 @@ structure Codec where
   frameBytes : Nat
   composites : Types.CompositeEnv := {}
 
-def codecName (index : Nat) : String := s!"__noctium_wire_{index}"
+private def codecPrefix : String := "__noctium_wire_"
+
+def codecName (index : Nat) : String := s!"{codecPrefix}{index}"
+
+private def encoderSuffix : String := "Encode"
+
+/-- Whether `attach` generated this declaration to encode a payload. -/
+def isEncoder (declaration : Declaration) : Bool :=
+  declaration.name.startsWith codecPrefix && declaration.name.endsWith encoderSuffix
 
 private structure Leaf where
   path : List Types.Projection := []
@@ -175,12 +183,12 @@ def declarations (compiled : Types.CompiledType) (name : String) (width : Nat)
     let projected := leaf.path.foldl Term.project (.ref "value")
     let projected := if leaf.path.getLast? == some .enumTag then
         .cast leaf.type projected else projected
-    encoded := (leafWidth, .bytes (.serialize leaf.type leafWidth) [projected]) :: encoded
+    encoded := (leafWidth, .bytes (.encode leaf.type leafWidth) [projected]) :: encoded
     let value := if leaf.type == .uint 255 then
         Term.bytesAt (.ref "frame") offset
       else
         let bytes := Term.bytes (.sliceBytes width offset (offset + leafWidth)) [.ref "frame"]
-        Term.bytes (.deserialize leaf.type leafWidth) [bytes]
+        Term.bytes (.decode leaf.type leafWidth) [bytes]
     decoded := (if leaf.nativeLeaf then Term.cast .native value else value) :: decoded
     offset := offset + leafWidth
   unless offset ≤ width do throw s!"aggregate wire layout requires at least {offset} bytes"
@@ -190,7 +198,7 @@ def declarations (compiled : Types.CompiledType) (name : String) (width : Nat)
     fields ++ [(padding, .bytes (.bytesLiteral padding (List.replicate padding 0)) [])]
   let (_, result) := concatenate fields
   pure [
-    {id := encoder, name := name ++ "Encode", parameters := [⟨"value", .native⟩],
+    {id := encoder, name := name ++ encoderSuffix, parameters := [⟨"value", .native⟩],
       compositeParameters := [("value", compiled.type)], result := .scalar (.bytes width),
       body := [.return (some result)]},
     {id := decoder, name := name ++ "Decode", parameters := [⟨"frame", .bytes width⟩],

@@ -62,20 +62,21 @@ private theorem mapM_member_success (operations : List Impact.Op)
         · exact ih results later operation present
 
 private theorem eval_push_source (ctx : EvalContext) (env : EvalEnv)
-    (expression : Expr .native) (storage : Bool) (result : NativeState.Op)
-    (evaluated : GenericStateOps.evalOp ctx env (.push (.field expression) storage) = .ok result) :
+    (ty : Ty) (expression : Expr .native) (storage : Bool) (result : NativeState.Op)
+    (evaluated : GenericStateOps.evalOp ctx env
+      (.push (Impact.storedAligned ty expression) storage) = .ok result) :
     ∃ number, expression.eval ctx env = .ok number := by
   cases source : expression.eval ctx env with
   | error message =>
-    simp [GenericStateOps.evalOp, GenericStateOps.evalAligned,
-      source, bind, Except.bind] at evaluated
+    obtain ⟨reason, failed⟩ := GenericStateOps.evalAligned_stored_error ctx env ty source
+    simp [GenericStateOps.evalOp, failed, bind, Except.bind] at evaluated
   | ok number => exact ⟨number, rfl⟩
 
 /-- An accepted, successfully evaluated production cell-write segment forces
 the original typed source expression to evaluate. -/
 theorem writeCell_source_evaluates (state : List StateDecl) (name : String)
     (ty : Ty) (expression : Expr ty) (support : ScalarType ty)
-    (declaration : Impact.UnalignedCellDeclaration state name ty)
+    (declaration : Impact.CellDeclaration state name ty)
     (base : Impact.Plan)
     (ctx : EvalContext) (env : EvalEnv) (native : List NativeState.Op)
     (accepted : Impact.appendEffect state (.writeCell name ty expression) {} = .ok base)
@@ -85,15 +86,17 @@ theorem writeCell_source_evaluates (state : List StateDecl) (name : String)
   obtain ⟨slot, _, shape⟩ := GenericStateWriteEvaluation.writeCell_scalar_chunk
     state name ty expression base support declaration accepted
   have member : Impact.Op.push
-      (.field (GenericStateWriteEvaluation.scalarProjection support expression)) true ∈
-      [Impact.Op.push (.field (.native slot)),
-        .push (.field (GenericStateWriteEvaluation.scalarProjection support expression)) true,
+      (Impact.storedAligned ty (GenericStateWriteEvaluation.scalarProjection support expression))
+        true ∈
+      [Impact.Op.push (Impact.slotKey slot),
+        .push (Impact.storedAligned ty
+          (GenericStateWriteEvaluation.scalarProjection support expression)) true,
         .insert 1] := by simp
   have shapedEvaluation := evaluated
   rw [shape] at shapedEvaluation
   obtain ⟨operation, operationEval⟩ :=
     mapM_member_success _ ctx env native shapedEvaluation _ member
-  obtain ⟨number, projected⟩ := eval_push_source ctx env _ true operation operationEval
+  obtain ⟨number, projected⟩ := eval_push_source ctx env ty _ true operation operationEval
   obtain ⟨value, source, _⟩ := scalarProjection_invert ctx env support expression
     number modulus projected
   exact ⟨value, source⟩
@@ -113,16 +116,22 @@ theorem writeMap_source_evaluates (state : List StateDecl) (name : String)
   obtain ⟨slot, _, shape⟩ := GenericStateWriteEvaluation.writeMap_scalar_chunk
     state name keyTy valueTy keyExpr valueExpr base keySupport valueSupport accepted
   have keyMember : Impact.Op.push
-      (.field (GenericStateWriteEvaluation.scalarProjection keySupport keyExpr)) false ∈
+      (Impact.storedAligned keyTy
+        (GenericStateWriteEvaluation.scalarProjection keySupport keyExpr)) false ∈
       [.index slot true,
-        .push (.field (GenericStateWriteEvaluation.scalarProjection keySupport keyExpr)),
-        .push (.field (GenericStateWriteEvaluation.scalarProjection valueSupport valueExpr)) true,
+        .push (Impact.storedAligned keyTy
+          (GenericStateWriteEvaluation.scalarProjection keySupport keyExpr)),
+        .push (Impact.storedAligned valueTy
+          (GenericStateWriteEvaluation.scalarProjection valueSupport valueExpr)) true,
         .insert 2] := by simp
   have valueMember : Impact.Op.push
-      (.field (GenericStateWriteEvaluation.scalarProjection valueSupport valueExpr)) true ∈
+      (Impact.storedAligned valueTy
+        (GenericStateWriteEvaluation.scalarProjection valueSupport valueExpr)) true ∈
       [.index slot true,
-        .push (.field (GenericStateWriteEvaluation.scalarProjection keySupport keyExpr)),
-        .push (.field (GenericStateWriteEvaluation.scalarProjection valueSupport valueExpr)) true,
+        .push (Impact.storedAligned keyTy
+          (GenericStateWriteEvaluation.scalarProjection keySupport keyExpr)),
+        .push (Impact.storedAligned valueTy
+          (GenericStateWriteEvaluation.scalarProjection valueSupport valueExpr)) true,
         .insert 2] := by simp
   have shapedEvaluation := evaluated
   rw [shape] at shapedEvaluation
@@ -130,8 +139,9 @@ theorem writeMap_source_evaluates (state : List StateDecl) (name : String)
     mapM_member_success _ ctx env native shapedEvaluation _ keyMember
   obtain ⟨valueOp, valueOpEval⟩ :=
     mapM_member_success _ ctx env native shapedEvaluation _ valueMember
-  obtain ⟨keyNumber, keyProjection⟩ := eval_push_source ctx env _ false keyOp keyOpEval
-  obtain ⟨valueNumber, valueProjection⟩ := eval_push_source ctx env _ true valueOp valueOpEval
+  obtain ⟨keyNumber, keyProjection⟩ := eval_push_source ctx env keyTy _ false keyOp keyOpEval
+  obtain ⟨valueNumber, valueProjection⟩ := eval_push_source ctx env valueTy _ true valueOp
+      valueOpEval
   obtain ⟨key, keyEval, _⟩ := scalarProjection_invert ctx env keySupport keyExpr
     keyNumber modulus keyProjection
   obtain ⟨value, valueEval, _⟩ := scalarProjection_invert ctx env valueSupport valueExpr

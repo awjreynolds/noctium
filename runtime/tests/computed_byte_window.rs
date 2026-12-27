@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Expr, Plan};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde::Deserialize;
 use serde_json::json;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -26,8 +27,8 @@ fn computed_byte_windows_match_compact_and_bind_results() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_COMPUTED_BYTE_WINDOW_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     assert_eq!(oracle.accepted.first, [128, 255]);
     assert_eq!(oracle.accepted.longer, [12, 128, 255]);
 
@@ -72,7 +73,10 @@ fn computed_byte_windows_match_compact_and_bind_results() -> Result<()> {
             length: altered.len(),
             values: altered,
         };
-        assert!(check(&execute(&changed)?, &relation).is_err());
+        refused(
+            execute(&changed)?.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

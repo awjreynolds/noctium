@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -7,6 +7,7 @@ use noctium_runtime::{
     prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -146,7 +147,10 @@ fn selected_ordinary_indexed_transitions_match_compact_and_preserve_adjacent_tre
             assert_eq!(state_bytes(&inspection.after.state), state_bytes(&state));
             let mut altered = inspection.preimage;
             altered.public_transcript_outputs[0] = Fr::from(u64::from(!known));
-            assert!(altered.check(&inspect.1).is_err());
+            refused(
+                altered.check(&inspect.1),
+                "Public transcript input mismatch",
+            );
         }
         previous_root = expected_root;
     }

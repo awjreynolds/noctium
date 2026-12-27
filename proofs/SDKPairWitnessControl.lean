@@ -16,7 +16,7 @@ def checked (control : Json) (binding : String) (call : Json) : _root_.Bool :=
   | .error _ => Bool.false
   | .ok compiled =>
     match Witness.bindEntrypoint compiled call "TypedWitness.PairWitness" "claim"
-        "TypedWitness.PairWitness.claim.zkir" "midnight-ledger-9-zkir-3.2.1" with
+        "TypedWitness.PairWitness.claim.zkir" "midnight-ledger-10-zkir-4.0.0-rc.2" with
     | .error _ => Bool.false
     | .ok bound => control == bound.plan && binding == (bound.binding.compress ++ "\n")
 

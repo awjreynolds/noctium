@@ -90,7 +90,7 @@ The model excludes intermediate effect traces, proof bytes, provider callbacks, 
 
 The trusted model export includes the actual policy/subject/specification, both obligation definitions and their dependencies, plus `propext`, `Classical.choice` and `Quot.sound`. An auditor obtains its expected SHA-256 from an independently reviewed and controlled build. A producer's self-reported digest is not a trust anchor.
 
-The producer exports public proof data using the pinned official tools:
+The producer exports public proof data using the pinned official tools. They read a compiled module as it is, also when its source has changed, so build the library modules that the proof imports first:
 
 ```sh
 lake env leanexport Your.Proof.Module -- \

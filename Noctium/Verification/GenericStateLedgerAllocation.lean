@@ -12,7 +12,7 @@ theorem lowerEntrypoint_instruction_count (state : List StateDecl)
     (entry : Entrypoint) (json : Json) (program : Program)
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
     (decoded : NativeRelationJson.decode json = .ok program) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2.instructions.size =
         program.instructions.length := by
   obtain ⟨plan, _, instructions, planAccepted, _, _, _, exactBodyInstructions,
@@ -30,7 +30,7 @@ theorem lowerEntrypoint_instruction_count (state : List StateDecl)
 The native validator separately checks row count and output-vector width. -/
 theorem lowerEntrypoint_allocation_bounds (state : List StateDecl) (entry : Entrypoint)
     (json : Json) (lowered : Zkir.lowerEntrypoint state entry = .ok json) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       let body := ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2
       body.next ≤ body.outputDefinitions ∧
         body.outputDefinitions ≤ body.instructions.size * Native.maxVectorLength ∧
@@ -46,7 +46,7 @@ bound comes from the accepted lowering itself and is independent of decoded
 instruction-row count. -/
 theorem lowerEntrypoint_budget (state : List StateDecl) (entry : Entrypoint)
     (json : Json) (lowered : Zkir.lowerEntrypoint state entry = .ok json) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2.next ≤
         Native.maxInstructions * Native.maxVectorLength := by
   obtain ⟨plan, planAccepted, names, outputs, rows⟩ :=

@@ -1030,10 +1030,10 @@ private def resolveModuleStateKind (limits : Limits) (span : SourceSpan)
   | .map key value => do
     let recordValue := moduleRecordType? types value
     if let some recordKey := moduleRecordType? types key then
-      discard <| (LedgerValueType.ledgerRecordWriteFields
+      discard <| (LedgerValueType.ledgerRecordFields
         recordKey.environment recordKey.value).mapError fun message => {span, message}
       if let some recordValue := recordValue then
-        discard <| (LedgerValueType.ledgerRecordWriteFields
+        discard <| (LedgerValueType.ledgerRecordFields
           recordValue.environment recordValue.value).mapError fun message => {span, message}
         return .tree (.recordMapComposite recordKey.environment recordKey.value
           recordValue.environment recordValue.value)
@@ -1045,7 +1045,7 @@ private def resolveModuleStateKind (limits : Limits) (span : SourceSpan)
     if keyTy.isOpaqueBytes || keyTy.isOpaqueString then
       fail span "opaque types are not supported by module Map state specialization"
     if let some recordValue := recordValue then
-      discard <| (LedgerValueType.ledgerRecordWriteFields
+      discard <| (LedgerValueType.ledgerRecordFields
         recordValue.environment recordValue.value).mapError fun message => {span, message}
       return .tree (.map keyTy (.composite recordValue.environment recordValue.value))
     let valueTy ← resolveModuleMapValueType limits span types naturals value
@@ -1489,7 +1489,7 @@ private def resolveConstructorInputs (expansion : Expansion) (root : ModuleInsta
       | .tree (.composite environment type) => do
         unless binding.parameterName.isEmpty do
           fail binding.span "record module constructor inputs use named field parameters"
-        let fields ← match LedgerValueType.cellWriteRecordFields environment type with
+        let fields ← match LedgerValueType.cellRecordFields environment type with
           | .ok fields => pure fields
           | .error message => fail binding.span message
         let ordered ← orderRecordFields binding.span fields binding.recordFields
@@ -1565,7 +1565,7 @@ private def resolveModuleRecordMapKey (span : SourceSpan)
     (stateKind : String) : Except Diagnostic (List LedgerFieldExpr × List StateInputCheck) := do
   match key with
   | .argument name disclosed => do
-    let fields ← (LedgerValueType.ledgerRecordWriteFields environment type).mapError fun message =>
+    let fields ← (LedgerValueType.ledgerRecordFields environment type).mapError fun message =>
       {span, message}
     let (values, check) ← lowerRecordInput span environment type fields stateKind name disclosed
     pure (values, [check])
@@ -1633,7 +1633,7 @@ private def resolveContractEffect (expansion : Expansion) (moduleInstance : Modu
   | .writeRecordCell target values => do
     let (identity, fieldName, kind) ← resolveState target
     let (environment, type) ← recordCellType effectSpec.span kind
-    let fields ← match LedgerValueType.cellWriteRecordFields environment type with
+    let fields ← match LedgerValueType.cellRecordFields environment type with
       | .ok fields => pure fields
       | .error message => fail effectSpec.span message
     let ordered ← orderRecordFields effectSpec.span fields values
@@ -1650,7 +1650,7 @@ private def resolveContractEffect (expansion : Expansion) (moduleInstance : Modu
       let value := if disclosed then Expr.disclose effectSpec.span source else source
       pure (.writeCell fieldName ty value, [identity], [.scalar name ty effectSpec.span "Cell"])
     | .tree (.composite environment type) => do
-      let fields ← (LedgerValueType.cellWriteRecordFields environment type).mapError fun message =>
+      let fields ← (LedgerValueType.cellRecordFields environment type).mapError fun message =>
         {span := effectSpec.span, message}
       let (values, layout) ← lowerRecordInput effectSpec.span environment type fields "Cell" name disclosed
       pure (.writeCompositePath fieldName [] type values, [identity], [layout])
@@ -1667,7 +1667,7 @@ private def resolveContractEffect (expansion : Expansion) (moduleInstance : Modu
         keyChecks ++ [.scalar name valueTy effectSpec.span "Map"])
     | .tree (.map keyTy (.composite environment type)) => do
       let (pathKey, keyChecks) ← resolveModuleMapKey effectSpec.span keyTy key "Map key"
-      let fields ← (LedgerValueType.ledgerRecordWriteFields environment type).mapError fun message =>
+      let fields ← (LedgerValueType.ledgerRecordFields environment type).mapError fun message =>
         {span := effectSpec.span, message}
       let (values, layout) ← lowerRecordInput effectSpec.span environment type fields "Map" name disclosed
       pure (.writeCompositePath fieldName [pathKey] type values, [identity], keyChecks ++ [layout])
@@ -1681,7 +1681,7 @@ private def resolveContractEffect (expansion : Expansion) (moduleInstance : Modu
     | .tree (.recordMapComposite keyEnvironment keyType valueEnvironment valueType) => do
       let (keyValues, keyChecks) ← resolveModuleRecordMapKey effectSpec.span
         keyEnvironment keyType key "Map key"
-      let fields ← (LedgerValueType.ledgerRecordWriteFields valueEnvironment valueType).mapError
+      let fields ← (LedgerValueType.ledgerRecordFields valueEnvironment valueType).mapError
         fun message => {span := effectSpec.span, message}
       let (valueValues, valueCheck) ← lowerRecordInput effectSpec.span valueEnvironment
         valueType fields "Map" name disclosed

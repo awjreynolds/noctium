@@ -1,0 +1,151 @@
+# Code rules
+
+One command checks the code rules. A person, an agent and CI run it the same way, from the root of the repository:
+
+```sh
+uv run --project scripts/code_rules scripts/check-code-rules.py
+```
+
+It takes seconds and builds nothing. It needs [uv](https://docs.astral.sh/uv/), Git, Ruby and Cargo. Run `source scripts/noctium-dev-env.sh` first if `cargo` is not on your PATH. uv installs the exact tool versions in `scripts/code_rules/uv.lock`. New files count before you add them to Git, except for `unrun-test-file`, which reads only the files that Git tracks.
+
+## No comments in code
+
+A comment lets a gap stay open. Say it in a name, a type, a test or a guide. A gap or a limit becomes a failing check or an issue.
+
+The ban covers Lean, Rust, TypeScript, JavaScript, Python, shell, Swift, Kotlin, YAML, C, C++, Ruby and HTML. It also covers shell code in a workflow step, and Lean, Python, JavaScript and shell code in a shell heredoc.
+
+The check stops when it meets a file that it cannot read. A code file must be UTF-8 text with one of the endings in `scripts/code_rules/sources.py`. The same file lists what no rule reads:
+
+- `.bin`, `.compact`, `.hex`, `.license`, `.lock`, `.md`, `.modulemap`, `.params`, `.patch`, `.pbxproj`, `.png`, `.sha256`, `.state`, `.svg`, `.txt`, `.verifier`, `.xcscheme` and `.zkir`
+- `.gitignore`, `CODEOWNERS`, `LICENSE` and `lean-toolchain`
+
+`.json` and `.toml` files count as data. Only the rules for records and for Cargo features read them. For another ending, write rules first. If it holds no code, add it to both lists.
+
+These stay allowed:
+
+- shebang, SPDX and copyright lines
+- documentation of a public item: `/-- -/`, `///`, `/** */`, a docstring, and one module text before the first declaration
+- the expected message of `#guard_msgs`
+- text that a tool requires: the version after a pinned action, `# shellcheck source=`, and `@ts-expect-error` in a test
+
+Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "...")]`, `#[ignore = "..."]`.
+
+## The rules
+
+| Rule | What it refuses | The harm |
+| --- | --- | --- |
+| `comment` | a comment, a string that stands alone, a second module text | it excuses a gap |
+| `private-doc` | documentation on a private item or inside a function | it is a comment in another form |
+| `excuse` | "for now", "not yet", TODO and the like in documentation or a reason | the gap stays open |
+| `unproved` | `sorry`, `admit`, `axiom`, `native_decide`, `bv_decide`, no kernel check | a claim that nobody proved |
+| `outside-kernel` | `partial`, `unsafe`, `implemented_by`, `extern` in `Noctium/` and `proofs/` | no theorem covers what runs |
+| `proof-budget` | more `maxHeartbeats`, counted in thousands per file. No limit counts as 1,000,000 | proofs get slower until nobody runs them |
+| `suppressed-check` | `allow` without a reason, `noqa`, `@ts-ignore`, `any`, `linter.* false`, `ast-grep-ignore` | a tool stops looking |
+| `swallowed-error` | an unused `Result`, `\|\| true`, `set +e`, an empty `catch`, a broad `except`, `continue-on-error` | a failure looks like success |
+| `lost-name` | a Python name that is defined twice or never | the first of two equal tests never runs |
+| `shell-warning` | a ShellCheck warning | a failed command goes unseen, or a word splits |
+| `panic` | `unwrap`, `expect`, `panic!` in the runtime outside tests | one bad input stops the host application |
+| `skipped-test` | a test that can skip itself | it looks green and checks nothing |
+| `unrun-test-file` | a test file that no workflow step names | it breaks and nobody sees it |
+| `unrun-test` | a Rust test that no job runs and no program in `startedBy` starts, also when a list gives the reason | the same |
+| `either-outcome` | a Rust test with `if let Ok(..) = call { assert }` and no `else`, or an empty `Err(_) => {}` beside an assertion | it passes when the call fails and when it works |
+| `ledger-name` | a Rust test on `FakeChain`, a scripted node or `LedgerState::new` whose name says finalized, localnet, ledger, node or on_chain | a reader takes it for a run on a real ledger. Put `fake`, `scripted` or `in_memory` in the name |
+| `unknown-feature` | a Cargo feature that no crate has, in a workflow, a script or the SDKs | the command fails, and the tests after it never run |
+| `vague-refusal` | `assert.throws(call)`, `assert.throws(call, TypeError)`, `assert.throws(call, "text")`, `assertRaises(ValueError)` without a look at the error | the test passes for the wrong reason |
+| `stand-in` | a mock or simulator in a script that is no unit test, or in a record that says it is live | it is no evidence |
+| `comparison-evidence` | a comparison with Compact's in-process runtime that writes to an `evidence` path, or whose result does not say what it is | a comparison in Compact's in-process runtime passes for release evidence |
+| `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
+| `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
+| `unpublished-version` | what `check-midnight-versions.py` refuses | we name a version that does not exist |
+
+The command also runs `check-refusal-guards.py` and `check-bare-refusals.py`. They refuse vague Lean and Rust refusal tests. `check-runtime-suites.py` stays a separate check. It asks for a reason and an owner for each Rust test that no job runs, and `unrun-test` counts those tests. A job that a person starts counts as a job.
+
+## Undefined names in JavaScript and TypeScript
+
+A line that uses a name which nothing defines stops only when it runs. A worker that runs in Chrome alone can keep such a line for a long time. This check reads every `.js`, `.mjs`, `.cjs`, `.ts`, `.cts`, `.mts`, `.jsx` and `.tsx` file with the TypeScript compiler of the SDK and reports those names:
+
+```sh
+npm ci --prefix sdk/typescript --ignore-scripts
+node scripts/check-unbound-names.mjs
+```
+
+- It allows the global names of Node. A file listed as a browser file may also use the browser names in the script. Add a name or a file there when a new browser file needs it.
+- It reads a fragment together with the worker that a replay adds it to.
+- It does not read scripts inside HTML pages, or programs written as text inside other files.
+- It does not see a Node name such as `process` in a file that runs only in a browser.
+
+## Comparisons with Compact
+
+A program in `tests/compact/` that runs Compact's JavaScript makes no proof and calls no ledger. Its result must carry this field, at the top or in the object that holds the comparison:
+
+```json
+"comparison": "Compact JavaScript, without proof and without ledger"
+```
+
+A record under `tests/` that names such a program needs the field. So does the source of a program that writes to a path from its arguments or the environment. The program writes the field when it runs. Do not add it to a record by hand.
+
+## Records of runs
+
+A record in `docs/development/`, `docs/compatibility/native-*.json`, or a JSON file under `tests/` or `sdk/` whose name says evidence, receipt, readback, replay, comparison or observation, comes from a run. Do not edit it by hand. Compare your branch before you hand it off:
+
+```sh
+git fetch origin
+uv run --project scripts/code_rules scripts/check-code-rules.py --base origin/main
+```
+
+A local `main` can be old, and then the comparison is wrong. The list of known hits is compared with it too. CI does the same for a pull request. No list of known hits excuses `relabelled-record`.
+
+- A changed value needs a changed mark in the smallest object around it that has marks: a time, a duration, one of our commits, a run ID, a transaction, block or contract, or another measured number. The commit of a tool, a version number and the size of a pinned file are no marks.
+- A removed value is a change too. Another number is no mark for it, because a failed case can go together with its count. It needs a new time, duration, commit, run ID, transaction, block or contract.
+- A removed item of a list needs such a mark outside its list too. A new mark in another item shows only that this other item ran again.
+- A renamed or copied record is compared with the old one.
+- A record without marks is refused when only names, versions, digests or commands changed. The program that writes it must first add a time or a commit.
+- A Lean report that lists axioms needs no mark when a script in `scripts/proofs/` pins its SHA-256. The replay makes the same report again and compares it.
+- To correct a claim without a new run, set the `status` of the entry to `needs evidence`. The values in such an entry may change or go.
+
+## Known hits
+
+`scripts/code_rules/known-hits.json` has one line per file with the number of hits that existed when a rule came. The list may only get shorter.
+
+- A new hit fails, with its place and what to do.
+- A repaired hit must leave the list. Run the command with `--update`. That never raises a number.
+- When you rename or split a file, move its numbers by hand. The reviewer sees the change.
+- With `--base`, the total of a rule may not be higher than at the merge base. Only a rule that is new since then may bring hits. If the merge base has no list, the check prints `NOT COMPARED` and the totals start with your list. A rule that now sees more needs its new hits repaired in the same change.
+- Only a joint merge of older branches makes a new list. Delete the file, run `--update`, and compare the totals with the branches. For `--base`, use `origin/main` after `git fetch`.
+
+List the hits of one rule, below a path if you like:
+
+```sh
+uv run --project scripts/code_rules scripts/check-code-rules.py --show swallowed-error runtime/
+```
+
+## Add a rule
+
+Add a rule when a mistake can come back and a tool can see it. Name the harm it prevents. A rule for taste does not belong here.
+
+1. Look at the hits first. Many false hits mean that the rule is wrong.
+2. Write it for [ast-grep](https://ast-grep.github.io/guide/rule-config.html) in `scripts/code_rules/rules/`. Rules for Lean are in `lean.py`, on a scanner for comments and strings. End the rule ID with the language. A condition that several rules share is in `scripts/code_rules/utils/`.
+3. Add the harm and the remedy to `RULES` in `scripts/check-code-rules.py`.
+4. Add an example that must be refused and one that must pass to `tests/test_code_rules.py`. Break the rule and see the test fail.
+
+```sh
+uv run --project scripts/code_rules python -B tests/test_code_rules.py
+```
+
+## What the rules cannot see
+
+- The list counts hits per file. One comment that replaces another does not show.
+- Comments in Compact, TOML and Lake files that are not Lean are not read. Code inside a string of another program is not read, except in heredocs.
+- A public item can still carry a poor text. The word list finds only common excuses.
+- `let _ = call()` counts for every call, because the check does not know the types.
+- `startedBy` in `docs/compatibility/runtime-suites.json` names the program or live recipe that starts a test on a node. `check-runtime-suites.py` refuses a file that does not name the test, or names it only in a comment or a skip list. The check reads the text and does not see whether the program uses the name. It also does not show that a run passed. See the receipt of the run.
+- `unrun-test` reads the crates in the `runtime/` workspace. Rust tests elsewhere, as in `scripts/proofs/native/`, are not counted.
+- `ledger-name` reads the test function only. A fake ledger behind a helper function does not show.
+- `either-outcome` does not know that an earlier line checked the result. Use `match` with both outcomes there.
+- `unknown-feature` does not follow a variable, but it reads the text given to a variable named `features`.
+- `comparison-evidence` finds a record by the name of its program in the text. It reads `tests/`, not the receipts in `docs/development/` that also cite a comparison.
+- `relabelled-record` believes a mark. It cannot tell that somebody typed a new date by hand, or put a passed case with its own time in the place of a failed one.
+- `relabelled-record` lets a removed named value, such as one case of an object of cases, pass when another value in the same object has a new mark.
+- A record without marks may lose its meaning in other ways: a changed result passes there. Text and binary records are not compared.
+- A record that is deleted as a whole is not reported.
+- `stand-in` refuses a record only when it names the stand-in.

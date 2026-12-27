@@ -1,6 +1,11 @@
-#![cfg(feature = "zkir-321")]
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::refused;
+#[path = "common/constraints.rs"]
+mod constraints;
 
-use base_crypto::fab::AlignedValue;
+use base_crypto::{fab::AlignedValue, hash::persistent_hash};
+use constraints::{ASSERTION, Classes, HASH, Relation, alias_byte};
 use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -104,12 +109,80 @@ fn source_persistent_hash_matches_known_account_vectors_and_binds_ledger_keys() 
         &initial,
         params,
         address,
+    )
+    .unwrap();
+    refused(
+        wrong_expected.preimage.check(&circuit),
+        "Failed direct assertion",
     );
-    if let Ok(execution) = wrong_expected {
-        assert!(check(&execution, &circuit).is_err());
-    }
 
     // Keep the published key and native transcript fixed while changing the private secret.
     second.preimage.private_transcript[0] = Fr::from(255u64);
-    assert!(check(&second, &circuit).is_err());
+    refused(
+        second.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
+}
+
+#[test]
+fn each_persistent_hash_constraint_is_noticed_or_repeated_by_another_instruction() {
+    let relation = Relation::new(CIRCUIT);
+    let plan: Plan = serde_json::from_str(PLAN).unwrap();
+    let initial = create_state(&plan, &BTreeMap::from([("registered".into(), json!([]))])).unwrap();
+    let secret: [u8; 32] = std::array::from_fn(|index| index as u8 + 1);
+    let expected = persistent_hash(&secret).0;
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let mut claim = prepare(
+        &plan,
+        &inputs(&secret, &expected),
+        &initial,
+        params,
+        address,
+    )
+    .unwrap();
+    check(&claim, &relation.without(&[])).unwrap();
+    let width = |name: &str, bits: u32| relation.find(&format!("constrain_bits {name} {bits}"));
+    let start = relation.offset("private_input", "%input_secret_byte_0");
+    for byte in 0..31 {
+        let mut altered = claim.preimage.clone();
+        alias_byte(&mut altered.private_transcript[start..start + 31], byte);
+        let name = format!("%input_secret_byte_{byte}");
+        relation.refused_only_by(width(&name, 8), &mut claim, &altered, &name);
+    }
+    // persistent_hash checks the width of this byte, which fills a field element of its own.
+    let last = "%input_secret_byte_31";
+    let altered = relation.with_input(&claim.preimage, "private_input", last, &[Fr::from(256u64)]);
+    relation.refused_again(&[width(last, 8)], HASH, &altered, last);
+
+    let mut wide = [0; 32];
+    wide[31] = 1;
+    for (name, bits, value) in [
+        ("%input__noctium_bytes32_expected_high", 8, Fr::from(256u64)),
+        (
+            "%input__noctium_bytes32_expected_low31",
+            248,
+            Fr::from_le_bytes(&wide).unwrap(),
+        ),
+    ] {
+        let altered = relation.with_public(&claim, name, value);
+        relation.refused_only_by(width(name, bits), &mut claim, &altered, name);
+    }
+
+    let found = "%input_found";
+    let member = relation.find("assert %input_found == 0x01");
+    let mut absent = relation.with_input(&claim.preimage, "public_input", found, &[Fr::from(0u64)]);
+    for place in relation.published(&claim, "%v65") {
+        absent.public_transcript_inputs[place] = Fr::from(0u64);
+    }
+    relation.refused_only_by(member, &mut claim, &absent, found);
+    // The assertion and cond_select also need the membership result to be one or a boolean.
+    let boolean = relation.find(&format!("constrain_to_boolean {found}"));
+    let two = relation.with_input(&claim.preimage, "public_input", found, &[Fr::from(2u64)]);
+    relation.refused_again(&[boolean], ASSERTION, &two, found);
+    relation.assert_classes(&Classes {
+        noticed: 31 + 2 + 1,
+        repeated: 2,
+        ..Classes::default()
+    });
 }

@@ -1,12 +1,14 @@
 //! Exact choice and optional-field parity against the pinned Compact reference.
-#![cfg(feature = "zkir-321")]
 
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{Alignment, AlignmentAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::{ops::LogEventType, state::StateValue};
+use refusal::refused_in;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -36,8 +38,8 @@ fn standard_event_optional_and_address_flags_match_pinned_compact() -> Result<()
     let compact: Value = serde_json::from_str(include_str!(
         "../../tests/standard-event-flag-branches-compact.json"
     ))?;
-    assert_eq!(compact["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     let expected_cases = compact["cases"].as_array().expect("Compact flag cases");
     assert_eq!(expected_cases.len(), 4);
     let fixed_inputs: BTreeMap<String, Value> = compact["nativeInputs"]
@@ -121,9 +123,10 @@ fn standard_event_optional_and_address_flags_match_pinned_compact() -> Result<()
 
     let mut first = first_execution.expect("first flag case");
     first.preimage.public_transcript_inputs = alternate_tape.expect("alternate flag tape");
-    assert!(
-        check(&first, &circuit).is_err(),
-        "a substituted flag tape must fail"
+    refused_in(
+        "a substituted flag tape must fail",
+        first.preimage.check(&circuit),
+        "Public transcript input mismatch",
     );
     Ok(())
 }

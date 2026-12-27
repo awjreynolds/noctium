@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs":
  ["Scalar<BLS12-381>",
   "Scalar<BLS12-381>",
@@ -518,13 +518,7 @@
     "%input__noctium_bytes_lateProfileDigest_0",
     "%input__noctium_bytes_lateProfileDigest_1"],
    "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -548,13 +542,7 @@
     "%input__noctium_bytes_firstReceiptDigest_1"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x92"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -579,13 +567,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x92"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -605,13 +587,7 @@
    "a": "0x01"},
   {"op": "impact", "inputs": ["0x0c", "0x01", "0x01", "%v0"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -635,7 +611,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x00",
     "0x02",
     "0x01",
@@ -659,7 +635,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x00",
     "0x02",
     "0x01",
@@ -678,13 +654,7 @@
     "%input__noctium_bytes_lateStored_digest_0",
     "%input__noctium_bytes_lateStored_digest_1"],
    "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -699,13 +669,7 @@
   {"op": "impact", "inputs": ["0x19"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -725,13 +689,7 @@
    "a": "0x01"},
   {"op": "impact", "inputs": ["0x0c", "0x01", "0x01", "%v2"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -755,7 +713,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x00",
     "0x02",
     "0x01",
@@ -774,13 +732,7 @@
     "%input__noctium_bytes_retained_digest_0",
     "%input__noctium_bytes_retained_digest_1"],
    "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -802,13 +754,7 @@
     "%input__noctium_bytes_firstProfileDigest_1"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x92"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -831,13 +777,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x92"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -855,13 +795,7 @@
    "a": "0x01"},
   {"op": "impact", "inputs": ["0x0c", "0x01", "0x01", "%v4"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -883,7 +817,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x01",
     "0x01",
     "0x20",
@@ -905,7 +839,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x01",
     "0x01",
     "0x20",
@@ -922,13 +856,7 @@
     "%input__noctium_bytes_lateProfileStored_digest_0",
     "%input__noctium_bytes_lateProfileStored_digest_1"],
    "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -941,13 +869,7 @@
   {"op": "impact", "inputs": ["0x19"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x91"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -965,13 +887,7 @@
    "a": "0x01"},
   {"op": "impact", "inputs": ["0x0c", "0x01", "0x01", "%v6"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -993,7 +909,7 @@
    "inputs":
    ["0x51",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x01",
     "0x01",
     "0x20",

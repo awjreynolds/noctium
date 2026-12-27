@@ -31,6 +31,22 @@ private theorem select_condition_valid {types : TypeEnv} {condition : Expr .bool
   cases value
   exact conditionValid
 
+private theorem sourceAlignedValid_of_fields (types : TypeEnv) (value : Impact.Aligned)
+    (valid : ∀ field ∈ value.fields, field.validate Capabilities.crypto types = .ok ()) :
+    ImpactOperationAgreement.SourceAlignedValid types value := by
+  cases value with
+  | field expression | sized _ expression =>
+      change expression.validate Capabilities.scalarFragment types = .ok ()
+      exact valid expression (by simp [Impact.Aligned.fields])
+  | bitExpr expression =>
+      change expression.validate Capabilities.scalarFragment types = .ok ()
+      have selectorValid :
+          (Expr.select expression (.native 1) (.native 0)).validate
+            Capabilities.crypto types = .ok () :=
+        valid (.select expression (.native 1) (.native 0)) (by simp [Impact.Aligned.fields])
+      simpa [Capabilities.scalarFragment] using select_condition_valid selectorValid
+  | _ => trivial
+
 /-- Every scalar source operand is valid when all encoded fields validate.
 For boolean expressions, the condition appears inside the encoded Native
 selector, so validation of that field supplies the operand's validation. -/
@@ -39,52 +55,26 @@ theorem sourceOperandsValid_of_fields (types : TypeEnv) (operation : Impact.Op)
       field.validate Capabilities.crypto types = .ok ()) :
     ImpactOperationAgreement.SourceOperandsValid types operation := by
   cases operation with
-  | mapIndex slot key =>
-    cases key with
-    | field expression =>
-      change expression.validate Capabilities.scalarFragment types = .ok ()
-      exact valid expression (by simp [Impact.Op.fields, Impact.Aligned.fields])
-    | _ => trivial
+  | mapIndex slot value =>
+      exact sourceAlignedValid_of_fields types value fun field inside =>
+        valid field (by simp [Impact.Op.fields, inside])
   | push value storage =>
-    cases value with
-    | field expression =>
-      change expression.validate Capabilities.scalarFragment types = .ok ()
-      exact valid expression (by simp [Impact.Op.fields, Impact.Aligned.fields])
-    | bitExpr expression =>
-      change expression.validate Capabilities.scalarFragment types = .ok ()
-      have selectorValid :
-          (Expr.select expression (.native 1) (.native 0)).validate
-            Capabilities.crypto types = .ok () :=
-        valid (.select expression (.native 1) (.native 0))
-          (by simp [Impact.Op.fields, Impact.Aligned.fields])
-      simpa [Capabilities.scalarFragment] using
-        select_condition_valid selectorValid
-    | _ => trivial
+      exact sourceAlignedValid_of_fields types value fun field inside =>
+        valid field (by simp [Impact.Op.fields, inside])
   | popeq value =>
-    cases value with
-    | field expression =>
-      change expression.validate Capabilities.scalarFragment types = .ok ()
-      exact valid expression (by simp [Impact.Op.fields, Impact.Aligned.fields])
-    | bitExpr expression =>
-      change expression.validate Capabilities.scalarFragment types = .ok ()
-      have selectorValid :
-          (Expr.select expression (.native 1) (.native 0)).validate
-            Capabilities.crypto types = .ok () :=
-        valid (.select expression (.native 1) (.native 0))
-          (by simp [Impact.Op.fields, Impact.Aligned.fields])
-      simpa [Capabilities.scalarFragment] using
-        select_condition_valid selectorValid
-    | _ => trivial
+      exact sourceAlignedValid_of_fields types value fun field inside =>
+        valid field (by simp [Impact.Op.fields, inside])
   | _ => trivial
+
+private def alignedSupported : Impact.Aligned → _root_.Bool
+  | .field expression | .sized _ expression => (certify expression).isSome
+  | .bitExpr expression => (certify expression).isSome
+  | _ => _root_.Bool.true
 
 /-- Check only the source expression admissions used by the scalar Impact
 fragment. Opcode and plan-shape acceptance remain separate checks. -/
 def operandsSupported : Impact.Op → _root_.Bool
-  | .mapIndex _ (.field expression) => (certify expression).isSome
-  | .push (.field expression) _ => (certify expression).isSome
-  | .push (.bitExpr expression) _ => (certify expression).isSome
-  | .popeq (.field expression) => (certify expression).isSome
-  | .popeq (.bitExpr expression) => (certify expression).isSome
+  | .mapIndex _ value | .push value _ | .popeq value => alignedSupported value
   | _ => _root_.Bool.true
 
 private theorem scalarExpression_of_certified {ty : Ty} {expression : Expr ty}
@@ -94,30 +84,21 @@ private theorem scalarExpression_of_certified {ty : Ty} {expression : Expr ty}
   | none => simp [certificate] at checked
   | some certified => exact certified.down
 
+private theorem sourceAlignedAdmitted_of_check (value : Impact.Aligned)
+    (checked : alignedSupported value = _root_.Bool.true) : ScalarAlignedAdmission value := by
+  cases value with
+  | field expression | sized _ expression | bitExpr expression =>
+      exact scalarExpression_of_certified checked
+  | _ => trivial
+
 /-- A successful checker result provides exactly the operand admissions used
 by source-to-wire projection. -/
 theorem sourceOperandsAdmitted_of_check (operation : Impact.Op)
     (checked : operandsSupported operation = _root_.Bool.true) :
     ScalarOperandAdmission operation := by
   cases operation with
-  | mapIndex slot key =>
-    cases key with
-    | field expression =>
-      change (certify expression).isSome = _root_.Bool.true at checked
-      exact scalarExpression_of_certified checked
-    | _ => trivial
-  | push value storage =>
-    cases value with
-    | field expression | bitExpr expression =>
-      change (certify expression).isSome = _root_.Bool.true at checked
-      exact scalarExpression_of_certified checked
-    | _ => trivial
-  | popeq value =>
-    cases value with
-    | field expression | bitExpr expression =>
-      change (certify expression).isSome = _root_.Bool.true at checked
-      exact scalarExpression_of_certified checked
-    | _ => trivial
+  | mapIndex _ value | push value _ | popeq value =>
+      exact sourceAlignedAdmitted_of_check value checked
   | _ => trivial
 
 end Noctium.Verification.ImpactOperandValidation

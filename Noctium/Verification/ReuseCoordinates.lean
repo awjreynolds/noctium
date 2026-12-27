@@ -4,14 +4,15 @@ import Noctium.Verification.ReuseCompiled
 `y` is cached with the row that opens it and the two equality checks, and the
 opened coordinates of any point are cached by the point.
 
-Which semantics: the evaluator is arbitrary. In an off-circuit `check`,
-`from_coordinates` reads `y` and the lowest bit of `x` only. A verified proof
-needs the exact pair. Sharing is sound under both, because each is a function of
-the two operands. `reconstruction_exact` then shows that the retained checks
-force the opened coordinates to equal `x` and `y` whichever one is used. -/
+Which semantics: the evaluator is arbitrary. On ZKIR 4.0.0-rc.2, an off-circuit
+`check` tests the curve equation with both coordinates, then the subgroup. The
+prover stops at the same check. Sharing is sound for any rule that is a function
+of the two operands. `reconstruction_exact` then shows that the retained checks
+force the opened coordinates to equal `x` and `y` whichever rule is used. -/
 namespace Noctium.Verification.ReuseCoordinates
 
-open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
+open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCode ReuseKeys
+  ReuseTrace
   ReuseReroute ReuseProgram ReuseExact ReuseCompiled
 
 /-- The row that opens one point into its affine coordinates. -/
@@ -55,27 +56,38 @@ theorem open_exact {layout : String → Json} {state final : LowerState} {point 
   simp only [List.mem_cons, List.not_mem_nil, or_false] at made
   rcases made with rfl | rfl <;> assumption
 
-/-- Opened coordinates in an accepted circuit are shared exactly. -/
-theorem circuit_open_exact {circuit : Circuit} {program : Json}
-    (accepted : lowerCircuit circuit = .ok program) {state : LowerState} {point x y : String}
-    (earlier : Earlier fabLayout state ((lowerBody (Passes.pruneCircuit circuit)).run {}).2)
-    (member : (point, (x, y)) ∈ state.pointCoordinates) :
-    OpenExact state ((lowerBody (Passes.pruneCircuit circuit)).run {}).2 point x y :=
-  open_exact earlier.traced (circuit_reuse_exact accepted).2.1.traced earlier.grows member
+/-- What is true of an opened point found in the cache. -/
+def OfPoint (holds : LowerState → String → String → String → Prop) (here : LowerState) :
+    Found → Prop
+  | .point name x y => holds here name x y
+  | .row .. => True
 
-/-- Opened coordinates in an accepted ledger call are shared exactly. -/
+theorem keeps_open {layout : String → Json} {operation : StateM LowerState Unit}
+    (keeps : Keeps True layout [] operation) :
+    Lookups layout operation (OfPoint (OpenExact · (operation.run {}).2)) :=
+  keeps_lookups keeps fun _ found earlier member =>
+    match found, member with
+    | .point .., member => open_exact earlier.traced keeps.run earlier.grows member
+    | .row _ _, _ => trivial
+
+/-- Every reuse of opened coordinates while lowering an accepted circuit is exact. -/
+theorem circuit_open_exact {circuit : Circuit} {program : Json}
+    (accepted : lowerCircuit circuit = .ok program) :
+    let body := lowerBody (Passes.pruneCircuit circuit)
+    Native.arrayField program "instructions" = .ok (body.run {}).2.instructions ∧
+      Lookups fabLayout body (OfPoint (OpenExact · (body.run {}).2)) :=
+  ⟨(circuit_reuse_exact accepted).1, keeps_open (keeps_body fabLayouts _)⟩
+
+/-- Every reuse of opened coordinates while lowering an accepted ledger call is
+exact. -/
 theorem entrypoint_open_exact {state : List StateDecl} {entry : Entrypoint} {program : Json}
     (accepted : lowerEntrypoint state entry = .ok program) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
-      ∀ {state : LowerState} {point x y : String},
-        Earlier fabLayout state
-          ((lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2 →
-        (point, (x, y)) ∈ state.pointCoordinates →
-        OpenExact state ((lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2
-          point x y := by
-  obtain ⟨plan, planned, _, whole, _⟩ := entrypoint_reuse_exact accepted
-  exact ⟨plan, planned, fun earlier member =>
-    open_exact earlier.traced whole.traced earlier.grows member⟩
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      let body := lowerEntrypointBody (Passes.pruneEntrypoint entry) plan
+      Native.arrayField program "instructions" = .ok (body.run {}).2.instructions ∧
+        Lookups fabLayout body (OfPoint (OpenExact · (body.run {}).2)) := by
+  obtain ⟨plan, planned, rows, _⟩ := entrypoint_reuse_exact accepted
+  exact ⟨plan, planned, rows, keeps_open (keeps_entrypointBody fabLayouts _ plan)⟩
 
 /-- An accepted equality row reads one value from both operands. -/
 def EqualityRule (evaluate : Evaluator) : Prop :=
@@ -155,7 +167,7 @@ theorem reconstruction_exact {layout : String → Json} {evaluate : Evaluator}
     simp [compound, plain] at simple
   | nativeToBool => exact absurd (congrArg Prod.fst spelled) (by simp)
   | boolGate =>
-    rename_i opcode _ _ _ _ _ _
+    rename_i opcode _ _ _ _ _ _ _
     have parts := tagged opcode "typed_bool" (by decide)
     have tag : "typed_bool" ++ ":" = "typed_bool:" := by decide
     rw [tag] at parts

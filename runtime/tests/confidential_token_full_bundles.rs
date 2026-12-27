@@ -51,8 +51,8 @@ fn complete_token_bundles_admit_and_reject_substitutions() {
         let pin = data["manifestSha256"].as_str().unwrap();
         let bundle = load(&root, name, pin);
         assert_eq!(
-            bundle.manifest().compiler.source_revision,
-            pins["compilerRevision"].as_str().unwrap()
+            bundle.manifest().compiler.source_digest,
+            pins["compilerDigest"].as_str().unwrap()
         );
         assert_eq!(
             artifacts::digest(bundle.file(Role::Metadata).unwrap()),

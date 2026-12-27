@@ -36,9 +36,15 @@ private def sourceCellSlot (contract : Contract) (cellName : String) : Except St
     | throw s!"unknown state cell '{cellName}'"
   let some cell := contract.state[slot]?
     | throw s!"unknown state cell '{cellName}'"
-  unless cell.kind == .cell (.uint uint128Maximum) && cell.cellAlignment? == some .u128 do
-    throw s!"state cell '{cellName}' is not an aligned UInt 128 root cell"
+  unless cell.kind == .cell (.uint uint128Maximum) do
+    throw s!"state cell '{cellName}' is not a UInt 128 root cell"
   pure slot
+
+/-- The number of ledger operations before a plan operation. -/
+private def precedingGroups (contract : Contract) (plan : Impact.Plan) (operation : Nat) :
+    Except String Nat := do
+  let preceding : Impact.Plan := {operations := plan.operations.take operation}
+  pure (← preceding.nestRoot contract.state.length).fieldGroups.length
 
 /-- Check that the named source read lowers to the exact unconditional
 `Popeq(Bytes(16), value)` transcript operation for its declared root cell. -/
@@ -84,15 +90,6 @@ def check (contract : Contract) (entrypointName cellName destination : String) :
   unless read.ty == .uint uint128Maximum && read.components.isEmpty && read.schema.isNone &&
       read.guard.isNone do
     throw s!"Impact read '{destination}' does not match a scalar UInt128 ledger input"
-  let some (sourceCell, sourceSlot, popeqFields) := read.rootCellRead
-    | throw s!"Impact read '{destination}' has no direct root-cell provenance"
-  unless sourceCell == cellName && sourceSlot == cellSlot do
-    throw "Impact read provenance does not bind the requested root cell"
-  let popeqInput ← match popeqFields with
-    | [.native 0x0c, .native 1, .native 16, .cast .native (.ref name)] => pure name
-    | _ => throw "Impact read is not an exact UInt128 Bytes(16) Popeq"
-  unless popeqInput == destination do
-    throw "Impact Popeq fields do not bind the requested read input"
 
   let inputPlan ← (Backend.Impact.publicInputPlan entry.circuit.inputs).mapError id
   let start ← if effectIndex == 0 then pure inputPlan.operations.length else do
@@ -103,13 +100,20 @@ def check (contract : Contract) (entrypointName cellName destination : String) :
     | throw "missing Impact effect boundary for the source read"
   unless operationEnd == start + 3 do
     throw "UInt128 read did not lower to exactly three ledger operations"
+  let [.dup, .index readSlot false, .popeq value] := plan.operations.drop start |>.take 3
+    | throw "expected an index of the root cell and a Popeq"
+  unless readSlot == cellSlot do
+    throw "Impact index does not select the requested root cell"
+  let [.native 1, .native 16, .cast .native (.ref popeqInput)] := value.fields
+    | throw "Impact read is not an exact UInt128 Bytes(16) Popeq"
+  unless popeqInput == destination do
+    throw "Impact Popeq fields do not bind the requested read input"
   if !plan.activityGuards.isEmpty then
     unless (plan.activityGuards.drop start |>.take 3).all Option.isNone do
       throw "UInt128 read has a conditional Impact operation"
 
   let popeqOperation := start + 2
-  let popeqGroup := (plan.operations.take popeqOperation).foldl
-    (fun count operation => count + operation.fieldGroups.length) 0
+  let popeqGroup ← precedingGroups contract plan popeqOperation
   pure {
     contractName := contract.name
     entrypointName
@@ -118,7 +122,7 @@ def check (contract : Contract) (entrypointName cellName destination : String) :
     readInput := inputIdentifier
     popeqOperation
     popeqGroup
-    popeqFields
+    popeqFields := (Impact.Op.popeq value).fields
   }
 
 /-- Check the exact source effect, Impact read, and native group supplying a
@@ -184,8 +188,7 @@ def checkRecordMap (contract : Contract) (entrypointName destination : String) :
         !expected.rawInputs.any (·.identifier == identifier) do
       throw "record Map byte chunk does not match its unconditional source input"
     pure (identifier, bits)
-  let popeqGroup := (plan.operations.take (start + 2)).foldl
-    (fun count operation => count + operation.fieldGroups.length) 0
+  let popeqGroup ← precedingGroups contract plan (start + 2)
   let group : List Native.Term := [.constant 0x0c, .constant fieldWidths.length] ++
     fieldWidths.map .constant ++ chunks.map (fun (name, _) => .input name)
   unless !chunks.isEmpty && expected.groups[popeqGroup]? == some group &&

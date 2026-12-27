@@ -1,7 +1,7 @@
 import proofs.ConfidentialTokenMintByteBits
 
-/-! Field-bit operations in midnight-zkir 7a51b33, zkir/src/ir_vm.rs
-lines 313–344 and 529–537. Canonical field values use 32 little-endian
+/-! Field-bit operations in midnight-zkir 57039d9, zkir/src/ir_vm.rs
+lines 339–370 and 560–568. Canonical field values use 32 little-endian
 bytes. The upper bound on a ZKIR width is strict. -/
 
 namespace OpenZeppelinPort.ConfidentialTokenMintRustBits

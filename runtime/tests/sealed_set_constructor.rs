@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, construct_state, field_value, prepare, zkir::IrSource};
 use onchain_runtime::state::StateValue;
@@ -31,7 +29,12 @@ fn sealed_set_constructor_inserts_duplicate_once() -> anyhow::Result<()> {
 
     let key_argument = BTreeMap::from([("key".into(), json!("17"))]);
     let initial = construct_state(&plan, &key_argument)?;
-    let slot = |name: &str| plan.state.iter().position(|decl| decl.name == name).unwrap();
+    let slot = |name: &str| {
+        plan.state
+            .iter()
+            .position(|decl| decl.name == name)
+            .unwrap()
+    };
     let StateValue::Array(root) = initial.get_ref() else {
         anyhow::bail!("expected constructor state array")
     };
@@ -41,7 +44,11 @@ fn sealed_set_constructor_inserts_duplicate_once() -> anyhow::Result<()> {
     let Some(StateValue::Map(empty_set)) = root.get(slot("emptySet")) else {
         anyhow::bail!("expected emptySet map")
     };
-    assert_eq!(registered.size(), 1, "duplicate insertion must be idempotent");
+    assert_eq!(
+        registered.size(),
+        1,
+        "duplicate insertion must be idempotent"
+    );
     assert!(matches!(
         &*registered
             .get(&field_value(Fr::from(17u64)))

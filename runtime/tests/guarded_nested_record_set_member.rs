@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::StateValue;
+use refusal::{refused, refused_in};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -96,21 +97,22 @@ fn guarded_nested_record_membership_binds_public_result() -> anyhow::Result<()> 
                 .expect("membership public output");
             assert_eq!(*result, Fr::from(1u64));
             *result = Fr::from(0u64);
-            assert!(
-                check(&execution, &inspect_circuit).is_err(),
-                "flipped public membership result reused the checked relation"
+            refused_in(
+                "flipped public membership result reused the checked relation",
+                execution.preimage.check(&inspect_circuit),
+                "Public transcript input mismatch",
             );
         }
     }
-    assert!(
+    refused(
         prepare(
             &inspect,
             &inputs(0x33, true, 513, true),
             &state,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "native map membership query rejected",
     );
     Ok(())
 }

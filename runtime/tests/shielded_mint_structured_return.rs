@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
@@ -8,10 +8,11 @@ use coin_structure::{
     transfer::Recipient,
 };
 use noctium_runtime::{
-    check, create_state, prepare_with_context, zkir::IrSource, Expr, Instruction, Plan,
+    Expr, Instruction, Plan, check, create_state, prepare_with_context, zkir::IrSource,
 };
 use onchain_runtime::context::QueryContext;
-use serde_json::{json, Value as Json};
+use refusal::refused_in;
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::proofs::Zkir;
 
@@ -100,15 +101,15 @@ fn mint_grouped_coin_binds_executing_address() -> Result<()> {
     let state = create_state(&plan, &BTreeMap::new())?;
     let context = QueryContext::new(state, own);
     let color = own.custom_shielded_token_type(domain);
-    assert_eq!(hex::encode(color.0 .0), compact["derivedColor"]);
+    assert_eq!(hex::encode(color.0.0), compact["derivedColor"]);
     let inputs = |value: u64, is_contract: bool, recipient: &[u8; 32]| {
         BTreeMap::from([
             ("domain".into(), bytes(&domain.0)),
-            ("nonce".into(), bytes(&nonce.0 .0)),
+            ("nonce".into(), bytes(&nonce.0.0)),
             ("value".into(), json!(value.to_string())),
             ("isContract".into(), json!(is_contract)),
             ("recipient".into(), bytes(recipient)),
-            ("executing".into(), bytes(&own.0 .0)),
+            ("executing".into(), bytes(&own.0.0)),
         ])
     };
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -139,7 +140,7 @@ fn mint_grouped_coin_binds_executing_address() -> Result<()> {
             assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
             assert_eq!(
                 execution.returns_json(),
-                BTreeMap::from([("coin".into(), grouped_coin(&nonce.0 .0, &color.0 .0, value))])
+                BTreeMap::from([("coin".into(), grouped_coin(&nonce.0.0, &color.0.0, value))])
             );
             let effects = &execution.after.effects;
             assert_eq!(effects.shielded_mints.size(), 1);
@@ -176,11 +177,12 @@ fn mint_grouped_coin_binds_executing_address() -> Result<()> {
     assert_ne!(forged.returns_json(), original.returns_json());
     assert_eq!(
         forged.returns_json()["coin"]["fields"][0]["value"]["values"][0],
-        json!(color.0 .0[0])
+        json!(color.0.0[0])
     );
-    assert!(
-        check(&forged, &circuit).is_err(),
-        "substituted grouped nonce byte accepted"
+    refused_in(
+        "substituted grouped nonce byte accepted",
+        forged.preimage.check(&circuit),
+        "Communications commitment mismatch",
     );
 
     let other = ContractAddress(HashOutput([5; 32]));
@@ -188,9 +190,10 @@ fn mint_grouped_coin_binds_executing_address() -> Result<()> {
     let wrong_address =
         prepare_with_context(&plan, &inputs(5, true, &[9; 32]), wrong_context, params)?;
     assert_ne!(wrong_address.after.address, own);
-    assert!(
-        check(&wrong_address, &circuit).is_err(),
-        "wrong executing address accepted"
+    refused_in(
+        "wrong executing address accepted",
+        wrong_address.preimage.check(&circuit),
+        "Failed direct assertion",
     );
     assert_eq!(original.after.address, own);
     Ok(())

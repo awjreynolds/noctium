@@ -1,4 +1,5 @@
 use super::*;
+use crate::refusal::refused;
 use crate::{
     Plan, PreparationCursor, PreparationStep,
     control::AuthenticatedNativeTarget,
@@ -154,6 +155,7 @@ pub(super) fn source_execution(
         ledger: Some(LedgerPreparation::new(cursor, &native_inputs.values)),
         context_id: 1,
         ttl: 0,
+        chain_parameters: ledger::structure::INITIAL_PARAMETERS,
         proof_parameters_sha256: String::new(),
         contract_address: "0".repeat(64),
         entrypoint,
@@ -340,7 +342,7 @@ fn ledger_callback_metadata_rejects_a_different_native_read() {
     binding["ledgerCalls"][0]["read"] = binding["ledgerCalls"][2]["read"].clone();
     let binding_text = serde_json::to_string(&binding).unwrap() + "\n";
     control_plan["binding"] = json!(binding_text);
-    assert!(
+    refused(
         control::validate_witness_artifacts(
             &control_plan,
             binding_text.as_bytes(),
@@ -350,7 +352,7 @@ fn ledger_callback_metadata_rejects_a_different_native_read() {
             "advance",
             "StructuredLedgerWitness.advance.zkir",
             crate::profile::NAME,
-        )
-        .is_err()
+        ),
+        "native ledger read does not match its selected typed state read",
     );
 }

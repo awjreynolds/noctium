@@ -76,6 +76,12 @@ def controls(candidate, pin, artifacts):
         registry = emitted / "EligibilityRegistry.authorize.zkir"
         vault = emitted / "EscrowVault.release.zkir"
         registry.write_bytes(vault.read_bytes())
+        reject("circuit_manifest_digest_mismatch", lambda: check(candidate, pin, emitted))
+        metadata = json.loads(original)
+        entries = {row["nativeCircuitFile"]: row
+                   for contract in metadata["contracts"] for row in contract["entrypoints"]}
+        entries[registry.name]["nativeCircuitSha256"] = entries[vault.name]["nativeCircuitSha256"]
+        manifest.write_text(json.dumps(metadata))
         reject("registry_artifact_mismatch", lambda: check(candidate, pin, emitted))
 
 
@@ -86,4 +92,4 @@ if __name__ == "__main__":
     parser.add_argument("artifacts", type=Path)
     args = parser.parse_args()
     controls(args.candidate, args.candidate_sha256, args.artifacts)
-    print("Linked vault candidate matched the retained inputs. Eight substitutions rejected.")
+    print("Linked vault candidate matched the retained inputs. Nine substitutions rejected.")

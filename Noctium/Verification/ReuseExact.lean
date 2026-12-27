@@ -130,9 +130,9 @@ private theorem boolConstant_body (layout : String → Json) (operand : String) 
 
 private theorem moved_operand {pairs : List (Nat × Nat)} {old new : Nat} (label : String)
     (operand : label ∈ operandLabels) (pair : (old, new) ∈ pairs) :
-    FieldMoved pairs (label, toJson (freshName old)) (label, toJson (freshName new)) :=
+    FieldMoved (Agree pairs) (label, toJson (freshName old)) (label, toJson (freshName new)) :=
   .inr ⟨rfl, operand, [_], [_], texts_string _, texts_string _,
-    .cons (.inr ⟨_, pair, rfl, rfl⟩) .nil⟩
+    .cons (Moved.pair (pair := (old, new)) pair) .nil⟩
 
 private theorem fresh_apart {first second : Nat} (different : first ≠ second) :
     freshName first ≠ freshName second := fun equal =>
@@ -450,13 +450,56 @@ private theorem point_unshares {layout : String → Json} {before after later : 
   have all := copied.trans (second.trans (first.trans (switched.trans last)))
   simpa only [rebuilt', check, List.append_assoc, List.cons_append, List.nil_append] using all
 
+/-- A miss on `key` hands out `count` names, wherever the allocator stands. So a
+statement about every miss is never empty. -/
+def Misses (layout : String → Json) (key : Zkir.ExpressionKey) (count : Nat) : Prop :=
+  ∀ next, ∃ copies made news, Emission layout key copies made news ∧ news.length = count ∧
+    made.Nodup ∧ (∀ new ∈ made, next ≤ new) ∧ ∀ raw ∈ copies, Built raw
+
+private theorem keyRow_built {layout : String → Json} {key : Zkir.ExpressionKey}
+    {outs : List String} (real : keyRow layout key outs ≠ Json.null) (others : List String) :
+    Built (keyRow layout key others) := by
+  cases found : keyBody layout key with
+  | none => exact absurd (by simp [keyRow, found]) real
+  | some body => exact ⟨body.op, _, by simp only [keyRow, found]; rfl⟩
+
+private theorem misses_row {layout : String → Json} {key : Zkir.ExpressionKey}
+    {outs : List String} (simple : compound key = false)
+    (real : keyRow layout key outs ≠ Json.null) (count : Nat) : Misses layout key count :=
+  fun next => ⟨_, List.range' next count, _, .row simple, List.length_range', List.nodup_range',
+    fun new member => (List.mem_range'_1.mp member).1, fun raw member => by
+      rw [List.mem_singleton.mp member]
+      exact keyRow_built real _⟩
+
+private theorem misses_native {layout : String → Json} {value : String} :
+    Misses layout ("native_to_bool", [value], none) 1 := fun next =>
+  ⟨_, _, _, .nativeToBool (yes := next) (no := next + 1) (out := next + 2), rfl, by simp,
+    by simp, by
+      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+      exact ⟨⟨_, _, constant_row _ _ _ "Bool"⟩, ⟨_, _, constant_row _ _ _ "Bool"⟩,
+        ⟨_, _, select_row _ _ _ _ _⟩⟩⟩
+
+private theorem misses_gate {layout : String → Json} {opcode left right : String}
+    (known : opcode ∈ ["and", "or", "xor"]) :
+    Misses layout ("typed_bool:" ++ opcode, [left, right], none) 1 := fun next =>
+  ⟨_, _, _, .boolGate known (result := next) (out := next + 1), rfl, by simp, by simp, by
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+    exact ⟨⟨_, _, rfl⟩, ⟨_, _, encodeByte_row _ _ _⟩⟩⟩
+
+private theorem misses_point {layout : String → Json} {x y : String} :
+    Misses layout ("from_coordinates_jubjub", [x, y], none) 1 := fun next =>
+  ⟨_, _, _, .jubjubPoint (out := next) (actualX := next + 1) (actualY := next + 2), rfl,
+    by simp, by simp, by
+      simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+      exact ⟨⟨_, _, jubjubPoint_row _ _ _ _⟩, ⟨_, _, rfl⟩, ⟨_, _, rfl⟩, ⟨_, _, rfl⟩⟩⟩
+
 /-- Undoing one cache hit. `state` is the lowering state at the hit, `after` is
 everything emitted later. A miss would have emitted `copies` under new names and
 sent the later uses there instead. -/
 theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir.ExpressionKey}
     {out : String} (justified : Justified layout state key out) (named : Named out) :
     ∃ olds : List Nat, (olds[position key]?).map freshName = some out ∧
-      ∀ {copies after later : List Json} {made news : List Nat},
+      Misses layout key olds.length ∧ ∀ {copies after later : List Json} {made news : List Nat},
         Emission layout key copies made news → news.length = olds.length → made.Nodup →
         (∀ raw ∈ state.instructions.toList ++ after, ∀ new ∈ made, freshName new ∉ mentions raw) →
         Each (Rerouted (olds.zip news)) after later →
@@ -474,7 +517,8 @@ theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir
         simp only [found, Option.map_some, Option.some.injEq] at slot
         rw [ScalarInstructionEncoding.fresh_name_injective slot]
     obtain ⟨olds, first, undo⟩ := key_unshares real place emitted
-    refine ⟨olds, by rw [first]; rfl, fun miss length nodup unused moved => ?_⟩
+    refine ⟨olds, by rw [first]; rfl, misses_row simple real _,
+      fun miss length nodup unused moved => ?_⟩
     cases miss with
     | row _ =>
       rw [List.append_assoc]
@@ -486,7 +530,8 @@ theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir
     obtain ⟨yes, rfl⟩ := yesNamed
     obtain ⟨no, rfl⟩ := noNamed
     have plain : family "native_to_bool" = "native_to_bool" := by decide
-    refine ⟨[old], by simp [position, plain], fun miss length nodup unused moved => ?_⟩
+    refine ⟨[old], by simp [position, plain], misses_native,
+      fun miss length nodup unused moved => ?_⟩
     generalize spelled : ("native_to_bool", _, _) = key at miss
     cases miss with
     | row simple => rw [← spelled, compound_native] at simple; cases simple
@@ -498,10 +543,11 @@ theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir
       simp only [plain, (gate_parts _).1] at clash
       exact absurd clash (by decide)
     | jubjubPoint => exact absurd (congrArg Prod.fst spelled) (by simp)
-  | boolGate gateNamed gate emitted =>
+  | boolGate known gateNamed gate emitted =>
     rename_i opcode left right result
     obtain ⟨result, rfl⟩ := gateNamed
-    refine ⟨[old], by simp [position, (gate_parts _).1], fun miss length nodup unused moved => ?_⟩
+    refine ⟨[old], by simp [position, (gate_parts _).1], misses_gate known,
+      fun miss length nodup unused moved => ?_⟩
     generalize spelled : ("typed_bool:" ++ opcode, _, _) = key at miss
     cases miss with
     | row simple => rw [← spelled, compound_gate] at simple; cases simple
@@ -525,7 +571,8 @@ theorem hit_unshares {layout : String → Json} {state : LowerState} {key : Zkir
     obtain ⟨actualX, rfl⟩ := xNamed
     obtain ⟨actualY, rfl⟩ := yNamed
     have plain : family "from_coordinates_jubjub" = "from_coordinates_jubjub" := by decide
-    refine ⟨[old], by simp [position, plain], fun miss length nodup unused moved => ?_⟩
+    refine ⟨[old], by simp [position, plain], misses_point,
+      fun miss length nodup unused moved => ?_⟩
     generalize spelled : ("from_coordinates_jubjub", _, _) = key at miss
     cases miss with
     | row simple => rw [← spelled, compound_point] at simple; cases simple

@@ -1,9 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, Value, check, create_state,
+    Execution, Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     prepare,
     proof::TrustedParameters,
@@ -12,6 +12,7 @@ use noctium_runtime::{
 use num_bigint::BigUint;
 use onchain_runtime::state::ChargedState;
 use rand::rngs::OsRng;
+use refusal::refused;
 use std::{
     collections::BTreeMap,
     env, fs,
@@ -57,9 +58,9 @@ fn check_projection(
     input: ForeignValue,
     x: ForeignValue,
     y: ForeignValue,
-) -> Result<()> {
+) -> Result<Execution> {
     let inputs = BTreeMap::from([("point".into(), Value::Foreign(input).public_json())]);
-    let mut execution = prepare(
+    let execution = prepare(
         plan,
         &inputs,
         state,
@@ -75,10 +76,7 @@ fn check_projection(
             ("y".into(), Value::Foreign(y)),
         ]
     );
-    let output = &mut execution.preimage.public_transcript_outputs[0];
-    *output = *output + Fr::from(1u64);
-    assert!(check(&execution, relation).is_err());
-    Ok(())
+    Ok(execution)
 }
 
 fn fixture(directory: &Path) -> Result<(Plan, IrSource)> {
@@ -95,7 +93,10 @@ fn curve25519_point_projection_matches_compact_coordinates() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_CURVE25519_PROJECTION_DIR")?);
     let (plan, relation) = fixture(&directory)?;
     assert_eq!(plan.entrypoint, "project");
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     assert_eq!(plan.circuit.inputs.len(), 1);
     assert_eq!(plan.circuit.inputs[0].name, "point");
     assert_eq!(plan.circuit.inputs[0].ty, "Curve25519Point");
@@ -112,7 +113,7 @@ fn curve25519_point_projection_matches_compact_coordinates() -> Result<()> {
     let point_type = ForeignType::new(ForeignFamily::Curve25519, ForeignRole::Point);
     let identity = ForeignValue::zero(point_type)?;
 
-    check_projection(
+    let mut of_generator = check_projection(
         &plan,
         &relation,
         &initial,
@@ -120,7 +121,7 @@ fn curve25519_point_projection_matches_compact_coordinates() -> Result<()> {
         generator_x,
         generator_y,
     )?;
-    check_projection(
+    let mut of_identity = check_projection(
         &plan,
         &relation,
         &initial,
@@ -128,6 +129,17 @@ fn curve25519_point_projection_matches_compact_coordinates() -> Result<()> {
         coordinate("0"),
         coordinate("1"),
     )?;
+    // Neither call can carry the results that the other one committed to.
+    std::mem::swap(
+        &mut of_generator.preimage.communications_commitment,
+        &mut of_identity.preimage.communications_commitment,
+    );
+    for crossed in [of_generator, of_identity] {
+        refused(
+            crossed.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
+    }
     Ok(())
 }
 
@@ -182,14 +194,13 @@ fn curve25519_point_projection_generates_and_binds_a_native_proof() -> Result<()
     assert_eq!(statement[1], commitment);
     let mut changed_statement = statement;
     changed_statement[1] = commitment + Fr::from(1u64);
-    assert!(
-        verifier_key
-            .verify(
-                &verifier_parameters,
-                &proof,
-                changed_statement.iter().copied()
-            )
-            .is_err()
+    refused(
+        verifier_key.verify(
+            &verifier_parameters,
+            &proof,
+            changed_statement.iter().copied(),
+        ),
+        "Invalid outer proof",
     );
     Ok(())
 }

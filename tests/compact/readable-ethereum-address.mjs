@@ -7,11 +7,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath, resultsPath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath && resultsPath,
-  'usage: node tests/compact/readable-ethereum-address.mjs <compactc-0.36.1> <compact-runtime-0.21.0> <results.json>');
+  'usage: node tests/compact/readable-ethereum-address.mjs <compactc-0.38.0> <compact-runtime-0.23.0> <results.json>');
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const runtime = resolve(runtimePath);
-assert.equal(JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version, '0.21.0');
+assert.equal(JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version, '0.23.0');
 
 const source = fileURLToPath(new URL('./ReadableEthereumAddress.compact', import.meta.url));
 const experiments = fileURLToPath(new URL('../../build/experiments/', import.meta.url));
@@ -19,8 +19,8 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, '982-compact-address-'));
 try {
   const output = join(scratch, 'compiled');
-  execFileSync(compactc, ['--skip-zk', source, output], { encoding: 'utf8' });
-  const runtimeLink = join(output, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, output], { encoding: 'utf8' });
+  const runtimeLink = join(output, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtime, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(output, 'contract/index.js')).href);

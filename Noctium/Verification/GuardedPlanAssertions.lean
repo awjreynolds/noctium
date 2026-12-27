@@ -47,7 +47,6 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
 
 private theorem appendEffect_assertion_chunk (state : List StateDecl)
     (effect : Effect) (scope : ScalarReadEffect effect) (before after : Impact.Plan)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings effect)
     (accepted : Impact.appendEffect state effect before = .ok after) :
     after.guards = before.guards ++ sourceEffectAssertionChunk effect before.reads.length := by
   have same :
@@ -55,9 +54,8 @@ private theorem appendEffect_assertion_chunk (state : List StateDecl)
       (fun _ => before.guards ++ sourceEffectAssertionChunk effect before.reads.length) <$>
         Impact.appendEffect state effect before := by
     cases scope <;>
-      simp only [GuardedEffectPrefix.ReadTraceNoPagedMapWrite] at noPagedMapWrite <;>
       simp only [Impact.appendEffect, sourceEffectAssertionChunk, map_bind,
-        LawfulApplicative.map_pure, List.append_nil, noPagedMapWrite] <;> rfl
+        LawfulApplicative.map_pure, List.append_nil] <;> rfl
   rw [accepted] at same
   exact Except.ok.inj same
 
@@ -101,7 +99,7 @@ private theorem appendEffectWithActivity_guarded_readCell_guard_frame
     have wrappedGuards := congrArg Impact.Plan.guards (Except.ok.inj wrapped).symm
     have rawGuards := appendEffect_assertion_chunk state
       (.readCell name destination ty) (.readCell name destination ty) before raw
-      (by simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]) appended
+      appended
     simpa [sourceEffectAssertionChunk] using wrappedGuards.trans rawGuards
 
 private theorem appendEffectWithActivity_guarded_readMap_guard_frame
@@ -127,7 +125,7 @@ private theorem appendEffectWithActivity_guarded_readMap_guard_frame
     have rawGuards := appendEffect_assertion_chunk state
       (.readMap name destination keyTy valueTy guardedKey)
       (.readMap name destination keyTy valueTy guardedKey) before raw
-      (by simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]) appended
+      appended
     simpa [sourceEffectAssertionChunk] using wrappedGuards.trans rawGuards
 
 private theorem appendEffectWithActivity_guarded_writeCell_guard_frame
@@ -148,15 +146,13 @@ private theorem appendEffectWithActivity_guarded_writeCell_guard_frame
   have wrappedGuards := congrArg Impact.Plan.guards (Except.ok.inj wrapped).symm
   have rawGuards := appendEffect_assertion_chunk state
     (.writeCell name ty guardedValue) (.writeCell name ty guardedValue) before raw
-    (by simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]) appended
+    appended
   simpa [sourceEffectAssertionChunk] using wrappedGuards.trans rawGuards
 
 private theorem appendEffectWithActivity_guarded_writeMap_guard_frame
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (condition : Expr .bool)
     (before after : Impact.Plan)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings
-      (.writeMap name keyTy valueTy key value))
     (accepted : Impact.appendEffectWithActivity state
       (.writeMap name keyTy valueTy key value) (some condition) before = .ok after) :
     after.guards = before.guards := by
@@ -174,8 +170,7 @@ private theorem appendEffectWithActivity_guarded_writeMap_guard_frame
   have rawGuards := appendEffect_assertion_chunk state
     (.writeMap name keyTy valueTy guardedKey guardedValue)
     (.writeMap name keyTy valueTy guardedKey guardedValue) before raw
-    (by simpa [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
-      using noPagedMapWrite) appended
+    appended
   simpa [sourceEffectAssertionChunk] using wrappedGuards.trans rawGuards
 
 /-- The actual append step adds exactly the assertions for its source effect.
@@ -183,7 +178,6 @@ Guarded reads and writes append none. -/
 theorem appendEffectWithActivity_guarded_assertion_chunk (state : List StateDecl)
     (effect : Effect) (guard : Option (Expr .bool))
     (scope : GuardedScalarReadEffect guard effect) (before after : Impact.Plan)
-    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings effect)
     (accepted : Impact.appendEffectWithActivity state effect guard before = .ok after) :
     after.guards = before.guards ++
       guardedEffectAssertionChunk guard effect before.reads.length := by
@@ -192,14 +186,14 @@ theorem appendEffectWithActivity_guarded_assertion_chunk (state : List StateDecl
     obtain ⟨raw, appended, guardFrame⟩ := appendEffectWithActivity_none_guard_frame
       state effect before after accepted
     rw [guardFrame]
-    rw [appendEffect_assertion_chunk state effect scope before raw noPagedMapWrite appended]
+    rw [appendEffect_assertion_chunk state effect scope before raw appended]
     rfl
   | require condition required =>
     rw [Impact.appendEffectWithActivity_require] at accepted
     have guards := appendEffect_assertion_chunk state
       (.require (Impact.totalizeActivityCondition condition required))
       (.require _) before after
-      (by simp [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]) accepted
+      accepted
     simpa [guardedEffectAssertionChunk, sourceEffectAssertionChunk] using guards
   | readCell condition name destination ty =>
     have guardFrame := appendEffectWithActivity_guarded_readCell_guard_frame
@@ -216,15 +210,13 @@ theorem appendEffectWithActivity_guarded_assertion_chunk (state : List StateDecl
   | writeMap condition name keyTy valueTy key value =>
     have guardFrame := appendEffectWithActivity_guarded_writeMap_guard_frame
       state name keyTy valueTy key value condition before after
-      (by simpa [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
-        using noPagedMapWrite) accepted
+      accepted
     simpa [guardedEffectAssertionChunk] using guardFrame
 
 private theorem trace_guarded_plan_assertions (state : List StateDecl)
     (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
     (initial result : Impact.Plan) (offsets : List Nat)
     (scope : GuardedScalarReadEffects guards items)
-    (noPagedMapWrites : MapWriteItemsDisjoint initial.pagedBindings items)
     (trace : Impact.GuardedEffectTrace state guards items initial result offsets) :
     result.guards = initial.guards ++
       (guardedAssertionChunks guards items initial.reads.length).flatten := by
@@ -244,29 +236,15 @@ private theorem trace_guarded_plan_assertions (state : List StateDecl)
         intro next member
         apply scope next
         simp [member]
-      have noPagedStep : MapWriteTargetDisjoint initial.pagedBindings item.1 := by
-        apply noPagedMapWrites item.1
-        simp
-      have middleBindings := GuardedEffectPrefix.appendEffectWithActivity_pagedBindings
-        state item.1 (guards[item.2]?.getD none) initial middle
-        (guardedScalarReadEffect_prefixScope headScope)
-        (by simpa [GuardedEffectPrefix.ReadTraceNoPagedMapWrite,
-          MapWriteTargetDisjoint] using noPagedStep) step
-      have tailNoPaged : MapWriteItemsDisjoint middle.pagedBindings rest := by
-        intro effect member
-        change MapWriteTargetDisjoint middle.pagedBindings effect
-        rw [middleBindings]
-        apply noPagedMapWrites effect
-        simp [member]
       have resultGuards := appendEffectWithActivity_guarded_assertion_chunk
-        state item.1 (guards[item.2]?.getD none) headScope initial middle noPagedStep step
+        state item.1 (guards[item.2]?.getD none) headScope initial middle step
       have resultReads := GenericStateCheckedReadTrace.appendEffectWithActivity_guarded_read_chunk
-        state item.1 (guards[item.2]?.getD none) headScope initial middle noPagedStep step
+        state item.1 (guards[item.2]?.getD none) headScope initial middle step
       have ordinal : middle.reads.length = initial.reads.length +
           (GenericStateCheckedReadTrace.effectReadChunk item.1 initial.reads.length).length := by
         have lengths := congrArg List.length resultReads
         simpa [GenericStateCheckedReadTrace.planReadMetadata, List.length_append] using lengths
-      have tailResult := ih middle result offsets tailScope tailNoPaged tail
+      have tailResult := ih middle result offsets tailScope tail
       rw [tailResult, resultGuards, ordinal]
       simp [guardedAssertionChunks, List.flatten_cons, List.append_assoc]
 
@@ -275,11 +253,10 @@ theorem guarded_trace_plan_assertions (state : List StateDecl)
     (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
     (initial result : Impact.Plan) (offsets : List Nat)
     (scope : GuardedScalarReadEffects guards items)
-    (noPagedMapWrites : MapWriteItemsDisjoint initial.pagedBindings items)
     (trace : Impact.GuardedEffectTrace state guards items initial result offsets) :
     result.guards = initial.guards ++
       (guardedAssertionChunks guards items initial.reads.length).flatten :=
-  trace_guarded_plan_assertions state guards items initial result offsets scope noPagedMapWrites trace
+  trace_guarded_plan_assertions state guards items initial result offsets scope trace
 
 private theorem totalizeActivityCondition_scalar (guard condition : Expr .bool)
     (guardAdmitted : ScalarExpression guard) (conditionAdmitted : ScalarExpression condition) :
@@ -381,23 +358,16 @@ theorem lower_plan_guards_scalar (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (lowered : Impact.lower state entry = .ok plan)
     (effects : ∀ effect ∈ entry.effects, ScalarEffect state effect)
     (guardsAdmitted : ∀ condition, some condition ∈ entry.effectGuards →
-      ScalarExpression condition)
-    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx) :
+      ScalarExpression condition) :
     ∀ condition ∈ plan.guards, ScalarExpression condition := by
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state entry plan lowered effects
-  have inputBindings := Impact.publicInputPlan_pagedBindings entry.circuit.inputs
-    {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
-  have noPagedInput : MapWriteItemsDisjoint inputPlan.pagedBindings entry.effects.zipIdx := by
-    rw [inputBindings]
-    exact noPagedMapWrites
   have assertions := guarded_trace_plan_assertions state entry.effectGuards
-    entry.effects.zipIdx inputPlan plan _ scope (by
-      exact noPagedInput) trace
+    entry.effects.zipIdx inputPlan plan _ scope trace
   have prefixGuards := Impact.publicInputPlan_guards entry.circuit.inputs
-    {pagedBindings := entry.pagedBindings}
+    {}
     inputPlan inputAccepted
   have prefixEmpty : inputPlan.guards = [] := by simpa using prefixGuards
   intro condition present
@@ -433,20 +403,13 @@ theorem lower_unguarded_require_assertion (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan) (condition : Expr .bool) (index : Nat)
     (accepted : Impact.lower state entry = .ok plan)
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
-    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (occurrence : (Effect.require condition, index) ∈ entry.effects.zipIdx)
     (unguarded : entry.effectGuards[index]?.getD none = none) :
     condition ∈ plan.guards := by
   obtain ⟨_, inputPlan, _, publicAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
-  have inputBindings := Impact.publicInputPlan_pagedBindings entry.circuit.inputs
-    {pagedBindings := entry.pagedBindings} inputPlan publicAccepted
-  have noPagedInput : MapWriteItemsDisjoint inputPlan.pagedBindings entry.effects.zipIdx := by
-    rw [inputBindings]
-    exact noPagedMapWrites
   have assertions := guarded_trace_plan_assertions state entry.effectGuards
-    entry.effects.zipIdx inputPlan plan _ scope (by
-      exact noPagedInput) trace
+    entry.effects.zipIdx inputPlan plan _ scope trace
   rw [assertions]
   exact List.mem_append_right _ (unguarded_require_occurrence_guard_chunk
     entry.effectGuards entry.effects.zipIdx inputPlan.reads.length condition index occurrence unguarded)

@@ -1,4 +1,5 @@
 mod pair_cas {
+    use crate::refusal::refused;
     use anyhow::{Result, anyhow, bail, ensure};
     use serde_json::json;
     use std::{
@@ -173,7 +174,10 @@ mod pair_cas {
         assert!(output.bytes.is_empty());
         assert!(!output.flushed);
         store.check_private(false)?;
-        assert!(store.check_private(true).is_err());
+        refused(
+            store.check_private(true),
+            "wrong pair private-state revision",
+        );
         assert_eq!(store.exchanges(), 0);
 
         let mut state = fs::OpenOptions::new()
@@ -194,7 +198,10 @@ mod pair_cas {
         });
         state.write_all(&serde_json::to_vec(&raw_state)?)?;
         store.check_private(true)?;
-        assert!(store.check_private(false).is_err());
+        refused(
+            store.check_private(false),
+            "wrong pair private-state revision",
+        );
         assert_eq!(
             store
                 .signal_and_wait_for_kill(&mut output, Duration::ZERO)

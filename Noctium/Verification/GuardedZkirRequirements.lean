@@ -50,7 +50,7 @@ private theorem mapM_decoded_member {items : List α} {decodedValues : List β}
 meaning before and after each actual indexed row. Output consumers use the row
 visit to interpret the output at its producer ordinal. -/
 theorem lowerEntrypoint_guardedRows_meaning
-    {state : List StateDecl} {entry : Entrypoint} (rewrites : Zkir.Rewrites)
+    {state : List StateDecl} [FlatRoot state] {entry : Entrypoint} (rewrites : Zkir.Rewrites)
     {json : Json} {instructions : Array Json} {rows : List Row}
     (lowered : Zkir.lowerEntrypoint state entry rewrites = .ok json)
     (instructionsParsed : Native.arrayField json "instructions" = .ok instructions)
@@ -79,7 +79,7 @@ theorem lowerEntrypoint_guardedRows_meaning
                 before raw = .ok after ∧
               ScalarValidationMeaning.StateMeaning hash witness witness after) := by
   obtain ⟨_, expected, _, expectedAccepted, accepted, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites
       state entry rewrites json lowered
   let optimized := Zkir.optimizedExpected rewrites expected
   obtain ⟨parsedInstructions, rawInputs, seed, final, driver⟩ :=
@@ -241,7 +241,7 @@ private theorem accepted_rows_of_explicit_constraints
 operand comes from its actual validated prefix. The assembled definitions
 and explicitly emitted constraints suffice for all ordinary rows. -/
 theorem lowerEntrypoint_guardedRows_of_explicit_constraints
-    {state : List StateDecl} {sourceEntry : Entrypoint} {rewrites : Zkir.Rewrites}
+    {state : List StateDecl} [FlatRoot state] {sourceEntry : Entrypoint} {rewrites : Zkir.Rewrites}
     {expected : Native.Expected} {json : Json} {instructions : Array Json} {rows : List Row}
     {hash : Hash} {witness : Assignment}
     (lowered : Zkir.lowerEntrypoint state sourceEntry rewrites = .ok json)
@@ -255,7 +255,7 @@ theorem lowerEntrypoint_guardedRows_of_explicit_constraints
       GuardedScalarWitnessAssembly.ExplicitConstraint hash witness pair.1 pair.2) :
     ∀ row ∈ rows, ordinaryHolds hash witness row := by
   obtain ⟨_, shape, _, shapeAccepted, validated, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry rewrites
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry rewrites
       json lowered
   have same := Except.ok.inj (shapeAccepted.symm.trans expectedAccepted)
   subst shape
@@ -283,7 +283,7 @@ theorem lowerEntrypoint_guardedRows_of_explicit_constraints
 constraints of the same checked guarded relation. The preprocessing rows
 have no ordinary constraint and keep their separate transcript semantics. -/
 theorem lowerEntrypoint_guardedRows_of_body_meaning
-    {state : List StateDecl} {sourceEntry : Entrypoint} {plan : Impact.Plan}
+    {state : List StateDecl} [FlatRoot state] {sourceEntry : Entrypoint} {plan : Impact.Plan}
     {json : Json} {instructions : Array Json} {rows : List Row}
     {hash : Hash} {witness : Assignment}
     (lowered : Zkir.lowerEntrypoint state sourceEntry .disabled = .ok json)
@@ -294,7 +294,7 @@ theorem lowerEntrypoint_guardedRows_of_body_meaning
       ((Zkir.lowerEntrypointBody (Passes.pruneEntrypoint sourceEntry) plan).run {}).2) :
     ∀ row ∈ rows, ordinaryHolds hash witness row := by
   obtain ⟨emittedPlan, _, emittedPlanAccepted, _, _, emitted⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions state sourceEntry json lowered
+    FlatRoot.lowerEntrypoint_validation_and_instructions state sourceEntry json lowered
   have samePlan := Except.ok.inj (emittedPlanAccepted.symm.trans planAccepted)
   subst emittedPlan
   have exactArray := Except.ok.inj (emitted.symm.trans parsed)
@@ -316,7 +316,7 @@ theorem lowerEntrypoint_guardedRows_of_body_meaning
 by the accepted producer trace. The row's own result equation cannot establish
 that premise because the equation is conditional on those bounds. -/
 theorem lowerEntrypoint_guardedRows_comparison_bounds
-    {state : List StateDecl} {sourceEntry : Entrypoint} (rewrites : Zkir.Rewrites)
+    {state : List StateDecl} [FlatRoot state] {sourceEntry : Entrypoint} (rewrites : Zkir.Rewrites)
     {json : Json} {instructions : Array Json} {rows : List Row}
     {hash : Hash} {witness : Assignment}
     (lowered : Zkir.lowerEntrypoint state sourceEntry rewrites = .ok json)
@@ -350,7 +350,7 @@ theorem lowerEntrypoint_guardedRows_comparison_bounds
 and scalar input bounds. Strict rows use their ordinary circuit constraint;
 guarded impact and public input rows pass through the guarded classifier. -/
 theorem lowerEntrypoint_guardedRows_sourceRequirements
-    {state : List StateDecl} {entry : Entrypoint} (rewrites : Zkir.Rewrites)
+    {state : List StateDecl} [FlatRoot state] {entry : Entrypoint} (rewrites : Zkir.Rewrites)
     {json : Json} {instructions : Array Json} {rows : List Row}
     (lowered : Zkir.lowerEntrypoint state entry rewrites = .ok json)
     (instructionsParsed : Native.arrayField json "instructions" = .ok instructions)

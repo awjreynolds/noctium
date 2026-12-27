@@ -45,9 +45,12 @@ class PairReadback(unittest.TestCase):
                 for okay in (False, True)
             )
 
-    def assert_rejected(self, tag, data):
+    def assert_rejected(self, tag, data, text):
+        if tag in self.canonical:
+            self.path.write_bytes(self.canonical[tag])
+            CHECK["check_results"](self.path, tag)
         self.path.write_bytes(data)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, text):
             CHECK["check_results"](self.path, tag)
 
     def assert_row_rejected(self, tag, field, replacement):
@@ -55,7 +58,8 @@ class PairReadback(unittest.TestCase):
         self.assertIn(field, row)
         self.assertIn(row, self.canonical[tag])
         self.assert_rejected(
-            tag, self.canonical[tag].replace(row, row.replace(field, replacement), 1)
+            tag, self.canonical[tag].replace(row, row.replace(field, replacement), 1),
+            f"wrong {tag} readback at 14, 7, 0",
         )
 
     def test_retained_reports(self):
@@ -63,9 +67,7 @@ class PairReadback(unittest.TestCase):
                         ("arguments", "TypedWitness.PairCallArguments.claim")):
             with self.subTest(tag=tag):
                 spec = CHECK["PROFILES"][tag]
-                raw = (ROOT / f"docs/development/sdk-pair-{tag}-readback.json").read_bytes()
-                self.assertEqual(sha256(raw).hexdigest(), spec["READBACK"])
-                report = json.loads(raw)
+                report = CHECK["NAMED"]["retained"](ROOT / spec["RUNTIME"], spec, ROOT)
                 self.assertEqual(report["operation"], op)
                 self.assertIs(report["releaseCredit"], False)
                 self.assertEqual(report["count"], COUNT)
@@ -127,9 +129,11 @@ class PairReadback(unittest.TestCase):
                 self.assert_row_rejected(tag, b'"okay":false', b'"okay":true')
 
     def test_unexpected_route_or_tag(self):
-        self.assert_rejected("arguments", self.canonical["witness"])
-        self.assert_rejected("witness", self.canonical["arguments"])
-        self.assert_rejected("unknown", self.canonical["witness"])
+        self.assert_rejected("arguments", self.canonical["witness"],
+                             "wrong arguments readback at 0, 0, 0")
+        self.assert_rejected("witness", self.canonical["arguments"],
+                             "wrong witness readback at 0, 0, 0")
+        self.assert_rejected("unknown", self.canonical["witness"], "unknown pair operation")
         self.assert_row_rejected("witness", b'"result":null', b'"route":"witness","result":null')
 
     def test_reordered_rows(self):
@@ -140,20 +144,21 @@ class PairReadback(unittest.TestCase):
                 )
                 self.assertIn(row + next_row, self.canonical[tag])
                 altered = self.canonical[tag].replace(row + next_row, next_row + row, 1)
-                self.assert_rejected(tag, altered)
+                self.assert_rejected(tag, altered, f"wrong {tag} readback at 14, 7, 0")
 
     def test_exact_end_of_file(self):
         for tag, data in self.canonical.items():
             before_last, last = data[:-1].rsplit(b"\n", 1)
-            for change, altered in (
-                ("missing row", before_last + b"\n"),
-                ("missing LF", data[:-1]),
-                ("extra row", data + last + b"\n"),
-                ("blank line", data + b"\n"),
-                ("trailing space", data + b" "),
+            wrong_last = f"incomplete run: wrong {tag} readback at 255, 255, 1"
+            for change, altered, text in (
+                ("missing row", before_last + b"\n", wrong_last),
+                ("missing LF", data[:-1], wrong_last),
+                ("extra row", data + last + b"\n", f"extra {tag} records"),
+                ("blank line", data + b"\n", f"extra {tag} records"),
+                ("trailing space", data + b" ", f"extra {tag} records"),
             ):
                 with self.subTest(tag=tag, change=change):
-                    self.assert_rejected(tag, altered)
+                    self.assert_rejected(tag, altered, text)
 
 
 if __name__ == "__main__":

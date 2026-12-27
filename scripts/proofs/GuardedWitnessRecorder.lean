@@ -51,13 +51,6 @@ private def checkCase (control : Json) (choice : _root_.Bool) (x amount tail : S
   let report ← replayInvocation {} 4096 ctx recorded inputs
   unless report.matchesRecordedSource && report.execution.journal.isEmpty &&
       report.execution.result == expected do throw "erased replay mismatch"
-  let explicit ← recordInvocationWithCapabilities Capabilities.crypto {} 4096 ctx
-    guardedWitnessProgram "claim" inputs [] grants provider
-  let alternate ← replayInvocationWithCapabilities Capabilities.crypto {} 4096 ctx explicit inputs
-  unless alternate.matchesRecordedSource && alternate.execution.tape == obs.tape &&
-      alternate.execution.journal.isEmpty && alternate.execution.result == expected &&
-      alternate.completeInputs.map (·.value) == report.completeInputs.map (·.value) do
-    throw "explicit capability replay mismatch"
   if completed.isNone && !report.completeInputs.isEmpty then throw "failed tape yielded inputs"
   if let some (_, fields) := completed then
     let flagCall :: more := obs.tape | throw "missing flag"

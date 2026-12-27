@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
 
@@ -74,11 +72,11 @@ fn generated_inspect_abi_readback() -> Result<()> {
     let zkir = fs::read(artifacts.join("ConstructorPreflight.inspect.zkir"))?;
     assert_eq!(
         digest(&impact),
-        "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
     );
     assert_eq!(
         digest(&zkir),
-        "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0"
+        "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let circuit = IrSource::load(zkir.as_slice())?;

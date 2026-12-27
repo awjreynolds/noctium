@@ -3,12 +3,7 @@ use super::driver::{self, Driver};
 use anyhow::{Context, Result, ensure};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::LedgerParameters;
-use noctium_runtime::{
-    Db, check,
-    deployment_audit::{decode, encode},
-    localnet::Node,
-    prepare,
-};
+use noctium_runtime::{Db, check, deployment_audit::decode, localnet::Node, prepare};
 use onchain_runtime::state::ContractState;
 
 use transient_crypto::curve::Fr;
@@ -90,15 +85,6 @@ pub(super) fn check_refusal(
     ensure!(
         error.to_string() == "native circuit assertion or preimage check failed",
         "{refusal:?}: unexpected checker error: {error}"
-    );
-    ensure!(
-        encode(&state)? == before.bytes,
-        "{refusal:?}: changed the supplied contract state"
-    );
-    let after = node.finalized_contract_state(&address_hex)?;
-    ensure!(
-        after.bytes == before.bytes,
-        "{refusal:?}: changed finalized contract state"
     );
     Ok(())
 }

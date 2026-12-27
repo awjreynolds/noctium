@@ -1,32 +1,42 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::{
     fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom},
     hash::HashOutput,
 };
 use coin_structure::coin::{Info, Nonce, ShieldedTokenType};
 use noctium_runtime::{
-    Db, Plan, artifacts, check, create_state,
+    Db, Plan, artifacts, check,
     collection_ffi::{
         noctium_ledger_cell_get, noctium_ledger_collection_page, noctium_ledger_collection_size,
         noctium_ledger_list_head, noctium_ledger_map_lookup, noctium_ledger_set_member,
     },
-    field_value,
+    create_state, field_value,
     native_ffi::{
-        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        INVALID_ARGUMENT, LIMIT, OK, noctium_native_result_copy, noctium_native_result_free,
         noctium_native_result_length,
     },
-    prepare, zkir::IrSource,
+    prepare, profile,
+    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
-use std::{collections::BTreeMap, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::curve::Fr;
 
+#[path = "common/saved_files.rs"]
+mod saved_files;
+use saved_files::{export_or_compare, swift_fixture};
+
 // Keep the pagination cases within the shared native ABI work limit.
 static PAGE_TESTS: Mutex<()> = Mutex::new(());
+
+fn one_page_test_at_a_time() -> MutexGuard<'static, ()> {
+    PAGE_TESTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 struct Snapshot {
     plan: Vec<u8>,
@@ -46,6 +56,15 @@ impl Snapshot {
         Self {
             plan,
             state: state_bytes,
+        }
+    }
+
+    fn without_state_layout(&self) -> Self {
+        let mut plan: Value = serde_json::from_slice(&self.plan).unwrap();
+        plan.as_object_mut().unwrap().remove("stateLayout").unwrap();
+        Self {
+            plan: serde_json::to_vec(&plan).unwrap(),
+            state: self.state.clone(),
         }
     }
 
@@ -80,7 +99,10 @@ impl Snapshot {
         }
 
         let mut length = 0;
-        assert_eq!(unsafe { noctium_native_result_length(token, &mut length) }, OK);
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
         let mut output = vec![0; length];
         let mut written = 0;
         assert_eq!(
@@ -152,9 +174,7 @@ impl Snapshot {
         let mut output = vec![0; length];
         let mut written = 0;
         assert_eq!(
-            unsafe {
-                noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written)
-            },
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
             OK
         );
         assert_eq!(written, length);
@@ -399,7 +419,10 @@ impl Snapshot {
         }
 
         let mut length = 0;
-        assert_eq!(unsafe { noctium_native_result_length(token, &mut length) }, OK);
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
         let mut output = vec![0; length];
         let mut written = 0;
         assert_eq!(
@@ -454,7 +477,10 @@ impl Snapshot {
         }
 
         let mut length = 0;
-        assert_eq!(unsafe { noctium_native_result_length(token, &mut length) }, OK);
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
         let mut output = vec![0; length];
         let mut written = 0;
         assert_eq!(
@@ -480,21 +506,18 @@ fn native_key(value: u64) -> Value {
 }
 
 fn plan(state: Vec<Value>) -> Value {
-    let provenance: Value = serde_json::from_str(include_str!(
-        "fixtures/issue65/PrivateClaim.claim-321.impact.json"
-    ))
-    .unwrap();
     json!({
         "schemaVersion": 1,
-        "target": provenance["target"],
-        "targetProfile": provenance["targetProfile"],
+        "target": profile::NAME,
+        "targetProfile": profile::target_json(),
+        "stateLayout": noctium_runtime::state_layout::supported_json(),
         "state": state,
         "operations": [],
     })
 }
 
 fn map_set_snapshot(reverse: bool) -> Snapshot {
-    let mut map_entries = vec![(10u64, 1u64), (2, 0), (1, 1)];
+    let mut map_entries = vec![(10u64, true), (2, false), (1, true)];
     let mut set_entries = vec![[9u8; 32], [1; 32], [4; 32]];
     if reverse {
         map_entries.reverse();
@@ -505,7 +528,7 @@ fn map_set_snapshot(reverse: bool) -> Snapshot {
         .fold(HashMap::new(), |map, (key, value)| {
             map.insert(
                 field_value(Fr::from(key)),
-                StateValue::Cell(Sp::new(field_value(Fr::from(value)))),
+                StateValue::Cell(Sp::new(AlignedValue::from(value))),
             )
         });
     let set = set_entries.into_iter().fold(HashMap::new(), |set, key| {
@@ -523,10 +546,10 @@ fn map_set_snapshot(reverse: bool) -> Snapshot {
     )
 }
 
-fn corrupt_map_lookup_snapshot() -> Snapshot {
+fn one_flag_snapshot(value: AlignedValue) -> Snapshot {
     let map = HashMap::new().insert(
         field_value(Fr::from(1u64)),
-        StateValue::Cell(Sp::new(field_value(Fr::from(2u64)))),
+        StateValue::Cell(Sp::new(value)),
     );
     Snapshot::new(
         plan(vec![json!({
@@ -537,11 +560,8 @@ fn corrupt_map_lookup_snapshot() -> Snapshot {
     )
 }
 
-fn corrupt_set_member_snapshot() -> Snapshot {
-    let set = HashMap::new().insert(
-        AlignedValue::from([1u8; 32]),
-        StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))),
-    );
+fn one_member_snapshot(marker: StateValue<Db>) -> Snapshot {
+    let set = HashMap::new().insert(AlignedValue::from([1u8; 32]), marker);
     Snapshot::new(
         plan(vec![json!({
             "name":"members",
@@ -551,49 +571,43 @@ fn corrupt_set_member_snapshot() -> Snapshot {
     )
 }
 
-fn qualified_coin_record_schema() -> Value {
+fn coin_record_schema() -> Value {
     json!({
-        "id":"QualifiedCoinSet.Coin",
+        "id":"Vault.Coin",
         "fields":[
             {"name":"nonce","type":"Bytes<32>"},
             {"name":"color","type":"Bytes<32>"},
-            {"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"},
-            {"name":"mtIndex","type":"UIntRange<18446744073709551616>"}
+            {"name":"value","type":"UIntRange<340282366920938463463374607431768211456>"}
         ]
     })
 }
 
-fn qualified_coin_info(nonce: u8, value: u128) -> Info {
-    Info {
+fn coin_key(nonce: u8, value: u128) -> AlignedValue {
+    AlignedValue::from(Info {
         nonce: Nonce(HashOutput([nonce; 32])),
         type_: ShieldedTokenType(HashOutput([1; 32])),
         value,
-    }
+    })
 }
 
-fn qualified_coin_key(nonce: u8, value: u128, mt_index: u64) -> AlignedValue {
-    AlignedValue::from(qualified_coin_info(nonce, value).qualify(mt_index))
-}
-
-fn qualified_coin_set_snapshot(entries: Vec<(AlignedValue, StateValue<Db>)>) -> Snapshot {
+fn coin_set_snapshot(entries: Vec<(AlignedValue, StateValue<Db>)>) -> Snapshot {
     let set = entries
         .into_iter()
         .fold(HashMap::new(), |set, (key, marker)| set.insert(key, marker));
     Snapshot::new(
         plan(vec![json!({
             "name":"coinSet",
-            "kind":{"tree":{"set":{"composite":qualified_coin_record_schema()}}}
+            "kind":{"tree":{"set":{"composite":coin_record_schema()}}}
         })]),
         ChargedState::new(StateValue::Array(vec![StateValue::Map(set)].into())),
     )
 }
 
-fn qualified_coin_json(nonce: u8, value: u128, mt_index: u64) -> Value {
+fn coin_json(nonce: u8, value: u128) -> Value {
     json!({
         "nonce":{"kind":"bytes","values":vec![nonce;32]},
         "color":{"kind":"bytes","values":vec![1u8;32]},
-        "value":value.to_string(),
-        "mtIndex":mt_index.to_string()
+        "value":value.to_string()
     })
 }
 
@@ -608,13 +622,7 @@ fn flat_record_set_schema() -> Value {
 }
 
 fn flat_record_set_key(active: bool, amount: u16) -> AlignedValue {
-    AlignedValue::concat(
-        [
-            field_value(Fr::from(u8::from(active))),
-            field_value(Fr::from(u64::from(amount))),
-        ]
-        .iter(),
-    )
+    AlignedValue::concat([AlignedValue::from(active), AlignedValue::from(amount)].iter())
 }
 
 fn flat_record_set_snapshot(entries: Vec<(AlignedValue, StateValue<Db>)>) -> Snapshot {
@@ -633,9 +641,7 @@ fn flat_record_set_snapshot(entries: Vec<(AlignedValue, StateValue<Db>)>) -> Sna
 fn flat_record_set_snapshot_from_rows(rows: &[(bool, u16)]) -> Snapshot {
     flat_record_set_snapshot(
         rows.iter()
-            .map(|(active, amount)| {
-                (flat_record_set_key(*active, *amount), StateValue::Null)
-            })
+            .map(|(active, amount)| (flat_record_set_key(*active, *amount), StateValue::Null))
             .collect(),
     )
 }
@@ -743,7 +749,7 @@ fn native_collection_page_snapshot(
     let flags = flags.iter().fold(HashMap::new(), |map, (key, value)| {
         map.insert(
             field_value(Fr::from(*key)),
-            StateValue::Cell(Sp::new(field_value(Fr::from(u64::from(*value))))),
+            StateValue::Cell(Sp::new(AlignedValue::from(*value))),
         )
     });
     native_collection_page_snapshot_with_flags(plan, flags, members, values)
@@ -870,12 +876,12 @@ fn tamper_digest(digest: &str) -> String {
     format!("{replacement}{}", &digest[1..])
 }
 
-fn malformed_list_snapshot() -> Snapshot {
+fn two_value_list_snapshot(tail_count: u64) -> Snapshot {
     let tail = StateValue::Array(
         vec![
             StateValue::Cell(Sp::new(field_value(Fr::from(2u64)))),
             scalar_list(&[]),
-            StateValue::Cell(Sp::new(AlignedValue::from(8u64))),
+            StateValue::Cell(Sp::new(AlignedValue::from(tail_count))),
         ]
         .into(),
     );
@@ -903,7 +909,7 @@ fn nested_collection_snapshot() -> Snapshot {
         |map, (key, value)| {
             map.insert(
                 field_value(Fr::from(key)),
-                StateValue::Cell(Sp::new(field_value(Fr::from(if value { 1 } else { 0 })))),
+                StateValue::Cell(Sp::new(AlignedValue::from(value))),
             )
         },
     );
@@ -940,7 +946,7 @@ fn swift_nested_field_bool_snapshot() -> Snapshot {
         entries.iter().fold(HashMap::new(), |map, (key, value)| {
             map.insert(
                 field_value(Fr::from(*key)),
-                StateValue::Cell(Sp::new(field_value(Fr::from(u64::from(*value))))),
+                StateValue::Cell(Sp::new(AlignedValue::from(*value))),
             )
         })
     };
@@ -964,12 +970,12 @@ fn swift_nested_field_bool_snapshot() -> Snapshot {
 
 #[test]
 fn swift_nested_field_bool_map_fixture_matches_compact_and_native_abi() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap");
     let compact: Value = serde_json::from_slice(&std::fs::read(fixture.join("compact.json"))?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     let snapshot = swift_nested_field_bool_snapshot();
     let plan_digest = artifacts::digest(&snapshot.plan);
     let state_digest = artifacts::digest(&snapshot.state);
@@ -1028,9 +1034,8 @@ fn emitted_list_snapshots(
     let seed_plan: Plan = serde_json::from_slice(&std::fs::read(
         directory.join(format!("{seed_stem}.impact.json")),
     )?)?;
-    let seed_circuit = IrSource::load(
-        std::fs::read(directory.join(format!("{seed_stem}.zkir")))?.as_slice(),
-    )?;
+    let seed_circuit =
+        IrSource::load(std::fs::read(directory.join(format!("{seed_stem}.zkir")))?.as_slice())?;
 
     let empty_state = create_state(
         &read_plan,
@@ -1052,7 +1057,7 @@ fn emitted_list_snapshots(
 
 #[test]
 fn map_and_set_pages_are_typed_stable_and_bounded() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = map_set_snapshot(false);
     let reverse = map_set_snapshot(true);
 
@@ -1125,8 +1130,34 @@ fn map_and_set_pages_are_typed_stable_and_bounded() {
 }
 
 #[test]
+fn a_page_reads_a_contract_with_3375_fields_and_refuses_one_more() {
+    let _guard = one_page_test_at_a_time();
+    let fields = |count: usize| {
+        let mut state = vec![json!({"name":"flags","kind":{"map":["Native","Bool"]}})];
+        state.extend((1..count).map(|n| json!({"name":format!("f{n}"),"kind":{"cell":"Bool"}})));
+        plan(state)
+    };
+    let array = |entries: Vec<StateValue<Db>>| StateValue::Array(entries.into());
+    let cell = StateValue::Cell(Sp::new(AlignedValue::from(true)));
+    let segment = array(vec![cell.clone(); 15]);
+    let group = array(vec![segment.clone(); 15]);
+    let flags = HashMap::new().insert(field_value(Fr::from(1u64)), cell.clone());
+    let first_segment = array([vec![StateValue::Map(flags)], vec![cell; 14]].concat());
+    let first_group = array([vec![first_segment], vec![segment; 14]].concat());
+    let root = array([vec![first_group], vec![group; 14]].concat());
+
+    let largest = Snapshot::new(fields(3375), ChargedState::new(root.clone()));
+    let page = largest.page("flags", 0, 1);
+    assert_eq!(page["entries"], json!([{"key":"1","value":true}]));
+    let larger = Snapshot::new(fields(3376), ChargedState::new(root));
+    let digests = [&larger.plan, &larger.state].map(|bytes| artifacts::digest(bytes));
+    let refused = larger.page_at_with_digests("flags", vec![], 0, 1, &digests[0], &digests[1]);
+    assert_eq!(refused, Err(LIMIT));
+}
+
+#[test]
 fn map_lookup_returns_typed_root_values_and_null_for_missing_keys() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = map_set_snapshot(false);
 
     assert_eq!(
@@ -1159,7 +1190,12 @@ fn map_lookup_returns_typed_root_values_and_null_for_missing_keys() {
 
     let state_digest = artifacts::digest(&snapshot.state);
     assert_eq!(
-        snapshot.lookup_status_at("flags", Vec::new(), Some(json!({"type":"Native","value":"1"})), &state_digest),
+        snapshot.lookup_status_at(
+            "flags",
+            Vec::new(),
+            Some(json!({"type":"Native","value":"1"})),
+            &state_digest
+        ),
         INVALID_ARGUMENT
     );
     assert_eq!(
@@ -1183,7 +1219,11 @@ fn map_lookup_returns_typed_root_values_and_null_for_missing_keys() {
         INVALID_ARGUMENT
     );
 
-    let corrupt = corrupt_map_lookup_snapshot();
+    assert_eq!(
+        one_flag_snapshot(AlignedValue::from(true)).lookup("flags", json!("1"))["value"],
+        true
+    );
+    let corrupt = one_flag_snapshot(AlignedValue::from(2u8));
     let corrupt_digest = artifacts::digest(&corrupt.state);
     assert_eq!(
         corrupt.lookup_status_at("flags", Vec::new(), Some(json!("1")), &corrupt_digest),
@@ -1193,7 +1233,7 @@ fn map_lookup_returns_typed_root_values_and_null_for_missing_keys() {
 
 #[test]
 fn set_member_reports_root_membership_and_rejects_invalid_requests() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = map_set_snapshot(false);
 
     assert_eq!(
@@ -1238,13 +1278,7 @@ fn set_member_reports_root_membership_and_rejects_invalid_requests() {
         INVALID_ARGUMENT
     );
     assert_eq!(
-        snapshot.member_status_at(
-            "members",
-            Vec::new(),
-            None,
-            &plan_digest,
-            &state_digest,
-        ),
+        snapshot.member_status_at("members", Vec::new(), None, &plan_digest, &state_digest,),
         INVALID_ARGUMENT
     );
     assert_eq!(
@@ -1258,7 +1292,11 @@ fn set_member_reports_root_membership_and_rejects_invalid_requests() {
         INVALID_ARGUMENT
     );
 
-    let corrupt = corrupt_set_member_snapshot();
+    assert_eq!(
+        one_member_snapshot(StateValue::Null).member("members", bytes32_member_key(1))["member"],
+        true
+    );
+    let corrupt = one_member_snapshot(StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))));
     assert_eq!(
         corrupt.member_status_at(
             "members",
@@ -1273,21 +1311,15 @@ fn set_member_reports_root_membership_and_rejects_invalid_requests() {
 
 #[test]
 fn set_member_decodes_checked_record_keys() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = flat_record_set_snapshot_from_rows(&[(true, 513)]);
 
     assert_eq!(
-        snapshot.member(
-            "memoSet",
-            json!({"active":true,"amount":"513"}),
-        ),
+        snapshot.member("memoSet", json!({"active":true,"amount":"513"}),),
         json!({"abiVersion":1,"kind":"setMember","member":true})
     );
     assert_eq!(
-        snapshot.member(
-            "memoSet",
-            json!({"active":false,"amount":"513"}),
-        ),
+        snapshot.member("memoSet", json!({"active":false,"amount":"513"}),),
         json!({"abiVersion":1,"kind":"setMember","member":false})
     );
 
@@ -1307,7 +1339,7 @@ fn set_member_decodes_checked_record_keys() {
 
 #[test]
 fn nested_set_member_uses_the_selected_parent() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = nested_collection_snapshot();
     let owner_path = vec![bytes32_key(7)];
 
@@ -1325,19 +1357,11 @@ fn nested_set_member_uses_the_selected_parent() {
     );
 
     assert_eq!(
-        snapshot.member_at(
-            "nestedMembers",
-            owner_path.clone(),
-            bytes32_member_key(1),
-        ),
+        snapshot.member_at("nestedMembers", owner_path.clone(), bytes32_member_key(1),),
         json!({"abiVersion":1,"kind":"setMember","member":true})
     );
     assert_eq!(
-        snapshot.member_at(
-            "nestedMembers",
-            owner_path.clone(),
-            bytes32_member_key(2),
-        ),
+        snapshot.member_at("nestedMembers", owner_path.clone(), bytes32_member_key(2),),
         json!({"abiVersion":1,"kind":"setMember","member":false})
     );
 
@@ -1366,14 +1390,14 @@ fn nested_set_member_uses_the_selected_parent() {
 }
 
 #[test]
-fn qualified_coin_set_pages_decode_records_and_validate_all_members() {
-    let _guard = PAGE_TESTS.lock().unwrap();
-    let first = (qualified_coin_key(2, 5, 17), StateValue::Null);
-    let second = (qualified_coin_key(3, 7, 42), StateValue::Null);
-    let snapshot = qualified_coin_set_snapshot(vec![first, second]);
-    let reverse = qualified_coin_set_snapshot(vec![
-        (qualified_coin_key(3, 7, 42), StateValue::Null),
-        (qualified_coin_key(2, 5, 17), StateValue::Null),
+fn coin_set_pages_decode_records_and_validate_all_members() {
+    let _guard = one_page_test_at_a_time();
+    let first = (coin_key(2, 5), StateValue::Null);
+    let second = (coin_key(3, 7), StateValue::Null);
+    let snapshot = coin_set_snapshot(vec![first, second]);
+    let reverse = coin_set_snapshot(vec![
+        (coin_key(3, 7), StateValue::Null),
+        (coin_key(2, 5), StateValue::Null),
     ]);
 
     let first_page = snapshot.page("coinSet", 0, 1);
@@ -1382,7 +1406,7 @@ fn qualified_coin_set_pages_decode_records_and_validate_all_members() {
         json!({
             "abiVersion": 1,
             "kind": "set",
-            "entries": [qualified_coin_json(2, 5, 17)],
+            "entries": [coin_json(2, 5)],
             "nextOffset": 1
         })
     );
@@ -1392,25 +1416,16 @@ fn qualified_coin_set_pages_decode_records_and_validate_all_members() {
         json!({
             "abiVersion": 1,
             "kind": "set",
-            "entries": [qualified_coin_json(3, 7, 42)],
+            "entries": [coin_json(3, 7)],
             "nextOffset": null
         })
     );
     assert_eq!(reverse.page("coinSet", 0, 1), first_page);
     assert_eq!(reverse.page("coinSet", 1, 1), second_page);
 
-    assert_eq!(
-        snapshot.member("coinSet", qualified_coin_json(2, 5, 17)),
-        json!({"abiVersion":1,"kind":"setMember","member":true})
-    );
-    assert_eq!(
-        snapshot.member("coinSet", qualified_coin_json(2, 5, 18)),
-        json!({"abiVersion":1,"kind":"setMember","member":false})
-    );
-
-    let malformed_key = qualified_coin_set_snapshot(vec![
-        (qualified_coin_key(2, 5, 17), StateValue::Null),
-        (qualified_coin_key(3, 7, 42), StateValue::Null),
+    let malformed_key = coin_set_snapshot(vec![
+        (coin_key(2, 5), StateValue::Null),
+        (coin_key(3, 7), StateValue::Null),
         (AlignedValue::from(1u64), StateValue::Null),
     ]);
     assert_eq!(
@@ -1418,11 +1433,11 @@ fn qualified_coin_set_pages_decode_records_and_validate_all_members() {
         INVALID_ARGUMENT
     );
 
-    let malformed_marker = qualified_coin_set_snapshot(vec![
-        (qualified_coin_key(2, 5, 17), StateValue::Null),
-        (qualified_coin_key(3, 7, 42), StateValue::Null),
+    let malformed_marker = coin_set_snapshot(vec![
+        (coin_key(2, 5), StateValue::Null),
+        (coin_key(3, 7), StateValue::Null),
         (
-            qualified_coin_key(4, 9, 63),
+            coin_key(4, 9),
             StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))),
         ),
     ]);
@@ -1433,15 +1448,61 @@ fn qualified_coin_set_pages_decode_records_and_validate_all_members() {
 }
 
 #[test]
+fn coin_set_members_match_in_every_field() {
+    let _guard = one_page_test_at_a_time();
+    let snapshot = coin_set_snapshot(vec![(coin_key(2, 5), StateValue::Null)]);
+    let coin = coin_json(2, 5);
+    assert_eq!(
+        snapshot.member("coinSet", coin.clone()),
+        json!({"abiVersion":1,"kind":"setMember","member":true})
+    );
+
+    let mut other_nonce = coin.clone();
+    other_nonce["nonce"]["values"][31] = json!(3);
+    let mut other_color = coin.clone();
+    other_color["color"]["values"][31] = json!(3);
+    let mut other_value = coin;
+    other_value["value"] = json!("6");
+    for other in [other_nonce, other_color, other_value] {
+        assert_eq!(
+            snapshot.member("coinSet", other.clone()),
+            json!({"abiVersion":1,"kind":"setMember","member":false}),
+            "{other}"
+        );
+    }
+}
+
+#[test]
+fn coin_set_membership_refuses_a_short_nonce_and_a_damaged_marker() {
+    let _guard = one_page_test_at_a_time();
+    let damaged = StateValue::Cell(Sp::new(field_value(Fr::from(1u64))));
+    let snapshot = coin_set_snapshot(vec![
+        (coin_key(2, 5), StateValue::Null),
+        (coin_key(4, 9), damaged),
+    ]);
+    let status = |coin: Value| {
+        snapshot.member_status_at(
+            "coinSet",
+            Vec::new(),
+            Some(coin),
+            &artifacts::digest(&snapshot.plan),
+            &artifacts::digest(&snapshot.state),
+        )
+    };
+    assert_eq!(status(coin_json(2, 5)), OK);
+
+    let mut short_nonce = coin_json(2, 5);
+    short_nonce["nonce"]["values"] = json!(vec![2u8; 31]);
+    assert_eq!(status(short_nonce), INVALID_ARGUMENT, "short nonce");
+    assert_eq!(status(coin_json(4, 9)), INVALID_ARGUMENT, "damaged marker");
+}
+
+#[test]
 fn flat_record_set_pages_follow_declared_typed_order_after_removal() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let rows = [(true, 513), (false, 513), (true, 514)];
     let snapshot = flat_record_set_snapshot_from_rows(&rows);
-    let reverse = flat_record_set_snapshot_from_rows(&[
-        (true, 514),
-        (false, 513),
-        (true, 513),
-    ]);
+    let reverse = flat_record_set_snapshot_from_rows(&[(true, 514), (false, 513), (true, 513)]);
 
     let first_page = json!({
         "abiVersion":1,
@@ -1508,12 +1569,7 @@ fn flat_record_set_pages_follow_declared_typed_order_after_removal() {
         ),
     ]);
     assert_eq!(
-        malformed_marker.status(
-            "memoSet",
-            0,
-            1,
-            &artifacts::digest(&malformed_marker.state)
-        ),
+        malformed_marker.status("memoSet", 0, 1, &artifacts::digest(&malformed_marker.state)),
         INVALID_ARGUMENT
     );
 
@@ -1527,19 +1583,14 @@ fn flat_record_set_pages_follow_declared_typed_order_after_removal() {
         state: snapshot.state.clone(),
     };
     assert_eq!(
-        malformed_record.status(
-            "memoSet",
-            0,
-            1,
-            &artifacts::digest(&malformed_record.state)
-        ),
+        malformed_record.status("memoSet", 0, 1, &artifacts::digest(&malformed_record.state)),
         INVALID_ARGUMENT
     );
 }
 
 #[test]
 fn scalar_list_pages_validate_count_and_empty_sentinel() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = list_snapshot(&[11, 22, 33]);
     assert_eq!(
         snapshot.size_at("values", Vec::new()),
@@ -1577,7 +1628,13 @@ fn scalar_list_pages_validate_count_and_empty_sentinel() {
         })
     );
 
-    let malformed = malformed_list_snapshot();
+    let well_formed = two_value_list_snapshot(1);
+    assert_eq!(
+        well_formed.page("values", 0, 2)["entries"],
+        json!(["1", "2"])
+    );
+    assert_eq!(well_formed.size_at("values", Vec::new())["size"], "2");
+    let malformed = two_value_list_snapshot(8);
     assert_eq!(
         malformed.status("values", 0, 2, &artifacts::digest(&malformed.state)),
         INVALID_ARGUMENT
@@ -1595,11 +1652,15 @@ fn scalar_list_pages_validate_count_and_empty_sentinel() {
 
 #[test]
 fn collection_size_rejects_invalid_collection_parent_and_pins() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = nested_collection_snapshot();
     let plan_sha256 = artifacts::digest(&snapshot.plan);
     let state_sha256 = artifacts::digest(&snapshot.state);
 
+    assert_eq!(
+        snapshot.size_at("nestedValues", vec![bytes32_key(7)])["size"],
+        "3"
+    );
     assert_eq!(
         snapshot.size_with_digests("missing", Vec::new(), &plan_sha256, &state_sha256),
         Err(INVALID_ARGUMENT)
@@ -1644,7 +1705,7 @@ fn collection_size_rejects_invalid_collection_parent_and_pins() {
 
 #[test]
 fn list_head_reads_typed_values_and_rejects_invalid_paths_and_snapshots() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let scalar = list_snapshot(&[11, 22, 33]);
     assert_eq!(
         scalar.head_at("values", Vec::new()),
@@ -1720,7 +1781,11 @@ fn list_head_reads_typed_values_and_rejects_invalid_paths_and_snapshots() {
         })
     );
 
-    let malformed = malformed_list_snapshot();
+    assert_eq!(
+        two_value_list_snapshot(1).head_at("values", Vec::new())["value"],
+        "1"
+    );
+    let malformed = two_value_list_snapshot(8);
     assert_eq!(
         malformed.head_with_digests(
             "values",
@@ -1735,10 +1800,8 @@ fn list_head_reads_typed_values_and_rejects_invalid_paths_and_snapshots() {
 #[test]
 #[ignore = "requires fresh NativeScalarListMaybe and RecordListHeadMaybe outputs in the ABI fixture directories"]
 fn list_head_reads_source_emitted_scalar_and_record_snapshots() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
-    let scalar_directory = std::path::PathBuf::from(std::env::var(
-        "NOCTIUM_LIST_HEAD_SCALAR_DIR",
-    )?);
+    let _guard = one_page_test_at_a_time();
+    let scalar_directory = std::path::PathBuf::from(std::env::var("NOCTIUM_LIST_HEAD_SCALAR_DIR")?);
     let (empty_scalar, populated_scalar) = emitted_list_snapshots(
         &scalar_directory,
         "NativeScalarListMaybe",
@@ -1762,9 +1825,7 @@ fn list_head_reads_source_emitted_scalar_and_record_snapshots() -> anyhow::Resul
         json!({"abiVersion":1,"kind":"listHead","found":true,"value":"37"})
     );
 
-    let record_directory = std::path::PathBuf::from(std::env::var(
-        "NOCTIUM_LIST_HEAD_RECORD_DIR",
-    )?);
+    let record_directory = std::path::PathBuf::from(std::env::var("NOCTIUM_LIST_HEAD_RECORD_DIR")?);
     let (empty_record, populated_record) = emitted_list_snapshots(
         &record_directory,
         "RecordListHeadMaybe",
@@ -1798,7 +1859,7 @@ fn list_head_reads_source_emitted_scalar_and_record_snapshots() -> anyhow::Resul
 
 #[test]
 fn composite_record_map_and_list_pages_decode_checked_values() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = composite_collection_snapshot(composite_record([1, 2, 3, 4]), &[[5, 6, 7, 8]]);
     let map_record = json!({
         "kind":"struct",
@@ -1820,10 +1881,7 @@ fn composite_record_map_and_list_pages_decode_checked_values() {
         })
     );
     assert_eq!(
-        snapshot.lookup(
-            "records",
-            json!({"kind":"bytes","values":vec![7u8;32]})
-        ),
+        snapshot.lookup("records", json!({"kind":"bytes","values":vec![7u8;32]})),
         json!({
             "abiVersion":1,
             "kind":"mapLookup",
@@ -1832,10 +1890,7 @@ fn composite_record_map_and_list_pages_decode_checked_values() {
         })
     );
     assert_eq!(
-        snapshot.lookup(
-            "records",
-            json!({"kind":"bytes","values":vec![8u8;32]})
-        ),
+        snapshot.lookup("records", json!({"kind":"bytes","values":vec![8u8;32]})),
         json!({
             "abiVersion":1,
             "kind":"mapLookup",
@@ -1862,7 +1917,7 @@ fn composite_record_map_and_list_pages_decode_checked_values() {
         })
     );
 
-    let malformed = composite_collection_snapshot(AlignedValue::from(1u64), &[]);
+    let malformed = composite_collection_snapshot(AlignedValue::from(1u64), &[[5, 6, 7, 8]]);
     assert_eq!(
         malformed.status("records", 0, 2, &artifacts::digest(&malformed.state)),
         INVALID_ARGUMENT
@@ -1871,14 +1926,10 @@ fn composite_record_map_and_list_pages_decode_checked_values() {
 
 #[test]
 fn swift_record_list_fixture_replays_exact_native_pages() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     const ROOT: &str = "../sdk/swift/Tests/NoctiumTests/Fixtures/RecordList";
     let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(ROOT);
     let plan = std::fs::read(directory.join("plan.impact.json")).unwrap();
-    assert_eq!(
-        artifacts::digest(&plan),
-        "53d36ae57a9ffc9042851a0e6bd5f0d6b1831aa05c09ef6bd83c9fa4156bd962"
-    );
     let record = |values: [u64; 4]| {
         json!({
             "kind":"struct",
@@ -1891,26 +1942,16 @@ fn swift_record_list_fixture_replays_exact_native_pages() {
             ]
         })
     };
-    let snapshot = |name: &str, digest: &str| {
-        let state = std::fs::read(directory.join(format!("{name}.state"))).unwrap();
-        assert_eq!(artifacts::digest(&state), digest);
-        Snapshot {
-            plan: plan.clone(),
-            state,
-        }
+    let snapshot = |name: &str| Snapshot {
+        plan: plan.clone(),
+        state: std::fs::read(directory.join(format!("{name}.state"))).unwrap(),
     };
-    let empty = snapshot(
-        "empty",
-        "8391437b1fb777a562bf859c7914404a92f8d841997bff4a69280520e4ed3546",
-    );
+    let empty = snapshot("empty");
     assert_eq!(
         empty.page("recordList", 0, 1),
         json!({"abiVersion":1,"kind":"list","entries":[],"nextOffset":null})
     );
-    let populated = snapshot(
-        "populated",
-        "715e67cf28149cf15375cda1004be7d9c066c87217a7f7d4d3afdeb4f2951c5a",
-    );
+    let populated = snapshot("populated");
     for (offset, values, next) in [
         (0, [5, 6, 7, 8], json!(1)),
         (1, [9, 10, 11, 12], json!(2)),
@@ -1921,29 +1962,131 @@ fn swift_record_list_fixture_replays_exact_native_pages() {
             json!({"abiVersion":1,"kind":"list","entries":[record(values)],"nextOffset":next})
         );
     }
-    let malformed = snapshot(
-        "malformed",
-        "2eff675168569c71fda6b39377e99dd9a6af55a8a0687c16e838c29d02fc6a06",
-    );
+    let malformed = snapshot("malformed");
     assert_eq!(
         malformed.status("recordList", 0, 1, &artifacts::digest(&malformed.state)),
         INVALID_ARGUMENT
     );
     assert_eq!(
-        populated.status("recordList", 0, 1, &tamper_digest(&artifacts::digest(&populated.state))),
+        populated.status(
+            "recordList",
+            0,
+            1,
+            &tamper_digest(&artifacts::digest(&populated.state))
+        ),
         INVALID_ARGUMENT
+    );
+}
+
+fn swift_nested_set(first: &[u8], second: &[u8]) -> StateValue<Db> {
+    let set = |members: &[u8]| {
+        StateValue::Map(members.iter().fold(HashMap::new(), |set, member| {
+            set.insert(AlignedValue::from([*member; 32]), StateValue::Null)
+        }))
+    };
+    let owner = |last: u8| {
+        let mut bytes = [7u8; 32];
+        bytes[31] = last;
+        AlignedValue::from(bytes)
+    };
+    StateValue::Map(
+        HashMap::new()
+            .insert(owner(1), set(first))
+            .insert(owner(2), set(second)),
+    )
+}
+
+#[test]
+fn state_only_swift_fixtures_match_their_declared_contents() {
+    let check = |directory: &str, plan: Value, states: Vec<(&str, StateValue<Db>)>| {
+        let plan = serde_json::to_vec(&plan).unwrap();
+        let states: Vec<_> = states
+            .into_iter()
+            .map(|(name, state)| {
+                let state = ChargedState::new(StateValue::Array(vec![state].into()));
+                let snapshot = Snapshot::from_plan_bytes(plan.clone(), state);
+                (format!("{name}.state"), snapshot.state)
+            })
+            .collect();
+        let files: Vec<(&str, &[u8])> = std::iter::once(("plan.impact.json", plan.as_slice()))
+            .chain(
+                states
+                    .iter()
+                    .map(|(name, bytes)| (name.as_str(), &bytes[..])),
+            )
+            .collect();
+        export_or_compare(
+            "NOCTIUM_SWIFT_STATE_ONLY_FIXTURES",
+            &swift_fixture(directory),
+            &files,
+        );
+    };
+
+    let nested = json!({"map":["Bytes<32>",{"set":"Bytes<32>"}]});
+    check(
+        "NestedSet",
+        plan(vec![
+            json!({"name":"nestedMembers", "kind":{"tree":nested}}),
+        ]),
+        vec![
+            ("empty", swift_nested_set(&[], &[])),
+            ("inserted", swift_nested_set(&[1, 4, 9], &[2, 5])),
+            ("removed", swift_nested_set(&[1, 9], &[2, 5])),
+        ],
+    );
+
+    let list_with_cell_as_tail = StateValue::Array(
+        vec![
+            StateValue::Cell(Sp::new(composite_record([5, 6, 7, 8]))),
+            StateValue::Cell(Sp::new(AlignedValue::from(0u64))),
+            StateValue::Cell(Sp::new(AlignedValue::from(1u64))),
+        ]
+        .into(),
+    );
+    let list = json!({"list":{"composite":composite_record_schema()}});
+    check(
+        "RecordList",
+        plan(vec![json!({"name":"recordList", "kind":{"tree":list}})]),
+        vec![
+            ("empty", composite_list(&[])),
+            (
+                "populated",
+                composite_list(&[[5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]),
+            ),
+            ("malformed", list_with_cell_as_tail),
+        ],
+    );
+
+    let memos = |rows: &[(bool, u16)]| {
+        StateValue::Map(rows.iter().fold(HashMap::new(), |set, (active, amount)| {
+            set.insert(flat_record_set_key(*active, *amount), StateValue::Null)
+        }))
+    };
+    let set = json!({"set":{"composite":flat_record_set_schema()}});
+    check(
+        "RecordSet",
+        plan(vec![json!({"name":"memoSet", "kind":{"tree":set}})]),
+        vec![
+            ("empty", memos(&[])),
+            (
+                "populated",
+                memos(&[(false, 513), (true, 513), (true, 514)]),
+            ),
+            ("removed", memos(&[(true, 513), (true, 514)])),
+        ],
     );
 }
 
 #[test]
 #[ignore = "requires fresh RecordMapKeys outputs in NOCTIUM_RECORD_MAP_KEY_PAGE_DIR"]
 fn record_key_map_pages_sort_and_validate_typed_keys() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let directory = std::path::PathBuf::from(std::env::var("NOCTIUM_RECORD_MAP_KEY_PAGE_DIR")?);
     let stem = "RecordMapKeys.update";
     let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
-    let circuit = IrSource::load(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
+    let circuit =
+        IrSource::load(std::fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     let empty = create_state(&plan, &BTreeMap::from([("memos".into(), json!([]))]))?;
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -2021,8 +2164,8 @@ fn record_key_map_pages_sort_and_validate_typed_keys() -> anyhow::Result<()> {
     );
 
     let mut malformed_schema: Value = serde_json::from_slice(&plan_bytes)?;
-    malformed_schema["state"][0]["kind"]["tree"]["map"][0]["composite"]["fields"][1]
-        ["type"] = json!("Bool");
+    malformed_schema["state"][0]["kind"]["tree"]["map"][0]["composite"]["fields"][1]["type"] =
+        json!("Bool");
     let malformed_schema = Snapshot {
         plan: serde_json::to_vec(&malformed_schema)?,
         state: forward.state.clone(),
@@ -2039,7 +2182,9 @@ fn record_key_map_pages_sort_and_validate_typed_keys() -> anyhow::Result<()> {
     );
     let malformed_payload = Snapshot::from_plan_bytes(
         plan_bytes,
-        ChargedState::new(StateValue::Array(vec![StateValue::Map(malformed_map)].into())),
+        ChargedState::new(StateValue::Array(
+            vec![StateValue::Map(malformed_map)].into(),
+        )),
     );
     assert_eq!(
         malformed_payload.status("memos", 0, 2, &artifacts::digest(&malformed_payload.state)),
@@ -2051,9 +2196,8 @@ fn record_key_map_pages_sort_and_validate_typed_keys() -> anyhow::Result<()> {
 #[test]
 #[ignore = "requires fresh RootFixedByteRecordMap.insertPair outputs and pinned Compact output"]
 fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
-    let directory =
-        std::path::PathBuf::from(std::env::var("NOCTIUM_FIXED_RECORD_MAP_PAGE_DIR")?);
+    let _guard = one_page_test_at_a_time();
+    let directory = std::path::PathBuf::from(std::env::var("NOCTIUM_FIXED_RECORD_MAP_PAGE_DIR")?);
     let compact_path =
         std::path::PathBuf::from(std::env::var("NOCTIUM_FIXED_RECORD_MAP_PAGE_COMPACT")?);
     let stem = "RootFixedByteRecordMap.insertPair";
@@ -2061,8 +2205,8 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let compact: Value = serde_json::from_slice(&std::fs::read(&compact_path)?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let tag = [7u8];
     let first_id = [3u8; 33];
@@ -2148,10 +2292,8 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
         )
         .unwrap()
     }
-    let malformed_key = AlignedValue::concat(&[
-        aligned_bytes(&tag),
-        aligned_bytes(&first_id[..32]),
-    ]);
+    let malformed_key =
+        AlignedValue::concat(&[aligned_bytes(&tag), aligned_bytes(&first_id[..32])]);
     let malformed_map = HashMap::new().insert(
         malformed_key,
         StateValue::Cell(Sp::new(field_value(Fr::from(101u64)))),
@@ -2166,25 +2308,22 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
         malformed.status("memos", 0, 1, &artifacts::digest(&malformed.state)),
         INVALID_ARGUMENT
     );
-    if let Ok(directory) = std::env::var("NOCTIUM_SWIFT_FIXED_RECORD_MAP_FIXTURE_DIR") {
-        let directory = std::path::PathBuf::from(directory);
-        std::fs::create_dir_all(&directory)?;
-        for (name, bytes) in [
+    export_or_compare(
+        "NOCTIUM_SWIFT_FIXED_RECORD_MAP_FIXTURE",
+        &swift_fixture("FixedRecordMap"),
+        &[
             ("plan.impact.json", &forward.plan),
             ("populated.state", &forward.state),
             ("malformed.state", &malformed.state),
-        ] {
-            std::fs::write(directory.join(name), bytes)?;
-        }
-        std::fs::copy(&compact_path, directory.join("compact.json"))?;
-    }
+        ],
+    );
     Ok(())
 }
 
 #[test]
 #[ignore = "requires fresh FixedByteRecordSet outputs and compact.json in NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR"]
 fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let directory =
         std::path::PathBuf::from(std::env::var("NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR")?);
     let stem = "FixedByteRecordSet.update";
@@ -2192,8 +2331,8 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let compact: Value = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     let expected_selected = compact["selectedPageEntries"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("missing Compact selectedPageEntries"))?;
@@ -2245,9 +2384,13 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
     let state = execution.after.state;
     let snapshot = Snapshot::from_plan_bytes(plan_bytes.clone(), state.clone());
     let original_state = snapshot.state.clone();
-    assert_eq!(
-        artifacts::digest(&snapshot.state),
-        "e2eaaf3fec7b42b9932f93c051d6e883c43c573aee27aaf5600a8ed2abf43d5a"
+    export_or_compare(
+        "NOCTIUM_SWIFT_FIXED_BYTE_RECORD_SET_FIXTURE",
+        &swift_fixture("FixedByteRecordSet"),
+        &[
+            ("plan.impact.json", &snapshot.plan),
+            ("populated.state", &snapshot.state),
+        ],
     );
     if let Ok(export) = std::env::var("NOCTIUM_FIXED_BYTE_RECORD_SET_MEMBER_EXPORT_DIR") {
         let export = std::path::PathBuf::from(export);
@@ -2286,7 +2429,10 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
         }
         assert_ne!(token, 0);
         let mut length = 0;
-        assert_eq!(unsafe { noctium_native_result_length(token, &mut length) }, OK);
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
         let mut output = vec![0; length];
         let mut written = 0;
         assert_eq!(
@@ -2418,7 +2564,7 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
 
 #[test]
 fn nested_scalar_collection_pages_follow_typed_paths() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let snapshot = nested_collection_snapshot();
     let owner_path = vec![bytes32_key(7)];
 
@@ -2477,12 +2623,7 @@ fn nested_scalar_collection_pages_follow_typed_paths() {
 
     let state_digest = artifacts::digest(&snapshot.state);
     assert_eq!(
-        snapshot.lookup_status_at(
-            "nestedFlags",
-            Vec::new(),
-            Some(json!("1")),
-            &state_digest
-        ),
+        snapshot.lookup_status_at("nestedFlags", Vec::new(), Some(json!("1")), &state_digest),
         INVALID_ARGUMENT
     );
     assert_eq!(
@@ -2526,15 +2667,14 @@ fn nested_scalar_collection_pages_follow_typed_paths() {
 #[test]
 #[ignore = "requires fresh Lean outputs in NOCTIUM_SET_DIR and NOCTIUM_RECORD_SET_COLLECTIONS_DIR"]
 fn source_emitted_sets_support_native_and_checked_record_membership() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let native_dir = std::path::PathBuf::from(
         std::env::var_os("NOCTIUM_SET_DIR").expect("NativeSet Lean outputs"),
     );
     let native_plan_bytes = std::fs::read(native_dir.join("NativeSet.update.impact.json"))?;
     let native_plan: Plan = serde_json::from_slice(&native_plan_bytes)?;
-    let native_circuit = IrSource::load(
-        std::fs::read(native_dir.join("NativeSet.update.zkir"))?.as_slice(),
-    )?;
+    let native_circuit =
+        IrSource::load(std::fs::read(native_dir.join("NativeSet.update.zkir"))?.as_slice())?;
     let native_state = create_state(
         &native_plan,
         &BTreeMap::from([
@@ -2593,7 +2733,10 @@ fn source_emitted_sets_support_native_and_checked_record_membership() -> anyhow:
     let record_circuit = IrSource::load(
         std::fs::read(record_dir.join("RecordSetCollections.update.zkir"))?.as_slice(),
     )?;
-    let record_state = create_state(&record_plan, &BTreeMap::from([("memoSet".into(), json!([]))]))?;
+    let record_state = create_state(
+        &record_plan,
+        &BTreeMap::from([("memoSet".into(), json!([]))]),
+    )?;
     let record_inputs = BTreeMap::from([
         ("active".into(), json!(true)),
         ("amount".into(), json!("513")),
@@ -2625,7 +2768,7 @@ fn source_emitted_sets_support_native_and_checked_record_membership() -> anyhow:
 
 #[test]
 fn pinned_cell_get_decodes_scalar_record_u128_and_opaque_values() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let scalar = Snapshot::new(
         plan(vec![json!({"name":"total","kind":{"cell":"Native"}})]),
         ChargedState::new(StateValue::Array(
@@ -2659,8 +2802,7 @@ fn pinned_cell_get_decodes_scalar_record_u128_and_opaque_values() {
     let u128_cell = Snapshot::new(
         plan(vec![json!({
             "name":"totalSupply",
-            "kind":{"cell":"UIntRange<340282366920938463463374607431768211456>"},
-            "cellAlignment":"u128"
+            "kind":{"cell":"UIntRange<340282366920938463463374607431768211456>"}
         })]),
         ChargedState::new(StateValue::Array(
             vec![StateValue::Cell(Sp::new(AlignedValue::from(u128_value)))].into(),
@@ -2696,8 +2838,51 @@ fn pinned_cell_get_decodes_scalar_record_u128_and_opaque_values() {
 }
 
 #[test]
+fn every_read_refuses_a_plan_without_its_state_layout() {
+    let _guard = one_page_test_at_a_time();
+    let nested = nested_collection_snapshot();
+    let cell = Snapshot::new(
+        plan(vec![json!({"name":"total","kind":{"cell":"Native"}})]),
+        ChargedState::new(StateValue::Array(
+            vec![StateValue::Cell(Sp::new(field_value(Fr::from(1u64))))].into(),
+        )),
+    );
+    let statuses = |nested: &Snapshot, cell: &Snapshot| {
+        let owner = || vec![bytes32_key(7)];
+        let plan_digest = artifacts::digest(&nested.plan);
+        let state_digest = artifacts::digest(&nested.state);
+        let status = |result: Result<Value, i32>| result.err().unwrap_or(OK);
+        [
+            nested.status_at("nestedFlags", owner(), 0, 2, &state_digest),
+            nested.lookup_status_at("nestedFlags", owner(), Some(json!("1")), &state_digest),
+            nested.member_status_at(
+                "nestedMembers",
+                owner(),
+                Some(bytes32_member_key(1)),
+                &plan_digest,
+                &state_digest,
+            ),
+            status(nested.head_with_digests("nestedValues", owner(), &plan_digest, &state_digest)),
+            status(nested.size_with_digests("nestedValues", owner(), &plan_digest, &state_digest)),
+            status(cell.cell_get_with_request(json!({
+                "abiVersion":1,
+                "planSha256":artifacts::digest(&cell.plan),
+                "stateSha256":artifacts::digest(&cell.state),
+                "name":"total",
+                "keys":[]
+            }))),
+        ]
+    };
+    assert_eq!(statuses(&nested, &cell), [OK; 6]);
+    assert_eq!(
+        statuses(&nested.without_state_layout(), &cell.without_state_layout()),
+        [INVALID_ARGUMENT; 6]
+    );
+}
+
+#[test]
 fn pinned_cell_get_rejects_bad_alignment_pins_keys_and_collections() {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let malformed_alignment = Snapshot::new(
         plan(vec![json!({"name":"total","kind":{"cell":"Native"}})]),
         ChargedState::new(StateValue::Array(
@@ -2721,6 +2906,7 @@ fn pinned_cell_get_rejects_bad_alignment_pins_keys_and_collections() {
             vec![StateValue::Cell(Sp::new(field_value(Fr::from(1u64))))].into(),
         )),
     );
+    assert_eq!(scalar.cell_get("total")["value"], "1");
     let valid_request = json!({
         "abiVersion":1,
         "planSha256":artifacts::digest(&scalar.plan),
@@ -2739,10 +2925,7 @@ fn pinned_cell_get_rejects_bad_alignment_pins_keys_and_collections() {
         } else {
             format!("0{}", &digest[1..])
         });
-        assert_eq!(
-            scalar.cell_get_with_request(request),
-            Err(INVALID_ARGUMENT)
-        );
+        assert_eq!(scalar.cell_get_with_request(request), Err(INVALID_ARGUMENT));
     }
 
     let mut keyed_request = valid_request;
@@ -2753,6 +2936,7 @@ fn pinned_cell_get_rejects_bad_alignment_pins_keys_and_collections() {
     );
 
     let map = map_set_snapshot(false);
+    assert_eq!(map.lookup("flags", json!("1"))["value"], true);
     assert_eq!(
         map.cell_get_with_request(json!({
             "abiVersion":1,
@@ -2768,13 +2952,11 @@ fn pinned_cell_get_rejects_bad_alignment_pins_keys_and_collections() {
 #[test]
 #[ignore = "requires fresh ByteAlignedUInt128Cell and TypedRecordCell outputs in their artifact directories"]
 fn source_emitted_cell_get_reads_u128_and_checked_record() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
-    let u128_directory = std::path::PathBuf::from(std::env::var(
-        "NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR",
-    )?);
-    let u128_plan_bytes = std::fs::read(
-        u128_directory.join("ByteAlignedUInt128Cell.update.impact.json"),
-    )?;
+    let _guard = one_page_test_at_a_time();
+    let u128_directory =
+        std::path::PathBuf::from(std::env::var("NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR")?);
+    let u128_plan_bytes =
+        std::fs::read(u128_directory.join("ByteAlignedUInt128Cell.update.impact.json"))?;
     let u128_plan: Plan = serde_json::from_slice(&u128_plan_bytes)?;
     let u128_state = create_state(
         &u128_plan,
@@ -2817,25 +2999,25 @@ fn source_emitted_cell_get_reads_u128_and_checked_record() -> anyhow::Result<()>
 #[test]
 #[ignore = "requires pinned Compact observations in NOCTIUM_MAP_ISEMPTY_COMPACT"]
 fn host_map_is_empty_matches_compact_after_updates() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let compact_path = std::path::PathBuf::from(
         std::env::var_os("NOCTIUM_MAP_ISEMPTY_COMPACT")
             .expect("pinned Compact observations in NOCTIUM_MAP_ISEMPTY_COMPACT"),
     );
     let compact: Value = serde_json::from_slice(&std::fs::read(compact_path)?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let plan_bytes = serde_json::to_vec(&native_collection_page_plan())?;
     let key = field_value(Fr::from(2u64));
     let empty = HashMap::new();
     let inserted = empty.insert(
         key.clone(),
-        StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))),
+        StateValue::Cell(Sp::new(AlignedValue::from(true))),
     );
     let overwritten = inserted.insert(
         key.clone(),
-        StateValue::Cell(Sp::new(field_value(Fr::from(0u64)))),
+        StateValue::Cell(Sp::new(AlignedValue::from(false))),
     );
     let removed = overwritten.remove(&key);
 
@@ -2898,12 +3080,7 @@ fn host_map_is_empty_matches_compact_after_updates() -> anyhow::Result<()> {
     let plan_sha256 = artifacts::digest(&plan_bytes);
     let malformed_state_sha256 = artifacts::digest(&malformed.state);
     assert_eq!(
-        malformed.size_with_digests(
-            "flags",
-            Vec::new(),
-            &plan_sha256,
-            &malformed_state_sha256,
-        ),
+        malformed.size_with_digests("flags", Vec::new(), &plan_sha256, &malformed_state_sha256,),
         Err(INVALID_ARGUMENT),
         "truncated tagged state with its matching digest must be rejected"
     );
@@ -2913,7 +3090,7 @@ fn host_map_is_empty_matches_compact_after_updates() -> anyhow::Result<()> {
 #[test]
 #[ignore = "requires a fresh AndroidCollectionPages.inspect plan"]
 fn android_collection_snapshot_transitions() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let fixture = root.join("sdk/android/tests");
     let manifest: Value = serde_json::from_slice(&std::fs::read(
@@ -2927,7 +3104,7 @@ fn android_collection_snapshot_transitions() -> anyhow::Result<()> {
     );
 
     let key = |n: u64| field_value(Fr::from(n));
-    let flag = |b: bool| StateValue::Cell(Sp::new(field_value(Fr::from(u64::from(b)))));
+    let flag = |b: bool| StateValue::Cell(Sp::new(AlignedValue::from(b)));
     let flags = HashMap::new()
         .insert(key(2), flag(true))
         .insert(key(1), flag(true));
@@ -2983,7 +3160,10 @@ fn android_collection_snapshot_transitions() -> anyhow::Result<()> {
     );
     assert_eq!(populated.state, snapshot(duplicate).state);
     let removed = snapshot(removed);
-    assert_eq!(removed.state, std::fs::read(retained.join("removed.state"))?);
+    assert_eq!(
+        removed.state,
+        std::fs::read(retained.join("removed.state"))?
+    );
     for (state, present) in [(&empty, false), (&populated, true), (&removed, false)] {
         assert_eq!(
             state.member("members", bytes32_member_key(4)),
@@ -2995,7 +3175,7 @@ fn android_collection_snapshot_transitions() -> anyhow::Result<()> {
 
 #[test]
 fn retained_collection_snapshot_pages_match_c_abi() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let fixture_directory = match std::env::var_os("NOCTIUM_COLLECTION_FIXTURE_EXPORT") {
         Some(directory) => {
             let directory = std::path::PathBuf::from(directory);
@@ -3115,7 +3295,7 @@ fn retained_collection_snapshot_pages_match_c_abi() -> anyhow::Result<()> {
 #[test]
 #[ignore = "requires fresh FixedByteCollectionKeys artifacts and pinned Compact output"]
 fn bytes33_map_pages_match_compact_after_overwrite() -> anyhow::Result<()> {
-    let _guard = PAGE_TESTS.lock().unwrap();
+    let _guard = one_page_test_at_a_time();
     let artifact_directory =
         std::path::PathBuf::from(std::env::var("NOCTIUM_FIXED_BYTE_KEYS_DIR")?);
     let compact_path = std::path::PathBuf::from(std::env::var("NOCTIUM_BYTES33_PAGE_COMPACT")?);
@@ -3126,8 +3306,8 @@ fn bytes33_map_pages_match_compact_after_overwrite() -> anyhow::Result<()> {
         artifact_directory.join("FixedByteGenericCollectionKeys.putWide.zkir"),
     )?)?;
     let compact: Value = serde_json::from_slice(&std::fs::read(compact_path)?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let wide_slots: Vec<_> = put_plan
         .state

@@ -39,7 +39,7 @@ const clearedValues = ledger(clearedState).values;
 assert.equal(clearedValues.size(), 0n);
 assert.equal(clearedValues.member(1n), false);
 assert.equal(clearedValues.member(2n), false);
-console.log('Compact 0.36.1 matched populated Map reset, default insertion, membership and size');
+console.log('Compact 0.38.0 matched populated Map reset, default insertion, membership and size');
 
 const modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513n;
 const largest = modulus - 1n;

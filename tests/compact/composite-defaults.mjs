@@ -24,4 +24,4 @@ assert.deepEqual(result.result, [
   { is_some: false, value: limits },
   { is_left: false, left: 0n, right: false },
 ]);
-console.log('Compact 0.36.1 returned checked record, vector, Maybe and Either defaults');
+console.log('Compact 0.38.0 returned checked record, vector, Maybe and Either defaults');

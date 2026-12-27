@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import secrets
 import shutil
 import subprocess
@@ -15,27 +16,27 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 OUT = CACHE / "build/experiments/bounded-finality"
 SOURCE = ROOT / "examples/BoundedScalars.lean"
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
-NODE_IMAGE = "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a"
-RELAY_IMAGE = "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf"
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
+GENESIS = CHAIN["GENESIS"]
+NODE_IMAGE = CHAIN["NODE_IMAGE"]
+RELAY_IMAGE = CHAIN["RELAY_IMAGE"]
 URL = "http://127.0.0.1:39944"
 PINS = {
     "sourceSha256":"e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-    "profileSha256":"02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    "compilerManifestSha256":"3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
-    "zkirSha256":"42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364",
-    "impactSha256":"e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c",
-    "srsSha256":"e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-    "verifierKeySha256":"d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",
+    "profileSha256":"3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+    "compilerManifestSha256":"a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
+    "zkirSha256":"8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
+    "impactSha256":"dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410",
+    "srsSha256":"b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    "verifierKeySha256":"d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
 }
-FUNDING_SRS = {8:"909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
-    9:"b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-    10:"46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
-    13:"d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
-    15:"724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de"}
+committed_compiler = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["committed_compiler"]
+PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))
+FUNDING_SRS = {k: PARAMETERS["SRS"][k] for k in (9, 10, 12, 15)}
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -100,9 +101,9 @@ def prepare(env, work):
     artifacts = work / "artifacts"
     artifacts.mkdir()
     run("lake","build","Noctium.Cli","Noctium.Compiler","Noctium.Frontend",
-        "Noctium.Semantics",env=env)
+        "Noctium.Semantics","noctium",env=env)
     run("lake","env","lean","--run","NoctiumMain.lean","compile",str(SOURCE),
-        "--target",str(PROFILE),"--emit","ledger","--emit","witness",
+        "--target",str(PROFILE),"--emit","ledger",
         "--output",str(artifacts),env=env)
     paths = {"sourceSha256":SOURCE,"profileSha256":PROFILE,
         "compilerManifestSha256":artifacts/"noctium.json",
@@ -112,51 +113,49 @@ def prepare(env, work):
         assert sha(path) == PINS[name], (name,path,sha(path))
     params = work / "params"
     params.mkdir()
-    srs = CACHE / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7"
-    assert sha(srs) == PINS["srsSha256"]
-    shutil.copyfile(srs,params/srs.name)
+    env["MIDNIGHT_PP"] = str(params)
     for k,pin in FUNDING_SRS.items():
-        source=CACHE/"build/verified-params/ledger-9-zkir-321"/f"bls_midnight_2p{k}"
-        if not source.is_file():
-            source=CACHE/"build/experiments/mint-whole/funded/params"/f"bls_midnight_2p{k}"
+        source=CACHE/"build/verified-params"/f"bls_midnight_2p{k}"
         assert sha(source)==pin, (k,source)
         shutil.copyfile(source,params/source.name)
-    shutil.copytree(CACHE/"build/verified-params/ledger-9-zkir-321/dust",params/"dust")
-    tool = CACHE/"build/experiments/1608-zkir/bin/zkir"
+    shutil.copytree(CACHE/"build/verified-params/dust",params/"dust")
+    tool = CACHE/"build/zkir/bin/zkir"
     prover, verifier = work/"entrypoint.prover", work/"entrypoint.verifier"
     run(str(tool),"compile",str(paths["zkirSha256"]),str(prover),str(verifier),env=env)
     assert sha(verifier) == PINS["verifierKeySha256"]
+    compiler = committed_compiler(ROOT, SOURCE.relative_to(ROOT), PROFILE.relative_to(ROOT))
     def part(role,name,path):
         return {"role":role,"name":name,"input":str(path)}
     parts = [part("source","examples/BoundedScalars.lean",SOURCE),
         part("circuit","BoundedScalars.apply.zkir",paths["zkirSha256"]),
         part("plan","BoundedScalars.apply.impact.json",paths["impactSha256"]),
         part("metadata","noctium.json",paths["compilerManifestSha256"]),
-        part("abi","noctium_runtime.h",ROOT/"runtime/include/noctium_runtime.h"),
+        part("abi","noctium_native.h",compiler.header),
         part("profile","target.json",PROFILE),
-        part("ledgerParameters","ledger.params",ROOT/"tests/deployment57-public/ledger.params"),
-        part("proverKey","entrypoint.prover",prover),
-        part("verifierKey","entrypoint.verifier",verifier),
-        part("toolchain","native-zkir.json",CACHE/"build/experiments/1608-zkir/build-manifest.json")]
-    revision = run("git","rev-parse","HEAD",capture=True).stdout.strip()
+        part("toolchain","native-zkir.json",CACHE/"build/zkir/build-manifest.json")]
     recipe = work/"recipe.json"
-    recipe.write_text(json.dumps({"schemaVersion":1,"compilerRevision":revision,"files":parts}))
+    recipe.write_text(json.dumps({"schemaVersion":2,"compilerDigest":compiler.digest,"files":parts}))
     bundle = work/"bundle"
-    result = json.loads(run(str(CACHE/"runtime/target/debug/noctium-bundle"),
+    run("cargo","+1.100.0","build","--offline","--locked","--manifest-path","runtime/Cargo.toml",
+        "--features","localnet","--bin","noctium-bundle",env=env)
+    bundle_tool = Path(env["CARGO_TARGET_DIR"])/"debug/noctium-bundle"
+    result = json.loads(run(str(bundle_tool),
         "assemble",str(recipe),str(bundle),env=env,capture=True).stdout)
     pin = result["manifestSha256"]
-    run(str(CACHE/"runtime/target/debug/noctium-bundle"),"verify",str(bundle),pin,
+    run(str(bundle_tool),"verify",str(bundle),pin,
         env=env,capture=True)
-    env.update(NOCTIUM_BOUNDED_BUNDLE_SHA=pin,NOCTIUM_BOUNDED_ROOT=str(work),
+    env.update(NOCTIUM_BOUNDED_BUNDLE_SHA=pin,NOCTIUM_BOUNDED_COMPILER_REVISION=compiler.commit,NOCTIUM_BOUNDED_ROOT=str(work),
         NOCTIUM_BOUNDED_NODE=URL,NOCTIUM_BOUNDED_PUBLIC=str(work/"public.json"),
         NOCTIUM_BOUNDED_EXPECTED=str(work/"expected.json"))
     return env
 
 def test(env,name):
     args = ["cargo","+1.100.0","test","--offline","--locked","--manifest-path",
-        "runtime/Cargo.toml","--no-default-features","--features","localnet,zkir-321",
+        "runtime/Cargo.toml","--features","localnet",
         "--test","bounded_scalars_finality",name,"--","--ignored","--exact","--nocapture"]
     result = subprocess.run(args,cwd=ROOT,env=env,text=True,capture_output=True,timeout=1200)
+    if not result.returncode and result.stdout.splitlines().count(f"test {name} ... ok") != 1:
+        raise RuntimeError(f"{name} did not pass")
     return result
 
 def wait_for_genesis():
@@ -176,7 +175,8 @@ def wait_for_genesis():
 
 
 @contextmanager
-def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=None, separate_relay_bridge=False):
+def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=None,
+                    on_failure=None, separate_relay_bridge=False):
     docker("image","inspect",NODE_IMAGE,"--format","{{.Id}}")
     name = prefix + secrets.token_hex(5)
     network = docker("network","create","--internal",name)
@@ -218,7 +218,11 @@ def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=
     finally:
         active=sys.exc_info()[1]
         try:
-            cleanup(relay, node, network, stopped, relay_network)
+            try:
+                if active is not None and on_failure and node:
+                    on_failure(node)
+            finally:
+                cleanup(relay, node, network, stopped, relay_network)
         except Exception as error:
             if active is None:
                 raise
@@ -237,7 +241,7 @@ def funded(env):
         report=json.loads(rows[0])
         assert report["manifestSha256"]==env["NOCTIUM_BOUNDED_BUNDLE_SHA"]
         assert rpc("chain_getBlockHash",[report["inclusionHeight"]]) == "0x"+report["inclusionHash"]
-        expected={key:report[key] for key in ("genesis","profile","manifestSha256","compilerRevision",
+        expected={key:report[key] for key in ("genesis","profile","manifestSha256","compilerDigest",
             "sourceSha256","compilerManifestSha256","zkirSha256","impactSha256",
             "srsSha256","verifierKeySha256","address","inclusionHash","inclusionHeight",
             "transactionId","intentId","stateSha256")}
@@ -247,6 +251,7 @@ def funded(env):
         if audit.returncode or "NOCTIUM_BOUNDED_AUDIT=passed" not in audit.stdout:
             raise RuntimeError("public audit failed: "+(audit.stdout+audit.stderr)[-3000:])
         (work/"public-bundle.json").write_text(Path(env["NOCTIUM_BOUNDED_PUBLIC"]).read_text())
+        report["compilerRevision"]=env["NOCTIUM_BOUNDED_COMPILER_REVISION"]
         (work/"receipt.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     publish(work)
     print("bounded apply public audit passed",report["inclusionHash"])
@@ -254,11 +259,12 @@ def funded(env):
 if __name__ == "__main__":
     argparse.ArgumentParser(description=__doc__).parse_args()
     env=os.environ.copy()
-    cargo=CACHE/"build/toolchains/cargo"
-    env.update(CARGO_HOME=str(cargo),RUSTUP_HOME=str(CACHE/"build/toolchains/rustup"),
-        CARGO_TARGET_DIR=str(CACHE/"runtime/target"),CARGO_NET_OFFLINE="true",
+    env.setdefault("CARGO_HOME",str(CACHE/"build/toolchains/cargo"))
+    env.setdefault("RUSTUP_HOME",str(CACHE/"build/toolchains/rustup"))
+    env.update(CARGO_NET_OFFLINE="true",
         CARGO_PROFILE_TEST_DEBUG="0",CARGO_INCREMENTAL="0",
-        PATH=str(cargo/"bin")+os.pathsep+env.get("PATH",""))
+        PATH=str(Path(env["CARGO_HOME"])/"bin")+os.pathsep+env.get("PATH",""))
+    USE_CHECKOUT_TARGET(ROOT, env)
     OUT.mkdir(parents=True,exist_ok=True)
     work=OUT/("run-"+secrets.token_hex(5))
     try:

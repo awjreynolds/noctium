@@ -1,15 +1,17 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "sourceCommit": "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56",
   "grammar": {
     "identifier": [
       "C-LANG-SCOPE"
     ],
     "field-literal": [
-      "C-LANG-FIELD"
+      "C-LANG-FIELD",
+      "C-LANG-LITERAL"
     ],
     "string-literal": [
-      "C-LANG-OPAQUE"
+      "C-LANG-OPAQUE",
+      "C-LANG-LITERAL"
     ],
     "version-literal": [
       "C-LANG-PRAGMA"
@@ -36,7 +38,7 @@
       "C-LANG-PRAGMA"
     ],
     "Include": [
-      "C-LANG-MODULE"
+      "C-LANG-INCLUDE"
     ],
     "Module-definition": [
       "C-LANG-MODULE"
@@ -164,7 +166,7 @@
       "C-LANG-BOOL"
     ],
     "Expression<sub>3</sub>": [
-      "C-LANG-BOOL"
+      "C-LANG-ORDER"
     ],
     "Expression<sub>4</sub>": [
       "C-LANG-CAST"
@@ -230,6 +232,7 @@
     "Set.[Symbol.iterator]",
     "Map.[Symbol.iterator]",
     "List.[Symbol.iterator]",
+    "NumberedSet.[Symbol.iterator]",
     "MerkleTree.findPathForLeaf",
     "MerkleTree.firstFree",
     "MerkleTree.pathForLeaf",
@@ -395,16 +398,14 @@
       "signature": "circuit inv(s: Curve25519Scalar): Curve25519Scalar;"
     }
   ],
+  "sharedRows": {
+    "Accumulator": "C-STDLIB-PROOFVERIFICATION",
+    "verifyProof": "C-STDLIB-PROOFVERIFICATION",
+    "prepareVerification": "C-STDLIB-PROOFVERIFICATION",
+    "accumulate": "C-STDLIB-PROOFVERIFICATION",
+    "verifyAccumulator": "C-STDLIB-PROOFVERIFICATION"
+  },
   "pinnedExceptions": [
-    {
-      "id": "PINNED-MAP-SIX-PARENT-TIMEOUT",
-      "registerId": "C-ADT-MAP-INSERT",
-      "workPackage": "#35",
-      "followUp": "#797",
-      "evidence": "docs/development/compact-shielded-coin-map.md",
-      "needle": "180-second",
-      "retestTrigger": "A new exact Compact compiler pin with a usable fix for upstream #734"
-    },
     {
       "id": "PINNED-FOREIGN-SCALAR-LIST-HEAD-ASSERTION",
       "registerId": "C-ADT-LIST-HEAD",
@@ -412,14 +413,6 @@
       "evidence": "tests/compact/foreign-scalar-list-maybe.mjs",
       "needle": "failed assertion cannot-happen",
       "retestTrigger": "A new exact Compact compiler pin, then rerun the positive push and failing head probe"
-    },
-    {
-      "id": "PINNED-JUBJUB-SERIALIZE-ERROR",
-      "registerId": "C-STDLIB-SERIALIZE",
-      "workPackage": "#35",
-      "evidence": "docs/development/jubjub-scalar-serialize-probe.md",
-      "needle": "check-types/Linlined",
-      "retestTrigger": "A newer exact Compact compiler pin and a rerun of the retained Jubjub wrapper and scalar control"
     }
   ]
 }

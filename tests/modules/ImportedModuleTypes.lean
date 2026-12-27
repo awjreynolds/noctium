@@ -243,7 +243,7 @@ private def nestedKeySetUpdate (amount : Nat) (adding removing : _root_.Bool) (s
     | _ => _root_.Bool.false
   | _ => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongImportedKeySet where
   set members : ImportedKey
@@ -255,7 +255,7 @@ noctium_contract RejectWrongImportedKeySet where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongNestedImportedKeySet where
   tree buckets : Bytes32 => Set ImportedKey
@@ -272,7 +272,7 @@ noctium_circuit wrongNamedSetOwnerInputs where
   private amount : Amount
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongNamedSetOwner where
   tree buckets : ImportedSetOwner => Set ImportedKey
@@ -309,7 +309,7 @@ end
 
 end ImportedTypeConsumer
 
-/- error: module view 'selected' does not expose 'Secret' -/
+/-- module view 'selected' does not expose 'Secret' -/
 #guard_msgs (substring := true) in
 noctium_module_type Hidden from importedModuleTypesRequest with "selected", "Secret"
 
@@ -356,7 +356,7 @@ end
 
 noctium_uint_type UnrelatedCount := UInt 8
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsUnrelatedCount where
   private count : UnrelatedCount

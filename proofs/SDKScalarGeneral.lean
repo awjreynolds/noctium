@@ -231,8 +231,7 @@ private theorem store (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus
       .ok ([("result", .uint 255 n.val)], ledger n) := by
   have bound : n.val ≤ 255 := Nat.le_of_lt_succ n.isLt
   have below : n.val < Field.modulus := Nat.lt_of_le_of_lt bound (by decide)
-  have effect : runEffectsWithGuardsAndEnv
-      {ctx with pagedBindings := [], pagedBindingsV2 := []}
+  have effect : runEffectsWithGuardsAndEnv ctx
       (operation c).effects (operation c).effectGuards (("result", .uint 255 n.val) :: r.env)
       (ledger old) = .ok (("result", .uint 255 n.val) :: r.env, ledger n) := by
     simp! [operation, ledger, runEffectsWithGuardsAndEnv, runEffectsWithEnv,

@@ -14,7 +14,7 @@ import private_claim_handoff as handoff
 EXPERIMENTS = handoff.ROOT / "build/experiments"
 BUNDLE = "material/native-bundle"
 INPUT_COUNT = 24
-SOURCE_PROVENANCE_PIN = "3d1c52f765c9d1e3752b0d074db6541522c66dd7a50162789d42a2bb4146559f"
+SOURCE_PROVENANCE_PIN = "68f8b3c58022779bd5ef0928abc8ff844a7e2973a3993b6e0a05f58b03301b47"
 
 
 def raw_pins(raw, record):
@@ -30,6 +30,7 @@ def raw_pins(raw, record):
         "material/verified-authority.json": record["specification"]["authoritySha256"],
         "material/manifest.json": record["materialManifestSha256"],
         "material/keygen-invocation.json": record["keygenInvocationSha256"],
+        "material/chain.params": record["specification"]["ledgerParametersSha256"],
         BUNDLE + "/manifest.json": material["manifestSha256"],
         "material/keygen/claim.prover": material["proverKeySha256"],
         "material/keygen/claim.verifier": material["verifierKeySha256"],
@@ -63,7 +64,7 @@ def validate(raw, funding_cache=None):
     verify_files(raw, pins)
     handoff.require(handoff.K9["audit"](raw) == record)
     if funding_cache is not None:
-        funding_pins = {"bls_midnight_2p13": handoff.FUNDING["SRS"][13], **handoff.FUNDING["DUST"]}
+        funding_pins = {"bls_midnight_2p12": handoff.FUNDING["SRS"][12], **handoff.FUNDING["DUST"]}
         verify_files(funding_cache, funding_pins)
     return pins, record["material"]["manifestSha256"]
 
@@ -85,7 +86,7 @@ def export(raw, output, pins):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--raw", required=True, type=Path)
-    parser.add_argument("--funding-cache", type=Path, help="check K13 and DUST files in a separate local cache")
+    parser.add_argument("--funding-cache", type=Path, help="check K12 and DUST files in a separate local cache")
     parser.add_argument("--export", metavar="EXPERIMENT_NAME",
                         help="copy the 24 reviewed inputs to a new directory under build/experiments")
     args = parser.parse_args()

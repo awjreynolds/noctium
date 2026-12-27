@@ -5,9 +5,9 @@ import { pathToFileURL } from 'node:url';
 
 const [generatedDirectory] = process.argv.slice(2);
 const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
-assert.ok(generatedDirectory && runtimeDirectory, 'pass compiled Compact output and runtime 0.21.0');
+assert.ok(generatedDirectory && runtimeDirectory, 'pass compiled Compact output and runtime 0.23.0');
 const runtimePackage = JSON.parse(readFileSync(resolve(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
   pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href,
 );
@@ -48,7 +48,7 @@ assert.deepEqual(stateBytes(predecessor), beforeExpired, 'expired checkpoint cal
 assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeExpired,
   'expired checkpoint call changed the submitted ledger');
 console.log(JSON.stringify({
-  compiler: 'Compact 0.36.1', runtime: runtimePackage.version,
+  compiler: 'Compact 0.38.0', runtime: runtimePackage.version,
   beforeCutoff: { firstMark: '1', secondMark: '128', checkpointCount: 1 },
   afterCutoff: 'source execution rejected before returning a context',
 }));

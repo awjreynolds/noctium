@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="820" height="649" viewBox="0 0 820 649" role="img" aria-labelledby="title desc">
   <title id="title">Noctium toolchain goal: from Lean source to an auditable Midnight operation</title>
-  <desc id="desc">Authors specify and prove contract properties in Lean. The typed compiler emits ZKIR v3 circuits and Impact ledger plans. A private host computes witnesses and prepares a proof and transaction. Midnight checks the proof and applies ledger operations. Qualification requires differential tests, localnet acceptance and rejection, and reproducible builds. The goal is a per-operation audit bundle linking the source theorems, exact bytes, verifier key and finalized operation, with explicit assumptions.</desc>
+  <desc id="desc">Authors specify and prove contract properties in Lean. The typed compiler emits ZKIR 4 circuits and Impact ledger plans. A private host computes witnesses and prepares a proof and transaction. Midnight checks the proof and applies ledger operations. Qualification requires differential tests, localnet acceptance and rejection, and reproducible builds. The goal is a per-operation audit bundle linking the source theorems, exact bytes, verifier key and finalized operation, with explicit assumptions.</desc>
   <defs>
     <linearGradient id="foil" x1=".1" y1=".2" x2=".95" y2=".9"><stop stop-color="#9af5dd"/><stop offset=".52" stop-color="#79cbef"/><stop offset="1" stop-color="#b6acff"/></linearGradient>
     <linearGradient id="glass" x2=".9" y2="1"><stop stop-color="#254652"/><stop offset="1" stop-color="#172538"/></linearGradient>
@@ -50,7 +50,7 @@
     <g>
       <rect x="28" y="215" width="374" height="70" rx="6" fill="#173932" stroke="#4a8174"/>
       <rect x="418" y="215" width="374" height="70" rx="6" fill="#28354b" stroke="#586e91"/>
-      <text x="45" y="245" fill="#b4f1d9" font-size="22" font-weight="700">ZKIR v3 circuits</text>
+      <text x="45" y="245" fill="#b4f1d9" font-size="22" font-weight="700">ZKIR 4 circuits</text>
       <text x="45" y="270" fill="#d6e7e1" font-size="16">Full pinned instruction and type coverage.</text>
       <text x="435" y="245" fill="#d2ddff" font-size="22" font-weight="700">Impact ledger plans</text>
       <text x="435" y="270" fill="#e0e4ed" font-size="16">Ordered state reads, writes and call effects.</text>

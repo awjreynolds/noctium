@@ -28,30 +28,30 @@ private def tags (fields : List Scalar) (start : Nat) : List Nat :=
 private def ordinarySchema :=
   recordSchema "Noctium.Tests.Journal" ["one", "two", "budget", "index"]
 
-private def qualifiedCoinSchema :=
-  recordSchema "Noctium.Midnight.QualifiedShieldedCoinInfo"
-    ["nonce", "color", "value", "mtIndex"]
-
 private def ordinaryReadTags :=
   tags (Op.fields (.popeqFields ordinarySchema readValues)) 2
 
 private def ordinaryWriteTags :=
   tags (Op.fields (.pushFields ordinarySchema readValues false)) 3
 
-private def qualifiedCoinReadTags :=
-  tags (Op.fields (.popeqFields qualifiedCoinSchema readValues)) 2
-
-private def qualifiedCoinWriteTags :=
-  tags (Op.fields (.pushFields qualifiedCoinSchema readValues false)) 3
-
 private def ordinaryTags : List Nat :=
-  [32, 32, Field.modulus - 2, Field.modulus - 2]
-
-private def qualifiedCoinTags : List Nat :=
   [32, 32, 16, 8]
 
 #guard ordinaryReadTags == ordinaryTags
 #guard ordinaryWriteTags == ordinaryTags
 #guard ordinaryReadTags == ordinaryWriteTags
-#guard qualifiedCoinReadTags == qualifiedCoinTags
-#guard qualifiedCoinWriteTags == qualifiedCoinTags
+
+/-- Every operation that encodes a whole record. -/
+private def recordOperations (schema : Json) : List Op :=
+  [.pushFields schema readValues false, .pushFields schema readValues true,
+    .popeqFields schema readValues, .listHead 0 [] schema readValues,
+    .listPushFront 0 [] schema readValues, .indexRecordPath 0 schema readValues [],
+    .mapRemoveRecord 0 schema [] readValues]
+
+private def states (expected : List Nat) (fields : List Scalar) : _root_.Bool :=
+  ((List.range fields.length).filter fun start =>
+    tags fields (start + 1) == expected &&
+      (match fields[start]? with | some (.native 4) => true | _ => false)).length == 1
+
+#guard (recordOperations ordinarySchema).all fun operation =>
+  states ordinaryTags operation.fields && states ordinaryTags operation.fieldGroups.flatten

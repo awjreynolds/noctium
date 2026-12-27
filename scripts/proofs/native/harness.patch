@@ -2,7 +2,7 @@ diff --git a/runtime/tests/confidential_token.rs b/runtime/tests/confidential_to
 index 3c06a3c8..1a67fcac 100644
 --- a/runtime/tests/confidential_token.rs
 +++ b/runtime/tests/confidential_token.rs
-@@ -1148,6 +1148,13 @@ fn initial_state(plan: &Plan) -> ChargedState<Db> {
+@@ -1224,6 +1224,13 @@ fn initial_state(plan: &Plan) -> ChargedState<Db> {
  #[test]
  #[ignore = "requires fresh callee and caller plans in NOCTIUM_MINT_BINDING_ARTIFACTS"]
  fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::Result<()> {
@@ -16,7 +16,7 @@ index 3c06a3c8..1a67fcac 100644
      use base_crypto::hash::HashOutput;
      use coin_structure::contract::ContractAddress;
      use ledger::structure::INITIAL_PARAMETERS;
-@@ -1158,24 +1165,35 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1235,24 +1242,35 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
      };
      use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
      use rand::rngs::OsRng;
@@ -51,19 +51,19 @@ index 3c06a3c8..1a67fcac 100644
 -    let caller_circuit = IrSource::load(artifact(&claim, ".zkir")?)?;
 +    let caller_plan: Plan = serde_json::from_slice(&caller_artifact(
 +        ".impact.json",
-+        "3d5b6095c1ebf074d89a51ed1e147ce766d15f9c0625820ee0a00e8a75dd11d9",
++        "20fdef88be3ca791d94648bda3d593be70c0b7165d382dc0eb0123d29fc96b55",
 +    )?)?;
 +    let caller_circuit = IrSource::load(
 +        caller_artifact(
 +            ".zkir",
-+            "691e5991898bad78ae14d28bc1d27b849d6e21f6a94d0d8d90ed50682d701688",
++            "9bd9c7e3418e11db2a486705438f505da8f0e5d44fa81551964580aab8172e23",
 +        )?
 +        .as_slice(),
 +    )?;
 
      let account_secret = [17; 32];
      let encryption_secret = [7; 32];
-@@ -1305,9 +1323,17 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1387,9 +1405,17 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
          )
      };
 -    let matched = assemble(&prepare_caller(&recipient, amount)?)?;
@@ -87,7 +87,7 @@ index 3c06a3c8..1a67fcac 100644
 +    assert_eq!(calls.len(), 2);
 +    assert!(calls[0].calls(calls[1]));
 
-@@ -1329,9 +1345,11 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1593,9 +1619,11 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
              File::create_new(directory.join(name))?.write_all(bytes)?;
          }
      }
@@ -100,7 +100,7 @@ index 3c06a3c8..1a67fcac 100644
  #[cfg(feature = "localnet")]
  #[test]
  #[ignore = "uses the pinned mint bundles, isolated localnet and two proof-owner processes"]
-@@ -1343,9 +1361,10 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1607,9 +1635,10 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
      use noctium_runtime::{
          artifacts::{self, Role, VerifiedBundle},
          assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
@@ -112,7 +112,7 @@ index 3c06a3c8..1a67fcac 100644
          create_state,
          funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
          localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
-@@ -1804,7 +1831,7 @@
+@@ -1852,7 +1881,7 @@
              FeePolicy {
                  max_dust: policy.max_dust,
                  margin_blocks: 3,
@@ -121,7 +121,7 @@ index 3c06a3c8..1a67fcac 100644
              },
              StdRng::from_entropy(),
          );
-@@ -1825,6 +1852,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1873,6 +1902,23 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
          loop {
              if let Some(receipt) = node.finalized_receipt(&bound)? {
                  bound.check_receipt(&receipt)?;
@@ -145,7 +145,7 @@ index 3c06a3c8..1a67fcac 100644
                  return Ok((receipt, bound));
              }
              anyhow::ensure!(
-@@ -1946,10 +1982,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1994,10 +2040,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                              bundle: &caller.bundle,
                              parameters: &caller.parameters,
                          },
@@ -163,7 +163,7 @@ index 3c06a3c8..1a67fcac 100644
                      &mut output,
                      &json!({"kind":"proof", "proof":hex::encode(proof)}),
                  )?;
-@@ -2180,10 +2223,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2228,10 +2281,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                              bundle: &[&mint.bundle, &register.bundle],
                              parameters: &mint.parameters,
                          },
@@ -181,7 +181,7 @@ index 3c06a3c8..1a67fcac 100644
                      &mut output,
                      &json!({"kind":"proof", "proof":hex::encode(proof)}),
                  )?;
-@@ -2458,6 +2508,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2506,6 +2566,17 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
          );
          let proved =
              coordinator.attach(&[caller_proof, mint_proof], &snapshot.state, &materials)?;
@@ -199,7 +199,7 @@ index 3c06a3c8..1a67fcac 100644
          caller_owner.finish()?;
          callee_owner.finish()?;
          let (receipt, bound) =
-@@ -2566,10 +2627,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2612,10 +2683,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
              "finalized token state has the wrong memo count"
          );
 
@@ -212,7 +212,7 @@ index 3c06a3c8..1a67fcac 100644
          Ok(())
      })
  }
-@@ -2844,6 +2903,12 @@ fn assert_rejects_spend_overspend(
+@@ -2892,6 +2961,12 @@ fn assert_rejects_spend_overspend(
      }
  }
 
@@ -225,10 +225,10 @@ index 3c06a3c8..1a67fcac 100644
  #[test]
  #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]
  fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
-@@ -2954,11 +3019,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
-         &state,
-     )
-     .map_err(anyhow::Error::msg)?;
+@@ -3013,11 +3088,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+     assert_eq!(too_large.inputs[2], Fr::from(10u64));
+     too_large.inputs[2] = Fr::from(u128::MAX) + Fr::from(1u64);
+     refused(too_large.check(&mint_circuit), "Bit bound failed");
 -    state = minted_state;
 -    let (ten_atom, ten_value_atom) = assert_u128_state_cell(&mint_plan, &state, "totalSupply", 10);
 +    let (ten_atom, ten_value_atom) =
@@ -240,7 +240,7 @@ index 3c06a3c8..1a67fcac 100644
              .map_err(anyhow::Error::msg)?;
      assert_eq!(minted_return["supply"], "10");
      assert!(
-@@ -2966,6 +3031,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -3025,6 +3100,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          "minted totalSupply read changed the state frame"
      );
 
@@ -248,75 +248,3 @@ index 3c06a3c8..1a67fcac 100644
      let state_before_rejection = state.clone();
      let mut malformed_mint_inputs = mint_native_inputs;
      malformed_mint_inputs.insert("value".into(), json!(OUT_OF_RANGE_UINT128));
-@@ -2976,7 +3042,13 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
-         &ledger::structure::INITIAL_PARAMETERS,
-         coin_structure::contract::ContractAddress::default(),
-     ) {
--        Err(_) => "prepare",
-+        Err(error) => {
-+            assert_eq!(
-+                error.root_cause().to_string(),
-+                "unsigned value outside declared type"
-+            );
-+            "prepare"
-+        }
-         Ok(execution) => {
-             assert!(
-                 check(&execution, &mint_circuit).is_err(),
-diff --git a/runtime/tests/host_protocol.rs b/runtime/tests/host_protocol.rs
-index a61ec163..90a422a9 100644
---- a/runtime/tests/host_protocol.rs
-+++ b/runtime/tests/host_protocol.rs
-@@ -24,6 +24,7 @@ fn take(token: u64) -> Json {
-     assert_eq!(noctium_result_free(token), OK);
-     let text = String::from_utf8(bytes).unwrap();
-     assert!(!text.contains("8675309"));
-+    assert!(!text.contains("8675310"));
-     assert!(!text.contains("claims/"));
-     assert!(!text.contains("journalDigest"));
-     serde_json::from_str(&text).unwrap()
-@@ -79,9 +80,12 @@ fn notice(session: u64, attempt: char, transaction: char, event: &str) -> Result
-     )
- }
- fn stage(session: u64, key: &str) -> Result<Json, i32> {
-+    stage_value(session, key, "8675309")
-+}
-+fn stage_value(session: u64, key: &str, value: &str) -> Result<Json, i32> {
-     call(
-         session,
--        json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":key,"type":"Native","value":"8675309"}),
-+        json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":key,"type":"Native","value":value}),
-         noctium_session_stage_private,
-     )
- }
-@@ -113,8 +117,11 @@ fn private(session: u64, kind: u32) -> Result<Json, i32> {
-     Ok(serde_json::from_slice(&bytes).unwrap())
- }
- fn prepare(session: u64) {
-+    prepare_with_value(session, "8675309");
-+}
-+fn prepare_with_value(session: u64, value: &str) {
-     assert_eq!(private(session, PRIVATE_JOURNAL), Err(INVALID_STATE));
--    stage(session, "claims/used").unwrap();
-+    stage_value(session, "claims/used", value).unwrap();
-     let request = advance(session);
-     assert_eq!(request["request"]["operation"], "private_state.read.v1");
-     assert_eq!(
-@@ -343,6 +350,8 @@ fn host_cas_acceptance_matches_shared_redacted_cases() {
-     assert_eq!(noctium_session_free(session), OK);
- }
-
-+include!("journal.rs");
-+
- #[test]
- fn provider_capabilities_and_journals_follow_host_cas_lifecycle() {
-     let _lock = TEST_LOCK.lock().unwrap();
-@@ -441,7 +450,7 @@ fn provider_capabilities_and_journals_follow_host_cas_lifecycle() {
-     noctium_session_free(retry);
-     let changed = begin(envelope('a'));
-     stage(changed, "claims/used").unwrap();
--    call(changed,json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":"claims/used","type":"Native","value":"8675310"}),noctium_session_stage_private).unwrap();
-+    stage_value(changed, "claims/used", "8675310").unwrap();
-     advance(changed);
-     response(changed, 1, json!("255"), true).unwrap();
-     advance(changed);

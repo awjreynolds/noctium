@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use noctium_runtime::{Expr, Plan, artifacts, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
@@ -10,7 +11,7 @@ const PLAN: &[u8] =
     include_bytes!("fixtures/curve25519-reduce-64/321/Curve25519Reduce64.reduce.impact.json");
 const CIRCUIT: &[u8] =
     include_bytes!("fixtures/curve25519-reduce-64/321/Curve25519Reduce64.reduce.zkir");
-const ORACLE: &str = include_str!("fixtures/curve25519-reduce-64/compact-0.36.1.json");
+const ORACLE: &str = include_str!("fixtures/curve25519-reduce-64/compact.json");
 const LEAN_SOURCE: &[u8] = include_bytes!("../../tests/Curve25519Reduce64.lean");
 const COMPACT_SOURCE: &[u8] = include_bytes!("../../tests/compact/Curve25519Reduce64.compact");
 
@@ -21,26 +22,26 @@ fn bytes(value: &[u8]) -> Json {
 #[test]
 fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result<()> {
     let oracle: Json = serde_json::from_str(ORACLE)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["sourceSha256"], artifacts::digest(COMPACT_SOURCE));
     assert_eq!(
         artifacts::digest(LEAN_SOURCE),
-        "6f4524635f72d9720f0c83812f635caa8780da12b03f6ce7a252c17e6787e5b9"
+        "1aa8ba90f7276314fffbb1449d516767be7f17151032c115d1b03630cdca6287"
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "c25279232c2edc3687834f4412f7637a3993c7562828dcec6e51f25d278c09b0"
+        "01ff20b9197d388c4fb8bf9ddeeed0d95de14a62cfbf097bd0b27a02fcf902de"
     );
     assert_eq!(
         artifacts::digest(CIRCUIT),
-        "4cc26d522b2989663e7a43393aae3dba86a4e2a8a24a925a4789e442fd7b920e"
+        "456b21e9d32cf86bfeaa128d5003371f41bf92c3e94035973e6d015851470ce5"
     );
 
     let plan_json: Json = serde_json::from_slice(PLAN)?;
-    assert_eq!(plan_json["target"], "midnight-ledger-9-zkir-3.2.1");
-    assert_eq!(plan_json["targetProfile"]["ledger"], "9.1.0.1");
-    assert_eq!(plan_json["targetProfile"]["zkir"], "3.2.1");
+    assert_eq!(plan_json["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");
     let plan: Plan = serde_json::from_slice(PLAN)?;
     let circuit = IrSource::load(CIRCUIT)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
@@ -103,9 +104,10 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
             altered.preimage.communications_commitment,
             execution.preimage.communications_commitment
         );
-        assert!(
-            check(&altered, &circuit).is_err(),
-            "{name} altered bound result accepted"
+        refused_in(
+            format_args!("{name} altered bound result accepted"),
+            altered.preimage.check(&circuit),
+            "Communications commitment mismatch",
         );
     }
 
@@ -123,7 +125,11 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
             coin_structure::contract::ContractAddress::default(),
         )?;
         check(&execution, &circuit)?;
-        assert_eq!(execution.returns_json()["reduced"], bytes(&expected), "byte {i}");
+        assert_eq!(
+            execution.returns_json()["reduced"],
+            bytes(&expected),
+            "byte {i}"
+        );
     }
 
     assert_eq!(
@@ -132,15 +138,15 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
     );
     assert_eq!(oracle["shortInputRejected"], true);
     let short = BTreeMap::from([("raw".into(), bytes(&[0; 63]))]);
-    assert!(
+    refused(
         prepare(
             &plan,
             &short,
             &initial,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "invalid input 'raw': byte input length mismatch",
     );
     Ok(())
 }

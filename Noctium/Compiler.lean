@@ -1,10 +1,13 @@
 import Noctium.NativeExpression
 import Noctium.Frontend
-import Noctium.Backend.Zkir
+import Noctium.Backend.Migration
 import Noctium.Backend.LedgerReadOptimization
+import Noctium.Backend.KeyGeneration
 import Noctium.EntryPointHash
 import Noctium.Target
 import Noctium.ArtifactRole
+import Noctium.StateLayout
+import Noctium.PlanFields
 import Noctium.RustBinding
 import Noctium.TypeScriptBinding
 import Noctium.Types.ValueSchema
@@ -14,10 +17,6 @@ namespace Noctium.Compiler
 open Lean Elab Command
 
 private def sourceCapabilities : Capabilities := Capabilities.source
-
-private def sourceCapabilitiesFor (profile : TargetProfile) : Capabilities :=
-  if profile == TargetProfile.continuation330 then Capabilities.sourceContinuation330
-  else sourceCapabilities
 
 private abbrev typeName : Ty → String := _root_.Noctium.NativeExpression.typeName
 private abbrev foreignConstantJson := _root_.Noctium.NativeExpression.foreignConstantJson
@@ -178,10 +177,6 @@ private def expressionJson : Expr ty → Json
   | .select c a b => Json.mkObj [("select", toJson [expressionJson c, expressionJson a, expressionJson b])]
   | .poseidon2 domain a b => Json.mkObj [("poseidon2", Json.mkObj [
       ("domain", toJson (toString domain)), ("args", toJson [expressionJson a, expressionJson b])])]
-  | .poseidonPermutationLane lane a b c => Json.mkObj [
-      ("poseidonPermutationV1Lane", Json.mkObj [
-        ("lane", toJson lane.val),
-        ("args", toJson [expressionJson a, expressionJson b, expressionJson c])])]
 
 private abbrev nativeExpressionJson {ty : Ty} : Expr ty → Json :=
   _root_.Noctium.NativeExpression.toJson
@@ -201,7 +196,8 @@ private def sourceImmediateAmountJson
 private def alignedJson (value : Backend.Impact.Aligned) : List (String × Json) :=
   match value with
   | .field expression => [("alignment", toJson ("field" : String)), ("expression", nativeExpressionJson expression)]
-  | .foreignKey _ expression => [("alignment", toJson ("field" : String)), ("expression", nativeExpressionJson expression)]
+  | .foreignKey _ expression => [("alignment", toJson ("foreign" : String)),
+      ("expression", nativeExpressionJson expression)]
   | .bit b => [("alignment", toJson ("bit" : String)), ("expression", nativeExpressionJson (.bool b))]
   | .bitExpr expression => [("alignment", toJson ("bit" : String)), ("expression", nativeExpressionJson expression)]
   | .bytes32 expression => [("alignment", toJson ("bytes32" : String)), ("expression", nativeExpressionJson expression)]
@@ -214,7 +210,7 @@ private def alignedJson (value : Backend.Impact.Aligned) : List (String × Json)
       ("expressions", toJson (expressions.map nativeExpressionJson))]
   | .counter expression => [("alignment", toJson ("u64" : String)),
       ("expression", nativeExpressionJson expression)]
-  | .u128 expression => [("alignment", toJson ("u128" : String)),
+  | .sized width expression => [("alignment", toJson s!"bytes:{width}"),
       ("expression", nativeExpressionJson expression)]
 
 private def alignedExpressionJson (value : Backend.Impact.Aligned) : Json :=
@@ -229,21 +225,23 @@ private def alignedExpressionJson (value : Backend.Impact.Aligned) : Json :=
   | .compressString expression => nativeExpressionJson expression
   | .nativeFields expressions => toJson (expressions.map nativeExpressionJson)
   | .counter expression => nativeExpressionJson expression
-  | .u128 expression => nativeExpressionJson expression
+  | .sized _ expression => nativeExpressionJson expression
 
 private def ledgerFieldExprJson (value : LedgerFieldExpr) : Json :=
   match value with
   | .mk _ expression => nativeExpressionJson expression
 
+/-- The operands of a field operation. A scalar foreign value lists its encoded
+fields, and a record lists its leaves. -/
+private def fieldOperandsJson (schema : Json) (values : List LedgerFieldExpr) : Json :=
+  match schema, values with
+  | .str _, [.mk (.foreign _) value] =>
+    toJson (value.nativeCallFields.map nativeExpressionJson)
+  | _, _ => toJson (values.map ledgerFieldExprJson)
+
 private def sourceLedgerFieldExprJson (value : LedgerFieldExpr) : Json :=
   match value with
   | .mk _ expression => expressionJson expression
-
-private def bookedCoinKeyJson : Backend.Impact.BookedCoinKey → Json
-  | .scalar key => alignedExpressionJson key
-  | .record schema values => Json.mkObj [
-      ("alignment", toJson ("record" : String)), ("schema", schema),
-      ("expressions", toJson (values.map ledgerFieldExprJson))]
 
 private def shieldedActionJson (encode : {ty : Ty} → Expr ty → Json)
     (action : ShieldedAction) (nonce color : Expr (.bytes 32))
@@ -251,8 +249,7 @@ private def shieldedActionJson (encode : {ty : Ty} → Expr ty → Json)
   let coin := [("op", toJson action.name), ("nonce", encode nonce),
     ("color", encode color), ("amount", encode amount)]
   let extra := match action with
-    | .receive => []
-    | .input index immediate => [("mtIndex", encode index), ("immediate", toJson immediate)]
+    | .receive | .input => []
     | .output tag => [("recipient", encode address), ("isContract", encode tag)]
   let claim := if native then
       let field := if action.kind == .nullifier then "nullifier" else "commitment"
@@ -268,7 +265,7 @@ private def operationJsonBare : Backend.Impact.Op → Json
       ("slot", toJson slot), ("pushPath", toJson pushPath)]
   | .mapIndex slot key => Json.mkObj [("op", toJson ("index" : String)),
       ("slot", toJson slot), ("pushPath", toJson Bool.false),
-      ("key", alignedExpressionJson key)]
+      ("key", Json.mkObj (alignedJson key))]
   | .indexRecordPath slot schema expressions keys => Json.mkObj (
       [("op", toJson ("indexRecordPath" : String)), ("slot", toJson slot),
        ("schema", schema), ("expressions", toJson (expressions.map ledgerFieldExprJson))] ++
@@ -283,10 +280,10 @@ private def operationJsonBare : Backend.Impact.Op → Json
   | .popeq value => Json.mkObj ([("op", toJson ("popeq" : String))] ++ alignedJson value)
   | .pushFields schema expressions storage => Json.mkObj [
       ("op", toJson ("pushFields" : String)), ("storage", toJson storage),
-      ("expressions", toJson (expressions.map ledgerFieldExprJson)), ("schema", schema)]
+      ("expressions", fieldOperandsJson schema expressions), ("schema", schema)]
   | .popeqFields schema expressions => Json.mkObj [
       ("op", toJson ("popeqFields" : String)),
-      ("expressions", toJson (expressions.map ledgerFieldExprJson)), ("schema", schema)]
+      ("expressions", fieldOperandsJson schema expressions), ("schema", schema)]
   | .member => Json.mkObj [("op", toJson ("member" : String))]
   | .insert n => Json.mkObj [("op", toJson ("insert" : String)), ("n", toJson n)]
   | .addImmediate amount => Json.mkObj [("op", toJson ("addImmediate" : String)),
@@ -392,99 +389,6 @@ private def operationJsonBare : Backend.Impact.Op → Json
       ("digest", nativeExpressionJson digest)]
   | .shielded action nonce color amount address =>
     shieldedActionJson (@nativeExpressionJson) action nonce color amount address _root_.Bool.true
-  | .receiveShieldedToMap slot nonce color amount commitment keys => Json.mkObj ([
-      ("op", toJson ("receiveShieldedToMap" : String)), ("slot", toJson slot),
-      ("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-      ("amount", nativeExpressionJson amount),
-      ("commitment", nativeExpressionJson commitment)] ++
-      (if keys.isEmpty then [] else
-        [("keys", toJson (keys.map fun key => Json.mkObj (alignedJson key)))]))
-  | .insertShieldedCoinMap slot key nonce color amount isContract recipient commitment keys => Json.mkObj ([
-      ("op", toJson ("insertShieldedCoinMap" : String)), ("slot", toJson slot),
-      ("key", bookedCoinKeyJson key), ("nonce", nativeExpressionJson nonce),
-      ("color", nativeExpressionJson color), ("amount", nativeExpressionJson amount),
-      ("isContract", nativeExpressionJson isContract), ("recipient", nativeExpressionJson recipient),
-      ("commitment", nativeExpressionJson commitment)] ++
-      (if keys.isEmpty then [] else
-        [("keys", toJson (keys.map fun key => Json.mkObj (alignedJson key)))]))
-  | .insertShieldedCoinSet slot nonce color amount commitment keys => Json.mkObj (
-      [("op", toJson ("insertShieldedCoinSet" : String)), ("slot", toJson slot)] ++
-      (if keys.isEmpty then [] else
-        [("keys", toJson (keys.map fun key => Json.mkObj (alignedJson key)))]) ++
-      [("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-       ("amount", nativeExpressionJson amount),
-       ("commitment", nativeExpressionJson commitment)])
-  | .insertShieldedCoinSetTo slot nonce color amount isContract recipient commitment keys => Json.mkObj (
-      [("op", toJson ("insertShieldedCoinSetTo" : String)), ("slot", toJson slot)] ++
-      (if keys.isEmpty then [] else
-        [("keys", toJson (keys.map fun key => Json.mkObj (alignedJson key)))]) ++
-      [("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-       ("amount", nativeExpressionJson amount), ("isContract", nativeExpressionJson isContract),
-       ("recipient", nativeExpressionJson recipient),
-       ("commitment", nativeExpressionJson commitment)])
-  | .writeShieldedCoinCell slot nonce color amount commitment => Json.mkObj [
-      ("op", toJson ("writeShieldedCoinCell" : String)), ("slot", toJson slot),
-      ("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-      ("amount", nativeExpressionJson amount),
-      ("commitment", nativeExpressionJson commitment)]
-  | .writeShieldedCoinCellTo slot nonce color amount isContract recipient commitment => Json.mkObj [
-      ("op", toJson ("writeShieldedCoinCellTo" : String)), ("slot", toJson slot),
-      ("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-      ("amount", nativeExpressionJson amount), ("isContract", nativeExpressionJson isContract),
-      ("recipient", nativeExpressionJson recipient),
-      ("commitment", nativeExpressionJson commitment)]
-  | .listPushFrontCoin slot keys schema nonce color amount commitment => Json.mkObj [
-      ("op", toJson ("listPushFrontCoin" : String)), ("slot", toJson slot),
-      ("keys", toJson (keys.map fun key => Json.mkObj (alignedJson key))),
-      ("schema", schema), ("nonce", nativeExpressionJson nonce),
-      ("color", nativeExpressionJson color), ("amount", nativeExpressionJson amount),
-      ("commitment", nativeExpressionJson commitment)]
-  | .listPushFrontCoinTo slot keys schema nonce color amount isContract recipient commitment => Json.mkObj [
-      ("op", toJson ("listPushFrontCoinTo" : String)), ("slot", toJson slot),
-      ("keys", toJson (keys.map fun key => Json.mkObj (alignedJson key))),
-      ("schema", schema), ("nonce", nativeExpressionJson nonce),
-      ("color", nativeExpressionJson color), ("amount", nativeExpressionJson amount),
-      ("isContract", nativeExpressionJson isContract),
-      ("recipient", nativeExpressionJson recipient),
-      ("commitment", nativeExpressionJson commitment)]
-  | .spendShieldedFromMap nonce color amount recipient nullifier outputCommitment => Json.mkObj [
-      ("op", toJson ("spendShieldedFromMap" : String)),
-      ("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-      ("amount", nativeExpressionJson amount), ("recipient", nativeExpressionJson recipient),
-      ("nullifier", nativeExpressionJson nullifier),
-      ("outputCommitment", nativeExpressionJson outputCommitment)]
-  | .mergeShieldedFromMap nonceA colorA amountA nonceB colorB amountB
-      outputNonce outputColor outputAmount nullifierA nullifierB outputCommitment staged => Json.mkObj ([
-      ("op", toJson ("mergeShieldedFromMap" : String)),
-      ("nonceA", nativeExpressionJson nonceA), ("colorA", nativeExpressionJson colorA),
-      ("amountA", nativeExpressionJson amountA), ("nonceB", nativeExpressionJson nonceB),
-      ("colorB", nativeExpressionJson colorB), ("amountB", nativeExpressionJson amountB),
-      ("outputNonce", nativeExpressionJson outputNonce),
-      ("outputColor", nativeExpressionJson outputColor),
-      ("outputAmount", nativeExpressionJson outputAmount),
-      ("nullifierA", nativeExpressionJson nullifierA),
-      ("nullifierB", nativeExpressionJson nullifierB),
-      ("outputCommitment", nativeExpressionJson outputCommitment)] ++
-      (staged.map fun commitment => ("stagedCommitment", nativeExpressionJson commitment)).toList)
-  | .sendShieldedFromMap nonce color inputAmount sendAmount recipient nullifier
-      outputCommitment changeCommitment recipientIsContract => Json.mkObj [
-      ("op", toJson ("sendShieldedFromMap" : String)),
-      ("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-      ("inputAmount", nativeExpressionJson inputAmount),
-      ("sendAmount", nativeExpressionJson sendAmount),
-      ("recipient", nativeExpressionJson recipient),
-      ("recipientIsContract", toJson recipientIsContract),
-      ("nullifier", nativeExpressionJson nullifier),
-      ("outputCommitment", nativeExpressionJson outputCommitment),
-      ("changeCommitment", nativeExpressionJson changeCommitment)]
-  | .relayShieldedImmediate nonce color amount recipient inputCommitment nullifier outputCommitment =>
-      Json.mkObj [
-        ("op", toJson ("relayShieldedImmediate" : String)),
-        ("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
-        ("amount", nativeExpressionJson amount), ("recipient", nativeExpressionJson recipient),
-        ("inputCommitment", nativeExpressionJson inputCommitment),
-        ("nullifier", nativeExpressionJson nullifier),
-        ("outputCommitment", nativeExpressionJson outputCommitment)]
   | .mintShielded domain amount => Json.mkObj [
       ("op", toJson ("mintShielded" : String)), ("domain", nativeExpressionJson domain),
       ("amount", nativeExpressionJson amount)]
@@ -543,41 +447,6 @@ private def operationJson (activityGuard : Option (Expr .bool))
 private def effectJson : Effect → Json
   | .readCell state destination ty => Json.mkObj [("op", toJson ("readCell" : String)),
       ("state", toJson state), ("destination", toJson destination), ("type", toJson (typeName ty))]
-  | .readPublishedOpaque root pages destination => Json.mkObj [
-      ("op", toJson ("readPublishedOpaque" : String)), ("root", toJson root),
-      ("pages", toJson pages), ("destination", toJson destination)]
-  | .publishPagedOpaque root pages raw rootField => Json.mkObj [
-      ("op", toJson ("publishPagedOpaque" : String)), ("root", toJson root),
-      ("pages", toJson pages), ("raw", expressionJson raw),
-      ("rootField", expressionJson rootField)]
-  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot => Json.mkObj [
-      ("op", toJson ("beginPagedOpaqueV2" : String)),
-      ("owner", expressionJson owner), ("session", expressionJson session),
-      ("logicalLength", expressionJson logicalLength),
-      ("expectedRoot", expressionJson expectedRoot)]
-  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
-      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
-      rawCarry carryLength expectedRoot => Json.mkObj [
-      ("op", toJson ("stagePagedOpaqueV2" : String)),
-      ("root", toJson root), ("pages", toJson pages),
-      ("chunks", toJson [expressionJson chunk0, expressionJson chunk1,
-        expressionJson chunk2, expressionJson chunk3]),
-      ("owner", expressionJson owner), ("session", expressionJson session),
-      ("cursor", expressionJson cursor),
-      ("logicalLength", expressionJson logicalLength),
-      ("lane0", expressionJson lane0), ("lane1", expressionJson lane1),
-      ("lane2", expressionJson lane2),
-      ("pendingRatePresent", expressionJson pendingRatePresent),
-      ("pendingRateField", expressionJson pendingRateField),
-      ("rawCarry", expressionJson rawCarry),
-      ("carryLength", expressionJson carryLength),
-      ("expectedRoot", expressionJson expectedRoot)]
-  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot => Json.mkObj [
-      ("op", toJson ("finalizePagedOpaqueV2" : String)),
-      ("root", toJson root), ("pages", toJson pages),
-      ("chunks", toJson [expressionJson chunk0, expressionJson chunk1,
-        expressionJson chunk2, expressionJson chunk3]),
-      ("computedRoot", expressionJson computedRoot)]
   | .readMap state destination _ ty key => Json.mkObj [("op", toJson ("readMap" : String)),
       ("state", toJson state), ("destination", toJson destination), ("type", toJson (typeName ty)),
       ("key", expressionJson key)]
@@ -595,89 +464,6 @@ private def effectJson : Effect → Json
       ("digest", expressionJson digest)]
   | .shielded action nonce color amount address =>
     shieldedActionJson (@expressionJson) action nonce color amount address _root_.Bool.false
-  | .receiveShieldedToMap state nonce color amount selfAddress keys => Json.mkObj ([
-      ("op", toJson ("receiveShieldedToMap" : String)), ("state", toJson state),
-      ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("amount", expressionJson amount), ("selfAddress", expressionJson selfAddress)] ++
-      (if keys.isEmpty then [] else
-        [("keys", toJson (keys.map fun key => match key with
-          | .mk _ value => expressionJson value))]))
-  | .insertShieldedCoinMap state key nonce color amount isContract recipient keys => Json.mkObj ([
-      ("op", toJson ("insertShieldedCoinMap" : String)), ("state", toJson state),
-      ("key", expressionJson key), ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("amount", expressionJson amount), ("isContract", expressionJson isContract),
-      ("recipient", expressionJson recipient)] ++
-      (if keys.isEmpty then [] else [
-        ("keys", toJson (keys.map fun key => match key with
-          | .mk _ value => expressionJson value))]))
-  | .insertShieldedCoinRecordMap state fields nonce color amount isContract recipient keys => Json.mkObj ([
-      ("op", toJson ("insertShieldedCoinMap" : String)), ("state", toJson state),
-      ("key", toJson (fields.map sourceLedgerFieldExprJson)), ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("amount", expressionJson amount), ("isContract", expressionJson isContract),
-      ("recipient", expressionJson recipient)] ++
-      (if keys.isEmpty then [] else [
-        ("keys", toJson (keys.map fun key => match key with
-          | .mk _ value => expressionJson value))]))
-  | .insertShieldedCoinSet state nonce color amount selfAddress keys => Json.mkObj (
-      [("op", toJson ("insertShieldedCoinSet" : String)), ("state", toJson state),
-       ("nonce", expressionJson nonce), ("color", expressionJson color),
-       ("amount", expressionJson amount), ("selfAddress", expressionJson selfAddress)] ++
-      (if keys.isEmpty then [] else [
-        ("keys", toJson (keys.map fun key => match key with
-          | .mk _ value => expressionJson value))]))
-  | .insertShieldedCoinSetTo state nonce color amount isContract recipient keys => Json.mkObj (
-      [("op", toJson ("insertShieldedCoinSetTo" : String)), ("state", toJson state),
-       ("nonce", expressionJson nonce), ("color", expressionJson color),
-       ("amount", expressionJson amount), ("isContract", expressionJson isContract),
-       ("recipient", expressionJson recipient)] ++
-      (if keys.isEmpty then [] else [
-        ("keys", toJson (keys.map fun key => match key with
-          | .mk _ value => expressionJson value))]))
-  | .writeShieldedCoinCell state nonce color amount selfAddress => Json.mkObj [
-      ("op", toJson ("writeShieldedCoinCell" : String)), ("state", toJson state),
-      ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("amount", expressionJson amount), ("selfAddress", expressionJson selfAddress)]
-  | .writeShieldedCoinCellTo state nonce color amount isContract recipient => Json.mkObj [
-      ("op", toJson ("writeShieldedCoinCellTo" : String)), ("state", toJson state),
-      ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("amount", expressionJson amount), ("isContract", expressionJson isContract),
-      ("recipient", expressionJson recipient)]
-  | .pushFrontCoin state nonce color amount selfAddress keys => Json.mkObj (
-      [("op", toJson ("pushFrontCoin" : String)), ("state", toJson state),
-       ("nonce", expressionJson nonce), ("color", expressionJson color),
-       ("amount", expressionJson amount), ("selfAddress", expressionJson selfAddress)] ++
-      (if keys.isEmpty then [] else [("keys", toJson (keys.map fun key => match key with
-        | .mk _ value => expressionJson value))]))
-  | .pushFrontCoinTo state nonce color amount isContract recipient keys => Json.mkObj (
-      [("op", toJson ("pushFrontCoinTo" : String)), ("state", toJson state),
-       ("nonce", expressionJson nonce), ("color", expressionJson color),
-       ("amount", expressionJson amount), ("isContract", expressionJson isContract),
-       ("recipient", expressionJson recipient)] ++
-      (if keys.isEmpty then [] else [("keys", toJson (keys.map fun key => match key with
-        | .mk _ value => expressionJson value))]))
-  | .spendShieldedFromMap state nonce color amount recipient selfAddress => Json.mkObj [
-      ("op", toJson ("spendShieldedFromMap" : String)), ("state", toJson state),
-      ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("amount", expressionJson amount), ("recipient", expressionJson recipient),
-      ("selfAddress", expressionJson selfAddress)]
-  | .mergeShieldedFromMap state nonceA colorA amountA nonceB colorB amountB selfAddress staged => Json.mkObj ([
-      ("op", toJson ("mergeShieldedFromMap" : String)), ("state", toJson state),
-      ("nonceA", expressionJson nonceA), ("colorA", expressionJson colorA),
-      ("amountA", expressionJson amountA), ("nonceB", expressionJson nonceB),
-      ("colorB", expressionJson colorB), ("amountB", expressionJson amountB),
-      ("selfAddress", expressionJson selfAddress)] ++
-      if staged then [("stagedInput", toJson staged)] else [])
-  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient selfAddress recipientIsContract => Json.mkObj [
-      ("op", toJson ("sendShieldedFromMap" : String)), ("state", toJson state),
-      ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("inputAmount", expressionJson inputAmount), ("sendAmount", expressionJson sendAmount),
-      ("recipient", expressionJson recipient), ("selfAddress", expressionJson selfAddress),
-      ("recipientIsContract", toJson recipientIsContract)]
-  | .relayShieldedImmediate nonce color amount recipient selfAddress => Json.mkObj [
-      ("op", toJson ("relayShieldedImmediate" : String)),
-      ("nonce", expressionJson nonce), ("color", expressionJson color),
-      ("amount", expressionJson amount), ("recipient", expressionJson recipient),
-      ("selfAddress", expressionJson selfAddress)]
   | .mintShielded domain amount => Json.mkObj [
       ("op", toJson ("mintShielded" : String)), ("domain", expressionJson domain),
       ("amount", expressionJson amount)]
@@ -924,53 +710,61 @@ private def guardedEffectJson (guard : Option (Expr .bool)) (effect : Effect) : 
       ("guard", expressionJson condition),
       ("effect", encoded)]
 
+private def treeJson (rootCell mapValue : _root_.Bool) : LedgerValueType → Except String Json
+  | .scalar ty => pure (Json.mkObj [("scalar", toJson (typeName ty))])
+  | .map keyTy value => do
+    pure (Json.mkObj [("map", toJson [toJson (typeName keyTy),
+      ← treeJson Bool.false Bool.true value])])
+  | .set keyTy => pure (Json.mkObj [("set", toJson (typeName keyTy))])
+  | .recordSet environment type => do
+    pure (Json.mkObj [("set", composite (← Backend.Impact.recordSetSchema environment type))])
+  | .recordMapKey environment type valueTy => do
+    pure (Json.mkObj [("map", toJson [
+      composite (← Backend.Impact.ledgerRecordSchema environment type),
+      Json.mkObj [("scalar", toJson (typeName valueTy))]])])
+  | .recordMapComposite keyEnvironment keyType valueEnvironment valueType => do
+    pure (Json.mkObj [("map", toJson [
+      composite (← Backend.Impact.ledgerRecordSchema keyEnvironment keyType),
+      composite (← Backend.Impact.cellRecordSchema valueEnvironment valueType)])])
+  | .composite environment type =>
+    composite <$> if rootCell || mapValue then Backend.Impact.cellRecordSchema environment type
+      else Backend.Impact.recordSchema environment type
+  | .list _ (.scalar ty) =>
+    pure (Json.mkObj [("list", Json.mkObj [("scalar", toJson (typeName ty))])])
+  | .list environment type => do
+    pure (Json.mkObj [("list",
+      composite (← Backend.Impact.listElementOperationSchema environment type))])
+  | .counter => pure (Json.mkObj [("counter", toJson Bool.true)])
+  | .merkleTree depth historic => pure (Json.mkObj (
+      [("merkleTree", toJson depth)] ++
+      (if historic then [("historic", toJson Bool.true)] else [])))
+where
+  composite (schema : Json) : Json := Json.mkObj [("composite", schema)]
+
+private def stateJsonChecked (state : StateDecl) : Except String Json := do
+  let kind ← match state.kind with
+    | .cell ty => pure (Json.mkObj [("cell", toJson (typeName ty))])
+    | .map kt vt => pure (Json.mkObj [("map", toJson [typeName kt, typeName vt])])
+    | .tree value => do
+      let encoded ← (treeJson Bool.true Bool.false value).mapError
+        (s!"state '{state.name}' has no valid record schema: " ++ ·)
+      pure (Json.mkObj [("tree", encoded)])
+    | .merkleTree depth => pure (Json.mkObj [("merkleTree", toJson depth)])
+    | .historicMerkleTree depth => pure (Json.mkObj [
+        ("merkleTree", toJson depth), ("historic", toJson Bool.true)])
+    | .opaqueString => pure (Json.mkObj [("opaqueString", toJson Bool.true)])
+  pure (Json.mkObj ([("name", toJson state.name), ("kind", kind)] ++
+    (if state.sealed then [("sealed", toJson Bool.true)] else [])))
+
+/-- Theorems about a plan need a total function, so an invalid schema becomes an object with its
+message. It has no field of a real schema, and the runtime refuses it. The compiler reports the
+message through `nativePlanJsonChecked`. -/
+private def schemaJsonOrInvalid : Except String Json → Json
+  | .ok json => json
+  | .error message => Json.mkObj [("invalidSchema", toJson message)]
+
 private def stateJson (state : StateDecl) : Json :=
-  let compositeSchema (environment : Types.CompositeEnv) (type : Types.CompositeType) : Json :=
-    (Backend.Impact.recordSchema environment type).toOption.getD Json.null
-  let cellCompositeSchema (environment : Types.CompositeEnv) (type : Types.CompositeType) : Json :=
-    (Backend.Impact.cellRecordSchema environment type).toOption.getD Json.null
-  let ledgerRecordCompositeSchema (environment : Types.CompositeEnv) (type : Types.CompositeType) : Json :=
-    (Backend.Impact.ledgerRecordSchema environment type).toOption.getD Json.null
-  let recordSetKeyCompositeSchema (environment : Types.CompositeEnv) (type : Types.CompositeType) : Json :=
-    (Backend.Impact.recordSetSchema environment type).toOption.getD Json.null
-  let rec treeJson : _root_.Bool → _root_.Bool → LedgerValueType → Json
-    | _, _, .scalar ty => Json.mkObj [("scalar", toJson (typeName ty))]
-    | _, _, .map keyTy value => Json.mkObj [("map", toJson [toJson (typeName keyTy), treeJson Bool.false Bool.true value])]
-    | _, _, .set keyTy => Json.mkObj [("set", toJson (typeName keyTy))]
-    | _, _, .recordSet environment type => Json.mkObj [("set", Json.mkObj [
-        ("composite", recordSetKeyCompositeSchema environment type)])]
-    | _, _, .recordMapKey environment type valueTy => Json.mkObj [("map", toJson [
-        Json.mkObj [("composite", ledgerRecordCompositeSchema environment type)],
-        Json.mkObj [("scalar", toJson (typeName valueTy))]])]
-    | _, _, .recordMapComposite keyEnvironment keyType valueEnvironment valueType => Json.mkObj [("map", toJson [
-        Json.mkObj [("composite", ledgerRecordCompositeSchema keyEnvironment keyType)],
-        Json.mkObj [("composite", cellCompositeSchema valueEnvironment valueType)]])]
-    | _, _, .shieldedCoinSet environment type => Json.mkObj [("set", Json.mkObj [
-        ("composite", compositeSchema environment type)])]
-    | rootCell, mapValue, .composite environment type => Json.mkObj [("composite",
-        if rootCell || mapValue then cellCompositeSchema environment type
-        else compositeSchema environment type)]
-    | _, _, .list environment type => Json.mkObj [("list", match type with
-        | .scalar ty => Json.mkObj [("scalar", toJson (typeName ty))]
-        | _ => Json.mkObj [("composite",
-          (Backend.Impact.listElementOperationSchema environment type).toOption.getD Json.null)])]
-    | _, _, .counter => Json.mkObj [("counter", toJson Bool.true)]
-    | _, _, .merkleTree depth historic => Json.mkObj (
-        [("merkleTree", toJson depth)] ++
-        (if historic then [("historic", toJson Bool.true)] else []))
-  let kind := match state.kind with
-    | .cell ty => Json.mkObj [("cell", toJson (typeName ty))]
-    | .map kt vt => Json.mkObj [("map", toJson [typeName kt, typeName vt])]
-    | .tree value => Json.mkObj [("tree", treeJson Bool.true Bool.false value)]
-    | .merkleTree depth => Json.mkObj [("merkleTree", toJson depth)]
-    | .historicMerkleTree depth => Json.mkObj [
-        ("merkleTree", toJson depth), ("historic", toJson Bool.true)]
-    | .opaqueString => Json.mkObj [("opaqueString", toJson Bool.true)]
-  Json.mkObj ([("name", toJson state.name), ("kind", kind)] ++
-    (match state.cellAlignment? with
-      | some .u128 => [("cellAlignment", toJson ("u128" : String))]
-      | none => []) ++
-    (if state.sealed then [("sealed", toJson Bool.true)] else []))
+  schemaJsonOrInvalid (stateJsonChecked state)
 
 private def constructorTypeName : ConstructorType → String
   | .scalar ty => typeName ty
@@ -1129,9 +923,7 @@ private def constructorJsonChecked (ctor : Constructor) : Except String Json := 
     ("actions", toJson (ctor.actions.map constructorActionJson))])))
 
 private def constructorJson (ctor : Constructor) : Json :=
-  match constructorJsonChecked ctor with
-  | .ok json => json
-  | .error message => panic! s!"invalid constructor metadata: {message}"
+  schemaJsonOrInvalid (constructorJsonChecked ctor)
 
 private def jsonLetParts (expression : Json) : Except String (Array Json × Json) := do
   let tag ← (← expression.getObjVal? "tag").getStr?
@@ -1289,6 +1081,10 @@ private def circuitSchemaJson (name : Name) (circuit : Circuit)
 private def failDiagnostic (d : Diagnostic) : CommandElabM α :=
   throwError "{d.span.file}:{d.span.line}:{d.span.column}: {d.message}"
 
+private def requireKeyGeneration (span : SourceSpan) (relation : Json) : CommandElabM Unit := do
+  if let some message := Backend.KeyGeneration.refusalReason? relation then
+    failDiagnostic {span, message}
+
 /-- Rebuild module roots from their registered source constants for each
 compiler inspection. Generated declarations remain convenient names for users,
 but their cached values do not authorize compilation. -/
@@ -1323,7 +1119,7 @@ private def moduleWitnessProgramFor (outputs : Array (Name × ModuleBuildOutput)
 
 /-- Evaluate only definitions generated and registered by the Noctium elaborators. -/
 private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (contracts : Array (Name × Contract)) (profile : TargetProfile := TargetProfile.sourceBaseline) :
+    (contracts : Array (Name × Contract)) :
     CommandElabM (Array (Name × Circuit)) := do
   let env ← getEnv
   let referencedCircuits := contracts.toList.flatMap fun (_, contract) =>
@@ -1340,7 +1136,7 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
       let moduleCircuit := moduleCircuitFor moduleOutputs info.declName
       if moduleCircuit.isNone then
         if let some (sourceName, exportName) := info.sourceProgram? then
-          let program ← evalConstCheck Helpers.Program ``Helpers.Program sourceName
+          let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
           match ComponentDisclosure.checkProgram program exportName with
           | .ok _ => pure ()
           | .error d => failDiagnostic d
@@ -1355,8 +1151,8 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
           pure compiledEntry.circuit
         else match moduleCircuit with
           | some fresh => pure fresh.circuit
-          | none => evalConstCheck Circuit ``Circuit info.declName
-      match circuit.validate (sourceCapabilitiesFor profile) with
+          | none => Evaluation.evalComplete Circuit ``Circuit info.declName
+      match circuit.validate sourceCapabilities with
       | .error d => failDiagnostic d
       | .ok _ =>
         if selectedImportedOrdinary then
@@ -1368,7 +1164,7 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
   return circuits
 
 private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites) (profile : TargetProfile := TargetProfile.sourceBaseline) :
+    (rewrites : Backend.Zkir.Rewrites) :
     CommandElabM (Array (Name × Contract) × Array (Name × String × Witness.Compiled)) := do
   let env ← getEnv
   let mut contracts : Array (Name × Contract) := #[]
@@ -1377,14 +1173,14 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
     unless env.isImportedConst name do
       let contract ← match moduleOutputs.toList.find? (·.1 == name) with
         | some (_, rebuilt) => pure rebuilt.contract
-        | none => evalConstCheck Contract ``Contract name
+        | none => Evaluation.evalComplete Contract ``Contract name
       let mut entries : List Entrypoint := []
       for compiledEntry in contract.entrypoints do
         let source := (circuitRegistry.getState env).find? fun info =>
           info.declName.toString == compiledEntry.circuit.name && info.stateProgram?.isSome
         let rebuilt : Entrypoint × Option Witness.Compiled ← match source with
           | some {stateProgram? := some (sourceName, exportName), stateNominalUIntCells, stateNominalFieldCells, stateNominalUIntMaps, stateNominalFieldMapKeys, stateNominalFieldMapValues, ..} => do
-            let program ← evalConstCheck Helpers.Program ``Helpers.Program sourceName
+            let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
             let program := program.withNominalUIntState stateNominalUIntCells stateNominalUIntMaps
             let nominalFieldCells := stateNominalFieldCells.map fun (storage, nominal) =>
               (storage, nominal.name)
@@ -1392,7 +1188,7 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
             let program := program.withNominalFieldMapKeys stateNominalFieldMapKeys
             let program := program.withNominalFieldMapValues stateNominalFieldMapValues
             let (fresh, hostWitness) ← match Witness.compileStateEntrypointWithWitness program exportName
-                contract.state compiledEntry.circuit.name rewrites profile with
+                contract.state compiledEntry.circuit.name rewrites with
               | .ok value => pure value
               | .error d => failDiagnostic d
             let namedCircuit := {fresh.circuit with name := compiledEntry.circuit.name}
@@ -1403,7 +1199,7 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
           hosted := hosted.push (name, rebuiltEntry.name, compiled)
         entries := entries ++ [rebuiltEntry]
       let contract := {contract with entrypoints := entries}
-      match contract.validate (sourceCapabilitiesFor profile) with
+      match contract.validate sourceCapabilities with
       | .error d => failDiagnostic d
       | .ok _ =>
         match Disclosure.contract contract with
@@ -1426,12 +1222,13 @@ private def nativeCircuitFile (contract : Name) (ep : Entrypoint) : String :=
 private def nativePlanFile (contract : Name) (ep : Entrypoint) : String :=
   artifactName contract ++ "." ++ ep.name ++ ".impact.json"
 
-private def returnViewsJson (views : List ReturnView) : Json :=
-  Json.arr (views.toArray.map fun view =>
+private def returnViewsJsonChecked (views : List ReturnView) : Except String Json := do
+  let encoded ← views.toArray.mapM fun view => do
     let schema : Except String Json := do
       let compiled ← (Types.compileType view.environment view.type Types.defaultLimits).mapError
         fun diagnostic => diagnostic.message
       Types.schemaJson compiled
+    let schema ← schema.mapError (s!"return '{view.name}' has no valid schema: " ++ ·)
     let nominalUIntFields := view.nominalUIntFields.map fun field => Json.mkObj [
       ("path", toJson field.path),
       ("name", toJson field.nominalUInt.name),
@@ -1445,10 +1242,14 @@ private def returnViewsJson (views : List ReturnView) : Json :=
       ("chunkWidths", toJson field.chunkWidths)]
     let packedFields := if packedBytesFields.isEmpty then [] else [
       ("packedBytesFields", toJson packedBytesFields)]
-    Json.mkObj ([
+    pure (Json.mkObj ([
       ("name", toJson view.name),
-      ("schema", schema.toOption.getD Json.null),
+      ("schema", schema),
       ("fields", toJson view.fields)] ++ nominalFields ++ packedFields))
+  pure (Json.arr encoded)
+
+private def returnViewsJson (views : List ReturnView) : Json :=
+  schemaJsonOrInvalid (returnViewsJsonChecked views)
 
 /-- The scheduled operation payload written to the native Impact plan. -/
 abbrev nativeOperationJson := operationJson
@@ -1469,18 +1270,13 @@ def nativeOperationsJson (plan : Backend.Impact.Plan) : Json :=
   toJson (plan.operations.zipIdx.map fun (operation, index) =>
     nativeOperationJson (plan.activityGuards[index]?.getD none) operation)
 
-private def nativePlanRequiresRelationBinding (profile : TargetProfile)
-    (ep : Entrypoint) : _root_.Bool :=
-  !ep.pagedBindings.isEmpty || !ep.pagedBindingsV2.isEmpty ||
-    profile == TargetProfile.continuation330
-
 /-- The exact symbolic plan tree written by the compiler. This pure function
 also gives proof modules a kernel-visible artifact boundary. -/
 def nativePlanJson (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
-    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := [])
-    (relation : Option Json := none) : Json := Id.run do
+    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := []) :
+    Json := Id.run do
   let publicReadCount := Backend.Impact.publicInputReadCount ep.circuit.inputs
   let reads := plan.reads.zipIdx.map fun (indexedRead : Backend.Impact.Read × Nat) =>
     let item := indexedRead.1
@@ -1501,10 +1297,7 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
       (match item.guard with
         | none => []
         | some guard => [("guard", nativeExpressionJson guard)]))
-  let targetPlanFields := if profile.name == TargetProfile.selected321.name ||
-      profile.name == TargetProfile.continuation330.name then [
-    ("target", toJson profile.name), ("targetProfile", toJson profile)
-  ] else []
+  let targetPlanFields := [("target", toJson profile.name), ("targetProfile", toJson profile)]
   let returnFields := if ep.returns.isEmpty then [] else [
     ("returns", toJson (ep.returns.map fun returned => Json.mkObj [
       ("name", toJson returned.name), ("type", toJson (typeName returned.ty)),
@@ -1530,59 +1323,44 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     ep.returnViews.any returnViewUsesOpaqueBytes
   let codecFields := if opaqueBytesUsed then
     [("opaqueBytesCodec", toJson ("suffix-01-v1" : String))] else []
-  let pagedFields := if ep.pagedBindings.isEmpty then [] else [
-    ("pagedOpaque", toJson (ep.pagedBindings.map fun binding => Json.mkObj [
-      ("root", toJson binding.root), ("pages", toJson binding.pages),
-      ("marker", toJson binding.marker),
-      ("layout", toJson ("suffix-field-then-raw31-v1" : String))]))]
-  let pagedFieldsV2 := if ep.pagedBindingsV2.isEmpty then [] else [
-    ("pagedOpaqueV2", toJson (ep.pagedBindingsV2.map fun binding => Json.mkObj [
-      ("root", toJson binding.root), ("pages", toJson binding.pages),
-      ("marker", toJson binding.marker), ("owner", toJson binding.owner),
-      ("ownerIsContract", toJson binding.ownerIsContract),
-      ("session", toJson binding.session), ("cursor", toJson binding.cursor),
-      ("logicalLength", toJson binding.logicalLength),
-      ("lane0", toJson binding.lane0), ("lane1", toJson binding.lane1),
-      ("lane2", toJson binding.lane2),
-      ("pendingRatePresent", toJson binding.pendingRatePresent),
-      ("pendingRateField", toJson binding.pendingRateField),
-      ("rawCarry", toJson binding.rawCarry),
-      ("carryLength", toJson binding.carryLength),
-      ("expectedRoot", toJson binding.expectedRoot),
-      ("layout", toJson ("opaque-bytes-full-width-stream-v2" : String))]))]
-  let publishFields := ep.effects.filterMap fun effect => match effect with
-    | .publishPagedOpaque root .. => some ("publishPagedOpaque", toJson root)
-    | _ => none
-  let relationFields := if nativePlanRequiresRelationBinding profile ep then
-    relation.toList.map fun value => ("nativeRelation", value)
-    else []
   return Json.mkObj ([
-    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++
-    pagedFields ++ pagedFieldsV2 ++ publishFields ++ relationFields ++ [
+    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++ [
     ("contractName", toJson contractName.toString),
     ("entrypoint", toJson ep.name), ("nativeCircuitFile", toJson (nativeCircuitFile contractName ep)),
-    ("state", toJson (state.map stateJson)),
+    ("stateLayout", StateLayout.json), ("state", toJson (state.map stateJson)),
     ("circuit", circuit),
     ("operations", nativeOperationsJson plan),
     ] ++ constructorFields ++ callInputFields ++ returnFields ++ returnViewFields ++ [
     ("reads", toJson reads),
     ("guards", toJson (plan.guards.map nativeExpressionJson))])
 
-/-- Checked artifact boundary for plans whose constructor carries logical schemas. -/
+private def withPriorState (migration : Migration) : Json → Json
+  | .obj fields => .obj (fields.insert "priorState" (toJson (migration.priorState.map stateJson)))
+  | plan => plan
+
+private def migrationUnit (migration : Migration) : Contract where
+  name := migration.name
+  state := migration.nextState
+  entrypoints := [migration.entrypoint]
+  span := migration.span
+
+/-- Checked artifact boundary for plans whose constructor, state and returns carry schemas. -/
 def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
     (standaloneFile : _root_.Bool := Bool.true)
-    (inputViews : List CallInputView := []) (relation : Option Json := none) : Except String Json := do
+    (inputViews : List CallInputView := []) : Except String Json := do
   match ctor with
   | none => pure ()
   | some value => discard (constructorJsonChecked value)
-  unless !nativePlanRequiresRelationBinding profile ep || relation.isSome do
-    if ep.pagedBindings.isEmpty then
-      throw "continuation330 plan lacks bound native relation"
-    else
-      throw "paged OpaqueBytes plan lacks bound native relation"
-  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews relation)
+  let limit := Backend.Impact.rootSegmentLength - 1
+  let needsMarkerCheck := state.length > limit
+  for declaration in state do
+    let encoded ← stateJsonChecked declaration
+    if needsMarkerCheck && (encoded.getObjVal? "kind").toOption.any typeSchemaUsesOpaqueBytes then
+      throw s!"a contract storing OpaqueBytes has at most {limit} ledger fields"
+  discard (returnViewsJsonChecked ep.returnViews)
+  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)
 
 theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
@@ -1604,16 +1382,25 @@ theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name
     simp [inputs, returns, views, List.reverse_cons] <;> rfl
 
 private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites := .disabled)
-    (profile : TargetProfile := TargetProfile.sourceBaseline) :
-    CommandElabM (Array (Name × Circuit) × Array (Name × Contract) × Array (Name × String × Witness.Compiled)) := do
+    (rewrites : Backend.Zkir.Rewrites := .disabled) :
+    CommandElabM (Array (Name × Circuit) × Array (Name × Contract) × Array (Name × Migration) ×
+      Array (Name × String × Witness.Compiled)) := do
   if (← get).messages.hasErrors then
     throwError "cannot export Noctium artifacts after source elaboration errors"
-  let (contracts, hosted) ← registeredContracts moduleOutputs rewrites profile
-  let circuits ← registeredCircuits moduleOutputs contracts profile
+  let (contracts, hosted) ← registeredContracts moduleOutputs rewrites
+  let circuits ← registeredCircuits moduleOutputs contracts
   let sourceEnv ← getEnv
   let controls := (controlRegistry.getState sourceEnv).filter (!sourceEnv.isImportedConst ·)
-  if circuits.isEmpty && controls.isEmpty then throwError "source contains no Noctium circuit declarations"
+  let mut migrations := #[]
+  for name in migrationRegistry.getState sourceEnv do
+    unless sourceEnv.isImportedConst name do
+      let migration ← Evaluation.evalComplete Migration ``Migration name
+      match migration.validate sourceCapabilities with
+      | .error diagnostic => failDiagnostic diagnostic
+      | .ok _ => migrations := migrations.push (name, migration)
+  if circuits.isEmpty && controls.isEmpty && migrations.isEmpty then
+    throwError "source contains no Noctium circuit declarations"
+  for (name, _) in migrations do validateArtifactName name
   for name in controls do validateArtifactName name
   for (name, _) in circuits do validateArtifactName name
   for (name, contract) in contracts do
@@ -1622,39 +1409,33 @@ private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuil
       validateArtifactStem ep.name
       unless circuits.any (fun (_, circuit) => circuit.name == ep.circuit.name) do
         throwError "contract entrypoint references imported circuit '{ep.circuit.name}'; include its source declaration in this compilation unit"
-  return (circuits, contracts, hosted)
+  return (circuits, contracts, migrations, hosted)
 
-private unsafe def inspect : CommandElabM (Array (Name × Circuit) × Array (Name × Contract)) := do
+private unsafe def inspect : CommandElabM String := do
   let moduleOutputs ← rebuildModuleOutputs
-  let (circuits, contracts, _) ← inspectWithModules moduleOutputs
-  return (circuits, contracts)
-
-private unsafe def inspectFor (profile : TargetProfile) :
-    CommandElabM (Array (Name × Circuit) × Array (Name × Contract)) := do
-  let moduleOutputs ← rebuildModuleOutputs
-  let (circuits, contracts, _) ← inspectWithModules moduleOutputs .disabled profile
-  return (circuits, contracts)
+  let (circuits, contracts, migrations, _) ← inspectWithModules moduleOutputs
+  let counted := s!"checked {circuits.size} circuit(s), {contracts.size} contract(s)"
+  return if migrations.isEmpty then counted else s!"{counted}, {migrations.size} migration(s)"
 
 elab "#noctium_check" : command => do
-  let (circuits, contracts) ← unsafe inspect
-  logInfo m!"checked {circuits.size} circuit(s), {contracts.size} contract(s); target integration unqualified"
+  let checked ← unsafe inspect
+  logInfo m!"{checked}; target integration unqualified"
 
 private def checkRequiredTarget (profile : TargetProfile) : CommandElabM Unit := do
   checkSourceApiRequirements (← getEnv)
   let required := noctium.requiredTarget.get (← getOptions)
   unless required.isEmpty do
-    unless TargetProfile.supportsName required do
-      throwError "unknown Noctium source target requirement '{required}'"
-    unless required == profile.name do
-      throwError "Noctium source requires target '{required}', selected '{profile.name}'"
+    unless required == TargetProfile.current.name do
+      throwError "unknown Noctium source target requirement '{required}', \
+        expected '{TargetProfile.current.name}'"
   for requirement in sourceTargetRequirements (← getEnv) do
     unless requirement.profileName == profile.name do
       throwError "Noctium module '{requirement.moduleName}' requires target '{requirement.profileName}', selected '{profile.name}'"
 
 private unsafe def checkTarget (profile : TargetProfile) : CommandElabM Unit := do
   checkRequiredTarget profile
-  let (circuits, contracts) ← unsafe inspectFor profile
-  logInfo m!"checked {circuits.size} circuit(s), {contracts.size} contract(s); target {profile.name} ({profile.qualification})"
+  let checked ← unsafe inspect
+  logInfo m!"{checked}; target {profile.name} ({profile.qualification})"
 
 private def parseTargetProfile (source : String) : CommandElabM TargetProfile := do
   match TargetProfile.parse source with
@@ -1671,23 +1452,23 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     (ledgerReadBound : String := "") (typescriptBindings : _root_.Bool := Bool.false) : CommandElabM Unit := do
   checkRequiredTarget profile
   if !ledgerReadBound.isEmpty then
-    unless profile == TargetProfile.selected321 do
-      throwError "--ledger-read-bound requires the pinned ZKIR 3.2.1 profile"
     if dedupRangeChecks then
       throwError "--ledger-read-bound and --dedup-range-checks require separate builds"
   let rewrites : Backend.Zkir.Rewrites :=
     if dedupRangeChecks then .includingComparisons
-    else if profile == TargetProfile.selected321 && ledgerReadBound.isEmpty then .rangeAndAssertions
+    else if ledgerReadBound.isEmpty then .rangeAndAssertions
     else .disabled
   let moduleOutputs ← unsafe rebuildModuleOutputs
-  let (circuits, contracts, hosted) ← unsafe inspectWithModules moduleOutputs rewrites profile
+  let (circuits, contracts, migrations, hosted) ← unsafe inspectWithModules moduleOutputs rewrites
+  if typescriptBindings && !migrations.isEmpty then
+    throwError "a migration has no TypeScript binding; the layout migration host runs it"
+  let migrationNamed := fun name => (migrations.find? (·.1 == name)).map (·.2)
+  let contracts := contracts ++ migrations.map fun (name, step) => (name, migrationUnit step)
   let emit := fun role => roles.isEmpty || roles.contains role
   let contracts := if emit .ledger then contracts else #[]
-  let bindPlanBytes := !(emit .standalone) && !contracts.isEmpty
   let entryCircuits := contracts.toList.flatMap fun (_, contract) => contract.entrypoints.map (·.circuit.name)
   -- Lower and validate the requested products before publishing files.
   let mut lowered : Array (ArtifactRole × String × String) := #[]
-  let mut planDigests : Std.HashMap String String := {}
   let mut ledgerReadAssumptions : Std.HashMap String Json := {}
   let sourceEnv ← getEnv
   let circuitInfos := circuitRegistry.getState sourceEnv
@@ -1698,14 +1479,14 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   let mut standaloneWitnesses : Array (String × Witness.Compiled) := #[]
   for name in controls do
     validateArtifactName name
-    let plan ← unsafe evalConstCheck Json ``Lean.Json name
+    let plan ← unsafe Evaluation.evalComplete Json ``Lean.Json name
     lowered := lowered.push (.control, artifactName name ++ ".control.json", plan.pretty)
   for (name, circuit) in (if emit .standalone then circuits else #[]) do
-    match (if profile == TargetProfile.continuation330 then
-      Backend.Zkir.lowerCircuitContinuation circuit rewrites
-      else Backend.Zkir.lowerCircuit circuit rewrites) with
+    match Backend.Zkir.lowerCircuit circuit rewrites with
     | .error d => failDiagnostic d
-    | .ok json => lowered := lowered.push (.standalone, artifactName name ++ ".zkir", json.pretty)
+    | .ok json =>
+      requireKeyGeneration circuit.span json
+      lowered := lowered.push (.standalone, artifactName name ++ ".zkir", json.pretty)
   for (name, _) in (if emit .specialization then circuits else #[]) do
     let some info := circuitRegistry.getState (← getEnv) |>.find? (·.declName == name)
       | throwError "missing circuit registry entry for '{name}'"
@@ -1723,7 +1504,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       let assertionDiagnostics ← authoredAssertionDiagnostics info.observationArtifact?
       let moduleProgram := moduleWitnessProgramFor moduleOutputs info
       -- Ledger-only bindings replace the standalone relation with the checked ledger relation.
-      let cached := if profile != TargetProfile.continuation330 && assertionDiagnostics.isEmpty &&
+      let cached := if assertionDiagnostics.isEmpty &&
           moduleProgram.isNone && !(rewrites != .disabled && emit .standalone) then
         (checkedWitnesses.getState sourceEnv).find? info.circuitName
         else none
@@ -1732,9 +1513,10 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         | none => do
           let program ← match moduleProgram with
             | some fresh => pure fresh
-            | none => unsafe evalConstCheck Helpers.Program ``Helpers.Program info.sourceName
+            | none =>
+              unsafe Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
           match Witness.compile program info.exportName info.circuitName.toString info.outputName rewrites
-              assertionDiagnostics profile with
+              assertionDiagnostics with
           | .ok value => pure value
           | .error diagnostic => failDiagnostic diagnostic
       standaloneWitnesses := standaloneWitnesses.push (info.circuitName.toString, compiled)
@@ -1755,17 +1537,20 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       let ep := Passes.pruneEntrypoint ep
       if !(emit .witness) && witnesses.any (·.circuitName.toString == ep.circuit.name) then
         throwError "ledger entrypoint '{name}.{ep.name}' requires --emit witness"
-      let (plan, json) ← if !ledgerReadBound.isEmpty && s!"{name}.{ep.name}" == ledgerReadBound then do
+      let (plan, json) ← if let some migration := migrationNamed name then
+        match migration.lower rewrites with
+        | .error diagnostic => failDiagnostic diagnostic
+        | .ok artifacts => pure artifacts
+      else if !ledgerReadBound.isEmpty && s!"{name}.{ep.name}" == ledgerReadBound then do
         let reads := ep.effects.zipIdx.filterMap fun (effect, index) =>
           match effect with
           | .readCell stateName destination (.uint maximum) =>
-            if maximum == 2 ^ 128 - 1 && (ep.effectGuardAt index).isNone &&
-                contract.state.any (fun declaration => declaration.name == stateName &&
-                  declaration.cellAlignment? == some .u128) then some (some stateName, destination) else none
+            if maximum == 2 ^ 128 - 1 && (ep.effectGuardAt index).isNone then
+              some (some stateName, destination) else none
           | .readRecordMapComposite _ destination _ _ _ _ => some (none, destination)
           | _ => none
         let [(sourceCell, destination)] := reads
-          | throwError "--ledger-read-bound requires one eligible aligned UInt128 cell or fixed-byte record Map read in '{ledgerReadBound}'"
+          | throwError "--ledger-read-bound requires one eligible UInt128 cell or fixed-byte record Map read in '{ledgerReadBound}'"
         let (plan, relation, assumption) ← match sourceCell with
           | some stateName =>
             match Backend.LedgerReadOptimization.lower contract ep.name stateName destination with
@@ -1788,11 +1573,10 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         ledgerReadAssumptions := ledgerReadAssumptions.insert (nativeCircuitFile name ep) assumption
         pure (plan, relation)
       else
-        match (if profile == TargetProfile.continuation330 then
-          Backend.Zkir.lowerPrunedEntrypointContinuation contract.state ep rewrites
-          else Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites) with
+        match Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites with
         | .error d => failDiagnostic d
         | .ok artifacts => pure artifacts
+      requireKeyGeneration ep.circuit.span json
       lowered := lowered.push (.ledger, nativeCircuitFile name ep, json.pretty)
       let compiledWitness? ← if let some (_, compiled) :=
           standaloneWitnesses.find? (fun (circuitName, _) => circuitName == ep.circuit.name) then
@@ -1826,9 +1610,16 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         info.declName.toString == ep.circuit.name && info.witnessCallArguments?.isNone
       let inputViews := (info.map CircuitInfo.aggregateInputs).getD []
       let planJson ← match nativePlanJsonChecked profile name contract.state contract.constructor ep plan
-          (emit .standalone) inputViews (some json) with
+          (emit .standalone) inputViews with
         | .ok value => pure value
         | .error message => throwError "invalid constructor metadata: {message}"
+      let planJson := match migrationNamed name with
+        | some migration => withPriorState migration planJson
+        | none => planJson
+      unless PlanFields.listed planJson do
+        throwError "the plan of {name}.{ep.name} has other fields than Noctium.PlanFields lists. \
+          Proof readers that call currentPlan accept a new field of PlanFields.always unseen, so \
+          decide in each of them what the field means"
       if typescriptBindings then
         let code ← match TypeScriptBinding.generate profile.name planJson (compiledWitness?.map (·.plan)) with
           | .ok value => pure value
@@ -1836,9 +1627,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         let moduleFile := "bindings/typescript/" ++ artifactName name ++ "." ++ ep.name ++ ".ts"
         lowered := lowered.push (.typescriptBinding, moduleFile, code)
       let file := nativePlanFile name ep
-      let content := if bindPlanBytes then planJson.compress else planJson.pretty
-      if bindPlanBytes then
-        planDigests := planDigests.insert file (EntryPointHash.sha256Hex (content ++ "\n").toUTF8)
+      let content := if emit .standalone then planJson.pretty else planJson.compress
       lowered := lowered.push (.ledger, file, content)
   if !ledgerReadBound.isEmpty && ledgerReadAssumptions.isEmpty then
     throwError "no emitted ledger entrypoint matches '{ledgerReadBound}'"
@@ -1856,8 +1645,12 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       if previousFile == file then
         throwError "generated artifact filenames collide: '{file}' ({previousRole.label} and {role.label}); rename the circuit or contract entrypoint"
     previous := some (file, role)
+  let fileText := fun (content : String) => content ++ "\n"
+  let fileDigest? := fun (file : String) =>
+    (lowered.find? (·.2.1 == file)).map fun (_, _, content) =>
+      EntryPointHash.sha256Hex (fileText content).toUTF8
   let contractMetadata ← contracts.mapM fun (name, contract) => do
-    let entrypoints := contract.entrypoints.map fun ep => Id.run do
+    let entrypoints ← contract.entrypoints.mapM fun ep => do
       let baseFields : List (String × Json) := [
         ("name", toJson ep.name), ("circuit", toJson ep.circuit.name),
         ("nativeCircuitFile", toJson (nativeCircuitFile name ep)),
@@ -1874,10 +1667,15 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
           ("name", toJson returned.name), ("type", toJson (typeName returned.ty)),
           ("visibility", toJson ("public" : String)),
           ("expression", nativeExpressionJson returned.value)]))]
+      let returnViews ← ofExcept (returnViewsJsonChecked ep.returnViews)
       let returnViewFields : List (String × Json) := if ep.returnViews.isEmpty then [] else [
-        ("returnViews", returnViewsJson ep.returnViews)]
-      let digestFields := (planDigests[nativePlanFile name ep]?).toList.map fun digest =>
-        ("nativePlanSha256", toJson digest)
+        ("returnViews", returnViews)]
+      let some planDigest := fileDigest? (nativePlanFile name ep)
+        | throwError "no digest for the plan of entrypoint '{ep.name}'"
+      let some circuitDigest := fileDigest? (nativeCircuitFile name ep)
+        | throwError "no digest for the circuit of entrypoint '{ep.name}'"
+      let digestFields : List (String × Json) := [
+        ("nativePlanSha256", toJson planDigest), ("nativeCircuitSha256", toJson circuitDigest)]
       let boundFields := (ledgerReadAssumptions[nativeCircuitFile name ep]?).toList.map
         fun assumption => ("ledgerReadBound", assumption)
       pure (Json.mkObj (baseFields ++ digestFields ++ boundFields ++ callInputFields ++
@@ -1889,17 +1687,24 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
           | .ok value => pure value
           | .error message => throwError "invalid constructor metadata: {message}"
         pure [("constructor", encoded)]
+    let state ← ofExcept (contract.state.mapM stateJsonChecked)
+    let priorFields ← match migrationNamed name with
+      | none => pure []
+      | some migration => do
+        pure [("priorState", toJson (← ofExcept (migration.priorState.mapM stateJsonChecked)))]
     pure (Json.mkObj ([
       ("name", toJson name.toString),
-      ("state", toJson (contract.state.map stateJson)),
-      ("entrypoints", toJson entrypoints)] ++ constructorFields))
+      ("state", toJson state),
+      ("entrypoints", toJson entrypoints)] ++ constructorFields ++ priorFields))
   let controlFields := if controls.isEmpty then [] else [
     ("hostControlPlans", toJson (controls.toList.map fun name => Json.mkObj [
       ("name", toJson name.toString), ("file", toJson (artifactName name ++ ".control.json")),
       ("nativeGuardQualified", toJson Bool.false)]))]
   let witnessFields := if witnessMetadata.isEmpty then [] else [("hostWitnessPlans", Json.arr witnessMetadata)]
-  let explicitSelection := !roles.isEmpty || rustBindings || typescriptBindings
-  let inventory := if !explicitSelection then [] else [("artifacts", Json.arr (lowered.map fun (role, file, content) =>
+  let selectedRoles := ArtifactRole.selectable.filter emit ++
+    (if rustBindings then [.rustBinding] else []) ++
+    (if typescriptBindings then [.typescriptBinding] else [])
+  let inventory := [("artifacts", Json.arr (lowered.map fun (role, file, content) =>
     Json.mkObj ([("role", toJson role.label), ("file", toJson file)] ++
       if role == .typescriptBinding then
         [("abiVersion", toJson (1 : Nat)), ("sha256", toJson (EntryPointHash.sha256Hex (content ++ "\n").toUTF8))]
@@ -1910,9 +1715,10 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     let info := circuitInfos.find? (fun (info : CircuitInfo) => info.declName == name)
     let views := (info.map CircuitInfo.aggregateInputs).getD []
     circuitSchemaJson name circuit (inputViews := views)
-  let schemaVersion : Nat := if bindPlanBytes then 3 else if explicitSelection then 2 else 1
   let metadata := Json.mkObj ([
-    ("schemaVersion", toJson schemaVersion), ("target", toJson profile.name),
+    ("schemaVersion", toJson (4 : Nat)),
+    ("stateLayout", StateLayout.json),
+    ("roles", toJson (selectedRoles.map ArtifactRole.label)), ("target", toJson profile.name),
     ("targetProfile", toJson profile),
     ("qualification", toJson ("unqualified-relation-and-state-description" : String)),
     ("deployable", toJson Bool.false),
@@ -1924,7 +1730,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   if typescriptBindings then liftIO <| IO.FS.createDirAll (path / "bindings" / "typescript")
   if rustBindings then liftIO <| IO.FS.createDirAll (path / "bindings" / "rust")
   for (_, name, content) in lowered do
-    liftIO <| IO.FS.writeFile (path / name) (content ++ "\n")
+    liftIO <| IO.FS.writeFile (path / name) (fileText content)
   liftIO <| IO.FS.writeFile (path / "noctium.json") (metadata.pretty ++ "\n")
   let nativeCount : Nat := contracts.foldl (fun total (_, contract) => total + contract.entrypoints.length) 0
   let standaloneCount := if emit .standalone then circuits.size else 0
@@ -1932,9 +1738,6 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     logInfo m!"emitted {standaloneCount} circuit relation(s), {nativeCount} native entrypoint relation(s), and state metadata to {displayDirectory}; not a deployable contract bundle"
   else
     logInfo m!"emitted {controls.size} host-only control plan(s), {standaloneCount} circuit relation(s), and {nativeCount} native entrypoint relation(s) to {displayDirectory}; structured native guards unavailable"
-
-elab "#noctium_compile" directory:str : command =>
-  compileArtifacts directory.getString TargetProfile.sourceBaseline
 
 elab "#noctium_compile_target" directory:str profileJson:str displayDirectory:(str)? selection:(str)?
     bindings:(str)? optimization:(str)? ledgerReadBound:(str)? : command => do

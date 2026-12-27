@@ -7,7 +7,7 @@ const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory);
 const { createCircuitContext, createConstructorContext, dummyContractAddress, versionString } =
   await import(pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href);
-assert.equal(versionString, '0.21.0');
+assert.equal(versionString, '0.23.0');
 const { Contract, ledger } =
   await import(pathToFileURL(resolve(generatedDirectory, 'contract/index.js')).href);
 const contract = new Contract({});

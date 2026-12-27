@@ -1,27 +1,17 @@
 //! Bounded native DUST fee construction. The host owns wallet state, keys and approval.
 #[cfg(feature = "localnet")]
-use crate::client::{
-    Snapshot, shielded_immediate_change_shape_valid, shielded_merge_shape_valid,
-    shielded_relay_shape_valid,
-};
+use crate::{CoinOffers, client::Snapshot};
 use crate::{
     Db,
     proof::{ProvedNativeIntent, TrustedParameters},
 };
-#[cfg(feature = "localnet")]
-use base_crypto::hash::HashOutput;
 use base_crypto::{rng::SplittableRng, time::Timestamp};
 use coin_structure::coin::TokenType;
-#[cfg(feature = "localnet")]
-use coin_structure::{
-    coin::{Info, PublicKey},
-    transfer::Recipient,
-};
 use ledger::{
     dust::{DUST_EXPECTED_FILES, DustActions, DustLocalState, DustOutput, DustSecretKey},
     structure::{
-        ContractAction, Intent, LedgerParameters, ProofMarker, Signature, StandardTransaction,
-        SignatureVerifyingKey, Transaction,
+        ContractAction, Intent, LedgerParameters, ProofMarker, Signature, SignatureVerifyingKey,
+        StandardTransaction, Transaction,
     },
 };
 use rand::rngs::StdRng;
@@ -34,8 +24,6 @@ use transient_crypto::{
     commitment::{PedersenRandomness, PureGeneratorPedersen},
     proofs::{KeyLocation, ProvingKeyMaterial, Resolver, Zkir},
 };
-#[cfg(feature = "localnet")]
-use zswap::Offer as ZswapOffer;
 
 pub type UnsealedTransaction = Transaction<Signature, ProofMarker, PedersenRandomness, Db>;
 pub type SealedTransaction = Transaction<Signature, ProofMarker, PureGeneratorPedersen, Db>;
@@ -72,7 +60,7 @@ impl std::error::Error for Error {}
 type Result<T> = std::result::Result<T, Error>;
 
 /// Official system-precompile material, authenticated against hashes pinned by the ledger.
-/// The legacy DUST circuit is separate from the selected 3.x Lean contract circuit.
+/// The DUST circuit is separate from the Lean contract circuit.
 pub struct DustMaterial {
     material: ProvingKeyMaterial,
     k: u8,
@@ -95,7 +83,7 @@ impl DustMaterial {
                 return Err(Error::Material);
             }
         }
-        let ir = builtin_zkir::IrSource::load_from_tagged(io::Cursor::new(circuit))
+        let ir = crate::zkir::IrSource::load_ir_from_tagged(io::Cursor::new(circuit))
             .map_err(|_| Error::Material)?;
         let k = ir.k();
         if !(1..=20).contains(&k) {
@@ -196,16 +184,7 @@ impl DustFunding {
             .map_err(|_| Error::Intent)?;
         let base = one_intent(network_id, CONTRACT_SEGMENT, contract.clone());
         self.fund_base_inner(
-            contract,
-            base,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            true,
-            rng,
+            contract, base, network_id, parameters, material, srs, now, policy, true, rng,
         )
         .await
     }
@@ -222,8 +201,7 @@ impl DustFunding {
         policy: FeePolicy,
         rng: StdRng,
     ) -> Result<FundedTransaction> {
-        crate::unshielded_mint::validate_user_output_offer(contract)
-            .map_err(|_| Error::Intent)?;
+        crate::unshielded_mint::validate_user_output_offer(contract).map_err(|_| Error::Intent)?;
         self.fund_base_inner(
             contract,
             one_intent(network_id, CONTRACT_SEGMENT, contract.clone()),
@@ -252,7 +230,10 @@ impl DustFunding {
         policy: FeePolicy,
         rng: StdRng,
     ) -> Result<FundedTransaction> {
-        let offer = contract.guaranteed_unshielded_offer.as_deref().ok_or(Error::Intent)?;
+        let offer = contract
+            .guaranteed_unshielded_offer
+            .as_deref()
+            .ok_or(Error::Intent)?;
         if !offer.inputs.is_empty() || !offer.signatures.is_empty() || offer.outputs.len() != 1 {
             return Err(Error::Intent);
         }
@@ -272,497 +253,10 @@ impl DustFunding {
     }
 
     #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_shielded_receive(
+    pub(crate) async fn fund_shielded_offers(
         &self,
         contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        let Some(ContractAction::Call(call)) = contract.actions.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(transcript) = call.guaranteed_transcript.as_deref() else {
-            return Err(Error::Intent);
-        };
-        let Some(output) = offer.outputs.get(0) else {
-            return Err(Error::Intent);
-        };
-        if contract.actions.len() != 1
-            || call.fallible_transcript.is_some()
-            || transcript.effects.claimed_shielded_receives.size() != 1
-            || !transcript
-                .effects
-                .claimed_shielded_receives
-                .iter()
-                .any(|commitment| **commitment == output.coin_com)
-            || transcript.effects.shielded_mints.size() != 1
-            || offer.outputs.len() != 1
-            || !offer.inputs.is_empty()
-            || !offer.transient.is_empty()
-            || output.contract_address.as_deref() != Some(&call.address)
-        {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    /// Fund one shielded mint to a wallet key, with no contract-owned receive.
-    #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_shielded_wallet_mint(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        domain: HashOutput,
-        coin: &Info,
-        recipient: PublicKey,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        let Some(ContractAction::Call(call)) = contract.actions.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(transcript) = call.guaranteed_transcript.as_deref() else {
-            return Err(Error::Intent);
-        };
-        let Some(output) = offer.outputs.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(amount) = u64::try_from(coin.value).ok() else {
-            return Err(Error::Intent);
-        };
-        let exact_mint_delta = {
-            let mut deltas = offer.deltas.iter_deref();
-            match (deltas.next(), deltas.next()) {
-                (Some(delta), None) => {
-                    delta.token_type == coin.type_ && delta.value == -i128::from(amount)
-                }
-                _ => false,
-            }
-        };
-        let expected_commitment = coin.commitment(&Recipient::User(recipient));
-        if contract.actions.len() != 1
-            || call.fallible_transcript.is_some()
-            || transcript.effects.claimed_nullifiers.size() != 0
-            || transcript.effects.claimed_shielded_spends.size() != 0
-            || transcript.effects.claimed_shielded_receives.size() != 0
-            || transcript.effects.shielded_mints.size() != 1
-            || transcript
-                .effects
-                .shielded_mints
-                .get(&domain)
-                .map(|value| *value)
-                != Some(amount)
-            || offer.inputs.len() != 0
-            || offer.outputs.len() != 1
-            || !offer.transient.is_empty()
-            || coin.value == 0
-            || coin.type_ != call.address.custom_shielded_token_type(domain)
-            || output.coin_com != expected_commitment
-            || output.contract_address.is_some()
-            || output.ciphertext.is_none()
-            || !exact_mint_delta
-        {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    /// Fund the pinned relay-to-destination transient and matching final output.
-    #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_shielded_relay(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        relay_mint: &Info,
-        mint_domain: HashOutput,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        if !shielded_relay_shape_valid(contract, &offer, relay_mint, mint_domain) {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    /// Fund a minted contract transient split into the exact user output and contract change.
-    #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_shielded_immediate_change(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        mint: &Info,
-        mint_domain: HashOutput,
-        recipient: PublicKey,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        if !shielded_immediate_change_shape_valid(
-            contract,
-            &offer,
-            mint,
-            mint_domain,
-            recipient,
-        ) {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    /// Fund one wallet input into one contract-owned shielded receive.
-    /// The call must claim only the receive commitment carried by the offer.
-    #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_wallet_shielded_receive(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        let Some(ContractAction::Call(call)) = contract.actions.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(transcript) = call.guaranteed_transcript.as_deref() else {
-            return Err(Error::Intent);
-        };
-        let Some(input) = offer.inputs.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(output) = offer.outputs.get(0) else {
-            return Err(Error::Intent);
-        };
-        if contract.actions.len() != 1
-            || call.fallible_transcript.is_some()
-            || transcript.effects.claimed_nullifiers.size() != 0
-            || transcript.effects.claimed_shielded_spends.size() != 0
-            || transcript.effects.claimed_shielded_receives.size() != 1
-            || !transcript
-                .effects
-                .claimed_shielded_receives
-                .iter()
-                .any(|commitment| **commitment == output.coin_com)
-            || transcript.effects.shielded_mints.size() != 0
-            || offer.inputs.len() != 1
-            || offer.outputs.len() != 1
-            || !offer.transient.is_empty()
-            || input.contract_address.is_some()
-            || output.contract_address.as_deref() != Some(&call.address)
-        {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    /// Fund one whole-coin contract spend to one encrypted user output.
-    /// The proved call must claim exactly the offer's nullifier and output commitment.
-    #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_shielded_transfer(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        let Some(ContractAction::Call(call)) = contract.actions.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(transcript) = call.guaranteed_transcript.as_deref() else {
-            return Err(Error::Intent);
-        };
-        let Some(input) = offer.inputs.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(output) = offer.outputs.get(0) else {
-            return Err(Error::Intent);
-        };
-        if contract.actions.len() != 1
-            || call.fallible_transcript.is_some()
-            || transcript.effects.claimed_nullifiers.size() != 1
-            || !transcript
-                .effects
-                .claimed_nullifiers
-                .iter()
-                .any(|nullifier| **nullifier == input.nullifier)
-            || transcript.effects.claimed_shielded_spends.size() != 1
-            || !transcript
-                .effects
-                .claimed_shielded_spends
-                .iter()
-                .any(|commitment| **commitment == output.coin_com)
-            || transcript.effects.claimed_shielded_receives.size() != 0
-            || transcript.effects.shielded_mints.size() != 0
-            || offer.inputs.len() != 1
-            || offer.outputs.len() != 1
-            || !offer.transient.is_empty()
-            || input.contract_address.as_deref() != Some(&call.address)
-            || output.contract_address.is_some()
-            || output.ciphertext.is_none()
-        {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    /// Fund a booked contract-owned merge with a finalized or newly minted second coin.
-    #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_shielded_merge(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        staged_mint: Option<(&Info, HashOutput)>,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        if !shielded_merge_shape_valid(contract, &offer, staged_mint) {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    /// Fund one contract-owned coin split across one encrypted user output and one contract change.
-    #[cfg(feature = "localnet")]
-    pub(crate) async fn fund_shielded_split(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        let Some(ContractAction::Call(call)) = contract.actions.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(transcript) = call.guaranteed_transcript.as_deref() else {
-            return Err(Error::Intent);
-        };
-        let Some(input) = offer.inputs.get(0) else {
-            return Err(Error::Intent);
-        };
-        let Some(user_output) = offer
-            .outputs
-            .iter_deref()
-            .find(|output| output.contract_address.is_none() && output.ciphertext.is_some())
-        else {
-            return Err(Error::Intent);
-        };
-        let Some(change_output) = offer.outputs.iter_deref().find(|output| {
-            output.contract_address.as_deref() == Some(&call.address) && output.ciphertext.is_none()
-        }) else {
-            return Err(Error::Intent);
-        };
-        if contract.actions.len() != 1
-            || call.fallible_transcript.is_some()
-            || transcript.effects.claimed_nullifiers.size() != 1
-            || !transcript
-                .effects
-                .claimed_nullifiers
-                .iter()
-                .any(|nullifier| **nullifier == input.nullifier)
-            || transcript.effects.claimed_shielded_spends.size() != 2
-            || !transcript
-                .effects
-                .claimed_shielded_spends
-                .iter()
-                .any(|commitment| **commitment == user_output.coin_com)
-            || !transcript
-                .effects
-                .claimed_shielded_spends
-                .iter()
-                .any(|commitment| **commitment == change_output.coin_com)
-            || transcript.effects.claimed_shielded_receives.size() != 1
-            || !transcript
-                .effects
-                .claimed_shielded_receives
-                .iter()
-                .any(|commitment| **commitment == change_output.coin_com)
-            || transcript.effects.shielded_mints.size() != 0
-            || offer.inputs.len() != 1
-            || offer.outputs.len() != 2
-            || !offer.transient.is_empty()
-            || user_output.coin_com == change_output.coin_com
-            || input.contract_address.as_deref() != Some(&call.address)
-        {
-            return Err(Error::Intent);
-        }
-
-        self.fund_shielded_offer(
-            contract,
-            offer,
-            offer_binding_randomness,
-            network_id,
-            parameters,
-            material,
-            srs,
-            now,
-            policy,
-            rng,
-        )
-        .await
-    }
-
-    #[cfg(all(test, feature = "localnet"))]
-    pub(crate) async fn fund_test_shielded_offer(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
-        offer_binding_randomness: PedersenRandomness,
-        network_id: &str,
-        parameters: &LedgerParameters,
-        material: &DustMaterial,
-        srs: &TrustedParameters,
-        now: Timestamp,
-        policy: FeePolicy,
-        rng: StdRng,
-    ) -> Result<FundedTransaction> {
-        self.fund_shielded_offer(
-            contract, offer, offer_binding_randomness, network_id, parameters,
-            material, srs, now, policy, rng,
-        ).await
-    }
-
-    #[cfg(feature = "localnet")]
-    async fn fund_shielded_offer(
-        &self,
-        contract: &ProvedNativeIntent,
-        offer: ZswapOffer<Proof, Db>,
+        offers: CoinOffers<Proof>,
         offer_binding_randomness: PedersenRandomness,
         network_id: &str,
         parameters: &LedgerParameters,
@@ -776,7 +270,10 @@ impl DustFunding {
         let Transaction::Standard(transaction) = &mut base else {
             return Err(Error::Intent);
         };
-        transaction.guaranteed_coins = Some(Sp::new(offer));
+        transaction.guaranteed_coins = offers.guaranteed.map(Sp::new);
+        if let Some(offer) = offers.fallible {
+            transaction.fallible_coins = transaction.fallible_coins.insert(CONTRACT_SEGMENT, offer);
+        }
         transaction.binding_randomness = transaction.binding_randomness + offer_binding_randomness;
         if transaction
             .balance(None)
@@ -841,7 +338,9 @@ impl DustFunding {
         {
             return Err(Error::Intent);
         }
-        let has_caller_inputs = contract.guaranteed_unshielded_offer.as_ref()
+        let has_caller_inputs = contract
+            .guaranteed_unshielded_offer
+            .as_ref()
             .is_some_and(|offer| !offer.inputs.is_empty());
         let mut needed = 0u128;
         for _ in 0..10 {
@@ -892,7 +391,7 @@ impl DustFunding {
                     registrations: vec![].into(),
                     ctime: now,
                 }));
-                let prover = builtin_zkir::LocalProvingProvider {
+                let prover = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                     rng: rng.split(),
                     resolver: material,
                     params: srs,

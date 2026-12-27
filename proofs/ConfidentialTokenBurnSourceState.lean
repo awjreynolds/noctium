@@ -30,7 +30,7 @@ def prepare (state : LedgerState) : Option Snapshot := do
 
 def frame (r : Roots) : Frame :=
   ⟨.map r.keys, .frozenTree r.pending, .frozenTree r.memos, .frozenTree r.credits,
-    .cell (fieldCell 1), [.map r.accounts, .map r.epochs, .frozenCell r.name,
+    .cell (bitCell Bool.true), [.map r.accounts, .map r.epochs, .frozenCell r.name,
       .frozenCell r.symbol, .frozenCell r.decimals]⟩
 
 variable {state next : LedgerState} {s : Snapshot} {account : List Nat} {cost : Nat}
@@ -83,7 +83,7 @@ theorem source_executes {G : Type} (model : TransferJubjubModel ctx G)
         (Settlement.start (frame s.roots) s.balances (scalar supply) reads) =
         some (Settlement.start (frame s.roots) (Settlement.replace s.balances account (coordinates p q))
           (scalar (supply - cost)) (Reads.trace reads account v.keyFields v.balance ++
-            [.scalar (NativeState.field (scalar supply))])) := by
+            [.scalar (NativeState.sized 16 (scalar supply))])) := by
   have encoded := ConfidentialTokenBurnFrom.SourceEncoding.sound (prepared ok).1
   have reg : ConfidentialTokenBurnFrom.Registration.Encoded state
       (Reads.vector (frame s.roots) s.balances (scalar s.roots.supply.val)) s.roots.keys :=

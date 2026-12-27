@@ -6,35 +6,41 @@ Write a contract, prove its specified behavior in Lean, and compile for Midnight
 
 ## Choose a path
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 | Your task | Start here |
 | --- | --- |
 | Follow one path from checkout to a local claim | [Contract author guide](guide/README.md) |
+| Prove a property of your own contract | [First proof](guide/first-proof.md) |
 | Practise a proof, or run an outside author session | [Proof exercises](guide/exercises/README.md) |
 | Write and compile a contract | [Current private claim example](../examples/NoctiumPrivateClaim.lean), [example guide](../examples/README.md), [bounded scalars](../examples/BoundedScalars.lean), [named helpers](development/named-helpers.md), [compile-time generics](development/generics.md) |
 | Understand private and public data | [Scalar disclosure](development/disclosure.md), [structured host control](development/structured-control.md), [private-state lifecycle](designs/private-state-lifecycle.md) |
-| Recover a transaction after a lost reply | [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [worker restart evidence](development/big-bang-11-handoff.md#current-local-evidence) |
+| Recover a transaction after a lost reply | [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [worker restart evidence of 20 December](development/big-bang-11-handoff.md#current-local-evidence) |
 | Replace a verifier and lock a contract | [Staged upgrade](development/staged-verifier-upgrade.md), [Node submission and recovery](development/big-bang-12-handoff.md#prepared-maintenance-submission), [Node adapter](../sdk/node/README.md#submit-and-recover-a-staged-maintenance-transaction) |
-| Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C/C++ ABI](development/native-runtime-abi.md) |
-| Build a native application | [Rust client](development/native-client.md), [C/C++ client ABI](development/native-client-abi.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
+| Exchange contract state with Compact | [State layout](development/state-layout.md) |
+| Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C/C++ control header](../runtime/include/noctium_control.h) |
+| Build a native application | [Rust client](development/native-client.md), [C/C++ client ABI](development/native-client-abi.md) for proofs and local net transactions, [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
 | Understand native call composition | [Call claims, intent assembly and proof attachment](development/native-call-claims.md) |
 | Track Midnight's upcoming contract features | [Roadmap and pinned ledger capabilities](research/midnight-roadmap.md) |
 | Review contract correctness | [Actual-source proofs](development/private-claim-proofs.md), [registered obligations and axiom policy](development/proof-registration.md) |
 | Start an outside security or specification review | [Review pack](review/README.md), with scope, threat model, runbook, open questions and known gaps |
 | Review compilation and trust | [Layered guarantees](designs/architecture.md#assurance-boundaries), [source-to-artifact proof chain](#follow-the-proof-chain) |
 | Review scope and contribute | [Capability goal](compatibility/GOAL.md), [public issue map](https://github.com/awjreynolds/noctium/issues/1), [contributing](../CONTRIBUTING.md) |
-| Compare Noctium and Compact | [ZKIR v3 inventory and witness targets](compatibility/comparison.md), [OpenZeppelin benchmark](development/oz-compile-performance.md) |
+| Compare Noctium and Compact | [ZKIR 4 inventory and witness targets](compatibility/comparison.md), [OpenZeppelin benchmark](development/oz-compile-performance.md) |
 | Follow the complex-contract POC | [OpenZeppelin token port and feature dependencies](development/openzeppelin-port.md) |
 
 ## Reproduce native evidence
 
 The compiler-only quick start requires Git and the pinned Lean toolchain. Native qualification has a larger environment. Follow each guide's exact profile, source pins and prerequisites.
 
-1. Build the [independent native ZKIR toolchain](development/native-toolchain.md).
-2. Prepare [retained public bundles](development/portable-artifacts.md) and an [isolated localnet](../scripts/localnet/README.md).
-3. Use the [Rust client and its qualification test](development/native-client.md), or the [C/C++ proof and transaction ABI](development/native-client-abi.md). Both have qualified private-claim deployment, call and recovery evidence on the two selected profiles. The [JavaScript development harness](development/native-contract.md) is optional.
-4. Compare the retained evidence for the [native claim](development/native-localnet.md), [bounded scalars](development/unsigned-localnet.md) and [selected 3.2.1 profile](development/zkir-3.2.1-integrated.md).
+The compiler has [one target](guide/README.md#the-target-profile), ZKIR 4.0.0-rc.2 for Ledger 10. Results that name Ledger 9 or ZKIR 3.2 come from earlier targets. Their row counts, keys and digests do not apply to current output.
 
-Keep private invocation files separate from public artifacts. Receipt reports identify their tested program, source revision and target profile. A passing example does not qualify the full capability inventory.
+1. Build the [independent native ZKIR toolchain](development/native-toolchain.md).
+2. Prepare [retained public bundles](development/portable-artifacts.md) and an [isolated localnet](../scripts/localnet10/README.md).
+3. Use the [Rust client and its qualification test](development/native-client.md), or the [C/C++ proof and transaction ABI](development/native-client-abi.md), which completes transactions on the local net only. Both have qualified private-claim deployment, call and recovery evidence on the earlier ZKIR 3.2.0 and 3.2.1 targets. The [JavaScript development harness](development/native-contract.md) is optional.
+4. Compare the retained evidence for [bounded scalars](development/unsigned-localnet.md) and [earlier 3.2.1 profile](development/zkir-3.2.1-integrated.md).
+
+Keep private invocation files separate from public artifacts. Receipt reports identify their tested program, compiler and target profile. A passing example does not qualify the full capability inventory.
 
 ## Follow the proof chain
 
@@ -66,9 +72,9 @@ The [November assurance report](development/assurance.md) records the proved pru
 - [Typed Secp transport](development/foreign-transport.md), public/private inputs, literals, equality, selection and results across six foreign types.
 - [Secp arithmetic and bytes](development/foreign-operations.md), field/group operations, coordinates, canonical points, reducing field conversions and guarded partial operations.
 - [Secp cells and map values](development/foreign-storage.md), canonical multi-field storage, constructor defaults and guarded reads.
-- [Packed public Bytes32](development/public-bytes32.md), full byte identity with two bounded public chunks and retained artifact compatibility.
+- [Packed public Bytes32](development/public-bytes32.md), full byte identity with two bounded public chunks.
 - [Byte ledger values](development/byte-storage.md), exact-length cells, map values and nested leaves, including empty cells.
-- [Scalar byte decoding](development/scalar-from-bytes.md), direct Native/Jubjub reduction of bounded byte strings with empty-input checks.
+- [Byte decoding](development/scalar-from-bytes.md), checked decoding with `fromBytes` and reduction modulo a field order with `reduceBytes`.
 - [Ordered transient hashing](development/transient-hash.md), raw field-vector hashing, empty inputs and the exact pinned Schnorr preimage boundary.
 - [Typed signature helpers](development/signatures.md), ECDSA, Schnorr, Ed25519 and Ethereum addresses with explicit disclosure and protocol boundaries.
 - [Native helper branches](development/native-helper-branches.md), witness-free lazy control, scoped bindings and guarded cell updates through shared native lowering.
@@ -85,7 +91,7 @@ The [November assurance report](development/assurance.md) records the proved pru
 - [Portable runtime design](designs/portable-runtime.md) and the [host/runtime boundary](research/noctium-portable-runtime-boundary.md).
 - [Typed source witnesses](development/typed-witnesses.md), including canonical composite calls, source-staged reads, public witness artifacts and the consuming native proof/client handoff.
 - [Compiler optimisation strategy](research/compiler-optimisation-strategy.md), a primary-source review of Lean compilation, explicit artifact targets, ZKIR constraints and plan size.
-- [ZKIR capability research](research/zkir-v3-full-coverage.md), [native inventory](compatibility/zkir-feature-matrix.json), [composition inventory](compatibility/compositions.md) and [ledger capability research](research/midnight-ledger9-capabilities.md). The [raw native guard experiment](research/native-guard-prerequisites.md) records verified prerequisites, with source guard support still gated.
+- [ZKIR capability research](research/zkir-v3-full-coverage.md), [native inventory](compatibility/zkir-feature-matrix.json), [overload rows](compatibility/zkir-overloads.md) with a [note on the missing forms](development/zkir-missing-overloads.md), [composition inventory](compatibility/compositions.md) and [ledger capability research](research/midnight-ledger9-capabilities.md).
 - [Compact comparison baseline](research/compact-equivalence-baseline.md). Inventory entries are not a completion percentage.
 - [Glossary](../GLOSSARY.md) for the distinctions between circuits, Impact execution, target profiles and ledger state.
 
@@ -95,6 +101,6 @@ The [Verity comparison](research/verity-lessons.md) records lessons for compiler
 
 ## Benchmark graphic
 
-The [OpenZeppelin benchmark graphic](assets/noctium-performance.png) shows the November 19 compile times and circuit K and rows for 15 paired entrypoints. [Editable SVG](assets/noctium-performance.svg) · [Measurements](development/oz-compile-performance.md)
+The [OpenZeppelin benchmark graphic](assets/noctium-performance.png) shows compile times and circuit K and rows for 15 paired entrypoints, measured on 19 November 2026 with Compact 0.36.1 and ZKIR 3. They are not measured with the current versions yet. [Editable SVG](assets/noctium-performance.svg) · [Measurements](development/oz-compile-performance.md)
 
 The [earlier project pitch](assets/noctium-pitch.png) records the initial research preview. [Editable SVG](assets/noctium-pitch.svg) · [MIT license](../LICENSE)

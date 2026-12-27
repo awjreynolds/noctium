@@ -1,3 +1,6 @@
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{refused, refused_in};
 mod common;
 use noctium_runtime::{
     Expr, MODULUS, Plan, Value, canonical_field, environment, evaluate, field_decimal,
@@ -11,7 +14,10 @@ fn expr(value: serde_json::Value) -> Expr {
 
 #[test]
 fn canonical_native_boundaries() {
-    assert!(canonical_field(&"1".repeat(10_000)).is_err());
+    refused(
+        canonical_field(&"1".repeat(10_000)),
+        "Native input must be a canonical decimal string",
+    );
     for invalid in ["", "00", "042", "+1", "-1", " 1", MODULUS] {
         assert!(canonical_field(invalid).is_err());
     }
@@ -77,26 +83,48 @@ fn official_poseidon_matches_qualified_public_fixture_vector() {
 }
 
 #[test]
-fn input_schema_is_exact_and_boolean_inputs_are_not_coerced() {
-    let plan:Plan=serde_json::from_value(json!({"schemaVersion":1,"entrypoint":"claim","circuit":{"inputs":[{"name":"x","type":"Bool","visibility":"private"}],"outputs":[]},"state":[],"operations":[],"reads":[]})).unwrap();
+fn call_inputs_match_the_schema_exactly_and_are_not_coerced() {
+    let plan: Plan = serde_json::from_value(json!({
+        "schemaVersion":1,"entrypoint":"claim",
+        "circuit":{"inputs":[
+            {"name":"x","type":"Bool","visibility":"private"},
+            {"name":"n","type":"Native","visibility":"private"}
+        ],"outputs":[]},"state":[],"operations":[],"reads":[]
+    }))
+    .unwrap();
     let plan = common::selected(plan);
-    for invalid in [
-        json!({}),
-        json!({"x":"true"}),
-        json!({"x":true,"extra":false}),
+    let good = json!({"x":true,"n":"42"});
+    let parse = |plan: &Plan, inputs: &serde_json::Value| {
+        environment(plan, &serde_json::from_value(inputs.clone()).unwrap())
+    };
+    assert_eq!(
+        parse(&plan, &good).unwrap(),
+        BTreeMap::from([
+            ("x".into(), Value::Bool(true)),
+            ("n".into(), Value::Native(canonical_field("42").unwrap())),
+        ])
+    );
+    let schema = "input schema mismatch (missing or unknown input)";
+    let boolean = "invalid input 'x': Bool input requires boolean";
+    let decimal = "invalid input 'n': Native input must be a canonical decimal string";
+    for (case, inputs, reason) in [
+        ("no x", json!({"n":"42"}), schema),
+        ("no n", json!({"x":true}), schema),
+        ("extra", json!({"x":true,"n":"42","extra":false}), schema),
+        ("text for x", json!({"x":"true","n":"42"}), boolean),
+        ("number for x", json!({"x":1,"n":"42"}), boolean),
+        ("leading zero", json!({"x":true,"n":"042"}), decimal),
+        (
+            "field modulus",
+            json!({"x":true,"n":MODULUS}),
+            "invalid input 'n': Native input out of range",
+        ),
     ] {
-        assert!(environment(&plan, &serde_json::from_value(invalid).unwrap()).is_err());
+        refused_in(case, parse(&plan, &inputs), reason);
     }
-    assert!(environment(&plan, &serde_json::from_value(json!({"x":true})).unwrap()).is_ok());
     let mut unsupported = plan;
     unsupported.schema_version = 2;
-    assert!(
-        environment(
-            &unsupported,
-            &serde_json::from_value(json!({"x":true})).unwrap()
-        )
-        .is_err()
-    );
+    refused(parse(&unsupported, &good), "unsupported plan schema");
 }
 
 #[test]
@@ -119,17 +147,15 @@ fn unqualified_nonempty_map_state_rejects() {
 #[test]
 fn state_read_after_write_uses_the_native_tentative_state() {
     let plan:Plan=serde_json::from_value(json!({"schemaVersion":1,"entrypoint":"claim","circuit":{"inputs":[],"outputs":[]},"state":[{"name":"root","kind":{"cell":"Native"}}],"operations":[
-        {"op":"push","storage":false,"alignment":"field","expression":{"tag":"constant","value":"0"}},
+        {"op":"push","storage":false,"alignment":"bytes:1","expression":{"tag":"constant","value":"0"}},
         {"op":"push","storage":true,"alignment":"field","expression":{"tag":"constant","value":"2"}},
         {"op":"insert","n":1},{"op":"dup"},{"op":"index","slot":0,"pushPath":false},
         {"op":"popeq","alignment":"field","expression":{"tag":"reference","name":"post"}}
     ],"reads":[{"name":"post","type":"Native"}]})).unwrap();
     let plan = common::selected(plan);
-    let state = noctium_runtime::create_state(
-        &plan,
-        &serde_json::from_value(json!({"root":"1"})).unwrap(),
-    )
-    .unwrap();
+    let state =
+        noctium_runtime::create_state(&plan, &serde_json::from_value(json!({"root":"1"})).unwrap())
+            .unwrap();
     let execution = noctium_runtime::prepare(
         &plan,
         &BTreeMap::new(),

@@ -1,6 +1,6 @@
 # Proved native-capability Noctium
 
-The active delivery goal is to prove Noctium's production Lean compiler on an explicitly admitted contract fragment, from actual source policy through exact emitted ZKIR and Impact artifacts to native execution. Extend the proved fragment toward full pinned ZKIR v3 and Midnight ledger capability coverage. The compiler and primary lowering remain Lean 4. Existing Compact observations remain optional diagnostic evidence for a specific semantic discrepancy. They are not a delivery target or a completion measure.
+The active delivery goal is to prove Noctium's production Lean compiler on an explicitly admitted contract fragment, from actual source policy through exact emitted ZKIR and Impact artifacts to native execution. Extend the proved fragment toward full pinned ZKIR 4 and Midnight ledger capability coverage. The compiler and primary lowering remain Lean 4. Compact is the reference for shared features, as [stated below](#compact-reference). The number of matching programs is not a delivery target or a completion measure.
 
 The [proof-first roadmap](../ROADMAP.md) gives the next Lean obligation and maps six strategic outcomes to the release gates below. Include native composition beyond Compact and check guarded disclosure of private state into public state.
 
@@ -14,7 +14,7 @@ These six goals match the public capability graphic. Each goal requires implemen
 
 | Goal | Required result | Completion gate |
 | --- | --- | --- |
-| G1. Full native ZKIR v3 | Cover every instruction and value type in the pinned implementation through typed source mappings, encodings, checking, key generation, proving and verification. | The complete native inventory has passing semantic and adversarial cases. Applicable operations have proving and ledger acceptance evidence. Deprecated operations have tested compatibility or replacement behavior. No unresolved capability blockers. |
+| G1. Full native ZKIR 4 | Cover every instruction and value type in the pinned implementation through typed source mappings, encodings, checking, key generation, proving and verification. | The complete native inventory has passing semantic and adversarial cases. Applicable operations have proving and ledger acceptance evidence. Deprecated operations have tested compatibility or replacement behavior. No unresolved capability blockers. The [operand type rows](zkir-overloads.md) list the cases. On ZKIR 4.0.0-rc.2 the operand types, the circuit synthesis and the proofs of single operations passed again. The compiled relations have not been tested again, so their rows are open. The four instructions and the `Accumulator` type that check other proofs are open rows too: Noctium does not offer them yet. |
 | G2. Lean contract language | Support the required scalar and composite types, functions, modules, generics, bounded loops and guarded control. Use ordinary Lean syntax and tactics for specifications and proofs. | Every admitted language capability has source-to-native semantics and checked positive and negative cases, including combinations of features and resource limits. Extend admission only with its preservation obligations. |
 | G3. Ledger capabilities and composition | Support native state ADTs, cryptography, constructors, sealed fields, Kernel effects, contract calls, events and assets. | Source-generated contracts demonstrate accepted state effects, call bindings and failure behavior on the pinned localnet. Native capabilities beyond Compact's exposed surface receive their own cases. |
 | G4. Private execution and disclosure | Support witnesses, host providers and private-state lifecycle. Track private value and control dependencies and require explicit authorized release at public sinks. | Positive and rejected-disclosure cases cover outputs, state writes, events and calls, including composite values and private guards. Privacy claims identify an observer, allowed releases, failure scope and host assumptions. |
@@ -25,7 +25,7 @@ The private one-time claim on the isolated localnet is the regression workload a
 
 ## Fixed native milestone
 
-The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) record the completed fixed milestone. The six release goals above extend beyond this milestone.
+The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) record a fixed milestone that was accepted at an earlier revision. On the current compiler some rows still need evidence, and the table marks them. The six release goals above extend beyond this milestone.
 
 ## Compiler proof for BoundedScalars.apply
 
@@ -33,51 +33,42 @@ The [source policy](../../proofs/BoundedScalarsVerification.lean) and [operation
 
 The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) covers broader claims.
 
-Do not create delivery tickets whose result only expands Compact fixtures, replay assertions, tool pins, Runtime path handling, register rows or parity counts. Keep retained comparisons as historical reference evidence. The earlier 2026-11-17 POC breadth priority produced useful native capabilities and the confidential-token port, but no longer sets the active queue. Full native coverage and release assurance remain long-term gates.
+Do not create delivery tickets whose result only expands Compact fixtures, replay assertions, Runtime path handling, register rows or parity counts. The tool pins follow the [Compact reference](#compact-reference) below. Receipts that name Compact 0.36.1 are historical evidence. The earlier 2026-11-17 POC breadth priority produced useful native capabilities and the confidential-token port, but no longer sets the active queue. Full native coverage and release assurance remain long-term gates.
 
 ## Baseline
 
-Noctium preserves its 3.2.0 default and provides a selectable ZKIR 3.2.1 compiler/runtime profile. An isolated exact-commit build produced authenticated bundles and finalized claim and scalar operations on localnet with matching state bytes. The historical Compact comparison pin is 0.36.1, language 0.28.0, source `7fa3a117c5e7efe9d2c51da04263e5f0b3509144`. [Midnight release profile](https://docs.midnight.network/relnotes/ledger-9) · [Noctium 3.2.1 scope](../development/zkir-3.2.1-integrated.md) · [Midnight roadmap assessment](../research/midnight-roadmap.md)
+Noctium has one target, Ledger 10 with ZKIR 4.0.0-rc.2. [The target profile](../guide/README.md#the-target-profile) is unqualified. On this target, deployments and calls on a local network, their proofs and the comparison of state bytes are open. The feature inventory compares with Compact 0.38.0, language 0.30.0, compiled for Ledger 10. [Midnight roadmap assessment](../research/midnight-roadmap.md)
 
-The [baseline report](../research/compact-equivalence-baseline.md) and [machine inventory](compact-feature-matrix.json) contain the source register, version distinctions, observed implementation gaps, and acceptance requirements. The baseline lists 221 inventory records with equivalence unverified. The machine inventory tracks which feature rows have since met their evidence requirements.
+The [machine inventory](compact-feature-matrix.json) names the language and library features of Compact 0.38.0, with the evidence for Noctium. [What is missing in Noctium](comparison.md#missing-in-noctium) lists the gaps, the most important first. The [baseline report](../research/compact-equivalence-baseline.md) is the older research with Compact 0.36.1.
 
-### Current Compact diagnostics
+### Compact reference
 
-Use [Compact 0.37.0](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.37.0)
-for new Ledger 9 comparisons. Keep the frozen 0.36.1 evidence above for historical replay.
-[0.38.0-rc.1](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.38.0-rc.1)
-is an optional check against the next wire format. Both tools run outside Noctium.
+On 2026-12-24 all work moved to Ledger 10 and ZKIR 4.0.0-rc.2. The reference is the
+published [Compact 0.38.0](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.38.0),
+language 0.30.0, source `d542da7d7b9ea109ecf73f44eca43e7bdeedcc56`. Compile with
+`--feature-ledger-10` and run the result with `@midnightntwrk/compact-runtime-v2` 0.23.0.
 
-Extract each platform archive into `build/toolchains/compact/<version>/` with
-`compactc` directly inside. From the repository root with Node 24, run the
-first pair for stable or the second pair for the candidate.
+Where Compact has decided a rule, Noctium follows it. A difference needs a stated reason in the
+document of that feature. Compact stays outside the Noctium build. The programs in
+[tests/compact](../../tests/compact) compile their contracts with this compiler and check what the
+generated JavaScript does. Every program stands in
+[comparisons.json](../../tests/compact/comparisons.json), with a reason for each one that does not run.
+With `--record` the runner also writes the results to [compact-runs.json](compact-runs.json), on which the
+[register](compact-parity.md#what-the-register-says-about-each-row) rests.
 
 ```sh
-npm install --prefix build/toolchains/compact/0.37.0 --ignore-scripts --save-exact @midnight-ntwrk/compact-runtime@0.22.0
-node tests/compact/current-reference.mjs
-
-npm install --prefix build/toolchains/compact/0.38.0-rc.1 --ignore-scripts --save-exact @midnightntwrk/compact-runtime-v1@0.23.0
-node tests/compact/current-reference.mjs --candidate
+npm ci --ignore-scripts --prefix build/native-220/compact/runtime
+python3 -B scripts/run-compact-comparisons.py
 ```
 
-The [probe](../../tests/compact/current-reference.mjs) compiles temporary copies
-with the matching language pragma and runs the generated JavaScript. Both
-JubjubScalar and Secp256k1Scalar encode 7 as `07` followed by 31 zeros on
-0.37.0 (language 0.29). This confirms the serialization fix for
-[Compact #938](https://github.com/LFDT-Minokawa/compact/issues/938).
-The candidate (language 0.30) rejects both 32-byte outputs and prepends
-`00 00` to the same payload at width 34. Event payloads retain the raw format.
-
-Both versions compile the Secp256k1Scalar list push control and exit 254 in
-`reduce-to-zkir.ss` when adding `head()`
-([Compact #857](https://github.com/LFDT-Minokawa/compact/issues/857)).
-The probe checks this known failure explicitly. No list runtime result follows
-from a compiler assertion. These checks use `--skip-zk` and leave the Noctium
-ledger target and 220-row inventory unchanged.
+Copy `package.json` and `package-lock.json` from
+[scripts/compact-reference](../../scripts/compact-reference) into `build/native-220/compact/runtime`
+first, and extract the platform archive of the compiler into `build/native-220/compact/0.38.0`.
+The runner refuses a compiler or runtime with another digest.
 
 ## Required outcomes
 
-- Every type and instruction in the pinned ZKIR v3 implementation has an explicit source mapping, type/precondition rules and execution evidence, or a recorded upstream blocker. Deprecated operations receive explicit compatibility or tested replacement handling. Raw parser support is not source support or ledger acceptance.
+- Every type and instruction in the pinned ZKIR 4 implementation has an explicit source mapping, type/precondition rules and execution evidence, or a recorded upstream blocker. Deprecated operations receive explicit compatibility or tested replacement handling. Raw parser support is not source support or ledger acceptance.
 - Defined source and native semantics across admitted types, expressions, bounded control flow, functions/modules/generics, private execution, disclosure, ledger ADTs, cryptography, contracts, events and assets. Expand admission with proof and execution evidence for each new fragment.
 - Native-ledger contract composability, including capabilities not yet exposed by Compact, qualified against actual call claims, entrypoints, keys, communication commitments, state effects and failure behavior.
 - Compiler-enforced information-flow rules for both private value dependencies and private control dependencies at public outputs, ledger writes, events and contract calls. A constant public write under a private guard still requires explicit authorized disclosure. Track provider/private-state origins and classify assertion/failure side channels separately.
@@ -99,23 +90,25 @@ Follow the [proof order](../ROADMAP.md#proof-order) from guarded mint effects th
 
 ## Present evidence
 
-The [native private-claim POC](../development/native-localnet.md) demonstrates one source program through native ZKIR and finalized local ledger execution. The [Rust runtime](../development/native-rust-runtime.md) reproduces its state and checker preimage without Node. The [C ABI](../development/native-runtime-abi.md) also executes the claim in linked C++ and validates resumable scalar-input requests. Scoped host providers and [private journals](../designs/private-state-lifecycle.md) now have a tested transaction-bound lifecycle with private-only transport and correlated compare-and-swap. The [native C/C++ client ABI](../development/native-client-abi.md) adds proof verification, funding, approval, submission and durable recovery for the qualified localnet claim. The [typed source-witness subset](../development/typed-witness-qualification.md) adds immutable-source proof, native Rust/C++ execution and finalized localnet evidence on both profiles. Durable storage and truthful acceptance evidence remain host assumptions. Full witness-language coverage, mobile/WASM SDKs, full feature parity and complete formal verification remain outstanding.
+The proof, local network and host results below have not been repeated on Ledger 10 with ZKIR 4.0.0-rc.2. They are open for the current target.
 
-The [scalar slice](../development/unsigned-localnet.md) implements source-backed unsigned bounds, conversions, canonical ABI values and native range constraints. Thirty-four raw-witness cases pass against both qualified checker releases. The Rust-assembled integer contract has finalized local deployment/call and exact state-byte evidence. Nominal aliases, additional scalar operators and full feature equivalence remain outstanding.
+The [native private-claim POC](../development/native-localnet.md) records one program and its finalized execution on Ledger 9. The [Rust runtime](../development/native-rust-runtime.md) reproduces its state and checker preimage without Node. Scoped host providers and [private journals](../designs/private-state-lifecycle.md) now have a tested transaction-bound lifecycle with private-only transport and correlated compare-and-swap. The [native C/C++ client ABI](../development/native-client-abi.md) adds proof verification, funding, approval, submission and durable recovery for the qualified localnet claim. The [typed source-witness subset](../development/typed-witness-qualification.md) adds immutable-source proof and native Rust/C++ execution. Its finalized calls need evidence on Ledger 10. Durable storage and truthful acceptance evidence remain host assumptions. Later sections record the Swift, Android and [TypeScript/WASM](../development/web-witness-sdk.md) hosts on development ledgers. Full witness-language coverage, physical-device qualification, full feature parity and complete formal verification remain outstanding.
 
-The mandatory [scalar disclosure pass](../development/disclosure.md) tracks private value and control origins at current public sinks. An authorized-release native proof binds every tested public field. This is scoped data-flow enforcement, not a theorem covering failure, timing, host logs or every future native primitive.
+The [scalar slice](../development/unsigned-localnet.md) implements source-backed unsigned bounds, conversions, canonical ABI values and native range constraints. Thirty-four raw-witness cases pass with the ZKIR 4.0.0-rc.2 checker. A finalized deployment and call of the Rust-assembled integer contract need evidence on Ledger 10. Nominal aliases, additional scalar operators and full feature equivalence remain outstanding.
 
-The [recipient-bound disclosure example](../development/directed-disclosure.md) combines a sealed key, a Lean proof of the actual source policy, and a finalized K12 ciphertext write. The intended key recovered the bounded value from finalized state. Midnight's standard wire format and full privacy preservation remain open.
+The mandatory [scalar disclosure pass](../development/disclosure.md) tracks private value and control origins at current public sinks. A native proof of an authorized release is not shown for the current version. This is scoped data-flow enforcement, not a theorem covering failure, timing, host logs or every future native primitive.
 
-The [native producer gate](../development/native-producer-safety.md) validates emitted relations before artifact publication. The pinned inventory has 47 instruction names, including seven deprecated names. Noctium registers all 40 non-deprecated instructions and scoped support across 15 native value type families. The [current source snapshot](zkir-feature-matrix.json) records the supported variants. Sixty-five producer cases and targeted native observations cover typing, range, SSA, assertion, output and public-binding rules. Formal source-to-native preservation remains separate.
+The [recipient-bound disclosure example](../development/directed-disclosure.md) combines a sealed key, a Lean proof of the actual source policy and a K12 ciphertext write. A finalized run in which the intended recipient recovers the value needs evidence on Ledger 10. Midnight's standard wire format and full privacy preservation remain open.
 
-The [historical confidential-token comparison](../development/oz-compile-performance.md) reports per-entrypoint K and rows from the same pinned ZKIR tool. For `transferFrom`, the Noctium and Compact baseline both reached K16. Their circuits used 63,125 and 62,483 rows respectively, with differences in ABI and state effects. Noctium's opt-in range deduplication reduced this entrypoint to 61,813 rows at K16. [Issue 74](https://github.com/awjreynolds/noctium/issues/74) now tracks measured Noctium baseline-to-optimized cost only after preservation proof.
+The [native producer gate](../development/native-producer-safety.md) validates emitted relations before artifact publication. The pinned inventory has 51 instruction names, including seven deprecated names. Noctium registers 40 of the 44 non-deprecated instructions, with scoped support across 15 of the 16 native value types. The other four instructions and the `Accumulator` type check other proofs. Noctium does not offer them yet. The [current source snapshot](zkir-feature-matrix.json) records the supported variants. Sixty-five producer cases and targeted native observations cover typing, range, SSA, assertion, output and public-binding rules. Formal source-to-native preservation remains separate.
 
-[Standard public events](../development/standard-events.md) now bind all eleven Ledger 9 layouts and their execution order to the native transcript. The compiler checks payload and guard disclosure. The catalog bytes matched the pinned Compact reference and a proved catalog call finalized on the funded localnet. Reusable helper emission and indexer observation remain open. The [Midnight roadmap comparison](midnight-roadmap.md) records what the pinned target already supports and what needs new upstream interfaces.
+The [confidential-token comparison](../development/oz-compile-performance.md) reports circuit sizes by entrypoint. [Issue 93](https://github.com/awjreynolds/noctium/issues/93) tracks the remaining optimizations and [issue 97](https://github.com/awjreynolds/noctium/issues/97) their proofs.
 
-[Scalar serialization](../development/scalar-serialization.md) adds type-sized wire encodings and checked decoding through direct native lowering. The focused reference comparison covers Bool, bounded UInt, fixed Bytes, Native, and a secp256k1 scalar. The K11 codec finalized on the funded localnet. The [aggregate helper codec](../development/aggregate-serialization.md) adds records, tuples, fixed vectors, fixed bytes and fieldless enums. A nested payment codec matches the pinned reference and finalized at K10 on localnet. Readable generic aggregate syntax and comprehensive layout qualification remain open.
+[Standard public events](../development/standard-events.md) now bind all eleven event layouts and their execution order to the native transcript. The compiler checks payload and guard disclosure. The catalog bytes matched the pinned Compact reference and a proved catalog call finalized on a funded Ledger 10 localnet. In a separate run, the development indexer delivered three events for the active helper call and two for the inactive call. The [Midnight roadmap comparison](midnight-roadmap.md) records what the pinned target already supports and what needs new upstream interfaces.
 
-[Public fixed bytes](../development/fixed-bytes.md#public-byte-arguments) use the same checked FAB chunk layout across lengths 0 through 1024. The 256-byte public event memo now uses two VM operations, down from 512. An all-layout event call with the packed public memo finalized on the funded localnet.
+[Scalar serialization](../development/scalar-serialization.md) adds type-sized wire encodings and checked decoding through direct native lowering. The focused reference comparison covers Bool, bounded UInt, fixed Bytes, Native, and a secp256k1 scalar. On Ledger 9, the K11 codec finalized on the funded localnet. The [aggregate helper codec](../development/aggregate-serialization.md) adds records, tuples, fixed vectors, fixed bytes and fieldless enums. A nested payment codec matches the pinned reference and, on Ledger 9, finalized at K10 on localnet. Both live runs need new evidence on Ledger 10. Readable generic aggregate syntax and comprehensive layout qualification remain open.
+
+[Public fixed bytes](../development/fixed-bytes.md#public-byte-arguments) use the same checked FAB chunk layout across lengths 0 through 1024. The 256-byte public event memo now uses two VM operations, down from 512. On Ledger 9, an all-layout event call with the packed public memo finalized on the funded localnet. That run needs new evidence on Ledger 10.
 
 [Byte ledger storage](../development/byte-storage.md) extends scalar state to Source Bytes0 through Bytes1024 in direct cells, map values and nested leaves. Native FAB alignment retains exact lengths and trailing zeros. Empty byte cells remain explicit ledger values with no native payload fields. Source checks, canonical runtime decoding and guarded defaults retain the existing disclosure and key restrictions. This adds no opcode and establishes no new proof or deployment qualification.
 
@@ -125,7 +118,7 @@ The [historical confidential-token comparison](../development/oz-compile-perform
 
 The [composite type foundation](../development/composite-types.md) defines nominal/structural identity and checked layouts with proof-linked leaf, logical-expanded and retained-node bounds. [Checked aggregate values and codecs](../development/composite-values.md) now preserve logical identity through Rust/C++ wire round trips and produce a native proof for the nested typed fixture. Chained index bounds remain enforced, including zero-leaf elements. [Component-aware helper outputs](../development/component-disclosure.md) now compile to checked native scalar leaves with disclosure enforcement. General aggregate ledger effects and native private-state execution remain separate work.
 
-The [native proof SDK](../development/native-proof-api.md) authenticates retained artifacts, uses explicit host entropy/parameters/services, verifies the exact frozen statement before native proof attachment and checks serialization. The [Rust client](../development/native-client.md) adds native DUST funding, signing approval, submission, finalized state validation and durable private-journal recovery. The [C/C++ client ABI](../development/native-client-abi.md) drives the same lifecycle through typed requests and owned private buffers. Exact published-revision qualification covers both selected profiles, with independently observed receipts and full contract state. Production wallets, public networks and web/mobile integration remain separate work.
+The [native proof SDK](../development/native-proof-api.md) authenticates retained artifacts, uses explicit host entropy/parameters/services, verifies the exact frozen statement before native proof attachment and checks serialization. The [Rust client](../development/native-client.md) adds native DUST funding, signing approval, submission, finalized state validation and durable private-journal recovery. The [C/C++ client ABI](../development/native-client-abi.md) drives the same lifecycle through typed requests and owned private buffers. The qualification with independently observed receipts and full contract state was made on earlier targets and needs new evidence on Ledger 10. Production wallets, public networks and physical devices remain separate work.
 
 [Named helpers](../development/named-helpers.md) provide structured Lean declarations with lexical overloads, typed parameters/results, ordered evaluation, transitive effect summaries and scalar origin transfer. Hard source/expansion/execution budgets reject oversized acyclic graphs before construction. The direct/helper scalar fixture emits identical native bytes and passes real proving. Structured guards and external helper backend effects remain separate work.
 
@@ -156,28 +149,28 @@ The [source proof-audit foundation](../development/proof-registration.md) provid
 
 [Native call forest assembly](../development/native-call-claims.md#assemble-a-native-call-forest) now constructs an unbalanced intent and checks the ledger order and each circuit preimage. The case covers a caller, its callee and an independent root. Checked verifier-key resolution, proof attachment and composed localnet acceptance remain open.
 
-[Composed proof attachment](../development/native-call-claims.md#prove-a-composed-intent) now checks retained keys against installed operations and attaches two native V3 proofs to one intent. The sealed transaction passes the pinned ledger verifier with fee balancing disabled. Funded node submission, finality and state equality remain open.
+[Composed proof attachment](../development/native-call-claims.md#prove-a-composed-intent) now checks retained keys against installed operations and attaches two native V4 proofs to one intent. The sealed transaction passes the pinned ledger verifier with fee balancing disabled. Funded node submission, finality and state equality remain open.
 
-[The first funded native composed transaction](../development/native-composition-receipt.json) finalized at block 27627. The native Rust adapter verified both call events in the exact extrinsic and matched each finalized contract state against the strict ledger prediction. This qualifies a caller and one leaf callee through the Rust client. Private-journal and foreign-language composition remain open.
+The native Rust adapter composes a caller and one leaf callee in one transaction, and compares each finalized contract state with the strict ledger prediction. Finalized calls need evidence on Ledger 10. Private-journal and foreign-language composition remain open.
 
 The [separate-owner composition path](../development/native-call-claims.md#prove-calls-with-separate-witness-owners) finalizes one caller and callee after two Rust processes independently prove their calls against the same public draft. The coordinator exchanges canonical public offers and detached proofs. Private-journal recovery and foreign SDK bindings remain open.
 
-[Generated Rust witness modules](../development/typed-witnesses.md#generate-a-rust-witness-module) are available on request for ledger entrypoints. The private-state counter exercised the generated inputs and provider replies through an authenticated bundle and native K7 proof preparation. The generated Rust layer relies on the same witness scheduler and capability checks as the shared SDK.
+[Generated Rust witness modules](../development/typed-witnesses.md#generate-a-rust-witness-module) are available on request for ledger entrypoints. The private-state counter exercised the generated inputs and provider replies through an authenticated bundle and native proof preparation. The generated Rust layer relies on the same witness scheduler and capability checks as the shared SDK.
 
-[Swift witness sessions](../development/swift-witness-sdk.md) run compiler-generated host-control plans through the shared Rust C ABI. The authenticated K7 witness produced local proofs, finalized development transactions and seedless journal recovery on macOS and the iOS simulator. Both runs committed staged private state after observing the finalized call. The iPhone slice links. Physical-device execution and additional wallet adapters remain open. [Public receipts](../development/swift-localnet-receipts.json)
+[Swift witness sessions](../development/swift-witness-sdk.md) run compiler-generated host-control plans through the shared Rust C ABI. The finalized development transactions and the seedless journal recovery on macOS and the iOS simulator need new evidence on Ledger 10. The iPhone slice links. The package can complete a transaction only on the local development network. Execution on a physical device and an interface for an application's own wallet, node and journal remain open.
 
-Swift also generated K9 proofs for the original one-time claim from explicit private inputs and finalized both calls. The native checker rejected replay on the exact exported states. [Original claim receipts](../development/swift-private-claim-receipts.json)
+The one-time claim from Swift needs evidence on Ledger 10.
 
-[Kotlin witness sessions](../development/android-witness-sdk.md) run on an arm64 Android 35 emulator through the shared native runtime. The instrumentation test completed five callbacks, proved an authenticated K7 witness and finalized its development-ledger call. A seedless recovery client read the journal, checked the same sealed transaction and committed staged private state after finality. The original K9 claim also finalized from Android. The test rejected an altered secret and the native host check rejected replay against the finalized bytes. Physical-device evidence remains open. [Android claim receipts](../development/android-private-claim-receipt.json)
+[Kotlin witness sessions](../development/android-witness-sdk.md) run on an arm64 Android 35 emulator through the shared native runtime. The finalized development transaction and the seedless journal recovery on the emulator need new evidence on Ledger 10. The K9 claim from Android needs evidence on Ledger 10. The archive can complete a transaction only on the local development network. Execution on a physical device and an interface for an application's own wallet, node and journal remain open.
 
-[TypeScript/WASM witness sessions](../development/web-witness-sdk.md) run in a dedicated Chrome worker. The typed test covers five correlated callbacks and staged private values, verifies a K7 call proof against an authenticated bundle, and rejects a mismatched witness binding. Browser funding, signing, finality and durable private-state recovery remain open.
+[TypeScript/WASM witness sessions](../development/web-witness-sdk.md) run in a dedicated Chrome worker. The typed test covers five correlated callbacks and staged private values, verifies a call proof against an authenticated bundle, and rejects a mismatched witness binding. The run that [finalizes and recovers a call in Chrome](../development/web-witness-sdk.md#recover-through-two-browser-workers) needs new evidence on Ledger 10. Production wallets and public networks remain open.
 
-[Explicit typed copy](../development/native-copy.md) closes the remaining non-deprecated opcode name in the pinned registry. The compiler registers all 40 non-deprecated names across the scoped source paths. The upstream enum also lists seven deprecated names. Full type and overload coverage, compiler assurance and application flows remain separate gates.
+[Explicit typed copy](../development/native-copy.md) brought the compiler to 40 of the 44 non-deprecated instruction names in the pinned inventory, across the scoped source paths. The other four check other proofs, and Noctium does not offer them yet. The inventory also lists seven deprecated names. Full type and overload coverage, compiler assurance and application flows remain separate gates.
 
 [Typed committed call arguments](../development/committed-returns.md#native-call-arguments) now cover scalar families and bounded bytes in direct entrypoints. The Rust checker exercises mixed ordered fields, preserves an independent private witness, and rejects a reordered header and malformed short byte chunk. Direct typed call declarations, full argument overload qualification and hosted argument authoring remain open.
 
 [Typed call commitments](../development/native-call-claims.md#check-the-call-payload-against-a-declared-interface) check ordered arguments and expected results against the declared callee and lower to the existing native hash and ABI field encoding. The mixed source pair assembles a checked intent and rejects an altered expected result. Host plans keep generated bindings flat and retain evaluation of zero-width expressions.
 
-[Registry-selected calls](../development/native-call-claims.md#bind-the-entrypoint-and-read-the-address-from-a-registry) use a ledger `Bytes32` address and a compiler-bound selector. The same caller deployment finalized calls to two addresses on localnet after a registry rotation. A stale route, wrong entrypoint or wrong bundle rejected. [Registry receipt](../development/native-registry-receipt.json)
+[Registry-selected calls](../development/native-call-claims.md#bind-the-entrypoint-and-read-the-address-from-a-registry) use a ledger `Bytes32` address and a compiler-bound selector. Finalized calls to two addresses after a registry rotation need evidence on Ledger 10.
 
-[`requireContractCaller`](../development/native-call-claims.md#require-the-immediate-contract-caller) checks the immediate contract parent against the ledger's tagged caller. A funded Rust composition finalized at block 28533 and moved the protected balance from 10 to 13. The caller operation remains outside the pinned ledger context. [Authenticated caller receipt](../development/native-caller-receipt.json)
+[`requireContractCaller`](../development/native-call-claims.md#require-the-immediate-contract-caller) checks the immediate contract parent against the ledger's tagged caller. Finalized calls need evidence on Ledger 10. The caller operation remains outside the pinned ledger context.

@@ -13,7 +13,8 @@ open OpenZeppelinPort
 open ConfidentialTokenMintProcessorAgreement (bytes field fields groups nativeHex)
 open ConfidentialTokenMintInputCompleteness (Inputs)
 open ConfidentialTokenMintImpactExecution (Concrete)
-open ConfidentialTokenMintImpactMachine (Cell Node Ledger Result fieldCell bitCell encode applyOp execute)
+open ConfidentialTokenMintImpactMachine (Cell Node Ledger Result fieldCell uint128Cell
+  bitCell encode applyOp execute)
 open ConfidentialTokenMintImpactPlan (Plan)
 open ConfidentialTokenMintNativeRelease (splitGroupsByWidths mintOutputWidths)
 open ConfidentialTokenMintSupply (uint128Max)
@@ -36,10 +37,10 @@ private def ledger (i : Inputs) (pending : List Nat) (memo : Option (List Nat))
 The public epoch is one after increment. These reads come from the
 fixture shape and the separately measured public key. -/
 private def reads (i : Inputs) : List Cell :=
-  [i.pk.1, i.pk.2, 0, 1, 0, 1, 1, 1].map fieldCell ++
-    [bitCell Bool.true, .record .jubjubKey ([i.pk.1, i.pk.2].map scalar),
+  [i.pk.1, i.pk.2, 0, 1, 0, 1, 1].map fieldCell ++
+    [bitCell Bool.true, bitCell Bool.true, .record .jubjubKey ([i.pk.1, i.pk.2].map scalar),
      .record .pending ([0, 1, 0, 1].map scalar), bitCell Bool.false, bitCell Bool.false,
-     .u64 1, fieldCell 0]
+     .u64 1, uint128Cell 0]
 
 private def matchesState (plan : Plan) (caller mint snapshot : Json) :
     Option (List Concrete × Ledger × Result) := do
@@ -101,7 +102,7 @@ private def staleSupplyRefusal (ops : List Concrete) (before : Ledger) (expected
   let comparison ← ops[comparisonIndex]?
   let .scalar (.popeq oldSupply) := comparison | none
   guard (before[slot]? == some (.cell (.scalar oldSupply)))
-  let currentSupply : Node := .cell (fieldCell (oldSupply.value.val + 1))
+  let currentSupply : Node := .cell (uint128Cell (oldSupply.value.val + 1))
   let stale := before.set slot currentSupply
   let beforeComparison ← (ops.take comparisonIndex).foldlM applyOp
     {stack := [⟨Bool.true, .array stale⟩]}

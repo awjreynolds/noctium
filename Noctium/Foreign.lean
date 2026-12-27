@@ -148,6 +148,18 @@ def Kind.encodedFieldCount : Kind → Nat
   | .point .curve25519 => 4
   | .point _ => 5
 
+/-- The ledger alignment of each encoded field: a byte width, or none for a
+Field. Stored values, Merkle leaves and hash inputs all use it. -/
+def Kind.fieldWidths : Kind → List (Option Nat)
+  | .scalar .curve25519 => [some 26, some 7]
+  | .base _ | .scalar _ => [some 24, some 8]
+  | .point .curve25519 => [some 24, some 8, some 24, some 8]
+  | .point _ => [some 24, some 8, some 24, some 8, none]
+
+theorem Kind.fieldWidths_length (kind : Kind) :
+    kind.fieldWidths.length = kind.encodedFieldCount := by
+  rcases kind with c | c | c <;> cases c <;> rfl
+
 def Kind.byteLength : Kind → Nat
   | .base _ | .scalar _ => 32
   | .point .curve25519 => 32

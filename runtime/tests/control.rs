@@ -1,7 +1,10 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     control::{Response, Session},
     host,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
@@ -103,7 +106,7 @@ fn active_callbacks_suspend_once_in_order_and_private_staging_is_local() {
     assert!(session.private_request().is_ok());
     let mut wrong = response(&first["request"], json!(true));
     wrong.request_id += 1;
-    assert!(session.resume(wrong).is_err());
+    refused(session.resume(wrong), "invalid control host response");
     assert_eq!(first, session.advance().unwrap());
     session
         .resume(response(&first["request"], json!(true)))
@@ -116,7 +119,14 @@ fn active_callbacks_suspend_once_in_order_and_private_staging_is_local() {
         session.private_trace()["events"],
         json!(["witness:flag", "witness:left", "stage", "witness:right"])
     );
-    assert!(session.stage(serde_json::from_value(json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":"local/item","type":"Native","value":"3"})).unwrap()).is_err());
+    let stage = json!({
+        "abiVersion": 1, "operation": "private_state.stage.v1", "capability": "store",
+        "key": "local/item", "type": "Native", "value": "3",
+    });
+    refused(
+        session.stage(serde_json::from_value(stage).unwrap()),
+        "invalid control lifecycle state",
+    );
 }
 #[test]
 fn inactive_assertions_casts_and_short_circuit_operands_are_skipped() {
@@ -200,7 +210,7 @@ fn cancellation_drops_pending_request_and_rejects_late_responses() {
     let mut session = begin(source);
     let request = session.advance().unwrap();
     session.cancel().unwrap();
-    assert!(session.private_request().is_err());
+    refused(session.private_request(), "invalid control lifecycle state");
     assert!(
         session
             .resume(response(&request["request"], json!("9")))
@@ -462,10 +472,9 @@ fn typed_response_binding_failures_preserve_pending_continuation() {
     session
         .resume(response(&request["request"], json!("9")))
         .unwrap();
-    assert!(
-        session
-            .resume(response(&request["request"], json!("9")))
-            .is_err()
+    refused(
+        session.resume(response(&request["request"], json!("9"))),
+        "invalid control lifecycle state",
     );
     assert_eq!(session.advance().unwrap()["result"], "9");
     assert_eq!(session.private_trace()["events"], json!(["witness:active"]));
@@ -556,7 +565,7 @@ fn direct_stage_rejects_unauthorized_keys_and_cancelled_invocations() {
         "3"
     );
     session.cancel().unwrap();
-    assert!(session.private_request().is_err());
+    refused(session.private_request(), "invalid control lifecycle state");
     assert!(session.stage(stage("local/item", "4")).is_err());
 }
 
@@ -579,10 +588,7 @@ fn control_abi_clears_outputs_and_checks_handles_and_copy_capacity() {
         OK
     );
     let mut token = 99;
-    assert_eq!(
-        unsafe { noctium_control_advance(session, &mut token) },
-        OK
-    );
+    assert_eq!(unsafe { noctium_control_advance(session, &mut token) }, OK);
     let mut length = 0;
     assert_eq!(
         unsafe { noctium_control_result_length(token, &mut length) },

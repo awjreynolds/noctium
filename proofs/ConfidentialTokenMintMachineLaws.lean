@@ -45,7 +45,7 @@ variable {r : Root} {t : Trace} {oldMemo : Node} {len oldEpoch : Nat}
 
 private theorem member_run {slot : Nat} {xs : Entries} {addr : List Nat}
     {present : _root_.Bool} {supply : Scalar} (reads : List Cell)
-    (root : getChild (.array (r.ledger supply)) (fieldCell slot) = some (.map xs))
+    (root : getChild (.array (r.ledger supply)) (slotCell slot) = some (.map xs))
     (found : (xs.lookup addr).isSome = present) :
     Runs (membership slot addr present) (start r supply reads)
       (start r supply (reads ++ [bitCell present])) := by
@@ -63,7 +63,7 @@ private theorem member_run {slot : Nat} {xs : Entries} {addr : List Nat}
 private theorem read_run {slot : Nat} {xs : Entries} {addr : List Nat}
     {value : Cell} {op : Concrete} (isRead : expand op = some [.popeq value])
     {supply : Scalar} (reads : List Cell)
-    (root : getChild (.array (r.ledger supply)) (fieldCell slot) = some (.map xs))
+    (root : getChild (.array (r.ledger supply)) (slotCell slot) = some (.map xs))
     (found : xs.lookup addr = some (.cell value)) :
     Runs [.scalar .dup, .indexPath slot Bool.false [addr], op]
       (start r supply reads) (start r supply (reads ++ [value])) := by
@@ -78,21 +78,22 @@ private theorem read_run {slot : Nat} {xs : Entries} {addr : List Nat}
 
 private theorem account_run (h : Ready r t oldMemo len oldEpoch) (reads : List Cell) :
     Runs t.account (start r t.supply reads)
-      (start r t.supply (reads ++ [field one, bitCell Bool.true,
+      (start r t.supply (reads ++ [bitCell Bool.true, bitCell Bool.true,
         .record .jubjubKey t.key, .record .pending t.previous])) := by
   have init : Runs [.scalar .dup, .scalar (.index 5 Bool.false),
-      .scalar (.popeq (NativeState.field one))] (start r t.supply reads)
-      (start r t.supply (reads ++ [field one])) := by
-    exact pop (op := .scalar (.popeq (NativeState.field one))) (c := field one)
+      .scalar (.popeq (NativeState.boolean Bool.true))] (start r t.supply reads)
+      (start r t.supply (reads ++ [bitCell Bool.true])) := by
+    exact pop (op := .scalar (.popeq (NativeState.boolean Bool.true))) (c := bitCell Bool.true)
       rfl reads (start r t.supply reads).stack Bool.true
   have mem := member_run (r := r) (supply := t.supply) (slot := 0) (xs := r.keys)
-    (addr := t.recipient) (present := Bool.true) (reads ++ [field one]) rfl (by rw [h.key]; rfl)
+    (addr := t.recipient) (present := Bool.true) (reads ++ [bitCell Bool.true]) rfl
+    (by rw [h.key]; rfl)
   have k := read_run (r := r) (supply := t.supply) (slot := 0)
     (op := .popeqFields .jubjubKey t.key) rfl
-    (reads ++ [field one, bitCell Bool.true]) rfl h.key
+    (reads ++ [bitCell Bool.true, bitCell Bool.true]) rfl h.key
   have p := read_run (r := r) (supply := t.supply) (slot := 2)
     (op := .popeqFields .pending t.previous) rfl
-    (reads ++ [field one, bitCell Bool.true, .record .jubjubKey t.key]) rfl h.pending
+    (reads ++ [bitCell Bool.true, bitCell Bool.true, .record .jubjubKey t.key]) rfl h.pending
   simp only [List.append_assoc, List.cons_append, List.nil_append] at mem k p
   exact (init.append mem).append (k.append p)
 
@@ -144,12 +145,12 @@ private theorem add_one (n : Nat) (stack : Stack) (reads : List Cell)
 
 private def saved (r : Root) (slot : Nat) (xs : Entries) (t : Trace) : Stack :=
   [⟨Bool.false, .cell (.bytes32 t.recipient)⟩, ⟨Bool.true, .map xs⟩,
-   ⟨Bool.false, .cell (fieldCell slot)⟩, ⟨Bool.true, .array (r.ledger t.supply)⟩]
+   ⟨Bool.false, .cell (slotCell slot)⟩, ⟨Bool.true, .array (r.ledger t.supply)⟩]
 
 private theorem saved_index (slot : Nat) (xs : Entries) (r : Root) (t : Trace) (v : Node)
-    (root : getChild (.array (r.ledger t.supply)) (fieldCell slot) = some (.map xs))
+    (root : getChild (.array (r.ledger t.supply)) (slotCell slot) = some (.map xs))
     (found : xs.lookup t.recipient = some v) :
-    index Bool.true [fieldCell slot, .bytes32 t.recipient]
+    index Bool.true [slotCell slot, .bytes32 t.recipient]
       [⟨Bool.true, .array (r.ledger t.supply)⟩] = some (⟨Bool.true,v⟩ :: saved r slot xs t) := by
   have child : getChild (.map xs) (.bytes32 t.recipient) = some v := found
   simp only [index, root, child, Option.bind_eq_bind, Option.bind_some]
@@ -198,10 +199,10 @@ private theorem push_front (r : Root) (t : Trace) (reads : List Cell)
       (start (appended r t oldMemo len) t.supply reads) := by
   let rest := saved r 3 r.memos t
   let old : Item := ⟨Bool.true, oldMemo⟩
-  have root : getChild (.array (r.ledger t.supply)) (fieldCell 3) = some (.map r.memos) := rfl
+  have root : getChild (.array (r.ledger t.supply)) (slotCell 3) = some (.map r.memos) := rfl
   have child : getChild (.map r.memos) (.bytes32 t.recipient) = some oldMemo := stored
   have first : step (start r t.supply reads)
-      (.idx Bool.true [fieldCell 3, .bytes32 t.recipient]) =
+      (.idx Bool.true [slotCell 3, .bytes32 t.recipient]) =
       some ⟨old :: rest, reads⟩ := by
     simp only [step, start, saved_index 3 r.memos r t _ root stored,
       Option.bind_eq_bind, Option.bind_some]
@@ -211,7 +212,7 @@ private theorem push_front (r : Root) (t : Trace) (reads : List Cell)
       some ⟨⟨Bool.true, .cell (.u64 len)⟩ :: old :: rest, reads⟩ := by
     obtain ⟨hd, tl, rfl⟩ := shape
     rfl
-  have pre : getChild (⟨Bool.true, .array (r.ledger t.supply)⟩ : Item).node (fieldCell 3) =
+  have pre : getChild (⟨Bool.true, .array (r.ledger t.supply)⟩ : Item).node (slotCell 3) =
       some (.map r.memos) := root
   simp only [Runs, List.foldlM_cons, List.foldlM_nil, bind_pure, applyOp, start, pre,
     child, valid, Option.bind_eq_bind, Option.bind_some, expand]
@@ -233,14 +234,14 @@ private theorem publish_run (r : Root) (t : Trace) (reads : List Cell)
 
 private theorem supply_run (r : Root) (old total : Scalar) (reads : List Cell) :
     Runs ((supplyOps old total).map Concrete.scalar) (start r old reads)
-      (start r total (reads ++ [field old])) := by
+      (start r total (reads ++ [amount old])) := by
   have observed : Runs [.scalar .dup, .scalar (.index 6 Bool.false),
-      .scalar (.popeq (NativeState.field old))] (start r old reads)
-      (start r old (reads ++ [field old])) :=
-    pop (op := .scalar (.popeq (NativeState.field old))) (c := field old)
+      .scalar (.popeq (NativeState.sized 16 old))] (start r old reads)
+      (start r old (reads ++ [amount old])) :=
+    pop (op := .scalar (.popeq (NativeState.sized 16 old))) (c := amount old)
       rfl reads (start r old reads).stack Bool.true
-  refine Runs.append (ys := [.scalar (.push (NativeState.field (scalar 6)) Bool.false),
-    .scalar (.push (NativeState.field total) Bool.true), .scalar (.insert 1)]) observed ?_
+  refine Runs.append (ys := [.scalar (.push (NativeState.slotKey 6) Bool.false),
+    .scalar (.push (NativeState.sized 16 total) Bool.true), .scalar (.insert 1)]) observed ?_
   rfl
 
 private theorem final_root (r : Root) (t : Trace) (oldMemo : Node) (len : Nat) :

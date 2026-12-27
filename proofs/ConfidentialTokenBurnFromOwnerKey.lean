@@ -109,9 +109,9 @@ theorem burnFrom_registered_owner_key (ctx : EvalContext) (env outputs : EvalEnv
   unfold runEffectsWithEnv at checksRun
   rw [List.foldlM_append] at checksRun
   obtain ⟨⟨middle, ledger⟩, before, keyChecks⟩ := bind_ok checksRun
-  change runEffectsWithEnv (mintEffectContext ctx) ownerKeyChecks middle ledger = _ at keyChecks
+  change runEffectsWithEnv ctx ownerKeyChecks middle ledger = _ at keyChecks
   have priorFrame := fun name ok =>
-    reads_preserve name (mintEffectContext ctx) rfl rfl (burnFromEntry.effects.take 9)
+    reads_preserve name ctx (burnFromEntry.effects.take 9)
       (values ++ env) middle (ConfidentialTokenBurn.initial state) ledger ok before
   obtain ⟨rfl, prev⟩ := priorFrame "fromAddress" (by with_unfolding_all rfl)
   have account := prev.trans ((input_unshadowed ctx _ _ _ "fromAddress" circuit
@@ -125,7 +125,7 @@ theorem burnFrom_registered_owner_key (ctx : EvalContext) (env outputs : EvalEnv
   have fy := (priorFrame "storedOwnerKey_y" (by with_unfolding_all rfl)).2.trans
     (fresh _ (by decide))
   unfold ownerKeyChecks ownerCoordinateCheck at keyChecks
-  obtain ⟨_, _, record, checks⟩ := next_input (by rfl) keyChecks
+  obtain ⟨_, _, record, checks⟩ := next_input keyChecks
   obtain ⟨entries, fields, added, root, stored, checked, rfl, rfl⟩ :=
     read_owner_key account record
   obtain ⟨coords, count, rfl, rfl⟩ :=

@@ -88,19 +88,17 @@ private theorem eval_chunks (ctx : EvalContext) (env : EvalEnv)
 
 /-- The guard-aware VM sequence partitions at the compiler's effect
 boundaries. The operation schedule and successful plan assertions determine
-the activity of every source effect, including empty operation groups. -/
+the activity of every source effect, including operation groups. -/
 theorem lower_scoped_active_chunks (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext) (env : EvalEnv) (native : List NativeState.Op)
     (lowered : Impact.lower state entry = .ok plan)
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
-    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (evaluated : evalPlan ctx env plan = .ok native)
     (assertions : ∀ expression ∈ plan.guards, expression.eval ctx env = .ok true) :
     ∃ offsets inputPlan chunks publicNative groups,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, offsets) ∧
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
-      inputPlan.pagedBindings = entry.pagedBindings ∧
+        {} = .ok inputPlan ∧
       GuardedEffectOperationChunks state entry.effectGuards entry.effects.zipIdx
         inputPlan plan offsets chunks ∧
       inputPlan.operations.mapM (GenericStateOps.evalOp ctx env) = .ok publicNative ∧
@@ -109,10 +107,8 @@ theorem lower_scoped_active_chunks (state : List StateDecl) (entry : Entrypoint)
       native = publicNative ++ (groups.map Prod.snd).flatten := by
   obtain ⟨offsets, inputPlan, chunks, accepted, publicAccepted, compiled, _⟩ :=
     lower_field_guards state entry plan lowered scope
-  have inputBindings := Impact.publicInputPlan_pagedBindings entry.circuit.inputs
-    {pagedBindings := entry.pagedBindings} inputPlan publicAccepted
   have empty := Impact.publicInputPlan_activity_guards entry.circuit.inputs
-    {pagedBindings := entry.pagedBindings} inputPlan publicAccepted
+    {} inputPlan publicAccepted
   have inputGuards : operationGuards inputPlan = List.replicate inputPlan.operations.length none := by
     simp [operationGuards, empty]
   have prefixAligned : (operationGuards inputPlan).length = inputPlan.operations.length := by
@@ -162,7 +158,7 @@ theorem lower_scoped_active_chunks (state : List StateDecl) (entry : Entrypoint)
           rw [show (Effect.require required, pair.1.2) = pair.1 from Prod.ext effectShape.symm rfl]
           exact present
         obtain ⟨active, gate⟩ := GuardedRequireActivity.lower_guarded_require_activity
-          state entry plan ctx env required condition pair.1.2 lowered scope noPagedMapWrites
+          state entry plan ctx env required condition pair.1.2 lowered scope
           requireMember selected assertions
         exact ⟨some active, by simp [evalActivity, gate, Except.map, Functor.map]⟩
     · exact (GuardedOperationActivity.compiled_nonempty_chunk_guard_eval_success
@@ -171,8 +167,7 @@ theorem lower_scoped_active_chunks (state : List StateDecl) (entry : Entrypoint)
   obtain ⟨groups, effectEval, effectSequence⟩ := eval_chunks ctx env entry.effectGuards
     (entry.effects.zipIdx.zip chunks) effectActs effectOps pairedGuards effectGuardEval
     (by simpa only [pairedOps] using evalEffects)
-  refine ⟨offsets, inputPlan, chunks, publicOps.flatten, groups, accepted, publicAccepted,
-    inputBindings, compiled, publicNative, effectEval, ?_⟩
+  refine ⟨offsets, inputPlan, chunks, publicOps.flatten, groups, accepted, publicAccepted, compiled, publicNative, effectEval, ?_⟩
   rw [result, ← Except.ok.inj outputEq, List.flatten_append, effectSequence]
 
 /-- One successful scalar VM run provides a checked segment for each source
@@ -182,7 +177,6 @@ theorem lower_checked_effect_chunks (state : List StateDecl) (entry : Entrypoint
     (native : List NativeState.Op) (slots : List NativeState.Slot) (final : NativeState.Machine)
     (lowered : Impact.lower state entry = .ok plan)
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
-    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (compatible : ∀ input ∈ entry.circuit.inputs, Impact.publicInputScalarCompatible input)
     (evaluated : evalPlan ctx env plan = .ok native)
     (assertions : ∀ expression ∈ plan.guards, expression.eval ctx env = .ok true)
@@ -190,8 +184,7 @@ theorem lower_checked_effect_chunks (state : List StateDecl) (entry : Entrypoint
     ∃ offsets inputPlan chunks publicNative groups publicReads,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, offsets) ∧
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
-      inputPlan.pagedBindings = entry.pagedBindings ∧
+        {} = .ok inputPlan ∧
       GuardedEffectOperationChunks state entry.effectGuards entry.effects.zipIdx
         inputPlan plan offsets chunks ∧
       inputPlan.operations.mapM (GenericStateOps.evalOp ctx env) = .ok publicNative ∧
@@ -200,17 +193,16 @@ theorem lower_checked_effect_chunks (state : List StateDecl) (entry : Entrypoint
       native = publicNative ++ (groups.map Prod.snd).flatten ∧
       NativeState.run publicNative ⟨[.vector slots], []⟩ = some ⟨[.vector slots], publicReads⟩ ∧
       GenericStateVM.RunsChunks (groups.map Prod.snd) ⟨[.vector slots], publicReads⟩ final := by
-  obtain ⟨offsets, inputPlan, chunks, publicNative, groups, boundaries, publicAccepted,
-    inputBindings, compiled, publicEvaluated, effectsEvaluated, sequence⟩ :=
-    lower_scoped_active_chunks state entry plan ctx env native lowered scope noPagedMapWrites
+  obtain ⟨offsets, inputPlan, chunks, publicNative, groups, boundaries, publicAccepted, compiled, publicEvaluated, effectsEvaluated, sequence⟩ :=
+    lower_scoped_active_chunks state entry plan ctx env native lowered scope
       evaluated assertions
   obtain ⟨publicReads, _, publicRun⟩ := GenericStateAdmissionPrefix.public_prefix_run_from
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl
+    entry.circuit.inputs {} inputPlan rfl
     ctx env publicNative [.vector slots] []
     publicAccepted compatible publicEvaluated
   rw [sequence, NativeState.run_append, publicRun, Option.bind_some] at checked
   exact ⟨offsets, inputPlan, chunks, publicNative, groups, publicReads,
-    boundaries, publicAccepted, inputBindings, compiled, publicEvaluated, effectsEvaluated, sequence,
+    boundaries, publicAccepted, compiled, publicEvaluated, effectsEvaluated, sequence,
     publicRun, (GenericStateVM.run_chunks_iff (groups.map Prod.snd) _ final).mp checked⟩
 
 end Noctium.Verification.GuardedPlanTrace

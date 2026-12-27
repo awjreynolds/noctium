@@ -14,11 +14,19 @@ private def nativeType : Json := toJson ("Scalar<BLS12-381>" : String)
 
 theorem nativeType_eq : nativeType = toJson ("Scalar<BLS12-381>" : String) := rfl
 
-private def validateProduced (span : SourceSpan) (expected : Native.Expected) (program : Json) :
+/-- The reason that `rejectLowering` put into a program that it refused. -/
+private def loweringRefusal? (program : Json) : Option String := do
+  let instructions ← (program.getObjValD "instructions").getArr?.toOption
+  let refusal ← instructions.find? fun instruction =>
+    (instruction.getObjValD "op").getStr?.toOption == some "noctium_invalid_lowering"
+  (refusal.getObjValD "message").getStr?.toOption
+
+def validateProduced (span : SourceSpan) (expected : Native.Expected) (program : Json) :
     Except Diagnostic Json :=
   match Native.validate expected program with
   | .ok _ => .ok program
-  | .error message => .error {span, message := "native producer invariant: " ++ message}
+  | .error message => .error {span, message :=
+      (loweringRefusal? program).getD ("native producer invariant: " ++ message)}
 
 theorem validateProduced_ok (span : SourceSpan) (expected : Native.Expected) (program result : Json) :
     validateProduced span expected program = .ok result ↔
@@ -32,7 +40,7 @@ inductive Rewrites where
   | includingComparisons
   deriving BEq
 
-private def optimizedInstructions (rewrites : Rewrites) (instructions : Array Json) : Array Json :=
+def optimizedInstructions (rewrites : Rewrites) (instructions : Array Json) : Array Json :=
   match rewrites with
   | .disabled => instructions
   | .rangeAndAssertions => RangeDedup.removeDuplicateAssertions (RangeDedup.run instructions)
@@ -109,17 +117,13 @@ private def checkConstants : Expr ty → Except String Unit
     unless domain < nativeModulus do throw "noncanonical Poseidon domain tag"
     checkConstants a
     checkConstants b
-  | .poseidonPermutationLane _ a b c => do
-    checkConstants a
-    checkConstants b
-    checkConstants c
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf
   all_goals first
     | exact sizeOfSigmaExprHeadLt _ _
     | exact sizeOfSigmaExprValueLt _
-    | have h := sizeOfMemberListLt (by assumption); omega
+    | have := sizeOfMemberListLt (by assumption); omega
     | omega
 
 private def checkFabConstants : List (Sigma Expr) → Except String Unit
@@ -340,9 +344,8 @@ theorem emit_preservesOutputCapacityFrame (op : String)
   · change state.next - state.next ≤ Native.outputDefinitionsInInstruction (instruction op fields)
     omega
 
-/-- Keep the state-only lowering monad total while ensuring rejected source
-shapes still fail the mandatory native validator. -/
--- shortcut: replace validator poison with typed lowering errors when extending byte expressions.
+/-- Keep the state-only lowering monad total. The mandatory native validator refuses this
+instruction, and `loweringRefusal?` gives its message to the author. -/
 private def rejectLowering (message : String) : LowerM Unit :=
   emit "noctium_invalid_lowering" [("message", toJson message)]
 
@@ -496,14 +499,6 @@ private def encodeCachedOutputs (opcode inputField : String) (value : Json)
   let cached := keys.map (fun key => expressions.lookup key)
   if cached.all Option.isSome then return cached.filterMap id
   encodeFreshOutputs opcode inputField value keys
-
-/-- The three source lane projections share one raw permutation instruction.
-Read the full group before allocating so a partial cache cannot split lanes. -/
-private def poseidonPermutationOutputs (a b c : String) : LowerM (List String) := do
-  let inputs := [a, b, c]
-  let keys : List ExpressionKey := (List.range 3).map fun index =>
-    ("poseidon_permutation_v1", inputs, some index)
-  encodeCachedOutputs "poseidon_permutation_v1" "inputs" (toJson inputs) keys
 
 private def encodeForeign (kind : Foreign.Kind) (value : String) : LowerM (List String) :=
   let keys := (List.range kind.encodedFieldCount).map fun index =>
@@ -683,7 +678,7 @@ private theorem nativeOutputDefinitionsInInstruction_single
     (opcodeOk : Native.stringField value "op" = .ok opcode)
     (outputOk : (Native.stringField value "output").isOk = true)
     (ordinary : opcode ≠ "encode" ∧ opcode ≠ "bytes_into_natives" ∧
-      opcode ≠ "into_coordinates" ∧ opcode ≠ "poseidon_permutation_v1") :
+      opcode ≠ "into_coordinates") :
     Native.outputDefinitionsInInstruction value = 1 := by
   unfold Native.outputDefinitionsInInstruction
   rw [opcodeOk]
@@ -693,7 +688,7 @@ private theorem instruction_scalarOutputDefinitions
     (opcode : String) (fields : List (String × Json))
     (opcodeOk : Native.stringField (instruction opcode fields) "op" = .ok opcode)
     (ordinary : opcode ≠ "encode" ∧ opcode ≠ "bytes_into_natives" ∧
-      opcode ≠ "into_coordinates" ∧ opcode ≠ "poseidon_permutation_v1")
+      opcode ≠ "into_coordinates")
     (outputOk : (Native.stringField (instruction opcode fields) "output").isOk = true) :
     Native.outputDefinitionsInInstruction (instruction opcode fields) = 1 := by
   exact nativeOutputDefinitionsInInstruction_single opcodeOk outputOk ordinary
@@ -767,7 +762,7 @@ private theorem cachedScalarOutput_match_bind_preservesOutputCapacityFrame
 
 theorem ordinaryBinary_preservesOutputCapacityFrame (opcode left right : String)
     (ordinary : opcode ≠ "encode" ∧ opcode ≠ "bytes_into_natives" ∧
-      opcode ≠ "into_coordinates" ∧ opcode ≠ "poseidon_permutation_v1") :
+      opcode ≠ "into_coordinates") :
     PreservesOutputCapacityFrame (binary opcode left right) := by
   unfold binary
   apply cachedScalarOutput_preservesOutputCapacityFrame
@@ -786,11 +781,11 @@ private theorem scalePackedBytes_preservesOutputCapacityFrame (zeroCount : Nat)
   · simp [scalePackedBytes, skip]
     exact ordinaryBinary_preservesOutputCapacityFrame "mul"
       (fieldImmediate (256 ^ zeroCount % nativeModulus)) value
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
 theorem ordinaryUnary_preservesOutputCapacityFrame (opcode operand : String)
     (ordinary : opcode ≠ "encode" ∧ opcode ≠ "bytes_into_natives" ∧
-      opcode ≠ "into_coordinates" ∧ opcode ≠ "poseidon_permutation_v1") :
+      opcode ≠ "into_coordinates") :
     PreservesOutputCapacityFrame (unary opcode operand) := by
   unfold unary
   apply cachedScalarOutput_preservesOutputCapacityFrame
@@ -806,7 +801,7 @@ theorem copyVal_preservesOutputCapacityFrame (operand : String) :
   unfold unary
   apply cachedScalarOutput_preservesOutputCapacityFrame
   intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
   all_goals
     simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -814,7 +809,7 @@ theorem copyVal_preservesOutputCapacityFrame (operand : String) :
 
 private theorem binaryAdd_preservesOutputCapacityFrame (left right : String) :
     PreservesOutputCapacityFrame (binary "add" left right) :=
-  ordinaryBinary_preservesOutputCapacityFrame "add" left right ⟨by decide, by decide, by decide, by decide⟩
+  ordinaryBinary_preservesOutputCapacityFrame "add" left right ⟨by decide, by decide, by decide⟩
 
 theorem nativeAdd_preservesOutputCapacityFrame (leftIsZero rightIsZero : Bool)
     (left right : String) :
@@ -859,29 +854,6 @@ private theorem encodeInstruction_outputDefinitions (value : String) (outputs : 
     rfl
   have outputsOk : Native.arrayField
       (instruction "encode" [("input", toJson value), ("outputs", toJson outputs)]) "outputs" =
-      .ok ((outputs.map Json.str).toArray) := by
-    simp [Native.arrayField, instruction, Json.getObjVal?, Json.mkObj, Json.getArr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-      Lean.ToJson.toJson, Lean.List.toJson, Lean.Array.toJson]
-    rfl
-  simp [Native.outputDefinitionsInInstruction, opcodeOk, outputsOk, Except.toOption]
-
-private theorem poseidonPermutationInstruction_outputDefinitions
-    (inputs outputs : List String) :
-    Native.outputDefinitionsInInstruction
-      (instruction "poseidon_permutation_v1"
-        [("inputs", toJson inputs), ("outputs", toJson outputs)]) = outputs.length := by
-  have opcodeOk : Native.stringField
-      (instruction "poseidon_permutation_v1"
-        [("inputs", toJson inputs), ("outputs", toJson outputs)]) "op" =
-      .ok "poseidon_permutation_v1" := by
-    simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
-      Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
-      Lean.ToJson.toJson]
-    rfl
-  have outputsOk : Native.arrayField
-      (instruction "poseidon_permutation_v1"
-        [("inputs", toJson inputs), ("outputs", toJson outputs)]) "outputs" =
       .ok ((outputs.map Json.str).toArray) := by
     simp [Native.arrayField, instruction, Json.getObjVal?, Json.mkObj, Json.getArr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
@@ -956,7 +928,7 @@ private theorem lowerTypedBoolConstant_preservesOutputCapacityFrame (value : Boo
   unfold lowerTypedBoolConstant
   apply cachedScalarOutput_preservesOutputCapacityFrame
   intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
   all_goals
     simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -974,7 +946,7 @@ private theorem lowerNativeToBool_preservesOutputCapacityFrame (value : String) 
     (fun output => [("bit", toJson value), ("a", toJson yes),
       ("b", toJson no), ("output", toJson output)]) ?_ _ ?_
   · intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
     all_goals
       simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
         Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -984,7 +956,7 @@ private theorem lowerNativeToBool_preservesOutputCapacityFrame (value : String) 
 
 private theorem lowerBoolGate_preservesOutputCapacityFrame (opcode left right : String)
     (ordinary : opcode ≠ "encode" ∧ opcode ≠ "bytes_into_natives" ∧
-      opcode ≠ "into_coordinates" ∧ opcode ≠ "poseidon_permutation_v1") :
+      opcode ≠ "into_coordinates") :
     PreservesOutputCapacityFrame (lowerBoolGate opcode left right) := by
   unfold lowerBoolGate
   apply bind_preservesOutputCapacityFrame _ _ (lowerNativeToBool_preservesOutputCapacityFrame left)
@@ -1015,7 +987,7 @@ private theorem selectOperands_preservesOutputCapacityFrame (bit yes no : String
   · simp only [selectOperands, equal, Bool.false_eq_true, ↓reduceIte]
     apply cachedScalarOutput_preservesOutputCapacityFrame
     intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
     all_goals
       simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
         Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
@@ -1077,14 +1049,6 @@ private theorem encodeForeign_preservesOutputCapacityFrame (kind : Foreign.Kind)
   apply encodeCachedOutputs_preservesOutputCapacityFrame
   exact encodeInstruction_outputDefinitions value
 
-private theorem poseidonPermutationOutputs_preservesOutputCapacityFrame
-    (a b c : String) :
-    PreservesOutputCapacityFrame (poseidonPermutationOutputs a b c) := by
-  unfold poseidonPermutationOutputs
-  apply encodeCachedOutputs_preservesOutputCapacityFrame
-  intro outputs
-  exact poseidonPermutationInstruction_outputDefinitions [a, b, c] outputs
-
 private theorem intoCoordinatesInstruction_outputDefinitions
     (point x y : String) :
     Native.outputDefinitionsInInstruction
@@ -1116,8 +1080,7 @@ private theorem lowerJubjubScalarFromNative_preservesOutputCapacityFrame (native
     exact OutputCapacityFrame.refl _
   | none =>
     simp [lowerJubjubScalarFromNative, hit, fresh, emit,
-      StateT.run_bind, StateT.run_get, StateT.run_modify, StateT.run_set,
-]
+      StateT.run_bind, StateT.run_get, StateT.run_modify, StateT.run_set]
     change OutputCapacityFrame state
       {state with
         next := state.next + 1
@@ -1141,7 +1104,7 @@ private theorem lowerJubjubScalarFromNative_preservesOutputCapacityFrame (native
         Std.TreeMap.Raw.get?_eq_getElem?, Lean.ToJson.toJson]
       rfl
     have outputCount := instruction_scalarOutputDefinitions "jubjub_scalar_from_native"
-      fields opcodeOk ⟨by decide, by decide, by decide, by decide⟩ outputOk
+      fields opcodeOk ⟨by decide, by decide, by decide⟩ outputOk
     refine OutputCapacityFrame.of_instruction_push _ (by simp) rfl ?_
     rw [outputCount]
     simp
@@ -1238,7 +1201,7 @@ private theorem lowerPointFromCoordinatesFresh_preservesOutputCapacityFrame (x y
       Std.TreeMap.Raw.get?_eq_getElem?, Lean.ToJson.toJson, List.toJson, Array.toJson]
     rfl
   have outputCount := instruction_scalarOutputDefinitions "from_coordinates" fields
-    opcodeOk ⟨by decide, by decide, by decide, by decide⟩ outputOk
+    opcodeOk ⟨by decide, by decide, by decide⟩ outputOk
   have emittedCount : Native.outputDefinitionsInInstruction
       (instruction "from_coordinates"
         [("inputs", Json.arr #[Json.str x, Json.str y]),
@@ -1291,7 +1254,7 @@ private theorem freshLessThan_preservesOutputCapacityFrame (a b : String) (bits 
       pure output) := by
   intro state
   simp [fresh, emit, StateT.run_bind, StateT.run_get, StateT.run_modify,
-    StateT.run_set, instruction, toJson, List.toJson, Array.toJson]
+    StateT.run_set, instruction, toJson]
   let output := "%v" ++ state.next.repr
   let fields := [("a", toJson a), ("b", toJson b), ("bits", toJson bits),
     ("output", toJson output)]
@@ -1311,7 +1274,7 @@ private theorem freshLessThan_preservesOutputCapacityFrame (a b : String) (bits 
       Std.TreeMap.Raw.get?_eq_getElem?, Lean.ToJson.toJson]
     rfl
   have outputCount := instruction_scalarOutputDefinitions "less_than" fields opcodeOk
-    ⟨by decide, by decide, by decide, by decide⟩ outputOk
+    ⟨by decide, by decide, by decide⟩ outputOk
   have emittedCount : Native.outputDefinitionsInInstruction emitted = 1 := by
     simpa [emitted, fields, output, toJson, List.toJson, Array.toJson] using outputCount
   apply OutputCapacityFrame.of_instruction_push emitted
@@ -1503,7 +1466,7 @@ private theorem lowerPersistentHashFresh_preservesOutputCapacityFrame
       Std.TreeMap.Raw.get?_eq_getElem?, Lean.ToJson.toJson]
     rfl
   have outputCount := instruction_scalarOutputDefinitions "persistent_hash" fields
-    opcodeOk ⟨by decide, by decide, by decide, by decide⟩ outputOk
+    opcodeOk ⟨by decide, by decide, by decide⟩ outputOk
   have emittedCount : Native.outputDefinitionsInInstruction emitted = 1 := by
     simpa [emitted, fields, output, toJson, List.toJson, Array.toJson] using outputCount
   apply OutputCapacityFrame.of_instruction_push emitted
@@ -1704,7 +1667,7 @@ private theorem packBytesRecAux_preservesOutputCapacityFrame (zeroCount : Nat)
         simp [suffixNe]
         apply bind_preservesOutputCapacityFrame _ _
           (ordinaryBinary_preservesOutputCapacityFrame "mul" "0x0001" suffix
-            ⟨by decide, by decide, by decide, by decide⟩)
+            ⟨by decide, by decide, by decide⟩)
         intro shifted
         apply bind_preservesOutputCapacityFrame _ _
           (binaryAdd_preservesOutputCapacityFrame byte shifted)
@@ -1798,7 +1761,7 @@ private def lowerAlignedDigestFresh (algorithm : String) (alignment : Json)
 private theorem lowerAlignedDigestFresh_preservesOutputCapacityFrame (algorithm : String)
     (alignment : Json) (operands : List String) (key : ExpressionKey)
     (ordinary : algorithm ≠ "encode" ∧ algorithm ≠ "bytes_into_natives" ∧
-      algorithm ≠ "into_coordinates" ∧ algorithm ≠ "poseidon_permutation_v1") :
+      algorithm ≠ "into_coordinates") :
     PreservesOutputCapacityFrame (lowerAlignedDigestFresh algorithm alignment operands key) := by
   intro state
   simp [lowerAlignedDigestFresh, fresh, emit, StateT.run_bind, StateT.run_get,
@@ -1845,7 +1808,7 @@ private def lowerAlignedDigest (algorithm : String) (outputLength : Nat)
 private theorem lowerAlignedDigest_preservesOutputCapacityFrame (algorithm : String)
     (outputLength : Nat) (alignment : Json) (operands : List String) (key : ExpressionKey)
     (ordinary : algorithm ≠ "encode" ∧ algorithm ≠ "bytes_into_natives" ∧
-      algorithm ≠ "into_coordinates" ∧ algorithm ≠ "poseidon_permutation_v1") :
+      algorithm ≠ "into_coordinates") :
     PreservesOutputCapacityFrame (lowerAlignedDigest algorithm outputLength alignment operands key) := by
   intro state
   cases hit : state.expressions.lookup key with
@@ -1875,7 +1838,7 @@ private def lowerFixedByteHash (algorithm : String) (length outputLength : Nat)
 private theorem lowerFixedByteHash_preservesOutputCapacityFrame
     (algorithm : String) (length outputLength : Nat) (value : ByteOperands)
     (ordinary : algorithm ≠ "encode" ∧ algorithm ≠ "bytes_into_natives" ∧
-      algorithm ≠ "into_coordinates" ∧ algorithm ≠ "poseidon_permutation_v1") :
+      algorithm ≠ "into_coordinates") :
     PreservesOutputCapacityFrame (lowerFixedByteHash algorithm length outputLength value) := by
   unfold lowerFixedByteHash
   apply bind_preservesOutputCapacityFrame _ _ (byteChunks_preservesOutputCapacityFrame length value)
@@ -2020,7 +1983,7 @@ private theorem lowerFixedBytesFromChunks_preservesOutputCapacityFrame
     intro output
     exact instruction_scalarOutputDefinitions "bytes_from_natives"
       [("inputs", toJson chunks), ("len", toJson length), ("output", toJson output)]
-      (by rfl) ⟨by decide, by decide, by decide, by decide⟩ (by
+      (by rfl) ⟨by decide, by decide, by decide⟩ (by
         simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
           Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
         rfl)
@@ -2053,7 +2016,7 @@ private theorem lowerFixedReverse_preservesOutputCapacityFrame (length : Nat)
         intro output
         exact instruction_scalarOutputDefinitions "reverse"
           [("bytes", toJson input), ("output", toJson output)] (by rfl)
-          ⟨by decide, by decide, by decide, by decide⟩ (by
+          ⟨by decide, by decide, by decide⟩ (by
             simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
               Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
               Lean.ToJson.toJson]
@@ -2088,7 +2051,7 @@ private theorem lowerFixedSlice_preservesOutputCapacityFrame
             exact instruction_scalarOutputDefinitions "slice"
               [("bytes", toJson input), ("start", toJson start),
                 ("len", toJson (end_ - start)), ("output", toJson output)] (by rfl)
-              ⟨by decide, by decide, by decide, by decide⟩ (by
+              ⟨by decide, by decide, by decide⟩ (by
                 simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
                   Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
                   Lean.ToJson.toJson]
@@ -2134,7 +2097,7 @@ private theorem lowerFixedConcat_preservesOutputCapacityFrame
       ?_ (fun output => encodeFixedBytes (leftLength + rightLength) output)
       (fun output => encodeFixedBytes_preservesOutputCapacityFrame (leftLength + rightLength) output)
     intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
     all_goals
       simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
         Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
@@ -2155,7 +2118,7 @@ private theorem lowerByteAtFromBytes_preservesOutputCapacityFrame
       intro output
       exact instruction_scalarOutputDefinitions "nth"
         [("bytes", toJson bytes), ("index", toJson index), ("output", toJson output)]
-        (by rfl) ⟨by decide, by decide, by decide, by decide⟩ (by
+        (by rfl) ⟨by decide, by decide, by decide⟩ (by
           simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
             Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
             Lean.ToJson.toJson]
@@ -2221,7 +2184,7 @@ private theorem lowerForeignToBytes_preservesOutputCapacityFrame
   · intro output
     exact instruction_scalarOutputDefinitions "to_bytes"
       [("input", toJson value), ("output", toJson output)]
-      (by rfl) ⟨by decide, by decide, by decide, by decide⟩ (by
+      (by rfl) ⟨by decide, by decide, by decide⟩ (by
         simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
           Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
           Lean.ToJson.toJson]
@@ -2238,7 +2201,7 @@ private theorem lowerForeignConstant_preservesOutputCapacityFrame
       (fun output => [("type", toJson kind.nativeName), ("encoding", toJson operands),
         ("output", toJson output)]) (by
         intro output
-        apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+        apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
         all_goals
           simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
             Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -2257,7 +2220,7 @@ private theorem assertEqual_preservesOutputCapacityFrame (left right : String) :
   unfold assertEqual
   apply bind_preservesOutputCapacityFrame _ _
     (ordinaryBinary_preservesOutputCapacityFrame "test_eq" left right
-      ⟨by decide, by decide, by decide, by decide⟩)
+      ⟨by decide, by decide, by decide⟩)
   intro equal
   exact emit_preservesOutputCapacityFrame "assert" [("cond", toJson equal)]
 
@@ -2269,11 +2232,11 @@ private theorem assertForeignNonzero_preservesOutputCapacityFrame
   intro zero
   apply bind_preservesOutputCapacityFrame _ _
     (ordinaryBinary_preservesOutputCapacityFrame "test_eq" value zero
-      ⟨by decide, by decide, by decide, by decide⟩)
+      ⟨by decide, by decide, by decide⟩)
   intro equal
   apply bind_preservesOutputCapacityFrame _ _
     (ordinaryUnary_preservesOutputCapacityFrame "not" equal
-      ⟨by decide, by decide, by decide, by decide⟩)
+      ⟨by decide, by decide, by decide⟩)
   intro nonzero
   exact emit_preservesOutputCapacityFrame "assert" [("cond", toJson nonzero)]
 
@@ -2282,32 +2245,32 @@ private theorem lowerForeignUnary_preservesOutputCapacityFrame
     PreservesOutputCapacityFrame (lowerForeignUnary op value) := by
   cases op with
   | neg kind =>
-    exact ordinaryUnary_preservesOutputCapacityFrame "neg" value ⟨by decide, by decide, by decide, by decide⟩
+    exact ordinaryUnary_preservesOutputCapacityFrame "neg" value ⟨by decide, by decide, by decide⟩
   | inv field =>
     unfold lowerForeignUnary
     apply bind_preservesOutputCapacityFrame _ _
       (assertForeignNonzero_preservesOutputCapacityFrame field.kind value)
     intro _
-    exact ordinaryUnary_preservesOutputCapacityFrame "inv" value ⟨by decide, by decide, by decide, by decide⟩
+    exact ordinaryUnary_preservesOutputCapacityFrame "inv" value ⟨by decide, by decide, by decide⟩
   | mulGenerator curve =>
     unfold lowerForeignUnary
     apply cachedScalarOutput_preservesOutputCapacityFrame
     intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
     all_goals
       simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
         Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
       rfl
   | x curve | y curve =>
     by_cases check : Native.coordinateExtractionRequiresNonidentity curve = true
-    · simp only [lowerForeignUnary, check, if_true]
+    · simp only [lowerForeignUnary, check, ite_true]
       apply bind_preservesOutputCapacityFrame _ _
         (assertForeignNonzero_preservesOutputCapacityFrame (.point curve) value)
       intro _
       apply bind_preservesOutputCapacityFrame _ _ (lowerPointCoordinates_preservesOutputCapacityFrame value)
       intro _
       exact pure_preservesOutputCapacityFrame _
-    · simp only [lowerForeignUnary, check, if_false]
+    · simp only [lowerForeignUnary, check]
       apply bind_preservesOutputCapacityFrame _ _ (lowerPointCoordinates_preservesOutputCapacityFrame value)
       intro _
       exact pure_preservesOutputCapacityFrame _
@@ -2317,20 +2280,20 @@ private theorem lowerForeignBinary_preservesOutputCapacityFrame
     PreservesOutputCapacityFrame (lowerForeignBinary op left right) := by
   cases op with
   | add kind =>
-    exact ordinaryBinary_preservesOutputCapacityFrame "add" left right ⟨by decide, by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame "add" left right ⟨by decide, by decide, by decide⟩
   | sub kind =>
     unfold lowerForeignBinary
     apply bind_preservesOutputCapacityFrame _ _
-      (ordinaryUnary_preservesOutputCapacityFrame "neg" right ⟨by decide, by decide, by decide, by decide⟩)
+      (ordinaryUnary_preservesOutputCapacityFrame "neg" right ⟨by decide, by decide, by decide⟩)
     intro negated
-    exact ordinaryBinary_preservesOutputCapacityFrame "add" left negated ⟨by decide, by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame "add" left negated ⟨by decide, by decide, by decide⟩
   | mul kind =>
-    exact ordinaryBinary_preservesOutputCapacityFrame "mul" left right ⟨by decide, by decide, by decide, by decide⟩
+    exact ordinaryBinary_preservesOutputCapacityFrame "mul" left right ⟨by decide, by decide, by decide⟩
   | ecMul curve =>
     unfold lowerForeignBinary
     apply cachedScalarOutput_preservesOutputCapacityFrame
     intro output
-    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+    apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
     all_goals
       simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
         Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -2341,7 +2304,7 @@ private theorem lowerForeignBinary_preservesOutputCapacityFrame
       ("from_coordinates:" ++ curve.name, [left, right], none) "from_coordinates"
       (fun output => [("inputs", toJson [left, right]), ("output", toJson output)]) ?_ _ ?_
     · intro output
-      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
       all_goals
         simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
           Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -2395,7 +2358,7 @@ private theorem lowerForeignFromBytes_preservesOutputCapacityFrame
           exact instruction_scalarOutputDefinitions "from_bytes"
             [("bytes", toJson bytes), ("type", toJson (Foreign.Kind.base curve).nativeName),
               ("output", toJson output)]
-            (by rfl) ⟨by decide, by decide, by decide, by decide⟩ (by
+            (by rfl) ⟨by decide, by decide, by decide⟩ (by
               simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
                 Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
                 Lean.ToJson.toJson]
@@ -2419,7 +2382,7 @@ private theorem lowerForeignFromBytes_preservesOutputCapacityFrame
           exact instruction_scalarOutputDefinitions "from_bytes"
             [("bytes", toJson bytes), ("type", toJson (Foreign.Kind.scalar curve).nativeName),
               ("output", toJson output)]
-            (by rfl) ⟨by decide, by decide, by decide, by decide⟩ (by
+            (by rfl) ⟨by decide, by decide, by decide⟩ (by
               simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
                 Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
                 Lean.ToJson.toJson]
@@ -2443,7 +2406,7 @@ private theorem lowerForeignFromBytes_preservesOutputCapacityFrame
           exact instruction_scalarOutputDefinitions "from_bytes"
             [("bytes", toJson bytes), ("type", toJson (Foreign.Kind.point curve).nativeName),
               ("output", toJson output)]
-            (by rfl) ⟨by decide, by decide, by decide, by decide⟩ (by
+            (by rfl) ⟨by decide, by decide, by decide⟩ (by
               simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
                 Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
                 Lean.ToJson.toJson]
@@ -2557,7 +2520,7 @@ private theorem lowerToBytes32Bytes_preservesOutputCapacityFrame (value : String
   refine cachedScalarOutput_match_preservesOutputCapacityFrame ("to_bytes", [value], none) "to_bytes"
     (fun output => [("input", toJson value), ("output", toJson output)]) ?_
   intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
   all_goals
     simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -2586,7 +2549,7 @@ private theorem lowerBytesFromChunks_preservesOutputCapacityFrame (low31 highByt
 private theorem fromBytes_outputDefinitions (typeName bytes output : String) :
     Native.outputDefinitionsInInstruction (instruction "from_bytes"
       [("bytes", toJson bytes), ("type", toJson typeName), ("output", toJson output)]) = 1 := by
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
   all_goals
     simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -2611,13 +2574,13 @@ private theorem lowerFromBytes32_preservesOutputCapacityFrame (target : Ty) (val
     rintro ⟨roundtripLow, roundtripHigh⟩
     apply bind_preservesOutputCapacityFrame _ _
       (ordinaryBinary_preservesOutputCapacityFrame "test_eq" highByte roundtripHigh
-        ⟨by decide, by decide, by decide, by decide⟩)
+        ⟨by decide, by decide, by decide⟩)
     intro highEq
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame "assert" _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _
       (ordinaryBinary_preservesOutputCapacityFrame "test_eq" low31 roundtripLow
-        ⟨by decide, by decide, by decide, by decide⟩)
+        ⟨by decide, by decide, by decide⟩)
     intro lowEq
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame "assert" _)
     intro _
@@ -2901,7 +2864,7 @@ private theorem publicBytes32Requirements (name : String) :
 theorem lowerByteInput_publicBytes32_next (name : String) (state : LowerState) :
     (lowerByteInput {name, ty := .bytes 32, visibility := .«public»}).run state |>.2.next =
       state.next := by
-  simp [lowerByteInput, publicBytes32Requirements, constrainType, constrainUnsigned, emit]
+  simp [lowerByteInput, publicBytes32Requirements]
   rfl
 
 mutual
@@ -3502,16 +3465,6 @@ def lowerExpr : Expr ty → LowerM String
       ("output", toJson output)]
     modify fun s => {s with expressions := (key, output) :: s.expressions}
     return output
-  | .poseidonPermutationLane lane a b c => do
-    let a ← lowerExpr a
-    let b ← lowerExpr b
-    let c ← lowerExpr c
-    let outputs ← poseidonPermutationOutputs a b c
-    match outputs[lane.val]? with
-    | some output => pure output
-    | none => do
-      rejectLowering "raw Poseidon permutation lane is missing"
-      pure "0x00"
   | .foreignToBytes _ | .sha256 _ | .sha512 _ | .keccak256 _ | .keccak256Secp256k1Point _
   | .bytesLiteral _ _ | .reverseBytes _ | .sliceBytes _ _ _ | .concatBytes _ _
   | .bytes32Literal _ | .persistentHash32 _ | .persistentHashVector32 _
@@ -3699,7 +3652,7 @@ theorem lowerExpr_boolAnd_preservesOutputCapacityFrame (left right : Expr .bool)
   intro a
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro b
-  exact lowerBoolGate_preservesOutputCapacityFrame "and" a b ⟨by decide, by decide, by decide, by decide⟩
+  exact lowerBoolGate_preservesOutputCapacityFrame "and" a b ⟨by decide, by decide, by decide⟩
 
 theorem lowerExpr_boolOr_preservesOutputCapacityFrame (left right : Expr .bool)
     (leftFrame : PreservesOutputCapacityFrame (lowerExpr left))
@@ -3710,7 +3663,7 @@ theorem lowerExpr_boolOr_preservesOutputCapacityFrame (left right : Expr .bool)
   intro a
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro b
-  exact lowerBoolGate_preservesOutputCapacityFrame "or" a b ⟨by decide, by decide, by decide, by decide⟩
+  exact lowerBoolGate_preservesOutputCapacityFrame "or" a b ⟨by decide, by decide, by decide⟩
 
 theorem lowerExpr_boolXor_preservesOutputCapacityFrame (left right : Expr .bool)
     (leftFrame : PreservesOutputCapacityFrame (lowerExpr left))
@@ -3722,9 +3675,9 @@ theorem lowerExpr_boolXor_preservesOutputCapacityFrame (left right : Expr .bool)
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro b
   split
-  · exact ordinaryUnary_preservesOutputCapacityFrame "not" b ⟨by decide, by decide, by decide, by decide⟩
-  · exact ordinaryUnary_preservesOutputCapacityFrame "not" a ⟨by decide, by decide, by decide, by decide⟩
-  · exact lowerBoolGate_preservesOutputCapacityFrame "xor" a b ⟨by decide, by decide, by decide, by decide⟩
+  · exact ordinaryUnary_preservesOutputCapacityFrame "not" b ⟨by decide, by decide, by decide⟩
+  · exact ordinaryUnary_preservesOutputCapacityFrame "not" a ⟨by decide, by decide, by decide⟩
+  · exact lowerBoolGate_preservesOutputCapacityFrame "xor" a b ⟨by decide, by decide, by decide⟩
 
 theorem lowerExpr_cast_preservesOutputCapacityFrame (target : Ty) (value : Expr source)
     (valueFrame : PreservesOutputCapacityFrame (lowerExpr value)) :
@@ -3736,9 +3689,9 @@ theorem lowerExpr_cast_preservesOutputCapacityFrame (target : Ty) (value : Expr 
   · exact pure_preservesOutputCapacityFrame output
   · apply bind_preservesOutputCapacityFrame _ _
       (ordinaryBinary_preservesOutputCapacityFrame "test_eq" output "0x00"
-        ⟨by decide, by decide, by decide, by decide⟩)
+        ⟨by decide, by decide, by decide⟩)
     intro zero
-    exact ordinaryUnary_preservesOutputCapacityFrame "not" zero ⟨by decide, by decide, by decide, by decide⟩
+    exact ordinaryUnary_preservesOutputCapacityFrame "not" zero ⟨by decide, by decide, by decide⟩
   · apply bind_preservesOutputCapacityFrame _ _ (constrainUnsigned_preservesOutputCapacityFrame _ output)
     intro _
     exact pure_preservesOutputCapacityFrame output
@@ -3755,15 +3708,15 @@ theorem lowerExpr_inv_preservesOutputCapacityFrame (value : Expr ty)
       emit "assert" [("cond", toJson isNonzero)]
       unary "inv" operand)
     (ordinaryBinary_preservesOutputCapacityFrame "test_eq" nonzeroOperand "0x00"
-      ⟨by decide, by decide, by decide, by decide⟩) (by
+      ⟨by decide, by decide, by decide⟩) (by
         intro isZero
         apply bind_preservesOutputCapacityFrame _ _
-          (ordinaryUnary_preservesOutputCapacityFrame "not" isZero ⟨by decide, by decide, by decide, by decide⟩)
+          (ordinaryUnary_preservesOutputCapacityFrame "not" isZero ⟨by decide, by decide, by decide⟩)
         intro isNonzero
         apply bind_preservesOutputCapacityFrame _ _
           (emit_preservesOutputCapacityFrame "assert" [("cond", toJson isNonzero)])
         intro _
-        exact ordinaryUnary_preservesOutputCapacityFrame "inv" operand ⟨by decide, by decide, by decide, by decide⟩)
+        exact ordinaryUnary_preservesOutputCapacityFrame "inv" operand ⟨by decide, by decide, by decide⟩)
   cases ty
   all_goals
     first
@@ -3783,7 +3736,7 @@ theorem lowerExpr_hashToCurve_preservesOutputCapacityFrame (values : List (Expr 
   intro operands
   apply cachedScalarOutput_preservesOutputCapacityFrame
   intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
   all_goals
     simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -3798,7 +3751,7 @@ theorem lowerExpr_transientHash_preservesOutputCapacityFrame (values : List (Exp
   intro operands
   apply cachedScalarOutput_preservesOutputCapacityFrame
   intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
   all_goals
     simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
@@ -3874,7 +3827,7 @@ theorem lowerExpr_jubjubMulGenerator_preservesOutputCapacityFrame
     (fun output => [("scalar", toJson scalar), ("output", toJson output)])
     (by
       intro output
-      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
       all_goals
         simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
           Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
@@ -3897,7 +3850,7 @@ theorem lowerExpr_jubjubMul_preservesOutputCapacityFrame
       ("output", toJson output)])
     (by
       intro output
-      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+      apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
       all_goals
         simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
           Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem,
@@ -3915,7 +3868,7 @@ theorem lowerExpr_jubjubAdd_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _ rightFrame
   intro loweredRight
   exact ordinaryBinary_preservesOutputCapacityFrame "add" loweredLeft loweredRight
-    ⟨by decide, by decide, by decide, by decide⟩
+    ⟨by decide, by decide, by decide⟩
 
 theorem lowerExpr_jubjubNeg_preservesOutputCapacityFrame
     (point : Expr .jubjubPoint)
@@ -3925,7 +3878,7 @@ theorem lowerExpr_jubjubNeg_preservesOutputCapacityFrame
   apply bind_preservesOutputCapacityFrame _ _ pointFrame
   intro loweredPoint
   exact ordinaryUnary_preservesOutputCapacityFrame "neg" loweredPoint
-    ⟨by decide, by decide, by decide, by decide⟩
+    ⟨by decide, by decide, by decide⟩
 
 theorem lowerExpr_jubjubCoordinate_preservesOutputCapacityFrame
     (point : Expr .jubjubPoint) (index : Nat)
@@ -3985,7 +3938,7 @@ theorem lowerBytes_sha256_preservesOutputCapacityFrame {length : Nat}
     intro outputs
     exact pure_preservesOutputCapacityFrame ({values := outputs, packed := true} : ByteOperands)
   · exact lowerFixedByteHash_preservesOutputCapacityFrame
-      "persistent_hash" length 32 operands ⟨by decide, by decide, by decide, by decide⟩
+      "persistent_hash" length 32 operands ⟨by decide, by decide, by decide⟩
 
 theorem lowerBytes_keccak256_preservesOutputCapacityFrame {length : Nat}
     (value : Expr (.bytes length))
@@ -3995,7 +3948,7 @@ theorem lowerBytes_keccak256_preservesOutputCapacityFrame {length : Nat}
   apply bind_preservesOutputCapacityFrame _ _ valueFrame
   intro operands
   exact lowerFixedByteHash_preservesOutputCapacityFrame
-    "keccak256" length 32 operands ⟨by decide, by decide, by decide, by decide⟩
+    "keccak256" length 32 operands ⟨by decide, by decide, by decide⟩
 
 theorem lowerBytes_keccak256Secp256k1Point_preservesOutputCapacityFrame
     (value : Expr (.foreign (.point .secp256k1)))
@@ -4009,7 +3962,7 @@ theorem lowerBytes_keccak256Secp256k1Point_preservesOutputCapacityFrame
   intro fields
   exact lowerAlignedDigest_preservesOutputCapacityFrame "keccak256" 32
     (Json.arr (fabHashAlignmentAtoms (.curve (.foreign (.point .secp256k1)))).toArray)
-    fields ("keccak256", fields, some 96) ⟨by decide, by decide, by decide, by decide⟩
+    fields ("keccak256", fields, some 96) ⟨by decide, by decide, by decide⟩
 
 theorem lowerBytes_persistentHashNative_preservesOutputCapacityFrame
     (value : Expr .native)
@@ -4390,7 +4343,7 @@ private theorem lowerExpr_eq_preservesOutputCapacityFrame {ty : Ty}
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
     exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
   | opaqueString =>
     simp only [lowerExpr]
     apply bind_preservesOutputCapacityFrame _ _ leftFrame
@@ -4398,7 +4351,7 @@ private theorem lowerExpr_eq_preservesOutputCapacityFrame {ty : Ty}
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
     exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
   | native | bool | uint _ | bytes _ | jubjubScalar | jubjubPoint | foreign _ =>
     simp only [lowerExpr]
     apply bind_preservesOutputCapacityFrame _ _ leftFrame
@@ -4406,7 +4359,7 @@ private theorem lowerExpr_eq_preservesOutputCapacityFrame {ty : Ty}
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
     exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
 /-- SHA-512 allocates from the actual digest and packed outputs, for any
 fixed-width preimage whose lowering has an output capacity frame. -/
@@ -4418,7 +4371,7 @@ theorem lowerBytes_sha512_preservesOutputCapacityFrame {length : Nat}
   apply bind_preservesOutputCapacityFrame _ _ valueFrame
   intro operand
   exact lowerFixedByteHash_preservesOutputCapacityFrame "sha512" length 64 operand
-    ⟨by decide, by decide, by decide, by decide⟩
+    ⟨by decide, by decide, by decide⟩
 
 /-- Lowering a fixed-byte literal allocates no SSA names, including the
 zero-width literal consumed by the circuit output preflight. -/
@@ -4534,36 +4487,16 @@ theorem lowerExpr_poseidon2_preservesOutputCapacityFrame (domain : Nat)
   intro rightValue
   apply cachedScalarOutput_preservesOutputCapacityFrame
   intro output
-  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide, by decide⟩ _
+  apply instruction_scalarOutputDefinitions _ _ _ ⟨by decide, by decide, by decide⟩ _
   all_goals
     simp [Native.stringField, instruction, Json.getObjVal?, Json.mkObj, Json.getStr?,
       Std.TreeMap.Raw.get?_eq_getElem?, Std.TreeMap.Raw.getElem?_ofList_of_mem, Lean.ToJson.toJson]
     rfl
 
-theorem lowerExpr_poseidonPermutationLane_preservesOutputCapacityFrame (lane : Fin 3)
-    (a b c : Expr .native)
-    (aFrame : PreservesOutputCapacityFrame (lowerExpr a))
-    (bFrame : PreservesOutputCapacityFrame (lowerExpr b))
-    (cFrame : PreservesOutputCapacityFrame (lowerExpr c)) :
-    PreservesOutputCapacityFrame (lowerExpr (.poseidonPermutationLane lane a b c)) := by
-  simp only [lowerExpr]
-  apply bind_preservesOutputCapacityFrame _ _ aFrame
-  intro first
-  apply bind_preservesOutputCapacityFrame _ _ bFrame
-  intro second
-  apply bind_preservesOutputCapacityFrame _ _ cFrame
-  intro third
-  apply bind_preservesOutputCapacityFrame _ _
-    (poseidonPermutationOutputs_preservesOutputCapacityFrame first second third)
-  intro outputs
-  split
-  · exact pure_preservesOutputCapacityFrame _
-  · exact rejectThenPure_preservesOutputCapacityFrame _ _
-
 private theorem hashOperands_preservesOutputCapacityFrame
     (opcode : String) (operands : List String)
     (ordinary : opcode ≠ "encode" ∧ opcode ≠ "bytes_into_natives" ∧
-      opcode ≠ "into_coordinates" ∧ opcode ≠ "poseidon_permutation_v1") :
+      opcode ≠ "into_coordinates") :
     PreservesOutputCapacityFrame (do
       let key : ExpressionKey := (opcode, operands, none)
       if let some existing := (← get).expressions.lookup key then return existing
@@ -4725,71 +4658,69 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply lowerExpr_select_preservesOutputCapacityFrame <;> assumption
   case case76 =>
     apply lowerExpr_poseidon2_preservesOutputCapacityFrame <;> assumption
-  case case77 =>
-    apply lowerExpr_poseidonPermutationLane_preservesOutputCapacityFrame <;> assumption
-  case case78 | case79 | case80 | case81 | case82 | case83 | case84 | case85 | case86 | case87 | case88 | case89 | case90 | case91 | case92 | case93 | case94 | case95 | case96 | case97 =>
+  case case77 | case78 | case79 | case80 | case81 | case82 | case83 | case84 | case85 | case86 | case87 | case88 | case89 | case90 | case91 | case92 | case93 | case94 | case95 | case96 =>
     simp only [lowerExpr]
     exact rejectThenPure_preservesOutputCapacityFrame _ _
-  case case98 =>
+  case case97 =>
     simp only [lowerFabHashFields]
     exact pure_preservesOutputCapacityFrame _
-  case case100 =>
+  case case99 =>
     simp only [lowerFabHashFields, *]
     exact rejectThenPure_preservesOutputCapacityFrame _ _
-  case case111 =>
+  case case110 =>
     apply lowerBytes_ref_preservesOutputCapacityFrame
-  case case112 =>
+  case case111 =>
     simp only [lowerBytes]
     assumption
-  case case113 =>
+  case case112 =>
     apply lowerBytes_copyValue_preservesOutputCapacityFrame <;> assumption
-  case case114 =>
+  case case113 =>
     apply lowerBytes_literal32_preservesOutputCapacityFrame
-  case case115 =>
+  case case114 =>
     apply lowerBytes_literal_preservesOutputCapacityFrame
-  case case116 =>
+  case case115 =>
     apply lowerBytes_reverse_preservesOutputCapacityFrame <;> assumption
-  case case117 =>
+  case case116 =>
     apply lowerBytes_slice_preservesOutputCapacityFrame <;> assumption
-  case case118 =>
+  case case117 =>
     apply lowerBytes_concat_preservesOutputCapacityFrame <;> assumption
-  case case119 =>
+  case case118 =>
     apply lowerBytes_sha256_preservesOutputCapacityFrame <;> assumption
-  case case120 =>
+  case case119 =>
     apply lowerBytes_sha512_preservesOutputCapacityFrame <;> assumption
-  case case121 | case124 | case133 | case136 | case146 =>
+  case case120 | case123 | case132 | case135 | case145 =>
     simp only [lowerBytes, *]
     exact rejectThenPure_preservesOutputCapacityFrame _ _
-  case case127 =>
+  case case126 =>
     apply lowerBytes_keccak256_preservesOutputCapacityFrame <;> assumption
-  case case128 =>
+  case case127 =>
     apply lowerBytes_keccak256Secp256k1Point_preservesOutputCapacityFrame <;> assumption
-  case case129 =>
+  case case128 =>
     apply lowerBytes_persistentHash32_preservesOutputCapacityFrame <;> assumption
-  case case131 =>
+  case case130 =>
     apply lowerBytes_persistentHashNative_preservesOutputCapacityFrame <;> assumption
-  case case139 =>
+  case case138 =>
     apply lowerBytes_foreignToBytes_preservesOutputCapacityFrame <;> assumption
-  case case140 =>
+  case case139 =>
     apply lowerBytes_toBytes32_preservesOutputCapacityFrame <;> assumption
-  case case141 =>
+  case case140 =>
     apply lowerBytes_reverse32_preservesOutputCapacityFrame <;> assumption
-  case case142 =>
+  case case141 =>
     apply lowerBytes_select_preservesOutputCapacityFrame <;> assumption
-  case case143 =>
+  case case142 =>
     apply lowerBytes_letE_preservesOutputCapacityFrame <;> assumption
-  case case144 =>
+  case case143 =>
     simp only [lowerBytes, *]
     apply lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame <;> assumption
-  case case145 =>
+  case case144 =>
     apply lowerBytes_assertE_preservesOutputCapacityFrame <;> assumption
-  case case147 =>
+  case case146 =>
     simp only [lowerNativeVectorFields]
     exact pure_preservesOutputCapacityFrame _
-  case case149 =>
+  case case148 =>
     simp only [lowerBytes32VectorFields]
     exact pure_preservesOutputCapacityFrame _
-  case case99 field fields value rest fieldFrame fieldsFrame =>
+  case case98 field fields value rest fieldFrame fieldsFrame =>
     simp only [lowerFabHashFields]
     apply bind_preservesOutputCapacityFrame _ _ fieldFrame
     intro aligned
@@ -4797,7 +4728,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro remaining
     exact pure_preservesOutputCapacityFrame (aligned ++ remaining)
 
-  case case101 layoutLength sourceLength expression bytesFrame =>
+  case case100 layoutLength sourceLength expression bytesFrame =>
     simp only [lowerFabHashField]
     apply bind_preservesOutputCapacityFrame _ _ bytesFrame
     intro bytes
@@ -4818,20 +4749,20 @@ private theorem lowering_preservesOutputCapacityFrame :
       intro chunks
       exact pure_preservesOutputCapacityFrame chunks.reverse
 
+  case case101 expression expressionFrame =>
+    simp only [lowerFabHashField]
+    exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
   case case102 expression expressionFrame =>
     simp only [lowerFabHashField]
     exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
-  case case103 expression expressionFrame =>
+  case case103 maximum expressionMaximum expression expressionFrame =>
     simp only [lowerFabHashField]
     exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
-  case case104 maximum expressionMaximum expression expressionFrame =>
-    simp only [lowerFabHashField]
-    exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
-  case case105 id maximum tagMaximum padding variants expressionMaximum expression expressionFrame =>
+  case case104 id maximum tagMaximum padding variants expressionMaximum expression expressionFrame =>
     simp only [lowerFabHashField]
     exact lowerExprSingleton_preservesOutputCapacityFrame expression expressionFrame
 
-  case case106 expression expressionFrame =>
+  case case105 expression expressionFrame =>
     simp only [lowerFabHashField]
     apply bind_preservesOutputCapacityFrame _ _ expressionFrame
     intro scalar
@@ -4839,7 +4770,7 @@ private theorem lowering_preservesOutputCapacityFrame :
       (lowerJubjubScalarToNative_preservesOutputCapacityFrame scalar)
     intro encoded
     exact pure_preservesOutputCapacityFrame [encoded]
-  case case107 expression expressionFrame =>
+  case case106 expression expressionFrame =>
     simp only [lowerFabHashField]
     apply bind_preservesOutputCapacityFrame _ _ expressionFrame
     intro point
@@ -4849,7 +4780,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     rcases coordinates with ⟨x, y⟩
     exact pure_preservesOutputCapacityFrame [x, y]
 
-  case case108 expected actual expression equal expressionFrame =>
+  case case107 expected actual expression equal expressionFrame =>
     simp only [lowerFabHashField, equal]
     change PreservesOutputCapacityFrame (do
       let lowered ← lowerExpr expression
@@ -4858,7 +4789,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro lowered
     exact encodeForeign_preservesOutputCapacityFrame actual lowered
 
-  case case109 expected actual expression notEqual expressionFrame =>
+  case case108 expected actual expression notEqual expressionFrame =>
     simp only [lowerFabHashField, notEqual]
     change PreservesOutputCapacityFrame (do
       rejectLowering "mixed FAB curve type differs from its checked layout"
@@ -4872,27 +4803,27 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro lowered
     exact encodeForeign_preservesOutputCapacityFrame actual lowered
 
-  case case110 layout value incompatible =>
+  case case109 layout value incompatible =>
     simp only [lowerFabHashField]
     exact rejectThenPure_preservesOutputCapacityFrame
       "mixed FAB field type differs from its checked layout" []
   case case40 values vectorFrame =>
-    simp only [lowerExpr, *, bind_assoc, pure_bind]
+    simp only [lowerExpr, *]
     apply bind_preservesOutputCapacityFrame _ _ vectorFrame
     intro operands
     exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" operands
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case42 environment type values compiled layoutAccepted fields fieldsAccepted fieldFrames =>
-    simp only [lowerExpr, *, bind_assoc, pure_bind]
+    simp only [lowerExpr, *, pure_bind]
     apply rejectUnless_preservesOutputCapacityFrame
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames fields)
     intro operands
     exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" operands
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case43 environment type values compiled layoutAccepted message fieldsFailed fieldFrames =>
-    simp only [lowerExpr, *, bind_assoc, pure_bind]
+    simp only [lowerExpr, *, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _
       (emit_preservesOutputCapacityFrame "noctium_invalid_lowering"
         [("message", toJson message)])
@@ -4901,34 +4832,34 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames [])
     intro operands
     exact hashOperands_preservesOutputCapacityFrame "hash_to_curve" operands
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case44 values vectorFrame =>
-    simp only [lowerExpr, *, bind_assoc, pure_bind]
+    simp only [lowerExpr, *]
     apply bind_preservesOutputCapacityFrame _ _ vectorFrame
     intro operands
     exact hashOperands_preservesOutputCapacityFrame "transient_hash" operands
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case46 environment type values fields validation fieldFrame =>
-    simp only [lowerExpr, *, bind_assoc, pure_bind]
+    simp only [lowerExpr, *]
     apply bind_preservesOutputCapacityFrame _ _ fieldFrame
     intro operands
     exact hashOperands_preservesOutputCapacityFrame "transient_hash" operands
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case48 environment type opening values compiled layoutAccepted fields fieldsAccepted openingFrame fieldFrames =>
-    simp only [lowerExpr, *, bind_assoc, pure_bind]
+    simp only [lowerExpr, *, pure_bind]
     apply rejectUnless_preservesOutputCapacityFrame
     apply bind_preservesOutputCapacityFrame _ _ openingFrame
     intro loweredOpening
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames fields)
     intro payload
     exact hashOperands_preservesOutputCapacityFrame "transient_hash" (loweredOpening :: payload)
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case49 environment type opening values compiled layoutAccepted message fieldsFailed openingFrame fieldFrames =>
-    simp only [lowerExpr, *, bind_assoc, pure_bind]
+    simp only [lowerExpr, *, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _
       (emit_preservesOutputCapacityFrame "noctium_invalid_lowering"
         [("message", toJson message)])
@@ -4939,41 +4870,41 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ (fieldFrames [])
     intro payload
     exact hashOperands_preservesOutputCapacityFrame "transient_hash" (loweredOpening :: payload)
-      ⟨by decide, by decide, by decide, by decide⟩
-  case case122 environment type values compiled validation fields fieldsAccepted fieldsIH =>
-    simp only [lowerBytes, validation, fieldsAccepted, pure_bind, bind_assoc, rejectLowering]
+      ⟨by decide, by decide, by decide⟩
+  case case121 environment type values compiled validation fields fieldsAccepted fieldsIH =>
+    simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
-  case case123 environment type values compiled validation message fieldsFailed fieldsIH =>
-    simp only [lowerBytes, validation, fieldsFailed, pure_bind, bind_assoc, rejectLowering]
+  case case122 environment type values compiled validation message fieldsFailed fieldsIH =>
+    simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH [])
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
-  case case125 environment type values compiled validation fields fieldsAccepted fieldsIH =>
-    simp only [lowerBytes, validation, fieldsAccepted, pure_bind, bind_assoc, rejectLowering]
+  case case124 environment type values compiled validation fields fieldsAccepted fieldsIH =>
+    simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
-  case case126 environment type values compiled validation message fieldsFailed fieldsIH =>
-    simp only [lowerBytes, validation, fieldsFailed, pure_bind, bind_assoc, rejectLowering]
+  case case125 environment type values compiled validation message fieldsFailed fieldsIH =>
+    simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH [])
     intro operands
     exact lowerAlignedDigest_preservesOutputCapacityFrame _ _ _ _ _
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
-  case case134 environment type values compiled validation fields fieldsAccepted fieldsIH =>
-    simp only [lowerBytes, validation, fieldsAccepted, pure_bind, bind_assoc, rejectLowering]
+  case case133 environment type values compiled validation fields fieldsAccepted fieldsIH =>
+    simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH fields)
     intro operands
     apply bind_preservesOutputCapacityFrame _ _
@@ -4981,8 +4912,8 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro result
     exact pure_preservesOutputCapacityFrame _
 
-  case case135 environment type values compiled validation message fieldsFailed fieldsIH =>
-    simp only [lowerBytes, validation, fieldsFailed, pure_bind, bind_assoc, rejectLowering]
+  case case134 environment type values compiled validation message fieldsFailed fieldsIH =>
+    simp only [lowerBytes, validation, fieldsFailed, pure_bind, rejectLowering]
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
     intro _
     apply bind_preservesOutputCapacityFrame _ _ (fieldsIH [])
@@ -4992,14 +4923,14 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro result
     exact pure_preservesOutputCapacityFrame _
 
-  case case137 environment type opening values compiled validation fields fieldsAccepted openingIH fieldsIH =>
-    simp only [lowerBytes, validation, fieldsAccepted, pure_bind, bind_assoc]
+  case case136 environment type opening values compiled validation fields fieldsAccepted openingIH fieldsIH =>
+    simp only [lowerBytes, validation, fieldsAccepted, pure_bind]
     apply rejectUnless_preservesOutputCapacityFrame
     exact persistentCommitFields_preservesOutputCapacityFrame environment type opening fields values
       openingIH (fieldsIH fields)
 
-  case case138 environment type opening values compiled validation message fieldsFailed openingIH fieldsIH =>
-    simp only [lowerBytes, validation, fieldsFailed, pure_bind, bind_assoc]
+  case case137 environment type opening values compiled validation message fieldsFailed openingIH fieldsIH =>
+    simp only [lowerBytes, validation, fieldsFailed, pure_bind]
     unfold rejectLowering
     apply bind_preservesOutputCapacityFrame _ _ (emit_preservesOutputCapacityFrame _ _)
     intro _
@@ -5007,7 +4938,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     exact persistentCommitFields_preservesOutputCapacityFrame environment type opening [] values
       openingIH (fieldsIH [])
 
-  case case130 values vectorIH =>
+  case case129 values vectorIH =>
     simp only [lowerBytes]
     apply bind_preservesOutputCapacityFrame _ _ vectorIH
     intro operands
@@ -5026,7 +4957,7 @@ private theorem lowering_preservesOutputCapacityFrame :
       exact pure_preservesOutputCapacityFrame
         ({values := result, packed := true} : ByteOperands)
 
-  case case132 values vectorIH =>
+  case case131 values vectorIH =>
     simp only [lowerBytes]
     apply bind_preservesOutputCapacityFrame _ _ vectorIH
     intro operands
@@ -5084,9 +5015,9 @@ private theorem lowering_preservesOutputCapacityFrame :
     simp only [lowerOpaqueBytes, *]
     exact rejectThenPure_preservesOutputCapacityFrame
       "unsupported OpaqueBytes expression in Compress projection" "0x00"
-  case case151 =>
+  case case150 =>
     simpa only [lowerOpaqueString] using pure_preservesOutputCapacityFrame "0x00"
-  case case152 =>
+  case case151 =>
     simp only [lowerOpaqueString]
     have getFrame : PreservesOutputCapacityFrame
         (get : StateM LowerState LowerState) := by
@@ -5095,15 +5026,15 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ getFrame
     intro state
     exact pure_preservesOutputCapacityFrame _
-  case case153 =>
+  case case152 =>
     simp only [lowerOpaqueString]
     assumption
-  case case154 =>
+  case case153 =>
     simp only [lowerOpaqueString]
     apply bind_preservesOutputCapacityFrame _ _ (by assumption)
     intro operand
     exact copyVal_preservesOutputCapacityFrame operand
-  case case155 =>
+  case case154 =>
     simp only [lowerOpaqueString]
     apply bind_preservesOutputCapacityFrame _ _ (by assumption)
     intro bit
@@ -5112,15 +5043,15 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ (by assumption)
     intro noText
     exact selectOperands_preservesOutputCapacityFrame bit yesText noText
+  case case155 =>
+    simpa only [lowerOpaqueString] using
+      lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame _ _ (by assumption) _ (by assumption)
   case case156 =>
     simpa only [lowerOpaqueString] using
       lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame _ _ (by assumption) _ (by assumption)
   case case157 =>
-    simpa only [lowerOpaqueString] using
-      lowerExpr_letAliasEnvironment_preservesOutputCapacityFrame _ _ (by assumption) _ (by assumption)
-  case case158 =>
     exact lowerOpaqueString_assertE_preservesOutputCapacityFrame _ _ (by assumption) (by assumption)
-  case case159 =>
+  case case158 =>
     simp only [lowerOpaqueString, *]
     exact rejectThenPure_preservesOutputCapacityFrame
       "unsupported OpaqueString expression in Compress projection" "0x00"
@@ -5140,7 +5071,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro right
     exact ordinaryBinary_preservesOutputCapacityFrame "mul" left right
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case60 a b leftFrame rightFrame =>
     simp only [lowerExpr]
@@ -5150,10 +5081,10 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro right
     apply bind_preservesOutputCapacityFrame _ _
       (ordinaryUnary_preservesOutputCapacityFrame "neg" right
-        ⟨by decide, by decide, by decide, by decide⟩)
+        ⟨by decide, by decide, by decide⟩)
     intro negated
     exact ordinaryBinary_preservesOutputCapacityFrame "add" left negated
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
   case case61 m n a b leftFrame rightFrame =>
     simp only [lowerExpr]
@@ -5172,7 +5103,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro right
     apply bind_preservesOutputCapacityFrame _ _
       (ordinaryBinary_preservesOutputCapacityFrame "mul" left right
-        ⟨by decide, by decide, by decide, by decide⟩)
+        ⟨by decide, by decide, by decide⟩)
     intro output
     apply bind_preservesOutputCapacityFrame _ _ (constrainUnsigned_preservesOutputCapacityFrame (m * n) output)
     intro _
@@ -5186,11 +5117,11 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro right
     apply bind_preservesOutputCapacityFrame _ _
       (ordinaryUnary_preservesOutputCapacityFrame "neg" right
-        ⟨by decide, by decide, by decide, by decide⟩)
+        ⟨by decide, by decide, by decide⟩)
     intro negated
     apply bind_preservesOutputCapacityFrame _ _
       (ordinaryBinary_preservesOutputCapacityFrame "add" left negated
-        ⟨by decide, by decide, by decide, by decide⟩)
+        ⟨by decide, by decide, by decide⟩)
     intro output
     apply bind_preservesOutputCapacityFrame _ _ (constrainUnsigned_preservesOutputCapacityFrame m output)
     intro _
@@ -5203,9 +5134,9 @@ private theorem lowering_preservesOutputCapacityFrame :
     apply bind_preservesOutputCapacityFrame _ _ rightFrame
     intro rightValue
     exact ordinaryBinary_preservesOutputCapacityFrame "test_eq" leftValue rightValue
-      ⟨by decide, by decide, by decide, by decide⟩
+      ⟨by decide, by decide, by decide⟩
 
-  case case148 value rest valueFrame restFrame =>
+  case case147 value rest valueFrame restFrame =>
     simp only [lowerNativeVectorFields]
     apply bind_preservesOutputCapacityFrame _ _ valueFrame
     intro first
@@ -5213,7 +5144,7 @@ private theorem lowering_preservesOutputCapacityFrame :
     intro remaining
     exact pure_preservesOutputCapacityFrame (first :: remaining)
 
-  case case150 value rest valueFrame restFrame =>
+  case case149 value rest valueFrame restFrame =>
     simp only [lowerBytes32VectorFields]
     apply bind_preservesOutputCapacityFrame _ _ valueFrame
     intro operands
@@ -5418,10 +5349,10 @@ theorem lowerReturnFields_preservesOutputCapacityFrame (outputs : List Output)
   intro _
   cases projections : output.nativeReturnFields with
   | error message =>
-    simp only [projections]
+    simp only
     exact rejectThenPure_preservesOutputCapacityFrame message (ForInStep.yield values)
   | ok projectionsList =>
-    simp only [projections]
+    simp only
     apply bind_preservesOutputCapacityFrame
     · apply forIn_preservesOutputCapacityFrame_of_mem
       intro field fieldMember accumulator
@@ -5464,7 +5395,7 @@ theorem lowerBody_preservesOutputCapacityFrame (c : Circuit)
     exact emit_preservesOutputCapacityFrame _ _
   · exact emit_preservesOutputCapacityFrame _ _
 
-/-- Produce a ZKIR v3.2 relation, not a deployable contract bundle.
+/-- Produce a ZKIR 4.0 relation, not a deployable contract bundle.
 Public values are explicitly bound with Impact. The surrounding contract must
 still bind this public-input sequence to its accepted ledger call transcript. -/
 private def loweringCapabilities : Capabilities :=
@@ -5486,39 +5417,13 @@ def lowerCircuit (c : Circuit) (rewrites : Rewrites := .disabled) : Except Diagn
     | .ok _ => pure ()
   let (_, result) := (lowerBody c).run {}
   let program := Json.mkObj [
-    ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
+    ("version", Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
     ("inputs", Json.arr #[]),
     ("outputs", Json.arr ((c.outputs.flatMap fun output =>
       List.replicate output.nativeReturnFieldCount nativeType).toArray)),
     ("do_communications_commitment", toJson false),
     ("instructions", Json.arr (optimizedInstructions rewrites result.instructions))]
   let expected ← Native.expectedCircuit c
-  validateProduced c.span (optimizedExpected rewrites expected) program
-
-/-- Local IR 3.3 continuation relation. Source and native admission both pin the
-raw permutation capability; the existing 3.2 producer remains unchanged. -/
-def lowerCircuitContinuation (c : Circuit) (rewrites : Rewrites := .disabled) :
-    Except Diagnostic Json := do
-  Disclosure.circuit c
-  let c := Passes.pruneCircuit c
-  c.validate Capabilities.continuation330
-  for condition in c.constraints do
-    match checkConstants condition with
-    | .error message => throw {span := c.span, message}
-    | .ok _ => pure ()
-  for output in c.outputs do
-    match checkConstants output.value with
-    | .error message => throw {span := output.span, message}
-    | .ok _ => pure ()
-  let (_, result) := (lowerBody c).run {}
-  let program := Json.mkObj [
-    ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (3 : Nat))]),
-    ("inputs", Json.arr #[]),
-    ("outputs", Json.arr ((c.outputs.flatMap fun output =>
-      List.replicate output.nativeReturnFieldCount nativeType).toArray)),
-    ("do_communications_commitment", toJson false),
-    ("instructions", Json.arr (optimizedInstructions rewrites result.instructions))]
-  let expected ← Native.expectedCircuitWithCapabilities Capabilities.continuation330 c
   validateProduced c.span (optimizedExpected rewrites expected) program
 
 /-- Successful lowering necessarily passes the existing mandatory validation
@@ -5528,22 +5433,6 @@ theorem lowerCircuit_validated (circuit : Circuit) (program : Json)
     ∃ expected, Native.expectedCircuit (Passes.pruneCircuit circuit) = .ok expected ∧
       Native.validate expected program = .ok () := by
   simp only [lowerCircuit, bind, bind_ok] at accepted
-  rcases accepted with ⟨_, disclosure, _, validation, _, constants, _, outputConstants, gate⟩
-  cases produced : (lowerBody (Passes.pruneCircuit circuit)).run {} with
-  | mk value state =>
-    simp only [produced] at gate
-    rw [bind_ok] at gate
-    rcases gate with ⟨expected, expectedAccepted, producerAccepted⟩
-    obtain ⟨equal, checked⟩ := (validateProduced_ok _ _ _ _).mp producerAccepted
-    exact ⟨expected, expectedAccepted, by rw [equal]; exact checked⟩
-
-theorem lowerCircuitContinuation_validated (circuit : Circuit) (program : Json)
-    (accepted : lowerCircuitContinuation circuit = .ok program) :
-    ∃ expected,
-      Native.expectedCircuitWithCapabilities Capabilities.continuation330
-        (Passes.pruneCircuit circuit) = .ok expected ∧
-      Native.validate expected program = .ok () := by
-  simp only [lowerCircuitContinuation, bind, bind_ok] at accepted
   rcases accepted with ⟨_, disclosure, _, validation, _, constants, _, outputConstants, gate⟩
   cases produced : (lowerBody (Passes.pruneCircuit circuit)).run {} with
   | mk value state =>
@@ -6001,24 +5890,28 @@ theorem lowerEntrypointBody_outputCapacityFrame (entry : Entrypoint) (plan : Imp
   · intro _ _ _ _ field _
     exact lowerExpr_preservesOutputCapacityFrame field
 
+/-- The program of one ledger call with these instructions. The ledger always binds the
+communications commitment after the binding input, so this program enables it. -/
+def ledgerCallProgram (entry : Entrypoint) (instructions : Array Json) : Json :=
+  let callInputs := (entry.callArguments.flatMap Native.Input.callArgumentRequirements).map fun input =>
+    let ty := match input.ty with | .foreign kind => toJson kind.nativeName | _ => nativeType
+    Json.mkObj [("name", toJson input.identifier), ("type", ty)]
+  Json.mkObj [
+    ("version", Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
+    ("inputs", toJson callInputs),
+    ("outputs", Json.arr ((entry.returns.flatMap fun output =>
+      List.replicate output.nativeReturnFieldCount nativeType).toArray)),
+    ("do_communications_commitment", toJson true),
+    ("instructions", Json.arr instructions)]
+
 /-- Lower an already-pruned entrypoint and return its plan with the checked
 ledger relation. The producer check still derives its schedule from source. -/
 def lowerPrunedEntrypoint (state : List StateDecl) (entry : Entrypoint)
     (rewrites : Rewrites := .disabled) : Except Diagnostic (Impact.Plan × Json) := do
   let plan ← Impact.lower state entry
-  let (_, result) := (lowerEntrypointBody entry plan).run {}
-  let callInputs := (entry.callArguments.flatMap Native.Input.callArgumentRequirements).map fun input =>
-    let ty := match input.ty with | .foreign kind => toJson kind.nativeName | _ => nativeType
-    Json.mkObj [("name", toJson input.identifier), ("type", ty)]
-  let program := Json.mkObj [
-    ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
-    ("inputs", toJson callInputs),
-    ("outputs", Json.arr ((entry.returns.flatMap fun output =>
-      List.replicate output.nativeReturnFieldCount nativeType).toArray)),
-    -- Ledger ContractCall.public_inputs always includes the commitment after
-    -- binding input. Standalone relations above deliberately keep it disabled.
-    ("do_communications_commitment", toJson true),
-    ("instructions", Json.arr (optimizedInstructions rewrites result.instructions))]
+  let nested ← Impact.nestPlan state entry plan
+  let (_, result) := (lowerEntrypointBody entry nested).run {}
+  let program := ledgerCallProgram entry (optimizedInstructions rewrites result.instructions)
   let expected ← Native.expectedEntrypoint state entry
   let relation ← validateProduced entry.span (optimizedExpected rewrites expected) program
   pure (plan, relation)
@@ -6031,56 +5924,10 @@ def lowerEntrypoint (state : List StateDecl) (entry : Entrypoint)
   let result ← lowerPrunedEntrypoint state (Passes.pruneEntrypoint entry) rewrites
   pure result.2
 
-/-- Local continuation ledger relation with exact IR minor 3 admission. -/
-def lowerPrunedEntrypointContinuation (state : List StateDecl) (entry : Entrypoint)
-    (rewrites : Rewrites := .disabled) : Except Diagnostic (Impact.Plan × Json) := do
-  let plan ← Impact.lowerWithCapabilities Capabilities.continuation330 state entry
-  let (_, result) := (lowerEntrypointBody entry plan).run {}
-  let callInputs := (entry.callArguments.flatMap Native.Input.callArgumentRequirements).map fun input =>
-    let ty := match input.ty with | .foreign kind => toJson kind.nativeName | _ => nativeType
-    Json.mkObj [("name", toJson input.identifier), ("type", ty)]
-  let program := Json.mkObj [
-    ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (3 : Nat))]),
-    ("inputs", toJson callInputs),
-    ("outputs", Json.arr ((entry.returns.flatMap fun output =>
-      List.replicate output.nativeReturnFieldCount nativeType).toArray)),
-    ("do_communications_commitment", toJson true),
-    ("instructions", Json.arr (optimizedInstructions rewrites result.instructions))]
-  let expected ← Native.expectedEntrypointContinuation state entry
-  let relation ← validateProduced entry.span (optimizedExpected rewrites expected) program
-  pure (plan, relation)
-
-def lowerEntrypointContinuation (state : List StateDecl) (entry : Entrypoint)
-    (rewrites : Rewrites := .disabled) : Except Diagnostic Json := do
-  let result ← lowerPrunedEntrypointContinuation state (Passes.pruneEntrypoint entry) rewrites
-  pure result.2
-
-theorem lowerEntrypointContinuation_validated
-    (state : List StateDecl) (entry : Entrypoint)
-    (program : Json) (accepted : lowerEntrypointContinuation state entry = .ok program) :
-    ∃ plan expected,
-      Impact.lowerWithCapabilities Capabilities.continuation330 state
-        (Passes.pruneEntrypoint entry) = .ok plan ∧
-      Native.expectedEntrypointContinuation state (Passes.pruneEntrypoint entry) = .ok expected ∧
-      Native.validate expected program = .ok () := by
-  simp only [lowerEntrypointContinuation, bind, bind_ok] at accepted
-  obtain ⟨⟨resultPlan, relation⟩, lowered, result⟩ := accepted
-  cases result
-  simp only [lowerPrunedEntrypointContinuation, bind, bind_ok] at lowered
-  rcases lowered with ⟨plan, planAccepted, gate⟩
-  cases produced : (lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {} with
-  | mk value result =>
-    simp only [produced] at gate
-    simp only [bind_ok] at gate
-    rcases gate with ⟨expected, expectedAccepted, _, producerAccepted, output⟩
-    cases output
-    obtain ⟨equal, checked⟩ := (validateProduced_ok _ _ _ _).mp producerAccepted
-    exact ⟨_, expected, planAccepted, expectedAccepted, by rw [equal]; exact checked⟩
-
 theorem lowerEntrypoint_validation_and_instructions_with_rewrites
     (state : List StateDecl) (entry : Entrypoint) (rewrites : Rewrites)
     (program : Json) (accepted : lowerEntrypoint state entry rewrites = .ok program) :
-    ∃ plan expected, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan expected, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       Native.validate (optimizedExpected rewrites expected) program = .ok () ∧
       Native.arrayField program "instructions" = .ok (optimizedInstructions rewrites
@@ -6089,7 +5936,7 @@ theorem lowerEntrypoint_validation_and_instructions_with_rewrites
   obtain ⟨⟨resultPlan, relation⟩, lowered, result⟩ := accepted
   cases result
   simp only [lowerPrunedEntrypoint, bind, bind_ok] at lowered
-  rcases lowered with ⟨plan, planAccepted, gate⟩
+  rcases lowered with ⟨sourcePlan, sourceAccepted, plan, nestAccepted, gate⟩
   cases produced : (lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {} with
   | mk value result =>
     simp only [produced] at gate
@@ -6097,7 +5944,8 @@ theorem lowerEntrypoint_validation_and_instructions_with_rewrites
     rcases gate with ⟨expected, expectedAccepted, _, producerAccepted, output⟩
     cases output
     obtain ⟨equal, checked⟩ := (validateProduced_ok _ _ _ _).mp producerAccepted
-    refine ⟨_, expected, planAccepted, expectedAccepted, ?_, ?_⟩
+    refine ⟨_, expected, (Impact.lowerLedger_ok _ _ _).mpr ⟨_, sourceAccepted, nestAccepted⟩,
+      expectedAccepted, ?_, ?_⟩
     · rw [equal]
       exact checked
     · rw [equal, produced]
@@ -6107,7 +5955,7 @@ theorem lowerEntrypoint_validation_and_instructions_with_rewrites
 entrypoint and retains the emitted instructions for the exact accepted plan. -/
 theorem lowerEntrypoint_validation_and_instructions (state : List StateDecl) (entry : Entrypoint)
     (program : Json) (accepted : lowerEntrypoint state entry = .ok program) :
-    ∃ plan expected, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan expected, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       Native.validate expected program = .ok () ∧
       Native.arrayField program "instructions" =
@@ -6122,7 +5970,7 @@ theorem lowerEntrypoint_comparison_instructions_reuse_range_instructions
     (rangeAccepted : lowerEntrypoint state entry .rangeAndAssertions = .ok rangeProgram)
     (comparisonAccepted : lowerEntrypoint state entry .includingComparisons = .ok comparisonProgram) :
     ∃ plan expected rangeInstructions,
-      Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       Native.validate {expected with assertions := expected.assertions.eraseDups} rangeProgram = .ok () ∧
       Native.validate {expected with assertions := expected.assertions.eraseDups} comparisonProgram = .ok () ∧
@@ -6147,7 +5995,7 @@ theorem lowerEntrypoint_comparison_instructions_reuse_range_instructions
 the production body over the actual accepted pruned plan. -/
 theorem lowerEntrypoint_instructions (state : List StateDecl) (entry : Entrypoint)
     (program : Json) (accepted : lowerEntrypoint state entry = .ok program) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.arrayField program "instructions" =
         .ok ((lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2.instructions := by
   obtain ⟨plan, _, planAccepted, _, _, instructions⟩ :=
@@ -6179,9 +6027,10 @@ theorem lowerPrunedEntrypoint_comparison_fixed
     simp only [produced, optimizedInstructions,
       RangeDedup.reuseComparisons_removeDuplicateAssertions] at fixed
     rw [← accepted]
+    obtain ⟨sourcePlan, sourceAccepted, nestAccepted⟩ := (Impact.lowerLedger_ok _ _ _).mp lowered
     unfold lowerPrunedEntrypoint
-    rw [lowered]
-    simp only [bind, Except.bind, produced, optimizedInstructions, fixed]
+    rw [sourceAccepted]
+    simp only [bind, Except.bind, nestAccepted, produced, optimizedInstructions, fixed]
     rfl
 
 end Noctium.Backend.Zkir

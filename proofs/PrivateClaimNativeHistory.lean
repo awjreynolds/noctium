@@ -39,8 +39,8 @@ private theorem encode_injective (xs ys : List (Scalar × _root_.Bool))
     | cons y ys =>
       obtain ⟨c, d⟩ := y
       obtain ⟨pair, tail⟩ := List.cons.inj same
-      have keys := congrArg Prod.fst pair
-      have bits : bit b = bit d := congrArg Prod.snd pair
+      have keys : a = c := congrArg (fun p => p.1.value) pair
+      have bits : bit b = bit d := congrArg (fun p => p.2.value) pair
       have equal : b = d := by
         cases b <;> cases d <;> first | rfl | exact False.elim (zero_ne_one bits) |
           exact False.elim (zero_ne_one bits.symm)

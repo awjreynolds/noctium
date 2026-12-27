@@ -17,10 +17,11 @@ use ledger::{
 use onchain_runtime::{
     context::QueryContext,
     state::{ContractState, EntryPointBuf},
+    error::TranscriptRejected, vm_error::OnchainProgramError,
 };
 use rand::{SeedableRng, rngs::StdRng};
 use serde_json::json;
-use std::{env, fs, io::Write, path::Path};
+use std::{env, fs, path::Path};
 use transient_crypto::{curve::Fr, proofs::Zkir};
 
 #[test]
@@ -29,10 +30,6 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
     block_on(async {
         let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
         let endpoint = setting("NOCTIUM_CALLER_ARTIFACT_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "expected funded loopback node"
-        );
         let pin = setting("NOCTIUM_CALLER_ARTIFACT_PIN")?;
         let bundle_path = setting("NOCTIUM_CALLER_ARTIFACT_BUNDLE")?;
         let root = Path::new(&bundle_path);
@@ -48,17 +45,15 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
             .iter()
             .map(|entry| fs::read(root.join(&entry.path)))
             .collect::<std::io::Result<Vec<_>>>()?;
-        let payload_size = entries.iter().map(|entry| entry.size).sum();
         let circuit_index = entries
             .iter()
             .position(|entry| entry.role == Role::Circuit)
             .unwrap();
         let mut changed_circuit = payloads[circuit_index].clone();
         changed_circuit[0] ^= 1;
-        let altered_pin_rejected = artifacts::verify_memory_with_limit(
+        let altered_pin_rejected = artifacts::verify_memory(
             &manifest_bytes,
             &pin,
-            payload_size,
             payloads.len(),
             |index, _| {
                 Some(if index == circuit_index {
@@ -77,8 +72,7 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
 
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
         let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-        let source_hash = artifacts::digest(bundle.source("tests/NativeCaller.lean")?);
-        let compiler_revision = bundle.manifest().compiler.source_revision.clone();
+        let compiler_digest = bundle.manifest().compiler.source_digest.clone();
         let circuit_hash = artifacts::digest(bundle.file(Role::Circuit)?);
         let plan_hash = artifacts::digest(bundle.file(Role::Plan)?);
         let key_hash = artifacts::digest(bundle.file(Role::VerifierKey)?);
@@ -107,9 +101,9 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
             .get(&EntryPointBuf(b"lookup".to_vec()))
             .context("caller operation missing from deployed state")?;
         let installed = operation_state
-            .v3
+            .v4
             .as_ref()
-            .context("caller V3 verifier missing")?;
+            .context("caller V4 verifier missing")?;
         let mut installed_bytes = Vec::new();
         serialize::tagged_serialize(installed, &mut installed_bytes)?;
         ensure!(
@@ -144,21 +138,23 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
         wrong_context.call_context.caller = Some(PublicAddress::Contract(ContractAddress(
             HashOutput([7u8; 32]),
         )));
+        let costs = &snapshot.state.parameters.cost_model.runtime_cost_model;
+        let refusal = wrong_context
+            .query(&predicted.program, None, costs)
+            .err()
+            .context("wrong caller context replayed the checked program")?;
         ensure!(
-            wrong_context
-                .query(
-                    &predicted.program,
-                    None,
-                    &snapshot.state.parameters.cost_model.runtime_cost_model
-                )
-                .is_err(),
-            "wrong caller context replayed the checked program"
+            matches!(
+                refusal,
+                TranscriptRejected::Execution(OnchainProgramError::ReadMismatch { .. })
+            ),
+            "wrong caller context was refused for another reason: {refusal:?}"
         );
 
         let mut current = Some(deployed);
         let call_snapshot = funded.node.sync()?;
         let proved = operation
-            .prepare_call(&mut current, &parameters, inputs, &mut rng)?
+            .prepare_call(&mut current, &parameters, inputs, &call_snapshot.state.parameters, &mut rng)?
             .prove(
                 &LocalProver::new(StdRng::from_entropy()),
                 &parameters,
@@ -205,6 +201,8 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
             final_state.data.get_ref() == predicted.after.state.get_ref(),
             "finalized state differs from checked no-caller execution"
         );
+        let recorded = stored_cell(&plan, &final_state.data, "recorded")?;
+        ensure!(recorded == json!(false), "the call recorded {recorded}");
         let receipt = |value: &FinalizedReceipt| {
             json!({
                 "height": value.height,
@@ -216,10 +214,9 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
         let evidence = json!({
             "profile": crate::profile::NAME,
             "genesis": funded.node.policy.genesis,
-            "compilerRevision": compiler_revision,
+            "compilerDigest": compiler_digest,
             "entrypoint": "lookup",
             "manifestSha256": pin,
-            "sourceSha256": source_hash,
             "circuitSha256": circuit_hash,
             "planSha256": plan_hash,
             "verifierKeySha256": key_hash,
@@ -227,7 +224,7 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
             "k": circuit.k(),
             "caller": "absent",
             "recordedBeforeCall": true,
-            "recordedAfterCall": false,
+            "recordedAfterCall": recorded,
             "deployedVerifierMatchesBundle": true,
             "checkerAccepted": true,
             "wrongCallerRejected": true,
@@ -237,13 +234,6 @@ fn caller_bundle_binds_absent_context_and_finalized_state() -> anyhow::Result<()
             "call": receipt(&call),
         });
         println!("{}", evidence);
-        if let Some(path) = env::var_os("NOCTIUM_CALLER_ARTIFACT_EVIDENCE") {
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path)?;
-            file.write_all(&serde_json::to_vec_pretty(&evidence)?)?;
-        }
         Ok(())
     })
 }

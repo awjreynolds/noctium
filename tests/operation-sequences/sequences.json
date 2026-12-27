@@ -1,0 +1,372 @@
+{
+  "schemaVersion": 1,
+  "status": "unapproved candidate",
+  "notice": "Public synthetic inputs. No independent person has reviewed these expectations.",
+  "hashes": [
+    {
+      "words": ["1", "42", "9"],
+      "digest": "1082518872019621331943973154275074015113783887089473624992784855177925755681"
+    },
+    {
+      "words": ["1", "43", "9"],
+      "digest": "35083592932699228815568690466601259655283570157180996407040581747854925689124"
+    },
+    {
+      "words": ["1", "42", "10"],
+      "digest": "48056547218862181414762024174789378609558102055546179908669907568877673649020"
+    },
+    {
+      "words": ["2", "1082518872019621331943973154275074015113783887089473624992784855177925755681", "35083592932699228815568690466601259655283570157180996407040581747854925689124"],
+      "digest": "13525315735683417752024972622552166818460080372780630960583343656081309963424"
+    },
+    {
+      "words": ["2", "23", "13525315735683417752024972622552166818460080372780630960583343656081309963424"],
+      "digest": "51134735437923439386772430818431441745789389370883816936596573379940077302613"
+    },
+    {
+      "words": ["2", "48056547218862181414762024174789378609558102055546179908669907568877673649020", "35083592932699228815568690466601259655283570157180996407040581747854925689124"],
+      "digest": "20399392915280325200912223832822417553563009563259840260778949764581325916910"
+    },
+    {
+      "words": ["2", "23", "20399392915280325200912223832822417553563009563259840260778949764581325916910"],
+      "digest": "31914244362809253420081314006208620355032278288564805809807155348804965576340"
+    },
+    {
+      "words": ["3", "42", "9"],
+      "digest": "16533581147424469099777953019315187868248076859940057971562926865714239641352"
+    },
+    {
+      "words": ["3", "43", "9"],
+      "digest": "1159011655436288877145547139716505989311762577575158179056006289048630185709"
+    },
+    {
+      "words": ["3", "42", "10"],
+      "digest": "20072979139153952993868101797948269825460164807301526530656955065470674742428"
+    },
+    {
+      "words": ["17", "9", "7"],
+      "digest": "30163380346669859919087905165202891300970602597241572273250994342291082384494"
+    },
+    {
+      "words": ["17", "8", "7"],
+      "digest": "12735648204920260737453584771747902032333316346278488454943364639444661428894"
+    },
+    {
+      "words": ["17", "9", "8"],
+      "digest": "34109275661574624269595628843556768241972248625765001771632238815374014913833"
+    },
+    {
+      "words": ["11", "7", "30163380346669859919087905165202891300970602597241572273250994342291082384494"],
+      "digest": "658753168026556443752000370398282731834112579100757900557624582903334391756"
+    },
+    {
+      "words": ["12", "7", "30163380346669859919087905165202891300970602597241572273250994342291082384494"],
+      "digest": "51149504511539210958844248243509048930355684984437004624546756533077540975718"
+    },
+    {
+      "words": ["11", "8", "30163380346669859919087905165202891300970602597241572273250994342291082384494"],
+      "digest": "41127043220276237678180788580632311699839973201784889234979649701822862434175"
+    }
+  ],
+  "operations": {
+    "claim": {
+      "operation": "PrivateClaim.claim",
+      "record": "docs/development/private-claim-policy-candidate.json",
+      "contracts": {
+        "PrivateClaim": {
+          "covered": ["claim"],
+          "notCovered": []
+        }
+      },
+      "private": ["secret", "sibling0", "sibling1", "direction0", "direction1"],
+      "initial": {
+        "acceptedRoot": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+        "campaignId": "9"
+      },
+      "steps": [
+        {
+          "inputs": {
+            "root": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+            "campaign": "9",
+            "suppliedNullifier": "1159011655436288877145547139716505989311762577575158179056006289048630185709",
+            "secret": "42",
+            "sibling0": "35083592932699228815568690466601259655283570157180996407040581747854925689124",
+            "sibling1": "23",
+            "direction0": false,
+            "direction1": true
+          },
+          "expected": {
+            "accepted": false,
+            "nullifierSpent": false,
+            "spentCount": "0"
+          },
+          "why": "The nullifier belongs to another secret."
+        },
+        {
+          "inputs": {
+            "root": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+            "campaign": "9",
+            "suppliedNullifier": "16533581147424469099777953019315187868248076859940057971562926865714239641352",
+            "secret": "42",
+            "sibling0": "35083592932699228815568690466601259655283570157180996407040581747854925689124",
+            "sibling1": "23",
+            "direction0": false,
+            "direction1": true
+          },
+          "expected": {
+            "accepted": true,
+            "nullifierSpent": true,
+            "spentCount": "1"
+          },
+          "why": "The first eligible claim records its nullifier."
+        },
+        {
+          "inputs": {
+            "root": "31914244362809253420081314006208620355032278288564805809807155348804965576340",
+            "campaign": "10",
+            "suppliedNullifier": "20072979139153952993868101797948269825460164807301526530656955065470674742428",
+            "secret": "42",
+            "sibling0": "35083592932699228815568690466601259655283570157180996407040581747854925689124",
+            "sibling1": "23",
+            "direction0": false,
+            "direction1": true
+          },
+          "expected": {
+            "accepted": false,
+            "nullifierSpent": false,
+            "spentCount": "1"
+          },
+          "why": "The stored root and campaign differ from this call."
+        },
+        {
+          "inputs": {
+            "root": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+            "campaign": "9",
+            "suppliedNullifier": "1159011655436288877145547139716505989311762577575158179056006289048630185709",
+            "secret": "43",
+            "sibling0": "1082518872019621331943973154275074015113783887089473624992784855177925755681",
+            "sibling1": "23",
+            "direction0": true,
+            "direction1": true
+          },
+          "expected": {
+            "accepted": true,
+            "nullifierSpent": true,
+            "spentCount": "2"
+          },
+          "why": "A second member claims once with a different nullifier."
+        },
+        {
+          "inputs": {
+            "root": "51134735437923439386772430818431441745789389370883816936596573379940077302613",
+            "campaign": "9",
+            "suppliedNullifier": "16533581147424469099777953019315187868248076859940057971562926865714239641352",
+            "secret": "42",
+            "sibling0": "35083592932699228815568690466601259655283570157180996407040581747854925689124",
+            "sibling1": "23",
+            "direction0": false,
+            "direction1": true
+          },
+          "expected": {
+            "accepted": false,
+            "nullifierSpent": true,
+            "spentCount": "2"
+          },
+          "why": "The first claim is retried."
+        }
+      ]
+    },
+    "mint": {
+      "operation": "OpenZeppelinPort.ConfidentialToken.mint",
+      "record": "docs/development/confidential-token-mint-policy-candidate.json",
+      "contracts": {
+        "OpenZeppelinPort.ConfidentialToken": {
+          "covered": ["mint"],
+          "notCovered": ["registerWithKey", "sweep", "transfer", "_move", "burn", "clearMemos", "totalSupply", "isRegistered", "balanceOf", "pendingOf", "computeAccountId", "approve", "allowance", "transferFrom", "burnFrom"]
+        }
+      },
+      "private": ["value"],
+      "initial": {
+        "supply": "0",
+        "account": "registered by registerWithKey, with no credit"
+      },
+      "steps": [
+        {
+          "inputs": {
+            "value": "10",
+            "epoch": "1"
+          },
+          "expected": {
+            "accepted": true,
+            "supply": "10",
+            "creditEpoch": "1",
+            "memos": "1"
+          },
+          "why": "The first credit uses epoch 1."
+        },
+        {
+          "inputs": {
+            "value": "7",
+            "epoch": "1"
+          },
+          "expected": {
+            "accepted": false,
+            "supply": "10",
+            "creditEpoch": "1",
+            "memos": "1"
+          },
+          "why": "The epoch was already used."
+        },
+        {
+          "inputs": {
+            "value": "7",
+            "epoch": "2"
+          },
+          "expected": {
+            "accepted": true,
+            "supply": "17",
+            "creditEpoch": "2",
+            "memos": "2"
+          },
+          "why": "The next epoch adds to the earlier supply."
+        },
+        {
+          "inputs": {
+            "value": "340282366920938463463374607431768211455",
+            "epoch": "3"
+          },
+          "expected": {
+            "accepted": false,
+            "supply": "17",
+            "creditEpoch": "2",
+            "memos": "2"
+          },
+          "why": "The new supply would pass the UInt128 cap."
+        },
+        {
+          "inputs": {
+            "value": "1",
+            "epoch": "3"
+          },
+          "expected": {
+            "accepted": true,
+            "supply": "18",
+            "creditEpoch": "3",
+            "memos": "3"
+          },
+          "why": "The refused call did not use epoch 3."
+        }
+      ]
+    },
+    "escrow": {
+      "operation": "EscrowVault.release",
+      "record": "docs/development/escrow-linked-policy-candidate.json",
+      "contracts": {
+        "EligibilityRegistry": {
+          "covered": ["authorize"],
+          "notCovered": []
+        },
+        "EscrowVault": {
+          "covered": ["release"],
+          "notCovered": []
+        }
+      },
+      "private": ["opening", "credential", "childOpening"],
+      "initial": {
+        "eligibleBeneficiary": "7",
+        "eligibilityTag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+        "used": false,
+        "locked": "42",
+        "credited": "0",
+        "payee": "0"
+      },
+      "steps": [
+        {
+          "inputs": {
+            "opening": "11",
+            "beneficiary": "7",
+            "tag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+            "credential": "9",
+            "childOpening": "12"
+          },
+          "expected": {
+            "accepted": false,
+            "used": false,
+            "locked": "42",
+            "credited": "0",
+            "payee": "0"
+          },
+          "why": "The child call commits to another opening."
+        },
+        {
+          "inputs": {
+            "opening": "11",
+            "beneficiary": "7",
+            "tag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+            "credential": "8",
+            "childOpening": "11"
+          },
+          "expected": {
+            "accepted": false,
+            "used": false,
+            "locked": "42",
+            "credited": "0",
+            "payee": "0"
+          },
+          "why": "The credential does not hash to the registered tag."
+        },
+        {
+          "inputs": {
+            "opening": "11",
+            "beneficiary": "8",
+            "tag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+            "credential": "9",
+            "childOpening": "11"
+          },
+          "expected": {
+            "accepted": false,
+            "used": false,
+            "locked": "42",
+            "credited": "0",
+            "payee": "0"
+          },
+          "why": "The beneficiary is not the registered one."
+        },
+        {
+          "inputs": {
+            "opening": "11",
+            "beneficiary": "7",
+            "tag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+            "credential": "9",
+            "childOpening": "11"
+          },
+          "expected": {
+            "accepted": true,
+            "used": true,
+            "locked": "0",
+            "credited": "42",
+            "payee": "7"
+          },
+          "why": "The matching pair pays the whole balance."
+        },
+        {
+          "inputs": {
+            "opening": "11",
+            "beneficiary": "7",
+            "tag": "30163380346669859919087905165202891300970602597241572273250994342291082384494",
+            "credential": "9",
+            "childOpening": "11"
+          },
+          "expected": {
+            "accepted": false,
+            "used": true,
+            "locked": "0",
+            "credited": "42",
+            "payee": "7"
+          },
+          "why": "The paid call is retried."
+        }
+      ]
+    }
+  }
+}

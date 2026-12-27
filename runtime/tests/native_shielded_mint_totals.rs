@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
@@ -8,6 +8,7 @@ use noctium_runtime::{
 };
 use onchain_runtime::context::QueryContext;
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::proofs::{ParamsVerifier, Zkir};
@@ -36,11 +37,21 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
         ContractAddress(HashOutput([9; 32])),
     );
     let params = &ledger::structure::INITIAL_PARAMETERS;
-    let inputs = |first: u64, second: u64, other: u64, enable_first: bool,
-                  enable_other: bool, first_domain: HashOutput| {
+    let inputs = |first: u64,
+                  second: u64,
+                  other: u64,
+                  enable_first: bool,
+                  enable_other: bool,
+                  first_domain: HashOutput| {
         BTreeMap::from([
-            ("domain".into(), json!({"kind":"bytes", "values":first_domain.0})),
-            ("otherDomain".into(), json!({"kind":"bytes", "values":other_domain.0})),
+            (
+                "domain".into(),
+                json!({"kind":"bytes", "values":first_domain.0}),
+            ),
+            (
+                "otherDomain".into(),
+                json!({"kind":"bytes", "values":other_domain.0}),
+            ),
             ("first".into(), json!(first.to_string())),
             ("second".into(), json!(second.to_string())),
             ("other".into(), json!(other.to_string())),
@@ -51,7 +62,14 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
     let prepare = |first, second, other, enable_first, enable_other, first_domain| {
         prepare_with_context(
             &plan,
-            &inputs(first, second, other, enable_first, enable_other, first_domain),
+            &inputs(
+                first,
+                second,
+                other,
+                enable_first,
+                enable_other,
+                first_domain,
+            ),
             context.clone(),
             params,
         )
@@ -65,14 +83,29 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
         let execution = prepare(first, second, other, enable_first, enable_other, domain)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         let effects = &execution.after.effects;
-        assert_eq!(effects.shielded_mints.get(&domain).map(|value| *value), Some(expected.0));
-        assert_eq!(effects.shielded_mints.get(&other_domain).map(|value| *value), expected.1);
-        assert_eq!(effects.shielded_mints.size(), 1 + usize::from(expected.1.is_some()));
+        assert_eq!(
+            effects.shielded_mints.get(&domain).map(|value| *value),
+            Some(expected.0)
+        );
+        assert_eq!(
+            effects
+                .shielded_mints
+                .get(&other_domain)
+                .map(|value| *value),
+            expected.1
+        );
+        assert_eq!(
+            effects.shielded_mints.size(),
+            1 + usize::from(expected.1.is_some())
+        );
         assert_eq!(effects.unshielded_mints.size(), 0);
         assert_eq!(effects.claimed_shielded_spends.size(), 0);
         assert_eq!(effects.claimed_shielded_receives.size(), 0);
     }
-    assert!(prepare(u64::MAX, 1, 3, true, true, domain).is_err());
+    refused(
+        prepare(u64::MAX, 1, 3, true, true, domain),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
 
     let control = prepare(17, 2, 3, true, true, domain)?;
     let changed_domain = prepare(17, 2, 3, true, true, HashOutput([5; 32]))?;
@@ -80,35 +113,23 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
     for changed in [&changed_domain, &changed_total] {
         let mut forged = control.preimage.clone();
         forged.public_transcript_inputs = changed.preimage.public_transcript_inputs.clone();
-        assert!(forged.check(&circuit).is_err());
+        refused(forged.check(&circuit), "Public transcript input mismatch");
     }
     let parameter_bytes = fs::read(
         std::env::var_os("NOCTIUM_SHIELDED_MINT_TOTALS_SRS")
             .expect("NOCTIUM_SHIELDED_MINT_TOTALS_SRS"),
     )?;
-    let parameters = TrustedParameters::from_bytes(
-        &parameter_bytes,
-        9,
-        OFFICIAL_K9_SRS_SHA256,
-    )?;
+    let parameters = TrustedParameters::from_bytes(&parameter_bytes, 9, OFFICIAL_K9_SRS_SHA256)?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
-    let (proof, statement, activity) = block_on(circuit.prove(
-        OsRng,
-        &parameters,
-        prover_key,
-        &control.preimage,
-    ))?;
+    let (proof, statement, activity) =
+        block_on(circuit.prove(OsRng, &parameters, prover_key, &control.preimage))?;
     assert_eq!(activity, control.activity_schedule);
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
     for changed in [&changed_domain, &changed_total] {
         let (changed_prover_key, changed_verifier_key) = block_on(circuit.keygen(&parameters))?;
-        let (changed_proof, changed_statement, changed_activity) = block_on(circuit.prove(
-            OsRng,
-            &parameters,
-            changed_prover_key,
-            &changed.preimage,
-        ))?;
+        let (changed_proof, changed_statement, changed_activity) =
+            block_on(circuit.prove(OsRng, &parameters, changed_prover_key, &changed.preimage))?;
         assert_eq!(changed_activity, changed.activity_schedule);
         changed_verifier_key.verify(
             &verifier_parameters,
@@ -116,11 +137,14 @@ fn two_domains_bind_shielded_mint_totals_and_disabled_arm() -> anyhow::Result<()
             changed_statement.iter().copied(),
         )?;
         assert_ne!(statement, changed_statement);
-        assert!(verifier_key.verify(
-            &verifier_parameters,
-            &proof,
-            changed_statement.iter().copied(),
-        ).is_err());
+        refused(
+            verifier_key.verify(
+                &verifier_parameters,
+                &proof,
+                changed_statement.iter().copied(),
+            ),
+            "Invalid outer proof",
+        );
     }
     Ok(())
 }

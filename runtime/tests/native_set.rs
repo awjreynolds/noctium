@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Instruction, PathPart, Plan, check, create_state, field_value, prepare,
@@ -69,8 +67,8 @@ fn typed_record_set_keeps_both_fields_in_one_key() -> anyhow::Result<()> {
         };
         let key = AlignedValue::concat(
             [
-                field_value(Fr::from(u8::from(active))),
-                field_value(Fr::from(amount)),
+                AlignedValue::from(active),
+                AlignedValue::from(u16::try_from(amount)?),
             ]
             .iter(),
         );
@@ -369,11 +367,31 @@ fn fixed_byte_record_set_keys_distinguish_late_bytes_and_sibling_buckets() -> an
         anyhow::bail!("expected sibling Set");
     };
     assert_eq!(selected_set.size(), 2);
-    assert_eq!(selected_set.get(&fixed_bytes_record_key(&tag, &first_id)).is_some(), true);
-    assert_eq!(selected_set.get(&fixed_bytes_record_key(&tag, &late_id)).is_some(), true);
-    assert_eq!(selected_set.get(&fixed_bytes_record_key(&tag, &absent_id)).is_some(), false);
+    assert_eq!(
+        selected_set
+            .get(&fixed_bytes_record_key(&tag, &first_id))
+            .is_some(),
+        true
+    );
+    assert_eq!(
+        selected_set
+            .get(&fixed_bytes_record_key(&tag, &late_id))
+            .is_some(),
+        true
+    );
+    assert_eq!(
+        selected_set
+            .get(&fixed_bytes_record_key(&tag, &absent_id))
+            .is_some(),
+        false
+    );
     assert_eq!(sibling_set.size(), 1);
-    assert_eq!(sibling_set.get(&fixed_bytes_record_key(&tag, &first_id)).is_some(), true);
+    assert_eq!(
+        sibling_set
+            .get(&fixed_bytes_record_key(&tag, &first_id))
+            .is_some(),
+        true
+    );
     Ok(())
 }
 
@@ -415,8 +433,16 @@ fn root_fixed_byte_record_set_keeps_exact_late_byte_after_removal() -> anyhow::R
         anyhow::bail!("expected root Set");
     };
     assert_eq!(members.size(), 1);
-    assert!(members.get(&fixed_bytes_record_key(&tag, &first_id)).is_none());
-    assert!(members.get(&fixed_bytes_record_key(&tag, &late_id)).is_some());
+    assert!(
+        members
+            .get(&fixed_bytes_record_key(&tag, &first_id))
+            .is_none()
+    );
+    assert!(
+        members
+            .get(&fixed_bytes_record_key(&tag, &late_id))
+            .is_some()
+    );
 
     inputs.insert("lateId".into(), bytes_value(&late_id[..32]));
     assert!(prepare(&plan, &inputs, &state, parameters, address).is_err());

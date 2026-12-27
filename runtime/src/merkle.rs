@@ -1,7 +1,10 @@
 //! Read-only access to Merkle trees stored in a typed ledger snapshot.
-#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-use crate::foreign;
-use crate::{Db, StateDecl, Value, aggregates::Schema, ledger_key_type, native_ffi};
+use crate::{
+    Db, StateDecl, Value,
+    aggregates::Schema,
+    ledger_key_type, native_ffi,
+    root_layout::{MAX_FIELDS, split_root},
+};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::{
     fab::{AlignedValue, Alignment, AlignmentAtom, AlignmentSegment, ValueAtom},
@@ -245,25 +248,7 @@ pub fn merkle_tree_at(
 ) -> Result<MerkleTreeSnapshot> {
     let (slot, schema, aligned_keys) = typed_schema_path(declarations, name, keys)?;
     let (depth, historic) = checked_merkle_tree_schema(schema)?;
-    let node = state_node_at_path(state, declarations, slot, &aligned_keys, None)?;
-    merkle_tree_snapshot_from_checked_node(&node, depth, historic)
-}
-
-/// Read a MerkleTree through a strictly validated target 330 V2 snapshot.
-pub(crate) fn merkle_tree_at_with_v2_plan(
-    plan: &crate::Plan,
-    state: &ChargedState<Db>,
-    name: &str,
-    keys: &[Value],
-) -> Result<MerkleTreeSnapshot> {
-    ensure!(
-        !plan.paged_opaque_v2.is_empty(),
-        "V2 Merkle read requires pagedOpaqueV2 metadata"
-    );
-    crate::validate_declared_opaque_bytes_state(plan, state)?;
-    let (slot, schema, aligned_keys) = typed_schema_path(&plan.state, name, keys)?;
-    let (depth, historic) = checked_merkle_tree_schema(schema)?;
-    let node = state_node_at_path(state, &plan.state, slot, &aligned_keys, Some(plan))?;
+    let node = state_node_at_path(state, declarations, slot, &aligned_keys)?;
     merkle_tree_snapshot_from_checked_node(&node, depth, historic)
 }
 
@@ -286,23 +271,7 @@ pub(crate) fn typed_state_path<'a>(
     keys: &[Value],
 ) -> Result<(&'a Json, Sp<StateValue<Db>>)> {
     let (slot, schema, aligned_keys) = typed_schema_path(declarations, name, keys)?;
-    let node = state_node_at_path(state, declarations, slot, &aligned_keys, None)?;
-    Ok((schema, node))
-}
-
-pub(crate) fn typed_state_path_with_v2_plan<'a>(
-    plan: &'a crate::Plan,
-    state: &ChargedState<Db>,
-    name: &str,
-    keys: &[Value],
-) -> Result<(&'a Json, Sp<StateValue<Db>>)> {
-    ensure!(
-        !plan.paged_opaque_v2.is_empty(),
-        "V2 state path requires pagedOpaqueV2 metadata"
-    );
-    crate::validate_declared_opaque_bytes_state(plan, state)?;
-    let (slot, schema, aligned_keys) = typed_schema_path(&plan.state, name, keys)?;
-    let node = state_node_at_path(state, &plan.state, slot, &aligned_keys, Some(plan))?;
+    let node = state_node_at_path(state, declarations, slot, &aligned_keys)?;
     Ok((schema, node))
 }
 
@@ -311,7 +280,10 @@ fn typed_schema_path<'a>(
     name: &str,
     keys: &[Value],
 ) -> Result<(usize, &'a Json, Vec<AlignedValue>)> {
-    ensure!(declarations.len() <= 16, "state array exceeds native limit");
+    ensure!(
+        declarations.len() <= MAX_FIELDS,
+        "contract state has too many fields"
+    );
     let mut matches = declarations
         .iter()
         .enumerate()
@@ -337,7 +309,7 @@ fn typed_schema_path<'a>(
         aligned_keys.push(if key_type.bytes_length().is_some() {
             crate::aligned_bytes(key)?
         } else {
-            crate::aligned(key, crate::key_alignment(&key_type).as_ref())?
+            crate::aligned(key, crate::stored_alignment(&key_type).as_ref())?
         });
         schema = &parts[1];
     }
@@ -349,26 +321,17 @@ fn state_node_at_path(
     declarations: &[StateDecl],
     slot: usize,
     aligned_keys: &[AlignedValue],
-    validated_v2_plan: Option<&crate::Plan>,
 ) -> Result<Sp<StateValue<Db>>> {
-    let StateValue::Array(root) = state.get_ref() else {
-        bail!("contract state must be an array")
-    };
     let stored_opaque_bytes = crate::stored_opaque_bytes(declarations);
-    ensure!(
-        root.len()
-            == declarations.len()
-                + usize::from(stored_opaque_bytes && validated_v2_plan.is_none()),
-        "contract state schema mismatch"
-    );
-    if let Some(plan) = validated_v2_plan {
-        ensure!(
-            std::ptr::eq(plan.state.as_ptr(), declarations.as_ptr()),
-            "V2 Merkle path is not using the validated Plan declarations"
-        );
-    } else if stored_opaque_bytes {
-        crate::validate_opaque_bytes_state(Some(crate::OPAQUE_BYTES_CODEC), true,
-            declarations.len(), state)?;
+    let entries = declarations.len() + usize::from(stored_opaque_bytes);
+    let root = split_root(state.get_ref(), entries).context("contract state schema mismatch")?;
+    if stored_opaque_bytes {
+        crate::validate_opaque_bytes_state(
+            Some(crate::OPAQUE_BYTES_CODEC),
+            true,
+            declarations.len(),
+            state,
+        )?;
     }
     let mut node = Sp::new(
         root.get(slot)
@@ -554,32 +517,7 @@ fn merkle_root_from_hash(digest: HashOutput, entries: &[MerklePathEntry]) -> Fr 
 
 /// Hash a checked curve value with the ledger's native FAB leaf representation.
 pub fn merkle_curve_leaf_hash(value: &Value) -> Result<[u8; 32]> {
-    let aligned = match value {
-        Value::JubjubScalar(_) | Value::JubjubPoint(_) => crate::aligned_storage_cell(value)?,
-        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
-        Value::Foreign(value) => {
-            use base_crypto::fab::Value as FabValue;
-            use foreign::{ForeignFamily, ForeignRole};
-            let ty = value.foreign_type();
-            let bytes = |length| AlignmentSegment::Atom(AlignmentAtom::Bytes { length });
-            let field = AlignmentSegment::Atom(AlignmentAtom::Field);
-            let segments = match (ty.family(), ty.role()) {
-                (ForeignFamily::Curve25519, ForeignRole::Scalar) => vec![bytes(26), bytes(7)],
-                (ForeignFamily::Curve25519, ForeignRole::Point) => {
-                    vec![bytes(24), bytes(8), bytes(24), bytes(8)]
-                }
-                (_, ForeignRole::Point) => {
-                    vec![bytes(24), bytes(8), bytes(24), bytes(8), field]
-                }
-                _ => vec![bytes(24), bytes(8)],
-            };
-            let atoms = FabValue(value.encode()?.into_iter().map(ValueAtom::from).collect());
-            AlignedValue::new(atoms, Alignment(segments))
-                .context("foreign curve value does not fit its Merkle FAB alignment")?
-        }
-        _ => bail!("expected a typed curve value for the Merkle leaf"),
-    };
-    merkle_fab_leaf_hash(aligned)
+    merkle_fab_leaf_hash(crate::aligned_curve(value)?)
 }
 
 /// Hash a nonopaque FAB value, including a record containing curve atoms.
@@ -652,7 +590,10 @@ fn merkle_path_search_handles_shared_and_collapsed_branches() {
     assert_eq!(first.root(), root);
     assert!(first.entries().iter().all(|step| step.goes_left));
     snapshot.tree = snapshot.tree.collapse(0, 1);
-    assert!(snapshot.indexed_prehashed_path(0, digest.0).is_err());
+    crate::refusal::refused(
+        snapshot.indexed_prehashed_path(0, digest.0),
+        "no materialized MerkleTree branch at the index",
+    );
     let next = snapshot.find_prehashed_path(digest.0).unwrap().unwrap();
     assert_eq!(next.root(), root);
     assert!(next.entries()[0].goes_left && !next.entries()[1].goes_left);

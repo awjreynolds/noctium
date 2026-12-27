@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Expr, Plan};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde::Deserialize;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
 #[derive(Deserialize)]
@@ -26,8 +27,8 @@ fn same_nominal_uint_values_bind_native_boolean_equality() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_NOMINAL_UINT_EQUALITY_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     assert_eq!(oracle.cases.len(), 3);
     assert_eq!(oracle.cases[0].input, ["0", "0"]);
     assert!(oracle.cases[0].result);
@@ -77,7 +78,10 @@ fn same_nominal_uint_values_bind_native_boolean_equality() -> Result<()> {
         changed.returns[0].expression = Expr::Bool {
             value: !test_case.result,
         };
-        assert!(check(&execute(&changed)?, &relation).is_err());
+        refused(
+            execute(&changed)?.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

@@ -23,7 +23,7 @@ noctium_witness_circuit unitArgument where
   output result : Native := disclose(observed)
 end
 
-/- error: witness callback argument type mismatch -/
+/-- error: witness callback argument type mismatch -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsBoolForUnitArgument where
   public seed : Native

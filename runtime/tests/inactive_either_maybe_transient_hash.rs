@@ -1,17 +1,17 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Expr, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
     zkir::IrSource,
-    Expr, Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused_in;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -132,9 +132,10 @@ fn inactive_either_maybe_fields_bind_transient_hash() -> Result<()> {
         }
     }
 
-    assert!(
-        session(&control, "256").is_err(),
-        "accepted inactive UInt8 value 256"
+    refused_in(
+        "accepted inactive UInt8 value 256",
+        session(&control, "256"),
+        "aggregate scalar outside declared range",
     );
 
     // Commit the altered public result with its own plan, then test the original relation.
@@ -148,9 +149,10 @@ fn inactive_either_maybe_fields_bind_transient_hash() -> Result<()> {
         address,
     )?;
     assert_eq!(altered.returns_json().get("digest"), Some(&json!("0")));
-    assert!(
-        altered.preimage.check(&circuit).is_err(),
-        "accepted altered disclosed hash"
+    refused_in(
+        "accepted altered disclosed hash",
+        altered.preimage.check(&circuit),
+        "Communications commitment mismatch",
     );
     Ok(())
 }

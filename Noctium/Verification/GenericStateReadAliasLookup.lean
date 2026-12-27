@@ -108,7 +108,7 @@ theorem normalized_read_alias_lookup (state : List StateDecl) (ep : Entrypoint)
 
 /-- Invert the actual native expected constructor and retain exact read alias
 lookups in its accepted output frame. -/
-theorem expected_read_alias_lookup (state : List StateDecl) (ep : Entrypoint)
+theorem expected_read_alias_lookup (state : List StateDecl) [FlatRoot state] (ep : Entrypoint)
     (expected : Expected) (accepted : expectedEntrypoint state ep = .ok expected)
     (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect) :
     ∃ (plan : Backend.Impact.Plan) (frame : OutputFrame),

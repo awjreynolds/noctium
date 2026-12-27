@@ -4,13 +4,22 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SDK = Path("sdk/typescript/test")
+# The step keeps the summary for the Chrome report, so the command continues on the next line.
+LOCALNET = f'python3 -B {SDK}/localnet.py "$SDK_WORK/replay" \\'
 
 
 class QualificationStages(unittest.TestCase):
+    def test_indexer_step_installs_the_block_reader_before_recording(self):
+        workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
+        recorder = "python3 -B scripts/localnet/record-browser-indexer-state.py"
+        step, = (step for step in workflow.split("\n      - ") if recorder in step)
+        self.assertIn("npm ci --prefix scripts/preview --ignore-scripts", step.split(recorder)[0])
+
     def test_workflow_requires_preflight_in_the_selected_policy_before_ledger(self):
         workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
         steps = workflow.split("\n      - ")
@@ -18,7 +27,7 @@ class QualificationStages(unittest.TestCase):
             f'bash {SDK}/prepare-localnet.sh "$SDK_WORK/replay" "$SDK_WORK/package/"*.tgz',
             'python3 -B scripts/proofs/check-named-sdk-readbacks.py "$SDK_WORK/replay/scalar-profile"',
             f'python3 -B {SDK}/check-live-qualification.py "$SDK_WORK/replay"',
-            f'python3 -B {SDK}/localnet.py "$SDK_WORK/replay"',
+            LOCALNET,
         )
         previous = (-1, -1)
         for command in commands:
@@ -51,9 +60,34 @@ class QualificationStages(unittest.TestCase):
             return found[0]
 
         live = step_with('bash sdk/web/tests/qualify-maintenance.sh "$SDK_WORK"')
-        self.assertGreater(live, step_with(f'python3 -B {SDK}/localnet.py "$SDK_WORK/replay"'))
+        self.assertGreater(live, step_with(LOCALNET))
         self.assertNotRegex(steps[live], r"(?m)^        (?:if|continue-on-error):")
         self.assertNotIn("||", steps[live])
+
+    def test_the_node_writer_is_terminated_only_on_request(self):
+        workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
+        step, = (step for step in workflow.split("\n      - ") if LOCALNET in step)
+        self.assertRegex(workflow, r"      terminate_node_writer:\n.*\n        type: boolean\n        default: false\n")
+        self.assertIn("NOCTIUM_CRASH_AFTER_ACCEPTANCE: "
+                      "${{ inputs.terminate_node_writer && '1' || '0' }}\n", step)
+
+    def test_ledger_replay_step_keeps_the_failure_and_the_summary(self):
+        workflow = (ROOT / ".github/workflows/sdk-linux-qualification.yml").read_text()
+        step, = (step for step in workflow.split("\n      - ") if LOCALNET in step)
+        body = textwrap.dedent(step.split("        run: |\n")[1])
+        for code in (0, 3):
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as directory:
+                fake = Path(directory) / "python3"
+                fake.write_text(f"#!/bin/sh\necho summary >&2\nexit {code}\n")
+                fake.chmod(0o700)
+                result = subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", body],
+                    check=False, capture_output=True, text=True, env=dict(
+                        os.environ, SDK_WORK=directory, RUNNER_TEMP=directory,
+                        PATH=f"{directory}:{os.environ['PATH']}"))
+                self.assertEqual(result.returncode, code)
+                self.assertEqual(result.stderr, "summary\n")
+                self.assertEqual((Path(directory) / "localnet.txt").read_text(), "summary\n")
 
     def test_browser_maintenance_stops_at_the_first_failure(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -74,8 +108,8 @@ class QualificationStages(unittest.TestCase):
             write(root / "scripts/proofs/build-verifier-maintenance-bundles.sh",
                   'echo bundles >> trace; [[ $FAIL != bundles ]]')
             write(work / "package/sdk.tgz", "package")
-            write(work / "public-parameters/dust/10/spend.prover", "")
-            write(work / "public-parameters/bls_midnight_2p13", "")
+            write(work / "public-parameters/dust/11/spend.prover", "")
+            write(work / "public-parameters/bls_midnight_2p12", "")
             write(work / "zkir/bin/zkir", "")
             for name in ("cargo", "npm"):
                 write(root / "bin" / name, ":")
@@ -136,7 +170,7 @@ case "$1" in
 esac""")
             script("bin/cargo", """
 if [[ "$2" == rustc ]]; then
-  [[ "$*" == *" --locked "* && "$*" == *" --features localnet,zkir-321 "* ]]
+  [[ "$*" == *" --locked "* && "$*" == *" --features localnet "* ]]
   echo runtime >> trace
 fi""")
             script("tests/typescript-bindings.sh", """

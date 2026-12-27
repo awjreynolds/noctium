@@ -48,6 +48,7 @@ class FinalizedIdentity(unittest.TestCase):
                 "artifactSha256": sample["artifactSha256"],
             },
         }
+        self.check()
 
     def check(self):
         return CHECK(self.rows, self.target, self.registry, root=self.root)
@@ -57,7 +58,7 @@ class FinalizedIdentity(unittest.TestCase):
             with patch("subprocess.run", side_effect=AssertionError("unexpected external program")):
                 result = self.check()
         self.assertIs(result["releaseCredit"], False)
-        self.assertEqual(result["scope"], "retained-disposable-ledger-9-finality")
+        self.assertEqual(result["scope"], "retained-disposable-finality")
         self.assertEqual(result["finalityReportSha256"], {
             name: hashlib.sha256(self.original[name]).hexdigest() for name in REPORTS
         })

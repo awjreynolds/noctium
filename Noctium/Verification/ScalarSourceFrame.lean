@@ -164,7 +164,7 @@ checked requirements. This proof establishes circuit success from the accepted
 plan and actual expected assertions and bounds, without assuming a successful
 source run. -/
 theorem sourceFrame_of_requirements
-    (state : List StateDecl) (ep : Entrypoint) (expected : Expected)
+    (state : List StateDecl) [FlatRoot state] (ep : Entrypoint) (expected : Expected)
     (plan : Impact.Plan) (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash) (values : EvalEnv)
     (assignment : Assignment)
@@ -229,7 +229,7 @@ theorem sourceFrame_of_requirements
 circuit to succeed and supplies its typed input/output frame for state
 effects. Canonical source inputs bind the declared values to the witness. -/
 theorem lowerEntrypoint_sourceFrame
-    (state : List StateDecl) (entry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (rewrites : Zkir.Rewrites)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (witness : Assignment) (streams : InputStreams)
     (groups : List (List Scalar)) (json : Lean.Json) (call : NativeRelationJson.ScalarCall)
@@ -351,7 +351,7 @@ theorem candidate_read_frame_lookups (ep : Entrypoint) (plan : Impact.Plan)
 Read name separation and descriptor admission are stated in terms of the
 actual plan. Checked native state execution authenticates the read values. -/
 theorem lowerEntrypoint_sourceFrame_and_guards
-    (state : List StateDecl) (entry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint) (rewrites : Zkir.Rewrites)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (witness : Assignment) (streams : InputStreams)
     (groups : List (List Scalar)) (json : Lean.Json) (call : NativeRelationJson.ScalarCall)

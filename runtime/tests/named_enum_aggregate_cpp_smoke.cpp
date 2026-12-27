@@ -1,5 +1,4 @@
 #include "noctium_aggregate.h"
-#include "noctium_runtime.h"
 
 #include <cassert>
 #include <cstdint>
@@ -29,14 +28,14 @@ static void assert_schema(const std::string &schema, const std::string &type_id,
 
 static Bytes take(uint64_t token) {
   size_t length = 0;
-  assert(noctium_aggregate_buffer_length(token, &length) == NOCTIUM_OK);
+  assert(noctium_aggregate_buffer_length(token, &length) == NOCTIUM_AGGREGATE_OK);
   assert(length > 0);
   Bytes output(length);
   size_t written = 99;
-  assert(noctium_aggregate_buffer_copy(token, output.data(), length, &written) == NOCTIUM_OK);
+  assert(noctium_aggregate_buffer_copy(token, output.data(), length, &written) == NOCTIUM_AGGREGATE_OK);
   assert(written == length);
-  assert(noctium_aggregate_buffer_free(token) == NOCTIUM_OK);
-  assert(noctium_aggregate_buffer_free(token) == NOCTIUM_INVALID_HANDLE);
+  assert(noctium_aggregate_buffer_free(token) == NOCTIUM_AGGREGATE_OK);
+  assert(noctium_aggregate_buffer_free(token) == NOCTIUM_AGGREGATE_INVALID_HANDLE);
   return output;
 }
 
@@ -45,7 +44,7 @@ static Bytes encode(const std::string &schema, const std::string &value) {
   const auto status = noctium_aggregate_encode(
       reinterpret_cast<const uint8_t *>(schema.data()), schema.size(),
       reinterpret_cast<const uint8_t *>(value.data()), value.size(), &token);
-  assert(status == NOCTIUM_OK);
+  assert(status == NOCTIUM_AGGREGATE_OK);
   assert(token != 0);
   return take(token);
 }
@@ -54,7 +53,7 @@ static std::string decode(const std::string &schema, const Bytes &wire) {
   uint64_t token = 99;
   const auto status = noctium_aggregate_decode(
       reinterpret_cast<const uint8_t *>(schema.data()), schema.size(), wire.data(), wire.size(), &token);
-  assert(status == NOCTIUM_OK);
+  assert(status == NOCTIUM_AGGREGATE_OK);
   assert(token != 0);
   const Bytes output = take(token);
   return std::string(output.begin(), output.end());
@@ -64,7 +63,7 @@ static void reject_decode(const std::string &schema, const Bytes &wire) {
   uint64_t token = 99;
   const auto status = noctium_aggregate_decode(
       reinterpret_cast<const uint8_t *>(schema.data()), schema.size(), wire.data(), wire.size(), &token);
-  assert(status == NOCTIUM_INVALID_ARGUMENT);
+  assert(status == NOCTIUM_AGGREGATE_INVALID_ARGUMENT);
   assert(token == 0);
 }
 
@@ -73,7 +72,7 @@ static void reject_encode(const std::string &schema, const std::string &value) {
   const auto status = noctium_aggregate_encode(
       reinterpret_cast<const uint8_t *>(schema.data()), schema.size(),
       reinterpret_cast<const uint8_t *>(value.data()), value.size(), &token);
-  assert(status == NOCTIUM_INVALID_ARGUMENT);
+  assert(status == NOCTIUM_AGGREGATE_INVALID_ARGUMENT);
   assert(token == 0);
 }
 

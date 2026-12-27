@@ -1,6 +1,7 @@
 //! Native proof ABI phase A plus explicit owned client tasks for phase B.
 //! No foreign callback, stack frame or borrowed buffer survives an ABI call.
 use crate::{
+    abi_guard::{guard, guard_on_caller_stack, state_decode_status},
     artifacts,
     assembly::{CheckedNativeCall, CompositionOffer},
     proof::{CompositionDraft, CompositionMaterial, LocalProver, PreparedProof, TrustedParameters},
@@ -22,15 +23,11 @@ use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged
 use std::time::Duration;
 use std::{
     collections::BTreeMap,
-    panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 use storage::arena::Sp;
-use transient_crypto::{
-    curve::Fr,
-    proofs::{VerifierKey, Zkir},
-};
+use transient_crypto::curve::Fr;
 use zeroize::{Zeroize, Zeroizing};
 
 pub const OK: i32 = 0;
@@ -41,19 +38,15 @@ pub const INVALID_RESPONSE: i32 = 4;
 pub const LIMIT: i32 = 5;
 pub const INTERNAL: i32 = 6;
 pub const BUFFER_TOO_SMALL: i32 = 7;
+/// The bytes given as the chain's current ledger parameters are empty or malformed.
+pub const INVALID_CHAIN_PARAMETERS: i32 = 8;
 // Real retained claim: 456,374 private request bytes, 3,852 response bytes, 4,433 attached bytes.
 pub const MAX_BYTES: usize = 1_048_576;
-/// A full-width OpaqueBytes cell is rendered as a JSON array of decimal bytes.
-/// Each byte uses at most four characters (three digits and a comma), plus the
-/// fixed cell response envelope. Only the published V2 root read uses this cap.
-pub const MAX_OPAQUE_READ_RESULT_BYTES: usize = 4 * MAX_BYTES + 256;
 /// Maximum tagged ContractState snapshot accepted at native and proof boundaries.
 /// The admission test measures 1 MiB of raw OpaqueBytes across FAB map chunks plus
 /// tagged state metadata at 1,053,037 bytes. Plan schema has a separate 1 MiB limit.
 pub const MAX_CONTRACT_STATE_BYTES: usize = 2 * 1_048_576;
 const MAX_DESCRIPTOR: usize = 65_536;
-const MAX_PARAMETERS: usize = 134_217_728;
-const MAX_BUNDLE: u64 = 16 * 1024 * 1024;
 const MAX_RECOVERY_CONTEXT: usize = 1_200_000;
 const MAX_SESSIONS: usize = 8;
 const MAX_RESULTS: usize = 64;
@@ -262,12 +255,18 @@ impl Default for Registry {
     }
 }
 static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
-fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    let mut r = REGISTRY
+fn lock() -> LockResult<MutexGuard<'static, Registry>> {
+    REGISTRY
         .get_or_init(|| Mutex::new(Registry::default()))
         .lock()
-        .map_err(|_| INTERNAL)?;
-    f(&mut r)
+}
+fn registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut *lock().map_err(|_| INTERNAL)?)
+}
+/// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
+/// and refusing it would keep private bytes and slots until the process ends.
+fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut *lock().unwrap_or_else(PoisonError::into_inner))
 }
 impl Registry {
     fn token(&mut self) -> Result<u64, i32> {
@@ -278,16 +277,13 @@ impl Registry {
             .ok_or(LIMIT)?;
         Ok(self.next)
     }
-    fn result_with_limit(&mut self, bytes: Vec<u8>, max_bytes: usize) -> Result<u64, i32> {
-        if bytes.len() > max_bytes || self.results.len() >= MAX_RESULTS {
+    fn result(&mut self, bytes: Vec<u8>) -> Result<u64, i32> {
+        if bytes.len() > MAX_BYTES || self.results.len() >= MAX_RESULTS {
             return Err(LIMIT);
         }
         let token = self.token()?;
         self.results.insert(token, bytes);
         Ok(token)
-    }
-    fn result(&mut self, bytes: Vec<u8>) -> Result<u64, i32> {
-        self.result_with_limit(bytes, MAX_BYTES)
     }
     fn revoke_private(&mut self, owner: u64) {
         self.private.retain(|_, p| p.owner != owner);
@@ -354,7 +350,7 @@ impl ResultRegistration {
 impl Drop for ResultRegistration {
     fn drop(&mut self) {
         if !self.committed {
-            let _ = registry(|r| {
+            let _ = release(|r| {
                 r.results.remove(&self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
@@ -363,17 +359,10 @@ impl Drop for ResultRegistration {
 }
 impl Drop for Work {
     fn drop(&mut self) {
-        let _ = registry(|r| {
+        let _ = release(|r| {
             r.active_work -= 1;
             Ok(())
         });
-    }
-}
-pub(crate) fn guard(f: impl FnOnce() -> Result<(), i32>) -> i32 {
-    match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(())) => OK,
-        Ok(Err(code)) => code,
-        Err(_) => INTERNAL,
     }
 }
 pub(crate) unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
@@ -397,6 +386,27 @@ pub(crate) unsafe fn input<'a>(
         return Err(LIMIT);
     }
     Ok(unsafe { std::slice::from_raw_parts(pointer, length) })
+}
+/// The current ledger parameters, exactly as the caller read them from the chain.
+unsafe fn chain_input(
+    p: *const u8,
+    len: usize,
+) -> Result<ledger::structure::LedgerParameters, i32> {
+    if len == 0 || len > MAX_BYTES {
+        return Err(INVALID_CHAIN_PARAMETERS);
+    }
+    crate::chain_parameters::decode_chain_parameters(unsafe { input(p, len, MAX_BYTES)? })
+        .map_err(|_| INVALID_CHAIN_PARAMETERS)
+}
+
+/// # Safety
+/// The pointer must reference readable memory of the stated length until return.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_check_chain_parameters(
+    chain_parameters: *const u8,
+    chain_parameters_len: usize,
+) -> i32 {
+    guard(|| unsafe { chain_input(chain_parameters, chain_parameters_len) }.map(drop))
 }
 pub(crate) unsafe fn entropy(pointer: *const u8, length: usize) -> Result<StdRng, i32> {
     if length != 32 {
@@ -425,7 +435,7 @@ where
     T: Deserializable + Serializable + Tagged,
 {
     let mut reader = bytes;
-    let decoded = tagged_deserialize(&mut reader).map_err(|_| INVALID_ARGUMENT)?;
+    let decoded = tagged_deserialize(&mut reader).map_err(|error| state_decode_status(&error))?;
     if !reader.is_empty() {
         return Err(INVALID_ARGUMENT);
     }
@@ -453,7 +463,7 @@ impl CompositionOwnerReservation {
 }
 impl Drop for CompositionOwnerReservation {
     fn drop(&mut self) {
-        let _ = registry(|r| {
+        let _ = release(|r| {
             let slot = r.composition_owners.get_mut(&self.0).ok_or(INTERNAL)?;
             slot.busy = false;
             Ok(())
@@ -488,7 +498,7 @@ impl ContractTargetReservation {
 }
 impl Drop for ContractTargetReservation {
     fn drop(&mut self) {
-        let _ = registry(|r| {
+        let _ = release(|r| {
             let slot = r.contract_targets.get_mut(&self.token).ok_or(INTERNAL)?;
             slot.busy = false;
             Ok(())
@@ -532,7 +542,7 @@ impl Drop for ContractStateReservation {
             return;
         }
         let current = self.current.take();
-        let _ = registry(|r| {
+        let _ = release(|r| {
             if let Some(current) = current {
                 let slot = r.contract_states.get_mut(&self.token).ok_or(INTERNAL)?;
                 slot.current = Some(current);
@@ -611,7 +621,7 @@ impl ContractStateRegistration {
 impl Drop for ContractStateRegistration {
     fn drop(&mut self) {
         if !self.committed {
-            let _ = registry(|r| {
+            let _ = release(|r| {
                 r.contract_states.remove(&self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
@@ -689,7 +699,7 @@ impl ContractWitnessRegistration {
 impl Drop for ContractWitnessRegistration {
     fn drop(&mut self) {
         if !self.committed {
-            let _ = registry(|r| {
+            let _ = release(|r| {
                 r.contract_witnesses.remove(&self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
@@ -750,7 +760,7 @@ impl Drop for ContractWitnessLease {
             return;
         }
         if let Some(witness) = self.witness.take() {
-            let _ = registry(|r| {
+            let _ = release(|r| {
                 let slot = r.contract_witnesses.get_mut(&self.token).ok_or(INTERNAL)?;
                 slot.witness = Some(witness);
                 slot.busy = false;
@@ -834,7 +844,7 @@ impl ContractClientRegistration {
 impl Drop for ContractClientRegistration {
     fn drop(&mut self) {
         if !self.committed {
-            let _ = registry(|r| {
+            let _ = release(|r| {
                 r.clients.remove(&self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
@@ -846,7 +856,7 @@ struct NativePrivateInputs(BTreeMap<String, Json>);
 impl Drop for NativePrivateInputs {
     fn drop(&mut self) {
         for value in self.0.values_mut() {
-            crate::control::wipe_json(value);
+            crate::host::private_json::wipe_json(value);
         }
     }
 }
@@ -862,8 +872,8 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
     inputs_len: usize,
     contract_state: *const u8,
     contract_state_len: usize,
-    ledger_parameters: *const u8,
-    ledger_parameters_len: usize,
+    chain_parameters: *const u8,
+    chain_parameters_len: usize,
     proof_parameters: *const u8,
     proof_parameters_len: usize,
     coins: *const u8,
@@ -890,10 +900,11 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
                 .contract_address
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            || !(1..=20).contains(&begin.k)
+            || !(1..=crate::circuit_keys::MAX_K).contains(&begin.k)
         {
             return Err(INVALID_ARGUMENT);
         }
+        let chain_parameters = unsafe { chain_input(chain_parameters, chain_parameters_len)? };
         let _work = Work::reserve()?;
         registry(|r| {
             if r.live_contexts() >= MAX_SESSIONS {
@@ -903,57 +914,45 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
             }
         })?;
 
-        let bundle = artifacts::verify_with_limit(
+        let bundle = artifacts::verify(
             &begin.bundle_directory,
             Some(&begin.trusted_manifest_sha256),
-            MAX_BUNDLE,
         )
-        .map_err(|error| {
-            if error.code == "limit_exceeded" {
-                LIMIT
-            } else {
-                INVALID_ARGUMENT
-            }
-        })?;
+        .map_err(bundle_status)?;
         if bundle.manifest().profile != begin.profile {
             return Err(INVALID_ARGUMENT);
         }
         let parameters = TrustedParameters::from_bytes(
-            unsafe { input(proof_parameters, proof_parameters_len, MAX_PARAMETERS)? },
+            unsafe {
+                input(
+                    proof_parameters,
+                    proof_parameters_len,
+                    TrustedParameters::MAX_BYTES,
+                )?
+            },
             begin.k,
             &begin.proof_parameters_sha256,
         )
         .map_err(|_| INVALID_ARGUMENT)?;
-        let ledger_parameters: ledger::structure::LedgerParameters =
-            decode_tagged(unsafe { input(ledger_parameters, ledger_parameters_len, MAX_BYTES)? })?;
-        let bundled_parameters: ledger::structure::LedgerParameters = decode_tagged(
-            bundle
-                .file(artifacts::Role::LedgerParameters)
-                .map_err(|_| INVALID_ARGUMENT)?,
-        )?;
         let plan: crate::Plan = serde_json::from_slice(
             bundle
                 .file(artifacts::Role::Plan)
                 .map_err(|_| INVALID_ARGUMENT)?,
         )
         .map_err(|_| INVALID_ARGUMENT)?;
-        let circuit = crate::zkir::IrSource::load(
+        let circuit = crate::load_circuit(
             bundle
                 .file(artifacts::Role::Circuit)
                 .map_err(|_| INVALID_ARGUMENT)?,
         )
         .map_err(|_| INVALID_ARGUMENT)?;
+        let k = bundle.key_size().map_err(bundle_status)?.k;
         if parameters.k() != begin.k
-            || circuit.k() != begin.k
+            || k != begin.k
             || !circuit.do_communications_commitment
             || plan.entrypoint.is_empty()
             || !crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref())
         {
-            return Err(INVALID_ARGUMENT);
-        }
-        let mut expected_parameters = bundled_parameters;
-        expected_parameters.fee_prices = ledger_parameters.fee_prices.clone();
-        if expected_parameters != ledger_parameters {
             return Err(INVALID_ARGUMENT);
         }
 
@@ -966,21 +965,15 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
             input(contract_state, contract_state_len, MAX_CONTRACT_STATE_BYTES)?
         })?;
         let entry = EntryPointBuf(plan.entrypoint.as_bytes().to_vec());
-        let verifier: VerifierKey = decode_tagged(
-            bundle
-                .file(artifacts::Role::VerifierKey)
-                .map_err(|_| INVALID_ARGUMENT)?,
-        )?;
-        verifier.init().map_err(|_| INVALID_ARGUMENT)?;
-        let matches_verifier = state
-            .operations
-            .get(&entry)
-            .is_some_and(|operation| operation.latest() == Some(&verifier));
-        if !matches_verifier {
+        bundle.check_keys(&parameters).map_err(bundle_status)?;
+        if !bundle
+            .installed_in(&state, &entry)
+            .map_err(|_| INVALID_ARGUMENT)?
+        {
             return Err(INVALID_ARGUMENT);
         }
         let mut snapshot = LedgerState::<crate::Db>::new(begin.network_id);
-        snapshot.parameters = Sp::new(ledger_parameters.clone());
+        snapshot.parameters = Sp::new(chain_parameters);
         snapshot.contract = snapshot.contract.insert(address, state.clone());
 
         let mut rng = unsafe { entropy(coins, coins_len)? };
@@ -995,7 +988,7 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
             address,
         );
         for value in source_inputs.values_mut() {
-            crate::control::wipe_json(value);
+            crate::host::private_json::wipe_json(value);
         }
         drop(source_inputs);
         let execution = execution.map_err(|_| INVALID_ARGUMENT)?;
@@ -1125,7 +1118,7 @@ pub unsafe extern "C" fn noctium_native_composition_owner_prove(
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_native_composition_owner_free(owner: u64) -> i32 {
     guard(|| {
-        registry(|r| {
+        release(|r| {
             let slot = r.composition_owners.get(&owner).ok_or(INVALID_HANDLE)?;
             if slot.busy {
                 return Err(INVALID_STATE);
@@ -1151,14 +1144,7 @@ pub(crate) fn native_target_context_snapshot(
         ))
     })?;
     let bundle =
-        artifacts::verify_with_limit(&directory, Some(target.manifest_sha256()), MAX_BUNDLE)
-            .map_err(|error| {
-                if error.code == "limit_exceeded" {
-                    LIMIT
-                } else {
-                    INVALID_ARGUMENT
-                }
-            })?;
+        artifacts::verify(&directory, Some(target.manifest_sha256())).map_err(bundle_status)?;
     target
         .authenticated_control_target(token, &bundle)
         .map_err(|_| INVALID_ARGUMENT)
@@ -1202,20 +1188,13 @@ pub unsafe extern "C" fn noctium_native_witness_target_begin(
                 Ok(())
             }
         })?;
-        let bundle = artifacts::verify_with_limit(
+        let bundle = artifacts::verify(
             &begin.bundle_directory,
             Some(&begin.trusted_manifest_sha256),
-            MAX_BUNDLE,
         )
-        .map_err(|error| {
-            if error.code == "limit_exceeded" {
-                LIMIT
-            } else {
-                INVALID_ARGUMENT
-            }
-        })?;
+        .map_err(bundle_status)?;
         let parameters = TrustedParameters::from_bytes(
-            unsafe { input(parameters, parameters_len, MAX_PARAMETERS)? },
+            unsafe { input(parameters, parameters_len, TrustedParameters::MAX_BYTES)? },
             begin.k,
             &begin.proof_parameters_sha256,
         )
@@ -1229,7 +1208,7 @@ pub unsafe extern "C" fn noctium_native_witness_target_begin(
                 begin.ttl,
                 &mut rng,
             )
-            .map_err(|_| INVALID_ARGUMENT)?,
+            .map_err(proof_status)?,
         );
         let result = encoded(json!({
             "abiVersion": 1,
@@ -1266,7 +1245,7 @@ pub unsafe extern "C" fn noctium_native_witness_target_begin(
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_native_target_context_free(token: u64) -> i32 {
     guard(|| {
-        registry(|r| {
+        release(|r| {
             if r.targets
                 .get(&token)
                 .ok_or(INVALID_HANDLE)?
@@ -1281,6 +1260,28 @@ pub extern "C" fn noctium_native_target_context_free(token: u64) -> i32 {
     })
 }
 
+fn limit_or_invalid(limit: bool) -> i32 {
+    if limit { LIMIT } else { INVALID_ARGUMENT }
+}
+
+fn bundle_status(error: artifacts::BundleError) -> i32 {
+    limit_or_invalid(error.is_limit())
+}
+
+fn proof_status(error: crate::proof::Error) -> i32 {
+    limit_or_invalid(error.is_limit())
+}
+
+pub(crate) fn request_payload(
+    prepared: &PreparedProof,
+    parameters: &TrustedParameters,
+    max_response_bytes: usize,
+) -> Result<Zeroizing<Vec<u8>>, i32> {
+    prepared
+        .private_request_payload(parameters, max_response_bytes)
+        .map_err(proof_status)
+}
+
 /// # Safety
 /// Descriptor, SRS and entropy buffers must remain valid until return. Private inputs stay in
 /// the completed Control session and are read only after bundle and SRS validation.
@@ -1290,6 +1291,8 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
     descriptor_len: usize,
     target_context: u64,
     control_session: u64,
+    chain_parameters: *const u8,
+    chain_parameters_len: usize,
     parameters: *const u8,
     parameters_len: usize,
     coins: *const u8,
@@ -1314,6 +1317,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
         {
             return Err(INVALID_ARGUMENT);
         }
+        let chain_parameters = unsafe { chain_input(chain_parameters, chain_parameters_len)? };
         let _work = Work::reserve()?;
         let (directory, target) = registry(|r| {
             if r.live_contexts() > MAX_SESSIONS {
@@ -1333,21 +1337,11 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
         {
             return Err(INVALID_ARGUMENT);
         }
-        let bundle = artifacts::verify_with_limit(
-            &directory,
-            Some(&begin.trusted_manifest_sha256),
-            MAX_BUNDLE,
-        )
-        .map_err(|error| {
-            if error.code == "limit_exceeded" {
-                LIMIT
-            } else {
-                INVALID_ARGUMENT
-            }
-        })?;
+        let bundle = artifacts::verify(&directory, Some(&begin.trusted_manifest_sha256))
+            .map_err(bundle_status)?;
         let parameters = Arc::new(
             TrustedParameters::from_bytes(
-                unsafe { input(parameters, parameters_len, MAX_PARAMETERS)? },
+                unsafe { input(parameters, parameters_len, TrustedParameters::MAX_BYTES)? },
                 begin.k,
                 &begin.proof_parameters_sha256,
             )
@@ -1375,10 +1369,11 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
                 &bundle,
                 &target,
                 std::mem::take(&mut inputs.values),
+                &chain_parameters,
                 begin.ttl,
                 &mut rng,
             )
-            .map_err(|_| INVALID_ARGUMENT)?,
+            .map_err(proof_status)?,
         );
         let (call_address, call_entrypoint) =
             prepared.call_target().map_err(|_| INVALID_ARGUMENT)?;
@@ -1387,21 +1382,10 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
         {
             return Err(INVALID_ARGUMENT);
         }
-        let payload = prepared
-            .private_request_payload(&parameters, begin.max_response_bytes)
-            .map_err(|_| INVALID_ARGUMENT)?;
-        if payload.len() > MAX_BYTES {
-            return Err(LIMIT);
-        }
-        let public_parameters: ledger::structure::LedgerParameters = serialize::tagged_deserialize(
-            bundle
-                .file(crate::artifacts::Role::LedgerParameters)
-                .map_err(|_| INVALID_ARGUMENT)?,
-        )
-        .map_err(|_| INVALID_ARGUMENT)?;
+        let payload = request_payload(&prepared, &parameters, begin.max_response_bytes)?;
         let deployment = prepared
             .deployment_intent()
-            .map(|intent| crate::native_client::prove_deployment(intent, &public_parameters))
+            .map(crate::native_client::proofless_deployment)
             .transpose()
             .map_err(|_| INVALID_ARGUMENT)?;
         let reservation = registry(|r| {
@@ -1456,7 +1440,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
             runtime,
         } = completed;
         for value in inputs.values_mut() {
-            crate::control::wipe_json(value);
+            crate::host::private_json::wipe_json(value);
         }
         registry(|r| {
             let context = r.targets.get(&target_context).ok_or(INTERNAL)?;
@@ -1497,6 +1481,8 @@ pub unsafe extern "C" fn noctium_native_begin(
     descriptor_len: usize,
     private_config: *const u8,
     private_len: usize,
+    chain_parameters: *const u8,
+    chain_parameters_len: usize,
     parameters: *const u8,
     parameters_len: usize,
     coins: *const u8,
@@ -1524,6 +1510,7 @@ pub unsafe extern "C" fn noctium_native_begin(
         {
             return Err(INVALID_ARGUMENT);
         }
+        let chain_parameters = unsafe { chain_input(chain_parameters, chain_parameters_len)? };
         let _work = Work::reserve()?;
         registry(|r| {
             if r.live_contexts() >= MAX_SESSIONS {
@@ -1532,52 +1519,36 @@ pub unsafe extern "C" fn noctium_native_begin(
                 Ok(())
             }
         })?;
-        let bundle = artifacts::verify_with_limit(
+        let bundle = artifacts::verify(
             &begin.bundle_directory,
             Some(&begin.trusted_manifest_sha256),
-            MAX_BUNDLE,
         )
-        .map_err(|error| {
-            if error.code == "limit_exceeded" {
-                LIMIT
-            } else {
-                INVALID_ARGUMENT
-            }
-        })?;
+        .map_err(bundle_status)?;
         let parameters = Arc::new(
             TrustedParameters::from_bytes(
-                unsafe { input(parameters, parameters_len, MAX_PARAMETERS)? },
+                unsafe { input(parameters, parameters_len, TrustedParameters::MAX_BYTES)? },
                 begin.k,
                 &begin.proof_parameters_sha256,
             )
             .map_err(|_| INVALID_ARGUMENT)?,
         );
+        bundle.check_keys(&*parameters).map_err(bundle_status)?;
         let mut rng = unsafe { entropy(coins, coins_len)? };
         // Retained public artifacts and SRS authenticate before private configuration is read.
         let prepared = Arc::new(
             PreparedProof::from_config(
                 &bundle,
                 unsafe { input(private_config, private_len, MAX_BYTES)? },
+                &chain_parameters,
                 begin.ttl,
                 &mut rng,
             )
-            .map_err(|_| INVALID_ARGUMENT)?,
+            .map_err(proof_status)?,
         );
-        let payload = prepared
-            .private_request_payload(&parameters, begin.max_response_bytes)
-            .map_err(|_| INVALID_ARGUMENT)?;
-        if payload.len() > MAX_BYTES {
-            return Err(LIMIT);
-        }
-        let public_parameters: ledger::structure::LedgerParameters = serialize::tagged_deserialize(
-            bundle
-                .file(crate::artifacts::Role::LedgerParameters)
-                .map_err(|_| INVALID_ARGUMENT)?,
-        )
-        .map_err(|_| INVALID_ARGUMENT)?;
+        let payload = request_payload(&prepared, &parameters, begin.max_response_bytes)?;
         let deployment = prepared
             .deployment_intent()
-            .map(|intent| crate::native_client::prove_deployment(intent, &public_parameters))
+            .map(crate::native_client::proofless_deployment)
             .transpose()
             .map_err(|_| INVALID_ARGUMENT)?;
         registry(|r| {
@@ -1658,7 +1629,11 @@ pub unsafe extern "C" fn noctium_native_private_request(
             }
             let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
             pending(s)?;
-            let bytes = s.payload.clone();
+            let mut bytes = Zeroizing::new(Vec::new());
+            bytes
+                .try_reserve_exact(s.payload.len())
+                .map_err(|_| LIMIT)?;
+            bytes.extend_from_slice(&s.payload);
             let token = r.token()?;
             r.private.insert(
                 token,
@@ -1813,7 +1788,7 @@ pub extern "C" fn noctium_native_cancel(session: u64) -> i32 {
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_native_free(session: u64) -> i32 {
     guard(|| {
-        registry(|r| {
+        release(|r| {
             r.sessions.remove(&session).ok_or(INVALID_HANDLE)?;
             r.revoke_private(session);
             Ok(())
@@ -1821,7 +1796,7 @@ pub extern "C" fn noctium_native_free(session: u64) -> i32 {
     })
 }
 unsafe fn length(token: u64, out: *mut usize, private: bool) -> i32 {
-    guard(|| {
+    guard_on_caller_stack(|| {
         if out.is_null() {
             return Err(INVALID_ARGUMENT);
         }
@@ -1848,7 +1823,7 @@ unsafe fn copy(
     written: *mut usize,
     private: bool,
 ) -> i32 {
-    guard(|| {
+    guard_on_caller_stack(|| {
         if written.is_null() {
             return Err(INVALID_ARGUMENT);
         }
@@ -1876,8 +1851,8 @@ unsafe fn copy(
     })
 }
 fn free(token: u64, private: bool) -> i32 {
-    guard(|| {
-        registry(|r| {
+    guard_on_caller_stack(|| {
+        release(|r| {
             if private {
                 r.private.remove(&token).ok_or(INVALID_HANDLE)?;
             } else {
@@ -1929,7 +1904,7 @@ buffers!(
 mod witness_status_tests;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -2055,14 +2030,16 @@ mod tests {
             unsafe { input(accepted_state.as_ptr(), accepted_state.len(), MAX_BYTES) },
             Err(LIMIT)
         ));
-        assert!(unsafe {
-            input(
-                accepted_state.as_ptr(),
-                accepted_state.len(),
-                MAX_CONTRACT_STATE_BYTES
-            )
-        }
-        .is_ok());
+        assert!(
+            unsafe {
+                input(
+                    accepted_state.as_ptr(),
+                    accepted_state.len(),
+                    MAX_CONTRACT_STATE_BYTES,
+                )
+            }
+            .is_ok()
+        );
 
         let oversized_state = vec![0; MAX_CONTRACT_STATE_BYTES + 1];
         assert!(matches!(
@@ -2070,52 +2047,366 @@ mod tests {
                 input(
                     oversized_state.as_ptr(),
                     oversized_state.len(),
-                    MAX_CONTRACT_STATE_BYTES
+                    MAX_CONTRACT_STATE_BYTES,
                 )
             },
             Err(LIMIT)
         ));
     }
 
+    pub(crate) fn turn_with_the_work_slots() -> MutexGuard<'static, ()> {
+        static TURN: Mutex<()> = Mutex::new(());
+        TURN.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn hold_every_work_slot() -> [Work; MAX_WORK] {
+        std::array::from_fn(|_| Work::reserve().unwrap())
+    }
+
     #[test]
-    fn full_width_opaque_read_result_has_a_separate_bounded_channel() {
-        let bytes = serde_json::to_vec(&json!({
+    fn a_busy_runtime_changes_no_client_state() {
+        let _turn = turn_with_the_work_slots();
+        let driver = crate::native_client::tests::prepared_driver();
+        let client = registry(|r| {
+            let token = r.token()?;
+            r.clients.insert(token, Some(driver));
+            Ok(token)
+        })
+        .unwrap();
+        let current = || {
+            registry(|r| {
+                let driver = r.clients[&client].as_ref().ok_or(INVALID_STATE)?;
+                Ok((driver.status(), driver.request()))
+            })
+            .unwrap()
+        };
+        let submit =
+            |out: &mut u64| unsafe { noctium_client_command(client, b"submit".as_ptr(), 6, out) };
+        let (before, _) = current();
+        assert_eq!(before["status"], "ready");
+        let mut result = u64::MAX;
+        let held = hold_every_work_slot();
+        assert_eq!(submit(&mut result), LIMIT);
+        assert_eq!(result, 0);
+        assert_eq!(current().0, before);
+        drop(held);
+        assert_eq!(submit(&mut result), OK);
+        assert_eq!(noctium_native_result_free(result), OK);
+
+        let pending = current().1.unwrap();
+        assert_eq!(pending.operation, "chain.snapshot.v1");
+        let mut request = 0;
+        assert_eq!(unsafe { noctium_client_request(client, &mut request) }, OK);
+        let (slot, dispatch) = ReplySlot::reserve(request).unwrap();
+        assert!(dispatch.is_some());
+        let mut duplicate = 0;
+        assert_eq!(
+            unsafe { noctium_client_service_failure(request, &mut duplicate) },
+            INVALID_STATE
+        );
+        drop(slot);
+        let snapshot = crate::native_client::tests::test_snapshot(pending.policy.clone());
+        let reply = service_reply(
+            request,
+            crate::native_client::ServiceReply::Snapshot(snapshot),
+        )
+        .unwrap();
+        let metadata = serde_json::to_vec(&json!({
             "abiVersion": 1,
-            "kind": "cell",
-            "value": {"kind": "opaqueBytes", "values": vec![255u8; MAX_BYTES]},
+            "requestId": pending.id.to_string(),
+            "operation": pending.operation,
+            "capability": pending.capability,
+            "schema": pending.schema,
+            "profile": crate::profile::NAME,
         }))
         .unwrap();
-        assert!(bytes.len() > MAX_BYTES);
-        assert!(bytes.len() <= MAX_OPAQUE_READ_RESULT_BYTES);
-        assert!(matches!(service_public_bytes(bytes.clone()), Err(LIMIT)));
-
-        let token = service_public_opaque_read_bytes(bytes.clone()).unwrap();
-        let mut copied = vec![0; bytes.len()];
-        let mut written = 0;
+        let resume = |out: &mut u64| unsafe {
+            noctium_client_resume(client, metadata.as_ptr(), metadata.len(), reply, out)
+        };
+        let held = hold_every_work_slot();
+        assert_eq!(resume(&mut result), LIMIT);
+        assert_eq!(result, 0);
+        assert_eq!(current().1.unwrap().id, pending.id);
+        drop(held);
+        assert_eq!(noctium_client_service_free(request), OK);
+        assert_eq!(noctium_client_service_free(reply), OK);
+        let mut retry = 0;
         assert_eq!(
-            unsafe {
-                copy(
-                    token,
-                    copied.as_mut_ptr(),
-                    copied.len(),
-                    &mut written,
-                    false,
-                )
-            },
+            unsafe { noctium_client_request_or_reply(client, &mut request, &mut retry) },
             OK
         );
-        assert_eq!(written, bytes.len());
-        assert_eq!(copied, bytes);
-        assert_eq!(free(token, false), OK);
+        assert_eq!((request, retry), (0, reply));
+        assert_eq!(resume(&mut result), OK);
+        assert_eq!(noctium_native_result_free(result), OK);
+        assert_eq!(current().1.unwrap().operation, "journal.persist.v1");
+        assert_eq!(noctium_client_service_free(reply), INVALID_HANDLE);
+        assert_eq!(
+            unsafe { noctium_client_request_or_reply(client, &mut request, &mut retry) },
+            OK
+        );
+        assert_ne!(request, 0);
+        assert_eq!(retry, 0);
+        let mut journal_reply = 0;
+        assert_eq!(
+            unsafe { noctium_client_service_failure(request, &mut journal_reply) },
+            OK
+        );
+        let pending = current().1.unwrap();
+        let metadata = serde_json::to_vec(&json!({
+            "abiVersion": 1, "requestId": pending.id.to_string(), "operation": pending.operation,
+            "capability": pending.capability, "schema": pending.schema, "profile": crate::profile::NAME,
+        })).unwrap();
+        let resume = |reply, out: &mut u64| unsafe {
+            noctium_client_resume(client, metadata.as_ptr(), metadata.len(), reply, out)
+        };
+        let mut held = Vec::new();
+        for _ in 0..MAX_RESULTS {
+            assert_eq!(unsafe { noctium_client_advance(client, &mut result) }, OK);
+            held.push(result);
+        }
+        assert_eq!(resume(journal_reply, &mut result), LIMIT);
+        assert_eq!(result, 0);
+        assert_eq!(noctium_client_service_free(request), OK);
+        assert_eq!(noctium_client_service_free(journal_reply), OK);
+        assert_eq!(noctium_native_result_free(held.pop().unwrap()), OK);
+        assert_eq!(unsafe { noctium_client_request(client, &mut request) }, OK);
+        #[cfg(feature = "localnet")]
+        {
+            assert_eq!(
+                unsafe {
+                    crate::localnet_ffi::noctium_localnet_resolve(
+                        0,
+                        request,
+                        0,
+                        std::ptr::null(),
+                        0,
+                        &mut retry,
+                    )
+                },
+                OK
+            );
+            assert_eq!(retry, journal_reply);
+        }
+        assert_eq!(
+            unsafe { noctium_client_service_failure(request, &mut retry) },
+            OK
+        );
+        assert_eq!(retry, journal_reply);
+        assert_eq!(resume(retry, &mut result), OK);
+        assert_eq!(noctium_native_result_free(result), OK);
+        assert_eq!(noctium_client_service_free(retry), INVALID_HANDLE);
+        for token in held {
+            assert_eq!(noctium_native_result_free(token), OK);
+        }
+        registry(|r| {
+            r.clients.remove(&client);
+            client_revoke(r, client);
+            Ok(())
+        })
+        .unwrap();
+    }
 
-        assert!(matches!(
-            service_public_opaque_read_bytes(vec![0; MAX_OPAQUE_READ_RESULT_BYTES + 1]),
-            Err(LIMIT)
-        ));
+    /// Run one test of this binary in a child process, so a poisoned registry stays there.
+    pub(crate) fn in_child(name: &str) -> bool {
+        const CHILD: &str = "NOCTIUM_POISONED_REGISTRY_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            return true;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        false
+    }
+
+    pub(crate) fn poison() {
+        assert_eq!(guard(|| registry(|_| panic!("poison"))), INTERNAL);
+        assert_eq!(registry(|_| Ok(())), Err(INTERNAL));
+    }
+
+    #[test]
+    fn a_poisoned_registry_still_releases_handles() {
+        if !in_child("native_ffi::tests::a_poisoned_registry_still_releases_handles") {
+            return;
+        }
+        let (result, idle, submitting) = registry(|r| {
+            let result = r.result(vec![1])?;
+            let idle = r.token()?;
+            r.clients
+                .insert(idle, Some(crate::native_client::tests::settled_driver()));
+            let submitting = r.token()?;
+            let mut driver = crate::native_client::tests::prepared_driver();
+            driver
+                .command(crate::native_client::Command::Submit)
+                .map_err(|_| INTERNAL)?;
+            r.clients.insert(submitting, Some(driver));
+            Ok((result, idle, submitting))
+        })
+        .unwrap();
+        let lease = Work::reserve().unwrap();
+        poison();
+        assert_eq!(noctium_native_result_free(result), OK);
+        assert_eq!(noctium_native_result_free(result), INVALID_HANDLE);
+        // Release never skips the durable-record check.
+        assert_eq!(noctium_client_detach(submitting), INVALID_STATE);
+        assert_eq!(noctium_client_detach(idle), OK);
+        assert_eq!(noctium_client_service_free(1), INVALID_HANDLE);
+        drop(lease);
+        let Err(poisoned) = REGISTRY.get().unwrap().lock() else {
+            panic!("expected a poisoned registry")
+        };
+        assert_eq!(poisoned.into_inner().active_work, 0);
+    }
+
+    #[test]
+    fn a_result_over_the_size_limit_or_the_free_places_is_refused() {
+        let mut registry = Registry::default();
+        let largest = registry.result(vec![1; MAX_BYTES]).unwrap();
+        assert_eq!(registry.result(vec![1; MAX_BYTES + 1]), Err(LIMIT));
+        assert_eq!(registry.results.len(), 1);
+        for _ in 1..MAX_RESULTS {
+            registry.result(vec![1]).unwrap();
+        }
+        assert_eq!(registry.result(vec![1]), Err(LIMIT));
+        registry.results.remove(&largest).unwrap();
+        assert!(registry.result(vec![1]).is_ok());
+    }
+
+    struct CompletedSession {
+        source: u64,
+        from_witness: bool,
+        deployment: crate::proof::ProvedNativeIntent,
+        descriptor: Vec<u8>,
+        setup: Vec<u8>,
+    }
+
+    impl CompletedSession {
+        fn start_client(&self, descriptor: &[u8], client: &mut u64) -> i32 {
+            let (bytes, length) = (descriptor.as_ptr(), descriptor.len());
+            let (setup, setup_length) = (self.setup.as_ptr(), self.setup.len());
+            unsafe {
+                if self.from_witness {
+                    noctium_client_start_from_witness(self.source, bytes, length, client)
+                } else {
+                    noctium_client_start(self.source, 1, bytes, length, setup, setup_length, client)
+                }
+            }
+        }
+
+        fn remove(self) {
+            registry(|r| {
+                r.sessions.remove(&self.source);
+                Ok(())
+            })
+            .unwrap();
+        }
+    }
+
+    fn completed_session(from_witness: bool) -> CompletedSession {
+        let proved = crate::native_client::tests::proved_session();
+        let source = registry(|r| {
+            let source = r.token()?;
+            r.sessions.insert(
+                source,
+                Session {
+                    prepared: None,
+                    parameters: None,
+                    payload: Zeroizing::new(Vec::new()),
+                    request_id: source,
+                    capability: "test".into(),
+                    manifest: "0".repeat(64),
+                    max_response: MAX_BYTES,
+                    phase: Phase::Complete(Vec::new()),
+                    local_started: true,
+                    proved: Some(crate::proof::ProvedIntent::test_unbound(proved.call)),
+                    deployment: Some(proved.deployment.clone()),
+                    client_started: [false; 2],
+                    source_runtime: from_witness.then_some(proved.runtime),
+                    witness_context: from_witness.then_some(1),
+                },
+            );
+            Ok(source)
+        })
+        .unwrap();
+        CompletedSession {
+            source,
+            from_witness,
+            deployment: proved.deployment,
+            descriptor: proved.descriptor,
+            setup: proved.setup,
+        }
+    }
+
+    fn start_call(from_witness: bool) -> (u64, crate::proof::ProvedNativeIntent) {
+        let session = completed_session(from_witness);
+        let deployment = session.deployment.clone();
+        let mut client = 0;
+        assert_eq!(session.start_client(&session.descriptor, &mut client), OK);
+        session.remove();
+        (client, deployment)
+    }
+
+    #[test]
+    fn a_client_start_needs_the_profile_of_the_library() {
+        let _turn = turn_with_the_work_slots();
+        for (from_witness, profile, expected) in [
+            (false, crate::profile::NAME, OK),
+            (false, "other-profile", INVALID_ARGUMENT),
+            (true, crate::profile::NAME, OK),
+            (true, "other-profile", INVALID_ARGUMENT),
+        ] {
+            let session = completed_session(from_witness);
+            let mut descriptor: serde_json::Value =
+                serde_json::from_slice(&session.descriptor).unwrap();
+            assert_eq!(descriptor["policy"]["profile"], crate::profile::NAME);
+            descriptor["policy"]["profile"] = json!(profile);
+            let mut client = 99;
+            let status = session.start_client(descriptor.to_string().as_bytes(), &mut client);
+            session.remove();
+            let started = registry(|r| Ok(r.clients.remove(&client).is_some())).unwrap();
+            assert_eq!(
+                (status, client != 0, started),
+                (expected, expected == OK, expected == OK),
+                "{profile}, from a witness: {from_witness}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_session_call_on_a_replaced_state_never_asks_the_wallet() {
+        let _turn = turn_with_the_work_slots();
+        for (from_witness, changed) in [(false, true), (false, false), (true, true), (true, false)]
+        {
+            let (client, deployment) = start_call(from_witness);
+            let mut result = 0;
+            let prepare = |out: &mut u64| unsafe {
+                noctium_client_command(client, b"prepare".as_ptr(), 7, out)
+            };
+            assert_eq!(prepare(&mut result), OK);
+            assert_eq!(noctium_native_result_free(result), OK);
+            let (asked, status) = registry(|r| {
+                let driver = r.clients.get_mut(&client).ok_or(INVALID_HANDLE)?;
+                let driver = driver.as_mut().ok_or(INVALID_STATE)?;
+                let asked = driver.answer_snapshot(&deployment, changed);
+                let status = driver.status();
+                r.clients.remove(&client);
+                Ok((asked, status))
+            })
+            .unwrap();
+            if changed {
+                assert_eq!(asked, None);
+                assert_eq!(status["error"], "noctium_client_StaleState");
+            } else {
+                assert_eq!(asked, Some("funding.native.v1"), "{status}");
+            }
+        }
     }
 
     #[test]
     fn live_work_slots_survive_cancellation_and_free_until_owned_work_returns() {
+        let _turn = turn_with_the_work_slots();
         let first = Work::reserve().unwrap();
         let second = Work::reserve().unwrap();
         let (a, b) = registry(|r| {
@@ -2167,7 +2458,8 @@ pub(crate) struct ServiceRequest {
 struct ServiceResponse {
     owner: u64,
     request_id: u64,
-    value: crate::native_client::ServiceReply,
+    value: Option<crate::native_client::ServiceReply>,
+    retry: bool,
 }
 const MAX_SERVICES: usize = 16;
 #[derive(Deserialize)]
@@ -2207,15 +2499,15 @@ impl ClientLease {
 impl Drop for ClientLease {
     fn drop(&mut self) {
         let value = self.driver.take();
-        let _ = registry(|r| {
+        let _ = release(|r| {
             let slot = r.clients.get_mut(&self.token).ok_or(INTERNAL)?;
             *slot = value;
             Ok(())
         });
     }
 }
-fn client_poll(token: u64) -> Result<serde_json::Value, i32> {
-    let _work = Work::reserve()?;
+/// Poll under a reservation that the caller made before it changed the client.
+fn client_poll(token: u64, _work: &Work) -> Result<serde_json::Value, i32> {
     let mut lease = ClientLease::take(token)?;
     lease.driver()?.poll().map_err(|_| INVALID_STATE)?;
     let status = lease.driver()?.status();
@@ -2233,63 +2525,114 @@ fn client_poll(token: u64) -> Result<serde_json::Value, i32> {
     })?;
     Ok(status)
 }
-fn client_result(value: serde_json::Value, out: *mut u64) -> Result<(), i32> {
-    let bytes = encoded(value)?;
-    registry(|r| {
-        let token = r.result(bytes)?;
+/// The work and result slots of one client call. Reserve both before the call changes the client,
+/// so that `LIMIT` always means that nothing happened and the same call can be repeated.
+struct ClientCall {
+    work: Work,
+    result: ResultRegistration,
+}
+impl ClientCall {
+    fn reserve() -> Result<Self, i32> {
+        Ok(Self {
+            work: Work::reserve()?,
+            result: ResultRegistration::reserve()?,
+        })
+    }
+
+    fn poll(self, client: u64, out: *mut u64) -> Result<(), i32> {
+        let status = encoded(client_poll(client, &self.work)?)?;
+        let token = self.result.commit(status)?;
         unsafe { out.write(token) }
         Ok(())
-    })
+    }
 }
-pub(crate) fn service_request(token: u64) -> Result<ServiceRequest, i32> {
-    registry(|r| {
-        if r.replies.len() >= MAX_SERVICES {
-            return Err(LIMIT);
-        }
-        let q = r.requests.get(&token).ok_or(INVALID_HANDLE)?;
-        let current = r
-            .clients
-            .get(&q.owner)
-            .and_then(Option::as_ref)
-            .and_then(|d| d.request())
-            .ok_or(INVALID_STATE)?;
-        if current.id != q.request.id {
-            return Err(INVALID_STATE);
-        }
-        Ok(q.clone())
-    })
+fn service_request(r: &Registry, token: u64) -> Result<ServiceRequest, i32> {
+    let q = r.requests.get(&token).ok_or(INVALID_HANDLE)?;
+    let current = r
+        .clients
+        .get(&q.owner)
+        .and_then(Option::as_ref)
+        .and_then(|d| d.request())
+        .ok_or(INVALID_STATE)?;
+    if current.id != q.request.id {
+        return Err(INVALID_STATE);
+    }
+    Ok(q.clone())
 }
-pub(crate) fn service_reply(
-    token: u64,
-    value: crate::native_client::ServiceReply,
-) -> Result<u64, i32> {
-    registry(|r| {
-        if r.replies.len() >= MAX_SERVICES {
-            return Err(LIMIT);
+
+fn existing_reply(r: &Registry, owner: u64, id: u64) -> Result<Option<u64>, i32> {
+    for (&token, response) in &r.replies {
+        if response.owner == owner && response.request_id == id {
+            return response
+                .value
+                .as_ref()
+                .map(|_| Some(token))
+                .ok_or(INVALID_STATE);
         }
-        let q = r.requests.get(&token).ok_or(INVALID_HANDLE)?;
-        let current = r
-            .clients
-            .get(&q.owner)
-            .and_then(Option::as_ref)
-            .and_then(|d| d.request())
-            .ok_or(INVALID_STATE)?;
-        if current.id != q.request.id || !current.accepts(&value) {
+    }
+    Ok(None)
+}
+
+pub(crate) struct ReplySlot(u64);
+
+impl Drop for ReplySlot {
+    fn drop(&mut self) {
+        let mut r = lock().unwrap_or_else(PoisonError::into_inner);
+        if r.replies.get(&self.0).is_some_and(|q| q.value.is_none()) {
+            r.replies.remove(&self.0);
+        }
+    }
+}
+
+impl ReplySlot {
+    pub(crate) fn reserve(request: u64) -> Result<(Self, Option<ServiceRequest>), i32> {
+        registry(|r| {
+            let q = service_request(r, request)?;
+            if let Some(token) = existing_reply(r, q.owner, q.request.id)? {
+                return Ok((Self(token), None));
+            }
+            if r.replies.len() >= MAX_SERVICES {
+                return Err(LIMIT);
+            }
+            let token = r.token()?;
+            r.replies.insert(
+                token,
+                ServiceResponse {
+                    owner: q.owner,
+                    request_id: q.request.id,
+                    value: None,
+                    retry: false,
+                },
+            );
+            Ok((Self(token), Some(q)))
+        })
+    }
+
+    pub(crate) fn token(&self) -> u64 {
+        self.0
+    }
+
+    pub(crate) fn commit(
+        &self,
+        q: &ServiceRequest,
+        value: crate::native_client::ServiceReply,
+    ) -> Result<(), i32> {
+        if !q.request.accepts(&value) {
             return Err(INVALID_RESPONSE);
         }
-        let owner = q.owner;
-        let request_id = q.request.id;
-        let token = r.token()?;
-        r.replies.insert(
-            token,
-            ServiceResponse {
-                owner,
-                request_id,
-                value,
-            },
-        );
-        Ok(token)
-    })
+        registry(|r| {
+            r.replies.get_mut(&self.0).ok_or(INVALID_HANDLE)?.value = Some(value);
+            Ok(())
+        })
+    }
+}
+
+fn service_reply(request: u64, value: crate::native_client::ServiceReply) -> Result<u64, i32> {
+    let (slot, pending) = ReplySlot::reserve(request)?;
+    if let Some(q) = pending {
+        slot.commit(&q, value)?;
+    }
+    Ok(slot.token())
 }
 /// # Safety
 /// All input/output pointers must remain valid until return. Setup is a separate private channel.
@@ -2330,8 +2673,8 @@ pub unsafe extern "C" fn noctium_client_start(
             else {
                 return Err(INTERNAL);
             };
+            let deploy = s.deployment.as_ref().ok_or(INVALID_STATE)?;
             let contract = if kind == 0 {
-                let deploy = s.deployment.as_ref().ok_or(INVALID_STATE)?;
                 let Some(ledger::structure::ContractAction::Deploy(d)) =
                     deploy.actions.iter_deref().next()
                 else {
@@ -2346,10 +2689,19 @@ pub unsafe extern "C" fn noctium_client_start(
                         .map_err(|_| INTERNAL)?,
                 }
             } else {
-                crate::native_client::Contract::Proved(proved.native().clone())
+                crate::native_client::Contract::call(proved)
             };
-            let driver = crate::native_client::Driver::start(descriptor, setup, contract)
+            let proved_state = (kind == 1)
+                .then(|| crate::native_client::proved_deployment_state(&contract, deploy))
+                .transpose()
+                .map_err(|_| INTERNAL)?;
+            let mut driver = crate::native_client::Driver::start(descriptor, setup, contract)
                 .map_err(|_| INVALID_ARGUMENT)?;
+            if let Some(proved_state) = proved_state {
+                driver
+                    .require_deployed_state(proved_state)
+                    .map_err(|_| INTERNAL)?;
+            }
             let token = r.token()?;
             r.clients.insert(token, Some(driver));
             r.sessions.get_mut(&source).ok_or(INTERNAL)?.client_started[kind as usize] = true;
@@ -2388,13 +2740,19 @@ pub unsafe extern "C" fn noctium_client_start_from_witness(
                 return Err(INVALID_STATE);
             }
             let proved = session.proved.as_ref().ok_or(INVALID_STATE)?;
-            let contract = crate::native_client::Contract::Proved(proved.native().clone());
-            let driver = crate::native_client::Driver::start_with_runtime(
+            let contract = crate::native_client::Contract::call(proved);
+            let deployment = session.deployment.as_ref().ok_or(INVALID_STATE)?;
+            let proved_state = crate::native_client::proved_deployment_state(&contract, deployment)
+                .map_err(|_| INTERNAL)?;
+            let mut driver = crate::native_client::Driver::start_with_runtime(
                 descriptor,
                 &mut session.source_runtime,
                 contract,
             )
             .map_err(|_| INVALID_ARGUMENT)?;
+            driver
+                .require_deployed_state(proved_state)
+                .map_err(|_| INTERNAL)?;
             session.client_started[1] = true;
             r.clients.insert(token, Some(driver));
             unsafe { out_client.write(token) };
@@ -2403,32 +2761,44 @@ pub unsafe extern "C" fn noctium_client_start_from_witness(
     })
 }
 /// # Safety
-/// Descriptor/context and writable output token must remain valid until return. No private witness is required.
+/// Every input must remain readable until return and `out_client` must be writable.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_client_recover(
+pub unsafe extern "C" fn noctium_client_recover_checked(
     descriptor: *const u8,
     descriptor_len: usize,
     context: *const u8,
     context_len: usize,
+    transaction_id: *const u8,
+    transaction_id_len: usize,
     out_client: *mut u64,
 ) -> i32 {
     guard(|| {
         unsafe { output(out_client)? };
-        let d =
-            serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
-                .map_err(|_| INVALID_ARGUMENT)?;
+        let descriptor = unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? };
+        let descriptor = serde_json::from_slice(descriptor).map_err(|_| INVALID_ARGUMENT)?;
         let context = unsafe { input(context, context_len, MAX_RECOVERY_CONTEXT)? };
+        let transaction_id = unsafe { input(transaction_id, transaction_id_len, 64)? };
+        let transaction_id = std::str::from_utf8(transaction_id).map_err(|_| INVALID_ARGUMENT)?;
         let driver =
-            crate::native_client::Driver::recover(d, context).map_err(|_| INVALID_ARGUMENT)?;
-        registry(|r| {
-            if r.live_contexts() >= MAX_SESSIONS {
-                return Err(LIMIT);
-            }
-            let token = r.token()?;
-            r.clients.insert(token, Some(driver));
-            unsafe { out_client.write(token) }
-            Ok(())
-        })
+            crate::native_client::Driver::recover_checked(descriptor, context, transaction_id);
+        unsafe { register_recovery(driver, out_client) }
+    })
+}
+/// # Safety
+/// `out_client` must be writable.
+unsafe fn register_recovery(
+    driver: Result<crate::native_client::Driver, crate::client::Error>,
+    out_client: *mut u64,
+) -> Result<(), i32> {
+    let driver = driver.map_err(|_| INVALID_ARGUMENT)?;
+    registry(|r| {
+        if r.live_contexts() >= MAX_SESSIONS {
+            return Err(LIMIT);
+        }
+        let token = r.token()?;
+        r.clients.insert(token, Some(driver));
+        unsafe { out_client.write(token) }
+        Ok(())
     })
 }
 /// # Safety
@@ -2446,6 +2816,7 @@ pub unsafe extern "C" fn noctium_client_command(
             .ok()
             .and_then(crate::native_client::Command::parse)
             .ok_or(INVALID_ARGUMENT)?;
+        let call = ClientCall::reserve()?;
         {
             let mut lease = ClientLease::take(client)?;
             lease
@@ -2453,7 +2824,7 @@ pub unsafe extern "C" fn noctium_client_command(
                 .command(command)
                 .map_err(|_| INVALID_STATE)?;
         }
-        client_result(client_poll(client)?, out_result)
+        call.poll(client, out_result)
     })
 }
 /// # Safety
@@ -2462,19 +2833,34 @@ pub unsafe extern "C" fn noctium_client_command(
 pub unsafe extern "C" fn noctium_client_advance(client: u64, out_result: *mut u64) -> i32 {
     guard(|| {
         unsafe { output(out_result)? };
-        client_result(client_poll(client)?, out_result)
+        ClientCall::reserve()?.poll(client, out_result)
     })
 }
 /// # Safety
 /// out_request must reference a writable opaque service token.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_client_request(client: u64, out_request: *mut u64) -> i32 {
+    unsafe { client_request(client, out_request, None) }
+}
+
+/// # Safety
+/// Both outputs must be writable and distinct.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_client_request_or_reply(
+    client: u64,
+    out_request: *mut u64,
+    out_reply: *mut u64,
+) -> i32 {
+    unsafe { client_request(client, out_request, Some(out_reply)) }
+}
+
+unsafe fn client_request(client: u64, out_request: *mut u64, out_reply: Option<*mut u64>) -> i32 {
     guard(|| {
         unsafe { output(out_request)? };
+        if let Some(out) = out_reply {
+            unsafe { output(out)? };
+        }
         registry(|r| {
-            if r.requests.len() >= MAX_SERVICES {
-                return Err(LIMIT);
-            }
             let request = r
                 .clients
                 .get(&client)
@@ -2483,6 +2869,15 @@ pub unsafe extern "C" fn noctium_client_request(client: u64, out_request: *mut u
                 .ok_or(INVALID_STATE)?
                 .request()
                 .ok_or(INVALID_STATE)?;
+            if let Some(out) = out_reply
+                && let Some(token) = existing_reply(r, client, request.id)?
+            {
+                unsafe { out.write(token) }
+                return Ok(());
+            }
+            if r.requests.len() >= MAX_SERVICES {
+                return Err(LIMIT);
+            }
             let token = r.token()?;
             r.requests.insert(
                 token,
@@ -2517,6 +2912,7 @@ pub unsafe extern "C" fn noctium_client_resume(
             .ok()
             .filter(|v| v.to_string() == m.request_id && *v > 0)
             .ok_or(INVALID_RESPONSE)?;
+        let call = ClientCall::reserve();
         registry(|r| {
             let d = r
                 .clients
@@ -2525,7 +2921,7 @@ pub unsafe extern "C" fn noctium_client_resume(
                 .as_ref()
                 .ok_or(INVALID_STATE)?;
             let q = d.request().ok_or(INVALID_STATE)?;
-            let response = r.replies.get(&reply).ok_or(INVALID_HANDLE)?;
+            let response = r.replies.get_mut(&reply).ok_or(INVALID_HANDLE)?;
             if m.abi_version != 1
                 || m.profile != crate::profile::NAME
                 || m.operation != q.operation
@@ -2534,11 +2930,21 @@ pub unsafe extern "C" fn noctium_client_resume(
                 || id != q.id
                 || response.owner != client
                 || response.request_id != id
-                || !q.accepts(&response.value)
+                || !q.accepts(response.value.as_ref().ok_or(INVALID_STATE)?)
             {
                 return Err(INVALID_RESPONSE);
             }
-            let value = r.replies.remove(&reply).ok_or(INTERNAL)?.value;
+            if let Err(code) = &call {
+                if *code == LIMIT {
+                    response.retry = true;
+                }
+                return Err(*code);
+            }
+            let value = r
+                .replies
+                .remove(&reply)
+                .and_then(|q| q.value)
+                .ok_or(INTERNAL)?;
             r.clients
                 .get(&client)
                 .and_then(Option::as_ref)
@@ -2548,7 +2954,7 @@ pub unsafe extern "C" fn noctium_client_resume(
             client_revoke(r, client);
             Ok(())
         })?;
-        client_result(client_poll(client)?, out_result)
+        call?.poll(client, out_result)
     })
 }
 /// # Safety
@@ -2572,7 +2978,12 @@ pub unsafe extern "C" fn noctium_client_private_request(
     guard(|| {
         unsafe { output(out_payload)? };
         let _work = Work::reserve()?;
-        let q = service_request(request)?;
+        let q = registry(|r| {
+            if r.replies.len() >= MAX_SERVICES {
+                return Err(LIMIT);
+            }
+            service_request(r, request)
+        })?;
         let bytes = q.request.private_bytes().map_err(|_| INVALID_STATE)?;
         if bytes.len() > 32 * 1024 * 1024 {
             return Err(LIMIT);
@@ -2606,7 +3017,15 @@ pub unsafe extern "C" fn noctium_client_private_request(
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_client_service_free(token: u64) -> i32 {
     guard(|| {
-        registry(|r| {
+        release(|r| {
+            if let Some(response) = r.replies.get(&token) {
+                if response.retry {
+                    return Ok(());
+                }
+                if response.value.is_none() {
+                    return Err(INVALID_HANDLE);
+                }
+            }
             if r.requests.remove(&token).is_none() && r.replies.remove(&token).is_none() {
                 return Err(INVALID_HANDLE);
             }
@@ -2617,7 +3036,7 @@ pub extern "C" fn noctium_client_service_free(token: u64) -> i32 {
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_client_detach(client: u64) -> i32 {
     guard(|| {
-        registry(|r| {
+        release(|r| {
             let d = r
                 .clients
                 .get(&client)
@@ -2682,7 +3101,10 @@ pub unsafe extern "C" fn noctium_client_receipt_state(client: u64, out_result: *
 /// # Safety
 /// out_private must reference writable memory. The context contains private host data.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_client_recovery_context(client: u64, out_private: *mut u64) -> i32 {
+pub unsafe extern "C" fn noctium_client_recovery_context(
+    client: u64,
+    out_private: *mut u64,
+) -> i32 {
     guard(|| {
         unsafe { output(out_private)? };
         registry(|r| {
@@ -2701,7 +3123,13 @@ pub unsafe extern "C" fn noctium_client_recovery_context(client: u64, out_privat
                 return Err(LIMIT);
             }
             let bytes = Zeroizing::new(context.to_vec());
-            r.private.insert(token, Private { bytes, owner: client });
+            r.private.insert(
+                token,
+                Private {
+                    bytes,
+                    owner: client,
+                },
+            );
             unsafe { out_private.write(token) };
             Ok(())
         })
@@ -2710,9 +3138,6 @@ pub unsafe extern "C" fn noctium_client_recovery_context(client: u64, out_privat
 
 pub(crate) fn service_public_bytes(bytes: Vec<u8>) -> Result<u64, i32> {
     registry(|r| r.result(bytes))
-}
-pub(crate) fn service_public_opaque_read_bytes(bytes: Vec<u8>) -> Result<u64, i32> {
-    registry(|r| r.result_with_limit(bytes, MAX_OPAQUE_READ_RESULT_BYTES))
 }
 pub(crate) fn service_private_bytes(owner: u64, bytes: Zeroizing<Vec<u8>>) -> Result<u64, i32> {
     registry(|r| {
@@ -2725,7 +3150,7 @@ pub(crate) fn service_private_bytes(owner: u64, bytes: Zeroizing<Vec<u8>>) -> Re
     })
 }
 pub(crate) fn service_private_revoke(owner: u64) {
-    let _ = registry(|r| {
+    let _ = release(|r| {
         r.revoke_private(owner);
         Ok(())
     });
@@ -2748,56 +3173,29 @@ fn validate_contract_target_begin(begin: &ContractTargetBegin) -> Result<(), i32
 fn verify_contract_bundle(
     begin: &ContractBundleBegin,
     profile: &str,
-    remaining_bytes: &mut u64,
 ) -> Result<artifacts::VerifiedBundle, i32> {
     if begin.bundle_directory.as_os_str().len() > 4096 {
         return Err(INVALID_ARGUMENT);
     }
-    let bundle = artifacts::verify_with_limit(
+    let bundle = artifacts::verify(
         &begin.bundle_directory,
         Some(&begin.trusted_manifest_sha256),
-        *remaining_bytes,
     )
-    .map_err(|error| {
-        if error.code == "limit_exceeded" {
-            LIMIT
-        } else {
-            INVALID_ARGUMENT
-        }
-    })?;
+    .map_err(bundle_status)?;
     if bundle.manifest().profile != profile {
         return Err(INVALID_ARGUMENT);
     }
-    *remaining_bytes = bundle
-        .manifest()
-        .entries
-        .iter()
-        .try_fold(*remaining_bytes, |budget, entry| {
-            budget.checked_sub(entry.size)
-        })
-        .ok_or(LIMIT)?;
     Ok(bundle)
 }
 
 fn verify_contract_bundle_set(
     begin: &ContractTargetBegin,
-    remaining_bytes: &mut u64,
 ) -> Result<artifacts::ContractBundleSet, i32> {
     let mut bundles = Vec::with_capacity(begin.operations.len());
     for operation in &begin.operations {
-        bundles.push(verify_contract_bundle(
-            operation,
-            &begin.profile,
-            remaining_bytes,
-        )?);
+        bundles.push(verify_contract_bundle(operation, &begin.profile)?);
     }
-    artifacts::ContractBundleSet::new(bundles).map_err(|error| {
-        if error.code == "limit_exceeded" {
-            LIMIT
-        } else {
-            INVALID_ARGUMENT
-        }
-    })
+    artifacts::ContractBundleSet::new(bundles).map_err(bundle_status)
 }
 
 #[cfg(feature = "localnet")]
@@ -2861,8 +3259,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_begin(
                 .map_err(|_| INVALID_ARGUMENT)?;
         validate_contract_target_begin(&begin)?;
         let _work = Work::reserve()?;
-        let mut remaining_bytes = MAX_BUNDLE;
-        let bundles = verify_contract_bundle_set(&begin, &mut remaining_bytes)?;
+        let bundles = verify_contract_bundle_set(&begin)?;
         let (contract_name, operations) = contract_set_details(&bundles);
         let mut rng = unsafe { entropy(coins, coins_len)? };
         let target = crate::proof::WitnessContractTarget::from_state_config(
@@ -2871,7 +3268,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_begin(
             begin.ttl,
             &mut rng,
         )
-        .map_err(|_| INVALID_ARGUMENT)?;
+        .map_err(proof_status)?;
         let metadata = contract_target_metadata(&target, &contract_name, &operations, begin.ttl)?;
         let target = Arc::new(target);
         registry(|r| {
@@ -2969,15 +3366,13 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
         })
         .map_err(|_| INVALID_ARGUMENT)?;
         let _work = Work::reserve()?;
-        let mut remaining_bytes = MAX_BUNDLE;
-        let bundles = verify_contract_bundle_set(&begin, &mut remaining_bytes)?;
+        let bundles = verify_contract_bundle_set(&begin)?;
         let (contract_name, operations) = contract_set_details(&bundles);
         let mut rng = unsafe { entropy(coins, coins_len)? };
         let state_config = unsafe { input(state_config, state_config_len, MAX_BYTES)? };
         let target = if let Some(staged) = staged_verifier {
             let bootstrap_key = decode_bootstrap_verifier(&staged.bootstrap_key_hex)?;
-            let prior =
-                verify_contract_bundle(&staged.prior, &begin.profile, &mut remaining_bytes)?;
+            let prior = verify_contract_bundle(&staged.prior, &begin.profile)?;
             crate::proof::WitnessContractTarget::from_staged_verifier_replacement_config(
                 bundles,
                 &prior,
@@ -2994,15 +3389,17 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
                 &mut rng,
             )
         }
-        .map_err(|_| INVALID_ARGUMENT)?;
+        .map_err(proof_status)?;
         let store = crate::localnet::journal::DirectoryJournal::new(
             &begin.journal_directory,
             Duration::from_secs(2),
         )
         .map_err(|_| INVALID_ARGUMENT)?;
         // Check the same authoritative record used to reconstruct the deployment.
-        let attempt = block_on(crate::client::SubmissionAttempt::recover(&store, attempt_id))
-            .map_err(|_| INVALID_RESPONSE)?;
+        let attempt = block_on(crate::client::SubmissionAttempt::recover(
+            &store, attempt_id,
+        ))
+        .map_err(|_| INVALID_RESPONSE)?;
         if let Some((policy, transaction_id, address)) = checkpoint {
             let transaction = attempt.transaction();
             if transaction.policy() != &policy
@@ -3064,6 +3461,49 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
     })
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct KeyCheck {
+    abi_version: u32,
+    k: u8,
+    proof_parameters_sha256: String,
+}
+
+/// Make every operation's keys again from its circuit and compare them with the bundles.
+/// A deployment and a verifier replacement are refused with INVALID_STATE before this.
+/// Parameters for the largest circuit serve the smaller ones.
+///
+/// # Safety
+/// The descriptor and parameters must reference immutable bytes until return.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_native_contract_target_check_keys(
+    target: u64,
+    descriptor: *const u8,
+    descriptor_len: usize,
+    parameters: *const u8,
+    parameters_len: usize,
+) -> i32 {
+    guard(|| {
+        let check: KeyCheck =
+            serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
+                .map_err(|_| INVALID_ARGUMENT)?;
+        if check.abi_version != 1 {
+            return Err(INVALID_ARGUMENT);
+        }
+        let _work = Work::reserve()?;
+        let parameters = TrustedParameters::from_bytes(
+            unsafe { input(parameters, parameters_len, TrustedParameters::MAX_BYTES)? },
+            check.k,
+            &check.proof_parameters_sha256,
+        )
+        .map_err(|_| INVALID_ARGUMENT)?;
+        ContractTargetReservation::reserve(target)?
+            .target
+            .check_keys(&parameters)
+            .map_err(bundle_status)
+    })
+}
+
 /// # Safety
 /// `operation`, client descriptor and private setup buffers must remain valid until return.
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
@@ -3093,7 +3533,7 @@ pub unsafe extern "C" fn noctium_client_contract_deployment_start(
         let client = target_reservation
             .target
             .start_deployment_client(operation, descriptor, setup)
-            .map_err(|_| INVALID_ARGUMENT)?;
+            .map_err(|error| unchecked_keys(&error).unwrap_or(INVALID_ARGUMENT))?;
         let client_token = registration.commit(
             client.into_driver(),
             target,
@@ -3103,6 +3543,11 @@ pub unsafe extern "C" fn noctium_client_contract_deployment_start(
         unsafe { out_client.write(client_token) };
         Ok(())
     })
+}
+
+fn unchecked_keys(error: &crate::witness_execution::Error) -> Option<i32> {
+    (*error == crate::witness_execution::Error::Proof(crate::proof::Error::KeysNotChecked))
+        .then_some(INVALID_STATE)
 }
 
 fn maintenance_request(bytes: &[u8]) -> Result<crate::proof::MaintenanceRequest, i32> {
@@ -3132,7 +3577,10 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_propose(
             .target
             .propose_maintenance(current.current()?, &request)
             .and_then(|proposal| proposal.summary())
-            .map_err(|_| INVALID_RESPONSE)?;
+            .map_err(|error| {
+                unchecked_keys(&crate::witness_execution::Error::Proof(error))
+                    .unwrap_or(INVALID_RESPONSE)
+            })?;
         let token = registry(|r| r.result(encoded(summary)?))?;
         unsafe { out_result.write(token) };
         Ok(())
@@ -3182,7 +3630,7 @@ pub unsafe extern "C" fn noctium_client_contract_maintenance_start(
                 setup,
                 &mut rng,
             )
-            .map_err(|_| INVALID_RESPONSE)?;
+            .map_err(|error| unchecked_keys(&error).unwrap_or(INVALID_RESPONSE))?;
         let client_token = registration.commit(
             client.into_driver(),
             target,
@@ -3278,6 +3726,8 @@ pub unsafe extern "C" fn noctium_native_contract_witness_begin(
     inputs_len: usize,
     host_context: *const u8,
     host_context_len: usize,
+    chain_parameters: *const u8,
+    chain_parameters_len: usize,
     srs: *const u8,
     srs_len: usize,
     coins: *const u8,
@@ -3293,7 +3743,8 @@ pub unsafe extern "C" fn noctium_native_contract_witness_begin(
         if begin.abi_version != 1 || begin.operation.is_empty() || begin.ttl == 0 {
             return Err(INVALID_ARGUMENT);
         }
-        let srs = unsafe { input(srs, srs_len, MAX_PARAMETERS)? };
+        let chain_parameters = unsafe { chain_input(chain_parameters, chain_parameters_len)? };
+        let srs = unsafe { input(srs, srs_len, TrustedParameters::MAX_BYTES)? };
         let context: crate::host::Context =
             serde_json::from_slice(unsafe { input(host_context, host_context_len, MAX_BYTES)? })
                 .map_err(|_| INVALID_ARGUMENT)?;
@@ -3335,6 +3786,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_begin(
             std::mem::take(&mut source_inputs.0),
             context,
             &parameters,
+            &chain_parameters,
         )
         .map_err(contract_witness_error)?;
         let mut witness = Some(ContractWitness {
@@ -3352,7 +3804,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_begin(
                     && let Some(execution) = witness.execution.as_mut()
                     && let Ok((mut result, state)) = execution.cancel_contract_operation()
                 {
-                    crate::control::wipe_json(&mut result);
+                    crate::host::private_json::wipe_json(&mut result);
                     current.current = Some(state);
                 }
                 return Err(code);
@@ -3558,7 +4010,7 @@ pub unsafe extern "C" fn noctium_native_contract_witness_cancel(
         let (mut result, state) = execution
             .cancel_contract_operation()
             .map_err(contract_witness_error)?;
-        crate::control::wipe_json(&mut result);
+        crate::host::private_json::wipe_json(&mut result);
         let state_token = registration.commit(state)?;
         lease.finish()?;
         unsafe { out_state.write(state_token) };
@@ -3582,6 +4034,8 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
     call_descriptor_len: usize,
     inputs: *const u8,
     inputs_len: usize,
+    chain_parameters: *const u8,
+    chain_parameters_len: usize,
     srs: *const u8,
     srs_len: usize,
     coins: *const u8,
@@ -3601,7 +4055,8 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
         if begin.abi_version != 1 || begin.operation.is_empty() || begin.ttl == 0 {
             return Err(INVALID_ARGUMENT);
         }
-        let srs = unsafe { input(srs, srs_len, MAX_PARAMETERS)? };
+        let chain_parameters = unsafe { chain_input(chain_parameters, chain_parameters_len)? };
+        let srs = unsafe { input(srs, srs_len, TrustedParameters::MAX_BYTES)? };
         let descriptor =
             unsafe { input(client_descriptor, client_descriptor_len, MAX_DESCRIPTOR)? };
         let setup = unsafe { input(setup, setup_len, MAX_BYTES)? };
@@ -3638,6 +4093,7 @@ pub unsafe extern "C" fn noctium_client_contract_call_start(
             &operation,
             current.current()?,
             std::mem::take(&mut inputs.0),
+            &chain_parameters,
             &mut rng,
         )
         .map_err(|_| INVALID_ARGUMENT)?;
@@ -3711,13 +4167,15 @@ unsafe fn register_contract_client_from_journal(
     )
     .map_err(|_| INVALID_ARGUMENT)?;
     let client = match action {
-        ContractJournalAction::RecoverCall(_) => block_on(target_reservation.target.recover_call_client(
-            &store,
-            attempt_id,
-            expected_transaction,
-            descriptor,
-            context,
-        )),
+        ContractJournalAction::RecoverCall(_) => {
+            block_on(target_reservation.target.recover_call_client(
+                &store,
+                attempt_id,
+                expected_transaction,
+                descriptor,
+                context,
+            ))
+        }
         ContractJournalAction::RecoverMaintenance(_, _) => {
             block_on(target_reservation.target.recover_maintenance_client(
                 &store,
@@ -3727,15 +4185,17 @@ unsafe fn register_contract_client_from_journal(
                 context,
             ))
         }
-        ContractJournalAction::SubmitPreparedMaintenance(_, _) => {
-            block_on(target_reservation.target.submit_prepared_maintenance_client(
-                &store,
-                attempt_id,
-                expected_transaction.ok_or(INTERNAL)?,
-                descriptor,
-                context,
-            ))
-        }
+        ContractJournalAction::SubmitPreparedMaintenance(_, _) => block_on(
+            target_reservation
+                .target
+                .submit_prepared_maintenance_client(
+                    &store,
+                    attempt_id,
+                    expected_transaction.ok_or(INTERNAL)?,
+                    descriptor,
+                    context,
+                ),
+        ),
     }
     .map_err(|_| INVALID_RESPONSE)?;
     let token = registration.commit(
@@ -3959,7 +4419,7 @@ pub unsafe extern "C" fn noctium_native_contract_maintenance_submit_prepared_che
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_native_contract_target_free(target: u64) -> i32 {
     guard(|| {
-        registry(|r| {
+        release(|r| {
             if r.contract_witnesses
                 .values()
                 .any(|witness| witness.target_token == target)
@@ -3978,7 +4438,7 @@ pub extern "C" fn noctium_native_contract_target_free(target: u64) -> i32 {
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_native_contract_state_free(state: u64) -> i32 {
     guard(|| {
-        registry(|r| {
+        release(|r| {
             if r.contract_states.get(&state).ok_or(INVALID_HANDLE)?.busy {
                 return Err(INVALID_STATE);
             }

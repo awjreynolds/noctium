@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Export or replay the two standalone EligibilityEscrow.release source roles."""
+"""Export or replay the two standalone EligibilityEscrow.release source roles.
+
+The export builds the library modules that it reads first, because Lean loads an old one without a
+message.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +11,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,7 +41,17 @@ def run(command: list[str], environment: dict[str, str]) -> bytes:
     return result.stdout
 
 
+def build_library(environment: dict[str, str]) -> None:
+    sources = "".join((ROOT / f"{module}.lean").read_text() for module in MODULES)
+    modules = sorted(set(re.findall(r"^import (Noctium\.\S+)$", sources, re.MULTILINE)))
+    built = subprocess.run(["lake", "build", *modules], cwd=ROOT, env=environment,
+                           stdout=sys.stderr, check=False)
+    if built.returncode:
+        raise RuntimeError("the library modules that the exported files import do not build")
+
+
 def export(directory: Path, environment: dict[str, str]) -> None:
+    build_library(environment)
     experiments = ROOT / "build/experiments"
     experiments.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="escrow-source-imports.", dir=experiments) as path:

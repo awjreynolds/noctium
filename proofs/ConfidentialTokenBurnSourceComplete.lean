@@ -37,7 +37,7 @@ theorem source_to_witness
         ImpactBytes.execute plan ctx (ReadCircuit.prepare w.native p.result.address)
           (SourceState.machine snap reads) = some (SourceState.machine t
             (Reads.trace reads p.result.address p.values.keyFields p.values.balance ++
-              [.scalar (NativeState.field (scalar snap.roots.supply.val))])) := by
+              [.scalar (NativeState.sized 16 (scalar snap.roots.supply.val))])) := by
   obtain ⟨values, _, run, _⟩ := run_steps ctx env outputs state next success
   obtain ⟨i, decoded, bound⟩ := SourceInputs.decoded run
   obtain ⟨p, rfl, loaded, account, _, _, _, _, funds, available, written⟩ :=
@@ -106,7 +106,7 @@ open Example
     let w := Prepare.build input p.snapshot.roots.supply p.values p.result base
     let some result := ImpactBytes.execute plan ctx (ReadCircuit.prepare w.native addr)
         (SourceState.machine p.snapshot []) | throw <| IO.userError "plan failed"
-    let trace := Reads.trace [] addr p.values.keyFields p.values.balance ++ [fieldCell 17]
+    let trace := Reads.trace [] addr p.values.keyFields p.values.balance ++ [uint128Cell 17]
     let [⟨Bool.true,.array actual⟩] := result.stack | throw <| IO.userError "wrong stack"
     let [⟨Bool.true,.array expected⟩] := (SourceState.machine t trace).stack
       | throw <| IO.userError "wrong source stack"

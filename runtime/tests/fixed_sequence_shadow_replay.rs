@@ -1,17 +1,17 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -130,11 +130,13 @@ fn fixed_sequence_restores_outer_binding_and_checks_native_relation() -> Result<
     let oracle: Json = serde_json::from_reader(fs::File::open(std::env::var(
         "NOCTIUM_FIXED_SEQUENCE_SHADOW_COMPACT",
     )?)?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["accepted"],
         json!({
@@ -153,10 +155,12 @@ fn fixed_sequence_restores_outer_binding_and_checks_native_relation() -> Result<
         ])
     );
     assert_eq!(oracle["rejected"]["privateCompletion"], false);
-    assert!(oracle["rejected"]["diagnostic"]
-        .as_str()
-        .unwrap()
-        .contains("sequence shadow value"));
+    assert!(
+        oracle["rejected"]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("sequence shadow value")
+    );
 
     let directory = PathBuf::from(std::env::var("NOCTIUM_FIXED_SEQUENCE_SHADOW_DIR")?);
     let path = |suffix: &str| directory.join(format!("{STEM}.{suffix}"));
@@ -180,7 +184,10 @@ fn fixed_sequence_restores_outer_binding_and_checks_native_relation() -> Result<
     assert_eq!(call_names, [ITEMS, VISIT, VISIT]);
 
     let plan: Plan = serde_json::from_reader(fs::File::open(path("impact.json"))?)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     assert_eq!(plan.returns.len(), 1);
     assert_eq!(plan.returns[0].name, "restoredOuter");
     let relation = IrSource::load(fs::File::open(path("zkir"))?)?;
@@ -229,7 +236,10 @@ fn fixed_sequence_restores_outer_binding_and_checks_native_relation() -> Result<
     check(&execution, &relation)?;
     execution.preimage.private_transcript[3] = Fr::from(0u64);
     assert_eq!(execution.returns_json()["restoredOuter"], "7");
-    assert!(check(&execution, &relation).is_err());
+    refused(
+        execution.preimage.check(&relation),
+        "Failed direct assertion",
+    );
 
     let rejected_attempt = "2".repeat(64);
     let mut rejected = session(&control, &rejected_attempt)?;
@@ -242,8 +252,9 @@ fn fixed_sequence_restores_outer_binding_and_checks_native_relation() -> Result<
     let failed = rejected.advance()?;
     assert_eq!(failed["status"], "failed");
     assert_eq!(failed["error"]["code"], "execution_rejected");
-    assert!(rejected
-        .private_completion(&binding["nativeRelation"])
-        .is_err());
+    refused(
+        rejected.private_completion(&binding["nativeRelation"]),
+        "native witness inputs require a completed bound execution",
+    );
     Ok(())
 }

@@ -7,13 +7,13 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/curve25519-scalar-arithmetic.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/curve25519-scalar-arithmetic.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compilerVersion = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/Curve25519ScalarArithmetic.compact');
@@ -29,9 +29,9 @@ const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('h
 
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], {encoding: 'utf8'});
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {encoding: 'utf8'});
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -49,7 +49,7 @@ try {
   assert.deepEqual(result, [0n, modulus - 1n, 1n]);
 
   const rejectedPath = join(scratch, 'mixed');
-  const rejected = spawnSync(compactc, ['--skip-zk', mixedSource, rejectedPath], {encoding: 'utf8'});
+  const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', mixedSource, rejectedPath], {encoding: 'utf8'});
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr || rejected.stdout,
     /incompatible combination of types Curve25519Base and Curve25519Scalar for binary arithmetic/);

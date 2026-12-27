@@ -16,10 +16,11 @@ import zipfile
 K7 = runpy.run_path(str(Path(__file__).with_name("native_k7_android.py")))
 ROOT, SDK, PROOF = K7["ROOT"], K7["SDK"], K7["PROOF"]
 command = K7["command"]
-MANIFEST = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523"
-VERIFIER = "bc1e417d74922fee9a97778a0a00e7f9910e38f356cba94aa2dee0788b3fa536"
+MANIFEST = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5"
+VERIFIER = "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84"
 HOST_PLAN = "bb0c9e63f621cad815872f2de67c70ebbd6d293f609c0318cda3b262ce1c4675"
 PACKAGE = K7["PACKAGE"]
+CHAIN_PARAMETERS = ROOT / "runtime/tests/fixtures/ledger-parameters/development.params"
 AVD = "noctium-private-claim-api35"
 PORT = 5580
 SERIAL = f"emulator-{PORT}"
@@ -42,7 +43,7 @@ def instrumentation(output):
     except (ValueError, RecursionError):
         raise ValueError("Android K9 malformed proof report") from None
     fixed = dict(status="proved", proofVerified=True, operation="PrivateClaim.claim", profile=PROOF["PROFILE"],
-                 k=9, manifestSha256=MANIFEST, proofParametersSha256=PROOF["K9_SHA256"],
+                 k=9, manifestSha256=MANIFEST, proofParametersSha256=PROOF["SRS_SHA256"],
                  wrongSecretRejected=True, funded=False, submitted=False)
     controls = dict(wrongVerifierRejected=True, wrongPlanRejected=True, verifierSha256=VERIFIER,
                     planSha256=PROOF["CLAIM_PLAN"], syntheticInputsSha256=PROOF["CLAIM_INPUTS"])
@@ -66,6 +67,7 @@ def assets(fixture):
     require(not fixture.is_symlink() and not any(path.is_symlink() for path in paths)
             and {str(path.relative_to(fixture)) for path in paths if path.is_file()} == expected, "fixture files")
     files = {"assets/proof/" + name: (fixture / name).read_bytes() for name in expected}
+    files["assets/proof/chain.params"] = CHAIN_PARAMETERS.read_bytes()
     files["assets/plan.json"] = K7["PLAN"].read_bytes()
     require(sha256(files["assets/plan.json"]).hexdigest() == HOST_PLAN, "host plan")
     require(sha256(files[PROOF["BUNDLE"] + "keys/entrypoint.verifier"]).hexdigest() == VERIFIER, "verifier")

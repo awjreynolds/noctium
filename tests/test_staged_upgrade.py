@@ -1,5 +1,6 @@
 """Offline checks for the retained staged verifier upgrade receipts."""
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
+from functools import partial
 import hashlib
 import io
 import json
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 REPLAY = runpy.run_path(str(ROOT / "scripts/proofs/replay-staged-upgrade.py"))
@@ -17,7 +18,150 @@ RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
 INVALID_RECEIPT = "invalid ScalarWitness finality evidence"
 
 
-class StagedUpgradeTests(unittest.TestCase):
+class CompilerDigestTests(unittest.TestCase):
+    def setUp(self):
+        self.digest = REPLAY["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
+        self.report = json.loads(RECORD.read_bytes()) | {
+            "genesis": REPLAY["AUDIT"]["GENESIS"], "pins": REPLAY["PINS"],
+            "compilerDigest": self.digest}
+
+    def test_a_run_takes_the_compiler_from_its_bundles(self):
+        bundles = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        external, prepare, environments = subprocess.run, Mock(), []
+
+        def program(command, **options):
+            if command[0] == "git":
+                return external(command, **options)
+            environments.append(options["env"])
+            Path(options["env"]["NOCTIUM_STAGED_UPGRADE_REPORT"]).write_text(
+                json.dumps(self.report["receipts"]))
+            return subprocess.CompletedProcess(command, 0, f"test {REPLAY['CASE']} ... ok\n")
+
+        counter = REPLAY["COUNTER"]
+        self.enterContext(patch.dict(counter["FUNDS"], prepare_parameters=prepare))
+        self.enterContext(patch.dict(counter, check_chain=Mock()))
+        self.enterContext(patch.dict(
+            counter["CHAIN"], disposable_node=lambda *_, **__: nullcontext("local")))
+        self.enterContext(patch.dict(
+            REPLAY["AUDIT"], capture_start=lambda _: self.report["start"]))
+        self.enterContext(patch.object(subprocess, "run", side_effect=program))
+        for name in REPLAY["PINS"]:
+            (bundles / name).mkdir()
+
+        def start(**digests):
+            for name in REPLAY["PINS"]:
+                (bundles / name / "manifest.json").write_text(json.dumps(
+                    {"compiler": {"sourceDigest": digests.get(name, self.digest)}}))
+            return REPLAY["run"](bundles, bundles)
+
+        self.assertEqual(start(), self.report)
+        self.assertEqual([environment["MIDNIGHT_PP"] for environment in environments],
+                         [str(bundles / "params")] * 2)
+        for name in REPLAY["PINS"]:
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, "name different compilers"):
+                start(**{name: "6" * 64})
+        with self.assertRaisesRegex(ValueError, f"the bundles name compiler {'6' * 64}, but "):
+            start(**dict.fromkeys(REPLAY["PINS"], "6" * 64))
+        prepare.assert_called_once()
+
+    def test_a_report_without_a_compiler_is_refused(self):
+        report = self.report
+        self.assertEqual(REPLAY["validate"](report), report["receipts"])
+        with self.assertRaisesRegex(ValueError, "the record names no compiler digest"):
+            REPLAY["validate"](report | {"compilerDigest": "a" * 40})
+        del report["compilerDigest"]
+        with self.assertRaisesRegex(ValueError, "the record names no compiler digest"):
+            REPLAY["validate"](report)
+
+
+class MadeUpRecoveries:
+    def recovery_report(self):
+        return self.report | {"recoveries": [
+            {"transactionId": self.receipts[i]["transactionId"], "submissions": 1,
+             "deploymentTransactionId": self.receipts[0]["transactionId"],
+             "publicClientResumePhase": "AwaitingCas",
+             "phaseAfterLostAcknowledgement": "Submitted", "childExitCode": 42,
+             "terminalPhase": "Committed", "terminalReplayMatched": True, "recoverySubmissions": 0}
+            for i in (2, 4)
+        ]}
+
+    def node_report(self):
+        tip = self.receipts[-1]
+        entries = [{key: self.receipts[i][key] for key in REPLAY["AUDIT"]["FIELDS"] | {"contractStateBytes"}}
+                   for i in (2, 4)]
+        base = self.recovery_report()
+        base["recoveries"][0]["publicClientResumePhase"] = "Submitted"
+        return base | {"nodeRecoveries": [
+            {"accepted": dict(entry, resumePhase=recovery["publicClientResumePhase"], casRequests=1),
+             "terminal": dict(entry, resumePhase="Committed", casRequests=0,
+                              finalizedHeight=tip["finalizedHeight"], finalizedHash=tip["finalizedHash"])}
+            for entry, recovery in zip(entries, base["recoveries"], strict=True)
+        ]}
+
+
+class RecordCheckTests(MadeUpRecoveries, unittest.TestCase):
+    MODES = {
+        "--check-recovery": ("RECOVERY", "rust"),
+        "--check-node-recovery": ("NODE", "node"),
+        "--check-installed-recovery": ("INSTALLED", "node"),
+    }
+
+    def made_up_record(self, mode):
+        self.report = json.loads(RECORD.read_bytes()) | {
+            "genesis": REPLAY["AUDIT"]["GENESIS"], "pins": REPLAY["PINS"], "compilerDigest": "a" * 64}
+        self.receipts = self.report["receipts"]
+        host = self.MODES[mode][1]
+        record = self.node_report() if host == "node" else self.recovery_report()
+        for entry in record["recoveries"]:
+            entry["submissionHost"] = host
+        if mode == "--check-installed-recovery":
+            record["installedSdk"] = {
+                "archiveSha256": "2" * 64, "nativeRuntimeSha256": "3" * 64,
+                "files": dict.fromkeys(REPLAY["ARCHIVE"]["FILES"], "1" * 64)}
+        return record
+
+    def check(self, mode, record):
+        raw, main, output = json.dumps(record).encode(), REPLAY["main"], io.StringIO()
+        name, digest = self.MODES[mode][0], hashlib.sha256(raw).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "made-up-record.json"
+            path.write_bytes(raw)
+            with patch.dict(main.__globals__, {f"{name}_RECORD": path, f"{name}_PIN": digest}), \
+                    patch.object(sys, "argv", ["replay", mode]), redirect_stdout(output):
+                main()
+        self.assertEqual(json.loads(output.getvalue()), {
+            "releaseCredit": False, "liveLedgerRun": False, "recordSha256": digest,
+            "heights": [row["height"] for row in record["receipts"]]})
+
+    def test_each_check_accepts_the_format_that_a_run_writes(self):
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                self.check(mode, self.made_up_record(mode))
+
+    def test_each_check_refuses_a_recovery_without_its_own_submission_host(self):
+        for mode, (_, host) in self.MODES.items():
+            for i in range(2):
+                for wrong in ("rust" if host == "node" else "node", "unknown", None, True):
+                    record = self.made_up_record(mode)
+                    record["recoveries"][i]["submissionHost"] = wrong
+                    with self.subTest(mode=mode, i=i, wrong=wrong), self.assertRaisesRegex(
+                            ValueError, "staged upgrade: submission host"):
+                        self.check(mode, record)
+                record = self.made_up_record(mode)
+                del record["recoveries"][i]["submissionHost"]
+                with self.subTest(mode=mode, i=i, wrong="missing"), self.assertRaisesRegex(
+                        ValueError, "staged upgrade: submission host"):
+                    self.check(mode, record)
+
+    def test_the_installed_check_refuses_a_run_without_an_installed_sdk(self):
+        record = self.made_up_record("--check-installed-recovery")
+        del record["installedSdk"]
+        with self.assertRaisesRegex(ValueError, "staged upgrade: missing installed SDK"):
+            self.check("--check-installed-recovery", record)
+
+
+class StagedUpgradeTests(MadeUpRecoveries, unittest.TestCase):
     def setUp(self):
         self.report = self.read_report()
         self.receipts = self.report["receipts"]
@@ -36,6 +180,7 @@ class StagedUpgradeTests(unittest.TestCase):
         self.assertEqual(len({row["contractAddress"] for row in rows}), 1)
 
     def test_report_scope(self):
+        self.validate()
         for field, value in (
             ("releaseCredit", True),
             ("releaseCredit", 0),
@@ -51,8 +196,8 @@ class StagedUpgradeTests(unittest.TestCase):
         raw = REPLAY["RECOVERY_RECORD"].read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["RECOVERY_PIN"])
         report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
-        rows = REPLAY["validate_recovery"](report)
-        self.assertEqual([row["height"] for row in rows], ["5", "8", "11", "14", "17"])
+        rows = REPLAY["validate_submission"](report, node=False)
+        self.assertEqual([row["height"] for row in rows], ["4", "7", "10", "13", "16"])
         self.assertEqual([entry["transactionId"] for entry in report["recoveries"]],
                          [row["transactionId"] for row in rows if row["event"] == "Maintain"])
 
@@ -60,17 +205,6 @@ class StagedUpgradeTests(unittest.TestCase):
         raw = REPLAY["RECOVERY_RECORD"].read_bytes()
         with self.assertRaisesRegex(ValueError, "record pin"):
             REPLAY["check_record"](raw + b" ", REPLAY["RECOVERY_PIN"], REPLAY["validate_recovery"])
-
-    def recovery_report(self):
-        # Synthetic restart fields isolate the validator from the funded test.
-        return self.report | {"recoveries": [
-            {"transactionId": self.receipts[i]["transactionId"], "submissions": 1,
-             "deploymentTransactionId": self.receipts[0]["transactionId"],
-             "publicClientResumePhase": "AwaitingCas",
-             "phaseAfterLostAcknowledgement": "Submitted", "childExitCode": 42,
-             "terminalPhase": "Committed", "terminalReplayMatched": True, "recoverySubmissions": 0}
-            for i in (2, 4)
-        ]}
 
     def test_archive_pin_checked_before_installation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -86,22 +220,27 @@ class StagedUpgradeTests(unittest.TestCase):
         report = json.loads(REPLAY["NODE_RECORD"].read_bytes())
         files = dict.fromkeys(REPLAY["ARCHIVE"]["FILES"], "1" * 64)
         identity = {"archiveSha256": "2" * 64, "nativeRuntimeSha256": "3" * 64, "files": files}
-        verify = REPLAY["validate_installed_recovery"]
+        verify = partial(REPLAY["validate_submission"], node=True, installed=True)
         self.assertEqual(verify(report | {"installedSdk": identity}), report["receipts"])
-        for change in ({"files": {}}, {"files": files | {"unknown": "4" * 64}},
-                       {"archiveSha256": "A" * 64}, {"nativeRuntimeSha256": ""},
-                       {"extra": "5" * 64}):
-            with self.subTest(fields=list(change)), self.assertRaises(ValueError):
+        for change, text in (
+            ({"files": {}}, "invalid SDK archive or installed files"),
+            ({"files": files | {"unknown": "4" * 64}}, "invalid SDK archive or installed files"),
+            ({"archiveSha256": "A" * 64}, "staged upgrade: installed SDK digest"),
+            ({"nativeRuntimeSha256": ""}, "staged upgrade: installed SDK digest"),
+            ({"extra": "5" * 64}, "staged upgrade: installed SDK fields"),
+        ):
+            with self.subTest(fields=list(change)), self.assertRaisesRegex(ValueError, text):
                 verify(report | {"installedSdk": identity | change})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Node recovery count"):
             verify(report | {"installedSdk": identity, "nodeRecoveries": []})
 
     def test_installed_run_is_independent_of_checkout_run(self):
         raw = REPLAY["INSTALLED_RECORD"].read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["INSTALLED_PIN"])
         report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
-        actual = REPLAY["validate_installed_recovery"](report)
-        checkout = REPLAY["validate_node_recovery"](json.loads(REPLAY["NODE_RECORD"].read_bytes()))
+        verify = REPLAY["validate_submission"]
+        actual = verify(report, node=True, installed=True)
+        checkout = verify(json.loads(REPLAY["NODE_RECORD"].read_bytes()), node=True)
         self.assertNotEqual(actual[0]["contractAddress"], checkout[0]["contractAddress"])
         self.assertTrue({row["transactionId"] for row in actual}.isdisjoint(
             {row["transactionId"] for row in checkout}))
@@ -110,54 +249,10 @@ class StagedUpgradeTests(unittest.TestCase):
         raw = REPLAY["NODE_RECORD"].read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["NODE_PIN"])
         report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
-        rows = REPLAY["validate_node_recovery"](report)
+        rows = REPLAY["validate_submission"](report, node=True)
         self.assertEqual([row["event"] for row in rows], ["Deploy", "Call", "Maintain", "Call", "Maintain"])
         self.assertEqual([pair["accepted"]["resumePhase"] for pair in report["nodeRecoveries"]],
                          ["Submitted", "AwaitingCas"])
-
-    def node_report(self):
-        tip = self.receipts[-1]
-        entries = [{key: self.receipts[i][key] for key in REPLAY["AUDIT"]["FIELDS"] | {"contractStateBytes"}}
-                   for i in (2, 4)]
-        base = self.recovery_report()
-        base["recoveries"][0]["publicClientResumePhase"] = "Submitted"
-        return base | {"nodeRecoveries": [
-            {"accepted": dict(entry, resumePhase=recovery["publicClientResumePhase"], casRequests=1),
-             "terminal": dict(entry, resumePhase="Committed", casRequests=0,
-                              finalizedHeight=tip["finalizedHeight"], finalizedHash=tip["finalizedHash"])}
-            for entry, recovery in zip(entries, base["recoveries"], strict=True)
-        ]}
-
-    def test_installed_prepared_submission_record(self):
-        raw = REPLAY["PREPARED_RECORD"].read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), REPLAY["PREPARED_PIN"])
-        report = json.loads(raw, object_pairs_hook=REPLAY["AUDIT"]["unique"])
-        verify = REPLAY["validate_submission"]
-        rows = verify(report, node=True, installed=True)
-        self.assertEqual([entry["submissionHost"] for entry in report["recoveries"]], ["node", "node"])
-        historic = json.loads(REPLAY["INSTALLED_RECORD"].read_bytes())
-        self.assertNotEqual(rows[0]["contractAddress"], historic["receipts"][0]["contractAddress"])
-        self.assertNotEqual(report["installedSdk"]["archiveSha256"], historic["installedSdk"]["archiveSha256"])
-        del report["installedSdk"]
-        with self.assertRaisesRegex(ValueError, "missing installed SDK"):
-            verify(report, node=True, installed=True)
-
-    def test_submission_requires_both_host_identities(self):
-        verify = REPLAY["validate_submission"]
-        for node, make, host in ((True, self.node_report, "node"), (False, self.recovery_report, "rust")):
-            report = make()
-            for entry in report["recoveries"]:
-                entry["submissionHost"] = host
-            self.assertEqual(verify(report, node=node), self.receipts)
-            for entry in report["recoveries"]:
-                for wrong in ("rust" if node else "node", None, True):
-                    entry["submissionHost"] = wrong
-                    with self.assertRaisesRegex(ValueError, "submission host"):
-                        verify(report, node=node)
-                del entry["submissionHost"]
-                with self.assertRaisesRegex(ValueError, "submission host"):
-                    verify(report, node=node)
-                entry["submissionHost"] = host
 
     def proposal_report(self):
         return json.loads(REPLAY["PROPOSAL_RECORD"].read_bytes())
@@ -314,7 +409,7 @@ class StagedUpgradeTests(unittest.TestCase):
                 "terminal": dict(seen, resumePhase="Committed", casRequests=0),
             })
         files = report["installedSdk"]["files"]
-        return {key: report[key] for key in ("start", "genesis", "releaseCredit", "pins", "receipts")} | {
+        return {key: report[key] for key in REPLAY["SCOPE"]} | {
             "recoveries": entries, "installedSdk": {"archiveSha256": "2" * 64, "files": files}}
 
     def test_browser_proposal_requires_one_broadcast_and_two_fresh_recoveries(self):
@@ -381,8 +476,13 @@ class StagedUpgradeTests(unittest.TestCase):
             with self.subTest(entries=bad), self.assertRaisesRegex(ValueError, "browser recovery count"):
                 verify(report | {"recoveries": bad})
         identity = report["installedSdk"]
-        for change in ({"archiveSha256": "A" * 64}, {"files": {}}, {"nativeRuntimeSha256": "1" * 64}):
-            with self.subTest(change=list(change)), self.assertRaises(ValueError):
+        verify(report)
+        for change, text in (
+            ({"archiveSha256": "A" * 64}, "staged upgrade: installed SDK fields"),
+            ({"files": {}}, "invalid SDK archive or installed files"),
+            ({"nativeRuntimeSha256": "1" * 64}, "staged upgrade: installed SDK fields"),
+        ):
+            with self.subTest(change=list(change)), self.assertRaisesRegex(ValueError, text):
                 verify(report | {"installedSdk": identity | change})
         for extra in ({"nodeRecoveries": []}, {"checkoutSdk": {}}):
             with self.subTest(extra=list(extra)), self.assertRaisesRegex(ValueError, "browser evidence"):
@@ -403,12 +503,22 @@ class StagedUpgradeTests(unittest.TestCase):
             self.assertIs(result["liveLedgerRun"], False)
             report["recoveries"][1]["submissions"] = 2
             path.write_text(json.dumps(report))
-            self.assertNotEqual(subprocess.run(command, check=False, capture_output=True).returncode, 0)
+            refused = subprocess.run(command, check=False, capture_output=True, text=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("staged upgrade: browser submission", refused.stderr)
 
     def browser_runner(self):
         directory = ROOT / "sdk/web/tests"
         with patch.object(sys, "path", [str(directory), *sys.path]):
             return runpy.run_path(str(directory / "run-maintenance.py"))
+
+    def test_browser_checks_restored_keys_before_proposing(self):
+        worker = (ROOT / "sdk/web/tests/maintenance-replay.mjs").read_text()
+        restore = worker.index("const target = await openTarget(config, journal)")
+        proposal = worker.index("authorizeBrowserMaintenance(", restore)
+        parameters = REPLAY["COUNTER"]["FUNDS"]["SRS"][9]
+        self.assertIn(f'target.checkKeys(await asset("./srs"), 9, "{parameters}")',
+                      worker[restore:proposal])
 
     def test_browser_runner_counts_broadcasts_and_hides_failure_details(self):
         runner = self.browser_runner()
@@ -443,9 +553,14 @@ class StagedUpgradeTests(unittest.TestCase):
             for label in ("empty reply", "malformed reply", "closed input"):
                 with self.subTest(label=label), self.assertRaisesRegex(ValueError, "missing owner signature"):
                     sign(b'{"signingBytesHex":"0a"}')
-            for body in (b'{"signingBytesHex":""}', b'{"signingBytesHex":"0A"}', b'{"signingBytesHex":"0a","key":1}',
-                         b'{"signingBytesHex":"0a","signingBytesHex":"0b"}', b'[]'):
-                with self.subTest(body=body), self.assertRaises(ValueError):
+            for body, text in (
+                (b'{"signingBytesHex":""}', "invalid signing request"),
+                (b'{"signingBytesHex":"0A"}', "invalid signing request"),
+                (b'{"signingBytesHex":"0a","key":1}', "invalid signing request"),
+                (b'{"signingBytesHex":"0a","signingBytesHex":"0b"}', "duplicate result field"),
+                (b'[]', "expected an object"),
+            ):
+                with self.subTest(body=body), self.assertRaisesRegex(ValueError, text):
                     sign(body)
         self.assertEqual(output.getvalue(), '{"signingBytesHex": "0a"}\n' * 4)
 
@@ -473,16 +588,20 @@ class StagedUpgradeTests(unittest.TestCase):
             with self.subTest(entries=bad), self.assertRaisesRegex(ValueError, "Node recovery count"):
                 verify(report | {"nodeRecoveries": bad})
         for bad in (entries[::-1], [entries[0]] * 2):
-            with self.subTest(entries=bad), self.assertRaises(ValueError):
+            with self.subTest(entries=bad), self.assertRaisesRegex(ValueError, "private commit"):
                 verify(report | {"nodeRecoveries": bad})
         for i in range(2):
-            for key, value in (("attemptId", "a" * 64), ("contractStateBytes", True),
-                               ("extrinsicIndex", entries[i]["terminal"]["extrinsicIndex"] + 1),
-                               ("transactionId", self.receipts[1]["transactionId"]),
-                               ("event", "Call"), ("contractStateSha256", "a" * 64)):
+            fields, inclusion = "recovery receipt fields", "recovery inclusion"
+            shared = "invalid ScalarWitness finality evidence"
+            for key, value, text in (
+                ("attemptId", "a" * 64, fields), ("contractStateBytes", True, fields),
+                ("extrinsicIndex", entries[i]["terminal"]["extrinsicIndex"] + 1, inclusion),
+                ("transactionId", self.receipts[1]["transactionId"], inclusion),
+                ("event", "Call", shared), ("contractStateSha256", "a" * 64, shared),
+            ):
                 altered = self.node_report()
                 altered["nodeRecoveries"][i]["terminal"][key] = value
-                with self.subTest(i=i, key=key), self.assertRaises(ValueError):
+                with self.subTest(i=i, key=key), self.assertRaisesRegex(ValueError, text):
                     verify(altered)
 
     def test_only_accepted_recovery_can_commit(self):
@@ -512,10 +631,15 @@ class StagedUpgradeTests(unittest.TestCase):
         report = self.recovery_report()
         self.assertEqual(REPLAY["validate_recovery"](report), self.receipts)
         entries = report["recoveries"]
-        for invalid in (entries[::-1], entries[:1], entries + entries, [entries[0]] * 2):
-            with self.subTest(entries=invalid), self.assertRaises(ValueError):
+        for invalid, text in (
+            (entries[::-1], "staged upgrade: maintenance recovery"),
+            (entries[:1], "staged upgrade: recovery count"),
+            (entries + entries, "staged upgrade: recovery count"),
+            ([entries[0]] * 2, "staged upgrade: maintenance recovery"),
+        ):
+            with self.subTest(entries=invalid), self.assertRaisesRegex(ValueError, text):
                 REPLAY["validate_recovery"](report | {"recoveries": invalid})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "missing recovery evidence"):
             REPLAY["validate_recovery"](self.report)
 
     def test_recovery_rejects_wrong_phase_retries_and_unexpected_fields(self):

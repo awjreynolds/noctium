@@ -1,9 +1,11 @@
-"""Exercise the generated recovery driver independently of the retained digest."""
-import json
+"""Exercise the generated recovery driver without a browser or a ledger."""
+import runpy
 import subprocess
 import unittest
 
 import replay_browser_exchanged as audit
+
+RUNS = runpy.run_path(str(audit.worker.ROOT / "tests/synthetic_scalar_runs.py"))
 
 
 class ExchangeTests(unittest.TestCase):
@@ -23,13 +25,20 @@ class ExchangeTests(unittest.TestCase):
         subprocess.run(["node", "--input-type=module"], input=recovery + hook + cases, text=True, check=True)
 
     def test_report(self):
-        raw = audit.RECORD.read_bytes()
-        data = audit.review(raw, audit.PIN)
-        for key, value in (("parentSdkSha256", audit.worker.PARENT), ("before", "extra"),
-                           ("privateRevisionBeforeKill", "r1"), ("freshPrivateExchangesDuringRecovery", 1),
-                           ("cachedPrivateExchangesDuringRecovery", 0), ("assetsSha256", {}),
-                           ("acceptedHead", audit.accepted.head(data["receipts"]["secondCall"])),
-                           ("terminalHead", data["acceptedHead"]), ("releaseApproved", True)):
-            changed = (json.dumps({**data, key: value}, sort_keys=True) + "\n").encode()
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                audit.review(changed, audit.worker.sha(changed))
+        rows, start = RUNS["continuation"]("exchanged"), RUNS["start"]("exchanged")
+        second = rows["secondCall"]
+        before = {"finalizedHeight": second["height"], "finalizedHash": second["blockHash"]}
+        retry = {"finalizedHeight": "13", "finalizedHash": "d" * 64}
+        build, assets = {"buildSha256": {"archive": "a" * 64}, "toolVersions": {}}, {"exchange-reader.js": "b" * 64}
+        report = audit.report(start, rows, before, retry, assets, build)
+        self.assertEqual((report["buildSha256"], report["assetsSha256"]), (build["buildSha256"], assets))
+        for heads in ((audit.accepted.head(second), retry), (before, before)):
+            with (
+                self.subTest(heads=heads),
+                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+            ):
+                audit.report(start, rows, *heads, assets, build)
+
+
+if __name__ == "__main__":
+    unittest.main()

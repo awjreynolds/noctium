@@ -69,32 +69,89 @@ class BoundedScalarsRegistrationTests(unittest.TestCase):
     def test_missing_duplicate_or_malformed_wire_evidence(self):
         raw = encoded(manifest())
         output = line(coverage())
-        for data, log in [
-            (b"null", output), (b"[]", output), (raw, ""), (raw, "warning: " + output), (raw, output * 2), (raw, PREFIX + "[]"),
-            (raw, output.replace('"index": 0', '"index": false, "index": 0')),
-            (raw.replace(b'"apply"', b'"other", "name": "apply"'), output),
+        for data, log, text in [
+            (b"null", output, r"invalid_json_object:noctium\.json"),
+            (b"[]", output, r"invalid_json_object:noctium\.json"),
+            (
+                raw,
+                "",
+                r"source_proof_coverage_contract_mismatch: missing=\['BoundedScalars'\], extra=\[\]",
+            ),
+            (
+                raw,
+                "warning: " + output,
+                r"source_proof_coverage_contract_mismatch: missing=\['BoundedScalars'\], extra=\[\]",
+            ),
+            (raw, output * 2, "duplicate_source_proof_coverage_report: BoundedScalars"),
+            (raw, PREFIX + "[]", "invalid_json_object:coverage"),
+            (
+                raw,
+                output.replace('"index": 0', '"index": false, "index": 0'),
+                "duplicate_json_key:coverage:index",
+            ),
+            (
+                raw.replace(b'"apply"', b'"other", "name": "apply"'),
+                output,
+                r"duplicate_json_key:noctium\.json:name",
+            ),
         ]:
-            with self.subTest(manifest=data, output=log), self.assertRaises(ValueError):
+            with self.subTest(manifest=data, output=log), self.assertRaisesRegex(ValueError, text):
                 self.audit["source_registration"](data, log)
 
     def test_extra_or_crossed_compiler_inventory(self):
-        for label, mutate in [
-            ("no contracted entry", lambda m, c, e: c.update(entrypoints=[])),
-            ("alias", lambda m, c, e: c["entrypoints"].append({**e, "name": "alias"})),
-            ("empty contract", lambda m, c, e: m["contracts"].append({"name": "Other", "entrypoints": []})),
-            ("constructor", lambda m, c, e: c.update(constructor={})),
-            ("other relation", lambda m, c, e: e.update(circuit="claimRelation")),
-            ("circuit", lambda m, c, e: m.update(circuits=[{}])),
-            ("witness", lambda m, c, e: m.update(hostWitnessPlans=[{}])),
-            ("control", lambda m, c, e: m.update(hostControlPlans=[{}])),
-            ("missing plan", lambda m, c, e: m["artifacts"].pop()),
-            ("wrong role", lambda m, c, e: m["artifacts"][0].update(role="host")),
-            ("duplicate circuit", lambda m, c, e: m["artifacts"].append(m["artifacts"][0])),
+        for label, mutate, text in [
+            (
+                "no contracted entry",
+                lambda m, c, e: c.update(entrypoints=[]),
+                r"entrypoint_registry_mismatch:\[\]",
+            ),
+            (
+                "alias",
+                lambda m, c, e: c["entrypoints"].append({**e, "name": "alias"}),
+                r"entrypoint_registry_mismatch:\['alias', 'apply'\]",
+            ),
+            (
+                "empty contract",
+                lambda m, c, e: m["contracts"].append({"name": "Other", "entrypoints": []}),
+                r"contract_registry_mismatch:\['BoundedScalars', 'Other'\]",
+            ),
+            ("constructor", lambda m, c, e: c.update(constructor={}), "unenrolled_constructor"),
+            (
+                "other relation",
+                lambda m, c, e: e.update(circuit="claimRelation"),
+                "selected_circuit_identity_mismatch",
+            ),
+            ("circuit", lambda m, c, e: m.update(circuits=[{}]), "unenrolled_operation_inventory"),
+            (
+                "witness",
+                lambda m, c, e: m.update(hostWitnessPlans=[{}]),
+                "unenrolled_operation_inventory",
+            ),
+            (
+                "control",
+                lambda m, c, e: m.update(hostControlPlans=[{}]),
+                "unenrolled_operation_inventory",
+            ),
+            (
+                "missing plan",
+                lambda m, c, e: m["artifacts"].pop(),
+                r"ledger_inventory_mismatch:\['BoundedScalars\.apply\.zkir'\]",
+            ),
+            (
+                "wrong role",
+                lambda m, c, e: m["artifacts"][0].update(role="host"),
+                r"ledger_inventory_mismatch:\['BoundedScalars\.apply\.impact\.json', 'BoundedScalars\.apply\.zkir'\]",
+            ),
+            (
+                "duplicate circuit",
+                lambda m, c, e: m["artifacts"].append(m["artifacts"][0]),
+                "duplicate_artifact_file",
+            ),
         ]:
             candidate = manifest()
             contract = candidate["contracts"][0]
             mutate(candidate, contract, contract["entrypoints"][0])
-            with self.subTest(label=label), self.assertRaises(ValueError):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, text):
                 self.audit["source_registration"](encoded(candidate), line(coverage()))
 
     def reject_readers(self, registration):
@@ -106,25 +163,71 @@ class BoundedScalarsRegistrationTests(unittest.TestCase):
             self.report["proof_profile"](source, {}, identity)
 
     def test_producer_and_both_renderers_reject_misregistration(self):
-        for label, mutate in [
-            ("unchecked", lambda c, r, p: c.update(sourceProofsRechecked=False)),
-            ("failed registration", lambda c, r, p: c.update(invalidRegistrations=[{"error": "forbidden_axiom"}])),
-            ("other contract", lambda c, r, p: c.update(contract="PrivateClaim")),
-            ("wrong operation", lambda c, r, p: r.update(entrypoint="claim")),
-            ("boolean index", lambda c, r, p: r.update(index=False)),
-            ("missing role", lambda c, r, p: r["roles"].pop()),
-            ("reversed", lambda c, r, p: r["roles"].reverse()),
-            ("reused theorem", lambda c, r, p: p.update(proof=r["roles"][0]["registrations"][0]["proof"])),
-            ("unknown theorem", lambda c, r, p: p.update(proof="Other.privacy")),
-            ("different policy", lambda c, r, p: (p.update(policy="Other.policy"),
-                r["compatiblePolicyPairs"][0].update(privacyPolicy="Other.policy"))),
-            ("forged native status", lambda c, r, p: c.update(nativeVerification=True)),
+        for label, mutate, text in [
+            (
+                "unchecked",
+                lambda c, r, p: c.update(sourceProofsRechecked=False),
+                "invalid_source_proof_coverage_report: BoundedScalars",
+            ),
+            (
+                "failed registration",
+                lambda c, r, p: c.update(invalidRegistrations=[{"error": "forbidden_axiom"}]),
+                "invalid_source_proof_coverage_report: BoundedScalars",
+            ),
+            (
+                "other contract",
+                lambda c, r, p: c.update(contract="PrivateClaim"),
+                r"source_proof_coverage_contract_mismatch: missing=\['BoundedScalars'\], extra=\['PrivateClaim'\]",
+            ),
+            (
+                "wrong operation",
+                lambda c, r, p: r.update(entrypoint="claim"),
+                r"source_proof_coverage_scope_mismatch: BoundedScalars: missing=\['apply'\], extra=\['claim'\]",
+            ),
+            (
+                "boolean index",
+                lambda c, r, p: r.update(index=False),
+                r"source_proof_coverage_index_mismatch: BoundedScalars\.apply",
+            ),
+            (
+                "missing role",
+                lambda c, r, p: r["roles"].pop(),
+                r"missing_source_proof_role: BoundedScalars\.apply\.privacy",
+            ),
+            (
+                "reversed",
+                lambda c, r, p: r["roles"].reverse(),
+                r"source_proof_role_order_mismatch: BoundedScalars\.apply",
+            ),
+            (
+                "reused theorem",
+                lambda c, r, p: p.update(proof=r["roles"][0]["registrations"][0]["proof"]),
+                r"reused_source_proof: BoundedScalars\.apply\.privacy",
+            ),
+            (
+                "unknown theorem",
+                lambda c, r, p: p.update(proof="Other.privacy"),
+                "privacy_source_registration_mismatch",
+            ),
+            (
+                "different policy",
+                lambda c, r, p: (
+                    p.update(policy="Other.policy"),
+                    r["compatiblePolicyPairs"][0].update(privacyPolicy="Other.policy"),
+                ),
+                "privacy_source_registration_mismatch",
+            ),
+            (
+                "forged native status",
+                lambda c, r, p: c.update(nativeVerification=True),
+                "invalid_source_proof_coverage_report: BoundedScalars",
+            ),
         ]:
             c = coverage()
             entry = c["entrypoints"][0]
             mutate(c, entry, entry["roles"][1]["registrations"][0])
             with self.subTest(label=label):
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, text):
                     self.audit["source_registration"](encoded(manifest()), line(c))
                 self.reject_readers({"selectedOperations": [OPERATION], "sourceProofCoverage": [c]})
 

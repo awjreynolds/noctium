@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
@@ -9,9 +7,7 @@ use std::{collections::BTreeMap, env, fs::File, path::Path};
 
 fn load(directory: &Path, contract: &str, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("{contract}.{entry}");
-    let plan = serde_json::from_reader(File::open(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
+    let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
@@ -106,7 +102,11 @@ fn run(
     Ok(execution)
 }
 
-fn assert_survivors(state: &ChargedState<Db>, compact: &Json, outer_owner: Option<u8>) -> Result<()> {
+fn assert_survivors(
+    state: &ChargedState<Db>,
+    compact: &Json,
+    outer_owner: Option<u8>,
+) -> Result<()> {
     let StateValue::Array(slots) = state.get_ref() else {
         anyhow::bail!("expected contract state slots");
     };
@@ -141,9 +141,7 @@ fn assert_survivors(state: &ChargedState<Db>, compact: &Json, outer_owner: Optio
     };
     assert_eq!(
         owner_a_profiles.size(),
-        compact["entriesPerParentAfterRemoval"][0]
-            .as_u64()
-            .unwrap() as usize
+        compact["entriesPerParentAfterRemoval"][0].as_u64().unwrap() as usize
     );
     assert!(owner_a_profiles.get(&aligned_pair(&[7], &id(4))).is_none());
     let sibling = owner_a_profiles
@@ -168,9 +166,7 @@ fn assert_survivors(state: &ChargedState<Db>, compact: &Json, outer_owner: Optio
     };
     assert_eq!(
         owner_b_profiles.size(),
-        compact["entriesPerParentAfterRemoval"][1]
-            .as_u64()
-            .unwrap() as usize
+        compact["entriesPerParentAfterRemoval"][1].as_u64().unwrap() as usize
     );
     let other_owner = owner_b_profiles
         .get(&aligned_pair(&[7], &id(4)))
@@ -217,13 +213,15 @@ fn compare_record_key_values(
     let compact_key = format!("{env_prefix}_COMPACT");
     let artifacts_directory = env::var_os(&directory_key)
         .map(std::path::PathBuf::from)
-        .with_context(|| format!("set {directory_key} to the freshly emitted artifact directory"))?;
+        .with_context(|| {
+            format!("set {directory_key} to the freshly emitted artifact directory")
+        })?;
     let compact_path = env::var_os(&compact_key)
         .with_context(|| format!("set {compact_key} to the Compact output JSON"))?;
     let compact: Json = serde_json::from_reader(File::open(compact_path)?)?;
     assert_eq!(compact["fixture"], contract);
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
 
     let store = load(&artifacts_directory, contract, "store")?;
     let lookup = load(&artifacts_directory, contract, "lookup")?;
@@ -231,8 +229,9 @@ fn compare_record_key_values(
     let config = BTreeMap::from([("profiles".into(), json!([]))]);
     let mut state = create_state(&store.0, &config)?;
 
-    let store_at = |parent, id: &[u8], label: &[u8], digest: &[u8]|
-        store_inputs(parent, id, label, digest, outer_owner);
+    let store_at = |parent, id: &[u8], label: &[u8], digest: &[u8]| {
+        store_inputs(parent, id, label, digest, outer_owner)
+    };
     let lookup_at = |parent, id: &[u8]| lookup_inputs(parent, id, outer_owner);
     let first_id = id(4);
     let sibling_id = id(5);
@@ -255,7 +254,10 @@ fn compare_record_key_values(
     )?;
     state = initial_sibling.after.state;
     let sibling_lookup = run(&lookup, &lookup_at(1, &sibling_id), &state)?;
-    assert_eq!(outputs(&sibling_lookup), compact["outputs"]["initialSibling"]);
+    assert_eq!(
+        outputs(&sibling_lookup),
+        compact["outputs"]["initialSibling"]
+    );
 
     let initial_other_owner = run(
         &store,
@@ -269,14 +271,13 @@ fn compare_record_key_values(
         compact["outputs"]["initialOtherOwner"]
     );
 
-    let overwritten = run(
-        &store,
-        &store_at(1, &first_id, &[13], &digest(7)),
-        &state,
-    )?;
+    let overwritten = run(&store, &store_at(1, &first_id, &[13], &digest(7)), &state)?;
     state = overwritten.after.state;
     let overwrite_lookup = run(&lookup, &lookup_at(1, &first_id), &state)?;
-    assert_eq!(outputs(&overwrite_lookup), compact["outputs"]["overwritten"]);
+    assert_eq!(
+        outputs(&overwrite_lookup),
+        compact["outputs"]["overwritten"]
+    );
 
     let remove_result = run(&remove, &lookup_at(1, &first_id), &state)?;
     state = remove_result.after.state;
@@ -297,12 +298,7 @@ fn compare_record_key_values(
     let wrong_id = [3; 32];
     assert!(run(&lookup, &lookup_at(1, &wrong_id), &state).is_err());
     assert_eq!(compact["wrongIdWidthRejected"], true);
-    assert!(run(
-        &store,
-        &store_at(1, &first_id, &[13], &[6; 32]),
-        &state,
-    )
-    .is_err());
+    assert!(run(&store, &store_at(1, &first_id, &[13], &[6; 32]), &state,).is_err());
     assert_eq!(compact["wrongDigestWidthRejected"], true);
     assert!(run(&lookup, &lookup_at(1, &first_id), &state).is_err());
     assert_eq!(compact["removedLookupRejected"], true);

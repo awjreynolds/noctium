@@ -20,11 +20,12 @@ source scripts/proofs/mint-source-closure.sh --proof-only \
   proofs.PrivateClaimNativePrivacy proofs.ConfidentialTokenMintNativeRelease \
   proofs.ConfidentialTokenMintChainPrivacy proofs.ConfidentialTokenMintPairRollback \
   proofs.ConfidentialTokenMintNativeObservers proofs.ConfidentialTokenMintSuccessor \
-  proofs.PrivateClaimRetryObserver
+  proofs.PrivateClaimRetryObserver proofs.ConfidentialTokenMintRunFailure
 lake build Noctium.Verification.ImpactScheduleComparison Noctium.Witness.HostCasCorrelation \
   Noctium.Backend.Zkir Noctium.Verification.NativeRelationJson Noctium.Verification.GenericStateExportAudit
 mkdir -p "$scratch/oleans/tests"
 isolated_lean tests/Disclosure.lean
+isolated_lean -DwarningAsError=true scripts/proofs/MintNativeReleaseAxioms.lean
 if [[ $historical == 0 ]]; then
   for module in ConfidentialTokenMintActivityPrivacy ConfidentialTokenMintChainTokenEffects \
       ConfidentialTokenMintDustObserver ConfidentialTokenMintCommittedRelease \
@@ -47,13 +48,13 @@ isolated_lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/Conf
 isolated_lean -DwarningAsError=true --run scripts/proofs/SDKPersistenceDriver.lean > "$scratch/driver.tsv"
 # Feed the observer controls one fresh production emission. No wallet or network is needed.
 isolated_lean --run Main.lean compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --output "$scratch/controls"
 for driver in SDKCommitRecovery SDKPairObservers SDKScalarControl SDKCallerObservers; do
   isolated_lean -DwarningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/controls"
 done
 isolated_lean --run Main.lean compile examples/PrivateClaim.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/private-claim"
 isolated_lean -DElab.async=false -DwarningAsError=true --run \
   scripts/proofs/PrivateClaimNativeHistory.lean "$scratch/private-claim"

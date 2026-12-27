@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
-# Offline ScalarWitness.claim K7, macOS ARM64. No wallet or node.
 set -euo pipefail
 umask 077
 
+record=""
+if [[ ${1:-} == --record && $# -ge 2 ]]; then
+  directory=$(cd "$(dirname "$2")" && pwd)
+  record=$directory/$(basename "$2")
+  shift 2
+fi
 if (( $# > 1 )) || [[ ${1:-} == -* ]]; then
-  echo "usage: $0 [K7_WEB_DIRECTORY]" >&2
+  echo "usage: $0 [--record RECORD] [SCALAR_WITNESS_FIXTURE]" >&2
+  echo "Prepare it with sdk/typescript/test/prepare-qualification.py. The default is" >&2
+  echo "build/experiments/scalar-witness/fixture in the main checkout." >&2
   exit 2
 fi
 if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
-  echo "Swift K7 replay requires macOS ARM64 and Xcode." >&2
+  echo "The Swift replay requires macOS ARM64 and Xcode." >&2
   exit 2
 fi
 
-web=${1:+$(cd "$1" && pwd)}
+prepared=${1:+$(cd "$1" && pwd)}
 cd "$(dirname "$0")/../.."
 # shellcheck source=/dev/null
 source scripts/noctium-dev-env.sh
-web=${web:-$NOCTIUM_CHECKOUT/build/experiments/1657-k7/web}
+prepared=${prepared:-$NOCTIUM_CHECKOUT/build/experiments/scalar-witness/fixture}
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/swift-rust-k7.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -30,45 +37,18 @@ export CLANG_MODULE_CACHE_PATH="$scratch/clang-cache" SWIFTPM_MODULECACHE_OVERRI
 export XDG_CACHE_HOME="$scratch/swiftpm-cache"
 export NOCTIUM_SWIFT_PROOF_FIXTURE="$scratch/fixture"
 export NOCTIUM_SWIFT_CROSS_HOST_CORPUS="$PWD/tests/fixtures/k7-rust-swift-corpus.json"
+export NOCTIUM_SWIFT_CHAIN_PARAMETERS="$PWD/runtime/tests/fixtures/ledger-parameters/development.params"
 export NOCTIUM_SWIFT_RUST_CORPUS="$NOCTIUM_SWIFT_CROSS_HOST_CORPUS"
 export NOCTIUM_SWIFT_RUST_REPORT="$scratch/statement.json"
-export NOCTIUM_WITNESS_PUBLIC_BUNDLE="$web/bundle" NOCTIUM_WITNESS_PUBLIC_PARAMETERS="$scratch/fixture/srs"
-export NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256=700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc
-export NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256=e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d
-
-python3 -B - "$web" <<'PY'
-import hashlib
-import json
-import os
-from pathlib import Path
-import sys
-
-def pinned(path, expected):
-    data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected:
-        sys.exit(f"SHA-256 mismatch for {path}")
-    return data
-
-web = Path(sys.argv[1])
-manifest = os.environ["NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256"]
-parameters = os.environ["NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256"]
-pinned(web / "bundle/manifest.json", manifest)
-srs = pinned(web / "srs", parameters)
-pinned(Path(os.environ["NOCTIUM_SWIFT_RUST_CORPUS"]),
-       "8785e2106e7a952af9accd5094ac3617f7b433edb15850676504f4f20d220da0")
-target = json.loads((web / "target.json").read_bytes())
-expected = {"abiVersion": 1, "profile": "midnight-ledger-9-zkir-3.2.1", "k": 7,
-            "trustedManifestSha256": manifest, "proofParametersSha256": parameters}
-for key, value in expected.items():
-    if type(target.get(key)) is not type(value) or target[key] != value:
-        sys.exit(f"Unexpected target field {key}")
-fixture = Path(os.environ["NOCTIUM_SWIFT_PROOF_FIXTURE"])
-fixture.mkdir()
-(fixture / "srs").write_bytes(srs)
-(fixture / "target.json").write_text(json.dumps({
-    **expected, "bundleDirectory": str(web / "bundle"), "ttl": 2000000000,
-}))
-PY
+python3 -B scripts/proofs/stage_scalar_fixture.py --bundle-directory "$prepared" "$scratch/fixture"
+export NOCTIUM_WITNESS_PUBLIC_BUNDLE="$scratch/fixture/bundle"
+export NOCTIUM_WITNESS_PUBLIC_PARAMETERS="$scratch/fixture/srs"
+NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256=$(shasum -a 256 "$scratch/fixture/bundle/manifest.json" | awk '{print $1}')
+NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256=$(shasum -a 256 "$scratch/fixture/srs" | awk '{print $1}')
+export NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256 NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256
+if [[ $record ]]; then
+  python3 -B scripts/proofs/record-swift-rust-k7.py begin "$scratch" "$record"
+fi
 
 run_swift_cases() {
   local mode=$1
@@ -119,7 +99,7 @@ PY
 
 selector=packaged_swift_and_rust_verify_one_scalar_witness_statement
 if ! MACOSX_DEPLOYMENT_TARGET=13.0 cargo +1.100.0 test --offline --locked \
-    --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 \
+    --manifest-path runtime/Cargo.toml \
     --target aarch64-apple-darwin --test witness_execution_public \
     "$selector" -- --ignored --exact --nocapture > "$scratch/rust.log" 2>&1; then
   tail -25 "$scratch/rust.log" | cut -c1-250 >&2
@@ -130,4 +110,8 @@ grep -E '^\{.*"publicStatementFields":22[,}]' "$scratch/rust.log"
 
 # Enable the transaction API only for a manually failed snapshot request.
 run_swift_cases transaction WitnessHandoffTests/testProvedWitnessRejectsStaleSnapshotAndCancelsBeforeFunding
-echo "Offline Swift and Rust K7 comparison passed."
+if [[ $record ]]; then
+  python3 -B scripts/proofs/record-swift-rust-k7.py finish "$scratch" "$record"
+  echo "Wrote $record"
+fi
+echo "Offline Swift and Rust comparison passed."

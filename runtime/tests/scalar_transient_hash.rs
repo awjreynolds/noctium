@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -96,13 +97,11 @@ fn scalar_transient_hash_matches_pinned_compact_digests_for_native_inputs() -> R
         }
 
         let overflow = prepare(&plan, &inputs("7", false, "256"), &initial, params, address);
-        match overflow {
-            Err(_) => {}
-            Ok(execution) => assert!(
-                check(&execution, &circuit).is_err(),
-                "{entrypoint} accepted UInt8 input 256"
-            ),
-        }
+        refused_in(
+            entrypoint,
+            overflow,
+            "invalid input 'byteValue': unsigned value outside declared type",
+        );
     }
     Ok(())
 }

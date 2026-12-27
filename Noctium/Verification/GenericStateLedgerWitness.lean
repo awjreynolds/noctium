@@ -70,35 +70,33 @@ theorem lowered_body_source_witness
     (success : sourceEntry.run ctx values initial = .ok (result, next))
     (producerProfile : ∀ outputs finalEnv records base,
       sourceEntry.circuit.run ctx values = .ok outputs →
-      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-        {ctx with pagedBindings := sourceEntry.pagedBindings, pagedBindingsV2 := sourceEntry.pagedBindingsV2}
-        sourceEntry.effectGuards sourceEntry.pagedBindings sourceEntry.effects.zipIdx
+      ScalarSourceReadTape.sourceReadInputs ctx
+        sourceEntry.effectGuards sourceEntry.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs) (outputs ++ values, initial) =
           .ok (records, (finalEnv, next)) →
       CanonicalInputs sourceEntry.circuit values base →
       checkProducerProfile hash (seedReadValues base records) view rawRows = _root_.Bool.true) :
     ∃ plan outputs finalEnv records base readValues operations finalSlots finalReads built,
       let ep := Passes.pruneEntrypoint sourceEntry
-      let effectCtx := {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
       let body := ((Zkir.lowerEntrypointBody ep plan).run {}).2
       Impact.lower state ep = .ok plan ∧
       body.instructions = rawRows ∧
       body.next ≤ body.outputDefinitions ∧
       body.outputDefinitions ≤ body.instructions.size * Native.maxVectorLength ∧
       body.instructions.size ≤ Native.maxInstructions ∧
-      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers effectCtx
-        ep.effectGuards ep.pagedBindings ep.effects.zipIdx
+      ScalarSourceReadTape.sourceReadInputs ctx
+        ep.effectGuards ep.effects.zipIdx
         (Impact.publicInputReadCount ep.circuit.inputs) (outputs ++ values, initial) =
           .ok (records, (finalEnv, next)) ∧
       GenericStateInputValues.decodeReads
         (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs))
           built.checked.assignment = .ok readValues ∧
-      GuardedPlanExecution.evalPlan effectCtx ((outputs ++ values) ++ readValues) plan =
+      GuardedPlanExecution.evalPlan ctx ((outputs ++ values) ++ readValues) plan =
         .ok operations ∧
       NativeState.run operations (GenericStateEncoding.initial slots) =
         some ⟨[.vector finalSlots], finalReads⟩ ∧
       GenericStateEncoding.encodeState state next = some finalSlots ∧
-      GuardedScalarWitness.buildSourceCall effectCtx hash state sourceEntry values initial bytes =
+      GuardedScalarWitness.buildSourceCall ctx hash state sourceEntry values initial bytes =
         .ok built ∧
       built.expected = json ∧ built.seed = seedReadValues base records ∧
       built.checked.view = view ∧
@@ -111,8 +109,8 @@ theorem lowered_body_source_witness
       built.transcript.transcriptOutputs =
         GuardedScalarInput.activeReadValues
           (GuardedInputTranscript.emittedPublicReads built.checked.assignment view.rows) := by
+  have : FlatRoot state := ⟨admittedState.slotBound⟩
   let ep := Passes.pruneEntrypoint sourceEntry
-  let effectCtx := {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
   have scalarInputs : ∀ input ∈ sourceEntry.circuit.inputs, Nonempty (ScalarType input.ty) := by
     intro input present
     obtain ⟨_, _, canonical⟩ := admittedInputs.complete input present
@@ -132,10 +130,10 @@ theorem lowered_body_source_witness
       emitted effects implementation.modulus success
   obtain ⟨boundedPlan, bounded, names, definitions, rows⟩ :=
     GenericStateLedgerAllocation.lowerEntrypoint_allocation_bounds state sourceEntry json emitted
-  have samePlan := Except.ok.inj (bounded.symm.trans planAccepted)
+  have samePlan := Except.ok.inj ((FlatRoot.lowered bounded).symm.trans planAccepted)
   subst boundedPlan
   obtain ⟨emittedPlan, _, exactPlan, _, _, exactRows⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions state sourceEntry json emitted
+    FlatRoot.lowerEntrypoint_validation_and_instructions state sourceEntry json emitted
   have planEqual := Except.ok.inj (exactPlan.symm.trans planAccepted)
   subst emittedPlan
   let transcript : GuardedStatementConsumption.Inputs :=
@@ -148,14 +146,14 @@ theorem lowered_body_source_witness
     rw [builtCall, assembled] at reduced
     cases reduced
   | ok checked =>
-    have checkedBuilt : GuardedScalarWitness.buildSourceCall effectCtx hash state sourceEntry values
+    have checkedBuilt : GuardedScalarWitness.buildSourceCall ctx hash state sourceEntry values
         initial bytes = .ok ⟨json, seedReadValues base records, transcript, checked⟩ := by
       change GuardedScalarWitness.buildSourceCall
-        {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+        ctx
         hash state sourceEntry values initial bytes =
           .ok ⟨json, seedReadValues base records, transcript, checked⟩
       change GuardedScalarWitness.buildSourceCall
-        {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+        ctx
         hash state sourceEntry values initial bytes = _ at reduced
       rw [reduced]
       change (GuardedScalarWitness.build hash (seedReadValues base records) bytes json

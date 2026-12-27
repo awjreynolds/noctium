@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -9,6 +9,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use num_bigint::BigUint;
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
@@ -18,7 +19,7 @@ const PLAN: &[u8] = include_bytes!(
 const RELATION: &[u8] = include_bytes!(
     "fixtures/curve25519-scalar-arithmetic/321/Curve25519ScalarArithmetic.arithmetic.zkir"
 );
-const ORACLE: &str = include_str!("fixtures/curve25519-scalar-arithmetic/compact-0.36.1.json");
+const ORACLE: &str = include_str!("fixtures/curve25519-scalar-arithmetic/compact.json");
 const LEAN_SOURCE: &[u8] = include_bytes!("../../tests/Curve25519ScalarArithmetic.lean");
 const COMPACT_SOURCE: &[u8] =
     include_bytes!("../../tests/compact/Curve25519ScalarArithmetic.compact");
@@ -37,8 +38,8 @@ fn scalar(number: &BigUint) -> ForeignValue {
 #[test]
 fn curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output() -> Result<()> {
     let oracle: Json = serde_json::from_str(ORACLE)?;
-    assert_eq!(oracle["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["sourceSha256"], artifacts::digest(COMPACT_SOURCE));
     assert_eq!(
         artifacts::digest(LEAN_SOURCE),
@@ -46,17 +47,17 @@ fn curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output() -> Re
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "96c822ab3a3c9ff53ab5202edb003d5e5884fef6819be494b6d0c062183627be"
+        "197afd1369f84535a8b90879b8ece46228d8e6e7c704cd96e36d2e92b3f0bab3"
     );
     assert_eq!(
         artifacts::digest(RELATION),
-        "74db0d8b08543c17b951c950a8bfee052ad0781a8f46ea8cfce2a9f60cbf54af"
+        "06465133bec8543f31120e86416aa71015d81afa0fa2b6e8313b4fd665b37200"
     );
 
     let plan_json: Json = serde_json::from_slice(PLAN)?;
-    assert_eq!(plan_json["target"], "midnight-ledger-9-zkir-3.2.1");
-    assert_eq!(plan_json["targetProfile"]["ledger"], "9.1.0.1");
-    assert_eq!(plan_json["targetProfile"]["zkir"], "3.2.1");
+    assert_eq!(plan_json["target"], "midnight-ledger-10-zkir-4.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["ledger"], "10.1.0.0-rc.2");
+    assert_eq!(plan_json["targetProfile"]["zkir"], "4.0.0-rc.2");
     let plan: Plan = serde_json::from_slice(PLAN)?;
     let relation = IrSource::load(RELATION)?;
     let type_names: Vec<_> = plan
@@ -130,9 +131,10 @@ fn curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output() -> Re
         altered.preimage.communications_commitment,
         execution.preimage.communications_commitment
     );
-    assert!(
-        check(&altered, &relation).is_err(),
-        "changed bound scalar output accepted"
+    refused_in(
+        "changed bound scalar output accepted",
+        altered.preimage.check(&relation),
+        "Communications commitment mismatch",
     );
     Ok(())
 }

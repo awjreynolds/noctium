@@ -38,14 +38,15 @@ private def expression (raw : Json) (name ty : String) : Except String ImpactExp
 The inspect entrypoint's operations and return semantics are separate. -/
 def decode (raw : Json) : Except String Plan := do
   exactFields raw ["circuit", "constructor", "contractName", "entrypoint", "guards",
-    "nativeCircuitFile", "operations", "reads", "returns", "schemaVersion", "state", "target",
-    "targetProfile"]
+    "nativeCircuitFile", "operations", "reads", "returns", "schemaVersion", "state",
+    "stateLayout", "target", "targetProfile"]
   ensure ((← naturalField raw "schemaVersion") == 1 &&
     (← stringField raw "contractName") == "ConstructorPreflight" &&
     (← stringField raw "entrypoint") == "inspect" &&
     (← stringField raw "nativeCircuitFile") == "ConstructorPreflight.inspect.zkir" &&
-    (← stringField raw "target") == TargetProfile.selected321.name &&
-    (← raw.getObjVal? "targetProfile") == toJson TargetProfile.selected321) "initializer carrier"
+    (← stringField raw "target") == TargetProfile.current.name &&
+    (← raw.getObjVal? "targetProfile") == toJson TargetProfile.current &&
+    NativeRelationJson.currentLayout raw) "initializer carrier"
   let #[amount, spent] ← arrayField raw "state" | throw "initializer state layout"
   slot amount "initialAmount" "UIntRange<65536>" Bool.true
   slot spent "spent" "Bool" Bool.false
@@ -129,16 +130,16 @@ theorem readSeed_iff (args : Arguments) (n : Fin 65536) :
     simp [n.isLt]
 
 def slots (seed : Fin 65536) : Machine :=
-  ⟨[.vector [.cell (field (scalar seed.val)), .cell (field zero)]], []⟩
+  ⟨[.vector [.cell (sized 2 (scalar seed.val)), .cell (boolean false)]], []⟩
 
 /-- Resolve the decoded reference in the typed parameter environment and
-store the decoded Boolean literal as a field in declaration order. -/
+store each value in the bytes of its type, in declaration order. -/
 def execute (p : Plan) (args : Arguments) : Option Machine := do
   let seed ← readSeed p.parameter args
   let env : EvalEnv := [(p.parameter, .uint 65535 seed.val)]
   let some (.uint 65535 amount) := ImpactExpressionEvaluation.evaluateReference
       Field.modulus env p.amountReference | none
-  return ⟨[.vector [.cell (field (scalar amount)), .cell (field (bit p.spentLiteral))]], []⟩
+  return ⟨[.vector [.cell (sized 2 (scalar amount)), .cell (boolean p.spentLiteral)]], []⟩
 
 def initializeState (raw : Json) (args : Arguments) : Option Machine := do
   let p ← (decode raw).toOption

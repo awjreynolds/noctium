@@ -7,12 +7,12 @@ open Lean Verification NativeState NativeRelation SDKInitializerRelation
 open SDKConstructorInspectVerification (ledger)
 
 /-- Source cell writes prepend to an association list. Resolve cells by name
-and compare the two native field slots in declaration order. -/
+and compare the two slots, in the bytes of their types, in declaration order. -/
 def MatchesState (source : LedgerState) (host : Machine) : Prop :=
   ∃ (n : Fin 65536) (spent : _root_.Bool),
     source.cells.lookup "initialAmount" = some (.uint 65535 n.val) ∧
     source.cells.lookup "spent" = some (.bool spent) ∧
-    host = ⟨[.vector [.cell (field (scalar n.val)), .cell (field (bit spent))]], []⟩
+    host = ⟨[.vector [.cell (sized 2 (scalar n.val)), .cell (boolean spent)]], []⟩
 
 theorem slots_match (n : Fin 65536) : MatchesState (ledger n Bool.false) (slots n) :=
   ⟨n, Bool.false, rfl, rfl, rfl⟩

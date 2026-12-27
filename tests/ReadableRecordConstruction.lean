@@ -1,5 +1,4 @@
 import Noctium.Frontend
-import Noctium.Midnight.QualifiedShieldedCoinInfo
 
 open scoped Noctium
 open Noctium
@@ -137,14 +136,14 @@ noctium_witness_circuit helperProject using readingWire with readingHelpers wher
   output readingOnly : Native := disclose(field(rewritten, reading))
 end
 
-/- error: no compatible helper overload 'raiseReading' -/
+/-- error: no compatible helper overload 'raiseReading' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsHelperArity using readingWire with readingHelpers where
   public seed : Native
   output result := disclose(invoke(raiseReading, [witness loadBase(seed)]))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'ReadableRecordConstruction.loadBase' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedHelper using readingWire with readingHelpers where
   public seed : Native
@@ -167,8 +166,16 @@ end
     ("reading", .scalar .native), ("count", .scalar (.uint 255)),
     ("active", .scalar .bool)]
 
-#guard (Noctium.Witness.compile build.__program
-  "noctium.witness-circuit.ReadableRecordConstruction.build.v1").isOk
+private def callNames (program : Noctium.Helpers.Program) (name : String) : List String :=
+  match Noctium.Witness.compile program
+    s!"noctium.witness-circuit.ReadableRecordConstruction.{name}.v1" with
+  | .ok compiled => compiled.calls.map (·.name)
+  | .error _ => []
+
+#guard callNames build.__program "build" == [
+  "ReadableRecordConstruction.observeActive",
+  "ReadableRecordConstruction.observeCount",
+  "ReadableRecordConstruction.observeReading"]
 
 noctium_witness_circuit patch using readingWire, envelopeWire where
   public seed : Native
@@ -189,8 +196,11 @@ noctium_witness_circuit patch using readingWire, envelopeWire where
   output result := disclose(field(patched, payload))
 end
 
-#guard (Noctium.Witness.compile patch.__program
-  "noctium.witness-circuit.ReadableRecordConstruction.patch.v1").isOk
+#guard callNames patch.__program "patch" == [
+  "ReadableRecordConstruction.loadBase",
+  "ReadableRecordConstruction.observeActive",
+  "ReadableRecordConstruction.observeCount",
+  "ReadableRecordConstruction.loadBase"]
 
 noctium_witness_circuit spreadTuple using pairWire, vectorWire where
   public seed : Native
@@ -251,42 +261,42 @@ end
 #guard (Noctium.Witness.compile constructVectors.__program
   "noctium.witness-circuit.ReadableRecordConstruction.constructVectors.v1").isOk
 
-/- error: vector element count does not match its declared length -/
+/-- error: vector element count does not match its declared length -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsVectorLength using wideVectorWire where
   public seed : Native
   output result := disclose(vector(Payload wideVectorWire, [uint(5)]))
 end
 
-/- error: vector element has an incompatible declared type -/
+/-- error: vector element has an incompatible declared type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsVectorElementType using wideVectorWire where
   public seed : Native
   output result := disclose(vector(Payload wideVectorWire, [true, uint(5), uint(6)]))
 end
 
-/- error: slice requires start ≤ stop ≤ sequence length -/
+/-- error: slice requires start ≤ stop ≤ sequence length -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOutOfBoundsVectorSlice using vectorWire where
   public seed : Native
   output result := disclose(slice(witness loadVector(seed), 1, 3))
 end
 
-/- error: packBytes element requires an unsigned type within UInt8 -/
+/-- error: packBytes element requires an unsigned type within UInt8 -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsWidePackByte where
   public wide : UInt 16
   output result : Bytes 1 := disclose(packBytes(wide))
 end
 
-/- error: expected a tuple, vector, fixed Bytes or Unit -/
+/-- error: expected a tuple, vector, fixed Bytes or Unit -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsScalarSpread where
   public seed : Native
   output result := disclose(tuple(..seed))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'pair.0' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedTupleSpread using pairWire where
   private pair : Payload pairWire
@@ -308,7 +318,7 @@ private def otherReadingWire : Helpers.Wire.Codec := {
 
 noctium_witness loadOtherBase(marker : Native) : Payload otherReadingWire
 
-/- error: record spread requires the same nominal Payload type -/
+/-- error: record spread requires the same nominal Payload type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsOtherNominalSpread using readingWire, otherReadingWire where
   public seed : Native
@@ -317,7 +327,7 @@ noctium_witness_circuit rejectsOtherNominalSpread using readingWire, otherReadin
   }))
 end
 
-/- error: record spread must appear once, before named fields -/
+/-- error: record spread must appear once, before named fields -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsLateSpread using readingWire where
   public seed : Native
@@ -327,7 +337,7 @@ noctium_witness_circuit rejectsLateSpread using readingWire where
   }))
 end
 
-/- error: unknown record field 'x' -/
+/-- error: unknown record field 'x' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUnknownField using readingWire where
   public seed : Native
@@ -336,7 +346,7 @@ noctium_witness_circuit rejectsUnknownField using readingWire where
   }))
 end
 
-/- error: duplicate record field 'count' -/
+/-- error: duplicate record field 'count' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsDuplicateField using readingWire where
   public seed : Native
@@ -345,7 +355,7 @@ noctium_witness_circuit rejectsDuplicateField using readingWire where
   }))
 end
 
-/- error: missing record field 'active' -/
+/-- error: missing record field 'active' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsMissingField using readingWire where
   public seed : Native
@@ -354,7 +364,7 @@ noctium_witness_circuit rejectsMissingField using readingWire where
   }))
 end
 
-/- error: readable witness expression type mismatch -/
+/-- error: readable witness expression type mismatch -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsBadFieldType using readingWire where
   public seed : Native
@@ -363,7 +373,7 @@ noctium_witness_circuit rejectsBadFieldType using readingWire where
   }))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'ReadableRecordConstruction.observeReading' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedPrivate using readingWire where
   public seed : Native
@@ -375,18 +385,6 @@ noctium_witness_circuit rejectsUndisclosedPrivate using readingWire where
 end
 
 end ReadableRecordConstruction
-
-private def qualifiedCoinWire := Noctium.Midnight.QualifiedShieldedCoinInfo.codec
-
-noctium_witness_circuit buildsQualifiedCoin using qualifiedCoinWire where
-  public nonce : Bytes32
-  public color : Bytes32
-  public amount : UInt 128
-  public position : UInt 64
-  output result := record(Payload qualifiedCoinWire, {
-    mt_index := position, value := amount, color := color, nonce := nonce
-  })
-end
 
 noctium_contract ReadableRecordConstruction where
   entry genericCount uses ReadableRecordConstruction.specializedCount where

@@ -99,7 +99,7 @@ private theorem plainScalarRead_bindings (read : Impact.Read)
     (plain : read.components = [] ∧ read.guard = none)
     (scalarType : ScalarType read.ty) :
     read.bindings = [(read.name, read.ty)] := by
-  rcases read with ⟨name, ty, components, schema, guard, rootCellRead⟩
+  rcases read with ⟨name, ty, components, schema, guard⟩
   rcases plain with ⟨componentsEq, guardEq⟩
   change components = [] at componentsEq
   change guard = none at guardEq
@@ -116,7 +116,7 @@ private theorem scalarType_supported (ty : Ty) (scalarType : ScalarType ty) :
 
 /-- The accepted scalar call schedule admits every emitted source scalar
 input name and every plain post-public scalar read name. -/
-theorem accepted_source_identifiers (state : List StateDecl)
+theorem accepted_source_identifiers (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (plan : Impact.Plan) (expected : Expected)
     (planAccepted : Impact.lower state entry = .ok plan)
     (expectedAccepted : Native.expectedEntrypoint state entry = .ok expected)
@@ -179,7 +179,7 @@ theorem accepted_source_identifiers (state : List StateDecl)
 
 /-- Every raw or emitted scalar descriptor in an accepted scalar entrypoint
 keeps the source input prefix. Post-read bindings already carry this prefix. -/
-theorem accepted_scalar_requirement_source_names (state : List StateDecl)
+theorem accepted_scalar_requirement_source_names (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (plan : Impact.Plan) (expected : Expected)
     (planAccepted : Impact.lower state entry = .ok plan)
     (expectedAccepted : Native.expectedEntrypoint state entry = .ok expected)
@@ -230,7 +230,7 @@ theorem accepted_scalar_requirement_source_names (state : List StateDecl)
 
 /-- Accepted scalar requirements keep their source binding across any frame
 that preserves all source input names. -/
-theorem accepted_scalar_requirements_input_frame (state : List StateDecl)
+theorem accepted_scalar_requirements_input_frame (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (plan : Impact.Plan) (expected : Expected)
     (planAccepted : Impact.lower state entry = .ok plan)
     (expectedAccepted : Native.expectedEntrypoint state entry = .ok expected)

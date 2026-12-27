@@ -7,7 +7,7 @@ open Lean Verification NativeRelation
 private def ref (name : String) : Operand := .reference name
 private def imm (n : Nat) : Operand := .immediate (scalar n)
 
-/-- Independent instruction sequence for the optimized 3.2.1 PairWitness call.
+/-- Independent instruction sequence for the optimized PairWitness call.
 The request and provider answer each have a private amount followed by a flag. -/
 def program : Program := {
   instructions := [
@@ -43,8 +43,8 @@ def program : Program := {
     .assert (ref "%v12"),
     .impact (imm 1) [imm 16, imm 1, imm 1, imm (Field.modulus - 2), ref "%input_expected"],
     .impact (imm 1) [imm 12, imm 1, imm (Field.modulus - 2), ref "%input_expected"],
-    .impact (imm 1) [imm 16, imm 1, imm 1, imm (Field.modulus - 2), imm 0],
-    .impact (imm 1) [imm 17, imm 1, imm 1, imm (Field.modulus - 2), ref "%input_$helper7"],
+    .impact (imm 1) [imm 16, imm 1, imm 1, imm 1, imm 0],
+    .impact (imm 1) [imm 17, imm 1, imm 1, imm 1, ref "%input_$helper7"],
     .impact (imm 1) [imm 145],
     .output []]
   outputArity := 0
@@ -55,8 +55,8 @@ def groups (expected : Scalar) : List (List Scalar) :=
   let marker := scalar (Field.modulus - 2)
   [[scalar 16, one, one, marker, expected],
    [scalar 12, one, marker, expected],
-   [scalar 16, one, one, marker, zero],
-   [scalar 17, one, one, marker, expected],
+   [scalar 16, one, one, one, zero],
+   [scalar 17, one, one, one, expected],
    [scalar 145]]
 
 def checked (call : Json) : Bool :=

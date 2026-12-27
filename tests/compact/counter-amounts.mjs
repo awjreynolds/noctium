@@ -127,7 +127,7 @@ assert.equal(ledger(overflowState).total, 10n);
 assert.equal(ledger(overflowState).epochs.lookup(owner).lookup(spender).read(), maximumCounter);
 assert.equal(ledger(overflowState).epochs.lookup(owner).lookup(sibling).read(), 9n);
 console.log(JSON.stringify({
-  compiler: 'Compact 0.36.1',
+  compiler: 'Compact 0.38.0',
   nestedOverflow: { before: { total: '10', selected: maximumCounter.toString(), sibling: '9' },
     accepted: { total: '11', selected: maximumCounter.toString(), sibling: '9' },
     rejected: true, diagnostic: overflowError.message, completeStatePreserved: true },

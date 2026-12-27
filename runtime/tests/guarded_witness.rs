@@ -1,5 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::refused;
 #[path = "guarded_witness/impact.rs"]
 mod impact;
 
@@ -367,7 +368,10 @@ fn check_selected_providers(
                 .position(|name| name == &inactive)
                 .unwrap();
             execution.preimage.private_transcript[position] = Fr::from(9u64);
-            assert!(check(&execution, &circuit).is_err());
+            refused(
+                execution.preimage.check(&circuit),
+                "Failed direct assertion",
+            );
         }
     }
 }
@@ -379,15 +383,14 @@ fn guarded_call_rejects_malformed_guard_before_requesting_a_provider() {
 
 fn check_malformed_guards(source: &str) {
     let attempt = "c".repeat(64);
-    for guard in [
-        json!({"tag":"constant","value":"1"}),
-        json!({"tag":"reference","name":"unavailable"}),
-    ] {
+    let start = |guard: Option<Json>| {
         let mut plan: Json = serde_json::from_str(source).unwrap();
         let mut control = binding(&plan);
-        control["calls"][0]["guard"] = guard;
+        if let Some(guard) = guard {
+            control["calls"][0]["guard"] = guard;
+        }
         plan["binding"] = json!(serde_json::to_string(&control).unwrap());
-        match Session::from_json_with_invocation_target(
+        Session::from_json_with_invocation_target(
             plan.clone(),
             BTreeMap::from([("expected".into(), json!("7"))]),
             source_context(&signatures(&plan), &attempt),
@@ -398,19 +401,21 @@ fn check_malformed_guards(source: &str) {
                 contract_address: "a".repeat(64),
                 entrypoint: "claim".into(),
             }),
-        ) {
-            Err(_) => {}
-            Ok(mut session) => {
-                let status = session.advance();
-                assert!(
-                    status.is_err()
-                        || status
-                            .as_ref()
-                            .is_ok_and(|status| status["status"] == "failed"),
-                    "malformed guard reached a provider: {status:?}"
-                );
-            }
-        }
+        )
+    };
+    let status = start(None).unwrap().advance().unwrap();
+    assert_eq!(status["status"], "need_host");
+    for (guard, reason) in [
+        (
+            json!({"tag":"constant","value":"1"}),
+            "native witness guard must be Bool",
+        ),
+        (
+            json!({"tag":"reference","name":"unavailable"}),
+            "native witness guard references an unavailable input",
+        ),
+    ] {
+        refused(start(Some(guard)), reason);
     }
 }
 
@@ -477,11 +482,10 @@ fn observe_branch(
             status,
             json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}})
         );
-        assert!(session.private_request().is_err());
-        assert!(
-            session
-                .private_completion(&binding(&plan)["nativeRelation"])
-                .is_err()
+        refused(session.private_request(), "invalid control lifecycle state");
+        refused(
+            session.private_completion(&binding(&plan)["nativeRelation"]),
+            "native witness inputs require a completed bound execution",
         );
         assert_eq!(session.advance().unwrap(), status);
     }
@@ -536,7 +540,7 @@ fn check_guarded_observations(source: &str) {
 }
 
 #[test]
-#[ignore = "requires fresh identical guarded builds and the pinned K7 parameters"]
+#[ignore = "requires fresh identical guarded builds and the pinned K9 parameters"]
 fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
     use base_crypto::fab::AlignedValue;
     use futures::executor::block_on;
@@ -545,7 +549,7 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
     use std::{env, fs, path::PathBuf};
     use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
-    const PIN: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+    const PIN: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
     let root = PathBuf::from(env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
     let read = |suffix: &str| -> std::io::Result<String> {
         let name = format!("GuardedWitness.claim.{suffix}");
@@ -566,9 +570,9 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
         serde_json::from_str::<Json>(&relation)?
     );
     let circuit = IrSource::load(relation.as_bytes())?;
-    assert_eq!(circuit.k(), 7);
+    assert_eq!(circuit.k(), 9);
     let bytes = fs::read(env::var("NOCTIUM_GUARDED_SRS")?)?;
-    let params = TrustedParameters::from_bytes(&bytes, 7, PIN)?;
+    let params = TrustedParameters::from_bytes(&bytes, 9, PIN)?;
     let verifier_params = ParamsVerifier::read(bytes.as_slice())?;
     let (pk, vk) = block_on(circuit.keygen(&params))?;
     let mut vk_bytes = Vec::new();
@@ -596,7 +600,7 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
                 zero,
             );
             assert_eq!(preimage.communications_commitment, Some((commitment, zero)));
-            let impact = impact::expected(x);
+            let impact = impact::expected(x, -2);
             assert_eq!(preimage.binding_input, zero);
             assert_eq!(preimage.public_transcript_inputs, impact);
             assert_eq!(preimage.public_transcript_outputs, [x]);
@@ -614,9 +618,9 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
                 } else {
                     zero
                 };
-                assert!(
-                    vk.verify(&verifier_params, &proof, changed.into_iter())
-                        .is_err()
+                refused(
+                    vk.verify(&verifier_params, &proof, changed.into_iter()),
+                    "Invalid outer proof",
                 );
             }
             statements.push(statement);
@@ -636,9 +640,9 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
     for (proof, own) in proofs.iter().zip(&statements) {
         for other in &statements {
             if other != own {
-                assert!(
-                    vk.verify(&verifier_params, proof, other.iter().copied())
-                        .is_err()
+                refused(
+                    vk.verify(&verifier_params, proof, other.iter().copied()),
+                    "Invalid outer proof",
                 );
                 rejected += 1;
             }

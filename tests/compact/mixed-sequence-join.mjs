@@ -6,12 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/mixed-sequence-join.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/mixed-sequence-join.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(),
-  /^0\.36\.1 \(7fa3a117c/);
+  /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const experiments = resolve(fixtures, '../../build/experiments');
@@ -20,8 +20,8 @@ const scratch = mkdtempSync(join(experiments, 'mixed-sequence-join-'));
 try {
   const source = join(fixtures, 'MixedSequenceJoin.compact');
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, generated]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -111,7 +111,7 @@ try {
     assert.ok(sourceText.includes(original));
     const invalid = join(scratch, `${name}.compact`);
     writeFileSync(invalid, sourceText.replace(original, replacement));
-    const rejected = spawnSync(compactc, ['--skip-zk', invalid, join(scratch, name)],
+    const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', invalid, join(scratch, name)],
       { encoding: 'utf8' });
     assert.ok(rejected.status !== null && rejected.status !== 0, `${name} should reject`);
     assert.match(`${rejected.stderr}\n${rejected.stdout}`, /of condition branches/);

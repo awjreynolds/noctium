@@ -1,13 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
 //! Two independently prepared operations in one checked native intent.
-use base_crypto::hash::HashOutput;
+use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, field_decimal, field_value, prepare,
+    check, create_state, field_decimal, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::{
@@ -39,7 +37,7 @@ fn assert_public_u64(plan: &Plan, state: &ChargedState<Db>, name: &str, value: u
     let StateValue::Cell(actual) = cells.get(slot).expect("declared public cell") else {
         panic!("expected {name} cell")
     };
-    assert_eq!(**actual, field_value(Fr::from(value)), "{name}");
+    assert_eq!(**actual, AlignedValue::from(value), "{name}");
 }
 
 fn claim_must_fail(result: anyhow::Result<noctium_runtime::assembly::NativeIntent>) {
@@ -67,12 +65,12 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
         let circuit_bytes = fs::read(directory.join(format!("{name}.zkir")))?;
         let (plan_sha, circuit_sha) = match name {
             "EligibilityRegistry.authorize" => (
-                "963d5b97685e56b046fad1a0dfe2b68d802f0e9637a931da15e63998041b9b78",
-                "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a",
+                "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca",
+                "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
             ),
             "EscrowVault.release" => (
-                "776c5a1ebe4d256024b17ef4cdd58bffd1b6ffda638d4b86c4708270830c5b76",
-                "d087876748058e6882cf76cc22e790bfc15fbd93db4bb20f195d78cfcbd12b6a",
+                "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac",
+                "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
             ),
             _ => anyhow::bail!("unexpected entrypoint"),
         };
@@ -240,11 +238,11 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let mutant_circuit_bytes = fs::read(mutant_dir.join("EscrowVault.release.zkir"))?;
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_plan_bytes)),
-        "a52b53984b3dd5ca3e913f48df7d75b2619600cf06b3e36e383a31d8127f808a"
+        "324f667a2959f278599d7487dcef3893e1536d094d254695b3409e77f4b36002"
     );
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_circuit_bytes)),
-        "db9c71a31445bdbcb3ab024c561961760bc88e0ab9d280a5107e2edb4d633051"
+        "c328178c155fcf6cb9fd01dfde874af7bb0ebdc0f582521ee8c5f40b93667983"
     );
     let mutant_plan: Plan = serde_json::from_slice(&mutant_plan_bytes)?;
     let mutant_circuit = IrSource::load(mutant_circuit_bytes.as_slice())?;

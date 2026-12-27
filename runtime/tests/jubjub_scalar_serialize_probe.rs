@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -35,8 +36,8 @@ fn native_jubjub_scalar_typed_encode_decode_keeps_exact_wire() {
     .unwrap();
     check(&execution, &circuit).unwrap();
 
-    let mut wire = vec![0u8; 32];
-    wire[0] = 7;
+    let mut wire = vec![0u8; 34];
+    wire[2] = 7;
     let expected_wire = json!({"kind":"bytes","values":wire});
     let expected: BTreeMap<String, Json> = BTreeMap::from([
         ("encoded".into(), expected_wire.clone()),
@@ -53,5 +54,8 @@ fn native_jubjub_scalar_typed_encode_decode_keeps_exact_wire() {
         .last_mut()
         .expect("typed round-trip public output");
     *output = *output + Fr::from(1u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
 }

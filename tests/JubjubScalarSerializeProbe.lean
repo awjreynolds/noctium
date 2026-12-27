@@ -7,14 +7,14 @@ open Noctium
 
 noctium_circuit jubjubScalarSerializeInputs where
   public scalar : JubjubScalar
-  let encoded : Bytes 32 := serialize(scalar, 32)
-  output wire : Bytes 32 := disclose(encoded)
+  let encoded : Bytes 34 := serialize(scalar, 34)
+  output wire : Bytes 34 := disclose(encoded)
   output decoded : JubjubScalar := disclose(deserialize(JubjubScalar, encoded))
 end
 
 noctium_contract JubjubScalarSerializeProbe where
   entry roundTrip uses jubjubScalarSerializeInputs where
-    return encoded : Bytes 32 := wire
+    return encoded : Bytes 34 := wire
     return restored : JubjubScalar := decoded
   end
 end

@@ -36,15 +36,22 @@ theorem readText_fresh (values : Values) (index : Nat) :
 def Agree (pairs : List (Nat × Nat)) (values : Values) : Prop :=
   ∀ pair ∈ pairs, values (freshName pair.1) = values (freshName pair.2)
 
-/-- One row with some operands moved from an old name to its paired new name.
-The operation, its constants and its outputs stay as they are. -/
-structure Rerouted (pairs : List (Nat × Nat)) (before after : Json) : Prop where
+/-- One row with some operands replaced. The new ones read the same values
+wherever `agree` holds. The operation, its constants and its outputs stay as
+they are. -/
+structure ReroutedBy (agree : Values → Prop) (before after : Json) : Prop where
   parameters : parameters before = parameters after
   outputs : outputs before = outputs after
-  operands : ∀ values, Agree pairs values → operands values before = operands values after
+  operands : ∀ values, agree values → operands values before = operands values after
+
+/-- One row with some operands moved from an old name to its paired new name. -/
+abbrev Rerouted (pairs : List (Nat × Nat)) : Json → Json → Prop := ReroutedBy (Agree pairs)
+
+theorem ReroutedBy.refl (agree : Values → Prop) (raw : Json) : ReroutedBy agree raw raw :=
+  ⟨rfl, rfl, fun _ _ => rfl⟩
 
 theorem Rerouted.refl (pairs : List (Nat × Nat)) (raw : Json) : Rerouted pairs raw raw :=
-  ⟨rfl, rfl, fun _ _ => rfl⟩
+  ReroutedBy.refl _ raw
 
 section Renaming
 
@@ -52,30 +59,29 @@ section Renaming
 def operandLabels : List String := ["a", "b", "bit", "val", "vals", "input", "inputs", "bytes",
   "point", "scalar", "native", "cond", "guard"]
 
-/-- One operand, either kept or moved from an old name to its paired new name. -/
-def Moved (pairs : List (Nat × Nat)) (before after : String) : Prop :=
-  before = after ∨ ∃ pair ∈ pairs, before = freshName pair.1 ∧ after = freshName pair.2
+/-- One operand, replaced by one that reads the same value wherever `agree` holds. -/
+def Moved (agree : Values → Prop) (before after : String) : Prop :=
+  ∀ values, agree values → readText values before = readText values after
+
+/-- A name moves to the one it is paired with. -/
+theorem Moved.pair {pairs : List (Nat × Nat)} {pair : Nat × Nat} (member : pair ∈ pairs) :
+    Moved (Agree pairs) (freshName pair.1) (freshName pair.2) := fun values agree => by
+  rw [readText_fresh, readText_fresh, agree pair member]
 
 /-- One field of a row. Only operand fields may move. -/
-def FieldMoved (pairs : List (Nat × Nat)) (before after : String × Json) : Prop :=
+def FieldMoved (agree : Values → Prop) (before after : String × Json) : Prop :=
   before = after ∨ before.1 = after.1 ∧ before.1 ∈ operandLabels ∧ ∃ old new,
-    texts before.2 = some old ∧ texts after.2 = some new ∧ Each (Moved pairs) old new
+    texts before.2 = some old ∧ texts after.2 = some new ∧ Each (Moved agree) old new
 
-variable {pairs : List (Nat × Nat)} {values : Values}
+variable {agree : Values → Prop} {values : Values}
 
-private theorem Moved.read (agree : Agree pairs values) {before after : String}
-    (moved : Moved pairs before after) : readText values before = readText values after := by
-  rcases moved with rfl | ⟨pair, member, rfl, rfl⟩
-  · rfl
-  · rw [readText_fresh, readText_fresh, agree pair member]
-
-private theorem moved_texts (agree : Agree pairs values) {before after : List String}
-    (moved : Each (Moved pairs) before after) :
+private theorem moved_texts (holds : agree values) {before after : List String}
+    (moved : Each (Moved agree) before after) :
     readTexts values before = readTexts values after := by
   unfold readTexts
   induction moved with
   | nil => rfl
-  | cons head _ ih => rw [List.mapM_cons, List.mapM_cons, head.read agree, ih]
+  | cons head _ ih => rw [List.mapM_cons, List.mapM_cons, head values holds, ih]
 
 private def pick (name : String) (entry : String × Json) : Option Json :=
   if entry.1 = name then some entry.2 else none
@@ -89,14 +95,14 @@ private theorem last_cons (entry : String × Json) (fields : List (String × Jso
   split <;> simp_all
 
 /-- What a renaming can do to one looked up field. -/
-private def Reads (pairs : List (Nat × Nat)) (name : String) (before after : Option Json) : Prop :=
+private def Reads (agree : Values → Prop) (name : String) (before after : Option Json) : Prop :=
   before = after ∨ name ∈ operandLabels ∧ ∃ first second old new, before = some first ∧
     after = some second ∧ texts first = some old ∧ texts second = some new ∧
-    Each (Moved pairs) old new
+    Each (Moved agree) old new
 
 private theorem reads_found {before after : List (String × Json)}
-    (moved : Each (FieldMoved pairs) before after) (name : String) :
-    Reads pairs name (before.reverse.findSome? (pick name))
+    (moved : Each (FieldMoved agree) before after) (name : String) :
+    Reads agree name (before.reverse.findSome? (pick name))
       (after.reverse.findSome? (pick name)) := by
   induction moved with
   | nil => exact .inl rfl
@@ -120,20 +126,20 @@ private theorem reads_found {before after : List (String × Json)}
       exact .inr ⟨operand, _, _, old, new, rfl, rfl, rest⟩
 
 private theorem field_moved {op : String} {before after : List (String × Json)}
-    (moved : Each (FieldMoved pairs) before after) (name : String) :
-    Reads pairs name (field (instruction op before) name) (field (instruction op after) name) := by
+    (moved : Each (FieldMoved agree) before after) (name : String) :
+    Reads agree name (field (instruction op before) name) (field (instruction op after) name) := by
   unfold instruction
   rw [field_mkObj, field_mkObj]
   exact reads_found (.cons (.inl rfl) moved) name
 
 /-- Renaming operand texts inside a row is a rerouting. -/
-theorem Rerouted.row {op : String} {before after : List (String × Json)}
-    (moved : Each (FieldMoved pairs) before after) :
-    Rerouted pairs (instruction op before) (instruction op after) := by
+theorem ReroutedBy.row {op : String} {before after : List (String × Json)}
+    (moved : Each (FieldMoved agree) before after) :
+    ReroutedBy agree (instruction op before) (instruction op after) := by
   have fixed : ∀ name, name ∉ operandLabels →
       field (instruction op before) name = field (instruction op after) name := fun name plain =>
     (field_moved moved name).resolve_right fun other => plain other.1
-  refine ⟨?_, ?_, fun values agree => ?_⟩
+  refine ⟨?_, ?_, fun values holds => ?_⟩
   · simp only [ReuseSemantics.parameters, Parameters.mk.injEq]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> exact fixed _ (by decide)
   · unfold ReuseSemantics.outputs
@@ -146,14 +152,14 @@ theorem Rerouted.row {op : String} {before after : List (String × Json)}
         ⟨_, _, _, _, _, left, right, one, two, each⟩
       · rw [same]
       · simp only [left, right, Option.bind_some, one, two]
-        exact moved_texts agree each
+        exact moved_texts holds each
     simp only [ReuseSemantics.operands, reads]
 
 end Renaming
 
 section Step
 
-variable {evaluate : Evaluator} {pairs : List (Nat × Nat)} {values : Values}
+variable {evaluate : Evaluator} {agree : Values → Prop} {values : Values}
 
 private theorem opcode_parameters {before after : Json}
     (same : parameters before = parameters after) : opcode before = opcode after := by
@@ -161,25 +167,25 @@ private theorem opcode_parameters {before after : Json}
   unfold opcode
   rw [op]
 
-theorem Rerouted.holds {before after : Json} (moved : Rerouted pairs before after)
-    (agree : Agree pairs values) : Holds evaluate values before ↔ Holds evaluate values after := by
+theorem ReroutedBy.holds {before after : Json} (moved : ReroutedBy agree before after)
+    (holds : agree values) : Holds evaluate values before ↔ Holds evaluate values after := by
   unfold Holds isInput
-  rw [opcode_parameters moved.parameters, moved.parameters, moved.outputs, moved.operands _ agree]
+  rw [opcode_parameters moved.parameters, moved.parameters, moved.outputs, moved.operands _ holds]
 
 private theorem accepts_cons {raw : Json} {rows : List Json} :
     Accepts evaluate values (raw :: rows) ↔
       Holds evaluate values raw ∧ Accepts evaluate values rows := by
   simp [Accepts]
 
-theorem rerouted_accepts {before after : List Json} (moved : Each (Rerouted pairs) before after)
-    (agree : Agree pairs values) :
+theorem rerouted_accepts {before after : List Json} (moved : Each (ReroutedBy agree) before after)
+    (holds : agree values) :
     Accepts evaluate values before ↔ Accepts evaluate values after := by
   induction moved with
   | nil => exact Iff.rfl
-  | cons head _ ih => rw [accepts_cons, accepts_cons, head.holds agree, ih]
+  | cons head _ ih => rw [accepts_cons, accepts_cons, head.holds holds, ih]
 
 theorem rerouted_observations {before after : List Json}
-    (moved : Each (Rerouted pairs) before after) (agree : Agree pairs values) :
+    (moved : Each (ReroutedBy agree) before after) (holds : agree values) :
     observations values before = observations values after := by
   induction moved with
   | nil => rfl
@@ -190,7 +196,7 @@ theorem rerouted_observations {before after : List Json}
     unfold observations at ih ⊢
     rw [List.filter_cons, List.filter_cons, same]
     split
-    · rw [List.map_cons, List.map_cons, ih, head.parameters, head.outputs, head.operands _ agree]
+    · rw [List.map_cons, List.map_cons, ih, head.parameters, head.outputs, head.operands _ holds]
     · exact ih
 
 /-- `apart` has one more copy of a row than `shared`, under new names, and later
@@ -291,12 +297,13 @@ theorem copy_agrees {body : Body} (plain : body.Plain) {outs others : List Strin
   rw [body.parameters_row outs others, body.operands_row values outs others, again] at run
   simpa [plain.outputs] using run.symm
 
-private theorem observations_append (first second : List Json) :
+theorem observations_append (first second : List Json) :
     observations values (first ++ second) =
       observations values first ++ observations values second := by
   simp [observations]
 
-private theorem observations_frame {before after : Values} {rows : List Json}
+/-- What a program shows depends only on the names its rows mention. -/
+theorem observations_frame {before after : Values} {rows : List Json}
     (same : ∀ raw ∈ rows, ∀ name ∈ mentions raw, after name = before name) :
     observations after rows = observations before rows := by
   unfold observations

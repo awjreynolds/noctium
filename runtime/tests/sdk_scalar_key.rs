@@ -1,6 +1,5 @@
-//! Regenerate the public ScalarWitness verifier from the emitted CALL and K7 parameters.
-//! The retained Ledger 9 states do not authenticate any deployment or transaction.
-#![cfg(feature = "zkir-321")]
+//! Regenerate the public ScalarWitness verifier from the emitted CALL and K9 parameters.
+//! The retained ledger states do not authenticate any deployment or transaction.
 
 use anyhow::{Context, Result, ensure};
 use futures::executor::block_on;
@@ -10,19 +9,29 @@ use noctium_runtime::{
 use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf};
 use serde_json::json;
 use serialize::{tagged_deserialize, tagged_serialize};
-use std::{collections::BTreeMap, env, fs, path::PathBuf};
+use std::{collections::BTreeMap, env, fs, path::PathBuf, sync::LazyLock};
 use transient_crypto::proofs::{VerifierKey, Zkir};
 
+#[path = "common/scalar_states.rs"]
+mod scalar_states;
+use scalar_states::ScalarStates;
+
 const SOURCE: &[u8] = include_bytes!("../../tests/WitnessSource.lean");
-const TARGET: &[u8] = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
-const DEPLOY: &[u8] = include_bytes!("../../tests/witness62-public/states/321-deploy.bin");
-const CALL: &[u8] = include_bytes!("../../tests/witness62-public/states/321-call.bin");
-const SRS_SHA: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
-const VERIFIER_SHA: &str = "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482";
+const TARGET: &[u8] =
+    include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
+const DEPLOY: &[u8] = include_bytes!("../../tests/fixtures/scalar-witness/deployment.bin");
+const CALL: &[u8] = include_bytes!("../../tests/fixtures/scalar-witness/call.bin");
+const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+static STATES: LazyLock<ScalarStates> = LazyLock::new(|| {
+    serde_json::from_str(include_str!(
+        "../../tests/fixtures/scalar-witness/states.json"
+    ))
+    .expect("the recorded scalar states")
+});
 
 fn verifier(zkir: &[u8], parameters: &TrustedParameters) -> Result<VerifierKey> {
     let circuit = IrSource::load(zkir)?;
-    ensure!(circuit.k() == 7, "expected the K7 circuit");
+    ensure!(circuit.k() == 9, "expected the K9 circuit");
     let (_, vk) = block_on(circuit.keygen(parameters))?;
     Ok(vk)
 }
@@ -45,12 +54,12 @@ fn check_state(bytes: &[u8], total: u8, plan: &Plan, vk: &VerifierKey) -> Result
     tagged_serialize(vk, &mut generated)?;
     ensure!(installed == generated, "different claim verifier");
     ensure!(
-        digest(&installed) == VERIFIER_SHA,
+        digest(&installed) == STATES.verifier_key_sha256,
         "unexpected verifier digest"
     );
 
     // Build the whole canonical state independently, including authority, balances,
-    // the sole field-aligned total, and exactly one operation with the new key.
+    // the sole one-byte total, and exactly one operation with the new key.
     let mut expected = ContractState::<Db> {
         data: create_state(
             plan,
@@ -63,12 +72,12 @@ fn check_state(bytes: &[u8], total: u8, plan: &Plan, vk: &VerifierKey) -> Result
         .insert(entry, ContractOperation::new(Some(vk.clone()), None));
     let mut rebuilt = Vec::new();
     tagged_serialize(&expected, &mut rebuilt)?;
-    ensure!(rebuilt == bytes, "different Ledger 9 state");
+    ensure!(rebuilt == bytes, "different ledger state");
     Ok(())
 }
 
 #[test]
-#[ignore = "requires fresh WitnessSource ledger emission and the official K7 SRS"]
+#[ignore = "requires fresh WitnessSource ledger emission and the official K9 SRS"]
 fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
     let root = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let manifest = fs::read(root.join("noctium.json"))?;
@@ -84,38 +93,26 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         (
             "target",
             TARGET,
-            "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+            "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
         ),
         (
             "manifest",
             &manifest,
-            "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3",
+            "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c",
         ),
         (
             "impact",
             &impact,
-            "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
+            "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
         ),
-        (
-            "circuit",
-            &zkir,
-            "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
-        ),
+        ("circuit", &zkir, &STATES.circuit_sha256),
         (
             "other circuit",
             &other,
-            "7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab",
+            "86ffbce1736c76294b3d08381966be03c2ec25d0253d675a29731053a55669c2",
         ),
-        (
-            "initial state",
-            DEPLOY,
-            "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
-        ),
-        (
-            "final state",
-            CALL,
-            "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
-        ),
+        ("initial state", DEPLOY, &STATES.deployment_sha256),
+        ("final state", CALL, &STATES.call_sha256),
     ] {
         ensure!(digest(bytes) == pin, "changed {name}");
     }
@@ -127,15 +124,15 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         Some(&target)
     ));
     let mut altered = target;
-    altered["zkir"] = json!("3.2.0");
+    altered["zkir"] = json!("other");
     ensure!(!profile::validate_plan(
         plan.target.as_deref(),
         Some(&altered)
     ));
 
     let srs = fs::read(env::var("NOCTIUM_PAIR_WITNESS_PROOF_SRS")?)?;
-    let parameters = TrustedParameters::from_bytes(&srs, 7, SRS_SHA)?;
-    ensure!(TrustedParameters::from_bytes(&srs, 8, SRS_SHA).is_err());
+    let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA)?;
+    ensure!(TrustedParameters::from_bytes(&srs, 10, SRS_SHA).is_err());
     let vk = verifier(&zkir, &parameters)?;
     let crossed = verifier(&other, &parameters)?;
     for (bytes, total, swapped) in [(DEPLOY, 0, 14), (CALL, 14, 0)] {
@@ -143,7 +140,7 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         let wrong_key = check_state(bytes, total, &plan, &crossed).unwrap_err();
         ensure!(wrong_key.to_string() == "different claim verifier");
         let wrong_total = check_state(bytes, swapped, &plan, &vk).unwrap_err();
-        ensure!(wrong_total.to_string() == "different Ledger 9 state");
+        ensure!(wrong_total.to_string() == "different ledger state");
         let mut trailing = bytes.to_vec();
         trailing.push(0);
         ensure!(check_state(&trailing, total, &plan, &vk).is_err());

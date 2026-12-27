@@ -50,14 +50,14 @@ private def otherLimitsWire : Helpers.Wire.Codec := {
     {declaration with id := "EitherBranchConstruction.OtherLimits"}}
 }
 
-/- error: Either branch does not match the declared arm type -/
+/-- error: Either branch does not match the declared arm type -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsWrongNominalArm using otherLimitsWire, eitherWire where
   private value : Payload otherLimitsWire
   output selected := disclose(left(Payload eitherWire, value))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'value.count' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitRelease using limitsWire, eitherWire where
   private value : Payload limitsWire

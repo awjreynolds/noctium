@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Expr, Plan, check,
@@ -9,6 +9,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -171,7 +172,10 @@ fn selected_record_assertion_runs_only_the_chosen_effect_and_binds_result() -> a
             Fr::from(0u64);
         changed_condition.preimage.public_transcript_inputs[selected_condition_slot + 4] =
             Fr::from(0u64);
-        assert!(check(&changed_condition, &circuit).is_err());
+        refused(
+            changed_condition.preimage.check(&circuit),
+            "Public transcript input mismatch",
+        );
         let mut changed_plan = plan.clone();
         changed_plan.returns[0].expression = Expr::Constant { value: "8".into() };
         let changed_result = prepare(
@@ -181,7 +185,10 @@ fn selected_record_assertion_runs_only_the_chosen_effect_and_binds_result() -> a
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
         )?;
-        assert!(check(&changed_result, &circuit).is_err());
+        refused(
+            changed_result.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
 
     for (choice, first, second, message) in [

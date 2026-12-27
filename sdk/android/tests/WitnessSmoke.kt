@@ -29,6 +29,9 @@ open class WitnessSmoke : Instrumentation() {
     protected var proofCallbackRun: CallbackRun? = null
         private set
     private var wrongTargetRejected = false
+    private var wrongArtifactRejected = false
+    private var cancelledRequestRejected = false
+    private var proveLocallySeconds = 0.0
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -65,9 +68,18 @@ open class WitnessSmoke : Instrumentation() {
 
         WitnessSession.open(sourceBegin).use { completeWitness(it, selectedAttempt) }
         WitnessSession.open(sourceBegin).use { session ->
-            check(session.advance().json().getString("status") == "need_host")
+            val step = session.advance().json()
+            check(step.getString("status") == "need_host")
+            val request = step.getJSONObject("request")
+            val late = JSONObject().put("protocolVersion", 2).put("attemptId", selectedAttempt)
+                .put("outcome", "value").put("value", "1")
+            for (key in listOf("requestId", "operation", "capability", "schema")) {
+                late.put(key, request.getString(key))
+            }
             check(session.cancel().json().getString("status") == "cancelled")
-            expectStatus(3) { session.privateRequest() }
+            expectStatus(3, "private request after cancellation") { session.privateRequest() }
+            expectStatus(4, "late reply after cancellation") { session.resume(late.bytes()) }
+            cancelledRequestRejected = true
         }
         expectStatus(5) { WitnessSession.open(ByteArray(1024 * 1024 + 1)).close() }
 
@@ -166,7 +178,8 @@ open class WitnessSmoke : Instrumentation() {
 
     protected open fun testProof(directory: File): String {
         val attempt = selectedAttempt
-        val native = prepareProof(directory, selectedBegin ?: beginEnvelope(attempt).bytes(), attempt)
+        val native = prepareProof(directory, selectedBegin ?: beginEnvelope(attempt).bytes(), attempt,
+            File(directory, "chain.params").readBytes())
         val intent = native.use(::prove)
         val callbacks = checkNotNull(proofCallbackRun)
         val target = JSONObject(File(directory, "target.json").readText())
@@ -177,7 +190,7 @@ open class WitnessSmoke : Instrumentation() {
             }
         }
         return JSONObject()
-            .put("message", "Noctium Android K7 authenticated witness proof passed")
+            .put("message", "Noctium Android authenticated witness proof passed")
             .put("operation", "${selected.getString("contract")}.${selected.getString("entrypoint")}")
             .put("profile", target.getString("profile"))
             .put("k", target.getInt("k"))
@@ -191,21 +204,25 @@ open class WitnessSmoke : Instrumentation() {
             .put("crossedReplyRejected", callbacks.crossedReplyRejected)
             .put("staleReplyRejected", callbacks.staleReplyRejected)
             .put("wrongTargetRejected", wrongTargetRejected)
+            .put("wrongArtifactRejected", wrongArtifactRejected)
+            .put("cancelledRequestRejected", cancelledRequestRejected)
+            .put("proveLocallySeconds", proveLocallySeconds)
             .put("intent", intent)
             .toString()
     }
 
-    protected fun prepareProof(directory: File, begin: ByteArray, attempt: String, ttl: Long? = null): NativeProof {
+    protected fun prepareProof(directory: File, begin: ByteArray, attempt: String, chainParameters: ByteArray,
+                               ttl: Long? = null): NativeProof {
         val bundle = File(directory, "bundle")
         val srs = File(directory, "srs").readBytes()
         val options = JSONObject(File(directory, "target.json").readText())
-        check(options.getInt("k") == 7)
+        check(options.getInt("k") == 9)
         if (ttl != null) options.put("ttl", ttl)
         val state = """{"state":{"total":"0"}}""".toByteArray(Charsets.UTF_8)
         val targetDescriptor = JSONObject(options.toString()).put("bundleDirectory", bundle.canonicalPath)
         val wrongTarget = JSONObject(targetDescriptor.toString())
-            .put("profile", "midnight-ledger-9-zkir-3.2.0").bytes()
-        expectStatus(1, "wrong proof profile") { NativeWitness.open(wrongTarget, state, srs,
+            .put("profile", "midnight-ledger-10").bytes()
+        expectStatus(1, "wrong proof profile") { NativeWitness.open(wrongTarget, state, chainParameters, srs,
             File(bundle, "witness/entrypoint.control.json").readBytes(), begin).close() }
         wrongTargetRejected = true
         val descriptor = targetDescriptor.bytes()
@@ -213,9 +230,20 @@ open class WitnessSmoke : Instrumentation() {
         val proofDescriptor = options.put("proofServiceCapability", "host.prover")
             .put("maxResponseBytes", 1_048_576).bytes()
         expectStatus(1, "malformed witness control") {
-            NativeWitness.open(descriptor, state, srs, plan + byteArrayOf(10), begin).close()
+            NativeWitness.open(descriptor, state, chainParameters, srs, plan + byteArrayOf(10), begin).close()
         }
-        NativeWitness.open(descriptor, state, srs, plan, begin).use { invocation ->
+        val untrusted = JSONObject(targetDescriptor.toString())
+            .put("trustedManifestSha256", "0".repeat(64)).bytes()
+        expectStatus(1, "untrusted bundle manifest") {
+            NativeWitness.open(untrusted, state, chainParameters, srs, plan, begin).close()
+        }
+        wrongArtifactRejected = true
+        for (malformed in malformedParameters(chainParameters)) {
+            expectStatus(8, "malformed chain parameters") {
+                NativeWitness.open(descriptor, state, malformed, srs, plan, begin).close()
+            }
+        }
+        NativeWitness.open(descriptor, state, chainParameters, srs, plan, begin).use { invocation ->
             expectStatus(3) { invocation.prepareProof(proofDescriptor).close() }
             proofCallbackRun = completeWitness(invocation.session, attempt)
             val proof = invocation.prepareProof(proofDescriptor)
@@ -225,8 +253,14 @@ open class WitnessSmoke : Instrumentation() {
         }
     }
 
+    protected fun malformedParameters(valid: ByteArray) =
+        listOf(ByteArray(0), "{}".toByteArray(), valid.copyOf(valid.size - 1), valid + 0, ByteArray(1_048_577))
+
     protected fun prove(native: NativeProof): JSONObject {
-        val proved = native.proveLocally().json()
+        val started = System.nanoTime()
+        val reply = native.proveLocally()
+        proveLocallySeconds = (System.nanoTime() - started) / 1e9
+        val proved = reply.json()
         check(proved.getString("status") == "proved")
         check(!proved.getBoolean("funded") && !proved.getBoolean("submitted"))
         val publicHex = proved.getString("publicIntentHex")
@@ -261,7 +295,7 @@ open class WitnessSmoke : Instrumentation() {
 
     private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 
-    private fun String.hexBytes(): ByteArray {
+    protected fun String.hexBytes(): ByteArray {
         check(length % 2 == 0)
         return chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     }

@@ -7,11 +7,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/jubjub-scalar-typed-admission.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/jubjub-scalar-typed-admission.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/GenericJubjubModule.compact');
@@ -19,8 +19,6 @@ const receipt = JSON.parse(readFileSync(join(root,
   'runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json'), 'utf8'));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 assert.equal(sha256(readFileSync(source)), receipt.sources.compact.sha256);
-assert.equal(sha256(readFileSync(join(dirname(compactc), 'compactc.bin'))),
-  receipt.tools.compactCompilerSha256);
 assert.equal(sha256(readFileSync(join(runtimeDirectory, 'package.json'))),
   receipt.tools.compactRuntimePackageSha256);
 assert.equal(compiler, receipt.tools.compactCompiler);
@@ -30,9 +28,9 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, '2165-jubjub-scalar-typed-admission-'));
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

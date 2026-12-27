@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
@@ -20,6 +21,16 @@ function requiredPath(name) {
   const path = process.env[name];
   assert.ok(path && isAbsolute(path));
   return path;
+}
+
+// Broadcast in Rust and discard its reply, as a process lost at this point would.
+// The addon calls live here so the installed package has no way to drop a reply.
+function broadcastWithoutReply(client, pending, localnet) {
+  assert.ok(client.advance().equals(pending));
+  const addon = createRequire(import.meta.url)(requiredPath('NOCTIUM_REPLAY_ADDON'));
+  const request = addon.clientRequest(client.active());
+  try { addon.serviceFree(addon.localnetResolve(localnet.active(), request, false, Buffer.alloc(0))); }
+  finally { addon.serviceFree(request); }
 }
 
 async function loadSdk() {
@@ -58,7 +69,7 @@ async function propose(input, askOwner) {
   const {checkpoint, stateConfiguration, deploymentAttemptId, localnetConfiguration,
     attemptId, action, setup, call, spent, checkpointPath} = input;
   const {target: targetDescriptor, client: descriptor, contractAddress} = checkpoint;
-  const {profile} = descriptor.policy;
+  const {profile, networkId, maxDust} = descriptor.policy;
   const {ttl} = targetDescriptor;
   for (const value of [attemptId, contractAddress, call.attemptId, call.transactionId]) assert.match(value, HASH);
   assert.equal(new URL(localnetConfiguration.endpoint).host, '127.0.0.1:39944');
@@ -79,6 +90,10 @@ async function propose(input, askOwner) {
     stage = 'restore_target';
     const target = own(Target.restore(json(checkpoint), json(stateConfiguration), coins,
       Buffer.from(deploymentAttemptId)));
+    stage = 'check_keys';
+    target.checkKeys(json({abiVersion: 1, k: 9,
+      proofParametersSha256: 'b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd'}),
+      readFileSync(join(localnetConfiguration.parameterCache, 'bls_midnight_2p9')));
     stage = 'open_localnet';
     const localnet = own(Localnet.open(json(localnetConfiguration), seed));
 
@@ -127,7 +142,7 @@ async function propose(input, askOwner) {
     async function refuseAttempt(probeClient, id, error, approve, nativeError) {
       try {
         const attempt = nativeMaintenanceAttempt({client: probeClient, localnet, profile, attemptId: id,
-          contractAddress, approve, checkpoint: () => assert.fail('refused attempt reached a checkpoint')});
+          contractAddress, networkId, maxDust, approve, checkpoint: () => assert.fail('refused attempt reached a checkpoint')});
         await assert.rejects(attempt.submit(), error);
         if (nativeError) assert.equal(JSON.parse(probeClient.advance()).error, nativeError);
         assert.equal(journalDigest(), before);
@@ -159,15 +174,15 @@ async function propose(input, askOwner) {
         refusal);
       stale.active();
       refusals.push('crossedUpdate');
-      // The old signature still matches the old state. Ledger validation of the sealed
-      // transaction against the current chain state must refuse the repeated update.
+      // The old signature still matches the old state. Rust applies the funded transaction to
+      // the current chain state and must refuse the repeated update before asking for a signature.
       stage = 'refuse_spent_update';
       client = own(await authorizeNativeMaintenance({...old, state: stale, setup: probe.setup,
         authorize: async () => Buffer.from(spent.signatureHex, 'hex')}));
       const asked = [];
       await refuseAttempt(client, probe.id, {name: 'SdkError'},
         ({operation}) => { asked.push(operation); return true; }, 'noctium_client_InvalidTransaction');
-      assert.deepEqual(asked, [FUND, SIGN]);
+      assert.deepEqual(asked, [FUND]);
       refusals.push('spentUpdate');
     }
 
@@ -181,19 +196,19 @@ async function propose(input, askOwner) {
     let transactionId;
     const losing = {
       command: name => client.command(name),
-      resolve: (...args) => client.resolve(...args),
-      reportServiceFailure: pending => client.reportServiceFailure(pending),
-      recoveryContext: () => client.recoveryContext(),
-      resolveWithDroppedSubmitAcknowledgement(pending, host) {
+      resolve(pending, host, options) {
+        if (JSON.parse(pending).operation !== 'chain.submit.v1') return client.resolve(pending, host, options);
         assert.ok(transactionId, 'broadcast before checkpoint');
-        client.resolveWithDroppedSubmitAcknowledgement(pending, host);
+        broadcastWithoutReply(client, pending, host);
         parentPort.postMessage({report: {attemptId, transactionId,
           proposal: {...facts, signingBytesHex, ttl: String(ttl), approvals, refusals}}});
         process.exit(LOST_ACK_EXIT);
       },
+      reportServiceFailure: pending => client.reportServiceFailure(pending),
+      recoveryContext: () => client.recoveryContext(),
     };
     await nativeMaintenanceAttempt({client: losing, localnet, profile, attemptId, contractAddress,
-      dropSubmitAcknowledgement: true,
+      networkId, maxDust,
       approve: ({operation}) => { approvals.push(operation); return true; },
       checkpoint(record) {
         writeCheckpoint(checkpointPath, record);
@@ -204,7 +219,9 @@ async function propose(input, askOwner) {
   } finally {
     coins.fill(0);
     seed.fill(0);
-    for (const handle of owned.reverse()) try { handle.close(); } catch { /* The first failure matters. */ }
+    for (const handle of owned.reverse()) try { handle.close(); } catch {
+      stage += '_and_close';
+    }
   }
 }
 

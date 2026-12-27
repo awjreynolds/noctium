@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
@@ -16,6 +16,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -82,9 +83,9 @@ fn fixed_byte_list_heads_match_typed_compact_maybes() -> Result<()> {
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let load = |entry: &str| -> Result<(Plan, IrSource)> {
         let stem = format!("FixedByteListMaybe.{entry}");
         Ok((
@@ -226,6 +227,9 @@ fn fixed_byte_list_heads_match_typed_compact_maybes() -> Result<()> {
         &INITIAL_PARAMETERS,
         address,
     )?;
-    assert!(check(&changed, &head_circuit).is_err());
+    refused(
+        changed.preimage.check(&head_circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

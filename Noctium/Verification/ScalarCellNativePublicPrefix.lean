@@ -32,47 +32,6 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
-private theorem scalarOperation_groups_singleton {operation : Impact.Op}
-    (supported : GenericStateOps.ScalarOperation operation) :
-    operation.fieldGroups = [operation.fields] := by
-  cases operation <;> simp_all [GenericStateOps.ScalarOperation, Impact.Op.fieldGroups]
-
-private theorem evalFields_of_each (ctx : EvalContext) (env : EvalEnv)
-    (fields : List Impact.Scalar)
-    (each : ∀ field ∈ fields, ∃ value, field.eval ctx env = .ok value) :
-    ∃ values, GenericStateOps.evalFields ctx env fields = .ok values := by
-  induction fields with
-  | nil => exact ⟨[], rfl⟩
-  | cons head rest ih =>
-    obtain ⟨headValue, headEval⟩ := each head (by simp)
-    obtain ⟨tailValues, tailEval⟩ := ih (by
-      intro field member
-      exact each field (by simp [member]))
-    have tailEval' := tailEval
-    simp only [GenericStateOps.evalFields, Except.map, Functor.map] at tailEval'
-    refine ⟨scalar headValue :: tailValues, ?_⟩
-    simp [GenericStateOps.evalFields, List.mapM_cons, headEval, tailEval',
-      Bind.bind, Except.bind, Except.map, Functor.map, pure, Except.pure]
-
-private theorem evalOperations_of_each_fields (ctx : EvalContext) (env : EvalEnv)
-    (operations : List Impact.Op)
-    (supported : ∀ operation ∈ operations, GenericStateOps.ScalarOperation operation)
-    (fields : ∀ operation ∈ operations,
-      ∃ values, GenericStateOps.evalFields ctx env operation.fields = .ok values) :
-    ∃ native, operations.mapM (GenericStateOps.evalOp ctx env) = .ok native := by
-  induction operations with
-  | nil => exact ⟨[], rfl⟩
-  | cons operation rest ih =>
-    obtain ⟨headFields, headFieldsEval⟩ := fields operation (by simp)
-    obtain ⟨tailNative, tailEval⟩ := ih
-      (fun item member => supported item (by simp [member]))
-      (fun item member => fields item (by simp [member]))
-    obtain ⟨headNative, headEval⟩ := GenericStateOps.evalOp_of_fields ctx env operation
-      headFields (supported operation (by simp)) headFieldsEval
-    refine ⟨headNative :: tailNative, ?_⟩
-    simp [List.mapM_cons, headEval, tailEval, Bind.bind, Except.bind,
-      pure, Except.pure]
-
 private theorem publicInputPlan_eval_of_group_fields
     (inputs : List Input) (initial plan : Impact.Plan) (ctx : EvalContext) (env : EvalEnv)
     (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)
@@ -81,26 +40,32 @@ private theorem publicInputPlan_eval_of_group_fields
     (groupFields : ∀ operation ∈ plan.operations, ∀ group ∈ operation.fieldGroups,
       ∀ field ∈ group, ∃ value, field.eval ctx env = .ok value) :
     ∃ native, GenericStateOps.evalPlan ctx env plan = .ok native := by
-  have supported := GenericStateOps.publicInputPlan_scalar_supported
-    inputs initial plan accepted compatible (by
-      intro operation member
-      rw [initialOperations] at member
-      cases member)
-  have fields : ∀ operation ∈ plan.operations,
-      ∃ values, GenericStateOps.evalFields ctx env operation.fields = .ok values := by
+  have each : ∀ operation ∈ plan.operations,
+      ∃ native, GenericStateOps.evalOp ctx env operation = .ok native := by
     intro operation member
-    have operationSupported := supported operation member
-    have groups := scalarOperation_groups_singleton operationSupported
-    have each : ∀ field ∈ operation.fields, ∃ value, field.eval ctx env = .ok value := by
-      intro field fieldMember
-      have groupMember : operation.fields ∈ operation.fieldGroups := by
-        rw [groups]
-        simp
-      exact groupFields operation member operation.fields groupMember field fieldMember
-    exact evalFields_of_each ctx env operation.fields each
-  obtain ⟨native, evaluated⟩ := evalOperations_of_each_fields ctx env plan.operations
-    supported fields
-  exact ⟨native, by simpa only [GenericStateOps.evalPlan] using evaluated⟩
+    have source := member
+    rw [Impact.publicInputPlan_scalar_operations inputs initial plan accepted compatible,
+      initialOperations, List.nil_append] at source
+    obtain ⟨input, _, inside⟩ := List.mem_flatMap.mp source
+    have evaluates := groupFields operation member operation.fields
+    obtain ⟨expression, rfl | rfl⟩ := GenericStateOps.publicInputScalarOperation_shape inside <;>
+      obtain ⟨value, evaluated⟩ := evaluates (by simp [Impact.Op.fieldGroups]) expression
+        (by simp [Impact.Op.fields, Impact.Aligned.fields])
+    · exact ⟨.push (NativeState.field (scalar value)) false, by
+        simp [GenericStateOps.evalOp, GenericStateOps.evalAligned, evaluated, Except.map,
+          Functor.map]⟩
+    · exact ⟨.popeq (NativeState.field (scalar value)), by
+        simp [GenericStateOps.evalOp, GenericStateOps.evalAligned, evaluated, Except.map,
+          Functor.map]⟩
+  unfold GenericStateOps.evalPlan
+  generalize plan.operations = operations at each
+  induction operations with
+  | nil => exact ⟨[], rfl⟩
+  | cons operation rest ih =>
+    obtain ⟨head, headEval⟩ := each operation (by simp)
+    obtain ⟨tail, tailEval⟩ := ih (fun item member => each item (by simp [member]))
+    exact ⟨head :: tail, by
+      simp [List.mapM_cons, headEval, tailEval, Bind.bind, Except.bind, pure, Except.pure]⟩
 
 private theorem publicInputExpression_eval_seed
     (ctx : EvalContext) (circuit : Circuit) (values candidate : EvalEnv)
@@ -335,8 +300,7 @@ theorem run_public_prefix_from_candidate_from
   exact ⟨native, cells, sourceNumbers, evaluated, expressionsEvaluated,
     nativeShape', cellsExpected, by simpa [cellsExpected] using nativeRun⟩
 
-/-- Evaluate the accepted empty-start public scalar prefix. The metadata-aware
-variant carries page bindings through the fold while preserving this API. -/
+/-- Evaluate the accepted empty-start public scalar prefix. -/
 theorem run_public_prefix_from_candidate
     (entry : Entrypoint) (plan : Impact.Plan) (ctx : EvalContext)
     (values candidate : EvalEnv) (assignment : Assignment)

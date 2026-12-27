@@ -61,7 +61,7 @@ end
         plan.contains "\"arguments\":[{\"name\":\"index\"")) ==
     some _root_.Bool.true
 
-/- error: duplicate readable witness value -/
+/-- error: duplicate readable witness value -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit duplicateRangeShadow where
   for index in 0 ..< 2 do
@@ -86,7 +86,7 @@ end
       (source.plan.compress.splitOn "\"tag\":\"witnessCall\"").length == 1) ==
     some _root_.Bool.true
 
-/- error: Unknown identifier `runtimeCount` -/
+/-- error: Unknown identifier `runtimeCount` -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsRuntimeRangeBound where
   private runtimeCount : Native

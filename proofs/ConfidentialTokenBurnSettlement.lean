@@ -13,20 +13,20 @@ open ConfidentialTokenMintImpactExecution ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactGroups (concreteGroups)
 
 def suffix : List Operation :=
-  [.dup, .index 6 Bool.false, .popeq .field (.cast .native (.ref "oldSupply")),
+  [.dup, .index 6 Bool.false, .popeq (.bytes 16) (.cast .native (.ref "oldSupply")),
    .indexPath 1 Bool.true [], .push Bool.false .bytes32 (.ref "accountId"),
    .pushFields Bool.true .spendable [.ref "result.nextC1X", .ref "result.nextC1Y",
      .ref "result.nextC2X", .ref "result.nextC2Y"], .insert 2,
-   .push Bool.false .field (.field 6),
-   .push Bool.true .field (.cast .native (.usub uint128Max (.ref "oldSupply") (.ref "value"))),
+   .push Bool.false (.bytes 1) (.field 6),
+   .push Bool.true (.bytes 16) (.cast .native (.usub uint128Max (.ref "oldSupply") (.ref "value"))),
    .insert 1]
 
 def ops (old total : Scalar) (account : List Nat) (xs : List Scalar) : List Concrete :=
-  [.scalar .dup, .scalar (.index 6 Bool.false), .scalar (.popeq (NativeState.field old)),
+  [.scalar .dup, .scalar (.index 6 Bool.false), .scalar (.popeq (NativeState.sized 16 old)),
    .indexPath 1 Bool.true [], .pushBytes Bool.false account,
    .pushFields Bool.true .spendable xs, .scalar (.insert 2),
-   .scalar (.push (NativeState.field (scalar 6)) Bool.false),
-   .scalar (.push (NativeState.field total) Bool.true), .scalar (.insert 1)]
+   .scalar (.push (NativeState.slotKey 6) Bool.false),
+   .scalar (.push (NativeState.sized 16 total) Bool.true), .scalar (.insert 1)]
 
 structure Frame where
   keys : Node
@@ -40,7 +40,7 @@ abbrev Accounts := List (List Nat × Node)
 
 def start (r : Frame) (balances : Accounts) (supply : Scalar) (reads : List Cell) : Machine :=
   ⟨[⟨Bool.true, .array (r.keys :: .map balances :: r.pending :: r.memos :: r.epochs ::
-    r.status :: .cell (.scalar (NativeState.field supply)) :: r.tail)⟩], reads⟩
+    r.status :: .cell (.scalar (NativeState.sized 16 supply)) :: r.tail)⟩], reads⟩
 
 def replace (balances : Accounts) (account : List Nat) (xs : List Scalar) : Accounts :=
   updateAssoc account (.cell (.record .spendable xs)) balances
@@ -49,15 +49,15 @@ theorem execute (r : Frame) (balances : Accounts) (old total : Scalar)
     (account : List Nat) (xs : List Scalar) (reads : List Cell) :
     (ops old total account xs).foldlM applyOp (start r balances old reads) =
       some (start r (replace balances account xs) total
-        (reads ++ [.scalar (NativeState.field old)])) := by
-  let supplyCell := Cell.scalar (NativeState.field old)
+        (reads ++ [.scalar (NativeState.sized 16 old)])) := by
+  let supplyCell := Cell.scalar (NativeState.sized 16 old)
   let stack := (start r balances old reads).stack
   have checked : step ⟨⟨Bool.true, .cell supplyCell⟩ :: stack, reads⟩ (.popeq supplyCell) =
       some ⟨stack, reads ++ [supplyCell]⟩ := by simp [step, guard]
   have supplyRead : (ops old total account xs |>.take 3).foldlM applyOp (start r balances old reads) =
       some ⟨stack, reads ++ [supplyCell]⟩ := by
     change (applyOp ⟨⟨Bool.true, .cell supplyCell⟩ :: stack, reads⟩
-      (.scalar (.popeq (NativeState.field old))) >>= pure) = _
+      (.scalar (.popeq (NativeState.sized 16 old))) >>= pure) = _
     simp only [applyOp, expand, Option.bind_eq_bind, Option.bind_some, List.foldlM_cons,
       List.foldlM_nil, bind_pure]
     exact checked
@@ -92,13 +92,18 @@ theorem evaluate_suffix (modulus : ctx.modulus = Field.modulus)
   have finalSmall := Nat.lt_of_le_of_lt (Nat.sub_le old cost) small
   have validAccount : (account.length == 32 && account.all (· < 256)) = Bool.true := h.validKey
   have coord (n : Scalar) : scalar n.val = n := Fin.ext (Nat.mod_eq_of_lt n.isLt)
+  have oldFits : (NativeState.sized 16 (scalar old)).Fits :=
+    supply_fits _ bound
+  have restFits : (NativeState.sized 16 (scalar (old - cost))).Fits :=
+    supply_fits _ (Nat.le_trans (Nat.sub_le old cost) bound)
+  have slotFits : (NativeState.sized 1 (scalar 6)).Fits := by decide
   simp [suffix, instantiate, evaluate, fields, ConfidentialTokenMintImpactPlan.RecordKind.fields,
     h.supply, h.amount, h.key, h.x, h.y, h.z, h.t, validated, valid, modulus, canonical,
     unsignedBinary, ImpactScalarPrimitives.cast, nativeLiteral, scalarNumber?, maxOk, bound, small, costSmall,
     finalSmall, Nat.le_trans enough bound, Nat.not_lt.mpr enough, Nat.le_trans (Nat.sub_le old cost) bound,
     show old ≤ uint128Max + cost by omega, show 0 < Field.modulus by decide,
     show 6 < Field.modulus by decide, a.isLt, b.isLt, c.isLt, d.isLt, validAccount,
-    coord, aligned, guard, ops]
+    coord, aligned, oldFits, restFits, slotFits, NativeState.slotKey, guard, ops]
 
 private def imm (n : Nat) : Operand := .immediate (scalar n)
 private def marker := imm (Field.modulus - 2)
@@ -117,15 +122,15 @@ def fragment : Program := {
     .input .private amount, .bits (.reference amount) 128,
     .neg (.reference amount) negated,
     .input .public supply, .bits (.reference supply) 128,
-    impact [imm 48], impact [imm 80, imm 1, marker, imm 6],
-    impact [imm 12, imm 1, marker, .reference supply],
-    impact [imm 112, imm 1, marker, imm 1],
+    impact [imm 48], impact [imm 80, imm 1, imm 1, imm 6],
+    impact [imm 12, imm 1, imm 16, .reference supply],
+    impact [imm 112, imm 1, imm 1, imm 1],
     impact [imm 16, imm 1, imm 1, imm 32, .reference high, .reference low],
     impact [imm 17, imm 1, imm 4, marker, marker, marker, marker,
       .reference "%v239", .reference "%v240", .reference "%v241", .reference "%v242"],
-    impact [imm 146], impact [imm 16, imm 1, imm 1, marker, imm 6],
+    impact [imm 146], impact [imm 16, imm 1, imm 1, imm 1, imm 6],
     .add (.reference supply) (.reference negated) total, .bits (.reference total) 128,
-    impact [imm 17, imm 1, imm 1, marker, .reference total], impact [imm 145]]
+    impact [imm 17, imm 1, imm 1, imm 16, .reference total], impact [imm 145]]
   outputArity := 0
   communicationsCommitment := Bool.false
 }
@@ -228,7 +233,7 @@ theorem source_settlement {G : Type} (model : TransferJubjubModel ctx G)
         (concrete.flatMap concreteGroups) ∧
       concrete.foldlM applyOp (start r balances (scalar old) reads) =
         some (start r (replace balances account (coordinates p q)) (scalar (old - cost))
-          (reads ++ [.scalar (NativeState.field (scalar old))])) := by
+          (reads ++ [.scalar (NativeState.sized 16 (scalar old))])) := by
   obtain ⟨initial, secret, _, old1, old2, p, q, _, _, funds, enough, _, _, _,
       prior, written, before, after, decreased, _⟩ :=
     burn_debit_matches_supply model env outputs state next account old cost modulus keyInput

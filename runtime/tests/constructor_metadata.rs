@@ -1,19 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Instruction, Plan, check, construct_state, constructor::decode_opaque_string,
-    field_value, prepare, zkir::IrSource,
+    prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::json;
 use std::collections::BTreeMap;
-use transient_crypto::curve::Fr;
 
-fn cell<'a>(
-    plan: &Plan,
-    state: &'a ChargedState<Db>,
-    name: &str,
-) -> &'a base_crypto::fab::AlignedValue {
+fn cell<'a>(plan: &Plan, state: &'a ChargedState<Db>, name: &str) -> &'a AlignedValue {
     let slot = plan
         .state
         .iter()
@@ -54,7 +51,10 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
     assert!(format!("{error:#}").contains("opaque string has trailing zero bytes"));
     noncanonical.insert("name_".into(), json!(""));
     let empty_name = construct_state(&plan, &noncanonical).unwrap();
-    assert_eq!(decode_opaque_string(cell(&plan, &empty_name, "name")).unwrap(), "");
+    assert_eq!(
+        decode_opaque_string(cell(&plan, &empty_name, "name")).unwrap(),
+        ""
+    );
     assert_eq!(
         decode_opaque_string(cell(&plan, &initial, "name")).unwrap(),
         name
@@ -68,18 +68,12 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
         decode_opaque_string(cell(&plan, &initial, "version")).unwrap(),
         "v1"
     );
-    assert_eq!(
-        cell(&plan, &initial, "decimals"),
-        &field_value(Fr::from(6u64))
-    );
+    assert_eq!(cell(&plan, &initial, "decimals"), &AlignedValue::from(6u8));
     assert_eq!(
         cell(&plan, &initial, "initialized"),
-        &field_value(Fr::from(1u64))
+        &AlignedValue::from(true)
     );
-    assert_eq!(
-        cell(&plan, &initial, "supply"),
-        &field_value(Fr::from(0u64))
-    );
+    assert_eq!(cell(&plan, &initial, "supply"), &AlignedValue::from(0u64));
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
     let execution = prepare(&plan, &BTreeMap::new(), &initial, params, address).unwrap();
@@ -88,13 +82,22 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
 
     let mut missing = arguments.clone();
     missing.remove("name_");
-    assert!(construct_state(&plan, &missing).is_err());
+    refused(
+        construct_state(&plan, &missing),
+        "missing constructor argument",
+    );
     let mut oversized = arguments.clone();
     oversized.insert("decimals_".into(), json!("256"));
-    assert!(construct_state(&plan, &oversized).is_err());
+    refused(
+        construct_state(&plan, &oversized),
+        "unsigned value outside declared type",
+    );
     let mut extra = arguments;
     extra.insert("unknown".into(), json!("unused"));
-    assert!(construct_state(&plan, &extra).is_err());
+    refused(
+        construct_state(&plan, &extra),
+        "constructor argument schema mismatch",
+    );
 
     let slot = plan
         .state
@@ -108,12 +111,12 @@ fn constructor_binds_public_metadata_and_rejects_sealed_mutation() {
             expression: Expr::Constant {
                 value: slot.to_string(),
             },
-            alignment: "field".into(),
+            alignment: "bytes:1".into(),
         },
         Instruction::Push {
             storage: true,
             expression: Expr::Constant { value: "7".into() },
-            alignment: "field".into(),
+            alignment: "bytes:1".into(),
         },
         Instruction::Insert { n: 1 },
     ]);

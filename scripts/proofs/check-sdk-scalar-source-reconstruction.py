@@ -9,24 +9,22 @@ MODEL = VERIFIER["MODEL"]
 SCOPE = "scalar-source-reconstruction"
 OPERATION = "TypedWitness.ScalarWitness.claim"
 FRAME = "tests/WitnessSource.lean"
-EDITION = "docs/development/sdk-scalar-edition-call-host.json"
 SOURCE = "proofs/SDKScalarSourceReconstruction.lean"
 SOURCE_SHA256 = "ced00da61bbb00ea0b2cc247d0d84cb1f28af491ad18a7c1e8726e0114c7bb02"
 DRIVER = "scripts/proofs/SDKScalarSourceReconstruction.lean"
 RETAINED = "docs/development/sdk-scalar-source-reconstruction.json"
 REPORT = "6a005564ffef9cebedb3af97d43e7394b811de2bb634b41be22ef3173369af95"
-PROOFS = "c54658f8a1b71522a27719b2f0ebd8df52f3d2092f8c19917320f451272997ad"
+PROOFS = "3ad1c7a0a6c2c51579c247b79d84e360762d13dfbd5bfb763d3a1713f5cc7b6e"
 SUPPORT = {
     DRIVER: "eb5b755772f06829d464e062b57570aa23ba92e35d48d02bc249c4fd24e8616f",
-    EDITION: "b41bcb5b6e06bdc71b474ed97f87a35defc72e7d38cb4c65bd2f1ed77fdc650c",
     "Noctium/Frontend/Core.lean":
-        "a5b7d614d8627cca91e032a99f0e36fa7ef8100ef77320968a6c666b9ba8faeb",
+        "1226c34cdfaa803579c33faaff066a7338b201c842c3ca897b41cb79073c2b08",
     "Noctium/IR.lean":
-        "8864aa1db5ea2eb82348fe1e876a7b0de6dd9db8d38afc19c22666c213a8e98b",
+        "df785738d4795ec49bf81c5c3f290c3985255c3bd1eb794c1519f067ccf23881",
     "Noctium/Semantics.lean":
-        "254ef179b109cc2677f6fe6e29440a2484611bb34b2084acb278cd314ce5e07b",
+        "8fd872276ad7ba652ae27de5b30a2f1f86b762a5171e24387d7e19751414ee1b",
     "proofs/SDKScalarSource.lean":
-        "bc886516ff51cb8676d1331222b29dd230e9d63f84f48ee1311f9826e0ad4aca",
+        "f27f57b657139b31b97f3fc40c59a7b392f5530dbd5bce3e4033301621a0a8a4",
     "proofs/SDKScalarPolicy.lean":
         "367e2c26dc3869be7449d068a4cba59559094ef09ba77cc9696076e2cc0abfa2",
     "proofs/SDKScalarVerification.lean":

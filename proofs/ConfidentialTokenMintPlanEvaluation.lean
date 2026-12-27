@@ -4,7 +4,7 @@ import proofs.ConfidentialTokenMintTranscript
 namespace OpenZeppelinPort.ConfidentialTokenMintPlanEvaluation
 
 open Noctium Noctium.Verification NativeRelation
-open NativeState (field boolean)
+open NativeState (field boolean sized slotKey)
 open ConfidentialTokenMintSupply ConfidentialTokenMintNativeMeaning
 open ConfidentialTokenMintImpactPlan ConfidentialTokenMintImpactExecution
 open ConfidentialTokenMintNativeReads (environment recipient Bounds)
@@ -33,7 +33,7 @@ def scheduledOps (a : Assignment) : List (List Concrete) :=
    [.scalar (.popeq (field (a "%input_epoch")))],
    [.scalar .dup],
    [.scalar (.index 5 Bool.false)],
-   [.scalar (.popeq (field one))],
+   [.scalar (.popeq (boolean Bool.true))],
    [.scalar .dup],
    [.indexPath 0 Bool.false []],
    [.pushBytes Bool.false (recipient a)],
@@ -74,9 +74,9 @@ def scheduledOps (a : Assignment) : List (List Concrete) :=
    [.scalar (.insert 2)],
    [.scalar .dup],
    [.scalar (.index 6 Bool.false)],
-   [.scalar (.popeq (field (a "%input_oldSupply")))],
-   [.scalar (.push (field (scalar 6)) Bool.false)],
-   [.scalar (.push (field (a "%v137")) Bool.true)],
+   [.scalar (.popeq (sized 16 (a "%input_oldSupply")))],
+   [.scalar (.push (slotKey 6) Bool.false)],
+   [.scalar (.push (sized 16 (a "%v137")) Bool.true)],
    [.scalar (.insert 1)]]
 
 def actualOps (a : Assignment) := (scheduledOps a).flatten
@@ -362,7 +362,9 @@ set_option maxRecDepth 4096 in
 set_option maxHeartbeats 2200000 in
 private theorem operation_values (modulus : ctx.modulus = Field.modulus)
     (bytes : ValidDigest (recipient w.native))
-    (t : Terms ctx (environment w.native (results w)) w.native) :
+    (t : Terms ctx (environment w.native (results w)) w.native)
+    (oldBound : (w.native "%input_oldSupply").val ≤ uint128Max)
+    (totalBound : (w.native "%v137").val ≤ uint128Max) :
     operations.mapM (evaluateScheduled ctx (environment w.native (results w))) =
       some (scheduledOps w.native) := by
   let source := environment w.native (results w)
@@ -374,6 +376,10 @@ private theorem operation_values (modulus : ctx.modulus = Field.modulus)
       "previousPending_c2x", "previousPending_c2y"] := by rfl
   have total := t.total
   unfold addition uint128Max at total
+  have oldFits := supply_fits _ oldBound
+  have totalFits := supply_fits _ totalBound
+  have ready : (sized 1 (scalar 1)).Fits := by decide
+  have slot : (sized 1 (scalar 6)).Fits := by decide
   simp only [operations, publicBindings, previous, pendingEq, keyNames, membership, loadRecord,
     supplySuffix, List.map_cons, List.map_nil, List.flatMap_cons, List.flatMap_nil,
     List.cons_append, List.nil_append, List.mapM_cons, List.mapM_nil, plain, unguarded,
@@ -382,7 +388,8 @@ private theorem operation_values (modulus : ctx.modulus = Field.modulus)
     t.ledger0, t.ledger1, t.ledger2, t.ledger3, t.ledger4, t.ledger5,
     t.out0, t.out1, t.out2, t.out3, t.out4, t.out5, t.out6,
     t.counterField, t.actual, t.initField, t.reg, t.addr, t.memoFlag, t.epochFlag, t.old,
-    t.six, total, aligned, scalar_id, Option.bind_some, Option.map_some, bind_pure_comp]
+    t.six, total, aligned, oldFits, totalFits, ready, slot, ite_true, Option.bind_some,
+    Option.map_some, bind_pure_comp]
   simp only [Bind.bind, Option.bind, Pure.pure, Functor.map, Option.map, scalar_id]
   rfl
 
@@ -415,7 +422,8 @@ theorem evaluated
   obtain ⟨_, _, _, _, sum, fits, _⟩ :=
     ConfidentialTokenMintNativeSupply.supply_sound (supply_projection selected sat)
   have terms := term_values sat.modulus bounds facts bytes sum fits
-  exact ⟨pass sat.modulus bounds terms, operation_values sat.modulus bytes terms⟩
+  exact ⟨pass sat.modulus bounds terms, operation_values sat.modulus bytes terms bounds.supply
+    (sum ▸ fits)⟩
 
 private theorem evaluated_flatten (ctx : EvalContext) (env : EvalEnv) (items : List Scheduled) :
     evaluateOperations ctx env items =

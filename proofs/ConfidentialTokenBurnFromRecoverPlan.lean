@@ -48,20 +48,20 @@ theorem counter_shape (encoded : encodeState state = some r) (owner spender : Li
 
 /-- The checked read rejects every supply other than the stored one. -/
 theorem supply_slot {stored before after : Scalar}
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field stored))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 stored))))
     (ran : ((NativeSupply.operations before after).map Concrete.scalar).foldlM applyOp
       (start xs reads) = some last) : stored = before := by
-  have key : arrayKey (fieldCell 6) = some 6 := by decide
-  have get : getChild (.array xs) (fieldCell 6) =
-      some (.cell (.scalar (NativeState.field stored))) := by simp [getChild, key, slot]
+  have key : arrayKey (slotCell 6) = some 6 := by decide
+  have get : getChild (.array xs) (slotCell 6) =
+      some (.cell (.scalar (NativeState.sized 16 stored))) := by simp [getChild, key, slot]
   apply Classical.byContradiction
   intro bad
-  have differ : NativeState.field stored ≠ NativeState.field before := fun eq =>
-    bad ((NativeState.field_inj _ _).mp eq)
+  have differ : NativeState.sized 16 stored ≠ NativeState.sized 16 before := fun eq =>
+    bad (congrArg NativeState.Cell.value eq)
   change ([.scalar .dup, .scalar (.index 6 Bool.false),
-    .scalar (.popeq (NativeState.field before)),
-    .scalar (.push (NativeState.field (scalar 6)) Bool.false),
-    .scalar (.push (NativeState.field after) Bool.true), .scalar (.insert 1)] :
+    .scalar (.popeq (NativeState.sized 16 before)),
+    .scalar (.push (NativeState.slotKey 6) Bool.false),
+    .scalar (.push (NativeState.sized 16 after) Bool.true), .scalar (.insert 1)] :
     List Concrete).foldlM applyOp (start xs reads) = _ at ran
   simp [applyOp, expand, step, start, index, get, guard, differ,
     show (failure : Option Unit) = none from rfl] at ran

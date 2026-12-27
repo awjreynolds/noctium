@@ -6,14 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath, resultsPath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath && resultsPath,
-  'usage: node tests/compact/nested-opaque-map.mjs <compactc-0.36.1> <compact-runtime-0.21.0> <results.json>');
+  'usage: node tests/compact/nested-opaque-map.mjs <compactc-0.38.0> <compact-runtime-0.23.0> <results.json>');
 
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/, `unexpected Compact compiler: ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/, `unexpected Compact compiler: ${compilerVersion}`);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(projectRoot, 'build/experiments');
@@ -23,10 +23,10 @@ const scratch = mkdtempSync(join(experiments, '1200-nested-opaque-map-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(projectRoot, 'tests/compact/NestedOpaqueMap.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -183,32 +183,41 @@ try {
   assert.equal(primaryAfterOverwrite, overwrittenPayload, 'deep string read returns the overwritten value');
   deepStringReads.primaryAfterOverwrite = primaryAfterOverwrite;
 
+  const noValue = {message: 'Error: expected a cell, received null'};
+  const noParent = {message: 'Error: invalid operation for type: tried to idx, only map, array, and bmt are supported'};
   await assert.rejects(
     () => invoke(state, 'readBytes', ownerOne, missingKey),
+    noValue,
     'direct read of a missing byte child rejects',
   );
   await assert.rejects(
     () => invoke(state, 'readBytes', missingOwner, primaryKey),
+    noParent,
     'direct read under a missing byte owner rejects',
   );
   await assert.rejects(
     () => invoke(state, 'readString', ownerOne, missingKey),
+    noValue,
     'direct read of a missing string child rejects',
   );
   await assert.rejects(
     () => invoke(state, 'readString', missingOwner, primaryKey),
+    noParent,
     'direct read under a missing string owner rejects',
   );
   await assert.rejects(
     () => invoke(state, 'readDeepString', ownerOne, groupOne, deepMissingKey),
+    noValue,
     'direct read of a missing deep string child rejects',
   );
   await assert.rejects(
     () => invoke(state, 'readDeepString', ownerOne, missingGroup, primaryKey),
+    noParent,
     'direct read under a missing deep string group rejects',
   );
   await assert.rejects(
     () => invoke(state, 'readDeepString', missingOwner, groupOne, primaryKey),
+    noParent,
     'direct read under a missing deep string owner rejects',
   );
 

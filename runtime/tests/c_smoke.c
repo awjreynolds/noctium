@@ -1,25 +1,40 @@
-#include "noctium_runtime.h"
+#include "noctium_native.h"
 #include <assert.h>
 #include <stdint.h>
 
 int main(void) {
-  uint64_t session = 99, result = 99;
+  const uint8_t bytes[1] = {0};
+  uint64_t token = 99;
   size_t length = 99;
-  assert(noctium_runtime_abi_version() == NOCTIUM_ABI_VERSION);
-  assert(noctium_session_begin(NULL, 1, &session, &result) == NOCTIUM_INVALID_ARGUMENT);
-  assert(session == 0 && result == 0);
-  result = 99;
-  assert(noctium_session_begin(NULL, 1, NULL, &result) == NOCTIUM_INVALID_ARGUMENT);
-  assert(result == 0);
-  session = 99;
-  assert(noctium_session_begin(NULL, 1, &session, NULL) == NOCTIUM_INVALID_ARGUMENT);
-  assert(session == 0);
-  assert(noctium_session_begin(NULL, 1, NULL, NULL) == NOCTIUM_INVALID_ARGUMENT);
-  assert(noctium_session_advance(UINT64_MAX, &result) == NOCTIUM_INVALID_HANDLE);
-  assert(result == 0);
-  assert(noctium_result_length(UINT64_MAX, &length) == NOCTIUM_INVALID_HANDLE);
+  uint8_t copied = 7;
+  assert(noctium_native_begin(NULL, 1, bytes, 1, bytes, 1, bytes, 1, bytes, 1, &token) ==
+         NOCTIUM_NATIVE_INVALID_ARGUMENT);
+  assert(token == 0);
+  assert(noctium_native_begin(NULL, 1, bytes, 1, bytes, 1, bytes, 1, bytes, 1, NULL) ==
+         NOCTIUM_NATIVE_INVALID_ARGUMENT);
+  token = 99;
+  assert(noctium_native_advance(UINT64_MAX, &token) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(token == 0);
+  assert(noctium_native_result_length(UINT64_MAX, &length) == NOCTIUM_NATIVE_INVALID_HANDLE);
   assert(length == 0);
-  assert(noctium_session_free(UINT64_MAX) == NOCTIUM_INVALID_HANDLE);
-  assert(noctium_result_free(UINT64_MAX) == NOCTIUM_INVALID_HANDLE);
+  length = 99;
+  assert(noctium_native_result_copy(UINT64_MAX, &copied, 1, &length) ==
+         NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(length == 0 && copied == 7);
+  assert(noctium_native_result_free(UINT64_MAX) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(noctium_native_private_free(UINT64_MAX) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(noctium_native_cancel(UINT64_MAX) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(noctium_native_free(UINT64_MAX) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  token = 99;
+  assert(noctium_client_advance(UINT64_MAX, &token) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(token == 0);
+  token = 99;
+  uint64_t reply = 99;
+  assert(noctium_client_request_or_reply(UINT64_MAX, &token, &reply) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(token == 0 && reply == 0);
+  token = 99;
+  assert(noctium_client_service_failure(UINT64_MAX, &token) == NOCTIUM_NATIVE_INVALID_HANDLE);
+  assert(token == 0);
+  assert(noctium_client_detach(UINT64_MAX) == NOCTIUM_NATIVE_INVALID_HANDLE);
   return 0;
 }

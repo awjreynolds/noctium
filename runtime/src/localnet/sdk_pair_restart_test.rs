@@ -254,10 +254,7 @@ fn sdk_pair_resume_callee() -> anyhow::Result<()> {
             64 << 20,
             100_000,
         )?;
-        ensure!(
-            node.runtime_fingerprint() == (RUNTIME_CODE.into(), RUNTIME_METADATA.into()),
-            "wrong pair network"
-        );
+        node.check_development_runtime()?;
         let Some(ObservedReceipt::Full(receipt)) =
             attempt.observe_once(&mut runtime, &node, &store).await?
         else {

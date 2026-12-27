@@ -188,7 +188,6 @@ pub(crate) fn build_ir_update(
 
 #[cfg(test)]
 pub(super) mod tests {
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod sequence;
 
     use super::*;
@@ -392,23 +391,9 @@ pub(super) mod tests {
         let insert_transaction = transaction(insert.clone());
         state = apply(&state, &insert_transaction);
         assert_eq!(state.index(contract_address).unwrap(), inserted);
-        let stale = insert_transaction.well_formed(
-            &state,
-            strictness(),
-            base_crypto::time::Timestamp::from_secs(0),
-        );
-        if let Ok(verified) = stale {
-            let context = TransactionContext {
-                ref_state: state.clone(),
-                block_context: BlockContext::default(),
-                whitelist: None,
-            };
-            let (_, result) = state.apply(&verified, &context);
-            assert!(
-                !matches!(result, TransactionResult::Success(_)),
-                "stale counter accepted"
-            );
-        }
+        let mut stale_rng = StdRng::seed_from_u64(1661);
+        let stale_update = sequence::signed_update(&insert);
+        sequence::stale_counter_preserves_contract(&state, stale_update, &mut stale_rng);
 
         let (remove, restored) = build_ir_update(
             &ready,
@@ -454,17 +439,13 @@ pub(super) mod tests {
             );
         }
         let bind = |intent: &NativeIntent, successor: &ContractState<Db>| {
-            let proved = crate::native_client::prove_maintenance(
-                intent,
-                &ledger::structure::INITIAL_PARAMETERS,
-            )
-            .unwrap();
+            let proved = crate::native_client::proofless_maintenance(intent).unwrap();
             let sealed = funding::one_intent("local-test", funding::CONTRACT_SEGMENT, proved)
                 .seal(StdRng::seed_from_u64(1660));
             let policy = NetworkPolicy {
                 network_id: "local-test".into(),
                 genesis: "1".repeat(64),
-                spec_version: 2_001_100,
+                spec_version: 3_000_000,
                 transaction_version: 4,
                 profile: crate::profile::NAME.into(),
                 max_dust: 10u128.pow(22),
@@ -515,7 +496,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    #[ignore = "requires an authenticated K7 claim bundle for maintenance recovery"]
+    #[ignore = "requires an authenticated K9 claim bundle for maintenance recovery"]
     fn ir_insert_recovery_binding_accepts_only_authenticated_state() {
         let directory = std::env::var("NOCTIUM_IR_RECOVERY_BUNDLE").unwrap();
         let manifest = std::env::var("NOCTIUM_IR_RECOVERY_MANIFEST_SHA256").unwrap();
@@ -559,18 +540,14 @@ pub(super) mod tests {
             &mut rng,
         )
         .unwrap();
-        let proved = crate::native_client::prove_maintenance(
-            &intent,
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap();
+        let proved = crate::native_client::proofless_maintenance(&intent).unwrap();
         let sealed = funding::one_intent("undeployed", funding::CONTRACT_SEGMENT, proved)
             .seal(StdRng::seed_from_u64(1660));
         let transaction = encode(&sealed).unwrap();
         let policy = NetworkPolicy {
             network_id: "undeployed".into(),
-            genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
-            spec_version: 2_001_100,
+            genesis: "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf".into(),
+            spec_version: 3_000_000,
             transaction_version: 4,
             profile: crate::profile::NAME.into(),
             max_dust: 10u128.pow(22),
@@ -617,7 +594,7 @@ pub(super) mod tests {
         ));
         let mut changed_verifier = expected;
         let mut operation = (*changed_verifier.operations.get(&entry).unwrap()).clone();
-        operation.v3 = Some(rng.r#gen());
+        operation.v4 = Some(rng.r#gen());
         changed_verifier.operations = changed_verifier.operations.insert(entry, operation);
         assert!(matches!(
             target.recovery_binding(&attempt(&changed_verifier)),

@@ -7,13 +7,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/narrow-byte-packing.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/narrow-byte-packing.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/NarrowBytePacking.compact');
@@ -23,11 +23,11 @@ const scratch = mkdtempSync(join(experiments, '1874-narrow-byte-packing-'));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 try {
   const generated = join(scratch, 'compact');
-  const compiled = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compiled = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compiled.status, 0, compiled.stderr || compiled.stdout);
   const infoBytes = readFileSync(join(generated, 'compiler/contract-info.json'));
   const info = JSON.parse(infoBytes);
-  assert.equal(info['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(info['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
   const narrowTuple = {
     'type-name': 'Tuple', types: [
       { 'type-name': 'Uint', maxval: 7 },
@@ -41,7 +41,7 @@ try {
   const declarationBytes = readFileSync(join(generated, 'contract/index.d.ts'));
   assert.match(declarationBytes.toString(), /inspect\(values_0: \[bigint, bigint, bigint\]\): Uint8Array/);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

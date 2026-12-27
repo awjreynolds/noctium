@@ -13,15 +13,15 @@ import {
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/generic-foreign-cell.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/generic-foreign-cell.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compilerVersion = execFileSync(compactc, ['--version', '--verbose'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^release:\s+0\.36\.1$/m);
-assert.match(compilerVersion, /^commit-hash:\s+7fa3a117c5e7efe9d2c51da04263e5f0b3509144$/m);
+assert.match(compilerVersion, /^release:\s+0\.38\.0$/m);
+assert.match(compilerVersion, /^commit-hash:\s+d542da7d7b9ea109ecf73f44eca43e7bdeedcc56$/m);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/GenericForeignCell.compact');
@@ -30,7 +30,7 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'generic-foreign-cell-'));
 
 function compile(input, output) {
-  return spawnSync(compactc, ['--skip-zk', input, output], { encoding: 'utf8' });
+  return spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', input, output], { encoding: 'utf8' });
 }
 
 function normalize(value) {
@@ -50,8 +50,8 @@ try {
 
   const manifestPath = join(generated, 'compiler/contract-info.json');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  assert.equal(manifest['compiler-version'], '0.36.1');
-  assert.equal(manifest['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(manifest['compiler-version'], '0.38.0');
+  assert.equal(manifest['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
 
   const types = [
     ['Secp256k1Base', 'secp256k1Base', 1n, 2n],
@@ -98,11 +98,11 @@ try {
   assert.match(wrongFamilyDiagnostic, /Secp256r1Point|Secp256k1Point|type mismatch/i,
     'wrong-family rejection did not identify the point types');
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const values = [
     { initial: 1n, next: 2n },

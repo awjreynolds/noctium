@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": [],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -35,12 +35,7 @@
     "%input_enabled"],
    "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x00"],
    "guard": "%input_enabled"},
   {"output": "%v2",
    "op": "cond_select",
@@ -61,12 +56,7 @@
    "guard": "%input_enabled"},
   {"op": "impact", "inputs": ["0x91"], "guard": "%input_enabled"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x01"],
    "guard": "%input_enabled"},
   {"output": "%v6",
    "op": "cond_select",

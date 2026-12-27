@@ -1,47 +1,23 @@
 {
-  "issue": 1976,
-  "baseRevision": "77bbe46769b5824dd2f9c1dc2ef42a5d66102bab",
-  "scope": "Transitive source version gates before artifact emission",
+  "schemaVersion": 2,
+  "scope": "Compact and Noctium reject an incompatible version requirement in an imported module before they emit anything",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "recordedOn": "2026-12-26",
+  "check": "transitive_language_version",
+  "outcome": "passed",
   "compact": {
-    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
-    "compilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
-    "languageVersion": "0.28.0",
-    "runtime": "0.21.0",
-    "runtimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
-    "test": "tests/compact/language-version.sh",
-    "testSha256": "6548cf69987fc9c76a1bd8f5c4f01351afd988ade13c9058474d4e4772283d0f",
-    "accepted": "Main imports Relay, Relay imports Inner, and Inner >=0.28 returns Field 7 through the generated pure circuit",
-    "rejected": {
-      "onlySourceChange": "Inner language_version >=0.29",
-      "exitCode": 255,
-      "diagnostic": "Exception: Inner.compact line 1 char 1:\n  language version 0.28.0 mismatch",
-      "outputDirectoryExists": false
-    },
-    "directImportControl": "pass"
+    "version": "0.38.0 (d542da7d7 2026-12-18)",
+    "sha256": {
+      "compactc": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+      "compactc.bin": "07528345226058e6f596e5bff7bfe61c35fd9d823e9fe0b63d1e606a3d390d66"
+    }
   },
-  "noctium": {
-    "compiler": "Noctium 0.1.0 (Lean 4.35.0)",
-    "targetProfile": "midnight-ledger-9-zkir-3.2.1",
-    "ledger": "9.1.0.1",
-    "zkir": "3.2.1",
-    "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    "test": "tests/source-api-requirement.sh",
-    "testSha256": "4441b3d8d0eca8036fb815b222283525c31c3c6a4cf84fdb09431d77a1cd9c6b",
-    "accepted": "Exact, compatible range, and unspecified source API requirements emit byte-identical relation artifacts",
-    "rejected": "An incompatible requirement in imported Pinned through Relay fails both check and compile with the Pinned source API diagnostic; compile creates no output directory",
-    "targetRequirementControl": "pass"
+  "programs": {
+    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22"
   },
-  "replayCommands": [
-    "lake build noctium",
-    "bash tests/compact/language-version.sh \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "bash tests/source-api-requirement.sh",
-    "python3 scripts/check-branding.py",
-    "python3 tests/test_compact_capability_register.py"
-  ],
-  "checks": {
-    "leanCliBuild": "passed",
-    "compactVersionAndTransitiveImport": "pass",
-    "noctiumSourceApiTransitiveGate": "pass"
-  },
-  "limits": "Compact and Noctium use distinct source version domains. This check compares rejection before artifact emission, not diagnostic text equivalence. No runtime, proof, deployment, or production source change."
+  "sourceSha256": {
+    "tests/compact/language-version.sh": "5f79b2ba9d4abd813a2ecb900f19b7b6418a75c75ef5098704538dd32a6029ff",
+    "tests/source-api-requirement.sh": "ab46027d3153edca27db2aa2c6cfdd387c07099ea853bed43be29570f8ff12e8"
+  }
 }

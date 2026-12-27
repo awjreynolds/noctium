@@ -1,0 +1,33 @@
+{
+  "compiler": "0.38.0 (d542da7d7 2026-12-18)",
+  "runtime": "0.23.0",
+  "sourceSha256": "7674bad9da307a1a84bc5d9db799b775d024e0d76bfa420d4a1cf8bdbc9103c2",
+  "modulus": "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+  "outputType": "Uint<0..11>",
+  "accepted": [
+    {
+      "left": "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+      "right": "1",
+      "result": "0"
+    },
+    {
+      "left": "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+      "right": "11",
+      "result": "10"
+    }
+  ],
+  "rejected": [
+    {
+      "left": "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+      "right": "12",
+      "category": "CompactError",
+      "message": "FieldWrappedNarrow.compact line 5 char 10: cast from Field or Uint value to smaller Uint value failed: 11 is greater than 10"
+    },
+    {
+      "left": "8",
+      "right": "3",
+      "category": "CompactError",
+      "message": "FieldWrappedNarrow.compact line 5 char 10: cast from Field or Uint value to smaller Uint value failed: 11 is greater than 10"
+    }
+  ]
+}

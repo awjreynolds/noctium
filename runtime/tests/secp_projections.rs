@@ -1,5 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::refused;
 #[path = "common/curve_returns.rs"]
 mod curve_returns;
 
@@ -10,11 +11,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs, fs::File, path::Path, path::PathBuf};
 
-const SECP_PROJECTIONS_K: u8 = 12;
+const SECP_PROJECTIONS_K: u8 = 10;
 const SECP_PROJECTIONS_RELATION_SHA256: &str =
-    "69ca97ac286d3e464e40f49265ef66f22e7aabfcd9085c34eaf8ca73ebb23c68";
-const OFFICIAL_K12_SRS_SHA256: &str =
-    "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
+    "325371a3a2345a415c4887f44ae4427e4d0e913486788bcdd4d4214310f9f1c8";
+const OFFICIAL_K10_SRS_SHA256: &str =
+    "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42";
 
 #[derive(Deserialize)]
 struct Reference {
@@ -27,9 +28,7 @@ fn artifacts(directory: &Path) -> anyhow::Result<(Plan, IrSource)> {
     let plan: Plan = serde_json::from_reader(File::open(
         directory.join("SecpProjections.inspect.impact.json"),
     )?)?;
-    let circuit = IrSource::load(File::open(
-        directory.join("SecpProjections.inspect.zkir"),
-    )?)?;
+    let circuit = IrSource::load(File::open(directory.join("SecpProjections.inspect.zkir"))?)?;
     Ok((plan, circuit))
 }
 
@@ -58,10 +57,7 @@ fn native_secp_points_scalars_and_affine_coordinates_match_compact() -> anyhow::
         )?;
     }
 
-    for (name, ty) in [
-        ("kPoint", "Secp256k1Point"),
-        ("rPoint", "Secp256r1Point"),
-    ] {
+    for (name, ty) in [("kPoint", "Secp256k1Point"), ("rPoint", "Secp256r1Point")] {
         let mut identity = reference.inputs.clone();
         identity.insert(
             name.into(),
@@ -133,7 +129,10 @@ fn non_generator_secp_projection_and_scalar_boundaries_match_compact() -> anyhow
             format!("{prefix}Scalar"),
             json!({"kind":"foreign", "type":format!("{family}Scalar"), "bytes":order}),
         );
-        assert!(prepare(&plan, &invalid, &initial, parameters, address).is_err());
+        refused(
+            prepare(&plan, &invalid, &initial, parameters, address),
+            "foreign bytes are not canonical",
+        );
         let mut invalid_point = reference.inputs.clone();
         let mut noncanonical_point = vec![2u8];
         noncanonical_point.extend([255u8; 32]);
@@ -141,24 +140,36 @@ fn non_generator_secp_projection_and_scalar_boundaries_match_compact() -> anyhow
             format!("{prefix}Point"),
             json!({"kind":"foreign", "type":format!("{family}Point"), "bytes":noncanonical_point}),
         );
-        assert!(prepare(&plan, &invalid_point, &initial, parameters, address).is_err());
+        refused(
+            prepare(&plan, &invalid_point, &initial, parameters, address),
+            "Point encoding",
+        );
     }
     let mut wrong_curve = reference.inputs.clone();
     wrong_curve.insert("kPoint".into(), wrong_curve["rPoint"].clone());
-    assert!(prepare(&plan, &wrong_curve, &initial, parameters, address).is_err());
+    refused(
+        prepare(&plan, &wrong_curve, &initial, parameters, address),
+        "invalid input 'kPoint': invalid foreign value object",
+    );
     let mut wrong_curve = reference.inputs;
     wrong_curve.insert("rPoint".into(), wrong_curve["kPoint"].clone());
-    assert!(prepare(&plan, &wrong_curve, &initial, parameters, address).is_err());
+    refused(
+        prepare(&plan, &wrong_curve, &initial, parameters, address),
+        "invalid input 'rPoint': invalid foreign value object",
+    );
     Ok(())
 }
 
 #[test]
-#[ignore = "requires fresh Lean and Compact outputs in NOCTIUM_SECP_PROJECTIONS_DIR and the official k12 SRS in NOCTIUM_SECP_PROJECTIONS_PROOF_PARAMETERS"]
+#[ignore = "requires fresh Lean and Compact outputs in NOCTIUM_SECP_PROJECTIONS_DIR and the official k10 SRS in NOCTIUM_SECP_PROJECTIONS_PROOF_PARAMETERS"]
 fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
     use futures::executor::block_on;
     use rand::rngs::OsRng;
     use sha2::{Digest, Sha256};
-    use transient_crypto::{curve::Fr, proofs::{ParamsVerifier, Zkir}};
+    use transient_crypto::{
+        curve::Fr,
+        proofs::{ParamsVerifier, Zkir},
+    };
 
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_SECP_PROJECTIONS_DIR")
@@ -166,7 +177,7 @@ fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
     );
     let parameter_bytes = fs::read(
         env::var_os("NOCTIUM_SECP_PROJECTIONS_PROOF_PARAMETERS")
-            .expect("NOCTIUM_SECP_PROJECTIONS_PROOF_PARAMETERS must point to the official k12 SRS"),
+            .expect("NOCTIUM_SECP_PROJECTIONS_PROOF_PARAMETERS must point to the official k10 SRS"),
     )?;
     let relation_bytes = fs::read(directory.join("lean/SecpProjections.inspect.zkir"))?;
     assert_eq!(
@@ -178,9 +189,9 @@ fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
     let parameters = TrustedParameters::from_bytes(
         &parameter_bytes,
         SECP_PROJECTIONS_K,
-        OFFICIAL_K12_SRS_SHA256,
+        OFFICIAL_K10_SRS_SHA256,
     )?;
-    assert_eq!(parameters.sha256(), OFFICIAL_K12_SRS_SHA256);
+    assert_eq!(parameters.sha256(), OFFICIAL_K10_SRS_SHA256);
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
 
     let reference: Reference =
@@ -200,12 +211,8 @@ fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
     assert_eq!(execution.returns_json(), reference.outputs);
 
     let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
-    let (proof, statement, activity) = block_on(relation.prove(
-        OsRng,
-        &parameters,
-        prover_key,
-        &execution.preimage,
-    ))?;
+    let (proof, statement, activity) =
+        block_on(relation.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
     assert_eq!(activity, execution.activity_schedule);
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
 
@@ -216,20 +223,21 @@ fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
     assert_eq!(statement.get(1), Some(&commitment));
     let mut changed_statement = statement;
     changed_statement[1] = commitment + Fr::from(1u64);
-    assert!(verifier_key
-        .verify(
+    refused(
+        verifier_key.verify(
             &verifier_parameters,
             &proof,
             changed_statement.iter().copied(),
-        )
-        .is_err());
+        ),
+        "Invalid outer proof",
+    );
 
     println!(
         "Secp projection proof passed: k={}, relation_sha256={}, srs_sha256={}, proof_bytes={}, altered_return_commitment=rejected",
         SECP_PROJECTIONS_K,
         SECP_PROJECTIONS_RELATION_SHA256,
         parameters.sha256(),
-        proof.0.len(),
+        proof.bytes.len(),
     );
     Ok(())
 }

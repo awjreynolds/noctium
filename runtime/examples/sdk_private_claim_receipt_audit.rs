@@ -12,7 +12,6 @@ use noctium_runtime::{
     artifacts::digest,
     client::{ContractEvent, FinalizedReceipt, NetworkPolicy, PublicTransactionReference},
     deployment_audit::{decode, encode},
-    field_value,
     funding::{CONTRACT_SEGMENT, SealedTransaction},
     localnet::{DEVELOPMENT_GENESIS, Node, Rpc},
 };
@@ -40,19 +39,17 @@ use transient_crypto::{
     repr::FieldRepr,
 };
 
-const DEPLOY_SHA: &str = "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e";
-const CALL_SHA: &str = "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3";
-const KEY_SHA: &str = "bc1e417d74922fee9a97778a0a00e7f9910e38f356cba94aa2dee0788b3fa536";
+const DEPLOY_SHA: &str = "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb";
+const CALL_SHA: &str = "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3";
+const KEY_SHA: &str = "4533a65273ee1513eab8c85fcfb2e027695fa89627589cfcf7704535a4cd6e84";
 const K9_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const CODE_SHA: &str = "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6";
-const METADATA_SHA: &str = "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713";
-const DEPLOY_BYTES: usize = 1689;
-const CALL_BYTES: usize = 1874;
+const DEPLOY_BYTES: usize = 1693;
+const CALL_BYTES: usize = 1878;
 const K9_BYTES: u64 = 98_692;
 const INPUT_LIMIT: usize = 16_384;
 const CLAIM: &[u8] = b"claim";
 const PUBLIC_SUFFIX_DOMAIN: &[u8] =
-    b"noctium:PrivateClaim.claim:K9:midnight-ledger-9-zkir-3.2.1:verified-public-suffix:v1\0";
+    b"noctium:PrivateClaim.claim:K9:midnight-ledger-10-zkir-4.0.0-rc.2:verified-public-suffix:v1\0";
 
 #[derive(Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -167,7 +164,7 @@ fn policy() -> NetworkPolicy {
     NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -187,7 +184,7 @@ fn state(bytes: &[u8], event: ContractEvent) -> Result<ContractState<Db>> {
         .get(&EntryPointBuf(CLAIM.to_vec()))
         .context("claim")?;
     ensure!(
-        digest(&encode(operation.v3_vk().context("verifier")?)?) == KEY_SHA,
+        digest(&encode(operation.v4_vk().context("verifier")?)?) == KEY_SHA,
         "claim key"
     );
     Ok(state)
@@ -228,8 +225,8 @@ fn claim_program(
     let entry = spent.iter().next().context("spent key")?;
     let (key, stored) = &*entry;
     let key = (**key).clone();
-    let one = field_value(Fr::from(1u64));
-    ensure!(cell(stored)? == one, "spent value");
+    let claimed = AlignedValue::from(true);
+    ensure!(cell(stored)? == claimed, "spent value");
     let mut unchanged = after.clone();
     unchanged.data = before.data.clone();
     ensure!(
@@ -249,11 +246,11 @@ fn claim_program(
         cached: false,
         result,
     };
-    let index = |slot: u64, push_path| -> Result<_> {
+    let index = |slot: u8, push_path| -> Result<_> {
         Ok(Op::Idx {
             cached: false,
             push_path,
-            path: vec![Key::Value(checked(field_value(Fr::from(slot)))?)].into(),
+            path: vec![Key::Value(checked(AlignedValue::from(slot))?)].into(),
         })
     };
     Ok(vec![
@@ -276,7 +273,7 @@ fn claim_program(
         pop(false.into()),
         index(2, true)?,
         push(key, false)?,
-        push(one, true)?,
+        push(claimed, true)?,
         Op::Ins {
             cached: false,
             n: 2,
@@ -321,7 +318,7 @@ fn verify_claim(
             && call.fallible_transcript.is_none(),
         "claim identity"
     );
-    let ProofVersioned::V3(proof) = &call.proof else {
+    let ProofVersioned::V4(proof) = &call.proof else {
         return Err(anyhow!("proof version"));
     };
     let expected = claim_program(before, after)?;
@@ -337,7 +334,7 @@ fn verify_claim(
         .operations
         .get(&call.entry_point)
         .context("deployed operation")?;
-    let verifier = operation.v3_vk().context("deployed verifier")?;
+    let verifier = operation.v4_vk().context("deployed verifier")?;
     let binding =
         <PureGeneratorPedersen as PedersenDowngradeable<Db>>::downgrade(&intent.binding_commitment);
     let fields = call.public_inputs(binding)?;
@@ -518,11 +515,7 @@ fn audit() -> Result<String> {
     let params = read_parameters(Path::new(srs))?;
     let timeout = Duration::from_secs(30);
     let node = Node::connect(endpoint, policy(), timeout, 64 << 20, 100_000)?;
-    let (code, metadata) = node.runtime_fingerprint();
-    ensure!(
-        code == CODE_SHA && metadata == METADATA_SHA,
-        "development runtime"
-    );
+    node.check_development_runtime()?;
     let rpc = Rpc::new(endpoint, timeout, 64 << 20)?;
     let (_, deployed) = observe(&node, &rpc, &pair.deployment)?;
     let (native, claimed) = observe(&node, &rpc, &pair.call)?;
@@ -537,9 +530,17 @@ fn main() -> Result<()> {
 }
 
 #[cfg(test)]
+#[path = "../tests/common/refusal.rs"]
+mod refusal;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::refusal::refused;
+    use noctium_runtime::field_value;
+    use onchain_runtime::state::ChargedState;
     use parity_scale_codec::Encode;
+    use storage::storage::HashMap;
 
     fn row(event: ContractEvent, id: &str, included: u64) -> Value {
         let (pin, len) = pinned_state(event).unwrap();
@@ -589,8 +590,11 @@ mod tests {
             "\"extrinsicIndex\":2,\"extrinsicIndex\":2",
             1,
         );
-        assert!(parse(duplicate.as_bytes()).is_err());
-        assert!(parse(&vec![b' '; INPUT_LIMIT + 1]).is_err());
+        refused(
+            parse(duplicate.as_bytes()),
+            "duplicate field `extrinsicIndex`",
+        );
+        refused(parse(&vec![b' '; INPUT_LIMIT + 1]), "input limit");
     }
 
     #[test]
@@ -610,7 +614,7 @@ mod tests {
             vec!["--unknown", endpoint, srs],
             vec![flag, flag, endpoint, srs],
         ] {
-            assert!(mode(&args).is_err());
+            refused(mode(&args), "arguments");
         }
 
         let receipt_json = json!({
@@ -656,9 +660,53 @@ mod tests {
         }
         let mut extra = encoded.clone();
         extra.push(0);
-        assert!(native_bytes(&extra).is_err());
+        refused(native_bytes(&extra), "extrinsic envelope");
         encoded[2] = 5;
-        assert!(native_bytes(&encoded).is_err());
+        refused(native_bytes(&encoded), "extrinsic envelope");
+    }
+
+    fn claim_state(spent: Option<AlignedValue>) -> ContractState<Db> {
+        let cell = |value: AlignedValue| StateValue::Cell(Sp::new(value));
+        let mut entries = HashMap::new();
+        if let Some(value) = spent {
+            entries = entries.insert(field_value(Fr::from(7u64)), cell(value));
+        }
+        let slots = vec![
+            cell(field_value(Fr::from(5u64))),
+            cell(field_value(Fr::from(6u64))),
+            StateValue::Map(entries),
+        ];
+        ContractState {
+            data: ChargedState::new(StateValue::Array(slots.into())),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_claim_stores_true_in_one_byte_and_uses_one_byte_slot_keys() {
+        let before = claim_state(None);
+        let after = claim_state(Some(AlignedValue::from(true)));
+        let program = claim_program(&before, &after).unwrap();
+        let slots: Vec<_> = program
+            .iter()
+            .filter_map(|op| match op {
+                Op::Idx { path, .. } => Some(path.iter_deref().cloned().collect::<Vec<_>>()),
+                _ => None,
+            })
+            .collect();
+        let key = |slot: u8| vec![Key::Value(checked(AlignedValue::from(slot)).unwrap())];
+        assert_eq!(slots, [key(0), key(1), key(2), key(2)]);
+        for wrong in [
+            field_value(Fr::from(1u64)),
+            AlignedValue::from(false),
+            AlignedValue::from(2u8),
+            AlignedValue::from(1u16),
+        ] {
+            refused(
+                claim_program(&before, &claim_state(Some(wrong))),
+                "spent value",
+            );
+        }
     }
 
     fn archive_envelope(native: &[u8], pallet: u8, call: u8) -> Vec<u8> {
@@ -751,6 +799,54 @@ mod tests {
         }
     }
 
+    fn reject_other_cell_forms(
+        claim: &[u8],
+        before: &ContractState<Db>,
+        after: &ContractState<Db>,
+        params: &ParamsVerifier,
+    ) {
+        let original: SealedTransaction = decode(claim).unwrap();
+        let altered = |operation: usize, replacement: Op<ResultModeVerify, Db>| {
+            let mut altered = original.clone();
+            let Transaction::Standard(standard) = &mut altered else {
+                panic!("archived claim");
+            };
+            let mut intent = (*standard.intents.get(&CONTRACT_SEGMENT).unwrap()).clone();
+            let Some(ContractAction::Call(call)) = intent.actions.iter_deref().next() else {
+                panic!("archived claim call");
+            };
+            let mut changed = (**call).clone();
+            let mut transcript = (**changed.guaranteed_transcript.as_ref().unwrap()).clone();
+            let mut program: Vec<_> = transcript.program.iter_deref().cloned().collect();
+            assert_ne!(program[operation], replacement);
+            program[operation] = replacement;
+            transcript.program = program.into();
+            changed.guaranteed_transcript = Some(Sp::new(transcript));
+            intent.actions = vec![ContractAction::Call(Sp::new(changed))].into();
+            standard.intents = standard.intents.insert(CONTRACT_SEGMENT, intent);
+            encode(&altered).unwrap()
+        };
+        let slot = |value| Op::Idx {
+            cached: false,
+            push_path: false,
+            path: vec![Key::Value(checked(value).unwrap())].into(),
+        };
+        let stored = |value| Op::Push {
+            storage: true,
+            value: StateValue::Cell(Sp::new(checked(value).unwrap())),
+        };
+        for (operation, replacement) in [
+            (7, slot(field_value(Fr::from(0u64)))),
+            (19, stored(field_value(Fr::from(1u64)))),
+            (19, stored(AlignedValue::from(false))),
+        ] {
+            refused(
+                verify_claim(&altered(operation, replacement), before, after, params),
+                "claim program",
+            );
+        }
+    }
+
     #[test]
     #[ignore = "requires NOCTIUM_PUBLIC_PRIVATE_CLAIM_RAW with the retained public audit files"]
     fn archived_k9_proof_and_pinned_states() {
@@ -761,13 +857,13 @@ mod tests {
         let mut bytes = Vec::new();
         File::open(raw.join("execution/deployment.json"))
             .unwrap()
-            .take(706_403)
+            .take(759_158)
             .read_to_end(&mut bytes)
             .unwrap();
-        assert_eq!(bytes.len(), 706_402);
+        assert_eq!(bytes.len(), 759_157);
         assert_eq!(
             digest(&bytes),
-            "8c805761163cb2c5584622f8a6010a7e76d631abf34b6e781f5474542b86b291"
+            "5dfc48dfd406851f0992239ef18eb08c77e2ac791e070c9a552ebaaf00826400"
         );
         let archive: Value = serde_json::from_slice(&bytes).unwrap();
         let native_and_receipt = |role: &str, event: ContractEvent| {
@@ -810,9 +906,10 @@ mod tests {
         assert_eq!(suffix.arity, 75);
         assert_eq!(
             suffix.sha256,
-            "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68"
+            "0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958"
         );
         reject_rebound_claims(&deployment, &proof_tx, &claimed, &before, &after, &params);
+        reject_other_cell_forms(&proof_tx, &before, &after, &params);
         let normalized = Pair {
             deployment: project_receipt(deployed),
             call: project_receipt(claimed),

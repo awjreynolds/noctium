@@ -11,10 +11,10 @@ OP = "TypedWitness.PairCallArguments.claim"
 PREFIX = "Noctium.SDKPairArgumentsVerification."
 POLICY = PREFIX + "policy"
 EXPORT = "pair-arguments-"
-MODEL = "14ef3e7a24110d662ff2bb6084ff1a8c8ea518084d3f5ae2201d4c2af9bb5fa4"
-PROOFS = "5d0ab07f0732b5a2f430aebc2962296833079259199ea3e85c5f331dfc972840"
-NATIVE_MODEL = "02cac7d2b1cdbed8bbce38509150a83aa150ef22e1286f0d1bdc342c22fb8d14"
-NATIVE_PROOFS = "df9339c66821c5d775694fc64f2cb41b152e1d5bd6d04a77f76bcf91b4c6ba91"
+MODEL = "1a3faba474a5a23858a5d7c0037fa8a6abbf78770c70ee20af3454e4351e6b7f"
+PROOFS = "4ccaab886c6b5d554cc1230ae3426bd67612acc8135eedc7b339e701e63182cd"
+NATIVE_MODEL = "67a489ba7d86b3ae95602991ae32e813f566926ca8741f8d47b231912eee8fba"
+NATIVE_PROOFS = "6b93c2e1954c741e3516c797dcc62692756b161fd716ef2ee1f6cd91fd27cc38"
 ROLES, NATIVE_ROLES = ENTRY["proof_roles"](PREFIX)
 
 
@@ -48,7 +48,7 @@ def profile(data, inventory, native_roles, proof_pin):
         ("source-privacy", "Successful calls agree on source outputs and final ledger for the same public input, context and initial ledger. The observer excludes call arguments and commitments.", None),
         ("fixture-identity", "The registry identifies PairCallArguments.claim by declaration, entrypoint and artifact hashes.", None),
         ("policy-review", "Development model pin only.", "Review the admitted inputs, postcondition and observer independently."),
-        ("decoded-operation", "Both directions for the matched call and Impact plan with a typed request and reply, aligned argument header, UInt8 return and a single prior cell.", None),
+        ("decoded-operation", "Both directions for the matched call and Impact plan with a typed request and reply, aligned argument header, UInt8 return, any field value as plan operand and a single prior UInt8 cell.", None),
         ("processor", "The model checks decoded values and order.", "Check synthesis, encoding, commitment computation and caller linkage."),
         ("host", "Excludes provider traffic, failures, journals, timing and proofs.", "Check the pair provider and recovery behavior on both hosts."),
         ("deployment", "No settlement evidence.", "Authenticate the deployed operation and receipt."),

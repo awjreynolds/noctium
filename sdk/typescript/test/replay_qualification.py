@@ -37,7 +37,7 @@ def verify_qualification(work):
 
     raw = checked(work / "operation.json", OPERATION_SHA256)
     report = coverage["reports"][COVERAGE["OP"]]["evidence"]
-    CHECKER["reviewed_policy"](report)
+    CHECKER["reviewed_policy"](report, registry)
     operation = operation_profile(raw)
     CHECKER["check_operation"](report, operation)
     checked(work / (operation["operation"] + ".ts"), operation["bindingSha256"])

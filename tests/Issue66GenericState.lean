@@ -91,17 +91,17 @@ private def issue66Witness (name : String) : Scalar :=
   if name == "%input_stable" then scalar 9 else zero
 
 private def issue66InitialSlots : List Slot := [
-  .cell (field zero), .cell (field zero), .cell (field (scalar 3)),
+  .cell (field zero), .cell (boolean Bool.false), .cell (sized 1 (scalar 3)),
   .cell (field (scalar 9)), .map [], .map []]
 
 private def issue66FinalSlots : List Slot := [
-  .cell (field (scalar 2)), .cell (field one), .cell (field (scalar 4)),
-  .cell (field (scalar 9)), .map [(scalar 3, one)],
-  .map [(scalar 7, scalar 11)]]
+  .cell (field (scalar 2)), .cell (boolean Bool.true), .cell (sized 1 (scalar 4)),
+  .cell (field (scalar 9)), .map [(sized 1 (scalar 3), boolean Bool.true)],
+  .map [(field (scalar 7), field (scalar 11))]]
 
 private def issue66ExpectedReads : List Cell := [
-  field zero, field (scalar 2), field (scalar 3), field (scalar 4),
-  field one, boolean Bool.false, boolean Bool.false, field (scalar 9)]
+  field zero, field (scalar 2), sized 1 (scalar 3), sized 1 (scalar 4),
+  boolean Bool.true, boolean Bool.false, boolean Bool.false, field (scalar 9)]
 
 private def issue66NativeRun (assignment : Assignment) :
     Option Machine :=
@@ -165,8 +165,8 @@ private def issue66ExpectedMachine : Option Machine :=
 
 #guard decide (issue66NativeRunMutated (fun operations =>
   operations.map fun operation =>
-    if operation == Op.push (field (scalar 3)) Bool.false then
-      Op.push (field (scalar 4)) Bool.false else operation) != issue66ExpectedMachine)
+    if operation == Op.push (sized 1 (scalar 3)) Bool.false then
+      Op.push (sized 1 (scalar 4)) Bool.false else operation) != issue66ExpectedMachine)
 
 #guard decide (issue66NativeRunMutated (fun operations =>
   operations.map fun operation =>

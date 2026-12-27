@@ -1,25 +1,24 @@
 //! Native proof service boundary. Public artifacts stay retained, private values have no Debug.
 //! This API proves frozen native call intents. It does not fund, sign, or submit transactions.
 use crate::{
-    Config, Db, Plan,
+    Db, Plan,
     artifacts::{ContractBundleSet, Role, VerifiedBundle},
-    assembly::{BookedComIndices, CheckedNativeCall, NativeIntent},
+    assembly::NativeIntent,
+    circuit_keys::{
+        CircuitTooLarge, CircuitVerifier, KeyLayout, MAX_K, UnpackedSize, WrongProverKeySize,
+    },
     client::{ChainIdentity, NetworkPolicy, Snapshot},
-    unshielded_caller::{SnapshotUnshieldedSpendScope, check_snapshot_spends},
+    unshielded_caller::{SnapshotUnshieldedSpendScope, check_snapshot_spend},
     zkir::IrSource,
 };
 use base_crypto::cost_model::CostDuration;
-use coin_structure::coin::{Commitment, PublicAddress};
 use futures::{Future, FutureExt, pin_mut, select_biased};
 use ledger::structure::{
     ContractAction, ContractCall, Intent, LedgerParameters, LedgerState, ProofKind, ProofMarker,
     ProofPreimageVersioned, ProofVersioned, Signature, UtxoSpend,
 };
-use midnight_proofs::{plonk::ConstraintSystem, poly::kzg::params::ParamsKZG, utils::SerdeFormat};
-#[cfg(not(feature = "zkir-330"))]
-use midnight_zk_stdlib::{MidnightPK, Relation, ZkStdLib, ZkStdLibArch};
-#[cfg(feature = "zkir-330")]
-use midnight_zk_stdlib_continuation::{MidnightPK, Relation, ZkStdLib, ZkStdLibArch};
+use midnight_proofs::{poly::kzg::params::ParamsKZG, utils::SerdeFormat};
+use midnight_zk_stdlib::{KZG, MidnightPCS, MidnightPK, Relation, ZkStdLibArch};
 use onchain_runtime::context::BlockContext;
 use onchain_runtime::state::{
     ContractMaintenanceAuthority, ContractMaintenanceVerifyingKey, ContractOperation,
@@ -27,10 +26,19 @@ use onchain_runtime::state::{
 };
 use rand::{CryptoRng, Rng};
 use serde_json::Value as Json;
-use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize};
+use serialize::{
+    Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize,
+    tagged_serialized_size,
+};
 use sha2::{Digest, Sha256};
-use std::{cell::RefCell, collections::BTreeMap, fmt, io, rc::Rc, sync::Arc};
-use storage::storage::Map;
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    fmt,
+    io::{self, Read},
+    rc::Rc,
+    sync::Arc,
+};
 use transient_crypto::{
     commitment::{Pedersen, PedersenRandomness},
     curve::Fr,
@@ -47,22 +55,27 @@ mod ir_maintenance;
 mod layout_migration;
 mod maintenance_proposal;
 mod staged_calls;
-#[cfg(all(test, feature = "localnet"))]
-pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
-pub use layout_migration::{AttemptOutcome, LayoutMigration, LayoutStage};
-pub use maintenance_proposal::{MaintenanceAction, MaintenanceProposal, MaintenanceRequest};
 pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
 };
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
+pub use layout_migration::{AttemptOutcome, LayoutMigration, LayoutStage};
+use maintenance_proposal::KeyUpdate;
+pub use maintenance_proposal::{MaintenanceAction, MaintenanceProposal, MaintenanceRequest};
+
+#[cfg(test)]
+mod block_context_tests;
 
 // Recorded guarded proof fixtures are pinned to the 3.2.1 native target.
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod guarded_partials;
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod guarded_reads;
+#[cfg(test)]
+mod key_check_tests;
 
 const MAX_RESPONSE: usize = 1_048_576;
-const MAX_PARAMETERS: usize = 134_217_728;
 const MAX_PRIVATE_CONFIG: usize = 1_048_576;
 const MAX_NATIVE_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
 
@@ -199,22 +212,20 @@ struct StateOnly {
 impl Drop for StateOnly {
     fn drop(&mut self) {
         for value in self.state.values_mut() {
-            crate::control::wipe_json(value);
+            crate::host::private_json::wipe_json(value);
         }
     }
 }
 
 enum ContractInitialState<'a> {
     StateConfig(&'a BTreeMap<String, Json>),
-    #[cfg(feature = "zkir-330")]
-    PagedOpaqueV2(&'a crate::constructor::PagedOpaqueV2DeploymentInit),
 }
 
 struct SecretInputs(BTreeMap<String, Json>);
 impl Drop for SecretInputs {
     fn drop(&mut self) {
         for value in self.0.values_mut() {
-            crate::control::wipe_json(value);
+            crate::host::private_json::wipe_json(value);
         }
     }
 }
@@ -223,7 +234,7 @@ struct SecretConfig(crate::Config);
 impl Drop for SecretConfig {
     fn drop(&mut self) {
         for value in self.0.inputs.values_mut() {
-            crate::control::wipe_json(value);
+            crate::host::private_json::wipe_json(value);
         }
     }
 }
@@ -249,6 +260,7 @@ pub struct WitnessContractTarget {
 
 struct WitnessContractInner {
     replacement: Option<(String, String)>,
+    initial_keys_checked: bool,
     bundles: ContractBundleSet,
     deployment: crate::assembly::PreparedOperationMapDeployment,
     deployment_identity: String,
@@ -288,13 +300,14 @@ impl CurrentStateContext {
     }
 }
 
-/// One side of the private two-call relay path. The state token moves only after the
+/// One of the two calls of a composition. The state token moves only after the
 /// complete, snapshot-checked composition has been prepared.
-pub(crate) struct CurrentStateCompositionCall<'target, 'state> {
-    pub(crate) target: &'target ContractOperationTarget,
-    pub(crate) current: &'state mut Option<CurrentStateContext>,
-    pub(crate) parameters: &'target TrustedParameters,
-    pub(crate) inputs: BTreeMap<String, Json>,
+#[cfg(feature = "localnet")]
+pub struct CurrentStateCompositionCall<'target, 'state> {
+    pub target: &'target ContractOperationTarget,
+    pub current: &'state mut Option<CurrentStateContext>,
+    pub parameters: &'target TrustedParameters,
+    pub inputs: BTreeMap<String, Json>,
 }
 
 /// Private binding carried from prepared source call through client receipt validation.
@@ -389,24 +402,6 @@ impl WitnessContractTarget {
         Self::from_state_config_inner(bundles, state_config, deployment_ttl, rng, None)
     }
 
-    /// Prepare a V2 target with a canonical cursor-zero deployment state.
-    /// The nominated owner is not adopted until its first authenticated stage.
-    #[cfg(feature = "zkir-330")]
-    pub fn from_paged_opaque_v2_initialization(
-        bundles: ContractBundleSet,
-        initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
-        deployment_ttl: u64,
-        rng: &mut (impl Rng + CryptoRng),
-    ) -> Result<Self> {
-        Self::from_initial_state_inner(
-            bundles,
-            ContractInitialState::PagedOpaqueV2(initialization),
-            deployment_ttl,
-            rng,
-            None,
-        )
-    }
-
     /// Bootstrap a complete authenticated contract through a smaller initial verifier map.
     /// Calls remain unavailable until every verifier is installed and the authority is locked.
     pub fn from_staged_state_config(
@@ -452,12 +447,6 @@ impl WitnessContractTarget {
         if old_plan["contractName"] != bundles.contract_name()
             || old_plan["entrypoint"] != prior.entrypoint
             || old_plan["state"] != next_plan["state"]
-            || prior_bundle
-                .file(Role::LedgerParameters)
-                .map_err(|_| Error::InvalidArtifacts)?
-                != next
-                    .file(Role::LedgerParameters)
-                    .map_err(|_| Error::InvalidArtifacts)?
         {
             return Err(Error::BindingMismatch);
         }
@@ -471,6 +460,7 @@ impl WitnessContractTarget {
                 .ok_or(Error::UnauthenticatedBundle)?
                 .to_owned(),
         ));
+        inner.initial_keys_checked = prior_bundle.circuit_verifier().is_some();
         inner.deployment = inner
             .deployment
             .with_initial_verifier(
@@ -540,19 +530,6 @@ impl WitnessContractTarget {
                 )
                 .map_err(|_| Error::InvalidPrivateInput)?
             }
-            #[cfg(feature = "zkir-330")]
-            ContractInitialState::PagedOpaqueV2(initialization) => {
-                crate::assembly::prepare_paged_opaque_v2_deployment_target(
-                    &plan,
-                    &contract,
-                    initialization,
-                    &expected_operations,
-                    operations,
-                    deployment_ttl,
-                    rng,
-                )
-                .map_err(|_| Error::InvalidPrivateInput)?
-            }
         };
         let ready_state = deployment.ready_state().map_err(|_| Error::InvalidIntent)?;
         if let Some((names, key)) = staging {
@@ -577,6 +554,7 @@ impl WitnessContractTarget {
         Ok(Self {
             inner: Arc::new(WitnessContractInner {
                 replacement: None,
+                initial_keys_checked: true,
                 bundles,
                 deployment,
                 deployment_identity,
@@ -699,7 +677,8 @@ impl WitnessContractTarget {
                     && state.maintenance_authority.threshold
                         == self.inner.ready_state.maintenance_authority.threshold;
                 if self.inner.bundles.operation(operation).is_none()
-                    || !(locked || self.inner.matches_staged_state(&state, operation, false)
+                    || !(locked
+                        || self.inner.matches_staged_state(&state, operation, false)
                         || self.inner.matches_staged_state(&state, operation, true))
                 {
                     return Err(Error::BindingMismatch);
@@ -795,7 +774,41 @@ impl WitnessContractTarget {
         })
     }
 
-    pub(crate) fn deployment_intent(&self) -> &NativeIntent {
+    /// Check every operation's keys against its circuit. A host that deploys the contract or
+    /// changes a verifier key does this first. A host that only calls it does not need to.
+    pub fn check_keys(
+        &self,
+        parameters: &impl ParamsProverProvider,
+    ) -> crate::artifacts::Result<()> {
+        self.inner.bundles.check_keys(parameters)
+    }
+
+    fn require_checked_keys(&self) -> Result<()> {
+        let mut bundles = self.inner.bundles.iter();
+        if bundles.all(|(_, bundle)| bundle.circuit_verifier().is_some()) {
+            Ok(())
+        } else {
+            Err(Error::KeysNotChecked)
+        }
+    }
+
+    fn circuit_verifier(&self, operation: &str) -> Result<CircuitVerifier> {
+        self.require_checked_keys()?;
+        let bundle = self.inner.bundles.operation(operation);
+        let verifier = bundle.and_then(VerifiedBundle::circuit_verifier);
+        verifier.cloned().ok_or(Error::KeysNotChecked)
+    }
+
+    pub(crate) fn deployment_intent(&self) -> Result<&NativeIntent> {
+        self.require_checked_keys()?;
+        if !self.inner.initial_keys_checked {
+            return Err(Error::KeysNotChecked);
+        }
+        Ok(self.inner.deployment.intent())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn deployment_intent_for_test(&self) -> &NativeIntent {
         self.inner.deployment.intent()
     }
 
@@ -868,7 +881,6 @@ impl WitnessContractTarget {
         lock: bool,
         ttl: u64,
     ) -> Result<MaintenanceProposal> {
-        use ledger::structure::{ContractOperationVersionedVerifierKey, SingleUpdate};
         if ttl == 0
             || current.contract_set_identity != self.identity()
             || current.deployment_identity != self.inner.deployment_identity
@@ -915,10 +927,9 @@ impl WitnessContractTarget {
                 .operations
                 .get(&entry)
                 .ok_or(Error::BindingMismatch)?;
-            let verifier = operation.v3.clone().ok_or(Error::BindingMismatch)?;
-            updates.push(SingleUpdate::VerifierKeyInsert(
+            updates.push(KeyUpdate::Insert(
                 entry.clone(),
-                ContractOperationVersionedVerifierKey::V4(verifier),
+                self.circuit_verifier(name)?,
             ));
             expected.operations = expected.operations.insert(entry, (*operation).clone());
         }
@@ -929,7 +940,7 @@ impl WitnessContractTarget {
             let counter = expected.maintenance_authority.counter;
             expected.maintenance_authority = self.inner.ready_state.maintenance_authority.clone();
             expected.maintenance_authority.counter = counter;
-            updates.push(SingleUpdate::ReplaceAuthority(
+            updates.push(KeyUpdate::ReplaceAuthority(
                 expected.maintenance_authority.clone(),
             ));
         }
@@ -1002,16 +1013,14 @@ impl WitnessContractTarget {
         operation: &str,
         ttl: u64,
     ) -> Result<MaintenanceProposal> {
-        use ledger::structure::{
-            ContractOperationVersion, ContractOperationVersionedVerifierKey, SingleUpdate,
-        };
-
         if ttl == 0
             || current.contract_set_identity != self.identity()
             || current.deployment_identity != self.inner.deployment_identity
             || current.state_schema_sha256 != self.inner.state_schema_sha256
             || current.address != self.contract_address()
-            || !self.inner.matches_staged_state(&current.state, operation, false)
+            || !self
+                .inner
+                .matches_staged_state(&current.state, operation, false)
             || encode(&current.state)? != current.state_bytes
         {
             return Err(Error::BindingMismatch);
@@ -1029,8 +1038,7 @@ impl WitnessContractTarget {
             .operations
             .get(&entry)
             .ok_or(Error::BindingMismatch)?;
-        let verifier = next.v3.clone().ok_or(Error::BindingMismatch)?;
-        if old.v3.is_none() || old.v3 == next.v3 {
+        if old.v4.is_none() || old.v4 == next.v4 {
             return Err(Error::BindingMismatch);
         }
         let mut expected = current.state.clone();
@@ -1045,21 +1053,19 @@ impl WitnessContractTarget {
             .ok_or(Error::BindingMismatch)?;
 
         let updates = vec![
-            SingleUpdate::VerifierKeyRemove(entry.clone(), ContractOperationVersion::V4),
-            SingleUpdate::VerifierKeyInsert(
-                entry,
-                ContractOperationVersionedVerifierKey::V4(verifier),
-            ),
+            KeyUpdate::Remove(entry.clone()),
+            KeyUpdate::Insert(entry, self.circuit_verifier(operation)?),
         ];
         self.maintenance_proposal(current, &expected, updates, ttl)
     }
 
-    #[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
+    #[cfg(test)]
     pub(crate) fn prepare_unlocked_verifier_fixture_call(
         &self,
         current: &CurrentStateContext,
         bundle: &VerifiedBundle,
         inputs: BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<PreparedProof> {
@@ -1080,20 +1086,19 @@ impl WitnessContractTarget {
             &self.inner.bundles.contract_name(),
             &material.entrypoint,
             &config.0,
-            &material.parameters,
+            chain_parameters,
             ContractOperation::new(Some(material.verifier.clone()), None),
             &material.circuit,
             ttl,
             &self.inner.deployment,
             &current.state,
             &current.state,
-            &Map::new(),
             None,
             None,
             rng,
         )
         .map_err(|_| Error::InvalidPrivateInput)?;
-        PreparedProof::freeze(material, call)
+        PreparedProof::freeze(material, call, chain_parameters)
     }
 
     fn maintenance_context_matches(&self, current: &CurrentStateContext) -> bool {
@@ -1139,15 +1144,24 @@ impl ContractOperationTarget {
     /// token. The selected operation target pins its own SRS identity and call TTL. Public
     /// target and state checks run before the token moves, and any preparation error preserves
     /// the token for a corrected attempt. Contracts without a witness-control sidecar use this
-    /// path directly.
+    /// path directly. `chain_parameters` are the current parameters of the chain.
     pub fn prepare_call(
         &self,
         current_state: &mut Option<CurrentStateContext>,
         parameters: &TrustedParameters,
         inputs: BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<PreparedProof> {
-        self.prepare_call_with_context(current_state, parameters, inputs, None, None, rng)
+        self.prepare_call_with_context(
+            current_state,
+            parameters,
+            inputs,
+            chain_parameters,
+            None,
+            None,
+            rng,
+        )
     }
 
     /// Prepare a call using the explicit prospective block context supplied by the host.
@@ -1157,13 +1171,22 @@ impl ContractOperationTarget {
         current_state: &mut Option<CurrentStateContext>,
         parameters: &TrustedParameters,
         inputs: BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
         block: &BlockContext,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<PreparedProof> {
-        self.prepare_call_with_context(current_state, parameters, inputs, Some(block), None, rng)
+        self.prepare_call_with_context(
+            current_state,
+            parameters,
+            inputs,
+            chain_parameters,
+            Some(block),
+            None,
+            rng,
+        )
     }
 
-    /// Derive a top-level user caller from the selected unshielded inputs in the snapshot.
+    /// Derive a top-level user caller from one selected unshielded coin in the snapshot.
     /// The proof attaches an exact balanced return offer for later approval and signing.
     pub fn prepare_call_with_unshielded_caller(
         &self,
@@ -1172,16 +1195,19 @@ impl ContractOperationTarget {
         inputs: BTreeMap<String, Json>,
         snapshot: &Snapshot,
         policy: &NetworkPolicy,
-        spends: &[UtxoSpend],
+        spend: &UtxoSpend,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<PreparedProof> {
         let mut inputs = SecretInputs(inputs);
-        snapshot.validate(policy).map_err(|_| Error::BindingMismatch)?;
-        let scope = check_snapshot_spends(snapshot, spends).map_err(|_| Error::InvalidIntent)?;
+        snapshot
+            .validate(policy)
+            .map_err(|_| Error::BindingMismatch)?;
+        let scope = check_snapshot_spend(snapshot, spend).map_err(|_| Error::InvalidIntent)?;
         self.prepare_call_with_context(
             current_state,
             parameters,
             std::mem::take(&mut inputs.0),
+            &snapshot.state.parameters,
             Some(&snapshot.block),
             Some(&scope),
             rng,
@@ -1193,6 +1219,7 @@ impl ContractOperationTarget {
         current_state: &mut Option<CurrentStateContext>,
         parameters: &TrustedParameters,
         inputs: BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
         block: Option<&BlockContext>,
         unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
         rng: &mut (impl Rng + CryptoRng),
@@ -1209,8 +1236,9 @@ impl ContractOperationTarget {
             self,
             state,
             std::mem::take(&mut inputs.0),
-            Map::new(),
+            chain_parameters,
             block,
+            unshielded_scope.map(|scope| &scope.snapshot().state),
             unshielded_scope,
             rng,
         )?;
@@ -1258,6 +1286,7 @@ impl ContractOperationTarget {
         &self,
         state: &CurrentStateContext,
         inputs: &BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
     ) -> Result<crate::PreparationCursor> {
         if !self.context_matches(state) {
             return Err(Error::BindingMismatch);
@@ -1267,6 +1296,7 @@ impl ContractOperationTarget {
             &state.state,
             self.contract_address(),
             inputs,
+            chain_parameters,
         )
     }
 
@@ -1339,6 +1369,20 @@ impl ContractStateBinding {
             current_state: None,
             expected_state,
             deployment: true,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_call(
+        address: String,
+        current_state: Vec<u8>,
+        expected_state: Vec<u8>,
+    ) -> Self {
+        Self {
+            current_state_sha256: Some(crate::artifacts::digest(&current_state)),
+            current_state: Some(current_state),
+            deployment: false,
+            ..Self::test_deployment(address, expected_state)
         }
     }
 
@@ -1549,6 +1593,7 @@ impl WitnessTarget {
         if material.circuit.k() != parameters.k() {
             return Err(Error::InvalidParameters);
         }
+        let verifier = bundle.check_keys(parameters).map_err(key_error)?;
         let state: StateOnly =
             serde_json::from_slice(state_config).map_err(|_| Error::InvalidPrivateInput)?;
         let plan_bytes = bundle
@@ -1569,14 +1614,9 @@ impl WitnessTarget {
             .find(|entry| entry.role == Role::Circuit)
             .map(|entry| entry.name.clone())
             .ok_or(Error::InvalidArtifacts)?;
-        let deployment = crate::assembly::prepare_deployment_target(
-            &plan,
-            &state.state,
-            material.verifier,
-            ttl,
-            rng,
-        )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        let deployment =
+            crate::assembly::prepare_deployment_target(&plan, &state.state, &verifier, ttl, rng)
+                .map_err(|_| Error::InvalidPrivateInput)?;
         let target = Self {
             manifest,
             contract,
@@ -1611,6 +1651,7 @@ impl WitnessTarget {
         &self,
         bundle: &VerifiedBundle,
         inputs: &BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
     ) -> Result<crate::PreparationCursor> {
         if bundle.authenticated_manifest_sha256() != Some(self.manifest.as_str()) {
             return Err(Error::BindingMismatch);
@@ -1625,6 +1666,7 @@ impl WitnessTarget {
             &deployment.initial_state,
             self.contract_address(),
             inputs,
+            chain_parameters,
         )
     }
 
@@ -1660,6 +1702,7 @@ fn preparation_cursor(
     state: &ContractState<Db>,
     address: &str,
     inputs: &BTreeMap<String, Json>,
+    chain_parameters: &LedgerParameters,
 ) -> Result<crate::PreparationCursor> {
     let plan: Plan = serde_json::from_slice(
         bundle
@@ -1667,11 +1710,6 @@ fn preparation_cursor(
             .map_err(|_| Error::InvalidArtifacts)?,
     )
     .map_err(|_| Error::InvalidArtifacts)?;
-    let parameters: LedgerParameters = decode(
-        bundle
-            .file(Role::LedgerParameters)
-            .map_err(|_| Error::InvalidArtifacts)?,
-    )?;
     let address = coin_structure::contract::ContractAddress(base_crypto::hash::HashOutput(
         hex::decode(address)
             .map_err(|_| Error::BindingMismatch)?
@@ -1680,24 +1718,36 @@ fn preparation_cursor(
     ));
     let mut context = onchain_runtime::context::QueryContext::new(state.data.clone(), address);
     context.call_context.balance = state.balance.clone();
-    crate::PreparationCursor::from_context(&plan, inputs, context, &parameters, false)
+    crate::PreparationCursor::from_context(&plan, inputs, context, chain_parameters, false)
         .map_err(|_| Error::InvalidPrivateInput)
 }
 
 /// Fixed diagnostics deliberately discard upstream value-bearing causes.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Error {
     UnauthenticatedBundle,
     InvalidArtifacts,
     Limit,
+    /// Midnight cannot prove a circuit of this size. Split the entry.
+    CircuitTooLarge(CircuitTooLarge),
+    /// The prover key was not made for the circuit of this entry, or the file is damaged.
+    WrongProverKeySize(WrongProverKeySize),
     InvalidPrivateInput,
     InvalidIntent,
     UnsupportedActivity,
     InvalidParameters,
+    /// The bytes given as the chain's ledger parameters are empty or malformed.
+    InvalidChainParameters,
+    /// The chain changed its ledger parameters after this session began. Begin a new one.
+    ChainParametersChanged,
     Service,
     InvalidResponse,
     InvalidProof,
     BindingMismatch,
+    /// A key was made from another circuit or from other proof parameters.
+    KeyMismatch,
+    /// Call `check_keys` before a deployment or a verifier key change.
+    KeysNotChecked,
     LayoutMismatch,
     /// The host's own attempt can still settle or be committed. Finish it first.
     UnresolvedAttempt,
@@ -1707,13 +1757,27 @@ pub enum Error {
     Deadline,
     Attachment,
 }
+impl Error {
+    /// Whether the input is refused because of its size and not because it is wrong.
+    pub fn is_limit(&self) -> bool {
+        matches!(self, Self::Limit | Self::CircuitTooLarge(_))
+    }
+}
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "noctium_proof_{self:?}")
+        match self {
+            Self::CircuitTooLarge(refusal) => {
+                write!(f, "noctium_proof_CircuitTooLarge: {refusal}")
+            }
+            Self::WrongProverKeySize(refusal) => {
+                write!(f, "noctium_proof_WrongProverKeySize: {refusal}")
+            }
+            _ => write!(f, "noctium_proof_{self:?}"),
+        }
     }
 }
 impl std::error::Error for Error {}
-type Result<T> = std::result::Result<T, Error>;
+pub(crate) type Result<T> = std::result::Result<T, Error>;
 fn decode<T: Deserializable + Tagged>(data: &[u8]) -> Result<T> {
     let mut reader = data;
     let value = tagged_deserialize(&mut reader).map_err(|_| Error::InvalidArtifacts)?;
@@ -1742,62 +1806,63 @@ fn key_payload<T: Tagged>(bytes: &[u8]) -> Result<&[u8]> {
         .ok_or(Error::InvalidArtifacts)?;
     let len = <u32 as Deserializable>::deserialize(&mut reader, 0)
         .map_err(|_| Error::InvalidArtifacts)? as usize;
-    if len != reader.len() || len > MAX_PARAMETERS {
+    if len != reader.len() {
         return Err(Error::InvalidArtifacts);
     }
     Ok(reader)
 }
-fn key_columns(circuit: &IrSource, k: u8) -> Result<(usize, usize)> {
-    if !(1..=20).contains(&k) {
+fn check_vk_body(reader: &mut &[u8], layout: &KeyLayout, point_bytes: usize) -> Result<()> {
+    if take(reader, 2)? != [3, layout.size.k] {
         return Err(Error::InvalidArtifacts);
     }
-    let mut cs = ConstraintSystem::default();
-    ZkStdLib::configure(&mut cs, (circuit.used_chips(), k - 1));
-    Ok((
-        cs.num_fixed_columns() + cs.num_selectors(),
-        cs.permutation().get_columns().len(),
-    ))
-}
-fn check_vk_body(
-    reader: &mut &[u8],
-    k: u8,
-    point_bytes: usize,
-    columns: (usize, usize),
-) -> Result<()> {
-    if take(reader, 2)? != [3, k] {
-        return Err(Error::InvalidArtifacts);
-    }
-    let count = u32::from_le_bytes(take(reader, 4)?.try_into().unwrap()) as usize;
-    if count != columns.0 {
-        return Err(Error::InvalidArtifacts);
-    }
-    take(reader, (count + columns.1) * point_bytes)?;
+    take(reader, (layout.fixed + layout.permutation) * point_bytes)?;
     Ok(())
 }
-fn checked_prover(
-    bytes: &[u8],
-    circuit: &IrSource,
-    k: u8,
-    columns: (usize, usize),
-) -> Result<ProverKey<IrSource>> {
-    let raw = key_payload::<ProverKey<IrSource>>(bytes)?;
-    let mut prefix = vec![k];
-    circuit
-        .write_relation(&mut prefix)
+const LARGEST_DEFLATE_RATIO: u64 = 1032;
+
+fn inflate_exact(compressed: &[u8], layout: &KeyLayout) -> Result<Vec<u8>> {
+    let expected = layout.size.prover_key_bytes;
+    let mut decoder = flate2::bufread::GzDecoder::new(compressed);
+    let mut raw = Vec::new();
+    let capacity = expected.min(compressed.len() as u64 * LARGEST_DEFLATE_RATIO);
+    let capacity = usize::try_from(capacity).map_err(|_| Error::Limit)?;
+    raw.try_reserve_exact(capacity).map_err(|_| Error::Limit)?;
+    (&mut decoder)
+        .take(expected)
+        .read_to_end(&mut raw)
         .map_err(|_| Error::InvalidArtifacts)?;
+    // The checksum is read together with the end of the stream.
+    let next = decoder
+        .read(&mut [0u8; 1])
+        .map_err(|_| Error::InvalidArtifacts)?;
+    let wrong_size = |found| Err(Error::WrongProverKeySize(layout.wrong_size(found)));
+    if next != 0 {
+        return wrong_size(UnpackedSize::Longer);
+    }
+    if (raw.len() as u64) < expected {
+        return wrong_size(UnpackedSize::Shorter(raw.len() as u64));
+    }
+    if !decoder.into_inner().is_empty() {
+        return Err(Error::InvalidArtifacts);
+    }
+    Ok(raw)
+}
+fn checked_prover(bytes: &[u8], layout: &KeyLayout) -> Result<ProverKey<IrSource>> {
+    let compressed = key_payload::<ProverKey<IrSource>>(bytes)?;
+    let raw = &inflate_exact(compressed, layout)?[..];
     // Reject arbitrary embedded relations before the native parser configures their chips.
     let mut reader = raw
-        .strip_prefix(prefix.as_slice())
+        .strip_prefix(layout.relation.as_slice())
         .ok_or(Error::InvalidArtifacts)?;
-    check_vk_body(&mut reader, k, 96, columns)?;
-    for expected in [columns.0, columns.1] {
+    check_vk_body(&mut reader, layout, 96)?;
+    for expected in [layout.fixed, layout.permutation] {
         let count = u32::from_be_bytes(take(&mut reader, 4)?.try_into().unwrap()) as usize;
         if count != expected {
             return Err(Error::InvalidArtifacts);
         }
         for _ in 0..count {
             let len = u32::from_be_bytes(take(&mut reader, 4)?.try_into().unwrap()) as usize;
-            if len != 1usize << k {
+            if len != 1usize << layout.size.k {
                 return Err(Error::InvalidArtifacts);
             }
             // The pinned Fq raw reader omits its modulus check, even in RawBytes mode.
@@ -1814,29 +1879,29 @@ fn checked_prover(
         return Err(Error::InvalidArtifacts);
     }
     let mut reader = raw;
-    let key = MidnightPK::<IrSource>::read(&mut reader, SerdeFormat::RawBytes)
+    let key = MidnightPK::<IrSource, KZG>::read(&mut reader, SerdeFormat::RawBytes)
         .map_err(|_| Error::InvalidArtifacts)?;
     if !reader.is_empty() {
         return Err(Error::InvalidArtifacts);
     }
     Ok(ProverKey::from_raw(key))
 }
-fn checked_verifier(
-    bytes: &[u8],
-    circuit: &IrSource,
-    k: u8,
-    columns: (usize, usize),
-) -> Result<VerifierKey> {
+/// Read a verifier key made for this circuit, with the same checks before the native parser.
+fn checked_verifier(bytes: &[u8], circuit: &IrSource, layout: &KeyLayout) -> Result<VerifierKey> {
     let mut reader = key_payload::<VerifierKey>(bytes)?;
+    // The circuits of this compiler never verify another proof, so no accumulator is expected.
+    if take(&mut reader, 4)? != [0; 4] || take(&mut reader, 1)? != [KZG::ID] {
+        return Err(Error::InvalidArtifacts);
+    }
     let architecture = ZkStdLibArch::read(&mut reader).map_err(|_| Error::InvalidArtifacts)?;
-    if architecture != circuit.used_chips() || take(&mut reader, 1)? != [k] {
+    if architecture != circuit.used_chips() || take(&mut reader, 1)? != [layout.size.k] {
         return Err(Error::InvalidArtifacts);
     }
     let inputs = u32::from_le_bytes(take(&mut reader, 4)?.try_into().unwrap());
-    if inputs == 0 || inputs > (1u32 << k) {
+    if inputs == 0 || inputs > (1u32 << layout.size.k) {
         return Err(Error::InvalidArtifacts);
     }
-    check_vk_body(&mut reader, k, 48, columns)?;
+    check_vk_body(&mut reader, layout, 48)?;
     if !reader.is_empty() {
         return Err(Error::InvalidArtifacts);
     }
@@ -1853,12 +1918,27 @@ pub struct TrustedParameters {
     prover: ParamsProver,
     verifier: ParamsVerifier,
 }
+const fn parameter_bytes(k: u8) -> u64 {
+    let (degree, g1_arrays, g1_point, g2_points) = (4, 2, 96, 2 * 192);
+    degree + (1u64 << k) * g1_arrays * g1_point + g2_points
+}
+
 impl TrustedParameters {
+    /// The size of the largest public parameters, or half of the address space of a smaller host.
+    pub const MAX_BYTES: usize = {
+        let largest = parameter_bytes(MAX_K);
+        if largest > isize::MAX as u64 {
+            isize::MAX as usize
+        } else {
+            largest as usize
+        }
+    };
+
     pub fn from_bytes(bytes: &[u8], k: u8, trusted_sha256: &str) -> Result<Self> {
-        if bytes.is_empty() || bytes.len() > MAX_PARAMETERS {
+        if bytes.is_empty() || bytes.len() > Self::MAX_BYTES {
             return Err(Error::Limit);
         }
-        if !(1..=20).contains(&k)
+        if !(1..=MAX_K).contains(&k)
             || trusted_sha256.len() != 64
             || !trusted_sha256
                 .bytes()
@@ -1867,15 +1947,12 @@ impl TrustedParameters {
         {
             return Err(Error::InvalidParameters);
         }
-        // The pinned native raw format has two 2^k G1 arrays (96 bytes each),
-        // two G2 points (192 bytes each), and a little-endian u32 degree.
         // Check before the upstream parser shifts or allocates from its header.
-        let expected_len = 4 + (1usize << k) * 2 * 96 + 2 * 192;
-        if bytes.len() != expected_len || bytes[..4] != u32::from(k).to_le_bytes() {
+        if bytes.len() as u64 != parameter_bytes(k) || bytes[..4] != u32::from(k).to_le_bytes() {
             return Err(Error::InvalidParameters);
         }
         let mut reader = bytes;
-        let native = ParamsKZG::read_custom(&mut reader, SerdeFormat::RawBytes)
+        let native = ParamsKZG::read(&mut reader, SerdeFormat::RawBytes)
             .map_err(|_| Error::InvalidParameters)?;
         if !reader.is_empty() {
             return Err(Error::InvalidParameters);
@@ -1900,46 +1977,24 @@ impl TrustedParameters {
 }
 impl ParamsProverProvider for TrustedParameters {
     async fn get_params(&self, k: u8) -> io::Result<ParamsProver> {
-        if k != self.k {
+        if k == self.k {
+            return Ok(self.prover.clone());
+        }
+        if k > self.k {
             return Err(io::Error::other("noctium_parameter_degree_mismatch"));
         }
-        Ok(self.prover.clone())
+        let mut smaller = (*self.prover.0).clone();
+        smaller.downsize(k.into());
+        Ok(ParamsProver(Arc::new(smaller)))
     }
 }
 
-pub(crate) async fn regenerate_prover_key(
-    bundle: &VerifiedBundle,
-    deployed: &ContractState<Db>,
-    parameters: &TrustedParameters,
-) -> Result<Vec<u8>> {
-    let get = |role| bundle.file(role).map_err(|_| Error::InvalidArtifacts);
-    let plan: Plan =
-        serde_json::from_slice(get(Role::Plan)?).map_err(|_| Error::InvalidArtifacts)?;
-    let verifier_bytes = get(Role::VerifierKey)?;
-    let operation = EntryPointBuf(plan.entrypoint.into_bytes());
-    let installed = deployed
-        .operations
-        .get(&operation)
-        .ok_or(Error::BindingMismatch)?;
-    let installed = installed.latest().ok_or(Error::BindingMismatch)?;
-    if encode(installed)? != verifier_bytes {
-        return Err(Error::BindingMismatch);
+fn key_error(error: crate::artifacts::BundleError) -> Error {
+    if error.code == "key_mismatch" {
+        Error::KeyMismatch
+    } else {
+        Error::InvalidParameters
     }
-
-    let circuit = IrSource::load(get(Role::Circuit)?).map_err(|_| Error::InvalidArtifacts)?;
-    if circuit.k() != parameters.k() {
-        return Err(Error::InvalidParameters);
-    }
-    // Derive the verifier from the authenticated circuit and trusted SRS before
-    // accepting its prover key. Installed key bytes never configure key generation.
-    let (prover, verifier) = circuit
-        .keygen(parameters)
-        .await
-        .map_err(|_| Error::InvalidParameters)?;
-    if encode(&verifier)? != verifier_bytes {
-        return Err(Error::BindingMismatch);
-    }
-    encode(&prover)
 }
 
 struct Material {
@@ -1947,20 +2002,7 @@ struct Material {
     prover: ProverKey<IrSource>,
     circuit: IrSource,
     verifier: VerifierKey,
-    parameters: LedgerParameters,
     entrypoint: String,
-}
-
-fn retained_parameters_at_snapshot(
-    retained: &LedgerParameters,
-    snapshot: &LedgerParameters,
-) -> Result<LedgerParameters> {
-    let mut effective = retained.clone();
-    effective.fee_prices = snapshot.fee_prices.clone();
-    if effective != *snapshot {
-        return Err(Error::InvalidParameters);
-    }
-    Ok(effective)
 }
 
 impl Material {
@@ -1979,21 +2021,24 @@ impl Material {
             verifier_key: get(Role::VerifierKey)?.to_vec(),
             ir_source: get(Role::Circuit)?.to_vec(),
         };
-        let circuit = IrSource::load(&native.ir_source[..]).map_err(|_| Error::InvalidArtifacts)?;
+        let circuit =
+            crate::load_circuit(&native.ir_source).map_err(|_| Error::InvalidArtifacts)?;
         if !circuit.do_communications_commitment {
             return Err(Error::InvalidArtifacts);
         }
-        let k = circuit.k();
-        let columns = key_columns(&circuit, k)?;
-        let prover = checked_prover(&native.prover_key, &circuit, k, columns)?;
-        let verifier = checked_verifier(&native.verifier_key, &circuit, k, columns)?;
-        let parameters = decode(get(Role::LedgerParameters)?)?;
+        let entry = bundle.entry_name().map_err(|_| Error::InvalidArtifacts)?;
+        let layout = KeyLayout::of(entry, &circuit).map_err(|error| {
+            error
+                .downcast()
+                .map_or(Error::InvalidArtifacts, Error::CircuitTooLarge)
+        })?;
+        let prover = checked_prover(&native.prover_key, &layout)?;
+        let verifier = checked_verifier(&native.verifier_key, &circuit, &layout)?;
         Ok(Self {
             native,
             prover,
             circuit,
             verifier,
-            parameters,
             entrypoint: plan.entrypoint,
         })
     }
@@ -2020,19 +2065,25 @@ pub struct PreparedProof {
     intent: NativeIntent,
     deployment: Option<NativeIntent>,
     material: Material,
+    chain_parameters: LedgerParameters,
     statement: Vec<Fr>,
     activity: Vec<Option<usize>>,
     required_parameters_sha256: Option<String>,
     // Only the retained contract path has the checked execution that built this call.
     call_result: Option<PrivateCallResult>,
     contract_binding: Option<ContractStateBinding>,
+    #[cfg(feature = "localnet")]
+    shielded_actions: Vec<crate::ShieldedAction>,
 }
 
 #[cfg(test)]
 impl PreparedProof {
     /// Admit the predicted state only inside host-control tests. No receipt is observed.
     pub(crate) fn admit_predicted_state_for_test(&self) -> Result<CurrentStateContext> {
-        let binding = self.contract_binding.as_ref().ok_or(Error::BindingMismatch)?;
+        let binding = self
+            .contract_binding
+            .as_ref()
+            .ok_or(Error::BindingMismatch)?;
         binding.admit_committed_state(
             binding.expected_state(),
             binding.expected_state(),
@@ -2047,14 +2098,16 @@ impl PreparedProof {
     }
 
     /// Construct the source-selected call in memory using host-owned cryptographic entropy.
+    /// `chain_parameters` are the current parameters of the chain that will run the call.
     /// Authentication and public material validation precede private input parsing.
     pub fn from_config(
         bundle: &VerifiedBundle,
         private_config: &[u8],
+        chain_parameters: &LedgerParameters,
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
-        Self::from_config_with_context(bundle, private_config, ttl, None, rng)
+        Self::from_config_with_context(bundle, private_config, chain_parameters, ttl, None, rng)
     }
 
     /// Prepare using an explicit prospective block context from the host.
@@ -2062,21 +2115,25 @@ impl PreparedProof {
     pub fn from_config_in_block(
         bundle: &VerifiedBundle,
         private_config: &[u8],
+        chain_parameters: &LedgerParameters,
         ttl: u64,
         block: &BlockContext,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
-        Self::from_config_with_context(bundle, private_config, ttl, Some(block), rng)
+        let block = Some(block);
+        Self::from_config_with_context(bundle, private_config, chain_parameters, ttl, block, rng)
     }
 
     fn from_config_with_context(
         bundle: &VerifiedBundle,
         private_config: &[u8],
+        chain_parameters: &LedgerParameters,
         ttl: u64,
         block: Option<&BlockContext>,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
         let material = Material::retained(bundle)?;
+        let verifier = bundle.circuit_verifier().ok_or(Error::KeysNotChecked)?;
         if private_config.len() > 1_048_576 {
             return Err(Error::Limit);
         }
@@ -2091,15 +2148,15 @@ impl PreparedProof {
         let (deploy, intent) = crate::assembly::prepare_call(
             &plan,
             &config,
-            &material.parameters,
-            material.verifier.clone(),
+            chain_parameters,
+            verifier,
             &material.circuit,
             ttl,
             block,
             rng,
         )
         .map_err(|_| Error::InvalidPrivateInput)?;
-        let mut prepared = Self::freeze(material, intent)?;
+        let mut prepared = Self::freeze(material, intent, chain_parameters)?;
         prepared.deployment = Some(deploy);
         Ok(prepared)
     }
@@ -2110,6 +2167,7 @@ impl PreparedProof {
         bundle: &VerifiedBundle,
         target: &WitnessTarget,
         inputs: BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
@@ -2140,7 +2198,7 @@ impl PreparedProof {
         let call = crate::assembly::prepare_call_for_target(
             &plan,
             &config.0,
-            &material.parameters,
+            chain_parameters,
             material.verifier.clone(),
             &material.circuit,
             ttl,
@@ -2148,7 +2206,7 @@ impl PreparedProof {
             rng,
         );
         let call = call.map_err(|_| Error::InvalidPrivateInput)?;
-        let mut prepared = Self::freeze(material, call)?;
+        let mut prepared = Self::freeze(material, call, chain_parameters)?;
         prepared.deployment = Some(target.deployment.intent.clone());
         prepared.required_parameters_sha256 = Some(target.proof_parameters_sha256.clone());
         let (address, entrypoint) = prepared.call_target()?;
@@ -2162,42 +2220,36 @@ impl PreparedProof {
         target: &ContractOperationTarget,
         current: &CurrentStateContext,
         inputs: BTreeMap<String, Json>,
-        rng: &mut (impl Rng + CryptoRng),
-    ) -> Result<Self> {
-        Self::from_contract_witness_inputs_with_block(target, current, inputs, None, rng)
-    }
-
-    pub(crate) fn from_contract_witness_inputs_with_block(
-        target: &ContractOperationTarget,
-        current: &CurrentStateContext,
-        inputs: BTreeMap<String, Json>,
-        block: Option<&BlockContext>,
+        chain_parameters: &LedgerParameters,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
         Self::from_contract_witness_inputs_with_context(
             target,
             current,
             inputs,
-            Map::new(),
-            block,
+            chain_parameters,
+            None,
+            None,
             None,
             rng,
         )
     }
 
-    pub(crate) fn from_contract_witness_inputs_with_com_indices(
+    #[cfg(any(test, feature = "localnet"))]
+    pub(crate) fn from_contract_witness_inputs_at_snapshot(
         target: &ContractOperationTarget,
         current: &CurrentStateContext,
         inputs: BTreeMap<String, Json>,
-        com_indices: Map<Commitment, u64, Db>,
+        snapshot: &Snapshot,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
         Self::from_contract_witness_inputs_with_context(
             target,
             current,
             inputs,
-            com_indices,
-            None,
+            &snapshot.state.parameters,
+            Some(&snapshot.block),
+            Some(&snapshot.state),
             None,
             rng,
         )
@@ -2207,8 +2259,9 @@ impl PreparedProof {
         target: &ContractOperationTarget,
         current: &CurrentStateContext,
         inputs: BTreeMap<String, Json>,
-        com_indices: Map<Commitment, u64, Db>,
+        chain_parameters: &LedgerParameters,
         block: Option<&BlockContext>,
+        snapshot: Option<&LedgerState<Db>>,
         unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
@@ -2216,20 +2269,25 @@ impl PreparedProof {
         if !target.context_matches(current) {
             return Err(Error::BindingMismatch);
         }
-        let mut material = target.selected_material()?;
-        if let Some(scope) = unshielded_scope {
-            let snapshot = &scope.snapshot().state;
+        let material = target.selected_material()?;
+        if let Some(snapshot) = snapshot {
             ensure_current_state_matches_snapshot(target, current, snapshot)?;
-            material.parameters =
-                retained_parameters_at_snapshot(&material.parameters, &snapshot.parameters)?;
         }
         let bundle = target.bundle()?;
         if bundle.authenticated_manifest_sha256() != Some(target.manifest.as_str()) {
             return Err(Error::BindingMismatch);
         }
         Self::from_checked_contract_call(
-            target, current, inputs, material, bundle, &target.inner.ready_state,
-            com_indices, block, unshielded_scope, rng,
+            target,
+            current,
+            inputs,
+            material,
+            bundle,
+            &target.inner.ready_state,
+            chain_parameters,
+            block,
+            unshielded_scope,
+            rng,
         )
     }
 
@@ -2240,7 +2298,7 @@ impl PreparedProof {
         material: Material,
         bundle: &VerifiedBundle,
         ready: &ContractState<Db>,
-        com_indices: Map<Commitment, u64, Db>,
+        chain_parameters: &LedgerParameters,
         block: Option<&BlockContext>,
         unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
         rng: &mut (impl Rng + CryptoRng),
@@ -2261,21 +2319,21 @@ impl PreparedProof {
             &target.inner.bundles.contract_name(),
             &target.operation,
             &config.0,
-            &material.parameters,
+            chain_parameters,
             ContractOperation::new(Some(material.verifier.clone()), None),
             &material.circuit,
             target.ttl,
             &target.inner.deployment,
             ready,
             &current.state,
-            &com_indices,
             block,
-            unshielded_scope.map(|scope| PublicAddress::User(scope.address())),
+            unshielded_scope,
             rng,
         )
         .map_err(|_| Error::InvalidPrivateInput)?;
         let expected_state = encode(&predicted)?;
-        let mut prepared = Self::freeze_with_unshielded_scope(material, call, unshielded_scope)?;
+        let mut prepared =
+            Self::freeze_with_unshielded_scope(material, call, chain_parameters, unshielded_scope)?;
         prepared.required_parameters_sha256 = Some(target.proof_parameters_sha256.clone());
         let (address, entrypoint) = prepared.call_target()?;
         if address != target.contract_address() || entrypoint != target.operation {
@@ -2284,6 +2342,10 @@ impl PreparedProof {
         // Use only the explicit return layout from the same execution whose
         // aligned output was committed in the verified call preimage.
         prepared.call_result = Some(PrivateCallResult(SecretInputs(execution.returns_json())));
+        #[cfg(feature = "localnet")]
+        {
+            prepared.shielded_actions = execution.shielded_actions().to_vec();
+        }
         prepared.contract_binding = Some(ContractStateBinding {
             contract_set_identity: target.contract_set_identity().to_owned(),
             deployment_identity: target.deployment_identity().to_owned(),
@@ -2299,18 +2361,18 @@ impl PreparedProof {
         Ok(prepared)
     }
 
-    /// Re-freeze a host-balanced intent. This first slice accepts one call and no offers/dust.
-    /// Native intent inputs contain private witnesses and need private storage.
-    pub fn from_intent(bundle: &VerifiedBundle, intent: NativeIntent) -> Result<Self> {
-        Self::freeze(Material::retained(bundle)?, intent)
-    }
-    fn freeze(material: Material, intent: NativeIntent) -> Result<Self> {
-        Self::freeze_with_unshielded_scope(material, intent, None)
+    fn freeze(
+        material: Material,
+        intent: NativeIntent,
+        chain_parameters: &LedgerParameters,
+    ) -> Result<Self> {
+        Self::freeze_with_unshielded_scope(material, intent, chain_parameters, None)
     }
 
     fn freeze_with_unshielded_scope(
         material: Material,
         mut intent: NativeIntent,
+        chain_parameters: &LedgerParameters,
         scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
     ) -> Result<Self> {
         if intent.actions.len() != 1
@@ -2342,7 +2404,7 @@ impl PreparedProof {
             call,
             &activity,
             intent.binding_commitment.into(),
-            &material.parameters.cost_model.runtime_cost_model,
+            &chain_parameters.cost_model.runtime_cost_model,
         )?;
         let statement = preview.statement;
         if statement.get(1) != Some(&call.communication_commitment)
@@ -2357,11 +2419,14 @@ impl PreparedProof {
             intent,
             deployment: None,
             material,
+            chain_parameters: chain_parameters.clone(),
             statement,
             activity,
             required_parameters_sha256: None,
             call_result: None,
             contract_binding: None,
+            #[cfg(feature = "localnet")]
+            shielded_actions: Vec::new(),
         };
         result.validate_statement_preimage()?;
         Ok(result)
@@ -2392,7 +2457,7 @@ impl PreparedProof {
             call,
             &activity,
             self.intent.binding_commitment.into(),
-            &self.material.parameters.cost_model.runtime_cost_model,
+            &self.chain_parameters.cost_model.runtime_cost_model,
         )?;
         if preview.statement != self.statement {
             return Err(Error::BindingMismatch);
@@ -2402,6 +2467,14 @@ impl PreparedProof {
     pub fn deployment_intent(&self) -> Option<&NativeIntent> {
         self.deployment.as_ref()
     }
+    #[cfg(feature = "localnet")]
+    pub(crate) fn coins(&self) -> Result<crate::CallCoins<'_>> {
+        let Some(ContractAction::Call(call)) = self.intent.actions.iter_deref().next() else {
+            return Err(Error::InvalidIntent);
+        };
+        Ok(call_coins(call, &self.shielded_actions))
+    }
+
     pub(crate) fn call_target(&self) -> Result<(String, String)> {
         let Some(ContractAction::Call(call)) = self.intent.actions.iter_deref().next() else {
             return Err(Error::InvalidIntent);
@@ -2484,7 +2557,7 @@ impl PreparedProof {
         .await
     }
     /// Explicit local service adapter for a host worker with fresh host-owned entropy.
-    /// Returns the service V2 encoding, separate from the verified attached ledger V3 result.
+    /// Returns the verified proof in the encoding of the proof server.
     pub async fn local_response(
         &self,
         params: &TrustedParameters,
@@ -2502,10 +2575,10 @@ impl PreparedProof {
         let Some(ContractAction::Call(call)) = proved.native().actions.iter_deref().next() else {
             return Err(Error::Attachment);
         };
-        let ProofVersioned::V3(proof) = &call.proof else {
+        if !matches!(call.proof, ProofVersioned::V4(_)) {
             return Err(Error::Attachment);
-        };
-        encode(&ProofVersioned::V2(proof.clone()))
+        }
+        encode(&call.proof)
     }
     /// Verify a versioned service response against this frozen call, retained key and trusted SRS.
     /// This does not attach, sign or submit anything.
@@ -2554,7 +2627,15 @@ impl PreparedProof {
             activity: &self.activity,
             parameters: params,
         }];
-        let intent = prove_intent(&self.intent, &calls, service, max_response_bytes, stop).await?;
+        let intent = prove_intent(
+            &self.intent,
+            &calls,
+            &self.chain_parameters,
+            service,
+            max_response_bytes,
+            stop,
+        )
+        .await?;
         if intent.guaranteed_unshielded_offer != self.intent.guaranteed_unshielded_offer
             || intent.fallible_unshielded_offer != self.intent.fallible_unshielded_offer
         {
@@ -2570,28 +2651,33 @@ impl PreparedProof {
         {
             return Err(Error::BindingMismatch);
         }
-        let ProofVersioned::V3(proof) = &call.proof else {
+        let ProofVersioned::V4(proof) = &call.proof else {
             return Err(Error::Attachment);
         };
         self.material
             .verifier
             .verify(&params.verifier, proof, self.statement.iter().copied())
             .map_err(|_| Error::InvalidProof)?;
-        ProvedIntent::checked_encoding(intent, self.contract_binding.clone())
+        ProvedIntent::checked_encoding(
+            intent,
+            self.contract_binding.clone(),
+            &self.chain_parameters,
+        )
     }
 }
 
-/// Prepare the native relay and destination calls in fixed ledger order. Both calls
-/// evaluate against the same snapshot and booked index map. The destination's
-/// communication randomness is the opening committed by the relay source call.
+#[cfg(feature = "localnet")]
 pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
     relay: CurrentStateCompositionCall<'target, 'state>,
     destination: CurrentStateCompositionCall<'target, 'state>,
     snapshot: &LedgerState<Db>,
-    booked_indices: &BookedComIndices,
     destination_communication_commitment_rand: Fr,
     rng: &mut (impl Rng + CryptoRng),
-) -> Result<(PreparedComposition<'target>, [ContractStateBinding; 2])> {
+) -> Result<(
+    PreparedComposition<'target>,
+    [ContractStateBinding; 2],
+    [Vec<crate::ShieldedAction>; 2],
+)> {
     let CurrentStateCompositionCall {
         target: relay_target,
         current: relay_current_slot,
@@ -2604,12 +2690,12 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
         parameters: destination_parameters,
         inputs: destination_input_values,
     } = destination;
-    let relay_config = SecretConfig(Config {
+    let relay_config = SecretConfig(crate::Config {
         inputs: relay_input_values,
         state: BTreeMap::new(),
         negative_cases: Vec::new(),
     });
-    let destination_config = SecretConfig(Config {
+    let destination_config = SecretConfig(crate::Config {
         inputs: destination_input_values,
         state: BTreeMap::new(),
         negative_cases: Vec::new(),
@@ -2622,9 +2708,7 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
     {
         return Err(Error::BindingMismatch);
     }
-    let relay_current = relay_current_slot
-        .as_ref()
-        .ok_or(Error::BindingMismatch)?;
+    let relay_current = relay_current_slot.as_ref().ok_or(Error::BindingMismatch)?;
     let destination_current = destination_current_slot
         .as_ref()
         .ok_or(Error::BindingMismatch)?;
@@ -2656,7 +2740,6 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
         &relay_target.inner.deployment,
         &relay_target.inner.ready_state,
         &relay_current.state,
-        booked_indices,
         None,
         None,
         rng,
@@ -2675,22 +2758,21 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
         &destination_target.inner.deployment,
         &destination_target.inner.ready_state,
         &destination_current.state,
-        booked_indices,
-        Some(PublicAddress::Contract(relay_address)),
+        Some(relay_address),
         Some(destination_communication_commitment_rand),
         rng,
     )
     .map_err(|_| Error::InvalidPrivateInput)?;
 
     let checked_calls = [
-        CheckedNativeCall {
+        crate::assembly::CheckedNativeCall {
             execution: &relay_call.execution,
             circuit: &relay_material.circuit,
             initial_context: relay_call.initial_context.clone(),
             entry_point: relay_call.entry_point.clone(),
             communication_commitment_rand: relay_call.communication_commitment_rand,
         },
-        CheckedNativeCall {
+        crate::assembly::CheckedNativeCall {
             execution: &destination_call.execution,
             circuit: &destination_material.circuit,
             initial_context: destination_call.initial_context.clone(),
@@ -2698,13 +2780,9 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
             communication_commitment_rand: destination_call.communication_commitment_rand,
         },
     ];
-    let intent = crate::assembly::assemble_checked_calls(
-        &checked_calls,
-        &snapshot.parameters,
-        ttl,
-        rng,
-    )
-    .map_err(|_| Error::InvalidIntent)?;
+    let intent =
+        crate::assembly::assemble_checked_calls(&checked_calls, &snapshot.parameters, ttl, rng)
+            .map_err(|_| Error::InvalidIntent)?;
     let selections = [
         CompositionMaterial {
             bundle: relay_target.bundle()?,
@@ -2727,8 +2805,28 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
 
     // These tokens are single-use. Keep both intact for every earlier error path.
     let _relay_token = relay_current_slot.take().ok_or(Error::BindingMismatch)?;
-    let _destination_token = destination_current_slot.take().ok_or(Error::BindingMismatch)?;
-    Ok((prepared, bindings))
+    let _destination_token = destination_current_slot
+        .take()
+        .ok_or(Error::BindingMismatch)?;
+    let actions =
+        [&relay_call, &destination_call].map(|call| call.execution.shielded_actions().to_vec());
+    Ok((prepared, bindings, actions))
+}
+
+#[cfg(feature = "localnet")]
+pub(crate) fn call_coins<'a>(
+    call: &'a ContractCall<ledger::structure::ProofPreimageMarker, Db>,
+    actions: &'a [crate::ShieldedAction],
+) -> crate::CallCoins<'a> {
+    crate::CallCoins {
+        address: call.address,
+        actions,
+        guaranteed: call
+            .guaranteed_transcript
+            .as_ref()
+            .map(|part| &part.effects),
+        fallible: call.fallible_transcript.as_ref().map(|part| &part.effects),
+    }
 }
 
 pub(crate) fn ensure_current_state_matches_snapshot(
@@ -2744,14 +2842,13 @@ pub(crate) fn ensure_current_state_matches_snapshot(
         .contract
         .get(&address)
         .ok_or(Error::BindingMismatch)?;
-    if encode(deployed)? != current.state_bytes
-        || encode(&current.state)? != current.state_bytes
-    {
+    if encode(deployed)? != current.state_bytes || encode(&current.state)? != current.state_bytes {
         return Err(Error::BindingMismatch);
     }
     Ok(())
 }
 
+#[cfg(any(test, feature = "localnet"))]
 pub(crate) fn ensure_current_state_matches_verified_snapshot(
     target: &ContractOperationTarget,
     current: &CurrentStateContext,
@@ -2763,6 +2860,7 @@ pub(crate) fn ensure_current_state_matches_verified_snapshot(
     ensure_current_state_matches_snapshot(target, current, &snapshot.state)
 }
 
+#[cfg(feature = "localnet")]
 fn ensure_target_parameters(
     target: &ContractOperationTarget,
     parameters: &TrustedParameters,
@@ -2777,6 +2875,7 @@ fn ensure_target_parameters(
     Ok(())
 }
 
+#[cfg(feature = "localnet")]
 fn target_plan(target: &ContractOperationTarget) -> Result<Plan> {
     serde_json::from_slice(
         target
@@ -2797,6 +2896,7 @@ fn parse_contract_address(address: &str) -> Result<coin_structure::contract::Con
     ))
 }
 
+#[cfg(feature = "localnet")]
 fn current_state_binding(
     target: &ContractOperationTarget,
     current: &CurrentStateContext,
@@ -2822,11 +2922,13 @@ pub struct ProvedIntent {
     intent: ProvedNativeIntent,
     bytes: Vec<u8>,
     contract_binding: Option<ContractStateBinding>,
+    chain_parameters: LedgerParameters,
 }
 impl ProvedIntent {
     fn checked_encoding(
         intent: ProvedNativeIntent,
         contract_binding: Option<ContractStateBinding>,
+        chain_parameters: &LedgerParameters,
     ) -> Result<Self> {
         let bytes = encode(&intent)?;
         let decoded: ProvedNativeIntent = decode(&bytes).map_err(|_| Error::Attachment)?;
@@ -2837,7 +2939,13 @@ impl ProvedIntent {
             intent: decoded,
             bytes,
             contract_binding,
+            chain_parameters: chain_parameters.clone(),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_unbound(intent: ProvedNativeIntent) -> Self {
+        Self::checked_encoding(intent, None, &ledger::structure::INITIAL_PARAMETERS).unwrap()
     }
 
     pub fn native(&self) -> &ProvedNativeIntent {
@@ -2848,6 +2956,9 @@ impl ProvedIntent {
     }
     pub(crate) fn contract_binding(&self) -> Option<&ContractStateBinding> {
         self.contract_binding.as_ref()
+    }
+    pub(crate) fn chain_parameters(&self) -> &LedgerParameters {
+        &self.chain_parameters
     }
     /// Public proof result. The private unsealed binding randomness is replaced by its commitment.
     /// This projection supplies neither funding nor the sealed transaction binding proof.
@@ -2900,11 +3011,23 @@ pub struct ProofRequest<'a> {
     expected_activity: &'a [Option<usize>],
 }
 
+fn refuse_oversized_request(parts: &[usize], largest: u64) -> Result<()> {
+    let mut total = 0u64;
+    for &part in parts {
+        let part = u32::try_from(part).map_err(|_| Error::Limit)?;
+        total += u64::from(part);
+    }
+    if total > largest {
+        return Err(Error::Limit);
+    }
+    Ok(())
+}
+
 fn private_proof_wire_payload(
     preimage: &ProofPreimage,
     material: &ProvingKeyMaterial,
 ) -> Result<zeroize::Zeroizing<Vec<u8>>> {
-    let circuit = IrSource::load(&material.ir_source[..]).map_err(|_| Error::InvalidArtifacts)?;
+    let circuit = crate::load_circuit(&material.ir_source).map_err(|_| Error::InvalidArtifacts)?;
     let mut tagged_ir = Vec::new();
     tagged_serialize(&circuit, &mut tagged_ir).map_err(|_| Error::InvalidArtifacts)?;
     let round_trip = IrSource::load_ir_from_tagged(std::io::Cursor::new(&tagged_ir))
@@ -2918,12 +3041,21 @@ fn private_proof_wire_payload(
         verifier_key: material.verifier_key.clone(),
         ir_source: tagged_ir,
     };
-    encode(&(
-        ProofPreimageVersioned::V2(Arc::new(preimage.clone())),
-        Some(wire_material),
-        Option::<Fr>::None,
-    ))
-    .map(zeroize::Zeroizing::new)
+    let preimage = ProofPreimageVersioned::V2(Arc::new(preimage.clone()));
+    let parts = [
+        wire_material.prover_key.len(),
+        wire_material.verifier_key.len(),
+        wire_material.ir_source.len(),
+        preimage.serialized_size(),
+    ];
+    refuse_oversized_request(&parts, isize::MAX as u64)?;
+    let value = (preimage, Some(wire_material), Option::<Fr>::None);
+    let mut request = zeroize::Zeroizing::new(Vec::new());
+    request
+        .try_reserve_exact(tagged_serialized_size(&value))
+        .map_err(|_| Error::Limit)?;
+    tagged_serialize(&value, &mut *request).map_err(|_| Error::Attachment)?;
+    Ok(request)
 }
 
 impl ProofRequest<'_> {
@@ -2937,7 +3069,7 @@ impl ProofRequest<'_> {
         self,
         rng: impl Rng + CryptoRng,
     ) -> std::result::Result<Vec<u8>, ServiceError> {
-        let ir = IrSource::load(&self.material.ir_source[..]).map_err(|_| ServiceError)?;
+        let ir = crate::load_circuit(&self.material.ir_source).map_err(|_| ServiceError)?;
         let (proof, statement, activity) = ir
             .prove(rng, self.parameters, self.prover.clone(), self.preimage)
             .await
@@ -2945,7 +3077,7 @@ impl ProofRequest<'_> {
         if statement != self.expected_statement || activity != self.expected_activity {
             return Err(ServiceError);
         }
-        let response = encode(&ProofVersioned::V2(proof)).map_err(|_| ServiceError)?;
+        let response = encode(&ProofVersioned::V4(proof)).map_err(|_| ServiceError)?;
         if response.len() > self.max_response_bytes {
             return Err(ServiceError);
         }
@@ -2979,8 +3111,7 @@ fn verify_service_response(
     {
         return Err(Error::Limit);
     }
-    // The pinned /prove transport version is independent of ledger V3 attachment.
-    let ProofVersioned::V2(proof) = decode(response).map_err(|_| Error::InvalidResponse)? else {
+    let ProofVersioned::V4(proof) = decode(response).map_err(|_| Error::InvalidResponse)? else {
         return Err(Error::InvalidResponse);
     };
     verifier
@@ -3000,6 +3131,7 @@ struct SelectedProof<'a> {
 async fn prove_intent<S: ProofService>(
     intent: &NativeIntent,
     calls: &[SelectedProof<'_>],
+    chain_parameters: &LedgerParameters,
     service: &S,
     max_response_bytes: usize,
     stop: impl Future<Output = Abort>,
@@ -3007,11 +3139,9 @@ async fn prove_intent<S: ProofService>(
     if max_response_bytes == 0 || max_response_bytes > MAX_RESPONSE {
         return Err(Error::Limit);
     }
-    let parameters = &calls
-        .first()
-        .ok_or(Error::InvalidIntent)?
-        .material
-        .parameters;
+    if calls.is_empty() {
+        return Err(Error::InvalidIntent);
+    }
     let outcome = Rc::new(RefCell::new(None));
     let provider = CheckedProvider {
         calls,
@@ -3020,7 +3150,7 @@ async fn prove_intent<S: ProofService>(
         outcome: outcome.clone(),
     };
     let work = intent
-        .prove(0, provider, &parameters.cost_model.runtime_cost_model)
+        .prove(0, provider, &chain_parameters.cost_model.runtime_cost_model)
         .fuse();
     let stop = stop.fuse();
     pin_mut!(work, stop);
@@ -3030,7 +3160,7 @@ async fn prove_intent<S: ProofService>(
     };
     result
         .map(|(_, intent)| intent)
-        .map_err(|_| outcome.borrow().unwrap_or(Error::Attachment))
+        .map_err(|_| outcome.take().unwrap_or(Error::Attachment))
 }
 
 struct CheckedProvider<'a, S> {
@@ -3068,14 +3198,14 @@ impl<S: ProofService> ProvingProvider for CheckedProvider<'_, S> {
                 .ok_or(Error::InvalidIntent)
         });
         if let Err(error) = &result {
-            *self.outcome.borrow_mut() = Some(*error);
+            *self.outcome.borrow_mut() = Some(error.clone());
         }
         result.map_err(Into::into)
     }
     async fn prove(self, preimage: &ProofPreimage, overwrite: Option<Fr>) -> anyhow::Result<Proof> {
         let result = self.checked_prove(preimage, overwrite).await;
         if let Err(error) = &result {
-            *self.outcome.borrow_mut() = Some(*error);
+            *self.outcome.borrow_mut() = Some(error.clone());
         }
         result.map_err(Into::into)
     }
@@ -3137,75 +3267,25 @@ impl<S: ProofService> CheckedProvider<'_, S> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::refusal::refused;
     use futures::{executor::block_on, future::pending};
-    use rand::{
-        SeedableRng,
-        rngs::{OsRng, StdRng},
-    };
+    use rand::rngs::StdRng;
+    use rand::{SeedableRng, rngs::OsRng};
 
-    #[test]
-    fn retained_parameters_accept_only_live_fee_price_drift() {
-        use base_crypto::cost_model::FixedPoint;
-
-        let retained = ledger::structure::INITIAL_PARAMETERS.clone();
-        assert_eq!(
-            retained_parameters_at_snapshot(&retained, &retained).unwrap(),
-            retained
-        );
-
-        let mut live = retained.clone();
-        live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
-        let effective = retained_parameters_at_snapshot(&retained, &live).unwrap();
-        assert_eq!(effective, live);
-        assert_eq!(effective.cost_model, retained.cost_model);
-        assert_eq!(effective.limits, retained.limits);
-        assert_eq!(effective.dust, retained.dust);
-
-        let mut changed_cost_model = live.clone();
-        changed_cost_model.cost_model.validation_factor = FixedPoint::ZERO;
-        assert!(matches!(
-            retained_parameters_at_snapshot(&retained, &changed_cost_model),
-            Err(Error::InvalidParameters)
-        ));
-
-        let mut changed_limits = live.clone();
-        changed_limits.limits.transaction_byte_limit += 1;
-        assert!(matches!(
-            retained_parameters_at_snapshot(&retained, &changed_limits),
-            Err(Error::InvalidParameters)
-        ));
-
-        let mut changed_dust = live;
-        changed_dust.dust.night_dust_ratio += 1;
-        assert!(matches!(
-            retained_parameters_at_snapshot(&retained, &changed_dust),
-            Err(Error::InvalidParameters)
-        ));
-    }
-
-    #[cfg(feature = "zkir-330")]
-    #[test]
-    fn live_fee_price_drift_keeps_the_native_call_statement() {
-        use base_crypto::cost_model::FixedPoint;
-
+    fn bounded_scalars_call(parameters: &LedgerParameters) -> (NativeIntent, ContractState<Db>) {
         let mut plan_value: Json =
             serde_json::from_str(include_str!("../tests/fixtures/unsigned/plan.json")).unwrap();
         plan_value["target"] = Json::String(crate::profile::NAME.into());
         plan_value["targetProfile"] = crate::profile::target_json();
-        let mut plan: Plan = serde_json::from_value(plan_value).unwrap();
-        let mut relation: Json =
-            serde_json::from_slice(include_bytes!("../tests/fixtures/unsigned/circuit.zkir"))
-                .unwrap();
-        relation["version"] = serde_json::json!({"major":3,"minor":3});
-        let circuit = IrSource::load(serde_json::to_vec(&relation).unwrap().as_slice()).unwrap();
-        plan.native_relation = Some(relation);
-        let config: Config = serde_json::from_value(serde_json::json!({
+        let plan: Plan = serde_json::from_value(plan_value).unwrap();
+        let circuit =
+            IrSource::load(&include_bytes!("../tests/fixtures/unsigned/circuit.zkir")[..]).unwrap();
+        let config: crate::Config = serde_json::from_value(serde_json::json!({
             "inputs": {"left":"255","right":"255","expected":"510"},
             "state": {"total":"0"}
         }))
         .unwrap();
         let ttl = 2_000_000_000;
-        let mut target_rng = StdRng::seed_from_u64(41);
         let target = crate::assembly::prepare_operation_map_deployment_target(
             &plan,
             "BoundedScalars",
@@ -3213,231 +3293,120 @@ mod tests {
             &["apply".into()],
             vec![("apply".into(), ContractOperation::new(None, None))],
             ttl,
-            &mut target_rng,
+            &mut StdRng::seed_from_u64(41),
         )
         .unwrap();
         let ready = target.ready_state().unwrap();
+        let (intent, _, _) = crate::assembly::prepare_call_for_ready_state(
+            &plan,
+            "BoundedScalars",
+            "apply",
+            &config,
+            parameters,
+            ContractOperation::new(None, None),
+            &circuit,
+            ttl,
+            &target,
+            &ready,
+            &ready,
+            None,
+            None,
+            &mut StdRng::seed_from_u64(42),
+        )
+        .unwrap();
+        assert_eq!(intent.ttl.to_secs(), ttl);
+        (intent, ready)
+    }
 
-        let mut retained = ledger::structure::INITIAL_PARAMETERS.clone();
-        let mut live = retained.clone();
+    #[test]
+    fn a_skipped_operation_gets_the_gas_that_the_ledger_charges_for_it() {
+        use onchain_runtime::{ops::Op, result_mode::ResultModeVerify, state::StateValue};
+
+        let chain: LedgerParameters = decode(include_bytes!(
+            "../tests/fixtures/ledger-parameters/development.params"
+        ))
+        .unwrap();
+        let mut cost_model = chain.cost_model.runtime_cost_model.clone();
+        cost_model.noop_coeff_arg = CostDuration::from_picoseconds(7);
+        let context = onchain_runtime::context::QueryContext::<Db>::new(
+            onchain_runtime::state::ChargedState::new(StateValue::Null),
+            Default::default(),
+        );
+        let gas = |program: &[Op<ResultModeVerify, Db>]| {
+            let result = context.query(program, None, &cost_model).unwrap();
+            result.gas_cost.compute_time.into_picoseconds()
+        };
+        for n in [1, 2, 40] {
+            let charged = gas(&[Op::Noop { n }]) - gas(&[]);
+            assert_eq!(noop_gas(&cost_model, n), Ok(charged), "{n}");
+        }
+
+        let mut old = onchain_runtime::transcript::Transcript::<Db> {
+            gas: Default::default(),
+            effects: Default::default(),
+            program: vec![Op::Ckpt].into(),
+            version: None,
+        };
+        old.gas.compute_time = CostDuration::from_picoseconds(1_000);
+        let charged = gas(&[Op::Noop { n: 3 }]) - gas(&[]);
+        let before = [Op::Noop { n: 3 }, Op::Ckpt];
+        let after = [Op::Ckpt, Op::Noop { n: 3 }];
+        for (activity, program) in [
+            (vec![Some(3), None], &before),
+            (vec![Some(1), Some(2), None], &before),
+            (vec![None, Some(3)], &after),
+        ] {
+            let transcript =
+                preview_transcript_activity(&old, &activity, &mut 0, &cost_model).unwrap();
+            let found: Vec<_> = transcript.program.iter_deref().cloned().collect();
+            assert_eq!(found, program, "{activity:?}");
+            let grown = transcript.gas.compute_time.into_picoseconds() - 1_000;
+            assert_eq!(grown, charged, "{activity:?}");
+        }
+    }
+
+    #[test]
+    fn live_fee_price_drift_keeps_the_native_call_statement() {
+        use base_crypto::cost_model::FixedPoint;
+
+        let prepared = ledger::structure::INITIAL_PARAMETERS.clone();
+        let mut live = prepared.clone();
         live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
-        let prepare_statement = |parameters: &LedgerParameters| {
-            let mut rng = StdRng::seed_from_u64(42);
-            let (intent, _, _) = crate::assembly::prepare_call_for_ready_state(
-                &plan,
-                "BoundedScalars",
-                "apply",
-                &config,
-                parameters,
-                ContractOperation::new(None, None),
-                &circuit,
-                ttl,
-                &target,
-                &ready,
-                &ready,
-                &Map::new(),
-                None,
-                None,
-                &mut rng,
-            )
-            .unwrap();
-            let Some(ContractAction::Call(call)) = intent.actions.iter_deref().next() else {
-                panic!("expected native call")
-            };
+        let statement = |parameters: &LedgerParameters| {
+            let (intent, _) = bounded_scalars_call(parameters);
+            let call = intent.calls().next().unwrap();
             call.public_inputs(intent.binding_commitment.into())
                 .unwrap()
         };
-
-        let retained_statement = prepare_statement(&retained);
-        let effective = retained_parameters_at_snapshot(&retained, &live).unwrap();
-        let live_statement = prepare_statement(&effective);
-        assert_eq!(retained_statement, live_statement);
-        retained.fee_prices = live.fee_prices.clone();
-        assert_eq!(retained_statement, prepare_statement(&retained));
+        assert_eq!(statement(&prepared), statement(&live));
     }
 
-    #[cfg(all(feature = "localnet", feature = "zkir-330"))]
     #[test]
-    #[ignore = "uses a retained private fixture and loopback proof server; submits no ledger transaction"]
-    fn authenticated_json_circuit_is_tagged_before_private_wire() -> anyhow::Result<()> {
-        use std::{collections::BTreeMap, env, io::Read, path::Path, time::Duration};
-
-        let bundle_root = Path::new(&env::var("NOCTIUM_PAGED_V2_BUNDLE_DIR")?).to_path_buf();
-        let pins: BTreeMap<String, String> =
-            serde_json::from_str(&env::var("NOCTIUM_PAGED_V2_BUNDLE_MANIFESTS")?)?;
-        let bundle = crate::artifacts::verify(&bundle_root.join("begin"), Some(&pins["begin"]))?;
-        let circuit_json = bundle.file(Role::Circuit)?;
-        let circuit = IrSource::load(circuit_json)?;
-
-        let fixture = std::fs::read(env::var("NOCTIUM_V2_BEGIN_PROVE_REQUEST")?)?;
-        let mut reader = fixture.as_slice();
-        let (versioned, fixture_material, binding): (
-            ProofPreimageVersioned,
-            Option<ProvingKeyMaterial>,
-            Option<Fr>,
-        ) = tagged_deserialize(&mut reader)?;
-        anyhow::ensure!(reader.is_empty(), "begin fixture has trailing bytes");
-        anyhow::ensure!(binding.is_none(), "begin fixture overrides its binding");
-        let preimage = match versioned {
-            ProofPreimageVersioned::V2(preimage) => preimage,
-            _ => anyhow::bail!("begin fixture uses an unsupported proof version"),
+    fn a_call_carries_the_gas_of_the_chain_and_not_of_the_ledger_constant() {
+        let chain: LedgerParameters = decode(include_bytes!(
+            "../tests/fixtures/ledger-parameters/development.params"
+        ))
+        .unwrap();
+        let runs_on_the_chain = |parameters: &LedgerParameters| {
+            let (intent, state) = bounded_scalars_call(parameters);
+            let call = intent.calls().next().unwrap();
+            let transcript = call.guaranteed_transcript.as_ref().unwrap();
+            let program: Vec<_> = transcript.program.iter_deref().cloned().collect();
+            onchain_runtime::context::QueryContext::new(state.data.clone(), call.address)
+                .query(
+                    &program,
+                    Some(transcript.gas),
+                    &chain.cost_model.runtime_cost_model,
+                )
+                .map(|result| result.gas_cost.compute_time <= transcript.gas.compute_time)
         };
-        let fixture_material = fixture_material
-            .ok_or_else(|| anyhow::anyhow!("begin fixture omits proving-key material"))?;
-        anyhow::ensure!(
-            fixture_material.prover_key == bundle.file(Role::ProverKey)?,
-            "begin fixture prover key differs from the authenticated bundle"
-        );
-        anyhow::ensure!(
-            fixture_material.verifier_key == bundle.file(Role::VerifierKey)?,
-            "begin fixture verifier key differs from the authenticated bundle"
-        );
-        let fixture_ir = IrSource::load_ir_from_tagged(std::io::Cursor::new(
-            fixture_material.ir_source.as_slice(),
-        ))?;
-        anyhow::ensure!(fixture_ir == circuit, "begin fixture circuit differs");
-        let mut canonical_ir = Vec::new();
-        tagged_serialize(&circuit, &mut canonical_ir)?;
-        anyhow::ensure!(
-            fixture_material.ir_source == canonical_ir,
-            "begin fixture IR is not the canonical tagged circuit"
-        );
-
-        let raw_material = ProvingKeyMaterial {
-            prover_key: fixture_material.prover_key.clone(),
-            verifier_key: fixture_material.verifier_key.clone(),
-            ir_source: circuit_json.to_vec(),
-        };
-        let raw_payload = encode(&(
-            ProofPreimageVersioned::V2(Arc::clone(&preimage)),
-            Some(raw_material.clone()),
-            Option::<Fr>::None,
-        ))?;
-
-        let endpoint = reqwest::Url::parse(&env::var("NOCTIUM_V2_PROOF_SERVER_URL")?)?;
-        anyhow::ensure!(
-            endpoint.scheme() == "http"
-                && matches!(endpoint.host_str(), Some("127.0.0.1" | "[::1]" | "::1"))
-                && endpoint.port().is_some_and(|port| port != 0)
-                && endpoint.username().is_empty()
-                && endpoint.password().is_none()
-                && endpoint.path() == "/"
-                && endpoint.query().is_none()
-                && endpoint.fragment().is_none(),
-            "proof server endpoint is not a loopback origin"
-        );
-        let prove_url = endpoint.join("prove")?;
-        let client = reqwest::blocking::Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(120))
-            .build()?;
-        let post = |payload: Vec<u8>| -> anyhow::Result<(reqwest::StatusCode, Vec<u8>)> {
-            anyhow::ensure!(
-                !payload.is_empty() && payload.len() <= 64 * 1024 * 1024,
-                "proof request exceeds its local bound"
-            );
-            let response = client
-                .post(prove_url.clone())
-                .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-                .body(payload)
-                .send()?;
-            let status = response.status();
-            anyhow::ensure!(
-                response
-                    .content_length()
-                    .is_none_or(|length| length <= MAX_RESPONSE as u64),
-                "proof response exceeds its declared bound"
-            );
-            let mut body = Vec::new();
-            response
-                .take(MAX_RESPONSE as u64 + 1)
-                .read_to_end(&mut body)?;
-            anyhow::ensure!(
-                body.len() <= MAX_RESPONSE,
-                "proof response exceeds its bound"
-            );
-            Ok((status, body))
-        };
-
-        let raw_request_bytes = raw_payload.len();
-        let raw_request_sha256 = hex::encode(Sha256::digest(&raw_payload));
-        let (raw_status, raw_response) = post(raw_payload)?;
-        eprintln!(
-            "V2_WIRE_REGRESSION variant=raw_bundle_json status={} request_bytes={} request_sha256={} response_bytes={} response_sha256={}",
-            raw_status.as_u16(),
-            raw_request_bytes,
-            raw_request_sha256,
-            raw_response.len(),
-            hex::encode(Sha256::digest(&raw_response))
-        );
-        anyhow::ensure!(
-            raw_status == reqwest::StatusCode::BAD_REQUEST,
-            "raw bundle JSON IR variant was not rejected"
-        );
-
-        let normalized_payload = private_proof_wire_payload(&preimage, &raw_material)?;
-        let normalized_request_bytes = normalized_payload.len();
-        let normalized_request_sha256 = hex::encode(Sha256::digest(&normalized_payload));
-        let (wire_versioned, wire_material, wire_binding): (
-            ProofPreimageVersioned,
-            Option<ProvingKeyMaterial>,
-            Option<Fr>,
-        ) = decode(&normalized_payload)?;
-        anyhow::ensure!(
-            wire_binding.is_none(),
-            "normalized request overrides its binding"
-        );
-        let wire_material = wire_material
-            .ok_or_else(|| anyhow::anyhow!("normalized request omits key material"))?;
-        anyhow::ensure!(
-            wire_material.ir_source == canonical_ir,
-            "wire request IR is not the canonical tagged circuit"
-        );
-        anyhow::ensure!(
-            wire_material.prover_key == fixture_material.prover_key
-                && wire_material.verifier_key == fixture_material.verifier_key,
-            "wire normalization changed authenticated key bytes"
-        );
-        anyhow::ensure!(
-            encode(&wire_versioned)? == encode(&ProofPreimageVersioned::V2(Arc::clone(&preimage)))?,
-            "wire normalization changed the proof preimage"
-        );
-        let (normalized_status, normalized_response) = post(normalized_payload.to_vec())?;
-        eprintln!(
-            "V2_WIRE_REGRESSION variant=canonical_tagged status={} request_bytes={} request_sha256={} response_bytes={} response_sha256={}",
-            normalized_status.as_u16(),
-            normalized_request_bytes,
-            normalized_request_sha256,
-            normalized_response.len(),
-            hex::encode(Sha256::digest(&normalized_response))
-        );
-        anyhow::ensure!(
-            normalized_status == reqwest::StatusCode::OK && !normalized_response.is_empty(),
-            "canonical tagged IR variant was not accepted"
-        );
-
-        let versioned_proof: ProofVersioned = decode(&normalized_response)?;
-        let proof = match versioned_proof {
-            ProofVersioned::V2(proof) => proof,
-            _ => anyhow::bail!("proof server returned an unsupported proof version"),
-        };
-        let statement =
-            decode::<Vec<Fr>>(&std::fs::read(env::var("NOCTIUM_V2_BEGIN_STATEMENT")?)?)?;
-        let verifier: VerifierKey = decode(bundle.file(Role::VerifierKey)?)?;
-        let cache_root = Path::new(&env::var("NOCTIUM_PAGED_V2_PARAMETER_CACHE")?).to_path_buf();
-        let srs = std::fs::read(cache_root.join("bls_midnight_2p11"))?;
-        anyhow::ensure!(
-            hex::encode(Sha256::digest(&srs))
-                == "9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1",
-            "begin SRS differs from the authenticated K11 parameter"
-        );
-        let parameters = ParamsVerifier::read(srs.as_slice())?;
-        verifier
-            .verify(&parameters, &proof, statement.iter().copied())
-            .map_err(|_| anyhow::anyhow!("canonical tagged proof failed K11 verification"))?;
-        eprintln!("V2_WIRE_REGRESSION verification=ok k=11");
-        Ok(())
+        assert!(runs_on_the_chain(&chain).unwrap());
+        assert!(matches!(
+            runs_on_the_chain(&ledger::structure::INITIAL_PARAMETERS),
+            Err(onchain_runtime::error::TranscriptRejected::Execution(
+                onchain_runtime::vm_error::OnchainProgramError::OutOfGas
+            ))
+        ));
     }
 
     #[test]
@@ -3508,7 +3477,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[ignore = "requires the externally pinned confidential-token bundle index"]
     fn staged_installation_and_authority_rotation_bind_current_state() {
         let index = std::fs::read(std::env::var("NOCTIUM_STAGED_BUNDLE_INDEX").unwrap()).unwrap();
@@ -3555,6 +3523,22 @@ mod tests {
             .admit_committed_state(&bytes, &bytes, &"a".repeat(64), true)
             .unwrap();
         assert_eq!(initial.operations.size(), 8);
+        assert_eq!(
+            target
+                .prepare_installation(
+                    &current,
+                    &names[8..],
+                    &owner,
+                    true,
+                    2_000_000_000,
+                    &mut OsRng,
+                )
+                .err(),
+            Some(Error::KeysNotChecked)
+        );
+        target
+            .check_keys(&crate::circuit_keys::local_parameters().unwrap())
+            .unwrap();
         assert!(
             target
                 .prepare_installation(
@@ -3620,11 +3604,7 @@ mod tests {
                 .verifying_key()
                 .verify(&update.data_to_sign(), signature)
         );
-        let proved = crate::native_client::prove_maintenance(
-            &intent,
-            &ledger::structure::INITIAL_PARAMETERS,
-        )
-        .unwrap();
+        let proved = crate::native_client::proofless_maintenance(&intent).unwrap();
         assert_eq!(proved.actions.len(), 1);
         let admitted = binding
             .admit_committed_state(
@@ -3736,13 +3716,7 @@ mod tests {
                 .verifying_key()
                 .verify(&update.data_to_sign(), signature)
         );
-        assert!(
-            crate::native_client::prove_maintenance(
-                &rotation,
-                &ledger::structure::INITIAL_PARAMETERS
-            )
-            .is_ok()
-        );
+        assert!(crate::native_client::proofless_maintenance(&rotation).is_ok());
 
         let rotated = binding
             .admit_committed_state(
@@ -3836,13 +3810,11 @@ mod tests {
         assert!(call_target.context_matches(&locked));
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_fixture(name: &str) -> String {
         std::env::var(format!("NOCTIUM_ISSUE67_SUPPLY_{name}"))
             .unwrap_or_else(|_| panic!("missing NOCTIUM_ISSUE67_SUPPLY_{name}"))
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_total(state_bytes: &[u8]) -> String {
         use onchain_runtime::state::StateValue;
         use transient_crypto::fab::AlignedValueExt;
@@ -3860,28 +3832,56 @@ mod tests {
         crate::field_decimal(fields[0])
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_bundles() -> ContractBundleSet {
-        let add = crate::artifacts::verify(
-            std::path::Path::new(&issue67_supply_fixture("ADD_BUNDLE")),
-            Some("96398175fb2a762a38b079e00a4cb405e2ce3b9517c64ad8546b25c1ed173903"),
-        )
-        .unwrap();
-        let sub = crate::artifacts::verify(
-            std::path::Path::new(&issue67_supply_fixture("SUB_BUNDLE")),
-            Some("15b820d15e0ad5ad0f231c04fdabd11b9dbfe7b92a944324b10e791862c4c6a8"),
-        )
-        .unwrap();
-        ContractBundleSet::new(vec![add, sub]).unwrap()
+        macro_rules! committed {
+            ($operation:literal, $extension:literal) => {
+                include_bytes!(concat!(
+                    "../tests/fixtures/openzeppelin-supply/321/OpenZeppelinPort.PublicSupply.",
+                    $operation,
+                    $extension
+                ))
+                .as_slice()
+            };
+        }
+        // The committed plan also names its circuit file. The bundled plan does not.
+        let without_file_name = |plan: &[u8]| {
+            let mut plan: Json = serde_json::from_slice(plan).unwrap();
+            plan["circuit"].as_object_mut().unwrap().remove("file");
+            plan
+        };
+        let bundle = |tag: &str, plan: &[u8], circuit: &[u8]| {
+            let bundle = crate::artifacts::verify(
+                std::path::Path::new(&issue67_supply_fixture(&format!("{tag}_BUNDLE"))),
+                Some(&issue67_supply_fixture(&format!("{tag}_MANIFEST_SHA256"))),
+            )
+            .unwrap();
+            assert_eq!(
+                without_file_name(bundle.file(Role::Plan).unwrap()),
+                without_file_name(plan)
+            );
+            assert_eq!(bundle.file(Role::Circuit).unwrap(), circuit);
+            bundle
+        };
+        ContractBundleSet::new(vec![
+            bundle(
+                "ADD",
+                committed!("addSupply", ".impact.json"),
+                committed!("addSupply", ".zkir"),
+            ),
+            bundle(
+                "SUB",
+                committed!("subSupply", ".impact.json"),
+                committed!("subSupply", ".zkir"),
+            ),
+        ])
+        .unwrap()
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_parameters(name: &str, k: u8, digest: &str) -> TrustedParameters {
         let bytes = std::fs::read(issue67_supply_fixture(name)).unwrap();
         TrustedParameters::from_bytes(&bytes, k, digest).unwrap()
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_client_descriptor() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "abiVersion": 1,
@@ -3903,7 +3903,6 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_client_setup() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "hostContext": {
@@ -3926,7 +3925,6 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue43_fixture(name: &str) -> String {
         std::env::var(format!("NOCTIUM_ISSUE43_{name}"))
             .unwrap_or_else(|_| panic!("missing NOCTIUM_ISSUE43_{name}"))
@@ -3961,16 +3959,19 @@ mod tests {
         assert_eq!(token.state_bytes, expected);
         let mut wrong_successor = expected.clone();
         wrong_successor.push(0);
-        assert!(
-            binding
-                .admit_committed_state(&wrong_successor, &wrong_successor, &"aa".repeat(32), false,)
-                .is_err()
+        refused(
+            binding.admit_committed_state(
+                &wrong_successor,
+                &wrong_successor,
+                &"aa".repeat(32),
+                false,
+            ),
+            "BindingMismatch",
         );
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
-    #[ignore = "requires the pinned PublicSupply operation bundles and trusted k8/k9 SRS fixtures"]
+    #[ignore = "requires authenticated PublicSupply operation bundles and trusted K9 and K10 SRS fixtures"]
     fn public_supply_scalar_handoff_binds_operation_and_current_state() {
         let bundles = issue67_supply_bundles();
         let state_config = br#"{"state":{"totalSupply":"0"}}"#;
@@ -3983,16 +3984,16 @@ mod tests {
             9,
             "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         );
-        let params8 = issue67_supply_parameters(
-            "PARAMETERS_K8",
-            8,
-            "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+        let params10 = issue67_supply_parameters(
+            "PARAMETERS_K10",
+            10,
+            "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
         );
         let add = contract.operation("addSupply", &params9, ttl).unwrap();
-        let sub = contract.operation("subSupply", &params8, ttl).unwrap();
+        let sub = contract.operation("subSupply", &params9, ttl).unwrap();
         assert_eq!(add.contract_address(), sub.contract_address());
         assert_eq!(add.k(), 9);
-        assert_eq!(sub.k(), 8);
+        assert_eq!(sub.k(), 9);
 
         // This test-only admission stands in for the later native client receipt/checkpoint
         // owner. It does not claim finalized-ledger evidence.
@@ -4007,12 +4008,24 @@ mod tests {
 
         let amount5 = BTreeMap::from([("amount".to_owned(), serde_json::json!("5"))]);
         assert!(matches!(
-            add.prepare_call(&mut current, &params8, amount5.clone(), &mut OsRng),
+            add.prepare_call(
+                &mut current,
+                &params10,
+                amount5.clone(),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut OsRng
+            ),
             Err(Error::InvalidParameters)
         ));
         assert!(current.is_some(), "bad SRS must preserve the state token");
         let prepared_add = add
-            .prepare_call(&mut current, &params9, amount5, &mut OsRng)
+            .prepare_call(
+                &mut current,
+                &params9,
+                amount5,
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut OsRng,
+            )
             .unwrap();
         assert!(
             current.is_none(),
@@ -4061,7 +4074,13 @@ mod tests {
         );
         let amount2 = BTreeMap::from([("amount".to_owned(), serde_json::json!("2"))]);
         assert!(matches!(
-            sub.prepare_call(&mut current5, &params9, amount2.clone(), &mut OsRng),
+            sub.prepare_call(
+                &mut current5,
+                &params10,
+                amount2.clone(),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut OsRng
+            ),
             Err(Error::InvalidParameters)
         ));
         assert!(
@@ -4086,7 +4105,13 @@ mod tests {
                 .unwrap(),
         );
         assert!(matches!(
-            sub.prepare_call(&mut wrong_state, &params8, amount2.clone(), &mut OsRng),
+            sub.prepare_call(
+                &mut wrong_state,
+                &params9,
+                amount2.clone(),
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut OsRng
+            ),
             Err(Error::BindingMismatch)
         ));
         assert!(
@@ -4095,7 +4120,13 @@ mod tests {
         );
 
         let prepared_sub = sub
-            .prepare_call(&mut current5, &params8, amount2, &mut OsRng)
+            .prepare_call(
+                &mut current5,
+                &params9,
+                amount2,
+                &ledger::structure::INITIAL_PARAMETERS,
+                &mut OsRng,
+            )
             .unwrap();
         assert!(current5.is_none());
         let sub_binding = prepared_sub.contract_binding.as_ref().unwrap();
@@ -4108,7 +4139,6 @@ mod tests {
         assert_eq!(issue67_supply_total(&sub_binding.expected_state), "3");
     }
 
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated conditional-write bundle, private config and trusted SRS"]
     fn inactive_guarded_write_matches_native_noop_preview_and_binds_skipped_fields() {
@@ -4121,8 +4151,17 @@ mod tests {
         let parameters_bytes = std::fs::read(issue43_fixture("PROOF_PARAMETERS")).unwrap();
         let parameters_digest = issue43_fixture("PROOF_PARAMETERS_SHA256");
         let ttl = 2_000_000_000;
-        let mut prepared =
-            PreparedProof::from_config(&bundle, &config_bytes, ttl, &mut OsRng).unwrap();
+        bundle
+            .check_keys(&crate::circuit_keys::local_parameters().unwrap())
+            .unwrap();
+        let mut prepared = PreparedProof::from_config(
+            &bundle,
+            &config_bytes,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ttl,
+            &mut OsRng,
+        )
+        .unwrap();
         let parameters =
             TrustedParameters::from_bytes(&parameters_bytes, prepared.k(), &parameters_digest)
                 .unwrap();
@@ -4149,12 +4188,12 @@ mod tests {
             source_call,
             &prepared.activity,
             prepared.intent.binding_commitment.into(),
-            &prepared.material.parameters.cost_model.runtime_cost_model,
+            &prepared.chain_parameters.cost_model.runtime_cost_model,
         )
         .unwrap();
         assert_eq!(preview.statement, prepared.statement);
 
-        let cost_model = &prepared.material.parameters.cost_model.runtime_cost_model;
+        let cost_model = &prepared.chain_parameters.cost_model.runtime_cost_model;
         let noop_charge = |count: u32| {
             u128::from(cost_model.noop_constant.into_picoseconds())
                 + u128::from(cost_model.noop_coeff_arg.into_picoseconds()) * u128::from(count)
@@ -4192,13 +4231,15 @@ mod tests {
 
         let mut bad_active_count = prepared.activity.clone();
         bad_active_count.push(None);
-        assert!(preview_call_activity(
-            source_call,
-            &bad_active_count,
-            prepared.intent.binding_commitment.into(),
-            cost_model,
-        )
-        .is_err());
+        assert!(
+            preview_call_activity(
+                source_call,
+                &bad_active_count,
+                prepared.intent.binding_commitment.into(),
+                cost_model,
+            )
+            .is_err()
+        );
 
         let proved = block_on(prepared.prove(
             &LocalProver::new(OsRng),
@@ -4239,10 +4280,10 @@ mod tests {
         else {
             unreachable!()
         };
-        let ProofVersioned::V3(proof) = &call.proof else {
+        let ProofVersioned::V4(proof) = &call.proof else {
             unreachable!()
         };
-        let response = encode(&ProofVersioned::V2(proof.clone())).unwrap();
+        let response = encode(&ProofVersioned::V4(proof.clone())).unwrap();
         assert_eq!(
             prepared.verify_response(&parameters, &response, MAX_RESPONSE),
             Ok(())
@@ -4269,8 +4310,17 @@ mod tests {
         let parameters_bytes =
             std::fs::read(issue43_empty_activity_fixture("PROOF_PARAMETERS")).unwrap();
         let parameters_digest = issue43_empty_activity_fixture("PROOF_PARAMETERS_SHA256");
-        let empty_prepared =
-            PreparedProof::from_config(&bundle, &config_bytes, ttl, &mut OsRng).unwrap();
+        bundle
+            .check_keys(&crate::circuit_keys::local_parameters().unwrap())
+            .unwrap();
+        let empty_prepared = PreparedProof::from_config(
+            &bundle,
+            &config_bytes,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ttl,
+            &mut OsRng,
+        )
+        .unwrap();
         assert!(empty_prepared.activity.iter().all(Option::is_some));
         assert_eq!(empty_prepared.activity.iter().flatten().sum::<usize>(), 26);
         let ContractAction::Call(empty_source_call) =
@@ -4284,7 +4334,9 @@ mod tests {
             .expect("all-inactive source retains an empty transcript container");
         assert_eq!(empty_source_transcript.program.len(), 0);
         assert!(empty_source_call.fallible_transcript.is_none());
-        let empty_cost = &empty_prepared.material.parameters.cost_model.runtime_cost_model;
+        let empty_cost = &ledger::structure::INITIAL_PARAMETERS
+            .cost_model
+            .runtime_cost_model;
         let empty_preview = preview_call_activity(
             empty_source_call,
             &empty_prepared.activity,
@@ -4375,7 +4427,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires authenticated real source bundle, private inputs, SRS and another retained VK"]
+    #[ignore = "requires the NativeCaller bundle, its private inputs, the K9 parameters and another verifier key"]
     fn real_crypto_rejects_each_statement_field_and_wrong_key() {
         let root = std::env::var("NOCTIUM_TEST_BUNDLE").unwrap();
         let digest = std::env::var("NOCTIUM_TEST_MANIFEST_SHA256").unwrap();
@@ -4384,8 +4436,17 @@ mod tests {
             std::fs::read(std::env::var("NOCTIUM_TEST_PROOF_PARAMETERS").unwrap()).unwrap();
         let parameter_digest = std::env::var("NOCTIUM_TEST_PROOF_PARAMETERS_SHA256").unwrap();
         let bundle = crate::artifacts::verify(root.as_ref(), Some(&digest)).unwrap();
-        let mut prepared =
-            PreparedProof::from_config(&bundle, &config, 2_000_000_000, &mut OsRng).unwrap();
+        bundle
+            .check_keys(&crate::circuit_keys::local_parameters().unwrap())
+            .unwrap();
+        let mut prepared = PreparedProof::from_config(
+            &bundle,
+            &config,
+            &ledger::structure::INITIAL_PARAMETERS,
+            2_000_000_000,
+            &mut OsRng,
+        )
+        .unwrap();
         let params =
             TrustedParameters::from_bytes(&parameters, prepared.k(), &parameter_digest).unwrap();
         let proved =
@@ -4395,10 +4456,10 @@ mod tests {
         else {
             unreachable!()
         };
-        let ProofVersioned::V3(proof) = &call.proof else {
+        let ProofVersioned::V4(proof) = &call.proof else {
             unreachable!()
         };
-        let response = encode(&ProofVersioned::V2(proof.clone())).unwrap();
+        let response = encode(&ProofVersioned::V4(proof.clone())).unwrap();
         prepared
             .verify_response(&params, &response, MAX_RESPONSE)
             .unwrap();

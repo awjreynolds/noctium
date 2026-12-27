@@ -15,7 +15,7 @@ noctium_witness_circuit fromProvider using PublicAddress.codec where
   output returned := disclose(address)
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'PublicAddressProvider.loadAddress' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedProviderAddress using PublicAddress.codec where
   let address := witness loadAddress()

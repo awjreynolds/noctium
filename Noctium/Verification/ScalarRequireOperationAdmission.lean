@@ -15,12 +15,13 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
 
 private theorem singleton_admitted (operation : Impact.Op)
     (supported : ScalarOperation operation)
-    (fields : ∀ field ∈ operation.fields, ScalarExpression field) :
+    (fields : ∀ field ∈ operation.fields, ScalarExpression field)
+    (bounded : Bounded operation := by intro _ _ _; trivial) :
     AdmittedOps [operation] := by
   intro found member
   have same : found = operation := List.mem_singleton.mp (by simpa using member)
   subst found
-  exact ⟨supported, fields⟩
+  exact ⟨supported, fields, bounded⟩
 
 /-- A source require leaves the operation transcript untouched for either
 activity mode, so its admitted operation prefix remains admitted. -/
@@ -56,31 +57,31 @@ private theorem append_requireAbsent_raw_suffix (state : List StateDecl)
       before = .ok after) :
     ∃ slot, after.operations = before.operations ++
       [.dup, .index slot,
-        .push (.field (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false,
+        .push (Impact.storedAligned keyTy
+          (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false,
         .member, .popeq (.bit false)] := by
   simp only [Impact.appendEffect, bind_ok] at accepted
   obtain ⟨slot, slotAccepted, aligned, alignedAccepted, resultAccepted⟩ := accepted
   have alignedShape : aligned =
-      .field (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key) := by
+      Impact.storedAligned keyTy
+        (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key) := by
     cases keyScalar with
     | native =>
       change (Except.ok (.field key) : Except String Impact.Aligned) = .ok aligned
         at alignedAccepted
       exact (Except.ok.inj alignedAccepted).symm
     | bool =>
-      change (Except.ok (.field (.select key (.native 1) (.native 0))) :
+      change (Except.ok (.sized 1 (.select key (.native 1) (.native 0))) :
         Except String Impact.Aligned) = .ok aligned at alignedAccepted
       exact (Except.ok.inj alignedAccepted).symm
     | uint maximum _ =>
-      change (Except.ok (.field (.cast .native key)) : Except String Impact.Aligned) =
+      change (Except.ok (.sized (unsignedByteWidth maximum) (.cast .native key)) :
+        Except String Impact.Aligned) =
         .ok aligned at alignedAccepted
       exact (Except.ok.inj alignedAccepted).symm
   rw [alignedShape] at resultAccepted
-  simp only [Pure.pure, Except.pure] at resultAccepted
-  have planShape := Except.ok.inj resultAccepted
   refine ⟨slot, ?_⟩
-  rw [← planShape]
-  rfl
+  cases keyScalar <;> cases resultAccepted <;> rfl
 
 /-- The unguarded activity wrapper preserves the exact ordered suffix emitted
 by the raw requireAbsent lowering. -/
@@ -91,7 +92,8 @@ theorem append_require_absent_operation_suffix (state : List StateDecl)
       (.requireAbsent name keyTy key) none before = .ok after) :
     ∃ slot, after.operations = before.operations ++
       [.dup, .index slot,
-        .push (.field (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false,
+        .push (Impact.storedAligned keyTy
+          (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false,
         .member, .popeq (.bit false)] := by
   obtain ⟨raw, appended, sameOperations, _⟩ :=
     GuardedEffectPrefix.appendEffectWithActivity_none_result state
@@ -119,7 +121,8 @@ private theorem requireAbsent_suffix_admitted (slot : Nat) (keyTy : Ty)
     (keyAdmitted : ScalarExpression key) :
     AdmittedOps
       [.dup, .index slot,
-        .push (.field (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false,
+        .push (Impact.storedAligned keyTy
+          (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false,
         .member, .popeq (.bit false)] := by
   have normalizedKey := ScalarCellOperationAdmission.scalarCellWriteExpression_admitted
     keyScalar key keyAdmitted
@@ -130,13 +133,15 @@ private theorem requireAbsent_suffix_admitted (slot : Nat) (keyTy : Ty)
     (by simp [GenericStateOps.ScalarOperation])
     (by simpa using ScalarCellOperationAdmission.index_fields_admitted slot false)
   have pushed : AdmittedOps
-      [.push (.field (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false] :=
+      [.push (Impact.storedAligned keyTy
+        (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false] :=
     singleton_admitted
-      (.push (.field (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false)
-      (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
-      (by
-        exact ScalarCellOperationAdmission.push_field_fields_admitted
-          (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key) false normalizedKey)
+      (.push (Impact.storedAligned keyTy
+        (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key)) false)
+      (GenericStateOps.scalarAligned_stored (widthAdmitted_of_cellType keyScalar)
+        (GenericStateCellAdmission.scalarCellWriteExpression keyScalar key))
+      (push_fields_admitted false (aligned_stored_admitted keyTy normalizedKey))
+      (write_operand_fits keyScalar keyAdmitted)
   have member : AdmittedOps [.member] := singleton_admitted .member
     (by simp [GenericStateOps.ScalarOperation])
     (by

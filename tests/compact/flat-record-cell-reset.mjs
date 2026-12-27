@@ -42,4 +42,4 @@ for (const enabled of [false, true]) {
   assert.equal(after.marker, 37n);
   assert.deepEqual(after.counters, enabled ? defaults : seed);
 }
-console.log('Compact 0.36.1 matched active and inactive flat record Cell reset');
+console.log('Compact 0.38.0 matched active and inactive flat record Cell reset');

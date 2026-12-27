@@ -1,4 +1,6 @@
 {
+  "status": "needs evidence",
+  "note": "Observed on 2026-11-16. A new check needs the owner's wallet and the public Preview network.",
   "network": "preview",
   "readOnly": true,
   "submissionReady": false,

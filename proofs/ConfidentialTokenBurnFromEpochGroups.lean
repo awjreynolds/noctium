@@ -18,7 +18,7 @@ def fragment : Program :=
   let ownerL := "%input__noctium_bytes32_fromAddress_low31"
   let spenderH := "%input__noctium_bytes32_spenderId_high"
   let spenderL := "%input__noctium_bytes32_spenderId_low31"
-  let path := [imm 1, imm (Field.modulus - 2), imm 8]
+  let path := [imm 1, imm 1, imm 8]
   ⟨[.input .public flag, .boolean (refOp flag),
     .impact (imm 1) [imm 0x30],
     .impact (imm 1) (imm 0x51 :: path ++ keyWords ownerH ownerL),
@@ -150,7 +150,7 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
     (stored : spenders.lookup spender = prior.map epochCell)
     (escrow : xs[7]? = some (.map accounts))
     (account : accounts.lookup owner = some (.map allowances))
-    (slot : xs[6]? = some (.cell (.scalar (NativeState.field (w NativeSupply.current)))))
+    (slot : xs[6]? = some (.cell (.scalar (NativeState.sized 16 (w NativeSupply.current)))))
     (reads : List Cell) :
     ∃ setup steps writes ys parents entries,
       evaluateOperations ctx env schedule = some setup ∧
@@ -169,9 +169,9 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
         if next = (w SpendEpoch.requested).val then
           some (start (((SpendEpoch.advance ys parents entries owner spender next).set 7
             (NativeEscrow.updated accounts allowances owner spender (resultFields w))).set 6
-            (.cell (fieldCell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
+            (.cell (uint128Cell ((w NativeSupply.current).val - (w NativeSupply.debit).val))))
             (((reads ++ [bitCell prior.isSome]) ++ [.u64 next]) ++
-              [.scalar (NativeState.field (w NativeSupply.current))]))
+              [.scalar (NativeState.sized 16 (w NativeSupply.current))]))
         else none := by
   obtain ⟨ys, parents, entries, ready, nextRoot, nextOwner, nextValue, frame⟩ :=
     prepared root outer stored reads

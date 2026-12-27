@@ -1,15 +1,13 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use noctium_runtime::{
     artifacts,
     collection_ffi::noctium_ledger_map_lookup,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 fn bytes(value: &[u8]) -> Value {
@@ -78,8 +76,8 @@ fn selected_fixed_byte_record_map_lookup_matches_compact() -> Result<()> {
     let populated = fs::read(fixture.join("populated.state"))?;
     let empty = fs::read(fixture.join("empty.state"))?;
     let oracle: Value = serde_json::from_slice(&fs::read(fixture.join("compact.json"))?)?;
-    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let selected = oracle["selected"]
         .as_array()
         .expect("selected Compact entries");
@@ -115,7 +113,7 @@ fn selected_fixed_byte_record_map_lookup_matches_compact() -> Result<()> {
     assert_eq!(lookup(&plan, &empty, 1, &id(4), &empty_digest), Ok(absent));
 
     let earlier_compact: Value = serde_json::from_str(include_str!(
-        "fixtures/nested-fixed-byte-record-map/compact-0.36.1.json"
+        "fixtures/nested-fixed-byte-record-map/compact.json"
     ))?;
     assert_eq!(
         earlier_compact["owners"]["first"]["inspect"]["recordFirstPresent"],

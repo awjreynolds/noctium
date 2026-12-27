@@ -367,7 +367,7 @@ def comparisonCopyOperands? (instruction : Json) : Option (String × String) := 
   let destination ← (instruction.getObjVal? "output" >>= Json.getStr?).toOption
   pure (source, destination)
 
-/-- Model the reference Copy arms of pinned ZKIR 3.2.1 ir_vm.rs by storing the
+/-- Model the reference Copy arms of pinned ZKIR 4 ir_vm.rs by storing the
 resolved source value under the destination name. The VM checks freshness. -/
 def vmCopyStore (witness : Assignment) (source destination : String) : Assignment :=
   fun name => if name == destination then witness source else witness name

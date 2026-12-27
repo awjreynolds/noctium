@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
@@ -124,8 +122,8 @@ fn fixed_byte_collection_keys_roundtrip() -> anyhow::Result<()> {
 
     let compact: Json =
         serde_json::from_reader(File::open(env::var("NOCTIUM_FIXED_BYTE_KEYS_COMPACT")?)?)?;
-    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(compact["runtime"], "0.23.0");
     let steps = compact["nestedSet"]["steps"]
         .as_array()
         .expect("pinned Compact lifecycle steps");

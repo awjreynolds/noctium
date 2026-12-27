@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{Info, Nonce, PublicKey},
@@ -12,6 +12,7 @@ use noctium_runtime::{
 };
 use onchain_runtime::context::QueryContext;
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{
@@ -50,7 +51,11 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
         [
             ("coinNonce", "Bytes<32>", "public"),
             ("coinColor", "Bytes<32>", "public"),
-            ("coinValue", "UIntRange<340282366920938463463374607431768211456>", "public"),
+            (
+                "coinValue",
+                "UIntRange<340282366920938463463374607431768211456>",
+                "public"
+            ),
         ],
         "native ABI returns three public fields, with a UInt128 coin value",
     );
@@ -67,9 +72,9 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     assert_eq!(
         color.0.0,
         [
-            0xd7, 0x38, 0xbf, 0x22, 0x92, 0x68, 0x53, 0xc0, 0xb8, 0xfd, 0x6b, 0xa1, 0x8b,
-            0xa4, 0x22, 0x5c, 0x55, 0xbe, 0xc0, 0x3c, 0xc1, 0x54, 0x21, 0x2d, 0x85, 0xb8,
-            0x3e, 0x4d, 0xf2, 0xb1, 0x8c, 0xde,
+            0xd7, 0x38, 0xbf, 0x22, 0x92, 0x68, 0x53, 0xc0, 0xb8, 0xfd, 0x6b, 0xa1, 0x8b, 0xa4,
+            0x22, 0x5c, 0x55, 0xbe, 0xc0, 0x3c, 0xc1, 0x54, 0x21, 0x2d, 0x85, 0xb8, 0x3e, 0x4d,
+            0xf2, 0xb1, 0x8c, 0xde,
         ],
         "pinned Compact mint color"
     );
@@ -134,12 +139,12 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
         }
     }
 
-    let original = prepare_with_context(&plan, &inputs(5, true, &[9; 32]), context.clone(), params)?;
+    let original =
+        prepare_with_context(&plan, &inputs(5, true, &[9; 32]), context.clone(), params)?;
     let parameter_path = std::env::var_os("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS")
         .expect("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS");
     let parameter_bytes = fs::read(parameter_path)?;
-    let parameters =
-        TrustedParameters::from_bytes(&parameter_bytes, 14, OFFICIAL_K14_SRS_SHA256)?;
+    let parameters = TrustedParameters::from_bytes(&parameter_bytes, 14, OFFICIAL_K14_SRS_SHA256)?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
     let (proof, statement, activity) =
@@ -150,9 +155,14 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     assert_eq!(statement.get(1), Some(&return_binding));
     let mut altered_statement = statement.clone();
     altered_statement[1] = return_binding + Fr::from(1u64);
-    assert!(verifier_key
-        .verify(&verifier_parameters, &proof, altered_statement.iter().copied())
-        .is_err());
+    refused(
+        verifier_key.verify(
+            &verifier_parameters,
+            &proof,
+            altered_statement.iter().copied(),
+        ),
+        "Invalid outer proof",
+    );
 
     let mut wrong_return = plan.clone();
     wrong_return.returns[1].expression = Expr::Reference {
@@ -164,17 +174,16 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
         context.clone(),
         params,
     )?;
-    assert!(check(&forged_return, &circuit).is_err());
+    refused(
+        forged_return.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     let changed_value =
         prepare_with_context(&plan, &inputs(6, true, &[9; 32]), context.clone(), params)?;
     let changed_arm = prepare_with_context(&plan, &inputs(5, false, &[9; 32]), context, params)?;
     let (other_prover_key, other_verifier_key) = block_on(circuit.keygen(&parameters))?;
-    let (wallet_proof, wallet_statement, wallet_activity) = block_on(circuit.prove(
-        OsRng,
-        &parameters,
-        other_prover_key,
-        &changed_arm.preimage,
-    ))?;
+    let (wallet_proof, wallet_statement, wallet_activity) =
+        block_on(circuit.prove(OsRng, &parameters, other_prover_key, &changed_arm.preimage))?;
     assert_eq!(wallet_activity, changed_arm.activity_schedule);
     other_verifier_key.verify(
         &verifier_parameters,
@@ -182,13 +191,18 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
         wallet_statement.iter().copied(),
     )?;
     assert_ne!(statement, wallet_statement);
-    assert!(verifier_key
-        .verify(&verifier_parameters, &proof, wallet_statement.iter().copied())
-        .is_err());
+    refused(
+        verifier_key.verify(
+            &verifier_parameters,
+            &proof,
+            wallet_statement.iter().copied(),
+        ),
+        "Invalid outer proof",
+    );
     for replacement in [changed_value, changed_arm] {
         let mut forged = original.preimage.clone();
         forged.public_transcript_inputs = replacement.preimage.public_transcript_inputs.clone();
-        assert!(forged.check(&circuit).is_err());
+        refused(forged.check(&circuit), "Public transcript input mismatch");
     }
     Ok(())
 }
@@ -260,16 +274,11 @@ fn staged_output_commitments_have_distinct_proved_recipient_arms() -> anyhow::Re
         std::env::var_os("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS")
             .expect("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS"),
     )?;
-    let parameters =
-        TrustedParameters::from_bytes(&parameter_bytes, 14, OFFICIAL_K14_SRS_SHA256)?;
+    let parameters = TrustedParameters::from_bytes(&parameter_bytes, 14, OFFICIAL_K14_SRS_SHA256)?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
-    let (proof, wallet_statement, activity) = block_on(circuit.prove(
-        OsRng,
-        &parameters,
-        prover_key,
-        &wallet.preimage,
-    ))?;
+    let (proof, wallet_statement, activity) =
+        block_on(circuit.prove(OsRng, &parameters, prover_key, &wallet.preimage))?;
     assert_eq!(activity, wallet.activity_schedule);
     verifier_key.verify(
         &verifier_parameters,
@@ -277,12 +286,8 @@ fn staged_output_commitments_have_distinct_proved_recipient_arms() -> anyhow::Re
         wallet_statement.iter().copied(),
     )?;
     let (contract_prover_key, contract_verifier_key) = block_on(circuit.keygen(&parameters))?;
-    let (contract_proof, contract_statement, contract_activity) = block_on(circuit.prove(
-        OsRng,
-        &parameters,
-        contract_prover_key,
-        &contract.preimage,
-    ))?;
+    let (contract_proof, contract_statement, contract_activity) =
+        block_on(circuit.prove(OsRng, &parameters, contract_prover_key, &contract.preimage))?;
     assert_eq!(contract_activity, contract.activity_schedule);
     contract_verifier_key.verify(
         &verifier_parameters,
@@ -290,14 +295,13 @@ fn staged_output_commitments_have_distinct_proved_recipient_arms() -> anyhow::Re
         contract_statement.iter().copied(),
     )?;
     assert_ne!(wallet_statement, contract_statement);
-    assert!(
-        verifier_key
-            .verify(
-                &verifier_parameters,
-                &proof,
-                contract_statement.iter().copied(),
-            )
-            .is_err()
+    refused(
+        verifier_key.verify(
+            &verifier_parameters,
+            &proof,
+            contract_statement.iter().copied(),
+        ),
+        "Invalid outer proof",
     );
     for replacement in [
         contract,
@@ -305,7 +309,7 @@ fn staged_output_commitments_have_distinct_proved_recipient_arms() -> anyhow::Re
     ] {
         let mut forged = wallet.preimage.clone();
         forged.public_transcript_inputs = replacement.preimage.public_transcript_inputs.clone();
-        assert!(forged.check(&circuit).is_err());
+        refused(forged.check(&circuit), "Public transcript input mismatch");
     }
     Ok(())
 }

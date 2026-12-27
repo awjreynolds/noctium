@@ -26,27 +26,6 @@ private abbrev guardedPrefixStep (ctx : EvalContext) :
 private abbrev guardedPrefixLoop (ctx : EvalContext) (frame : Frame) : Except String Frame :=
   forIn mintPrefixEffects.zipIdx frame (guardedPrefixStep ctx)
 
-private abbrev prefixPageWritePreflight (ctx : EvalContext) : Except String Unit :=
-  Noctium.Verification.GuardedSourceEffects.guardedPageWritePreflight
-    ctx mintPrefixGuards mintPrefixEffects.zipIdx
-
-private abbrev productionPrefixPageWritePreflight (ctx : EvalContext) : Except String PUnit :=
-  forIn mintPrefixEffects.zipIdx PUnit.unit fun item _ =>
-    if (mintPrefixGuards[item.2]?.getD none).isSome = Bool.true then
-      match item.1.writeTarget with
-      | some target =>
-        if (ctx.pagedBindings.any (fun binding => binding.pages == target)) = Bool.true then do
-          throw "guarded paged OpaqueBytes Map writes unsupported"
-          pure (ForInStep.yield PUnit.unit)
-        else pure (ForInStep.yield PUnit.unit)
-      | _ => pure (ForInStep.yield PUnit.unit)
-    else pure (ForInStep.yield PUnit.unit)
-
-private theorem productionPrefixPageWritePreflight_eq (ctx : EvalContext) :
-    productionPrefixPageWritePreflight ctx = prefixPageWritePreflight ctx := by
-  unfold productionPrefixPageWritePreflight prefixPageWritePreflight
-  congr 1
-
 private theorem initial_loop {frame : Frame} {items : List (Effect × Nat)}
     (ctx : EvalContext) (g : Step)
     (ok : forIn ((initRead,0) :: (initCheck,1) :: items) (env,state) g = .ok frame)
@@ -56,33 +35,26 @@ private theorem initial_loop {frame : Frame} {items : List (Effect × Nat)}
        ForInStep.yield <$> runEffectWithEnv ctx initCheck f.1 f.2) :
     state.cells.lookup "initialized" = some (.bool Bool.true) := by
   rw [List.forIn_cons, first] at ok
-  by_cases blocked : "initialized" ∈ state.pagedPublished ∧
-      ((∃ binding ∈ ctx.pagedBindings, binding.root = "initialized") ∨
-       (∃ binding ∈ ctx.pagedBindingsV2, binding.root = "initialized"))
-  · simp [runEffectWithEnv, initRead, blocked, List.any_eq_true,
-      Bind.bind, Except.bind,
-      Functor.map, Except.map, Pure.pure, Except.pure] at ok
-  · simp [runEffectWithEnv, initRead, Value.as, canonical_eq, blocked,
-      List.any_eq_true] at ok
-    cases h : state.cells.lookup "initialized" with
-    | none => simp [h, Bind.bind, Except.bind, Functor.map, Except.map] at ok
-    | some v =>
-      simp only [h] at ok
-      cases v
-      case bool b =>
-        cases b with
-        | «true» => rfl
-        | «false» =>
-          simp [Value.pack] at ok
-          rw [second] at ok
-          have failed : runEffectWithEnv ctx initCheck
-              (("isInitialized", Value.bool Bool.false) :: env) state =
-                .error "state transition guard failed" := by with_unfolding_all rfl
-          rw [failed] at ok
-          cases ok
-      all_goals
-        simp [Bind.bind, Except.bind, Functor.map,
-          Except.map, Pure.pure, Except.pure] at ok
+  simp [runEffectWithEnv, initRead, Value.as, canonical_eq] at ok
+  cases h : state.cells.lookup "initialized" with
+  | none => simp [h, Bind.bind, Except.bind, Functor.map, Except.map] at ok
+  | some v =>
+    simp only [h] at ok
+    cases v
+    case bool b =>
+      cases b with
+      | «true» => rfl
+      | «false» =>
+        simp [Value.pack] at ok
+        rw [second] at ok
+        have failed : runEffectWithEnv ctx initCheck
+            (("isInitialized", Value.bool Bool.false) :: env) state =
+              .error "state transition guard failed" := by with_unfolding_all rfl
+        rw [failed] at ok
+        cases ok
+    all_goals
+      simp [Bind.bind, Except.bind, Functor.map,
+        Except.map, Pure.pure, Except.pure] at ok
 
 private theorem yieldFrame_map (action : Except String Frame) :
     (do
@@ -102,12 +74,9 @@ theorem initialized {frame : Frame} (ok : runMintPrefix ctx env state = .ok fram
   have guarded : mintPrefixGuards.all Option.isNone = Bool.false := by
     with_unfolding_all rfl
   have runShape : runMintPrefix ctx env state =
-      prefixPageWritePreflight ctx >>= fun _ => guardedPrefixLoop ctx (env, state) := by
+      guardedPrefixLoop ctx (env, state) := by
     unfold runMintPrefix Noctium.runEffectsWithGuardsAndEnv
     simp only [valid, guarded, Bool.false_eq_true, ite_true, ite_false]
-    rw [← productionPrefixPageWritePreflight_eq]
-    congr 1
-    funext _
     have project : (fun (suffix : Frame) =>
         (pure (suffix.1, suffix.2) : Except String Frame)) =
         (pure : Frame → Except String Frame) := by
@@ -116,35 +85,43 @@ theorem initialized {frame : Frame} (ok : runMintPrefix ctx env state = .ok fram
       rfl
     simp only [project, bind_pure]
   rw [runShape] at ok
-  cases preflight : prefixPageWritePreflight ctx with
-  | error message => simp [preflight, Bind.bind, Except.bind] at ok
-  | ok _ =>
-    have loopOk : guardedPrefixLoop ctx (env, state) = .ok frame := by
-      simpa [preflight, Bind.bind, Except.bind] using ok
-    have first : mintPrefixEffects.zipIdx =
-        (initRead,0) :: (initCheck,1) :: mintPrefixEffects.zipIdx.drop 2 := by
-      with_unfolding_all rfl
-    have split := loopOk
-    unfold guardedPrefixLoop at split
-    rw [first] at split
-    refine initial_loop (ctx := ctx) (state := state) (env := env)
-      (frame := frame) (items := mintPrefixEffects.zipIdx.drop 2)
-      (guardedPrefixStep ctx) ?_ ?_ ?_
-    · simpa using split
-    · dsimp only [guardedPrefixStep, initRead, Prod.fst, Prod.snd]
-      rw [show mintPrefixGuards[0]?.getD none = none by with_unfolding_all rfl]
-      rw [Noctium.runGuardedEffectStep_unguarded_readCell]
-      rw [Noctium.runEffectsWithEnv_singleton_no_writeTarget ctx
-        (.readCell "initialized" "isInitialized" .bool) env state rfl]
-      exact yieldFrame_map _
-    · intro f
-      rcases f with ⟨frameEnv, frameState⟩
-      dsimp only [guardedPrefixStep, initCheck, Prod.fst, Prod.snd]
-      rw [show mintPrefixGuards[1]?.getD none = none by with_unfolding_all rfl]
-      rw [Noctium.runGuardedEffectStep_unguarded_require]
-      rw [Noctium.runEffectsWithEnv_singleton_no_writeTarget ctx
-        (.require (.eq (.ref "isInitialized") (.bool Bool.true))) frameEnv frameState rfl]
-      exact yieldFrame_map _
+  have first : mintPrefixEffects.zipIdx =
+      (initRead,0) :: (initCheck,1) :: mintPrefixEffects.zipIdx.drop 2 := by
+    with_unfolding_all rfl
+  unfold guardedPrefixLoop at ok
+  rw [first] at ok
+  refine initial_loop (ctx := ctx) (state := state) (env := env)
+    (frame := frame) (items := mintPrefixEffects.zipIdx.drop 2)
+    (guardedPrefixStep ctx) ?_ ?_ ?_
+  · simpa using ok
+  · dsimp only [guardedPrefixStep, initRead, Prod.fst, Prod.snd]
+    rw [show mintPrefixGuards[0]?.getD none = none by with_unfolding_all rfl]
+    rw [Noctium.runGuardedEffectStep_unguarded_readCell]
+    rw [Noctium.runEffectsWithEnv_singleton ctx
+      (.readCell "initialized" "isInitialized" .bool) env state]
+    exact yieldFrame_map _
+  · intro f
+    rcases f with ⟨frameEnv, frameState⟩
+    dsimp only [guardedPrefixStep, initCheck, Prod.fst, Prod.snd]
+    rw [show mintPrefixGuards[1]?.getD none = none by with_unfolding_all rfl]
+    rw [Noctium.runGuardedEffectStep_unguarded_require]
+    rw [Noctium.runEffectsWithEnv_singleton ctx
+      (.require (.eq (.ref "isInitialized") (.bool Bool.true))) frameEnv frameState]
+    exact yieldFrame_map _
+
+/-- A mint call whose entering state lacks a true initialization flag returns an error, so it has
+no successor state. This covers a flag that is false, missing or of another type. -/
+theorem mint_refuses_uninitialized
+    (closed : state.cells.lookup "initialized" ≠ some (.bool Bool.true)) :
+    ∃ message, mintEntry.run ctx env state = .error message := by
+  cases ran : mintEntry.run ctx env state with
+  | error message => exact ⟨message, rfl⟩
+  | ok result =>
+    obtain ⟨_, _, _, effects⟩ := mint_run_steps ctx env state result.1 result.2 ran
+    rw [mint_guarded_split] at effects
+    cases pre : runMintPrefix ctx (result.1 ++ env) (mintInitial state) with
+    | error => rw [pre] at effects; cases effects
+    | ok frame => exact absurd (initialized pre) closed
 
 def readNames : List String :=
   ["%input_isInitialized", "%input_registered", "%input_recipientKey_x", "%input_recipientKey_y",
@@ -389,7 +366,7 @@ theorem from_source (bound : Bound w.native ms.isSome old.isSome supply)
     modulus supplyCell input fits credit.1 success
   have init := initialized pre
   rw [result] at pre
-  have before := mint_prefix_inputs (mintEffectContext ctx)
+  have before := mint_prefix_inputs ctx
     (mintCircuitOutputs n₁ n₂ memo amount ++ environment w streams) (mintInitial state) _ _
     (recipient w.native)
     (w.native "%input_recipientPk_x").val (w.native "%input_recipientPk_y").val

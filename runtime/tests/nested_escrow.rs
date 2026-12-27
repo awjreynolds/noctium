@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Instruction, Plan, check, create_state, field_decimal, field_value, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
@@ -120,14 +121,14 @@ fn nested_record_paths_read_write_replace_and_preserve_other_keys() {
         })
         .unwrap()
         .pop();
-    assert!(
+    refused(
         prepare(
             &malformed,
             &inputs(&first_owner, &first_spender, &fields(10)),
             &initial,
             params,
-            address
-        )
-        .is_err()
+            address,
+        ),
+        "record expression count mismatch",
     );
 }

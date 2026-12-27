@@ -42,7 +42,7 @@ end
 #guard (Noctium.Witness.compile hashReadablePayload.__program
   "noctium.witness-circuit.ReadableFabHash.hashReadablePayload.v1").isOk
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'payload.head' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedReadableHash using nestedPayloadWire where
   private payload : Payload nestedPayloadWire

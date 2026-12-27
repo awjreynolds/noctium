@@ -53,6 +53,9 @@ def file_snapshot(root):
 
 class InventoryNoctiumWorktreesTests(unittest.TestCase):
     def setUp(self):
+        isolated = mock.patch.dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        isolated.start()
+        self.addCleanup(isolated.stop)
         self.temporary = tempfile.TemporaryDirectory(prefix="noctium worktree inventory ")
         self.addCleanup(self.temporary.cleanup)
         self.sandbox = Path(self.temporary.name)

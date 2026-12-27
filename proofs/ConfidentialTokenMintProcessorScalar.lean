@@ -150,10 +150,10 @@ def start (old amount : Scalar) (activeTape : List Scalar) : ScalarState :=
 def suffixRows : List Row := (supplyProgram.instructions.drop 3).map Row.scalar
 
 def suffixTape (old amount : Scalar) : List Scalar :=
-  [scalar 48, scalar 80, one, scalar (Field.modulus - 2), scalar 6,
-    scalar 12, one, scalar (Field.modulus - 2), old,
-    scalar 16, one, one, scalar (Field.modulus - 2), scalar 6,
-    scalar 17, one, one, scalar (Field.modulus - 2), scalar (old.val + amount.val),
+  [scalar 48, scalar 80, one, one, scalar 6,
+    scalar 12, one, scalar 16, old,
+    scalar 16, one, one, one, scalar 6,
+    scalar 17, one, one, scalar 16, scalar (old.val + amount.val),
     scalar 145]
 
 def runSuffix (old amount : Scalar) (tape : List Scalar) : Option ScalarState := do
@@ -230,7 +230,8 @@ theorem accepted_supply_groups (old amount : Scalar)
     readOperand, readMany, put, start, suffixTape, finish,
     sumValue, wide, strictWide, maxWide, bit, fits,
     NativeState.groups, NativeState.Op.fields, NativeState.Cell.fields,
-    NativeState.field, supplyOps]
+    NativeState.Alignment.scalar, NativeState.sized, NativeState.slotKey, supplyOps]
+  exact show one = scalar 1 by decide
 
 def startSupply (old amount : Scalar) (activeTape : List Scalar) : ScalarState :=
   { memory := fun name => if name = "%input_value" then some amount else none,

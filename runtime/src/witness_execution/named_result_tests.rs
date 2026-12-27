@@ -52,22 +52,22 @@ fn prove_result(bundle_name: &str, expected: Json) {
     assert_eq!(
         pin,
         match bundle_name {
-            "pair-arguments" => "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1",
-            "pair-witness" => "05539d4d5eab3c198e2d4862269b1948aa960e9d29e8c5cb67cf6678350ba666",
+            "pair-arguments" => "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274",
+            "pair-witness" => "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743",
             _ => unreachable!(),
         }
     );
     let bundle = artifacts::verify(&bundle_path, Some(pin)).unwrap();
     let srs_path =
         PathBuf::from(std::env::var("NOCTIUM_RESULT_SRS").expect("set NOCTIUM_RESULT_SRS"));
-    assert_eq!(srs_path.file_name().unwrap(), "bls_midnight_2p7");
+    assert_eq!(srs_path.file_name().unwrap(), "bls_midnight_2p9");
     let srs = std::fs::read(srs_path).unwrap();
     let digest = artifacts::digest(&srs);
     assert_eq!(
         digest,
-        "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
     );
-    let parameters = TrustedParameters::from_bytes(&srs, 7, &digest).unwrap();
+    let parameters = TrustedParameters::from_bytes(&srs, 9, &digest).unwrap();
     let target = WitnessContractTarget::from_state_config(
         ContractBundleSet::new(vec![bundle]).unwrap(),
         br#"{"state":{"total":"0"}}"#,
@@ -96,6 +96,7 @@ fn prove_result(bundle_name: &str, expected: Json) {
         ]),
         context(&attempt),
         &parameters,
+        &ledger::structure::INITIAL_PARAMETERS,
     )
     .unwrap();
     let pending_host = execution.advance().unwrap();
@@ -133,18 +134,18 @@ fn prove_result(bundle_name: &str, expected: Json) {
         proved.private_call_result().unwrap().as_slice(),
         result.as_slice()
     );
-    proved.start_call_client(br#"{"abiVersion": 1, "policy": {"networkId": "undeployed", "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d", "specVersion": 2001100, "transactionVersion": 4, "profile": "midnight-ledger-9-zkir-3.2.1", "maxDust": "10000000000000000000000"}, "capabilities": {"chain": "localnet", "funding": "development", "signing": "approval", "journal": "browser"}}"#).unwrap();
+    proved.start_call_client(br#"{"abiVersion": 1, "policy": {"networkId": "undeployed", "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf", "specVersion": 3000000, "transactionVersion": 4, "profile": "midnight-ledger-10-zkir-4.0.0-rc.2", "maxDust": "10000000000000000000000"}, "capabilities": {"chain": "localnet", "funding": "development", "signing": "approval", "journal": "browser"}}"#).unwrap();
     assert!(matches!(proved.private_call_result(), Err(Error::State)));
 }
 
 #[test]
-#[ignore = "requires real K7 pair bundles and trusted SRS"]
+#[ignore = "requires real K9 pair bundles and trusted SRS"]
 fn named_pair_result_survives_proof() {
     prove_result("pair-arguments", json!({"amount":"14"}));
 }
 
 #[test]
-#[ignore = "requires real K7 pair bundles and trusted SRS"]
+#[ignore = "requires real K9 pair bundles and trusted SRS"]
 fn unit_pair_result_survives_proof() {
     prove_result("pair-witness", Json::Null);
 }

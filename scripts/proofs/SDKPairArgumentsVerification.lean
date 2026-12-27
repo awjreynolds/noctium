@@ -50,7 +50,7 @@ and native communication commitment require separate evidence. -/
 private def layout (plan binding control call : Json) : Except String Unit := do
   let target := json% {"contractName":"TypedWitness.PairCallArguments","entrypoint":"claim",
     "kind":"entrypoint","nativeCircuitFile":"TypedWitness.PairCallArguments.claim.zkir",
-    "targetProfile":"midnight-ledger-9-zkir-3.2.1"}
+    "targetProfile":"midnight-ledger-10-zkir-4.0.0-rc.2"}
   let names := json% ["request.amount","request.okay"]
   for key in ["contractName", "entrypoint", "nativeCircuitFile"] do
     unless (← plan.getObjVal? key) == (← target.getObjVal? key) do throw "crossed declaration"

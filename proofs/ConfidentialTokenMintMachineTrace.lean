@@ -37,6 +37,8 @@ def Trace.echoes (t : Trace) := t.key ++ t.previous ++ [scalar t.epoch]
 
 def field (n : Scalar) : Cell := .scalar (NativeState.field n)
 
+def amount (n : Scalar) : Cell := .scalar (NativeState.sized 16 n)
+
 def echo (x : Scalar) : List Concrete :=
   [.scalar (.push (NativeState.field x) Bool.false), .scalar (.popeq (NativeState.field x))]
 
@@ -45,7 +47,7 @@ def membership (slot : Nat) (addr : List Nat) (present : _root_.Bool) : List Con
    .scalar (.popeq (NativeState.boolean present))]
 
 def Trace.account (t : Trace) : List Concrete :=
-  [.scalar .dup, .scalar (.index 5 Bool.false), .scalar (.popeq (NativeState.field one))] ++
+  [.scalar .dup, .scalar (.index 5 Bool.false), .scalar (.popeq (NativeState.boolean Bool.true))] ++
   membership 0 t.recipient Bool.true ++
   [.scalar .dup, .indexPath 0 Bool.false [t.recipient], .popeqFields .jubjubKey t.key,
    .scalar .dup, .indexPath 2 Bool.false [t.recipient], .popeqFields .pending t.previous]
@@ -74,8 +76,8 @@ def Trace.ops (t : Trace) : List Concrete :=
     t.publish ++ (supplyOps t.supply t.total).map Concrete.scalar
 
 def Trace.reads (t : Trace) : List Cell :=
-  t.echoes.map field ++ [field one, bitCell Bool.true, .record .jubjubKey t.key,
-    .record .pending t.previous, bitCell t.memos, bitCell t.epochs, .u64 t.epoch, field t.supply]
+  t.echoes.map field ++ [bitCell Bool.true, bitCell Bool.true, .record .jubjubKey t.key,
+    .record .pending t.previous, bitCell t.memos, bitCell t.epochs, .u64 t.epoch, amount t.supply]
 
 abbrev Entries := List (List Nat × Node)
 
@@ -91,7 +93,7 @@ structure Root where
 
 def Root.ledger (r : Root) (supply : Scalar) : Ledger :=
   .map r.keys :: r.balances :: .map r.pending :: .map r.memos :: .map r.epochs ::
-    .cell (field one) :: .cell (field supply) :: r.tail
+    .cell (bitCell Bool.true) :: .cell (amount supply) :: r.tail
 
 def Trace.consMemo (t : Trace) (oldMemo : Node) (len : Nat) : Node :=
   .array [.cell (.record .memo t.memo), oldMemo, .cell (.u64 (len + 1))]

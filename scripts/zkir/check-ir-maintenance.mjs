@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import * as ledger from '@midnight-ntwrk/ledger-v9';
+import * as ledger from '@midnightntwrk/ledger-v10';
 
 const [rustLogPath, localnetLogPath] = process.argv.slice(2);
 if (!rustLogPath) throw Error('Usage: node check-ir-maintenance.mjs RUST_TEST_LOG [LOCALNET_LOG]');
-const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnight-ntwrk/ledger-v9/package.json', import.meta.url)));
-assert.equal(packageInfo.version, '1.0.2');
-const lines = (await readFile(rustLogPath, 'utf8')).split('\n');
-const fixture = lines.map((line) => {
-  try { return JSON.parse(line).irMaintenanceAbiFixture; } catch { return undefined; }
+const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnightntwrk/ledger-v10/package.json', import.meta.url)));
+assert.equal(packageInfo.version, '1.0.0-rc.2');
+// Rust prints a test's name before its first output, on the same line.
+const reported = async (path, key) => (await readFile(path, 'utf8')).split('\n').map((line) => {
+  try { return JSON.parse(line.slice(line.indexOf('{')))[key]; } catch { return undefined; }
 }).find(Boolean);
+const fixture = await reported(rustLogPath, 'irMaintenanceAbiFixture');
 assert.ok(fixture, 'Rust did not emit the IR maintenance fixture');
 
 const bytes = (hex) => Buffer.from(hex, 'hex');
@@ -41,11 +42,9 @@ assert.notDeepEqual(Buffer.from(new ledger.MaintenanceUpdate(fixture.address, [n
 assert.equal(fixture.staleCounterRejected, true);
 
 let localnetReceipts;
+let liveIrSha256;
 if (localnetLogPath) {
-  const localnetLines = (await readFile(localnetLogPath, 'utf8')).split('\n');
-  const run = localnetLines.map((line) => {
-    try { return JSON.parse(line).irMaintenanceLocalnet; } catch { return undefined; }
-  }).find(Boolean);
+  const run = await reported(localnetLogPath, 'irMaintenanceLocalnet');
   assert.ok(run, 'missing finalized localnet IR maintenance result');
   assert.equal(run.operation, fixture.operation);
   assert.equal(run.sibling, fixture.sibling);
@@ -62,7 +61,9 @@ if (localnetLogPath) {
   assert.deepEqual(Buffer.from(liveStates[0].operation(fixture.operation).serialize()), Buffer.from(liveStates[2].operation(fixture.operation).serialize()));
   assert.deepEqual(Buffer.from(liveStates[0].operation(fixture.sibling).serialize()), Buffer.from(liveStates[1].operation(fixture.sibling).serialize()));
   assert.deepEqual(Buffer.from(liveStates[1].operation(fixture.sibling).serialize()), Buffer.from(liveStates[2].operation(fixture.sibling).serialize()));
-  const liveInsert = new ledger.MaintenanceUpdate(run.address, [new ledger.IrInsert(run.operation, ir)], 0n);
+  const liveIr = bytes(run.irHex);
+  assert.equal(hash(liveIr), run.irSha256);
+  const liveInsert = new ledger.MaintenanceUpdate(run.address, [new ledger.IrInsert(run.operation, liveIr)], 0n);
   const liveRemove = new ledger.MaintenanceUpdate(run.address, [new ledger.IrRemove(run.operation)], 1n);
   assert.equal(liveInsert.updates[0].constructor.name, 'IrInsert');
   assert.equal(liveRemove.updates[0].constructor.name, 'IrRemove');
@@ -76,6 +77,7 @@ if (localnetLogPath) {
     finalizedHeight: entry.finalizedHeight,
     contractStateSha256: hash(Buffer.from(entry.contractState)),
   });
+  liveIrSha256 = run.irSha256;
   localnetReceipts = {
     deployment: receipt(run.deployment),
     insertion: receipt(run.insertion),
@@ -95,5 +97,5 @@ console.log(JSON.stringify({
   signedBytesMatchLedgerWasm: true,
   siblingAndVerifierUnchanged: true,
   staleCounterRejected: true,
-  ...(localnetReceipts ? {localnetReceipts} : {}),
+  ...(localnetReceipts ? {liveIrSha256, localnetReceipts} : {}),
 }, null, 2));

@@ -20,21 +20,21 @@ require = COUNTER["require"]
 digest = COUNTER["FUNDS"]["digest"]
 SDK = ROOT / "sdk/typescript"
 PROOF = SDK / "test/proof"
-MAP_SRS = "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933"
+MAP_SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
 
 
 MAP_FIXTURE = {
-    "planSha256": "8041c469903979e6e945952a5777f699419b5c5e6091f11bc4b9bfee484f2fe7",
+    "planSha256": "b6cc7159bb7e85c00dc55be964c6e38ff8e534d022f0a24adaec9810c0f39060",
     "sourceSha256": "dafbf8fbee7d6d1b1c10bd8f5232c5687d018783d3e0258185a2f00b33288361",
-    "verifierSha256": "19ba8f8d76310f632c55746f60bfbef45b3a4a15f2ed90173fd3d8a01dfd9362",
+    "verifierSha256": "2a4a89f2a9cbd740c334e782358effc9023d95e57008305234b661b9e573e8af",
     "parametersSha256": MAP_SRS,
-    "k": 8,
+    "k": 9,
     "releaseCredit": False,
 }
 MAP_STATES = (
-    ("e8735e13ecc66a2a6e9aade89a351ca1a7f11c9c01d4e44b1b365fff19b73aa7", 1523),
-    ("eb4a3d5a03127bbae9ab0026d95ee4e091b6dcbb82530622f975aaec3dbc3105", 1630),
-    ("6287f445caccb80aa33701beee409ded96089fc8dd957d0d9f63904fa0255ce7", 1838),
+    ("da53fe2d325c0f0f2ed74b94f8efdac15d771a4e7e70bd417c32467288028596", 1527),
+    ("66dc74ac19187fa3be4ce9983a9ef2a460bd5a32944d8a9eac11b989f4fe99ef", 1638),
+    ("01d73e45479661f86c5920d2ddbd5019ab89fa4e02b2dd85a1479e215ae21f79", 1850),
 )
 
 
@@ -52,7 +52,7 @@ def validate(report, browser=False, *, mapped=False):
     for i, row in enumerate(rows):
         require(type(row) is dict and set(row) in (AUDIT["FIELDS"], AUDIT["FIELDS"] | {"contractStateBytes"}),
                 "receipt fields")
-        state, length = MAP_STATES[i] if mapped else (COUNTER["STATES"][i], 1484)
+        state, length = MAP_STATES[i] if mapped else (COUNTER["STATES"][i], 1488)
         if mapped:
             require("contractStateBytes" in row, "missing map state length")
         if "contractStateBytes" in row:
@@ -69,7 +69,7 @@ def validate(report, browser=False, *, mapped=False):
 
 def validate_pair(report, *, mapped=False):
     pins = {"manifestSha256", "sdkSha256", "clientSha256", "configSha256",
-            "nodeDriverSha256", "browserDriverSha256"}
+            "nodeDriverSha256", "nodeRunnerSha256", "browserDriverSha256"}
     fields = pins | {"node", "browser"}
     if mapped:
         fields.add("mapFixture")
@@ -111,6 +111,12 @@ def validate_map_inputs(build, compiled):
             and digest(plan) == MAP_FIXTURE["planSha256"], "map proof inputs")
 
 
+def check_metadata(emitted, bundled):
+    roles = ["ledger", "witness"]
+    require(emitted["roles"] == [*roles, "control", "typescriptBinding"], "generated roles")
+    require({**emitted, "roles": roles} == bundled, "generated metadata")
+
+
 def stage(work, build, *, mapped=False):
     web = work / "counter-web"
     web.mkdir()
@@ -121,7 +127,7 @@ def stage(work, build, *, mapped=False):
     compiled = work / "counter-compiled"
     source = "tests/MapCounter.lean" if mapped else "examples/PrivateStateCounter.lean"
     run([".lake/build/bin/noctium", "compile", source,
-         "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--emit", "ledger",
+         "--target", "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--emit", "ledger",
          "--emit", "witness", "--emit", "control", "--bindings", "typescript", "--output", compiled])
     binding = COUNTER["PINS"]["entrypoint"] + ".ts"
     relative = "bindings/typescript/" + binding
@@ -130,7 +136,7 @@ def stage(work, build, *, mapped=False):
                                  "sha256": digest(compiled / relative)})
     for entry in json.loads(manifest.read_bytes())["entries"]:
         if entry["role"] == "metadata":
-            require(emitted == json.loads((bundle / entry["path"]).read_bytes()), "generated metadata")
+            check_metadata(emitted, json.loads((bundle / entry["path"]).read_bytes()))
         if entry["role"] in {"plan", "witnessBinding", "witnessControl", "circuit"}:
             require(digest(compiled / entry["name"]) == entry["sha256"], "generated operation")
         payload = bundle / entry["path"]
@@ -145,7 +151,7 @@ def stage(work, build, *, mapped=False):
         shutil.copyfile(work / "web" / name, web / name)
     if mapped:
         validate_map_inputs(build, compiled)
-        shutil.copyfile(Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]) / "bls_midnight_2p8", web / "srs")
+        shutil.copyfile(Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]) / "bls_midnight_2p9", web / "srs")
     require(digest(web / "srs") == (MAP_SRS if mapped else AUDIT["SRS"]), "SRS")
     shutil.copyfile(compiled / relative, work / binding)
     shutil.copyfile(PROOF / "counter.ts", work / "counter.ts")
@@ -190,7 +196,7 @@ def replay(work, pin, browser, *, mapped=False):
         report = json.loads(raw, object_pairs_hook=AUDIT["unique"])
         rows = validate(report, browser, mapped=mapped)
         # The ledger length is pinned independently even when the host omits the size.
-        COUNTER["check_chain"](rows if mapped else [dict(row, contractStateBytes=1484) for row in rows], start)
+        COUNTER["check_chain"](rows if mapped else [dict(row, contractStateBytes=1488) for row in rows], start)
     return report
 
 
@@ -213,6 +219,7 @@ def main():
                   "clientSha256": digest(web / "counter.js"),
                   "configSha256": digest(web / "counter-config.mjs"),
                   "nodeDriverSha256": digest(work / "counter.mjs"),
+                  "nodeRunnerSha256": digest(work / "replay-worker.mjs"),
                   "browserDriverSha256": digest(web / "witness-smoke.js"),
                   "node": replay(work, pin, False, mapped=args.map),
                   "browser": replay(work, pin, True, mapped=args.map)}

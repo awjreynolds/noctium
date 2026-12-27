@@ -84,7 +84,7 @@ private def verify (plan : Json) : Except String Nat := do
     throw "confused transcript equality with request identity"
   return invalid.length + changed.length + 1
 
-/- Fixed synthetic samples from the pinned Ledger 9 K8 test. These two
+/- Fixed synthetic samples from the pinned Rust test. These two
 canonical field values are measured assumptions, independent of the fixture
 under test. Lean checks the ordering and the full public statement here,
 without computing the native hash or verifying the proof. -/
@@ -122,7 +122,7 @@ private def expectedFixture (plan : Json) (impactSha callSha : String) : Except 
   let (_, prepared) ← sample plan (List.range 32)
   -- The nonuniform route was prepared and checked only. The proof comes
   -- from the assembled caller and uses its own two-field statement header.
-  return Json.mkObj [("schemaVersion", toJson (1 : Nat)), ("k", toJson (8 : Nat)),
+  return Json.mkObj [("schemaVersion", toJson (1 : Nat)), ("k", toJson (9 : Nat)),
     ("operation", .str "TypedWitness.PairCaller.forward"),
     ("impactSha256", .str impactSha), ("callSha256", .str callSha),
     ("assembled", assembled), ("prepared", prepared),
@@ -143,8 +143,8 @@ def run (dir : System.FilePath) (fixture : Option System.FilePath) : IO Unit := 
     let expected ← IO.ofExcept (expectedFixture plan (EntryPointHash.sha256Hex impactBytes)
       (EntryPointHash.sha256Hex callBytes))
     unless (← IO.FS.readBinFile path) == expected.compress.toUTF8 do
-      throw (IO.userError "Rust PairCaller K8 fixture differs from the Lean replay")
-    IO.println "Rust K8 fixture matched 2 caller tapes, 12 groups each and 36 assembled proof fields."
+      throw (IO.userError "Rust PairCaller fixture differs from the Lean replay")
+    IO.println "Rust fixture matched 2 caller tapes, 12 groups each and 36 assembled proof fields."
   IO.println s!"PairCaller.forward reconstruction checked 7 theorems, 9 boundary cases, a colliding test oracle and {refusals} refusals."
 
 end Noctium.SDKPairCallerReconstructionChecks

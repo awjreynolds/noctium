@@ -3,14 +3,48 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
-if [[ $# != 1 || -e "$1" || -L "$1" ]]; then
-  echo "usage: $0 NEW_REPORT_DIRECTORY" >&2
+if [[ $# -lt 1 || $# -gt 2 || "${2:---first-pass}" != --first-pass || -e "$1" || -L "$1" ]]; then
+  echo "usage: $0 NEW_REPORT_DIRECTORY [--first-pass]" >&2
+  echo "--first-pass goes on after a failed check and lists them all. When none failed, it makes" >&2
+  echo "the report that a reviewer signs. It always ends with an error and is no evidence." >&2
   exit 2
 fi
 source scripts/noctium-dev-env.sh
+python3 -B sdk/typescript/test/scalar_review.py ${2:+"$2"}
+for name in NOCTIUM_PAIR_WITNESS_PROOF_SRS NOCTIUM_PAIR_CALLER_PROOF_SRS; do
+  if [[ ! -f "${!name:-}" ]]; then
+    echo "missing input: set $name to the K9 parameter file bls_midnight_2p9" >&2
+    exit 2
+  fi
+done
+if [[ $# == 1 && ! -f "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
+  echo "missing input: set NOCTIUM_SDK_BOUNDARY_REPORT to the output of scripts/proofs/replay-sdk-boundaries.sh" >&2
+  exit 2
+fi
+python3 -B scripts/proofs/check-sdk-source-pins.py
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/sdk-scalar.XXXXXX")
-trap 'rm -rf "$scratch"' EXIT
+complete=false
+first_pass=false
+if [[ $# == 2 ]]; then first_pass=true; fi
+finish() {
+  if [[ $? == 0 || $complete == true ]]; then
+    rm -rf "$scratch"
+  else
+    echo "The replay stopped. Its reports, rows and new records are in $scratch" >&2
+  fi
+}
+trap finish EXIT
+failed="$scratch/failed-checks"
+check() {
+  if [[ $first_pass == false ]]; then
+    "$@"
+  elif ! "$@"; then
+    printf '%q ' "$@" >> "$failed"
+    echo >> "$failed"
+    echo "The first pass goes on after a failed check: $*" >&2
+  fi
+}
 unset LEAN_PATH LEAN_SRC_PATH
 python3 -B scripts/proofs/check-sdk-scalar.py --snapshot "$scratch/sources.json"
 python3 -B scripts/proofs/check-sdk-pair.py --snapshot "$scratch/pair-sources.json"
@@ -21,23 +55,16 @@ python3 -B scripts/proofs/check-sdk-dedicated.py --initializer --snapshot "$scra
 lake build noctium Noctium.Verification.ImpactDecimal Noctium.Verification.ImpactCallStatement Noctium.Verification.ImpactStatementScalar \
   Noctium.Verification.SourceEffects Noctium.Frontend Noctium.Witness.Semantics Noctium.Verification.ScalarCircuit Noctium.Verification.ExportAudit Noctium.Verification.GenericStateExportAudit
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$scratch/first"
 bash scripts/proofs/check-sdk-inventory.sh "$scratch" "$scratch/first"
-bash scripts/proofs/replay-sdk-rewrites.sh --from-inventory "$scratch"
+check bash scripts/proofs/replay-sdk-rewrites.sh --from-inventory "$scratch"
 bash scripts/proofs/check-sdk-native.sh "$scratch" "$scratch/first"
-unset NOCTIUM_SCALAR_STATEMENT_FIXTURE NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE
-caller_statement_args=("$scratch/first")
-if [[ -n "${NOCTIUM_PAIR_CALLER_PROOF_SRS:-}" ]]; then
-  export NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE="$scratch/pair-caller-statement.json"
-  caller_statement_args+=(--fixture "$NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE")
-fi
-statement_args=("$scratch/first")
-if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-  export NOCTIUM_SCALAR_STATEMENT_FIXTURE="$scratch/scalar-statement.json"
-  statement_args+=(--fixture "$NOCTIUM_SCALAR_STATEMENT_FIXTURE")
-fi
-bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
+export NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE="$scratch/pair-caller-statement.json"
+caller_statement_args=("$scratch/first" --fixture "$NOCTIUM_PAIR_CALLER_STATEMENT_FIXTURE")
+export NOCTIUM_SCALAR_STATEMENT_FIXTURE="$scratch/scalar-statement.json"
+statement_args=("$scratch/first" --fixture "$NOCTIUM_SCALAR_STATEMENT_FIXTURE")
+check bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
 (
   export LEAN_PATH
   LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
@@ -48,82 +75,77 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaboration.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarRecording.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReplay.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarRefusal.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaborationJoin.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarCompilerAgreement.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControlElaboration.lean "$scratch/first"
-  cmp "$scratch/first/TypedWitness.ScalarWitness.claim.witness.control.json" \
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaboration.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarRecording.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReplay.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarRefusal.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarElaborationJoin.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarCompilerAgreement.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControlElaboration.lean "$scratch/first"
+  check cmp "$scratch/first/TypedWitness.ScalarWitness.claim.witness.control.json" \
     runtime/tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControl.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarABI.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarFinality.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarContinuation.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStagedRefusal.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCommitRecovery.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCompetingAttempts.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDelayedAcceptance.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarSecondRecovery.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptIdentity.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDeploymentReceipt.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptStart.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReconstruction.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStatement.lean "${statement_args[@]}"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStatementJoin.lean "${statement_args[@]}"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarControl.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarABI.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarFinality.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarContinuation.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStagedRefusal.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCommitRecovery.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKCompetingAttempts.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDelayedAcceptance.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarSecondRecovery.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptIdentity.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKDeploymentReceipt.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKReceiptStart.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarReconstruction.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStatement.lean "${statement_args[@]}"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKScalarStatementJoin.lean "${statement_args[@]}"
   exporter=$(lake env which leanexport)
   mkdir "$scratch/scalar-staged-refusal"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarStagedRefusalEvidence.lean \
     > "$scratch/scalar-staged-refusal/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-staged-refusal.py "$scratch/scalar-staged-refusal" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-scalar-staged-refusal.py "$scratch/scalar-staged-refusal" "$exporter"
   mkdir "$scratch/scalar-pending-lookup"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKScalarPendingLookup.lean --report \
     > "$scratch/scalar-pending-lookup/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-pending-lookup.py "$scratch/scalar-pending-lookup" "$exporter" "$scratch/first"
+  check python3 -B scripts/proofs/check-sdk-scalar-pending-lookup.py "$scratch/scalar-pending-lookup" "$exporter" "$scratch/first"
   mkdir "$scratch/scalar-compiler-agreement"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarCompilerAgreementEvidence.lean \
     > "$scratch/scalar-compiler-agreement/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-compiler-agreement.py "$scratch/scalar-compiler-agreement" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-scalar-compiler-agreement.py "$scratch/scalar-compiler-agreement" "$exporter"
   mkdir "$scratch/scalar-source-reconstruction"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarSourceReconstruction.lean \
     > "$scratch/scalar-source-reconstruction/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-source-reconstruction.py "$scratch/scalar-source-reconstruction" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-scalar-source-reconstruction.py "$scratch/scalar-source-reconstruction" "$exporter"
   mkdir "$scratch/scalar-body"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarBody.lean \
     > "$scratch/scalar-body/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-body.py "$scratch/scalar-body" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-scalar-body.py "$scratch/scalar-body" "$exporter"
   mkdir "$scratch/scalar-registration"
-  python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter"
-  python3 -B tests/check-sdk-scalar-registration.py "$scratch/first"
-  python3 -B tests/check-sdk-scalar-registration-audit.py
+  check python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter"
+  check python3 -B tests/check-sdk-scalar-registration.py "$scratch/first"
+  check python3 -B tests/check-sdk-scalar-registration-audit.py
   mkdir "$scratch/scalar-general"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarGeneral.lean \
     > "$scratch/scalar-general/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-general.py "$scratch/scalar-general" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-scalar-general.py "$scratch/scalar-general" "$exporter"
   mkdir "$scratch/scalar-host-inputs"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarHostInputs.lean \
     > "$scratch/scalar-host-inputs/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-host-inputs.py "$scratch/scalar-host-inputs" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-scalar-host-inputs.py "$scratch/scalar-host-inputs" "$exporter"
   mkdir "$scratch/scalar-conformance"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKScalarConformance.olean" \
     proofs/SDKScalarConformance.lean > "$scratch/scalar-conformance/report.json"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKScalarFrames.lean \
     > "$scratch/scalar-conformance/lean.jsonl"
-  scalar_args=("$scratch" "$exporter")
-  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    bash scripts/proofs/build-sdk-scalar-client.sh "$scratch"
-    scalar_args+=(--runtime)
-  fi
-  python3 -B scripts/proofs/check-sdk-scalar-readback.py "${scalar_args[@]}"
-  python3 -B -m unittest tests.test_sdk_scalar_readback
+  bash scripts/proofs/build-sdk-scalar-client.sh "$scratch"
+  check python3 -B scripts/proofs/check-sdk-scalar-readback.py "$scratch" "$exporter" --runtime
   mkdir "$scratch/scalar-tape"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarTape.lean > "$scratch/scalar-tape/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-tape.py "$scratch/scalar-tape" "$exporter" "$scratch/first"
+  check python3 -B scripts/proofs/check-sdk-scalar-tape.py "$scratch/scalar-tape" "$exporter" "$scratch/first"
   mkdir "$scratch/scalar-independent-replies"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarIndependentReplies.lean > "$scratch/scalar-independent-replies/report.json"
-  python3 -B scripts/proofs/check-sdk-scalar-independent-replies.py "$scratch/scalar-independent-replies" "$exporter" "$scratch/first"
-  bash scripts/proofs/check-sdk-scalar-matrix.sh "$scratch/first" "$scratch/callbacks.tsv"
+  check python3 -B scripts/proofs/check-sdk-scalar-independent-replies.py "$scratch/scalar-independent-replies" "$exporter" "$scratch/first"
+  check bash scripts/proofs/check-sdk-scalar-matrix.sh "$scratch/first" "$scratch/callbacks.tsv"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKScalarSuccessfulReplay.olean" \
     proofs/SDKScalarSuccessfulReplay.lean
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarSuccessfulReplay.lean \
@@ -144,17 +166,17 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
       > "$scratch/${prefix}native-proofs.ndjson"
   }
   export_sdk_roles SDKScalar ""
-  bash tests/check-sdk-scalar-privacy-vacuity.sh "$scratch"
+  check bash tests/check-sdk-scalar-privacy-vacuity.sh "$scratch"
   for module in SDKPairWitnessPolicy SDKPairWitnessVerification SDKPairWitnessElaboration SDKPairWitnessControl \
     SDKPairWitnessRelation SDKPairWitnessImpact SDKPairWitnessBridge SDKPairWitnessOperation SDKPairWitnessReconstruction; do
     lean -D Elab.async=false -D warningAsError=true \
       -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
   export_sdk_roles SDKPairWitness pair-
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessVerification.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessElaboration.lean
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessOperation.lean "$scratch/first"
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessReconstruction.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessVerification.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessElaboration.lean
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessOperation.lean "$scratch/first"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairWitnessReconstruction.lean "$scratch/first"
   for module in SDKPairArgumentsPolicy SDKPairArgumentsVerification SDKPairArgumentsRelation \
     SDKPairArgumentsImpact SDKPairArgumentsBridge SDKPairArgumentsOperation SDKPairArgumentsReconstruction \
     SDKPairComposition SDKPairObservers; do
@@ -166,22 +188,22 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
     proofs/SDKPairArgumentsElaboration.lean
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairArgumentsFrame.olean" \
     proofs/SDKPairArgumentsFrame.lean > "$scratch/pair-elaboration/report.json"
-  python3 -B scripts/proofs/check-sdk-pair-elaboration.py "$scratch/pair-elaboration" "$exporter"
-  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairArgumentsElaborationControls.lean
+  check python3 -B scripts/proofs/check-sdk-pair-elaboration.py "$scratch/pair-elaboration" "$exporter"
+  check lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairArgumentsElaborationControls.lean
   export_sdk_roles SDKPairArguments pair-arguments-
   for driver in Verification Operation Reconstruction; do
-    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKPairArguments$driver.lean" "$scratch/first"
+    check lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKPairArguments$driver.lean" "$scratch/first"
   done
   for driver in SDKPairComposition SDKPairObservers; do
-    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
+    check lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
   done
-  for module in Policy Verification Relation Impact Bridge Operation Reconstruction; do
+  for module in StoredOperands SDKConstructorInspect{Policy,Verification,Relation,Impact,Bridge,Operation,Reconstruction}; do
     lean -D Elab.async=false -D warningAsError=true \
-      -o "$scratch/imports/proofs/SDKConstructorInspect$module.olean" "proofs/SDKConstructorInspect$module.lean"
+      -o "$scratch/imports/proofs/$module.olean" "proofs/$module.lean"
   done
   export_sdk_roles SDKConstructorInspect constructor-inspect-
   for driver in Verification Operation Reconstruction; do
-    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKConstructorInspect$driver.lean" "$scratch/ctor"
+    check lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/SDKConstructorInspect$driver.lean" "$scratch/ctor"
   done
   export_dedicated() {
     local stem="$1" prefix="$2" policy="Noctium.${1}Verification" module
@@ -204,20 +226,20 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   mkdir "$scratch/initializer-elaboration"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerElaboration.olean" \
     proofs/SDKInitializerElaboration.lean > "$scratch/initializer-elaboration/report.json"
-  python3 -B scripts/proofs/check-sdk-initializer-elaboration.py "$scratch/initializer-elaboration" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-initializer-elaboration.py "$scratch/initializer-elaboration" "$exporter"
   mkdir "$scratch/constructor-source"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKConstructorSource.olean" \
     proofs/SDKConstructorSource.lean > "$scratch/constructor-source/report.json"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKConstructorSource.lean
-  python3 -B scripts/proofs/check-sdk-constructor-source.py "$scratch/constructor-source" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-constructor-source.py "$scratch/constructor-source" "$exporter"
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/imports/proofs/SDKCallerObservers.olean" proofs/SDKCallerObservers.lean
   for driver in SDKPairCallerVerification SDKPairCallerOperation SDKCallerObservers; do
-    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
+    check lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/first"
   done
-  lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairCallerReconstruction.lean "${caller_statement_args[@]}"
+  check lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/SDKPairCallerReconstruction.lean "${caller_statement_args[@]}"
   for driver in SDKInitializerVerification SDKInitializerOperation; do
-    lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/ctor"
+    check lean -D Elab.async=false -D warningAsError=true --run "scripts/proofs/$driver.lean" "$scratch/ctor"
   done
   mkdir "$scratch/initializer-abi"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerABI.olean" \
@@ -225,62 +247,54 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   local_initializer_plan="$scratch/ctor/ConstructorPreflight.inspect.impact.json"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKInitializerABI.lean \
     "$local_initializer_plan" > "$scratch/initializer-abi/lean.jsonl"
-  python3 -B scripts/proofs/check-sdk-initializer-abi.py "$scratch/initializer-abi" "$exporter" "$local_initializer_plan"
-  python3 -B tests/check-sdk-initializer-abi.py
+  check python3 -B scripts/proofs/check-sdk-initializer-abi.py "$scratch/initializer-abi" "$exporter" "$local_initializer_plan"
+  check python3 -B tests/check-sdk-initializer-abi.py
   inspect="$scratch/inspect-abi"
   mkdir "$inspect"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInspectABI.olean" \
     proofs/SDKInspectABI.lean > "$inspect/report.json"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKInspectABI.lean > "$inspect/lean.jsonl"
-  python3 -B scripts/proofs/check-sdk-inspect-abi.py "$inspect" "$exporter" "$scratch/ctor"
-  python3 -B tests/test_check_sdk_inspect_frames.py
-  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    bash scripts/proofs/check-sdk-inspect-runtime.sh "$scratch"
-  fi
+  check python3 -B scripts/proofs/check-sdk-inspect-abi.py "$inspect" "$exporter" "$scratch/ctor"
+  check python3 -B tests/test_check_sdk_inspect_frames.py
+  check bash scripts/proofs/check-sdk-inspect-runtime.sh "$scratch"
   mkdir "$scratch/constructor-conformance"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKConstructorConformance.olean" \
     proofs/SDKConstructorConformance.lean > "$scratch/constructor-conformance/report.json"
-  conformance_args=("$scratch" "$exporter")
-  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    conformance_args+=(--runtime)
-  fi
-  python3 -B scripts/proofs/check-sdk-constructor-conformance.py "${conformance_args[@]}"
-  python3 -B -m unittest tests.test_sdk_constructor_conformance
+  conformance_args=("$scratch" "$exporter" --runtime)
+  check python3 -B scripts/proofs/check-sdk-constructor-conformance.py "${conformance_args[@]}"
   mkdir "$scratch/inspect-conformance"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInspectConformance.olean" \
     proofs/SDKInspectConformance.lean > "$scratch/inspect-conformance/report.json"
-  python3 -B scripts/proofs/check-sdk-inspect-readback.py "${conformance_args[@]}"
-  python3 -B -m unittest tests.test_sdk_inspect_readback
-  if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    bash scripts/proofs/check-sdk-initializer-deployment.sh "$scratch" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --exhaustive
-  fi
+  check python3 -B scripts/proofs/check-sdk-inspect-readback.py "${conformance_args[@]}"
+  check bash scripts/proofs/check-sdk-initializer-deployment.sh "$scratch" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --exhaustive
   mkdir "$scratch/initializer-inspection"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKInitializerInspection.olean" \
     proofs/SDKInitializerInspection.lean > "$scratch/initializer-inspection/report.json"
-  python3 -B scripts/proofs/check-sdk-initializer-inspection.py "$scratch/initializer-inspection" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-initializer-inspection.py "$scratch/initializer-inspection" "$exporter"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKInspectionHistory.lean \
     > "$scratch/initializer-inspection/requests.json"
-  NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$scratch/ctor" \
-    NOCTIUM_INSPECTION_HISTORY="$scratch/initializer-inspection/requests.json" \
-    cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test constructor_preflight \
-      -- --ignored --exact --color never --format pretty inspection_matches_lean_histories \
-      | tee "$scratch/initializer-inspection/runtime.log"
-  grep -Fxq 'test inspection_matches_lean_histories ... ok' "$scratch/initializer-inspection/runtime.log"
+  inspection_histories() {
+    NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR="$scratch/ctor" \
+      NOCTIUM_INSPECTION_HISTORY="$scratch/initializer-inspection/requests.json" \
+      cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+        --test constructor_preflight \
+        -- --ignored --exact --color never --format pretty inspection_matches_lean_histories \
+        | tee "$scratch/initializer-inspection/runtime.log" &&
+      grep -Fxq 'test inspection_matches_lean_histories ... ok' "$scratch/initializer-inspection/runtime.log"
+  }
+  check inspection_histories
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairNativeJoin.olean" proofs/SDKPairNativeJoin.lean
-  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairNativeJoin.lean "$scratch/first"
+  check lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairNativeJoin.lean "$scratch/first"
   mkdir "$scratch/pair-linked"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairLinkedFrame.olean" \
     proofs/SDKPairLinkedFrame.lean > "$scratch/pair-linked/report.json"
-  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairLinkedFrameControls.lean
-  python3 -B scripts/proofs/check-sdk-pair-linked.py "$scratch/pair-linked" "$exporter"
+  check lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairLinkedFrameControls.lean
+  check python3 -B scripts/proofs/check-sdk-pair-linked.py "$scratch/pair-linked" "$exporter"
   mkdir "$scratch/pair-abi"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairABI.olean" \
     proofs/SDKPairABI.lean > "$scratch/pair-abi/report.json"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairABI.lean > "$scratch/pair-abi/lean.jsonl"
-  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
-    bash sdk/typescript/test/pair-abi.sh "$scratch/first" "$scratch/pair-abi/lean.jsonl"
-  fi
+  check bash sdk/typescript/test/pair-abi.sh "$scratch/first" "$scratch/pair-abi/lean.jsonl"
   mkdir "$scratch/pair-provider"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairProvider.olean" \
     proofs/SDKPairProvider.lean
@@ -289,26 +303,29 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairPending.lean \
     > "$scratch/pair-provider/pending.jsonl"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairCalleeFinality.olean" proofs/SDKPairCalleeFinality.lean
-  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairCalleeFinality.lean
+  check lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairCalleeFinality.lean
   "$exporter" proofs.SDKPairCalleeFinality -- \
     Noctium.SDKPairCalleeFinality.{freeze_iff,refused,mismatch_refused,applied_iff,commit_once} \
     propext Classical.choice Quot.sound > "$scratch/pair-provider/callee-finality.ndjson"
   lake env leanchecker --from-export "$scratch/pair-provider/callee-finality.ndjson"
-  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairProviderControls.lean
-  lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean "$scratch/first"
+  check lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairProviderControls.lean
+  check lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean "$scratch/first"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairWitnessControl.lean --vectors \
     > "$scratch/pair-provider/observed.jsonl"
-  NOCTIUM_PAIR_PENDING_VECTORS="$scratch/pair-provider/pending.jsonl" \
-  NOCTIUM_PAIR_PROVIDER_VECTORS="$scratch/pair-provider/observed.jsonl" \
-  NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS="$scratch/first" NOCTIUM_PAIR_ABI_VECTORS="$scratch/pair-abi/lean.jsonl" \
-    cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test pair_callback_identity \
-      -- --ignored --exact --color never --format pretty emitted_pair_controls_forward_lean_requests emitted_pair_pending_responses \
-      | tee "$scratch/pair-abi/runtime.log"
-  grep -Fxq 'test emitted_pair_controls_forward_lean_requests ... ok' "$scratch/pair-abi/runtime.log"
-  grep -Fxq 'test emitted_pair_pending_responses ... ok' "$scratch/pair-abi/runtime.log"
-  python3 -B scripts/proofs/check-sdk-pair-abi.py "$scratch/pair-abi" "$exporter"
-  python3 -B scripts/proofs/check-sdk-pair-provider.py "$scratch/pair-provider" "$exporter"
+  pair_callbacks() {
+    NOCTIUM_PAIR_PENDING_VECTORS="$scratch/pair-provider/pending.jsonl" \
+    NOCTIUM_PAIR_PROVIDER_VECTORS="$scratch/pair-provider/observed.jsonl" \
+    NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS="$scratch/first" NOCTIUM_PAIR_ABI_VECTORS="$scratch/pair-abi/lean.jsonl" \
+      cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+        --test pair_callback_identity \
+        -- --ignored --exact --color never --format pretty emitted_pair_controls_forward_lean_requests emitted_pair_pending_responses \
+        | tee "$scratch/pair-abi/runtime.log" &&
+      grep -Fxq 'test emitted_pair_controls_forward_lean_requests ... ok' "$scratch/pair-abi/runtime.log" &&
+      grep -Fxq 'test emitted_pair_pending_responses ... ok' "$scratch/pair-abi/runtime.log"
+  }
+  check pair_callbacks
+  check python3 -B scripts/proofs/check-sdk-pair-abi.py "$scratch/pair-abi" "$exporter"
+  check python3 -B scripts/proofs/check-sdk-pair-provider.py "$scratch/pair-provider" "$exporter"
   pair_dir="$scratch/pair-conformance"
   mkdir -p "$pair_dir/witness" "$pair_dir/arguments"
   for pair_kind in Witness Arguments; do
@@ -318,31 +335,24 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
       "proofs/$pair_module.lean" > "$pair_dir/$pair_tag/report.json"
   done
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairFrames.lean > "$pair_dir/lean.jsonl"
-  pair_args=("$scratch" "$exporter")
-  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    bash scripts/proofs/build-sdk-pair-client.sh "$scratch/first" "$pair_dir/client"
-    pair_args+=(--runtime)
-  fi
-  python3 -B scripts/proofs/check-sdk-pair-readback.py "${pair_args[@]}"
-  python3 -B -m unittest tests.test_sdk_pair_readback
+  bash scripts/proofs/build-sdk-pair-client.sh "$scratch/first" "$pair_dir/client"
+  check python3 -B scripts/proofs/check-sdk-pair-readback.py "$scratch" "$exporter" --runtime
   mkdir "$scratch/caller-conformance"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/proofs/SDKPairCallerConformance.olean" \
     proofs/SDKPairCallerConformance.lean > "$scratch/caller-conformance/report.json"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKCallerFrames.lean \
     > "$scratch/caller-conformance/lean.jsonl"
-  caller_args=("$scratch" "$exporter")
-  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-    bash scripts/proofs/build-sdk-caller-client.sh "$scratch/first" "$scratch/caller-conformance/client"
-    caller_args+=(--runtime)
-  fi
-  python3 -B scripts/proofs/check-sdk-caller-readback.py "${caller_args[@]}"
-  python3 -B -m unittest tests.test_sdk_caller_readback
-  python3 -B scripts/proofs/check-sdk-source-agreement.py "$scratch" "$exporter"
+  bash scripts/proofs/build-sdk-caller-client.sh "$scratch/first" "$scratch/caller-conformance/client"
+  check python3 -B scripts/proofs/check-sdk-caller-readback.py "$scratch" "$exporter" --runtime
+  check python3 -B scripts/proofs/check-named-sdk-readbacks.py "$scratch/readbacks"
+  check python3 -B -m unittest tests.test_sdk_scalar_readback tests.test_sdk_constructor_conformance \
+    tests.test_sdk_inspect_readback tests.test_sdk_pair_readback tests.test_sdk_caller_readback
+  check python3 -B scripts/proofs/check-sdk-source-agreement.py "$scratch" "$exporter"
   mkdir "$scratch/pair-registration"
-  python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter"
-  python3 -B -m unittest tests.test_sdk_pair_registration
-  python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
-  python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
+  check python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter"
+  check python3 -B -m unittest tests.test_sdk_pair_registration
+  check python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
+  check python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"
@@ -350,22 +360,21 @@ bash scripts/proofs/check-sdk-pair-runtime.sh "$scratch/first" "$scratch/ctor"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKTransactionSurface.lean > "$scratch/supplement/driver.tsv"
   lean -DElab.async=false -DwarningAsError=true -o "$scratch/imports/SDKSupplementEvidence.olean" \
     scripts/proofs/SDKSupplementEvidence.lean > "$scratch/supplement/report.json"
-  python3 -B scripts/proofs/check-sdk-supplement.py "$scratch/supplement" "$exporter"
-  if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" ]]; then
-    bash sdk/typescript/test/recovery-read.sh "$scratch/supplement/read.tsv"
-    bash sdk/typescript/test/recovery-callbacks.sh "$scratch/supplement/callbacks.tsv"
-    bash sdk/typescript/test/pending-progress.sh "$scratch/supplement/pending.tsv"
-    bash sdk/typescript/test/transaction-surface.sh "$scratch/supplement/driver.tsv"
-  fi
+  check python3 -B scripts/proofs/check-sdk-supplement.py "$scratch/supplement" "$exporter"
+  check cmp "$scratch/supplement/report.json" docs/development/sdk-supplement.json
+  check bash sdk/typescript/test/recovery-read.sh "$scratch/supplement/read.tsv"
+  check bash sdk/typescript/test/recovery-callbacks.sh "$scratch/supplement/callbacks.tsv"
+  check bash sdk/typescript/test/pending-progress.sh "$scratch/supplement/pending.tsv"
+  check bash sdk/typescript/test/transaction-surface.sh "$scratch/supplement/driver.tsv"
 )
 # Kernels read separate pinned exports. Limit concurrency to four while checking all six operations.
-python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$scratch/scalar-report" &
+check python3 -B scripts/proofs/check-sdk-scalar.py "$scratch" "$scratch/scalar-report" &
 scalar_pid=$!
-python3 -B scripts/proofs/check-sdk-pair.py "$scratch" "$scratch/pair-report" &
+check python3 -B scripts/proofs/check-sdk-pair.py "$scratch" "$scratch/pair-report" &
 pair_pid=$!
-python3 -B scripts/proofs/check-sdk-pair-arguments.py "$scratch" "$scratch/arguments-report" &
+check python3 -B scripts/proofs/check-sdk-pair-arguments.py "$scratch" "$scratch/arguments-report" &
 arguments_pid=$!
-python3 -B scripts/proofs/check-sdk-constructor-inspect.py "$scratch" "$scratch/inspect-report" &
+check python3 -B scripts/proofs/check-sdk-constructor-inspect.py "$scratch" "$scratch/inspect-report" &
 inspect_pid=$!
 status=0
 wait "$scalar_pid" || status=$?
@@ -373,13 +382,18 @@ wait "$pair_pid" || status=$?
 wait "$arguments_pid" || status=$?
 wait "$inspect_pid" || status=$?
 if [[ $status != 0 ]]; then exit "$status"; fi
-python3 -B scripts/proofs/check-sdk-dedicated.py --caller "$scratch" "$scratch/caller-report" &
+check python3 -B scripts/proofs/check-sdk-dedicated.py --caller "$scratch" "$scratch/caller-report" &
 caller_pid=$!
-python3 -B scripts/proofs/check-sdk-dedicated.py --initializer "$scratch" "$scratch/initializer-report" &
+check python3 -B scripts/proofs/check-sdk-dedicated.py --initializer "$scratch" "$scratch/initializer-report" &
 initializer_pid=$!
 wait "$caller_pid" || status=$?
 wait "$initializer_pid" || status=$?
 if [[ $status != 0 ]]; then exit "$status"; fi
+if [[ -e $failed ]]; then
+  echo "The first pass is no evidence. These checks failed:" >&2
+  cat "$failed" >&2
+  exit 1
+fi
 mv "$scratch/caller-report" "$scratch/scalar-report/pair-caller"
 mv "$scratch/initializer-report" "$scratch/scalar-report/initializer"
 mv "$scratch/pair-report" "$scratch/scalar-report/pair-witness"
@@ -389,31 +403,31 @@ cp "$scratch/callbacks.tsv" "$scratch/scalar-report/sdk-scalar-matrix.tsv"
 cp "$scratch/sdk-registry.json" "$scratch/scalar-report/sdk-registry.json"
 cp "$scratch/pair-registration/replay.json" "$scratch/scalar-report/sdk-pair-registration-replay.json"
 cp "$scratch/scalar-registration/replay.json" "$scratch/scalar-report/sdk-scalar-registration-replay.json"
-if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-  cp "$scratch/constructor-conformance/readback.json" "$scratch/scalar-report/sdk-constructor-readback.json"
-  cp "$scratch/inspect-conformance/readback.json" "$scratch/scalar-report/sdk-inspect-readback.json"
-  cp "$scratch/scalar-conformance/readback.json" "$scratch/scalar-report/sdk-scalar-readback.json"
-  cp "$scratch/caller-conformance/readback.json" "$scratch/scalar-report/sdk-caller-readback.json"
-  for tag in witness arguments; do
-    cp "$scratch/pair-conformance/$tag/readback.json" "$scratch/scalar-report/sdk-pair-$tag-readback.json"
-  done
-fi
-if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-  cp "$scratch/initializer-deployment/corpus.json" "$scratch/scalar-report/sdk-deployment-corpus.json"
-  cp "$scratch/initializer-deployment/report.json" "$scratch/scalar-report/sdk-initializer-deployment.json"
-fi
+cp "$scratch"/readbacks/sdk-*-readback.json "$scratch/scalar-report/"
+cp "$scratch/initializer-deployment/corpus.json" "$scratch/scalar-report/sdk-deployment-corpus.json"
+cp "$scratch/initializer-deployment/report.json" "$scratch/scalar-report/sdk-initializer-deployment.json"
 # Check the same compiler files again after all proofs and runtime tests, before publication.
 python3 -B scripts/proofs/sdk-operation-coverage.py "$scratch/scalar-report" \
   --inventory "$scratch" --policy sdk-development-v1 > /dev/null
 mkdir "$1"
 cp -R "$scratch/scalar-report/." "$1/"
-python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
-cmp "$scratch/supplement/report.json" docs/development/sdk-supplement.json
+if [[ $# == 1 ]]; then
+  python3 -B sdk/typescript/test/check-scalar-profile.py "$1"
+fi
 cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
 python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
 python3 -B tests/check-sdk-registration-coverage.py "$1"
-if [[ -n "${NOCTIUM_SDK_BOUNDARY_REPORT:-}" && -n "${NOCTIUM_SCALAR_STATEMENT_FIXTURE:-}" ]]; then
-  python3 -B tests/check-sdk-scalar-edition.py "$1" "$scratch/first" \
-    "$NOCTIUM_SDK_BOUNDARY_REPORT" "$NOCTIUM_SCALAR_STATEMENT_FIXTURE"
+if [[ $# == 2 ]]; then
+  complete=true
+  python3 -B sdk/typescript/test/check-scalar-profile.py "$1" --first-pass
+  echo "the first pass did not end with an error" >&2
+  exit 1
+fi
+cp "$NOCTIUM_SCALAR_STATEMENT_FIXTURE" "$1/sdk-scalar-statement.json"
+edition_args=("$1" "$scratch/first" "$NOCTIUM_SDK_BOUNDARY_REPORT" "$NOCTIUM_SCALAR_STATEMENT_FIXTURE")
+if [[ -n "${NOCTIUM_SCALAR_EDITION:-}" ]]; then
+  python3 -B scripts/proofs/check-sdk-scalar-edition.py --write "$NOCTIUM_SCALAR_EDITION" "${edition_args[@]}"
+else
+  python3 -B tests/check-sdk-scalar-edition.py "${edition_args[@]}"
 fi

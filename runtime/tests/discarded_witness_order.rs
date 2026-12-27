@@ -1,11 +1,12 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context as _;
 use noctium_runtime::{
     Plan, Value,
     control::{InvocationTarget, Session, TypedResponse},
     host::{self, Capability, Context, Limits, Operation, Provider},
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -97,10 +98,9 @@ fn discarded_nonunit_witnesses_keep_order_and_bind_result() -> anyhow::Result<()
     assert_eq!(first["status"], "need_host");
     assert_eq!(first["request"]["name"], "observe");
     assert_eq!(session.private_request()?["arguments"]["value"], "7");
-    assert!(
-        session
-            .resume_typed(reply(&first["request"], &attempt, json!({"kind": "unit"})))
-            .is_err()
+    refused(
+        session.resume_typed(reply(&first["request"], &attempt, json!({"kind": "unit"}))),
+        "expected canonical Native decimal",
     );
     assert_eq!(
         session.advance()?,
@@ -168,6 +168,6 @@ fn discarded_nonunit_witnesses_keep_order_and_bind_result() -> anyhow::Result<()
         panic!("expected one bound public result of 7");
     };
     changed.public_transcript_outputs[*position] = Fr::from(6u64);
-    assert!(changed.check(&circuit).is_err());
+    refused(changed.check(&circuit), "Public transcript input mismatch");
     Ok(())
 }

@@ -45,4 +45,4 @@ only, so changed digests still need a new review.
   which adds or removes a line fails them, even when behaviour is unchanged.
 - The call traces use fixed public inputs and stand-in hashes or curve
   arithmetic. They show a difference between two source versions. They do not
-  run the native checker.
+  run the native checker. The [operation sequences](../operation-sequences/README.md) do.

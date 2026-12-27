@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/scoped-generic-helper.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/scoped-generic-helper.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimeArgument);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/ScopedGenericHelper.compact');
@@ -22,11 +22,11 @@ const scratch = mkdtempSync(join(experiments, 'scoped-generic-helper-'));
 
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
 
   const interfacePath = join(generated, 'compiler/contract-info.json');
   const interfaceInfo = JSON.parse(readFileSync(interfacePath, 'utf8'));
-  assert.equal(interfaceInfo['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(interfaceInfo['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
   assert.deepEqual(interfaceInfo.circuits.map(({ name }) => name), ['compare']);
   const [compare] = interfaceInfo.circuits;
   const uint8 = { 'type-name': 'Uint', maxval: 255 };
@@ -46,17 +46,17 @@ try {
   const wrongArityPath = join(scratch, 'wrong-arity.compact');
   writeFileSync(wrongArityPath, wrongArity);
   const rejected = spawnSync(compactc,
-    ['--skip-zk', wrongArityPath, join(scratch, 'wrong-arity')], { encoding: 'utf8' });
+    ['--feature-ledger-10', '--skip-zk', wrongArityPath, join(scratch, 'wrong-arity')], { encoding: 'utf8' });
   assert.ifError(rejected.error);
   assert.ok(rejected.status > 0, 'Compact should reject a one-argument call to observeAs');
   assert.match(`${rejected.stdout}\n${rejected.stderr}`,
     /no compatible function named observeAs[\s\S]*supplied argument types:\s*\(Field\)[\s\S]*\(Field, Field\)/);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
 
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({

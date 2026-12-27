@@ -38,10 +38,13 @@ class ScalarReadback(unittest.TestCase):
         )
         cls.path.write_bytes(cls.canonical)
 
-    def assert_rejected(self, altered):
+    def setUp(self):
+        CHECK["check_results"](self.path)
+
+    def assert_rejected(self, altered, text="wrong scalar result or successor for 19, 23"):
         self.path.write_bytes(altered)
         try:
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, text):
                 CHECK["check_results"](self.path)
         finally:
             self.path.write_bytes(self.canonical)
@@ -67,23 +70,24 @@ class ScalarReadback(unittest.TestCase):
                          host["FRAME_SHA256"])
         directory = scratch / "scalar-conformance"
         self.assertEqual(checked[directory / "lean.jsonl"], CHECK["FRAMES"])
-        for name, pin in CHECK["NAMED"]["client"](CHECK["CLIENT"]).items():
+        for name, pin in CHECK["CLIENT"].items():
             self.assertEqual(checked[directory / "client" / name], pin, name)
 
     def test_retained_report(self):
         docs = ROOT / "docs/development"
         proof = (docs / "sdk-scalar-conformance.json").read_bytes()
-        edition = json.loads((docs / "sdk-scalar-edition-call-host.json").read_bytes())
-        report = json.loads((docs / "sdk-scalar-readback.json").read_bytes())
+        receipt = json.loads((docs / "sdk-scalar-registration-replay.json").read_bytes())
+        report = CHECK["NAMED"]["retained"](ROOT / CHECK["RUNTIME"], CHECK, ROOT)
         self.assertEqual(report, {
-            "schemaVersion": 1,
+            "schemaVersion": CHECK["NAMED"]["SCHEMA"],
+            **{key: report[key] for key in CHECK["NAMED"]["IDENTITY"]},
             "operation": "TypedWitness.ScalarWitness.claim",
             "releaseCredit": False,
             "proofReportSha256": sha256(proof).hexdigest(),
             "rustTest": "generated_scalar_claim_abi_readback",
             "refusalTest": "generated_scalar_claim_rejects_each_wrong_witness",
             "clientSha256": CHECK["CLIENT"],
-            "artifactSha256": edition["artifacts"]["sha256"],
+            "artifactSha256": receipt["artifactSha256"],
             "framesSha256": CHECK["FRAMES"],
             "count": COUNT,
             "resultsSha256": sha256(self.canonical).hexdigest(),
@@ -128,15 +132,16 @@ class ScalarReadback(unittest.TestCase):
 
     def test_exact_end_of_file(self):
         before_last, last = self.canonical[:-1].rsplit(b"\n", 1)
-        for change, altered in (
-            ("missing row", before_last + b"\n"),
-            ("missing LF", self.canonical[:-1]),
-            ("extra row", self.canonical + last + b"\n"),
-            ("blank line", self.canonical + b"\n"),
-            ("trailing space", self.canonical + b" "),
+        incomplete = "incomplete run: wrong scalar result or successor for 255, 255"
+        for change, altered, text in (
+            ("missing row", before_last + b"\n", incomplete),
+            ("missing LF", self.canonical[:-1], incomplete),
+            ("extra row", self.canonical + last + b"\n", "extra scalar records"),
+            ("blank line", self.canonical + b"\n", "extra scalar records"),
+            ("trailing space", self.canonical + b" ", "extra scalar records"),
         ):
             with self.subTest(change=change):
-                self.assert_rejected(altered)
+                self.assert_rejected(altered, text)
 
 
 if __name__ == "__main__":

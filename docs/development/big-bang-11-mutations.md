@@ -1,5 +1,8 @@
 # Big Bang 11 mutation checks
 
+The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
+[an earlier target](../guide/README.md#the-target-profile).
+
 ## Clean checkout regressions
 
 Each test introduced one fault at a time. The correct configuration passed
@@ -585,8 +588,8 @@ Independent review found gaps in Node receipt comparison and Chrome
 wallet typing. Focused checks rejected changed inclusion heights, hashes,
 state digests, retry extrinsic indices and hashes, a changed hash at the
 same finalized height and a Boolean wallet type. The restored live pair
-used the reviewed drivers. The [retained record](sdk-counter-finality.json)
-contains public receipts and build identities.
+used the reviewed drivers. The record of this Ledger 9 run is deleted. The run
+needs new evidence on Ledger 10.
 
 Removing the separate deployment check or allowing reused transaction
 and extrinsic IDs across hosts failed the retained pair test. The restored
@@ -1565,8 +1568,6 @@ retained report and checks the staged files again after execution.
 A fresh funded replay after the fix also finalized at heights 5, 8 and
 11. The two runs had distinct deployment addresses, transaction IDs and
 extrinsic hashes. The first report supplies the retained reference.
-The separate local repeat had SHA-256
-`77e4f83fb0530285562d4120cf714dd381788f3a401fd5ea8a4ea9c1f22f59e9`.
 
 ## Chrome main process interruption
 
@@ -2041,4 +2042,5 @@ failed continuation validation. Using deployment as the starting head
 failed ordering. Comparing a receipt with itself failed distinctness.
 The [instrumented worker](../../sdk/typescript/test/proof/lost-after-commit.patch)
 also exercised reply loss after a real commit on a separate ledger.
-The restored graph suite passed 7/7.
+The restored graph suite passed 7/7. The ledger runs used a build of
+20 December and were [not repeated on the current build](typescript-sdk-replay.md#runs-not-repeated-on-the-current-build).

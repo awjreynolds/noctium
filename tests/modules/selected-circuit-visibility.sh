@@ -22,7 +22,7 @@ for variant in base changed; do
   LEAN_PATH="$input:$shared" lake env lean "$input/SelectedCircuitConsumer.lean"
   LEAN_PATH="$input:$shared" lake env lean --run NoctiumMain.lean compile \
     "$input/SelectedCircuitConsumer.lean" \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --output "$input/native"
 done
 
@@ -30,7 +30,7 @@ sed 's/sourceName := "selected"/sourceName := "hidden"/' \
   "$scratch/base/SelectedCircuitConsumer.lean" > "$scratch/base/HiddenConsumer.lean"
 if LEAN_PATH="$scratch/base:$shared" lake env lean --run NoctiumMain.lean compile \
     "$scratch/base/HiddenConsumer.lean" \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --output "$scratch/base/hidden-native" > "$scratch/base/hidden-error.txt" 2>&1; then
   echo 'private circuit resolved through selected view' >&2
   exit 1

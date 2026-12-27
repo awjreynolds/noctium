@@ -24,12 +24,21 @@ Ledger cells are public. A private witness value needs explicit `disclose` befor
 
 ## Representation and defaults
 
-The compiler and Rust runtime use the same native encoding. Base and Scalar occupy two adjacent Field atoms. Point occupies five. Plan schemas retain the logical source type, so decoding checks both the exact width and canonical native representation. No custom ledger alignment or byte wrapper is involved.
+A stored value has the byte widths that Compact uses. Each coordinate, Base or Scalar is a pair of limbs stored in 24 and 8 bytes. A Curve25519 Scalar uses 26 and 7 bytes. A Secp point adds one Field atom for its identity flag:
 
-Default fields are zero and default points are identity. Their encoded Field atoms are not an all-zero array. Constructor initialization and inactive guarded reads preserve those logical defaults. A guarded read of an absent map entry returns the default only when its guard is false. An active read still requires a present, valid value.
+| Type | Atoms |
+| --- | --- |
+| Base, Secp Scalar | 24, 8 bytes |
+| Curve25519 Scalar | 26, 7 bytes |
+| Curve25519 Point | 24, 8, 24, 8 bytes |
+| Secp Point | 24, 8, 24, 8 bytes, Field |
+
+The same table, `Kind.fieldWidths` in Lean and `ForeignType::field_widths` in Rust, gives the atoms of Merkle leaves and hash inputs. Transcript inputs and outputs remain one Field per limb. Plan schemas retain the logical source type, so decoding checks the atoms and the canonical native representation.
+
+Default fields are zero and default points are identity. The encoded default point is not all zero. Constructor initialization and inactive guarded reads preserve those logical defaults. A guarded read of an absent map entry returns the default only when its guard is false. An active read still requires a present, valid value.
 
 ## Focused evidence
 
-[ForeignStorage.lean](../../tests/ForeignStorage.lean) exercises both families and all roles in six cells and six maps. The [native checker case](../../runtime/tests/foreign_storage.rs) checks constructor defaults, old values, write/read results, overwrite behavior, missing guarded map reads and sibling preservation across two invocations. It also rejects altered public transcript data, malformed stored widths, out-of-range limbs and invalid point encoding.
+[ForeignStorage.lean](../../tests/ForeignStorage.lean) exercises both families and all roles in six cells and six maps. The [native checker case](../../runtime/tests/foreign_storage.rs) checks constructor defaults, old values, write/read results, overwrite behavior, missing guarded map reads and sibling preservation across two invocations. It also rejects altered public transcript data, a cell of Field atoms, out-of-range limbs and invalid point encoding.
 
 These checks execute the native ledger state machinery and upstream circuit checker. They add no proving keys, proofs or chain deployment. Formal preservation and the remaining storage shapes stay under the [full native goal](../compatibility/GOAL.md).

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Compare fresh native K7 recoveries on separate disposable development ledgers.
+"""Compare fresh native K9 recoveries on separate disposable development ledgers.
 
 Source scripts/noctium-dev-env.sh, set NOCTIUM_REPLAY_PARAMETERS to the trusted
 funding cache, then run this script. --preflight builds without starting a ledger.
+Any other call needs the signed source part of the ScalarWitness review.
 --swift adds macOS ARM64 and --android adds an Android ARM64 emulator. The
 optional hosts reload after an acknowledged submit by default. Add
 --drop-package-submit with both hosts to discard each call submit reply.
@@ -20,19 +21,30 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+TESTS = ROOT / "sdk/typescript/test"
+sys.path.insert(0, str(TESTS))
+try:
+    import scalar_review
+finally:
+    sys.path.remove(str(TESTS))
+
 CPP = runpy.run_path(str(Path(__file__).with_name("replay-cpp-scalar-recovery.py")))
 CHAIN = CPP["BOUNDED"]
 FINALITY = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-finality.py")))
 SELECTOR = "rust_typed_witness_k7_finalizes_and_commits"
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 ENTRYPOINT = "TypedWitness.ScalarWitness.claim"
-MANIFEST = "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc"
-CIRCUIT = "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7"
-IMPACT = "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2"
-CONTROL = "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6"
+MANIFEST = CPP["FIXTURE"]["MANIFEST"]
+CIRCUIT = CPP["FIXTURE"]["CIRCUIT"]
+IMPACT = CPP["FIXTURE"]["PLAN"]
+CONTROL = CPP["FIXTURE"]["CONTROL"]
 SRS = FINALITY["SRS"]
-COMMON = dict(profile=PROFILE, entrypoint=ENTRYPOINT, k=7, manifestSha256=MANIFEST,
+STATE_BYTES = FINALITY["STATE_BYTES"]
+PARAMETERS = {f"bls_midnight_2p{k}": pin for k, pin in CPP["ESCROW"]["SRS"].items()}
+PARAMETERS |= CPP["ESCROW"]["DUST"]
+COMMON = dict(profile=PROFILE, entrypoint=ENTRYPOINT, k=9, manifestSha256=MANIFEST,
               parametersSha256=SRS, circuitSha256=CIRCUIT)
+MAX_DUST = str(10**22)
 CALLBACKS = ["cache", "cache", "lookup", "cache", "lookup"]
 BASE = ("rust", "cpp")
 OPTIONAL = {"swift": "macOS arm64", "android": "AOSP Android 35 ARM64 emulator"}
@@ -40,7 +52,7 @@ OPTIONAL = {"swift": "macOS arm64", "android": "AOSP Android 35 ARM64 emulator"}
 
 def require(condition, stage):
     if not condition:
-        raise ValueError(f"unexpected K7 {stage}")
+        raise ValueError(f"unexpected scalar witness {stage}")
 
 
 def project(report, call_key="call"):
@@ -52,7 +64,7 @@ def project(report, call_key="call"):
         row = report[source]
         require(type(row) is dict and row.keys() == fields | {"intentId", "contractStateBytes"},
                 "native receipt fields")
-        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1482,
+        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == STATE_BYTES,
                 "canonical state size")
         intent = row["intentId"]
         require(type(intent) is str and re.fullmatch("[0-9a-f]{64}", intent) and intent not in intents,
@@ -86,10 +98,12 @@ def host_pair(host, report, *, drop_package_submit=False):
                 and type(recovery["broadcasts"]) is int and recovery["broadcasts"] == 1
                 and recovery["submittedSha256"] == recovery["recoveredSha256"] == call["transactionId"],
                 "Rust recovery")
+        require(report.get("approvalDenied") is True, "Rust signing refusal")
+        require(report.get("maxDust") == MAX_DUST, "Rust fee limit")
         require(report["privateCommitAfterFinality"] is True and type(report["privateCommits"]) is int
                 and report["privateCommits"] == 1 and report["privateRevision"] == "r2"
                 and report["privateValue"] == report["sourceResult"] == "14"
-                and report["exactState"] == {"bytes": 1482, "sha256": call["contractStateSha256"]},
+                and report["exactState"] == {"bytes": STATE_BYTES, "sha256": call["contractStateSha256"]},
                 "Rust effects")
     elif host == "cpp":
         require(type(report["abiVersion"]) is int and report["abiVersion"] == 1
@@ -152,17 +166,38 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def prepare_inputs(work):
-    source = Path(os.environ["NOCTIUM_REPLAY_PARAMETERS"]).resolve(strict=True)
+def verified_bundle():
     bundle = Path(os.environ.get("NOCTIUM_TYPED_WITNESS_BUNDLE",
-                                 CHAIN["CACHE"] / "build/experiments/1657-k7/web/bundle")).resolve(strict=True)
+                                 CPP["BUNDLE"])).resolve()
+    require(bundle.is_dir(), f"bundle: {bundle} is missing. Set NOCTIUM_TYPED_WITNESS_BUNDLE to the scalar bundle")
     require(digest(bundle / "manifest.json") == MANIFEST, "manifest")
     manifest = json.loads((bundle / "manifest.json").read_bytes(), object_pairs_hook=FINALITY["unique"])
     for entry in manifest["entries"]:
         require(digest(bundle / entry["path"]) == entry["sha256"], "bundle payload")
+    entries = {entry["role"]: entry["sha256"] for entry in manifest["entries"]}
+    for role, pin in (("circuit", CIRCUIT), ("plan", IMPACT), ("witnessControl", CONTROL)):
+        require(entries[role] == pin, f"{role} pin")
+    return bundle
+
+
+def parameters(names=None):
+    """Check every named parameter file before a build. Return its directory and digests."""
+    source = Path(os.environ.get("NOCTIUM_REPLAY_PARAMETERS", ""))
+    require(source.is_absolute() and source.is_dir(),
+            "parameters: set NOCTIUM_REPLAY_PARAMETERS to an existing absolute path")
+    pins = {name: PARAMETERS[name] for name in names or PARAMETERS}
+    problems = [f"{name} (SHA-256 {pin}) is " + ("different" if (source / name).is_file() else "missing")
+                for name, pin in pins.items()
+                if not (source / name).is_file() or digest(source / name) != pin]
+    require(not problems, f"parameters in {source}: " + ", ".join(problems))
+    return source.resolve(), pins
+
+
+def prepare_inputs(work, names=None):
+    source, pins = parameters(names)
+    bundle = verified_bundle()
     params = work / "params"
-    pins = {f"bls_midnight_2p{k}": pin for k, pin in {7: SRS, **CPP["ESCROW"]["SRS"]}.items()}
-    for name, pin in (pins | CPP["ESCROW"]["DUST"]).items():
+    for name, pin in pins.items():
         data = (source / name).read_bytes()
         require(hashlib.sha256(data).hexdigest() == pin, "proof parameters")
         target = params / name
@@ -174,7 +209,7 @@ def prepare_inputs(work):
 def build(target, command, kind, name):
     result = subprocess.run(
         ["cargo", "+1.100.0", command, "--offline", "--locked", "--manifest-path", "runtime/Cargo.toml",
-         "--no-default-features", "--features", "localnet,zkir-321", "--message-format=json",
+         "--features", "localnet", "--message-format=json",
          f"--{kind}", name, *(["--no-run"] if command == "test" else [])],
         env=dict(os.environ, CARGO_TARGET_DIR=str(target)), cwd=ROOT, timeout=1200, check=True,
         capture_output=True)
@@ -229,14 +264,14 @@ def replay(work, preflight, selected=(), *, drop_package_submit=False):
     cpp.mkdir()
     run_cpp = CPP["prepare"](cpp, bundle=bundle, parameter_cache=params, target_dir=target)
     binaries = {"rust": rust, "cpp": cpp / "host", "auditor": auditor,
-                "runtime": target / "debug" / ("libnoctium_runtime.dylib" if sys.platform == "darwin"
-                                                else "libnoctium_runtime.so")}
+                "runtime": cpp / "runtime" / CPP["LIBRARY"]}
     optional = prepare_optional(work, bundle, params, selected, binaries, drop_package_submit=drop_package_submit)
     pins = {key: digest(path) for key, path in binaries.items()}
     summary = dict(COMMON, impactSha256=IMPACT, witnessControlSha256=CONTROL,
                    genesis=CHAIN["GENESIS"], binaries=pins, preflightOnly=preflight)
     if preflight:
         return summary
+    summary["sourceReviewSha256"] = scalar_review.reviewed_sources()
     journal = work / "rust-journal"
     journal.mkdir(mode=0o700)
 
@@ -249,7 +284,7 @@ def replay(work, preflight, selected=(), *, drop_package_submit=False):
                                 cwd=ROOT, env=env, timeout=480, capture_output=True, check=True)
         return rust_report(result.stdout)
 
-    verified = audit({"rust": run_rust, "cpp": run_cpp, **optional}, auditor, params / "bls_midnight_2p7",
+    verified = audit({"rust": run_rust, "cpp": run_cpp, **optional}, auditor, params / "bls_midnight_2p9",
                      drop_package_submit=drop_package_submit)
     require(pins == {key: digest(path) for key, path in binaries.items()}, "build stability")
     return summary | verified
@@ -266,6 +301,13 @@ def main():
     if args.drop_package_submit and not (args.swift and args.android):
         parser.error("--drop-package-submit requires --swift and --android")
     selected = [host for host in OPTIONAL if getattr(args, host)]
+    try:  # Later errors can hold private output. These name public files only.
+        parameters()
+        verified_bundle()
+        if not args.preflight:
+            scalar_review.reviewed_sources()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
     signal.signal(signal.SIGTERM, CPP["terminate"])
     os.umask(0o077)
     for key in ("CARGO_BUILD_BUILD_DIR", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
@@ -283,4 +325,4 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError):
-        sys.exit("Native K7 build or public audit failed")
+        sys.exit("Native K9 build or public audit failed")

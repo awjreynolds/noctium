@@ -90,3 +90,7 @@ class PolicyReviews(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "expected a regular file"):
                         CHECK(self.root, self.reports)
                     path.write_bytes(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

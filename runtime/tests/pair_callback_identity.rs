@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{
     artifacts::digest,
     control::{InvocationTarget, Session, TypedProviderError, TypedResponse},
@@ -82,7 +80,7 @@ fn reply(request: &Json, value: &Json) -> serde_json::Result<TypedResponse> {
 }
 
 #[test]
-#[ignore = "requires fresh WitnessSource 3.2.1 witness binding and control artifacts"]
+#[ignore = "requires fresh WitnessSource witness binding and control artifacts"]
 fn emitted_pair_control_rejects_crossed_request_ids() -> anyhow::Result<()> {
     let fixture = Fixture::load("PairWitness")?;
     let relation = &fixture.relation;

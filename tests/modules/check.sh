@@ -7,7 +7,7 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/module-ledger.XXXXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 lake exe noctium compile tests/modules/Native.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/first"
 
 awk '/^def moduleContractRoot / { exit } { print }' tests/modules/Native.lean \
@@ -18,7 +18,7 @@ awk '/^def moduleContractRoot / { exit } { print }' tests/modules/Native.lean \
 } > "$scratch/ModuleConsumer.lean"
 lake env lean --root="$scratch" -o "$scratch/ModuleLibrary.olean" "$scratch/ModuleLibrary.lean"
 LEAN_PATH="$scratch:$PWD/.lake/build/lib/lean" .lake/build/bin/noctium compile "$scratch/ModuleConsumer.lean" \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/second"
 diff -r "$scratch/first" "$scratch/second"
 lake build Noctium.Verification
@@ -63,7 +63,7 @@ JS
 sed 's/type := .parameter "T", visibility := .public/type := .parameter "T", visibility := .private/' \
   tests/modules/Native.lean > "$scratch/PrivateModule.lean"
 if .lake/build/bin/noctium compile "$scratch/PrivateModule.lean" \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/rejected" > "$scratch/error" 2>&1; then
   echo 'A module alias exposed a private value' >&2
   exit 1

@@ -1,20 +1,21 @@
 {"targetProfile":
- {"zkir": "3.2.1",
-  "zkStdlib": "2.4.0",
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
   "schemaVersion": 1,
-  "qualification": "selected-native-subset-qualified",
-  "proofServer": "9.0.0",
-  "onchainRuntime": "4.0.1",
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
   "nativeSource":
-  {"tag": "zkir-3.2.1",
-   "revision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
    "repository": "https://github.com/midnightntwrk/midnight-zkir",
-   "reportedCliVersion": "midnight-zkir 3.2.0",
-   "declaredCrateVersion": "3.2.0"},
-  "name": "midnight-ledger-9-zkir-3.2.1",
-  "ledger": "9.1.0.1",
-  "circuits": "7.3.0"},
- "target": "midnight-ledger-9-zkir-3.2.1",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state":
  [{"name": "left", "kind": {"cell": "Native"}},
   {"name": "right", "kind": {"cell": "Native"}},
@@ -103,7 +104,7 @@
    {"storage": false,
     "op": "push",
     "expression": {"value": "2", "tag": "constant"},
-    "alignment": "field"},
+    "alignment": "bytes:1"},
    "op": "guarded",
    "guard":
    {"value": {"value": true, "tag": "bool"},
@@ -130,7 +131,7 @@
        "condition":
        {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
      "tag": "let",
-     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
      "body": {"tag": "reference", "name": "noctium_if_local_0"}},
     "alignment": "field"},
    "op": "guarded",
@@ -160,7 +161,7 @@
    {"storage": false,
     "op": "push",
     "expression": {"value": "3", "tag": "constant"},
-    "alignment": "field"},
+    "alignment": "bytes:1"},
    "op": "guarded",
    "guard":
    {"value":
@@ -174,7 +175,7 @@
       "condition":
       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
     "tag": "let",
-    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "body":
     {"yes":
      {"tag": "eq",
@@ -189,16 +190,14 @@
         "no": {"value": "0", "tag": "constant"},
         "condition":
         {"tag": "reference",
-         "name":
-         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+         "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
        "type": "UIntRange<8>",
        "tag": "cast"}},
      "tag": "select",
      "no": {"value": false, "tag": "bool"},
      "condition":
      {"tag": "reference",
-      "name":
-      "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
   {"operation":
    {"storage": true,
     "op": "push",
@@ -215,7 +214,7 @@
         "condition":
         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
       "tag": "let",
-      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
       "body":
       {"yes":
        {"tag": "eq",
@@ -230,19 +229,17 @@
           "no": {"value": "0", "tag": "constant"},
           "condition":
           {"tag": "reference",
-           "name":
-           "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+           "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
          "type": "UIntRange<8>",
          "tag": "cast"}},
        "tag": "select",
        "no": {"value": false, "tag": "bool"},
        "condition":
        {"tag": "reference",
-        "name":
-        "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+        "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
      "tag": "let",
      "name":
-     "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
      "body": {"value": "31", "tag": "constant"}},
     "alignment": "field"},
    "op": "guarded",
@@ -258,7 +255,7 @@
       "condition":
       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
     "tag": "let",
-    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "body":
     {"yes":
      {"tag": "eq",
@@ -273,16 +270,14 @@
         "no": {"value": "0", "tag": "constant"},
         "condition":
         {"tag": "reference",
-         "name":
-         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+         "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
        "type": "UIntRange<8>",
        "tag": "cast"}},
      "tag": "select",
      "no": {"value": false, "tag": "bool"},
      "condition":
      {"tag": "reference",
-      "name":
-      "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
   {"operation": {"op": "insert", "n": 1},
    "op": "guarded",
    "guard":
@@ -297,7 +292,7 @@
       "condition":
       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
     "tag": "let",
-    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "body":
     {"yes":
      {"tag": "eq",
@@ -312,21 +307,19 @@
         "no": {"value": "0", "tag": "constant"},
         "condition":
         {"tag": "reference",
-         "name":
-         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+         "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
        "type": "UIntRange<8>",
        "tag": "cast"}},
      "tag": "select",
      "no": {"value": false, "tag": "bool"},
      "condition":
      {"tag": "reference",
-      "name":
-      "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
   {"operation":
    {"storage": false,
     "op": "push",
     "expression": {"value": "3", "tag": "constant"},
-    "alignment": "field"},
+    "alignment": "bytes:1"},
    "op": "guarded",
    "guard":
    {"value":
@@ -340,7 +333,7 @@
       "condition":
       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
     "tag": "let",
-    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "body":
     {"yes":
      {"tag": "eq",
@@ -358,16 +351,14 @@
          "no": {"value": "0", "tag": "constant"},
          "condition":
          {"tag": "reference",
-          "name":
-          "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+          "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
         "type": "UIntRange<8>",
         "tag": "cast"}}},
      "tag": "select",
      "no": {"value": false, "tag": "bool"},
      "condition":
      {"tag": "reference",
-      "name":
-      "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
   {"operation":
    {"storage": true,
     "op": "push",
@@ -384,7 +375,7 @@
         "condition":
         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
       "tag": "let",
-      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
       "body":
       {"yes":
        {"tag": "eq",
@@ -403,18 +394,17 @@
            "condition":
            {"tag": "reference",
             "name":
-            "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+            "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
           "type": "UIntRange<8>",
           "tag": "cast"}}},
        "tag": "select",
        "no": {"value": false, "tag": "bool"},
        "condition":
        {"tag": "reference",
-        "name":
-        "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+        "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
      "tag": "let",
      "name":
-     "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
      "body": {"value": "32", "tag": "constant"}},
     "alignment": "field"},
    "op": "guarded",
@@ -430,7 +420,7 @@
       "condition":
       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
     "tag": "let",
-    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "body":
     {"yes":
      {"tag": "eq",
@@ -448,16 +438,14 @@
          "no": {"value": "0", "tag": "constant"},
          "condition":
          {"tag": "reference",
-          "name":
-          "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+          "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
         "type": "UIntRange<8>",
         "tag": "cast"}}},
      "tag": "select",
      "no": {"value": false, "tag": "bool"},
      "condition":
      {"tag": "reference",
-      "name":
-      "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
   {"operation": {"op": "insert", "n": 1},
    "op": "guarded",
    "guard":
@@ -472,7 +460,7 @@
       "condition":
       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
     "tag": "let",
-    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "body":
     {"yes":
      {"tag": "eq",
@@ -490,16 +478,14 @@
          "no": {"value": "0", "tag": "constant"},
          "condition":
          {"tag": "reference",
-          "name":
-          "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+          "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
         "type": "UIntRange<8>",
         "tag": "cast"}}},
      "tag": "select",
      "no": {"value": false, "tag": "bool"},
      "condition":
      {"tag": "reference",
-      "name":
-      "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
+      "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}}},
   {"operation": {"op": "dup"},
    "op": "guarded",
    "guard":
@@ -552,7 +538,7 @@
    {"storage": false,
     "op": "push",
     "expression": {"value": "2", "tag": "constant"},
-    "alignment": "field"},
+    "alignment": "bytes:1"},
    "op": "guarded",
    "guard":
    {"value": {"value": true, "tag": "bool"},
@@ -585,7 +571,7 @@
        "condition":
        {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
      "tag": "let",
-     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
      "body": {"tag": "reference", "name": "noctium_if_local_1"}},
     "alignment": "field"},
    "op": "guarded",
@@ -621,7 +607,7 @@
    {"storage": false,
     "op": "push",
     "expression": {"value": "3", "tag": "constant"},
-    "alignment": "field"},
+    "alignment": "bytes:1"},
    "op": "guarded",
    "guard":
    {"value": {"value": true, "tag": "bool"},
@@ -654,7 +640,7 @@
        "condition":
        {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxx"}}},
      "tag": "let",
-     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
      "body": {"value": "42", "tag": "constant"}},
     "alignment": "field"},
    "op": "guarded",
@@ -694,7 +680,7 @@
   {"storage": false,
    "op": "push",
    "expression": {"value": "4", "tag": "constant"},
-   "alignment": "field"},
+   "alignment": "bytes:1"},
   {"storage": true,
    "op": "push",
    "expression": {"tag": "reference", "name": "observedAfter"},

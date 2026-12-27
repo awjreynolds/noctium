@@ -32,8 +32,8 @@ private def view (tag : String) (deploy tip : UInt64) : Node :=
       else none
     cold := fun address hash =>
       if address ≠ "contract" then none
-      else if hash ∈ [block tag deploy, block tag 5] then some (1482, deployedState)
-      else if hash ∈ [block tag 7, block tag 9] then some (1482, calledState)
+      else if hash ∈ [block tag deploy, block tag 5] then some (1486, deployedState)
+      else if hash ∈ [block tag 7, block tag 9] then some (1486, calledState)
       else none }
 
 private def verify : Except String Unit := do

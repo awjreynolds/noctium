@@ -127,7 +127,7 @@ def bindClaim (withArguments : _root_.Bool) (c : Witness.Compiled) :
   let op := {subject.entry with circuit := c.circuit}
   let (plan, relation) ← Backend.Zkir.lowerPrunedEntrypoint subject.contract.state op .rangeAndAssertions
   Witness.bindEntrypoint c relation subject.contract.name "claim"
-    (subject.contract.name ++ ".claim.zkir") "midnight-ledger-9-zkir-3.2.1"
+    (subject.contract.name ++ ".claim.zkir") "midnight-ledger-10-zkir-4.0.0-rc.2"
     ((plan.reads.drop (Backend.Impact.publicInputReadCount op.circuit.inputs)).flatMap (·.bindings))
     op.callInputs
 

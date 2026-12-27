@@ -1,30 +1,39 @@
 {
-  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
-  "runtime": "0.21.0",
-  "sourceSha256": "f9ce6bc17ed3f047ec3a33d63d979dbaa32709ccc83fc6240ce8aa885ffa5080",
-  "compactContractInfoSha256": "727c5ed9c9a59c023cba40bdbefe4c27d73b72eef5bde14a32a640fae88f3691",
-  "compactDeclarationSha256": "f5439d55a4c45b42e4cbd424c82ee3d1ad7b3b652854b0529542f2dcace97849",
+  "commit": "120523d22e8ed67cbe6c7dc0d1f73e6fdceff454",
+  "compiler": "0.38.0 (d542da7d7 2026-12-18)",
+  "runtime": "0.23.0",
+  "sourceSha256": "9b64393948a1476bd2328f43ec9bcd9f6cba26bd77d1dc0ed1887fb42be464a9",
+  "compactContractInfoSha256": "e428f5225cbc483a31889d175890e23c119c11e0a439490a124e2092a28bb7b3",
+  "compactDeclarationSha256": "d2771538e9483d6db1c1e2a4d49ace7848f6f2113c72530a450e0e93821880d1",
   "inputType": "Uint<0..1>",
   "exclusiveBound": "1",
   "input": "0",
   "outputTypes": [
-    "Bytes<0>",
-    "Uint<0..1>",
     "Bytes<2>",
+    "Uint<0..1>",
+    "Bytes<4>",
     "Uint<0..1>"
   ],
-  "exact": [],
+  "exact": [
+    0,
+    0
+  ],
   "exactDecoded": "0",
   "padded": [
+    0,
+    0,
     0,
     0
   ],
   "paddedDecoded": "0",
   "nonzeroTrailingBytes": [
+    0,
+    0,
     9,
     7
   ],
   "nonzeroTrailingDecoded": "0",
   "value1Rejected": true,
+  "otherVersionRejected": true,
   "boolRejected": true
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    artifacts::{self, Role},
     assembly::NativeIntent,
     client::ContractEvent,
     proof::{IrMaintenanceAction, build_ir_update},
@@ -9,22 +10,16 @@ use anyhow::{Context, ensure};
 use futures::executor::block_on;
 use ledger::{error::TransactionInvalid, structure::ContractDeploy};
 use onchain_runtime::state::{
-    ContractMaintenanceAuthority, ContractMaintenanceVerifyingKey, ContractOperation,
-    ContractState, EntryPointBuf,
+    ContractMaintenanceAuthority, ContractMaintenanceVerifyingKey, ContractState, EntryPointBuf,
 };
-use rand::{Rng, SeedableRng, rngs::StdRng};
-use std::env;
-use transient_crypto::proofs::VerifierKey;
+use rand::{SeedableRng, rngs::StdRng};
+use std::{env, path::Path};
 
 #[test]
 #[ignore = "deploys and updates one development contract on the funded loopback node"]
 fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
     block_on(async {
-        let endpoint = env::var("NOCTIUM_IR_MAINTENANCE_NODE")?;
-        ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "expected the funded loopback node"
-        );
+        let endpoint = live_endpoint()?;
         let cache = ProofCache::new(
             env::var("NOCTIUM_IR_MAINTENANCE_PARAMETER_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,
@@ -38,19 +33,23 @@ fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
         let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
         let entry = EntryPointBuf(b"knownOperation".to_vec());
         let sibling = EntryPointBuf(b"sibling".to_vec());
-        let ir = include_bytes!("../../../tests/zkir321/boolean-deserialization-contract.zkir");
-        ensure!(IrSource::load(&ir[..]).is_ok(), "test IR is invalid");
-        let verifier: VerifierKey = rng.r#gen();
+        let bundle = artifacts::verify(
+            Path::new(&env::var("NOCTIUM_IR_MAINTENANCE_BUNDLE")?),
+            Some(&env::var("NOCTIUM_IR_MAINTENANCE_MANIFEST")?),
+        )?;
+        let ir = bundle.file(Role::Circuit)?;
+        ensure!(IrSource::load(ir).is_ok(), "compiled circuit is invalid");
+        let verifier = bundle.check_keys(&crate::circuit_keys::local_parameters()?)?;
         let mut ready = ContractState::<Db>::default();
         ready.operations = ready
             .operations
             .insert(
                 entry.clone(),
-                ContractOperation::new(Some(verifier.clone()), None),
+                verifier.operation(),
             )
             .insert(
                 sibling.clone(),
-                ContractOperation::new(Some(verifier), None),
+                verifier.operation(),
             );
         ready.maintenance_authority = ContractMaintenanceAuthority {
             committee: vec![ContractMaintenanceVerifyingKey::Schnorr(
@@ -67,7 +66,7 @@ fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
         let (_, proved_deployment) = deployment
             .prove(
                 crate::funding::CONTRACT_SEGMENT,
-                builtin_zkir::LocalProvingProvider {
+                zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                     rng: StdRng::from_entropy(),
                     resolver: &funded.dust,
                     params: &funded.dust_parameters,
@@ -96,7 +95,7 @@ fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
             &mut rng,
         )?;
         let insert =
-            crate::native_client::prove_maintenance(&insert_draft, &start.state.parameters)?;
+            crate::native_client::proofless_maintenance(&insert_draft)?;
         let (_, inserted_receipt) = funded.finalize(&insert).await?;
         ensure!(
             inserted_receipt.event == ContractEvent::Maintain,
@@ -117,10 +116,7 @@ fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
         };
         let stale_draft = NativeIntent::empty(&mut rng, Timestamp::from_secs(ttl - 1))
             .add_maintenance_update(insert_update.clone());
-        let stale = crate::native_client::prove_maintenance(
-            &stale_draft,
-            &stale_snapshot.state.parameters,
-        )?;
+        let stale = crate::native_client::proofless_maintenance(&stale_draft)?;
         let stale_transaction = crate::funding::one_intent(
             &start.chain.network_id,
             crate::funding::CONTRACT_SEGMENT,
@@ -164,10 +160,7 @@ fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
             ttl,
             &mut rng,
         )?;
-        let remove = crate::native_client::prove_maintenance(
-            &remove_draft,
-            &stale_snapshot.state.parameters,
-        )?;
+        let remove = crate::native_client::proofless_maintenance(&remove_draft)?;
         let (_, removed_receipt) = funded.finalize(&remove).await?;
         ensure!(
             removed_receipt.event == ContractEvent::Maintain,
@@ -192,6 +185,8 @@ fn finalizes_ir_insert_and_remove() -> anyhow::Result<()> {
                     "address": address_hex,
                     "operation": "knownOperation",
                     "sibling": "sibling",
+                    "irHex": hex::encode(ir),
+                    "irSha256": artifacts::digest(ir),
                     "insertDataToSignHex": hex::encode(insert_update.data_to_sign()),
                     "removeDataToSignHex": hex::encode(remove_update.data_to_sign()),
                     "deployment": deployed,

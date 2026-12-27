@@ -61,7 +61,7 @@ across generated files. This check does not establish native semantics. -/
 private def checkLayout (plan binding control call : Json) : Except String Unit := do
   let target := json% {"contractName":"TypedWitness.PairWitness","entrypoint":"claim",
     "kind":"entrypoint","nativeCircuitFile":"TypedWitness.PairWitness.claim.zkir",
-    "targetProfile":"midnight-ledger-9-zkir-3.2.1"}
+    "targetProfile":"midnight-ledger-10-zkir-4.0.0-rc.2"}
   let inputs := json% [
     {"name":"expected","type":"UIntRange<256>","visibility":"public"},
     {"name":"request.amount","type":"Native","visibility":"private"},

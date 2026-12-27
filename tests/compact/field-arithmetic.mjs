@@ -6,14 +6,14 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/field-arithmetic.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/field-arithmetic.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const runtimeDirectory = resolve(runtimeArgument);
 const version = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/, `expected pinned Compact 0.36.1 compiler, got ${version}`);
+assert.match(version, /^0\.38\.0 \(d542da7d7/, `expected pinned Compact 0.38.0 compiler, got ${version}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/FieldArithmetic.compact');
@@ -22,13 +22,13 @@ mkdirSync(experiments, {recursive: true});
 const scratch = mkdtempSync(join(experiments, 'field-arithmetic-'));
 
 function compile(sourcePath, target) {
-  return spawnSync(compactc, ['--skip-zk', sourcePath, target], {encoding: 'utf8'});
+  return spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', sourcePath, target], {encoding: 'utf8'});
 }
 
 function rejectsFieldOperation(name, expression, resultType, message) {
   const sourcePath = join(scratch, `${name}.compact`);
   const target = join(scratch, `${name}-output`);
-  writeFileSync(sourcePath, `pragma language_version 0.28;\nimport CompactStandardLibrary;\n\nexport pure circuit probe(value: Field): ${resultType} {\n  return ${expression};\n}\n`);
+  writeFileSync(sourcePath, `pragma language_version 0.30;\nimport CompactStandardLibrary;\n\nexport pure circuit probe(value: Field): ${resultType} {\n  return ${expression};\n}\n`);
   const result = compile(sourcePath, target);
   assert.notEqual(result.status, 0, `${name} unexpectedly compiled`);
   assert.match(result.stderr || result.stdout, message, `${name} did not fail at the expected boundary`);
@@ -63,7 +63,7 @@ try {
   const result = compile(source, generated);
   assert.equal(result.status, 0, `Compact compilation failed:\n${result.stderr || result.stdout}`);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;

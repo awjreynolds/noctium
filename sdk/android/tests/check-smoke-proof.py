@@ -16,13 +16,12 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 AAR = runpy.run_path(str(HERE / "check-android-aar.py"))
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 TARGET = HERE.parents[2] / "profiles" / f"{PROFILE}-target.json"
 OPERATION = "TypedWitness.ScalarWitness.claim"
-K7_SHA256 = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
-K9_SHA256 = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
-CLAIM_PLAN = "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c"
-CLAIM_CIRCUIT = "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e"
+SRS_SHA256 = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+CLAIM_PLAN = "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b"
+CLAIM_CIRCUIT = "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2"
 CLAIM_INPUTS = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
 LIB = "lib/arm64-v8a/libnoctium_jni.so"
 BUNDLE = "assets/proof/bundle/"
@@ -50,18 +49,17 @@ def parse(data):
 
 
 def check_bundle(apk, names, pin, *, private_claim=False):
-    k, srs, operation = ((9, K9_SHA256, "PrivateClaim.claim") if private_claim
-                         else (7, K7_SHA256, OPERATION))
+    operation = "PrivateClaim.claim" if private_claim else OPERATION
     descriptor = parse(apk.read("assets/proof/target.json"))
     require(descriptor.get("profile") == PROFILE, "wrong descriptor profile")
     require(set(descriptor) == {"abiVersion", "profile", "trustedManifestSha256",
                                 "proofParametersSha256", "k", "ttl"}
             and type(descriptor["abiVersion"]) is int and descriptor["abiVersion"] == 1
-            and type(descriptor["k"]) is int and descriptor["k"] == k
+            and type(descriptor["k"]) is int and descriptor["k"] == 9
             and type(descriptor["ttl"]) is int and 0 < descriptor["ttl"] < 2**64,
-            "expected a K9 claim target descriptor" if private_claim else "expected a K7 witness target descriptor")
-    require(descriptor["proofParametersSha256"] == digest(apk.read("assets/proof/srs")) == srs,
-            f"wrong K{k} proof parameters")
+            f"expected a K9 target descriptor for {operation}")
+    require(descriptor["proofParametersSha256"] == digest(apk.read("assets/proof/srs")) == SRS_SHA256,
+            "wrong K9 proof parameters")
     raw = apk.read(BUNDLE + "manifest.json")
     require(descriptor["trustedManifestSha256"] == digest(raw) == pin,
             "trusted manifest digest mismatch")
@@ -69,9 +67,9 @@ def check_bundle(apk, names, pin, *, private_claim=False):
     target_bytes = TARGET.read_bytes()
     profile = parse(target_bytes)
     require(manifest.get("kind") == "noctium-public-entrypoint-bundle"
-            and type(manifest.get("schemaVersion")) is int and manifest["schemaVersion"] == 1
+            and type(manifest.get("schemaVersion")) is int and manifest["schemaVersion"] == 2
             and manifest.get("profile") == profile["name"] == PROFILE
-            and manifest.get("ledgerRevision") == "a2b30128ca4b660b73a068e29b56b48ede8c9a74"
+            and manifest.get("ledgerRevision") == "e95ea686c5c586be7607af360b24f8e296cf6114"
             and manifest.get("zkirRevision") == profile["nativeSource"]["revision"]
             and apk.read(BUNDLE + "profile/target.json") == target_bytes,
             "wrong bundle profile")
@@ -118,8 +116,8 @@ def check_bundle(apk, names, pin, *, private_claim=False):
     for key in ("prover", "verifier"):
         require(apk.getinfo(BUNDLE + "keys/entrypoint." + key).file_size > 0, "empty proof key")
     return {"profile": PROFILE, "profileSha256": digest(target_bytes), "operation": operation,
-            "manifestSha256": pin, "circuitSha256": digest(circuit), "k": k,
-            "proofParametersSha256": srs, "ttl": descriptor["ttl"]}
+            "manifestSha256": pin, "circuitSha256": digest(circuit), "k": 9,
+            "proofParametersSha256": SRS_SHA256, "ttl": descriptor["ttl"]}
 
 
 def packages(aar_path, apk_path, pin, *, private_claim=False):

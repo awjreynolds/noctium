@@ -1,6 +1,7 @@
 import Noctium.Verification.ImpactScheduleComparison
 import proofs.ConfidentialTokenMintSupply
 import proofs.ConfidentialTokenMintNativeSupply
+import proofs.StoredOperands
 
 namespace OpenZeppelinPort.ConfidentialTokenMintNativeImpact
 
@@ -34,20 +35,20 @@ private def slotOperand := Json.mkObj [("tag", .str "constant"), ("value", .str 
 private def indexJson (slot : Nat) : Json :=
   Json.mkObj [("op", .str "index"), ("slot", toJson slot), ("pushPath", .bool Bool.false)]
 
-private def pushJson (storage : _root_.Bool) (value : Json) : Json :=
-  Json.mkObj [("op", .str "push"), ("storage", .bool storage), ("alignment", .str "field"),
+private def pushJson (storage : _root_.Bool) (alignment : String) (value : Json) : Json :=
+  Json.mkObj [("op", .str "push"), ("storage", .bool storage), ("alignment", .str alignment),
     ("expression", value)]
 
 def expectedPlan : Json :=
   Json.mkObj [("operations", .arr #[
     Json.mkObj [("op", .str "dup")], indexJson 6,
-    Json.mkObj [("op", .str "popeq"), ("alignment", .str "field"), ("expression", oldOperand)],
-    pushJson Bool.false slotOperand, pushJson Bool.true newOperand,
+    Json.mkObj [("op", .str "popeq"), ("alignment", .str "bytes:16"), ("expression", oldOperand)],
+    pushJson Bool.false "bytes:1" slotOperand, pushJson Bool.true "bytes:16" newOperand,
     Json.mkObj [("op", .str "insert"), ("n", toJson (1 : Nat))]])]
 
 private def schedule : List ScheduledOperation :=
-  [⟨none, .dup⟩, ⟨none, .index 6 Bool.false none⟩, ⟨none, .popeq "field" oldOperand⟩,
-   ⟨none, .push Bool.false "field" slotOperand⟩, ⟨none, .push Bool.true "field" newOperand⟩,
+  [⟨none, .dup⟩, ⟨none, .index 6 Bool.false none⟩, ⟨none, .popeq "bytes:16" oldOperand⟩,
+   ⟨none, .push Bool.false "bytes:1" slotOperand⟩, ⟨none, .push Bool.true "bytes:16" newOperand⟩,
    ⟨none, .insert 1⟩]
 
 private theorem decoded : decodePlanOperations expectedPlan = .ok schedule := by
@@ -72,16 +73,23 @@ private theorem readUInt (fuel : Nat) (ctx : EvalContext) (env : EvalEnv)
 private theorem fieldCast (ctx : EvalContext) (env : EvalEnv)
     (modulus : ctx.modulus = Field.modulus) (n : Nat) (bounded : n ≤ uint128Max)
     (raw : Json) (child : evaluate 3 ctx env raw = some (.uint uint128Max n)) :
-    evaluateAligned 4 ctx env "field" (castJson .native raw) = some (field (scalar n)) := by
+    evaluateAligned 4 ctx env "bytes:16" (castJson .native raw) =
+      some (sized 16 (scalar n)) := by
   have shape : ImpactExpressionNode.decode (castJson .native raw) =
       .ok (.cast (NativeExpression.typeName .native) raw) := by with_unfolding_all rfl
   have fits : n < ctx.modulus := modulus.symm ▸ Nat.lt_of_le_of_lt bounded uint128_model_bounds.2.2
-  unfold evaluateAligned
-  rw [evaluate_decoded 3 ctx env shape]
-  simp [evaluateNode, child, ImpactScalarType.parseScalarTypeName_native,
-    ImpactScalarPrimitives.cast, validUInt ctx modulus _ _ uint128_model_bounds.1 bounded,
-    ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.nativeLiteral, fits]
-  rfl
+  have small : (scalar n).val = n :=
+    scalar_no_wrap n (Nat.lt_of_le_of_lt bounded uint128_model_bounds.2.2)
+  refine StoredOperands.sized_operand 16 ?_ ⟨by decide, by decide, ?_⟩
+  · rw [evaluate_decoded 3 ctx env shape, small]
+    simp [evaluateNode, child, ImpactScalarType.parseScalarTypeName_native,
+      ImpactScalarPrimitives.cast, validUInt ctx modulus _ _ uint128_model_bounds.1 bounded,
+      ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.nativeLiteral, fits]
+    rfl
+  · change (scalar n).val < 256 ^ 16
+    rw [small]
+    unfold uint128Max at bounded
+    omega
 
 private theorem sumOperand (ctx : EvalContext) (env : EvalEnv)
     (modulus : ctx.modulus = Field.modulus) (old value : Nat)
@@ -119,13 +127,8 @@ private theorem sumOperand (ctx : EvalContext) (env : EvalEnv)
 
 private theorem slotField (ctx : EvalContext) (env : EvalEnv)
     (modulus : ctx.modulus = Field.modulus) :
-    evaluateAligned 4 ctx env "field" slotOperand = some (field (scalar 6)) := by
-  have shape : ImpactExpressionNode.decode slotOperand =
-      .ok (.native (toString (6 : Nat))) := by with_unfolding_all rfl
-  unfold evaluateAligned
-  rw [evaluate_decoded 3 ctx env shape]
-  simp only [evaluateNode, ImpactDecimal.parseCanonical_toString, modulus]
-  rfl
+    evaluateAligned 4 ctx env "bytes:1" slotOperand = some (slotKey 6) :=
+  StoredOperands.slot_operand 6 (by decide) modulus (by with_unfolding_all rfl)
 
 /-- Extract the six scalar operations at positions 54 through 59. Validate
 the physical cell and the final read declaration before evaluating operands. -/
@@ -134,8 +137,9 @@ def projectImpact (raw : Json) : Except String Json := do
       (← raw.getObjValAs? String "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
       (← raw.getObjValAs? String "entrypoint") == "mint" &&
       (← raw.getObjValAs? String "nativeCircuitFile") == "OpenZeppelinPort.ConfidentialToken.mint.zkir" &&
-      (← raw.getObjValAs? String "target") == TargetProfile.selected321.name &&
-      (← raw.getObjVal? "targetProfile") == toJson TargetProfile.selected321 do
+      (← raw.getObjValAs? String "target") == TargetProfile.current.name &&
+      (← raw.getObjVal? "targetProfile") == toJson TargetProfile.current &&
+      NativeRelationJson.currentPlan raw ["callInputs", "constructor"] do
     throw "wrong mint Impact identity or target"
   let states ← (← raw.getObjVal? "state").getArr?
   let reads ← (← raw.getObjVal? "reads").getArr?
@@ -177,7 +181,7 @@ theorem evaluate_supply (plan : Json)
   unfold ImpactPlanAgreement.evaluatePlan
   rw [decoded]
   change (schedule.mapM (evaluateScheduledOperation 4 ctx env)).map List.flatten = _
-  have observed : evaluateAligned 4 ctx env "field" oldOperand = some (field (scalar old)) :=
+  have observed : evaluateAligned 4 ctx env "bytes:16" oldOperand = some (sized 16 (scalar old)) :=
     fieldCast ctx env modulus old ho _ (readUInt 2 ctx env modulus _ _ supply ho)
   have narrowed := sumOperand ctx env modulus old value supply amount ho hv
   simp only [schedule, List.mapM_cons, List.mapM_nil, evaluateScheduledOperation,
@@ -185,12 +189,12 @@ theorem evaluate_supply (plan : Json)
     slotField ctx env modulus]
   by_cases fits : old + value ≤ uint128Max
   · rw [ite_eq_left fits] at narrowed ⊢
-    have payload : evaluateAligned 4 ctx env "field" newOperand =
-        some (field (scalar (old + value))) := fieldCast ctx env modulus _ fits _ narrowed
+    have payload : evaluateAligned 4 ctx env "bytes:16" newOperand =
+        some (sized 16 (scalar (old + value))) := fieldCast ctx env modulus _ fits _ narrowed
     rw [payload]
     rfl
   · rw [ite_eq_right fits] at narrowed ⊢
-    have payload : evaluateAligned 4 ctx env "field" newOperand = none := by
+    have payload : evaluateAligned 4 ctx env "bytes:16" newOperand = none := by
       have shape : ImpactExpressionNode.decode newOperand =
           .ok (.cast (NativeExpression.typeName .native) (castJson (.uint uint128Max) addition)) := by
         with_unfolding_all rfl
@@ -202,28 +206,29 @@ theorem evaluate_supply (plan : Json)
 
 def successor (slots : List Slot) (stack : List NativeState.Node) (reads : List Cell)
     (old next : Scalar) : Machine :=
-  ⟨.vector (slots.set 6 (.cell (field next))) :: stack, reads ++ [field old]⟩
+  ⟨.vector (slots.set 6 (.cell (sized 16 next))) :: stack, reads ++ [sized 16 old]⟩
 
 /-- The equality check consumes the actual aligned slot, then insert replaces
 only slot 6. The rest of the stack and the previous read tape are arbitrary. -/
 theorem supply_execution (slots : List Slot) (stack : List NativeState.Node) (reads : List Cell)
-    (old next : Scalar) (found : slots[6]? = some (.cell (field old))) :
+    (old next : Scalar) (found : slots[6]? = some (.cell (sized 16 old))) :
     NativeState.run (supplyOps old next) ⟨.vector slots :: stack, reads⟩ =
       some (successor slots stack reads old next) := by
   unfold supplyOps
   rw [run_dup, run_index_vector _ _ _ _ _ _ _ found]
-  change NativeState.run (.popeq _ :: _) ⟨.cell (field old) :: .vector slots :: stack, reads⟩ = _
+  change NativeState.run (.popeq _ :: _) ⟨.cell (sized 16 old) :: .vector slots :: stack, reads⟩ = _
   rw [run_popeq, ite_eq_left rfl, run_push, run_push,
     run_insert_vector_cell _ _ _ _ _ _ _ found (by decide)]
   rfl
 
 theorem stale_read_rejected (slots : List Slot) (stack : List NativeState.Node) (reads : List Cell)
-    (actual old next : Scalar) (found : slots[6]? = some (.cell (field actual)))
+    (actual old next : Scalar) (found : slots[6]? = some (.cell (sized 16 actual)))
     (changed : actual ≠ old) :
     NativeState.run (supplyOps old next) ⟨.vector slots :: stack, reads⟩ = none := by
   unfold supplyOps
   rw [run_dup, run_index_vector _ _ _ _ _ _ _ found]
-  change NativeState.run (.popeq _ :: _) ⟨.cell (field actual) :: .vector slots :: stack, reads⟩ = _
+  change NativeState.run (.popeq _ :: _)
+    ⟨.cell (sized 16 actual) :: .vector slots :: stack, reads⟩ = _
   rw [run_popeq, ite_eq_right]
   exact fun h => changed (congrArg Cell.value h)
 
@@ -236,11 +241,10 @@ theorem checked_supply_trace {bytes : ArtifactBytes.Bytes} (checked : checkImpac
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
-    (targetUnbound : totalSupplyTargetUnbound ctx)
     (bound : w "%input_value" = value)
     (sat : CircuitSatisfies hash supplyProgram ⟨[old], []⟩ w publicGroups)
     (slots : List Slot) (stack : List NativeState.Node) (reads : List Cell)
-    (found : slots[6]? = some (.cell (field old))) :
+    (found : slots[6]? = some (.cell (sized 16 old))) :
     let afterRead := ("oldSupply", Value.uint uint128Max old.val) :: env
     let total := old.val + value.val
     ∃ plan ops, (ArtifactBytes.parse bytes).bind projectImpact = .ok plan ∧
@@ -264,7 +268,7 @@ theorem checked_supply_trace {bytes : ArtifactBytes.Bytes} (checked : checkImpac
     rw [evaluate_supply plan matched ctx afterRead modulus _ _ observed kept ho hv,
       ite_eq_left fits, same]
   · exact mint_supply_suffix_representable ctx env state _ _ modulus supplyCell amount
-      ho hv targetUnbound fits
+      ho hv fits
   · exact (trace_iff_run _ _ _).mpr (supply_execution _ _ _ _ _ found)
 
 /-- Exercise the byte parser and the production decoder before checking
@@ -286,8 +290,11 @@ def run (impactPath : System.FilePath) : IO Unit := do
   unless checkImpact bytes do
     throw (IO.userError "mint Impact supply projection mismatch")
   let raw := ArtifactBytes.tree bytes
+  IO.ofExcept (NativeRelationJson.refuseLayouts
+    (fun plan => checkImpact plan.compress.toUTF8.data.toList) raw)
   rejectChange raw 55 (indexJson 7)
   let changed := Json.obj ((← IO.ofExcept addition.getObj?).insert "right" (refJson "oldSupply"))
-  rejectChange raw 58 (pushJson Bool.true (castJson .native (castJson (.uint uint128Max) changed)))
+  rejectChange raw 58 (pushJson Bool.true "bytes:16"
+    (castJson .native (castJson (.uint uint128Max) changed)))
 
 end OpenZeppelinPort.ConfidentialTokenMintNativeImpact

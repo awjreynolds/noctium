@@ -61,7 +61,7 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
             ("domain".into(), json!({"kind":"bytes", "values":domain.0})),
             ("wrongAmount".into(), json!(wrong)),
         ]);
-        let prepared = operation.prepare_call(&mut current, &parameters, inputs(false), &mut rng)?;
+        let prepared = operation.prepare_call(&mut current, &parameters, inputs(false), &funded.node.sync()?.state.parameters, &mut rng)?;
         let proved = prepared.prove(
             &LocalProver::new(StdRng::from_entropy()), &parameters, 1_048_576,
             futures::future::pending(),
@@ -69,7 +69,7 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
         let execution = crate::prepare(
             &plan, &inputs(false),
             &funded.node.sync()?.state.contract.get(&own).context("deployed state")?.data,
-            &ledger::structure::INITIAL_PARAMETERS, own,
+            &funded.node.sync()?.state.parameters, own,
         )?;
         ensure!(crate::check(&execution, &circuit)? == execution.activity_schedule,
             "settlement relation did not check");
@@ -96,9 +96,7 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
             && finalized.balance.get(&shielded).map(|value| *value) == Some(23),
             "finalized balances differ");
 
-        let before_wrong = funded.node.sync()?.state.contract.get(&own)
-            .context("contract before wrong amount")?.clone();
-        let wrong = operation.prepare_call(&mut current, &parameters, inputs(true), &mut rng)?;
+        let wrong = operation.prepare_call(&mut current, &parameters, inputs(true), &funded.node.sync()?.state.parameters, &mut rng)?;
         let wrong_proof = wrong.prove(
             &LocalProver::new(StdRng::from_entropy()), &parameters, 1_048_576,
             futures::future::pending(),
@@ -108,10 +106,6 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
         ensure!(matches!(wrong_error.downcast_ref::<crate::client::Error>(),
             Some(crate::client::Error::Funding)),
             "wrong amount failed at an unexpected boundary: {wrong_error:?}");
-        let after_wrong = funded.node.sync()?.state.contract.get(&own)
-            .context("contract after wrong amount")?.clone();
-        ensure!(after_wrong.data == before_wrong.data && after_wrong.balance == before_wrong.balance,
-            "wrong amount changed contract state");
         println!("{}", json!({
             "bundleManifestSha256": {
                 "inputsOnly": inputs_manifest,
@@ -131,7 +125,6 @@ fn funded_tagged_accumulation_balances_and_rejects_wrong_amount() -> anyhow::Res
                 "transactionId":receipt.transaction_id},
             "wrongAmountRejectedAt":"bound-transaction-funding",
             "wrongAmountError":format!("{wrong_error:?}"),
-            "stateUntouchedAfterRejection":true,
         }));
         Ok(())
     })

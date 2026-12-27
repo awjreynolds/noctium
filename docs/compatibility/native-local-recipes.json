@@ -1,0 +1,137 @@
+{
+  "docs/development/transitive-language-version-receipt.json": {
+    "scope": "Compact and Noctium reject an incompatible version requirement in an imported module before they emit anything",
+    "files": [
+      "tests/compact/language-version.sh",
+      "tests/source-api-requirement.sh"
+    ]
+  },
+  "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": {
+    "scope": "C snapshot pages of a nested List of opaque bytes, compared with Compact",
+    "files": [
+      "tests/DeepOpaqueBytesList.lean",
+      "tests/compact/DeepOpaqueBytesList.compact",
+      "tests/compact/deep-opaque-bytes-list.mjs",
+      "runtime/tests/deep_opaque_bytes_list.rs"
+    ],
+    "emit": "tests/DeepOpaqueBytesList.lean",
+    "roles": [
+      "ledger",
+      "witness"
+    ],
+    "entries": [
+      "DeepOpaqueBytesList.clear",
+      "DeepOpaqueBytesList.push",
+      "DeepOpaqueBytesList.inspect",
+      "DeepOpaqueBytesList.pop"
+    ]
+  },
+  "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": {
+    "scope": "Packaged macOS ARM64 Swift pages of a nested List of opaque bytes, compared with Compact",
+    "files": [
+      "tests/DeepOpaqueBytesList.lean",
+      "tests/compact/DeepOpaqueBytesList.compact",
+      "tests/compact/deep-opaque-bytes-list.mjs",
+      "runtime/tests/deep_opaque_bytes_list.rs",
+      "tests/swift-snapshot-pages.sh",
+      "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/plan.impact.json",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterBinaryPush.state",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterFinalPop.state",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/compact.json"
+    ],
+    "emit": "tests/DeepOpaqueBytesList.lean",
+    "roles": [
+      "ledger",
+      "witness"
+    ],
+    "entries": [
+      "DeepOpaqueBytesList.clear",
+      "DeepOpaqueBytesList.push",
+      "DeepOpaqueBytesList.inspect",
+      "DeepOpaqueBytesList.pop"
+    ]
+  },
+  "tests/swift-nested-field-bool-map-evidence.json": {
+    "scope": "Packaged macOS ARM64 Swift pages of a nested Map from Field to Bool, compared with Compact. The Rust test builds the plan and the snapshot itself",
+    "files": [
+      "tests/compact/NativeCollectionPages.compact",
+      "tests/compact/swift-nested-field-bool-map.mjs",
+      "runtime/tests/collection_reads.rs",
+      "tests/swift-snapshot-pages.sh",
+      "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/populated.state",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json"
+    ]
+  },
+  "docs/development/nested-opaque-map-c-lookup-receipt.json": {
+    "scope": "C snapshot lookups of opaque strings below two parent keys, before and after an overwrite, compared with Compact",
+    "files": [
+      "tests/NestedOpaqueMap.lean",
+      "tests/compact/NestedOpaqueMap.compact",
+      "tests/compact/nested-opaque-map.mjs",
+      "runtime/tests/nested_opaque_map.rs"
+    ],
+    "emit": "tests/NestedOpaqueMap.lean",
+    "roles": [
+      "ledger"
+    ],
+    "entries": [
+      "NestedOpaqueMap.storeDeepString",
+      "NestedOpaqueMap.readDeepString"
+    ]
+  },
+  "docs/development/nested-fixed-byte-record-map-lookup-abi-receipt.json": {
+    "scope": "C snapshot lookups below a record key with fixed bytes, compared with Compact. The plan is a retained fixture",
+    "files": [
+      "runtime/tests/nested_fixed_byte_record_map_lookup_abi.rs",
+      "tests/compact-snapshot-lookups.sh",
+      "tests/compact/swift-nested-fixed-byte-record-map.mjs",
+      "runtime/tests/fixtures/nested-fixed-byte-record-map/compact.json",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/empty.state",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/populated.state"
+    ]
+  },
+  "tests/event-assertion-rollback-evidence.json": {
+    "scope": "A failed assertion after an event leaves the state and publishes no event, and the same state accepts a retry. Compact and the Rust preparation run in memory: no transaction is made or finalized",
+    "files": [
+      "tests/EventAssertionRollback.lean",
+      "tests/compact/EventAssertionRollback.compact",
+      "tests/compact/event-assertion-rollback.mjs",
+      "tests/event-assertion-rollback.sh",
+      "runtime/tests/standard_events.rs"
+    ],
+    "emit": "tests/EventAssertionRollback.lean",
+    "roles": [
+      "ledger"
+    ],
+    "entries": [
+      "EventAssertionRollback.pauseThenAssert"
+    ]
+  },
+  "docs/development/swift-counter-snapshot-receipt.json": {
+    "scope": "Packaged macOS ARM64 Swift read of a Counter below two Map owners, compared with Compact. No funded submission",
+    "files": [
+      "tests/NativeCounter.lean",
+      "tests/compact/native-counter.mjs",
+      "runtime/tests/counter_snapshot_ffi.rs",
+      "runtime/tests/fixtures/native-counter-snapshot/compact-0.38.0.json",
+      "tests/swift-snapshot-pages.sh",
+      "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/CounterSnapshot/plan.impact.json",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/CounterSnapshot/bump.state",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/CounterSnapshot/reduce.state",
+      "sdk/swift/Tests/NoctiumTests/Fixtures/CounterSnapshot/resetCounters.state"
+    ],
+    "emit": "tests/NativeCounter.lean",
+    "roles": [
+      "ledger"
+    ],
+    "entries": [
+      "NativeCounter.readCounters"
+    ]
+  }
+}

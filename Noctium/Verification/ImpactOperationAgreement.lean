@@ -9,25 +9,28 @@ open ImpactExpressionEvaluation ImpactExpressionAgreement ImpactExpressionSchedu
 open ImpactWireDecoder ImpactWireSoundness ScalarNormalization
 open ImpactReferenceEvaluation
 
+/-- Validation required by a scalar operand. -/
+def SourceAlignedValid (types : TypeEnv) : Impact.Aligned → Prop
+  | .field value | .sized _ value =>
+      value.validate Capabilities.scalarFragment types = .ok ()
+  | .bitExpr value => value.validate Capabilities.scalarFragment types = .ok ()
+  | _ => True
+
 /-- Validation required by each expression-bearing scalar operation. -/
 def SourceOperandsValid (types : TypeEnv) : Impact.Op → Prop
-  | .mapIndex _ (.field key) =>
-      key.validate Capabilities.scalarFragment types = .ok ()
-  | .push (.field value) _ =>
-      value.validate Capabilities.scalarFragment types = .ok ()
-  | .push (.bitExpr value) _ =>
-      value.validate Capabilities.scalarFragment types = .ok ()
-  | .popeq (.field value) =>
-      value.validate Capabilities.scalarFragment types = .ok ()
-  | .popeq (.bitExpr value) =>
-      value.validate Capabilities.scalarFragment types = .ok ()
+  | .mapIndex _ value | .push value _ | .popeq value => SourceAlignedValid types value
   | _ => True
 
 /-- Convert the JSON evaluator's scalar value to the cell selected by the wire
-alignment. A field expression cannot become a bit cell, or the reverse. -/
+alignment. A field expression cannot become a bit cell, or the reverse. A value
+that does not fit its byte width has no cell. -/
 private def alignedValue : String → Value → Option NativeState.Cell
   | "field", .native value => some (NativeState.field (scalar value))
   | "bit", .bool value => some (NativeState.boolean value)
+  | alignment, .native value =>
+      (byteAlignmentWidth alignment).bind fun width =>
+        let held := NativeState.sized width (scalar value)
+        if held.Fits then some held else none
   | _, _ => none
 
 def evaluateAligned (fuel : Nat) (ctx : EvalContext) (env : EvalEnv)
@@ -41,9 +44,9 @@ def evaluateOperation (fuel : Nat) (ctx : EvalContext) (env : EvalEnv) :
   | .dup => some .dup
   | .index slot pushPath none =>
       if slot < 2 ^ 32 then some (.index slot pushPath) else none
-  | .index slot Bool.false (some raw) => do
+  | .index slot Bool.false (some (alignment, raw)) => do
       if slot < 2 ^ 32 then pure () else none
-      let key ← evaluateAligned fuel ctx env "field" raw
+      let key ← evaluateAligned fuel ctx env alignment raw
       some (.mapIndex slot key)
   | .index _ Bool.true (some _) => none
   | .push storage alignment raw => do
@@ -106,6 +109,64 @@ private theorem evaluateBitLiteral_toJson (ctx : EvalContext)
   simp [GenericStateOps.evalAligned, Expr.eval, Except.toOption,
     Except.map, Functor.map] <;> rfl
 
+private theorem alignedValue_sized {width : Nat} (fits : 0 < width ∧ width ≤ 32) (value : Nat) :
+    alignedValue s!"bytes:{width}" (.native value) =
+      if (NativeState.sized width (scalar value)).Fits then
+        some (NativeState.sized width (scalar value)) else none := by
+  have found := byteAlignmentWidth_render fits
+  have decoded : ∀ alignment, byteAlignmentWidth alignment = some width →
+      alignedValue alignment (.native value) =
+        if (NativeState.sized width (scalar value)).Fits then
+          some (NativeState.sized width (scalar value)) else none := by
+    intro alignment same
+    unfold alignedValue
+    split
+    · next equal _ =>
+        exact absurd same (by simp [show byteAlignmentWidth "field" = none by decide])
+    · next equal => cases equal
+    · next equal => cases equal; simp [same]
+    · simp_all
+  exact decoded _ found
+
+private theorem evaluateSized_toJson (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) {width : Nat} (fits : 0 < width ∧ width ≤ 32)
+    (expression : Expr .native) (supported : ScalarExpression expression) :
+    ∃ minimum, ∀ fuel, minimum ≤ fuel → ∀ types env,
+      expression.validate Capabilities.scalarFragment types = .ok () →
+      TypedScalarEnv types env →
+      evaluateAligned fuel ctx env s!"bytes:{width}" (NativeExpression.toJson expression) =
+        (GenericStateOps.evalAligned ctx env (.sized width expression)).toOption := by
+  obtain ⟨minimum, agrees⟩ := ImpactExpressionAgreement.evaluate_toJson
+    ctx modulus supported
+  refine ⟨minimum, ?_⟩
+  intro fuel enough types env valid typed
+  unfold evaluateAligned
+  rw [agrees fuel enough types env valid typed]
+  cases evaluated : expression.eval ctx env with
+  | error message =>
+    simp [GenericStateOps.evalAligned, evaluated, Except.toOption, bind, Except.bind]
+  | ok value =>
+    change alignedValue s!"bytes:{width}" (.native value) = _
+    rw [alignedValue_sized fits]
+    simp only [GenericStateOps.evalAligned, evaluated, bind, Except.bind]
+    split <;> rfl
+
+private theorem evaluateAligned_projects (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) {value : Impact.Aligned} {alignment : String}
+    {raw : Json} (projects : ProjectsAligned value alignment raw)
+    (admitted : ScalarAlignedAdmission value) :
+    ∃ minimum, ∀ fuel, minimum ≤ fuel → ∀ types env,
+      SourceAlignedValid types value → TypedScalarEnv types env →
+      evaluateAligned fuel ctx env alignment raw =
+        (GenericStateOps.evalAligned ctx env value).toOption := by
+  cases projects with
+  | field value => exact evaluateField_toJson ctx modulus value admitted
+  | sized width value fits => exact evaluateSized_toJson ctx modulus fits value admitted
+  | bitExpr value => exact evaluateBitExpr_toJson ctx modulus value admitted
+  | bit value =>
+      obtain ⟨minimum, agrees⟩ := evaluateBitLiteral_toJson ctx modulus value
+      exact ⟨minimum, fun fuel enough types env _ typed => agrees fuel enough types env typed⟩
+
 private theorem toOption_bind {α β : Type} (value : Except String α)
     (f : α → β) :
     (value.bind fun x => Except.pure (f x)).toOption =
@@ -135,99 +196,25 @@ theorem evaluateOperation_projects (ctx : EvalContext)
       refine ⟨0, ?_⟩
       intro fuel enough
       simp [evaluateOperation, GenericStateOps.evalOp, fits] <;> rfl
-  | mapIndex slot key fits nonNull =>
-      have keySupported : ScalarExpression key := by
-        simpa [ScalarOperandAdmission] using admitted
-      have keyValid : key.validate Capabilities.scalarFragment types = .ok () := by
-        simpa [SourceOperandsValid] using valid
-      obtain ⟨minimum, agrees⟩ := evaluateField_toJson ctx modulus key
-        keySupported
+  | mapIndex slot fits aligned nonNull =>
+      obtain ⟨minimum, agrees⟩ := evaluateAligned_projects ctx modulus aligned admitted
       refine ⟨minimum, ?_⟩
       intro fuel enough
-      change evaluateOperation fuel ctx env
-          (.index slot Bool.false (some (NativeExpression.toJson key))) =
-        (GenericStateOps.evalOp ctx env (.mapIndex slot (.field key))).toOption
-      simp [evaluateOperation, agrees fuel enough types env keyValid typed, GenericStateOps.evalOp,
+      simp [evaluateOperation, agrees fuel enough types env valid typed, GenericStateOps.evalOp,
         Bind.bind, Pure.pure, fits]
       exact (toOption_bind _ _).symm
-  | pushField value storage =>
-      have valueSupported : ScalarExpression value := by
-        simpa [ScalarOperandAdmission] using admitted
-      have valueValid : value.validate Capabilities.scalarFragment types = .ok () := by
-        simpa [SourceOperandsValid] using valid
-      obtain ⟨minimum, agrees⟩ := evaluateField_toJson ctx modulus value
-        valueSupported
+  | push storage aligned =>
+      obtain ⟨minimum, agrees⟩ := evaluateAligned_projects ctx modulus aligned admitted
       refine ⟨minimum, ?_⟩
       intro fuel enough
-      change evaluateOperation fuel ctx env
-          (.push storage "field" (NativeExpression.toJson value)) =
-        (GenericStateOps.evalOp ctx env (.push (.field value) storage)).toOption
-      simp [evaluateOperation, agrees fuel enough types env valueValid typed, GenericStateOps.evalOp,
+      simp [evaluateOperation, agrees fuel enough types env valid typed, GenericStateOps.evalOp,
         Bind.bind, Pure.pure]
       exact (toOption_bind _ _).symm
-  | pushBit value storage =>
-      obtain ⟨minimum, agrees⟩ := evaluateBitLiteral_toJson ctx modulus value
+  | popeq aligned =>
+      obtain ⟨minimum, agrees⟩ := evaluateAligned_projects ctx modulus aligned admitted
       refine ⟨minimum, ?_⟩
       intro fuel enough
-      change evaluateOperation fuel ctx env
-          (.push storage "bit" (NativeExpression.toJson (.bool value))) =
-        (GenericStateOps.evalOp ctx env (.push (.bit value) storage)).toOption
-      simp [evaluateOperation, agrees fuel enough types env typed, GenericStateOps.evalOp,
-        Bind.bind, Pure.pure]
-      exact (toOption_bind _ _).symm
-  | pushBitExpr value storage =>
-      have valueSupported : ScalarExpression value := by
-        simpa [ScalarOperandAdmission] using admitted
-      have valueValid : value.validate Capabilities.scalarFragment types = .ok () := by
-        simpa [SourceOperandsValid] using valid
-      obtain ⟨minimum, agrees⟩ := evaluateBitExpr_toJson ctx modulus value
-        valueSupported
-      refine ⟨minimum, ?_⟩
-      intro fuel enough
-      change evaluateOperation fuel ctx env
-          (.push storage "bit" (NativeExpression.toJson value)) =
-        (GenericStateOps.evalOp ctx env (.push (.bitExpr value) storage)).toOption
-      simp [evaluateOperation, agrees fuel enough types env valueValid typed, GenericStateOps.evalOp,
-        Bind.bind, Pure.pure]
-      exact (toOption_bind _ _).symm
-  | popeqField value =>
-      have valueSupported : ScalarExpression value := by
-        simpa [ScalarOperandAdmission] using admitted
-      have valueValid : value.validate Capabilities.scalarFragment types = .ok () := by
-        simpa [SourceOperandsValid] using valid
-      obtain ⟨minimum, agrees⟩ := evaluateField_toJson ctx modulus value
-        valueSupported
-      refine ⟨minimum, ?_⟩
-      intro fuel enough
-      change evaluateOperation fuel ctx env
-          (.popeq "field" (NativeExpression.toJson value)) =
-        (GenericStateOps.evalOp ctx env (.popeq (.field value))).toOption
-      simp [evaluateOperation, agrees fuel enough types env valueValid typed, GenericStateOps.evalOp,
-        Bind.bind, Pure.pure]
-      exact (toOption_bind _ _).symm
-  | popeqBit value =>
-      obtain ⟨minimum, agrees⟩ := evaluateBitLiteral_toJson ctx modulus value
-      refine ⟨minimum, ?_⟩
-      intro fuel enough
-      change evaluateOperation fuel ctx env
-          (.popeq "bit" (NativeExpression.toJson (.bool value))) =
-        (GenericStateOps.evalOp ctx env (.popeq (.bit value))).toOption
-      simp [evaluateOperation, agrees fuel enough types env typed, GenericStateOps.evalOp,
-        Bind.bind, Pure.pure]
-      exact (toOption_bind _ _).symm
-  | popeqBitExpr value =>
-      have valueSupported : ScalarExpression value := by
-        simpa [ScalarOperandAdmission] using admitted
-      have valueValid : value.validate Capabilities.scalarFragment types = .ok () := by
-        simpa [SourceOperandsValid] using valid
-      obtain ⟨minimum, agrees⟩ := evaluateBitExpr_toJson ctx modulus value
-        valueSupported
-      refine ⟨minimum, ?_⟩
-      intro fuel enough
-      change evaluateOperation fuel ctx env
-          (.popeq "bit" (NativeExpression.toJson value)) =
-        (GenericStateOps.evalOp ctx env (.popeq (.bitExpr value))).toOption
-      simp [evaluateOperation, agrees fuel enough types env valueValid typed, GenericStateOps.evalOp,
+      simp [evaluateOperation, agrees fuel enough types env valid typed, GenericStateOps.evalOp,
         Bind.bind, Pure.pure]
       exact (toOption_bind _ _).symm
   | «member» =>

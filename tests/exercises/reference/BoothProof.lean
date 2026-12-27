@@ -69,20 +69,20 @@ private theorem step_result {ctx : EvalContext} (admitted : Admitted ctx) (call 
   cases hash : ctx.transientHash [call.opening, call.count] with
   | error message =>
     simp! [sell, Booth, state, isClaim,
-      SourceEffects.runEffectsWithEnv_cons_unpaged ctx admitted.legacy admitted.v2,
+      SourceEffects.runEffectsWithEnv_cons_step ctx,
       done, runEffectWithEnv, Expr.eval, Value.as, Value.pack, canonical_eq, hash,
       countWidth, soldWidth, openingField, Nat.not_le.mp openingField, Nat.not_le.mp countWidth.2,
       length, small, eq_true each, List.dropWhile,
       show ¬ ScalarPolicy.maxUint < 4294967295 by decide,
       show 4294967295 ≤ ScalarPolicy.maxUint by decide,
       show ¬ Types.maxCryptoOperands < 2 by decide,
-      updateAssoc, admitted.legacy, admitted.v2, Except.pure, Except.bind, Bind.bind, Pure.pure,
+      updateAssoc, Except.pure, Except.bind, Bind.bind, Pure.pure,
       Except.map, Except.toOption, Option.bind, guard, takeSelector]
   | ok commitment =>
     by_cases large : ctx.modulus ≤ commitment <;>
       by_cases fits : sold + call.count ≤ 4294967295 <;>
       simp! [sell, Booth, state, isClaim,
-        SourceEffects.runEffectsWithEnv_cons_unpaged ctx admitted.legacy admitted.v2,
+        SourceEffects.runEffectsWithEnv_cons_step ctx,
       done, runEffectWithEnv, Expr.eval, Value.as, Value.pack, canonical_eq, hash,
         countWidth, soldWidth, openingField, Nat.not_le.mp openingField, Nat.not_le.mp countWidth.2,
         length, small, eq_true each, List.dropWhile, large, fits, total,
@@ -90,7 +90,7 @@ private theorem step_result {ctx : EvalContext} (admitted : Admitted ctx) (call 
         show ¬ ScalarPolicy.maxUint < 4294967295 by decide,
         show 4294967295 ≤ ScalarPolicy.maxUint by decide,
         show ¬ Types.maxCryptoOperands < 2 by decide,
-        updateAssoc, admitted.legacy, admitted.v2, Except.pure, Except.bind, Bind.bind, Pure.pure,
+        updateAssoc, Except.pure, Except.bind, Bind.bind, Pure.pure,
         Except.map, Except.toOption, Option.bind, guard, takeSelector]
     all_goals exact fun _ ran => nomatch ran
 

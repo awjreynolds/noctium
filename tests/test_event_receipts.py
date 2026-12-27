@@ -7,6 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+NULLIFIER = bytes(range(1, 33)).hex()
 ARTIFACTS = os.environ.get("NOCTIUM_EVENT_BOUNDARIES_DIR")
 
 
@@ -26,12 +27,13 @@ class EventReceipts(unittest.TestCase):
             self.assertRegex(receipt[key], "^[0-9a-f]{64}$")
 
     def test_ordered_catalog_and_flag_bytes(self):
-        catalog = read("standard-event-catalog-localnet-evidence")
-        flags = read("standard-event-flag-branches-localnet-evidence")
+        catalog = read("standard-event-catalog-localnet-evidence")["report"]
+        flags = read("standard-event-flag-branches-localnet-evidence")["report"]
         for name, receipt in (("catalog", catalog), ("flag-branches", flags)):
             reference = receipt["compactReference"]
+            source = reference.get("source", "tests/compact/StandardEventCatalog.compact")
             # Compare the pinned input and data, independent of the historical runner.
-            self.assertEqual(digest(reference["source"]), reference["sourceSha256"])
+            self.assertEqual(digest(source), reference["sourceSha256"])
             expected = reference.get("referenceSha256", reference.get("payloadReferenceSha256"))
             self.assertEqual(digest(f"tests/standard-event-{name}-compact.json"), expected)
             self.assertTrue(receipt["stateUnchanged"])
@@ -70,11 +72,10 @@ class EventReceipts(unittest.TestCase):
                 self.assertEqual(len(payload), event["payloadLength"])
                 self.assertEqual(hashlib.sha256(payload).hexdigest(), event["payloadSha256"])
                 if tag == 0:
-                    self.assertEqual(payload.hex(), fixture["expectedNullifier"])
-                # Exact retained v14 wire frames for a 32-byte cell and an empty cell.
+                    self.assertEqual(payload.hex(), NULLIFIER)
                 cell = (bytes.fromhex("906001") + payload + bytes.fromhex("2001")
                         if tag == 0 else bytes.fromhex("084000"))
-                wire = (b"midnight:event[v14]:" + bytes.fromhex("0800") + cell
+                wire = (b"midnight:event[v15]:" + bytes.fromhex("0800") + cell
                         + bytes.fromhex("04005d01" + receipt["transactionId"])
                         + bytes.fromhex("0000010003" + address + "38")
                         + b"logHelperSpend" + bytes([4, tag, event["version"]]))
@@ -110,19 +111,22 @@ class EventReceipts(unittest.TestCase):
             ("standard-helper-event-indexer", "logHelperSpend"),
         ):
             receipt = read(name + "-evidence")
-            self.assertEqual(digest("examples/StandardEvents.lean"), receipt["compiler"]["sourceSha256"])
+            source = "examples/StandardEvents.lean"
+            self.assertEqual(digest(source), receipt["sourceSha256"][source])
             stem = directory / "StandardEvents" / ("StandardEvents.Token." + operation)
             for suffix, key in ((".impact.json", "impactPlanSha256"), (".zkir", "circuitSha256")):
-                self.assertEqual(digest(str(stem) + suffix), receipt["artifacts"][key])
-        flags = read("standard-event-flag-branches-localnet-evidence")
+                self.assertEqual(digest(str(stem) + suffix), receipt["artifacts"][operation][key])
+        flags = read("standard-event-flag-branches-localnet-evidence")["report"]
         entries = {entry["role"]: entry for entry in flags["artifactEntries"]}
         for role in ("source", "plan", "circuit"):
             entry = entries[role]
             base = ROOT if role == "source" else directory / "StandardEventFlagBranches"
             self.assertEqual(digest(base / entry["name"]), entry["sha256"])
-        expected = read("event-assertion-rollback-evidence")["sha256"]
-        self.assertEqual(digest("tests/EventAssertionRollback.lean"), expected["leanSource"])
-        for suffix, key in (("impact.json", "impact"), ("zkir", "zkir")):
+        rollback = read("event-assertion-rollback-evidence")
+        for name, expected in rollback["sourceSha256"].items():
+            self.assertEqual(digest(name), expected)
+        expected = rollback["artifacts"]["pauseThenAssert"]
+        for suffix, key in (("impact.json", "impactPlanSha256"), ("zkir", "circuitSha256")):
             path = directory / "EventAssertionRollback" / f"EventAssertionRollback.pauseThenAssert.{suffix}"
             self.assertEqual(digest(path), expected[key])
 

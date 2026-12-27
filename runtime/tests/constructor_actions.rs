@@ -1,3 +1,4 @@
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, Plan, construct_state,
     constructor::{ConstructorAction, InitialValue, Initializer, MapInsert},
@@ -53,7 +54,7 @@ fn map_and_presence(state: &ChargedState<Db>) -> (usize, bool) {
     let StateValue::Cell(present) = &*present else {
         panic!("expected Bool cell")
     };
-    (entries.size(), &**present == &field_value(Fr::from(1u64)))
+    (entries.size(), **present == AlignedValue::from(true))
 }
 
 #[test]

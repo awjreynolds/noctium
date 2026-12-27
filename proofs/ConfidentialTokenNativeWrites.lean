@@ -10,6 +10,7 @@ open ConfidentialTokenMintImpactExecution (Concrete evaluate instantiate key)
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
 open ConfidentialTokenMintNativeMeaning (Witness)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
+open ConfidentialTokenMintSupply (uint128Max)
 
 variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
   {env host : EvalEnv} {state : LedgerState} {xs : Ledger} {reads : List Cell}
@@ -30,7 +31,7 @@ theorem write_ran {effect : Effect} {items : List Item} {name : String} {i depth
     (tried : Tried ctx hash w steps host { items } effect env state xs reads) :
     Ran ctx hash w host { items } effect env state xs reads := by
   cases after <;> cases next <;> try contradiction
-  · rcases tried with ⟨_, m, ran⟩ | ⟨_, _, ran, _⟩
+  · rcases tried with ⟨_, m, ran⟩ | ⟨_, _, _, ran, _⟩
     · exact absurd (native.symm.trans ran) (by simp)
     · obtain ⟨e, run⟩ := run
       rw [run] at ran; cases ran
@@ -101,7 +102,6 @@ theorem empty_ran {name : String} {path : List PathKey} {p : Piece}
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, Bind.bind, Except.bind]
     mint_unfold_semantics resetMapAt
     have some_ : (keys ks).isEmpty = Bool.false := by simpa using full
@@ -142,7 +142,6 @@ theorem reset_ran {name : String} {path : List PathKey} {p : Piece}
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, here.stored, Bind.bind, Except.bind]
     cases (mint_semantics_helper% treeSet) root (keys ks) (.scalar (.uint (2 ^ 64 - 1) 0)) <;>
       rfl
@@ -245,7 +244,6 @@ theorem write_composite_ran {name : String} {path : List PathKey} {ty : Types.Co
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, here.stored, source, Bind.bind, Except.bind]
     cases (mint_semantics_helper% treeSet) root (keys ks)
       (.composite (shape kind) (ns.map Value.native)) <;> rfl
@@ -291,7 +289,6 @@ theorem remove_ran {name : String} {path : List PathKey} {p : Piece}
         pure (env, { state with trees := updateAssoc name updated state.trees })) := by
       unfold act
       mint_unfold_semantics runGuardedActiveEffect
-      rw [unpaged ready.paged]
       simp only [here.source, Bind.bind, Except.bind]
       mint_unfold_semantics removeMapAt
       have size := here.length
@@ -352,7 +349,6 @@ theorem adjust_ran {name : String} {path : List PathKey} {amount : Nat} {p : Pie
       exact ite_eq_left (by simp [canonical_eq, wide, fits, bound])
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, here.stored, value, Bind.bind, Except.bind]
     cases (mint_semantics_helper% counterValueAt) ctx root (keys ks) <;> rfl
   rw [counter_value ready.modulus] at run
@@ -423,7 +419,6 @@ theorem list_reset_ran {name : String} {path : List PathKey} {p : Piece}
       pure (env, { state with trees := updateAssoc name updated state.trees })) := by
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, here.stored, Bind.bind, Except.bind]
     cases (mint_semantics_helper% treeSet) root (keys [k]) (.list []) <;> rfl
   cases one : (mint_semantics_helper% treeSet) root (keys [k]) (.list []) <;> rw [one] at run
@@ -481,7 +476,6 @@ theorem list_push_ran {name : String} {path : List PathKey} {ty : Types.Composit
       cases this
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     simp only [here.source, here.stored, source, some_, Bind.bind, Except.bind]
     mint_unfold_semantics listPayloadAt
     cases (mint_semantics_helper% treeLookup) root (keys [k]) with
@@ -516,6 +510,82 @@ theorem list_push_ran {name : String} {path : List PathKey} {ty : Types.Composit
     · exact ⟨_, run⟩
     · exact run
 
+/-- Names in scope have equal values on the host and in the source. -/
+theorem scope_same {names : List String} (found : scope Γ = some names)
+    (bound : Bound ctx w Γ env) (hosts : Hosts host w Γ) :
+    ∀ n ∈ names, host.lookup n = env.lookup n := by
+  unfold scope at found
+  split at found <;> cases found
+  rename_i all
+  intro n mem
+  obtain ⟨⟨name, ty, rep⟩, inside, rfl⟩ := List.mem_map.mp mem
+  cases look : Γ.lookup name with
+  | none => exact absurd (List.lookup_eq_none_iff.mp look _ inside) (by simp)
+  | some found =>
+    obtain ⟨ty, rep⟩ := found
+    obtain ⟨v, at_, is⟩ := bound _ _ _ look
+    obtain ⟨_, _, split⟩ := List.lookup_eq_some_iff.mp look
+    have kind := List.all_eq_true.mp all (name, ty, rep) (by rw [split.1]; simp)
+    rw [at_, hosts _ _ _ look, value_of_is kind is]
+
+/-- The supply write. The located rows fix the written value on both sides. -/
+theorem supply_ran {maximum : Nat} {value : Expr (.uint maximum)} {p : Piece}
+    (compiled : effectPiece steps Γ (.writeCell "totalSupply" (.uint maximum) value) = some p)
+    (ready : Ready ctx w steps host Γ p.binds env state xs)
+    (tried : Tried ctx hash w steps host p (.writeCell "totalSupply" (.uint maximum) value) env
+      state xs reads) :
+    Ran ctx hash w host p (.writeCell "totalSupply" (.uint maximum) value) env state xs
+      reads := by
+  obtain ⟨_, same, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain rfl : maximum = uint128Max := by simpa [guard] using same
+  obtain ⟨f, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨names, inScope, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  obtain ⟨t, term, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+  cases compiled
+  obtain ⟨old, _, stored, slot⟩ := amount_at ready.encoded
+  have run : act ctx env state (.writeCell "totalSupply" (.uint uint128Max) value) =
+      (value.eval ctx env).map fun n => (env, { state with
+        cells := updateAssoc "totalSupply" (.uint uint128Max n) state.cells }) := by
+    unfold act
+    mint_unfold_semantics runGuardedActiveEffect
+    simp only [stored, Bind.bind, Except.bind, Bool.false_eq_true,
+      ite_false, Value.as, beq_self_eq_true, ite_true, Option.isNone_some]
+    cases value.eval ctx env <;> rfl
+  have good : Good ctx hash w steps (value.eval ctx env) := by
+    refine tried.imp And.left fun ⟨law, _, _, ran, _⟩ => ⟨law, ?_⟩
+    rw [run] at ran
+    cases got : value.eval ctx env with
+    | error _ => rw [got] at ran; cases ran
+    | ok v => exact ⟨v, rfl⟩
+  obtain ⟨n, got, is, fine⟩ :=
+    locate_sound ready.modulus ready.defined located ready.bound good
+  obtain ⟨at_, valid⟩ := term_sound ready.modulus _ _ term
+    (scope_same inScope ready.bound ready.hosts) got
+  have bounds : ImpactScalarPrimitives.canonical ctx.modulus (.uint uint128Max n) = Bool.true :=
+    valid
+  simp only [ImpactScalarPrimitives.canonical, Bool.and_eq_true, decide_eq_true_eq] at bounds
+  have cast_ := cast_yields ready.modulus at_ valid
+  have six : evaluate ctx host (.field 6) = some (.native 6) := by
+    rw [evaluate, ImpactScalarPrimitives.nativeLiteral, ready.modulus]
+    rfl
+  have held : (NativeState.sized 16 (scalar n)).Fits :=
+    ConfidentialTokenMintImpactExecution.supply_fits n bounds.1.2
+  have slotFits : (NativeState.sized 1 (scalar 6)).Fits := by decide
+  have items := unguarded_run (ctx := ctx) (host := host)
+    (ops := [.push Bool.false (.bytes 1) (.field 6), .push Bool.true (.bytes 16) (.cast .native t),
+      .insert 1])
+    (cs := [.scalar (.push (NativeState.slotKey 6) Bool.false),
+      .scalar (.push (NativeState.sized 16 (scalar n)) Bool.true), .scalar (.insert 1)])
+    (by simp only [List.mapM_cons, List.mapM_nil, instantiate, cast_, six, Option.bind_eq_bind,
+          Option.bind_some, Option.pure_def, ConfidentialTokenMintImpactExecution.aligned, held,
+          slotFits, NativeState.slotKey, ite_true])
+    (start xs reads)
+  have inside : 6 < xs.length := (List.getElem?_eq_some_iff.mp slot).1
+  refine ⟨[], _, _, .inl (by rw [run, got]; rfl), encode_amount ready.encoded bounds.1.2, trivial,
+    fine.rows, fine.bits, ?_⟩
+  rw [items]
+  exact (cell_run (by decide) inside _).trans (by simp [cells, uint128Cell])
+
 /-- Each compiled effect runs on both sides once it runs on one. -/
 theorem effect_ran {effect : Effect} {p : Piece} (compiled : effectPiece steps Γ effect = some p)
     (ready : Ready ctx w steps host Γ p.binds env state xs)
@@ -534,6 +604,8 @@ theorem effect_ran {effect : Effect} {p : Piece} (compiled : effectPiece steps �
   · exact remove_ran compiled ready tried
   · exact list_reset_ran compiled ready tried
   · exact list_push_ran compiled ready tried
+  · exact amount_ran compiled ready tried
+  · exact supply_ran compiled ready tried
   · contradiction
 
 end OpenZeppelinPort.ConfidentialTokenNative

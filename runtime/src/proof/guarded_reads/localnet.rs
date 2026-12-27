@@ -32,7 +32,7 @@ pub(super) async fn connect(endpoint: &str) -> Result<Localnet> {
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: crate::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -130,7 +130,7 @@ pub(super) async fn finalize(
     let (_, deployment) = deployment
         .prove(
             CONTRACT_SEGMENT,
-            builtin_zkir::LocalProvingProvider {
+            zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                 rng: StdRng::from_entropy(),
                 resolver: &context.dust,
                 params: &context.dust_parameters,
@@ -178,7 +178,7 @@ pub(super) async fn finalize(
     }))
 }
 
-pub(super) fn state_fields(state: &ContractState<Db>) -> Result<(Fr, Fr)> {
+fn state_fields(state: &ContractState<Db>) -> Result<(Fr, Fr)> {
     let StateValue::Array(slots) = state.data.get_ref() else {
         anyhow::bail!("expected guarded-read state array");
     };

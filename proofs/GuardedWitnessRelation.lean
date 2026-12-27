@@ -60,7 +60,7 @@ def program : Program := {
     .assert (r "%v25"),
     .impact u [c 16, u, u, marker, expected],
     .impact u [c 12, u, marker, expected],
-    .impact u [c 16, u, u, marker, z],
+    .impact u [c 16, u, u, u, z],
     .impact u [c 17, u, u, marker, expected],
     .impact u [c 145],
     .output [expected]]
@@ -71,7 +71,7 @@ def program : Program := {
 def groups (x : Scalar) : List (List Scalar) :=
   let field := scalar (Field.modulus - 2)
   [[scalar 16, one, one, field, x], [scalar 12, one, field, x],
-   [scalar 16, one, one, field, zero], [scalar 17, one, one, field, x], [scalar 145]]
+   [scalar 16, one, one, one, zero], [scalar 17, one, one, field, x], [scalar 145]]
 
 def slots (x : Scalar) (choice : _root_.Bool) : List Scalar :=
   if choice then [one, x, x, zero, zero] else [zero, zero, zero, x, x]

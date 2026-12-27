@@ -46,7 +46,7 @@ def main() -> int:
         plan = json.loads(plan_bytes)
         if (plan.get("contractName") != "AndroidCollectionPages"
                 or plan.get("entrypoint") != "inspect"
-                or plan.get("target") != "midnight-ledger-9-zkir-3.2.1"
+                or plan.get("target") != "midnight-ledger-10-zkir-4.0.0-rc.2"
                 or plan.get("targetProfile", {}).get("name") != plan.get("target")
                 or plan.get("state") != EXPECTED_STATE):
             raise ValueError("source-generated plan has the wrong contract or profile")

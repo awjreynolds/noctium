@@ -35,7 +35,7 @@ theorem inactiveDefaultConstraints_plain_scalar (read : Impact.Read)
     read.inactiveDefaultConstraints =
       [inactiveReadDefaultConstraint read.name guard scalarType] := by
   cases read with
-  | mk name ty readComponents schema readGuard rootCellRead =>
+  | mk name ty readComponents schema readGuard =>
     cases scalarType with
     | native =>
       change readComponents = [] at components

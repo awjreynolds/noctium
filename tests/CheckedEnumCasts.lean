@@ -44,7 +44,7 @@ noctium_witness_circuit stagedNarrow using statusWire where
   output narrowed : UInt 1 := disclose(cast(UInt 1, cast(Payload statusWire, fieldOrdinal)))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private parameter 'ordinal' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsPrivateEnumCast using statusWire where
   private ordinal : Native

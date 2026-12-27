@@ -1,8 +1,6 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
+use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 

@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{artifacts, check, create_state, prepare, zkir::IrSource, Plan, Value};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Plan, Value, artifacts, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -14,11 +15,13 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
     let oracle: Json = serde_json::from_slice(&fs::read(env::var(
         "NOCTIUM_NONBINARY_UINT_CONDITIONAL_COMPACT",
     )?)?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["inputInclusiveMaxima"], json!([6, 9]));
     assert_eq!(oracle["joinedInclusiveMaximum"], 9);
     assert_eq!(oracle["malformedInactiveSmallRejected"], true);
@@ -49,19 +52,19 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
     let control_bytes = fs::read(directory.join(format!("{stem}.witness.control.json")))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "0c93feabda6ed44a6bcfd3d4367961d7aa34e334f210b123b8b6eee11e98a4fa"
+        "7e986b8ca880e64de5bc6de515811a77bf64bcf07c31349eab2230411c11d9ee"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),
-        "558804f39aaa6288f920e93e9fa70a4fcb22684b5f40fccb1b6030e5f1489e4c"
+        "aa09937e08b964c16e88017dbc0c75e6c291ed9dbfbfd024ad0694c3e711bdff"
     );
     assert_eq!(
         artifacts::digest(&witness_bytes),
-        "4687435f02d329970896632f8f9b62c1488a4275f18da08286f3f3fd1bb6df35"
+        "77975bf111f410daecf2b5b319d02bc98dedcf2b79e925984795460b09393362"
     );
     assert_eq!(
         artifacts::digest(&control_bytes),
-        "cd28e3bfefb93b5903da034c79d9fb3c8187b528a015c8e17e5925529cfc7d02"
+        "37358945279c43b62a60dd3c4a83ec1406ebc3bb22904bb9b3e4206c5e606a34"
     );
     let witness: Json = serde_json::from_slice(&witness_bytes)?;
     let control: Json = serde_json::from_slice(&control_bytes)?;
@@ -69,9 +72,15 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
     assert_eq!(control["witnesses"], json!([]));
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let relation = IrSource::load(relation_bytes.as_slice())?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
-    assert_eq!(plan.target_profile.as_ref().unwrap()["ledger"], "9.1.0.1");
-    assert_eq!(plan.target_profile.as_ref().unwrap()["zkir"], "3.2.1");
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
+    assert_eq!(
+        plan.target_profile.as_ref().unwrap()["ledger"],
+        "10.1.0.0-rc.2"
+    );
+    assert_eq!(plan.target_profile.as_ref().unwrap()["zkir"], "4.0.0-rc.2");
     assert_eq!(
         plan.circuit
             .inputs
@@ -114,9 +123,15 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
             }
         );
         assert!(!execution.preimage.public_transcript_outputs.is_empty());
-        let original = execution.preimage.public_transcript_outputs[0];
-        execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-        assert!(check(&execution, &relation).is_err());
+        assert_eq!(
+            execution.preimage.public_transcript_outputs[0],
+            Fr::from(u64::from(choice))
+        );
+        execution.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!choice));
+        refused(
+            execution.preimage.check(&relation),
+            "Public transcript input mismatch",
+        );
     }
     for (label, choice, small, wide) in [("small", false, "7", "9"), ("wide", true, "6", "10")] {
         let error = execute(choice, small, wide)

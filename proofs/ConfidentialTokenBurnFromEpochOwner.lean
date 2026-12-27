@@ -21,8 +21,8 @@ def prepare (owner : List Nat) (present : _root_.Bool) :=
 variable {xs : Ledger} {owners : Entries} {owner : List Nat}
 
 private theorem slot (root : xs[8]? = some (.map owners)) :
-    getChild (.array xs) (fieldCell 8) = some (.map owners) := by
-  have key : arrayKey (fieldCell 8) = some 8 := by decide
+    getChild (.array xs) (slotCell 8) = some (.map owners) := by
+  have key : arrayKey (slotCell 8) = some 8 := by decide
   simp [getChild, key, root]
 
 theorem probe_run (root : xs[8]? = some (.map owners))
@@ -39,9 +39,9 @@ private theorem create_run (root : xs[8]? = some (.map owners))
     (create owner).foldlM applyOp (start xs reads) =
       some (start (xs.set 8 (.map (updateAssoc owner (.map []) owners))) reads) := by
   have bound := (List.getElem?_eq_some_iff.mp root).choose
-  have put : setChild (.array xs) (fieldCell 8) (.map (updateAssoc owner (.map []) owners)) =
+  have put : setChild (.array xs) (slotCell 8) (.map (updateAssoc owner (.map []) owners)) =
       some (.array (xs.set 8 (.map (updateAssoc owner (.map []) owners)))) := by
-    have key : arrayKey (fieldCell 8) = some 8 := by decide
+    have key : arrayKey (slotCell 8) = some 8 := by decide
     simp [setChild, key, guard, bound]
   have tag : Cell.scalar (NativeState.field (scalar 2)) = fieldCell 2 := rfl
   simp [create, start, applyOp, expand, step, index, slot root, insertPath, guard, tag,

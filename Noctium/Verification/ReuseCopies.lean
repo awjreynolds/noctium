@@ -135,8 +135,8 @@ private theorem plain_body {op : String} {fixed : List (String × Json)} {plural
   ⟨known, fun _ member => labels _ (List.mem_map_of_mem member)⟩
 
 private theorem position_zero {name stem : String} {texts : List String} {number : Option Nat}
-    (named : family name = stem) (single : stem ∉ ["poseidon_permutation_v1", "encode_foreign",
-      "encode_bytes32", "encode_bytes"]) : position (name, texts, number) = 0 := by
+    (named : family name = stem) (single : stem ∉ ["encode_foreign", "encode_bytes32",
+      "encode_bytes"]) : position (name, texts, number) = 0 := by
   unfold position
   rw [named, ite_eq_right single]
 

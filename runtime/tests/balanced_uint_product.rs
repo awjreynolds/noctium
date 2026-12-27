@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, max_uint, prepare, zkir::IrSource, Plan, Value};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Plan, Value, check, create_state, max_uint, prepare, zkir::IrSource};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -19,11 +20,13 @@ const PREDECESSOR_PRODUCT: &str =
 fn balanced_uint_product_binds_exact_maximum_results_and_input_admission() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_BALANCED_UINT_PRODUCT_DIR")?);
     let oracle: Json = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["operands"]["maximum"], MAXIMUM);
     assert_eq!(oracle["operands"]["outside"], OUTSIDE);
     assert_eq!(oracle["typedResult"], "Uint<248>");
@@ -37,19 +40,27 @@ fn balanced_uint_product_binds_exact_maximum_results_and_input_admission() -> Re
     );
     assert_eq!(oracle["invalidSource"]["status"], 255);
     assert_eq!(oracle["invalidSource"]["artifactAbsent"], true);
-    assert!(oracle["invalidSource"]["diagnostic"]
-        .as_str()
-        .unwrap()
-        .contains("resulting value might exceed largest representable Uint value"));
+    assert!(
+        oracle["invalidSource"]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("resulting value might exceed largest representable Uint value")
+    );
 
     let plan: Plan = serde_json::from_slice(&fs::read(
         directory.join("BalancedUintProduct.multiply.impact.json"),
     )?)?;
     let relation =
         IrSource::load(fs::read(directory.join("BalancedUintProduct.multiply.zkir"))?.as_slice())?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
-    assert_eq!(plan.target_profile.as_ref().unwrap()["ledger"], "9.1.0.1");
-    assert_eq!(plan.target_profile.as_ref().unwrap()["zkir"], "3.2.1");
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
+    assert_eq!(
+        plan.target_profile.as_ref().unwrap()["ledger"],
+        "10.1.0.0-rc.2"
+    );
+    assert_eq!(plan.target_profile.as_ref().unwrap()["zkir"], "4.0.0-rc.2");
     let input_type = format!("UIntRange<{OUTSIDE}>");
     let result_maximum = max_uint();
     let result_type = format!("UIntRange<{}>", &result_maximum + 1u8);
@@ -104,7 +115,10 @@ fn balanced_uint_product_binds_exact_maximum_results_and_input_admission() -> Re
         );
         assert_eq!(execution.preimage.private_transcript.len(), 2);
         execution.preimage.private_transcript[1] = Fr::from(0u64);
-        assert!(check(&execution, &relation).is_err());
+        refused(
+            execution.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

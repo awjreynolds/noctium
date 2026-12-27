@@ -79,7 +79,7 @@ theorem source_initialized {ctx : EvalContext} {env outputs : EvalEnv}
       [.readCell "initialized" "isInitialized" .bool,
        .require (.eq (.ref "isInitialized") (.bool Bool.true))] := by with_unfolding_all rfl
   rw [shape] at checks
-  obtain ⟨_, _, readInit, rest⟩ := next_input (by simp [Effect.writeTarget]) checks
+  obtain ⟨_, _, readInit, rest⟩ := next_input checks
   obtain ⟨accepted, _⟩ := require_input rest
   simp only [runEffectWithEnv, bind_pure_comp] at readInit
   repeat' first | contradiction | mint_peel_success readInit | split at readInit
@@ -101,7 +101,7 @@ Canonical coordinates rule out aliases modulo the native field. -/
 structure Encoded (state : LedgerState) (xs : Ledger) (keys : Entries) : Prop where
   root : xs[0]? = some (.map keys)
   flag : state.cells.lookup "initialized" = some (.bool Bool.true) →
-    xs[5]? = some (.cell (fieldCell 1))
+    xs[5]? = some (.cell (bitCell Bool.true))
   registered : ∀ id (point : Nat × Nat) entries,
     state.trees.lookup "encryptionKeys" = some (.map entries) →
     entries.lookup (.bytes 32 id) = some (.composite
@@ -121,7 +121,7 @@ theorem source_keys
     (encoded : Encoded state xs keys) :
     ∃ sk : Nat × Nat, outputs.lookup "result.spenderKeyX" = some (.native sk.1) ∧
       outputs.lookup "result.spenderKeyY" = some (.native sk.2) ∧
-      xs[5]? = some (.cell (fieldCell 1)) ∧
+      xs[5]? = some (.cell (bitCell Bool.true)) ∧
       keys.lookup spender = some (.cell (.record .jubjubKey (encodedKey sk))) ∧
       keys.lookup owner = some (.cell (.record .jubjubKey (encodedKey ownerKey))) ∧
       sk.1 < Field.modulus ∧ sk.2 < Field.modulus ∧

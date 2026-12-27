@@ -6,14 +6,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, sy
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/readable-generic-range.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/readable-generic-range.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/,
-  `expected pinned Compact 0.36.1 compiler, got ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/,
+  `expected pinned Compact 0.38.0 compiler, got ${compilerVersion}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/ReadableGenericRange.compact');
@@ -30,7 +30,7 @@ process.on('exit', () => {
 });
 
 const generated = join(scratch, 'compact');
-const compile = spawnSync(compactc, ['--skip-zk', source, generated], {
+const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {
   cwd: projectRoot,
   encoding: 'utf8',
 });
@@ -41,7 +41,7 @@ writeFileSync(runtimeBoundSource, `${readFileSync(source, 'utf8')}\nexport circu
   return applyRange<start, 3>();
 }\n`);
 const runtimeBound = spawnSync(compactc,
-  ['--skip-zk', runtimeBoundSource, join(scratch, 'runtime-bound')], {
+  ['--feature-ledger-10', '--skip-zk', runtimeBoundSource, join(scratch, 'runtime-bound')], {
     cwd: projectRoot,
     encoding: 'utf8',
   });
@@ -55,7 +55,7 @@ assert.equal(compactText.split(original).length, 2, 'expected one equal-bound co
 const reversedSource = join(scratch, 'reversed-range.compact');
 const reversedOutput = join(scratch, 'reversed-range-output');
 writeFileSync(reversedSource, compactText.replace(original, 'return applyRange<3, 2>();'));
-const reversed = spawnSync(compactc, ['--skip-zk', reversedSource, reversedOutput], {
+const reversed = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', reversedSource, reversedOutput], {
   cwd: projectRoot,
   encoding: 'utf8',
 });
@@ -65,12 +65,12 @@ assert.match(`${reversed.stderr}\n${reversed.stdout}`,
   /reversed-range\.compact line 9 char 3:\s+end bound 2 is less than start bound 3/);
 assert.equal(existsSync(reversedOutput), false, 'reversed range emitted an output directory');
 
-const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
 mkdirSync(dirname(runtimeLink), { recursive: true });
 symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
 const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const calls = [];
 const contract = new Contract({

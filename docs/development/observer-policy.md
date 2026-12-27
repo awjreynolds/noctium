@@ -1,5 +1,8 @@
 # Guarded disclosures and private journals
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 [Issue 98](https://github.com/awjreynolds/noctium/issues/98) covers selected
 observers. Each row below identifies a recipient and an observation.
 An observer describes information visible at a boundary. It does not grant
@@ -82,7 +85,7 @@ separate SHA-256 digests for the report and the 54 journal schedules
 before writing JSON to stdout.
 
 The replay also compiles [WitnessSource](../../tests/WitnessSource.lean)
-for the ledger 9 ZKIR 3.2.1 target in the temporary directory. The
+in the temporary directory. The
 [pair observer checks](../../scripts/proofs/SDKPairObservers.lean),
 [commit recovery checks](../../scripts/proofs/SDKCommitRecovery.lean),
 [scalar controls](../../scripts/proofs/SDKScalarControl.lean) and
@@ -154,6 +157,7 @@ across three channels. Run `bash scripts/proofs/replay-eligibility-escrow-compos
 to rebuild the [report](../../scripts/proofs/EscrowLinkedEvidence.lean), check
 its pinned bytes and replay the full theorem dependencies in a fresh kernel.
 The 157-declaration observer export runs separately.
+The three linked vault results below assume zero prior credit and a zero initial payee.
 
 | Channel | Observation and refusal | Theorems |
 | --- | --- | --- |
@@ -181,7 +185,7 @@ channel imply no secrecy for the others.
 
 | Report channel | Recipient and permitted observation | Main evidence |
 | --- | --- | --- |
-| claim.successful-public-transcript | Chain observer of successful PrivateClaim.claim. Equal root, campaign and nullifier under the same public state and host context. No additional private release. Refusals excluded. | [Decoded and bound native observations](../../proofs/PrivateClaimNativePrivacy.lean) |
+| claim.successful-public-transcript | Chain observer of successful PrivateClaim.claim. Equal root, campaign and nullifier under the same public state and host context. The proof binding input must depend only on public call data and that context. No additional private release. Refusals excluded. | [Decoded and bound native observations](../../proofs/PrivateClaimNativePrivacy.lean) |
 | claim.linked-retry | The source outcome projection exposes successful outputs and final state. A retry of a spent nullifier exposes only refusal, including when a private witness changes the raw diagnostic. A fresh nullifier still exposes the success or refusal decision. | [Linked retry and counterexamples](../../proofs/PrivateClaimRetryObserver.lean) |
 | mint.decision-and-membership | Public decision on every reviewed mint. Only success exposes the bound recipient and the memo and credit epoch presence bits through this projection. | [Source decisions](../../proofs/ConfidentialTokenMintFailureRelease.lean) and [accepted native fields](../../proofs/ConfidentialTokenMintNativeRelease.lean) |
 | mint.linked-native | The peer sees a preview. The reviewed claim requires a checked link and settlement. On commit, the chain observer also sees the mint membership release and ordered caller and token state pairs. | [Linked observations](../../proofs/ConfidentialTokenMintNativeObservers.lean) |
@@ -290,7 +294,7 @@ digests. Rust authenticates the transaction, contract state and inclusion
 under the finalized head. The handoff model assumes the host binds the
 typed journal, namespace and revision to the authenticated attempt. For
 the emitted control plan and the separate decoded receipt controls, run
-the [ScalarWitness replay](../../scripts/proofs/replay-sdk-scalar.sh) with
+the [ScalarWitness replay](sdk-operation-coverage.md#reproduce-the-review) with
 a new report directory. These observer rows grant no release approval.
 
 Attempt revisions track one durable record independently of the private
@@ -361,7 +365,7 @@ with the pinned Lean and Rust toolchains.
 bash scripts/proofs/replay-journal-lifecycle.sh
 lake env lean --run tests/HostCasCorrelation.lean
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test host_protocol
+  --lib client::tests::host_journal
 ```
 
 The [Lean generator](../../scripts/proofs/JournalLifecycleReplay.lean) starts
@@ -462,7 +466,7 @@ A rejection before offer creation is a separate case.
 
 ```sh
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features localnet,zkir-321 \
+  --features localnet \
   composition_wire::tests::mint_offer_recipient_sees_presence_before_settlement -- --exact
 ```
 
@@ -507,7 +511,7 @@ for the [proof-backed comparison](../../scripts/proofs/ConfidentialTokenMintLink
 
 ```sh
 source scripts/noctium-dev-env.sh
-params="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321"
+params="$NOCTIUM_CHECKOUT/build/verified-params"
 NOCTIUM_CLAIM_MINT_PROOF_SRS="$params/bls_midnight_2p9" \
 NOCTIUM_MINT_PROOF_SRS="$params/bls_midnight_2p15" \
 bash scripts/proofs/replay-mint-caller-native.sh --linked

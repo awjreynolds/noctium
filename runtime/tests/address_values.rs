@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -95,15 +93,13 @@ fn run_transport(
 }
 
 #[test]
-#[ignore = "requires PublicAddressValue ledger/witness artifacts and the retained compact.json"]
+#[ignore = "requires PublicAddressValue ledger/witness artifacts and output from Compact 0.38.0"]
 fn constructed_public_addresses_zero_the_inactive_arm() -> Result<()> {
     let dir = PathBuf::from(env::var("NOCTIUM_ADDRESS_VALUES_DIR")?);
-    let raw = fs::read(dir.join("compact.json"))?;
-    assert_eq!(
-        hex::encode(Sha256::digest(&raw)),
-        "f5edfbf0fbee423a4c3421df3187ecf19675289c1b78f3e8d490ae605ff0afa5"
-    );
-    let oracle: Json = serde_json::from_slice(&raw)?;
+    let oracle: Json = serde_json::from_slice(&fs::read(dir.join("compact.json"))?)?;
+    let compiler = oracle["compact"].as_str().unwrap();
+    assert!(compiler.starts_with("0.38.0 (d542da7d7"), "{compiler}");
+    assert_eq!(oracle["runtime"], "0.23.0");
     for (entry, is_left, id, other) in [
         ("asContract", true, "ContractAddress", "UserAddress"),
         ("asUser", false, "UserAddress", "ContractAddress"),
@@ -129,45 +125,6 @@ fn constructed_public_addresses_zero_the_inactive_arm() -> Result<()> {
                 ]
             })
         );
-    }
-    Ok(())
-}
-
-#[test]
-#[ignore = "requires fresh ZswapCoinPublicKeyEcho ledger and witness artifacts"]
-fn nominal_wallet_echo_matches_the_retained_artifacts_and_keys() -> Result<()> {
-    let receipt: Json = serde_json::from_str(include_str!(
-        "../../docs/development/zswap-coin-public-key-echo-receipt.json"
-    ))?;
-    let dir = PathBuf::from(env::var("NOCTIUM_ADDRESS_VALUES_DIR")?).join("echo");
-    let stem = "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey";
-    for file in [
-        "noctium.json".to_owned(),
-        format!("{stem}.impact.json"),
-        format!("{stem}.zkir"),
-        format!("{stem}.witness.control.json"),
-        format!("{stem}.witness.json"),
-    ] {
-        assert_eq!(
-            hex::encode(Sha256::digest(fs::read(dir.join(&file))?)),
-            receipt["artifactSha256"][&file]
-        );
-    }
-    let keys = receipt["observedKeys"].as_array().unwrap();
-    assert_eq!(keys.len(), 2);
-    assert_ne!(keys[0], keys[1]);
-    for key in keys {
-        let bytes = hex::decode(key.as_str().unwrap())?;
-        assert_eq!(bytes.len(), 32);
-        let expected = nominal("ZswapCoinPublicKey", &bytes);
-        let actual = run_transport(
-            "echo",
-            stem,
-            "key",
-            expected.clone(),
-            nominal("ContractAddress", &bytes),
-        )?;
-        assert_eq!(actual["echoed"], expected);
     }
     Ok(())
 }

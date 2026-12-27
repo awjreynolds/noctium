@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{PublicAddress, ShieldedTokenType, TokenType, UnshieldedTokenType, UserAddress},
@@ -7,6 +7,7 @@ use coin_structure::{
 };
 use noctium_runtime::{Plan, check, create_state, prepare_with_context, zkir::IrSource};
 use onchain_runtime::context::{ClaimedUnshieldedSpendsKey, QueryContext};
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -157,32 +158,67 @@ fn tagged_settlement_effects_bind_to_token_and_recipient() -> anyhow::Result<()>
     let (single, _) = execute(7, 0, true, true, true, false)?;
     let cost = &params.cost_model.runtime_cost_model;
     for destination in 0..3 {
-        for previous in [u64::MAX as u128 - 7, u64::MAX as u128, u128::MAX] {
+        // The ledger decodes the old amount as u64 before it adds.
+        for (previous, refusal) in [
+            (u64::MAX as u128 - 7, None),
+            (u64::MAX as u128, Some("arithmetic overflow")),
+            (u128::MAX, Some("u64")),
+        ] {
             let mut initial = context.clone();
             let effects = &mut initial.effects;
             match destination {
-                0 => effects.unshielded_inputs = effects.unshielded_inputs.insert(unshielded, previous),
-                1 => effects.unshielded_outputs = effects.unshielded_outputs.insert(unshielded, previous),
-                _ => effects.claimed_unshielded_spends =
-                    effects.claimed_unshielded_spends.insert(wide_claim.clone(), previous),
+                0 => {
+                    effects.unshielded_inputs =
+                        effects.unshielded_inputs.insert(unshielded, previous)
+                }
+                1 => {
+                    effects.unshielded_outputs =
+                        effects.unshielded_outputs.insert(unshielded, previous)
+                }
+                _ => {
+                    effects.claimed_unshielded_spends = effects
+                        .claimed_unshielded_spends
+                        .insert(wide_claim.clone(), previous)
+                }
             }
             let before = initial.effects.clone();
             let replay = initial.query(&single.program, None, cost);
-            if previous == u64::MAX as u128 - 7 {
-                let after = replay?.context.effects;
-                let expected = |which| if destination == which { u64::MAX as u128 } else { 7 };
-                assert_eq!(after.unshielded_inputs.get(&unshielded).as_deref(), Some(&expected(0)));
-                assert_eq!(after.unshielded_outputs.get(&unshielded).as_deref(), Some(&expected(1)));
-                assert_eq!(after.claimed_unshielded_spends.get(&wide_claim).as_deref(), Some(&expected(2)));
+            if let Some(reason) = refusal {
+                refused(replay, reason);
             } else {
-                assert!(replay.is_err(), "overflow accepted at destination {destination}");
+                let after = replay?.context.effects;
+                let expected = |which| {
+                    if destination == which {
+                        u64::MAX as u128
+                    } else {
+                        7
+                    }
+                };
+                assert_eq!(
+                    after.unshielded_inputs.get(&unshielded).as_deref(),
+                    Some(&expected(0))
+                );
+                assert_eq!(
+                    after.unshielded_outputs.get(&unshielded).as_deref(),
+                    Some(&expected(1))
+                );
+                assert_eq!(
+                    after.claimed_unshielded_spends.get(&wide_claim).as_deref(),
+                    Some(&expected(2))
+                );
             }
             assert_eq!(initial.effects, before);
             assert_eq!(initial.state, context.state);
         }
     }
 
-    assert!(prepare(u64::MAX.into(), 1, true, true, true, true).is_err());
-    assert!(prepare(u128::MAX, 0, true, true, true, true).is_err());
+    refused(
+        prepare(u64::MAX.into(), 1, true, true, true, true),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
+    refused(
+        prepare(u128::MAX, 0, true, true, true, true),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
     Ok(())
 }

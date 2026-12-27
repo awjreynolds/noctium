@@ -9,7 +9,7 @@ type Inputs = Invocation<{expected: bigint}, {seed: bigint}, {
 type Scalar<C extends "read" | "prove"> = Client<Inputs, void, {total: bigint}, void, C>
 declare const host: HostInfo
 declare const ops: Scalar<"prove" | "read">
-const binding = {contract: "TypedWitness.ScalarWitness", entrypoint: "claim", profile: "midnight-ledger-9-zkir-3.2.1"}
+const binding = {contract: "TypedWitness.ScalarWitness", entrypoint: "claim", profile: "midnight-ledger-10-zkir-4.0.0-rc.2"}
 const client = connect(host, binding, ["prove", "read"], ops)
 const input: Inputs = {
   public: { expected: uint(7n, 256n) },
@@ -43,7 +43,8 @@ await conditional.prove(input)
 // Funding and signing approvals precede the final transaction hash.
 const approval: ApprovalRequest = {
   attemptId: "a".repeat(64), requestId: "1", operation: "approval.sign.v1",
-  capability: "wallet", profile: binding.profile
+  capability: "wallet", profile: binding.profile, contractAddress: "b".repeat(64), event: "Call",
+  entrypoint: "claim", networkId: "undeployed", maxDust: "1000000"
 }
 // @ts-expect-error only a sealed transaction has a transaction ID
 approval.transactionId

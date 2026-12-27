@@ -95,7 +95,7 @@ def check_audit(work: Path, pin: str) -> tuple[dict, bytes, list]:
 
 
 RECEIPT = ROOT / "docs/development/eligibility-escrow-funded-receipt.json"
-RECEIPT_SHA256 = "6ecb50f39fa713e53eea3fabe83e5fc9ebe3ffd18c3dda02eef6069fd31723d1"
+RECEIPT_SHA256 = "e81d5cdb85eab16326e11252759bfa848342e5cdc1e890786332566113662ca0"
 
 
 def funded_reference(path: Path, registry: dict, vault: dict) -> tuple[str, dict]:
@@ -143,7 +143,7 @@ def build(work: Path, pin: str) -> dict:
     result = subprocess.run(["bash", str(HERE / "check-eligibility-registry-native.sh"),
                              str(work.resolve())], cwd=ROOT, stdout=subprocess.PIPE, check=False)
     require(result.returncode == 0 and result.stdout.splitlines() == [
-        b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 8 mutations rejected"
+        b"EligibilityRegistry.authorize: 28 instructions, 12 operations, 12 mutations rejected"
     ], "registry_native_certificate_failed")
     proofs = [role["proofDeclaration"] for role in roles]
     assumptions = PROFILE["kernel_axiom_assumptions"](roles) + [

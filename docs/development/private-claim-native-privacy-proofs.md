@@ -71,7 +71,7 @@ Add the pinned native checker sample:
 
 ```sh
 python3 scripts/proofs/check-private-claim-privacy.py \
-  --native-checker /path/to/official-3.2.1/midnight_zkir_wasm_fs.js
+  --native-checker
 ```
 
 The runner builds the actual source and proofs in a fresh temporary import directory, emits the actual plan/call through the selected target, quotes candidate JSON trees and kernel-checks their decodings. Direct private output, private hash payload, private activity guard and private query-key artifact mutations must fail their actual decoder equality certificates. Wrong scope, wrong release and functional-only substitutions also reject.
@@ -82,18 +82,18 @@ An independent trusted model export and digest are supported through `--trusted-
 
 `NativePrivacy.ExactArtifactBinding` exposes the remaining byte/build obligations: the actual parser must map retained bytes to the certified trees, and the authenticated build predicate must bind those bytes to the reviewed source identity. `exact_artifact_composition` joins those future arguments to the decoded bound-privacy obligation. No byte/build certificate inhabitant is supplied by this original foundation package. The parser and build predicate must themselves be pinned and qualified by issue 56. This interface does not authenticate UTF-8 bytes, import provenance, a compiler executable or keys.
 
-Retained development evidence lives under `.noctium/audits/private-claim-privacy/`. The portable summary is `tests/private-claim-privacy-evidence.json`. The summary reports the policy, observer, exclusions, host/binding premises, required assumptions, rejected mutations and pending issue 56/57 links.
+The [privacy summary](../../tests/private-claim-privacy-evidence.json) covers successful, valid executions. The checker rejected four artifact mutations, a broader scope, a different release policy and a functional proof offered in place of the privacy proof.
 
 ## Native sample scope
 
-`tests/private-claim-privacy-checker.mjs` uses real native Poseidon with secret 42, campaign 9, sibling0 equal to the derived leaf, sibling1 23 and direction pairs (0,1)/(1,1). It uses the actual emitted plan/call, native partitioning and `Intent.addCall`, matching the Rust assembly path. Both actual constructor preimages pass the official 3.2.1 checker under shared nonzero communication randomness. The sample compares public fields, all opcode payloads, read values, paths, state and active-group metadata.
+`tests/private-claim-privacy-checker.mjs` uses real native Poseidon with secret 42, campaign 9, sibling0 equal to the derived leaf, sibling1 23 and direction pairs (0,1)/(1,1). It uses the actual emitted plan/call, native partitioning and `Intent.addCall`, matching the Rust assembly path. Both actual constructor preimages pass the official ZKIR 4.0.0-rc.2 checker under shared nonzero communication randomness. The sample compares public fields, all opcode payloads, read values, paths, state and active-group metadata.
 
-The sample also requires the deprecated JS `ContractCallPrototype.intoCall` path to reject for the same nonzero randomness. In the pinned legacy ledger-v9 JS adapter, that method supplies the randomness as commitment and ignores its parent-binding argument. `Intent.addCall` computes the proper commitment. This regression prevents silently falling back to a zero-randomness diagnostic or the deprecated constructor.
+The sample also requires the deprecated JS `ContractCallPrototype.intoCall` path to reject for the same nonzero randomness. The Ledger 10 JavaScript adapter passes the randomness as the commitment on this path. `Intent.addCall` computes the proper commitment. This regression prevents silently falling back to a zero-randomness diagnostic or the deprecated constructor.
 
 The adapter's constructor binding remains the zero placeholder. The sample labels final proof-phase override as unverified. It proves no zero-knowledge property of generated proof bytes and sends no transaction.
 
 ## Exact-byte integration
 
-The later [exact artifact certificate](private-claim-artifact-certificates.md) instantiates this foundation interface for immutable public compiler commit `925164d0e17d994038d77d3b2b71c410619557d3`. Independent authority and candidate builds matched, and a separate kernel checker matched retained bytes to the concrete functional, completeness and privacy certificate. The [new receipt](../../tests/private-claim-artifacts-evidence.json) records the qualified source/tool/model identities and parent verification.
+The [privacy replay](../../tests/private-claim-privacy-evidence.json) checked the formal policy and native samples. Exact-byte build integration is still pending. The [historical artifact certificate](private-claim-artifact-certificates.md) and its [receipt](../../tests/private-claim-artifacts-evidence.json) cover a different build.
 
-The original privacy evidence above retains its historical foundation-snapshot flags. The new certificate closes its byte/build integration obligation for the actual claim. The separate [deployment audit](private-claim-deployment-audit.md) now qualifies key generation and the selected deployed operation under explicit native and trusted-node assumptions. The observer, successful-run scope and excluded observables stay as stated above.
+The [deployment audit](private-claim-deployment-audit.md) covers a separate check of key generation and deployment. The privacy replay makes no claim about deployed state or zero knowledge of proof bytes.

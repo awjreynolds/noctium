@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/mutual-helper-recursion.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/mutual-helper-recursion.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const baseline = JSON.parse(readFileSync(join(root, 'tests/mutual-helper-recursion-diagnostics.json'), 'utf8'));
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
@@ -16,7 +16,7 @@ const runtime = resolve(runtimePath);
 assert.equal(JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version,
   baseline.runtimeVersion, 'Compact Runtime version');
 
-const target = 'profiles/midnight-ledger-9-zkir-3.2.1-target.json';
+const target = 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json';
 assert.equal(target, baseline.target, 'target profile');
 const compactSource = 'tests/compact/MutualHelperRecursion.compact';
 const leanSource = 'tests/MutualHelperRecursion.lean';
@@ -45,9 +45,9 @@ const scratch = mkdtempSync(join(experiments, 'mutual-helper-recursion.'));
 const experiment = relative(root, scratch);
 try {
   const compactOut = `${experiment}/compact-control`;
-  const compactControl = run(compactc, ['--skip-zk', compactSource, compactOut]);
+  const compactControl = run(compactc, ['--feature-ledger-10', '--skip-zk', compactSource, compactOut]);
   assert.equal(compactControl.status, 0, compactControl.output);
-  const runtimeLink = join(root, compactOut, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(root, compactOut, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtime, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(root, compactOut, 'contract/index.js')).href);
@@ -85,7 +85,7 @@ try {
     const nativeRejectedOut = `${experiment}/${item.name}-native-out`;
     writeFileSync(join(root, compactFile), item.compact);
     writeFileSync(join(root, leanFile), item.lean);
-    const compactRejected = run(compactc, ['--skip-zk', compactFile, compactRejectedOut]);
+    const compactRejected = run(compactc, ['--feature-ledger-10', '--skip-zk', compactFile, compactRejectedOut]);
     const nativeRejected = run('lake', nativeArgs(leanFile, nativeRejectedOut));
     assert.notEqual(compactRejected.status, 0);
     assert.notEqual(nativeRejected.status, 0);

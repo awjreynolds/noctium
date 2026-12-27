@@ -7,6 +7,13 @@ import runpy
 import sys
 
 HERE = Path(__file__).resolve().parent
+TESTS = HERE.parents[1] / "sdk/typescript/test"
+sys.path.insert(0, str(TESTS))
+try:
+    import replay_evidence
+    import scalar_review
+finally:
+    sys.path.remove(str(TESTS))
 PAIR = runpy.run_path(str(HERE / "check-sdk-pair.py"))
 ARGUMENTS = runpy.run_path(str(HERE / "check-sdk-pair-arguments.py"))
 INSPECT = runpy.run_path(str(HERE / "check-sdk-constructor-inspect.py"))
@@ -15,6 +22,7 @@ BODY_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-body.py"))
 SOURCE_TRACE = BODY_TRACE["WRAPPER"]
 HOST_INPUTS_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-host-inputs.py"))
 STAGED_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-staged-refusal.py"))
+REGISTRATION = runpy.run_path(str(HERE / "check-sdk-scalar-registration.py"))
 PENDING_LOOKUP_TRACE = runpy.run_path(str(HERE / "check-sdk-scalar-pending-lookup.py"))
 PROVIDER_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 ABI_TRACE = runpy.run_path(str(HERE / "check-sdk-pair-abi.py"))
@@ -63,8 +71,8 @@ REPORT_DIRS = {OP: "", PAIR_OP: "pair-witness", ARGUMENT_OP: "pair-arguments",
 EXPORTS = {
     **{op: (spec["PROOFS"], spec["NATIVE_PROOFS"]) for op, spec in DEDICATED["CHECKERS"].items()},
     INSPECT_OP: (INSPECT["PROOFS"], INSPECT["NATIVE_PROOFS"]),
-    OP: ("b46db2b64bddcbdd9dc82cbb48f4abeb4cd4bdc2b40878d2887db66f7528d19f",
-         "2c9d65a3e06e5dac9c5c90b72f1cfc330fac749ac384692d8096f1e4c430d5ef"),
+    OP: ("568c8cd28b9734a52d3f1f57f1c4b36a2895b91c83bc88fcd5c81f5a5d3c0344",
+         "b07a51e3afbdad8499a54c649de3a26e0281482a4a319d82bc24dc917f8de465"),
     PAIR_OP: (PAIR["PROOFS"], PAIR["NATIVE_PROOFS"]),
     ARGUMENT_OP: (ARGUMENTS["PROOFS"], ARGUMENTS["NATIVE_PROOFS"]),
 }
@@ -80,27 +88,6 @@ CONSTRUCTOR_REPAIRS = {
     "artifact-bytes": "Bind the embedded initializer to the exact deployment bytes.",
     "deployed-identity": "Authenticate the deployed initial state and finalized deployment receipt.",
 }
-
-
-def artifacts(source, op):
-    files = source["files"]
-    selected = {"noctium.json": source["manifestSha256"]}
-    if op["kind"] == "constructor":
-        # Each entrypoint embeds the initializer in its plan and the input codec in its binding.
-        entries = [entry for entry in source["operations"]
-                   if entry["kind"] == "entrypoint" and entry["declaration"] == op["declaration"]]
-        require(bool(entries), f"{op['operation']} has no embedding plan")
-        for entry in entries:
-            for key in ("plan", "binding"):
-                path = entry[key]
-                selected[path] = files[path]
-    else:
-        selected.update({op[key]: files[op[key]] for key in ("binding", "plan", "zkir")})
-        for suffix in (".witness.json", ".witness.control.json"):
-            path = op["operation"] + suffix
-            if path in files:
-                selected[path] = files[path]
-    return selected
 
 
 def check_subject(operation, row):
@@ -261,10 +248,7 @@ def scalar_trace(index, root, checker, subject):
     check_subject(OP, row)
     require(row["sourceSha256"] == checker["FRAME_SHA256"] and
             row["operation"] == checker["OPERATION"], f"wrong {subject} operation")
-    edition_path = checker["EDITION"]
-    edition = json.loads(VERIFY["checked"](root / edition_path, checker["SUPPORT"][edition_path]))
-    require(edition["operation"] == OP and edition["registrySha256"] == SDK["registry_pin"] and
-            row["artifactSha256"] == edition["artifacts"]["sha256"], f"wrong {subject} artifacts")
+    REGISTRATION["check_replay_receipt"](root, OP, row["index"], row["artifactSha256"])
     return supporting_trace(root, [OP], checker, checker["SCOPE"])
 
 
@@ -295,9 +279,18 @@ def source_agreement(index, root, scope):
     return supporting_trace(root, SOURCE_OPERATIONS[scope], profile, scope)
 
 
+def check_fresh_receipts(directory):
+    """Compare each registration receipt of a new replay with the current one."""
+    for checker in (REGISTRATION, PAIR_REGISTRATION):
+        current = SDK["ROOT"] / checker["REPLAY_RECEIPT"]
+        fresh = directory / current.name
+        if fresh.exists() or fresh.is_symlink():
+            CONFORMANCE["NAMED"]["repeated"](fresh, current, SDK["ROOT"])
+
+
 def scalar_registration_trace(index, root):
     """Join the conditional theorem with its executed compiler check."""
-    checker = runpy.run_path(str(HERE / "check-sdk-scalar-registration.py"))
+    checker = REGISTRATION
     row = index[OP]
     check_subject(OP, row)
     body = checker["BODY"]
@@ -313,10 +306,6 @@ def scalar_registration_trace(index, root):
     support.pop(checker["RETAINED"])
     for path, digest in {**support, proof: proof_pin, body["FRAME"]: body["FRAME_SHA256"]}.items():
         VERIFY["checked"](root / path, digest)
-    edition = json.loads(VERIFY["checked"](root / body["EDITION"], body["SUPPORT"][body["EDITION"]]))
-    require(edition["operation"] == OP and edition["registrySha256"] == SDK["registry_pin"]
-            and edition["entrypointIndex"] == row["index"]
-            and edition["artifacts"]["sha256"] == row["artifactSha256"], "wrong registration artifacts")
     record = json.loads(VERIFY["checked"](root / checker["RETAINED"], checker["REPORT"]))
     role = record["roleRecord"]
     anchor = "Noctium.SDKScalarRegistration.Preservation"
@@ -335,21 +324,24 @@ def scalar_registration_trace(index, root):
                           "proposition": role["policyNormalizedProposition"]}]}
 
 
-DEPLOYMENT_REPORT = "ffc55858ec8e59f4fa09769cf59b9414cc3936a422d0d3e041dda25ebcb9c7bc"
-DEPLOYMENT_CORPUS = "54bb2e13c8cbed4b1dfc276eebff4f750419c78babff1c8f1112090f91f28f1a"
+DEPLOYMENT_REPORT = "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
+DEPLOYMENT_CORPUS = "d753cc066430dd051e13e5702411b66cb9339f02d5e9f062dd9e76cc9a750c52"
 
 
 def constructor_identity(index, target, directory):
     """Check fixed-entropy fixtures. Network identity is a separate role."""
-    def retained(name, pin):
-        raw = VERIFY["checked"](SDK["ROOT"] / "docs/development" / name, pin)
+    def retained(name, pin, compare):
+        current = SDK["ROOT"] / "docs/development" / name
+        raw = VERIFY["checked"](current, pin)
         supplied = directory / name
         if supplied.exists() or supplied.is_symlink():
-            VERIFY["checked"](supplied, pin)
+            compare(supplied, current)
         return json.loads(raw)
 
-    sample = retained("sdk-initializer-deployment.json", DEPLOYMENT_REPORT)
-    corpus = retained("sdk-deployment-corpus.json", DEPLOYMENT_CORPUS)
+    sample = retained("sdk-initializer-deployment.json", DEPLOYMENT_REPORT,
+                      lambda supplied, _: VERIFY["checked"](supplied, DEPLOYMENT_REPORT))
+    corpus = retained("sdk-deployment-corpus.json", DEPLOYMENT_CORPUS,
+                      CONFORMANCE["NAMED"]["RUN"]["repeated"])
     ctor, inspect = index[INIT_OP], index[INSPECT_OP]
     require(sample["operation"] == corpus["operation"] == ctor["operation"] == INIT_OP
             and inspect["operation"] == INSPECT_OP
@@ -384,7 +376,7 @@ def constructor_conformance(index, root):
     check_subject(INIT_OP, ctor)
     check_subject(INSPECT_OP, inspect)
     trace = supporting_trace(root, [INIT_OP], checker, "constructor-conformance")
-    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
+    runtime = CONFORMANCE["NAMED"]["retained"](root / checker["RUNTIME"], checker, SDK["ROOT"])
     corpus = json.loads(VERIFY["checked"](root / "docs/development/sdk-deployment-corpus.json",
                                           DEPLOYMENT_CORPUS))
     require(runtime["operation"] == checker["OPERATION"] == INIT_OP
@@ -410,7 +402,7 @@ def inspection_conformance(index, root):
     row = index[INSPECT_OP]
     check_subject(INSPECT_OP, row)
     trace = supporting_trace(root, [INSPECT_OP], checker, "inspect-conformance")
-    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
+    runtime = CONFORMANCE["NAMED"]["retained"](root / checker["RUNTIME"], checker, SDK["ROOT"])
     require(runtime["operation"] == checker["OPERATION"] == INSPECT_OP
             and runtime["releaseCredit"] is False and runtime["rustTest"] == checker["CASE"]
             and runtime["proofReportSha256"] == trace["reportSha256"]
@@ -432,16 +424,14 @@ def scalar_conformance(index, root):
     row = index[OP]
     check_subject(OP, row)
     trace = supporting_trace(root, [OP], checker, "scalar-conformance")
-    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
-    edition = checker["HOST"]["EDITION"]
-    pins = json.loads(VERIFY["checked"](root / edition, checker["SUPPORT"][edition]))["artifacts"]["sha256"]
+    runtime = CONFORMANCE["NAMED"]["retained"](root / checker["RUNTIME"], checker, SDK["ROOT"])
     require(runtime["operation"] == checker["OPERATION"] == OP
             and runtime["releaseCredit"] is False and runtime["rustTest"] == checker["CASE"]
             and runtime["refusalTest"] == checker["REFUSALS"]
             and runtime["proofReportSha256"] == trace["reportSha256"]
             and runtime["clientSha256"] == checker["CLIENT"]
             and runtime["framesSha256"] == checker["FRAMES"] and runtime["count"] == 65536
-            and runtime["artifactSha256"] == row["artifactSha256"] == pins,
+            and runtime["artifactSha256"] == row["artifactSha256"],
             "wrong SDK scalar conformance inputs")
     names = ("callback_frame", "successor_readback", "agreement", "refused")
     require([entry["declaration"] for entry in trace["evidence"]] ==
@@ -456,7 +446,7 @@ def pair_conformance(index, root, tag):
     row = index[operation]
     check_subject(operation, row)
     trace = supporting_trace(root, [operation], checker, f"pair-{tag}-conformance")
-    runtime = json.loads(VERIFY["checked"](root / checker["RUNTIME"], checker["READBACK"]))
+    runtime = CONFORMANCE["NAMED"]["retained"](root / checker["RUNTIME"], checker, SDK["ROOT"])
     require(runtime["operation"] == operation and runtime["releaseCredit"] is False
             and runtime["proofReportSha256"] == trace["reportSha256"]
             and runtime["framesSha256"] == PAIR_ABI_REPLAY["FRAMES"]
@@ -475,7 +465,8 @@ def caller_conformance(index, root):
     row = index[CALLER_OP]
     check_subject(CALLER_OP, row)
     trace = supporting_trace(root, [CALLER_OP], CALLER_ABI, "caller-conformance")
-    runtime = json.loads(VERIFY["checked"](root / CALLER_ABI["RUNTIME"], CALLER_ABI["READBACK"]))
+    runtime = CONFORMANCE["NAMED"]["retained"](root / CALLER_ABI["RUNTIME"],
+                                                CALLER_ABI, SDK["ROOT"])
     require(runtime["operation"] == CALLER_ABI["OPERATION"] == CALLER_OP
             and runtime["releaseCredit"] is False and runtime["proofReportSha256"] == trace["reportSha256"]
             and runtime["framesSha256"] == CALLER_ABI["FRAMES"] and runtime["count"] == 131072
@@ -492,24 +483,10 @@ READBACKS = (CONFORMANCE, INSPECT_CONFORMANCE, SCALAR_CONFORMANCE, CALLER_ABI, *
 
 
 def check_readbacks(directory, *, live=False):
-    """Archived profiles may omit native replays. A live replay needs all six current reports."""
-    named = CONFORMANCE["NAMED"]
-    reports = [(directory / Path(c["RUNTIME"]).name, SDK["ROOT"] / c["RUNTIME"], c["READBACK"])
-               for c in READBACKS]
-    if live or any((path.exists() or path.is_symlink()) and named["read"](path) == named["expected"](retained, pin)
-                   for path, retained, pin in reports):
-        expected_names = {path.name for path, _, _ in reports}
-        actual_names = {path.name for path in directory.glob("sdk-*-readback.json")}
-        if actual_names != expected_names:
-            missing = ", ".join(sorted(expected_names - actual_names)) or "none"
-            unexpected = ", ".join(sorted(actual_names - expected_names)) or "none"
-            raise ValueError(f"wrong SDK readback inventory (missing {missing}, unexpected {unexpected})")
-        for path, retained, pin in reports:
-            named["check"](path, retained, pin)
-    else:
-        for path, _, pin in reports:
-            if path.exists() or path.is_symlink():
-                VERIFY["checked"](path, pin)
+    """Compare all six records with the current ones. Only an offline profile may have none."""
+    if live or any(directory.glob("sdk-*-readback.json")):
+        return CONFORMANCE["NAMED"]["check"](directory, READBACKS, SDK["ROOT"], live=live)
+    return {}
 
 
 def apply_abi_role(index, trace):
@@ -569,14 +546,12 @@ PAIR_FINALITY = runpy.run_path(str(HERE / "replay-sdk-pair-finality.py"))
 PAIR_AUDIT = runpy.run_path(str(HERE / "audit-sdk-pair-witness.py"))
 PAIR_FUNDED = PAIR_AUDIT["REPLAY"]
 PAIR_AUDIT_PATH = "docs/development/sdk-pair-witness-audit.json"
-PAIR_AUDIT_PIN = "1658eb33d7f962688d798837deaead9bc1de3eeeb6a2885f44974a8b3aa88d2b"
-COMPOSED_PATH = "docs/development/sdk-pair-composed-call.json"
+PAIR_AUDIT_PIN = "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3"
 RECOVERY_PATH = "docs/development/sdk-pair-callee-recovery.json"
-RECOVERY_PIN = "3b31440b948f3321cc052e6386815b7a726df9f0a8991c2ee619a771f4c520b5"
+RECOVERY_PIN = "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6"
 INTERRUPT_PATH = "docs/development/sdk-pair-callee-interruption.json"
-INTERRUPT_PIN = "531b42ec2bede80052230f852a4edfef5eccab6574dd40a94cf8b9f85896f60c"
-COMPOSED_PIN = "81b804f83195e325657c54af00fb1ee911795b20cc04b65e63f44a30f904830c"
-PAIR_FINALITY_PIN = "1b8ada96d20c13f0e1c600cc240c3246dfbeef4b6ccc8a9d02ba4cdb9eb86be8"
+INTERRUPT_PIN = "cba6615b8329ad54af915d9410b5b6c47641025f9143914aa2d9fae41069e46a"
+PAIR_FINALITY_PIN = "fa5b4bd52b34e49e2c2508093657df0e251540d028adecc0832b1b60df8c412e"
 
 
 def retained_pair_identities(index, target, registry, root):
@@ -586,8 +561,6 @@ def retained_pair_identities(index, target, registry, root):
     report = json.loads(raw)
     source = SDK["inventory"](registry["sources"], "source", "SDK source")["WitnessSource"]
     checker["validate"](report, source)
-    composed = json.loads(VERIFY["checked"](root / COMPOSED_PATH, COMPOSED_PIN))
-    checker["validate"](composed, source, composed=True)
     recovered = json.loads(VERIFY["checked"](root / RECOVERY_PATH, RECOVERY_PIN))
     recovered_receipts = checker["validate_recovered"](recovered, source)
     interrupted = json.loads(VERIFY["checked"](root / INTERRUPT_PATH, INTERRUPT_PIN))
@@ -605,29 +578,28 @@ def retained_pair_identities(index, target, registry, root):
         row = index[op]
         check_subject(op, row)
         require(row["sourceSha256"] == entry["sourceSha256"]
-                and row["artifactSha256"] == artifacts(source, row)
+                and row["artifactSha256"] == SDK["artifacts"](source, row)
                 and entry["compilerManifestSha256"] == row["artifactSha256"]["noctium.json"]
                 and entry["planSha256"] == row["artifactSha256"][row["plan"]]
                 and entry["circuitSha256"] == row["artifactSha256"][row["zkir"]]
                 and report["profile"] == target["name"] and registry["targetSha256"] == target["sha256"],
                 "wrong deployed pair artifacts")
         roles[op] = {
-            "scope": "retained-pair-ledger-9-deployment", "operation": op, "releaseCredit": False,
+            "scope": "retained-pair-deployment", "operation": op, "releaseCredit": False,
             "targetProfile": {k: target[k] for k in ("name", "sha256")},
             "registrySha256": report["registrySha256"], "genesis": report["genesis"],
             "artifactSha256": row["artifactSha256"], "reportSha256": PAIR_FINALITY_PIN,
             "verifierKeySha256": entry["installedVerifierSha256"], "deployment": entry,
         }
-    for operation in (ARGUMENT_OP, CALLER_OP):
-        roles[operation]["composedCall"] = {
-            "reportSha256": COMPOSED_PIN,
-            **{key: composed[key] for key in ("deployments", "call", "callee", "result")},
-        }
+    call_fields = ("deployments", "call", "callee", "result", "inclusionAudit")
+    roles[CALLER_OP]["composedCall"] = {
+        "reportSha256": RECOVERY_PIN, **{key: recovered[key] for key in call_fields},
+    }
     for name, evidence, pin in (("calleeRecovery", recovered, RECOVERY_PIN),
                                 ("calleeInterruption", interrupted, INTERRUPT_PIN)):
         roles[ARGUMENT_OP][name] = {
             "reportSha256": pin,
-            **{key: evidence[key] for key in ("deployments", "call", "callee", "result", "recovery")},
+            **{key: evidence[key] for key in (*call_fields, "recovery")},
         }
     roles[PAIR_OP]["independentAudit"] = {
         "reportSha256": PAIR_AUDIT_PIN, "scope": audited["auditScope"],
@@ -657,7 +629,7 @@ def apply_finality(index, target, operation, record):
 
 
 POLICY_REVIEWS = "docs/development/sdk-policy-reviews.json"
-POLICY_PIN = "394e0bd3aaadbe8d5ad591dad6b164a876a08daade0ec6db1f0944c1319070cd"
+POLICY_PIN = "c1ff4a7a0b19c7a6ff68feffe0841c8889176db62abec5178fc92eea3c5ebe73"
 
 
 def check_policy_reviews(root, reports):
@@ -676,6 +648,23 @@ def check_policy_reviews(root, reports):
             VERIFY["checked"](root / path, pin)
 
 
+def scalar_reviews(report, registry):
+    """State both parts of the ScalarWitness review. A signature for another program is an error."""
+    parts = {part: scalar_review.part_state(part) for part in scalar_review.FILES}
+    if parts["source"] == "signed":
+        scalar_review.verify_source_review(report, VERIFY["PINS"][OP][0], replay_evidence.OPERATION_SHA256, registry)
+    return {"operation": OP, "parts": parts, "runs": scalar_review.run_states()}
+
+
+def apply_scalar_finality(index, target, reviews):
+    """Credit the ScalarWitness deployment only when the review signs its host and native runs."""
+    if any(reviews["runs"][run] != "signed" for run in ("hosts", "native")):
+        role, = (item for item in index[OP]["roles"] if item["role"] == "deployed-identity")
+        role["repairAction"] = "Run the Node, Chrome and native hosts, then sign those runs in the ScalarWitness review."
+        return
+    apply_finality(index, target, OP, SCALAR_FINALIZED["check"](index, target, SDK["registry_pin"]))
+
+
 SETTLED_CALLS = ("composedCall", "calleeRecovery", "calleeInterruption", "fundedCall", "independentAudit")
 
 
@@ -688,11 +677,16 @@ def settled_reports(finality):
 
 
 def gate_subjects(index, reports):
-    """Current identities and open gates that a gate record must match exactly."""
+    """Current identities and open gates that a gate record must match exactly.
+
+    An operation without a credited deployment has no subject, so no record can close its gates.
+    """
     subjects = {}
     for op, report in reports.items():
         row = index[op]
-        finality, = (role["finality"] for role in row["roles"] if role["role"] == "deployed-identity")
+        finality = next((role["finality"] for role in row["roles"] if "finality" in role), None)
+        if finality is None:
+            continue
         subjects[op] = {
             "gates": {gate["name"]: gate["repairAction"] for gate in report["gates"] if gate["status"] == "missing"},
             "identity": {
@@ -733,7 +727,7 @@ def review(directory, inventory=None, *, live=False):
         VERIFY["checked"](SDK["ROOT"] / path, source["sourceSha256"])
         for op in source["operations"]:
             row = {**op, "source": path, "sourceSha256": source["sourceSha256"],
-                   "artifactSha256": artifacts(source, op), "roles": []}
+                   "artifactSha256": SDK["artifacts"](source, op), "roles": []}
             report = reports.get(op["operation"])
             proofs = join_proofs(report, row) if report is not None else {}
             for spec in vocabulary["assuranceRoles"]:
@@ -770,17 +764,15 @@ def review(directory, inventory=None, *, live=False):
     shared = {k: v for k, v in deployed.items() if k not in ("operations", "finalityReportSha256")}
     for op in (INIT_OP, INSPECT_OP):
         apply_finality(index, target, op, {**shared, "operation": op, **deployed["operations"][op]})
-    apply_finality(index, target, OP, SCALAR_FINALIZED["check"](index, target, SDK["registry_pin"]))
+    reviews = scalar_reviews(reports[OP], raw)
+    apply_scalar_finality(index, target, reviews)
     pair_identities = retained_pair_identities(index, target, registry, SDK["ROOT"])
     for op in (PAIR_OP, ARGUMENT_OP, CALLER_OP):
         apply_finality(index, target, op, pair_identities[op])
     sources = {scope: source_agreement(index, SDK["ROOT"], scope) for scope in SOURCE_OPERATIONS}
     registration = scalar_registration_trace(index, SDK["ROOT"])
     pair_registration = pair_registration_trace(index, SDK["ROOT"])
-    for trace in (registration, pair_registration):
-        fresh = directory / f"sdk-{trace['scope']}-replay.json"
-        if fresh.exists() or fresh.is_symlink():
-            VERIFY["checked"](fresh, trace["replaySha256"])
+    check_fresh_receipts(directory)
     apply_elaboration(index, registration, OP)
     for op in (PAIR_OP, ARGUMENT_OP):
         apply_elaboration(index, pair_registration, op)
@@ -789,7 +781,7 @@ def review(directory, inventory=None, *, live=False):
         apply_elaboration(index, sources["constructor-agreement"], op)
     result = {"schema": "noctium-sdk-coverage", "schemaVersion": 2, "releaseApproved": False,
             "target": target, "registrySha256": SDK["registry_pin"],
-            "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"],
+            "roleVocabularySha256": FOUNDATION["PROFILE_SHA256"], "reviews": reviews,
             "reports": {op: {"sha256": VERIFY["PINS"][op][0], "evidence": report}
                         for op, report in reports.items()},
             "supportingTraces": [initializer_trace(index, SDK["ROOT"]),
@@ -821,6 +813,12 @@ def gaps(result):
         for item in row["roles"]:
             if item["status"] == "missing":
                 yield row["operation"], item["role"], item["repairAction"]
+    reviews = result["reviews"]
+    if reviews["parts"]["source"] != "signed":
+        yield reviews["operation"], "review/source", "Review the program and its proofs, then sign the source part."
+    for run, state in reviews["runs"].items():
+        if state != "signed":
+            yield reviews["operation"], f"review/run/{run}", f"{state}: {scalar_review.RUNS[run]}"
     for op in REPORT_DIRS:
         report = result["reports"][op]["evidence"]
         for gate in report["gates"]:
@@ -941,7 +939,7 @@ def markdown(result):
                 for name in SETTLED_CALLS:
                     if name in record:
                         pins.append(record[name]["reportSha256"])
-                detail = (f"Retained disposable Ledger 9 evidence. Genesis `{record['genesis']}`. "
+                detail = (f"Retained disposable evidence on {record['targetProfile']['name']}. Genesis `{record['genesis']}`. "
                           f"Verifier `{key}`. Finality SHA-256 " + ", ".join(f"`{pin}`" for pin in pins) +
                           ". The original node supplied finality. No release credit.")
             if "evidence" in role:
@@ -951,6 +949,10 @@ def markdown(result):
                           f"`{item['corpusReportSha256']}`, ordered addresses `{item['addressCorpusSha256']}`.")
             lines.append(f"- `{role['role']}` {role['status']}. {detail}".rstrip())
         lines.append("")
+    reviews = result["reviews"]
+    lines.extend(["## ScalarWitness review", "", f"`{reviews['operation']}`", ""])
+    lines.extend(f"- {part} part {state}" for part, state in reviews["parts"].items())
+    lines.extend([*(f"- run `{scalar_review.RUNS[run]}` {state}" for run, state in reviews["runs"].items()), ""])
     if "gateRecords" in result:
         lines.extend(["## Scoped gate records", "",
                       "Each record closes one gate within its scope. The pinned proof records below keep "

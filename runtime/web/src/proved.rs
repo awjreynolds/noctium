@@ -3,7 +3,8 @@ use std::{collections::BTreeMap, future::pending};
 use js_sys::{Array, Uint8Array};
 use noctium_runtime::{
     artifacts::VerifiedBundle,
-    control_ffi as ffi, host, profile,
+    chain_parameters::{LedgerParameters, decode_chain_parameters},
+    control_ffi as ffi, host, native_ffi, profile,
     proof::{self, LocalProver, TrustedParameters},
     witness_execution::{Error, WitnessExecution, WitnessProof, WitnessProvedCall},
 };
@@ -20,7 +21,7 @@ use crate::{
     MAX_BYTES,
     client::{BrowserClient, MAX_DESCRIPTOR},
     input,
-    retained::{BrowserContractState, MAX_BUNDLE_BYTES, verify_browser_bundle},
+    retained::{BrowserContractState, verify_browser_bundle},
 };
 
 #[derive(Deserialize)]
@@ -52,8 +53,11 @@ pub(crate) fn fresh_rng() -> Result<StdRng, JsValue> {
 
 pub(crate) fn execution_failure(error: Error) -> JsValue {
     JsValue::from(match error {
-        Error::State | Error::InvalidSource => ffi::INVALID_STATE,
-        Error::ResourceLimit | Error::Proof(proof::Error::Limit) => ffi::LIMIT,
+        Error::State | Error::InvalidSource | Error::Proof(proof::Error::KeysNotChecked) => {
+            ffi::INVALID_STATE
+        }
+        Error::ResourceLimit => ffi::LIMIT,
+        Error::Proof(ref refusal) if refusal.is_limit() => ffi::LIMIT,
         Error::Proof(proof::Error::InvalidProof | proof::Error::InvalidResponse) => {
             ffi::INVALID_RESPONSE
         }
@@ -86,8 +90,17 @@ pub(crate) fn trusted_parameters(
     k: u8,
     sha256: &str,
 ) -> Result<TrustedParameters, JsValue> {
-    TrustedParameters::from_bytes(&input(srs, 128 * 1024 * 1024)?, k, sha256)
+    TrustedParameters::from_bytes(&input(srs, TrustedParameters::MAX_BYTES)?, k, sha256)
         .map_err(|_| JsValue::from(ffi::INVALID_ARGUMENT))
+}
+
+/// The current ledger parameters, exactly as the page read them from the chain.
+pub(crate) fn chain_parameters(bytes: &Uint8Array) -> Result<LedgerParameters, JsValue> {
+    let refused = || JsValue::from(native_ffi::INVALID_CHAIN_PARAMETERS);
+    if bytes.length() == 0 || bytes.length() as usize > MAX_BYTES {
+        return Err(refused());
+    }
+    decode_chain_parameters(&input(bytes, MAX_BYTES)?).map_err(|_| refused())
 }
 
 // The witness result feeds the circuit. A contract call reports only completion,
@@ -121,12 +134,14 @@ pub struct AuthenticatedWitness(Option<Invocation>);
 
 #[wasm_bindgen]
 impl AuthenticatedWitness {
-    /// Supply payloads in the canonical manifest entry order.
+    /// Supply payloads in the canonical manifest entry order, and the chain's current
+    /// LedgerParameters in canonical tagged encoding.
     #[wasm_bindgen(constructor)]
     pub fn new(
         descriptor: &Uint8Array,
         manifest: &Uint8Array,
         payloads: &Array,
+        chain_parameters: &Uint8Array,
         srs: &Uint8Array,
         state: &Uint8Array,
         begin: &Uint8Array,
@@ -137,14 +152,10 @@ impl AuthenticatedWitness {
         if target.abi_version != 1 || target.profile != profile::NAME || target.ttl == 0 {
             return Err(JsValue::from(ffi::INVALID_ARGUMENT));
         }
-        let bundle = verify_browser_bundle(
-            manifest,
-            payloads,
-            &target.trusted_manifest_sha256,
-            MAX_BUNDLE_BYTES,
-        )?;
+        let chain_parameters = self::chain_parameters(chain_parameters)?;
+        let bundle = verify_browser_bundle(manifest, payloads, &target.trusted_manifest_sha256)?;
         let parameters = trusted_parameters(srs, target.k, &target.proof_parameters_sha256)?;
-        let state = input(state, MAX_BYTES)?;
+        let state = input(state, native_ffi::MAX_CONTRACT_STATE_BYTES)?;
         let mut rng = fresh_rng()?;
         let (inputs, host_context) = decode_begin(begin)?;
         let execution = WitnessExecution::begin(
@@ -153,6 +164,7 @@ impl AuthenticatedWitness {
             inputs,
             host_context,
             &parameters,
+            &chain_parameters,
             target.ttl,
             &mut rng,
         )

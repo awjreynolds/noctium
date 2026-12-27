@@ -21,25 +21,26 @@ private def readingsWire : Wire.Codec := {
 
 noctium_witness_circuit encodeReadings using readingsWire where
   private readings : Payload readingsWire
-  output encoded : Bytes 7 := disclose(encode(readingsWire, readings))
+  output encoded : Bytes 9 := disclose(serialize(encode(readingsWire, readings), 9))
 end
 
 noctium_witness_circuit transcode using readingsWire where
-  private frame : Bytes 7
-  output encoded : Bytes 7 := disclose(encode(readingsWire, decode(readingsWire, frame)))
+  private frame : Bytes 9
+  output encoded : Bytes 9 :=
+    disclose(serialize(encode(readingsWire, decode(readingsWire, deserialize(Bytes 7, frame))), 9))
 end
 
 noctium_witness_circuit decodeReadings using readingsWire where
-  private frame : Bytes 7
-  output readings := disclose(decode(readingsWire, frame))
+  private frame : Bytes 9
+  output readings := disclose(decode(readingsWire, deserialize(Bytes 7, frame)))
 end
 
 noctium_contract Codec where
   entry encodeReadings uses encodeReadings where
-    return encoding : Bytes 7 := encoded
+    return encoding : Bytes 9 := encoded
   end
   entry transcode uses transcode where
-    return encoding : Bytes 7 := encoded
+    return encoding : Bytes 9 := encoded
   end
   entry decodeReadings uses decodeReadings where
     return readings

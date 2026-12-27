@@ -1,0 +1,17 @@
+{
+  "name": "noctium-compact-reference",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@midnightntwrk/compact-runtime-v2": "0.23.0"
+  },
+  "overrides": {
+    "@midnightntwrk/onchain-runtime-v5": "5.0.0-rc.2",
+    "@midnightntwrk/zkir-v4": "4.0.0-rc.2",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0"
+  }
+}

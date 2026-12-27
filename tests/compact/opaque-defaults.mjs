@@ -19,4 +19,4 @@ const result = await contract.circuits.defaults(createCircuitContext({
 }));
 assert.equal(result.result[0], '');
 assert.deepEqual([...result.result[1]], []);
-console.log('Compact 0.36.1 returned both typed opaque defaults');
+console.log('Compact 0.38.0 returned both typed opaque defaults');

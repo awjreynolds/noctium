@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": [],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -144,13 +144,7 @@
     "%input_suppliedNullifier"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x0c",
@@ -159,13 +153,7 @@
     "%input_storedRoot"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x01"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x01"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x0c",
@@ -174,13 +162,7 @@
     "%input_storedCampaign"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x02"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x02"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -191,13 +173,7 @@
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x18"], "guard": "0x01"},
   {"op": "impact", "inputs": ["0x0c", "0x01", "0x01", "0x00"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x70",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x02"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x70", "0x01", "0x01", "0x02"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -212,12 +188,7 @@
    "b": "0x00",
    "a": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x11",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "%v13"],
+   "inputs": ["0x11", "0x01", "0x01", "0x01", "%v13"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x92"], "guard": "0x01"},
   {"vals": [], "op": "output"}],

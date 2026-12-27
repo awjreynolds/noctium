@@ -7,13 +7,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/fixed-byte-slice.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/fixed-byte-slice.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const experiments = resolve(fixtures, '../../build/experiments');
@@ -21,10 +21,10 @@ mkdirSync(experiments, { recursive: true });
 const scratch = mkdtempSync(join(experiments, 'fixed-byte-slice-'));
 try {
   const generated = join(scratch, 'accepted');
-  execFileSync(compactc, ['--skip-zk', join(fixtures, 'FixedByteSlice.compact'), generated]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', join(fixtures, 'FixedByteSlice.compact'), generated]);
   const invalidOutput = join(scratch, 'rejected');
   const invalid = spawnSync(compactc,
-    ['--skip-zk', join(fixtures, 'FixedByteSliceInvalid.compact'), invalidOutput],
+    ['--feature-ledger-10', '--skip-zk', join(fixtures, 'FixedByteSliceInvalid.compact'), invalidOutput],
     { encoding: 'utf8' });
   assert.equal(invalid.status, 255);
   const diagnostic = (invalid.stderr || invalid.stdout).trim();
@@ -32,18 +32,18 @@ try {
   assert.equal(existsSync(invalidOutput), false);
   const emptyInvalidOutput = join(scratch, 'empty-rejected');
   const emptyInvalid = spawnSync(compactc,
-    ['--skip-zk', join(fixtures, 'FixedByteSliceEmptyInvalid.compact'), emptyInvalidOutput],
+    ['--feature-ledger-10', '--skip-zk', join(fixtures, 'FixedByteSliceEmptyInvalid.compact'), emptyInvalidOutput],
     { encoding: 'utf8' });
   assert.equal(emptyInvalid.status, 255);
   const emptyDiagnostic = (emptyInvalid.stderr || emptyInvalid.stdout).trim();
   assert.match(emptyDiagnostic, /slice index 34 plus length 0 is out-of-bounds for a Bytes value of length 33/);
   assert.equal(existsSync(emptyInvalidOutput), false);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const { versionString } = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(versionString, '0.21.0');
+  assert.equal(versionString, '0.23.0');
   const { pureCircuits } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const metadata = readFileSync(join(generated, 'compiler/contract-info.json'));
   const { circuits } = JSON.parse(metadata);

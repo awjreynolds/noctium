@@ -1,22 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-claim=false
+usage() {
+  cat >&2 <<EOF
+usage: $0 [SCALAR_WITNESS_FIXTURE]
+       $0 --collections-only
+       $0 --private-claim PRIVATE_CLAIM_FIXTURE
+Prepare a fixture with sdk/typescript/test/prepare-qualification.py. The default is
+build/experiments/scalar-witness/fixture in the main checkout.
+EOF
+  exit 2
+}
+
+claim=false collections=false scalar=false
 case "${1:-}" in
-  "") collections=false; k7=true ;;
-  --with-collections) collections=true; k7=true ;;
-  --collections-only) collections=true; k7=false ;;
-  --private-claim)
-    [[ $# == 2 && ${2:-} =~ ^[0-9a-f]{64}$ ]] || {
-      echo "usage: $0 --private-claim TRUSTED_MANIFEST_SHA256" >&2; exit 2;
-    }
-    claim=true; collections=false; k7=false
-    manifest_sha=$2
-    shift
-    ;;
-  *) echo "usage: $0 [--with-collections|--collections-only|--private-claim TRUSTED_MANIFEST_SHA256]" >&2; exit 2 ;;
+  --collections-only) collections=true; shift ;;
+  --private-claim) claim=true; shift; [[ $# == 1 ]] || usage ;;
+  -*) usage ;;
+  *) scalar=true ;;
 esac
-[[ $# -le 1 ]] || { echo "unexpected arguments" >&2; exit 2; }
+[[ $# -le 1 && ( $# == 0 || $collections == false ) ]] || usage
+prepared=${1:+$(cd "$1" && pwd)}
 
 process_is_alive() {
   local running_pids
@@ -116,7 +120,10 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo"
 source "$repo/scripts/noctium-dev-env.sh"
 shared="$NOCTIUM_CHECKOUT"
-fixture="$shared/build/experiments/1657-k7/web"
+if ! $collections; then
+  prepared=${prepared:-$shared/build/experiments/scalar-witness/fixture}
+  manifest_sha=$(shasum -a 256 "$prepared/bundle/manifest.json" | awk '{print $1}')
+fi
 sdk="$shared/build/toolchains/android-sdk"
 ANDROID_SDK_ROOT="$sdk"
 ANDROID_AVD_HOME="$sdk/avd"
@@ -128,13 +135,10 @@ ANDROID_EMULATOR="$sdk/emulator/emulator"
 PATH="$JAVA_HOME/bin:$KOTLIN_HOME/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
 export ANDROID_SDK_ROOT ANDROID_AVD_HOME ANDROID_NDK_HOME KOTLIN_HOME JAVA_HOME ADB ANDROID_EMULATOR PATH
 
-corpus="$shared/tests/fixtures/k7-rust-swift-corpus.json"
+corpus="$repo/tests/fixtures/k7-rust-swift-corpus.json"
 avd_name=noctium-api35-arm64
 serial=emulator-5554
 inputs=("$sdk/avd/$avd_name.ini" "$sdk/avd/$avd_name.avd/config.ini")
-if $k7; then
-  inputs+=("$fixture/target.json" "$fixture/srs" "$fixture/bundle/manifest.json" "$corpus")
-fi
 for required in "${inputs[@]}"; do
   [[ -f "$required" ]] || { echo "missing qualification input: $required" >&2; exit 2; }
 done
@@ -144,7 +148,6 @@ experiment="$(mktemp -d "$shared/build/experiments/android-replay.XXXXXX")"
 emulator_pid=
 selected_avd=
 installed=false
-claim_fixture=
 cleanup() {
   status=$?
   trap - EXIT INT TERM
@@ -166,7 +169,6 @@ cleanup() {
     wait "$emulator_pid" 2>/dev/null || true
   fi
   if ((status != 0)); then report_emulator_log; fi
-  if [[ -n $claim_fixture ]]; then rm -rf -- "$claim_fixture"; fi
   rm -rf "$experiment"
   exit "$status"
 }
@@ -175,31 +177,26 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 host_plan="$repo/runtime/tests/fixtures/witness/321/TypedWitness.scalarHost.control.json"
-if $claim; then
-  fixture_name="${experiment##*/}-k9"
-  bash scripts/zkir/prepare-private-claim-proof.sh --output-dir "$fixture_name" \
-    --trusted-manifest-sha256 "$manifest_sha" >"$experiment/k9-summary.json"
-  claim_fixture="$shared/build/experiments/$fixture_name"
-fi
 aar="$experiment/noctium-android.aar"
 if ! bash "$repo/sdk/android/package.sh" "$aar" >"$experiment/aar-build.log" 2>&1; then
   cat "$experiment/aar-build.log" >&2
   exit 1
 fi
 aar_sha="$(shasum -a 256 "$aar" | awk '{print $1}')"
-if $k7; then
-  apk="$experiment/noctium-android-k7.apk"
+if $scalar; then
+  fixture="$experiment/fixture"
+  python3 -B scripts/proofs/stage_scalar_fixture.py "$prepared" "$fixture"
+  apk="$experiment/noctium-android-scalar.apk"
   if ! bash "$repo/sdk/android/tests/package-smoke.sh" \
     "$aar" "$host_plan" "$apk" "$fixture" "$corpus" >"$experiment/apk-build.log" 2>&1; then
     cat "$experiment/apk-build.log" >&2
     exit 1
   fi
-  manifest_sha="$(shasum -a 256 "$fixture/bundle/manifest.json" | awk '{print $1}')"
 fi
 
 if $claim; then
-  apk="$experiment/noctium-android-k9.apk"
-  bash sdk/android/tests/package-smoke.sh --private-claim "$aar" "$host_plan" "$apk" "$claim_fixture"
+  apk="$experiment/noctium-android-claim.apk"
+  bash sdk/android/tests/package-smoke.sh --private-claim "$aar" "$host_plan" "$apk" "$prepared"
   "$sdk/build-tools/35.0.0/apksigner" verify "$apk"
 fi
 
@@ -207,13 +204,14 @@ if $collections; then
   plan="$experiment/source/AndroidCollectionPages.inspect.impact.json"
   collection_apk="$experiment/noctium-collection-pages.apk"
   lake exe noctium compile sdk/android/tests/CollectionPages.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --output "$experiment/source"
   unset NOCTIUM_ANDROID_COLLECTION_EXPORT
   NOCTIUM_ANDROID_COLLECTION_PLAN="$plan" \
     cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test collection_reads \
-      android_collection_snapshot_transitions -- --exact --ignored
+      --test collection_reads \
+      android_collection_snapshot_transitions -- --exact --ignored | tee "$experiment/collections.log"
+  grep -Fxq "test android_collection_snapshot_transitions ... ok" "$experiment/collections.log"
   bash sdk/android/tests/package-smoke.sh --collection-pages "$aar" "$plan" "$collection_apk"
   python3 -B sdk/android/tests/check-android-aar.py "$aar"
   python3 -B sdk/android/tests/test_check_android_aar.py
@@ -253,7 +251,7 @@ if $collections; then
   run_bounded 15 "$ADB" -s "$serial" uninstall org.noctium.sdk.tests
   check_smoke_package_absent
   installed=false
-  if ! $k7; then exit 0; fi
+  exit 0
 fi
 
 preflight=()
@@ -316,20 +314,20 @@ if codes != ["INSTRUMENTATION_CODE: -1"]:
     raise SystemExit("Android instrumentation did not report success")
 report = reports[0]
 expected = {
-    "message": "Noctium Android K7 authenticated witness proof passed",
-    "operation": "TypedWitness.ScalarWitness.claim", "profile": "midnight-ledger-9-zkir-3.2.1",
-    "k": 7, "result": "14", "resultUtf8Hex": "3134",
+    "message": "Noctium Android authenticated witness proof passed",
+    "operation": "TypedWitness.ScalarWitness.claim", "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "k": 9, "result": "14", "resultUtf8Hex": "3134",
     "callbacks": ["cache", "cache", "lookup", "cache", "lookup"],
     "callbackValueBytesHex": ["31", "31", "3134", "31", "3134"],
 }
 if type(report.get("k")) is not int or any(report.get(key) != value for key, value in expected.items()):
-    raise SystemExit("wrong Android K7 proof marker, operation or result")
+    raise SystemExit("wrong Android proof marker, operation or result")
 replies = report.get("callbackReplyBytesHex")
 if not isinstance(replies, list) or len(replies) != 5 or not all(bytes.fromhex(item) for item in replies):
     raise SystemExit("wrong Android callback count or missing reply")
 if not all(report.get(field) is True for field in (
         "malformedReplyRejected", "crossedReplyRejected", "staleReplyRejected", "wrongTargetRejected")):
-    raise SystemExit("Android K7 rejection check failed")
+    raise SystemExit("Android rejection check failed")
 intent = report["intent"]
 if (intent.get("status") != "proved" or intent.get("funded") is not False
         or intent.get("submitted") is not False or not intent.get("publicIntentHex")):
@@ -345,13 +343,14 @@ export NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256
 export NOCTIUM_SWIFT_RUST_CORPUS="$corpus"
 export NOCTIUM_SWIFT_RUST_REPORT="$experiment/android-report.json"
 cargo +1.100.0 test --locked --manifest-path "$repo/runtime/Cargo.toml" \
-  --no-default-features --features zkir-321 --test witness_execution_public \
+  --test witness_execution_public \
   packaged_swift_and_rust_verify_one_scalar_witness_statement \
   -- --ignored --exact --nocapture >"$experiment/rust-reference.log" 2>&1 || {
     cat "$experiment/rust-reference.log" >&2
     exit 1
   }
 
+grep -Fxq "test packaged_swift_and_rust_verify_one_scalar_witness_statement ... ok" "$experiment/rust-reference.log"
 python3 -I - "$experiment" "$shared" "$repo" "$aar_sha" <<'PY'
 import hashlib
 import json
@@ -364,7 +363,7 @@ from pathlib import Path
 def unique(items):
     obj = dict(items)
     if len(items) != len(obj):
-        raise SystemExit("duplicate K7 evidence field")
+        raise SystemExit("duplicate evidence field")
     return obj
 
 experiment = Path(sys.argv[1])
@@ -388,13 +387,13 @@ if rust["result"] != report["result"] or rust["callbacks"] != report["callbacks"
     raise SystemExit("different Rust and Android results or callbacks")
 counts = {"publicStatementFields": 22, "matchingTranscriptFields": 20, "individuallyCrossedHeadersRejected": 2}
 if any(type(rust.get(k)) is not int or rust[k] != n for k, n in counts.items()):
-    raise SystemExit("unexpected K7 statement comparison")
+    raise SystemExit("unexpected statement comparison")
 if not all(rust.get(field) is True for field in (
         "rustStaleReplyRejected", "hostReportedStaleReplyRejected", "crossedReplyRejected",
         "mismatchedBundleRejected", "crossedStatementRejected")):
-    raise SystemExit("missing Android or Rust K7 refusal")
+    raise SystemExit("missing Android or Rust refusal")
 
-fixture = shared / "build/experiments/1657-k7/web"
+fixture = experiment / "fixture"
 files = {
     "source": repo / "tests/WitnessSource.lean",
     "bundleManifest": fixture / "bundle/manifest.json",
@@ -405,7 +404,7 @@ files = {
     "witnessControl": fixture / "bundle/witness/entrypoint.control.json",
     "proofParameters": fixture / "srs",
     "verifierKey": fixture / "bundle/keys/entrypoint.verifier",
-    "replayCorpus": shared / "tests/fixtures/k7-rust-swift-corpus.json",
+    "replayCorpus": repo / "tests/fixtures/k7-rust-swift-corpus.json",
     "hostControlPlan": repo / "runtime/tests/fixtures/witness/321/TypedWitness.scalarHost.control.json",
 }
 def digest(value):
@@ -424,7 +423,7 @@ if not (intent_pin == report["intent"]["publicIntentSha256"] == rust["swiftInten
         and report["attemptId"] == json.loads(files["replayCorpus"].read_bytes())["hostContext"]["attemptId"]):
     raise SystemExit("crossed Android, Rust or preflight inputs")
 aar = experiment / "noctium-android.aar"
-apk = experiment / "noctium-android-k7.apk"
+apk = experiment / "noctium-android-scalar.apk"
 with zipfile.ZipFile(aar) as archive:
     jni_hash = digest(archive.read("jni/arm64-v8a/libnoctium_jni.so"))
     assert jni_hash == preflight["artifacts"]["jniSha256"]

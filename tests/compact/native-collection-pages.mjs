@@ -11,13 +11,13 @@ const manifest = JSON.parse(readFileSync(
 ));
 assert.equal(manifest.schemaVersion, 1, 'expected native collection page fixture schema version 1');
 assert.ok(Array.isArray(manifest.cases) && manifest.cases.length > 0, 'fixture manifest must contain cases');
-const runtimeLink = resolve(generatedDirectory, 'node_modules/@midnight-ntwrk/compact-runtime');
+const runtimeLink = resolve(generatedDirectory, 'node_modules/@midnightntwrk/compact-runtime-v2');
 mkdirSync(resolve(runtimeLink, '..'), { recursive: true });
 if (!existsSync(runtimeLink)) symlinkSync(resolve(runtimeDirectory), runtimeLink, 'dir');
 const { createCircuitContext, createConstructorContext, dummyContractAddress, versionString } = await import(
   pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href,
 );
-assert.equal(versionString, '0.21.0', `expected Compact runtime 0.21.0, got ${versionString}`);
+assert.equal(versionString, '0.23.0', `expected Compact runtime 0.23.0, got ${versionString}`);
 const { Contract, ledger } = await import(
   pathToFileURL(resolve(generatedDirectory, 'contract/index.js')).href,
 );
@@ -207,4 +207,4 @@ const [removed, finalRecords] = await callWithResult(
 );
 assert.deepEqual(removed, [false, 2n]);
 assert.deepEqual(normalizedRecordMembers(finalRecords), [memoTrue513, memoTrue514]);
-console.log('Compact 0.36.1 matched canonical native collection pages and scalar and checked record contents');
+console.log('Compact 0.38.0 matched canonical native collection pages and scalar and checked record contents');

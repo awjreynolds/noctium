@@ -85,13 +85,66 @@ class TrustedSnapshotTests(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "external_input_pin_mismatch"):
                     self.snapshot("changed-" + filename)
                 path.unlink()
-                with self.assertRaises(FileNotFoundError):
+                with self.assertRaisesRegex(FileNotFoundError, filename):
                     self.snapshot("missing-" + filename)
                 path.write_text(filename)
                 with patch.dict(self.authority, {field: None}), self.assertRaisesRegex(
                     AssertionError, "missing_authority_product_pin"
                 ):
                     self.snapshot("unpinned-" + filename)
+
+
+def artifact_audit(pin, axioms):
+    return {
+        "status": "exact-retained-artifact-bytes-and-scoped-privacy-checked",
+        "externalAuthoritySha256": pin, "sourceCommit": "3" * 40, "sourceTree": "4" * 40,
+        "toolchainSha256": "5" * 64, "observer": "successfulClaimPublicTranscriptV1",
+        "axioms": list(axioms),
+        "retainedBytesKernelMatched": True, "externalAuthorityKernelMatched": True,
+        "sourceFunctionalChecked": True, "sourcePrivacyChecked": True, "nativePrivacyChecked": True,
+        "concreteBytePrivacyCompositionChecked": True, "concreteByteFunctionalPreservationChecked": True,
+        "eligibleSourceCompletenessChecked": True, "reproduciblePublicBuildChecked": True,
+        "exactArtifactByteBuildBindingVerified": True, "successfulValidExecutionsOnly": True,
+        "hashAndNativeImplementationAgreementRequired": True, "finalBindingImplementationAgreementRequired": True,
+        "specificationReviewVerified": False, "deployedIdentityAuthenticated": False,
+        "compiledContractVerified": False, "privateInvocationInputsConsumed": False,
+        "proofByteZeroKnowledgeProved": False, "bootstrapVerified": False,
+    }
+
+
+def name_compiler(test):
+    """Answer the compiler digest of the made-up source commit, which no checkout has."""
+    digests = {(HERE.parent, "3" * 40): "d" * 64}
+    named = patch.dict(REVIEW.IDENTITY, compiler_digest=lambda *source: digests[source])
+    named.start()
+    test.addCleanup(named.stop)
+
+
+class CompilerDigestTests(unittest.TestCase):
+    def test_the_review_names_the_compiler_of_the_authority_commit(self):
+        name_compiler(self)
+        files = {name: ART["digest"](name.encode()) for name in ART["ARTIFACTS"]}
+        ledger = [{"file": name, "sha256": files[name]}
+                  for name in ("noctium.json", "PrivateClaim.claim.zkir", "PrivateClaim.claim.impact.json")]
+        exports = {"modelSha256": "7" * 64, "proofExportSha256": "8" * 64}
+        record = {
+            "operation": REVIEW.OPERATION, "registry": {}, "sourceReportSha256": "9" * 64, "sourceFiles": {},
+            "statementIdentity": {"policy": ART["SOURCE_POLICY"], **exports}, "proofRoles": [],
+            "operationArtifacts": {"manifest": ledger[0], "artifacts": ledger[1:],
+                                   "targetProfile": {"sha256": files["target-profile.json"]}},
+            "privacyObservation": {}, "assuranceRoles": [], "openFoundationRequirements": [],
+        }
+        authority = {
+            "build": {"sourcePolicy": ART["SOURCE_POLICY"], "nativePolicy": ART["NATIVE_POLICY"],
+                      "sourceClosureSha256": "1" * 64, "compilerProductSha256": "2" * 64,
+                      "sourceCommit": "3" * 40, "sourceTree": "4" * 40, "toolchainSha256": "5" * 64},
+            "certificateSha256": "6" * 64,
+            "record": {"source": {"files": {}}, "modelSha256": "7" * 64, "baseProofSha256": "8" * 64,
+                       "artifacts": files},
+        }
+        audit = artifact_audit("a" * 64, REVIEW.FOUNDATION["APPROVED_AXIOMS"])
+        result = REVIEW.correspondence(record, authority, "a" * 64, audit, exports)
+        self.assertEqual(result["compilerDigest"], "d" * 64)
 
 
 class LedgerReviewTests(unittest.TestCase):
@@ -120,21 +173,8 @@ class LedgerReviewTests(unittest.TestCase):
                        "artifacts": {**self.ledger, "target-profile.json": fixtures.target["sha256"],
                                      "claimRelation.zkir": "9" * 64}},
         }
-        self.audit = {
-            "status": "exact-retained-artifact-bytes-and-scoped-privacy-checked",
-            "externalAuthoritySha256": self.pin, "sourceCommit": "3" * 40, "sourceTree": "4" * 40,
-            "toolchainSha256": "5" * 64, "observer": "successfulClaimPublicTranscriptV1",
-            "axioms": list(REVIEW.FOUNDATION["APPROVED_AXIOMS"]),
-            "retainedBytesKernelMatched": True, "externalAuthorityKernelMatched": True,
-            "sourceFunctionalChecked": True, "sourcePrivacyChecked": True, "nativePrivacyChecked": True,
-            "concreteBytePrivacyCompositionChecked": True, "concreteByteFunctionalPreservationChecked": True,
-            "eligibleSourceCompletenessChecked": True, "reproduciblePublicBuildChecked": True,
-            "exactArtifactByteBuildBindingVerified": True, "successfulValidExecutionsOnly": True,
-            "hashAndNativeImplementationAgreementRequired": True, "finalBindingImplementationAgreementRequired": True,
-            "specificationReviewVerified": False, "deployedIdentityAuthenticated": False,
-            "compiledContractVerified": False, "privateInvocationInputsConsumed": False,
-            "proofByteZeroKnowledgeProved": False, "bootstrapVerified": False,
-        }
+        self.audit = artifact_audit(self.pin, REVIEW.FOUNDATION["APPROVED_AXIOMS"])
+        name_compiler(self)
 
     def check(self):
         return REVIEW.correspondence(self.record, self.authority, self.pin, self.audit, self.exports)
@@ -154,19 +194,36 @@ class LedgerReviewTests(unittest.TestCase):
         self.assertEqual(self.record, original)
 
     def test_crossed_source_and_native_identities_reject(self):
+        self.check()
         products = self.authority["record"]
-        for mapping, keys in [(products["source"]["files"], self.record["sourceFiles"]),
-                              (products["artifacts"], [*self.ledger, "target-profile.json"]),
-                              (self.authority["build"], ["sourcePolicy", "nativePolicy"]),
-                              (self.exports, list(self.exports))]:
+        for mapping, keys, text in [
+            (products["source"]["files"], self.record["sourceFiles"], "authority_source_mismatch"),
+            (
+                products["artifacts"],
+                [*self.ledger, "target-profile.json"],
+                "authority_ledger_or_target_mismatch",
+            ),
+            (
+                self.authority["build"],
+                ["sourcePolicy", "nativePolicy"],
+                "crossed_operation_or_policy",
+            ),
+            (self.exports, list(self.exports), "authority_source_exports_differ_from_foundation"),
+        ]:
             for key in keys:
-                with self.subTest(key=key), patch.dict(mapping, {key: "0" * 64}), self.assertRaises(ValueError):
+                with self.subTest(key=key), patch.dict(mapping, {key: "0" * 64}), \
+                        self.assertRaisesRegex(ValueError, text):
                     self.check()
 
     def test_crossed_or_weakened_verification_rejects(self):
+        self.check()
         for key, value in self.audit.items():
             changed = int(value) if isinstance(value, bool) else ["sorryAx"] if key == "axioms" else "changed"
-            with self.subTest(key=key), patch.dict(self.audit, {key: changed}), self.assertRaises(ValueError):
+            with (
+                self.subTest(key=key),
+                patch.dict(self.audit, {key: changed}),
+                self.assertRaisesRegex(ValueError, "incomplete_or_crossed_artifact_audit"),
+            ):
                 self.check()
 
     def test_source_exports_use_only_trusted_imports_and_both_registered_roles(self):
@@ -187,17 +244,24 @@ class LedgerReviewTests(unittest.TestCase):
     def test_foundation_rechecks_report_and_artifact_bytes(self):
         data = self.report.read_bytes()
         report = json.loads(data)
-        for key, value in (("operation", "BoundedScalars.apply"), ("trustedModelSha256", "0" * 64),
-                           ("compiledContractVerified", True)):
+        for key, value, text in (
+            ("operation", "BoundedScalars.apply", "crossed_source_operation"),
+            ("trustedModelSha256", "0" * 64, "fixture_model_pin_mismatch"),
+            ("compiledContractVerified", True, "source_report_overstates_qualification"),
+        ):
             self.report.write_text(json.dumps({**report, key: value}))
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, text):
                 REVIEW.foundation_record(self.report, self.artifacts)
         self.report.write_bytes(data)
+        REVIEW.foundation_record(self.report, self.artifacts)
+        causes = {"noctium.json": "reported_operation_artifact_identity_mismatch",
+                  "PrivateClaim.claim.zkir": "circuit_manifest_digest_mismatch",
+                  "PrivateClaim.claim.impact.json": "impact_manifest_digest_mismatch"}
         for name in self.ledger:
             path = self.artifacts / name
             original = path.read_bytes()
             path.write_bytes(original + b" ")
-            with self.subTest(name=name), self.assertRaises(ValueError):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, causes[name]):
                 REVIEW.foundation_record(self.report, self.artifacts)
             path.write_bytes(original)
 

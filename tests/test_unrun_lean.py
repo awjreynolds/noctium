@@ -1,14 +1,19 @@
 import importlib.util
 from pathlib import Path
+import re
 import subprocess
+import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/check-unrun-lean.py"
 SPEC = importlib.util.spec_from_file_location("check_unrun_lean", SCRIPT)
 check = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check)
+
+WORKFLOW = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
 
 
 class UnrunLeanTests(unittest.TestCase):
@@ -25,14 +30,34 @@ class UnrunLeanTests(unittest.TestCase):
             path.write_text(text)
         found = check.repository_files(self.root)
         graph = check.imports(self.root, {name for name in found if name.endswith(".lean")})
-        return check.unrun(self.root, found, graph), graph
+        return check.unrun(self.root, graph), graph
+
+    def unprepared(self, files, prepared):
+        for name, text in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.unlink(missing_ok=True)
+            if text is not None:
+                path.write_text(text)
+        return check.unprepared(self.root, prepared)
 
     def test_new_files_are_found_and_named_or_imported_files_are_not(self):
         sources, _ = self.unrun(
             {
-                ".github/workflows/ci.yml": "run: lake env lean tests/Named.lean\n",
-                "scripts/replay.sh": "# tests/Commented.lean\nlake build proofs.Module\n",
-                "scripts/check-lean.sh": "lean tests/Local.lean\n",
+                ".github/workflows/ci.yml": WORKFLOW % (
+                    "lean tests/Named.lean && bash scripts/replay.sh && python3 tests/run.py"
+                    " && python3 tests/test_pins.py"),
+                "scripts/replay.sh": "# tests/Commented.lean\nlake build proofs.Module\n"
+                "bash scripts/inner.sh\n",
+                "scripts/inner.sh": "lean proofs/Inner.lean\n",
+                "tests/run.py": "SOURCE = 'proofs/Tested.lean'\n",
+                "tests/test_pins.py": "PINS = {'proofs/Pinned.lean': 1}\n",
+                "proofs/Pinned.lean": "",
+                "scripts/local.sh": "bash scripts/deeper.sh\nlean tests/Local.lean\n",
+                "scripts/deeper.sh": "lean proofs/Deeper.lean\n",
+                "proofs/Inner.lean": "",
+                "proofs/Tested.lean": "",
+                "proofs/Deeper.lean": "",
                 "tests/Named.lean": "import tests.Imported\nimport Sibling\n",
                 "tests/Imported.lean": "",
                 "tests/Sibling.lean": "",
@@ -46,7 +71,15 @@ class UnrunLeanTests(unittest.TestCase):
         )
         self.assertEqual(
             sources,
-            ["proofs/New.lean", "tests/Commented.lean", "tests/Local.lean", "tests/deep/New.lean"],
+            [
+                "examples/Other.lean",
+                "proofs/Deeper.lean",
+                "proofs/New.lean",
+                "proofs/Pinned.lean",
+                "tests/Commented.lean",
+                "tests/Local.lean",
+                "tests/deep/New.lean",
+            ],
         )
 
     def test_imports_compile_first_under_the_name_each_importer_uses(self):
@@ -69,6 +102,81 @@ class UnrunLeanTests(unittest.TestCase):
                 base: set(),
             },
         )
+
+    def test_a_bare_import_finds_a_file_in_the_same_directory(self):
+        sources, graph = self.unrun(
+            {
+                "tests/modules/User.lean": "import Library\n",
+                "tests/modules/Library.lean": "",
+                "tests/other/Library.lean": "",
+            }
+        )
+        library = "tests/modules/Library.lean"
+        self.assertEqual(graph["tests/modules/User.lean"], {"Library": library})
+        self.assertIn(("Library", library), check.jobs_for(sources, graph))
+
+    def test_every_library_module_is_built(self):
+        files = ["Noctium.lean", "Noctium/A.lean", "Noctium/Deep/B.lean", "Noctium/notes.md"]
+        self.assertEqual(check.library_modules(files), ["Noctium.A", "Noctium.Deep.B"])
+
+    def test_all_selects_named_files_but_not_prepared_ones(self):
+        compiled = {"tests/A.lean", "proofs/B.lean", "examples/C.lean", "scripts/proofs/D.lean",
+                    "sdk/web/tests/E.lean"}
+        files = [*compiled, "runtime/tests/G.lean", *check.PREPARED]
+        files.append(check.EXERCISES + "F.lean")
+        self.assertEqual(check.every(dict.fromkeys(files, {})), compiled)
+        self.assertTrue(all((check.ROOT / name).is_file() for name in check.PREPARED))
+        files = check.repository_files(check.ROOT)
+        graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
+        needs = {
+            name: set(re.findall(r'IO\.getEnv "(\w+)"', (check.ROOT / name).read_text()))
+            for name in check.every(graph)
+        }
+        unmet = {name: names - {check.TOKEN_FIXTURE} for name, names in needs.items()}
+        self.assertEqual({name: names for name, names in unmet.items() if names}, {})
+        self.assertTrue(list((check.ROOT / check.EXERCISES).glob("*.lean")))
+
+    def test_a_prepared_file_needs_a_job_that_still_compiles_it(self):
+        workflow = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
+        outer, inner, source = "scripts/all.sh", "scripts/replay.sh", "tests/Prepared.lean"
+        good = {
+            ".github/workflows/ci.yml": workflow % f"bash {outer}",
+            outer: f"bash {inner}\n",
+            inner: f"lean {source}\n",
+        }
+        entry = {source: ("ci:lean", inner)}
+        self.assertEqual(self.unprepared(good, entry), [])
+        direct = {".github/workflows/ci.yml": workflow % f"lean {source}"}
+        self.assertEqual(self.unprepared(direct, {source: ("ci:lean", None)}), [])
+        for changed, prepared, reason in [
+            ({}, {source: ("ci:gone", inner)}, "no workflow has the job ci:gone"),
+            ({outer: "true\n"}, entry, f"the job ci:lean does not run {inner}"),
+            ({outer: f"# bash {inner}\n"}, entry, f"the job ci:lean does not run {inner}"),
+            ({inner: None}, entry, f"the job ci:lean does not run {inner}"),
+            ({inner: f"# lean {source}\n"}, entry, f"{inner} does not name it"),
+            ({}, {source: ("ci:lean", None)}, "ci:lean does not name it"),
+        ]:
+            with self.subTest(reason=reason, changed=changed):
+                found = self.unprepared(good | changed, prepared)
+                self.assertEqual(found, [f"{source}: {reason}"])
+
+    def test_every_prepared_file_of_this_repository_has_its_job(self):
+        self.assertEqual(check.unprepared(check.ROOT, check.PREPARED), [])
+
+    def test_the_check_stops_when_a_prepared_file_has_no_job(self):
+        lost = {"tests/EffectCallInventory.lean": ("ci:gone", None)}
+        with (mock.patch.object(check, "PREPARED", lost),
+              mock.patch.object(sys, "argv", ["", "--list"]),
+              self.assertRaisesRegex(SystemExit, "no workflow has the job ci:gone")):
+            check.main()
+
+    def test_no_run_selects_a_prepared_file(self):
+        for flags in ([], ["--all"]):
+            command = [sys.executable, "-B", str(SCRIPT), "--list", *flags]
+            listed = subprocess.run(command, capture_output=True, text=True, check=True).stdout
+            with self.subTest(flags=flags):
+                self.assertIn("proofs/", listed)
+                self.assertEqual(set(check.PREPARED) & set(listed.split()), set())
 
     def test_expected_errors_must_match_one_for_one(self):
         one = "tests/A.lean:1:0: error: first\n  detail\ntests/A.lean:2:0: warning: other\n"

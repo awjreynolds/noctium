@@ -41,8 +41,8 @@ private theorem single_frame (ctx : EvalContext) (env out : EvalEnv)
       | mint_peel_success run
       | split at run
 
-private theorem plain_frame (ctx : EvalContext) (legacy : ctx.pagedBindings = [])
-    (v2 : ctx.pagedBindingsV2 = []) (effects : List Effect)
+private theorem plain_frame (ctx : EvalContext)
+    (effects : List Effect)
     (env out : EvalEnv) (state next : LedgerState) (ok : effects.all admitted = _root_.Bool.true)
     (run : runEffectsWithEnv ctx effects env state = .ok (out, next)) :
     escrowFrame next = escrowFrame state := by
@@ -50,7 +50,7 @@ private theorem plain_frame (ctx : EvalContext) (legacy : ctx.pagedBindings = []
   | nil => cases run; rfl
   | cons head tail ih =>
     rw [List.all_cons, _root_.Bool.and_eq_true] at ok
-    rw [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2] at run
+    rw [Verification.SourceEffects.runEffectsWithEnv_cons_step ctx] at run
     obtain ⟨⟨mid, ledger⟩, step, rest⟩ := bind_ok run
     exact (ih mid ledger ok.2 rest).trans (single_frame ctx env mid state ledger head ok.1 step)
 
@@ -131,14 +131,14 @@ def Intervening.name : Intervening → String
   | .allowance => "allowance"
 
 private theorem shape (op : Intervening) :
-    op.entry.name = op.name ∧ op.entry.pagedBindings = [] ∧ op.entry.pagedBindingsV2 = [] ∧
+    op.entry.name = op.name ∧
     (op.entry.effectGuards.isEmpty ||
       op.entry.effectGuards.length == op.entry.effects.length) = _root_.Bool.true ∧
     ((op.entry.effectGuards.all Option.isNone = _root_.Bool.true ∧
       op.entry.effects.all admitted = _root_.Bool.true) ∨
      (op.entry.effectGuards.all Option.isNone = _root_.Bool.false ∧
       op.entry.effects.zipIdx.all (fun i => viewRead i.1) = _root_.Bool.true)) := by
-  cases op <;> refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  cases op <;> refine ⟨rfl, rfl, ?_⟩
   all_goals with_unfolding_all first | exact .inl ⟨rfl, rfl⟩ | exact .inr ⟨rfl, rfl⟩
 
 /-- The credit-list reset and six views preserve the entire escrow tree,
@@ -147,7 +147,7 @@ theorem Intervening.preserves (op : Intervening) {ctx : EvalContext}
     {env out : EvalEnv} {state next : LedgerState}
     (run : op.entry.run ctx env state = .ok (out, next)) :
     escrowFrame next = escrowFrame state := by
-  obtain ⟨_, legacy, v2, aligned, mode⟩ := shape op
+  obtain ⟨_, aligned, mode⟩ := shape op
   unfold Entrypoint.run at run
   cases disclosure : Disclosure.entrypoint op.entry with
   | error diagnostic => rw [disclosure] at run; contradiction
@@ -159,17 +159,15 @@ theorem Intervening.preserves (op : Intervening) {ctx : EvalContext}
     obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
     obtain ⟨_, _, doneRun⟩ := bind_ok returned
     cases doneRun
-    rw [legacy, v2] at effects
-    let installed := {ctx with pagedBindings := [], pagedBindingsV2 := []}
     rcases mode with ⟨plain, ok⟩ | ⟨guarded, ok⟩
     · rw [runEffectsWithGuardsAndEnv, aligned, plain] at effects
       simp only [ite_true] at effects
-      apply plain_frame installed rfl rfl op.entry.effects (values ++ env) finalEnv
+      apply plain_frame ctx op.entry.effects (values ++ env) finalEnv
         (ConfidentialTokenBurn.initial state) finalState ok
-      repeat' first | exact effects | mint_peel_success effects
-    · have loop := entry_loop op.entry installed (values ++ env) finalEnv
+      exact effects
+    · have loop := entry_loop op.entry ctx (values ++ env) finalEnv
         (ConfidentialTokenBurn.initial state) finalState aligned guarded effects
-      have same := congrArg escrowFrame (view_loop op.entry installed _ _ _ ok loop)
+      have same := congrArg escrowFrame (view_loop op.entry ctx _ _ _ ok loop)
       exact same
 
 end OpenZeppelinPort.ConfidentialTokenApprove

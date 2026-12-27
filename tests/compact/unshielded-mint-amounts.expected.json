@@ -1,8 +1,8 @@
 {
   "reference": {
-    "compiler": "0.36.1",
-    "sourceRevision": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
-    "runtime": "0.21.0"
+    "compiler": "0.38.0",
+    "sourceRevision": "d542da7d7b9ea109ecf73f44eca43e7bdeedcc56",
+    "runtime": "0.23.0"
   },
   "inputTypes": {
     "domain": "Bytes<32>",

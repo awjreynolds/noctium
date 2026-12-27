@@ -1,0 +1,223 @@
+"""Run one ScalarWitness bundle on the Rust and Chrome hosts, and record both recoveries.
+
+Both hosts deploy, call and recover on the same disposable development ledger. The record holds
+digests that this program measures itself, and it is written only when the node confirms every
+transaction and state and `check-host-recovery.py` accepts the comparison.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+indexed = runpy.run_path(str(ROOT / "scripts/localnet/record-browser-indexer-state.py"))
+live = indexed["live"]
+ReplayError, digest = live["ReplayError"], live["replay"]["digest_path"]
+recovery = runpy.run_path(str(ROOT / "scripts/localnet/check-host-recovery.py"))
+PAGE = ROOT / "sdk/web/tests"
+TSC = ROOT / "sdk/typescript/node_modules/.bin/tsc"
+COMPILER = ROOT / ".lake/build/bin/noctium"
+TARGET = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+WASM, HOST_PLAN = "noctium_witness_bg.wasm", "TypedWitness.scalarHost.control.json"
+INPUTS = ROOT / "tests/fixtures/k7-rust-swift-corpus.json"
+MAX_DUST = recovery["MAX_DUST"]
+RUST_SOURCE = ROOT / "runtime/tests/typed_witness_localnet.rs"
+RUST_TEST = "rust_typed_witness_k7_finalizes_and_commits"
+CARGO = ("cargo", "+1.100.0", "test", "--locked", "--manifest-path", "runtime/Cargo.toml",
+         "--features", "localnet", "--test", "typed_witness_localnet")
+LIMITS = ("The hosts use separate contract addresses and transactions on one disposable "
+          "development ledger. Each host declines one approval and commits twice with one private "
+          "exchange. Rust drops its client before the acknowledgement and reopens its journal. The "
+          "browser restarts its worker while the call is pending and refuses the finalized state "
+          "with one changed bit.")
+
+
+def bundle_identity(bundle):
+    """Read the digests that both hosts must report from the files of the bundle itself."""
+    manifest = json.loads((bundle / "manifest.json").read_bytes())
+    files = {item["role"]: item for item in manifest["entries"]}
+    for item in files.values():
+        if digest(bundle / item["path"]) != item["sha256"]:
+            raise ReplayError(f"the bundle file {item['path']} differs from its manifest")
+    if manifest["profile"] != live["PROFILE"]:
+        raise ReplayError(f"the bundle is for {manifest['profile']}")
+    return {"k": recovery["key_size"]((bundle / files["verifierKey"]["path"]).read_bytes()),
+            "manifestSha256": digest(bundle / "manifest.json"),
+            "circuitSha256": files["circuit"]["sha256"], "impactSha256": files["plan"]["sha256"],
+            "witnessControlSha256": files["witnessControl"]["sha256"],
+            "verifierKeySha256": files["verifierKey"]["sha256"],
+            "compilerDigest": manifest["compiler"]["sourceDigest"],
+            "profile": manifest["profile"]}
+
+
+def expected_words(host):
+    """Name the value of each field that may hold text or a private result, for one host."""
+    expected = json.loads(INPUTS.read_bytes())["inputs"]["expected"]
+    if host == "browser":
+        return {"entrypoint": ("claim",), "profile": (live["PROFILE"],), "maxDust": (MAX_DUST,),
+                "result": (int(expected),)}
+    return indexed["EVENTS"] | {
+        "entrypoint": (indexed["ENTRYPOINT"],), "profile": (live["PROFILE"],),
+        "maxDust": (MAX_DUST,),
+        "sourceResult": (expected,), "privateValue": (expected,), "privateRevision": ("r2",),
+        "providerCalls": ("cache", "lookup"), "boundary": ("clientDroppedBeforeSubmitAck",)}
+
+
+def rust_call(arguments, endpoint, identity, scratch):
+    """Run the funded Rust test and return the report that it printed."""
+    journal = scratch / "journal"
+    journal.mkdir(mode=0o700)
+    settings = {"BUNDLE": arguments.bundle.resolve(), "NODE": endpoint, "JOURNAL": journal,
+                "MANIFEST_SHA256": identity["manifestSha256"],
+                "PARAMETER_CACHE": arguments.parameters.resolve()}
+    result = subprocess.run(
+        [*CARGO, RUST_TEST, "--", "--ignored", "--exact", "--nocapture"], cwd=ROOT,
+        env={**os.environ,
+             **{f"NOCTIUM_TYPED_WITNESS_{name}": str(value) for name, value in settings.items()}},
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=1500)
+    if result.returncode or "test result: ok. 1 passed" not in result.stdout:
+        cause = indexed["public_cause"](result.stdout, [RUST_SOURCE])
+        raise ReplayError(f"the Rust host failed: {cause}")
+    reports = live["test_reports"](result.stdout)
+    if len(reports) != 1:
+        raise ReplayError(f"the Rust host printed {len(reports)} reports")
+    indexed["require_public"]("Rust", reports[0], expected_words("Rust"))
+    return reports[0]
+
+
+def web_directory(arguments, identity, k, web):
+    """Put the test page, the bundle and its trusted pins beside a copy of the web package."""
+    shutil.copytree(arguments.package, web)
+    for name in ("browser-localnet.ts", "witness-smoke.ts", "witness-smoke.html"):
+        shutil.copy(PAGE / name, web)
+    subprocess.run([TSC, "--strict", "--target", "ES2022", "--module", "ES2022",
+                    "--moduleResolution", "bundler", "--lib", "ES2022,ESNext.Disposable,WebWorker",
+                    web / "witness-smoke.ts"], cwd=ROOT, check=True, timeout=300)
+    with tempfile.TemporaryDirectory() as folder:
+        emitted = Path(folder) / "emitted"
+        subprocess.run([COMPILER, "compile", indexed["SOURCE"], "--target", TARGET, "--emit",
+                        "control", "--output", emitted], cwd=ROOT, check=True, timeout=600)
+        shutil.copy(emitted / HOST_PLAN, web / "plan.json")
+    shutil.copytree(arguments.bundle, web / "bundle")
+    parameters = arguments.parameters / f"bls_midnight_2p{k}"
+    shutil.copy(parameters, web / "srs")
+    write = live["replay"]["write_json"]
+    write(web / "target.json", {
+        "abiVersion": 1, "profile": live["PROFILE"], "k": k, "ttl": int(time.time()) + 3600,
+        "trustedManifestSha256": identity["manifestSha256"],
+        "proofParametersSha256": digest(parameters)})
+    write(web / "client.json", {
+        "abiVersion": 1, "capabilities": {"chain": "localnet", "funding": "development",
+                                          "signing": "approval", "journal": "browser"},
+        "policy": {"networkId": "undeployed", "genesis": live["GENESIS"],
+                   "specVersion": 3000000, "transactionVersion": 4, "profile": live["PROFILE"],
+                   "maxDust": MAX_DUST}})
+
+
+def worker_race(arguments, endpoint):
+    """Let two Chrome workers finish one call. Only one of them may commit the private value."""
+    result = subprocess.run(
+        [sys.executable, PAGE / "run-localnet.py", "--web", arguments.web,
+         "--provider", arguments.provider, "--parameters", arguments.parameters,
+         "--chrome", arguments.chrome, "--endpoint", endpoint, "--race"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=600)
+    if result.returncode:
+        cause = indexed["public_cause"](result.stdout, indexed["PAGES"])
+        raise ReplayError(f"the race of two Chrome workers failed: {cause}")
+
+
+def confirm(endpoint, host, transactions):
+    """Compare each receipt with the finalized chain, and return the states that the node holds."""
+    indexed["check_inclusion"](endpoint, {"finality": transactions})
+    observed = {}
+    for name, receipt in transactions.items():
+        state = bytes.fromhex(live["rpc"](
+            endpoint, "midnight_contractState", receipt["contractAddress"],
+            f"0x{receipt['blockHash']}").removeprefix("0x"))
+        observed[name] = {"bytes": len(state), "sha256": hashlib.sha256(state).hexdigest()}
+        if observed[name]["sha256"] != receipt["contractStateSha256"]:
+            raise ReplayError(f"the node holds another state for the {host} {name}")
+    return observed
+
+
+def compare(host, report, expected):
+    """Refuse a host report that names other files than the ones measured here."""
+    crossed = sorted(name for name, value in expected.items() if report.get(name) != value)
+    if crossed:
+        raise ReplayError(f"the {host} host used another {', '.join(crossed)}")
+
+
+def join(arguments, identity, rust, browser, measured):
+    """Describe both halves of one bundle, after matching each with the measured digests."""
+    k, verifier = identity["k"], identity["verifierKeySha256"]
+    parameters = digest(arguments.parameters / f"bls_midnight_2p{k}")
+    private = {name: expected_words("Rust")[name][0] for name in ("sourceResult", "privateValue")}
+    [result] = expected_words("browser")["result"]
+    files = {name: value for name, value in identity.items() if name != "verifierKeySha256"}
+    compare("Rust", rust, files | private | {
+        "parametersSha256": parameters, "genesis": live["GENESIS"]})
+    compare("browser", browser, {"k": k, "result": result, "parametersSha256": parameters,
+                                 "manifestSha256": identity["manifestSha256"],
+                                 "profile": identity["profile"]})
+    return {"issue": 1657, "k": k,
+            "qualification": "One funded bundle on the Rust and Chrome hosts of one ledger",
+            "compilerDigest": identity["compilerDigest"], "nodeImage": live["NODE_IMAGE"],
+            **measured, "bundleManifestSha256": identity["manifestSha256"],
+            "bundleCircuitSha256": identity["circuitSha256"],
+            "bundleImpactSha256": identity["impactSha256"], "bundleVerifierKeySha256": verifier,
+            "proofParametersSha256": parameters,
+            "browserClientGenesis": live["GENESIS"], "rust": rust, "browserResult": browser,
+            "limits": LIMITS}
+
+
+def measure(arguments, revision):
+    """Identify the browser, its WebAssembly module and the provider that this run starts."""
+    environment = indexed["browser_environment"](arguments.chrome)
+    return {"revision": revision, "browser": environment["chrome"], "environment": environment,
+            "browserWasmSha256": digest(arguments.package / WASM),
+            "providerSha256": digest(arguments.provider)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("package", "provider", "parameters", "chrome", "bundle", "output"):
+        parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=live["PORT"])
+    arguments = parser.parse_args()
+    revision = live["replay"]["committed_revision"]()
+    identity, measured = bundle_identity(arguments.bundle), measure(arguments, revision)
+    subprocess.run([*CARGO, "--no-run"], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory() as folder, \
+            live["disposable_ledger"](arguments.port) as (endpoint, _):
+        scratch = Path(folder)
+        rust = rust_call(arguments, endpoint, identity, scratch)
+        states = {"rust": confirm(
+            endpoint, "Rust", {"deployment": rust["deployment"], "call": rust["receipt"]})}
+        arguments.web = scratch / "web"
+        web_directory(arguments, identity, identity["k"], arguments.web)
+        browser = indexed["browser_call"](arguments, endpoint, expected_words("browser"))
+        finality = browser["localnet"]
+        states["browser"] = confirm(
+            endpoint, "browser",
+            {"deployment": finality["deployment"], "call": finality["receipt"]})
+        record = join(arguments, identity, rust, browser, measured | {"nodeStates": states})
+        worker_race(arguments, endpoint)
+    if live["replay"]["committed_revision"]() != revision:
+        raise ReplayError("the checkout changed during the run")
+    recovery["check"](record)
+    live["replay"]["write_json"](arguments.output, record)
+    print("Two Chrome workers shared one finalized call and one private commit")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ReplayError, recovery["RecoveryError"]) as error:
+        sys.exit(str(error))

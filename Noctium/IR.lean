@@ -179,20 +179,7 @@ inductive Expr : Ty → Type where
   to its canonical FAB field sequence. -/
   | transientCommitFab (environment : Types.CompositeEnv) (type : Types.CompositeType)
       (opening : Expr .native) (values : List (Sigma Expr)) : Expr .native
-  /-- One lane of the raw width-three Poseidon permutation in the local ZKIR
-  continuation target. All three lane projections share one native instruction. -/
-  | poseidonPermutationLane (lane : Fin 3) (a b c : Expr .native) : Expr .native
   deriving Repr
-
-/-- The target-330 two-page suffix-01 root for exactly 31 raw bytes. The
-first permutation absorbs encoded length and suffix; the second absorbs the
-zero-extended little-endian raw field. -/
-def Expr.pagedOpaque31Root (raw : Expr (.bytes 31)) : Expr .native :=
-  let first0 := Expr.poseidonPermutationLane 0 (.native 32) (.native 1) (.native 3)
-  let first1 := Expr.poseidonPermutationLane 1 (.native 32) (.native 1) (.native 3)
-  let first2 := Expr.poseidonPermutationLane 2 (.native 32) (.native 1) (.native 3)
-  let rawField : Expr .native := .fromBytes (.concatBytes raw (.bytesLiteral 1 [0]))
-  .poseidonPermutationLane 0 (.add first0 rawField) first1 first2
 
 /-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
 def fabHashNativeOperandLimit : Nat := nativeOperandLimit
@@ -271,11 +258,15 @@ def fabHashEncodedFieldCount (fields : List (String × Types.Layout)) : Nat :=
     | .curve type => type.nativeCallFieldCount
     | _ => 1) 0
 
-private def fabHashUnsignedByteWidth (maximum : Nat) : Nat := Id.run do
-  for width in List.range 32 do
-    let width := width + 1
-    if maximum < 2 ^ (8 * width) then return width
-  return 0
+/-- The bytes of the largest value of a UInt, and at least one. Ledger state
+and hash inputs both use this width. -/
+def unsignedByteWidth (maximum : Nat) : Nat := Nat.log2 maximum / 8 + 1
+
+/-- The byte width of a stored Bool or UInt. Other scalars keep the Field form. -/
+def Ty.storedWidth : Ty → Option Nat
+  | .bool => some 1
+  | .uint maximum => some (unsignedByteWidth maximum)
+  | _ => none
 
 /-- Compact FAB atom descriptors for each checked logical leaf. Curve values
 expand to their canonical Encode atoms while remaining one typed source value. -/
@@ -288,8 +279,8 @@ def fabHashLayoutAtoms : Types.Layout → Except String (List String)
   | .scalar .nativeField => pure ["field"]
   | .scalar .booleanField => pure ["bytes:1"]
   | .scalar (.boundedUnsignedField maximum) => do
-    let width := fabHashUnsignedByteWidth maximum
-    unless width > 0 do throw "unsupported mixed FAB unsigned width"
+    let width := unsignedByteWidth maximum
+    unless width ≤ 32 do throw "unsupported mixed FAB unsigned width"
     pure [s!"bytes:{width}"]
   | .enumeration _ (.enumTagField maximum) _ 0 _ variants => do
     unless maximum < 256 && !variants.isEmpty && variants.all (fun variant => variant.2.1.isEmpty) do
@@ -297,13 +288,9 @@ def fabHashLayoutAtoms : Types.Layout → Except String (List String)
     pure ["bytes:1"]
   | .curve .jubjubScalar => pure ["field"]
   | .curve .jubjubPoint => pure ["field", "field"]
-  | .curve (.foreign (.base _)) | .curve (.foreign (.scalar .secp256k1))
-  | .curve (.foreign (.scalar .secp256r1)) => pure ["bytes:24", "bytes:8"]
-  | .curve (.foreign (.scalar .curve25519)) => pure ["bytes:26", "bytes:7"]
-  | .curve (.foreign (.point .curve25519)) =>
-    pure ["bytes:24", "bytes:8", "bytes:24", "bytes:8"]
-  | .curve (.foreign (.point _)) =>
-    pure ["bytes:24", "bytes:8", "bytes:24", "bytes:8", "field"]
+  | .curve (.foreign kind) => pure (kind.fieldWidths.map fun
+    | some width => s!"bytes:{width}"
+    | none => "field")
   | _ => throw "unsupported mixed FAB field layout"
 
 /-- Project leaves in declaration and index order. Fixed bytes remain a
@@ -589,9 +576,6 @@ inductive LedgerValueType where
   record values. -/
   | recordMapComposite (keyEnvironment : Types.CompositeEnv) (keyType : Types.CompositeType)
       (valueEnvironment : Types.CompositeEnv) (valueType : Types.CompositeType)
-  /-- The fixed QualifiedShieldedCoinInfo Set key stays on its specialized
-  native coin operations, separate from ordinary typed record Set keys. -/
-  | shieldedCoinSet (environment : Types.CompositeEnv) (type : Types.CompositeType)
   | composite (environment : Types.CompositeEnv) (type : Types.CompositeType)
   | list (environment : Types.CompositeEnv) (type : Types.CompositeType)
   | counter
@@ -625,7 +609,6 @@ def LedgerValueType.resolvePath (schema : LedgerValueType) : List PathKey →
     | .recordSet .. => throw "record Set members have no readable value"
     | .recordMapKey .. => throw "record Map values are scalar and have no nested path"
     | .recordMapComposite .. => throw "record Map values are composite and have no nested path"
-    | .shieldedCoinSet .. => throw "qualified shielded coin Set members have no readable value"
     | .composite .. => throw "nested map path continues through a composite value"
     | .list .. => throw "nested map path continues through a list value"
     | .merkleTree .. => throw "nested map path continues through a MerkleTree value"
@@ -849,58 +832,31 @@ private def nestedCellRecordFieldPaths (environment : Types.CompositeEnv)
     throw "root Cell leaf count does not match its checked schema"
   pure fields
 
-def LedgerValueType.shieldedCoinRecordFields (environment : Types.CompositeEnv)
-    (type : Types.CompositeType) : Except String (List (String × Ty)) := do
-  let .structure id := type | throw "shielded coin map value must be a named flat record"
-  let some declaration := environment.structures.find? (·.id == id)
-    | throw "shielded coin map record declaration is missing"
-  let shape := declaration.fields.map fun field => (field.name, field.type)
-  unless shape == [
-      ("nonce", .scalar (.bytes 32)), ("color", .scalar (.bytes 32)),
-      ("value", .scalar (.uint (2 ^ 128 - 1))),
-      ("mtIndex", .scalar (.uint (2 ^ 64 - 1)))] do
-    throw "shielded coin map record must be flat nonce: Bytes32, color: Bytes32, value: UInt128, mtIndex: UInt64"
-  pure [("nonce", .bytes 32), ("color", .bytes 32),
-    ("value", .uint (2 ^ 128 - 1)), ("mtIndex", .uint (2 ^ 64 - 1))]
-
 /-- Describe a root composite Cell as flattened typed ledger fields. -/
 def LedgerValueType.cellRecordFields (environment : Types.CompositeEnv)
     (type : Types.CompositeType) : Except String (List (String × Ty)) := do
   match LedgerValueType.recordFields environment type with
   | .ok fields => pure fields
-  | .error _ => match LedgerValueType.shieldedCoinRecordFields environment type with
-    | .ok fields => pure fields
-    | .error _ => do
-      let hasNested : Bool := match type with
-        | .structure id =>
-          (environment.structures.find? (fun item : Types.StructDecl => item.id == id)).any
-            fun declaration : Types.StructDecl =>
-              declaration.fields.any fun field : Types.Field => match field.type with
-                | .structure _ => true
-                | _ => false
-        | _ => false
-      if hasNested then
-        pure ((← nestedCellRecordFieldPaths environment type).map fun (_, name, ty) =>
-          (name, ty))
-      else flatTypedRecordFields environment type true
+  | .error _ =>
+    let hasNested : Bool := match type with
+      | .structure id =>
+        (environment.structures.find? (fun item : Types.StructDecl => item.id == id)).any
+          fun declaration : Types.StructDecl =>
+            declaration.fields.any fun field : Types.Field => match field.type with
+              | .structure _ => true
+              | _ => false
+      | _ => false
+    if hasNested then
+      pure ((← nestedCellRecordFieldPaths environment type).map fun (_, name, ty) =>
+        (name, ty))
+    else flatTypedRecordFields environment type true
 
-/-- Read the narrower ledger record layout used by Lists. Qualified coin
-records retain their schema-specific fields for transcript alignment. -/
+/-- The narrower ledger record layout used by Lists. -/
 def LedgerValueType.ledgerRecordFields (environment : Types.CompositeEnv)
     (type : Types.CompositeType) : Except String (List (String × Ty)) :=
-  match LedgerValueType.shieldedCoinRecordFields environment type with
+  match LedgerValueType.recordFields environment type with
   | .ok fields => pure fields
-  | .error _ => match LedgerValueType.recordFields environment type with
-    | .ok fields => pure fields
-    | .error _ => flatTypedRecordFields environment type false
-
-/-- Write the narrower ledger record layout. Qualified coin records keep their
-specialized write effects. -/
-def LedgerValueType.ledgerRecordWriteFields (environment : Types.CompositeEnv)
-    (type : Types.CompositeType) : Except String (List (String × Ty)) :=
-  match LedgerValueType.shieldedCoinRecordFields environment type with
-    | .ok _ => .error "shielded coin records require their specialized write effect"
-    | .error _ => LedgerValueType.ledgerRecordFields environment type
+  | .error _ => flatTypedRecordFields environment type false
 
 /-- Ordinary Map record values accept fixed Bytes fields. -/
 def LedgerValueType.mapRecordFields (environment : Types.CompositeEnv)
@@ -909,24 +865,14 @@ def LedgerValueType.mapRecordFields (environment : Types.CompositeEnv)
   | .ok fields => pure fields
   | .error _ => flatTypedRecordFields environment type true
 
-/-- Map record writes accept fixed Bytes while preserving qualified coin
-records' specialized write boundary. -/
-def LedgerValueType.mapRecordWriteFields (environment : Types.CompositeEnv)
-    (type : Types.CompositeType) : Except String (List (String × Ty)) := do
-  match LedgerValueType.shieldedCoinRecordFields environment type with
-  | .ok _ => throw "shielded coin records require their specialized write effect"
-  | .error _ => LedgerValueType.mapRecordFields environment type
-
 /-- Record Set keys retain checked Native vector layouts. Flat typed keys also
 accept fixed Bytes widths. Root record Maps reuse this key policy, while nested
 record Map keys keep their narrower policy. -/
 def LedgerValueType.recordSetKeyFields (environment : Types.CompositeEnv)
     (type : Types.CompositeType) : Except String (List (String × Ty)) := do
-  match LedgerValueType.shieldedCoinRecordFields environment type with
-  | .ok _ => throw "shielded coin records require their specialized write effect"
-  | .error _ => match type with
-    | .vector _ (.scalar .native) => LedgerValueType.recordFields environment type
-    | _ => flatTypedRecordFields environment type true
+  match type with
+  | .vector _ (.scalar .native) => LedgerValueType.recordFields environment type
+  | _ => flatTypedRecordFields environment type true
 
 /-- Ordinary record-key Maps use the same flat fixed-byte layouts as record
 Sets. -/
@@ -940,14 +886,6 @@ def LedgerValueType.recordMapKeyFieldsAtDepth (environment : Types.CompositeEnv)
     (type : Types.CompositeType) (mapDepth : Nat) : Except String (List (String × Ty)) :=
   if mapDepth ≤ 13 then LedgerValueType.recordMapKeyFields environment type
   else .error "record Map parent path exceeds the native insertion depth"
-
-/-- Ordinary root Cell writes accept checked Native and typed flat records,
-including fixed Bytes widths. Qualified coin records keep specialized writes. -/
-def LedgerValueType.cellWriteRecordFields (environment : Types.CompositeEnv)
-    (type : Types.CompositeType) : Except String (List (String × Ty)) :=
-  match LedgerValueType.shieldedCoinRecordFields environment type with
-  | .ok _ => .error "shielded coin Cells require their specialized write effect"
-  | .error _ => LedgerValueType.cellRecordFields environment type
 
 private def listRecordFields (environment : Types.CompositeEnv)
     (type : Types.CompositeType) : Except String (List (String × Ty)) :=
@@ -1067,10 +1005,7 @@ def StateKind.validateCollectionPath (kind : StateKind) (keys : List PathKey) :
   if keys.length >= 16 then throw "collection path exceeds the native index limit"
   let some schema := kind.pathSchema | throw "path must select a Map or Set"
   let selected ← schema.resolvePath keys
-  let nestedShieldedCoinSet := match selected with
-    | .shieldedCoinSet .. => 1 ≤ keys.length && keys.length ≤ 14
-    | _ => false
-  unless selected.isCollection || nestedShieldedCoinSet do
+  unless selected.isCollection do
     throw "path must select a Map or Set"
 
 def StateKind.merkleTreeDepth? : StateKind → Option Nat
@@ -1081,54 +1016,12 @@ def StateKind.isHistoricMerkleTree : StateKind → Bool
   | .historicMerkleTree _ => true
   | _ => false
 
-inductive CellAlignment where
-  | u128
-  deriving Repr, BEq, DecidableEq
-
 structure StateDecl where
   name : String
   kind : StateKind
   sealed : Bool := false
   span : SourceSpan := {}
-  /-- Explicit ledger encoding for a direct state cell. The logical cell type
-  stays unchanged; alignment selects the native ledger atom representation. -/
-  cellAlignment? : Option CellAlignment := none
   deriving Repr
-
-structure PagedOpaqueBinding where
-  root : String
-  pages : String
-  marker : String
-  deriving Repr, BEq, DecidableEq
-
-/-- State layout for the versioned full-width OpaqueBytes continuation. Keep
-the existing `PagedOpaqueBinding` as the Bytes31 V1 layout. -/
-structure PagedOpaqueV2Binding where
-  root : String
-  pages : String
-  marker : String
-  owner : String
-  ownerIsContract : String
-  session : String
-  cursor : String
-  logicalLength : String
-  lane0 : String
-  lane1 : String
-  lane2 : String
-  pendingRatePresent : String
-  pendingRateField : String
-  rawCarry : String
-  carryLength : String
-  expectedRoot : String
-  deriving Repr, BEq, DecidableEq
-
-/-- Every state name reserved by a V2 OpaqueBytes continuation. -/
-def PagedOpaqueV2Binding.names (binding : PagedOpaqueV2Binding) : List String :=
-  [binding.root, binding.pages, binding.marker, binding.owner, binding.ownerIsContract,
-    binding.session,
-    binding.cursor, binding.logicalLength, binding.lane0, binding.lane1,
-    binding.lane2, binding.pendingRatePresent, binding.pendingRateField,
-    binding.rawCarry, binding.carryLength, binding.expectedRoot]
 
 inductive ConstructorType where
   | scalar (ty : Ty)
@@ -1305,7 +1198,7 @@ def EventFieldType.width : EventFieldType → Nat
   | .flag => 1
   | .amount => 16
 
-/-- Standard log layouts for the pinned Ledger 9 event schema. -/
+/-- Standard log layouts for the pinned Ledger 10 event schema. -/
 inductive EventKind where
   | shieldedSpend
   | shieldedReceive
@@ -1390,74 +1283,32 @@ def ShieldedClaimKind.slot : ShieldedClaimKind → Nat
   | .receive => 1
   | .spend => 2
 
-/-- A staged coin and its ledger claim share one preimage. Index zero is
-reserved for an immediate input. A receipt alone never writes a collection. -/
 inductive ShieldedAction where
   | receive
-  | input (mtIndex : Expr (.uint (2 ^ 64 - 1))) (immediate : Bool)
+  | input
   | output (isContract : Expr .bool)
   deriving Repr
 
 def ShieldedAction.kind : ShieldedAction → ShieldedClaimKind
   | .receive => .receive
-  | .input .. => .nullifier
+  | .input => .nullifier
   | .output .. => .spend
 
 def ShieldedAction.name : ShieldedAction → String
   | .receive => "receiveShielded"
-  | .input .. => "spendShieldedInput"
+  | .input => "spendShieldedInput"
   | .output .. => "outputShielded"
-
-/-- The existing qualified coin reset is the only ordinary effect that may
-write a qualified record without a booked coin. -/
-def LedgerValueType.cellWriteEffectFields (environment : Types.CompositeEnv)
-    (type : Types.CompositeType) (values : List LedgerFieldExpr) :
-    Except String (List (String × Ty)) := do
-  if let .ok fields := LedgerValueType.shieldedCoinRecordFields environment type then
-    let [.mk (.bytes 32) (.bytes32Literal nonce), .mk (.bytes 32) (.bytes32Literal color),
-        .mk (.uint _) (.uint _ 0), .mk (.uint _) (.uint _ 0)] := values
-      | throw "qualified coin Cell writes require a booked coin or a zero reset"
-    unless nonce == List.replicate 32 0 && color == List.replicate 32 0 do
-      throw "qualified coin Cell resets require zero bytes"
-    pure fields
-  else LedgerValueType.cellWriteRecordFields environment type
 
 /-- State effects are ordered transaction instructions, not circuit nodes.
 A read binds a typed name for later guards/writes. Outputs are bound explicitly
 by an entrypoint. The backend must bind these values into the accepted transcript. -/
 inductive Effect where
   | readCell (state destination : String) (ty : Ty)
-  | readPublishedOpaque (root pages destination : String)
   | readMap (state destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
   | readMember (state destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
   | readContractAddress (destination : String)
   | require (condition : Expr .bool)
   | writeCell (state : String) (ty : Ty) (value : Expr ty)
-  | publishPagedOpaque (root pages : String) (raw : Expr (.bytes 31))
-      (rootField : Expr .native)
-  /-- Start a qualified 1 MiB OpaqueBytes upload. The effect initializes the
-  selected binding's sponge and continuation metadata after authenticating the
-  owner and checking the root, marker, and page Map are pristine. -/
-  | beginPagedOpaqueV2 (owner session : Expr (.bytes 32))
-      (logicalLength : Expr (.uint (2 ^ 64 - 1))) (expectedRoot : Expr .native)
-  /-- Append one four-value 4,092-byte data page after checking the supplied
-  owner/session/cursor and continuation witnesses against the current saved
-  state. V2 lowering recomputes and stores the next continuation, and checks
-  exact Map growth, the 1 MiB bound, and the sponge/carry transition. -/
-  | stagePagedOpaqueV2 (root pages : String)
-      (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
-      (owner session : Expr (.bytes 32))
-      (cursor logicalLength : Expr (.uint (2 ^ 64 - 1)))
-      (lane0 lane1 lane2 : Expr .native)
-      (pendingRatePresent : Expr .bool) (pendingRateField : Expr .native)
-      (rawCarry : Expr (.bytes 30)) (carryLength : Expr (.uint 255))
-      (expectedRoot : Expr .native)
-  /-- Atomically store the final 1,024 logical bytes as four 256-byte chunks,
-  each zero-padded to Bytes1023, check the computed root against the bound
-  expected-root state, then publish the OpaqueBytes root and marker. -/
-  | finalizePagedOpaqueV2 (root pages : String)
-      (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
-      (computedRoot : Expr .native)
   | writeMap (state : String) (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
   | requireAbsent (state : String) (keyTy : Ty) (key : Expr keyTy)
   /-- Direct-IR/direct-contract-DSL claim using the ledger's fixed contract-call
@@ -1467,78 +1318,6 @@ inductive Effect where
   /-- Claim one raw Zswap digest using the ledger's fixed claim slot. -/
   | claimShielded (kind : ShieldedClaimKind) (digest : Expr (.bytes 32))
   | mintShielded (domain : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 64 - 1)))
-  /-- Receive an already-funded shielded coin into a typed Bytes32-keyed tree Map,
-  at its root or below one Bytes32 parent. The backend computes its commitment
-  from the disclosed coin data and the contract address read from ledger context. -/
-  | receiveShieldedToMap (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (selfAddress : Expr (.bytes 32))
-      (keys : List PathKey)
-  /-- Insert a coin whose self-recipient commitment is already booked in the
-  current transaction into a root qualified-record Set or one selected under
-  up to fourteen Map parents. The runtime gets its index from context. -/
-  | insertShieldedCoinSet (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (selfAddress : Expr (.bytes 32))
-      (keys : List PathKey)
-  /-- Insert a transaction-booked coin for an explicit wallet or contract
-  recipient into a root qualified-record Set or one selected under up to fourteen
-  Map parents. The runtime gets its index from context. -/
-  | insertShieldedCoinSetTo (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
-      (recipient : Expr (.bytes 32)) (keys : List PathKey)
-  /-- Insert a transaction-booked coin under the declared Map key type.
-  The selected Map supports up to fourteen parent Maps. -/
-  | insertShieldedCoinMap (state : String) {keyTy : Ty} (key : Expr keyTy)
-      (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
-      (recipient : Expr (.bytes 32)) (keys : List PathKey)
-  /-- Record-key form of the same booked insertion. The key fields are
-  validated in declaration order against the selected Map schema. -/
-  | insertShieldedCoinRecordMap (state : String) (fields : List LedgerFieldExpr)
-      (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
-      (isContract : Expr .bool) (recipient : Expr (.bytes 32)) (keys : List PathKey)
-  /-- Store a coin whose self-recipient commitment is already booked in the
-  current transaction. The runtime obtains its Ledger index from context. -/
-  | writeShieldedCoinCell (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (selfAddress : Expr (.bytes 32))
-  /-- Store a transaction-booked coin for an explicit wallet or contract
-  recipient in a qualified coin Cell. The runtime gets its index from the
-  current transaction context. -/
-  | writeShieldedCoinCellTo (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
-      (recipient : Expr (.bytes 32))
-  /-- Push a transaction-booked self-recipient shielded coin to a root List
-  or a List under up to thirteen Maps. The backend obtains the coin's current
-  transaction index from ledger context. -/
-  | pushFrontCoin (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (selfAddress : Expr (.bytes 32))
-      (keys : List PathKey)
-  /-- Push a transaction-booked coin for an explicit wallet or contract
-  recipient to a qualified coin List under up to thirteen Maps. The
-  runtime gets its index from the current transaction context. -/
-  | pushFrontCoinTo (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
-      (recipient : Expr (.bytes 32)) (keys : List PathKey)
-  /-- Spend the exact coin record read from a Bytes32-keyed tree Map entry.
-  The backend derives native nullifier and output-commitment claims. -/
-  | spendShieldedFromMap (state : String) (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (recipient selfAddress : Expr (.bytes 32))
-  /-- Merge a finalized Map coin with a finalized or same-operation contract coin. -/
-  | mergeShieldedFromMap (state : String)
-      (nonceA colorA : Expr (.bytes 32)) (amountA : Expr (.uint (2 ^ 128 - 1)))
-      (nonceB colorB : Expr (.bytes 32)) (amountB : Expr (.uint (2 ^ 128 - 1)))
-      (selfAddress : Expr (.bytes 32)) (stagedInput : Bool)
-  /-- Split a recorded shielded coin between one recipient output and one
-  contract-owned change output. The frontend removes the old map key and then
-  reuses receiveShieldedToMap to qualify and insert the change coin. -/
-  | sendShieldedFromMap (state : String) (nonce color : Expr (.bytes 32))
-      (inputAmount sendAmount : Expr (.uint (2 ^ 128 - 1)))
-      (recipient selfAddress : Expr (.bytes 32)) (recipientIsContract : Bool)
-  /-- Receive an exact shielded coin transiently at this contract and forward
-  its full value to another contract. The backend derives receive, nullifier
-  and contract-recipient spend commitments. This operation does not store a
-  relay coin or create change. -/
-  | relayShieldedImmediate (nonce color : Expr (.bytes 32))
-      (amount : Expr (.uint (2 ^ 128 - 1))) (recipient selfAddress : Expr (.bytes 32))
   | mintUnshielded (domain : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 64 - 1)))
   | incUnshieldedInputs (color : Expr (.bytes 32)) (amount : Expr (.uint balanceMaximum))
       (isUnshielded : Expr .bool)
@@ -1639,9 +1418,6 @@ structure Entrypoint where
   /-- Optional activity guards aligned with `effects`. An empty list preserves
   legacy behavior. -/
   effectGuards : List (Option (Expr .bool)) := []
-  pagedBindings : List PagedOpaqueBinding := []
-  /-- Versioned full-width bindings. V1 bindings remain in `pagedBindings`. -/
-  pagedBindingsV2 : List PagedOpaqueV2Binding := []
   deriving Repr
 
 /-- Selected in the explicit call order, independently of transcript declaration order. -/
@@ -1671,7 +1447,6 @@ structure Capabilities where
   select : Bool := true
   typedBoolean : Bool := false
   poseidon2 : Bool := false
-  poseidonPermutationV1 : Bool := false
   persistentHash32 : Bool := false
   persistentHashVector32 : Bool := false
   persistentHashNative : Bool := false
@@ -1705,13 +1480,6 @@ def Capabilities.source : Capabilities := {
   foreignArithmetic := true, foreignByteConversions := true,
   stateCells := true, stateMaps := true
 }
-
-/-- The raw permutation is available only to the local IR 3.3 continuation. -/
-def Capabilities.continuation330 : Capabilities :=
-  {Capabilities.crypto with poseidonPermutationV1 := true}
-
-def Capabilities.sourceContinuation330 : Capabilities :=
-  {Capabilities.source with poseidonPermutationV1 := true}
 
 structure Diagnostic where
   span : SourceSpan
@@ -2022,12 +1790,6 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     if !caps.poseidon2 then throw "target lacks qualified Poseidon support"
     a.validate caps env
     b.validate caps env
-  | .poseidonPermutationLane _ a b c => do
-    unless caps.poseidonPermutationV1 do
-      throw "target lacks qualified raw Poseidon permutation support"
-    a.validate caps env
-    b.validate caps env
-    c.validate caps env
   | .transientHash values => do
     unless caps.poseidon2 do throw "target lacks qualified Poseidon support"
     unless values.length ≤ transientHashInputLimit values do
@@ -2065,7 +1827,7 @@ theorem validateFabHashValues_members (caps : Capabilities) (env : TypeEnv)
     unfold validateFabHashValues at success
     simp only [Bind.bind, Except.bind] at success
     cases headValid : head.2.validate caps env with
-    | error message => simp [headValid, Bind.bind, Except.bind] at success
+    | error message => simp [headValid] at success
     | ok checked =>
       have tailValid : validateFabHashValues caps env tail = .ok () := by
         simpa [headValid, Bind.bind, Except.bind] using success
@@ -2092,24 +1854,6 @@ private def validateCellStateScalar (caps : Capabilities) (ty : Ty) : Except Str
   else
     validateStateScalar caps ty
 
-/-- Opaque keys use Compress only on paths ending in a booked coin collection. -/
-def LedgerValueType.hasQualifiedCoinLeaf : LedgerValueType → Bool
-  | .map _ child => child.hasQualifiedCoinLeaf
-  | .composite environment type | .recordMapComposite _ _ environment type
-  | .shieldedCoinSet environment type | .list environment type =>
-    (LedgerValueType.shieldedCoinRecordFields environment type).isOk
-  | _ => false
-
-/-- Booked insertions rebuild the parent Maps individually, so the key does
-not consume a second index in the parent path. -/
-def LedgerValueType.bookedRecordMapKeyFields (schema : LedgerValueType) (depth : Nat) :
-    Except String (List (String × Ty)) := do
-  if depth > 14 then throw "qualified coin Map parent path exceeds fourteen Maps"
-  let .recordMapComposite env ty coinEnv coinTy := schema
-    | throw "expected a record-key Map with qualified coin values"
-  discard (LedgerValueType.shieldedCoinRecordFields coinEnv coinTy)
-  LedgerValueType.recordMapKeyFields env ty
-
 def LedgerValueType.validate (caps : Capabilities) (schema : LedgerValueType) : Except String Unit :=
   match schema with
   | .map (.bytes 32) (.scalar .opaqueString) => Ty.validate caps .opaqueString
@@ -2129,8 +1873,7 @@ where
         throw "MerkleTree depth must be between 2 and 32"
     | _, .scalar ty => validateStateScalar caps ty
     | mapDepth, .map keyTy value => do
-      if keyTy.isOpaqueString && value.hasQualifiedCoinLeaf then keyTy.validate caps
-      else validateStateScalar caps keyTy
+      validateStateScalar caps keyTy
       nested (mapDepth + 1) value
     | _, .set keyTy => do
       validateStateScalar caps keyTy
@@ -2142,16 +1885,10 @@ where
       let fields ← LedgerValueType.recordMapKeyFieldsAtDepth environment type mapDepth
       for (_, ty) in fields do validateStateScalar caps ty
       validateStateScalar caps valueTy
-    | mapDepth, schema@(.recordMapComposite keyEnvironment keyType valueEnvironment valueType) => do
-      let keyFields ← if schema.hasQualifiedCoinLeaf then
-        schema.bookedRecordMapKeyFields mapDepth
-      else LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType mapDepth
+    | mapDepth, .recordMapComposite keyEnvironment keyType valueEnvironment valueType => do
+      let keyFields ← LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType mapDepth
       let valueFields ← LedgerValueType.mapRecordFields valueEnvironment valueType
       for (_, ty) in keyFields ++ valueFields do validateStateScalar caps ty
-    | _, .shieldedCoinSet environment type => do
-      let fields ← LedgerValueType.shieldedCoinRecordFields environment type
-      for (_, ty) in fields do
-        validateStateScalar caps ty
     | mapDepth, .composite environment type => do
       let fields ← if mapDepth > 0 then
         LedgerValueType.mapRecordFields environment type
@@ -2246,7 +1983,7 @@ private def resolveRecordMapCompositeValue (decls : List StateDecl) (state : Str
   let selected ← resolveRecordMapSchema decls state parentKeys
   let .recordMapComposite _ _ environment type := selected
     | throw s!"path does not select a composite-valued record-key Map in '{state}'"
-  let fields ← LedgerValueType.mapRecordWriteFields environment type
+  let fields ← LedgerValueType.mapRecordFields environment type
   pure (environment, type, fields)
 
 private def resolveMerkleTreePath (decls : List StateDecl) (state : String)
@@ -2261,37 +1998,6 @@ private def resolveListState (decls : List StateDecl) (state : String)
   let some decl := decls.find? (·.name == state) | throw s!"unknown list state '{state}'"
   let .tree schema := decl.kind | throw s!"state '{state}' is not a recursive tree"
   schema.listPath keys
-
-private def validateQualifiedCoinSetTarget (decls : List StateDecl) (state : String)
-    (keys : List PathKey) : Except String Unit := do
-  unless keys.length ≤ 14 do
-    throw "insertShieldedCoinSet supports at most fourteen Map parents"
-  let some declaration := decls.find? (·.name == state)
-    | throw s!"unknown qualified shielded coin Set '{state}'"
-  let .tree schema := declaration.kind
-    | throw s!"qualified coin insertion requires a recursive Set tree '{state}'"
-  let selected ← if keys.isEmpty then pure schema else schema.resolvePath keys
-  let (environment, recordType) ← match selected with
-    | .shieldedCoinSet environment recordType => pure (environment, recordType)
-    | .recordSet environment recordType =>
-      if keys.isEmpty then
-        throw s!"qualified coin insertion root must be a shielded coin Set '{state}'"
-      pure (environment, recordType)
-    | _ => throw s!"qualified coin insertion requires a root record Set or nested qualified coin Set '{state}'"
-  discard (LedgerValueType.shieldedCoinRecordFields environment recordType)
-
-private def validateQualifiedCoinMapTarget (decls : List StateDecl) (state : String)
-    (keyTy : Ty) (keys : List PathKey) : Except String Unit := do
-  if keys.length > 14 then
-    throw "qualified coin Map parent path exceeds fourteen Maps"
-  let some declaration := decls.find? (·.name == state)
-    | throw s!"unknown qualified shielded coin Map '{state}'"
-  let .tree schema := declaration.kind
-    | throw s!"qualified coin insertion requires a recursive tree '{state}'"
-  let .map expected (.composite environment recordType) ← schema.resolvePath keys
-    | throw s!"qualified coin insertion requires a Map with a qualified coin record value '{state}'"
-  unless expected == keyTy do throw s!"qualified coin Map key type mismatch in '{state}'"
-  discard (LedgerValueType.shieldedCoinRecordFields environment recordType)
 
 private def validateCounterEffect (decls : List StateDecl) (state : String)
     (keys : List PathKey) : Except String Unit := do
@@ -2549,7 +2255,7 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
       let .tree (.composite environment type) := destination.kind
         | throw {span := destination.span, message :=
           s!"constructor record initializer requires a root record Cell '{stateName}'"}
-      let checkedFields ← match LedgerValueType.cellWriteRecordFields environment type with
+      let checkedFields ← match LedgerValueType.cellRecordFields environment type with
         | .ok checkedFields => pure checkedFields
         | .error message => throw {span := destination.span, message}
       match validateConstructorRecordFields caps scalarEnvironment checkedFields fields with
@@ -2578,7 +2284,7 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
           unless actualType == valueType do
             throw {span := destination.span, message :=
               s!"constructor record Map value type mismatch for '{stateName}'"}
-          let checkedFields ← match LedgerValueType.ledgerRecordWriteFields
+          let checkedFields ← match LedgerValueType.ledgerRecordFields
               valueEnvironment valueType with
             | .ok checkedFields => pure checkedFields
             | .error message => throw {span := destination.span, message}
@@ -2623,7 +2329,7 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
       match keyValue.validate caps scalarEnvironment with
       | .error message => throw {span, message}
       | .ok _ => pure ()
-      let checkedFields ← match LedgerValueType.mapRecordWriteFields environment type with
+      let checkedFields ← match LedgerValueType.mapRecordFields environment type with
         | .ok checkedFields => pure checkedFields
         | .error message => throw {span := destination.span, message}
       match validateConstructorRecordFields caps scalarEnvironment checkedFields fields with
@@ -2718,17 +2424,9 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
       | .ok _ => pure ()
 
 def Effect.writeTarget : Effect → Option String
-  | .writeCell state _ _ | .publishPagedOpaque state .. |
-    .finalizePagedOpaqueV2 state .. | .stagePagedOpaqueV2 _ state .. |
-    .writeMap state .. | .writeRecordMap state .. |
+  | .writeCell state _ _ | .writeMap state .. | .writeRecordMap state .. |
     .writeRecordMapComposite state .. |
     .removeRecordMap state .. | .insertPath state .. | .writePath state .. |
-    .receiveShieldedToMap state .. | .insertShieldedCoinSet state .. |
-    .insertShieldedCoinSetTo state .. | .insertShieldedCoinMap state .. |
-    .insertShieldedCoinRecordMap state .. |
-    .sendShieldedFromMap state .. |
-    .writeShieldedCoinCell state .. | .writeShieldedCoinCellTo state .. |
-    .pushFrontCoin state .. | .pushFrontCoinTo state .. |
     .writeCompositePath state .. | .counterAdjust state .. | .counterReset state .. |
     .listPushFront state .. | .listPopFront state .. | .listReset state .. |
     .emptyMapPath state .. | .setInsert state .. | .setInsertRecord state .. |
@@ -2801,7 +2499,7 @@ theorem Entrypoint.requireState_succeeded (decls : List StateDecl) (name : Strin
   | none => simp [found] at success
   | some declaration =>
     cases declaration with
-    | mk declarationName storedKind sealed span alignment =>
+    | mk declarationName storedKind sealed span =>
       cases storedKind with
       | opaqueString => simp [found] at success
       | cell ty =>
@@ -2982,127 +2680,6 @@ def Entrypoint.validateEffectPrechecks (caps : Capabilities) (decls : List State
     groupedInputs := groupedInputs ++ fields
   unless e.effectGuards.isEmpty || e.effectGuards.length == e.effects.length do
     throw {span := e.span, message := "effect guard metadata length mismatch"}
-  unless e.pagedBindings.isEmpty || caps.poseidonPermutationV1 do
-    throw {span := e.span, message := "paged OpaqueBytes requires target 330"}
-  unless e.pagedBindings.length ≤ 1 do
-    throw {span := e.span, message := "multiple paged OpaqueBytes bindings unsupported"}
-  unless uniqueNames (e.pagedBindings.map (·.root)) &&
-      uniqueNames (e.pagedBindings.map (·.pages)) &&
-      uniqueNames (e.pagedBindings.map (·.marker)) do
-    throw {span := e.span, message := "duplicate paged OpaqueBytes binding"}
-  for binding in e.pagedBindings do
-    unless decls.any (fun d => d.name == binding.root && d.kind == .cell .opaqueBytes) &&
-        decls.any (fun d => d.name == binding.pages &&
-          d.kind == .map .native (.bytes 31)) &&
-        decls.any (fun d => d.name == binding.marker && d.kind == .cell .bool && !d.sealed) &&
-        binding.root != binding.pages && binding.root != binding.marker &&
-        binding.pages != binding.marker do
-      throw {span := e.span, message := "paged OpaqueBytes declaration mismatch"}
-  unless e.pagedBindingsV2.isEmpty ||
-      (caps.poseidonPermutationV1 && caps.stateCells && caps.stateMaps) do
-    throw {span := e.span, message := "paged OpaqueBytes V2 requires target 330"}
-  unless e.pagedBindingsV2.length ≤ 1 do
-    throw {span := e.span, message := "multiple paged OpaqueBytes V2 bindings unsupported"}
-  let v1Names := e.pagedBindings.flatMap fun binding =>
-    [binding.root, binding.pages, binding.marker]
-  let v2Names := e.pagedBindingsV2.flatMap PagedOpaqueV2Binding.names
-  unless v2Names.all (fun name => !name.isEmpty) && uniqueNames v2Names &&
-      v2Names.all (fun name => !v1Names.contains name) do
-    throw {span := e.span, message := "duplicate or overlapping paged OpaqueBytes V2 state name"}
-  for binding in e.pagedBindingsV2 do
-    let expected : List (String × StateKind) := [
-      (binding.root, .cell .opaqueBytes),
-      (binding.pages, .map .native (.bytes 1023)),
-      (binding.marker, .cell .bool),
-      (binding.owner, .cell (.bytes 32)),
-      (binding.ownerIsContract, .cell .bool),
-      (binding.session, .cell (.bytes 32)),
-      (binding.cursor, .cell (.uint (2 ^ 64 - 1))),
-      (binding.logicalLength, .cell (.uint (2 ^ 64 - 1))),
-      (binding.lane0, .cell .native),
-      (binding.lane1, .cell .native),
-      (binding.lane2, .cell .native),
-      (binding.pendingRatePresent, .cell .bool),
-      (binding.pendingRateField, .cell .native),
-      (binding.rawCarry, .cell (.bytes 30)),
-      (binding.carryLength, .cell (.uint 255)),
-      (binding.expectedRoot, .cell .native)]
-    unless expected.all (fun (name, kind) => decls.any (fun decl =>
-        decl.name == name && decl.kind == kind && !decl.sealed)) do
-      throw {span := e.span, message := "paged OpaqueBytes V2 declaration mismatch"}
-  let mut publications := 0
-  let mut v2Begins := 0
-  let mut v2Finalizations := 0
-  for (effect, index) in e.effects.zipIdx do
-    match effect with
-    | .publishPagedOpaque root pages raw rootField =>
-      unless e.pagedBindings.any (fun b => b.root == root && b.pages == pages) do
-        throw {span := e.span, message := "paged OpaqueBytes effect lacks binding"}
-      let rawName := match raw with
-        | .ref name => name
-        | _ => ""
-      let rootName := match rootField with
-        | .ref name => name
-        | _ => ""
-      unless rawName == "rawPage" && rootName == "rootField" &&
-          e.circuit.inputs.any (fun input => input.name == "rawPage" &&
-            input.ty == .bytes 31 && input.visibility == .«public») &&
-          e.circuit.inputs.any (fun input => input.name == "rootField" &&
-            input.ty == .native && input.visibility == .«public») do
-        throw {span := e.span, message := "paged OpaqueBytes publication requires public rawPage and rootField inputs"}
-      publications := publications + 1
-    | .readPublishedOpaque root pages .. =>
-      unless e.pagedBindings.any (fun b => b.root == root && b.pages == pages) do
-        throw {span := e.span, message := "paged OpaqueBytes effect lacks binding"}
-    | .stagePagedOpaqueV2 root pages .. =>
-      unless e.pagedBindingsV2.any (fun b => b.root == root && b.pages == pages) do
-        throw {span := e.span, message := "paged OpaqueBytes V2 stage lacks binding"}
-    | .beginPagedOpaqueV2 .. =>
-      unless e.pagedBindingsV2.length == 1 do
-        throw {span := e.span, message := "paged OpaqueBytes V2 begin requires one binding"}
-      v2Begins := v2Begins + 1
-    | .finalizePagedOpaqueV2 root pages .. =>
-      unless e.pagedBindingsV2.any (fun b => b.root == root && b.pages == pages) do
-        throw {span := e.span, message := "paged OpaqueBytes V2 finalization lacks binding"}
-      v2Finalizations := v2Finalizations + 1
-    | .writeCell root .. =>
-      if e.pagedBindings.any (fun b => b.root == root || b.marker == root) then
-        throw {span := e.span, message := "ordinary write to paged OpaqueBytes root or marker"}
-    | _ => pure ()
-    if let some target := effect.writeTarget then
-      for binding in e.pagedBindings do
-        if target == binding.pages then
-          match effect with
-          | .writeMap .. =>
-            if (e.effectGuards[index]?.getD none).isSome then
-              throw {span := e.span, message := "guarded paged OpaqueBytes Map writes unsupported"}
-          | _ => throw {span := e.span, message := "paged OpaqueBytes Map supports only direct unguarded page writes"}
-        if target == binding.marker then
-          throw {span := e.span, message := "ordinary write to paged OpaqueBytes marker"}
-        if target == binding.root then
-          match effect with
-          | .publishPagedOpaque .. => pure ()
-          | _ => throw {span := e.span, message := "ordinary write to paged OpaqueBytes root"}
-    for binding in e.pagedBindingsV2 do
-      if let some target := effect.writeTarget then
-        if binding.names.contains target then
-          match effect with
-          | .stagePagedOpaqueV2 root pages .. =>
-            unless root == binding.root && pages == binding.pages &&
-                target != binding.root && target != binding.marker do
-              throw {span := e.span, message := "invalid paged OpaqueBytes V2 stage target"}
-          | .finalizePagedOpaqueV2 root pages .. =>
-            unless root == binding.root && pages == binding.pages &&
-                (target == binding.root || target == binding.pages || target == binding.marker) do
-              throw {span := e.span, message := "invalid paged OpaqueBytes V2 finalization target"}
-          | _ =>
-            throw {span := e.span, message := "ordinary write to paged OpaqueBytes V2 state"}
-  unless publications ≤ 1 do
-    throw {span := e.span, message := "multiple paged OpaqueBytes publications"}
-  unless v2Begins ≤ 1 do
-    throw {span := e.span, message := "multiple paged OpaqueBytes V2 begins"}
-  unless v2Finalizations ≤ 1 do
-    throw {span := e.span, message := "multiple paged OpaqueBytes V2 finalizations"}
 
 /-- A successful entrypoint precheck proves every declared native call
 argument names a private circuit input. -/
@@ -3159,12 +2736,6 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     if !caps.stateCells then throw "target lacks state cells"
     Entrypoint.requireState decls state (.cell ty)
     pure [(destination, ty)]
-  | .readPublishedOpaque root pages destination =>
-    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
-      throw "published OpaqueBytes read requires target 330"
-    Entrypoint.requireState decls root (.cell .opaqueBytes)
-    Entrypoint.requireState decls pages (.map .native (.bytes 31))
-    pure [(destination, .opaqueBytes)]
   | .readMap state destination keyTy valueTy key =>
     if !caps.stateMaps then throw "target lacks state maps"
     Entrypoint.requireState decls state (.map keyTy valueTy)
@@ -3222,11 +2793,7 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     amount.validate caps env
     address.validate caps env
     match action with
-    | .receive => pure ()
-    | .input index immediate =>
-      index.validate caps env
-      if immediate then
-        let .uint _ 0 := index | throw "immediate shielded input requires index zero"
+    | .receive | .input => pure ()
     | .output isContract => isContract.validate caps env
     pure []
   | .claimShielded _ digest => do
@@ -3235,189 +2802,6 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
   | .mintShielded domain amount | .mintUnshielded domain amount => do
     domain.validate caps env
     amount.validate caps env
-    pure []
-  | .receiveShieldedToMap state nonce color amount selfAddress keys => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown shielded coin map '{state}'"
-    unless keys.length ≤ 1 do
-      throw "shielded coin receive supports at most one Bytes32 parent Map key"
-    unless keys.all (fun parent => parent.ty == .bytes 32) do
-      throw "shielded coin Map parent keys must be Bytes32"
-    let .tree treeSchema := declaration.kind
-      | throw s!"shielded coin receive requires a typed Bytes32-keyed tree Map '{state}'"
-    let selected ← treeSchema.resolvePath keys
-    let .map keyTy (.composite compositeEnv recordType) := selected
-      | throw s!"shielded coin receive path must select a Bytes32-keyed coin Map '{state}'"
-    unless keyTy == .bytes 32 do
-      throw "shielded coin map key must be Bytes32"
-    for key in keys do key.validate caps env
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    selfAddress.validate caps env
-    pure []
-  | .writeShieldedCoinCell state nonce color amount selfAddress => do
-    if !caps.stateCells then throw "target lacks state cells"
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown qualified shielded coin Cell '{state}'"
-    let .tree (.composite compositeEnv recordType) := declaration.kind
-      | throw s!"qualified shielded coin write requires a root composite Cell '{state}'"
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    selfAddress.validate caps env
-    pure []
-  | .writeShieldedCoinCellTo state nonce color amount isContract recipient => do
-    if !caps.stateCells then throw "target lacks state cells"
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown qualified shielded coin Cell '{state}'"
-    let .tree (.composite compositeEnv recordType) := declaration.kind
-      | throw s!"qualified shielded coin write requires a root composite Cell '{state}'"
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    isContract.validate caps env
-    recipient.validate caps env
-    pure []
-  | .pushFrontCoin state nonce color amount selfAddress keys => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    for key in keys do key.validate caps env
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown qualified shielded coin List '{state}'"
-    let .tree treeSchema := declaration.kind
-      | throw s!"qualified shielded coin push requires a root List or nested List '{state}'"
-    unless keys.length ≤ 13 do
-      throw s!"qualified shielded coin push supports a List under at most 13 Maps '{state}'"
-    let (compositeEnv, recordType, _) ← treeSchema.listPath keys
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    selfAddress.validate caps env
-    pure []
-  | .pushFrontCoinTo state nonce color amount isContract recipient keys => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    for key in keys do key.validate caps env
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown qualified shielded coin List '{state}'"
-    let .tree treeSchema := declaration.kind
-      | throw s!"qualified shielded coin push requires a root List or nested List '{state}'"
-    unless keys.length ≤ 13 do
-      throw s!"qualified shielded coin push supports a List under at most 13 Maps '{state}'"
-    let (compositeEnv, recordType, _) ← treeSchema.listPath keys
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    isContract.validate caps env
-    recipient.validate caps env
-    pure []
-  | .insertShieldedCoinSet state nonce color amount selfAddress keys => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    validateQualifiedCoinSetTarget decls state keys
-    for key in keys do key.validate caps env
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    selfAddress.validate caps env
-    pure []
-  | .insertShieldedCoinSetTo state nonce color amount isContract recipient keys => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    validateQualifiedCoinSetTarget decls state keys
-    for key in keys do key.validate caps env
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    isContract.validate caps env
-    recipient.validate caps env
-    pure []
-  | @Effect.insertShieldedCoinMap state keyTy key nonce color amount isContract recipient keys => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    validateQualifiedCoinMapTarget decls state keyTy keys
-    for pathKey in keys do pathKey.validate caps env
-    key.validate caps env
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    isContract.validate caps env
-    recipient.validate caps env
-    pure []
-  | .insertShieldedCoinRecordMap state fields nonce color amount isContract recipient keys => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown qualified shielded coin Map '{state}'"
-    let .tree schema := declaration.kind
-      | throw s!"qualified coin insertion requires a recursive tree '{state}'"
-    let expected ← (← schema.resolvePath keys).bookedRecordMapKeyFields keys.length
-    unless expected.map Prod.snd == fields.map LedgerFieldExpr.ty do
-      throw "record Map key field type mismatch"
-    for pathKey in keys do pathKey.validate caps env
-    for field in fields do match field with
-      | .mk ty expression => ty.validate caps; expression.validate caps env
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    isContract.validate caps env
-    recipient.validate caps env
-    pure []
-  | .spendShieldedFromMap state nonce color amount recipient selfAddress => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown shielded coin map '{state}'"
-    let .tree (.map keyTy (.composite compositeEnv recordType)) := declaration.kind
-      | throw s!"shielded coin spend requires a root Bytes32-keyed tree Map '{state}'"
-    unless keyTy == .bytes 32 do
-      throw "shielded coin map key must be Bytes32"
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    recipient.validate caps env
-    selfAddress.validate caps env
-    pure []
-  | .mergeShieldedFromMap state nonceA colorA amountA nonceB colorB amountB selfAddress _staged => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown shielded coin map '{state}'"
-    let .tree (.map keyTy (.composite compositeEnv recordType)) := declaration.kind
-      | throw s!"shielded coin merge requires a root Bytes32-keyed tree Map '{state}'"
-    unless keyTy == .bytes 32 do
-      throw "shielded coin map key must be Bytes32"
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonceA.validate caps env
-    colorA.validate caps env
-    amountA.validate caps env
-    nonceB.validate caps env
-    colorB.validate caps env
-    amountB.validate caps env
-    selfAddress.validate caps env
-    pure []
-  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient selfAddress _ => do
-    if !caps.stateMaps then throw "target lacks state maps"
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown shielded coin map '{state}'"
-    let .tree (.map keyTy (.composite compositeEnv recordType)) := declaration.kind
-      | throw s!"shielded coin send requires a root Bytes32-keyed tree Map '{state}'"
-    unless keyTy == .bytes 32 do
-      throw "shielded coin map key must be Bytes32"
-    discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
-    nonce.validate caps env
-    color.validate caps env
-    inputAmount.validate caps env
-    sendAmount.validate caps env
-    recipient.validate caps env
-    selfAddress.validate caps env
-    pure []
-  | .relayShieldedImmediate nonce color amount recipient selfAddress => do
-    nonce.validate caps env
-    color.validate caps env
-    amount.validate caps env
-    recipient.validate caps env
-    selfAddress.validate caps env
     pure []
   | .incUnshieldedInputs color amount isUnshielded
   | .incUnshieldedOutputs color amount isUnshielded => do
@@ -3456,51 +2840,6 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     if !caps.stateCells then throw "target lacks state cells"
     Entrypoint.requireState decls state (.cell ty)
     value.validate caps env
-    pure []
-  | .publishPagedOpaque root pages raw rootField =>
-    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
-      throw "paged OpaqueBytes publication requires target 330"
-    Entrypoint.requireState decls root (.cell .opaqueBytes)
-    Entrypoint.requireState decls pages (.map .native (.bytes 31))
-    raw.validate caps env
-    rootField.validate caps env
-    pure []
-  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot => do
-    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
-      throw "paged OpaqueBytes V2 begin requires target 330"
-    owner.validate caps env
-    session.validate caps env
-    logicalLength.validate caps env
-    expectedRoot.validate caps env
-    pure []
-  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
-      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
-      rawCarry carryLength expectedRoot => do
-    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
-      throw "paged OpaqueBytes V2 stage requires target 330"
-    Entrypoint.requireState decls root (.cell .opaqueBytes)
-    Entrypoint.requireState decls pages (.map .native (.bytes 1023))
-    for chunk in [chunk0, chunk1, chunk2, chunk3] do chunk.validate caps env
-    owner.validate caps env
-    session.validate caps env
-    cursor.validate caps env
-    logicalLength.validate caps env
-    lane0.validate caps env
-    lane1.validate caps env
-    lane2.validate caps env
-    pendingRatePresent.validate caps env
-    pendingRateField.validate caps env
-    rawCarry.validate caps env
-    carryLength.validate caps env
-    expectedRoot.validate caps env
-    pure []
-  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot => do
-    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
-      throw "paged OpaqueBytes V2 finalization requires target 330"
-    Entrypoint.requireState decls root (.cell .opaqueBytes)
-    Entrypoint.requireState decls pages (.map .native (.bytes 1023))
-    for chunk in [chunk0, chunk1, chunk2, chunk3] do chunk.validate caps env
-    computedRoot.validate caps env
     pure []
   | .writeMap state keyTy valueTy key value =>
     if !caps.stateMaps then throw "target lacks state maps"
@@ -3561,6 +2900,8 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     for key in keys do key.validate caps env
     let some decl := decls.find? (·.name == state)
       | throw s!"unknown map or set state '{state}'"
+    if let .map .. := decl.kind then
+      throw s!"memberPath requires a tree state; use readMember for the map '{state}'"
     let some schema := decl.kind.pathSchema
       | throw s!"state '{state}' is not a map or set"
     discard (schema.entryParent keys)
@@ -3780,13 +3121,13 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
       let .tree (.composite compositeEnv foundType) := declaration.kind
         | throw "root composite write must target a checked record Cell"
       unless foundType == type do throw "nested composite write type mismatch"
-      LedgerValueType.cellWriteEffectFields compositeEnv type values
+      LedgerValueType.cellRecordFields compositeEnv type
     else do
       if !caps.stateMaps then throw "target lacks state maps"
       let .composite compositeEnv foundType ← resolveTreeState decls state keys
         | throw "nested composite write must select a composite value"
       unless foundType == type do throw "nested composite write type mismatch"
-      LedgerValueType.mapRecordWriteFields compositeEnv type
+      LedgerValueType.mapRecordFields compositeEnv type
     unless fields.map Prod.snd == values.map LedgerFieldExpr.ty do
       throw "nested composite write field type mismatch"
     for (_, ty) in fields do ty.validate caps
@@ -3853,7 +3194,7 @@ def Entrypoint.validateEffectGuard (caps : Capabilities) (e : Entrypoint)
     | .ok _ => pure ()
     match effect with
     | .readCell .. | .readMap .. | .readMember .. | .writeCell .. | .writeMap .. |
-        .claimContractCall .. | .claimShielded .. | .shielded .receive .. | .shielded (.output ..) .. |
+        .claimContractCall .. | .claimShielded .. | .shielded .. |
         .requireContractCaller .. | .checkpoint | .emitEvent .. |
         .readContractAddress .. | .readTokenBalance .. | .mintShielded .. | .mintUnshielded .. |
         .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
@@ -4111,15 +3452,6 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
     throw {span := c.span, message := "duplicate state declaration"}
   if !uniqueNames (c.entrypoints.map (·.name)) then
     throw {span := c.span, message := "duplicate contract entrypoint"}
-  if let some first := c.entrypoints.head? then
-    unless c.entrypoints.all (fun entry => entry.pagedBindingsV2 == first.pagedBindingsV2) do
-      throw {span := c.span, message :=
-        "all entrypoints must share the contract's paged OpaqueBytes V2 bindings"}
-    if !first.pagedBindingsV2.isEmpty then
-      unless c.state.length == 16 &&
-          c.entrypoints.all (fun entry => entry.pagedBindings.isEmpty) do
-        throw {span := c.span, message :=
-          "paged OpaqueBytes V2 requires exactly 16 state slots and no V1 binding"}
   for decl in c.state do
     if decl.sealed && !(match decl.kind with
         | .cell _ | .map .. | .opaqueString | .tree (.composite ..) => true
@@ -4127,13 +3459,6 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
       throw {span := decl.span, message := "only cells, maps, checked record Cells, root Counters, root scalar Lists and root Sets can be sealed"}
     if decl.kind == .opaqueString && !decl.sealed then
       throw {span := decl.span, message := "OpaqueString state must be sealed"}
-    if let some alignment := decl.cellAlignment? then
-      match alignment, decl.kind with
-      | .u128, .cell (.uint maximum) =>
-        unless maximum == 2 ^ 128 - 1 do
-          throw {span := decl.span, message := "u128 cell alignment requires UInt 128"}
-      | _, _ =>
-        throw {span := decl.span, message := "cell alignment applies only to UInt 128 cells"}
     let types := match decl.kind with
       | .cell ty => [ty]
       | .map keyTy valueTy => [keyTy, valueTy]

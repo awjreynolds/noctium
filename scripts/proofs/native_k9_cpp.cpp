@@ -64,16 +64,17 @@ std::string request_id(const std::string& request) {
 } // namespace
 
 int main(int argc, char** argv) try {
-    require(argc == 5);
+    require(argc == 6);
     const std::string mode(argv[1]);
     require(mode == "prove" || mode == "reject");
     const auto descriptor = read_file(argv[2]);
     auto config = read_file(argv[3]);
-    const auto srs = read_file(argv[4]);
+    const auto chain = read_file(argv[4]);
+    const auto srs = read_file(argv[5]);
     uint64_t session = 99;
     const auto status = with_entropy([&](const uint8_t* entropy, size_t length) {
         return noctium_native_begin(bytes(descriptor), descriptor.size(), bytes(config), config.size(),
-                                    bytes(srs), srs.size(), entropy, length, &session);
+                                    bytes(chain), chain.size(), bytes(srs), srs.size(), entropy, length, &session);
     });
     for (volatile auto& byte : config) byte = 0;
     if (mode == "reject") {
@@ -86,7 +87,7 @@ int main(int argc, char** argv) try {
     const auto id = request_id(request);
     const auto reply = "{\"abiVersion\":1,\"requestId\":" + id +
         ",\"operation\":\"native.prove.v1\",\"capability\":\"host.prover\","
-        "\"profile\":\"midnight-ledger-9-zkir-3.2.1\"}";
+        "\"profile\":\"midnight-ledger-10-zkir-4.0.0-rc.2\"}";
     uint64_t payload = 0, token = 0;
     require(noctium_native_private_request(session, &payload) == NOCTIUM_NATIVE_OK);
     require(with_entropy([&](const uint8_t* entropy, size_t length) {

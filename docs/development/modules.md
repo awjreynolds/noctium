@@ -100,17 +100,11 @@ argument to the header. Record writes add the grouped fields in layout order.
 List separate arguments such as an update guard in `callInputs`.
 [Scalar Cell fixture](../../tests/modules/GenericScalarCellConstructor.lean) · [Record Cell fixture](../../tests/modules/GenericRecordCell.lean) · [Compact comparison](../../tests/compact/generic-record-cell.mjs)
 
-The generic record Cell fixture finalized on Ledger 9.1.0.1 using the
-ZKIR 3.2.1 profile. The disabled update preserved the constructor state byte
-for byte. The enabled update and a separate read returned issued 8, spent 99,
-and tag `[128, 0, 255, 42]`. Both K9 relations used authenticated bundles.
-[Funded localnet receipt](generic-record-cell-localnet-receipt.json)
+The generic record Cell fixture has a disabled update, an enabled update and a
+separate read. Finalized calls need evidence on Ledger 10.
 
-The generic Jubjub point Cell finalized a deployment and an update on the
-same profile. The funded update stored the generator point. The native
-read circuit checked both coordinates against canonical state fetched at the
-finalized block. The read used K7 and 64 rows. The update used K7 and 106 rows.
-[Funded point Cell receipt](generic-jubjub-point-cell-localnet-receipt.json)
+The generic Jubjub point Cell stores the generator point and checks both
+coordinates in the read circuit. The [funded update](generic-jubjub-point-cell-localnet-receipt.json) stored the generator. The native read used the fetched finalized state. A funded read still needs evidence.
 
 ## Generic record Maps
 
@@ -181,24 +175,15 @@ Both builds emit identical ZKIR, Impact and metadata bytes for the pinned
 3.2.1 profile. The check also makes the generic helper input private and
 verifies re-exporting its result still fails disclosure before emission.
 
-Compact 0.36.1 and its 0.21.0 runtime agree on the two aliases observing one
+Compact 0.38.0 and its 0.23.0 runtime agree on the two aliases observing one
 balance. The oracle accepts the read at 11 after the first alias writes 11.
 It ends with shared balance 23 and distinct balance 7, and rejects a stale
 read at 22. [Compact oracle](../../tests/compact/ModuleLedger.compact) · [Runner](../../tests/compact/module-ledger.mjs)
 
-On the funded Ledger 9 development localnet, deployment finalized at block 70.
-The two alias writes and the read through `mirror` finalized at blocks 73,
-76, and 79. The distinct specialization finalized at block 82 with its own
-balance of 7 and the shared balance still 23. Both update aliases used the
-same circuit and verifier key. The SDK rejected a proof bound to the wrong
-alias and rejected the stale read before proving.
-[Finalized receipts and artifact hashes](module-ledger-localnet-receipts.json)
+Both update aliases use the same circuit and verifier key, and the distinct
+specialization keeps its own balance. Finalized calls need evidence on Ledger 10.
 
-The linked C++ client executed the same sequence on Ledger 9 with identical
-ZKIR, Impact plans and verifier keys. It recovered the original signed
-`firstUpdate` after a process restart. All five finalized state digests
-matched the Rust run.
-[C++ receipts and artifact hashes](module-ledger-cpp-localnet-receipts.json)
+The same sequence through the linked C++ client needs evidence on Ledger 10.
 
 The compiler re-expands each module contract from its registered source
 constants during inspection. It then re-runs generic specialization,

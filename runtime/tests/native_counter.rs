@@ -1,10 +1,21 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
 use base_crypto::fab::AlignedValue;
+use input::input_path;
 use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
+
+fn fresh(directory: &Path, entry: &str) -> (Plan, IrSource) {
+    let artifact = |extension: &str| {
+        std::fs::File::open(directory.join(format!("NativeCounter.{entry}.{extension}"))).unwrap()
+    };
+    (
+        serde_json::from_reader(artifact("impact.json")).unwrap(),
+        IrSource::load(artifact("zkir")).unwrap(),
+    )
+}
 
 fn fixture(operation: &str) -> (Plan, IrSource) {
     if let Some(directory) = std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR") {
@@ -14,16 +25,7 @@ fn fixture(operation: &str) -> (Plan, IrSource) {
             "read" => "readCounters",
             name => name,
         };
-        let artifact = |extension: &str| {
-            std::fs::File::open(
-                std::path::Path::new(&directory).join(format!("NativeCounter.{entry}.{extension}")),
-            )
-            .unwrap()
-        };
-        return (
-            serde_json::from_reader(artifact("impact.json")).unwrap(),
-            IrSource::load(artifact("zkir")).unwrap(),
-        );
+        return fresh(Path::new(&directory), entry);
     }
     let (plan, circuit): (&str, &[u8]) = match operation {
         "bump" => (
@@ -96,6 +98,35 @@ fn epoch(state: &ChargedState<Db>, spender: u8, expected: u64) {
         panic!("expected nested counter Cell")
     };
     assert_eq!(**value, AlignedValue::from(expected));
+}
+
+#[test]
+#[ignore = "needs fresh NativeCounter ledger output"]
+fn a_new_counter_reads_as_zero() {
+    let directory = input_path(
+        "NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR",
+        "the ledger output of tests/NativeCounter.lean",
+    );
+    let (plan, relation) = fresh(&directory, "readTotal");
+    let initial = create_state(
+        &plan,
+        &BTreeMap::from([("total".into(), json!("0")), ("epochs".into(), json!([]))]),
+    )
+    .unwrap();
+    let read = prepare(
+        &plan,
+        &BTreeMap::new(),
+        &initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )
+    .unwrap();
+    check(&read, &relation).unwrap();
+    assert_eq!(read.after.state, initial);
+    assert_eq!(
+        read.returns_json(),
+        BTreeMap::from([("totalValue".into(), json!("0"))])
+    );
 }
 
 #[test]
@@ -186,16 +217,6 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
             ("epochValue".into(), json!("0")),
         ])
     );
-    if std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR").is_some() {
-        let (read_total, relation) = fixture("readTotal");
-        let zero = prepare(&read_total, &BTreeMap::new(), &initial, params, address).unwrap();
-        check(&zero, &relation).unwrap();
-        assert_eq!(zero.after.state, initial);
-        assert_eq!(
-            zero.returns_json(),
-            BTreeMap::from([("totalValue".into(), json!("0"))])
-        );
-    }
     let (decrement, _) = fixture("decrement");
     assert!(
         prepare(
@@ -217,7 +238,7 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
     .unwrap();
     assert!(prepare(&bump, &inputs(&bump, true), &overflow, params, address).is_err());
     let mut field_plan = bump.clone();
-    field_plan.state[0].kind = json!({"tree":{"scalar":"UIntRange<18446744073709551616>"}});
+    field_plan.state[0].kind = json!({"tree":{"scalar":"Native"}});
     let wrong_codec = create_state(
         &field_plan,
         &BTreeMap::from([("total".into(), json!("0")), ("epochs".into(), json!([]))]),

@@ -1,6 +1,7 @@
 """Offline comparisons of the retained ConfidentialToken mint replays."""
 
 import hashlib
+import json
 from pathlib import Path
 import runpy
 import tempfile
@@ -55,6 +56,19 @@ class FundedMintEvidenceJoinTest(unittest.TestCase):
         self.assertEqual(result["operations"], self.record["funded"]["operations"])
         self.assertEqual(result["dust"], self.record["dust"])
         self.assertIs(result["emittedArtifactPayloadChecked"], False)
+
+    def test_writes_the_funded_report_only_when_its_pin_holds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            digest = JOIN["write_funded_report"](self.record, path)
+            self.assertEqual(digest, hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertEqual(json.loads(path.read_bytes()), self.record["funded"])
+            path.unlink()
+            self.record["funded"]["operations"][2]["circuitSha256"] = "0" * 64
+            self.refresh_funded_digest()
+            with self.assertRaisesRegex(DUST["ReplayError"], "capture pin mismatch"):
+                JOIN["write_funded_report"](self.record, path)
+            self.assertFalse(path.exists())
 
     def test_historical_pins_are_independent_of_live_checkout(self):
         with mock.patch.dict(CHECKER["CURRENT_FILE_SHA256"], {JOIN["PROFILE"]: "0" * 64}):

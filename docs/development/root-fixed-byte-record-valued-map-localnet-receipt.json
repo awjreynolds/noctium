@@ -1,88 +1,396 @@
 {
-  "schemaVersion": 1,
-  "network": "funded development localnet",
-  "profile": "midnight-ledger-9-zkir-3.2.1",
-  "ledgerParameterSource": {
-    "genesis": "0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-    "specVersion": 2001100,
-    "transactionVersion": 4,
-    "sha256": "b83717ae6b9cbffa2585f0db97d42796331d395b5e089772565f46290a23719a"
+  "schemaVersion": 2,
+  "source": [
+    "tests/RootFixedByteRecordValuedMap.lean"
+  ],
+  "sourceSha256": {
+    "tests/RootFixedByteRecordValuedMap.lean": "2340e89236440535fd7d6664caa4a0b5615b99ccb50eb846d9844c4f875d1841"
   },
-  "runtime": {
-    "ledgerRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
-    "zkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
-    "rust": "1.100.0",
-    "host": "darwin-arm64"
+  "revision": "fd35e9651862ca4108296ca5cc41fd57fa69fc4e",
+  "runtimeSources": {
+    "sha256": "4cb344aae9645928334071bd9c4a6123e4f87382bfc717d61b15b5611241c481",
+    "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
   },
-  "artifactProvenance": {
-    "compilerRevision": "6a371a4dcb00a5d9fda142615e78f8ca44e5b610",
-    "sourceSha256": "927146442df5f8970b2a8b400c650a66e5ec90e62cdf93447f1f7b1155b07319",
-    "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    "compilerBinarySha256": "0914f83976aac1bfa26f787f632189d522efee1b5e79d7bbe23e72ab58fe921e",
-    "nativeZkirBinarySha256": "7396c9a368e70fb66cb91f39d1508c9f983cacc8d3bc27f7a94e12d9fe327c40",
-    "compactReferenceSha256": "872c4a2f1f28512a3b304615ae5cb52b3a98e6185b9a2762458f0c55903116b7",
-    "proofParametersSha256": {
-      "bls_midnight_2p10": "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
-      "dust/10/spend.prover": "3dff9f54add761350ad02621a425d67fe3d656c8145fef8ef147870489ffdc81",
-      "dust/10/spend.verifier": "d15a1295780549f534287a39c938005e1faa3232be21861573bd0cdb148949cb",
-      "dust/10/spend.bzkir": "d211cacb22391b9db60f945787d98c16d344cbb4790246132117084c080399c1"
-    },
-    "operation": {
-      "name": "RootFixedByteRecordValuedMap.update",
-      "k": 10,
-      "rows": 568,
-      "bundleManifestSha256": "cf3ec98ea19cddacabff8a499858eacad413ec964659824b8c8de49f27c6cd39",
-      "circuitSha256": "53de3b753584914bd8d7f6af8761597ec91a52dec20cae8c1013ff02213b5390",
-      "impactPlanSha256": "d5952b015d45b351e67602f433f261b122f990d48c12760a3cdc3cfb8f8e92fd",
-      "proverKeySha256": "3dfd2100fdca9b70619a7d66d32f3ead3d3a9f4c09b73d0007e4d137f59ebb89",
-      "verifierKeySha256": "1a8d881006f1a726a68d2b359812a3c95a28fed9f50d647676ba836f93017ce2"
+  "program": {
+    "targetDirectory": "build/native-220/target",
+    "path": "debug/build/noctium-runtime/f4c73897a5f33cbb/out/noctium_runtime-f4c73897a5f33cbb",
+    "sha256": "a7d638f2a4969b785abf318b4ed11cf8cfd738356575b37798fb0bb47d362aaf"
+  },
+  "recordedOn": "2026-12-26",
+  "test": "root_fixed_byte_record_valued_map_finalizes_on_funded_ledger",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+  "network": {
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
+    "transactionVersion": 4
+  },
+  "artifacts": {
+    "update": {
+      "source": "tests/RootFixedByteRecordValuedMap.lean",
+      "entrypoint": "RootFixedByteRecordValuedMap.update",
+      "manifestSha256": "c2192577ec1555f11e493504d417327d36ae3dc10b8c4a08fa635b94468e18ee",
+      "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+      "nativeZkirRevision": "57039d9cb4648424f563197b07be89dd198df704",
+      "k": 11,
+      "rows": 1291,
+      "circuitSha256": "65956fa6026978f78c440aa595f1c5cd9a455040222d26ab92769a812950c98e",
+      "impactPlanSha256": "967a7b4b5715e9e444054afb573387a643be9330b63db1da9c570434d5ec9723",
+      "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+      "proverKeySha256": "23184a801fdf78e2ace88aa3eb51b0674a67bb6239837d380a6fb4dccbb98cba",
+      "verifierKeySha256": "f982b8fca8b8d38c93ad7c8279a019555bdc4e08a980cbd1bb278d55f5988c4b"
     }
   },
-  "fixtureInputs": {
-    "tag": "07",
-    "firstId": "03 repeated 33 bytes",
-    "lateId": "03 repeated 32 bytes followed by 04",
-    "firstReceipt": {"accepted": true, "code": "101"},
-    "lateReceipt": {"accepted": false, "code": "303"}
-  },
-  "finalized": {
-    "contractAddress": "0b2cef600dcecadc34444c5e352d1432026023b219b5fd8605e94a1c9cde3e4e",
-    "deploy": {
-      "blockHash": "fa8ffaab6bb91b14734614e0bbe445767f113a64f3b290d484dcc814e6530b3b",
-      "extrinsicHash": "87efcb1ef81a0d4ccc9a2fab4e4e4ed8f6e98d26f4459826c64ffaec039dde27",
+  "transactions": [
+    {
+      "event": "ContractDeploy",
+      "outcome": "TxApplied",
+      "height": 231,
+      "blockHash": "838e7444d810ac59d5b6317362781cecd7aaec1485ad6ec80710ab05ed98981a",
       "extrinsicIndex": 4,
-      "finalizedHash": "fa8ffaab6bb91b14734614e0bbe445767f113a64f3b290d484dcc814e6530b3b",
-      "finalizedHeight": 83321,
-      "height": 83321,
-      "transactionId": "eb6061c7b6bc869c91bfe295fa69d33c7815ea32a3e39d02e9575bfed5dded10"
+      "extrinsicHash": "b488b54e4f062d1156938d08189a4db71a2e05a93ddc5c6a5f6d81951aef4a05",
+      "transactionId": "274a4274a9ca91b90ded58aef9e1b8c42c3a28937dcf9e4f9c4138f38bcb3c46",
+      "contractAddress": "97c9021649a69aa9fe57d3179cb71d737f1f9594c8498eb4794d928b31bb8e80",
+      "stateBytes": 1517,
+      "stateSha256": "dd80de4551541e87b485d8350eb7b504ec0390ceb08e618099bf4686e27e62cb"
     },
-    "call": {
-      "blockHash": "44d63903377d50857bee7ae2d6f290e63930652d15296394eede5c71da1d822b",
-      "extrinsicHash": "80171536ea32887960dc08a878d4f535e64f46fdfc3214503269e1ff19e685bc",
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 234,
+      "blockHash": "42a1e628e8a2597b4e3cce0cbb1528c889acae2ad5a0ad6c03f5e934d6e54eaf",
       "extrinsicIndex": 4,
-      "finalizedHash": "44d63903377d50857bee7ae2d6f290e63930652d15296394eede5c71da1d822b",
-      "finalizedHeight": 83324,
-      "height": 83324,
-      "transactionId": "cc82a432523c907e231f8020c6b0d14bb21d6771e6021b2f6e66763a76661dae"
-    },
-    "stateBytes": 1687,
-    "stateSha256": "eacf6283542b316d48afbc9c0d5bcbee7486bd584b38ffe7e2b05c0f5431be26"
+      "extrinsicHash": "69ba251029b2205cb58951d13df1c8165b6c0d5de995639384a8d0ce72b513eb",
+      "transactionId": "e9a4f2dce5911afebcb4be86cd5acaa55b8c4194b9a0aa54321d5a2d56a8c7e3",
+      "contractAddress": "97c9021649a69aa9fe57d3179cb71d737f1f9594c8498eb4794d928b31bb8e80",
+      "stateBytes": 2078,
+      "stateSha256": "4292b06081699c9cfc8a5a1432bfe5142fba16b7c5c5b96387141563158e0bd0"
+    }
+  ],
+  "finalizedStateMatchesPreparation": true,
+  "asserted": {
+    "finalizedStateMatchesPreparation": "finalized state differs from preparation"
   },
-  "checks": {
-    "returns": {
-      "first": true,
-      "late": true,
-      "firstAcceptedResult": true,
-      "firstCodeResult": "101",
-      "lateAcceptedResult": false,
-      "lateCodeResult": "303",
-      "firstRemaining": false,
-      "lateRemaining": true,
-      "retainedAccepted": false,
-      "retainedCode": "303"
+  "call": {
+    "blockHash": "42a1e628e8a2597b4e3cce0cbb1528c889acae2ad5a0ad6c03f5e934d6e54eaf",
+    "extrinsicHash": "69ba251029b2205cb58951d13df1c8165b6c0d5de995639384a8d0ce72b513eb",
+    "extrinsicIndex": 4,
+    "finalizedHash": "42a1e628e8a2597b4e3cce0cbb1528c889acae2ad5a0ad6c03f5e934d6e54eaf",
+    "finalizedHeight": 234,
+    "height": 234,
+    "transactionId": "e9a4f2dce5911afebcb4be86cd5acaa55b8c4194b9a0aa54321d5a2d56a8c7e3"
+  },
+  "contractAddress": "97c9021649a69aa9fe57d3179cb71d737f1f9594c8498eb4794d928b31bb8e80",
+  "deploy": {
+    "blockHash": "838e7444d810ac59d5b6317362781cecd7aaec1485ad6ec80710ab05ed98981a",
+    "extrinsicHash": "b488b54e4f062d1156938d08189a4db71a2e05a93ddc5c6a5f6d81951aef4a05",
+    "extrinsicIndex": 4,
+    "finalizedHash": "838e7444d810ac59d5b6317362781cecd7aaec1485ad6ec80710ab05ed98981a",
+    "finalizedHeight": 231,
+    "height": 231,
+    "transactionId": "274a4274a9ca91b90ded58aef9e1b8c42c3a28937dcf9e4f9c4138f38bcb3c46"
+  },
+  "exactLateByteKeyAndRecordValue": true,
+  "finalizedMaps": {
+    "profiles": {
+      "key": [
+        "0606060606060606060606060606060606060606060606060606060606060606"
+      ],
+      "value": [
+        "20",
+        "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a"
+      ]
     },
-    "exactLateByteKeyAndRecordValue": true,
-    "wrongWidthRejectedBeforeSubmission": true,
-    "finalizedStateMatchesPreparation": true
-  }
+    "receipts": {
+      "key": [
+        "07",
+        "030303030303030303030303030303030303030303030303030303030303030304"
+      ],
+      "value": [
+        "0c",
+        "161616161616161616161616161616161616161616161616161616161616161616"
+      ]
+    }
+  },
+  "k": 11,
+  "manifestSha256": "c2192577ec1555f11e493504d417327d36ae3dc10b8c4a08fa635b94468e18ee",
+  "refused": {
+    "a key of 32 bytes instead of 33": "invalid input 'lateId': byte input length mismatch"
+  },
+  "returns": {
+    "first": true,
+    "firstProfile": true,
+    "firstProfileRemaining": false,
+    "firstProfileStoredDigest": {
+      "kind": "bytes",
+      "values": [
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41,
+        41
+      ]
+    },
+    "firstProfileStoredLabel": {
+      "kind": "bytes",
+      "values": [
+        31
+      ]
+    },
+    "firstRemaining": false,
+    "firstStoredDigest": {
+      "kind": "bytes",
+      "values": [
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21
+      ]
+    },
+    "firstStoredLabel": {
+      "kind": "bytes",
+      "values": [
+        11
+      ]
+    },
+    "late": true,
+    "lateProfile": true,
+    "lateProfileRemaining": true,
+    "lateProfileStoredDigest": {
+      "kind": "bytes",
+      "values": [
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42
+      ]
+    },
+    "lateProfileStoredLabel": {
+      "kind": "bytes",
+      "values": [
+        32
+      ]
+    },
+    "lateRemaining": true,
+    "lateStoredDigest": {
+      "kind": "bytes",
+      "values": [
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22
+      ]
+    },
+    "lateStoredLabel": {
+      "kind": "bytes",
+      "values": [
+        12
+      ]
+    },
+    "retainedDigest": {
+      "kind": "bytes",
+      "values": [
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22,
+        22
+      ]
+    },
+    "retainedLabel": {
+      "kind": "bytes",
+      "values": [
+        12
+      ]
+    },
+    "retainedProfileDigest": {
+      "kind": "bytes",
+      "values": [
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42
+      ]
+    },
+    "retainedProfileLabel": {
+      "kind": "bytes",
+      "values": [
+        32
+      ]
+    }
+  },
+  "stateBytes": 2078,
+  "stateSha256": "4292b06081699c9cfc8a5a1432bfe5142fba16b7c5c5b96387141563158e0bd0"
 }

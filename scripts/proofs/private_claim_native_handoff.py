@@ -27,13 +27,13 @@ def fixture_settings(fixture, record):
     settings = dict(client, endpoint=endpoint, timeoutMillis=30_000, maxResponseBytes=67_108_864,
                     maxReplayBlocks="100000", publicDevelopmentGenesis=True, parameterSource=endpoint,
                     parameterCache=str(fixture / "params"), journalDirectory=str(fixture / "journal"),
-                    dustSrsSha256=handoff.FUNDING["SRS"][13])
+                    dustSrsSha256=handoff.FUNDING["SRS"][12])
     return {name: handoff.encode(value) for name, value in
             (("target.json", target), ("client.json", client), ("localnet.json", settings))}
 
 
 def funding_pins():
-    return {"bls_midnight_2p13": handoff.FUNDING["SRS"][13], **handoff.FUNDING["DUST"]}
+    return {"bls_midnight_2p12": handoff.FUNDING["SRS"][12], **handoff.FUNDING["DUST"]}
 
 
 def fixture_pins(fixture, record):

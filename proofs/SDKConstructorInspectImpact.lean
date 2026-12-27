@@ -4,6 +4,7 @@ import Noctium.Verification.ImpactPlanAgreement
 import Noctium.Verification.ImpactScheduleComparison
 import Noctium.Verification.ImpactScheduledAgreement
 import Noctium.Verification.ImpactTranscriptSchedule
+import proofs.StoredOperands
 
 namespace Noctium.SDKConstructorInspectImpact
 
@@ -22,22 +23,22 @@ def referencePlan : Json := json% {"operations":[
   {"op":"push","alignment":"field","expression":$(native "allowCall"),"storage":false},
   {"op":"popeq","alignment":"field","expression":$(native "allowCall")},
   {"op":"dup"},{"op":"index","slot":0,"pushPath":false},
-  {"op":"popeq","alignment":"field","expression":$(native "observedAmount")},
+  {"op":"popeq","alignment":"bytes:2","expression":$(native "observedAmount")},
   {"op":"dup"},{"op":"index","slot":1,"pushPath":false},
-  {"op":"popeq","alignment":"field","expression":$(native "wasSpent")},
-  {"op":"push","alignment":"field","expression":$(slot),"storage":false},
-  {"op":"push","alignment":"field","expression":$(writeValue),"storage":true},
+  {"op":"popeq","alignment":"bytes:1","expression":$(native "wasSpent")},
+  {"op":"push","alignment":"bytes:1","expression":$(slot),"storage":false},
+  {"op":"push","alignment":"bytes:1","expression":$(writeValue),"storage":true},
   {"op":"insert","n":1}]}
 
 def schedule : List ScheduledOperation := [
   ⟨none, .push Bool.false "field" (native "allowCall")⟩,
   ⟨none, .popeq "field" (native "allowCall")⟩,
   ⟨none, .dup⟩, ⟨none, .index 0 Bool.false none⟩,
-  ⟨none, .popeq "field" (native "observedAmount")⟩,
+  ⟨none, .popeq "bytes:2" (native "observedAmount")⟩,
   ⟨none, .dup⟩, ⟨none, .index 1 Bool.false none⟩,
-  ⟨none, .popeq "field" (native "wasSpent")⟩,
-  ⟨none, .push Bool.false "field" slot⟩,
-  ⟨none, .push Bool.true "field" writeValue⟩,
+  ⟨none, .popeq "bytes:1" (native "wasSpent")⟩,
+  ⟨none, .push Bool.false "bytes:1" slot⟩,
+  ⟨none, .push Bool.true "bytes:1" writeValue⟩,
   ⟨none, .insert 1⟩]
 
 private def returnExpression (raw : Json) : Option Json := do
@@ -53,7 +54,8 @@ def identified (raw : Json) : _root_.Bool :=
   (raw.getObjValAs? String "contractName").toOption == some "ConstructorPreflight" &&
   (raw.getObjValAs? String "entrypoint").toOption == some "inspect" &&
   (raw.getObjValAs? String "nativeCircuitFile").toOption == some "ConstructorPreflight.inspect.zkir" &&
-  (raw.getObjValAs? String "target").toOption == some "midnight-ledger-9-zkir-3.2.1" &&
+  (raw.getObjValAs? String "target").toOption == some "midnight-ledger-10-zkir-4.0.0-rc.2" &&
+  NativeRelationJson.currentPlan raw ["constructor", "returns"] &&
   (raw.getObjValAs? Nat "schemaVersion").toOption == some 1 &&
   !(raw.getObjVal? "callInputs").isOk &&
   (raw.getObjVal? "circuit").toOption == some (json% {
@@ -82,17 +84,23 @@ def context : EvalContext :=
 def environment (allow : _root_.Bool) (amount : Scalar) (spent : _root_.Bool) : EvalEnv :=
   [("allowCall", .bool allow), ("observedAmount", .uint 65535 amount.val), ("wasSpent", .bool spent)]
 
+def stored (amount : Scalar) : Cell := sized 2 amount
+
+private theorem stored_inj (a b : Scalar) : stored a = stored b ↔ a = b := by
+  simp [stored, sized, Cell.mk.injEq]
+
 def operations (allow : _root_.Bool) (amount : Scalar) (spent : _root_.Bool) : List NativeState.Op :=
   [.push (field (bit allow)) Bool.false, .popeq (field (bit allow)),
-   .dup, .index 0 Bool.false, .popeq (field amount),
-   .dup, .index 1 Bool.false, .popeq (field (bit spent)),
-   .push (field one) Bool.false, .push (field one) Bool.true, .insert 1]
+   .dup, .index 0 Bool.false, .popeq (stored amount),
+   .dup, .index 1 Bool.false, .popeq (boolean spent),
+   .push (slotKey 1) Bool.false, .push (boolean Bool.true) Bool.true, .insert 1]
 
 def initial (amount : Scalar) (spent : _root_.Bool) : Machine :=
-  ⟨[.vector [.cell (field amount), .cell (field (bit spent))]], []⟩
+  ⟨[.vector [.cell (stored amount), .cell (boolean spent)]], []⟩
 
 def successor (amount : Scalar) : Machine :=
-  ⟨[.vector [.cell (field amount), .cell (field one)]], [field one, field amount, field zero]⟩
+  ⟨[.vector [.cell (stored amount), .cell (boolean Bool.true)]],
+    [field one, stored amount, boolean Bool.false]⟩
 
 private theorem decoded : decodePlanOperations referencePlan = .ok schedule := by
   with_unfolding_all rfl
@@ -112,21 +120,10 @@ private theorem readAmount (allow : _root_.Bool) (x : Scalar) (spent : _root_.Bo
 private theorem amountCell (allow : _root_.Bool) (x : Scalar) (spent : _root_.Bool)
     (bound : x.val < 65536) :
     ImpactOperationAgreement.evaluateAligned 3 context (environment allow x spent)
-      "field" (native "observedAmount") = some (field x) := by
-  have castDec : ImpactExpressionNode.decode (native "observedAmount") =
-      .ok (.cast "Native" (reference "observedAmount")) := by with_unfolding_all rfl
-  have parsed : ImpactScalarType.parseScalarTypeName "Native" = some .native := rfl
-  have eq : ImpactExpressionEvaluation.evaluate 3 context (environment allow x spent)
-      (native "observedAmount") = some (.native x.val) := by
-    rw [ImpactExpressionEvaluation.evaluate_decoded 2 context _ castDec]
-    simp only [ImpactExpressionEvaluation.evaluateNode, parsed, readAmount allow x spent bound 1]
-    simp [ImpactScalarPrimitives.cast, ImpactScalarPrimitives.canonical,
-      ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.nativeLiteral, context,
-      guard, Nat.le_of_lt_succ bound, show 65535 ≤ ScalarPolicy.maxUint by decide]
-  unfold ImpactOperationAgreement.evaluateAligned
-  rw [eq]
-  change some (field (scalar x.val)) = _
-  rw [show scalar x.val = x from Fin.ext (scalar_no_wrap _ x.isLt)]
+      "bytes:2" (native "observedAmount") = some (stored x) :=
+  StoredOperands.sized_operand (value := x) 2
+    (StoredOperands.uint_cast rfl (by with_unfolding_all rfl) (by with_unfolding_all rfl) rfl
+      (by decide) (Nat.le_of_lt_succ bound)) ⟨by decide, by decide, bound⟩
 
 private theorem constantValue (env : EvalEnv) (fuel : Nat) (raw : Json)
     (text : String) (n : Nat) (decodedValue : ImpactExpressionNode.decode raw = .ok (.native text))
@@ -146,10 +143,12 @@ private theorem referenceEvaluates (allow : _root_.Bool) (x : Scalar) (spent : _
     List.flatten = _
   have first : ImpactOperationAgreement.evaluateAligned 3 context env "field" (native "allowCall") =
       some (field (bit allow)) := by cases allow <;> with_unfolding_all rfl
-  have second : ImpactOperationAgreement.evaluateAligned 3 context env "field" (native "wasSpent") =
-      some (field (bit spent)) := by cases spent <;> with_unfolding_all rfl
-  have amount : ImpactOperationAgreement.evaluateAligned 3 context env "field" (native "observedAmount") =
-      some (field x) := amountCell allow x spent bound
+  have second : ImpactOperationAgreement.evaluateAligned 3 context env "bytes:1"
+      (native "wasSpent") =
+      some (boolean spent) := by cases spent <;> with_unfolding_all rfl
+  have amount : ImpactOperationAgreement.evaluateAligned 3 context env "bytes:2"
+      (native "observedAmount") =
+      some (stored x) := amountCell allow x spent bound
   have oneValue (fuel : Nat) := constantValue env fuel slot "1" 1 (by with_unfolding_all rfl)
     (by rw [← ImpactDecimal.parseCanonical_toString 1]; rfl) (by decide)
   have zeroValue := constantValue env 1 inactive "0" 0 (by with_unfolding_all rfl)
@@ -163,13 +162,13 @@ private theorem referenceEvaluates (allow : _root_.Bool) (x : Scalar) (spent : _
     rw [ImpactExpressionEvaluation.evaluate_decoded 2 context env selectDec]
     simp only [ImpactExpressionEvaluation.evaluateNode, condVal, oneValue 1, zeroValue]
     rfl
-  have atSlot : ImpactOperationAgreement.evaluateAligned 3 context env "field" slot =
-      some (field one) := by
+  have atSlot : ImpactOperationAgreement.evaluateAligned 3 context env "bytes:1" slot =
+      some (slotKey 1) := by
     unfold ImpactOperationAgreement.evaluateAligned
     rw [oneValue 2]
     rfl
-  have stored : ImpactOperationAgreement.evaluateAligned 3 context env "field" writeValue =
-      some (field one) := by
+  have stored : ImpactOperationAgreement.evaluateAligned 3 context env "bytes:1" writeValue =
+      some (boolean Bool.true) := by
     unfold ImpactOperationAgreement.evaluateAligned
     rw [written]
     rfl
@@ -213,7 +212,8 @@ theorem transcript_iff (allow : _root_.Bool) (supplied value : Scalar) (spent : 
     NativeState.groups (operations allow supplied spent) = SDKConstructorInspectRelation.groups value ↔
       allow = Bool.true ∧ supplied = value ∧ spent = Bool.false := by
   cases allow <;> cases spent <;>
-    simp [NativeState.groups, operations, Op.fields, Cell.fields, field,
+    simp [NativeState.groups, operations, Op.fields, Cell.fields, field, stored, slotKey, boolean,
+      sized, Alignment.scalar,
       SDKConstructorInspectRelation.groups, bit, show scalar 1 = one by rfl,
       show scalar 0 = zero by rfl, zero_ne_one, Ne.symm zero_ne_one]
 
@@ -224,20 +224,21 @@ theorem execute_iff (observed prior : Scalar) (spent : _root_.Bool) (after : Mac
       observed = prior ∧ spent = Bool.false ∧ after = successor prior := by
   unfold operations initial
   rw [run_push, run_popeq, ite_eq_left rfl, run_dup,
-    run_index_vector _ 0 _ (.cell (field prior)) _ _ _ (by rfl)]
-  change run (.popeq (field observed) :: _) ⟨.cell (field prior) :: _, _⟩ = some after ↔ _
+    run_index_vector _ 0 _ (.cell (stored prior)) _ _ _ (by rfl)]
+  change run (.popeq (stored observed) :: _) ⟨.cell (stored prior) :: _, _⟩ = some after ↔ _
   rw [run_popeq]
   by_cases eq : prior = observed
   · subst observed
-    rw [ite_eq_left rfl, ite_eq_right Bool.false_ne_true, run_dup, run_index_vector _ 1 _ (.cell (field (bit spent))) _ _ _ (by rfl)]
-    change run (.popeq _ :: _) ⟨.cell (field (bit spent)) :: _, _⟩ = some after ↔ _
+    rw [ite_eq_left rfl, ite_eq_right Bool.false_ne_true, run_dup,
+      run_index_vector _ 1 _ (.cell (boolean spent)) _ _ _ (by rfl)]
+    change run (.popeq _ :: _) ⟨.cell (boolean spent) :: _, _⟩ = some after ↔ _
     rw [run_popeq]
     cases spent
     · rw [ite_eq_left rfl, ite_eq_right Bool.false_ne_true, run_push, run_push]
       change some (successor prior) = some after ↔ _
       simp [eq_comm]
-    · simp [field, bit, Ne.symm zero_ne_one]
-  · simp [field, eq, Ne.symm eq]
+    · simp
+  · simp [stored_inj, eq, Ne.symm eq]
 
 def embed (amount : Fin 65536) : Scalar :=
   ⟨amount.val, Nat.lt_trans amount.isLt (by decide)⟩

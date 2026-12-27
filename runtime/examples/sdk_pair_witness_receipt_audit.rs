@@ -1,11 +1,11 @@
-//! Read-only PairWitness audit for the disposable Ledger 9 SDK fixture.
-//! Usage: sdk_pair_witness_receipt_audit http://127.0.0.1:PORT /path/to/K7 < receipts.json
+//! Read-only PairWitness audit for the disposable SDK fixture.
+//! Usage: sdk_pair_witness_receipt_audit http://127.0.0.1:PORT /path/to/K9 < receipts.json
 
 mod pair_audit;
 
-const DEPLOY_SHA: &str = "c72b6c7fe3b43727d8bcf6135c212dc446df39f18941a8a97979aca91ab644e1";
-const CALL_SHA: &str = "ebdc7da3032bb00f84e17bbbef785b101e500d680870f92c530f12463d046211";
-const KEY_SHA: &str = "09fbb2cbba08107900bf453d988c275d7903a142eefa19753abbd9de738161bd";
+const DEPLOY_SHA: &str = "8ada1e33400e3aa80084b92324a5dcb80c669dbc2e225fea7137eeb63359c717";
+const CALL_SHA: &str = "f2e4fb63b9964d5a6380703f3c2ab11feb24afcd7b3823a2c423760812cbaf1b";
+const KEY_SHA: &str = "88e32ef60dfa70767f56528cbe9ea659b4a9e8aeaf93c81ccde9e8e703da1abe";
 
 fn main() -> anyhow::Result<()> {
     pair_audit::run()

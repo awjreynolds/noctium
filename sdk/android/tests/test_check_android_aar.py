@@ -19,9 +19,19 @@ BASE_CLASSES = (
     "LedgerSnapshot$Bytes32SetPage",
     "Native", "NoctiumFailure",
 )
+REFUSAL_CLASSES = (
+    "DevelopmentTransaction$Refusal", "DevelopmentTransaction$Refusal$ChainParametersChanged",
+    "DevelopmentTransaction$Refusal$Companion", "DevelopmentTransaction$Refusal$Conflicted",
+    "DevelopmentTransaction$Refusal$FailedInPart",
+    "DevelopmentTransaction$Refusal$IncludedElsewhere", "DevelopmentTransaction$Refusal$NoRecord",
+    "DevelopmentTransaction$Refusal$Rejected", "DevelopmentTransaction$Refusal$ReportedExpired",
+    "DevelopmentTransaction$Refusal$StaleState", "DevelopmentTransaction$Refusal$StateSuperseded",
+)
 DEVELOPMENT_CLASSES = (
+    "ApprovalRequest", "ApprovalRequest$Companion", "ApprovalSubject",
     "DevelopmentLocalnet", "DevelopmentTransaction", "DevelopmentTransaction$Command",
     "DevelopmentTransaction$Companion", "DevelopmentTransactionKt", "LocalnetBridge",
+    *REFUSAL_CLASSES,
 )
 JNI = "jni/arm64-v8a/libnoctium_jni.so"
 MANIFEST = (
@@ -90,10 +100,10 @@ class AndroidArchiveTests(unittest.TestCase):
     def test_variant_mismatch(self) -> None:
         leaked = self.check(aar_members(True))
         self.assertEqual(leaked.returncode, 1)
-        self.assertIn("DevelopmentLocalnet.class", leaked.stderr)
+        self.assertIn("ApprovalRequest", leaked.stderr)
         missing = self.check(aar_members(), localnet=True)
         self.assertEqual(missing.returncode, 1)
-        self.assertIn("DevelopmentLocalnet.class", missing.stderr)
+        self.assertIn("missing org/noctium/sdk/ApprovalRequest", missing.stderr)
 
     def test_missing_kotlin_classes(self) -> None:
         for localnet, name in (
@@ -105,9 +115,12 @@ class AndroidArchiveTests(unittest.TestCase):
             (False, "LedgerSnapshot$FieldBoolMapPage"),
             (False, "LedgerSnapshot$FieldBoolMapPage$Entry"),
             (False, "LedgerSnapshot$Bytes32SetPage"),
+            (True, "ApprovalRequest"),
+            (True, "ApprovalSubject"),
             (True, "DevelopmentTransaction$Command"),
             (True, "DevelopmentTransaction$Companion"),
             (True, "DevelopmentTransactionKt"),
+            *((True, name) for name in REFUSAL_CLASSES),
         ):
             with self.subTest(localnet=localnet, name=name):
                 result = self.check(aar_members(localnet, missing_class=name), localnet=localnet)
@@ -161,13 +174,13 @@ class AndroidArchiveTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("DevelopmentTransaction$Command.class", result.stderr)
 
-        classes = {name: b"class" for name in (PACKAGE + class_name + ".class"
-                   for class_name in BASE_CLASSES)}
-        classes[PACKAGE + "DevelopmentTransactionKt.class"] = b"class"
-        entries["classes.jar"] = archive_bytes(classes)
-        result = self.check(entries)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("DevelopmentTransactionKt.class", result.stderr)
+        for name in ("DevelopmentTransactionKt.class", "ApprovalRequest.class"):
+            classes = {PACKAGE + base + ".class": b"class" for base in BASE_CLASSES}
+            classes[PACKAGE + name] = b"class"
+            entries["classes.jar"] = archive_bytes(classes)
+            result = self.check(entries)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(name, result.stderr)
 
     def test_manifest_and_proguard_content(self) -> None:
         entries = aar_members()

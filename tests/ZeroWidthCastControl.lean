@@ -5,7 +5,7 @@ open Noctium
 
 noctium_circuit zeroWidthRoundTrip where
   public value : Bytes 1
-  output bytesValue : Bytes 1 := disclose(toBytes(fromBytesChecked(Native, value), 1))
+  output bytesValue : Bytes 1 := disclose(toBytes(fromBytes(Native, value), 1))
 end
 
 noctium_circuit ordinaryZeroBytes where

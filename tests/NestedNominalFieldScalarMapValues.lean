@@ -69,7 +69,7 @@ private def updateContext : EvalContext := {
       state.trees.lookup "holdings" == some (.map [(.native 11, .map [])])
   | .error _ => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongNestedValueAlias where
   tree holdings : OwnerId => AssetId => Amount
@@ -80,7 +80,7 @@ noctium_contract RejectWrongNestedValueAlias where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawNestedValue where
   tree holdings : OwnerId => AssetId => Amount

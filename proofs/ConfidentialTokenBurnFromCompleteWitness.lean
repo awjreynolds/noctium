@@ -144,7 +144,7 @@ theorem program_check (checked : CurveCircuit.check bytes = Bool.true) :
     NativeProgram.check bytes = Bool.true :=
   (Bool.and_eq_true_iff.mp (CurveCircuit.tape_checked checked)).1
 
-open ConfidentialTokenMintImpactMachine (Node fieldCell)
+open ConfidentialTokenMintImpactMachine (Node bitCell)
 
 -- A small additive test double exercises the constructor and its failure paths.
 -- Native group correspondence is a separate obligation.
@@ -165,8 +165,8 @@ open ConfidentialTokenMintImpactMachine (Node fieldCell)
   let i : Inputs := ⟨3,z,z,7,z⟩
   let registered := fun p => Node.map [(owner, LedgerRecord.key (one,zero)), (spender,LedgerRecord.key p)]
   let leaf := Node.cell (.record .escrow ([0,0,7,0,0,0,7,0,0,0,0].map scalar))
-  let xs : Ledger := [registered (zero,zero),.null,.null,.null,.null,.cell (fieldCell 1),
-    .cell (.scalar (NativeState.field (scalar 9))), .map [(owner,.map [(spender,leaf)])],.map []]
+  let xs : Ledger := [registered (zero,zero),.null,.null,.null,.null,.cell (bitCell Bool.true),
+    .cell (.scalar (NativeState.sized 16 (scalar 9))), .map [(owner,.map [(spender,leaf)])],.map []]
   let some s ← pure (readState ctx xs i owner) | throw <| IO.userError "failed ledger read"
   let a := params i owner 1 s
   let some r ← pure (prepare ctx a) | throw <| IO.userError "failed witness construction"

@@ -106,8 +106,13 @@ private def seededState : LedgerState := {
   | .error _ => Bool.false
 #guard match (selectedEntry "popOnly").run selectedContext (selectedInputs) seededState with
   | .ok (_, state) =>
-      state.trees.lookup "lists" == some (.map [(owner 1, .null), (owner 2, .list [[payload 37]])]) &&
-      (match (selectedEntry "inspect").run selectedContext (selectedInputs) state with | .error _ => Bool.true | .ok _ => Bool.false)
+      state.trees.lookup "lists" == some (.map [
+        (owner 1, .list []), (owner 2, .list [[payload 37]])
+      ]) &&
+      (match (selectedEntry "inspect").run selectedContext (selectedInputs) state with
+       | .ok (outputs, _) => outputs.lookup "listLength" == some (.uint (2 ^ 64 - 1) 0) &&
+           outputs.lookup "hasHead" == some (.bool Bool.false)
+       | .error _ => Bool.false)
   | .error _ => Bool.false
 #guard match (selectedEntry "recover").run selectedContext (selectedInputs 3) seededState with
   | .error _ => Bool.true
@@ -127,16 +132,19 @@ private def seededState : LedgerState := {
       match (selectedEntry "popOnly").run selectedContext (selectedInputs 1 25) seeded with
       | .ok (_, predecessor) =>
           predecessor.trees.lookup "lists" == some (.map [
-            (owner 1, .null), (owner 2, .list [[payload 25]])
+            (owner 1, .list []), (owner 2, .list [[payload 25]])
           ]) &&
           (match (selectedEntry "push").run selectedContext
               (selectedInputs 1 53) predecessor with
-           | .error _ => Bool.true | .ok _ => Bool.false) &&
+           | .ok (_, after) => after.trees.lookup "lists" == some (.map [
+               (owner 1, .list [[payload 53]]), (owner 2, .list [[payload 25]])
+             ])
+           | .error _ => Bool.false) &&
           (match (selectedEntry "resetAndPush").run selectedContext
               (selectedInputs 1 53) predecessor with
            | .ok (outputs, after) =>
                predecessor.trees.lookup "lists" == some (.map [
-                 (owner 1, .null), (owner 2, .list [[payload 25]])
+                 (owner 1, .list []), (owner 2, .list [[payload 25]])
                ]) &&
                after.trees.lookup "lists" == some (.map [
                  (owner 1, .list [[payload 53]]),

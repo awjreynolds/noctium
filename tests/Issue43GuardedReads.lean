@@ -446,13 +446,19 @@ private def replaceJsonField (value : Json) (name : String) (replacement : Json)
   | .error _ => value
   | .ok object => Json.mkObj ((object.toList.filter (·.1 != name)) ++ [(name, replacement)])
 
-private def guardedReadMutationRejected (change : List Json → List Json) : _root_.Bool :=
+private def refusedWith (result : Except String α) (text : String) : _root_.Bool :=
+  match result with
+  | .error message => message == text
+  | .ok _ => Bool.false
+
+private def guardedReadMutationRejected (change : List Json → List Json)
+    (text : String) : _root_.Bool :=
   match Backend.Native.expectedEntrypoint Issue43GuardedReads.state issue43GuardedEntry,
       Backend.Zkir.lowerEntrypoint Issue43GuardedReads.state issue43GuardedEntry with
   | .ok expected, .ok program =>
     let instructions := (program.getObjValD "instructions").getArr?.toOption.getD #[]
     let changed := replaceJsonField program "instructions" (toJson (change instructions.toList))
-    !(Backend.Native.validate expected changed).isOk
+    refusedWith (Backend.Native.validate expected changed) text
   | _, _ => Bool.false
 
 private def removeFirstAssert : List Json → List Json
@@ -465,9 +471,9 @@ private def removeFirstAssert : List Json → List Json
   if (instruction.getObjValD "op").getStr?.toOption == some "public_input" &&
       (instruction.getObjValD "output").getStr?.toOption == some "%input_skippedCell" then
     replaceJsonField instruction "guard" Json.null
-  else instruction)
+  else instruction) "native instruction 5: String expected"
 
-#guard guardedReadMutationRejected removeFirstAssert
+#guard guardedReadMutationRejected removeFirstAssert "missing or reordered typed source assertion"
 
 private def emittedMarkerGuardMatches : Except String _root_.Bool := do
   let pruned := Passes.pruneEntrypoint issue43GuardedEntry
@@ -570,7 +576,8 @@ private def emittedGuardedImpactMatches : Except String _root_.Bool := do
     sourceName == "enabled" &&
     guardTerm == .input "%input_enabled" &&
     group.length == operands.length &&
-    !(Backend.Native.validateInstruction expected before changed).isOk &&
+    refusedWith (Backend.Native.validateInstruction expected before changed)
+      "native Impact guard differs from the source-derived activity guard" &&
     decide (Verification.GuardedImpactObservation.sourceObservation unusedHash inactive guardTerm group =
       masked ∧ Verification.GuardedImpactObservation.sourceObservation unusedHash active guardTerm group =
       observed ∧ masked = some ⟨Bool.false, List.replicate group.length Verification.NativeRelation.zero⟩ ∧
@@ -629,7 +636,8 @@ private def issue43WholePublicReadTranscript (rewrites : Backend.Zkir.Rewrites) 
   let some first := raw[0]? | throw "expected a leading public input"
   let alteredGuard := replaceJsonField first "guard" (toJson ("0x01" : String))
   return (Backend.Native.validateInstruction expected {} first).isOk &&
-    !(Backend.Native.validateInstruction expected {} alteredGuard).isOk &&
+    refusedWith (Backend.Native.validateInstruction expected {} alteredGuard)
+      "unexpected native input activity guard" &&
     reads.any (fun observation => observation.guard == Verification.NativeRelation.one) &&
     reads.any (fun observation => observation.guard == Verification.NativeRelation.zero) &&
     decide (result = some (reads.map Verification.GuardedScalarInput.ReadObservation.value, []) ∧
@@ -693,7 +701,7 @@ private def checkIssue43NativeProof (impactPath zkirPath statementPath : String)
   discard <| IO.ofExcept (Verification.GuardedZkirArtifact.check zkirBytes expectedZkir)
 
   let plan ← IO.ofExcept ((Backend.Impact.lower state pruned).mapError (·.message))
-  let expected := Compiler.nativePlanJson TargetProfile.selected321 `Issue43GuardedReads
+  let expected := Compiler.nativePlanJson TargetProfile.current `Issue43GuardedReads
     state Issue43GuardedReads.constructor pruned plan Bool.false
   unless ImpactPlanStatementAgreement.admitsScalarPlan issue43KeyWidth plan &&
       ImpactPlanStatementAgreement.matchesBytes 64 bytes expected do

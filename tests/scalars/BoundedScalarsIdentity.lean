@@ -53,7 +53,11 @@ def main (args : List String) : IO Unit := do
   let swapped ← change swapped "%input_right" "%input_left"
   reject "private roles" plan (← change swapped "%temporary" "%input_right")
   reject "write" (← change plan "\"storage\":true" "\"storage\":false") call
-  reject "plan profile" (← change plan "\"zkir\":\"3.2.1\"" "\"zkir\":\"3.2.0\"") call
+  reject "plan profile" (← change plan "\"zkir\":\"4.0.0-rc.2\"" "\"zkir\":\"4.0.0\"") call
+  let layout := "\"stateLayout\":{\"name\":\"noctium-ledger-state\",\"version\":2},"
+  reject "plan without a state layout" (← change plan layout "") call
+  reject "state layout version" (← change plan layout (layout.replace ":2}" ":1}")) call
+  reject "plan with an unknown field" (← change plan layout (layout ++ "\"unknown\":null,")) call
   reject "circuit header" plan (← change call "\"do_communications_commitment\": true"
     "\"do_communications_commitment\": false")
   reject "plan bytes" (plan.push 32) call

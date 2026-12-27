@@ -1,17 +1,17 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    check,
+    Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -107,11 +107,13 @@ fn finite_range_restores_outer_binding_after_typed_callbacks() -> Result<()> {
     let oracle: Json = serde_json::from_reader(fs::File::open(std::env::var(
         "NOCTIUM_FINITE_RANGE_SHADOW_COMPACT",
     )?)?)?;
-    assert!(oracle["compiler"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert!(
+        oracle["compiler"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(
         oracle["accepted"],
         json!({
@@ -124,10 +126,12 @@ fn finite_range_restores_outer_binding_after_typed_callbacks() -> Result<()> {
         json!([["1", "11"], ["2", "11"]])
     );
     assert_eq!(oracle["rejected"]["replies"], json!(["12", "14"]));
-    assert!(oracle["rejected"]["diagnostic"]
-        .as_str()
-        .unwrap()
-        .contains("shadow value"));
+    assert!(
+        oracle["rejected"]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("shadow value")
+    );
 
     let directory = PathBuf::from(std::env::var("NOCTIUM_FINITE_RANGE_SHADOW_DIR")?);
     let path = |suffix: &str| directory.join(format!("{STEM}.{suffix}"));
@@ -148,14 +152,19 @@ fn finite_range_restores_outer_binding_after_typed_callbacks() -> Result<()> {
     );
     assert_eq!(binding["target"]["entrypoint"], "run");
     assert_eq!(binding["calls"].as_array().unwrap().len(), 3);
-    assert!(binding["calls"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|call| call["name"] == VISIT));
+    assert!(
+        binding["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|call| call["name"] == VISIT)
+    );
 
     let plan: Plan = serde_json::from_reader(fs::File::open(path("impact.json"))?)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     assert_eq!(plan.circuit.inputs.len(), 3);
     assert_eq!(plan.returns.len(), 1);
     assert_eq!(plan.returns[0].name, "restoredOuter");
@@ -199,7 +208,10 @@ fn finite_range_restores_outer_binding_after_typed_callbacks() -> Result<()> {
     check(&execution, &relation)?;
     execution.preimage.private_transcript[1] = Fr::from(14u64);
     assert_eq!(execution.returns_json()["restoredOuter"], "7");
-    assert!(check(&execution, &relation).is_err());
+    refused(
+        execution.preimage.check(&relation),
+        "Failed direct assertion",
+    );
 
     let rejected_attempt = "2".repeat(64);
     let mut rejected = session(&control, &rejected_attempt)?;
@@ -210,8 +222,9 @@ fn finite_range_restores_outer_binding_after_typed_callbacks() -> Result<()> {
     let failed = rejected.advance()?;
     assert_eq!(failed["status"], "failed");
     assert_eq!(failed["error"]["code"], "execution_rejected");
-    assert!(rejected
-        .private_completion(&binding["nativeRelation"])
-        .is_err());
+    refused(
+        rejected.private_completion(&binding["nativeRelation"]),
+        "native witness inputs require a completed bound execution",
+    );
     Ok(())
 }

@@ -1,4 +1,4 @@
-"""Run the same-schema staged verifier change on a new local Ledger 9 chain."""
+"""Run the same-schema staged verifier change on a new local Ledger 10 chain."""
 import argparse
 import hashlib
 from itertools import combinations
@@ -18,38 +18,38 @@ ROOT = HERE.parents[1]
 ARCHIVE = runpy.run_path(str(ROOT / "sdk/typescript/test/installed/archive.py"))
 COUNTER = runpy.run_path(str(HERE / "replay-private-counter-finality.py"))
 AUDIT = COUNTER["AUDIT"]
+IDENTITY = runpy.run_path(str(HERE.parent / "compiler_identity.py"))
+is_digest = IDENTITY["is_digest"]
+SCOPE = {"start", "genesis", "compilerDigest", "releaseCredit", "pins", "receipts"}
 PINS = {
-    "prior": "484d94ae9584473fa6cb5d4a0aee9fb440465ae7fca1c11e34ebc6c37826e621",
-    "replacement": "d9418909f8ecc3a8e3550636904e21117f7783e9fe6ff6e7dc0e0e4ce9ae1597",
-    "sibling": "bc142ba930c5ffade93f332e14520589da2bab166f26f8e12a5e6ec2cdd3ea6c",
+    "prior": "bf05b9ca0369f9e04236138b3b1a892b94af83fb69f201333e5db027d8c77fc6",
+    "replacement": "b2548b7e8ad9cc00c20545664c8bc70e856d5b8d3daa24365fba710065ce56ae",
+    "sibling": "f9d6486423046be6dce6cdccd3716dc74ff0266f4163d9d0c786692eac5608f7",
 }
-K6 = "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df"
 CASE = "localnet::tests::staged_upgrade::finalized_calls_survive_staged_replacement_and_lock"
 RECOVERY_CASE = "localnet::tests::staged_upgrade::recovers_replacement_and_lock_after_broadcast"
 CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--manifest-path", "runtime/Cargo.toml",
-         "--no-default-features", "--features", "zkir-321,localnet", "--lib"]
+         "--features", "localnet", "--lib"]
 EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
-PREPARED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-prepared.json"
-PREPARED_PIN = "667a7ca2c995fd15a52f36b2c2936e32f76699455cc2cf4d70b85ef948f8703f"
 PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal.json"
-PROPOSAL_PIN = "c399608d468a60dedd578fa8a80f458c55154fa4eec1fc69665bf34e3c8bf917"
+PROPOSAL_PIN = "4c49782f3756526b335ecd900c30b7464316474bbd8b47debfcfd03bb5c6abdc"
 INSTALLED_PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal-installed.json"
-INSTALLED_PROPOSAL_PIN = "e1617248517aa7020972a6243c2917a31f031b8d7312c480beeb35875e343529"
+INSTALLED_PROPOSAL_PIN = "ecaa9346a05a807a4b8141bf7dcd18a409df9f1b373b4eed9650805066ba6924"
 INSTALLED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-installed.json"
-INSTALLED_PIN = "4fc03869d8aa784679aa68420cfc6d5087bcf6ea99de19708522caca4244740b"
+INSTALLED_PIN = "518cadbfe0ff2fba0f262a25f05fe3c92a7c3a1366a35d2ed2d274a0e80b4876"
 NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
-NODE_PIN = "eb849c48ed86b7bd29a03550050041b2d9c6d19a7d38b5e27d55357e50b72a92"
+NODE_PIN = "12e4e865fd991d6b7951cd673c5b8e19bcf5d484f4f5e4e078ab27a3b9e7539d"
 RECOVERY_RECORD = ROOT / "docs/development/sdk-staged-upgrade-recovery.json"
-RECOVERY_PIN = "62b84c51f1c76675b9976d08761fb8b54be1b4913556a7d21a121666cce625f8"
+RECOVERY_PIN = "03467ea243e6c9f6033752ac76cfd3bc2d36ffd8f3ec433aba4167ace9c070a7"
 RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
-PIN = "99347e730d588c003f1e7d7c24be3cdbe82a873418d626e2880353e12563838e"
+PIN = "a4b01fa7420ee0b8e7e9b36b4f2d8ff74583d0a55cf1a2ff95e9d7133c299f8c"
 
 
-PROFILE = "midnight-ledger-9-zkir-3.2.1"
+PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 OPERATION = "updateValue"
 VERIFIERS = {
-    "prior": "8a2e42da66f62f55e4b7ff05edf81445bd541e2158c6420a51f8a8510058618d",
-    "replacement": "bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88",
+    "prior": "2090541963108e7c59573570204f942173e6b614e02428ae5b32e9eec0302ea6",
+    "replacement": "45232b4871f079cee3f6bb719c0765399c64fb6c92493056e3326faffe20dbc9",
 }
 REFUSALS = ["foreignSigner", "alteredBytes", "fundingApproval", "signingApproval"]
 LOCK_REFUSALS = ["crossedUpdate", "spentUpdate"]
@@ -65,12 +65,10 @@ def require(ok, label):
         raise ValueError("staged upgrade: " + label)
 
 
-def is_digest(value):
-    return type(value) is str and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
-
-
 def validate(report):
-    require(type(report) is dict and set(report) == {"start", "genesis", "releaseCredit", "pins", "receipts"}
+    require(type(report) is dict, "scope")
+    IDENTITY["check_compiler"](report)
+    require(set(report) == SCOPE
             and report["releaseCredit"] is False and report["genesis"] == AUDIT["GENESIS"]
             and report["pins"] == PINS, "scope")
     return validate_receipts(report["start"], report["receipts"], EVENTS)
@@ -202,12 +200,13 @@ def installed_identity(work, env):
 
 
 def prepare_browser_site(work, bundles, source, pin):
-    """Serve the installed SDK's browser files, the scenario and the public K6 bundles."""
+    """Serve the installed SDK's browser files, the scenario and the public bundles."""
     install_sdk(work, source, pin)
     site, tools, tests = work / "web", ROOT / "sdk/typescript/node_modules/.bin", ROOT / "sdk/web/tests"
     subprocess.run([str(tools / "esbuild"), "node_modules/@noctium/sdk/web/transaction.mjs", "--bundle",
                     "--format=esm", "--platform=browser", "--outfile=web/transaction.mjs"],
                    cwd=work, check=True, stdout=sys.stderr, timeout=120)
+    shutil.copyfile(work / "params/bls_midnight_2p9", site / "srs")
     for name in ("maintenance.html", "maintenance-replay.mjs", "browser-localnet.ts"):
         shutil.copyfile(tests / name, site / name)
     subprocess.run([str(tools / "tsc"), "--strict", "--target", "ES2022", "--module", "ES2022",
@@ -223,7 +222,7 @@ def prepare_browser_host(work, bundles, source, pin, chrome):
     site = prepare_browser_site(work, bundles, source, pin)
     example = "browser_localnet_provider"
     subprocess.run(["cargo", "+1.100.0", "build", "--locked", "--offline", "--manifest-path", "runtime/Cargo.toml",
-                    "--no-default-features", "--features", "localnet,zkir-321", "--example", example],
+                    "--features", "localnet", "--example", example],
                    cwd=ROOT, check=True, stdout=sys.stderr, timeout=1200)
     provider = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug/examples" / example
     return {"site": str(site), "provider": str(provider), "parameters": str(work / "params"),
@@ -341,13 +340,12 @@ def validate_changes(rows, entries):
 
 def validate_browser_proposal(report):
     """Require both changes to be proposed, broadcast once and recovered by the installed browser SDK."""
-    scope = {"start", "genesis", "releaseCredit", "pins", "receipts"}
-    require(type(report) is dict and set(report) == scope | {"recoveries", "installedSdk"}, "browser evidence")
+    require(type(report) is dict and set(report) == SCOPE | {"recoveries", "installedSdk"}, "browser evidence")
     identity = report["installedSdk"]
     require(type(identity) is dict and set(identity) == {"archiveSha256", "files"}
             and is_digest(identity["archiveSha256"]), "installed SDK fields")
     ARCHIVE["validate_archive_pins"](identity["files"])
-    rows = validate({key: report[key] for key in scope})
+    rows = validate({key: report[key] for key in SCOPE})
     entries = report["recoveries"]
     require(type(entries) is list and len(entries) == 2, "browser recovery count")
     observations = []
@@ -373,16 +371,15 @@ def validate_browser_proposal(report):
 
 
 def run(bundles, work, *, restart=False, node=False, propose=False, archive=None, archive_pin=None, chrome=None):
+    compiler = IDENTITY["bundled_compiler"](ROOT, {name: bundles / name for name in PINS})
     case = RECOVERY_CASE if restart else CASE
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     COUNTER["FUNDS"]["prepare_parameters"](work, cache=cache)
-    k6 = cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p6"
-    require(hashlib.sha256(k6.read_bytes()).hexdigest() == K6, "K6 parameters")
-    (work / "params" / k6.name).symlink_to(k6.resolve(strict=True))
     output = work / "receipts.json"
     env = dict(os.environ, NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES=str(bundles),
                NOCTIUM_VERIFIER_MAINTENANCE_PINS=json.dumps(PINS), NOCTIUM_STAGED_UPGRADE_REPORT=str(output),
-               NOCTIUM_STAGED_UPGRADE_CACHE=str(work / "params"), CARGO_NET_OFFLINE="true")
+               NOCTIUM_STAGED_UPGRADE_CACHE=str(work / "params"), MIDNIGHT_PP=str(work / "params"),
+               CARGO_NET_OFFLINE="true")
     env.pop("NOCTIUM_STAGED_UPGRADE_NODE_REPLAY", None)
     env.pop("NOCTIUM_STAGED_UPGRADE_NODE_PROPOSAL", None)
     env.pop("NOCTIUM_STAGED_NODE_PACKAGE", None)
@@ -421,7 +418,8 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
             require(type(data) is dict and set(data) == ({"receipts", "recoveries", "nodeRecoveries"} if node else {"receipts", "recoveries"}), "restart fields")
         else:
             data = {"receipts": data}
-        report = {"start": start, "genesis": AUDIT["GENESIS"], "pins": PINS, "releaseCredit": False, **data}
+        report = {"start": start, "genesis": AUDIT["GENESIS"], "compilerDigest": compiler,
+                  "pins": PINS, "releaseCredit": False, **data}
         if propose:
             for entry, extrinsic in zip(report["recoveries"], maintenance_extrinsics(report["receipts"]), strict=True):
                 entry["extrinsicHex"] = extrinsic
@@ -473,7 +471,6 @@ def main():
     modes.add_argument("--live-browser-proposal", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--live-recovery", type=Path, metavar="BUNDLE_PARENT")
     modes.add_argument("--check", action="store_true")
-    modes.add_argument("--check-prepared-submission", action="store_true")
     modes.add_argument("--check-node-proposal", action="store_true")
     modes.add_argument("--check-installed-proposal", action="store_true")
     modes.add_argument("--check-installed-recovery", action="store_true")
@@ -492,20 +489,20 @@ def main():
         if not ((args.live_node_recovery or args.live_node_proposal or args.live_browser_proposal)
                 and args.sdk_archive and args.sdk_sha256):
             parser.error("--sdk-archive and --sdk-sha256 require each other and a live SDK mode")
-    if args.check_prepared_submission:
-        result = check_record(PREPARED_RECORD.read_bytes(), PREPARED_PIN,
-                              lambda report: validate_submission(report, node=True, installed=True))
-    elif args.check_node_proposal:
+    if args.check_node_proposal:
         result = check_record(PROPOSAL_RECORD.read_bytes(), PROPOSAL_PIN, validate_proposal)
     elif args.check_installed_proposal:
         result = check_record(INSTALLED_PROPOSAL_RECORD.read_bytes(), INSTALLED_PROPOSAL_PIN,
                               lambda report: validate_proposal(report, installed=True))
     elif args.check_installed_recovery:
-        result = check_record(INSTALLED_RECORD.read_bytes(), INSTALLED_PIN, validate_installed_recovery)
+        result = check_record(INSTALLED_RECORD.read_bytes(), INSTALLED_PIN,
+                              lambda report: validate_submission(report, node=True, installed=True))
     elif args.check_node_recovery:
-        result = check_record(NODE_RECORD.read_bytes(), NODE_PIN, validate_node_recovery)
+        result = check_record(NODE_RECORD.read_bytes(), NODE_PIN,
+                              lambda report: validate_submission(report, node=True))
     elif args.check_recovery:
-        result = check_record(RECOVERY_RECORD.read_bytes(), RECOVERY_PIN, validate_recovery)
+        result = check_record(RECOVERY_RECORD.read_bytes(), RECOVERY_PIN,
+                              lambda report: validate_submission(report, node=False))
     elif args.check_browser_report is not None:
         raw = args.check_browser_report.read_bytes()
         result = check_record(raw, hashlib.sha256(raw).hexdigest(), validate_browser_proposal)

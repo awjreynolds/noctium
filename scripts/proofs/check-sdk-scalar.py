@@ -13,8 +13,8 @@ SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
 PROFILE = runpy.run_path(str(HERE / "proof-profile-v1.py"))
 require = SDK["require"]
 digest = SDK["digest"]
-MODEL = "2fcd0ef89c8b5721f7154995dc1eed74bd1b5a78d602c74e4bc5873d2ef6017b"
-NATIVE_MODEL = "279f3bbf965d6034be3cf57f384454c6edbe3f07ccd940ef363cc49e98c8759d"
+MODEL = "7c94bc50a10e732d2f316cddc69e9364dc330010ccf7d9eb1049531484a73b85"
+NATIVE_MODEL = "7290122cc79d910592015ac7e999b1fe2dbd7f932c0cf672420ce77ad099a0bc"
 OP = "TypedWitness.ScalarWitness.claim"
 PREFIX = "Noctium.SDKScalarVerification."
 POLICY = PREFIX + "policy"
@@ -110,13 +110,13 @@ def profile(data, inventory, native_roles, proof_pin):
         ("source-privacy", "Successful source outputs and final ledger agree for identical public inputs, state and context. No declared release.", None),
         ("fixture-identity", "The Lean inventory pins the generated ABI and operation files.", None),
         ("policy-review", "Development model pin only.", "Independently review the specification, admitted inputs and observer."),
-        ("decoded-operation", "Both directions for the checked Lean relation and Impact plan, UInt8 inputs and one prior cell.", None),
+        ("decoded-operation", "Both directions for the checked Lean relation and Impact plan, UInt8 request, any field value as plan operand and one prior UInt8 cell.", None),
         ("processor", "No proof of Rust or upstream synthesis agreement.", "Check the processor, encoding and actual deployed verifier against this model."),
         ("host", "Excludes callback traffic, failures, timing, proof metadata and private storage.", "Qualify both hosts and their recovery observers under #98 and #2673."),
         ("deployment", "No finalized operation identity in this report.", "Authenticate the installed key and receipt under #101."),
     ]
     return PROFILE["build"](
-        operation=OP, profile={"name": "midnight-ledger-9-zkir-3.2.1", "sha256": registry["targetSha256"]},
+        operation=OP, profile={"name": "midnight-ledger-10-zkir-4.0.0-rc.2", "sha256": registry["targetSha256"]},
         role_records=records, expected_roles=expected, provenance=provenance, assumptions=assumptions,
         gates=[{"name": name, "status": "missing" if repair else "checked",
                 "evidence": evidence, "repairAction": repair} for name, evidence, repair in gates])

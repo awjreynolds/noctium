@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use noctium_runtime::{
@@ -7,6 +7,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, fs::File, path::PathBuf};
@@ -15,13 +16,13 @@ use transient_crypto::{
     proofs::{ParamsVerifier, Zkir},
 };
 
-const PROOF_K: u8 = 8;
+const PROOF_K: u8 = 9;
 const CONVERT_RELATION_SHA256: &str =
-    "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857";
+    "ae27e1e2fc8737ee7a38feeb84d4f72dcfc0f8c8445c8748b5b4dfc82794c36d";
 const STAGED_NARROW_RELATION_SHA256: &str =
-    "f330b4e348a48dd9d233d5e4c8c3b39c3adaee87680b4c654b7adfd5ba7a987b";
+    "10872b0a47202155bdaa06a95434ade6d716d1621a9547f9a3ef46dfb387a4b9";
 const OFFICIAL_SRS_SHA256: &str =
-    "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
+    "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 #[test]
 #[ignore = "requires fresh CheckedEnumCasts artifacts in NOCTIUM_CHECKED_ENUM_CASTS_DIR"]
@@ -60,14 +61,23 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
         run("convert", &[("fieldOrdinal", "2"), ("uintOrdinal", "0")])?["fromField"]["variant"],
         "Done"
     );
-    assert!(run("convert", &[("fieldOrdinal", "3"), ("uintOrdinal", "0")]).is_err());
-    assert!(run("convert", &[("fieldOrdinal", "0"), ("uintOrdinal", "3")]).is_err());
+    refused(
+        run("convert", &[("fieldOrdinal", "3"), ("uintOrdinal", "0")]),
+        "aggregate enum tag out of range",
+    );
+    refused(
+        run("convert", &[("fieldOrdinal", "0"), ("uintOrdinal", "3")]),
+        "aggregate enum tag out of range",
+    );
 
     let extracted = run("extract", &[("choice.$tag", "2")])?;
     assert_eq!(extracted["fieldValue"], "2");
     assert_eq!(extracted["unsignedValue"], "2");
     assert_eq!(run("narrow", &[("choice.$tag", "1")])?["narrowValue"], "1");
-    assert!(run("narrow", &[("choice.$tag", "2")]).is_err());
+    refused(
+        run("narrow", &[("choice.$tag", "2")]),
+        "unsigned value outside declared type",
+    );
 
     for ordinal in ["0", "1"] {
         assert_eq!(
@@ -145,7 +155,10 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
     );
     let mut changed_output = execution.preimage.clone();
     changed_output.public_transcript_outputs[0] = Fr::from(0u64);
-    assert!(changed_output.check(&relation).is_err());
+    refused(
+        changed_output.check(&relation),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }
 
@@ -155,9 +168,8 @@ fn checked_enum_casts_generates_and_binds_native_proof() -> anyhow::Result<()> {
     let directory = PathBuf::from(
         env::var_os("NOCTIUM_CHECKED_ENUM_CASTS_DIR").expect("NOCTIUM_CHECKED_ENUM_CASTS_DIR"),
     );
-    let relation_bytes = fs::read(
-        directory.join("CheckedEnumCasts.CheckedEnumCasts.convert.zkir"),
-    )?;
+    let relation_bytes =
+        fs::read(directory.join("CheckedEnumCasts.CheckedEnumCasts.convert.zkir"))?;
     assert_eq!(
         hex::encode(Sha256::digest(&relation_bytes)),
         CONVERT_RELATION_SHA256
@@ -192,24 +204,19 @@ fn checked_enum_casts_generates_and_binds_native_proof() -> anyhow::Result<()> {
     for input in 0..2 {
         let mut invalid_ordinal = execution.preimage.clone();
         invalid_ordinal.public_transcript_outputs[input] = Fr::from(3u64);
-        assert!(invalid_ordinal.check(&relation).is_err());
+        refused(invalid_ordinal.check(&relation), "Failed direct assertion");
     }
 
     let parameter_bytes = fs::read(
         env::var_os("NOCTIUM_CHECKED_ENUM_CAST_PROOF_PARAMETERS")
             .expect("NOCTIUM_CHECKED_ENUM_CAST_PROOF_PARAMETERS"),
     )?;
-    let parameters =
-        TrustedParameters::from_bytes(&parameter_bytes, PROOF_K, OFFICIAL_SRS_SHA256)?;
+    let parameters = TrustedParameters::from_bytes(&parameter_bytes, PROOF_K, OFFICIAL_SRS_SHA256)?;
     assert_eq!(parameters.sha256(), OFFICIAL_SRS_SHA256);
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
-    let (proof, statement, activity) = block_on(relation.prove(
-        OsRng,
-        &parameters,
-        prover_key,
-        &execution.preimage,
-    ))?;
+    let (proof, statement, activity) =
+        block_on(relation.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
     assert_eq!(activity, execution.activity_schedule);
     let (return_commitment, _) = execution
         .preimage
@@ -220,12 +227,13 @@ fn checked_enum_casts_generates_and_binds_native_proof() -> anyhow::Result<()> {
 
     let mut changed_return_commitment = statement;
     changed_return_commitment[1] = return_commitment + Fr::from(1u64);
-    assert!(verifier_key
-        .verify(
+    refused(
+        verifier_key.verify(
             &verifier_parameters,
             &proof,
             changed_return_commitment.iter().copied(),
-        )
-        .is_err());
+        ),
+        "Invalid outer proof",
+    );
     Ok(())
 }

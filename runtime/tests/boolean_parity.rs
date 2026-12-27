@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -49,9 +50,10 @@ fn pinned_boolean_values_operators_and_casts_match_native() -> Result<()> {
             );
             let mut forged = execution;
             forged.preimage.public_transcript_outputs[0] = Fr::from(2u64);
-            assert!(
-                check(&forged, &table).is_err(),
-                "Boolean field must be zero or one"
+            refused_in(
+                "Boolean field must be zero or one",
+                forged.preimage.check(&table),
+                "Expected boolean",
             );
         }
     }
@@ -115,12 +117,12 @@ fn pinned_boolean_values_operators_and_casts_match_native() -> Result<()> {
     assert!(narrow_flag(json!(true)).is_err());
     let mut forged = zero;
     forged.preimage.public_transcript_outputs[0] = Fr::from(1u64);
-    assert!(check(&forged, &narrow).is_err());
+    refused(forged.preimage.check(&narrow), "Equality constraint failed");
     Ok(())
 }
 
 #[test]
-#[ignore = "requires fresh Boolean artifacts and official K6/K7 parameters"]
+#[ignore = "requires fresh Boolean artifacts and official K9 parameters"]
 fn boolean_relations_generate_and_bind_native_proofs() -> Result<()> {
     use futures::executor::block_on;
     use noctium_runtime::proof::TrustedParameters;
@@ -135,27 +137,24 @@ fn boolean_relations_generate_and_bind_native_proofs() -> Result<()> {
         env::var_os("NOCTIUM_BOOLEAN_PROOF_PARAMETERS_DIR")
             .expect("NOCTIUM_BOOLEAN_PROOF_PARAMETERS_DIR"),
     );
-    for (entry, inputs, k) in [
+    for (entry, inputs) in [
         (
             "BooleanParity.truthTable",
             json!({"left": true, "right": false}),
-            7,
         ),
         (
             "BooleanParity.convert",
             json!({"flag": true, "field": "0", "amount": "255"}),
-            7,
         ),
-        ("BooleanParity.narrow", json!({"flag": false}), 6),
+        ("BooleanParity.narrow", json!({"flag": false})),
         (
             "LazyBoolean.lazy",
             json!({"andEnabled": false, "orEnabled": true,
             "nestedOuter": true, "nestedInner": true, "amount": "2"}),
-            7,
         ),
     ] {
         let relation = IrSource::load(File::open(artifacts.join(format!("{entry}.zkir")))?)?;
-        assert_eq!(relation.k(), k, "{entry}");
+        assert_eq!(relation.k(), 9, "{entry}");
         let plan: Plan =
             serde_json::from_reader(File::open(artifacts.join(format!("{entry}.impact.json")))?)?;
         let execution = prepare(
@@ -165,13 +164,12 @@ fn boolean_relations_generate_and_bind_native_proofs() -> Result<()> {
             &ledger::structure::INITIAL_PARAMETERS,
             ContractAddress::default(),
         )?;
-        let srs_hash = if k == 6 {
-            "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df"
-        } else {
-            "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
-        };
-        let bytes = fs::read(srs.join(format!("bls_midnight_2p{k}")))?;
-        let parameters = TrustedParameters::from_bytes(&bytes, k, srs_hash)?;
+        let bytes = fs::read(srs.join("bls_midnight_2p9"))?;
+        let parameters = TrustedParameters::from_bytes(
+            &bytes,
+            9,
+            "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+        )?;
         let verifier_parameters = ParamsVerifier::read(bytes.as_slice())?;
         let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
         let (proof, mut statement, activity) =
@@ -181,11 +179,10 @@ fn boolean_relations_generate_and_bind_native_proofs() -> Result<()> {
         assert_eq!(statement.get(1), Some(&commitment), "{entry}");
         verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
         statement[1] = commitment + Fr::from(1u64);
-        assert!(
-            verifier_key
-                .verify(&verifier_parameters, &proof, statement.iter().copied())
-                .is_err(),
-            "{entry} proof must bind the original commitment"
+        refused_in(
+            format_args!("{entry} proof must bind the original commitment"),
+            verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied()),
+            "Invalid outer proof",
         );
     }
     Ok(())

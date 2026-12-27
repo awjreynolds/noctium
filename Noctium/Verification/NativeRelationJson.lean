@@ -1,5 +1,6 @@
 import Lean
 import Noctium.Backend.NativeProducer
+import Noctium.PlanFields
 import Noctium.Verification.NativeRelation
 
 namespace Noctium.Verification.NativeRelationJson
@@ -23,6 +24,45 @@ def exactFields (value : Json) (expected : List String) : Except String Unit := 
   ensure (actual.length == expected.length && actual.eraseDups.length == actual.length &&
     actual.all expected.contains && expected.all actual.contains)
     "missing, unknown or mismatched native JSON fields"
+
+/-- Fuel-bounded structural JSON equality avoids Lean.Json's opaque partial
+BEq implementation in kernel certificates. Exhausted fuel rejects. -/
+def sameJson : Nat → Json → Json → _root_.Bool
+  | 0, _, _ => false
+  | _ + 1, .null, .null => true
+  | _ + 1, .bool a, .bool b => a == b
+  | _ + 1, .str a, .str b => a == b
+  | _ + 1, .num a, .num b => a.mantissa == b.mantissa && a.exponent == b.exponent
+  | fuel + 1, .arr a, .arr b => a.size == b.size && (a.toList.zip b.toList).all (fun p => sameJson fuel p.1 p.2)
+  | fuel + 1, .obj a, .obj b =>
+    let left := a.toList
+    let right := b.toList
+    left.length == right.length && (left.zip right).all (fun p => p.1.1 == p.2.1 && sameJson fuel p.1.2 p.2.2)
+  | _, _, _ => false
+
+def checkedLayout : Json := Json.mkObj
+  [("name", toJson "noctium-ledger-state"), ("version", toJson (2 : Nat))]
+
+def currentLayout (plan : Json) : Bool :=
+  match plan.getObjVal? "stateLayout" with
+  | .ok layout => sameJson 4 layout checkedLayout
+  | .error _ => false
+
+def currentPlan (plan : Json) (optional : List String) : Bool :=
+  currentLayout plan && (exactFields plan (PlanFields.always ++ optional)).isOk
+
+def refuseLayouts (accepts : Json → _root_.Bool) (plan : Json) : Except String Unit := do
+  ensure (accepts plan) "refused the emitted plan"
+  let unnamed := Json.obj ((← plan.getObj?).erase "stateLayout")
+  ensure (!currentLayout unnamed) "the shared check accepted a plan with no state layout"
+  let changes := [("no state layout", unnamed),
+    ("state layout version 1", plan.setObjVal! "stateLayout"
+      (checkedLayout.setObjVal! "version" (toJson (1 : Nat)))),
+    ("an unknown state layout field", plan.setObjVal! "stateLayout"
+      (checkedLayout.setObjVal! "unknown" .null)),
+    ("an unknown field", plan.setObjVal! "unknown" .null)]
+  for (name, changed) in changes do
+    ensure (changed != plan && !accepts changed) s!"accepted a plan with {name}"
 
 def stringField (value : Json) (name : String) : Except String String := do
   (← value.getObjVal? name).getStr?
@@ -260,7 +300,7 @@ def decodeInstruction (value : Json) : Except String Instruction := do
     return .output (← decodeOperands (← value.getObjVal? "vals"))
   | _ => throw s!"unsupported native instruction '{opcode}'"
 
-/-- ZKIR 3.2.1 accepts either a variable or an immediate as the Copy operand.
+/-- ZKIR 4 accepts either a variable or an immediate as the Copy operand.
 The destination is an SSA reference whose freshness the producer checks. -/
 theorem decodeInstruction_copyOperandJson (sourceText : String) (source : Operand)
     (destination : String)
@@ -366,13 +406,13 @@ theorem decodeOperandField_reference_of_stringField {raw : Json} {name text : St
     simp
   simp [Bind.bind, Except.bind, Pure.pure, Except.pure, textParsed, noHex, reference, ensure]
 
-/-- Decode the exact ZKIR 3.2 root and typed Native relation subset represented
+/-- Decode the exact ZKIR 4.0 root and typed Native relation subset represented
 by `NativeRelation`. This checks JSON shape and encoding only. -/
 def decode (json : Json) : Except String Program := do
   exactFields json ["version", "inputs", "outputs", "do_communications_commitment", "instructions"]
   let version ← json.getObjVal? "version"
   exactFields version ["major", "minor"]
-  ensure ((← naturalField version "major") == 3 && (← naturalField version "minor") == 2)
+  ensure ((← naturalField version "major") == 4 && (← naturalField version "minor") == 0)
     "unsupported native producer IR version"
   let inputs ← arrayField json "inputs"
   ensure inputs.isEmpty "native root input declarations are unsupported"
@@ -470,9 +510,9 @@ private def encodeInstruction : Instruction → Json
       [("guard", encodeOperand guard), ("inputs", encodeOperands inputs)]
   | .output values => instruction "output" [("vals", encodeOperands values)]
 
-/-- Encode the typed relation as the exact standalone ZKIR 3.2 root shape. -/
+/-- Encode the typed relation as the exact standalone ZKIR 4.0 root shape. -/
 def encode (program : Program) : Json := Json.mkObj [
-  ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
+  ("version", Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
   ("inputs", Json.arr #[]),
   ("outputs", Json.arr (Array.replicate program.outputArity nativeType)),
   ("do_communications_commitment", toJson program.communicationsCommitment),

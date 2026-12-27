@@ -15,22 +15,21 @@ theorem approve_source : approveEntry.circuit = approveEscrow := by
 def approvalSteps := stepsFuel 128 (approveEscrow.outputs[0]'(by decide)).value
 
 theorem approve_operations :
-    approveEntry.name = "approve" ∧ approveEntry.pagedBindings = [] ∧
-    approveEntry.pagedBindingsV2 = [] ∧
+    approveEntry.name = "approve" ∧
     (approveEntry.effectGuards.isEmpty ||
       approveEntry.effectGuards.length == approveEntry.effects.length) = _root_.Bool.true ∧
     approveEntry.effectGuards.all Option.isNone = _root_.Bool.false := by
-  with_unfolding_all exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  with_unfolding_all exact ⟨rfl, rfl, rfl⟩
 
 /-- Both registered key checks precede the conditional escrow initialization. -/
 theorem approve_checks_from_run (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState) (run : approveEntry.run ctx env state = .ok (outputs, next)) :
     ∃ values returned after,
       approveEntry.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
-      runEffectsWithEnv (mintEffectContext ctx) (approveEntry.effects.take 14)
+      runEffectsWithEnv ctx (approveEntry.effects.take 14)
         (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
-  obtain ⟨_, legacy, v2, aligned, guarded⟩ := approve_operations
-  exact ConfidentialTokenBurnFrom.entry_checks_from_run _ 14 legacy v2 aligned guarded
+  obtain ⟨_, aligned, guarded⟩ := approve_operations
+  exact ConfidentialTokenBurnFrom.entry_checks_from_run _ 14 aligned guarded
     (by with_unfolding_all rfl) ctx env outputs state next run
 
 theorem approve_read_fresh {ctx : EvalContext} {env values : EvalEnv}

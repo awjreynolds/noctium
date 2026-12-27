@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -58,14 +59,23 @@ fn nominal_vector_cast_preserves_uint16_order_and_checks_index() -> Result<()> {
         execution.returns_json()["result"],
         json!({"kind":"vector", "items":expected})
     );
-    assert!(check(&run(&plan, 0, 65535)?, &relation).is_err());
+    refused(
+        run(&plan, 0, 65535)?.preimage.check(&relation),
+        "Failed direct assertion",
+    );
     // The fallback element equals the selected one, isolating the index bound.
-    assert!(check(&run(&plan, 3, 257)?, &relation).is_err());
+    refused(
+        run(&plan, 3, 257)?.preimage.check(&relation),
+        "Failed direct assertion",
+    );
     assert!(run(&plan, 1, 65536).is_err());
 
     let mut reordered = plan.clone();
     let (first, rest) = reordered.returns.split_first_mut().unwrap();
     std::mem::swap(&mut first.expression, &mut rest[1].expression);
-    assert!(check(&run(&reordered, 1, 65535)?, &relation).is_err());
+    refused(
+        run(&reordered, 1, 65535)?.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

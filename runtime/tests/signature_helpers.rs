@@ -1,27 +1,37 @@
-#![cfg(feature = "zkir-321")]
+#[path = "common/constraints.rs"]
+mod constraints;
+#[path = "common/refusal.rs"]
+mod refusal;
 
+use constraints::{BYTES, COORDINATES, Classes, Relation, accepts, alias_byte};
 use noctium_runtime::{
-    Plan, check,
+    Execution, Expr, Plan, Value, check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state, field_decimal,
+    foreign::{ForeignType, ForeignUnaryOp, ForeignValue},
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
 };
 use num_bigint::BigUint;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::{EmbeddedFr, EmbeddedGroupAffine, Fr};
-use transient_crypto::hash::transient_hash;
+use transient_crypto::hash::{transient_commit, transient_hash};
+use transient_crypto::proofs::ProofPreimage;
 
 const PLAN: &str =
     include_str!("fixtures/signature-helpers/321/SignatureChecks.verify.impact.json");
 const CIRCUIT: &[u8] = include_bytes!("fixtures/signature-helpers/321/SignatureChecks.verify.zkir");
 const K1_S: &str = "021006b7838609339e8b415a7f9acb1b661828131aef1ecbc7955dfb01f3ca0e";
 const K1_ORDER: &str = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141";
+const JUBJUB_ORDER: &str =
+    "6554484396890773809930967563523245729705921265872317281365359162392183254199";
 const P256_S: &str = "8bf77819ca05a6b2786c76262bf7371cef97b218e96f175a3ccdda2acc058903";
 const P256_ORDER: &str = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
+const ED25519_ORDER: &str = "1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed";
 
 fn bytes(value: &[u8]) -> Json {
     json!({"kind":"bytes","values":value})
@@ -38,6 +48,44 @@ fn scalar_le(hex_be: &str) -> Vec<u8> {
     bytes
 }
 
+const K1_GENERATOR_X: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+const P256_GENERATOR_X: &str = "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
+
+/// Inputs where only one refusal is left. The key is minus the generator and `r` is the x of both.
+/// The verification sum is the identity for `identity_digest`. For `valid_digest`, `s = 1` is a
+/// valid signature.
+struct EcdsaEdge {
+    identity_digest: Json,
+    valid_digest: Json,
+    r: Json,
+    one: Json,
+    zero: Json,
+    key: Json,
+}
+
+fn ecdsa_edge(curve: &str) -> EcdsaEdge {
+    let (x, minus_generator) = match curve {
+        "Secp256k1" => (K1_GENERATOR_X, 3),
+        "Secp256r1" => (P256_GENERATOR_X, 2),
+        other => panic!("no ECDSA edge vector for {other}"),
+    };
+    let scalar = format!("{curve}Scalar");
+    let digest = hex::decode(x).unwrap();
+    let mut next = digest.clone();
+    next[31] += 1;
+    EcdsaEdge {
+        identity_digest: bytes(&digest),
+        valid_digest: bytes(&next),
+        r: foreign(&scalar, scalar_le(x)),
+        one: foreign(&scalar, [vec![1], vec![0; 31]].concat()),
+        zero: foreign(&scalar, vec![0; 32]),
+        key: foreign(
+            &format!("{curve}Point"),
+            [vec![minus_generator], digest].concat(),
+        ),
+    }
+}
+
 fn alternate_scalar(hex_be: &str, order: &str) -> Vec<u8> {
     let scalar = BigUint::parse_bytes(hex_be.as_bytes(), 16).unwrap();
     let order = BigUint::parse_bytes(order.as_bytes(), 16).unwrap();
@@ -52,6 +100,24 @@ fn sec1_point(x: &str, y: &str) -> Vec<u8> {
     let mut encoded = vec![2 | (y[31] & 1)];
     encoded.extend(x);
     encoded
+}
+
+fn jubjub_scalar(value: String) -> Json {
+    json!({"kind":"jubjubScalar", "value":value})
+}
+
+/// The other encodings of a scalar below the field modulus: scalar + k * order.
+fn unreduced_encodings(scalar: &Json) -> Vec<BigUint> {
+    let modulus = noctium_runtime::MODULUS.parse::<BigUint>().unwrap();
+    let order = JUBJUB_ORDER.parse::<BigUint>().unwrap();
+    let scalar = scalar["value"].as_str().unwrap();
+    let mut value = scalar.parse::<BigUint>().unwrap() + &order;
+    let mut encodings = vec![];
+    while value < modulus {
+        encodings.push(value.clone());
+        value += &order;
+    }
+    encodings
 }
 
 fn jubjub_point(point: EmbeddedGroupAffine) -> Json {
@@ -115,13 +181,7 @@ fn inputs() -> BTreeMap<String, Json> {
                 scalar_le("241097efbf8b63bf145c8961dbdf10c310efbb3b2676bbc0f8b08505c9e2f795"),
             ),
         ),
-        (
-            "kS".into(),
-            foreign(
-                "Secp256k1Scalar",
-                scalar_le(K1_S),
-            ),
-        ),
+        ("kS".into(), foreign("Secp256k1Scalar", scalar_le(K1_S))),
         (
             "kKey".into(),
             foreign(
@@ -147,13 +207,7 @@ fn inputs() -> BTreeMap<String, Json> {
                 scalar_le("f3ac8061b514795b8843e3d6629527ed2afd6b1f6a555a7acabb5e6f79c8c2ac"),
             ),
         ),
-        (
-            "pS".into(),
-            foreign(
-                "Secp256r1Scalar",
-                scalar_le(P256_S),
-            ),
-        ),
+        ("pS".into(), foreign("Secp256r1Scalar", scalar_le(P256_S))),
         (
             "pKey".into(),
             foreign(
@@ -167,7 +221,7 @@ fn inputs() -> BTreeMap<String, Json> {
         ("jMessage0".into(), json!(field_decimal(Fr::from(11u64)))),
         ("jMessage1".into(), json!(field_decimal(Fr::from(22u64)))),
         ("jAnnouncement".into(), jubjub_point(j_announcement)),
-        ("jResponse".into(), json!(field_decimal(j_response))),
+        ("jResponse".into(), jubjub_scalar(field_decimal(j_response))),
         ("jKey".into(), jubjub_point(j_key)),
         ("edEmpty".into(), bytes(&[])),
         ("edChanged".into(), bytes(&[0])),
@@ -244,9 +298,18 @@ fn readable_ecdsa_session(
     let witnesses = control["witnesses"].as_array().expect("witness metadata");
     anyhow::ensure!(witnesses.len() == 1, "expected one provider");
     let witness = &witnesses[0];
-    anyhow::ensure!(witness["parameters"] == json!([]), "signature provider must take no args");
-    let operation = witness["operation"].as_str().expect("provider operation").to_owned();
-    let capability = witness["capability"].as_str().expect("provider capability").to_owned();
+    anyhow::ensure!(
+        witness["parameters"] == json!([]),
+        "signature provider must take no args"
+    );
+    let operation = witness["operation"]
+        .as_str()
+        .expect("provider operation")
+        .to_owned();
+    let capability = witness["capability"]
+        .as_str()
+        .expect("provider capability")
+        .to_owned();
     let input = witness["name"].as_str().expect("provider name").to_owned();
     let result_type = witness["resultType"]
         .as_str()
@@ -273,17 +336,20 @@ fn readable_ecdsa_session(
             }],
             commit_capability: "commit".into(),
             limits: Limits::default(),
-            capabilities: vec![Capability {
-                id: capability,
-                namespace: "noctium".into(),
-                key_prefix: "lookup/".into(),
-                operations: vec![operation],
-            }, Capability {
-                id: "commit".into(),
-                namespace: "noctium".into(),
-                key_prefix: "noctium/".into(),
-                operations: vec![host::CAS.into()],
-            }],
+            capabilities: vec![
+                Capability {
+                    id: capability,
+                    namespace: "noctium".into(),
+                    key_prefix: "lookup/".into(),
+                    operations: vec![operation],
+                },
+                Capability {
+                    id: "commit".into(),
+                    namespace: "noctium".into(),
+                    key_prefix: "noctium/".into(),
+                    operations: vec![host::CAS.into()],
+                },
+            ],
         },
         Some(&pin),
         Some(InvocationTarget {
@@ -292,15 +358,84 @@ fn readable_ecdsa_session(
         }),
     )?;
     let pending = session.advance()?;
-    anyhow::ensure!(pending["status"] == "need_host", "expected a signature provider request");
+    anyhow::ensure!(
+        pending["status"] == "need_host",
+        "expected a signature provider request"
+    );
     Ok((session, pending, binding))
 }
 
-fn signature_provider_response(
-    request: &Json,
-    attempt_id: &str,
-    value: Json,
-) -> TypedResponse {
+/// The plan of a modified host that skips every source assertion. It prepares an execution for
+/// inputs that an ordinary host refuses.
+fn without_assertions(plan: PathBuf) -> anyhow::Result<Plan> {
+    fn strip(value: &mut Json) {
+        while value["tag"] == "assertThen" {
+            *value = value["body"].take();
+        }
+        match value {
+            Json::Array(items) => items.iter_mut().for_each(strip),
+            Json::Object(fields) => fields.values_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let mut plan: Json = serde_json::from_reader(fs::File::open(plan)?)?;
+    plan["circuit"]["constraints"] = json!([]);
+    strip(&mut plan);
+    Ok(serde_json::from_value(plan)?)
+}
+
+/// Prepares the call of a modified host. The witness fields replace the private inputs in order.
+fn forge(
+    plan: &Plan,
+    inputs: &BTreeMap<String, Json>,
+    key: Json,
+    signature: &[Fr],
+) -> anyhow::Result<Execution> {
+    let mut inputs = inputs.clone();
+    inputs.insert("key".into(), key);
+    let private = plan.circuit.inputs.iter();
+    let private = private.filter(|input| input.visibility == "private");
+    let private = private.collect::<Vec<_>>();
+    assert_eq!(private.len(), signature.len());
+    for (input, value) in private.into_iter().zip(signature) {
+        inputs.insert(input.name.clone(), json!(field_decimal(*value)));
+    }
+    let initial = create_state(plan, &BTreeMap::new())?;
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    prepare(plan, &inputs, &initial, params, address)
+}
+
+fn foreign_type(name: &str) -> ForeignType {
+    ForeignType::parse_source_name(name).unwrap()
+}
+
+fn foreign_one(name: &str) -> ForeignValue {
+    let mut one = vec![0; 32];
+    one[0] = 1;
+    ForeignValue::from_bytes(foreign_type(name), &one).unwrap()
+}
+
+/// The identity point as a public input.
+fn identity_key(name: &str) -> Json {
+    Value::Foreign(ForeignValue::zero(foreign_type(name)).unwrap()).public_json()
+}
+
+/// The ECDSA signature that holds for this digest and the identity key: s is one, and r is the x
+/// coordinate of the digest times the generator.
+fn signature_for_identity_key(curve: &str, digest: &Json) -> anyhow::Result<Vec<Fr>> {
+    let mut digest: Vec<u8> = serde_json::from_value(digest["values"].clone())?;
+    digest.reverse();
+    let scalar = foreign_type(&format!("{curve}Scalar"));
+    let point = ForeignValue::from_bytes_reducing(scalar, &digest)?;
+    let point = point.unary(ForeignUnaryOp::MulGenerator)?;
+    let r = point.unary(ForeignUnaryOp::X)?.to_bytes()?;
+    let r = ForeignValue::from_bytes_reducing(scalar, &r)?;
+    let s = foreign_one(&format!("{curve}Scalar"));
+    Ok([r.encode()?, s.encode()?].concat())
+}
+
+fn signature_provider_response(request: &Json, attempt_id: &str, value: Json) -> TypedResponse {
     serde_json::from_value(json!({
         "protocolVersion": 2,
         "requestId": request["requestId"],
@@ -351,7 +486,8 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
         let plan: Plan = serde_json::from_reader(fs::File::open(
             directory.join(format!("{stem}.impact.json")),
         )?)?;
-        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let circuit_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
+        let circuit = IrSource::load(circuit_bytes.as_slice())?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let base_digest = supplied[digest_name].clone();
         let key = supplied[key_name].clone();
@@ -410,9 +546,10 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
                 if expected {
                     let private = &mut execution.preimage.private_transcript[0];
                     *private = *private + Fr::from(1u64);
-                    assert!(
-                        check(&execution, &circuit).is_err(),
-                        "{stem} accepted changed private input"
+                    refused_in(
+                        format_args!("{stem} accepted changed private input"),
+                        execution.preimage.check(&circuit),
+                        "Communications commitment mismatch",
                     );
                 }
                 Ok(())
@@ -437,11 +574,13 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
             ("known vector", valid_signature, 'b', 'c'),
             ("alternate S", alternate, 'f', 'a'),
         ];
+        let mut honest = Json::Null;
         for (case, signature, valid_attempt, changed_attempt) in signatures {
             let (mut session, status, binding) =
                 run(&key, base_digest.clone(), signature.clone(), valid_attempt)?;
             assert_eq!(status["status"], "completed", "{stem} {case} valid digest");
             check_result(&mut session, &binding, true)?;
+            honest = session.private_completion(&binding["nativeRelation"])?["inputs"].clone();
 
             let (mut session, status, binding) =
                 run(&key, changed_digest.clone(), signature, changed_attempt)?;
@@ -451,6 +590,18 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
             );
             check_result(&mut session, &binding, false)?;
         }
+
+        // Without this check, anyone could sign any message for the identity key.
+        let curve = scalar_type.strip_suffix("Scalar").unwrap();
+        let lenient = without_assertions(directory.join(format!("{stem}.impact.json")))?;
+        let forged = forge(
+            &lenient,
+            &serde_json::from_value(honest)?,
+            identity_key(&format!("{curve}Point")),
+            &signature_for_identity_key(curve, &base_digest)?,
+        )?;
+        assert_eq!(forged.returns_json()["signatureValid"], json!(true));
+        Relation::new(&circuit_bytes).one_constraint_refuses(&forged, &forged.preimage, stem);
 
         let zero_r = signature_record(
             signature_type,
@@ -471,15 +622,31 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
             ],
         );
         let (mut session, status, binding) = run(&key, supplied[digest_name].clone(), zero_s, 'e')?;
-        assert_eq!(status["status"], "failed", "{stem} zero s accepted");
-        assert!(
-            session
-                .private_completion(&binding["nativeRelation"])
-                .is_err()
-        );
+        assert_eq!(status["status"], "completed", "{stem} zero s");
+        check_result(&mut session, &binding, false)?;
+
+        let edge = ecdsa_edge(scalar_type.strip_suffix("Scalar").unwrap());
+        for (case, digest, s, expected, attempt) in [
+            ("s = 1", &edge.valid_digest, &edge.one, true, '5'),
+            (
+                "s = 0 in its place",
+                &edge.valid_digest,
+                &edge.zero,
+                false,
+                '6',
+            ),
+            ("identity sum", &edge.identity_digest, &edge.one, false, '7'),
+        ] {
+            let signature =
+                signature_record(signature_type, [("r", edge.r.clone()), ("s", s.clone())]);
+            let (mut session, status, binding) =
+                run(&edge.key, digest.clone(), signature, attempt)?;
+            assert_eq!(status["status"], "completed", "{stem} {case}");
+            check_result(&mut session, &binding, expected)?;
+        }
 
         let records: Json =
-            serde_json::from_str(include_str!("../../tests/ecdsa-digest-order-evidence.json"))?;
+            serde_json::from_str(include_str!("../../tests/fixtures/ecdsa-digest-order.json"))?;
         let case = records["cases"]
             .as_array()
             .unwrap()
@@ -555,10 +722,7 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
         "JubjubSchnorrSignature",
         [
             ("announcement", supplied["jAnnouncement"].clone()),
-            (
-                "response",
-                json!({"kind":"native", "value":supplied["jResponse"]}),
-            ),
+            ("response", supplied["jResponse"].clone()),
         ],
     );
     let schnorr_attempt = "e".repeat(64);
@@ -570,16 +734,26 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
     assert_eq!(schnorr_session.advance()?, schnorr_pending);
     let mut malformed = schnorr_signature.clone();
     malformed["fields"].as_array_mut().unwrap().pop();
-    assert!(
-        schnorr_session
-            .resume_typed(signature_provider_response(
-                schnorr_request,
-                &schnorr_attempt,
-                malformed,
-            ))
-            .is_err()
-    );
-    assert_eq!(schnorr_session.advance()?, schnorr_pending);
+    let mut refused = vec![malformed];
+    let encodings = unreduced_encodings(&supplied["jResponse"]);
+    assert!(!encodings.is_empty());
+    for encoding in encodings {
+        let mut unreduced = schnorr_signature.clone();
+        unreduced["fields"][1]["value"] = jubjub_scalar(encoding.to_str_radix(10));
+        refused.push(unreduced);
+    }
+    for value in refused {
+        assert!(
+            schnorr_session
+                .resume_typed(signature_provider_response(
+                    schnorr_request,
+                    &schnorr_attempt,
+                    value,
+                ))
+                .is_err()
+        );
+        assert_eq!(schnorr_session.advance()?, schnorr_pending);
+    }
     schnorr_session.resume_typed(signature_provider_response(
         schnorr_request,
         &schnorr_attempt,
@@ -611,6 +785,25 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
         schnorr_execution.returns_json()["changedSignatureValid"],
         json!(false)
     );
+    // Without this check, one signature would hold for every message and the identity key.
+    let generator = EmbeddedGroupAffine::generator();
+    let forged = forge(
+        &without_assertions(directory.join(format!("{schnorr_stem}.impact.json")))?,
+        &schnorr_native_inputs,
+        jubjub_point(EmbeddedGroupAffine::identity()),
+        &[
+            generator.x().unwrap(),
+            generator.y().unwrap(),
+            Fr::from(1u64),
+        ],
+    )?;
+    let both = BTreeMap::from([
+        ("signatureValid".to_owned(), json!(true)),
+        ("changedSignatureValid".to_owned(), json!(true)),
+    ]);
+    assert_eq!(forged.returns_json(), both);
+    let schnorr_bytes = fs::read(directory.join(format!("{schnorr_stem}.zkir")))?;
+    Relation::new(&schnorr_bytes).one_constraint_refuses(&forged, &forged.preimage, schnorr_stem);
 
     let ed_stem = "ReadableSignatures.ed25519";
     let ed_control: Json = serde_json::from_reader(fs::File::open(
@@ -667,8 +860,51 @@ fn readable_schnorr_and_ed25519_callbacks_match_vectors() -> anyhow::Result<()> 
         ed_execution.returns_json()["changedSignatureValid"],
         json!(false)
     );
+    // Without this check, one signature would hold for every message and the identity key.
+    let one = foreign_one("Curve25519Scalar");
+    let generator = one.unary(ForeignUnaryOp::MulGenerator)?;
+    let forged = forge(
+        &without_assertions(directory.join(format!("{ed_stem}.impact.json")))?,
+        &ed_native_inputs,
+        identity_key("Curve25519Point"),
+        &[generator.encode()?, one.encode()?].concat(),
+    )?;
+    assert_eq!(forged.returns_json(), both);
+    let ed_bytes = fs::read(directory.join(format!("{ed_stem}.zkir")))?;
+    Relation::new(&ed_bytes).one_constraint_refuses(&forged, &forged.preimage, ed_stem);
 
     Ok(())
+}
+
+/// Gives each signature component a second encoding, and returns this encoding.
+///
+/// Without these checks, one r or s would have several records that a contract sees as different,
+/// so a contract that remembers used records would accept the same signature again. Every other
+/// circuit that reads a curve value from a record gets its checks from the same compiler function.
+fn refuse_second_encodings(relation: &Relation, claim: &Execution) {
+    let power = |bits: usize| BigUint::from(1u8) << bits;
+    let order = BigUint::parse_bytes(ED25519_ORDER.as_bytes(), 16).unwrap();
+    for (name, alias) in [
+        ("k1.r.$curve0", power(192)),
+        ("k1.s.$curve0", power(192)),
+        ("r1.r.$curve0", power(192)),
+        ("r1.s.$curve0", power(192)),
+        ("ed.r.$curve0", power(192)),
+        ("ed.r.$curve2", power(192)),
+        // The decoder adds the limbs of this scalar as field elements, so the order disappears.
+        ("ed.s.$curve0", order),
+    ] {
+        let input = format!("%input_{name}");
+        let place = relation.offset("private_input", &input);
+        let alias = Fr::from_le_bytes(&alias.to_bytes_le()).unwrap();
+        let mut altered = claim.preimage.clone();
+        altered.private_transcript[place] = altered.private_transcript[place] + alias;
+        // The circuit returns its private inputs in order.
+        let (_, opening) = altered.communications_commitment.unwrap();
+        let commitment = transient_commit(&altered.private_transcript[..], opening);
+        altered.communications_commitment = Some((commitment, opening));
+        relation.one_constraint_refuses(claim, &altered, name);
+    }
 }
 
 #[test]
@@ -690,10 +926,7 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
                 "JubjubSchnorrSignature",
                 [
                     ("announcement", values["jAnnouncement"].clone()),
-                    (
-                        "response",
-                        json!({"kind": "native", "value": values["jResponse"]}),
-                    ),
+                    ("response", values["jResponse"].clone()),
                 ],
             ),
         ),
@@ -800,7 +1033,8 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
         let binding: Json = serde_json::from_str(binding_text)?;
         let plan: Plan =
             serde_json::from_reader(fs::File::open(dir.join(format!("{stem}.impact.json")))?)?;
-        let circuit = IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir")))?)?;
+        let circuit_bytes = fs::read(dir.join(format!("{stem}.zkir")))?;
+        let circuit = IrSource::load(circuit_bytes.as_slice())?;
         let initial = create_state(&plan, &BTreeMap::new())?;
         let mut inputs = records.clone();
         if entry == "frames" {
@@ -822,6 +1056,7 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
             for (name, record) in records {
                 assert_eq!(&returned[&format!("{name}Result")], record);
             }
+            refuse_second_encodings(&Relation::new(&circuit_bytes), &execution);
         } else {
             for name in ["k1", "r1", "ed"] {
                 let record = &records[name]["fields"];
@@ -838,7 +1073,10 @@ fn portable_signature_records_roundtrip_and_reject_wrong_identity() -> anyhow::R
         let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
         execution.preimage.communications_commitment =
             Some((commitment + Fr::from(1u64), randomness));
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
         Ok(returned)
     };
     roundtrip("echo", &signatures)?;
@@ -870,6 +1108,316 @@ fn signature_helpers_match_known_vectors_and_reject_invalid_preconditions() {
     check_signature_vectors(&plan, &circuit);
 }
 
+fn signature_execution(supplied: &BTreeMap<String, Json>) -> Execution {
+    let plan: Plan = serde_json::from_str(PLAN).unwrap();
+    let state = create_state(&plan, &BTreeMap::new()).unwrap();
+    let address = coin_structure::contract::ContractAddress::default();
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    prepare(&plan, supplied, &state, params, address).unwrap()
+}
+
+/// Inputs that make each signature wrong, so that every result but the address is false.
+fn wrong_signatures() -> BTreeMap<String, Json> {
+    let mut supplied = inputs();
+    let mut one = vec![0; 32];
+    one[0] = 1;
+    for (name, ty) in [
+        ("kR", "Secp256k1Scalar"),
+        ("pR", "Secp256r1Scalar"),
+        ("edS", "Curve25519Scalar"),
+    ] {
+        supplied.insert(name.into(), foreign(ty, one.clone()));
+    }
+    supplied.insert("jMessage0".into(), json!(field_decimal(Fr::from(12u64))));
+    supplied
+}
+
+/// Keeps the claimed results and replaces one private input.
+fn with_private(
+    relation: &Relation,
+    preimage: &ProofPreimage,
+    name: &str,
+    value: &[Fr],
+) -> ProofPreimage {
+    relation.with_input(preimage, "private_input", &format!("%input_{name}"), value)
+}
+
+fn foreign_zero(ty: &str) -> Vec<Fr> {
+    let ty = ForeignType::parse_source_name(ty).unwrap();
+    ForeignValue::zero(ty).unwrap().encode().unwrap()
+}
+
+#[test]
+fn signature_results_refuse_another_key_message_or_signature() {
+    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let mut claim = signature_execution(&inputs());
+    assert_eq!(claim.returns_json(), returns(true, true, true));
+    check(&claim, &circuit).unwrap();
+    let generator = EmbeddedGroupAffine::generator();
+    let mut one = vec![0; 32];
+    one[0] = 1;
+    let k1_generator = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    let p256_generator = "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
+    let k1_generator = foreign("Secp256k1Point", hex::decode(k1_generator).unwrap());
+    let edwards_generator = [vec![0x58], vec![0x66; 31]].concat();
+    let edwards_generator = foreign("Curve25519Point", edwards_generator);
+    let other = [
+        ("kDigest", bytes(&one)),
+        ("kR", foreign("Secp256k1Scalar", one.clone())),
+        ("kS", foreign("Secp256k1Scalar", one.clone())),
+        ("kKey", k1_generator),
+        ("pDigest", bytes(&one)),
+        ("pR", foreign("Secp256r1Scalar", one.clone())),
+        ("pS", foreign("Secp256r1Scalar", one.clone())),
+        (
+            "pKey",
+            foreign("Secp256r1Point", hex::decode(p256_generator).unwrap()),
+        ),
+        ("jMessage0", json!("12")),
+        ("jMessage1", json!("23")),
+        ("jAnnouncement", jubjub_point(generator)),
+        ("jResponse", jubjub_scalar("1".into())),
+        ("jKey", jubjub_point(generator)),
+        ("edR", edwards_generator.clone()),
+        ("edS", foreign("Curve25519Scalar", one.clone())),
+        ("edKey", edwards_generator),
+        ("ethKey", inputs()["kKey"].clone()),
+    ];
+    for (name, value) in other {
+        let mut supplied = inputs();
+        supplied.insert(name.into(), value);
+        let honest = signature_execution(&supplied);
+        check(&honest, &circuit).unwrap();
+        assert_ne!(honest.returns_json(), claim.returns_json(), "{name}");
+        let mut altered = claim.preimage.clone();
+        altered.private_transcript = honest.preimage.private_transcript.clone();
+        assert!(!accepts(&circuit, &mut claim, &altered), "{name}");
+    }
+}
+
+/// These signatures replace an operand that ECDSA cannot use. The replacement must not verify.
+#[test]
+fn an_ecdsa_result_refuses_a_zero_scalar_or_an_identity_sum() {
+    let circuit = IrSource::load(CIRCUIT).unwrap();
+    for (name, curve, refused) in [
+        ("k", "Secp256k1", returns(false, true, true)),
+        ("p", "Secp256r1", returns(true, false, true)),
+    ] {
+        let edge = ecdsa_edge(curve);
+        let mut valid = inputs();
+        for (field, value) in [
+            ("Digest", &edge.valid_digest),
+            ("R", &edge.r),
+            ("S", &edge.one),
+            ("Key", &edge.key),
+        ] {
+            valid.insert(format!("{name}{field}"), value.clone());
+        }
+        let mut claim = signature_execution(&valid);
+        assert_eq!(claim.returns_json(), returns(true, true, true));
+        check(&claim, &circuit).unwrap();
+        for (field, value) in [
+            ("R", &edge.zero),
+            ("S", &edge.zero),
+            ("Digest", &edge.identity_digest),
+        ] {
+            let mut supplied = valid.clone();
+            supplied.insert(format!("{name}{field}"), value.clone());
+            let honest = signature_execution(&supplied);
+            check(&honest, &circuit).unwrap();
+            assert_eq!(honest.returns_json(), refused, "{curve} {field}");
+            let mut altered = claim.preimage.clone();
+            altered.private_transcript = honest.preimage.private_transcript.clone();
+            assert!(!accepts(&circuit, &mut claim, &altered), "{curve} {field}");
+        }
+    }
+}
+
+#[test]
+fn signature_inputs_refuse_noncanonical_scalars_and_points_off_the_curve() {
+    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let relation = Relation::new(CIRCUIT);
+    let mut claim = signature_execution(&wrong_signatures());
+    check(&claim, &circuit).unwrap();
+    let limb = BigUint::from(1u8) << 192usize;
+    for (name, order) in [("kR", K1_ORDER), ("pR", P256_ORDER), ("edS", ED25519_ORDER)] {
+        let start = relation.offset("private_input", &format!("%input_{name}"));
+        let limbs = &claim.preimage.private_transcript[start..start + 2];
+        let [low, high] = [0, 1].map(|index| BigUint::from_bytes_le(&limbs[index].as_le_bytes()));
+        let order = BigUint::parse_bytes(order.as_bytes(), 16).unwrap();
+        let same = low + high * &limb + order;
+        let same = [&same % &limb, same / &limb]
+            .map(|part| Fr::from_le_bytes(&part.to_bytes_le()).unwrap());
+        let altered = with_private(&relation, &claim.preimage, name, &same);
+        assert!(
+            !accepts(&circuit, &mut claim, &altered),
+            "{name} plus its order"
+        );
+    }
+    for name in [
+        "kKey",
+        "pKey",
+        "jAnnouncement_x",
+        "jKey_x",
+        "edR",
+        "edKey",
+        "ethKey",
+    ] {
+        let start = relation.offset("private_input", &format!("%input_{name}"));
+        let moved = claim.preimage.private_transcript[start] + Fr::from(1u64);
+        let altered = with_private(&relation, &claim.preimage, name, &[moved]);
+        assert!(
+            !accepts(&circuit, &mut claim, &altered),
+            "{name} off its curve"
+        );
+    }
+}
+
+/// Refuses each digest byte outside its width of 8 bits.
+fn check_byte_widths(relation: &Relation, claim: &mut Execution) {
+    let width = |name: &str| relation.find(&format!("constrain_bits %input_{name} 8"));
+    for digest in ["kDigest", "pDigest"] {
+        let start = relation.offset("private_input", &format!("%input_{digest}_byte_0"));
+        for byte in 0..31 {
+            let mut altered = claim.preimage.clone();
+            alias_byte(&mut altered.private_transcript[start..start + 31], byte);
+            let name = format!("{digest}_byte_{byte}");
+            relation.refused_only_by(width(&name), claim, &altered, &name);
+        }
+    }
+    // Each of these bytes fills a field element of its own, whose width bytes_from_natives checks.
+    for name in ["kDigest_byte_31", "pDigest_byte_31", "edChanged_byte_0"] {
+        let altered = with_private(relation, &claim.preimage, name, &[Fr::from(256u64)]);
+        relation.refused_again(&[width(name)], BYTES, &altered, name);
+    }
+}
+
+/// Refuses identity keys.
+fn check_assertions(relation: &Relation, claim: &mut Execution) {
+    for (name, compared, identity) in [
+        ("kKey", "%input_kKey == %v8", foreign_zero("Secp256k1Point")),
+        (
+            "pKey",
+            "%input_pKey == %v119",
+            foreign_zero("Secp256r1Point"),
+        ),
+        (
+            "jKey_x",
+            "%v5 == %v228",
+            vec![Fr::from(0u64), Fr::from(1u64)],
+        ),
+        ("edKey", "%v239 == %v241", foreign_zero("Curve25519Point")),
+    ] {
+        let assert = relation.find(&format!("assert {compared} == 0x00"));
+        let altered = with_private(relation, &claim.preimage, name, &identity);
+        relation.refused_only_by(assert, claim, &altered, name);
+    }
+    // The identity of a Weierstrass curve has no coordinates.
+    let compared = "%input_ethKey == %v8";
+    let repeated = [
+        relation.find(&format!("assert {compared} == 0x00")),
+        relation.find(&format!("assert not({compared})")),
+    ];
+    let identity = foreign_zero("Secp256k1Point");
+    let altered = with_private(relation, &claim.preimage, "ethKey", &identity);
+    relation.refused_again(&repeated, COORDINATES, &altered, "ethKey");
+}
+
+#[test]
+fn each_signature_constraint_is_noticed_or_repeated_by_another_instruction() {
+    let relation = Relation::new(CIRCUIT);
+    let mut claim = signature_execution(&wrong_signatures());
+    check(&claim, &relation.without(&[])).unwrap();
+    let mut expected = returns(false, false, false);
+    expected.insert("ed25519Valid".into(), json!(false));
+    assert_eq!(claim.returns_json(), expected);
+    relation.classify_constants(&claim);
+    check_byte_widths(&relation, &mut claim);
+    check_assertions(&relation, &mut claim);
+
+    for name in ["jAnnouncement_x", "jKey_x"] {
+        let start = relation.offset("private_input", &format!("%input_{name}"));
+        let x = claim.preimage.private_transcript[start] + Fr::from(2u64);
+        let altered = with_private(&relation, &claim.preimage, name, &[x]);
+        relation.refused_by_execution("from_coordinates", "Cannot build a Jubjub point", &altered);
+    }
+    // The executor reduces a response, so it needs the comparison with the reduced response.
+    let bound = relation.find("constrain_eq %input_jResponse %v4");
+    for encoding in unreduced_encodings(&inputs()["jResponse"]) {
+        let encoding = noctium_runtime::canonical_field(&encoding.to_str_radix(10)).unwrap();
+        let altered = with_private(&relation, &claim.preimage, "jResponse", &[encoding]);
+        relation.refused_only_by(bound, &mut claim, &altered, "jResponse");
+    }
+    relation.assert_classes(&Classes {
+        noticed: 62 + 4 + 1,
+        repeated: 3 + 2,
+        constant: &["constrain_eq 0x00 %v229", "constrain_eq 0x01 %v230"],
+        // ECDSA inverts one instead of a zero s. It reads the coordinates of the key, which is not
+        // the identity, instead of an identity sum. So no execution breaks its last four checks.
+        by_reading: &[
+            "constrain_eq %input_jAnnouncement_x %v1",
+            "constrain_eq %input_jAnnouncement_y %v2",
+            "constrain_eq %input_jKey_x %v6",
+            "constrain_eq %input_jKey_y %v7",
+            "assert not(%v89 == %v11)",
+            "assert not(%v100 == %v8)",
+            "assert not(%v198 == %v122)",
+            "assert not(%v209 == %v119)",
+        ],
+        ..Classes::default()
+    });
+}
+
+#[test]
+fn ethereum_address_binds_the_key_concatenation_and_the_digest_slice() {
+    let plan: Plan = serde_json::from_str(PLAN).unwrap();
+    let circuit = IrSource::load(CIRCUIT).unwrap();
+    let state = create_state(&plan, &BTreeMap::new()).unwrap();
+    let execute = |plan: &Plan| {
+        let address = coin_structure::contract::ContractAddress::default();
+        let params = &ledger::structure::INITIAL_PARAMETERS;
+        prepare(plan, &inputs(), &state, params, address).unwrap()
+    };
+    let honest = execute(&plan);
+    check(&honest, &circuit).unwrap();
+    let known = hex::decode("7e5f4552091a69125d5dfcb7b8c2659029395bdf").unwrap();
+    assert_eq!(honest.returns_json()["ethereumAddress"], bytes(&known));
+
+    for position in [0, 19] {
+        let mut values = known.clone();
+        values[position] ^= 1;
+        let mut forged = plan.clone();
+        let result = forged
+            .returns
+            .iter_mut()
+            .find(|r| r.name == "ethereumAddress");
+        result.unwrap().expression = Expr::BytesLiteral { length: 20, values };
+        refused_in(
+            format_args!("changed byte {position}"),
+            execute(&forged).preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
+    }
+
+    let relation: Json = serde_json::from_slice(CIRCUIT).unwrap();
+    let instructions = relation["instructions"].as_array().unwrap();
+    let last = |op: &str| instructions.iter().rposition(|i| i["op"] == op).unwrap();
+    let mut moved = relation.clone();
+    assert_eq!(moved["instructions"][last("slice")]["start"], json!(12));
+    moved["instructions"][last("slice")]["start"] = json!(11);
+    let mut swapped = relation.clone();
+    let parts = &mut swapped["instructions"][last("concat")]["inputs"];
+    parts.as_array_mut().unwrap().reverse();
+    for (name, altered) in [("moved slice", moved), ("swapped concatenation", swapped)] {
+        let altered = IrSource::load(altered.to_string().as_bytes()).unwrap();
+        refused_in(
+            format_args!("{name}"),
+            honest.preimage.check(&altered),
+            "Communications commitment mismatch",
+        );
+    }
+}
+
 #[test]
 #[ignore = "requires fresh SignatureChecks artifacts in NOCTIUM_SIGNATURE_CHECKS_DIR"]
 fn fresh_signature_helpers_bind_known_vectors_and_key_preconditions() -> anyhow::Result<()> {
@@ -896,7 +1444,30 @@ fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
     assert_eq!(execution.preimage.private_transcript.len(), 105);
     let original = execution.preimage.private_transcript[0];
     execution.preimage.private_transcript[0] = original + Fr::from(1u64);
-    assert!(check(&execution, circuit).is_err());
+    refused(
+        execution.preimage.check(circuit),
+        "Communications commitment mismatch",
+    );
+
+    // One signature has one response. The evaluator and the constraints refuse response + k * order.
+    let execution = prepare(plan, &supplied, &initial, params, address).unwrap();
+    let (_, _, response) = jubjub_signature();
+    let transcript = &execution.preimage.private_transcript;
+    let position = transcript
+        .iter()
+        .position(|value| *value == response)
+        .unwrap();
+    let encodings = unreduced_encodings(&supplied["jResponse"]);
+    assert!(!encodings.is_empty());
+    for encoding in encodings {
+        let mut unreduced = supplied.clone();
+        unreduced.insert("jResponse".into(), jubjub_scalar(encoding.to_str_radix(10)));
+        assert!(prepare(plan, &unreduced, &initial, params, address).is_err());
+        let mut altered = execution.preimage.clone();
+        altered.private_transcript[position] =
+            noctium_runtime::canonical_field(&encoding.to_str_radix(10)).unwrap();
+        assert!(altered.check(circuit).is_err(), "response {encoding}");
+    }
 
     let mut high_low_s = supplied.clone();
     high_low_s.insert(
@@ -914,7 +1485,7 @@ fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
     let (announcement, response) = jubjub_identity_announcement_signature();
     let mut identity_announcement = supplied.clone();
     identity_announcement.insert("jAnnouncement".into(), jubjub_point(announcement));
-    identity_announcement.insert("jResponse".into(), json!(field_decimal(response)));
+    identity_announcement.insert("jResponse".into(), jubjub_scalar(field_decimal(response)));
     let identity_announcement =
         prepare(plan, &identity_announcement, &initial, params, address).unwrap();
     check(&identity_announcement, circuit).unwrap();
@@ -947,9 +1518,29 @@ fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
     let zero_p_r = prepare(plan, &zero_p_r, &initial, params, address).unwrap();
     check(&zero_p_r, circuit).unwrap();
     assert_eq!(zero_p_r.returns_json(), returns(true, false, true));
-    let mut zero_s = supplied.clone();
-    zero_s.insert("pS".into(), foreign("Secp256r1Scalar", vec![0; 32]));
-    rejects("zero P-256 s", &zero_s);
+    // Compact 0.38.0 aborts for a zero `s` and for an identity sum. Its main branch returns false
+    // since commit 684e9b0, so that a contract reaches its own branch for an invalid signature.
+    for (name, curve, refused) in [
+        ("k", "Secp256k1", returns(false, true, true)),
+        ("p", "Secp256r1", returns(true, false, true)),
+    ] {
+        let edge = ecdsa_edge(curve);
+        let accepted = returns(true, true, true);
+        for (case, digest, s, expected) in [
+            ("s = 1", &edge.valid_digest, &edge.one, &accepted),
+            ("zero s", &edge.valid_digest, &edge.zero, &refused),
+            ("identity sum", &edge.identity_digest, &edge.one, &refused),
+        ] {
+            let mut changed = supplied.clone();
+            changed.insert(format!("{name}Digest"), digest.clone());
+            changed.insert(format!("{name}R"), edge.r.clone());
+            changed.insert(format!("{name}S"), s.clone());
+            changed.insert(format!("{name}Key"), edge.key.clone());
+            let execution = prepare(plan, &changed, &initial, params, address).unwrap();
+            check(&execution, circuit).unwrap();
+            assert_eq!(&execution.returns_json(), expected, "{curve} {case}");
+        }
+    }
     let mut identity_k = supplied.clone();
     identity_k.insert("kKey".into(), foreign("Secp256k1Point", vec![0; 33]));
     rejects("identity secp256k1 key", &identity_k);
@@ -968,24 +1559,6 @@ fn check_signature_vectors(plan: &Plan, circuit: &IrSource) {
     let mut identity_eth = supplied.clone();
     identity_eth.insert("ethKey".into(), foreign("Secp256k1Point", vec![0; 33]));
     rejects("identity Ethereum key", &identity_eth);
-
-    let mut computed_identity = supplied;
-    let mut digest_one = vec![0; 32];
-    digest_one[31] = 1;
-    let mut scalar_one = vec![0; 32];
-    scalar_one[0] = 1;
-    computed_identity.insert("kDigest".into(), bytes(&digest_one));
-    computed_identity.insert("kR".into(), foreign("Secp256k1Scalar", scalar_one.clone()));
-    computed_identity.insert("kS".into(), foreign("Secp256k1Scalar", scalar_one));
-    computed_identity.insert(
-        "kKey".into(),
-        foreign(
-            "Secp256k1Point",
-            hex::decode("0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
-                .unwrap(),
-        ),
-    );
-    rejects("computed identity ECDSA point", &computed_identity);
 }
 
 #[test]
@@ -999,16 +1572,19 @@ fn ordinary_ethereum_address_matches_pinned_compact_and_checks_typed_boundary() 
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let cases = oracle["cases"].as_array().expect("Compact case array");
     assert_eq!(cases.len(), 3);
     assert!(oracle["identityRejected"].as_bool().unwrap());
     let case_ids = ["generator", "double-generator", "negative-double-generator"];
 
     let plan: Plan = serde_json::from_str(PLAN)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     let circuit = IrSource::load(CIRCUIT)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -1052,13 +1628,19 @@ fn ordinary_ethereum_address_matches_pinned_compact_and_checks_typed_boundary() 
 
     let mut identity = inputs();
     identity.insert("ethKey".into(), foreign("Secp256k1Point", vec![0; 33]));
-    assert!(prepare(&plan, &identity, &initial, params, contract).is_err());
+    refused(
+        prepare(&plan, &identity, &initial, params, contract),
+        "helper assertion failed",
+    );
 
     let mut malformed = inputs();
     let mut encoded =
         hex::decode("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")?;
     encoded[0] = 4;
     malformed.insert("ethKey".into(), foreign("Secp256k1Point", encoded));
-    assert!(prepare(&plan, &malformed, &initial, params, contract).is_err());
+    refused(
+        prepare(&plan, &malformed, &initial, params, contract),
+        "invalid input 'ethKey': Invalid Secp256k1Point encoding",
+    );
     Ok(())
 }

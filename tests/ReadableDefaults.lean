@@ -31,7 +31,7 @@ end
 noctium_witness_circuit curveDefaults where
   let jubjubScalarValue : JubjubScalar := default(JubjubScalar)
   prove eq(jubjubScalarToNative(jubjubScalarValue),
-    jubjubScalarToNative(jubjubScalarFromNative(0)))
+    jubjubScalarToNative(reduceToJubjubScalar(0)))
   let jubjubPointValue : JubjubPoint := default(JubjubPoint)
   let jubjubIdentity := jubjubFromCoordinates(0, 1)
   prove boolAnd(
@@ -92,7 +92,7 @@ private def outputTerms? : Option (List (ResultType × Term)) := do
 #guard (Noctium.Witness.compile curveDefaults.__program
   "noctium.witness-circuit.ReadableDefaults.curveDefaults.v1").isOk
 
-/- error: byte default exceeds the materialization budget -/
+/-- error: byte default exceeds the materialization budget -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit oversizedBytesDefault where
   output value := default(Bytes 16777216)

@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SDK = runpy.run_path(str(HERE / "check-sdk-operation-registry.py"))
 SOURCE_AGREEMENT = runpy.run_path(str(HERE / "check-sdk-source-agreement.py"))
+NAMED = runpy.run_path(str(HERE / "sdk_named_readback.py"))
 PAIR_SOURCE = SOURCE_AGREEMENT["PROFILES"]["pair-source"]
 PROVIDER = runpy.run_path(str(HERE / "check-sdk-pair-provider.py"))
 VERIFY = SOURCE_AGREEMENT["VERIFY"]
@@ -17,15 +18,15 @@ digest = SDK["digest"]
 OPERATIONS = ("TypedWitness.PairWitness.claim", "TypedWitness.PairCallArguments.claim")
 SCOPE = "pair-registration"
 SOURCE = "proofs/SDKPairRegistration.lean"
-SOURCE_SHA256 = "f48c4ef4e372130e6f062c2984cbbd21e485b63fc55c391bb79e3c8507f08938"
+SOURCE_SHA256 = "edca3e019973e68329d33903fa6c7c4d0a36c6921133b55a2bc0c9ba4df07233"
 FRAME, FRAME_SHA256 = PAIR_SOURCE["FRAME"], PAIR_SOURCE["FRAME_SHA256"]
 DRIVER = "scripts/proofs/SDKPairRegistration.lean"
 RETAINED = "docs/development/sdk-pair-registration.json"
-REPORT = "6c71628ae4023a9508c9c02fc5afb33c22740128f39d0c664006bc4b66bf5e4a"
+REPORT = "ecfd8c8b70bdc6a955cad1caf90083c60ab49c8f3bdc78da2bf104632efcae6d"
 MODEL = VERIFY["MODEL"]
-PROOFS = "4154da8cc0a95f2651eb9c53894fd184c4e9d8be323b3f2147024c6a1ab46698"
+PROOFS = "bdfcd773d86fe4afe06bbd732618da531a6f6d1e82183114c0d28f299e28298b"
 REPLAY_RECEIPT = "docs/development/sdk-pair-registration-replay.json"
-REPLAY_RECEIPT_SHA256 = "df8ffe644abff8da6cc65db94175e0d767261ce9208c0069b484663b034dc036"
+REPLAY_RECEIPT_SHA256 = "b5ed65748f14968d3dd2c5a99668addbedd42ca1be6ccd792120a97d53c45012"
 REPLAY_FILENAME = "replay.json"
 DIAGNOSTIC = b"Pair registration checked both claims, compiled controls, five changes and four refusals.\n"
 SUPPORT = {
@@ -37,8 +38,8 @@ SUPPORT = {
     PROVIDER["RETAINED"]: PROVIDER["REPORT"],
     "proofs/SDKPairWitnessControl.lean": PROVIDER["SUPPORT"]["proofs/SDKPairWitnessControl.lean"],
     DRIVER: "a21276270835f31556d27d03abcbb115acbeac419510fd470f3bf90f88537ef2",
-    "Noctium/Witness.lean": "cafec0e8da5ef94cbca7fff2a58482b8173031a5d7622f18e356b7bb6ef4b8b2",
-    "Noctium/Backend/Zkir.lean": "d3936697b0fa478cdf88b66d8bb4ec0a59ed910c9d92878d69de2694cc0c837e",
+    "Noctium/Witness.lean": "82e6d8a22d055eb279f9ab7768fe7883f281f8ba16ed2b2b17467960de37bf8a",
+    "Noctium/Backend/Zkir.lean": "160b74a717f219678d27c5a5c1231c2eff3900778a27054c40e2f4b69468700b",
     "scripts/proofs/AuditObserverExport.lean": "91d97e666b1942e85298925d96426c6136bfc735df5f54d3ac3b3d59061bc8f6",
     "Noctium/Verification/GenericStateExportAudit.lean": "af435a7064882fa2a0a0b6f98fc8737d5e4d6bd9ffffa1b6560918e18d04c56f",
 }
@@ -68,19 +69,17 @@ def artifact_snapshot(directory):
     }
 
 
-def receipt_bytes(artifact_sha256_by_operation, source_report_sha256, diagnostic_sha256, proof_report_sha256):
-    receipt = {
-        "schemaVersion": 1,
+def receipt_bytes(artifact_sha256_by_operation, reports, run):
+    return NAMED["render"]({
+        "schemaVersion": 2,
+        **run,
+        **reports,
         "registrySha256": SDK["registry_pin"],
         "operations": {
             operation: {"entrypointIndex": 0, "artifactSha256": artifacts}
             for operation, artifacts in artifact_sha256_by_operation.items()
         },
-        "sourceReportSha256": source_report_sha256,
-        "diagnosticSha256": diagnostic_sha256,
-        "proofReportSha256": proof_report_sha256,
-    }
-    return (json.dumps(receipt, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    })
 
 
 def check_replay_receipt(root, artifact_sha256_by_operation):
@@ -91,18 +90,23 @@ def check_replay_receipt(root, artifact_sha256_by_operation):
     raw = path.read_bytes()
     if digest(raw) != REPLAY_RECEIPT_SHA256:
         raise ValueError("unexpected pair registration replay receipt")
-    expected = receipt_bytes(artifact_sha256_by_operation, PAIR_SOURCE["REPORT"], digest(DIAGNOSTIC), REPORT)
+    receipt = json.loads(raw)
+    expected = receipt_bytes(artifact_sha256_by_operation, {
+        "sourceReportSha256": PAIR_SOURCE["REPORT"],
+        "diagnosticSha256": digest(DIAGNOSTIC),
+        "proofReportSha256": REPORT,
+    }, NAMED["run_identity"](path, receipt, ROOT))
     if raw != expected:
         raise ValueError("pair registration replay receipt does not match the selected artifacts")
-    return json.loads(raw)
+    return receipt
 
 
 def replay(directory, artifacts, exporter):
     directory = directory.resolve()
     artifacts = artifacts.absolute()
+    run = NAMED["committed_identity"](ROOT)
     check_inputs(ROOT)
     snapshot = artifact_snapshot(artifacts)
-    check_replay_receipt(ROOT, snapshot)
 
     lean = ["lean", "-DElab.async=false", "-DwarningAsError=true"]
     target = directory.parent / "imports" / Path(SOURCE).with_suffix(".olean")
@@ -121,11 +125,21 @@ def replay(directory, artifacts, exporter):
 
     check_inputs(ROOT)
     verified_report = digest((directory / "report.json").read_bytes())
-    receipt = receipt_bytes(artifact_snapshot(artifacts), syntax_pin, digest(diagnostic), verified_report)
-    if digest(receipt) != REPLAY_RECEIPT_SHA256:
-        raise ValueError("unexpected pair registration replay receipt")
-    with (directory / REPLAY_FILENAME).open("xb") as stream:
-        stream.write(receipt)
+    if verified_report != REPORT:
+        raise ValueError("the pair registration proof report changed after its audit")
+    if artifact_snapshot(artifacts) != snapshot:
+        raise ValueError("the artifacts changed during the pair registration replay")
+    if NAMED["committed_identity"](ROOT) != run:
+        raise ValueError("the checkout changed during the pair registration replay")
+    receipt = directory / REPLAY_FILENAME
+    with receipt.open("xb") as stream:
+        stream.write(receipt_bytes(snapshot, {
+            "sourceReportSha256": syntax_pin,
+            "diagnosticSha256": digest(diagnostic),
+            "proofReportSha256": verified_report,
+        }, run))
+    check_replay_receipt(ROOT, snapshot)
+    NAMED["repeated"](receipt, ROOT / REPLAY_RECEIPT, ROOT)
 
 
 if __name__ == "__main__":

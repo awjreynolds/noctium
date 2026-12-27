@@ -12,19 +12,15 @@ private theorem readMap_step_eq_runEffect (ctx : EvalContext) (env : EvalEnv)
       runEffectWithEnv ctx (.readMap name destination keyTy valueTy keyExpr) env state := by
   change runEffectsWithEnv ctx
     [.readMap name destination keyTy valueTy keyExpr] env state = _
-  exact runEffectsWithEnv_singleton_no_writeTarget ctx
-    (.readMap name destination keyTy valueTy keyExpr) env state rfl
+  exact runEffectsWithEnv_singleton ctx
+    (.readMap name destination keyTy valueTy keyExpr) env state
 
 /-- Normalize source-only metadata for the legacy scalar proof schema.
-Spans and sealing do not affect slot encoding. Direct cell alignment remains
-intact because it controls whether a cell has a supported scalar encoding. -/
+Spans and sealing do not affect slot encoding. -/
 def eraseSpan (declaration : StateDecl) : StateDecl :=
   { declaration with
     sealed := false
-    span := {}
-    cellAlignment? := match declaration.kind with
-      | .cell _ => declaration.cellAlignment?
-      | _ => none }
+    span := {} }
 
 def eraseSpans (declarations : List StateDecl) : List StateDecl :=
   declarations.map eraseSpan
@@ -33,8 +29,8 @@ theorem encodeDeclaration_eraseSpan (state : LedgerState) (declaration : StateDe
     encodeDeclaration state (eraseSpan declaration) =
       encodeDeclaration state declaration := by
   cases declaration with
-  | mk name kind sealed span cellAlignment? =>
-    cases kind <;> cases cellAlignment? <;> rfl
+  | mk name kind sealed span =>
+    cases kind <;> rfl
 
 theorem encodeState_eraseSpans (declarations : List StateDecl)
     (state : LedgerState) :
@@ -80,16 +76,14 @@ theorem erased_at_cell (declarations : List StateDecl) (slot : Nat)
     (declaration : StateDecl) (name : String) (ty : Ty)
     (found : declarations[slot]? = some declaration)
     (named : declaration.name = name)
-    (kind : declaration.kind = .cell ty)
-    (alignment : declaration.cellAlignment? = none) :
+    (kind : declaration.kind = .cell ty) :
     (eraseSpans declarations)[slot]? = some {name, kind := .cell ty} := by
   rw [eraseSpans_at declarations slot declaration found]
   cases declaration with
-  | mk actual actualKind sealed span cellAlignment? =>
-    simp only at named kind alignment
+  | mk actual actualKind sealed span =>
+    simp only at named kind
     subst actual
     subst actualKind
-    subst cellAlignment?
     rfl
 
 /-- Source lookup and Impact slot lookup select the same declaration. -/
@@ -103,45 +97,6 @@ theorem find_declaration_slot (declarations : List StateDecl) (name : String)
   | none => simp [located] at found
   | some slot => exact ⟨slot, rfl, by simpa [located] using found⟩
 
-theorem encoded_cell_alignment_none (declarations : List StateDecl)
-    (state : LedgerState) (items : List Slot) (slot : Nat)
-    (declaration : StateDecl) (ty : Ty)
-    (found : declarations[slot]? = some declaration)
-    (kind : declaration.kind = .cell ty)
-    (encoded : encodeState declarations state = some items) :
-    declaration.cellAlignment? = none := by
-  have inRange : slot < declarations.length := by
-    by_cases inside : slot < declarations.length
-    · exact inside
-    · have missing := List.getElem?_eq_none (l := declarations) (i := slot)
-        (Nat.le_of_not_gt inside)
-      rw [missing] at found
-      contradiction
-  have itemRange : slot < items.length := by
-    rw [encodeState_length declarations state items encoded]
-    exact inRange
-  have slotEncoding := encodeState_slot declarations state items slot encoded
-  rw [found] at slotEncoding
-  simp only [Option.bind_some] at slotEncoding
-  cases alignment : declaration.cellAlignment? with
-  | none => rfl
-  | some value =>
-    have absent : items[slot]? = none := by
-      simpa [encodeDeclaration, kind, alignment] using slotEncoding
-    exact False.elim ((Nat.not_le_of_gt itemRange)
-      (List.getElem?_eq_none_iff.mp absent))
-
-/-- A successfully encoded source cell selected by name uses scalar alignment. -/
-theorem encoded_named_cell_alignment_none (declarations : List StateDecl)
-    (state : LedgerState) (items : List Slot) (name : String)
-    (declaration : StateDecl) (ty : Ty)
-    (found : declarations.find? (·.name == name) = some declaration)
-    (kind : declaration.kind = .cell ty)
-    (encoded : encodeState declarations state = some items) :
-    declaration.cellAlignment? = none := by
-  obtain ⟨slot, _, atSlot⟩ := find_declaration_slot declarations name declaration found
-  exact encoded_cell_alignment_none declarations state items slot declaration ty atSlot kind encoded
-
 theorem erased_at_map (declarations : List StateDecl) (slot : Nat)
     (declaration : StateDecl) (name : String) (keyTy valueTy : Ty)
     (found : declarations[slot]? = some declaration)
@@ -151,7 +106,7 @@ theorem erased_at_map (declarations : List StateDecl) (slot : Nat)
       some {name, kind := .map keyTy valueTy} := by
   rw [eraseSpans_at declarations slot declaration found]
   cases declaration with
-  | mk actual actualKind sealed span cellAlignment? =>
+  | mk actual actualKind sealed span =>
     simp only at named kind
     subst actual
     subst actualKind
@@ -172,13 +127,11 @@ theorem readCell_source_typed (declarations : List StateDecl)
     ∃ value,
       state.cells.lookup name = some (Value.pack ty value) ∧
       ScalarNormalization.Canonical ty value ∧
-      expected = field (NativeRelation.scalar (number ty value)) ∧
+      expected = storedCell ty value ∧
       after = ⟨[.vector items], reads ++ [expected]⟩ := by
-  have alignment := encoded_cell_alignment_none declarations state items slot
-    declaration ty found kind encoded
   exact GenericStateVM.readCell_source_typed (eraseSpans declarations)
     state items slot name ty expected reads after
-    (erased_at_cell declarations slot declaration name ty found named kind alignment)
+    (erased_at_cell declarations slot declaration name ty found named kind)
     (by rw [encodeState_eraseSpans]; exact encoded) accepted
 
 /-- A checked scalar map read authenticates its value against the current
@@ -187,7 +140,7 @@ theorem readMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (declarations : List StateDecl) (state : LedgerState)
     (items : List Slot) (slot : Nat) (declaration : StateDecl)
     (name destination : String) (keyTy valueTy : Ty) (keyExpr : Expr keyTy)
-    (key : keyTy.Denote) (expected : NativeRelation.Scalar) (reads : List Cell) (after : Machine)
+    (key : keyTy.Denote) (expected : Cell) (reads : List Cell) (after : Machine)
     (found : declarations[slot]? = some declaration)
     (named : declaration.name = name)
     (kind : declaration.kind = .map keyTy valueTy)
@@ -195,16 +148,16 @@ theorem readMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (modulus : ctx.modulus = Field.modulus)
     (keyEval : keyExpr.eval ctx env = .ok key)
     (keyCanonical : ScalarNormalization.Canonical keyTy key)
-    (accepted : run (GenericStateVM.readMapOps slot (NativeRelation.scalar (number keyTy key)) expected)
+    (accepted : run (GenericStateVM.readMapOps slot (storedCell keyTy key) expected)
       ⟨[.vector items], reads⟩ = some after) :
     ∃ value : valueTy.Denote,
       SourceEffects.step ctx (.readMap name destination keyTy valueTy keyExpr) (env, state) =
         .ok ((destination, Value.pack valueTy value) :: env, state) ∧
       ScalarNormalization.Canonical valueTy value ∧
-      expected = NativeRelation.scalar (number valueTy value) ∧
-      after = ⟨[.vector items], reads ++ [field expected]⟩ := by
+      expected = storedCell valueTy value ∧
+      after = ⟨[.vector items], reads ++ [expected]⟩ := by
   obtain ⟨nativeEntries, nativeSlot, nativeLookup, nativeAfter⟩ :=
-    GenericStateVM.readMap_sound items slot (NativeRelation.scalar (number keyTy key))
+    GenericStateVM.readMap_sound items slot (storedCell keyTy key)
       expected reads after accepted
   have slotEncoding := encodeState_slot declarations state items slot encoded
   rw [found, nativeSlot] at slotEncoding
@@ -223,8 +176,8 @@ theorem readMap_source_step (ctx : EvalContext) (env : EvalEnv)
     | some cell =>
       simp only [sourceLookup, Option.bind_some, valueEncoding, Option.map_some] at matching
       obtain ⟨value, typed, canonical, cellShape⟩ := encodeValue_source valueTy raw cell valueEncoding
-      have valueMatches : expected = NativeRelation.scalar (number valueTy value) := by
-        exact (Option.some.inj matching).symm.trans (congrArg Cell.value cellShape)
+      have valueMatches : expected = storedCell valueTy value := by
+        exact (Option.some.inj matching).symm.trans cellShape
       refine ⟨value, ?_, canonical, valueMatches, nativeAfter⟩
       rw [readMap_step_eq_runEffect ctx env state name destination keyTy valueTy keyExpr]
       cases valueTy with
@@ -315,11 +268,11 @@ theorem readMap_source_native (ctx : EvalContext) (env : EvalEnv)
       ScalarNormalization.Canonical valueTy value ∧
       sourceAfter = ((destination, Value.pack valueTy value) :: env, state) ∧
       run (GenericStateVM.readMapOps slot
-        (NativeRelation.scalar (number keyTy key))
-        (NativeRelation.scalar (number valueTy value)))
+        (storedCell keyTy key)
+        (storedCell valueTy value))
         ⟨[.vector items], reads⟩ =
           some ⟨[.vector items], reads ++
-            [field (NativeRelation.scalar (number valueTy value))]⟩ := by
+            [storedCell valueTy value]⟩ := by
   obtain ⟨key, sourceEntries, raw, sourceValue, keyEval, sourceMap, sourceLookup,
       sourceTyped, sourceFrame⟩ :=
     source_readMap_step_result ctx env state name destination keyTy valueTy keyExpr
@@ -337,18 +290,16 @@ theorem readMap_source_native (ctx : EvalContext) (env : EvalEnv)
   have sameValue : sourceValue = encodedValue :=
     Option.some.inj (sourceTyped.symm.trans encodedTyped)
   subst sourceValue
-  have valueScalar : valueCell.value = NativeRelation.scalar (number valueTy encodedValue) :=
-    congrArg Cell.value valueShape
   have mapLookup := sourceMap_lookup keyTy valueTy sourceEntries nativeEntries
     key keyCanonical mapped
   rw [sourceLookup] at mapLookup
-  simp only [Option.bind_some, valueEncoding, Option.map_some, valueScalar] at mapLookup
+  simp only [Option.bind_some, valueEncoding, valueShape] at mapLookup
   have nativeLookup : nativeEntries.lookup
-      (NativeRelation.scalar (number keyTy key)) =
-        some (NativeRelation.scalar (number valueTy encodedValue)) := mapLookup.symm
+      (storedCell keyTy key) =
+        some (storedCell valueTy encodedValue) := mapLookup.symm
   have read := GenericStateVM.readMap_exact items slot nativeEntries
-    (NativeRelation.scalar (number keyTy key))
-    (NativeRelation.scalar (number valueTy encodedValue)) reads nativeSlot nativeLookup
+    (storedCell keyTy key)
+    (storedCell valueTy encodedValue) reads nativeSlot nativeLookup
   exact ⟨key, encodedValue, keyEval, keyCanonical, valueCanonical, sourceFrame, read⟩
 
 /-- A source absence check has the same checked native result for arbitrary
@@ -365,7 +316,7 @@ theorem requireAbsent_source_step (ctx : EvalContext) (env : EvalEnv)
     (keyEval : keyExpr.eval ctx env = .ok key)
     (canonical : ScalarNormalization.Canonical keyTy key)
     (accepted : run (GenericStateVM.requireAbsentOps slot
-      (NativeRelation.scalar (number keyTy key)))
+      (storedCell keyTy key))
       ⟨[.vector items], reads⟩ = some after) :
     SourceEffects.step ctx (.requireAbsent name keyTy keyExpr) (env, state) =
       .ok (env, state) ∧
@@ -388,33 +339,25 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (distinct : declarations.Pairwise
       (fun left right => left.name ≠ right.name))
     (encoded : encodeState declarations state = some items)
-    (slotBound : declarations.length < Field.modulus)
-    (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
-    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
-      binding.names.contains name = false)
+    (slotBound : declarations.length ≤ Backend.Impact.rootSegmentLength)
     (evaluated : expression.eval ctx env = .ok value)
     (canonical : ScalarNormalization.Canonical ty value) :
     ∃ next,
       SourceEffects.step ctx (.writeCell name ty expression) (env, state) =
         .ok (env, next) ∧
       encodeState declarations next =
-        some (items.set slot (.cell (field
-          (NativeRelation.scalar (number ty value))))) ∧
+        some (items.set slot (.cell (storedCell ty value))) ∧
       run (GenericStateVM.writeCellOps slot
-        (field (NativeRelation.scalar (number ty value))))
+        (storedCell ty value))
         ⟨[.vector items], reads⟩ =
-        some ⟨[.vector (items.set slot (.cell (field
-          (NativeRelation.scalar (number ty value)))))], reads⟩ := by
-  have alignment := encoded_cell_alignment_none declarations state items slot
-    declaration ty found kind encoded
+        some ⟨[.vector (items.set slot (.cell (storedCell ty value)))], reads⟩ := by
   obtain ⟨next, source, successor, native⟩ :=
     GenericStateVM.writeCell_source_step ctx env (eraseSpans declarations)
       state items slot name ty expression value reads
-      (erased_at_cell declarations slot declaration name ty found named kind alignment)
+      (erased_at_cell declarations slot declaration name ty found named kind)
       (eraseSpans_distinct declarations distinct)
       (by rw [encodeState_eraseSpans]; exact encoded)
-      (by simpa [eraseSpans_length] using slotBound) unboundTarget v2Unbound evaluated canonical
+      (by simpa [eraseSpans_length] using slotBound) evaluated canonical
   exact ⟨next, source, by simpa only [encodeState_eraseSpans] using successor,
     native⟩
 
@@ -432,37 +375,30 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (distinct : declarations.Pairwise
       (fun left right => left.name ≠ right.name))
     (encoded : encodeState declarations state = some items)
-    (slotBound : declarations.length < Field.modulus)
-    (sourceTargetAllowed : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧
-        (name ≠ binding.pages ∨
-          (state.cells.lookup binding.marker = some (.bool false) ∧
-            ¬ state.pagedPublished.contains binding.root)))
-    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
-      binding.names.contains name = false)
+    (slotBound : declarations.length ≤ Backend.Impact.rootSegmentLength)
     (keyEval : keyExpr.eval ctx env = .ok key)
     (valueEval : valueExpr.eval ctx env = .ok value)
     (keyCanonical : ScalarNormalization.Canonical keyTy key)
     (valueCanonical : ScalarNormalization.Canonical valueTy value) :
     ∃ (next : LedgerState)
-      (encodedEntries : List (NativeRelation.Scalar × NativeRelation.Scalar)),
+      (encodedEntries : List (Cell × Cell)),
       SourceEffects.step ctx (.writeMap name keyTy valueTy keyExpr valueExpr)
         (env, state) = .ok (env, next) ∧
       encodeState declarations next =
         some (items.set slot (.map
-          ((NativeRelation.scalar (number keyTy key),
-            NativeRelation.scalar (number valueTy value)) ::
+          ((storedCell keyTy key,
+            storedCell valueTy value) ::
           encodedEntries.filter (fun pair => pair.1 !=
-            NativeRelation.scalar (number keyTy key))))) ∧
+            storedCell keyTy key)))) ∧
       run (GenericStateVM.writeMapOps slot
-        (NativeRelation.scalar (number keyTy key))
-        (NativeRelation.scalar (number valueTy value)))
+        (storedCell keyTy key)
+        (storedCell valueTy value))
         ⟨[.vector items], reads⟩ =
         some ⟨[.vector (items.set slot (.map
-          ((NativeRelation.scalar (number keyTy key),
-            NativeRelation.scalar (number valueTy value)) ::
+          ((storedCell keyTy key,
+            storedCell valueTy value) ::
           encodedEntries.filter (fun pair => pair.1 !=
-            NativeRelation.scalar (number keyTy key)))))], reads⟩ := by
+            storedCell keyTy key))))], reads⟩ := by
   obtain ⟨next, entries, source, successor, native⟩ :=
     GenericStateVM.writeMap_source_step ctx env (eraseSpans declarations)
       state items slot name keyTy valueTy keyExpr valueExpr key value reads
@@ -470,7 +406,7 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
       (eraseSpans_distinct declarations distinct)
       (by rw [encodeState_eraseSpans]; exact encoded)
       (by simpa [eraseSpans_length] using slotBound)
-      sourceTargetAllowed v2Unbound keyEval valueEval keyCanonical valueCanonical
+      keyEval valueEval keyCanonical valueCanonical
   exact ⟨next, entries, source,
     by simpa only [encodeState_eraseSpans] using successor, native⟩
 

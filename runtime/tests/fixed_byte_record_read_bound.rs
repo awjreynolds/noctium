@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::{Context, Result};
 use base_crypto::{
     fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom},
@@ -10,7 +8,7 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::{
     semantics::{TransactionContext, TransactionResult},
-    structure::{ContractDeploy, LedgerParameters, LedgerState, StandardTransaction, Transaction},
+    structure::{ContractDeploy, LedgerState, StandardTransaction, Transaction},
     verify::WellFormedStrictness,
 };
 use noctium_runtime::{
@@ -137,8 +135,7 @@ fn fixed_byte_record_lookup_proof_is_bound_to_exact_ledger_record() -> Result<()
     let store = operation(&store_directory, "store")?;
     let verifier: transient_crypto::proofs::VerifierKey =
         tagged_deserialize(&mut bundle.file(Role::VerifierKey)?)?;
-    let mut ledger_parameters: LedgerParameters =
-        tagged_deserialize(&mut bundle.file(Role::LedgerParameters)?)?;
+    let mut ledger_parameters = ledger::structure::INITIAL_PARAMETERS.clone();
     ledger_parameters.fee_prices.overall_price =
         base_crypto::cost_model::FixedPoint::from_u64_div(42, 1);
     let proof_parameters = TrustedParameters::from_bytes(

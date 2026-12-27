@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -97,6 +98,9 @@ fn composite_defaults_decode_to_typed_zero_values_and_bind_them() -> Result<()> 
     )?;
     let (changed_commitment, _) = changed.preimage.communications_commitment.unwrap();
     assert_ne!(changed_commitment, original_commitment);
-    assert!(check(&changed, &circuit).is_err());
+    refused(
+        changed.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

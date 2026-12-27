@@ -20,7 +20,7 @@ def lowering : Except Diagnostic (Impact.Plan × Json) :=
     .rangeAndAssertions
 
 def planJson (plan : Impact.Plan) : Json :=
-  Compiler.nativePlanJson TargetProfile.selected321 `BoundedScalars BoundedScalars.state
+  Compiler.nativePlanJson TargetProfile.current `BoundedScalars BoundedScalars.state
     BoundedScalars.constructor (Passes.pruneEntrypoint «entry») plan Bool.false []
 
 def fileBytes (content : String) : ArtifactBytes.Bytes := (content ++ "\n").toUTF8.data.toList
@@ -60,10 +60,11 @@ def expectedPlan (referencePlan : Json) : Json :=
   let operations := (referencePlan.getObjVal? "operations").toOption.getD .null
   json% {
     "schemaVersion":1,
-    "target":"midnight-ledger-9-zkir-3.2.1",
-    "targetProfile":$(toJson TargetProfile.selected321),
+    "target":"midnight-ledger-10-zkir-4.0.0-rc.2",
+    "targetProfile":$(toJson TargetProfile.current),
     "contractName":"BoundedScalars", "entrypoint":"apply",
     "nativeCircuitFile":"BoundedScalars.apply.zkir",
+    "stateLayout":$(NativeRelationJson.checkedLayout),
     "state":[{"kind":{"cell":"UIntRange<511>"},"name":"total"}],
     "circuit":{
       "name":"boundedRelation",
@@ -76,8 +77,8 @@ def expectedPlan (referencePlan : Json) : Json :=
       "constraints":[{"tag":"eq","left":$(sum),"right":$(sum)},
         {"tag":"eq","left":$(sum),"right":$(expected)}]},
     "guards":[{"tag":"eq",
-      "left":{"tag":"cast","type":"Native","value":{"name":"old","tag":"reference"}},
-      "right":{"tag":"constant","value":"0"}}],
+      "left":{"tag":"reference","name":"old"},
+      "right":{"tag":"uint","maximum":"510","value":"0"}}],
     "reads":[{"name":"expected","type":"UIntRange<511>"},{"name":"old","type":"UIntRange<511>"}],
     "operations":$(operations)}
 

@@ -1,20 +1,21 @@
 {"targetProfile":
- {"zkir": "3.2.1",
-  "zkStdlib": "2.4.0",
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
   "schemaVersion": 1,
-  "qualification": "selected-native-subset-qualified",
-  "proofServer": "9.0.0",
-  "onchainRuntime": "4.0.1",
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
   "nativeSource":
-  {"tag": "zkir-3.2.1",
-   "revision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
    "repository": "https://github.com/midnightntwrk/midnight-zkir",
-   "reportedCliVersion": "midnight-zkir 3.2.0",
-   "declaredCrateVersion": "3.2.0"},
-  "name": "midnight-ledger-9-zkir-3.2.1",
-  "ledger": "9.1.0.1",
-  "circuits": "7.3.0"},
- "target": "midnight-ledger-9-zkir-3.2.1",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state": [{"name": "balance", "kind": {"cell": "Native"}}],
  "schemaVersion": 1,
  "returns":
@@ -35,7 +36,7 @@
    {"storage": false,
     "op": "push",
     "expression": {"value": "0", "tag": "constant"},
-    "alignment": "field"},
+    "alignment": "bytes:1"},
    "op": "guarded",
    "guard":
    {"value": {"value": true, "tag": "bool"},
@@ -98,51 +99,38 @@
     "type": "Native",
     "name": "result",
     "expression":
-    {"value": {"tag": "reference", "name": "enabled"},
-     "tag": "let",
-     "name": "$helper0",
+    {"tag": "lets",
      "body":
-     {"value": {"tag": "reference", "name": "value"},
-      "tag": "let",
-      "name": "$helper1",
-      "body":
-      {"value": {"tag": "reference", "name": "$helper1"},
-       "tag": "let",
-       "name": "$helper2",
+     {"yes":
+      {"tag": "assertThen",
+       "condition":
+       {"yes":
+        {"tag": "eq",
+         "right": {"value": "7", "tag": "constant"},
+         "left": {"tag": "reference", "name": "$helper1"}},
+        "tag": "select",
+        "no": {"value": true, "tag": "bool"},
+        "condition": {"tag": "reference", "name": "$helper3"}},
        "body":
-       {"value": {"tag": "reference", "name": "$helper0"},
+       {"value":
+        {"value":
+         {"yes": {"tag": "reference", "name": "$helper1"},
+          "tag": "select",
+          "no": {"value": "0", "tag": "constant"},
+          "condition": {"tag": "reference", "name": "$helper3"}},
+         "type": "UIntRange<8>",
+         "tag": "cast"},
         "tag": "let",
-        "name": "$helper3",
-        "body":
-        {"yes":
-         {"value": {"value": "99", "tag": "constant"},
-          "tag": "let",
-          "name": "$helper4",
-          "body":
-          {"tag": "assertThen",
-           "condition":
-           {"yes":
-            {"tag": "eq",
-             "right": {"value": "7", "tag": "constant"},
-             "left": {"tag": "reference", "name": "$helper1"}},
-            "tag": "select",
-            "no": {"value": true, "tag": "bool"},
-            "condition": {"tag": "reference", "name": "$helper3"}},
-           "body":
-           {"value":
-            {"value":
-             {"yes": {"tag": "reference", "name": "$helper1"},
-              "tag": "select",
-              "no": {"value": "0", "tag": "constant"},
-              "condition": {"tag": "reference", "name": "$helper3"}},
-             "type": "UIntRange<8>",
-             "tag": "cast"},
-            "tag": "let",
-            "name": "$helper5",
-            "body": {"tag": "reference", "name": "$helper2"}}}},
-         "tag": "select",
-         "no": {"tag": "reference", "name": "$helper2"},
-         "condition": {"tag": "reference", "name": "$helper3"}}}}}}}],
+        "name": "$helper5",
+        "body": {"tag": "reference", "name": "$helper2"}}},
+      "tag": "select",
+      "no": {"tag": "reference", "name": "$helper2"},
+      "condition": {"tag": "reference", "name": "$helper3"}},
+     "bindings":
+     [["$helper0", {"tag": "reference", "name": "enabled"}],
+      ["$helper1", {"tag": "reference", "name": "value"}],
+      ["$helper2", {"tag": "reference", "name": "$helper1"}],
+      ["$helper3", {"tag": "reference", "name": "$helper0"}]]}}],
   "name": "nativeBranchValues",
   "inputs":
   [{"visibility": "private", "type": "Bool", "name": "enabled"},

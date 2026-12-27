@@ -6,14 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/list-pop-front.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/list-pop-front.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/, `expected pinned Compact 0.36.1 compiler, got ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/, `expected pinned Compact 0.38.0 compiler, got ${compilerVersion}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/ListPopFront.compact');
@@ -23,10 +23,10 @@ const scratch = mkdtempSync(join(experiments, '749-compact-'));
 
 try {
   const generated = join(scratch, 'generated');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -63,14 +63,6 @@ try {
     const [result] = await invoke('inspectNested', state, owner);
     assert.deepEqual(result, [length, present, value]);
   };
-  const expectRejectedRead = async (name, state, ...args) => {
-    const before = stateBytes(state);
-    const submitted = contextFor(name, state);
-    await assert.rejects(async () => contract.circuits[name](submitted, ...args), /tried to idx/);
-    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), before,
-      `${name} rejection changed the submitted query state`);
-    assert.deepEqual(stateBytes(state), before, `${name} rejection changed the predecessor`);
-  };
   const ledgerFields = (state) => {
     const fields = state.state.asArray();
     assert.ok(fields, 'expected a two-field contract state array');
@@ -84,7 +76,6 @@ try {
   };
 
   const [, initializedRoot] = await invoke('initializeStandalone', currentContractState.data);
-  const initialNestedSummary = ledgerFields(initializedRoot)[1].toString(false);
   const beforeSkippedStandalone = stateBytes(initializedRoot);
   const [, inactiveRoot] = await invoke('popStandalone', initializedRoot, false);
   assert.deepEqual(stateBytes(inactiveRoot), beforeSkippedStandalone,
@@ -104,25 +95,18 @@ try {
 
   const beforeActiveStandalone = stateBytes(initializedRoot);
   const [, activeEmptyRoot] = await invoke('popStandalone', initializedRoot, true);
-  assert.notDeepEqual(stateBytes(activeEmptyRoot), beforeActiveStandalone,
-    'active empty standalone pop must change the ledger encoding');
-  const [rootAfterPop, nestedAfterRootPop] = ledgerFields(activeEmptyRoot);
-  assert.equal(rootAfterPop.type(), 'null');
-  assert.equal(nestedAfterRootPop.toString(false), initialNestedSummary);
-  await expectRejectedRead('inspectStandalone', activeEmptyRoot);
+  assert.deepEqual(stateBytes(activeEmptyRoot), beforeActiveStandalone,
+    'active empty standalone pop changed the state');
+  await expectStandalone(activeEmptyRoot, 0n, false, 0n);
 
-  const [, initializedEmpty] = await invoke('initializeNested', initializedRoot, owner);
+  const [, initializedEmpty] = await invoke('initializeNested', activeEmptyRoot, owner);
   assert.deepEqual(nestedEntries(initializedEmpty), ['array']);
   await expectNested(initializedEmpty, 0n, false, zeroMemo);
-  const rootBeforeNestedPop = ledgerFields(initializedEmpty)[0].toString(false);
   const beforeActiveNested = stateBytes(initializedEmpty);
   const [, activeEmptyNested] = await invoke('popNested', initializedEmpty, owner, true);
-  assert.notDeepEqual(stateBytes(activeEmptyNested), beforeActiveNested,
-    'active empty nested pop must change the ledger encoding');
-  const [rootAfterNestedPop] = ledgerFields(activeEmptyNested);
-  assert.equal(rootAfterNestedPop.toString(false), rootBeforeNestedPop);
-  assert.deepEqual(nestedEntries(activeEmptyNested), ['null']);
-  await expectRejectedRead('inspectNested', activeEmptyNested, owner);
+  assert.deepEqual(stateBytes(activeEmptyNested), beforeActiveNested,
+    'active empty nested pop changed the state');
+  await expectNested(activeEmptyNested, 0n, false, zeroMemo);
   const beforeRejectedNested = stateBytes(initializedRoot);
   const submitted = contextFor('popNested', initializedRoot);
   await assert.rejects(async () => contract.circuits.popNested(submitted, owner, true), /tried to idx/);
@@ -133,7 +117,7 @@ try {
   const [ownerAfterRejection] = await invoke('hasNested', initializedRoot, owner);
   assert.equal(ownerAfterRejection, false);
 
-  let [, populated] = await invoke('pushBoth', initializedEmpty, owner, 5n, firstMemo);
+  let [, populated] = await invoke('pushBoth', activeEmptyNested, owner, 5n, firstMemo);
   [, populated] = await invoke('pushBoth', populated, owner, 300n, secondMemo);
   const [, rootPopped] = await invoke('popStandalone', populated, true);
   await expectStandalone(rootPopped, 1n, true, 5n);
@@ -142,7 +126,7 @@ try {
   await expectStandalone(nestedPopped, 1n, true, 5n);
   await expectNested(nestedPopped, 1n, true, firstMemo);
 
-  console.log('Compact 0.36.1 List.popFront: active empty pops write Null, guarded calls preserve state, and nonempty pops remove one item');
+  console.log('Compact 0.38.0 List.popFront: active empty pops change nothing, guarded calls preserve state, and nonempty pops remove one item');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

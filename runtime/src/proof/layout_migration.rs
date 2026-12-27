@@ -1,6 +1,6 @@
 //! Move one deployed contract to a version whose stored cells mean something else.
 //!
-//! Ledger 9 maintenance replaces verifiers and the authority. It never writes contract data, so
+//! Ledger 10 maintenance replaces verifiers and the authority. It never writes contract data, so
 //! the new layout needs its own finalized call. The owner's one signed update removes every
 //! version 1 verifier and installs a one-time migration entrypoint with the version 2 verifiers.
 //! That entrypoint then converts the stored cells under a proof.
@@ -14,19 +14,16 @@ use crate::{
     },
     funding::SealedTransaction,
     lifecycle::Phase,
+    root_layout::split_root,
 };
 use base_crypto::schnorr::VerifyingKey;
-use ledger::{
-    error::TransactionApplicationError,
-    structure::{
-        ContractOperationVersion, ContractOperationVersionedVerifierKey, SingleUpdate, Transaction,
-    },
-};
+use ledger::{error::TransactionApplicationError, structure::Transaction};
 use onchain_runtime::state::{ChargedState, StateValue};
 use std::{
     collections::BTreeSet,
     sync::atomic::{AtomicU64, Ordering},
 };
+use storage::arena::Sp;
 
 /// How far the finalized state has moved. The operation map, the authority and every cell agree.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,9 +67,12 @@ pub struct LayoutMigration {
 impl LayoutMigration {
     /// Prepare a complete version 1 deployment that `owner` can upgrade.
     ///
-    /// Every declaration must be a scalar cell and all versions must declare the same number.
-    /// Version 2 must seal a cell to a value that version 1 cannot hold in that slot, and its
-    /// constructor takes no arguments. Without that cell a state could fit both versions.
+    /// `step` must come from a `noctium_migration` whose prior cells are those of version 1 and
+    /// whose next cells are those of version 2, by name and type. Every declaration must be a
+    /// scalar cell. Some slot must tell the versions apart: its stored form differs, or version 2
+    /// seals it to a value that version 1 cannot hold. Version 2
+    /// needs a constructor without arguments. If the step writes a fixed value to a sealed cell,
+    /// it must be the sealed one.
     /// An entrypoint with a checkpoint gives [`Error::UnsupportedActivity`], because
     /// [`Self::observe`] could not settle a call that succeeded only in part.
     pub fn new(
@@ -115,8 +115,7 @@ impl LayoutMigration {
         &self.prior
     }
 
-    /// The one-time migration. Its declared cells describe version 1 data through types wide
-    /// enough to rewrite, so it is never a layout to read.
+    /// The one-time migration. It reads the cells of version 1 and writes those of version 2.
     pub fn migration(&self) -> &WitnessContractTarget {
         &self.step
     }
@@ -176,10 +175,17 @@ impl LayoutMigration {
     }
 
     /// Draft the atomic verifier change. Contract data stays as it is.
+    ///
+    /// This first runs the migration on the cells of `current`, without a proof and with the gas
+    /// prices and limits of `chain_parameters`. If it fails or leaves cells that version 2 refuses,
+    /// the result is [`Error::LayoutMismatch`] and there is nothing to sign. A version 1 call that lands before the upgrade can still store cells on
+    /// which the migration fails.
     pub fn propose_upgrade(
         &self,
         current: &CurrentStateContext,
         ttl: u64,
+        chain_parameters: &LedgerParameters,
+        rng: &mut (impl Rng + CryptoRng),
     ) -> Result<MaintenanceProposal> {
         if ttl == 0 || self.stage(current)? != LayoutStage::Prior {
             return Err(Error::BindingMismatch);
@@ -190,21 +196,61 @@ impl LayoutMigration {
         let mut updates = Vec::new();
         for pair in current.state.operations.iter() {
             let (entry, _) = &*pair;
-            updates.push(SingleUpdate::VerifierKeyRemove(
-                (**entry).clone(),
-                ContractOperationVersion::V4,
-            ));
+            updates.push(KeyUpdate::Remove((**entry).clone()));
         }
         for pair in expected.operations.iter() {
-            let (entry, operation) = &*pair;
-            let verifier = operation.v3.clone().ok_or(Error::BindingMismatch)?;
-            updates.push(SingleUpdate::VerifierKeyInsert(
+            let (entry, _) = &*pair;
+            let name = std::str::from_utf8(&entry.0).map_err(|_| Error::BindingMismatch)?;
+            let migrates = self.step.inner.bundles.operation(name).is_some();
+            let version = if migrates { &self.step } else { &self.next };
+            updates.push(KeyUpdate::Insert(
                 (**entry).clone(),
-                ContractOperationVersionedVerifierKey::V4(verifier),
+                version.circuit_verifier(name)?,
             ));
         }
-        self.step
-            .maintenance_proposal(current, &expected, updates, ttl)
+        let proposal = self
+            .step
+            .maintenance_proposal(current, &expected, updates, ttl)?;
+        let after = self.state_after_unproved_migration(&expected, ttl, chain_parameters, rng)?;
+        if self.classify(&after)? != LayoutStage::Migrated {
+            return Err(Error::LayoutMismatch);
+        }
+        Ok(proposal)
+    }
+
+    fn state_after_unproved_migration(
+        &self,
+        upgraded: &ContractState<Db>,
+        ttl: u64,
+        chain_parameters: &LedgerParameters,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<ContractState<Db>> {
+        let bundles = &self.step.inner.bundles;
+        let (operation, bundle) = bundles.iter().next().ok_or(Error::BindingMismatch)?;
+        let material = Material::retained(bundle)?;
+        let config = crate::Config {
+            inputs: BTreeMap::new(),
+            state: BTreeMap::new(),
+            negative_cases: Vec::new(),
+        };
+        let (_, after, _) = crate::assembly::prepare_call_for_ready_state(
+            &plan(&self.step)?,
+            bundles.contract_name(),
+            operation,
+            &config,
+            chain_parameters,
+            ContractOperation::new(Some(material.verifier), None),
+            &material.circuit,
+            ttl,
+            &self.step.inner.deployment,
+            upgraded,
+            upgraded,
+            None,
+            None,
+            rng,
+        )
+        .map_err(|_| Error::LayoutMismatch)?;
+        Ok(after)
     }
 
     /// Draft the removal of the used migration entrypoint and the contract's lock.
@@ -222,12 +268,9 @@ impl LayoutMigration {
         let mut updates = Vec::new();
         for pair in self.step.inner.ready_state.operations.iter() {
             let (entry, _) = &*pair;
-            updates.push(SingleUpdate::VerifierKeyRemove(
-                (**entry).clone(),
-                ContractOperationVersion::V4,
-            ));
+            updates.push(KeyUpdate::Remove((**entry).clone()));
         }
-        updates.push(SingleUpdate::ReplaceAuthority(
+        updates.push(KeyUpdate::ReplaceAuthority(
             expected.maintenance_authority.clone(),
         ));
         self.next
@@ -247,6 +290,7 @@ impl LayoutMigration {
         current: &mut Option<CurrentStateContext>,
         parameters: &TrustedParameters,
         inputs: BTreeMap<String, Json>,
+        chain_parameters: &LedgerParameters,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<PreparedProof> {
         let inputs = SecretInputs(inputs);
@@ -260,7 +304,8 @@ impl LayoutMigration {
         if !target.belongs_to(version) {
             return Err(self.refusal(target));
         }
-        let mut prepared = prepare_unlocked(target, state, parameters, inputs, rng)?;
+        let mut prepared =
+            prepare_unlocked(target, state, parameters, inputs, chain_parameters, rng)?;
         let binding = prepared
             .contract_binding
             .as_mut()
@@ -285,14 +330,7 @@ impl LayoutMigration {
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<ProvedNativeIntent> {
         let (intent, _) = proposal.authorize(signature, rng)?;
-        let parameters: LedgerParameters = decode(
-            self.prior
-                .deployment_bundle()?
-                .file(Role::LedgerParameters)
-                .map_err(|_| Error::InvalidArtifacts)?,
-        )?;
-        crate::native_client::prove_maintenance(&intent, &parameters)
-            .map_err(|_| Error::InvalidIntent)
+        crate::native_client::proofless_maintenance(&intent).map_err(|_| Error::InvalidIntent)
     }
 
     /// Admit the finalized state of a privately committed attempt, including one that another
@@ -489,40 +527,103 @@ impl LayoutMigration {
             let bundles = &version.inner.bundles;
             bundles.iter().map(|(name, _)| name.to_owned()).collect()
         };
-        let (old, step, new) = (
-            plan(&self.prior)?.state,
-            plan(&self.step)?.state,
-            plan(&self.next)?,
-        );
         let contract = self.prior.inner.bundles.contract_name();
-        let cells = |state: &[crate::StateDecl]| {
-            state.len() == old.len() && state.iter().all(|cell| cell.kind.get("cell").is_some())
-        };
         if self.step.inner.bundles.contract_name() != contract
             || self.next.inner.bundles.contract_name() != contract
             || names(&self.step).len() != 1
             || !names(&self.step).is_disjoint(&names(&self.next))
-            || ![&old, &step, &new.state]
-                .into_iter()
-                .all(|state| cells(state))
         {
             return Err(Error::BindingMismatch);
         }
-        let StateValue::Array(fixed) = self.next.inner.ready_state.data.get_ref() else {
-            return Err(Error::BindingMismatch);
-        };
-        let marked = new.state.iter().enumerate().any(|(slot, cell)| {
-            cell.sealed
-                && fixed.get(slot).is_some_and(|value| {
-                    crate::collection_ffi::root_cell_value(&old[slot], value).is_err()
-                })
-        });
-        if marked {
-            Ok(())
-        } else {
-            Err(Error::LayoutMismatch)
-        }
+        check_cells(
+            &plan(&self.prior)?,
+            &plan(&self.step)?,
+            &plan(&self.next)?,
+            self.next.inner.ready_state.data.get_ref(),
+        )
     }
+}
+
+fn check_cells(old: &Plan, step: &Plan, new: &Plan, sealed: &StateValue<Db>) -> Result<()> {
+    let Some(read) = &step.prior_state else {
+        return Err(Error::BindingMismatch);
+    };
+    if old.prior_state.is_some() || new.prior_state.is_some() {
+        return Err(Error::BindingMismatch);
+    }
+    let same = |left: &[crate::StateDecl], right: &[crate::StateDecl]| {
+        left.len() == right.len()
+            && left
+                .iter()
+                .zip(right)
+                .all(|(left, right)| left.name == right.name && left.kind == right.kind)
+    };
+    if !same(read, &old.state) || !same(&step.state, &new.state) || read.len() != step.state.len() {
+        return Err(Error::LayoutMismatch);
+    }
+    let fixed = split_root(sealed, crate::root_entries(new)).map_err(|_| Error::BindingMismatch)?;
+    let mut distinct = false;
+    for (slot, (old, new)) in old.state.iter().zip(&new.state).enumerate() {
+        distinct |= stored_form(old)? != stored_form(new)?
+            || new.sealed
+                && fixed.get(slot).is_some_and(|value| {
+                    crate::collection_ffi::root_cell_value(old, value).is_err()
+                });
+    }
+    let kept = writes_that_use_no_prior_cell(step)?
+        .into_iter()
+        .all(|(slot, written)| {
+            let sealed = new.state.get(slot).is_some_and(|cell| cell.sealed);
+            !sealed || fixed.get(slot).is_some_and(|value| *value == written)
+        });
+    if distinct && kept {
+        Ok(())
+    } else {
+        Err(Error::LayoutMismatch)
+    }
+}
+
+fn writes_that_use_no_prior_cell(step: &Plan) -> Result<Vec<(usize, StateValue<Db>)>> {
+    let mut writes = Vec::new();
+    for operations in step.operations.windows(3) {
+        let [
+            crate::Instruction::Push {
+                storage: false,
+                expression: key,
+                ..
+            },
+            crate::Instruction::Push {
+                storage: true,
+                expression,
+                alignment,
+            },
+            crate::Instruction::Insert { n: 1 },
+        ] = operations
+        else {
+            continue;
+        };
+        let Ok(value) = crate::evaluate(expression, &BTreeMap::new()) else {
+            continue;
+        };
+        let written = crate::aligned(&value, alignment).map_err(|_| Error::InvalidArtifacts)?;
+        let key = crate::evaluate(key, &BTreeMap::new())
+            .and_then(|key| key.field_encoding())
+            .map_err(|_| Error::InvalidArtifacts)?;
+        let slot = (0..step.state.len())
+            .find(|slot| Fr::from(*slot as u64) == key)
+            .ok_or(Error::InvalidArtifacts)?;
+        writes.push((slot, StateValue::Cell(Sp::new(written))));
+    }
+    Ok(writes)
+}
+
+fn stored_form(cell: &crate::StateDecl) -> Result<String> {
+    let ty = crate::constructor::cell_type(cell).map_err(|_| Error::BindingMismatch)?;
+    let ty = crate::ScalarType::parse(ty).map_err(|_| Error::InvalidArtifacts)?;
+    Ok(match crate::stored_alignment(&ty).as_ref() {
+        "bytes32" => "bytes:32".to_owned(),
+        form => form.to_owned(),
+    })
 }
 
 /// Refuse while `attempt` could still change the contract or needs its private commit.
@@ -557,13 +658,16 @@ async fn settled_outcome(
         .await
         .map_err(|_| Error::Service)?
     {
-        Observation::Diverged | Observation::Merged | Observation::Partial(_) => {
-            Ok(AttemptOutcome::Included)
-        }
+        Observation::Superseded
+        | Observation::FailedInPart
+        | Observation::Merged
+        | Observation::Partial(_) => Ok(AttemptOutcome::Included),
         Observation::Pending | Observation::Rejected if !contained => Ok(AttemptOutcome::Absent),
-        Observation::Pending | Observation::Rejected | Observation::Finalized(_) => {
-            Err(Error::UnresolvedAttempt)
-        }
+        // Another party's report settles nothing. The transaction may still land.
+        Observation::Pending
+        | Observation::ReportedExpired
+        | Observation::Rejected
+        | Observation::Finalized(_) => Err(Error::UnresolvedAttempt),
     }
 }
 
@@ -634,14 +738,20 @@ fn decode_cells(
     version: &WitnessContractTarget,
     data: &ChargedState<Db>,
 ) -> Result<Option<BTreeMap<String, Json>>> {
-    let plan = plan(version)?;
-    let StateValue::Array(slots) = data.get_ref() else {
+    decode_planned_cells(&plan(version)?, &version.inner.ready_state.data, data)
+}
+
+fn decode_planned_cells(
+    plan: &Plan,
+    fixed: &ChargedState<Db>,
+    data: &ChargedState<Db>,
+) -> Result<Option<BTreeMap<String, Json>>> {
+    let Ok(slots) = split_root(data.get_ref(), crate::root_entries(plan)) else {
         return Ok(None);
     };
-    if slots.len() != plan.state.len()
-        || crate::constructor::check_sealed_state(&plan, &version.inner.ready_state.data, data)
-            .is_err()
-    {
+    let fits = crate::validate_declared_opaque_bytes_state(plan, data)
+        .and_then(|()| crate::constructor::check_sealed_state(plan, fixed, data));
+    if fits.is_err() {
         return Ok(None);
     }
     let mut cells = BTreeMap::new();
@@ -693,6 +803,7 @@ fn share_deployment(
     let inner = Arc::get_mut(&mut version.inner).ok_or(Error::BindingMismatch)?;
     inner.deployment = shared_deployment(prior, ttl, rng)?;
     inner.deployment_identity = prior.inner.deployment_identity.clone();
+    inner.initial_keys_checked = false;
     Ok(())
 }
 
@@ -731,6 +842,7 @@ fn migration_target(
         .collect();
     Ok(WitnessContractTarget {
         inner: Arc::new(WitnessContractInner {
+            initial_keys_checked: false,
             replacement: None,
             bundles,
             deployment: shared_deployment(prior, ttl, rng)?,
@@ -747,6 +859,7 @@ fn prepare_unlocked(
     state: &CurrentStateContext,
     parameters: &TrustedParameters,
     inputs: SecretInputs,
+    chain_parameters: &LedgerParameters,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<PreparedProof> {
     let bundle = target.bundle()?;
@@ -766,12 +879,12 @@ fn prepare_unlocked(
         material,
         bundle,
         &state.state,
-        Map::new(),
+        chain_parameters,
         None,
         None,
         rng,
     )
 }
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(test)]
 mod tests;

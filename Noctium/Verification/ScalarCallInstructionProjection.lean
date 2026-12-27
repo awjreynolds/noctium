@@ -79,13 +79,13 @@ theorem lowerEntrypoint_root_fields_wf {state : List StateDecl} {entry : Entrypo
   subst json
   unfold Zkir.lowerPrunedEntrypoint at prunedAccepted
   simp only [bind_ok] at prunedAccepted
-  rcases prunedAccepted with ⟨plan, planAccepted, gate⟩
+  rcases prunedAccepted with ⟨_, _, plan, _, gate⟩
   cases produced : (Zkir.lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {} with
   | mk value bodyState =>
     simp only [produced] at gate
     simp only [bind_ok] at gate
     rcases gate with ⟨expected, expectedAccepted, relation, relationAccepted, resultEq⟩
-    have pairEq : (plan, relation) = found := Except.ok.inj resultEq
+    have pairEq : (_, relation) = found := Except.ok.inj resultEq
     cases pairEq
     obtain ⟨relationEq, _⟩ := (Zkir.validateProduced_ok _ _ _ _).mp relationAccepted
     rw [relationEq]
@@ -98,7 +98,7 @@ theorem lowerEntrypoint_decodeScalarCall_instructionProjection
     (lowered : Zkir.lowerEntrypoint state entry = .ok json)
     (decoded : decodeScalarCall json = .ok call) :
     ∃ plan expected instructions,
-      Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       Native.validate expected json = .ok () ∧
       Native.arrayField json "instructions" = .ok instructions ∧

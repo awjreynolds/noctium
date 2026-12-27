@@ -30,7 +30,7 @@ async function load(path, contract) {
   const {binding, client} = await import(url)
   const require = createRequire(url)
   const {protocolVersions} = await import(pathToFileURL(require.resolve("@noctium/sdk")))
-  assert.deepEqual(binding, {contract, entrypoint: "claim", profile: "midnight-ledger-9-zkir-3.2.1"})
+  assert.deepEqual(binding, {contract, entrypoint: "claim", profile: "midnight-ledger-10-zkir-4.0.0-rc.2"})
   return (capabilities, transport) =>
     client({...protocolVersions, binding, capabilities}, capabilities, transport)
 }

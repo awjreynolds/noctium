@@ -7,14 +7,14 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimePath, nativePath, receiptPath, mode] = process.argv.slice(2);
 assert.ok(compactc && runtimePath && nativePath && receiptPath && ['--write', '--verify'].includes(mode),
-  'usage: node tests/compact/curve25519-typed-admission.mjs <compactc-0.36.1> <runtime-0.21.0> <fresh-native-dir> <receipt.json> <--write|--verify>');
+  'usage: node tests/compact/curve25519-typed-admission.mjs <compactc-0.38.0> <runtime-0.23.0> <fresh-native-dir> <receipt.json> <--write|--verify>');
 const compiler = execFileSync(compactc, ['--version', '--verbose'], {encoding: 'utf8'}).trim();
-assert.match(compiler, /^release:\s+0\.36\.1$/m);
-assert.match(compiler, /^commit-hash:\s+7fa3a117c5e7efe9d2c51da04263e5f0b3509144$/m);
+assert.match(compiler, /^release:\s+0\.38\.0$/m);
+assert.match(compiler, /^commit-hash:\s+d542da7d7b9ea109ecf73f44eca43e7bdeedcc56$/m);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/GenericForeignCurveModule.compact');
@@ -25,11 +25,11 @@ mkdirSync(scratchRoot, {recursive: true});
 const scratch = mkdtempSync(join(scratchRoot, '2166-curve25519-typed-admission-'));
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], {encoding: 'utf8'});
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {encoding: 'utf8'});
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
   const manifest = JSON.parse(readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8'));
-  assert.equal(manifest['compiler-version'], '0.36.1');
-  assert.equal(manifest['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(manifest['compiler-version'], '0.38.0');
+  assert.equal(manifest['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
   for (const [name, type] of [
     ['curve25519PointIdentity', 'Curve25519Point'],
     ['curve25519BaseIdentity', 'Curve25519Base'],
@@ -40,7 +40,7 @@ try {
     assert.equal(circuit.arguments[0].type['type-name'], type);
     assert.equal(circuit['result-type']['type-name'], type);
   }
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -89,10 +89,10 @@ try {
   }
   const receipt = {
     fixture: 'ForeignCurveGenericIdentity',
-    compactCompiler: '0.36.1',
-    compactCommit: '7fa3a117c5e7efe9d2c51da04263e5f0b3509144',
+    compactCompiler: '0.38.0',
+    compactCommit: 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56',
     compactRuntime: runtimePackage.version,
-    target: 'midnight-ledger-9-zkir-3.2.1',
+    target: 'midnight-ledger-10-zkir-4.0.0-rc.2',
     sourceSha256: {
       'tests/compact/GenericForeignCurveModule.compact': sha256(source),
       'tests/modules/ForeignCurveGenericIdentity.lean': sha256(leanSource),
@@ -107,9 +107,9 @@ try {
       'scratch=$(mktemp -d "$PWD/build/experiments/2166-typed-admission-XXXXXX")',
       'trap \'rm -rf -- "$scratch"\' EXIT',
       'lake build Noctium.Cli Noctium.Compiler Noctium.Frontend',
-      'lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output "$scratch/native"',
-      'node tests/compact/curve25519-typed-admission.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" "$scratch/native" runtime/tests/fixtures/curve25519-typed-admission/receipt.json --verify',
-      'NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR="$scratch/native" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored --nocapture',
+      'lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output "$scratch/native"',
+      'node tests/compact/curve25519-typed-admission.mjs "$COMPACTC" "$COMPACT_RUNTIME" "$scratch/native" runtime/tests/fixtures/curve25519-typed-admission/receipt.json --verify',
+      'NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR="$scratch/native" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --test curve25519_typed_admission -- --ignored --nocapture',
       'python3 scripts/check-compact-capability-register.py',
     ],
     retestTrigger: 'Rerun all three direct typed entrypoints when either host changes point subgroup admission, field canonical admission, or artifact binding; retain both outcomes if they diverge.',

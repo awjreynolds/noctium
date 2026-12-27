@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Use the same imports and artifacts as the independent reply proof replay.
 set -euo pipefail
+: "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:?set it to the K9 parameter file bls_midnight_2p9}"
 cd "$(dirname "$0")/../.."
 export NOCTIUM_SCALAR_ARTIFACT_DIR
 NOCTIUM_SCALAR_ARTIFACT_DIR=$(cd "${1:?expected WitnessSource output directory}" && pwd -P)
@@ -23,10 +24,8 @@ PY
 lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKScalarProcessorMatrix.lean > "$NOCTIUM_SCALAR_MATRIX"
 verify_inputs
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test sdk_scalar_matrix \
+  --test sdk_scalar_matrix \
   -- --ignored --exact --test-threads=2 --nocapture --color never --format pretty scalar_processor_matrix | tee "$scratch/native.log"
 grep -Fxq 'test scalar_processor_matrix ... ok' "$scratch/native.log"
 verify_inputs
-if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-  grep -Fxq 'ScalarWitness K7 verified 16 rejected 496' "$scratch/native.log"
-fi
+grep -Fxq 'ScalarWitness K9 verified 16 rejected 496' "$scratch/native.log"

@@ -32,9 +32,11 @@ and the caller return. Constructor, state and embedded circuit bodies are outsid
 this decoder. Circuit bytes are checked independently. -/
 def decode (raw : Json) : Except String Plan := do
   exactFields raw ["schemaVersion","target","targetProfile","contractName","entrypoint",
-    "nativeCircuitFile","reads","guards","operations","state","constructor","circuit","returns"]
-  ensure ((← stringField raw "target") == TargetProfile.selected321.name &&
-    (← raw.getObjVal? "targetProfile") == toJson TargetProfile.selected321 &&
+    "nativeCircuitFile","reads","guards","operations","stateLayout","state",
+    "constructor","circuit","returns"]
+  ensure ((← stringField raw "target") == TargetProfile.current.name &&
+    (← raw.getObjVal? "targetProfile") == toJson TargetProfile.current &&
+    NativeRelationJson.currentLayout raw &&
     (← naturalField raw "schemaVersion") == 2 &&
     (← stringField raw "contractName") == "OpenZeppelinPort.ConfidentialToken" &&
     (← stringField raw "entrypoint") == "burn" &&
@@ -84,7 +86,7 @@ theorem run_iff {plan circuit : ArtifactBytes.Bytes} {ctx : EvalContext} {hash :
       Reads.Ready r keys balances account v.keyFields v.balance ∧
       final = Settlement.start r (Settlement.replace balances account (ReadCircuit.successor w.native))
         (w.native "%v252") (Reads.trace reads account v.keyFields v.balance ++
-          [.scalar (NativeState.field (w.native "%input_oldSupply"))]) := by
+          [.scalar (NativeState.sized 16 (w.native "%input_oldSupply"))]) := by
   unfold execute
   rw [sound planOk]
   exact NativeProgram.checked_execution checked decoded sat root reads final
@@ -96,6 +98,7 @@ theorem run_iff {plan circuit : ArtifactBytes.Bytes} {ctx : EvalContext} {hash :
   let p ← IO.ofExcept (decode raw)
   unless p.inputs = declarations do throw <| IO.userError "unexpected direct burn binding table"
   unless check bytes do throw <| IO.userError "unexpected direct burn plan"
+  IO.ofExcept (NativeRelationJson.refuseLayouts (fun changed => (decode changed).isOk) raw)
   let inputs ← IO.ofExcept (arrayField raw "reads")
   let ops ← IO.ofExcept (arrayField raw "operations")
   let guards ← IO.ofExcept (arrayField raw "guards")
@@ -111,6 +114,6 @@ theorem run_iff {plan circuit : ArtifactBytes.Bytes} {ctx : EvalContext} {hash :
       raw.setObjVal! "reads" (.arr (inputs.swapIfInBounds 1 2)),
       raw.setObjVal! "reads" (.arr (inputs.set! 9 (inputs[9]!.setObjVal! "type" (.str "Native"))))] do
     if check changed.compress.toUTF8.data.toList then throw <| IO.userError "accepted changed direct burn plan"
-  IO.println "Direct burn checked plan identity, 10 reads, 8 guards and 34 operations, 10 changes rejected"
+  IO.println "Direct burn checked plan identity, 10 reads, 8 guards and 34 operations, 14 changes rejected"
 
 end OpenZeppelinPort.ConfidentialTokenBurn.ImpactBytes

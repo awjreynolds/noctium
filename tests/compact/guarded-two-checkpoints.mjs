@@ -6,11 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/guarded-two-checkpoints.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/guarded-two-checkpoints.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(),
-  /^0\.36\.1 \(7fa3a117c/);
+  /^0\.38\.0 \(d542da7d7/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(projectRoot, 'build/experiments/1622');
@@ -20,9 +20,9 @@ const scratch = mkdtempSync(join(experiments, 'compact-two-checkpoints-'));
 try {
   const generated = join(scratch, 'compact');
   execFileSync(compactc, [
-    '--skip-zk', join(projectRoot, 'tests/compact/GuardedTwoCheckpoints.compact'), generated,
+    '--feature-ledger-10', '--skip-zk', join(projectRoot, 'tests/compact/GuardedTwoCheckpoints.compact'), generated,
   ]);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
@@ -58,7 +58,7 @@ try {
       ]);
     }
   }
-  console.log('Compact 0.36.1 matched all four ordered two-checkpoint traces and final states');
+  console.log('Compact 0.38.0 matched all four ordered two-checkpoint traces and final states');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

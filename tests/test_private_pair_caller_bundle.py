@@ -51,8 +51,8 @@ class PrivateCallerBundle(unittest.TestCase):
 
     def test_refuse_changed_sources_and_shared_inputs(self):
         paths = ("tests/PairPrivateCaller.lean", "tests/WitnessSource.lean",
-                 "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
-                 "runtime/include/noctium_runtime.h", "tests/deployment57-public/ledger.params")
+                 "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json",
+                 "runtime/include/noctium_native.h")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for name in paths:
@@ -88,17 +88,16 @@ class PrivateCallerBundle(unittest.TestCase):
                         path.write_bytes(original)
 
     def test_refuse_changed_proving_parameters(self):
-        parameter = "bls_midnight_2p8"
-        original = self.checkout / "build/verified-params/ledger-9-zkir-321" / parameter
+        parameter = "bls_midnight_2p9"
+        original = self.checkout / "build/verified-params" / parameter
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / parameter).write_bytes(original.read_bytes() + b"\n")
             args = Namespace(
                 artifacts=self.artifacts,
                 parameters=root,
-                zkir=self.checkout / "build/experiments/1608-zkir/bin/zkir",
+                zkir=self.checkout / "build/zkir/bin/zkir",
                 bundle_cli=self.cli,
-                compiler_revision="1" * 40,
                 output=root / "output",
             )
             with self.assertRaisesRegex(ValueError, f"unexpected SHA-256 for {parameter}"):

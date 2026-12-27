@@ -29,7 +29,7 @@ def main (args : List String) : IO Unit := do
     unless decode wire == some seed do
       throw (IO.userError s!"constructor roundtrip disagrees at {n}")
     let expected : NativeState.Machine := ⟨[.vector [
-      .cell (NativeState.field (NativeRelation.scalar n)), .cell (NativeState.field (NativeRelation.scalar 0))]], []⟩
+      .cell (NativeState.sized 2 (NativeRelation.scalar n)), .cell (NativeState.boolean Bool.false)]], []⟩
     unless decide (initializeProjected raw wire = some expected) do
       throw (IO.userError s!"constructor slots disagree at {n}")
     let .ok state := SDKInitializerVerification.evaluate ctx n

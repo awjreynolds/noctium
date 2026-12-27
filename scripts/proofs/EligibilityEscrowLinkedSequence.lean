@@ -24,13 +24,15 @@ private def funded : Owners :=
   ⟨EligibilityRegistryImpact.initial request.beneficiary request.tag Bool.false,
    EscrowVaultPayout.initial (.cell (field zero)) (scalar 42) zero zero⟩
 
-private def slot (machine : Machine) (index : Nat) : Except String Scalar := do
+private def slot (machine : Machine) (index : Nat) (stored : Scalar → Cell := field) :
+    Except String Scalar := do
   let [.vector slots] := machine.stack | throw "expected one public state vector"
-  let some (.cell ⟨.field, value⟩) := slots[index]? | throw s!"missing field at slot {index}"
-  return value
+  let some (.cell held) := slots[index]? | throw s!"missing cell at slot {index}"
+  unless held == stored held.value do throw s!"wrong alignment at slot {index}"
+  return held.value
 
 private def spent (owners : Owners) : Except String _root_.Bool := do
-  let used ← slot owners.registry 2
+  let used ← slot owners.registry 2 (sized 1)
   if used == zero then return Bool.false
   if used == one then return Bool.true
   throw "invalid registry flag"
@@ -84,8 +86,8 @@ private def attempt (registryPlan : Json) (vaultPlan : ArtifactBytes.Bytes)
     (NativeState.groups registryOps)
   let registryAfter ← execute registryOps owners.registry
 
-  let locked ← slot owners.vault 1
-  let credited ← slot owners.vault 2
+  let locked ← slot owners.vault 1 EscrowVaultPayout.amount
+  let credited ← slot owners.vault 2 EscrowVaultPayout.amount
   let hi := EscrowVaultAddress.high registryAddress
   let lo := EscrowVaultAddress.low registryAddress
   let vaultWires := EscrowVaultRelation.assignment fixtureHash request.opening request.beneficiary
@@ -108,8 +110,8 @@ private def attempt (registryPlan : Json) (vaultPlan : ArtifactBytes.Bytes)
 
 private def row (accepted : _root_.Bool) (owners : Owners) : Except String Json := do
   let used ← spent owners
-  let locked ← slot owners.vault 1
-  let credited ← slot owners.vault 2
+  let locked ← slot owners.vault 1 EscrowVaultPayout.amount
+  let credited ← slot owners.vault 2 EscrowVaultPayout.amount
   let payee ← slot owners.vault 3
   return Json.mkObj [("accepted", toJson accepted), ("used", toJson used),
     ("locked", toJson locked.val), ("credited", toJson credited.val), ("payee", toJson payee.val)]

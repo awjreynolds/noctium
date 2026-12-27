@@ -7,12 +7,12 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/readable-conditional-field.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/readable-conditional-field.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/ReadableConditionalField.compact');
@@ -21,7 +21,7 @@ mkdirSync(experiments, {recursive: true});
 const scratch = mkdtempSync(join(experiments, '1924-readable-conditional-field-'));
 try {
   const generated = join(scratch, 'compact');
-  const compiled = spawnSync(compactc, ['--skip-zk', source, generated], {encoding: 'utf8'});
+  const compiled = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {encoding: 'utf8'});
   assert.equal(compiled.status, 0, compiled.stderr || compiled.stdout);
   const rejection = [];
   for (const [name, expression] of [
@@ -30,15 +30,15 @@ try {
   ]) {
     const invalid = join(scratch, `${name}.compact`);
     const rejectedOutput = join(scratch, `${name}-output`);
-    writeFileSync(invalid, `pragma language_version >= 0.28.0;\nimport CompactStandardLibrary;\nexport circuit invalid(choice: Boolean, small: Uint<8>, large: Field): Field { return ${expression}; }\n`);
-    const result = spawnSync(compactc, ['--skip-zk', invalid, rejectedOutput], {encoding: 'utf8'});
+    writeFileSync(invalid, `pragma language_version >= 0.30.0;\nimport CompactStandardLibrary;\nexport circuit invalid(choice: Boolean, small: Uint<8>, large: Field): Field { return ${expression}; }\n`);
+    const result = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', invalid, rejectedOutput], {encoding: 'utf8'});
     assert.notEqual(result.status, 0, `${name} unexpectedly compiled`);
     assert.match(result.stderr || result.stdout, /mismatch between type/i);
     assert.equal(existsSync(rejectedOutput), false, `${name} emitted artifacts`);
     rejection.push({name, rejected: true});
   }
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

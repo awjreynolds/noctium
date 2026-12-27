@@ -6,12 +6,11 @@ namespace Noctium.Verification.GenericStateSourceTrace
 
 open ScalarNormalization
 
-private theorem sourceStep_eq_runEffect_of_noWriteTarget (ctx : EvalContext)
-    (effect : Effect) (env : EvalEnv) (state : LedgerState)
-    (noWriteTarget : effect.writeTarget = none) :
+private theorem sourceStep_eq_runEffect (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState) :
     SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
   change runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state
-  exact runEffectsWithEnv_singleton_no_writeTarget ctx effect env state noWriteTarget
+  exact runEffectsWithEnv_singleton ctx effect env state
 
 theorem canonicalValue_sound {ty : Ty} (scalarType : ScalarType ty)
     (ctx : EvalContext) (value : ty.Denote) (modulus : ctx.modulus = Field.modulus)
@@ -50,32 +49,16 @@ private theorem readCell_step_shape {ty : Ty} (scalarType : ScalarType ty)
       raw.as ty = some value ∧
       SourceEffects.canonicalValue ctx ty value = true ∧
       after = ((destination, Value.pack ty value) :: env, state) := by
-  rw [sourceStep_eq_runEffect_of_noWriteTarget ctx (.readCell name destination ty)
-    env state rfl] at success
-  have notPublished : ¬ (name ∈ state.pagedPublished ∧
-      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
-       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
-    intro blocked
-    rcases blocked with ⟨published, bound⟩
-    rcases bound with legacy | fullWidth
-    · have blockedLegacy : name ∈ state.pagedPublished ∧
-          ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name :=
-        ⟨published, legacy⟩
-      simp [runEffectWithEnv, blockedLegacy, bind, Except.bind,
-        throw, throwThe] at success
-    · have blockedV2 : name ∈ state.pagedPublished ∧
-          ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name :=
-        ⟨published, fullWidth⟩
-      simp [runEffectWithEnv, blockedV2, bind, Except.bind,
-        throw, throwThe] at success
+  rw [sourceStep_eq_runEffect ctx (.readCell name destination ty)
+    env state] at success
   cases found : state.cells.lookup name with
   | none =>
-    simp [runEffectWithEnv, found, notPublished, bind, Except.bind,
+    simp [runEffectWithEnv, found, bind, Except.bind,
       throw, pure, Except.pure] at success
   | some raw =>
     cases typed : raw.as ty with
     | none =>
-      simp [runEffectWithEnv, found, typed, notPublished, bind,
+      simp [runEffectWithEnv, found, typed, bind,
         Except.bind, throw, pure, Except.pure] at success
     | some value =>
       have checkedStep : runEffectWithEnv ctx (.readCell name destination ty) env state =
@@ -83,7 +66,7 @@ private theorem readCell_step_shape {ty : Ty} (scalarType : ScalarType ty)
             .error s!"noncanonical state cell '{name}'"
           else .ok ((destination, Value.pack ty value) :: env, state) := by
         cases scalarType <;>
-          simp [runEffectWithEnv, found, typed, notPublished, canonical_eq,
+          simp [runEffectWithEnv, found, typed, canonical_eq,
             SourceEffects.canonicalValue, bind, Except.bind, throw, throwThe,
             pure, Except.pure] <;> rfl
       rw [checkedStep] at success
@@ -127,7 +110,7 @@ theorem readCell_step_value_of_admitted (ctx : EvalContext) (env : EvalEnv)
       current.cells.lookup name = some (Value.pack ty value) ∧
       Canonical ty value ∧
       after = ((destination, Value.pack ty value) :: env, current) := by
-  have supported := (admitted.cellType name declaration ty found kind).2
+  have supported := admitted.cellType name declaration ty found kind
   cases support : GenericStateEncoding.scalarType? ty with
   | none =>
     rw [support] at supported
@@ -150,8 +133,8 @@ theorem requireAbsent_step_key (ctx : EvalContext) (env : EvalEnv)
       state.maps.lookup name = some entries ∧
       entries.lookup (Value.pack keyTy key) = none ∧
       after = (env, state) := by
-  rw [sourceStep_eq_runEffect_of_noWriteTarget ctx
-    (.requireAbsent name keyTy keyExpr) env state rfl] at success
+  rw [sourceStep_eq_runEffect ctx
+    (.requireAbsent name keyTy keyExpr) env state] at success
   cases keyEval : keyExpr.eval ctx env with
   | error message =>
     simp [SourceEffects.step, runEffectWithEnv, keyEval, bind, Except.bind] at success

@@ -8,13 +8,13 @@ open Noctium.Helpers
 
 noctium_circuit ordinaryByteProjectionCast where
   private payload : Bytes 1
-  output decoded : UInt 8 := disclose(deserialize(UInt 8, payload))
+  output decoded : UInt 8 := disclose(fromBytes(UInt 8, payload))
   output widened : Native := disclose(cast(Native, byteAt(payload, 0)))
 end
 
 noctium_witness_circuit readableByteProjectionCast where
   private payload : Bytes 1
-  output decoded : UInt 8 := disclose(deserialize(UInt 8, payload))
+  output decoded : UInt 8 := disclose(fromBytes(UInt 8, payload))
   output widened : Native := disclose(cast(Native, byteAt(payload, 0)))
 end
 
@@ -37,28 +37,28 @@ private def helperCastRejected (target : Ty) (source : Term) : _root_.Bool :=
 #guard helperCastRejected .native (.bytes (.bytesLiteral 1 [42]) [])
 #guard helperCastRejected (.bytes 1) (.native 42)
 
-/- error: byte strings do not support scalar casts -/
+/-- error: byte strings do not support scalar casts -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsBytesToNative where
   private payload : Bytes 1
   output widened : Native := cast(Native, payload)
 end
 
-/- error: byte strings do not support scalar casts -/
+/-- error: byte strings do not support scalar casts -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsNativeToBytes where
   private value : Native
   output encoded : Bytes 1 := cast(Bytes 1, value)
 end
 
-/- error: byte strings do not support scalar casts -/
+/-- error: byte strings do not support scalar casts -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsReadableBytesToNative where
   private payload : Bytes 1
   output widened : Native := cast(Native, payload)
 end
 
-/- error: byte strings do not support scalar casts -/
+/-- error: byte strings do not support scalar casts -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsReadableNativeToBytes where
   private value : Native

@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -13,12 +11,8 @@ use transient_crypto::fab::AlignedValueExt;
 
 fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("NestedRecordList.{entry}");
-    let plan = serde_json::from_slice(&fs::read(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
-    let circuit = IrSource::load(
-        fs::read(directory.join(format!("{stem}.zkir")))?.as_slice(),
-    )?;
+    let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }
 
@@ -190,22 +184,22 @@ fn nested_record_list_uint16_leaves_match_fresh_artifacts_and_bounds() -> Result
     assert_eq!(older_head.after.state, after_first_pop.after.state);
     assert_uint16_head(&older_head, true, 513, true, 17);
 
-    assert!(prepare(
-        &push.0,
-        &push_inputs(65_536, true, 17),
-        &empty,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &push.0,
+            &push_inputs(65_536, true, 17),
+            &empty,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .is_err()
+    );
     Ok(())
 }
 
 fn fixture_named(directory: &PathBuf, contract: &str, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("{contract}.{entry}");
-    let plan = serde_json::from_slice(&fs::read(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
+    let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
     Ok((plan, circuit))
 }

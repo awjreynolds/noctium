@@ -6,27 +6,34 @@ namespace Noctium.Verification.ImpactExpressionSchedule
 open Lean Backend ImpactWireDecoder ImpactWireSoundness
 open ImpactExpressionMatch ScalarNormalization
 
-/-- Scalar admission required for expression-bearing operations in the
-projected Impact fragment. Literal bit operands need no separate admission. -/
-def ScalarOperandAdmission : Impact.Op → Prop
-  | .mapIndex _ (.field key) => ScalarExpression key
-  | .push (.field value) _ => ScalarExpression value
-  | .push (.bitExpr value) _ => ScalarExpression value
-  | .popeq (.field value) => ScalarExpression value
-  | .popeq (.bitExpr value) => ScalarExpression value
+/-- Scalar admission required for an expression operand. Literal bits need no
+separate admission, and other alignments are outside the scalar fragment. -/
+def ScalarAlignedAdmission : Impact.Aligned → Prop
+  | .field value | .sized _ value => ScalarExpression value
+  | .bitExpr value => ScalarExpression value
   | _ => True
 
-/-- Each admitted typed operand matches the raw JSON field in the projected
-operation, including the exact `index.key`, `push.expression`, or
-`popeq.expression` value. -/
+/-- Scalar admission required for expression-bearing operations in the
+projected Impact fragment. -/
+def ScalarOperandAdmission : Impact.Op → Prop
+  | .mapIndex _ value | .push value _ | .popeq value => ScalarAlignedAdmission value
+  | _ => True
+
+/-- A typed operand matches the alignment and raw JSON of its projection. -/
+def TypedAlignedMatches : Impact.Aligned → String → Json → Prop
+  | .field value, alignment, raw => alignment = "field" ∧ Matches value raw
+  | .sized width value, alignment, raw => alignment = s!"bytes:{width}" ∧ Matches value raw
+  | .bit value, alignment, raw => alignment = "bit" ∧ Matches (.bool value) raw
+  | .bitExpr value, alignment, raw => alignment = "bit" ∧ Matches value raw
+  | _, _, _ => False
+
+/-- Each admitted typed operand matches the alignment and raw JSON of the
+projected operation. -/
 def TypedOperandMatches : Impact.Op → Operation → Prop
-  | .mapIndex _ (.field key), .index _ Bool.false (some raw) => Matches key raw
-  | .push (.field value) _, .push _ "field" raw => Matches value raw
-  | .push (.bit value) _, .push _ "bit" raw => Matches (.bool value) raw
-  | .push (.bitExpr value) _, .push _ "bit" raw => Matches value raw
-  | .popeq (.field value), .popeq "field" raw => Matches value raw
-  | .popeq (.bit value), .popeq "bit" raw => Matches (.bool value) raw
-  | .popeq (.bitExpr value), .popeq "bit" raw => Matches value raw
+  | .mapIndex _ key, .index _ Bool.false (some (alignment, raw)) =>
+      TypedAlignedMatches key alignment raw
+  | .push value _, .push _ alignment raw => TypedAlignedMatches value alignment raw
+  | .popeq value, .popeq alignment raw => TypedAlignedMatches value alignment raw
   | .dup, .dup | .index _ _, .index _ _ none | .member, .member | .insert _, .insert _ => True
   | _, _ => False
 
@@ -45,29 +52,25 @@ def ScheduleGuardMatches (plan : Impact.Plan) (index : Nat) : Prop :=
   GuardMatches (activityGuardAt plan index)
     ((activityGuardAt plan index).map NativeExpression.toJson)
 
+private theorem projects_typedAlignedMatches {value : Impact.Aligned} {alignment : String}
+    {raw : Json} (aligned : ProjectsAligned value alignment raw)
+    (admitted : ScalarAlignedAdmission value) : TypedAlignedMatches value alignment raw := by
+  cases aligned with
+  | field value => exact ⟨rfl, ImpactExpressionSoundness.matches_toJson admitted⟩
+  | sized width value => exact ⟨rfl, ImpactExpressionSoundness.matches_toJson admitted⟩
+  | bit value =>
+      exact ⟨rfl, ImpactExpressionSoundness.matches_toJson (ScalarExpression.bool value)⟩
+  | bitExpr value => exact ⟨rfl, ImpactExpressionSoundness.matches_toJson admitted⟩
+
 theorem projects_typedOperandMatches {operation : Impact.Op} {projected : Operation}
     (projects : Projects operation projected)
     (admitted : ScalarOperandAdmission operation) :
     TypedOperandMatches operation projected := by
   cases projects with
-  | dup => trivial
-  | index => trivial
-  | mapIndex slot key fits nonNull =>
-      exact ImpactExpressionSoundness.matches_toJson admitted
-  | pushField value storage =>
-      exact ImpactExpressionSoundness.matches_toJson admitted
-  | pushBit value storage =>
-      exact ImpactExpressionSoundness.matches_toJson (ScalarExpression.bool value)
-  | pushBitExpr value storage =>
-      exact ImpactExpressionSoundness.matches_toJson admitted
-  | popeqField value =>
-      exact ImpactExpressionSoundness.matches_toJson admitted
-  | popeqBit value =>
-      exact ImpactExpressionSoundness.matches_toJson (ScalarExpression.bool value)
-  | popeqBitExpr value =>
-      exact ImpactExpressionSoundness.matches_toJson admitted
-  | «member» => trivial
-  | «insert» => trivial
+  | mapIndex _ _ aligned _ => exact projects_typedAlignedMatches aligned admitted
+  | push _ aligned => exact projects_typedAlignedMatches aligned admitted
+  | popeq aligned => exact projects_typedAlignedMatches aligned admitted
+  | _ => trivial
 
 theorem guardMatches_of_admission (plan : Impact.Plan) (index : Nat)
     (admitted : ∀ guard, activityGuardAt plan index = some guard →

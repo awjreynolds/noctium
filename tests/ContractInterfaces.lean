@@ -88,3 +88,48 @@ noctium_circuit interfaceWithoutImplementation where
   output binding : Native :=
     disclose(callCommitment(ScalarUpdate, "update", opening, [1], [1]))
 end
+
+/-- error: duplicate contract interface entry 'update' -/
+#guard_msgs in
+noctium_interface RepeatedEntry where
+  entry update accepts [value : UInt 8] yields [stored : UInt 8]
+  entry update accepts [value : UInt 16] yields [stored : UInt 16]
+end
+
+/-- error: duplicate contract interface value 'value' -/
+#guard_msgs in
+noctium_interface RepeatedValue where
+  entry update accepts [value : UInt 8, value : UInt 8] yields []
+end
+
+/-- error: duplicate contract interface field -/
+#guard_msgs in
+noctium_interface RepeatedField where
+  entry update accepts [pair := fields(value : UInt 8, value : UInt 8)] yields []
+end
+
+/-- error: contract interface fields must have unique names -/
+#guard_msgs in
+noctium_interface RepeatedAcrossGroups where
+  entry update accepts [value : UInt 8, pair := fields(value : UInt 8)] yields []
+end
+
+noctium_interface WidestInput where
+  entry update accepts [payload : Bytes 7936] yields []
+end
+
+noctium_interface WidestResult where
+  entry update accepts [] yields [payload : Bytes 7936]
+end
+
+/-- error: contract interface ABI exceeds 256 fields -/
+#guard_msgs in
+noctium_interface TooWideInput where
+  entry update accepts [payload : Bytes 7936, flag : Bool] yields []
+end
+
+/-- error: contract interface ABI exceeds 256 fields -/
+#guard_msgs in
+noctium_interface TooWideResult where
+  entry update accepts [] yields [payload : Bytes 7936, flag : Bool]
+end

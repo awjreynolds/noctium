@@ -2,64 +2,29 @@
 set -euo pipefail
 umask 077
 
-if (($# != 1)) || [[ ! $1 =~ ^[0-9a-f]{64}$ ]]; then
-  echo "usage: bash sdk/swift/replay-private-claim-proof.sh TRUSTED_MANIFEST_SHA256" >&2
+# Prepare the fixture with sdk/typescript/test/prepare-qualification.py --private-claim.
+if (($# != 1)) || [[ ! -f $1/bundle/manifest.json ]]; then
+  echo "usage: bash sdk/swift/replay-private-claim-proof.sh PRIVATE_CLAIM_FIXTURE" >&2
   exit 2
 fi
-trusted_manifest_sha=$1
+fixture=$(cd "$1" && pwd)
 
-script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-worktree_root=$(cd "$script_dir/../.." && pwd)
-source "$worktree_root/scripts/noctium-dev-env.sh"
-
-build_root="$worktree_root/build"
-scratch_root="$worktree_root/build/experiments"
-experiments="$NOCTIUM_CHECKOUT/build/experiments"
-if [[ -L $build_root || -L $scratch_root || -L $NOCTIUM_CHECKOUT/build || -L $experiments ]]; then
-  echo "Refusing symlinked build directory" >&2
-  exit 1
-fi
-
-mkdir -p "$scratch_root"
-scratch=$(mktemp -d "$scratch_root/.swift-private-claim-proof.XXXXXX")
-fixture_owned=0
-cleanup() {
-  local status=$?
-  trap - EXIT INT TERM
-  if (( fixture_owned )); then
-    rm -rf -- "$fixture" || status=1
-  fi
-  rm -rf -- "$scratch" || status=1
-  exit "$status"
-}
-trap cleanup EXIT
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+source scripts/noctium-dev-env.sh
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/.swift-private-claim-proof.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-suffix=${scratch##*.}
-fixture_name="swift-private-claim-proof-$suffix"
-fixture="$experiments/$fixture_name"
-if [[ -e $fixture || -L $fixture ]]; then
-  echo "PrivateClaim replay fixture already exists: $fixture" >&2
-  exit 1
-fi
-
-cd "$worktree_root"
-if ! bash scripts/zkir/prepare-private-claim-proof.sh --output-dir "$fixture_name" \
-  --trusted-manifest-sha256 "$trusted_manifest_sha" --ephemeral; then
-  exit 1
-fi
-fixture_owned=1
-if [[ ! -d $fixture || -L $fixture ]]; then
-  echo "Generator did not publish the expected fixture directory: $fixture" >&2
-  exit 1
-fi
 
 bash sdk/swift/package.sh "$scratch/package" aarch64-apple-darwin
 
 CLANG_MODULE_CACHE_PATH="$scratch/clang-cache" \
 SWIFTPM_MODULECACHE_OVERRIDE="$scratch/clang-cache" \
 XDG_CACHE_HOME="$scratch/swiftpm-cache" \
+NOCTIUM_CLAIM_BUNDLE_ROLE=fixture \
 NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE="$fixture" \
+NOCTIUM_SWIFT_CHAIN_PARAMETERS="$PWD/runtime/tests/fixtures/ledger-parameters/development.params" \
   swift test --disable-sandbox --package-path "$scratch/package" \
     --scratch-path "$scratch/swift-build" --cache-path "$scratch/swift-cache" \
     --manifest-cache local --filter WitnessSessionTests/testK9PrivateClaimProofOnly \
@@ -69,7 +34,7 @@ NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE="$fixture" \
     }
 cat "$scratch/swift-test.log"
 
-python3 - "$scratch/swift-test.log" "$trusted_manifest_sha" <<'PY'
+python3 - "$scratch/swift-test.log" <<'PY'
 import json
 from pathlib import Path
 import re
@@ -91,8 +56,8 @@ if len(records) != 1:
 record = records[0]
 expected = {
     "status": "proved", "proofVerified": True,
-    "operation": "PrivateClaim.claim", "profile": "midnight-ledger-9-zkir-3.2.1", "k": 9,
-    "manifestSha256": sys.argv[2],
+    "operation": "PrivateClaim.claim", "profile": "midnight-ledger-10-zkir-4.0.0-rc.2", "k": 9,
+    "manifestSha256": "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c",
     "proofParametersSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     "wrongSecretRejected": True, "funded": False, "submitted": False,
     "transactionSubmitted": False,

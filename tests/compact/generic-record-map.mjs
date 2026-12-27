@@ -6,13 +6,13 @@ import {mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, wr
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node generic-record-map.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node generic-record-map.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/, `unexpected Compact compiler: ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/, `unexpected Compact compiler: ${compilerVersion}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/GenericRecordMap.compact');
@@ -22,18 +22,18 @@ const scratch = mkdtempSync(join(experiments, 'run-'));
 
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], {
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {
     cwd: projectRoot,
     encoding: 'utf8',
   });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const {Contract, ledger} = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
@@ -210,7 +210,7 @@ try {
   ));
 
   const wrongNominalSource = join(scratch, 'WrongNominalMapKey.compact');
-  writeFileSync(wrongNominalSource, `pragma language_version 0.28;
+  writeFileSync(wrongNominalSource, `pragma language_version 0.30;
 import CompactStandardLibrary;
 struct Key { active: Boolean; epoch: Uint<16>; }
 struct OtherKey { active: Boolean; epoch: Uint<16>; }
@@ -221,13 +221,13 @@ export circuit insertWrongKey(key: OtherKey): [] {
 }
 `);
   const wrongNominalCompile = spawnSync(compactc, [
-    '--skip-zk', wrongNominalSource, join(scratch, 'wrong-nominal-compact'),
+    '--feature-ledger-10', '--skip-zk', wrongNominalSource, join(scratch, 'wrong-nominal-compact'),
   ], {cwd: projectRoot, encoding: 'utf8'});
   assert.notEqual(wrongNominalCompile.status, 0,
     'Compact must reject a same-layout record with the wrong nominal Map key');
 
   const wrongValueSource = join(scratch, 'WrongNominalMapValue.compact');
-  writeFileSync(wrongValueSource, `pragma language_version 0.28;
+  writeFileSync(wrongValueSource, `pragma language_version 0.30;
 import CompactStandardLibrary;
 struct Key { active: Boolean; epoch: Uint<16>; }
 struct Receipt { amount: Field; active: Boolean; }
@@ -239,7 +239,7 @@ export circuit insertWrongValue(key: Key, next: OtherReceipt): [] {
 }
 `);
   const wrongValueCompile = spawnSync(compactc, [
-    '--skip-zk', wrongValueSource, join(scratch, 'wrong-value-compact'),
+    '--feature-ledger-10', '--skip-zk', wrongValueSource, join(scratch, 'wrong-value-compact'),
   ], {cwd: projectRoot, encoding: 'utf8'});
   assert.notEqual(wrongValueCompile.status, 0,
     'Compact must reject a same-layout record with the wrong nominal Map value');

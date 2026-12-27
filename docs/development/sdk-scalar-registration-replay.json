@@ -1,17 +1,23 @@
 {
   "artifactSha256": {
-    "TypedWitness.ScalarWitness.claim.impact.json": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
-    "TypedWitness.ScalarWitness.claim.witness.control.json": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6",
-    "TypedWitness.ScalarWitness.claim.witness.json": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5",
-    "TypedWitness.ScalarWitness.claim.zkir": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
-    "bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d",
-    "noctium.json": "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3"
+    "TypedWitness.ScalarWitness.claim.impact.json": "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+    "TypedWitness.ScalarWitness.claim.witness.control.json": "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3",
+    "TypedWitness.ScalarWitness.claim.witness.json": "4afb063d50f51cca3de404e24e2142c9ce1068c3700122071c17acb659f37b3f",
+    "TypedWitness.ScalarWitness.claim.zkir": "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
+    "bindings/typescript/TypedWitness.ScalarWitness.claim.ts": "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750",
+    "noctium.json": "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c"
   },
   "bodyReportSha256": "d10a1af547b26eccd2f3b5d286e11fc58a429f36f1b95ef60db11404ca6c2e63",
+  "commit": "91b92e32893cf3715b68ce2874d6bd0b7785f4ec",
+  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
   "diagnosticSha256": "1ea6c71b63504f03b00b5b0a13ecada505619da6f0ee3e396f60a33e696cf534",
   "entrypointIndex": 0,
   "operation": "TypedWitness.ScalarWitness.claim",
-  "proofReportSha256": "fc185bd289cc35e843c647e9e7d11d7c319cb2219e6b02edb20eae2c050323ec",
-  "schemaVersion": 1,
+  "proofReportSha256": "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b",
+  "schemaVersion": 2,
+  "targetProfile": {
+    "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+    "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+  },
   "wrapperReportSha256": "6a005564ffef9cebedb3af97d43e7394b811de2bb634b41be22ef3173369af95"
 }

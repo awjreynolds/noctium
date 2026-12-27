@@ -12,7 +12,7 @@ const {outputFiles} = await build({
   stdin: {resolveDir: fileURLToPath(new URL(".", import.meta.url)), contents: `
 export {binding, schema, client} from "./TypedWitness.PairCallArguments.claim.js"
 export {protocolVersions, SdkError} from ${JSON.stringify(resolve(sdk, "index.js"))}
-export {openResultCallHost, openRecoveryHost} from ${JSON.stringify(resolve(sdk, "transaction-host.js"))}
+export {openRecoveryHost, openTransactionHost} from ${JSON.stringify(resolve(sdk, "transaction-host.js"))}
 `},
   alias: {"@noctium/sdk": resolve(sdk, "index.js"), "@noctium/sdk/transaction-host": resolve(sdk, "transaction-host.js")},
   plugins: [{name: "generated-pair-call-arguments", setup(builder) {
@@ -20,7 +20,7 @@ export {openResultCallHost, openRecoveryHost} from ${JSON.stringify(resolve(sdk,
   }}],
   bundle: true, platform: "neutral", format: "esm", target: "es2022", write: false
 })
-const {binding, schema, client, protocolVersions, SdkError, openResultCallHost, openRecoveryHost} = await import(
+const {binding, schema, client, protocolVersions, SdkError, openRecoveryHost, openTransactionHost} = await import(
   "data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"))
 
 const address = "a".repeat(64)
@@ -64,7 +64,7 @@ function recoveryWorker(counters, recover) {
 test("uncertain named result exposes no result and cannot retry or replay callbacks", async () => {
   const counters = {opens: 0, submits: 0, callbacks: 0}
   const input = inputFor(counters)
-  const opened = openResultCallHost({binding, result: schema.result}, callWorker(counters), attemptId)
+  const opened = openTransactionHost({binding, result: schema.result}, callWorker(counters), {attemptId})
   const connected = client(opened.host, ["transact"], opened.transport)
   await assert.rejects(connected.submit(input), error => error.code === "uncertain" && error.attemptId === attemptId && !("result" in error))
   await assert.rejects(connected.submit(input), {code: "unavailable_capability"})

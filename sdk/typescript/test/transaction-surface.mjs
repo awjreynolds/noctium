@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { protocolVersions, SdkError } from "../dist/index.js"
 import { transact } from "../dist/transaction.js"
 
-const profile = "midnight-ledger-9-zkir-3.2.1"
+const profile = "midnight-ledger-10-zkir-4.0.0-rc.2"
 const attemptId = "a".repeat(64)
 const transactionId = "b".repeat(64)
 const contractAddress = "c".repeat(64)

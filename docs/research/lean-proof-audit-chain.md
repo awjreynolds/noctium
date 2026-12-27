@@ -21,7 +21,7 @@ The first five ScalarPolicy theorems have no axiom dependencies. `exclusive_addi
 
 The existing semantics parameterizes Poseidon through `EvalContext.poseidon2`. An arbitrary supplied oracle is not a proof of the native hash implementation or its cryptographic properties. `runEffects` describes tentative state and returns no successor on error. This proves neither external callback rollback nor native ledger atomicity. The claim builder and the surface example are distinct declarations. A theorem about `Claim.contract` does not automatically cover `examples/PrivateClaim.lean`.
 
-The installed toolchain contains `leanchecker` and `leanexport`. These concrete commands were executed successfully:
+The installed toolchain contains `leanchecker` and `leanexport`. These commands belong to the baseline commit. `BaselineAxioms.lean` was a scratch file and is not in the repository:
 
 ```sh
 lake env lean BaselineAxioms.lean
@@ -33,7 +33,7 @@ lake env leanchecker --from-export baseline-proof-closure.ndjson
 lake env leanchecker --fresh Noctium.Claim
 ```
 
-The exported dependency closure contains 118,156 NDJSON records and 6,140,307 bytes. SHA-256: `39bd26f973fc5eb352f8933633770f64cc34912a61c4ef29d4437529bdf4da88`. Replay returned exit 0 and reported acceptance by the default Lean kernel. The fresh-module replay also completed with exit 0. This verifies those declarations relative to their axioms. It does not verify the full compiler.
+Replay checks the exported dependency closure in the default Lean kernel. This verifies those declarations relative to their axioms. It does not verify the full compiler.
 
 Pinned source also supports `lake env leanchecker --fresh Module.Name`, which replays the module's imported constant closure into a fresh environment. Without `--fresh`, module replay starts from the imported environment. The export reader supplies a useful boundary between elaboration and checking. These tools use Lean's kernel, so they are not independent kernel implementations. The older separate lean4checker repository is deprecated because this tooling moved into Lean. Sources: [LeanChecker](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/LeanChecker.lean), [LeanExport entrypoint](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/LeanExport.lean), [export writer](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/LeanExport/Basic.lean), [migration notice](https://github.com/leanprover/lean4checker#readme).
 

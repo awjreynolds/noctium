@@ -23,14 +23,13 @@ private def writeSupply : Effect := .writeCell "totalSupply" (.uint uint128Max) 
 private def guardAt (index : Nat) := burnFromEntry.effectGuards[index]?.getD none
 
 theorem burnFrom_operations :
-    burnFromEntry.name = "burnFrom" ∧ burnFromEntry.pagedBindings = [] ∧
-    burnFromEntry.pagedBindingsV2 = [] ∧
+    burnFromEntry.name = "burnFrom" ∧
     (burnFromEntry.effectGuards.isEmpty ||
       burnFromEntry.effectGuards.length == burnFromEntry.effects.length) = _root_.Bool.true ∧
     burnFromEntry.effectGuards.all Option.isNone = _root_.Bool.false ∧
     burnFromEntry.effects.zipIdx = beforeSupply ++ [(readSupply, 33), (writeSupply, 34)] ∧
     guardAt 33 = none ∧ guardAt 34 = none := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl⟩
+  refine ⟨rfl, rfl, rfl, ?_, rfl, rfl⟩
   with_unfolding_all rfl
 
 /-- The prefix has two guarded initializers for the nested spend epoch.
@@ -153,7 +152,6 @@ theorem burnFrom_subtract (ctx : EvalContext) (env : EvalEnv) (supply value : Na
 
 private theorem supply_suffix (ctx : EvalContext) (env env' : EvalEnv)
     (state next : LedgerState) (supply value : Nat)
-    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max supply))
     (amount : env.lookup "value" = some (.uint uint128Max value))
@@ -162,11 +160,11 @@ private theorem supply_suffix (ctx : EvalContext) (env env' : EvalEnv)
       .ok (env', next)) :
     value ≤ supply ∧ next.cells = updateAssoc "totalSupply"
       (.uint uint128Max (supply - value)) state.cells := by
-  obtain ⟨_, _, _, _, _, _, noReadGuard, noWriteGuard⟩ := burnFrom_operations
+  obtain ⟨_, _, _, _, noReadGuard, noWriteGuard⟩ := burnFrom_operations
   have smallSupply := Nat.lt_of_le_of_lt supplyBound uint128_model_bounds.2.2
   let readEnv : EvalEnv := ("currentSupply", .uint uint128Max supply) :: env
   have readOk : runEffectWithEnv ctx readSupply env state = .ok (readEnv, state) := by
-    simp [runEffectWithEnv, readSupply, legacy, v2, supplyCell, Value.as,
+    simp [runEffectWithEnv, readSupply, supplyCell, Value.as,
       canonical_eq, modulus, supplyBound, uint128_model_bounds.1, smallSupply, readEnv]
     rfl
   rw [List.forIn_cons] at success
@@ -174,7 +172,7 @@ private theorem supply_suffix (ctx : EvalContext) (env env' : EvalEnv)
   simp only [step, noReadGuard, readSupply] at readStep
   rw [runGuardedEffectStep_unguarded_readCell] at readStep
   change (runEffectsWithEnv ctx [readSupply] env state >>= _) = _ at readStep
-  rw [runEffectsWithEnv_singleton_no_writeTarget _ readSupply _ _ rfl, readOk] at readStep
+  rw [runEffectsWithEnv_singleton _ readSupply _ _, readOk] at readStep
   cases readStep
   dsimp only at rest
   rw [List.forIn_cons] at rest
@@ -182,18 +180,17 @@ private theorem supply_suffix (ctx : EvalContext) (env env' : EvalEnv)
   simp only [step, noWriteGuard, writeSupply] at writeStep
   rw [runGuardedEffectStep_unguarded_writeCell] at writeStep
   change (runEffectsWithEnv ctx [writeSupply] readEnv state >>= _) = _ at writeStep
-  rw [runEffectsWithEnv_singleton_unbound_writeTarget _ writeSupply _ _ "totalSupply" rfl
-      (by simp [legacy]) (by simp [v2])] at writeStep
+  rw [runEffectsWithEnv_singleton _ writeSupply _ _] at writeStep
   have arithmetic := burnFrom_subtract ctx readEnv supply value modulus rfl
     (by simpa [readEnv, List.lookup_cons] using amount) supplyBound valueBound
   by_cases tooMuch : supply < value
   · rw [ite_eq_left tooMuch] at arithmetic
-    simp [runEffectWithEnv, writeSupply, legacy, supplyCell, Value.as, arithmetic,
+    simp [runEffectWithEnv, writeSupply, supplyCell, Value.as, arithmetic,
       Bind.bind, Except.bind] at writeStep
   · rw [ite_eq_right tooMuch] at arithmetic
     have writeOk : runEffectWithEnv ctx writeSupply readEnv state =
         .ok (readEnv, supplyUpdatedState state (supply - value)) := by
-      simp [runEffectWithEnv, writeSupply, legacy, supplyCell, Value.as, arithmetic,
+      simp [runEffectWithEnv, writeSupply, supplyCell, Value.as, arithmetic,
         supplyUpdatedState]
       rfl
     rw [writeOk] at writeStep
@@ -203,7 +200,6 @@ private theorem supply_suffix (ctx : EvalContext) (env env' : EvalEnv)
 
 private theorem effects_success (ctx : EvalContext) (env env' : EvalEnv)
     (state next : LedgerState) (supply value : Nat)
-    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max supply))
     (amount : env.lookup "value" = some (.uint uint128Max value))
@@ -212,10 +208,9 @@ private theorem effects_success (ctx : EvalContext) (env env' : EvalEnv)
       env state = .ok (env', next)) :
     value ≤ supply ∧ next.cells = updateAssoc "totalSupply"
       (.uint uint128Max (supply - value)) state.cells := by
-  obtain ⟨_, _, _, aligned, guarded, shape, _, _⟩ := burnFrom_operations
+  obtain ⟨_, aligned, guarded, shape, _, _⟩ := burnFrom_operations
   rw [runEffectsWithGuardsAndEnv, aligned, guarded] at success
   simp only [ite_true] at success
-  mint_peel_success success
   change ((forIn burnFromEntry.effects.zipIdx (env, state) (step ctx)) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at success
   have project : (fun (frame : Frame) =>
@@ -228,7 +223,7 @@ private theorem effects_success (ctx : EvalContext) (env env' : EvalEnv)
   obtain ⟨⟨preEnv, preState⟩, ⟨cells, kept⟩, tail⟩ :=
     prefix_result ctx state value beforeSupply _ (env, state) _ prefix_shape ⟨rfl, amount⟩ success
   change preState.cells = state.cells at cells
-  have result := supply_suffix ctx preEnv env' preState next supply value legacy v2 modulus
+  have result := supply_suffix ctx preEnv env' preState next supply value modulus
     (by rw [cells]; exact supplyCell) kept supplyBound valueBound tail
   rw [cells] at result
   exact result
@@ -260,11 +255,9 @@ theorem burnFrom_decreases_supply (ctx : EvalContext) (env outputs : EvalEnv)
     have kept := ConfidentialTokenOutputFrame.input_unshadowed ctx burnFromEntry.circuit env values
       "value" circuit (by simp [amount])
     obtain ⟨enough, cells⟩ := effects_success
-      {ctx with
-        pagedBindings := burnFromEntry.pagedBindings
-        pagedBindingsV2 := burnFromEntry.pagedBindingsV2}
+      ctx
       (values ++ env) finalEnv (ConfidentialTokenBurn.initial state) finalState supply value
-      burnFrom_operations.2.1 burnFrom_operations.2.2.1 modulus supplyCell
+      modulus supplyCell
       (kept.trans amount) supplyBound valueBound effects
     exact ⟨enough, by rw [cells]; simp [updateAssoc], cells⟩
 

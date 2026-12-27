@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
+use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -80,15 +81,15 @@ fn hash_domain_conversions_match_compact_boundaries() -> anyhow::Result<()> {
         );
     }
 
-    assert!(
+    refused(
         prepare(
             &plan,
             &inputs(255, &modulus),
             &state,
             params,
             ContractAddress::default(),
-        )
-        .is_err()
+        ),
+        "invalid input 'field': Native input out of range",
     );
     let valid = inputs(255, &(&modulus - 1u8));
     let mut changed_low = valid.clone();
@@ -124,35 +125,38 @@ fn hash_domain_conversions_match_compact_boundaries() -> anyhow::Result<()> {
         altered.returns_json()["encoded"],
         changed.returns_json()["encoded"]
     );
-    assert!(check(&altered, &circuit).is_err());
+    refused(
+        altered.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     for length in [31, 33] {
         let mut malformed = valid.clone();
         malformed.insert(
             "digest".into(),
             json!({"kind":"bytes","values":vec![0; length]}),
         );
-        assert!(
+        refused(
             prepare(
                 &plan,
                 &malformed,
                 &state,
                 params,
-                ContractAddress::default()
-            )
-            .is_err()
+                ContractAddress::default(),
+            ),
+            "invalid input 'digest': byte input length mismatch",
         );
     }
     let mut malformed = valid;
     malformed.insert("field".into(), json!("01"));
-    assert!(
+    refused(
         prepare(
             &plan,
             &malformed,
             &state,
             params,
-            ContractAddress::default()
-        )
-        .is_err()
+            ContractAddress::default(),
+        ),
+        "invalid input 'field': Native input must be a canonical decimal string",
     );
     Ok(())
 }
@@ -174,6 +178,7 @@ fn hash_conversion_proof_binds_disclosed_results() -> anyhow::Result<()> {
             "NOCTIUM_HASH_DOMAIN_CONVERSIONS_MANIFEST_SHA256",
         )?),
     )?;
+    bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let field = (&MODULUS.parse::<BigUint>()? - 1u8).to_string();
     let prepare = |digest: [u8; 32], field: &str| {
         let config = serde_json::to_vec(&json!({
@@ -185,6 +190,7 @@ fn hash_conversion_proof_binds_disclosed_results() -> anyhow::Result<()> {
         Ok::<_, anyhow::Error>(PreparedProof::from_config(
             &bundle,
             &config,
+            &ledger::structure::INITIAL_PARAMETERS,
             2_000_000_000,
             &mut rng,
         )?)

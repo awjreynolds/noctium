@@ -1,19 +1,36 @@
 use transient_crypto::curve::Fr;
 
-pub fn expected(x: Fr) -> [Fr; 20] {
-    // Public input push and equality, cell index zero, replacement and insert.
+/// The public transcript of a claim that returns one value and stores it in ledger cell zero.
+/// `stored_atom` is the ledger's code of the cell's alignment: -2 for a field, 1 for one byte.
+pub fn expected(result: Fr, stored_atom: i64) -> [Fr; 20] {
     let mut impact = [
-        16, 1, 1, -2, 0, 12, 1, -2, 0, 16, 1, 1, -2, 0, 17, 1, 1, -2, 0, 145,
+        16,
+        1,
+        1,
+        -2,
+        0,
+        12,
+        1,
+        -2,
+        0,
+        16,
+        1,
+        1,
+        1,
+        0,
+        17,
+        1,
+        1,
+        stored_atom,
+        0,
+        145,
     ]
     .map(|n| {
-        if n == -2 {
-            Fr(-Fr::from(2u64).0)
-        } else {
-            Fr::from(n as u64)
-        }
+        let magnitude = Fr::from(n.unsigned_abs());
+        if n < 0 { Fr(-magnitude.0) } else { magnitude }
     });
     for index in [4, 8, 18] {
-        impact[index] = x;
+        impact[index] = result;
     }
     impact
 }

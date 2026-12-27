@@ -1,15 +1,20 @@
 # Native Rust client
 
-The Rust SDK prepares, funds, approves, seals and submits native contract deployments, verifier installation updates and calls. The application path uses native Rust libraries throughout. `runtime/examples/native_client.rs` deploys the retained Lean claim and submits its claim call without a Node runtime, Compact compiler, toolkit executable or proof-server subprocess. C and C++ hosts use the [native client ABI](native-client-abi.md), which drives this same Rust transaction state machine through explicit host requests.
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
+The Rust SDK prepares, funds, approves, seals and submits native contract deployments, verifier installation updates and calls. The application path uses native Rust libraries throughout. `runtime/examples/native_client.rs` deploys the retained Lean claim and submits its claim call without a Node runtime, Compact compiler, toolkit executable or proof-server subprocess. C and C++ hosts use the [native client ABI](native-client-abi.md), which drives this same Rust transaction state machine through explicit host requests. They can today complete an attempt only on the local development net.
 
 The host-neutral modules are `proof`, `funding` and `client`. The `localnet` feature adds an explicit loopback RPC adapter, development wallet adapter and filesystem journal. The added HTTP, BIP32 and metadata adapters build only with `localnet`. The core exposes no endpoint or seed policy.
 
 ## Transaction order
 
-1. Authenticate the retained artifact manifest and select exactly one 3.2.0 or 3.2.1 contract profile. Supply separately trusted native SRS bytes. `PreparedProof` freezes the exact contract intent and verifies the returned proof with the retained verifier key before attaching ledger V3 proof bytes.
+1. Authenticate the retained artifact manifest. Its profile must be the one that the runtime is built for. Supply separately trusted native SRS bytes. `PreparedProof` freezes the exact contract intent and verifies the returned proof with the retained verifier key before attaching ledger V4 proof bytes.
 2. Obtain a finalized ledger snapshot through `ChainAdapter`. Check ledger network ID, genesis hash, runtime specification version, transaction version and selected contract profile before funding or approval.
 3. Keep the proved contract intent unchanged in native segment 1. `DustFunding` selects native DUST outputs and proves a separate fee intent in segment 2. Merge the two native transactions. Iteration uses actual sealed size, the live ledger fee model and an explicit fee margin and budget. Selection is speculative. Replay accepted chain history before preparing another spend.
-4. Ask `SigningAdapter` for explicit host approval and native sealing. `BoundTransaction::prepare` compares every intent field, proof and public commitment across funding and signing. It checks native signatures, proofs, balance, execution success and budget using the current ledger state. The resulting object freezes the exact serialized transaction, native transaction and intent hashes, expected contract address and exact predicted native contract state.
+4. Ask `SigningAdapter` for explicit host approval and native sealing. `BoundTransaction::prepare` compares every intent field, proof and public commitment across funding and signing. It checks the budget and simulates the unsigned transaction against the current ledger state before it calls the signer. It does not compare the ledger parameters or the contract state that the call was proved with against the chain, so a Rust host that calls it must do that itself. The C interface, the web client and the packaged hosts make [both comparisons](#host-boundaries-and-recovery) for each call. After signing it checks native signatures, proofs, balance, execution success and budget. The resulting object freezes the exact serialized transaction, native transaction and intent hashes, expected contract address and exact predicted native contract state.
 5. Bind the prepared host runtime journal to a fresh attempt ID and the frozen transaction. Persist the complete private record before broadcast. Only submit these frozen bytes on retry.
 6. Validate canonical finalized ancestry, the exact submitted extrinsic, its event phase and index, and the native transaction hash. Full success requires exactly one `TxApplied`, the expected contract events, and the full predicted contract state at the inclusion block. A checkpointed call follows the prefix receipt checks below.
 7. After acceptance, compare and exchange private writes against the journal's original private revision. Store the complete CAS identity and deduplication receipt atomically with private writes. Durably persist the validated terminal receipt before acknowledging the host runtime.
@@ -20,19 +25,48 @@ Use the [composed call flow](native-call-claims.md#fund-and-observe-on-localnet)
 
 The development claim has no NIGHT offers or unshielded source accounts. Its signing adapter approves the complete transaction and creates native binding seals. The DUST spend proof authorizes fees using the host-held DUST key. This qualification does not cover a general unshielded-account signing wallet, shielded wallet or registration flow.
 
-The legacy native DUST system precompile uses the pinned ledger's `midnight-zkir` 2.2.0 dependency. That system dependency is separate from the selected Lean contract target and does not change the exclusive 3.2.0/3.2.1 contract features. Both DUST and contract proofs are real native proofs.
+The legacy native DUST system precompile uses the pinned ledger's `midnight-zkir` 2.2.0 dependency. That system dependency is separate from the selected Lean contract target. Both DUST and contract proofs are real native proofs.
 
 ## Host boundaries and recovery
 
 `ChainAdapter`, `FundingAdapter`, `SigningAdapter` and `JournalStore` are explicit host capabilities. The core reads no environment variables, files, credentials or endpoints. The host owns transport deadlines, entropy, wallet state, signing approval, trusted manifests and parameters.
 
-`JournalStore::load` must return the current authoritative full record and its storage revision. Importing caller-supplied recovery bytes does not satisfy this contract. A record's self-hash authenticates neither its phase nor acceptance. `persist` uses versioned compare and exchange and acknowledges the exact full-record digest, including progress and CAS receipt. An identical first write after a lost acknowledgement returns revision 1. The transition to Submitted requires the current revision, even for identical bytes. Two fresh clients sharing revision 1 therefore get one broadcast between them. A client restoring the current Submitted record still has the explicit retry path for the same transaction. Terminal records do not roll back to submitted or uncertain.
+`JournalStore::load` must return the current authoritative full record and its storage revision. Importing caller-supplied recovery bytes does not satisfy this contract. A record's self-hash authenticates neither its phase nor acceptance. `persist` uses versioned compare and exchange and acknowledges the exact full-record digest, including progress and CAS receipt. An identical first write after a lost acknowledgement returns revision 1. The transition to Submitted requires the current revision, even for identical bytes. `is_absent` tells a missing record from a failed read, so recovery can report `NoRecord`. Two fresh clients sharing revision 1 therefore get one broadcast between them. A client restoring the current Submitted record still has the explicit retry path for the same transaction. Terminal records do not roll back to submitted or uncertain.
 
 Recovery validates native transaction encoding and hashes, the complete journal identity and immutable body. Recovered acceptance and terminal CAS records require a fresh finalized chain observation before private mutation or runtime reconciliation. The runtime's exact attempt, transaction, base revision, target, journal digest, pending operation, capability and request ID are checked before external CAS. A lost CAS acknowledgement reuses the store's atomic receipt. Repeating a committed operation does not apply private writes twice.
 
 Chain acceptance and private CAS success are separate outcomes. A transaction accepted on chain stays accepted when private storage reports a revision conflict. The SDK makes no atomicity claim across those systems.
 
-Before broadcast, cancellation clears active runtime writes and records cancellation. Cancelled and rejected durable records retain private journal material until the host removes them under its retention policy. Cancellation prevents CAS and does not promise durable-record erasure. After broadcast, cancellation reports `CancellationAfterBroadcast` and preserves the journal. A deadline or lost transport acknowledgement records uncertainty and keeps the exact transaction available for reconciliation. Pool stale, banned, replaced or invalid responses after an unknown broadcast do not establish absence of ledger effects. The loopback adapter keeps these outcomes uncertain unless a matching finalized receipt already establishes acceptance. Hosts with a verified, fully correlated definitive rejection source may return `Observation::Rejected`.
+Before broadcast, cancellation clears active runtime writes and records cancellation. Cancelled and rejected durable records retain private journal material until the host removes them under its retention policy. Cancellation prevents CAS and does not promise durable-record erasure. After broadcast, cancellation reports `CancellationAfterBroadcast` and preserves the journal. A deadline or lost transport acknowledgement records uncertainty and keeps the exact transaction available for reconciliation. A refusal is terminal only for the first broadcast from Prepared. A refused resubmission stays uncertain, also after a crash during the broadcast. Pool stale, banned, replaced or invalid responses after an unknown broadcast do not establish absence of ledger effects. The loopback adapter keeps these outcomes uncertain unless a matching finalized receipt already establishes acceptance. A host adapter may return `Observation::Rejected` only from its own complete scan of the finalized chain. It returns `Observation::ReportedExpired` for what another party reports.
+
+Another caller can merge a sealed transaction into their own. The loopback adapter then finds the intent in a transaction with other bytes, and `observe_once` and `observe_and_commit` return `IncludedElsewhere`. This attempt can never land again, but its call may have failed there. Read the contract state before deciding what to do. The client commits no private write for it.
+
+Two more outcomes end an attempt without a receipt that the client can accept:
+
+- `StateSuperseded`: the transaction is finalized and applied in full, but the contract state at the end of its block is not the predicted one. Another transaction changed the contract after the snapshot that the call was prepared on, up to the end of that block. It can be in an earlier block, or in the same block before or after this one.
+- `FailedInPart`: the transaction is finalized, but its fallible part failed. The fee and everything before the checkpoint already took effect, including token movements. The call has no checkpoint receipt, or another transaction changed the contract around the checkpoint. Do not repeat the call blindly, because its first part would take effect twice. `BoundTransaction::has_guaranteed_part` tells whether anything besides the fee took effect.
+
+The client commits no staged private write for either of them. For `StateSuperseded` the call did take effect, but the evidence does not show that its private writes still describe the contract. Keep the journal record, because it holds the staged values. Read the contract state and reconcile those private values in the application. Every other failure to read the chain stays `Uncertain`.
+
+[Live evidence for attempt outcomes](live-outcome-evidence.md) lists which outcomes were seen on a live ledger. `FailedInPart` for a contract call was not. Only offline tests cover it.
+
+After one of these three outcomes, the client refuses to submit the same transaction again, also after a reload. The outcome itself is not in the journal. A recovered client must observe the chain again.
+
+An attempt that never reaches a block ends as `Rejected` when its time to live has passed. The ledger refuses an intent in every block whose time is later than its time to live, and it allows no tolerance. The loopback adapter adds 30 seconds, which is the clock error that the development runtime reports. It reads every finalized block after the attempt's snapshot and stops at the first one that is later than that limit. No later block can hold the attempt, because block times never decrease. It rejects only when it found such a block, and no block that it read holds the transaction or its intent. The attempt stays `Uncertain` when one of these blocks or extrinsics could not be read, when the replay limit ends the scan first, or when the runtime was upgraded before the scan ended. An upgrade after the end of the scan does not matter to an adapter that connected before the upgrade. The adapter accepts only the runtime that its policy names, so a client that restarts after the upgrade cannot connect with the old policy. Its attempt stays `Uncertain`. This version has no way to settle such an attempt. An extrinsic that is not a known ledger call also keeps it `Uncertain` when the ledger reported an outcome for it. A copy of the transaction in a block without a ledger outcome keeps the attempt pending, also after its time to live.
+
+A scan does not follow the parent links from its last block to the finalized head. It relies on the node for the canonical block at each finalized height, and for all extrinsics and events in it. [Use only a node that you control](#loopback-adapter). A scan that reads the head itself requires the finalized hash there, and any other hash leaves the attempt `Uncertain`.
+
+A browser relay reports the same outcomes, but none of its reports is final, because the client cannot check the chain. For an expiry the client returns `ReportedExpired`. For that and for `IncludedElsewhere`, `StateSuperseded` and `FailedInPart` it records nothing and accepts a later exact receipt. It does record a `partial` report permanently, on the relay's word alone. Check a node that you trust before you act on any of them. The [browser guide](web-witness-sdk.md) lists the evidence that each one needs and what the client cannot check.
+
+The native client refuses a call that was proved on a contract state that has changed since. It returns `StaleState` before funding or approval. Any change to the contract counts, including a slot that the call does not read. Load the state again and prove a new call. This holds for every call client of the C interface, the web client and the packaged hosts. A Rust host that calls `BoundTransaction::prepare` gets neither this check nor the one in the next paragraph. A client that starts from a proof session with its own deployment compares the chain with that deployment's initial state, so it also refuses a contract that is not deployed yet. After any change, such a session can never succeed. Start the next call from a current state token instead, with `noctium_client_contract_call_start` or `noctium_client_contract_witness_start` in the C ABI. Maintenance keeps its existing path, where the ledger checks the counter.
+
+A call also carries a gas budget, which follows from the chain's ledger parameters. The proof session takes these parameters from its caller, who reads them from the node or indexer of the chain. If the chain's own snapshot later holds other parameters, `prepare` returns `ChainParametersChanged` before funding or approval. The fee prices are the exception, because the ledger changes them after every block and they do not affect the budget.
+
+One race is left. Another transaction can change the contract between these checks and the block that would hold the call. The ledger then refuses the call if the change alters a value that the call reads, or if the call no longer fits its gas budget. The budget is fixed when the call is proved. An earlier change to the same collection can change what the call costs, and this happens most easily while the collection is small. Two inserts into an empty Set, proved from the same state, are an example. [Issue 903 of midnight-ledger](https://github.com/midnightntwrk/midnight-ledger/issues/903) describes the same cause for two different keys in a Map.
+
+When the node refuses such a call, the client gives no reason. With the loopback adapter the attempt stays `Uncertain`. A host adapter that reports the first broadcast as rejected ends the attempt as `Rejected`. If the pool took the call first and the node dropped it later, the attempt stays `Submitted`. Do not send a replacement at this point. Observe the attempt until it ends as `Rejected` after its time to live, then load the state again and prove a new call. A short time to live shortens this wait. A part after a checkpoint can instead fail inside the block. Then the fee is paid and `observe` returns `FailedInPart` or a partial receipt.
+
+The browser relay cannot prove that a submission was refused. Its `rejected` reply to `chain.submit.v1` leaves the attempt uncertain, also after the first submission. It can report a partly successful checkpointed call with `status: "partial"`, the segment results and the entrypoint.
 
 ### Checkpoint prefix receipts
 
@@ -42,17 +76,19 @@ For a single signed call with a guaranteed prefix and a checkpoint in its fallib
 
 Proof-service cancellation follows the separately documented host stop future in [native-proof-api.md](native-proof-api.md). Native proving and fee construction still have synchronous work between await points. Cancellation does not interrupt arbitrary native CPU work or reverse a submitted transaction.
 
-`localnet::journal::DirectoryJournal` treats its caller-selected directory and current contents as a trusted host capability. Unix directories use mode 0700, files use 0600. New directory creation syncs each directory and its parent before the store acknowledges a record. Atomic no-follow, nonblocking Unix opens and regular-file checks reject symlinks, FIFOs and other special files. An OS lock serializes readers and writers. Updates use a new file, file sync, rename and directory sync. Versioned records, monotonic transitions and atomic private-state/CAS receipts survive process restart and lost acknowledgements. Hashes detect corruption and correlate records. They do not defend against a malicious owner editing the trusted directory. Production hosts should supply storage with their own authentication, access control, backup and durability guarantees. Rust-owned private journal buffers receive best-effort zeroization. JSON libraries and native proving dependencies retain additional copies outside a whole-process erasure guarantee.
+`localnet::journal::DirectoryJournal` treats its caller-selected directory and current contents as a trusted host capability. Unix directories use mode 0700, files use 0600. New directory creation syncs each directory and its parent before the store acknowledges a record. Atomic no-follow, nonblocking Unix opens and regular-file checks reject symlinks, FIFOs and other special files. An OS lock serializes readers and writers. Updates use a new file with a random name, file sync, rename and directory sync. Each update first removes uncommitted files that a stopped process left behind. Versioned records, monotonic transitions and atomic private-state/CAS receipts survive process restart and lost acknowledgements. Hashes detect corruption and correlate records. They do not defend against a malicious owner editing the trusted directory. Production hosts should supply storage with their own authentication, access control, backup and durability guarantees. Rust-owned private journal buffers receive best-effort zeroization. JSON libraries and native proving dependencies retain additional copies outside a whole-process erasure guarantee.
 
 ## Loopback adapter
 
+Connect this adapter only to a node that you control. It trusts the node for complete and correct blocks and events. It cannot tell when the node leaves out an extrinsic or an event, and then a transaction that landed can end as `Rejected`. A loopback address does not show that you control the node, because a tunnel or a proxy can forward it.
+
 `Node::connect` accepts only an explicit loopback endpoint and pinned `NetworkPolicy`. It validates the network and negotiated metadata before opening a wallet seed. HTTP deadlines and response caps are mandatory. Redirects and ambient proxies are disabled.
 
-The tested node reports genesis `823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d`, ledger network `undeployed`, runtime spec version 2001100 and transaction version 4. Default `state_getMetadata` returns V14. The adapter explicitly negotiates V16 with `Metadata_metadata_at_version`, at a pinned finalized block. It pins the negotiated metadata fingerprint and runtime code hash, checks metadata at finalized heads and genesis, and checks runtime code identity at every decoded historical block. Runtime transitions fail closed. It validates the actual call and event types, encodes `send_mn_transaction(midnight_tx: Bytes)` from metadata and uses unsigned Substrate extrinsic V4. Historical genesis bare V5 extrinsics are decoded only when advertised by metadata. These versions refer to the Substrate envelope, not the contract proof profile.
+The tested node is the linux/arm64 image of `midnight-node` 3.0.0-beta.1. It reports genesis `1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf`, ledger network `undeployed`, runtime spec version 3000000 and transaction version 4. The amd64 image of the same release carries another runtime, so its development genesis [is different](https://github.com/midnightntwrk/midnight-node/issues/2661). Default `state_getMetadata` returns V14. The adapter explicitly negotiates V16 with `Metadata_metadata_at_version`, at a pinned finalized block. It pins the negotiated metadata fingerprint and runtime code hash, checks metadata at finalized heads and genesis, and checks runtime code identity at every decoded historical block. Runtime transitions fail closed. It validates the actual call and event types, encodes `send_mn_transaction(midnight_tx: Bytes)` from metadata and uses unsigned Substrate extrinsic V4. Historical genesis bare V5 extrinsics are decoded only when advertised by metadata. These versions refer to the Substrate envelope, not the contract proof profile.
 
 State hydration uses `system_properties.genesis_state`, published genesis extrinsics and finalized block replay through pinned native ledger APIs. System transactions, DUST events, timestamps and post-block cost updates run in order. The native stored ledger root must equal `MidnightRuntimeApi_get_ledger_state_root` at the finalized head. `Midnight.StateKey` is a storage-root key, not serialized full ledger state. There is no root-as-state shortcut.
 
-Receipt scans verify numbered parent links from the matching block through the captured finalized head before returning acceptance. Development funding requires the wallet replay cache to match the supplied finalized snapshot, state and block context before accessing the DUST key or consuming randomness. The optional adapter uses bounded blocking HTTP. Async applications should run this adapter on a dedicated host thread.
+Receipt scans verify numbered parent links from the matching block through the finalized head, or through the first block that is too late for the attempt, before returning acceptance. Development funding requires the wallet replay cache to match the supplied finalized snapshot, state and block context before accessing the DUST key or consuming randomness. The optional adapter uses bounded blocking HTTP. Async applications should run this adapter on a dedicated host thread.
 
 The adapter trusts the loopback node's genesis, complete historical data, canonical block hashes and finality reports. Local replay and root equality detect mismatches within that boundary. This is not a consensus light client or an independent finality proof. Unsupported historical effects or changed runtime/profile assumptions fail closed. Retained key/circuit correspondence, SRS ceremony provenance and SRS pairing relations retain the external trust scope documented by the proof API.
 
@@ -60,71 +96,19 @@ Native algorithms and interfaces were checked against official `midnight-node` s
 
 Tested optional dependencies are reqwest 0.13.5, bip32 0.5.3, frame-metadata 23.0.1, parity-scale-codec 3.7.5, scale-info 2.11.6, scale-value 0.18.2, blake2 0.10.6 and libc 0.2.191. `Cargo.lock` records the complete dependency resolution.
 
-### Four-parent List replay on Ledger 9.1.0.1
-
-The [development receipt](funded-four-parent-coin-list-localnet-receipt.json) records two finalized calls at heights 72,222 and 72,225. The ordinary observer returned `noctium_localnet_Response` for the second call. A separate historical replay matched both contract-owned Zswap leaves and the Zswap root. Full ledger replay first disagreed at 72,225. The contract value matched, but charged storage differed.
-
-The [offline check](../../runtime/tests/four_parent_qualified_coin_list.rs) rebuilds both installed verifier keys and checks the complete tagged contract state against the recorded SHA-256 after deployment, initialization and both calls. The native transcripts reproduce all four digests, including the second call after reloading the first state. Missing bookings fail. The List holds indices 48 then 47 and all three siblings stay empty.
-
-With the same second-call value, forcing zero garbage collection steps in a separate `ChargedState::update` reproduces the divergent digest `d801b2b2…`. One step still differs. Two steps match the finalized state `e61e6501…`. The earlier sealed-block replay reported no match across budgets 0 through 200. This check starts from a reconstructed query state. The difference leaves the historical replay budget unresolved. The test supplies the recorded indices. The original receipt supplies the independent Zswap leaf observations. Keep exact state and ledger-root checks.
-
-A separate temporary test at `b432bba5` passed both reconstructed states through `SubmissionAttempt::observe_once` with a synthetic read-only adapter. The client rejected 11 changes per call, including swapped states, a changed transaction ID and mismatched finality. The divergent state failed `check_receipt_detailed` with `PrimaryState`. The adapter supplied placeholder intent IDs and extrinsic details. The original bound prediction, signed transaction and canonical block data are unavailable, so [#791](https://github.com/awjreynolds/noctium/issues/791) is closed for that historical observation.
-
-Run from the repository root with a built compiler, cached Cargo dependencies and the receipt's public K14 parameters. The test derives K10 locally and checks both parameter digests.
-
-```sh
-export NOCTIUM_FOUR_PARENT_K14="$HOME/.cache/midnight/zk-params/bls_midnight_2p14"
-export NOCTIUM_FUNDED_FOUR_PARENT_COIN_LIST_DIR="$PWD/build/experiments/four-parent-charge"
-.lake/build/bin/noctium compile tests/FundedFourParentQualifiedCoinList.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
-  --output "$NOCTIUM_FUNDED_FOUR_PARENT_COIN_LIST_DIR"
-cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features zkir-321 --test four_parent_qualified_coin_list \
-  funded_four_parent_charge_boundary -- --ignored --exact
-```
-
-### Fresh funded receipt replay for #2665
-
-The [sanitized replay report](receipt-2665-replay.json) covers one deployment, one initialization and two tips. Each transaction has one action and one submission. The client reopens the journal before observation and again after observing a full receipt. The diagnostic journal stops at `AwaitingCas` without committing private application state. The unsigned v4 envelope binds the exact author RPC payload to its inclusion slot. No outer signer identity exists.
-
-The funded run uses Ledger 9.1.0.1, ZKIR 3.2.1 and Rust 1.100.0. The driver checks the Lean source, both reviewed bundle manifests, the K10, K13 and K14 parameters and the DUST spend artifacts. Supply the deep List bundles for `tests/FundedFourParentQualifiedCoinList.lean` from the compiler build at `b432bba5b62f8c371d388c32f2f7931a6edea8dc`. The capture revision in the report identifies the runtime and driver separately.
-
-Run from the checkout root with Python 3.11 or newer, the pinned Docker images and a free loopback port 39944. Choose a new direct child of `build/experiments`.
-
-```sh
-source scripts/noctium-dev-env.sh
-python3 -B scripts/proofs/replay-funded-receipt.py \
-  --bundles "$NOCTIUM_NESTED_QUALIFIED_COIN_COLLECTIONS_BUNDLES" \
-  --parameters "$NOCTIUM_RECEIVE_PARAMETER_CACHE" \
-  --output build/experiments/funded-receipts
-```
-
-The driver stops the first node and copies the Substrate block database and Midnight ledger storage together. The archive excludes the keystore and network keys. A second isolated node starts from the copy. Native replay checks the exact sealed bytes against the parent contract state, inclusion state and recorded finalization blocks. Replay compares both contract-owned Zswap leaves, the full serialized state and the native ledger root. Historical proof and signature validation rely on the original node. These checks provide development evidence for one fork.
-
-Keep the raw log, archive, journal, sealed transactions and states private. To verify the reviewed capture, set `NOCTIUM_RECEIPT_EVIDENCE_DIR` to its private directory. The report checker pins the specific run. A new deployment needs independent review of its own hashes.
-
-```sh
-report=docs/development/receipt-2665-replay.json
-python3 -B scripts/proofs/check-receipt-2665-evidence.py \
-  --evidence-dir "$NOCTIUM_RECEIPT_EVIDENCE_DIR" --check "$report"
-python3 -B scripts/proofs/replay-funded-receipt.py \
-  --output "$NOCTIUM_RECEIPT_EVIDENCE_DIR" \
-  --restore-sha256 "$(jq -er .sourceEvidence.archiveSha256 "$report")"
-```
-
 ## Standalone example
 
-Build and run with `cargo run --manifest-path runtime/Cargo.toml --features localnet --example native_client -- HOST_CONFIG.json`. Select 3.2.1 with `--no-default-features --features zkir-321,localnet`. A host configuration has this shape:
+Build and run with `cargo run --manifest-path runtime/Cargo.toml --features localnet --example native_client -- HOST_CONFIG.json`. A host configuration has this shape:
 
 ```json
 {
-  "endpoint": "http://127.0.0.1:19944",
+  "endpoint": "http://127.0.0.1:29944",
   "policy": {
     "networkId": "undeployed",
-    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-    "specVersion": 2001100,
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
     "transactionVersion": 4,
-    "profile": "midnight-ledger-9",
+    "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
     "maxDust": 10000000000000000000000
   },
   "bundle": "/trusted/claim-bundle",
@@ -148,7 +132,7 @@ The adapter bounds responses at 64 MiB in the example, metadata at 2 MiB, native
 
 ## Retained qualification
 
-[tests/native-client-evidence.json](../../tests/native-client-evidence.json) records public native receipts, full-state hashes, metadata and runtime-code fingerprints, both SRS digests, profile manifests and source hashes for both selected contract profiles. The opt-in Rust test `localnet::tests::real_rust_only_funded_deploy_and_claim` runs real local contract and DUST proofs, funds and seals native transactions, submits them through metadata-encoded RPC, and requires exact finalized contract state. The linked C++ client ABI also passes deployment, claim, lost-acknowledgement recovery, and separate-process restart qualification on both profiles. See [native client ABI evidence](../../tests/native-client-abi-evidence.json) for source binding, independent receipt checks, and scope.
+The opt-in Rust test `localnet::tests::real_rust_only_funded_deploy_and_call` runs real local contract and DUST proofs, funds and seals native transactions, submits them through metadata-encoded RPC, and requires exact finalized contract state. Its result on Ledger 10, and that of the linked C++ client ABI, need evidence.
 
 The same test loses the first submission acknowledgement, persists uncertainty, rejects cancellation after broadcast, preserves a deadline as uncertainty, reopens the filesystem journal and retransmits identical bytes. It requires fresh finality after committed recovery. Both transactions remain chain-accepted when a shared private revision permits one CAS and conflicts the other. Invalid native proof bytes, a changed public commitment, the wrong network, wrong genesis/profile, altered receipt fields and replay all reject. The five retained invalid claim inputs are secret, path, direction, root and nullifier. All 34 adversarial scalar cases run against each linked native profile.
 

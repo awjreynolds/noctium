@@ -1,7 +1,7 @@
 import proofs.ConfidentialTokenMintJubjubConversion
 import proofs.ConfidentialTokenMintSeedCompleteness
 
-/-! BytesIntoNatives in midnight-zkir 7a51b33 and the Field/Bytes32 subset
+/-! BytesIntoNatives in midnight-zkir 57039d9 and the Field/Bytes32 subset
 of the ledger a2b3012 FAB parser. The mint decoder requires exact arity.
 The parser here keeps that requirement even for a trailing unused field.
 SHA-256 itself remains a separate oracle. -/

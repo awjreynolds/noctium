@@ -37,9 +37,13 @@ class CallerReadback(unittest.TestCase):
             for expected in range(256)
         )
 
-    def assert_rejected(self, data):
+    def setUp(self):
+        self.path.write_bytes(self.canonical)
+        CHECK["check_results"](self.path)
+
+    def assert_rejected(self, data, text="wrong caller readback for 7, b'false', 14"):
         self.path.write_bytes(data)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, text):
             CHECK["check_results"](self.path)
 
     def assert_row_rejected(self, field, replacement):
@@ -47,15 +51,15 @@ class CallerReadback(unittest.TestCase):
         self.assertIn(ROW, self.canonical)
         self.assert_rejected(self.canonical.replace(ROW, ROW.replace(field, replacement), 1))
 
-    def test_caller_evidence(self):
+    def test_reviewed_support(self):
         for path in ("runtime/tests/sdk_caller_readback.rs", "runtime/tests/common/cell_snapshot.rs",
                      "runtime/src/collection_ffi.rs", "scripts/proofs/SDKCallerFrames.lean",
                      "scripts/proofs/sdk-caller-readback.mjs", "scripts/proofs/build-sdk-caller-client.sh",
                      "sdk/typescript/src/binding.ts", "sdk/typescript/src/index.ts"):
             self.assertEqual(CHECK["SUPPORT"][path], sha256((ROOT / path).read_bytes()).hexdigest())
-        raw = (ROOT / "docs/development/sdk-caller-readback.json").read_bytes()
-        self.assertEqual(sha256(raw).hexdigest(), CHECK["READBACK"])
-        report = json.loads(raw)
+
+    def test_retained_report(self):
+        report = CHECK["NAMED"]["retained"](ROOT / CHECK["RUNTIME"], CHECK, ROOT)
         self.assertEqual(report["operation"], "TypedWitness.PairCaller.forward")
         self.assertIs(report["releaseCredit"], False)
         self.assertEqual(report["count"], COUNT)
@@ -121,16 +125,17 @@ class CallerReadback(unittest.TestCase):
 
     def test_exact_end_of_file(self):
         before_last, last = self.canonical[:-1].rsplit(b"\n", 1)
-        for change, altered in (
-            ("missing row", before_last + b"\n"),
-            ("partial row", self.canonical[:-8]),
-            ("missing LF", self.canonical[:-1]),
-            ("extra row", self.canonical + last + b"\n"),
-            ("blank line", self.canonical + b"\n"),
-            ("trailing space", self.canonical + b" "),
+        wrong_last = "incomplete run: wrong caller readback for 255, b'true', 255"
+        for change, altered, text in (
+            ("missing row", before_last + b"\n", wrong_last),
+            ("partial row", self.canonical[:-8], wrong_last),
+            ("missing LF", self.canonical[:-1], wrong_last),
+            ("extra row", self.canonical + last + b"\n", "extra caller records"),
+            ("blank line", self.canonical + b"\n", "extra caller records"),
+            ("trailing space", self.canonical + b" ", "extra caller records"),
         ):
             with self.subTest(change=change):
-                self.assert_rejected(altered)
+                self.assert_rejected(altered, text)
 
 
 if __name__ == "__main__":

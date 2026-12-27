@@ -4,10 +4,10 @@ import Noctium
 import XCTest
 
 final class DeepOpaqueBytesListPageTests: XCTestCase {
-    private let planDigest = "0be7fc31e91943e35cd6cd6a345f5bc4cb9f6888e10ca0d1fe99365d2e14295c"
-    private let binaryDigest = "ba8cb97e709f39cdd6c3c12e2d0851607ab70b47aa899ec65ae04f3cc7998ea7"
-    private let poppedDigest = "dd000a991e70b132b3f72525d527a7f4d54f4a4067679b3a3a4942601bce272e"
-    private let compactDigest = "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261"
+    private let planDigest = "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3"
+    private let binaryDigest = "266aab210074eff863017b276e397a19504830b0a33c67b964b5ce7a1bf8451d"
+    private let poppedDigest = "b4fd0567f45d2a514afd4fc27b23aba3af3caf1b142e18301ac3fc5337267456"
+    private let compactDigest = "deb991008673fc4cd5d53ae6f6229059e771566f7a878a42460d280549f43a15"
 
     func testPackagedOpaqueBytesListPagesPreservePresentEmptyItem() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/DeepOpaqueBytesList"))
@@ -17,8 +17,8 @@ final class DeepOpaqueBytesListPageTests: XCTestCase {
         let compact = try JSONDecoder().decode(
             CompactOracle.self, from: pinned("compact.json", digest: compactDigest, in: root)
         )
-        XCTAssertEqual(compact.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(compact.runtime, "0.21.0")
+        XCTAssertEqual(compact.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(compact.runtime, "0.23.0")
         XCTAssertEqual(compact.afterBinaryPush.selected.items, [[0, 255], []])
         XCTAssertEqual(compact.afterFinalPop.selected.items, [])
 

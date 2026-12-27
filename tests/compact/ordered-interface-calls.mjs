@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/ordered-interface-calls.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/ordered-interface-calls.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -21,17 +21,17 @@ const scratch = mkdtempSync(join(experiments, '1592-ordered-interface-'));
 try {
   const targetDir = join(scratch, 'target');
   const callerDir = join(scratch, 'caller');
-  execFileSync(compactc, [join(root, 'tests/compact/NamedInterface.compact'), targetDir]);
+  execFileSync(compactc, ['--feature-ledger-10', join(root, 'tests/compact/NamedInterface.compact'), targetDir]);
   execFileSync(compactc, [
-    '--skip-zk', join(root, 'tests/compact/OrderedInterfaceCaller.compact'), callerDir,
+    '--feature-ledger-10', '--skip-zk', join(root, 'tests/compact/OrderedInterfaceCaller.compact'), callerDir,
   ]);
   for (const generated of [targetDir, callerDir]) {
-    const link = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+    const link = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
     mkdirSync(dirname(link), { recursive: true });
     symlinkSync(runtimeDirectory, link, 'dir');
   }
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const targetModule = await import(pathToFileURL(join(targetDir, 'contract/index.js')).href);
   const callerModule = await import(pathToFileURL(join(callerDir, 'contract/index.js')).href);
   const targetInfo = JSON.parse(readFileSync(join(targetDir, 'compiler/contract-info.json'), 'utf8'));

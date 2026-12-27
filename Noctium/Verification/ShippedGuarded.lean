@@ -15,62 +15,6 @@ open GuardedOutputRows (emittedReturnValues)
 open GuardedStatementConsumption (consumeArtifact)
 open ScalarGuardedPlanAdmission (ScalarEffect)
 
-private theorem evalActivity_bindings (ctx : EvalContext) (env : EvalEnv)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding) :
-    GuardedPlanExecution.evalActivity
-      {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env =
-      GuardedPlanExecution.evalActivity ctx env := by
-  funext guard
-  cases guard <;> simp [GuardedPlanExecution.evalActivity, Expr.eval_pagedBindingMaps]
-
-private theorem evalAligned_bindings (ctx : EvalContext) (env : EvalEnv)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
-    (value : Impact.Aligned) :
-    GenericStateOps.evalAligned
-      {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env value =
-      GenericStateOps.evalAligned ctx env value := by
-  cases value <;> simp [GenericStateOps.evalAligned, Expr.eval_pagedBindingMaps]
-
-private theorem evalOp_bindings (ctx : EvalContext) (env : EvalEnv)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding) :
-    GenericStateOps.evalOp
-      {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env =
-      GenericStateOps.evalOp ctx env := by
-  funext operation
-  cases operation with
-  | mapIndex slot key => cases key <;> simp [GenericStateOps.evalOp, evalAligned_bindings]
-  | _ => simp [GenericStateOps.evalOp, evalAligned_bindings]
-
-private theorem evalOperation_bindings (ctx : EvalContext) (env : EvalEnv)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding) :
-    GuardedPlanExecution.evalOperation
-      {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env =
-      GuardedPlanExecution.evalOperation ctx env := by
-  funext activity operation
-  simp [GuardedPlanExecution.evalOperation, evalOp_bindings]
-
-private def planSteps (ctx : EvalContext) (env : EvalEnv) (plan : Impact.Plan) :
-    Except String (List NativeState.Op) :=
-  match (GuardedPlanActivity.operationGuards plan).mapM
-      (GuardedPlanExecution.evalActivity ctx env) with
-  | .error message => .error message
-  | .ok activities =>
-    match (plan.operations.zip activities).mapM (fun (operation, activity) =>
-        GuardedPlanExecution.evalOperation ctx env activity operation) with
-    | .error message => .error message
-    | .ok perOperation => .ok perOperation.flatten
-
-/-- Guarded plan evaluation does not read paged bindings. -/
-theorem evalPlan_bindings (ctx : EvalContext) (env : EvalEnv) (plan : Impact.Plan)
-    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding) :
-    GuardedPlanExecution.evalPlan
-      {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env plan =
-      GuardedPlanExecution.evalPlan ctx env plan := by
-  unfold GuardedPlanExecution.evalPlan
-  change (if _ then planSteps _ env plan else _) = (if _ then planSteps ctx env plan else _)
-  unfold planSteps
-  rw [evalActivity_bindings, evalOperation_bindings]
-
 /-- The VM operations that the guarded plan names on one assignment. Values of
 cells read by the call come from the assignment, and an operation whose guard
 is false contributes nothing. This evaluates the output expressions and the
@@ -118,22 +62,8 @@ theorem guarded_entrypoint_run_sound (state : List StateDecl) (sourceEntry : Ent
         finalReads.map NativeState.Cell.value⟩ = some observations ∧
       emittedReturnValues assignment rows =
         returned.map (fun binding => scalar (valueNumber binding.2)) := by
+  have : FlatRoot state := ⟨admittedState.slotBound⟩
   let ep := Passes.pruneEntrypoint sourceEntry
-  let effectCtx := {ctx with
-    pagedBindings := sourceEntry.pagedBindings, pagedBindingsV2 := sourceEntry.pagedBindingsV2}
-  have noBindings : sourceEntry.pagedBindings = [] :=
-    GenericStateAcceptedSoundness.lower_no_paged_bindings state ep plan planAccepted
-  have noBindingsV2 : sourceEntry.pagedBindingsV2 = [] :=
-    GenericStateAcceptedSoundness.lower_no_paged_bindings_v2 state ep plan planAccepted
-  have noPagedWrites : GenericStateCheckedReadTrace.MapWriteItemsDisjoint
-      sourceEntry.pagedBindings sourceEntry.effects.zipIdx := by
-    rw [noBindings]
-    intro effect _
-    cases effect <;>
-      simp [GenericStateCheckedReadTrace.MapWriteTargetDisjoint,
-        GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
-  have effectImplementation : HashAgreement effectCtx hash :=
-    ⟨implementation.modulus, implementation.calls⟩
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan
     planAccepted effects
   have planGuards : plan.guards.all
@@ -141,45 +71,41 @@ theorem guarded_entrypoint_run_sound (state : List StateDecl) (sourceEntry : Ent
     refine List.all_eq_true.mpr fun guard inside => ?_
     exact ScalarExpressionAdmission.certify_complete
       (GuardedPlanAssertions.lower_plan_guards_scalar state ep plan planAccepted effects
-        guardScope noPagedWrites guard inside)
+        guardScope guard inside)
   obtain ⟨_, expected, _, expectedAccepted, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry rewrites json
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry rewrites
+      json
       lowered
   obtain ⟨_, schema, _, _, _, scalarReads, frame, outputs, readValues, normalized, circuitRun,
     decoded, _, typedPlan, _, _, _⟩ :=
     GuardedScalarCandidateSchedule.lower_checked_guarded_source_frame state sourceEntry rewrites
-      expected plan effectCtx hash effectImplementation values assignment bytes json rows lowered
+      expected plan ctx hash implementation values assignment bytes json rows lowered
       artifact ordinary planAccepted expectedAccepted admittedInputs circuitScope effects
-  have circuitRun : sourceEntry.circuit.run effectCtx values = .ok outputs := by
+  have circuitRun : sourceEntry.circuit.run ctx values = .ok outputs := by
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using circuitRun
-  have sourceCircuit : sourceEntry.circuit.run ctx values = .ok outputs := by
-    simpa only [effectCtx, ShippedWitness.circuit_run_bindings] using circuitRun
-  have operations : GuardedPlanExecution.evalPlan effectCtx ((outputs ++ values) ++ readValues)
+  have operations : GuardedPlanExecution.evalPlan ctx ((outputs ++ values) ++ readValues)
       plan = .ok native := by
-    simpa only [effectCtx, evalPlan_bindings, planOperations,
-      (circuit_run_steps ctx sourceEntry.circuit values outputs sourceCircuit).2, decoded,
+    simpa only [planOperations,
+      (circuit_run_steps ctx sourceEntry.circuit values outputs circuitRun).2, decoded,
       Bind.bind, Except.bind] using evaluated
-  have candidates : GuardedScalarCandidateState.runCheckedCandidates effectCtx sourceEntry plan
+  have candidates : GuardedScalarCandidateState.runCheckedCandidates ctx sourceEntry plan
       values assignment slots = some final := by
     simp only [GuardedScalarCandidateState.runCheckedCandidates, circuitRun, decoded, operations,
       Except.toOption, Option.bind_eq_bind, Option.bind_some, checked]
   obtain ⟨_, _, _, operations', finalTypes, finalEnv, next, nextSlots, finalReads, circuitRun',
     decoded', _, _, sourceEffects, encoded, layout, agrees, validated, returnTypes⟩ :=
     GuardedScalarCandidateState.lower_checked_guarded_candidate_state state sourceEntry rewrites
-      expected plan effectCtx hash effectImplementation values assignment bytes json rows initial
+      expected plan ctx hash implementation values assignment bytes json rows initial
       slots final lowered artifact ordinary planAccepted expectedAccepted admittedInputs
-      circuitScope effects noPagedWrites
-      (fun sourceEnv inputPlan inputBindings =>
-        ShippedReturns.availability_of_no_paged_bindings _ state ep (sourceEnv, initial) inputPlan
-          ep.effects.zipIdx noBindings noBindingsV2 (inputBindings.trans noBindings) scope)
-      rfl rfl guardScope planGuards admittedState.encoded admittedState.distinctDeclarations
+      circuitScope effects
+      guardScope planGuards admittedState.encoded admittedState.distinctDeclarations
       admittedState.slotBound candidates
   cases Except.ok.inj (circuitRun'.symm.trans circuitRun)
   cases Except.ok.inj (decoded'.symm.trans decoded)
   obtain ⟨_, _, _, consumedOperations, observations, circuitRun', decoded', evaluated', _, _, _,
     consumed⟩ :=
     GuardedVmReadTranscript.lower_checked_guarded_statement_consumes state sourceEntry rewrites
-      expected plan effectCtx hash effectImplementation values assignment bytes json rows slots
+      expected plan ctx hash implementation values assignment bytes json rows slots
       final lowered artifact ordinary planAccepted expectedAccepted admittedInputs circuitScope
       effects guardScope planGuards candidates
   cases Except.ok.inj (circuitRun'.symm.trans circuitRun)
@@ -191,7 +117,7 @@ theorem guarded_entrypoint_run_sound (state : List StateDecl) (sourceEntry : Ent
   cases Except.ok.inj (accepted.symm.trans expectedAccepted)
   obtain ⟨returned, evaluatedReturns, returnMeaning⟩ :=
     GuardedCallArtifacts.expected_returns_after_checked_call state sourceEntry expected plan
-      effectCtx hash effectImplementation assignment frame finalEnv
+      ctx hash implementation assignment frame finalEnv
       ((outputs ++ values) ++ readValues) finalTypes planAccepted expectedAccepted normalized
       scalarReads
       (GuardedReturnTypeFrame.lower_guarded_return_type_frame state ep plan hash assignment
@@ -203,12 +129,11 @@ theorem guarded_entrypoint_run_sound (state : List StateDecl) (sourceEntry : Ent
   have disclosure : Disclosure.entrypoint sourceEntry = .ok () := by
     rw [← Passes.pruneEntrypoint_disclosure]
     exact ScalarStateSoundness.lower_disclosure state ep plan planAccepted
-  refine ⟨outputs, returned, next, nextSlots, finalReads, observations, sourceCircuit, ?_,
+  refine ⟨outputs, returned, next, nextSlots, finalReads, observations, circuitRun, ?_,
     encoded, layout, by simpa only [layout] using consumed, ?_⟩
   · unfold Entrypoint.run
-    simp only [disclosure, sourceCircuit, Bind.bind, Except.bind, Pure.pure, Except.pure,
+    simp only [disclosure, circuitRun, Bind.bind, Except.bind, Pure.pure, Except.pure,
       admittedState.unshielded_frame]
-    simp only [effectCtx] at sourceEffects evaluatedReturns
     simp only [sourceEffects, evaluatedReturns]
   · apply (List.map_inj_right (f := some) (fun _ _ => Option.some.inj)).mp
     simpa only [List.map_map, Function.comp_def] using outputMeaning.symm.trans returnMeaning

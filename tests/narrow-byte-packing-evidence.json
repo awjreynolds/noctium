@@ -1,9 +1,10 @@
 {
-  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
-  "runtime": "0.21.0",
-  "sourceSha256": "f09f8db364a16fb331f456e244f088b6dd48b17af9b345a373f0b1bc4688bd6e",
-  "compactContractInfoSha256": "db7e57d2612a40f91dcca99fb3038585610a38f533fe7253879d2fb6d15b487e",
-  "compactDeclarationSha256": "a686662d8fb85a63e593b98809e89d1548e38a7d1ff1152df772081312e475a1",
+  "commit": "120523d22e8ed67cbe6c7dc0d1f73e6fdceff454",
+  "compiler": "0.38.0 (d542da7d7 2026-12-18)",
+  "runtime": "0.23.0",
+  "sourceSha256": "3b684dca50f3f86725bc6ea83408f8657ee131b7e1e4075a1c7bb918948d2015",
+  "compactContractInfoSha256": "0c54aaaae891345f15c0eeba8d403cdbe76c09db5a59dcae13594e9c5f9fb7c8",
+  "compactDeclarationSha256": "6ce2b9380152a4c94930d9e39c79949ff1c1b57b871bda80040e4c9a00fcf12a",
   "inputTypes": [
     "Uint<3>",
     "Uint<4>",

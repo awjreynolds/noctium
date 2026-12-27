@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -139,10 +137,14 @@ fn guarded_list_reads_and_writes_respect_the_selected_path() -> Result<()> {
         );
     }
 
-    // Popping the initialized empty sentinel installs its Null tail.
-    let null = pop.run(&sentinel, 1, true, 0)?.after.state;
-    assert_eq!(null, selected_node(StateValue::Null));
-    for entry in [&empty, &count, &push] {
+    // A pop of an empty List changes nothing. The next push and read work.
+    let unchanged = pop.run(&sentinel, 1, true, 0)?.after.state;
+    assert_eq!(unchanged, sentinel);
+    assert_eq!(push.run(&unchanged, 1, true, 255)?.after.state, populated);
+
+    // A Null in the place of a List comes from no program. Only a reset accepts it.
+    let null = selected_node(StateValue::Null);
+    for entry in [&empty, &count, &push, &pop] {
         assert!(entry.prepare(&null, 1, true, 255).is_err());
     }
     let reset = clear.run(&null, 1, true, 0)?.after.state;

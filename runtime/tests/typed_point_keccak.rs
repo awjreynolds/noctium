@@ -1,14 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
-    check, create_state,
+    Plan, Value, check, create_state,
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     prepare,
     zkir::IrSource,
-    Plan, Value,
 };
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use sha3::{Digest, Keccak256};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -74,8 +74,14 @@ fn typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output() {
         randomness,
     ));
     assert!(execution.preimage.communications_commitment.unwrap().0 != commitment);
-    assert!(execution.preimage.check(&circuit).is_err());
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
+    refused(
+        check(&execution, &circuit),
+        "call arguments or returns differ from the committed communication",
+    );
 
     let mut invalid = inputs;
     let Json::Object(point) = invalid.get_mut("point").unwrap() else {
@@ -84,14 +90,16 @@ fn typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output() {
     let mut invalid_encoding = vec![2u8];
     invalid_encoding.extend([u8::MAX; 32]);
     point.insert("bytes".into(), json!(invalid_encoding));
-    assert!(prepare(
-        &plan,
-        &invalid,
-        &initial,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    refused(
+        prepare(
+            &plan,
+            &invalid,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'point': Invalid Secp256k1Point encoding",
+    );
 }
 
 #[test]
@@ -183,8 +191,14 @@ fn typed_secp256k1_identity_and_generator_match_fresh_relation() {
             ),
             randomness,
         ));
-        assert!(execution.preimage.check(&circuit).is_err());
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
+        refused(
+            check(&execution, &circuit),
+            "call arguments or returns differ from the committed communication",
+        );
     }
 
     let mut malformed = vec![0; 33];
@@ -193,12 +207,14 @@ fn typed_secp256k1_identity_and_generator_match_fresh_relation() {
         "point".into(),
         json!({"kind":"foreign", "type":"Secp256k1Point", "bytes":malformed}),
     )]);
-    assert!(prepare(
-        &plan,
-        &invalid,
-        &initial,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    refused(
+        prepare(
+            &plan,
+            &invalid,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "invalid input 'point': Invalid Secp256k1Point encoding",
+    );
 }

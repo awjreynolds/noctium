@@ -25,7 +25,7 @@ tests=(
   persistence_tests::crossed_digest_reply_refuses_terminal_cas_and_retries_frozen_record
 )
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
-  --no-default-features --features zkir-321 -- --exact --color never --format pretty \
+  -- --exact --color never --format pretty \
   "${tests[@]/#/native_client::tests::}" | tee "$scratch/approval.log"
 for name in "${tests[@]}"; do
   grep -Fxq "test native_client::tests::$name ... ok" "$scratch/approval.log"

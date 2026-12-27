@@ -45,7 +45,7 @@ def claim_digests(record):
 def check_claim(record):
     checker = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
     ledger = checker["read"](checker["LEDGER"], checker["LEDGER_PIN"])
-    checker["check"](record, ledger, checker["read"](checker["HISTORICAL"]))
+    checker["check"](record, ledger)
     deploy, call = record["audit"]["observations"]
     return [
         f"contract address {record['audit']['address']}",
@@ -78,7 +78,7 @@ DEPLOYMENTS = {
         "check": check_claim,
     },
     "mint": {
-        "record": "docs/development/mint-replays-2026-12-18.json",
+        "record": "docs/development/mint-replays-2026-12-26.json",
         "digests": mint_digests,
         "check": check_mint,
     },

@@ -2,7 +2,7 @@
 """Replay two calls to three freshly compiled PrivateClaim variants.
 
 Run after lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Claim.
-Requires the locked offline Cargo dependencies for zkir-321. No ledger or wallet.
+Requires the locked offline Cargo dependencies for ZKIR. No ledger or wallet.
 """
 from __future__ import annotations
 
@@ -10,28 +10,30 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE_ROOT = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT
+USE_CHECKOUT_TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"]
 local_cargo = CACHE_ROOT / "build/toolchains/cargo"
 local_rustup = CACHE_ROOT / "build/toolchains/rustup"
 if local_cargo.is_dir() and local_rustup.is_dir():
     os.environ.setdefault("CARGO_HOME", str(local_cargo))
     os.environ.setdefault("RUSTUP_HOME", str(local_rustup))
     os.environ["PATH"] = str(local_cargo / "bin") + os.pathsep + os.environ.get("PATH", "")
-    os.environ.setdefault("CARGO_TARGET_DIR", str(CACHE_ROOT / "runtime/target"))
+    USE_CHECKOUT_TARGET(ROOT)
     os.environ.setdefault("CARGO_NET_OFFLINE", "true")
 SOURCE = Path("examples/PrivateClaim.lean")
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 FIXTURE = ROOT / "tests/fixtures/private-claim-replay.json"
 SOURCE_PIN = "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201"
-PROFILE_PIN = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+PROFILE_PIN = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 FIXTURE_PIN = "779e88b169ec3b9fbcfb32e52a9ec8432eac91ca2d19560c74b3af9aebe51bdc"
 BASELINE = {
-    "impact.json": "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c",
-    "zkir": "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e",
+    "impact.json": "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b",
+    "zkir": "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
 }
 
 
@@ -100,7 +102,6 @@ def replay(directory, source, imports, policy):
         raise Failure("unchanged-artifact", name)
     native = trace(name + "/native", run(name + "/native", ["cargo", "+1.100.0",
         "run", "--offline", "--locked", "--manifest-path", "runtime/Cargo.toml",
-        "--no-default-features", "--features", "zkir-321",
         "--example", "private_claim_replay", "--", emitted]))
     difference = compare(policy, lean, native, name)
     return {"sourceSha256": sha(source), "artifactSha256": pins, "matchedTrace": lean,

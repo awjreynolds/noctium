@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use noctium_runtime::{
@@ -12,6 +12,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -22,12 +23,11 @@ use transient_crypto::{
 
 const SOURCE_NAME: &str = "ReadableIterationBlock";
 const ENTRYPOINT: &str = "run";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
-const PROOF_K: u8 = 7;
-const RELATION_SHA256: &str =
-    "ebc341570a89fd0530660dbbd0e0583c2f6d3fd45087011aa3982702d32685fe";
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
+const PROOF_K: u8 = 9;
+const RELATION_SHA256: &str = "9245a221c4451c202544947ab60e883d0fd1ce670a203b6672300da6f86819e0";
 const OFFICIAL_SRS_SHA256: &str =
-    "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+    "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 fn items() -> Json {
     json!({
@@ -355,7 +355,10 @@ fn statement_bodied_map_and_fold_match_host_and_native_relations() -> anyhow::Re
         [2u64, 3, 10].map(Fr::from)
     );
     execution.preimage.private_transcript[2] = Fr::from(40u64);
-    assert!(check(&execution, &fixture.circuit).is_err());
+    refused(
+        execution.preimage.check(&fixture.circuit),
+        "Failed direct assertion",
+    );
 
     let (_rejected_session, rejected, failure_trace) = run_case(&fixture, "40", 2)?;
     assert_eq!(rejected["status"], "failed");
@@ -368,11 +371,13 @@ fn statement_bodied_map_and_fold_match_host_and_native_relations() -> anyhow::Re
 fn readable_iteration_generates_and_binds_native_proof() -> anyhow::Result<()> {
     let fixture = Fixture::load()?;
     let directory = PathBuf::from(
-        std::env::var_os("NOCTIUM_READABLE_ITERATION_DIR")
-            .expect("NOCTIUM_READABLE_ITERATION_DIR"),
+        std::env::var_os("NOCTIUM_READABLE_ITERATION_DIR").expect("NOCTIUM_READABLE_ITERATION_DIR"),
     );
     let relation_bytes = fs::read(directory.join(format!("{SOURCE_NAME}.{ENTRYPOINT}.zkir")))?;
-    assert_eq!(hex::encode(Sha256::digest(&relation_bytes)), RELATION_SHA256);
+    assert_eq!(
+        hex::encode(Sha256::digest(&relation_bytes)),
+        RELATION_SHA256
+    );
     assert_eq!(fixture.circuit.k(), PROOF_K);
 
     let (mut accepted_session, completed, _) = run_case(&fixture, "10", 3)?;
@@ -383,7 +388,10 @@ fn readable_iteration_generates_and_binds_native_proof() -> anyhow::Result<()> {
     assert_eq!(execution.returns_json()["mappedFirst"], "12");
     assert_eq!(execution.returns_json()["mappedSecond"], "13");
     assert_eq!(execution.returns_json()["sum"], "25");
-    assert_eq!(check(&execution, &fixture.circuit)?, execution.activity_schedule);
+    assert_eq!(
+        check(&execution, &fixture.circuit)?,
+        execution.activity_schedule
+    );
     assert_eq!(
         execution.preimage.private_transcript,
         [2u64, 3, 10].map(Fr::from)
@@ -391,17 +399,16 @@ fn readable_iteration_generates_and_binds_native_proof() -> anyhow::Result<()> {
 
     let mut invalid_offset = execution.preimage.clone();
     invalid_offset.private_transcript[2] = Fr::from(40u64);
-    assert!(invalid_offset.check(&fixture.circuit).is_err());
+    refused(
+        invalid_offset.check(&fixture.circuit),
+        "Failed direct assertion",
+    );
 
     let parameter_bytes = fs::read(
         std::env::var_os("NOCTIUM_READABLE_ITERATION_PROOF_PARAMETERS")
             .expect("NOCTIUM_READABLE_ITERATION_PROOF_PARAMETERS"),
     )?;
-    let parameters = TrustedParameters::from_bytes(
-        &parameter_bytes,
-        PROOF_K,
-        OFFICIAL_SRS_SHA256,
-    )?;
+    let parameters = TrustedParameters::from_bytes(&parameter_bytes, PROOF_K, OFFICIAL_SRS_SHA256)?;
     assert_eq!(parameters.sha256(), OFFICIAL_SRS_SHA256);
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(fixture.circuit.keygen(&parameters))?;
@@ -421,13 +428,14 @@ fn readable_iteration_generates_and_binds_native_proof() -> anyhow::Result<()> {
 
     let mut changed_return_commitment = statement;
     changed_return_commitment[1] = return_commitment + Fr::from(1u64);
-    assert!(verifier_key
-        .verify(
+    refused(
+        verifier_key.verify(
             &verifier_parameters,
             &proof,
             changed_return_commitment.iter().copied(),
-        )
-        .is_err());
+        ),
+        "Invalid outer proof",
+    );
     Ok(())
 }
 
@@ -550,16 +558,8 @@ fn two_provider_map_pairs_elements_by_index_and_matches_native_relation() -> any
     let callbacks = [
         ("pairLeftItems", json!({}), pair_items("1", "2")),
         ("pairRightItems", json!({}), pair_items("10", "20")),
-        (
-            "pairVisit",
-            json!({"left":"1","right":"10"}),
-            json!("11"),
-        ),
-        (
-            "pairVisit",
-            json!({"left":"2","right":"20"}),
-            json!("22"),
-        ),
+        ("pairVisit", json!({"left":"1","right":"10"}), json!("11")),
+        ("pairVisit", json!({"left":"2","right":"20"}), json!("22")),
     ];
     for (name, expected_arguments, value) in callbacks {
         let pending = session.advance()?;
@@ -591,6 +591,9 @@ fn two_provider_map_pairs_elements_by_index_and_matches_native_relation() -> any
         ContractAddress::default(),
     )?;
     assert_eq!(execution.returns_json()["sum"], "33");
-    assert_eq!(check(&execution, &fixture.circuit)?, execution.activity_schedule);
+    assert_eq!(
+        check(&execution, &fixture.circuit)?,
+        execution.activity_schedule
+    );
     Ok(())
 }

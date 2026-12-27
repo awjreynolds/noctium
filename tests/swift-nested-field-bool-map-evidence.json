@@ -1,121 +1,33 @@
 {
-  "issue": 1989,
-  "originalBase": "adb851b944823c05793180d20cde3f7550419fc1",
-  "scope": "packaged macOS ARM64 Swift nested Map<Field,Bool> BigInt pages",
-  "toolchains": {
-    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
-    "runtime": "0.21.0",
-    "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
-    "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
-    "profile": "midnight-ledger-9-zkir-3.2.1"
+  "schemaVersion": 2,
+  "scope": "Packaged macOS ARM64 Swift pages of a nested Map from Field to Bool, compared with Compact. The Rust test builds the plan and the snapshot itself",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "revision": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+  "recordedOn": "2026-12-26",
+  "check": "packaged_swift_snapshot_pages",
+  "outcome": "passed",
+  "compact": {
+    "version": "0.38.0 (d542da7d7 2026-12-18)",
+    "sha256": {
+      "compactc": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+      "compactc.bin": "07528345226058e6f596e5bff7bfe61c35fd9d823e9fe0b63d1e606a3d390d66"
+    }
   },
-  "sourceRevision": "9332891c5fd31a75243a686ea9fe0dacddf0a8ce",
+  "programs": {
+    ".lake/build/bin/noctium": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
+    "build/native-220/local/target/debug/build/noctium-runtime/b8ea302d13291a8b/out/collection_reads-b8ea302d13291a8b": "68af51f2400a0b35350f91bf0d879a7f700fbca1f680b6b16bf9348e9d94bdf6",
+    "build/native-220/local/target/debug/build/noctium-runtime/e498a2a61979403f/out/counter_snapshot_ffi-e498a2a61979403f": "d3d3bd80398ea3e0d9cd6dc6165b081719e207afe2eb40991b576168542a4ba5",
+    "build/native-220/local/target/debug/build/noctium-runtime/7c2a46e237cb3a41/out/deep_opaque_bytes_list-7c2a46e237cb3a41": "ed5ff2a60e769e4d623ef00beae06440f171adde3ad81abb77f426897eeb54f0",
+    "build/native-220/local/target/swift-snapshot-pages": "3afcd26d56ab47282892984484fa0f45109653ad297f07c8c0c338c4af1f8b94"
+  },
   "sourceSha256": {
-    "tests/compact/NativeCollectionPages.compact": "f3854779d48e0cd2e3f9289937ff7264e590ea06fbaaa4507abb722afd105a40",
-    "tests/compact/swift-nested-field-bool-map.mjs": "af36ea202fc33f7b44dbec932d49eb649beff0bebf8c92f9196eaecea7e10c66",
-    "runtime/tests/collection_reads.rs": "557543aded7dd069dd5e6d43674f2a22fb4f6fd2b43ee770951351f1298899b5",
-    "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift": "6469ee805a0933cf519cfae90ddbaf90ed15bb68f2c156e5e1a61dcba46d2278"
-  },
-  "fixtureSha256": {
-    "compact.json": "d79ac9c22f3dfb19e0c56f5abda3cb9e8e04d126c03d0e00277751a6b94a8704",
-    "plan.impact.json": "07d6f9592f362e4d82a541058af545a5567d014960f82360d7972ba99bf6c5f4",
-    "populated.state": "683597d7aeedc136f832f83652a1295aa125d365c416eb996caeabfe88d12569"
-  },
-  "packagedLibrarySha256": "5b8d1f98487651d9e9eccbf34308fe964dcf325d30c4d4d94c7df303d1aebbda",
-  "selectedParent": {
-    "key": "Bytes32 repeated 7",
-    "seedOrder": [
-      {
-        "key": "18446744073709551618",
-        "value": false
-      },
-      {
-        "key": "10",
-        "value": true
-      },
-      {
-        "key": "18446744073709551617",
-        "value": true
-      }
-    ],
-    "pages": [
-      [
-        {
-          "key": "10",
-          "value": true
-        },
-        {
-          "key": "18446744073709551617",
-          "value": true
-        }
-      ],
-      [
-        {
-          "key": "18446744073709551618",
-          "value": false
-        }
-      ]
-    ],
-    "continuation": 2,
-    "finalContinuation": null
-  },
-  "siblingParent": {
-    "key": "Bytes32 repeated 9",
-    "entries": [
-      {
-        "key": "4",
-        "value": true
-      },
-      {
-        "key": "8",
-        "value": false
-      }
-    ]
-  },
-  "rejections": [
-    "missing Bytes32 repeated 8 parent returns native status 1 with no partial page",
-    "Native typed parent 7 returns native status 1 with no partial page",
-    "wrong trusted state digest returns native status 1 through packaged Swift",
-    "public FieldBoolMapPage decoder rejects JSON-number key 18446744073709551617"
-  ],
-  "checks": [
-    "node tests/compact/swift-nested-field-bool-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
-    "cmp \"$scratch/compact.json\" \"$fixture/compact.json\"",
-    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact swift_nested_field_bool_map_fixture_matches_compact_and_native_abi",
-    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact nested_scalar_collection_pages_follow_typed_paths",
-    "CARGO_NET_OFFLINE=true bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
-    "CLANG_MODULE_CACHE_PATH=\"$scratch/clang\" XDG_CACHE_HOME=\"$scratch/xdg\" swift test --disable-sandbox --package-path \"$scratch/package\" --scratch-path \"$scratch/swift-build\" --filter NestedFieldBoolMapPageTests"
-  ],
-  "base": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
-  "replayWorkingDirectory": "Run replaySetup and checks in order from the checkout root in one Bash session. Supply absolute overrides for tools or caches outside the shared checkout. The offline steps require cached Cargo dependencies and the macOS ARM64 Rust target.",
-  "replaySetup": [
-    "set -euo pipefail",
-    "NOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")}\"",
-    "toolchains=\"$NOCTIUM_SHARED_ROOT/build/toolchains\"",
-    "compact=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge\"",
-    "export CARGO_HOME=\"${CARGO_HOME:-$toolchains/cargo}\" RUSTUP_HOME=\"${RUSTUP_HOME:-$toolchains/rustup}\"",
-    "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$NOCTIUM_SHARED_ROOT/runtime/target}\" PATH=\"$CARGO_HOME/bin:$PATH\"",
-    "COMPACTC_0361=\"${COMPACTC_0361:-$compact/compact-bin/compactc}\"",
-    "COMPACT_RUNTIME_0210=\"${COMPACT_RUNTIME_0210:-$compact/compact-runtime/package}\"",
-    "unset NOCTIUM_SWIFT_NESTED_FIELD_BOOL_FIXTURE_DIR",
-    "fixture=sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/1989-swift-field-map.XXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT"
-  ],
-  "integrationRegression": {
-    "mergedMain": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
-    "source": "docs/development/fixed-byte-record-set-pages-receipt.json",
-    "test": "source_emitted_fixed_byte_record_set_pages_match_compact",
-    "result": "1 passed; 0 failed; 0 ignored",
-    "replay": [
-      "LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-      "mkdir -p \"$scratch/set\"",
-      "node tests/compact/fixed-byte-record-set.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/set/compact.json\"",
-      "LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean --run NoctiumMain.lean compile tests/FixedByteRecordSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/set/native\"",
-      "cp \"$scratch/set/compact.json\" \"$scratch/set/native/compact.json\"",
-      "NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR=\"$scratch/set/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --ignored --exact source_emitted_fixed_byte_record_set_pages_match_compact",
-      "LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean tests/FixedByteRecordSet.lean"
-    ]
+    "tests/compact/NativeCollectionPages.compact": "175efd425c83e310a7d77b97778009507eed048f9c96fff220d912d7008fc4f6",
+    "tests/compact/swift-nested-field-bool-map.mjs": "b4011854225d6c67aadbe4d6a6bbd4b062452c5b3a2a4a2c862dd4e5dd5770da",
+    "runtime/tests/collection_reads.rs": "cea7c285070d0e93ecabb37c0eb097f729e119a197b11b789daab7466f4a0f32",
+    "tests/swift-snapshot-pages.sh": "97799f1c93ba7632a2b41a3ba5d924d720b6d7081c88883740f94dfd79279eca",
+    "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift": "d8313d1b136a91d6d1ad5c403658e698864c1401da1e1ab6f5baefd8ec513180",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json": "854bbeebef9e864d2fb7e27835a8213b6c86d49b1e3595bc25c4a237dcad9c2d",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/populated.state": "9df611c5b3f49c73ff06b1295271b785b5a9307b635aa8135c9c6e679e908726",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json": "b1134c99a1d26f81284788318582cc3d0e1fbaf26c2f8e2655ebf6a8f3f9c6d5"
   }
 }

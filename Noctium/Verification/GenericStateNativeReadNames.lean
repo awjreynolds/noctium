@@ -51,15 +51,15 @@ theorem lower_native_read_names (state : List StateDecl) (ep : Entrypoint)
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state ep plan accepted effects
   obtain ⟨inputPlan, prefixAccepted, metadata⟩ :=
-    ScalarSourceReadTape.lower_read_metadata_with_paged_markers
+    GenericStateReadTape.lower_read_metadata
       state ep plan accepted scope
   have prefixReads := publicInputPlan_reads ep.circuit.inputs
-    {pagedBindings := ep.pagedBindings} inputPlan prefixAccepted compatible
+    {} inputPlan prefixAccepted compatible
   have prefixNames : inputPlan.reads.map (·.name) = publicNames := by
     simp [prefixReads, publicNames, List.map_map, Function.comp_def]
   have count : inputPlan.reads.length = cutoff :=
     GenericStateAdmissionPrefix.publicInputPlan_readCount_from ep.circuit.inputs
-      {pagedBindings := ep.pagedBindings} inputPlan rfl prefixAccepted
+      {} inputPlan rfl prefixAccepted
   obtain ⟨suffixInputPlan, suffixAccepted, suffix⟩ :=
     ScalarEffectReadFacts.lower_postPublic_read_metadata state ep plan accepted scope
   have sameInputPlan : suffixInputPlan = inputPlan :=

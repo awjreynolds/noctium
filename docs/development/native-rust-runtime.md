@@ -1,5 +1,7 @@
 # Native Rust runtime probe
 
+Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+
 Checked on 2026-11-16 for [Run the private claim in a native Rust runtime without Node](https://github.com/awjreynolds/noctium/issues/30).
 
 The bounded runtime in `runtime/` executes the actual Lean compiler's schema-version-1 plan without invoking Node or loading a JavaScript/WASM package. The compiler remains Lean. This runtime consumes emitted program data through public native Midnight APIs.
@@ -54,7 +56,7 @@ cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked
 cargo +1.100.0 run --manifest-path runtime/Cargo.toml --locked -- /path/to/qualified/native/artifacts
 ```
 
-The artifact directory used by the probe contains `source-plan.json`, `runtime-config.json`, `ledger.params`, `native-contract.json`, `initial-state.bin`, `predicted-state.bin`, and `zkir/<entrypoint>.zkir`. The existing [native workflow](native-contract.md) explains their provenance. It currently uses JavaScript for its orchestration; this experiment replaces the runtime execution and checker portion, not all build and deployment tooling.
+The artifact directory used by the probe contains `noctium.json`, `source-plan.json`, `runtime-config.json`, `ledger.params`, `native-contract.json`, `initial-state.bin`, `predicted-state.bin`, and `zkir/<entrypoint>.zkir`. The existing [native workflow](native-contract.md) explains their provenance. Its Node scripts only drive the development chain and the transaction toolkit.
 
 The verified isolated toolchain command was:
 
@@ -87,5 +89,5 @@ authenticated current-state token and an explicit prospective Ledger
 rechecks the predicate on execution. An active call without a block context
 rejects during preparation and leaves the current-state token available.
 
-The `checkTime` fixture finalized at block 49886 with its exact state
-unchanged after deployment at 49883. [Finalized receipt](native-block-time-current-state-receipt.json)
+The `checkTime` fixture reads the block time and leaves the state unchanged.
+Finalized calls need evidence on Ledger 10.

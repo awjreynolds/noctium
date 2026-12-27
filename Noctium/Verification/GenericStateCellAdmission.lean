@@ -11,9 +11,9 @@ inductive ScalarCellType : Ty → Type where
   | uint (maximum : Nat) (valid : maximum ≤ ScalarPolicy.maxUint) :
       ScalarCellType (.uint maximum)
 
-/-- The state entry selected by `appendEffect` must be the exact unaligned Cell
+/-- The state entry selected by `appendEffect` must be the Cell
 declaration named by the source effect. -/
-abbrev ScalarCellDeclaration := Impact.UnalignedCellDeclaration
+abbrev ScalarCellDeclaration := Impact.CellDeclaration
 
 theorem bytes32_cell_excluded : ScalarCellType (.bytes 32) → False := by
   intro cellType
@@ -46,6 +46,13 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
+theorem widthAdmitted_of_cellType {ty : Ty} (scalar : ScalarCellType ty) :
+    GenericStateOps.WidthAdmitted ty := by
+  cases scalar with
+  | native => exact GenericStateOps.widthAdmitted_native
+  | bool => exact GenericStateOps.widthAdmitted_bool
+  | uint maximum valid => exact GenericStateOps.widthAdmitted_uint valid
+
 private theorem append_three_supported (before : List Impact.Op)
     (first second third : Impact.Op)
     (beforeSupported : ∀ operation ∈ before, GenericStateOps.ScalarOperation operation)
@@ -72,7 +79,7 @@ theorem append_read_cell_scalar_supported
     (previous : ∀ operation ∈ plan.operations,
       GenericStateOps.ScalarOperation operation) :
     ∃ slot, next.operations = plan.operations ++
-      [.dup, .index slot, Impact.Op.popeq (.field
+      [.dup, .index slot, Impact.Op.popeq (Impact.storedAligned ty
         (scalarCellReadExpression scalar destination))] ∧
       (∀ operation ∈ next.operations, GenericStateOps.ScalarOperation operation) := by
   cases scalar with
@@ -88,7 +95,7 @@ theorem append_read_cell_scalar_supported
         simpa [valueShape] using
           (congrArg Impact.Plan.operations (Except.ok.inj resultAccepted)).symm
       refine ⟨slot, ?_, ?_⟩
-      · simpa [scalarCellReadExpression] using operationsShape
+      · simpa [scalarCellReadExpression, Impact.storedAligned, Ty.storedWidth] using operationsShape
       · rw [operationsShape]
         exact append_three_supported plan.operations .dup (.index slot)
           (.popeq (.field (.ref destination))) previous
@@ -99,37 +106,38 @@ theorem append_read_cell_scalar_supported
       simp only [Impact.appendEffect, bind_ok] at accepted
       rcases accepted with ⟨slot, slotAccepted, value, valueAccepted, resultAccepted⟩
       have valueShape : value = .popeq
-          (.field (.cast .native (.ref destination : Expr .bool))) := by
+          (.sized 1 (.cast .native (.ref destination : Expr .bool))) := by
         change (Except.ok (.popeq
-          (.field (.cast .native (.ref destination : Expr .bool))) : Impact.Op) :
+          (.sized 1 (.cast .native (.ref destination : Expr .bool))) : Impact.Op) :
           Except String Impact.Op) = .ok value at valueAccepted
         exact (Except.ok.inj valueAccepted).symm
       have operationsShape : next.operations = plan.operations ++
           [.dup, .index slot, .popeq
-            (.field (.cast .native (.ref destination : Expr .bool)))] := by
+            (.sized 1 (.cast .native (.ref destination : Expr .bool)))] := by
         simpa [valueShape] using
           (congrArg Impact.Plan.operations (Except.ok.inj resultAccepted)).symm
       refine ⟨slot, ?_, ?_⟩
-      · simpa [scalarCellReadExpression] using operationsShape
+      · simpa [scalarCellReadExpression, Impact.storedAligned, Ty.storedWidth] using operationsShape
       · rw [operationsShape]
         exact append_three_supported plan.operations .dup (.index slot)
-          (.popeq (.field (.cast .native (.ref destination : Expr .bool)))) previous
+          (.popeq (.sized 1 (.cast .native (.ref destination : Expr .bool)))) previous
           (by simp [GenericStateOps.ScalarOperation])
           (by simp [GenericStateOps.ScalarOperation])
-          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
+          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned, Field.modulus])
   | uint maximum valid =>
       obtain ⟨slot, operationsShape⟩ :=
-        Impact.appendEffect_unalignedUIntCell_read_shape state name destination maximum
-          declaration plan next accepted
+        Impact.appendEffect_uintCell_read_shape state name destination maximum
+          plan next accepted
       refine ⟨slot, ?_, ?_⟩
-      · simpa [scalarCellReadExpression] using operationsShape
+      · simpa [scalarCellReadExpression, Impact.storedAligned, Ty.storedWidth] using operationsShape
       · rw [operationsShape]
         exact append_three_supported plan.operations .dup (.index slot)
-          (.popeq (.field
+          (.popeq (Impact.storedAligned (.uint maximum)
             (.cast .native (.ref destination : Expr (.uint maximum))))) previous
           (by simp [GenericStateOps.ScalarOperation])
           (by simp [GenericStateOps.ScalarOperation])
-          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
+          (GenericStateOps.scalarAligned_stored (GenericStateOps.widthAdmitted_uint valid)
+            (.cast .native (.ref destination : Expr (.uint maximum))))
 
 theorem append_write_cell_scalar_supported
     (state : List StateDecl) (plan next : Impact.Plan)
@@ -140,8 +148,8 @@ theorem append_write_cell_scalar_supported
     (previous : ∀ operation ∈ plan.operations,
       GenericStateOps.ScalarOperation operation) :
     ∃ slot, next.operations = plan.operations ++
-      [.push (.field (.native slot)),
-        .push (.field (scalarCellWriteExpression scalar value)) true,
+      [.push (Impact.slotKey slot),
+        .push (Impact.storedAligned ty (scalarCellWriteExpression scalar value)) true,
         .insert 1] ∧
       (∀ operation ∈ next.operations, GenericStateOps.ScalarOperation operation) := by
   cases scalar with
@@ -153,14 +161,15 @@ theorem append_write_cell_scalar_supported
           Except String Impact.Op) = .ok stored at storedAccepted
         exact (Except.ok.inj storedAccepted).symm
       have operationsShape : next.operations = plan.operations ++
-          [.push (.field (.native slot)), .push (.field value) true, .insert 1] := by
+          [.push (Impact.slotKey slot), .push (.field value) true, .insert 1] := by
         simpa [storedShape] using
           (congrArg Impact.Plan.operations (Except.ok.inj resultAccepted)).symm
       refine ⟨slot, ?_, ?_⟩
-      · simpa [scalarCellWriteExpression] using operationsShape
+      · simpa [scalarCellWriteExpression, Impact.storedAligned, Ty.storedWidth] using
+        operationsShape
       · rw [operationsShape]
         exact append_three_supported plan.operations
-          (.push (.field (.native slot))) (.push (.field value) true) (.insert 1)
+          (.push (Impact.slotKey slot)) (.push (.field value) true) (.insert 1)
           previous
           (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
           (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
@@ -169,40 +178,43 @@ theorem append_write_cell_scalar_supported
       simp only [Impact.appendEffect, bind_ok] at accepted
       rcases accepted with ⟨slot, slotAccepted, stored, storedAccepted, resultAccepted⟩
       have storedShape : stored =
-          .push (.field (.select value (.native 1) (.native 0))) true := by
+          .push (.sized 1 (.select value (.native 1) (.native 0))) true := by
         change (Except.ok
-          (.push (.field (.select value (.native 1) (.native 0))) true) :
+          (.push (.sized 1 (.select value (.native 1) (.native 0))) true) :
           Except String Impact.Op) = .ok stored at storedAccepted
         exact (Except.ok.inj storedAccepted).symm
       have operationsShape : next.operations = plan.operations ++
-          [.push (.field (.native slot)),
-            .push (.field (.select value (.native 1) (.native 0))) true,
+          [.push (Impact.slotKey slot),
+            .push (.sized 1 (.select value (.native 1) (.native 0))) true,
             .insert 1] := by
         simpa [storedShape] using
           (congrArg Impact.Plan.operations (Except.ok.inj resultAccepted)).symm
       refine ⟨slot, ?_, ?_⟩
-      · simpa [scalarCellWriteExpression] using operationsShape
+      · simpa [scalarCellWriteExpression, Impact.storedAligned, Ty.storedWidth] using
+        operationsShape
       · rw [operationsShape]
         exact append_three_supported plan.operations
-          (.push (.field (.native slot)))
-          (.push (.field (.select value (.native 1) (.native 0))) true)
+          (.push (Impact.slotKey slot))
+          (.push (.sized 1 (.select value (.native 1) (.native 0))) true)
           (.insert 1) previous
           (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
-          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
+          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned, Field.modulus])
           (by simp [GenericStateOps.ScalarOperation])
   | uint maximum valid =>
       obtain ⟨slot, operationsShape⟩ :=
-        Impact.appendEffect_unalignedUIntCell_write_shape state name maximum value
-          declaration plan next accepted
+        Impact.appendEffect_uintCell_write_shape state name maximum value
+          plan next accepted
       refine ⟨slot, ?_, ?_⟩
-      · simpa [scalarCellWriteExpression] using operationsShape
+      · simpa [scalarCellWriteExpression, Impact.storedAligned, Ty.storedWidth] using
+        operationsShape
       · rw [operationsShape]
         exact append_three_supported plan.operations
-          (.push (.field (.native slot)))
-          (.push (.field (.cast .native value)) true)
+          (.push (Impact.slotKey slot))
+          (.push (Impact.storedAligned (.uint maximum) (.cast .native value)) true)
           (.insert 1) previous
           (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
-          (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
+          (GenericStateOps.scalarAligned_stored (GenericStateOps.widthAdmitted_uint valid)
+            (.cast .native value))
           (by simp [GenericStateOps.ScalarOperation])
 
 /-- Admits one typed source Cell read or write from its accepted lowering.
@@ -352,6 +364,6 @@ theorem lower_scalar_cell_operations_supported (state : List StateDecl)
     rw [← List.zipIdx_map_fst 0 entry.effects]
     exact List.mem_map_of_mem member
   · exact GenericStateOps.publicInputPlan_scalar_supported entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} inputPlan inputAccepted compatible (by simp)
+      {} inputPlan inputAccepted compatible (by simp)
 
 end Noctium.Verification.GenericStateCellAdmission

@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, Expr, MODULUS, Plan, ScalarType, Value, check, create_state, environment, evaluate,
@@ -7,6 +7,7 @@ use noctium_runtime::{
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use transient_crypto::{
@@ -77,15 +78,15 @@ fn rejects(
     initial: &ChargedState<Db>,
     inputs: &BTreeMap<String, Json>,
 ) {
-    if let Ok(execution) = prepare(
+    let execution = prepare(
         plan,
         inputs,
         initial,
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
-    ) {
-        assert!(check(&execution, circuit).is_err());
-    }
+    )
+    .unwrap();
+    refused(execution.preimage.check(circuit), "Failed direct assertion");
 }
 #[test]
 fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
@@ -125,7 +126,7 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
     assert_ciphertext(&upper.after.state, &upper_account, 79, 3);
 
     second.preimage.private_transcript[2] = Fr::from(6u64);
-    assert!(check(&second, &circuit).is_err());
+    refused(second.preimage.check(&circuit), "Failed direct assertion");
     second.preimage.private_transcript[2] = Fr::from(5u64);
 
     let mut wrong_key = inputs(&account, 3);
@@ -145,7 +146,10 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
     assert_eq!(second.preimage.private_transcript.len(), 3);
     let aliased = BigUint::parse_bytes(ORDER.as_bytes(), 10).unwrap() + BigUint::from(7u8);
     second.preimage.private_transcript[0] = Fr::from_le_bytes(&aliased.to_bytes_le()).unwrap();
-    assert!(check(&second, &circuit).is_err());
+    refused(
+        second.preimage.check(&circuit),
+        "Equality constraint failed",
+    );
 
     let valid = inputs(&account, 3);
     let public_key = EmbeddedGroupAffine::generator() * EmbeddedFr::from(7u64);
@@ -158,7 +162,10 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
             "y":field_decimal(public_key.y().unwrap())
         }),
     );
-    assert!(environment(&plan, &wrong_coordinate).is_err());
+    refused(
+        environment(&plan, &wrong_coordinate),
+        "invalid input 'pk': Jubjub coordinates do not round trip",
+    );
     for invalid in [
         scalar(ORDER),
         scalar("07"),
@@ -184,15 +191,13 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
         environment(&plan, &identity).unwrap()["pk"].public_json(),
         identity["pk"]
     );
-    assert!(
-        Value::JubjubScalar(EmbeddedFr::from(7u64))
-            .cast(&ScalarType::Native)
-            .is_err()
+    refused(
+        Value::JubjubScalar(EmbeddedFr::from(7u64)).cast(&ScalarType::Native),
+        "opaque values require an explicit typed conversion",
     );
-    assert!(
-        Value::Native(Fr::from(7u64))
-            .cast(&ScalarType::JubjubScalar)
-            .is_err()
+    refused(
+        Value::Native(Fr::from(7u64)).cast(&ScalarType::JubjubScalar),
+        "scalars cannot be cast to Jubjub values",
     );
     let reduction = Expr::JubjubScalarFromNative {
         value: Box::new(Expr::Constant {
@@ -232,14 +237,14 @@ fn typed_jubjub_elgamal_binds_ciphertext_and_rejects_noncanonical_scalars() {
         .unwrap(),
         Value::Native(Fr::from(31u64))
     );
-    assert!(
+    refused(
         evaluate(
             &Expr::BytesField {
                 value: Box::new(digest),
-                index: 2
+                index: 2,
             },
-            &BTreeMap::new()
-        )
-        .is_err()
+            &BTreeMap::new(),
+        ),
+        "byte field index out of range",
     );
 }

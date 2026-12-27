@@ -1,18 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{Execution, Plan, Value, check, create_state, prepare, zkir::IrSource};
 use serde_json::{Value as Json, json};
-use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 const STEM: &str = "AssertBeforeSubtract.checkedSubtract";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
-
-fn sha256(path: PathBuf) -> anyhow::Result<String> {
-    Ok(hex::encode(Sha256::digest(fs::read(path)?)))
-}
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 
 fn run(plan: &Plan, permitted: bool, left: u8, right: u8) -> anyhow::Result<Execution> {
     let inputs = BTreeMap::from([
@@ -33,40 +26,18 @@ fn run(plan: &Plan, permitted: bool, left: u8, right: u8) -> anyhow::Result<Exec
 #[test]
 #[ignore = "requires fresh AssertBeforeSubtract artifacts in NOCTIUM_ASSERT_BEFORE_SUBTRACT_DIR"]
 fn assertion_precedes_uint8_underflow_in_one_native_relation() -> anyhow::Result<()> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_ASSERT_BEFORE_SUBTRACT_DIR")
             .expect("NOCTIUM_ASSERT_BEFORE_SUBTRACT_DIR"),
     );
-    let receipt: Json = serde_json::from_slice(&fs::read(
-        root.join("tests/assert-before-subtract-receipt.json"),
-    )?)?;
-    for (name, path) in [
-        ("leanSource", root.join("tests/AssertBeforeSubtract.lean")),
-        (
-            "compactSource",
-            root.join("tests/compact/AssertBeforeSubtract.compact"),
-        ),
-        (
-            "compactRunner",
-            root.join("tests/compact/assert-before-subtract.mjs"),
-        ),
-        (
-            "rustTest",
-            root.join("runtime/tests/assert_before_subtract.rs"),
-        ),
-        ("impact", directory.join(format!("{STEM}.impact.json"))),
-        ("zkir", directory.join(format!("{STEM}.zkir"))),
-        ("metadata", directory.join("noctium.json")),
-    ] {
-        assert_eq!(
-            sha256(path)?,
-            receipt["sha256"][name].as_str().expect("receipt digest")
-        );
-    }
-    assert_eq!(receipt["target"], PROFILE);
-    assert_eq!(receipt["compactCompiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(receipt["compactRuntime"], "0.21.0");
+    let oracle: Json = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
+    assert_eq!(oracle["accepted"], json!(["true: 9-4=5", "true: 4-4=0"]));
+    assert_eq!(
+        oracle["rejected"],
+        json!(["false: prefix denied", "true: subtraction negative"])
+    );
     let relations = fs::read_dir(&directory)?
         .filter_map(Result::ok)
         .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "zkir"))

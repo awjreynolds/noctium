@@ -1,13 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    MODULUS, Plan, check,
+    MODULUS, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
+    check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
@@ -18,6 +19,7 @@ use noctium_runtime::{
 use num_bigint::BigUint;
 use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
 use rand::rngs::OsRng;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -36,7 +38,11 @@ fn frame_inputs(frame: &[u8]) -> BTreeMap<String, Json> {
     BTreeMap::from([("frame".into(), bytes(frame))])
 }
 
-fn wire_session(control: &Json, entrypoint: &str, inputs: BTreeMap<String, Json>) -> Result<Session> {
+fn wire_session(
+    control: &Json,
+    entrypoint: &str,
+    inputs: BTreeMap<String, Json>,
+) -> Result<Session> {
     let binding_text = control["binding"].as_str().unwrap();
     let pin = hex::encode(Sha256::digest(binding_text.as_bytes()));
     Session::from_json_with_invocation_target(
@@ -116,7 +122,10 @@ fn readable_payload_inputs_bind_layout_and_visibility() -> Result<()> {
         ContractAddress::default(),
     )?;
     check(&execution, &circuit)?;
-    assert_eq!(execution.preimage.inputs, [300u64, 1, 0, 1, 1, 12, 42].map(Fr::from));
+    assert_eq!(
+        execution.preimage.inputs,
+        [300u64, 1, 0, 1, 1, 12, 42].map(Fr::from)
+    );
     assert!(execution.preimage.private_transcript.is_empty());
     assert_eq!(
         json!(execution.returns_json()),
@@ -128,7 +137,7 @@ fn readable_payload_inputs_bind_layout_and_visibility() -> Result<()> {
     assert_eq!(open(wrong_amount)?.advance()?["status"], "failed");
     let mut malformed = payment.clone();
     malformed["fields"][3]["value"] = bytes(&[12]);
-    assert!(open(malformed).is_err());
+    refused(open(malformed), "aggregate byte length mismatch");
     Ok(())
 }
 
@@ -180,14 +189,21 @@ fn named_payment_return_uses_the_committed_record_layout() -> Result<()> {
     let control: Json = serde_json::from_slice(&fs::read(
         root.join(format!("{name}.witness.control.json")),
     )?)?;
-    let mut plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
+    let mut plan: Plan =
+        serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
     let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let frame = [44, 1, 1, 0, 1, 1, 12, 42, 200, 255];
     let inputs = frame_inputs(&frame);
     let expected = expected_payment();
     let run = |plan: &Plan, inputs: &BTreeMap<String, Json>| {
-        prepare(plan, inputs, &state, &INITIAL_PARAMETERS, ContractAddress::default())
+        prepare(
+            plan,
+            inputs,
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
     };
     let mut execution = run(&plan, &inputs)?;
     check(&execution, &circuit)?;
@@ -203,7 +219,10 @@ fn named_payment_return_uses_the_committed_record_layout() -> Result<()> {
         let mut invalid = frame;
         invalid[offset] = value;
         let invalid = frame_inputs(&invalid);
-        assert!(run(&plan, &invalid).and_then(|execution| check(&execution, &circuit)).is_err());
+        refused(
+            run(&plan, &invalid).and_then(|execution| check(&execution, &circuit)),
+            "unsigned value outside declared type",
+        );
         assert_eq!(
             wire_session(&control, "readPayment", invalid)?.advance()?["status"],
             "failed"
@@ -211,9 +230,15 @@ fn named_payment_return_uses_the_committed_record_layout() -> Result<()> {
     }
 
     execution.preimage.private_transcript[7] = Fr::from(43u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     plan.return_views[0].fields.swap(5, 6);
-    assert!(run(&plan, &inputs).is_err());
+    refused(
+        run(&plan, &inputs),
+        "composite return fields are out of order",
+    );
     Ok(())
 }
 
@@ -261,7 +286,10 @@ fn mixed_payment_returns_keep_their_own_fields() -> Result<()> {
         ])
     );
     execution.preimage.private_transcript[7] = Fr::from(43u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 
@@ -295,10 +323,10 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
     use transient_crypto::proofs::{ProverKey, VerifierKey};
 
     const DEFAULT_RELATION_SHA256: &str =
-        "a70f2f66bfb89f48e76ed482170b1a6e6db273ff322c534271d718d9482dc2a2";
+        "6c04854a7680fb793b715a68ee984fb1dee216869dde9714c403d1d0ad3136bc";
     const COMPARISON_RELATION_SHA256: &str =
-        "9f7494528fcb49e07b74a116a3300b1ccfd8fa0fec91f04e05b134a96c2602fa";
-    const IMPACT_SHA256: &str = "65cce3f9c946bc3954f79bff52a2bfafc665ec95306e47ba2c43edcd5e8d5336";
+        "25afb43f3e164db82c8f9a346518946bfcacc6293290c6f0d79fcb56491a703a";
+    const IMPACT_SHA256: &str = "8d7e9436fc2ab02a5c386e56cb5f9dc70448974e4e833403036fa0b38de3d0f7";
     const K9_SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
     const K10_SRS_SHA256: &str = "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42";
 
@@ -421,9 +449,12 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
 
     execution.preimage.private_transcript[7] = Fr::from(43u64);
     for (mode, circuit) in &circuits {
-        assert!(
-            check(&execution, circuit).is_err(),
-            "{mode} relation must reject a changed private frame under the original commitment"
+        refused_in(
+            format_args!(
+                "{mode} relation must reject a changed private frame under the original commitment"
+            ),
+            execution.preimage.check(circuit),
+            "Communications commitment mismatch",
         );
     }
     Ok(())
@@ -500,7 +531,10 @@ fn aggregate_results_bind_the_caller_to_the_callee() -> Result<()> {
     expected.insert("amount".into(), json!("299"));
     let changed = prepare_caller(&expected)?;
     check(&changed, &caller_circuit)?;
-    assert!(assemble(&changed).is_err());
+    refused(
+        assemble(&changed),
+        "contract claim has no matching later call in this intent",
+    );
     Ok(())
 }
 
@@ -544,11 +578,14 @@ fn decoded_fields_drive_approval_without_returning_the_record() -> Result<()> {
         );
         let before = result.preimage.private_transcript[offset];
         result.preimage.private_transcript[offset] = Fr::from(u64::from(value));
-        assert!(check(&result, &circuit).is_err());
+        refused(result.preimage.check(&circuit), "Failed direct assertion");
         result.preimage.private_transcript[offset] = before;
     }
     result.preimage.private_transcript[7] = Fr::from(43u64);
-    assert!(check(&result, &circuit).is_err());
+    refused(
+        result.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 
@@ -570,7 +607,13 @@ fn private_vector_index_is_bounded_and_binds_the_selected_result() -> Result<()>
         inputs
     };
     let run = |position| {
-        prepare(&plan, &inputs(position), &state, &INITIAL_PARAMETERS, ContractAddress::default())
+        prepare(
+            &plan,
+            &inputs(position),
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
     };
     let host = |position| wire_session(&control, "choose", inputs(position))?.advance();
     for (position, expected) in [(0, "12"), (1, "42"), (2, "88")] {
@@ -585,13 +628,19 @@ fn private_vector_index_is_bounded_and_binds_the_selected_result() -> Result<()>
     assert_eq!(last.preimage.private_transcript, [Fr::from(2u64)]);
     // Position 3 would select the same fallback leaf without the native bound.
     for position in [3, 255] {
-        assert!(run(position).and_then(|execution| check(&execution, &circuit)).is_err());
+        refused(
+            run(position).and_then(|execution| check(&execution, &circuit)),
+            "native circuit assertion or preimage check failed",
+        );
         assert_eq!(host(position)?["status"], "failed");
         last.preimage.private_transcript[0] = Fr::from(position);
         assert!(check(&last, &circuit).is_err());
     }
     last.preimage.private_transcript[0] = Fr::from(1u64);
-    assert!(check(&last, &circuit).is_err());
+    refused(
+        last.preimage.check(&circuit),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }
 
@@ -606,11 +655,12 @@ fn hosted_and_native_wire_checks_agree() -> Result<()> {
     let binding_text = control["binding"].as_str().unwrap();
     let binding: Json = serde_json::from_str(binding_text)?;
     let open = |frame: &[u8]| wire_session(&control, "decode", frame_inputs(frame));
-    let mut frame = [0u8; 34];
-    frame[0] = 42;
-    frame[33] = 91;
+    let mut frame = [0u8; 36];
+    frame[2] = 42;
+    frame[35] = 91;
     let mut session = open(&frame)?;
-    assert_eq!(session.advance()?["status"], "completed");
+    let hosted = session.advance()?;
+    assert_eq!(hosted["status"], "completed");
     let completed = session.private_completion(&binding["nativeRelation"])?;
     let inputs: BTreeMap<String, Json> = serde_json::from_value(completed["inputs"].clone())?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
@@ -624,12 +674,17 @@ fn hosted_and_native_wire_checks_agree() -> Result<()> {
         ContractAddress::default(),
     )?;
     check(&execution, &circuit)?;
-    frame[33] = 0;
+    frame[35] = 0;
     assert_eq!(execution.returns_json()["encoding"], bytes(&frame));
+    assert_eq!(hosted["result"], bytes(&frame));
 
     let modulus: BigUint = MODULUS.parse()?;
-    frame[..32].copy_from_slice(&modulus.to_bytes_le());
+    frame[2..34].copy_from_slice(&modulus.to_bytes_le());
     let mut invalid = open(&frame)?;
+    assert_eq!(invalid.advance()?["status"], "failed");
+    let mut other_version = [0u8; 36];
+    other_version[1] = 1;
+    let mut invalid = open(&other_version)?;
     assert_eq!(invalid.advance()?["status"], "failed");
     Ok(())
 }

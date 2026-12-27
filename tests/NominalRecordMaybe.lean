@@ -43,7 +43,7 @@ private def maybeEntry : Entrypoint :=
 private def maybePlanJson : Except String Json := do
   let entrypoint := maybeEntry
   let plan ← (Backend.Impact.lower NominalRecordMaybe.state entrypoint).mapError (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321 `NominalRecordMaybe
+  pure (Compiler.nativePlanJson TargetProfile.current `NominalRecordMaybe
     NominalRecordMaybe.state none entrypoint plan)
 
 #guard maybeEntry.returns.map (·.ty) == [.native, .native, .native, .native]

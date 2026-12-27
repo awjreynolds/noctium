@@ -1,13 +1,18 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
+#[path = "common/refusal.rs"]
+mod refusal;
+use input::input_path;
+use refusal::refused;
 // Local measurement only. The parent creates keys once; every proving trial
 // loads the same key in a fresh process. This test is ignored by normal CI.
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts::digest, check, create_state, field_value, prepare,
-    proof::TrustedParameters, zkir::IrSource,
+    Db, Execution, Plan, artifacts::digest, check, create_state, prepare, proof::TrustedParameters,
+    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
@@ -26,19 +31,23 @@ use transient_crypto::{
 };
 
 const SOURCE: &[u8] = include_bytes!("../../examples/BoundedScalars.lean");
-const PROFILE: &[u8] = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
+const PROFILE: &[u8] =
+    include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
 const SOURCE_SHA: &str = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e";
-const PROFILE_SHA: &str = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093";
-const MANIFEST_SHA: &str = "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208";
-const IMPACT_SHA: &str = "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c";
-const SRS_SHA: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
+const MANIFEST_SHA: [&str; 2] = [
+    "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6",
+    "d8c659d69ea3565df972007aead83f9c83a2fbd48fbae3ca49b612e079ae2d7e",
+];
+const IMPACT_SHA: &str = "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410";
+const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const ZKIR_SHA: [&str; 2] = [
-    "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364",
-    "7dc1f3afba1e67d76f8fbfa0229b599f1a654a0974e7a0b91e2c19f0b34a66f6",
+    "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
+    "0d0e7cf7280eb4116d965d7674361a44555d321ae90629c7f502bf99f02943eb",
 ];
 const VK_SHA: [&str; 2] = [
-    "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",
-    "971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda",
+    "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
+    "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c",
 ];
 const NAMES: [&str; 2] = ["baseline", "optimized"];
 
@@ -49,7 +58,7 @@ fn pinned_file(path: &Path, sha: &str) -> Vec<u8> {
 }
 
 fn artifacts(dir: &Path, index: usize) -> (Plan, IrSource) {
-    pinned_file(&dir.join("noctium.json"), MANIFEST_SHA);
+    pinned_file(&dir.join("noctium.json"), MANIFEST_SHA[index]);
     let impact = pinned_file(&dir.join("BoundedScalars.apply.impact.json"), IMPACT_SHA);
     let zkir = pinned_file(&dir.join("BoundedScalars.apply.zkir"), ZKIR_SHA[index]);
     let plan: Plan = serde_json::from_slice(&impact).unwrap();
@@ -58,7 +67,7 @@ fn artifacts(dir: &Path, index: usize) -> (Plan, IrSource) {
         plan.target_profile.as_ref()
     ));
     let circuit = IrSource::load(zkir.as_slice()).unwrap();
-    assert_eq!(circuit.k(), 7);
+    assert_eq!(circuit.k(), 9);
     (plan, circuit)
 }
 
@@ -99,7 +108,7 @@ fn execution(plan: &Plan, circuit: &IrSource) -> (Execution, Vec<Fr>) {
     let StateValue::Cell(value) = cells.get(0).unwrap() else {
         panic!("expected total cell")
     };
-    assert_eq!(**value, field_value(Fr::from(510u64)));
+    assert_eq!(**value, AlignedValue::from(510u16));
     assert!(accepted.returns().is_empty());
     assert_eq!(
         accepted.preimage.private_transcript,
@@ -110,9 +119,9 @@ fn execution(plan: &Plan, circuit: &IrSource) -> (Execution, Vec<Fr>) {
         [510u64, 0].map(Fr::from)
     );
     let rejected = prepared(plan, &initial, 509);
-    assert!(check(&rejected, circuit).is_err());
+    refused(rejected.preimage.check(circuit), "Failed direct assertion");
     let stale = prepared(plan, &accepted.after.state, 510);
-    assert!(check(&stale, circuit).is_err());
+    refused(stale.preimage.check(circuit), "Failed direct assertion");
     let accepted_statement = statement(&accepted);
     let rejected_statement = statement(&rejected);
     assert_eq!(accepted_statement[..2], rejected_statement[..2]);
@@ -187,16 +196,22 @@ fn measured_child(index: usize, scratch: &Path, warmup: bool, pair: usize) -> se
 }
 
 #[test]
-#[ignore = "local measured proving-cost run needs pinned artifacts and official K7 SRS"]
+#[ignore = "local measured proving-cost run needs pinned artifacts and official K9 SRS"]
 fn measure_cost() {
     assert_eq!(digest(SOURCE), SOURCE_SHA);
     assert_eq!(digest(PROFILE), PROFILE_SHA);
     let srs = pinned_file(
-        &PathBuf::from(env::var_os("NOCTIUM_BOUNDED_SCALARS_PROOF_SRS").unwrap()),
+        &input_path(
+            "NOCTIUM_BOUNDED_SCALARS_PROOF_SRS",
+            "the K9 parameter file bls_midnight_2p9",
+        ),
         SRS_SHA,
     );
-    let parameters = TrustedParameters::from_bytes(&srs, 7, SRS_SHA).unwrap();
-    let root = PathBuf::from(env::var_os("NOCTIUM_BOUNDED_SCALARS_COST_DIR").unwrap());
+    let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA).unwrap();
+    let root = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_COST_DIR",
+        "a directory with the outputs bs-baseline and bs-optimized",
+    );
     let mut statements = Vec::new();
     let parent = PathBuf::from("build/experiments");
     fs::create_dir_all(&parent).unwrap();
@@ -257,25 +272,32 @@ fn measure_cost() {
 #[test]
 #[ignore = "spawned only by measure_cost"]
 fn prove_worker() {
-    let Some(name) = env::var_os("NOCTIUM_BOUNDED_SCALARS_COST_WORKER") else {
-        return;
-    };
-    let name = name.to_str().unwrap();
+    let name = env::var("NOCTIUM_BOUNDED_SCALARS_COST_WORKER")
+        .expect("NOCTIUM_BOUNDED_SCALARS_COST_WORKER: only measure_cost starts this test");
     let index = NAMES
         .iter()
         .position(|candidate| *candidate == name)
         .unwrap();
     assert_eq!(digest(SOURCE), SOURCE_SHA);
     assert_eq!(digest(PROFILE), PROFILE_SHA);
-    let root = PathBuf::from(env::var_os("NOCTIUM_BOUNDED_SCALARS_COST_DIR").unwrap());
-    let keys = PathBuf::from(env::var_os("NOCTIUM_BOUNDED_SCALARS_COST_KEYS").unwrap());
+    let root = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_COST_DIR",
+        "a directory with the outputs bs-baseline and bs-optimized",
+    );
+    let keys = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_COST_KEYS",
+        "the key directory that measure_cost writes",
+    );
     let (plan, circuit) = artifacts(&root.join(format!("bs-{name}")), index);
     let (accepted, public) = execution(&plan, &circuit);
     let srs = pinned_file(
-        &PathBuf::from(env::var_os("NOCTIUM_BOUNDED_SCALARS_PROOF_SRS").unwrap()),
+        &input_path(
+            "NOCTIUM_BOUNDED_SCALARS_PROOF_SRS",
+            "the K9 parameter file bls_midnight_2p9",
+        ),
         SRS_SHA,
     );
-    let parameters = TrustedParameters::from_bytes(&srs, 7, SRS_SHA).unwrap();
+    let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA).unwrap();
     let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
     let pk: ProverKey<IrSource> = tagged_deserialize(
         fs::read(keys.join(format!("{name}.pk")))
@@ -295,9 +317,9 @@ fn prove_worker() {
         .unwrap();
     let mut wrong = public.clone();
     wrong[6] = Fr::from(509u64);
-    assert!(
-        vk.verify(&verifier_parameters, &proof, wrong.into_iter())
-            .is_err()
+    refused(
+        vk.verify(&verifier_parameters, &proof, wrong.into_iter()),
+        "Invalid outer proof",
     );
     println!(
         "COST_RESULT {}",

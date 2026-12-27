@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export pure circuit hashEmpty(payload: Bytes<0>): [Bytes<64>, Bytes<32>] {

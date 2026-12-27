@@ -1,0 +1,79 @@
+id: comment-python
+language: python
+severity: error
+rule: {kind: comment}
+---
+id: comment-typescript
+language: typescript
+severity: error
+rule: {kind: comment}
+---
+id: comment-javascript
+language: javascript
+severity: error
+rule: {kind: comment}
+---
+id: comment-bash
+language: bash
+severity: error
+rule: {kind: comment}
+---
+id: comment-swift
+language: swift
+severity: error
+rule: {any: [{kind: comment}, {kind: multiline_comment}]}
+---
+id: comment-yaml
+language: yaml
+severity: error
+rule: {kind: comment}
+---
+id: comment-c
+language: c
+severity: error
+rule: {kind: comment}
+---
+id: comment-cpp
+language: cpp
+severity: error
+rule: {kind: comment}
+---
+id: comment-ruby
+language: ruby
+severity: error
+rule: {kind: comment}
+---
+id: comment-html
+language: html
+severity: error
+rule: {kind: comment}
+---
+id: comment-rust
+language: rust
+severity: error
+rule: {any: [{kind: line_comment}, {kind: block_comment}]}
+---
+id: comment-kotlin
+language: kotlin
+severity: error
+rule: {any: [{kind: line_comment}, {kind: multiline_comment}]}
+---
+id: embedded-lean-bash
+language: bash
+severity: error
+rule:
+  kind: heredoc_body
+  follows: {kind: heredoc_start, regex: LEAN}
+---
+id: text-python
+language: python
+severity: error
+rule:
+  kind: expression_statement
+  has: {kind: string, nthChild: 1}
+  not:
+    any:
+      - has: {nthChild: 2}
+      - all:
+          - inside: {any: [{kind: block}, {kind: module}]}
+          - not: {follows: {stopBy: end, not: {kind: comment}}}

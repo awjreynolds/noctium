@@ -47,7 +47,7 @@ private theorem loopAppend {expected : Expected} {prelude suffix : List (Json ×
 assertion, two accepted comparisons, and one checked output preserves the
 comparison's decoded witness relation when reuse emits its exact Copy JSON.
 
-The prelude may include accepted guarded public reads. Its private inputs still
+The prelude may include accepted reads. Its private inputs still
 follow the producer's unguarded-input rule.
 
 This covers the listed trace shape only. Other producer opcodes and complete

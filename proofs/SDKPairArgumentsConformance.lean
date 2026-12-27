@@ -61,7 +61,8 @@ theorem agreement (h : Invocation) (header : List Scalar) (old amount : Fin 256)
   · rintro ⟨r, after, host, aligned, _, _, _, _, native, _⟩
     obtain ⟨_, valid, _, same, _⟩ :=
       (native_iff plan call matched relation hash r old _ _ _ _ _).mp ⟨aligned, native⟩
-    exact ⟨r, host, aligned, valid, same.symm⟩
+    have same := congrArg (fun y : Scalar => y.val) same.symm
+    exact ⟨r, host, aligned, valid, Fin.ext same⟩
 
 /- Malformed frames admit no conforming request. For an aligned frame,
 a rejected reply rules out every source result and every raw native write. -/

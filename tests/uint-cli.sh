@@ -46,10 +46,9 @@ test ! -e "$scratch/invalid-output"
 diff -r "$scratch/claim-first" "$scratch/claim-second"
 node tests/private-claim-smoke.mjs "$scratch/claim-first"
 
-# The smoke boundary must reject genuine compiler output for another profile.
-"$cli" compile examples/PrivateClaim.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --output "$scratch/claim-wrong-profile"
+# The smoke boundary must reject compiler output for another profile.
+cp -R "$scratch/claim-first" "$scratch/claim-wrong-profile"
+sed -i.bak 's/midnight-ledger-10-zkir-4.0.0-rc.2/midnight-ledger-9-zkir-3.2.1/' "$scratch/claim-wrong-profile"/*.json
 if node tests/private-claim-smoke.mjs "$scratch/claim-wrong-profile" > "$scratch/wrong-profile-error" 2>&1; then
   echo 'PrivateClaim smoke accepted the wrong target profile' >&2
   exit 1

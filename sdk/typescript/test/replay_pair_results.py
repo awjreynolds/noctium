@@ -1,4 +1,4 @@
-"""Exercise the installed named result host on two independent local Ledger 9 chains."""
+"""Exercise the installed named result host on two independent local Ledger 10 chains."""
 import argparse
 from itertools import combinations
 import json
@@ -10,46 +10,35 @@ import sys
 from tempfile import TemporaryDirectory
 
 from installed.archive import verify_archive
-from replay_corpus import NAMED_CRASH_NAME
+import pair_builds
 from replay_pair_hosts import HERE, ROOT, PAIR, COUNTER, WEB, build, require
 
 AUDIT = PAIR["AUDIT"]
-MANIFEST = "67c567a1422a1b84f3df4dacc4015c255f42f0bc2d5eb3c663dae7f51933bbe1"
+MANIFEST = "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274"
 BINDING = "TypedWitness.PairCallArguments.claim.ts"
-BINDING_SHA = "24978e2cf6fac7f90209971f258633b4fd035c17d0c098535166d63ff5d3fff3"
+BINDING_SHA = "9be7c9b0814e74999ffa273b20bcf7ed798152252adb84d86cb30f55440c0791"
 DRIVERS = {"pair.ts": HERE / "proof/pair-result.ts", "pair-config.mjs": HERE / "proof/pair-config.mjs",
+           "replay-worker.mjs": ROOT / "sdk/node/tests/replay-worker.mjs",
            "pair.mjs": ROOT / "sdk/node/tests/pair-result-replay.mjs",
            "witness-smoke.js": ROOT / "sdk/web/tests/pair-result-replay.mjs"}
 RECOVERY_DRIVERS = {**DRIVERS, "pair.ts": HERE / "proof/pair-result-recovery.ts",
                     "pair.mjs": ROOT / "sdk/node/tests/pair-result-recovery.mjs",
                     "witness-smoke.js": ROOT / "sdk/web/tests/pair-result-recovery.mjs"}
-STATES = {"Deploy": "97010787355adabdff37a673633a7a710473b2854db004242bf2914fbc0a0bbb",
-          "Call": "1292bcf4b008bd756b01f466a005f224dad843746c3809568ac26e0e229cbe52"}
+STATES = {"Deploy": "43c22194aba3d22fd55ab4465f9586c37e996196fee07a73e6825950f9897f23",
+          "Call": "b67e0d6e86966377659800bd37fe7c16dacb20fbe7a401fd10ba4a1c3b76520f"}
 
 
-AUDIT_RECORD = ROOT / "docs/development/sdk-pair-result-audit.json"
-AUDIT_PIN = "aac355d32b404fdc79f876f42e5b829c1b505ef46e86abc2d47b18d36fc5de54"
-
-
-def inputs(prepared, installed, target):
-    operation = build.verify_qualification(prepared)
-    pins = build.build_identity(prepared, target)
-    build.compare_build(pins, json.loads((prepared / "protocols.json").read_bytes()),
-                        build.capture_versions(), operation, name=NAMED_CRASH_NAME)
+def inputs(prepared, installed, target, *, recorded=True):
+    pins = build.inputs(prepared, target)[1] if recorded else build.unrecorded_inputs(prepared, target)
     archive = installed / "sdk.tgz"
     require(PAIR["file_digest"](archive) == pins["archive"], "changed installed result archive")
     require(verify_archive(installed, archive) == pins["installedFiles"], "changed installed result files")
     return pins
 
 
-def check_stage(result, files, pins, recovery):
+def check_stage(files, pins):
     for name, key in WEB.items():
         require(files[name] == pins[key], "changed result web asset " + name)
-    mode = "recovery" if recovery else "uninterrupted"
-    record = json.loads(build.checked(AUDIT_RECORD, AUDIT_PIN))[mode]
-    expected = {key: value for key, value in record.items() if key not in ("node", "browser")}
-    require(json.dumps(result, sort_keys=True) == json.dumps(expected, sort_keys=True),
-            "changed result audit inputs")
 
 
 def stage(work, prepared, bundle, installed, pins, *, recovery=False):
@@ -134,7 +123,7 @@ def validate(report, browser, start, *, recovery=False):
     for key, event in (("deployment", "Deploy"), ("call", "Call")):
         row = report[key]
         require(type(row) is dict and row.keys() == AUDIT["FIELDS"] | {"contractStateBytes"}, "receipt fields")
-        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1482, "state length")
+        require(type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1486, "state length")
         pair[key] = {field: row[field] for field in AUDIT["FIELDS"]}
         AUDIT["validate_row"](pair[key], event, STATES[event])
     AUDIT["after_start"](pair, start)
@@ -157,9 +146,9 @@ def live(work, target, browser, recovery):
     return {"start": start, "report": report}, pair
 
 
-def run(prepared, bundle, installed, work, preflight, *, recovery=False):
+def run(prepared, bundle, installed, work, mode="live", *, recovery=False):
     target = Path(os.environ["CARGO_TARGET_DIR"]).resolve() / "debug"
-    pins = inputs(prepared, installed, target)
+    pins = inputs(prepared, installed, target, recorded=mode != "build")
     drivers, files = stage(work, prepared, bundle, installed, pins, recovery=recovery)
     auditor = target / "examples/sdk_pair_result_receipt_audit"
     result = {"auditorSha256": PAIR["file_digest"](auditor),
@@ -168,9 +157,13 @@ def run(prepared, bundle, installed, work, preflight, *, recovery=False):
               "archiveSha256": PAIR["file_digest"](installed / "sdk.tgz")}
     if recovery:
         result["scenario"] = "lost-submit-acknowledgement"
-    check_stage(result, files, pins, recovery)
-    if preflight:
-        return
+    check_stage(files, pins)
+    build_name = "pair-result-recovery" if recovery else "pair-result"
+    if mode == "build":
+        return pair_builds.describe(build_name, result, target)
+    pair_builds.check(build_name, result)
+    if mode == "preflight":
+        return None
     rows = []
     for name in ("node", "browser"):
         print("Running " + name, file=sys.stderr, flush=True)
@@ -195,10 +188,12 @@ if __name__ == "__main__":
     for key in ("prepared", "bundle", "installed"):
         parser.add_argument(key, type=Path)
     parser.add_argument("--recovery", action="store_true", help="drop the call submission acknowledgement")
-    parser.add_argument("--preflight", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    for option in ("preflight", "build"):
+        modes.add_argument("--" + option, dest="mode", action="store_const", const=option, default="live")
     args = parser.parse_args()
     with TemporaryDirectory(dir=ROOT / "build/experiments", prefix="pair-result.") as tmp:
         record = run(args.prepared.resolve(strict=True), args.bundle.resolve(strict=True),
-                     args.installed.resolve(strict=True), Path(tmp), args.preflight, recovery=args.recovery)
+                     args.installed.resolve(strict=True), Path(tmp), args.mode, recovery=args.recovery)
     if record:
         print(json.dumps(record, sort_keys=True, indent=2, allow_nan=False))

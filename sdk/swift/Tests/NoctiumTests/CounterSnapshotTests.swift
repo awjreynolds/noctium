@@ -4,12 +4,12 @@ import Noctium
 import XCTest
 
 final class CounterSnapshotTests: XCTestCase {
-    private let planDigest = "22dc1281a2526793100ebbe69e8264c878403b3dd5849cac727db1b241debe30"
-    private let oracleDigest = "f69be54124cfb7c9b11bbe3b6950462fef9205ea681b44248514a7947c123baa"
+    private let planDigest = "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e"
+    private let oracleDigest = "0ab98d0d684b7b371abf70cedbf838d576f1bfb0a3ded7f272bc780525d90e16"
     private let snapshots = [
-        ("bump", "51ea6ccc146b65170606b47f62c7b429da452eb0a24d8461692cd4eee4451eba"),
-        ("reduce", "dc1702998ef68e6849f56d6fd9a349489b1ceedb3fb1c9e751f0594a11efb8ea"),
-        ("resetCounters", "69e42cd599b3bd93970b9f966fee98ad53fd3c4f0b89ab083654dd20e0c65b36"),
+        ("bump", "fe9d1546934cd0c37fe7f523c5cd44a35fa2d5ede8555f1c5fb03271b66f222d"),
+        ("reduce", "dcac716ac8fc5c3b9a639437a6398c5c964b65125d684b7fd79fcd1ab36868d9"),
+        ("resetCounters", "057c82dda8cd51dd6dd262da82be0db09293cc8533d8bf2f1f3e77d8c534fe2f"),
     ]
 
     func testPackagedTwoParentCounterMatchesCompact() throws {
@@ -18,8 +18,8 @@ final class CounterSnapshotTests: XCTestCase {
         let oracle = try JSONDecoder().decode(
             Oracle.self, from: pinned("compact.json", digest: oracleDigest, in: root)
         )
-        XCTAssertEqual(oracle.compact, "0.36.1 (7fa3a117c 2026-11-11)")
-        XCTAssertEqual(oracle.runtime, "0.21.0")
+        XCTAssertEqual(oracle.compact, "0.38.0 (d542da7d7 2026-12-18)")
+        XCTAssertEqual(oracle.runtime, "0.23.0")
         XCTAssertEqual(oracle.snapshots.map(\.step), snapshots.map(\.0))
         XCTAssertEqual(oracle.snapshots.map(\.ledgerGetters), [["3", "1"], ["1", "0"], ["0", "0"]])
 

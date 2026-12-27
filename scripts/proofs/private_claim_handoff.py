@@ -24,13 +24,13 @@ ANDROID_MARKER = "Noctium Android K9 private claim passed"
 ANDROID_RECOVERY_MARKER = "Noctium Android K9 private claim recovery passed"
 ANDROID_STATE = "NOCTIUM_PUBLIC_STATE "
 STATE = {
-    "Deploy": (1689, "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e"),
-    "Call": (1874, "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3"),
+    "Deploy": (1693, "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb"),
+    "Call": (1878, "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3"),
 }
 # Ordered public operation fields after the two per-proof binding fields.
 PUBLIC_SUFFIX = {
     "arity": 75,
-    "sha256": "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68",
+    "sha256": "0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958",
 }
 MAX_STREAM = 128 * 1024
 
@@ -94,7 +94,7 @@ def stage(host, work, proof_fixture, funding_cache):
     require(file_pin(proof_fixture / "bundle/manifest.json") == spec["material"]["manifestSha256"])
     proof_pins = K9["fixture_pins"](proof_fixture, spec["material"])
     K9["verify_fixture"](proof_fixture, proof_pins)
-    funding_pins = {"bls_midnight_2p13": FUNDING["SRS"][13], **FUNDING["DUST"]}
+    funding_pins = {"bls_midnight_2p12": FUNDING["SRS"][12], **FUNDING["DUST"]}
     for name, expected in funding_pins.items():
         require(file_pin(funding_cache / name) == expected)
 
@@ -125,7 +125,7 @@ def stage(host, work, proof_fixture, funding_cache):
                       capabilities=dict(chain="localnet", funding="development", signing="approval", journal="store"))
         settings = dict(client, endpoint=K7["ENDPOINT"], timeoutMillis=30000, maxResponseBytes=67108864,
                         maxReplayBlocks="100000", publicDevelopmentGenesis=True,
-                        parameterSource=K7["ENDPOINT"], dustSrsSha256=funding_pins["bls_midnight_2p13"])
+                        parameterSource=K7["ENDPOINT"], dustSrsSha256=funding_pins["bls_midnight_2p12"])
         if host == "swift":
             settings["parameterCache"] = str(params)
         # Both SDK selectors supply their own journal path. Android also supplies its device cache path.

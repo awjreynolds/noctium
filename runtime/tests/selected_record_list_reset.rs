@@ -1,23 +1,23 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    artifacts, check,
+    Db, Execution, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_size,
     create_state, field_value,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Execution, Plan,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use storage::arena::Sp;
@@ -132,13 +132,13 @@ fn malformed_record_field(state: &ChargedState<Db>) -> ChargedState<Db> {
         panic!("expected selected List count Cell");
     };
     assert_eq!(**count, AlignedValue::from(2u64));
-    let invalid_first = AlignedValue::concat(&[
-        field_value(Fr::from(65536u64)),
-        field_value(Fr::from(0u64)),
+    let invalid_active = AlignedValue::concat(&[
+        AlignedValue::from(u16::MAX),
+        AlignedValue::from(2u8),
         field_value(Fr::from(23u64)),
     ]);
     let mut list_node: Vec<_> = node.iter().map(|value| (*value).clone()).collect();
-    list_node[0] = StateValue::Cell(Sp::new(invalid_first));
+    list_node[0] = StateValue::Cell(Sp::new(invalid_active));
     let mut slots: Vec<_> = root.iter().map(|value| (*value).clone()).collect();
     slots[0] = StateValue::Map(
         records
@@ -225,14 +225,16 @@ fn selected_record_list_reset_matches_compact_and_rejects_missing_owner() -> Res
     assert_eq!(skipped.after.state, reset_result.after.state);
     assert_eq!(tagged(&skipped.after.state), after_snapshot);
     assert_eq!(size(&read_plan, &after_snapshot, 3), Err(INVALID_ARGUMENT));
-    assert!(prepare(
-        &missing.0,
-        &inputs(1, 2, 3, false),
-        &skipped.after.state,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &missing.0,
+            &inputs(1, 2, 3, false),
+            &skipped.after.state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .is_err()
+    );
 
     let malformed = tagged(&malformed_record_field(&seeded.after.state));
     assert_ne!(malformed, before_snapshot);
@@ -242,6 +244,9 @@ fn selected_record_list_reset_matches_compact_and_rejects_missing_owner() -> Res
     assert!(altered_count.public_transcript_outputs.len() > 7);
     assert_eq!(altered_count.public_transcript_outputs[7], Fr::from(2u64));
     altered_count.public_transcript_outputs[7] = Fr::from(3u64);
-    assert!(altered_count.check(&inspect.1).is_err());
+    refused(
+        altered_count.check(&inspect.1),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }

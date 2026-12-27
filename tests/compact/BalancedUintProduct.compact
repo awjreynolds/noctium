@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit multiply(left: Uint<124>, right: Uint<124>): Uint<248> {

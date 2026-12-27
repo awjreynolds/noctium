@@ -1,9 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/public_value.rs"]
+mod public_value;
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use public_value::with_public_value;
+use refusal::refused_in;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
+use transient_crypto::curve::Fr;
 
 #[test]
 #[ignore = "requires fresh compiler outputs in NOCTIUM_FIXED_NUMERIC_BYTES_DIR"]
@@ -47,12 +52,18 @@ fn numeric_bytes_accept_exact_fits_and_reject_overflow() -> anyhow::Result<()> {
                 returns["encoded"],
                 json!({"kind":"bytes","values":vec![255u8; width]})
             );
-            if let Ok(overflow) = execute(overflow) {
-                assert!(
-                    check(&overflow, &relation).is_err(),
-                    "{entry} accepted overflow"
-                );
-            }
+            refused_in(
+                entry,
+                execute(overflow),
+                "unsigned value outside declared type",
+            );
+            let largest = execution.preimage.public_transcript_outputs[0];
+            refused_in(
+                entry,
+                with_public_value(&execution.preimage, largest, largest + Fr::from(1u64))
+                    .check(&relation),
+                "Bit bound failed",
+            );
         } else {
             for (label, width) in [("word", 32), ("padded33", 33), ("padded64", 64)] {
                 let mut bytes = vec![0u8; width];

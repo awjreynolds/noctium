@@ -6,14 +6,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, w
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
-  'usage: node tests/compact/readable-iteration.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/readable-iteration.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/,
-  `expected pinned Compact 0.36.1 compiler, got ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7/,
+  `expected pinned Compact 0.38.0 compiler, got ${compilerVersion}`);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0', 'expected pinned Compact runtime 0.23.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/ReadableIteration.compact');
@@ -31,7 +31,7 @@ process.on('exit', () => {
   }
 });
 const generated = join(scratch, 'compact');
-const compile = spawnSync(compactc, ['--skip-zk', source, generated], {
+const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {
   cwd: projectRoot,
   encoding: 'utf8',
 });
@@ -41,7 +41,7 @@ const compileProbe = (name, circuit) => {
   const probeSource = join(scratch, `${name}.compact`);
   const probeOutput = join(scratch, name);
   writeFileSync(probeSource, `${readFileSync(source, 'utf8')}\n${circuit}\n`);
-  return spawnSync(compactc, ['--skip-zk', probeSource, probeOutput], {
+  return spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', probeSource, probeOutput], {
     cwd: projectRoot,
     encoding: 'utf8',
   });
@@ -73,14 +73,14 @@ const mismatchedPairLengths = compileProbe('mismatched-map-sequences', `
 assert.notEqual(mismatchedPairLengths.status, 0);
 assert.match(`${mismatchedPairLengths.stderr}\n${mismatchedPairLengths.stdout}`, /length|size/);
 
-const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
 mkdirSync(dirname(runtimeLink), { recursive: true });
 symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
 const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
 const { createCircuitContext, createConstructorContext, dummyContractAddress } = runtime;
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const blockCalls = [];
 const pairCalls = [];

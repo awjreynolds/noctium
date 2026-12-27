@@ -137,7 +137,7 @@ theorem assign_supplies {call : Entrypoint} {c : Compiled} {start : EvalEnv}
     (∀ step ∈ steps, Defines ctx w step) ∧ Supplied ctx w call.circuit.inputs env ∧
       ∀ e ∈ log, ∀ v ∈ e.values, Wired w v.1 v.2 := by
   intro w
-  obtain ⟨i, k, o, e, reads, parts⟩ := compile_parts compiled
+  obtain ⟨i, k, o, e, r, reads, parts⟩ := compile_parts compiled
   let table := inputTable call.circuit.inputs env ++ readTable log
   have names : (table.map Prod.fst).Sublist (call.circuit.inputs.flatMap
       (fun i => inputWires i.name i.visibility i.ty) ++ reads.map Prod.snd) := by

@@ -6,19 +6,16 @@ The kernel checks a proposition under its assumptions. A reviewer must decide wh
 
 Does the native VM accept exactly the coordinate pairs accepted by the Lean membership predicate?
 
-No, for one helper outside the circuit. The [coordinate controls](../development/mint-proof.md#coordinate-admission), added at `430913a5`, test 14 pairs on ZKIR revision `7a51b33`:
+Yes, for every pair tested. No proof covers all pairs. The [coordinate controls](../development/mint-proof.md#coordinate-admission) test 14 pairs on ZKIR 4.0.0-rc.2: three valid points and 11 wrong pairs. Four of the wrong pairs change only the x of a valid point.
 
-- **Off-circuit helper.** When `check` runs `from_coordinates`, it recovers the point from y and the lowest bit of x. It ignores the rest of x. For the generator `(x, y)`, it accepts `(x + 2, y)` and stores the generator. It accepts `(x + 1, y)` and stores the generator's negation. The recovered point must still be in the prime-order subgroup. The pairs `[0, 0]` and `[0, -1]` are rejected.
-- **Real proofs.** Verification fails for every tested pair that the helper replaced. The prover builds no proof for the pairs that the helper rejects.
-- **Compiled circuits.** Noctium's compiler reads the point back and compares both coordinates. In the compiled storage circuit, that comparison rejects a changed x in `check`. The test finds the same comparisons in the ConfidentialToken circuits.
+- **Off-circuit check.** When `check` runs `from_coordinates`, the native code tests the curve equation with both coordinates, then the subgroup. It rejects all 11 wrong pairs.
+- **Real proofs.** The prover stops at the same check, so it builds no proof for a wrong pair. The proofs for the three valid points verify.
+- **Compiled circuits.** Noctium's compiler also reads the point back and compares both coordinates. The tests find these comparisons in the storage circuit and the ConfidentialToken circuits.
 - **Host.** Typed point inputs, Noctium's own construction and stored cells accept only the pairs that the Lean predicate accepts.
 
-The tests found no contract that accepts a wrong pair. They cover selected pairs, not every field value. The mint theorems keep their premises. The coordinate law in `OracleLaws` holds for the tested pairs when membership is `Noctium.Jubjub.pointValid`, and fails if acceptance by the helper defines membership.
+The mint theorems keep their premises. The coordinate law in `OracleLaws` holds for the tested pairs when membership is `Noctium.Jubjub.pointValid`.
 
-Settle:
-
-- whether selected pairs are enough, or the circuit and host checks need a general proof
-- whether any relation written without Noctium's compiler uses `from_coordinates` and trusts `check` alone
+Settle whether selected pairs are enough, or the native, circuit and host checks need a general proof.
 
 ## 2. Hash agreement
 
@@ -73,7 +70,7 @@ Do the source policies describe the intended business rules?
 
 ## 9. One-direction and source-only results
 
-What evidence is required for `_move` and `clearMemos`, whose source-to-native theorems are absent? A malicious prover is not limited to witnesses produced by a successful source run. For `burnFrom`, [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean) at `5c4452d0` covers arbitrary satisfying assignments with an accepted plan. Is its hand-written [map from circuit wires to plan operands](../development/confidential-token.md#delegated-burn-equivalence) the intended one? For `approve` and `transfer`, added at `e136c24b`, and `registerWithKey`, `sweep` and `transferFrom`, added at `f0cb7996`, is the executable `check` behind [their equivalences](../development/confidential-token.md#token-call-equivalence) an acceptable trusted step?
+All sixteen confidential-token entrypoints now have [equivalences in both directions](../development/confidential-token.md#entrypoint-status). Are the extra premises of `mint` acceptable? A malicious prover is not limited to witnesses produced by a successful source run. For `burnFrom`, [`iff_source`](../../proofs/ConfidentialTokenBurnFromExact.lean) at `5c4452d0` covers arbitrary satisfying assignments with an accepted plan. Is its hand-written [map from circuit wires to plan operands](../development/confidential-token.md#delegated-burn-equivalence) the intended one, given that a second [`iff_source`](../../proofs/ConfidentialTokenBurnFromNative.lean) does without it? For the other fifteen entrypoints, is the executable `check` behind [their equivalences](../development/confidential-token.md#token-call-equivalence) an acceptable trusted step?
 
 ## 10. Processor and parser correspondence
 

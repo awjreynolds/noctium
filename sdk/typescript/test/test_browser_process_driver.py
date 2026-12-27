@@ -155,7 +155,7 @@ class BrowserProcessDriver(unittest.TestCase):
             with self.subTest(phase=phase, marker=marker):
                 run = Run()
                 run.writer_phase, run.marker = phase, marker
-                with self.assertRaises(RuntimeError):
+                with self.assertRaisesRegex(RuntimeError, "browser writer report rejected"):
                     run.drive()
                 self.assertEqual(run.events, [
                     ("write", "start"), ("write", "terminate"), ("write", "reaped", -signal.SIGTERM),
@@ -166,7 +166,7 @@ class BrowserProcessDriver(unittest.TestCase):
             with self.subTest(status=status):
                 run = Run()
                 run.writer.kill_status = status
-                with self.assertRaises(RuntimeError):
+                with self.assertRaisesRegex(RuntimeError, "browser writer kill failed"):
                     run.drive()
                 self.assertEqual(run.events, [("write", "start"), ("write", "kill"), ("write", "reaped", status)])
 
@@ -185,7 +185,9 @@ class BrowserProcessDriver(unittest.TestCase):
     def test_failed_transition_does_not_launch_recovery_or_leak_error(self):
         run = Run()
         run.transition_error = OSError("unreleased profile details")
-        with self.assertRaises(RuntimeError) as raised:
+        with self.assertRaisesRegex(
+            RuntimeError, "browser server phase transition failed"
+        ) as raised:
             run.drive()
         self.assertNotIn("unreleased profile details", str(raised.exception))
         self.assertTrue(raised.exception.__suppress_context__)
@@ -203,14 +205,14 @@ class BrowserProcessDriver(unittest.TestCase):
             with self.subTest(phase=phase, recovered=recovered):
                 run = Run()
                 run.recovery_phase, run.recovered = phase, recovered
-                with self.assertRaises(RuntimeError):
+                with self.assertRaisesRegex(RuntimeError, "browser recovery report rejected"):
                     run.drive()
                 self.assertEqual(run.events[-2:], [("recover", "terminate"), ("recover", "reaped", -signal.SIGTERM)])
 
     def test_rejects_result_from_recovery_process_that_already_exited(self):
         run = Run()
         run.exit_after_report = "recover"
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, "browser recovery report rejected"):
             run.drive()
         self.assertEqual(run.events[-1], ("recover", "start"))
 
@@ -227,7 +229,7 @@ class BrowserProcessDriver(unittest.TestCase):
         run = Run()
         run.recovered = None
         run.recovery.stubborn = True
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, "browser recovery report rejected"):
             run.drive()
         self.assertEqual(run.events[-5:], [
             ("recover", "start"),

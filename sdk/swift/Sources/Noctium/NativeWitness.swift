@@ -7,14 +7,19 @@ public final class NativeWitness {
     public let targetInfo: Data
     public let session: WitnessSession
 
+    private let chainParameters: Data
     private let parameters: Data
     private var target: UInt64?
 
     /// The descriptors and begin envelope use the formats in the native and Control C headers.
     /// Provide the exact witness control bytes retained in the authenticated bundle.
+    /// `chainParameters` holds the current ledger parameters of the chain that will run the call, in tagged
+    /// Ledger 10 encoding. Read them again for each attempt. Empty, malformed or oversized bytes give status 8
+    /// before the session exists, so no provider is asked in a call that cannot be proved.
     public init(
-        targetDescriptor: Data, initialState: Data, parameters: Data, plan: Data, begin: Data
+        targetDescriptor: Data, initialState: Data, chainParameters: Data, parameters: Data, plan: Data, begin: Data
     ) throws {
+        try WitnessSession.check(chainParameters.withBytePointer(noctium_native_check_chain_parameters))
         var target: UInt64 = 0
         var result: UInt64 = 0
         try withEntropy { entropy, entropySize in
@@ -47,6 +52,7 @@ public final class NativeWitness {
             throw error
         }
         self.target = target
+        self.chainParameters = chainParameters
         self.parameters = parameters
     }
 
@@ -63,10 +69,13 @@ public final class NativeWitness {
         var proof: UInt64 = 0
         try withEntropy { entropy, entropySize in
             let status = descriptor.withBytePointer { bytes, size in
-                parameters.withBytePointer { srs, srsSize in
-                    noctium_native_begin_from_witness(
-                        bytes, size, target, control, srs, srsSize, entropy, entropySize, &proof
-                    )
+                chainParameters.withBytePointer { chain, chainSize in
+                    parameters.withBytePointer { srs, srsSize in
+                        noctium_native_begin_from_witness(
+                            bytes, size, target, control, chain, chainSize,
+                            srs, srsSize, entropy, entropySize, &proof
+                        )
+                    }
                 }
             }
             try WitnessSession.check(status)
@@ -82,16 +91,22 @@ public final class NativeProof {
     let handle: UInt64
 
     /// Prepares an authenticated entrypoint using the plan's declared inputs and initial state.
-    public convenience init(descriptor: Data, configuration: Data, parameters: Data) throws {
+    /// `chainParameters` holds the current ledger parameters of the chain that will run the call, in tagged
+    /// Ledger 10 encoding. Read them again for each attempt. Empty, malformed or oversized bytes give status 8.
+    public convenience init(
+        descriptor: Data, configuration: Data, chainParameters: Data, parameters: Data
+    ) throws {
         var session: UInt64 = 0
         try withEntropy { entropy, entropySize in
             let status = descriptor.withBytePointer { options, optionsSize in
                 configuration.withBytePointer { inputs, inputsSize in
-                    parameters.withBytePointer { srs, srsSize in
-                        noctium_native_begin(
-                            options, optionsSize, inputs, inputsSize,
-                            srs, srsSize, entropy, entropySize, &session
-                        )
+                    chainParameters.withBytePointer { chain, chainSize in
+                        parameters.withBytePointer { srs, srsSize in
+                            noctium_native_begin(
+                                options, optionsSize, inputs, inputsSize, chain, chainSize,
+                                srs, srsSize, entropy, entropySize, &session
+                            )
+                        }
                     }
                 }
             }

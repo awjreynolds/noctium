@@ -1,4 +1,7 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::aggregates::{MAGIC, Schema};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 
 fn schema(layout: Json, fingerprint: &str, counts: (usize, usize, usize)) -> Vec<u8> {
@@ -272,7 +275,10 @@ fn deep_zero_vectors_validate_retained_children_without_a_new_depth_limit() {
         depth + 1
     );
     let checked = Schema::from_json(text.as_bytes()).unwrap();
-    assert_eq!(checked.counts().layout_nodes, noctium_runtime::aggregates::MAX_NODES);
+    assert_eq!(
+        checked.counts().layout_nodes,
+        noctium_runtime::aggregates::MAX_NODES
+    );
     let wire = checked
         .encode_json_value(b"{\"kind\":\"vector\",\"items\":[]}")
         .unwrap();
@@ -309,13 +315,19 @@ fn transport_limit_accepts_exact_boundary_and_rejects_one_byte_over() {
     schema.resize(noctium_runtime::aggregates::MAX_TRANSPORT_BYTES, b' ');
     let checked = Schema::from_json(&schema).unwrap();
     schema.push(b' ');
-    assert!(Schema::from_json(&schema).is_err());
+    refused(
+        Schema::from_json(&schema),
+        "aggregate transport limit exceeded",
+    );
 
     let mut value = b"{\"kind\":\"unit\"}".to_vec();
     value.resize(noctium_runtime::aggregates::MAX_TRANSPORT_BYTES, b' ');
     assert!(checked.encode_json_value(&value).is_ok());
     value.push(b' ');
-    assert!(checked.encode_json_value(&value).is_err());
+    refused(
+        checked.encode_json_value(&value),
+        "aggregate transport limit exceeded",
+    );
 }
 #[test]
 fn schema_fingerprint_conflicts_counts_unknown_fields_and_duplicates_reject() {
@@ -420,7 +432,10 @@ fn enum_active_native_branch_does_not_inherit_inactive_uint_bounds() {
     let mut bad = wire.clone();
     let start = leaves_offset(&bad);
     bad[start + 6 * 32] = 1;
-    assert!(checked.decode_wire(&bad).is_err());
+    refused(
+        checked.decode_wire(&bad),
+        "nonzero inactive aggregate enum padding",
+    );
 }
 #[test]
 fn c_abi_has_owned_copy_free_null_and_stale_token_behavior() {
@@ -430,13 +445,7 @@ fn c_abi_has_owned_copy_free_null_and_stale_token_behavior() {
     unsafe {
         let mut token = 99;
         assert_eq!(
-            noctium_aggregate_encode(
-                std::ptr::null(),
-                0,
-                value.as_ptr(),
-                value.len(),
-                &mut token
-            ),
+            noctium_aggregate_encode(std::ptr::null(), 0, value.as_ptr(), value.len(), &mut token),
             1
         );
         assert_eq!(token, 0);
@@ -541,10 +550,16 @@ fn vectors_materialize_through_the_physical_leaf_budget() {
         let mut value = json!({"kind":"vector","items":(0..length)
             .map(|index| json!({"kind":"bool","value":index % 3 == 0}))
             .collect::<Vec<_>>()});
-        let wire = checked.encode_json_value(&serde_json::to_vec(&value).unwrap()).unwrap();
+        let wire = checked
+            .encode_json_value(&serde_json::to_vec(&value).unwrap())
+            .unwrap();
         let decoded = checked.decode_wire(&wire).unwrap();
         assert_eq!(serde_json::from_slice::<Json>(&decoded).unwrap(), value);
         value["items"].as_array_mut().unwrap().pop();
-        assert!(checked.encode_json_value(&serde_json::to_vec(&value).unwrap()).is_err());
+        assert!(
+            checked
+                .encode_json_value(&serde_json::to_vec(&value).unwrap())
+                .is_err()
+        );
     }
 }

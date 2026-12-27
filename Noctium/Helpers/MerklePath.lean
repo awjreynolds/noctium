@@ -25,8 +25,10 @@ private def rootFold (depth : Nat) (path initial : Term) : List Statement :=
       [.ref s!"current{depth}"]))]
 
 /-- Build a checked source helper for the no-leaf-hash root of a statically
-depth-bounded canonical Merkle path. The caller supplies the encoded Bytes32
-leaf. -/
+depth-bounded canonical Merkle path. The caller supplies the Native leaf that the
+tree stores. For a leaf inserted as a hash that is `degradeToNative` of the hash.
+Taking the Bytes32 value here would drop its last byte, and 256 leaves would then
+prove the same root. -/
 def rootNoLeafHashProgram (pathId : Types.DeclId) (depth : Nat) : Program :=
   let pathType : Types.CompositeType :=
     .vector depth (.structure Types.MerklePath.pathEntryId)
@@ -35,12 +37,12 @@ def rootNoLeafHashProgram (pathId : Types.DeclId) (depth : Nat) : Program :=
     declarations := [{
       id := ⟨0, 0⟩
       name := "merklePathRootNoLeafHash"
-      parameters := [⟨"leafBytes", .bytes 32⟩, ⟨"path", .native⟩]
+      parameters := [⟨"leaf", .native⟩, ⟨"path", .native⟩]
       compositeParameters := [("path", pathType)]
       result := .composite Types.MerklePath.digestType
-      body := rootFold depth path (.bytes .degradeToNative [.ref "leafBytes"])
+      body := rootFold depth path (.ref "leaf")
     }]
-    composites := Types.MerklePath.environment {} pathId (.bytes 32) depth
+    composites := Types.MerklePath.environment {} pathId (.scalar .native) depth
   }
 
 /-- Build a checked root helper for one canonical typed leaf and its fixed-depth

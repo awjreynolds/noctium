@@ -7,13 +7,13 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/fixed-bytes-codec-padding.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/fixed-bytes-codec-padding.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], {encoding: 'utf8'}).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/FixedBytesCodecPadding.compact');
 const invalidSource = join(root, 'tests/compact/FixedBytesCodecPaddingInvalid.compact');
@@ -23,9 +23,9 @@ const scratch = mkdtempSync(join(experiments, '2099-fixed-bytes-codec-padding-')
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 try {
   const generated = join(scratch, 'compact');
-  const compiled = spawnSync(compactc, ['--skip-zk', source, generated], {encoding: 'utf8'});
+  const compiled = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {encoding: 'utf8'});
   assert.equal(compiled.status, 0, compiled.stderr || compiled.stdout);
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
@@ -38,32 +38,34 @@ try {
     coinPublicKeyOrZswapState: wallet, contractState: currentContractState.data, privateState: null,
   });
   const prefix = Uint8Array.from([...Array(30).keys(), 128, 255]);
-  const canonical = [...prefix, 0];
+  const canonical = [0, 0, ...prefix, 0];
   const accepted = [];
   for (const padding of [37, 241]) {
-    const frame = Uint8Array.from([...prefix, padding]);
+    const frame = Uint8Array.from([0, 0, ...prefix, padding]);
     const [decoded, reencoded] = (await contract.circuits.normalize(context(), frame)).result;
     assert.deepEqual([...decoded], [...prefix]);
     assert.deepEqual([...reencoded], canonical);
     accepted.push({frame: [...frame], decoded: [...decoded], canonical: [...reencoded]});
   }
   await assert.rejects(() => contract.circuits.normalize(context(), prefix),
-    /expected value of type Bytes<33>/);
+    /expected value of type Bytes<35>/);
+  await assert.rejects(() => contract.circuits.normalize(context(), Uint8Array.from([1, 0, ...prefix, 0])),
+    /deserialization version mismatch, expected 0\.0/);
 
   const invalidOutput = join(scratch, 'invalid-output');
-  const invalid = spawnSync(compactc, ['--skip-zk', invalidSource, invalidOutput], {encoding: 'utf8'});
+  const invalid = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', invalidSource, invalidOutput], {encoding: 'utf8'});
   assert.equal(invalid.status, 255, invalid.stderr || invalid.stdout);
   const diagnostic = `${invalid.stdout}\n${invalid.stderr}`;
-  assert.match(diagnostic, /actual serialized size 33 exceeds specified length 32 for type Bytes<33>/);
+  assert.match(diagnostic, /actual serialized size 35 exceeds specified length 34 for type Bytes<33>/);
   assert.ok(!existsSync(invalidOutput) || readdirSync(invalidOutput).length === 0,
     'invalid source created target outputs');
 
   console.log(JSON.stringify({
     compiler, runtime: runtimePackage.version,
     sourceSha256: sha(readFileSync(source)), invalidSourceSha256: sha(readFileSync(invalidSource)),
-    accepted, shortFrameRejected: true,
+    accepted, shortFrameRejected: true, otherVersionRejected: true,
     reverseCompileStatus: invalid.status,
-    reverseDiagnostic: 'actual serialized size 33 exceeds specified length 32 for type Bytes<33>',
+    reverseDiagnostic: 'actual serialized size 35 exceeds specified length 34 for type Bytes<33>',
     reverseTargetOutputs: 0,
   }, null, 2));
 } finally {

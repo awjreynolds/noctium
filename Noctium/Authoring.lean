@@ -309,7 +309,10 @@ private structure AuthoredOutput where
   span : SourceSpan
   ordinal : Nat
   source : LogicalAliasSource
-  nominalBytes32 : Option NominalBytes32 := none
+
+/-- The program name of one output in a group. -/
+private def AuthoredOutput.bindingName (item : AuthoredOutput) : String :=
+  s!"__noctium_output_{item.ordinal}_{item.name}"
 
 private def AuthoredOutput.layoutType (item : AuthoredOutput) : Types.CompositeType :=
   item.value.layoutType
@@ -633,6 +636,8 @@ private def quoteField (field : PrivateStateField) : CommandElabM (TSyntax `term
   `(Noctium.Authoring.PrivateStateField.mk $(stringTerm field.name)
     $(stringTerm field.key) $(stringTerm field.capability) $signature $codec)
 
+private def unnamedForm : String := "<unsupported-expression>"
+
 private partial def renderType : TSyntax `nltype → String
   | `(nltype| Native) => "Native"
   | `(nltype| Bool) => "Bool"
@@ -653,7 +658,8 @@ private partial def renderType : TSyntax `nltype → String
   | `(nltype| Curve25519Base) => "Curve25519Base"
   | `(nltype| Curve25519Scalar) => "Curve25519Scalar"
   | `(nltype| Curve25519Point) => "Curve25519Point"
-  | _ => "?"
+  | `(nltype| $name:ident) => name.getId.toString
+  | _ => unnamedForm
 
 private def recordField (field : TSyntax `noctium_record_field) :
     Option (Option (TSyntax `ident) × TSyntax `nlexpr) :=
@@ -1009,8 +1015,6 @@ private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
     s!"if {renderExpr condition} then {renderExpr yes} else {renderExpr no}"
   | `(nlexpr| poseidon2($domain:num, $left, $right)) =>
     s!"poseidon2({domain.getNat}, {renderExpr left}, {renderExpr right})"
-  | `(nlexpr| poseidonPermutationV1($lane:num, $a, $b, $c)) =>
-    s!"poseidonPermutationV1({lane.getNat}, {renderExpr a}, {renderExpr b}, {renderExpr c})"
   | `(nlexpr| persistentHash32($value)) => s!"persistentHash32({renderExpr value})"
   | `(nlexpr| sha256($value)) => s!"sha256({renderExpr value})"
   | `(nlexpr| sha512($value)) => s!"sha512({renderExpr value})"
@@ -1056,7 +1060,11 @@ private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
   | `(nlexpr| degradeToNative($value)) => s!"degradeToNative({renderExpr value})"
   | `(nlexpr| upgradeFromNative($value)) => s!"upgradeFromNative({renderExpr value})"
   | `(nlexpr| toBytes32($value)) => s!"toBytes32({renderExpr value})"
-  | `(nlexpr| jubjubScalarFromNative($value)) => s!"jubjubScalarFromNative({renderExpr value})"
+  | `(nlexpr| serialize($value, $length:num)) =>
+    s!"serialize({renderExpr value}, {length.getNat})"
+  | `(nlexpr| deserialize($type:nltype, $value)) =>
+    s!"deserialize({renderType type}, {renderExpr value})"
+  | `(nlexpr| reduceToJubjubScalar($value)) => s!"reduceToJubjubScalar({renderExpr value})"
   | `(nlexpr| jubjubScalarToNative($value)) => s!"jubjubScalarToNative({renderExpr value})"
   | `(nlexpr| jubjubMulGenerator($value)) => s!"jubjubMulGenerator({renderExpr value})"
   | `(nlexpr| jubjubMul($point, $scalar)) => s!"jubjubMul({renderExpr point}, {renderExpr scalar})"
@@ -1105,8 +1113,10 @@ private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
   | `(nlexpr| curveFromCoordinates($x, $y)) =>
     s!"curveFromCoordinates({renderExpr x}, {renderExpr y})"
   | `(nlexpr| foreignToBytes($value)) => s!"foreignToBytes({renderExpr value})"
-  | `(nlexpr| foreignFromBytes($type:nltype, $value)) =>
-    s!"foreignFromBytes({renderType type}, {renderExpr value})"
+  | `(nlexpr| fromBytes($type:nltype, $value)) =>
+    s!"fromBytes({renderType type}, {renderExpr value})"
+  | `(nlexpr| reduceBytes($type:nltype, $value)) =>
+    s!"reduceBytes({renderType type}, {renderExpr value})"
   | `(nlexpr| invoke($function:ident, [$args:nlexpr,*])) =>
     s!"invoke({function.getId}, [{String.intercalate ", " (args.getElems.toList.map renderExpr)}])"
   | `(nlexpr| witness $function:ident($args:nlexpr,*)) =>
@@ -1115,7 +1125,7 @@ private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
     s!"map([{String.intercalate ", " (sequences.getElems.toList.map renderExpr)}], fun {String.intercalate " " (parameters.toList.map (·.getId.toString))} => {renderExpr body})"
   | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) =>
     s!"fold({renderExpr initial}, [{String.intercalate ", " (sequences.getElems.toList.map renderExpr)}], fun {String.intercalate " " (parameters.toList.map (·.getId.toString))} => {renderExpr body})"
-  | _ => "<unsupported-expression>"
+  | _ => unnamedForm
 
 private partial def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   match stx with
@@ -1146,8 +1156,6 @@ private partial def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| if $condition then $yes else $no) =>
     disclosedValues condition ++ disclosedValues yes ++ disclosedValues no
   | `(nlexpr| poseidon2($_:num, $left, $right)) => disclosedValues left ++ disclosedValues right
-  | `(nlexpr| poseidonPermutationV1($_:num, $a, $b, $c)) =>
-    disclosedValues a ++ disclosedValues b ++ disclosedValues c
   | `(nlexpr| elementAt($value, $index)) => disclosedValues value ++ disclosedValues index
   | `(nlexpr| slice($value, $_:num, $_:num)) => disclosedValues value
   | `(nlexpr| persistentHash32($value)) | `(nlexpr| persistentHashNative($value))
@@ -1156,7 +1164,7 @@ private partial def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| keccak256($value)) | `(nlexpr| degradeToNative($value))
   | `(nlexpr| upgradeFromNative($value))
   | `(nlexpr| serialize($value, $_:num)) | `(nlexpr| toBytes($value, $_:num))
-  | `(nlexpr| fromBytesChecked($_:nltype, $value))
+  | `(nlexpr| fromBytes($_:nltype, $value)) | `(nlexpr| reduceBytes($_:nltype, $value))
   | `(nlexpr| deserialize($_:nltype, $value))
   | `(nlexpr| deserialize(Payload $_:ident, $value))
   | `(nlexpr| encode($_:ident, $value)) | `(nlexpr| decode($_:ident, $value))
@@ -1187,7 +1195,7 @@ private partial def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $opening, [$values,*]))
   | `(nlexpr| transientCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
     disclosedValues opening ++ values.getElems.toList.flatMap disclosedValues
-  | `(nlexpr| jubjubScalarFromNative($value))
+  | `(nlexpr| reduceToJubjubScalar($value))
   | `(nlexpr| jubjubScalarToNative($value))
   | `(nlexpr| jubjubMulGenerator($value))
   | `(nlexpr| jubjubNeg($value))
@@ -1213,7 +1221,6 @@ private partial def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| foreignMul($left, $right)) | `(nlexpr| curveMul($left, $right))
   | `(nlexpr| curveFromCoordinates($left, $right)) =>
     disclosedValues left ++ disclosedValues right
-  | `(nlexpr| foreignFromBytes($_:nltype, $value)) => disclosedValues value
   | `(nlexpr| invoke($_:ident, [$args:nlexpr,*]))
   | `(nlexpr| witness $_:ident($args:nlexpr,*)) => args.getElems.toList.flatMap disclosedValues
   | `(nlexpr| map([$sequences,*], fun $_:ident* => $body)) =>
@@ -1255,8 +1262,6 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| if $condition then $yes else $no) =>
     inlineAssertions condition ++ inlineAssertions yes ++ inlineAssertions no
   | `(nlexpr| poseidon2($_:num, $left, $right)) => inlineAssertions left ++ inlineAssertions right
-  | `(nlexpr| poseidonPermutationV1($_:num, $a, $b, $c)) =>
-    inlineAssertions a ++ inlineAssertions b ++ inlineAssertions c
   | `(nlexpr| elementAt($value, $index)) => inlineAssertions value ++ inlineAssertions index
   | `(nlexpr| slice($value, $_:num, $_:num)) => inlineAssertions value
   | `(nlexpr| persistentHash32($value)) | `(nlexpr| persistentHashNative($value))
@@ -1265,7 +1270,7 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| keccak256($value)) | `(nlexpr| degradeToNative($value))
   | `(nlexpr| upgradeFromNative($value))
   | `(nlexpr| serialize($value, $_:num)) | `(nlexpr| toBytes($value, $_:num))
-  | `(nlexpr| fromBytesChecked($_:nltype, $value))
+  | `(nlexpr| fromBytes($_:nltype, $value)) | `(nlexpr| reduceBytes($_:nltype, $value))
   | `(nlexpr| deserialize($_:nltype, $value))
   | `(nlexpr| deserialize(Payload $_:ident, $value))
   | `(nlexpr| encode($_:ident, $value)) | `(nlexpr| decode($_:ident, $value))
@@ -1296,7 +1301,7 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $opening, [$values,*]))
   | `(nlexpr| transientCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
     inlineAssertions opening ++ values.getElems.toList.flatMap inlineAssertions
-  | `(nlexpr| jubjubScalarFromNative($value))
+  | `(nlexpr| reduceToJubjubScalar($value))
   | `(nlexpr| jubjubScalarToNative($value))
   | `(nlexpr| jubjubMulGenerator($value))
   | `(nlexpr| jubjubNeg($value))
@@ -1322,7 +1327,6 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| foreignMul($left, $right)) | `(nlexpr| curveMul($left, $right))
   | `(nlexpr| curveFromCoordinates($left, $right)) =>
     inlineAssertions left ++ inlineAssertions right
-  | `(nlexpr| foreignFromBytes($_:nltype, $value)) => inlineAssertions value
   | `(nlexpr| invoke($_:ident, [$args:nlexpr,*]))
   | `(nlexpr| witness $_:ident($args:nlexpr,*)) => args.getElems.toList.flatMap inlineAssertions
   | `(nlexpr| map([$sequences,*], fun $_:ident* => $body)) =>
@@ -1332,6 +1336,19 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   | _ => []
 
 private def commonType := sourceScalarJoin "readable witness expression type mismatch"
+
+private def numeralValue (site : TSyntax `num) (type : Ty) : CommandElabM Lowered := do
+  let value ← checkedNumeral site type
+  pure {type := .scalar type, term := match type with
+    | .uint maximum => .uint maximum value
+    | _ => .native value}
+
+/-- Give a literal operand the type it takes beside the type of the other operand. -/
+private def besideType (source : TSyntax `nlexpr) (operand : Lowered) (other : ResultType) :
+    CommandElabM Lowered := do
+  let `(nlexpr| $number:num) := source | return operand
+  let .scalar other := other | return operand
+  numeralValue number (numeralTypeBeside number.getNat other)
 
 private def conditionalCommonType (left right : ResultType) : Option (ResultType × _root_.Bool) := do
   match left, right with
@@ -1699,27 +1716,6 @@ private def compositeEitherType (programName : String) (site : Syntax)
       }]}}
   pure (.structure typeId)
 
-private def nominalBytes32ForCodec? (codec : Helpers.Wire.Codec) :
-    Option NominalBytes32 :=
-  if codec.frameBytes != 32 then none else
-  match codec.payload with
-  | .structure id => do
-    let kind ← [NominalBytes32.contractAddress, .userAddress, .zswapCoinPublicKey].find? fun candidate =>
-      candidate.declarationId == id
-    let some declaration := codec.composites.structures.find? (·.id == id) | none
-    let [field] := declaration.fields | none
-    if field.name == "bytes" && field.type == .bytes 32 then some kind else none
-  | _ => none
-
-private partial def nominalBytes32OfOutput? (state : AuthoringExprState)
-    (source : TSyntax `nlexpr) : Option NominalBytes32 := do
-  match source with
-  | `(nlexpr| disclose($value)) => nominalBytes32OfOutput? state value
-  | `(nlexpr| encode($codecName:ident, $_value:nlexpr)) => do
-    let some (_, codec) := state.codecs.find? (·.1 == codecName.getId) | none
-        nominalBytes32ForCodec? codec
-  | _ => none
-
 private def lowerProjection (stx : Syntax) (value : Lowered)
     (projection : Types.Projection) : ExprM Lowered := do
   let .composite parent := value.type | throwErrorAt stx "projection requires an aggregate value"
@@ -1804,8 +1800,68 @@ private def checkedSequenceTerm (site : Syntax) (payload : Types.CompositeType)
     | .error diagnostic => throwErrorAt site diagnostic.message
   pure (.composite payload leaves)
 
+/-- The declared field types of a record, or none for another type. -/
+private def recordFieldTypes (type : Types.CompositeType) : ExprM (List Types.CompositeType) := do
+  let .structure id := type | pure []
+  pure (((← get).composites.structures.find? (·.id == id)).elim [] (·.fields.map (·.type)))
+
+/-- An aggregate type for a message, with the payload of a generated Maybe type. -/
+private partial def aggregateTypeName (type : Types.CompositeType) : ExprM String := do
+  match type with
+  | .unit => pure "Unit"
+  | .scalar type => pure (typeName type)
+  | .bytes length => pure (typeName (.bytes length))
+  | .tuple items => pure s!"tuple({", ".intercalate (← items.mapM aggregateTypeName)})"
+  | .vector length element => pure s!"vector of {length} {← aggregateTypeName element}"
+  | .enumeration id => pure id
+  | .structure id =>
+    let some declaration := (← get).composites.structures.find? (·.id == id) | pure id
+    match declaration.fields.map fun field => (field.name, field.type) with
+    | [("is_some", _), ("value", payload)] => pure s!"Maybe({← aggregateTypeName payload})"
+    | _ => pure id
+
+/-- The number literals of an aggregate whose types keep it from another type, with a type that
+each could take there. -/
+private partial def mismatchedLiterals (source : TSyntax `nlexpr)
+    (own other : Types.CompositeType) : ExprM (List (TSyntax `num × String)) := do
+  let elements : Types.CompositeType → List Types.CompositeType
+    | .tuple items => items
+    | .vector length element => List.replicate length element
+    | _ => []
+  match source with
+  | `(nlexpr| $number:num) =>
+    match own, other with
+    | .scalar (.uint _), .scalar .native => pure [(number, "Native")]
+    | .scalar (.uint left), .scalar (.uint right) =>
+      if left == right then pure [] else
+        pure [(number, s!"UInt {max 1 (max left right).log2.succ}")]
+    | _, _ => pure []
+  | `(nlexpr| disclose($value)) => mismatchedLiterals value own other
+  | `(nlexpr| some($value)) =>
+    match ← recordFieldTypes own, ← recordFieldTypes other with
+    | [_, own], [_, other] => mismatchedLiterals value own other
+    | _, _ => pure []
+  | `(nlexpr| tuple($items,*)) | `(nlexpr| vector($items,*)) => do
+    let sources := items.getElems.toList.filterMap tupleItem
+    if sources.any (·.1) then return []
+    ((sources.zip (elements own)).zip (elements other)).flatMapM
+      fun (((_, source), own), other) => mismatchedLiterals source own other
+  | _ => pure []
+
+/-- Refuse two values without a common type. If a number literal is the cause, name both types and
+show the cast. -/
+private def refuseTypes (site : Syntax) (message : String)
+    (left right : TSyntax `nlexpr × Types.CompositeType) : ExprM α := do
+  let literals := (← mismatchedLiterals left.1 left.2 right.2) ++
+    (← mismatchedLiterals right.1 right.2 left.2)
+  let some (number, type) := literals.find? (·.2 == "Native") <|> literals.head?
+    | throwErrorAt site message
+  let found := s!"{← aggregateTypeName left.2} and {← aggregateTypeName right.2}"
+  let fix := s!"a literal has the smallest type for its value; use cast({type}, {number.getNat})"
+  throwErrorAt number s!"{message}, found {found}; {fix}"
+
 private def vectorPayload (site : Syntax) (codecName : Option (TSyntax `ident))
-    (items : List Types.CompositeType) : ExprM Types.CompositeType := do
+    (items : List (TSyntax `nlexpr × Types.CompositeType)) : ExprM Types.CompositeType := do
   match codecName with
   | some name =>
     let (codec, _) ← selectedCodec name
@@ -1813,16 +1869,16 @@ private def vectorPayload (site : Syntax) (codecName : Option (TSyntax `ident))
       | throwErrorAt name "vector requires a fixed vector Payload codec"
     unless items.length == length do
       throwErrorAt site "vector element count does not match its declared length"
-    unless items.all (·.isSubtype element) do
+    unless items.all (·.2.isSubtype element) do
       throwErrorAt site "vector element has an incompatible declared type"
     pure codec.payload
   | none =>
     let first :: rest := items
       | throwErrorAt site "empty vector construction requires a fixed vector Payload codec"
-    let element ← rest.foldlM (fun common next => do
-      let some joined := common.leastUpperBound? next
-        | throwErrorAt site "vector elements have no common type"
-      pure joined) first
+    let (_, element) ← rest.foldlM (fun (source, common) next => do
+      let some joined := common.leastUpperBound? next.2
+        | refuseTypes site "vector elements have no common type" (source, common) next
+      pure (next.1, joined)) first
     pure (.vector items.length element)
 
 private def byteSegments (site : Syntax) (spread : _root_.Bool) (value : Lowered) :
@@ -1836,7 +1892,7 @@ private def byteSegments (site : Syntax) (spread : _root_.Bool) (value : Lowered
       | throwErrorAt site "packBytes element requires an unsigned type within UInt8"
     unless maximum ≤ 255 do
       throwErrorAt site "packBytes element requires an unsigned type within UInt8"
-    pure (1, .bytes (.serialize (.uint maximum) 1) [item.term])
+    pure (1, .bytes (.encode (.uint maximum) 1) [item.term])
 
 private partial def joinByteSegments : List (Nat × Helpers.Term) → Nat × Helpers.Term
   | [] => (0, .bytes (.bytesLiteral 0 []) [])
@@ -1935,9 +1991,10 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         | none => pure {type, term, nominalUInt, nominalField, nominalUIntFields}
       else pure {type, term, nominalUInt, nominalField, nominalUIntFields}
     | none => throwErrorAt id s!"unknown readable witness value '{id.getId}'"
-  | `(nlexpr| $n:num) =>
-    if n.getNat ≥ Field.modulus then throwErrorAt n "Native literal is not canonical"
-    pure {type := .scalar .native, term := .native n.getNat}
+  | `(nlexpr| $n:num) => match expected with
+    | some (.scalar .native) => numeralValue n .native
+    | some (.scalar (.uint maximum)) => numeralValue n (.uint maximum)
+    | _ => numeralValue n (.uint n.getNat)
   | `(nlexpr| true) => pure {type := .scalar .bool, term := .bool _root_.Bool.true}
   | `(nlexpr| false) => pure {type := .scalar .bool, term := .bool _root_.Bool.false}
   | `(nlexpr| left(Payload $name:ident, $source))
@@ -2112,17 +2169,10 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         let [reference] := references
           | throwErrorAt source "record spread value staging failed"
         pure (before, some (value, reference))
-    -- The pinned Compact compiler evaluates named initializers in declaration order.
-    let values ← layoutFields.mapM fun (key, _) => do
+    let written ← initializers.mapM fun (key, source) => do
       let some declared := declaration.fields.find? (·.name == key)
         | throwErrorAt stx s!"checked record field '{key}' has no declaration"
       let expected := Helpers.resultTypeOfComposite declared.type
-      let some (_, source) := initializers.find? (·.1 == key)
-        | match base with
-          | some (baseValue, reference) =>
-            let projected ← lowerProjection stx baseValue (.field key)
-            pure {projected with term := .project reference (.field key)}
-          | none => throwErrorAt stx s!"missing record field '{key}'"
       let value ← match ← lowerExpectedIterationRef env expected source with
         | some value => pure value
         | none => lowerExpr programName callPrefix env source (some expected)
@@ -2135,8 +2185,15 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         unless value.type == expected || matchingBytes do
           throwErrorAt source s!"record field '{key}' has the wrong Payload type"
         pure value
-    let (before, terms, _) ← stageIterationValues callPrefix env span values
-    let leaves ← (layoutFields.zip (values.zip terms)).flatMapM fun ((_, layout), value, reference) => do
+    let (before, references, _) ← stageIterationValues callPrefix env span written
+    let supplied := (initializers.map Prod.fst).zip (written.zip references)
+    let fields ← layoutFields.mapM fun (key, _) => do
+      if let some value := supplied.lookup key then return value
+      let some (baseValue, reference) := base
+        | throwErrorAt stx s!"missing record field '{key}'"
+      pure (← lowerProjection stx baseValue (.field key), .project reference (.field key))
+    let values := fields.map Prod.fst
+    let leaves ← (layoutFields.zip fields).flatMapM fun ((_, layout), value, reference) => do
       match Helpers.Iteration.flattenResult span value.type layout reference with
       | .ok leaves => pure leaves
       | .error diagnostic => throwErrorAt stx diagnostic.message
@@ -2151,14 +2208,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let arguments ← items.getElems.toList.mapM fun item => do
       let some (spread, source) := tupleItem item
         | throwErrorAt item "invalid sequence construction argument"
-      let value ← match source with
-        | `(nlexpr| $number:num) =>
-          if pack && !spread then
-            let n := number.getNat
-            pure {type := .scalar (.uint n), term := .uint n n}
-          else lowerExpr programName callPrefix env source
-        | _ => lowerExpr programName callPrefix env source
-      pure (spread, source, value)
+      pure (spread, source, ← lowerExpr programName callPrefix env source)
     let values := arguments.map fun (_, _, value) => value
     if values.any (·.nominalField.isSome) then
       throwErrorAt stx "aggregate values do not retain nominal Field identity"
@@ -2176,7 +2226,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         parts := segments :: parts
       let (_, term) := joinByteSegments parts.reverse.flatten
       return {mergeLowered (.scalar (.bytes length)) term values with before}
-    let mut parts : List (List Lowered) := []
+    let mut parts : List (List (TSyntax `nlexpr × Lowered)) := []
     let mut size := 1
     for ((spread, source, value), reference) in arguments.zip references do
       let fields ← if spread then sequenceItems source value.type reference 0 none value.nominalUIntFields
@@ -2184,15 +2234,15 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       size := size + fields.length
       if size > Types.defaultLimits.maxLayoutNodes then
         throwErrorAt source "tuple construction exceeds the layout node limit"
-      parts := fields :: parts
-    let fields := parts.reverse.flatten
-    let layouts := fields.map Lowered.layoutType
+      parts := fields.map (source, ·) :: parts
+    let items := parts.reverse.flatten.map fun (source, value) => (source, value.layoutType)
+    let fields := parts.reverse.flatten.map (·.2)
     let payload ← match stx with
       | `(nlexpr| vector(Payload $codec:ident, [$_items,*])) =>
-        vectorPayload stx (some codec) layouts
+        vectorPayload stx (some codec) items
       | _ =>
-        if stx.raw.getKind == ``readableVector then vectorPayload stx none layouts
-        else pure (.tuple layouts)
+        if stx.raw.getKind == ``readableVector then vectorPayload stx none items
+        else pure (.tuple (items.map (·.2)))
     let term ← checkedSequenceTerm stx payload fields
     let nominalUIntFields := indexedNominalUIntFields fields
     pure {mergeLowered (.composite payload) term values with before, nominalUIntFields}
@@ -2479,7 +2529,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| cast($target:nltype, $value:nlexpr)) => do
     let targetSource ← readSourceScalarType target
     let target := targetSource.type
-    let value ← lowerExpr programName callPrefix env value
+    let value ← lowerTyped programName callPrefix env value target
     match value.type with
     | .composite (.enumeration id) => do
       let _ ← checkedFieldlessEnumMembers stx (.enumeration id)
@@ -2522,9 +2572,9 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| add($left, $right)) => lowerArithmetic programName callPrefix env stx .add left right
   | `(nlexpr| sub($left, $right)) => lowerArithmetic programName callPrefix env stx .sub left right
   | `(nlexpr| mul($left, $right)) => lowerArithmetic programName callPrefix env stx .mul left right
-  | `(nlexpr| eq($left, $right)) => do
-    let left ← lowerExpr programName callPrefix env left (allowShapeOnly := _root_.Bool.true)
-    let right ← lowerExpr programName callPrefix env right (allowShapeOnly := _root_.Bool.true)
+  | `(nlexpr| eq($leftSource, $rightSource)) => do
+    let left ← lowerExpr programName callPrefix env leftSource (allowShapeOnly := _root_.Bool.true)
+    let right ← lowerExpr programName callPrefix env rightSource (allowShapeOnly := _root_.Bool.true)
     if left.shapeOnly || right.shapeOnly then
       let isEmptySequence : ResultType → _root_.Bool
         | .composite (.vector 0 _) | .composite (.tuple []) => _root_.Bool.true
@@ -2544,7 +2594,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
           | .enumeration _, .enumeration _ => "eq enum operands must have the same nominal type"
           | .structure _, .structure _ => "eq record operands must have the same nominal type"
           | _, _ => "eq aggregate operands must have compatible checked types"
-        throwErrorAt stx message
+        refuseTypes stx message (leftSource, leftType) (rightSource, rightType)
       unless left.nominalUIntFields == right.nominalUIntFields do
         throwErrorAt stx "eq aggregate operands must have compatible checked types"
       modify fun state => {state with requiresOutputViews := _root_.Bool.true}
@@ -2579,6 +2629,10 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
           throwErrorAt stx "eq nominal UInt operands do not match their declared bound"
         pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
       else do
+        let (left, right) := (← besideType leftSource left right.type,
+          ← besideType rightSource right left.type)
+        let .scalar leftTy := left.type | throwErrorAt stx "eq does not accept Unit"
+        let .scalar rightTy := right.type | throwErrorAt stx "eq does not accept Unit"
         let ty ← commonType stx leftTy rightTy
         let left ← coerce stx left ty
         let right ← coerce stx right ty
@@ -2636,6 +2690,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let yesValue ← lowerExpr programName callPrefix env yes (expected.or siblingHint)
     let noExpected := expected.or (if unresolvedNo then some yesValue.type else none)
     let noValue ← lowerExpr programName callPrefix env no noExpected
+    let (yesValue, noValue) := (← besideType yes yesValue noValue.type,
+      ← besideType no noValue yesValue.type)
     unless yesValue.nominalField == noValue.nominalField do
       throwErrorAt stx "conditional branches require the same nominal Field type"
     unless yesValue.nominalUInt == noValue.nominalUInt do
@@ -2648,7 +2704,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       throwErrorAt stx "mixed Field and UInt conditional arms require an explicit Field cast"
     | _, _ => pure ()
     let some (type, rebuildSequences) := conditionalCommonType yesValue.type noValue.type
-      | throwErrorAt stx "conditional branches require a common type"
+      | refuseTypes stx "conditional branches require a common type"
+          (yes, yesValue.layoutType) (no, noValue.layoutType)
     unless yesValue.nominalUIntFields == noValue.nominalUIntFields do
       throwErrorAt stx "conditional branches require the same nominal UInt fields"
     let (yesValue, noValue) ← if rebuildSequences then do
@@ -2670,8 +2727,9 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| select($condition, $yes, $no)) => do
     let condition ← lowerExpr programName callPrefix env condition
     let condition ← coerce stx condition .bool
-    let yes ← lowerExpr programName callPrefix env yes
-    let no ← lowerExpr programName callPrefix env no
+    let yesValue ← lowerExpr programName callPrefix env yes
+    let noValue ← lowerExpr programName callPrefix env no
+    let (yes, no) := (← besideType yes yesValue noValue.type, ← besideType no noValue yesValue.type)
     let .scalar yesTy := yes.type | throwErrorAt stx "select does not accept Unit"
     let .scalar noTy := no.type | throwErrorAt stx "select does not accept Unit"
     unless yes.nominalField == no.nominalField do
@@ -2686,20 +2744,9 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     pure {mergeLowered (.scalar ty) (.select condition.term yes.term no.term) [condition, yes, no] with
       nominalUInt, nominalField}
   | `(nlexpr| poseidon2($domain:num, $left, $right)) => do
-    let left ← lowerExpr programName callPrefix env left
-    let right ← lowerExpr programName callPrefix env right
-    let left ← coerce stx left .native
-    let right ← coerce stx right .native
+    let left ← lowerTyped programName callPrefix env left .native >>= (coerce stx · .native)
+    let right ← lowerTyped programName callPrefix env right .native >>= (coerce stx · .native)
     pure (mergeLowered (.scalar .native) (.poseidon2 domain.getNat left.term right.term) [left, right])
-  | `(nlexpr| poseidonPermutationV1($lane:num, $a, $b, $c)) => do
-    unless lane.getNat < 3 do
-      throwErrorAt lane "poseidonPermutationV1 lane must be a literal from 0 through 2"
-    let a ← lowerExpr programName callPrefix env a >>= fun value => coerce stx value .native
-    let b ← lowerExpr programName callPrefix env b >>= fun value => coerce stx value .native
-    let c ← lowerExpr programName callPrefix env c >>= fun value => coerce stx value .native
-    let laneFin : Fin 3 := Fin.ofNat 3 lane.getNat
-    pure (mergeLowered (.scalar .native)
-      (.poseidonPermutationV1 laneFin a.term b.term c.term) [a, b, c])
   | `(nlexpr| secp256k1Base($value:num)) =>
     lowerForeignFieldConstant stx (.base .secp256k1) value.getNat
   | `(nlexpr| secp256k1Scalar($value:num)) =>
@@ -2775,7 +2822,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| transientHashNativeVector([$values,*])) =>
     lowerBytesOperation programName callPrefix env stx .transientHashNativeVector values.getElems.toList
   | `(nlexpr| transientHashValue($source)) => do
-    let value ← lowerExpr programName callPrefix env source
+    let value ← lowerTyped programName callPrefix env source .native
     let (before, operands) ← match value.type with
       | .unit => do
         modify fun state => {state with requiresOutputViews := _root_.Bool.true}
@@ -2950,7 +2997,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let target ← match Noctium.Wire.numericBytesTarget source length.getNat with
       | .ok target => pure target
       | .error message => throwErrorAt stx message
-    let operation := Noctium.Helpers.BytesOp.serialize target length.getNat
+    let operation := Noctium.Helpers.BytesOp.encode target length.getNat
     let (_, resultType) ← match operation.signature 1 with
       | .ok signature => pure signature
       | .error message => throwErrorAt stx message
@@ -2984,31 +3031,22 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let (codec, helper) ← selectedCodec target
     let members ← checkedFieldlessEnumMembers target codec.payload
     let value ← lowerExpr programName callPrefix env value
-    unless value.type == .scalar (.bytes codec.frameBytes) do
-      throwErrorAt stx s!"deserialize(Payload {target.getId}, ...) requires Bytes {codec.frameBytes}"
+    let length := Wire.versionWidth + codec.frameBytes
+    unless value.type == .scalar (.bytes length) do
+      throwErrorAt stx s!"deserialize(Payload {target.getId}, ...) requires Bytes {length}"
+    let frame := Helpers.Term.bytes (.deserialize (.bytes codec.frameBytes) length) [value.term]
     let result := mergeLowered (.composite codec.payload)
-      (.call (helper ++ "Decode") [value.term]) [value]
+      (.call (helper ++ "Decode") [frame]) [value]
     modify fun state => {state with requiresOutputViews := _root_.Bool.true}
     pure {result with generatedValidity :=
       (s!"checked fieldless enum decode ({members.length} variants): {renderExpr stx}") ::
         result.generatedValidity}
-  | `(nlexpr| fromBytesChecked($target:nltype, $value)) => do
-    let target ← readScalarTy target
-    unless target == .native ||
-        (match target with | .uint _ => _root_.Bool.true | _ => _root_.Bool.false) do
-      throwErrorAt stx "fromBytesChecked supports only Native and UInt"
-    let value ← lowerExpr programName callPrefix env value
-    let .scalar (.bytes length) := value.type
-      | throwErrorAt stx "fromBytesChecked requires fixed bytes"
-    let operation := Noctium.Helpers.BytesOp.fromBytesChecked target length
-    let (expected, resultType) ← match operation.signature 1 with
-      | .ok signature => pure signature
-      | .error message => throwErrorAt stx message
-    unless expected == [.bytes length] && resultType == target do
-      throwErrorAt stx "fromBytesChecked argument type mismatch"
-    let lowered := mergeLowered (.scalar target) (.bytes operation [value.term]) [value]
+  | `(nlexpr| fromBytes($target:nltype, $value)) => do
+    let lowered ← lowerByteDecoding programName callPrefix env stx .fromBytes target value
     pure {lowered with generatedValidity :=
       s!"checked byte decode {renderExpr stx}" :: lowered.generatedValidity |>.eraseDups}
+  | `(nlexpr| reduceBytes($target:nltype, $value)) =>
+    lowerByteDecoding programName callPrefix env stx .reduceBytes target value
   | `(nlexpr| encode($name:ident, $value)) => do
     let (codec, helper) ← selectedCodec name
     let value ← lowerExpr programName callPrefix env value
@@ -3057,7 +3095,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       | throwErrorAt variantName s!"unknown enum member '{variantName.getId}'"
     modify fun state => {state with requiresOutputViews := _root_.Bool.true}
     pure {type := .composite codec.payload, term := .composite codec.payload [.native ordinal]}
-  | `(nlexpr| jubjubScalarFromNative($value)) =>
+  | `(nlexpr| reduceToJubjubScalar($value)) =>
     lowerCurve programName callPrefix env stx .scalarFromNative [value]
   | `(nlexpr| jubjubScalarToNative($value)) =>
     lowerCurve programName callPrefix env stx .scalarToNative [value]
@@ -3132,23 +3170,6 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       | .error message => throwErrorAt stx message
     unless expected == [.foreign kind] do throwErrorAt stx "foreignToBytes argument type mismatch"
     pure (mergeLowered (.scalar result) (.bytes operation [value.term]) [value])
-  | `(nlexpr| foreignFromBytes($target:nltype, $value)) => do
-    let target ← readScalarTy target
-    let .foreign kind := target
-      | throwErrorAt stx "foreignFromBytes requires a foreign target type"
-    let value ← lowerExpr programName callPrefix env value
-    let .scalar (.bytes length) := value.type
-      | throwErrorAt stx "foreignFromBytes requires a fixed byte string"
-    let operation := Noctium.Helpers.BytesOp.foreignFromBytes kind length
-    let (expected, result) ← match operation.signature 1 with
-      | .ok signature => pure signature
-      | .error message => throwErrorAt stx message
-    unless expected == [.bytes length] && result == target do
-      throwErrorAt stx "foreignFromBytes argument type mismatch"
-    let lowered := mergeLowered (.scalar result) (.bytes operation [value.term]) [value]
-    pure {lowered with generatedValidity :=
-      (lowered.generatedValidity ++
-        if let .point _ := kind then ["canonical foreign point decoding"] else []).eraseDups}
   | `(nlexpr| invoke($function:ident, [$args:nlexpr,*])) => do
     let values ← args.getElems.toList.mapM (lowerExpr programName callPrefix env)
     let span ← liftM (spanValue stx)
@@ -3196,7 +3217,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
               else if parameter.sourceNominalField.isSome then
                 throwErrorAt argument "nominal Field helper arguments cannot infer callback element identity"
               else pure value
-            | none => lowerExpr programName callPrefix env argument
+            | none => lowerTyped programName callPrefix env argument parameterTy
           coerceSourceType argument value target
         | .composite parameterType => do
           let value ← lowerExpr programName callPrefix env argument
@@ -3234,12 +3255,32 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
           [s!"typed witness reply: {signatureName}"]).eraseDups }
   | _ => throwErrorAt stx "unsupported readable witness expression"
 where
+  /-- Lower an operand of a known scalar type, so that a literal takes this type. -/
+  lowerTyped (programName callPrefix : String) (env : SurfaceEnv) (source : TSyntax `nlexpr)
+      (type : Ty) : ExprM Lowered := do
+    if let `(nlexpr| $number:num) := source then
+      if takesNumeral type then return ← numeralValue number type
+    lowerExpr programName callPrefix env source
+
+  lowerByteDecoding (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
+      (decode : Ty → Nat → Noctium.Helpers.BytesOp) (target : TSyntax `nltype)
+      (value : TSyntax `nlexpr) : ExprM Lowered := do
+    let target ← readScalarTy target
+    let value ← lowerExpr programName callPrefix env value
+    let .scalar (.bytes length) := value.type
+      | throwErrorAt stx "byte decoding requires a Bytes expression"
+    let operation := decode target length
+    if let .error message := operation.signature 1 then throwErrorAt stx message
+    pure (mergeLowered (.scalar target) (.bytes operation [value.term]) [value])
   lowerBytesOperation (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
       (operation : Noctium.Helpers.BytesOp) (arguments : List (TSyntax `nlexpr)) : ExprM Lowered := do
     let (expected, result) ← match operation.signature arguments.length with
       | .ok signature => pure signature
       | .error message => throwErrorAt stx message
-    let values ← arguments.mapM (lowerExpr programName callPrefix env)
+    unless arguments.length == expected.length do
+      throwErrorAt stx s!"{operation.operationName} argument count mismatch"
+    let values ← (arguments.zip expected).mapM fun (argument, type) =>
+      lowerTyped programName callPrefix env argument type
     for (value, expectedType) in values.zip expected do
       if expectedType == .native then
         liftM (rejectNominalFieldErasure stx operation.operationName value)
@@ -3259,7 +3300,8 @@ where
     let (expected, result) := operation.signature
     unless arguments.length == expected.length do
       throwErrorAt stx s!"{operation.operationName} argument count mismatch"
-    let values ← arguments.mapM (lowerExpr programName callPrefix env)
+    let values ← (arguments.zip expected).mapM fun (argument, type) =>
+      lowerTyped programName callPrefix env argument type
     for (value, expectedType) in values.zip expected do
       if expectedType == .native then
         liftM (rejectNominalFieldErasure stx operation.operationName value)
@@ -3295,7 +3337,7 @@ where
       before := (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
-      generatedValidity := s!"non-identity key and invertible signature s for {renderExpr stx}" ::
+      generatedValidity := s!"non-identity key for {renderExpr stx}" ::
         result.generatedValidity }
 
   lowerJubjubSchnorr (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
@@ -3303,14 +3345,14 @@ where
     unless messages.length ≤ maxSchnorrMessageFields do
       throwErrorAt stx s!"jubjubSchnorrVerify message exceeds {maxSchnorrMessageFields} Native fields"
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
-      let value ← lowerExpr programName callPrefix env source
+      let value ← lowerTyped programName callPrefix env source expected
       unless value.type == .scalar expected do
         throwErrorAt source "Jubjub Schnorr signature argument type mismatch"
       let name ← freshIterationRef s!"schnorr-argument-{callPrefix}"
       pure (value, name)
     let messages ← messages.mapM fun source => operand source .native
     let (announcement, announcementName) ← operand announcement .jubjubPoint
-    let (response, responseName) ← operand response .native
+    let (response, responseName) ← operand response .jubjubScalar
     let (key, keyName) ← operand key .jubjubPoint
     -- Literals and immutable references already represent single evaluations.
     -- Stage effectful operands in source order without adding one binding per field.
@@ -3336,7 +3378,7 @@ where
   lowerEd25519 (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
       (message r s key : TSyntax `nlexpr) : ExprM Lowered := do
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
-      let value ← lowerExpr programName callPrefix env source
+      let value ← lowerTyped programName callPrefix env source expected
       unless value.type == .scalar expected do
         throwErrorAt source "Ed25519 signature argument type mismatch"
       let name ← freshIterationRef s!"ed25519-argument-{callPrefix}"
@@ -3441,8 +3483,12 @@ where
 
   lowerArithmetic (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
       (op : ScalarPolicy.Binary) (leftStx rightStx : TSyntax `nlexpr) : ExprM Lowered := do
-    let left ← lowerExpr programName callPrefix env leftStx
-    let right ← lowerExpr programName callPrefix env rightStx
+    let leftValue ← lowerExpr programName callPrefix env leftStx
+    let rightValue ← lowerExpr programName callPrefix env rightStx
+    let left ← if rightValue.type == .scalar .native then besideType leftStx leftValue rightValue.type
+      else pure leftValue
+    let right ← if leftValue.type == .scalar .native then besideType rightStx rightValue leftValue.type
+      else pure rightValue
     let .scalar leftTy := left.type | throwErrorAt stx "arithmetic does not accept Unit"
     let .scalar rightTy := right.type | throwErrorAt stx "arithmetic does not accept Unit"
     let result ← match ScalarPolicy.infer op leftTy.scalarKind rightTy.scalarKind with
@@ -3629,9 +3675,6 @@ private partial def termTerm : Noctium.Helpers.Term → CommandElabM (TSyntax `t
     `(Noctium.Helpers.Term.call $(stringTerm name) [$args,*])
   | .poseidon2 domain left right => do
     `(Noctium.Helpers.Term.poseidon2 $(natTerm domain) $(← termTerm left) $(← termTerm right))
-  | .poseidonPermutationV1 lane a b c => do
-    let laneTerm ← `(Fin.ofNat 3 $(natTerm lane.val))
-    `(Noctium.Helpers.Term.poseidonPermutationV1 $laneTerm $(← termTerm a) $(← termTerm b) $(← termTerm c))
   | .curve operation arguments => do
     let operation ← match operation with
       | .scalarFromNative => `(Noctium.Helpers.CurveOp.scalarFromNative)
@@ -3688,17 +3731,20 @@ private partial def termTerm : Noctium.Helpers.Term → CommandElabM (TSyntax `t
       | .foreignToBytes kind => do
         let kind ← authoringForeignKindTerm kind
         `(Noctium.Helpers.BytesOp.foreignToBytes $kind)
-      | .foreignFromBytes kind length => do
-        let kind ← authoringForeignKindTerm kind
-        `(Noctium.Helpers.BytesOp.foreignFromBytes $kind $(natTerm length))
       | .degradeToNative => `(Noctium.Helpers.BytesOp.degradeToNative)
       | .toBytes32 source => `(Noctium.Helpers.BytesOp.toBytes32 $(← tyTerm source))
+      | .encode source length =>
+        `(Noctium.Helpers.BytesOp.encode $(← tyTerm source) $(natTerm length))
+      | .decode target length =>
+        `(Noctium.Helpers.BytesOp.decode $(← tyTerm target) $(natTerm length))
       | .serialize source length =>
         `(Noctium.Helpers.BytesOp.serialize $(← tyTerm source) $(natTerm length))
       | .deserialize target length =>
         `(Noctium.Helpers.BytesOp.deserialize $(← tyTerm target) $(natTerm length))
-      | .fromBytesChecked target length =>
-        `(Noctium.Helpers.BytesOp.fromBytesChecked $(← tyTerm target) $(natTerm length))
+      | .fromBytes target length =>
+        `(Noctium.Helpers.BytesOp.fromBytes $(← tyTerm target) $(natTerm length))
+      | .reduceBytes target length =>
+        `(Noctium.Helpers.BytesOp.reduceBytes $(← tyTerm target) $(natTerm length))
       | .bytesLiteral length values => do
         let values := values.map natTerm |>.toArray
         `(Noctium.Helpers.BytesOp.bytesLiteral $(natTerm length) [$values,*])
@@ -3808,7 +3854,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
               sourceType.nominalUInt.map (·.name), sourceType.nominalField)
           | `(noctium_witness_input_type| Payload $name:ident) => do
             let constant ← liftCoreM <| resolveGlobalConstNoOverload name
-            let codec ← evalConstCheck Helpers.Wire.Codec ``Helpers.Wire.Codec constant
+            let codec ← Evaluation.evalComplete Helpers.Wire.Codec ``Helpers.Wire.Codec constant
             let result := if codec.payload == .unit then .unit else .composite codec.payload
             pure (result, some constant, none, none)
           | _ => throwErrorAt type "unsupported private-state cell type"
@@ -3882,7 +3928,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
           }]
       | `(noctium_witness_parameter| $parameter:ident : Payload $codecName:ident) => do
         let source ← liftCoreM <| resolveGlobalConstNoOverload codecName
-        let codec ← evalConstCheck Helpers.Wire.Codec ``Helpers.Wire.Codec source
+        let codec ← Evaluation.evalComplete Helpers.Wire.Codec ``Helpers.Wire.Codec source
         match codec.payload with
         | .unit | .scalar _ =>
           throwErrorAt codecName "witness callback Payload parameters must use an aggregate"
@@ -3919,7 +3965,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
           pure (.scalar sourceType.type)
       | `(noctium_witness_result| Payload $codecName:ident) => do
         let source ← liftCoreM <| resolveGlobalConstNoOverload codecName
-        let codec ← evalConstCheck Helpers.Wire.Codec ``Helpers.Wire.Codec source
+        let codec ← Evaluation.evalComplete Helpers.Wire.Codec ``Helpers.Wire.Codec source
         let compiled ← match Types.compileType codec.composites codec.payload with
           | .ok value => pure value
           | .error diagnostic => throwErrorAt codecName diagnostic.message
@@ -4475,7 +4521,7 @@ private partial def lowerReadableStatement (programName path : String)
       if codecs.any (·.1 == codecName.getId) then
         throwErrorAt codecName "duplicate readable wire codec"
       let source ← liftCoreM <| resolveGlobalConstNoOverload codecName
-      let codec ← evalConstCheck Helpers.Wire.Codec ``Helpers.Wire.Codec source
+      let codec ← Evaluation.evalComplete Helpers.Wire.Codec ``Helpers.Wire.Codec source
       codecs := codecs ++ [(codecName.getId, codec)]
       resolvedCodecs := resolvedCodecs ++ [(source, codec)]
       codecTerms := codecTerms.push ⟨mkIdent source⟩
@@ -4486,7 +4532,7 @@ private partial def lowerReadableStatement (programName path : String)
       let source ← liftCoreM <| resolveGlobalConstNoOverload librarySource
       if libraryNames.contains source then
         throwErrorAt librarySource "duplicate readable helper program"
-      let library ← evalConstCheck Helpers.Program ``Helpers.Program source
+      let library ← Evaluation.evalComplete Helpers.Program ``Helpers.Program source
       libraryNames := libraryNames ++ [source]
       libraries := libraries ++ [library]
     let linkedLibrary ← if libraries.isEmpty then pure none else
@@ -4518,7 +4564,6 @@ private partial def lowerReadableStatement (programName path : String)
     let mut authoredOutputs : List AuthoredOutput := []
     let sourceStatements := statements.toList
     for (statement, ordinal) in sourceStatements.zipIdx do
-      sourceBody := {sourceBody with nextLet := 0}
       let isOutput := statement.raw[0].getAtomVal == "output"
       if !authoredOutputs.isEmpty && !isOutput then
         throwErrorAt statement "no statements may follow the circuit outputs"
@@ -4567,25 +4612,26 @@ private partial def lowerReadableStatement (programName path : String)
         if sourceBody.env.any (·.1 == valueName) || authoredOutputs.any (·.name == valueName) then
           throwErrorAt id s!"duplicate readable witness output '{valueName}'"
         let sourceExpr := value
-        let (lowered, updatedBody) ← sourceBody.lower programNameText (toString ordinal) exprState sourceExpr
+        let annotation ← type.mapM (readSourceScalarType ·)
+        let expected := match sourceExpr with
+          | `(nlexpr| $_:num) => annotation.map (ResultType.scalar ·.type)
+          | _ => none
+        let (lowered, updatedBody) ← sourceBody.lower programNameText (toString ordinal) exprState
+          sourceExpr expected
         let outputSpan ← spanValue statement
-        let value ← match type with
-          | some annotation => coerceSourceType sourceExpr lowered (← readSourceScalarType annotation)
+        let value ← match annotation with
+          | some annotation => coerceSourceType sourceExpr lowered annotation
           | none => do
             let .composite _ := lowered.type
               | throwErrorAt id "scalar outputs require a type annotation"
             pure lowered
         let source := readableAliasSource value sourceExpr
-        let nominalBytes32? := if value.type == .scalar (.bytes 32) then
-            nominalBytes32OfOutput? exprState sourceExpr
-          else none
         authoredOutputs := authoredOutputs ++ [{
           name := valueName
           value := value
           span := outputSpan
           ordinal := ordinal
           source := source
-          nominalBytes32 := nominalBytes32?
         }]
         sourceBody := updatedBody.observe value [sourceExpr]
       | _ =>
@@ -4659,7 +4705,7 @@ private partial def lowerReadableStatement (programName path : String)
       | .ok _ => pure ()
       let mut outputReferences := []
       for item in authoredOutputs do
-        let bindingName := s!"__noctium_output_{item.ordinal}_{item.name}"
+        let bindingName := item.bindingName
         if sourceBody.env.any (·.1 == bindingName) || authoredOutputs.any (·.name == bindingName) then
           throwErrorAt stx "generated composite output binding collides with a source name"
         body := body ++ item.value.before ++ [
@@ -4733,8 +4779,10 @@ private partial def lowerReadableStatement (programName path : String)
         logicalEnv := logicalEnv ++ [(input.name, input.ty, value)]
       let mut logicalOutputAliases : List (String × Ty × Name) := []
       let mut nominalUIntOutputs : List (String × NominalUIntType) := []
-      let nominalBytes32Outputs := authoredOutputs.filterMap fun item =>
-        item.nominalBytes32.map fun nominal => (item.name, nominal)
+      let bytes32Bindings := if grouped then
+          (authoredOutputs.filter (·.value.type == .scalar (.bytes 32))).map fun item =>
+            (item.name, item.bindingName)
+        else []
       let defineAlias (item : AuthoredOutput) (ty : Ty) (value : TSyntax `term) : CommandElabM Name := do
         let suffix := s!"__logicalOutput_{item.ordinal}_{item.name}"
         let aliasName := generatedName fullName suffix
@@ -4843,7 +4891,7 @@ private partial def lowerReadableStatement (programName path : String)
               (item.name, nominalUInt), (physicalName, nominalUInt)]
         unless remaining.isEmpty do
           throwErrorAt stx "circuit output layout did not consume the compiled Native fields"
-      pure (logicalOutputAliases, registeredAggregates, nominalBytes32Outputs,
+      pure (logicalOutputAliases, registeredAggregates, bytes32Bindings,
         nominalUIntOutputs.eraseDups)
     let signatureTerms ← witnesses.mapM quoteSignature
     let signatureTerms := signatureTerms.toArray
@@ -4964,6 +5012,10 @@ private partial def lowerReadableStatement (programName path : String)
         | .error _ => {}) else pure programTerm
     let assertionDiagnostics ← sourceStatements.flatMapM (authoredAssertionDiagnostics ∘ (·.raw))
     let observation := {observation with assertionDiagnostics}
+    for text in observation.explicitReleases ++ observation.authoredProves ++
+        observation.generatedValidity do
+      if text.contains unnamedForm then
+        throwErrorAt name "the disclosure report has no name for a form in '{text}'"
     let metadataTerm ← observationTerm observation
     let envBefore ← getEnv
     try

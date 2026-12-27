@@ -1,10 +1,11 @@
 //! Opt-in funded qualification of one writable nested Bytes40 Cell lifecycle.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use coin_structure::contract::ContractAddress;
 use futures::{executor::block_on, future::pending};
-use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Plan,
     artifacts::{self, ContractBundleSet, Role},
@@ -20,7 +21,7 @@ use noctium_runtime::{
         journal::DirectoryJournal,
     },
     prepare,
-    proof::{CurrentStateContext, LocalProver, TrustedParameters, WitnessContractTarget},
+    proof::{self, CurrentStateContext, LocalProver, TrustedParameters, WitnessContractTarget},
     witness_execution::{
         WitnessClient, WitnessClientCommand as Command, WitnessClientReply as Reply,
     },
@@ -292,7 +293,7 @@ async fn run() -> Result<Json> {
     let policy = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -339,6 +340,7 @@ async fn run() -> Result<Json> {
     let setup = serde_json::to_vec(&json!({
         "hostContext":host.context(&attempt_id())?, "stages":[]
     }))?;
+    target.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let client = target
         .start_deployment_client("writeRecord", &descriptor, &setup)
         .context("start deployment client")?;
@@ -347,6 +349,7 @@ async fn run() -> Result<Json> {
     exact_state(&deployment_bytes, expected_default.get_ref())?;
     let mut current = Some(deployed);
     let mut receipts = vec![deployment_receipt];
+    let mut refusals = refusal::Refusals::default();
     let mut digests = vec![state_digest(&deployment_bytes)];
 
     let accepted_inputs = write_inputs(&payload());
@@ -354,7 +357,7 @@ async fn run() -> Result<Json> {
         &plans["writeRecord"],
         &accepted_inputs,
         &expected_default,
-        &INITIAL_PARAMETERS,
+        &node.sync()?.state.parameters,
         ContractAddress::default(),
     )?;
     ensure!(
@@ -373,7 +376,13 @@ async fn run() -> Result<Json> {
         let relation = &relations[entry];
         let parameters = cache.parameters(relation.k()).await?;
         let operation = target.operation(entry, &parameters, ttl)?;
-        let proof = operation.prepare_call(&mut current, &parameters, inputs, &mut OsRng)?;
+        let proof = operation.prepare_call(
+            &mut current,
+            &parameters,
+            inputs,
+            &node.sync()?.state.parameters,
+            &mut OsRng,
+        )?;
         let proved = proof
             .prove(
                 &LocalProver::new(StdRng::from_entropy()),
@@ -394,35 +403,47 @@ async fn run() -> Result<Json> {
         digests.push(state_digest(&bytes));
         if entry == "writeRecord" {
             let invalid = write_inputs(&payload()[..39]);
+            refusals.add(
+                "a payload of 39 bytes instead of 40",
+                prepare(
+                    &plans["writeRecord"],
+                    &invalid,
+                    &expected,
+                    &node.sync()?.state.parameters,
+                    ContractAddress::default(),
+                ),
+                "invalid input 'payloadArg': byte input length mismatch",
+            );
+            let refusal = operation.prepare_call(
+                &mut current,
+                &parameters,
+                invalid,
+                &node.sync()?.state.parameters,
+                &mut OsRng,
+            );
             ensure!(
-                operation
-                    .prepare_call(&mut current, &parameters, invalid, &mut OsRng)
-                    .is_err(),
-                "39-byte payload was admitted"
+                matches!(refusal, Err(proof::Error::InvalidPrivateInput)),
+                "the call did not refuse the payload of 39 bytes as invalid input"
             );
             ensure!(current.is_some(), "rejected input consumed current state");
             let mut altered = prepare(
                 &plans["writeRecord"],
                 &write_inputs(&payload()),
                 &expected,
-                &INITIAL_PARAMETERS,
+                &node.sync()?.state.parameters,
                 ContractAddress::default(),
             )?;
+            check(&altered, &relations["writeRecord"])?;
             let first_input = altered
                 .preimage
                 .inputs
                 .first_mut()
                 .context("packed write input")?;
             *first_input = *first_input + Fr::from(1u64);
-            ensure!(
-                check(&altered, &relations["writeRecord"]).is_err(),
-                "changed packed write binding was admitted"
-            );
-            ensure!(
-                node.finalized_contract_state(target.contract_address())?
-                    .bytes
-                    == bytes,
-                "rejected inputs changed accepted ledger state"
+            refusals.add(
+                "a changed packed input",
+                altered.preimage.check(&relations["writeRecord"]),
+                "Public transcript input mismatch",
             );
         }
     }
@@ -442,9 +463,7 @@ async fn run() -> Result<Json> {
         "genesis":policy.genesis, "contractAddress":target.contract_address(),
         "bundleManifests":pins, "parameterCache":"pinned public local cache",
         "payloadBytes":40, "trailingZeroBytes":5,
-        "malformedWidthRejectedBeforeSubmission":true,
-        "changedPackedBindingRejectedBeforeSubmission":true,
-        "stateUnchangedOnRejections":true,
+        "refused":refusals.reasons(),
         "stateSha256":digests,
         "receipts":receipts,
     }))

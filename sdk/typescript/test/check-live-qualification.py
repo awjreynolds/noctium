@@ -55,7 +55,6 @@ def check(source):
                 path.write_bytes(data + b" ")
             expect_refusal(work, name)
             path.write_bytes(data)
-        # A complete archived set still passes offline review. Exercise the live-only gate.
         readbacks = [(work / "scalar-profile" / Path(spec["RUNTIME"]).name,
                       COVERAGE["SDK"]["ROOT"] / spec["RUNTIME"]) for spec in COVERAGE["READBACKS"]]
         extra = work / "scalar-profile/sdk-spare-readback.json"
@@ -68,7 +67,7 @@ def check(source):
             for path, retained in readbacks:
                 path.write_bytes(retained.read_bytes())
             COVERAGE["review"](work / "scalar-profile")
-            expect_refusal(work, "historical readbacks in a current build")
+            expect_refusal(work, "readbacks of another run")
             for path, _ in readbacks:
                 path.unlink()
             expect_refusal(work, "missing native readbacks")

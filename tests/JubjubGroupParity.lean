@@ -11,7 +11,7 @@ noctium_circuit jubjubGroupParityInputs where
   private rawScalar : Native
   let point : JubjubPoint := jubjubFromCoordinates(pointX, pointY)
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
-  let scalar : JubjubScalar := jubjubScalarFromNative(rawScalar)
+  let scalar : JubjubScalar := reduceToJubjubScalar(rawScalar)
   let generated : JubjubPoint := jubjubMulGenerator(scalar)
   let multiplied : JubjubPoint := jubjubMul(point, scalar)
   let sum : JubjubPoint := jubjubAdd(point, identity)

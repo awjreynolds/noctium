@@ -87,6 +87,8 @@ static std::string object_field(const std::string& json,const std::string& name)
   return {};
 }
 
+static unsigned submit_dispatches=0;
+
 static void persist_public_evidence(const std::string& path,const std::string& profile,
   const std::string& address,const std::string& deployment_receipt,
   const std::string& call_receipt,size_t provider_calls,bool source_state_matched,
@@ -101,6 +103,7 @@ static void persist_public_evidence(const std::string& path,const std::string& p
     <<(source_state_matched?"true":"false");
   if(!recovered_id.empty()){
     output<<",\"recoveredAfterLostAck\":true,\"sameTransactionBytes\":true"
+      <<",\"callSubmitDispatches\":"<<submit_dispatches
       <<",\"recoveredTransactionId\":\""<<recovered_id<<"\"";
   }
   output<<"}\n";
@@ -228,7 +231,9 @@ static std::string drive_client(uint64_t client,uint64_t adapter,std::string sta
     );
     for(volatile char& byte:entropy)byte=0;
     assert(resolved==NOCTIUM_NATIVE_OK);
-    if(lose_ack&&field(status,"operation")=="chain.submit.v1"){
+    const auto submitting=field(status,"operation")=="chain.submit.v1";
+    if(submitting)++submit_dispatches;
+    if(lose_ack&&submitting){
       assert(noctium_client_service_free(reply)==NOCTIUM_NATIVE_OK);
       assert(noctium_client_service_failure(request,&reply)==NOCTIUM_NATIVE_OK);
       lose_ack=false;
@@ -296,6 +301,14 @@ static std::string witness_host_context(const std::string& attempt,const std::st
     "\"limits\":{\"requests\":64,\"writes\":64,\"privateBytes\":65536}}";
 }
 
+static std::vector<uint8_t> from_hex(const std::string& hex) {
+  assert(!hex.empty()&&hex.size()%2==0);
+  std::vector<uint8_t> bytes;
+  for(size_t at=0;at<hex.size();at+=2)
+    bytes.push_back(static_cast<uint8_t>(std::stoul(hex.substr(at,2),nullptr,16)));
+  return bytes;
+}
+
 static int run_native_witness(int argc,char** argv) {
   assert(argc==11);
   auto target_descriptor=read_file(argv[2]);
@@ -311,6 +324,7 @@ static int run_native_witness(int argc,char** argv) {
   uint64_t result=0;
   assert(noctium_localnet_context(adapter,&result)==NOCTIUM_NATIVE_OK);
   const auto chain_context=take_native(result);
+  const auto chain_parameters=from_hex(field(chain_context,"chainParameters"));
   const auto future_ttl=std::to_string(std::stoull(field(chain_context,"blockTime"))+1800);
   target_descriptor=replace_number(target_descriptor,"ttl",future_ttl);
   const auto profile=field(target_descriptor,"profile");
@@ -350,6 +364,7 @@ static int run_native_witness(int argc,char** argv) {
   uint64_t rejected_proof=99;
   assert(noctium_native_begin_from_witness(
     reinterpret_cast<const uint8_t*>(proof_descriptor.data()),proof_descriptor.size(),target,incomplete_control,
+    chain_parameters.data(),chain_parameters.size(),
     reinterpret_cast<const uint8_t*>(parameters.data()),parameters.size(),
     reinterpret_cast<const uint8_t*>(incomplete_coins.data()),incomplete_coins.size(),&rejected_proof
   )==NOCTIUM_NATIVE_INVALID_STATE&&rejected_proof==0);
@@ -362,6 +377,7 @@ static int run_native_witness(int argc,char** argv) {
   assert(getentropy(cancelled_coins.data(),cancelled_coins.size())==0);
   assert(noctium_native_begin_from_witness(
     reinterpret_cast<const uint8_t*>(proof_descriptor.data()),proof_descriptor.size(),target,incomplete_control,
+    chain_parameters.data(),chain_parameters.size(),
     reinterpret_cast<const uint8_t*>(parameters.data()),parameters.size(),
     reinterpret_cast<const uint8_t*>(cancelled_coins.data()),cancelled_coins.size(),&rejected_proof
   )==NOCTIUM_NATIVE_INVALID_STATE&&rejected_proof==0);
@@ -434,6 +450,7 @@ static int run_native_witness(int argc,char** argv) {
   assert(noctium_native_begin_from_witness(
     reinterpret_cast<const uint8_t*>(mismatched_descriptor.data()),mismatched_descriptor.size(),
     target,control,
+    chain_parameters.data(),chain_parameters.size(),
     reinterpret_cast<const uint8_t*>(alternate_parameters.data()),alternate_parameters.size(),
     reinterpret_cast<const uint8_t*>(mismatched_coins.data()),mismatched_coins.size(),
     &mismatched_proof
@@ -444,6 +461,7 @@ static int run_native_witness(int argc,char** argv) {
   uint64_t proof=0;
   assert(noctium_native_begin_from_witness(
     reinterpret_cast<const uint8_t*>(proof_descriptor.data()),proof_descriptor.size(),target,control,
+    chain_parameters.data(),chain_parameters.size(),
     reinterpret_cast<const uint8_t*>(parameters.data()),parameters.size(),
     reinterpret_cast<const uint8_t*>(proof_coins.data()),proof_coins.size(),&proof
   )==NOCTIUM_NATIVE_OK);
@@ -514,6 +532,7 @@ static int run_native_witness(int argc,char** argv) {
   }
   assert(noctium_client_transaction(client,&result)==NOCTIUM_NATIVE_OK);
   const auto sealed=take_native(result);
+  submit_dispatches=0;
   const auto uncertain=client_command(client,adapter,"submit",true);
   assert(field(uncertain,"phase")=="Uncertain");
   assert(read_local_private_value(adapter,source_namespace,"cache/last")=="null");
@@ -522,9 +541,11 @@ static int run_native_witness(int argc,char** argv) {
   assert(noctium_client_detach(client)==NOCTIUM_NATIVE_OK);
   assert(noctium_localnet_free(adapter)==NOCTIUM_NATIVE_OK);
   adapter=open_localnet(localnet_config);
-  assert(noctium_client_recover(
+  const auto saved_id=field(uncertain,"transactionId");
+  assert(noctium_client_recover_checked(
     reinterpret_cast<const uint8_t*>(client_descriptor.data()),client_descriptor.size(),
-    reinterpret_cast<const uint8_t*>(recovery.data()),recovery.size(),&client)==NOCTIUM_NATIVE_OK);
+    reinterpret_cast<const uint8_t*>(recovery.data()),recovery.size(),
+    reinterpret_cast<const uint8_t*>(saved_id.data()),saved_id.size(),&client)==NOCTIUM_NATIVE_OK);
   for(volatile char& byte:recovery)byte=0;
   const auto restored=drive_client(client,adapter);
   assert(field(restored,"phase")=="Uncertain");

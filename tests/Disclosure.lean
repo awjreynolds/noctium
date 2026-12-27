@@ -143,3 +143,30 @@ example (sink : Disclosure.Sink) (payload control : Disclosure.Origins) :
 example (ctx : EvalContext) (env : EvalEnv) (value : Expr ty) :
     (Expr.disclose releaseSpan value).eval ctx env = value.eval ctx env :=
   disclose_evaluation ctx env releaseSpan value
+
+private def rejectsSecret (value : Expr ty) : Bool :=
+  match Disclosure.circuit (relation value) with
+  | .error diagnostic => has diagnostic.message "private parameter 'secret'"
+  | .ok _ => false
+
+#guard rejectsSecret (.add (.native 1) (.ref "secret"))
+#guard rejectsSecret (.select (.bool false) (.native 1) (.ref "secret"))
+#guard rejectsSecret (.letE "local" (.ref "secret" : Expr .native) (.ref "local" : Expr .native))
+#guard rejectsSecret (.assertE (.bool true) (.ref "secret" : Expr .native))
+#guard rejectsSecret (.persistentHashNative (.ref "secret"))
+#guard rejectsSecret (.persistentHashNativeVector [.ref "secret", .native 0])
+
+#guard match Disclosure.circuit (relation (.native 1)) privateControl with
+  | .error diagnostic => has diagnostic.message "private control from parameter 'flag'"
+  | .ok _ => false
+#guard match Disclosure.entrypoint {entry [.writeCell "cell" .native (.native 1)] with
+    effectGuards := [some (.ref "flag")]} with
+  | .error diagnostic => has diagnostic.message "private control from parameter 'flag'"
+  | .ok _ => false
+#guard match Disclosure.entrypoint {entry [] with
+    returns := [result (.ref "secret" : Expr .native)]} with
+  | .error diagnostic => has diagnostic.message "public entrypoint return 'result'"
+  | .ok _ => false
+#guard match Disclosure.entrypoint (entry [.setInsert "members" [.mk .native (.ref "secret")]]) with
+  | .error diagnostic => has diagnostic.message "public set insertion path 'members'"
+  | .ok _ => false

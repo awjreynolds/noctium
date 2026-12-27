@@ -35,7 +35,7 @@ theorem readMap_chunk_source_step (ctx : EvalContext)
     SourceEffects.step ctx (.readMap name destination keyTy valueTy keyExpr) (sourceEnv, current) =
       .ok ((destination, Value.pack valueTy candidate) :: sourceEnv, current) ∧
     after = ⟨[.vector slots], reads ++
-      [field (scalar (GenericStateEncoding.number valueTy candidate))]⟩ := by
+      [GenericStateEncoding.storedCell valueTy candidate]⟩ := by
   obtain ⟨keySupport⟩ := GenericStateEvaluationCanonical.scalarExpression_type keyAdmission
   let valueSupport := GenericStateReadCellEvaluation.scalarCellTypeOfCanonical canonical
   obtain ⟨_, _, operations, _⟩ := GenericStateMapReadEvaluation.readMap_scalar_chunk
@@ -45,8 +45,10 @@ theorem readMap_chunk_source_step (ctx : EvalContext)
         ctx candidateEnv with
     | error message =>
       rw [operations, List.drop_left] at evaluated
-      simp [List.mapM_cons, GenericStateOps.evalOp, GenericStateOps.evalAligned,
-        projection, bind, Except.bind, pure, Except.pure] at evaluated
+      obtain ⟨reason, failed⟩ :=
+        GenericStateOps.evalAligned_stored_error ctx candidateEnv keyTy projection
+      simp [List.mapM_cons, GenericStateOps.evalOp, failed, bind, Except.bind, pure,
+        Except.pure] at evaluated
     | ok number =>
       obtain ⟨key, keyEval, _⟩ := GenericStateWriteInversion.scalarProjection_invert
         ctx candidateEnv keySupport emittedKey number modulus projection
@@ -66,7 +68,7 @@ theorem readMap_chunk_source_step (ctx : EvalContext)
     rwa [List.find?_eq_bind_findIdx?_getElem?, located] at declared
   obtain ⟨value, sourceStep, sourceCanonical, valueMatches, tape⟩ :=
     GenericStateSchemaSpans.readMap_source_step ctx sourceEnv state current slots slot declaration
-      name destination keyTy valueTy keyExpr key (scalar (GenericStateEncoding.number valueTy candidate))
+      name destination keyTy valueTy keyExpr key (GenericStateEncoding.storedCell valueTy candidate)
       reads after declarationAt named kind encoded modulus sourceKey keyCanonical checked
   have sameEncoding :
       GenericStateEncoding.encodeValue valueTy (Value.pack valueTy candidate) =
@@ -105,7 +107,7 @@ theorem readMap_candidate_source_step (ctx : EvalContext)
     SourceEffects.step ctx (.readMap name destination keyTy valueTy keyExpr) (sourceEnv, current) =
       .ok ((destination, Value.pack valueTy candidate) :: sourceEnv, current) ∧
     after = ⟨[.vector slots], reads ++
-      [field (scalar (GenericStateEncoding.number valueTy candidate))]⟩ := by
+      [GenericStateEncoding.storedCell valueTy candidate]⟩ := by
   obtain ⟨rawPlan, appended, sameOps, _⟩ := GuardedEffectPrefix.appendEffectWithActivity_none_result
     state (.readMap name destination keyTy valueTy keyExpr) before plan compiled
   rw [sameOps] at evaluated
@@ -142,7 +144,8 @@ theorem readMap_decoded_source_step (ctx : EvalContext)
       SourceEffects.step ctx (.readMap name destination keyTy valueTy keyExpr) (sourceEnv, current) =
         .ok ((destination, Value.pack valueTy candidate) :: sourceEnv, current) ∧
       sourceScalar? valueTy candidate = some (witness ("%input_" ++ destination)) ∧
-      after = ⟨[.vector slots], reads ++ [field (witness ("%input_" ++ destination))]⟩ := by
+      after = ⟨[.vector slots], reads ++
+        [⟨storedAlignment valueTy, witness ("%input_" ++ destination)⟩]⟩ := by
   obtain ⟨rawPlan, appended, _, sameReads⟩ := GuardedEffectPrefix.appendEffectWithActivity_none_result
     state (.readMap name destination keyTy valueTy keyExpr) before plan compiled
   have exactReads := GuardedEffectPrefix.appendEffect_readMap_read_suffix
@@ -162,7 +165,8 @@ theorem readMap_decoded_source_step (ctx : EvalContext)
     lookup canonical modulus evaluated checked
   have numberMatches := Option.some.inj
     ((GenericStateEncoding.sourceScalar_eq_field support candidate).symm.trans exactScalar)
-  exact ⟨candidate, sourceStep, exactScalar, by rw [tape, numberMatches]⟩
+  exact ⟨candidate, sourceStep, exactScalar, by
+    rw [tape, GenericStateEncoding.storedCell, numberMatches]⟩
 
 /-- A successful source Map read determines the evaluated raw chunk and its
 native successor when the emitted key agrees with the source. -/
@@ -186,11 +190,11 @@ theorem source_readMap_chunk (ctx : EvalContext)
     ∃ (slot : Nat) (key : keyTy.Denote) (value : valueTy.Denote),
       state.findIdx? (·.name == name) = some slot ∧
       (plan.operations.drop before.operations.length).mapM (GenericStateOps.evalOp ctx candidateEnv) =
-        .ok (GenericStateVM.readMapOps slot (scalar (GenericStateEncoding.number keyTy key))
-          (scalar (GenericStateEncoding.number valueTy value))) ∧
-      NativeState.run (GenericStateVM.readMapOps slot (scalar (GenericStateEncoding.number keyTy key))
-        (scalar (GenericStateEncoding.number valueTy value))) ⟨[.vector slots], reads⟩ =
-          some ⟨[.vector slots], reads ++ [field (scalar (GenericStateEncoding.number valueTy value))]⟩ ∧
+        .ok (GenericStateVM.readMapOps slot (GenericStateEncoding.storedCell keyTy key)
+          (GenericStateEncoding.storedCell valueTy value)) ∧
+      NativeState.run (GenericStateVM.readMapOps slot (GenericStateEncoding.storedCell keyTy key)
+        (GenericStateEncoding.storedCell valueTy value)) ⟨[.vector slots], reads⟩ =
+          some ⟨[.vector slots], reads ++ [GenericStateEncoding.storedCell valueTy value]⟩ ∧
       sourceAfter = ((destination, Value.pack valueTy value) :: sourceEnv, current) := by
   obtain ⟨slot, located, declarationAt⟩ :=
     GenericStateSchemaSpans.find_declaration_slot state name declaration declared
@@ -232,11 +236,11 @@ theorem source_readMap_emitted (ctx : EvalContext)
     ∃ (slot : Nat) (key : keyTy.Denote) (value : valueTy.Denote),
       state.findIdx? (·.name == name) = some slot ∧
       (plan.operations.drop before.operations.length).mapM (GenericStateOps.evalOp ctx candidateEnv) =
-        .ok (GenericStateVM.readMapOps slot (scalar (GenericStateEncoding.number keyTy key))
-          (scalar (GenericStateEncoding.number valueTy value))) ∧
-      NativeState.run (GenericStateVM.readMapOps slot (scalar (GenericStateEncoding.number keyTy key))
-        (scalar (GenericStateEncoding.number valueTy value))) ⟨[.vector slots], reads⟩ =
-          some ⟨[.vector slots], reads ++ [field (scalar (GenericStateEncoding.number valueTy value))]⟩ ∧
+        .ok (GenericStateVM.readMapOps slot (GenericStateEncoding.storedCell keyTy key)
+          (GenericStateEncoding.storedCell valueTy value)) ∧
+      NativeState.run (GenericStateVM.readMapOps slot (GenericStateEncoding.storedCell keyTy key)
+        (GenericStateEncoding.storedCell valueTy value)) ⟨[.vector slots], reads⟩ =
+          some ⟨[.vector slots], reads ++ [GenericStateEncoding.storedCell valueTy value]⟩ ∧
       sourceAfter = ((destination, Value.pack valueTy value) :: sourceEnv, current) := by
   obtain ⟨rawPlan, appended, sameOps, _⟩ := GuardedEffectPrefix.appendEffectWithActivity_none_result
     state (.readMap name destination keyTy valueTy keyExpr) before plan compiled

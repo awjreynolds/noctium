@@ -39,6 +39,7 @@ const planSha256 = digest("8")
 const report = {
   passed: true, manifestSha256, planSha256,
   committedProgressInterrupted: true, stagedWitnessCancelled: true, stagedWitnessRefused: true,
+  signingRefused: true,
   acknowledgedHead: null, observedHead: call.finalizedHeight, finalizedHeight: call.height,
   digest: call.contractStateSha256, finality: {deployment, call},
   recovered: true, recoveredTargetReused: true, privateCommits: 1,
@@ -90,7 +91,7 @@ function fixture(mutate, heldLock = {name: lockName, mode: "exclusive"}) {
   }
   const parkAccepted = runInNewContext(source, {
     Journal: {async open(id) { assert.equal(id, runId); events.push("journal opened"); return journal }},
-    k7: {trustedManifestSha256: manifestSha256, hostContext: {namespace: "noctium"}},
+    scalarFixture: {trustedManifestSha256: manifestSha256, hostContext: {namespace: "noctium"}},
     planSha256,
     navigator: {locks: {async request(name, options, hold) {
       assert.equal(name, lockName)
@@ -154,6 +155,7 @@ const faults = [
   ["changed private total", entries => { entries.get(stateKey).values["cache/last"].value = "18" }],
   ["crossed finalized follow-up", (_entries, resumed) => { resumed.followup.receipt.transactionId = callTx }],
   ["crossed finalized first call", (_entries, resumed) => { resumed.report.finality.call.transactionId = followupTx }],
+  ["missing signing refusal", (_entries, resumed) => { delete resumed.report.signingRefused }],
   ["private field in report", (_entries, resumed) => { resumed.report.privateContext = privateData }],
   ["private field in follow-up receipt", (_entries, resumed) => { resumed.followup.receipt.context = privateData }],
 ]

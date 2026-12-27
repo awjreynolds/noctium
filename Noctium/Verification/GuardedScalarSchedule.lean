@@ -12,7 +12,8 @@ open ScalarGuardedPlanAdmission (ScalarEffect)
 
 /-- The accepted scalar plan and its activity schedule determine exactly which
 native field groups execute, in their original order. -/
-theorem lower_active_scalar_schedule (state : List StateDecl) (sourceEntry : Entrypoint)
+theorem lower_active_scalar_schedule (state : List StateDecl) [FlatRoot state]
+    (sourceEntry : Entrypoint)
     (expected : Native.Expected) (plan : Impact.Plan) (frame : OutputFrame)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (assignment : Assignment) (values : EvalEnv)
@@ -66,7 +67,7 @@ theorem lower_active_scalar_schedule (state : List StateDecl) (sourceEntry : Ent
 /-- The same active schedule is fixed by the supplied checked ZKIR bytes.
 Ordinary row satisfaction and the typed candidate environment remain explicit. -/
 theorem lower_checked_guarded_artifact_schedule
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (expected : Native.Expected) (plan : Impact.Plan) (frame : OutputFrame)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (assignment : Assignment) (values : EvalEnv)

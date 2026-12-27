@@ -19,7 +19,7 @@ const {protocolVersions} = await import(pathToFileURL(require.resolve("@noctium/
 assert.deepEqual(binding, {
   contract: "TypedWitness.PairCaller",
   entrypoint: "forward",
-  profile: "midnight-ledger-9-zkir-3.2.1"
+  profile: "midnight-ledger-10-zkir-4.0.0-rc.2"
 })
 assert.deepEqual(Reflect.ownKeys(schema.witnesses), [])
 

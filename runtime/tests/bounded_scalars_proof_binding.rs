@@ -1,37 +1,62 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
+#[path = "common/refusal.rs"]
+mod refusal;
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
+use input::input_path;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, artifacts::digest, check, create_state, field_value, prepare,
-    proof::TrustedParameters, zkir::IrSource,
+    Db, Execution, Plan, artifacts::digest, check, create_state, prepare, proof::TrustedParameters,
+    zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
+use refusal::{refused, refused_in};
 use serde_json::json;
 use serialize::tagged_serialize;
-use std::{collections::BTreeMap, env, fs, path::PathBuf};
+use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{
     curve::Fr,
     proofs::{ParamsVerifier, Proof, VerifierKey, Zkir},
 };
 
 const SOURCE: &[u8] = include_bytes!("../../examples/BoundedScalars.lean");
-const PROFILE: &[u8] = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
-const ROW_POWER: u8 = 7;
+const PROFILE: &[u8] =
+    include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
+const ROW_POWER: u8 = 9;
 // The two statement header fields precede the first five-field Impact push.
 const EXPECTED_PUSH_FIELD: usize = 6;
-const SRS_SHA: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const SOURCE_SHA: &str = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e";
-const PROFILE_SHA: &str = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093";
-const MANIFEST_SHA: &str = "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208";
-const ZKIR_SHA: &str = "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364";
-const COMPARISON_SHA: &str = "7dc1f3afba1e67d76f8fbfa0229b599f1a654a0974e7a0b91e2c19f0b34a66f6";
-// Independently regenerated with the pinned upstream CLI and the same K7 SRS.
-const BASELINE_VK: &str = "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326";
-const COMPARISON_VK: &str = "971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda";
-const IMPACT_SHA: &str = "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c";
+const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
+const MANIFEST_SHA: &str = "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6";
+const ZKIR_SHA: &str = "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f";
+const COMPARISON_MANIFEST_SHA: &str =
+    "d8c659d69ea3565df972007aead83f9c83a2fbd48fbae3ca49b612e079ae2d7e";
+const COMPARISON_SHA: &str = "0d0e7cf7280eb4116d965d7674361a44555d321ae90629c7f502bf99f02943eb";
+// Independently regenerated with the pinned upstream CLI and the same K9 SRS.
+const BASELINE_VK: &str = "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978";
+const COMPARISON_VK: &str = "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c";
+const IMPACT_SHA: &str = "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410";
+
+struct Relation {
+    manifest_sha: &'static str,
+    zkir_sha: &'static str,
+    vk_sha: &'static str,
+}
+
+const BASELINE: Relation = Relation {
+    manifest_sha: MANIFEST_SHA,
+    zkir_sha: ZKIR_SHA,
+    vk_sha: BASELINE_VK,
+};
+const COMPARISON: Relation = Relation {
+    manifest_sha: COMPARISON_MANIFEST_SHA,
+    zkir_sha: COMPARISON_SHA,
+    vk_sha: COMPARISON_VK,
+};
 
 fn verify_identity(
     source: &[u8],
@@ -39,13 +64,13 @@ fn verify_identity(
     manifest: &[u8],
     zkir: &[u8],
     impact: &[u8],
-    zkir_sha: &str,
+    relation: &Relation,
 ) -> Result<(), &'static str> {
     for (bytes, pin, label) in [
         (source, SOURCE_SHA, "source"),
         (profile, PROFILE_SHA, "profile"),
-        (manifest, MANIFEST_SHA, "manifest"),
-        (zkir, zkir_sha, "ZKIR"),
+        (manifest, relation.manifest_sha, "manifest"),
+        (zkir, relation.zkir_sha, "ZKIR"),
         (impact, IMPACT_SHA, "Impact"),
     ] {
         if digest(bytes) != pin {
@@ -62,7 +87,10 @@ fn assert_total(state: &ChargedState<Db>, expected: u64) {
     let StateValue::Cell(value) = cells.get(0).expect("total state slot") else {
         panic!("expected total cell");
     };
-    assert_eq!(**value, field_value(Fr::from(expected)));
+    assert_eq!(
+        **value,
+        AlignedValue::from(u16::try_from(expected).unwrap())
+    );
 }
 
 fn prepared(plan: &Plan, state: &ChargedState<Db>, expected: u32) -> Execution {
@@ -97,32 +125,42 @@ fn public_statement(execution: &Execution) -> Vec<Fr> {
 #[test]
 #[ignore = "requires freshly emitted artifacts and the official SRS documented for BoundedScalars.apply"]
 fn bounded_scalars_apply_generates_and_binds_a_native_proof() {
-    let dir = PathBuf::from(
-        env::var_os("NOCTIUM_BOUNDED_SCALARS_PROOF_DIR")
-            .expect("set NOCTIUM_BOUNDED_SCALARS_PROOF_DIR to fresh ledger emission"),
+    prove_baseline();
+}
+
+#[test]
+#[ignore = "needs the relations with and without shared range checks, and the K9 parameters"]
+fn each_bounded_scalars_relation_rejects_the_proof_of_the_other() {
+    let optimized = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR",
+        "the output of examples/BoundedScalars.lean with --dedup-range-checks",
     );
-    let baseline = prove_bound_call(dir, ZKIR_SHA, BASELINE_VK);
-    if let Some(optimized) = env::var_os("NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR") {
-        let comparison = prove_bound_call(PathBuf::from(optimized), COMPARISON_SHA, COMPARISON_VK);
-        assert_eq!(
-            baseline.statement, comparison.statement,
-            "public statement changed"
+    let baseline = prove_baseline();
+    let comparison = prove_bound_call(optimized, &COMPARISON);
+    assert_eq!(
+        baseline.statement, comparison.statement,
+        "public statement changed"
+    );
+    for (case, other) in [(&baseline, &comparison), (&comparison, &baseline)] {
+        refused_in(
+            "a proof must fail under the other relation's verifier key",
+            other.verifier_key.verify(
+                &case.verifier_parameters,
+                &case.proof,
+                case.statement.iter().copied(),
+            ),
+            "Invalid outer proof",
         );
-        for (case, other) in [(&baseline, &comparison), (&comparison, &baseline)] {
-            assert!(
-                other
-                    .verifier_key
-                    .verify(
-                        &case.verifier_parameters,
-                        &case.proof,
-                        case.statement.iter().copied(),
-                    )
-                    .is_err(),
-                "a proof must fail under the other relation's verifier key"
-            );
-        }
-        println!("Both exchanged verifier keys rejected");
     }
+    println!("Both exchanged verifier keys rejected");
+}
+
+fn prove_baseline() -> VerifiedCall {
+    let dir = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_PROOF_DIR",
+        "the ledger output of examples/BoundedScalars.lean",
+    );
+    prove_bound_call(dir, &BASELINE)
 }
 
 struct VerifiedCall {
@@ -133,7 +171,7 @@ struct VerifiedCall {
 }
 
 // Each pinned relation gets a fresh key pair and proof.
-fn prove_bound_call(dir: PathBuf, zkir_sha: &str, vk_sha: &str) -> VerifiedCall {
+fn prove_bound_call(dir: PathBuf, relation: &Relation) -> VerifiedCall {
     let manifest = fs::read(dir.join("noctium.json")).expect("read compiler manifest");
     let zkir = fs::read(dir.join("BoundedScalars.apply.zkir")).expect("read native relation");
     let impact = fs::read(dir.join("BoundedScalars.apply.impact.json")).expect("read Impact plan");
@@ -141,14 +179,14 @@ fn prove_bound_call(dir: PathBuf, zkir_sha: &str, vk_sha: &str) -> VerifiedCall 
     let mut altered_zkir = zkir.clone();
     altered_zkir.push(b' ');
     assert_eq!(
-        verify_identity(SOURCE, PROFILE, &manifest, &altered_zkir, &impact, zkir_sha),
+        verify_identity(SOURCE, PROFILE, &manifest, &altered_zkir, &impact, relation),
         Err("ZKIR")
     );
     assert_eq!(
-        verify_identity(SOURCE, b"{}", &manifest, &zkir, &impact, zkir_sha),
+        verify_identity(SOURCE, b"{}", &manifest, &zkir, &impact, relation),
         Err("profile")
     );
-    verify_identity(SOURCE, PROFILE, &manifest, &zkir, &impact, zkir_sha)
+    verify_identity(SOURCE, PROFILE, &manifest, &zkir, &impact, relation)
         .expect("source, profile and emitted bytes match the reviewed operation");
 
     let plan: Plan = serde_json::from_slice(&impact).expect("read bound Impact plan");
@@ -182,11 +220,13 @@ fn prove_bound_call(dir: PathBuf, zkir_sha: &str, vk_sha: &str) -> VerifiedCall 
     );
 
     let rejected = prepared(&plan, &initial, 509);
-    assert!(check(&rejected, &circuit).is_err());
+    refused(rejected.preimage.check(&circuit), "Failed direct assertion");
     assert_total(&initial, 0);
 
-    let parameter_path = env::var_os("NOCTIUM_BOUNDED_SCALARS_PROOF_SRS")
-        .expect("set NOCTIUM_BOUNDED_SCALARS_PROOF_SRS to the pinned official SRS");
+    let parameter_path = input_path(
+        "NOCTIUM_BOUNDED_SCALARS_PROOF_SRS",
+        "the K9 parameter file bls_midnight_2p9",
+    );
     let parameter_bytes = fs::read(parameter_path).expect("read official SRS");
     let parameters = TrustedParameters::from_bytes(&parameter_bytes, k, SRS_SHA)
         .expect("SRS digest and encoding match the selected circuit");
@@ -212,20 +252,18 @@ fn prove_bound_call(dir: PathBuf, zkir_sha: &str, vk_sha: &str) -> VerifiedCall 
     verifier_key
         .verify(&verifier_parameters, &proof, statement.iter().copied())
         .expect("verify against the independently assembled public statement");
-    assert!(
-        verifier_key
-            .verify(&verifier_parameters, &proof, changed_statement.into_iter())
-            .is_err(),
-        "the same proof must reject the public statement prepared with expected 509"
+    refused_in(
+        "the same proof must reject the public statement prepared with expected 509",
+        verifier_key.verify(&verifier_parameters, &proof, changed_statement.into_iter()),
+        "Invalid outer proof",
     );
 
     let mut changed_push = statement.clone();
     changed_push[EXPECTED_PUSH_FIELD] = Fr::from(509u64);
-    assert!(
-        verifier_key
-            .verify(&verifier_parameters, &proof, changed_push.into_iter())
-            .is_err(),
-        "changing only the expected field in the first Impact push invalidates the proof"
+    refused_in(
+        "changing only the expected field in the first Impact push invalidates the proof",
+        verifier_key.verify(&verifier_parameters, &proof, changed_push.into_iter()),
+        "Invalid outer proof",
     );
 
     let mut statement_bytes = Vec::new();
@@ -238,7 +276,7 @@ fn prove_bound_call(dir: PathBuf, zkir_sha: &str, vk_sha: &str) -> VerifiedCall 
         .expect("serialize verifier key in memory");
     let statement_sha = digest(&statement_bytes);
     let verifier_sha = digest(&verifier_key_bytes);
-    assert_eq!(verifier_sha, vk_sha, "verifier identity changed");
+    assert_eq!(verifier_sha, relation.vk_sha, "verifier identity changed");
     println!(
         "{}",
         json!({
@@ -247,8 +285,8 @@ fn prove_bound_call(dir: PathBuf, zkir_sha: &str, vk_sha: &str) -> VerifiedCall 
             "zkirRevision": noctium_runtime::profile::REVISION,
             "sourceSha256": SOURCE_SHA,
             "profileSha256": PROFILE_SHA,
-            "manifestSha256": MANIFEST_SHA,
-            "zkirSha256": zkir_sha,
+            "manifestSha256": relation.manifest_sha,
+            "zkirSha256": relation.zkir_sha,
             "impactSha256": IMPACT_SHA,
             "rowPowerK": k,
             "srsSha256": parameters.sha256(),

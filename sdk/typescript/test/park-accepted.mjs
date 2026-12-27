@@ -20,13 +20,13 @@ function acceptedEvidence({ report, followup }) {
   const second = acceptedReceipt(followup.receipt, "Call")
   const flags = [
     "passed", "committedProgressInterrupted", "stagedWitnessCancelled", "stagedWitnessRefused",
-    "recovered", "recoveredTargetReused", "staleRejected", "stalePrivateRevisionRejected",
+    "signingRefused", "recovered", "recoveredTargetReused", "staleRejected", "stalePrivateRevisionRejected",
     "staleJournalRevisionRejected", "lostInitialPersistAcknowledgementRecovered",
     "lostPrivateCommitAcknowledgementRecovered", "dropAck",
   ]
   const first = {
     ...Object.fromEntries(flags.map(key => [key, true])),
-    manifestSha256: k7.trustedManifestSha256, planSha256, acknowledgedHead: null,
+    manifestSha256: scalarFixture.trustedManifestSha256, planSha256, acknowledgedHead: null,
     observedHead: call.finalizedHeight, finalizedHeight: call.height, digest: call.contractStateSha256,
     finality: { deployment, call }, privateCommits: 1,
   }
@@ -70,7 +70,7 @@ async function parkAccepted(resumed, runId) {
     check(committed.length === originals.length && committed.every(({ cas }, i) =>
       cas.identity.attemptId === originals[i] && cas.identity.transactionId === originalReceipts[i].transactionId),
       "changed earlier acceptance commit")
-    const state = await journal.read("state/" + k7.hostContext.namespace)
+    const state = await journal.read("state/" + scalarFixture.hostContext.namespace)
     check(state?.revision === 1n && Object.keys(state.values).length === 1 &&
       state.values["cache/last"]?.value === "14" && await journal.read("cas/" + attemptId) === undefined,
       "follow-up committed before interruption")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Join one pinned SDK constructor fixture to public Rust K7 deployment bytes."""
+"""Join one pinned SDK constructor fixture to public Rust deployment bytes."""
 import argparse
 import hashlib
 import json
@@ -12,10 +12,10 @@ ART = REGISTRY["ART"]
 require, digest = ART["require"], ART["sha256"]
 CONTRACT = "ConstructorPreflight"
 SEEDS = (0, 19, 65535)
-# Pins from assembly::tests::constructor_deployment_bytes_match_both_targets.
-ADDRESS_CORPUS = "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc"
-K7_SRS = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d"
-INSPECT_VERIFIER = "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+REPLAY_TEST = "assembly::tests::constructor_deployment_bytes_match_the_sdk_frames"
+ADDRESS_CORPUS = "d4ec7815aeec61fc0b01a48324073d9015070583df22d543ef614716dd0fc9e9"
+K9_SRS = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+INSPECT_VERIFIER = "6947f823f5085f4b5dd02b705dba3f62a0f1e945820504bab3f4f6bc6395f553"
 
 
 def check_artifacts(registry, artifacts):
@@ -96,9 +96,9 @@ def report(registry, artifacts, frames, actions):
         **check_artifacts(registry, artifacts),
         "typescriptFrames": check_frames(frames),
         "rustReplay": {
-            "test": "assembly::tests::constructor_deployment_bytes_match_both_targets",
-            "k": 7,
-            "srsSha256": K7_SRS,
+            "test": REPLAY_TEST,
+            "k": 9,
+            "srsSha256": K9_SRS,
             "inspectVerifierSha256": INSPECT_VERIFIER,
         },
         "taggedDeployActions": check_deploy_actions(actions),
@@ -115,13 +115,13 @@ def main():
     try:
         result = report(args.registry, args.artifacts, args.frames, args.actions)
         data = (json.dumps(result, indent=2, sort_keys=True) + "\n").encode()
-        if args.verify:
-            require(args.verify.read_bytes() == data, "Retained SDK initializer deployment evidence differs")
         if args.output:
             with args.output.open("xb") as output:
                 output.write(data)
         else:
             print(data.decode(), end="")
+        if args.verify:
+            require(args.verify.read_bytes() == data, "Retained SDK initializer deployment evidence differs")
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
 

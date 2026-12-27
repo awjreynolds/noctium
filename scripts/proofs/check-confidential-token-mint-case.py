@@ -22,6 +22,8 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[2]
+compiler_digest = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["compiler_digest"]
+CHAIN = runpy.run_path(str(ROOT / "scripts/development_chain.py"))
 REPORT = ROOT / "docs/development/confidential-token-mint-case.json"
 CASE_ID = "noctium.confidential-token.mint.proof-linked.v1"
 OPERATION = "OpenZeppelinPort.ConfidentialToken.mint"
@@ -44,16 +46,20 @@ BASIS_FILE_SHA256 = {
 }
 # The case's file map remains bound to its historical basis revision. Reviewed
 # live proof sources, assurance drivers, and funded adapter use separate pins.
+BASIS_PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+LEDGER_10_PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+LEDGER_10_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 CURRENT_FILE_SHA256 = {
-    **BASIS_FILE_SHA256,
+    **{path: pin for path, pin in BASIS_FILE_SHA256.items() if path != BASIS_PROFILE},
+    LEDGER_10_PROFILE: LEDGER_10_PROFILE_SHA256,
     "scripts/proofs/replay-confidential-token-mint-case.py":
-        "fe173dc280182af59ac51073bd2076a1747f8f4b143ac04de5b9aef047fc7f38",
+        "92dfdb67714d65bd2544b6e2551029904e3764d38778abf826444b4eafa92a1d",
     "scripts/proofs/native/dust_projection.rs":
-        "2e6ace32372f5526f1eccb00b2ffa58cd2075e656674d636c31af743e99645e3",
+        "151fdbf8be6eac43d8a79f3d08e69ee384a477c16516c5e8f1d12bc1eeb83ae1",
     "scripts/proofs/native/settled_release.rs":
-        "7550d57513c07316c3199496e3c9ebb7bf384156e91bda263d7bd51edc4e11e9",
+        "1ae4454ff98b01180a8c7063bb049c9cf5177841eaafe62305030cfa3c4e7cdf",
     "scripts/proofs/native/receipts.rs":
-        "01c498914dd4ba01d7b7d9ed24220ab23bfca79175ff4e7d52c21ca98f52bc47",
+        "74d652c20a65319ba1fd8ac5481f7ef85df950d10aa763ba24b0eaea32bf2137",
     "proofs/ConfidentialTokenReviewedSettlement.lean":
         "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
     "proofs/ConfidentialTokenClaimObservation.lean":
@@ -61,13 +67,13 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenClaimBinding.lean":
         "80fe611462bd33e12f4c8e2318dd5c2b88f3795fec6974ff58de3d483915c216",
     "scripts/proofs/native/funded_fields.rs":
-        "cd6ed3c581d3cfbfb02536cde902f2d24236e54f99a19dc30a8fbe79bff47b7c",
+        "594d96eca6367e10f37484abf5ccf71ca4ec41ee01d0163fe7e9fff24fbe3c72",
     "scripts/proofs/native/linked.rs":
-        "5bec6ad6d3021fcfcf42ce584c8d1a972bbbe3f912257cbdc78ffed7d157c434",
+        "eaaa025d521512a918422e41aaf29f80fdc0537d760786dca88441d1f20d344a",
     "scripts/proofs/native/harness.patch":
-        "563ee85d78e12b5aae081dd389a777d6f57c726e40f89799563ce6b0cbea33f1",
+        "f21001acf6c0a5eb535e80f4e31eff92f207529a1f0ccb13fb692915c86191b9",
     "runtime/src/assembly.rs":
-        "e597a887ffd895e751b3b21feb0fa76af62eec03b98c6f43eaef2378bf607432",
+        "57d5b26c8818f31c75b098f31dcf06205e479f5bcae4042e6ff38854052fd180",
     "runtime/src/assembly/mint_parent_replay.rs":
         "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
     "runtime/src/composition_wire.rs":
@@ -79,15 +85,15 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/test-mint-parent-replay.py":
         "59d57953c739fb593f6cd2d018f603a3a443e0007e28e6767708e8d293600862",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "348ca7f5d209d6064980f56f52df3699ad78787fa0df76765cbd960d36bbfbcf",
+        "837fcae9497f4c457dcfe57879fec00b2f34a88e4ffeba59532e917cc587ff96",
     "proofs/ConfidentialTokenMintFailureFrame.lean":
-        "0b52358ebd5a1c23db15f53ab3ce44eb3473d3ef1e18ac650ae8be073d6e89aa",
+        "26d2d25ca7617f10bd020752c755d06d52c5c2e60d3116e2f42d793dc7d4cd7f",
     "proofs/ConfidentialTokenMintFreshSupply.lean":
-        "08a6cb18e958ce47d868bad788c86a4bfcde76ee748d495bfc77dc6086213d2e",
+        "a9b4c1ba89efd9c0598a8e63a29fdfad9470bea06e738eaf9576cf72382f87a3",
     "scripts/proofs/ConfidentialTokenMintFreshSupply.lean":
-        "d12b4de82272fd5fa0dbc23b94350fff32188ef01f59acc91cfbafcf93cf0f1b",
+        "e8c1646dcc4b050ec29c692ab443244f4bf179eab6a5a61a537be51377f2f0ea",
     "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean":
-        "1c249cdbcafa4cefb1ea2be45778e1b8dbc603fecfc3d31810bcff6343f6ad3c",
+        "cd32938fefef913d3158f5a6db70ce4818ead80730eed1e578c111f565c183f6",
     "proofs/ConfidentialTokenMintNativeObservers.lean":
         "5851193bdc0c6597cd9795be4547da54e0d1e19eeea73fbd80fbf265d8cccf9e",
     "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean":
@@ -105,25 +111,25 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
         "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
     "proofs/ConfidentialTokenMintProcessorCases.lean":
-        "767b3ffb521295eb7db444e3bf4e57a1b27ed07fd5cf6399d3d7ada1f0cdc357",
+        "eaca85c199926d060d52f07874c336973137d6ff14915f00a0d06da23a464689",
     "runtime/examples/mint_processor_oracle.rs":
-        "4ff01e1d06021ae1fac14253657364fb6e29595a2db383c70cebacbdbe7df02c",
+        "8585b61859486acfb2454832fe68100a24651fb3b163c0df124060bce3d17316",
     "examples/openzeppelin/ConfidentialToken.lean":
-        "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
+        "5bddf8596695a64a9e183b45c5735a31e5bc8023ed129c94a573c9423a3309bb",
     "scripts/proofs/check-confidential-token-mint.py":
-        "8751a5e3f9ab96954c504310258b99fe35fd8ffa4d5bbd2b205d3fe3ffb8c578",
+        "d677653acaf2c505be5152780df196006261bd3af7a24a96d83523b1e3f84d46",
     "scripts/proofs/replay-confidential-token-mint.sh":
-        "0ab256151af26cffc80e951e85dc296ac1539c07e23e934414de0ef24848ab4d",
+        "1d5458e34bf7fcb49e7818a1c707f6a9bf38083c9dc134a4c03dd914553916b8",
     "scripts/proofs/run-native-assurance.py":
-        "42aa1f9e74022b16b7a3eebafef9f1edb89c0fcdd1a7ce426eb07fda434c313d",
+        "2caf307866ab640d77a79b781d3edf952ab57ada78040d1dc39b73a7ff4f9456",
     "runtime/tests/confidential_token.rs":
-        "21bd1c93d5f62bdb25b33b24cb9c823c828b8b8386ac0e718c5adc3089c2a49d",
+        "c5a770780b94f538e4dc253d8319dede5560a90e2042251fa43d8978abd452ec",
     "proofs/ConfidentialTokenMintOperation.lean":
-        "fa1058a2f29740395dbfea93068de37ad63eb0a94fbcff0fdb730269f1c927ae",
+        "b9a48dcb4605cde8c789a43b22eff580f36abe5b09f5f36c7fe67adc02778132",
     "proofs/ConfidentialTokenMintSoundness.lean":
-        "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
+        "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "cf4edb4184346d6d390a99fbaf9d1b7f982cfd59ceede7c75d0426ce715e0fec",
+        "b5e0b4b2a1ae1dd189b03b1bdf9a7e52d95e32a7f758e412f19eff524b34c078",
     "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
         "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
     "proofs/ConfidentialTokenMintProcessorComparison.lean":
@@ -139,15 +145,15 @@ CURRENT_FILE_SHA256 = {
     "Noctium/Backend/RangeDedup.lean":
         "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17",
     "Noctium/Verification/RangeDedup.lean":
-        "a58b390c0fafb910a5bc79034d35e5eb79b02df525edc6ec48c75888ab648a84",
+        "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8",
     "Noctium/Verification/BoundedScalarsRelation.lean":
-        "aed24a83a9c002227db1554ad06df65afd0c908ad997d2af5186987d3aeed1e1",
+        "2c4fa2ec1865a556b95a793bed85d9e3680f3cb09e0f41285403a8dfeaedbed2",
     "scripts/proofs/mint-source-closure.sh":
         "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5",
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
         "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
     "scripts/proofs/native/history.rs":
-        "1d6baf18decc14078699302b2edd6ad76c13410a0e70d48217cc960446ea92b7",
+        "39e01a6229ecedb0d7afc5fdc89a925df12a5fe79e92ffa68b5337605818a7c1",
     "proofs/ConfidentialTokenMintRustPoint.lean":
         "78b48d9d3632bc381060a3f7c8f226b2caf9028ecdf4774b6eb9ffa765f0b291",
     "proofs/ConfidentialTokenMintRustWrites.lean":
@@ -167,13 +173,13 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintByteBits.lean":
         "1a641201d2e4f303253ee7ac9a83e108797cf1cddf280f2e0a3ba9ba5489eb10",
     "proofs/ConfidentialTokenMintRustBits.lean":
-        "db335278ee57a0d6a2a6ac554c5dc75f3f5381a66c6f814b1cdb4d1831992271",
+        "2f7fb26a352a82b45c99c9de23535936c43aad1ed17b23909821f34c782ab83f",
     "proofs/ConfidentialTokenMintOracleStep.lean":
         "38c4a8f66b3fc6b5800b59f12fca9d7c430a85eafe8c477be9302ec25837e771",
     "proofs/ConfidentialTokenMintJubjubConversion.lean":
-        "858e576ddf45cf3f9640d18ce8825dc015dc105d2da630e38411c7f57ebd2ed8",
+        "d4a2113e721b7b418aefbd7d766cd12ed2a03871d29f108c5bb788733af9bb2f",
     "proofs/ConfidentialTokenMintRustScalar.lean":
-        "640333cafdf915a15419f79a7c9d9cb564409b87a8dbc3b7cdb8b463929101e6",
+        "5582d49c9f6b82a90960034efd130fe1e515dd2909bbc5390f0e700ed7ed2861",
     "proofs/ConfidentialTokenMintVMValues.lean":
         "51cc616fa0ec5c7e482ffc561beaad2189ee1bde1781fa3f4efadfdd23e4a489",
     "proofs/ConfidentialTokenMintVMReverse.lean":
@@ -181,11 +187,11 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintProcessorStatement.lean":
         "fedd46ece985dceb45acf3f8e3c80078d5d7252262a0eb5316d1676ddf3b723c",
     "proofs/ConfidentialTokenMintRustDigest.lean":
-        "8ec74324b936a0479dfcdeae6c0beff7c3b6087a6c8a29f004b7c043e8a29e6f",
+        "4eda59920c8abfdff89b139f1c323137e593f06a06dc41da31a43671638c5b01",
     "proofs/ConfidentialTokenMintBitProcessor.lean":
         "960475b3d92bfe35e813e38d5dbf41b622b3ef130010191ff047d8a8d0d3a9c3",
     "proofs/ConfidentialTokenMintInputCursors.lean":
-        "c5a659ad15a302c3386d084527bafd7b3aa34a58a44e671c8603cef7692d7394",
+        "7b14b273c8f3375a5e6b3517c6ef75c01198dcc5fc8070cd37a20a188a2093b5",
     "proofs/ConfidentialTokenMintPartialImpact.lean":
         "f4b61d54edf603322aeb287adb6ac08001d8078befb3bdc8a7ddd38f90dc69b6",
     "proofs/ConfidentialTokenMintProcessorReplay.lean":
@@ -193,32 +199,38 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintCompilerImpact.lean":
         "4e2a21331e07b7d46f09688525bcfba87528208187d80ea727953ec31ab09092",
     "proofs/ConfidentialTokenMintComparison.lean":
-        "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
+        "9c594ecfb430ae546b3b9900fc8b2e31f0301d1e3be65088adcb5104eac13341",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "019d87fbd0b935c1d3f15667ba899cbe3d3ed430ee155748511e099b6c2ad171",
+        "f34412da278cb02174e1b5c43e078f82579f29c19e16aae2104caaa83a895a7b",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
-        "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
+        "2f8159cea28d6b99165f31c945591041ed6a8270cb097dbd9aeda7e1c04ebb22",
 }
 HISTORICAL_GUARD_REPAIR_SHA256 = (
     "50baffe8ca37b46cc567cb03bef6596050806d4166f9d91c3896b5ea30888233"
 )
-ARTIFACT_SHA256 = {
+BASIS_ARTIFACT_SHA256 = {
     "noctium.json": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
     "OpenZeppelinPort.ConfidentialToken.mint.zkir": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
     "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
     "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
 }
+ARTIFACT_SHA256 = {
+    "noctium.json": "0e1fdeb10aef38e80d89fb0e3024db637b11459ed37ddbe19a547e7829d70e6f",
+    "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
+    "OpenZeppelinPort.ConfidentialToken.mint.zkir": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "9240e3f9908fcce4ecbc5d375de9bc058af8244658d31e5440c75579a994e804",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "261d5682bdd1314696165eae30c2f02a56009139f799366ce6ae637e94d3a09a",
+}
 MINT_CHECKER_PINS = {
     "examples/openzeppelin/ConfidentialToken.lean": CURRENT_FILE_SHA256[
         "examples/openzeppelin/ConfidentialToken.lean"],
-    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": BASIS_FILE_SHA256[
-        "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+    LEDGER_10_PROFILE: LEDGER_10_PROFILE_SHA256,
     **ARTIFACT_SHA256,
 }
 ARTIFACT_EXPECTED_REJECTIONS = [
     "examples/openzeppelin/ConfidentialToken.lean",
-    "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    LEDGER_10_PROFILE,
     "noctium.json",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
     "OpenZeppelinPort.ConfidentialToken.mint.zkir",
@@ -229,7 +241,7 @@ ARTIFACT_EXPECTED_REJECTIONS = [
 REVIEW_CONTEXT = {
     "releaseAssuranceProfile": "profiles/foundation-source-v1.json",
     "releaseAssuranceProfileSha256": "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3",
-    "scope": "This profile is pinned as the current roadmap review basis. The mint circuit target remains the separate target profile below.",
+    "scope": "This historical case records a Ledger 9 run. Its mint circuit target is the separate target profile below.",
 }
 SOURCE_POLICY = {
     "sourceFile": "examples/openzeppelin/ConfidentialToken.lean",
@@ -369,21 +381,20 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
 
     artifacts = case["artifacts"]
     expected_artifacts = {
-        "targetProfileSha256": BASIS_FILE_SHA256[
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
-        "compilerManifestSha256": ARTIFACT_SHA256["noctium.json"],
-        "impactSha256": ARTIFACT_SHA256[
+        "targetProfileSha256": BASIS_FILE_SHA256[BASIS_PROFILE],
+        "compilerManifestSha256": BASIS_ARTIFACT_SHA256["noctium.json"],
+        "impactSha256": BASIS_ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-        "zkirSha256": ARTIFACT_SHA256["OpenZeppelinPort.ConfidentialToken.mint.zkir"],
-        "witnessSha256": ARTIFACT_SHA256[
+        "zkirSha256": BASIS_ARTIFACT_SHA256["OpenZeppelinPort.ConfidentialToken.mint.zkir"],
+        "witnessSha256": BASIS_ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.witness.json"],
-        "controlSha256": ARTIFACT_SHA256[
+        "controlSha256": BASIS_ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json"],
         "checkerResult": "passed",
         "checkerResultScope": "source and emitted artifact byte identity only",
         "rejectedSubstitutions": [
             "examples/openzeppelin/ConfidentialToken.lean",
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+            BASIS_PROFILE,
             "noctium.json",
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
             "OpenZeppelinPort.ConfidentialToken.mint.zkir",
@@ -397,9 +408,9 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
 
     checker = runpy.run_path(str(root / "scripts/proofs/check-confidential-token-mint.py"))
     checker_pins = checker["PINS"]
-    require(checker_pins == {
+    require(checker["PROFILE"] == LEDGER_10_PROFILE and checker_pins == {
         checker["SOURCE"]: CURRENT_FILE_SHA256[checker["SOURCE"]],
-        checker["PROFILE"]: BASIS_FILE_SHA256[checker["PROFILE"]],
+        LEDGER_10_PROFILE: LEDGER_10_PROFILE_SHA256,
         checker["MANIFEST"]: ARTIFACT_SHA256[checker["MANIFEST"]],
         checker["IMPACT"]: ARTIFACT_SHA256[checker["IMPACT"]],
         checker["ZKIR"]: ARTIFACT_SHA256[checker["ZKIR"]],
@@ -407,18 +418,11 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
         checker["CONTROL"]: ARTIFACT_SHA256[checker["CONTROL"]],
     }, "mint_checker_pin_mismatch")
     if artifacts_dir is not None:
-        artifact_names = {
-            "noctium.json": "compilerManifestSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "impactSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.zkir": "zkirSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "witnessSha256",
-            "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "controlSha256",
-        }
-        for filename, field in artifact_names.items():
+        for filename in ARTIFACT_SHA256:
             path = artifacts_dir / filename
             require(not path.is_symlink() and path.is_file(),
                     f"emitted_artifact_missing_or_symlinked:{filename}")
-            require(digest(path.read_bytes()) == artifacts[field],
+            require(digest(path.read_bytes()) == ARTIFACT_SHA256[filename],
                     f"stale_emitted_artifact:{filename}")
 
     proof = case["processorProofReplay"]
@@ -464,7 +468,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(history == expected_history, "processor_history_result_mismatch")
     history_paths = (
         "examples/openzeppelin/ConfidentialToken.lean",
-        "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+        BASIS_PROFILE,
         "scripts/proofs/check-confidential-token-mint.py",
         "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean",
         "scripts/proofs/replay-mint-processor-histories.sh",
@@ -492,7 +496,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(observer == expected_observer, "funded_receipt_or_state_mismatch")
     observer_paths = (
         "examples/openzeppelin/ConfidentialToken.lean",
-        "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+        BASIS_PROFILE,
         "proofs/ConfidentialTokenMintChainObserver.lean",
         "scripts/proofs/run-native-assurance.py",
         "runtime/tests/confidential_token.rs",
@@ -506,18 +510,8 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(isinstance(same_head, dict)
             and set(same_head) == {
                 "status", "requiredRuns", "revision", "processorOutputSha256",
-                "historyOutputSha256", "fundedOutputSha256",
-                "currentNativeAssuranceRunnerSha256", "currentNativeTestDriverSha256",
-                "currentFundedObserverAdapterSha256", "claimBlocker",
+                "historyOutputSha256", "fundedOutputSha256", "claimBlocker",
             }, "same_head_replay_shape_mismatch")
-    for field, relative in (
-        ("currentNativeAssuranceRunnerSha256", "scripts/proofs/run-native-assurance.py"),
-        ("currentNativeTestDriverSha256", "runtime/tests/confidential_token.rs"),
-        ("currentFundedObserverAdapterSha256",
-         "scripts/proofs/replay-confidential-token-funded-public.py"),
-    ):
-        require(same_head[field] == CURRENT_FILE_SHA256[relative],
-                f"current_file_pin_mismatch:{relative}")
     require(same_head["requiredRuns"] == [
         "processor-proof", "processor-history", "current-artifacts", "funded-observer",
     ], "same_head_required_run_set_mismatch")
@@ -643,7 +637,7 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
     return reviewed
 
 
-def validate_funded_public_report(report: dict[str, Any], revision: str,
+def validate_funded_public_report(report: dict[str, Any], revision: str, compiler: str,
                                   fresh_artifacts: dict[str, str],
                                   markers: dict[str, Any]) -> dict[str, Any]:
     """Recheck the retained allowlisted funded report and its canonical digest."""
@@ -660,8 +654,8 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
             "funded_public_report_schema_version_mismatch")
     require(report["compilerRevision"] == revision,
             "funded_public_report_revision_mismatch")
-    require(report["genesis"] == "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
-            and report["profile"] == "midnight-ledger-9-zkir-3.2.1",
+    require(report["genesis"] == CHAIN["GENESIS"]
+            and report["profile"] == "midnight-ledger-10-zkir-4.0.0-rc.2",
             "funded_public_report_chain_profile_mismatch")
 
     def checked_hash(value: Any, field: str) -> str:
@@ -688,7 +682,7 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
             "funded_public_marker_digest_mismatch")
 
     operation_fields = {
-        "entrypoint", "compilerRevision", "manifestSha256", "circuitSha256",
+        "entrypoint", "compilerDigest", "manifestSha256", "circuitSha256",
         "impactSha256", "profileSha256", "verifierSha256", "k", "srsSha256",
     }
     operation_names = ("claimMint", "registerWithKey", "mint")
@@ -700,12 +694,11 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
         require(isinstance(operation, dict) and set(operation) == operation_fields,
                 f"funded_public_report_operation_fields_mismatch:{index}")
         require(operation["entrypoint"] == operation_names[index]
-                and operation["compilerRevision"] == revision
+                and operation["compilerDigest"] == compiler
                 and isinstance(operation["k"], int)
                 and not isinstance(operation["k"], bool)
                 and operation["k"] == degrees[index]
-                and operation["profileSha256"] == BASIS_FILE_SHA256[
-                    "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+                and operation["profileSha256"] == LEDGER_10_PROFILE_SHA256,
                 f"funded_public_report_operation_identity_mismatch:{index}")
         for field in ("manifestSha256", "circuitSha256", "impactSha256",
                       "profileSha256", "verifierSha256", "srsSha256"):
@@ -731,7 +724,7 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
         "networkId": "undeployed",
         "genesis": report["genesis"],
         "profile": report["profile"],
-        "specVersion": 2_001_100,
+        "specVersion": CHAIN["SPEC_VERSION"],
         "transactionVersion": 4,
     }
     receipts = report["receipts"]
@@ -800,8 +793,8 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
     require(isinstance(deployments, list) and len(deployments) == 2,
             "funded_public_report_deployment_count_mismatch")
     reviewed = (
-        ("deployCaller", operations[0], "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1"),
-        ("deployToken", operations[2], "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"),
+        ("deployCaller", operations[0], "0d3f540f456585849c9f5869c78d9821a96444906c0b5269a05cfdc726f855cc"),
+        ("deployToken", operations[2], "1554ffa150762a2cb616184a5f014af4cba965457776a7a1d0dc2ea834dee1a6"),
     )
     for slot, (name, operation, verifier) in enumerate(reviewed):
         entry = deployments[slot]
@@ -877,6 +870,7 @@ def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
     require(isinstance(markers, dict), "funded_observer_markers_missing")
     retained_public_report = evidence["fundedPublicReport"]
     validate_funded_public_report(retained_public_report, evidence["revision"],
+                                  compiler_digest(root, evidence["revision"]),
                                   evidence["freshArtifactSha256"], markers)
     require(set(markers) == {
         "canonicalReportSha256", "receiptCount", "events", "inclusionHeights",
@@ -907,8 +901,7 @@ def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
             "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
         "impactSha256": ARTIFACT_SHA256[
             "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-        "profileSha256": BASIS_FILE_SHA256[
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+        "profileSha256": LEDGER_10_PROFILE_SHA256,
         "k": 15,
         "srsSha256": "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
     }

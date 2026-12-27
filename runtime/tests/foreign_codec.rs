@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use noctium_runtime::{
     foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
     zkir::{

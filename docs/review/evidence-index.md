@@ -46,16 +46,42 @@ Theorems were opened in the source at that commit. They were **not rebuilt** for
 | Approve, source only | `approve_establishes_agreement` in [ConfidentialTokenApproveOperation.lean](../../proofs/ConfidentialTokenApproveOperation.lean) | A successful source approval gives owner and spender copies of the same amount. |
 | Escrow, source only | `escrow_history_conservation` in [ConfidentialTokenEscrowConservation.lean](../../proofs/ConfidentialTokenEscrowConservation.lean) | Relates liquid, reserved and spent amounts over the defined history. |
 
-`iff_source` in [ConfidentialTokenApproveNative.lean](../../proofs/ConfidentialTokenApproveNative.lean) and [ConfidentialTokenTransferNative.lean](../../proofs/ConfidentialTokenTransferNative.lean), added at `e136c24b`, relates `approve` and `transfer` to their emitted circuits and plans in both directions. Its [premises and limits](../development/confidential-token.md#token-call-equivalence) are listed in the token guide.
+#### Later token equivalences
 
-`iff_source` in [ConfidentialTokenRegisterNative.lean](../../proofs/ConfidentialTokenRegisterNative.lean), [ConfidentialTokenSweepNative.lean](../../proofs/ConfidentialTokenSweepNative.lean) and [ConfidentialTokenTransferFromNative.lean](../../proofs/ConfidentialTokenTransferFromNative.lean), added at `f0cb7996`, does the same for `registerWithKey`, `sweep` and `transferFrom`, with the same premises. These three calls have no theorem about conserved amounts. For the other read and helper entrypoints, this pack found no operation theorem to offer.
+These theorems are **not part of the evidence at the pack commit**. Each relates one entrypoint to its emitted circuit and plan in both directions. All are instances of [one general theorem](../../proofs/ConfidentialTokenNativeExact.lean) and share its [premises and limits](../development/confidential-token.md#token-call-equivalence).
+
+| Entrypoint | Theorem | Added at |
+| --- | --- | --- |
+| `approve` | `iff_source` in [ConfidentialTokenApproveNative.lean](../../proofs/ConfidentialTokenApproveNative.lean) | `53627e56` |
+| `transfer` | `iff_source` in [ConfidentialTokenTransferNative.lean](../../proofs/ConfidentialTokenTransferNative.lean) | `ca763462` |
+| `registerWithKey` | `iff_source` in [ConfidentialTokenRegisterNative.lean](../../proofs/ConfidentialTokenRegisterNative.lean) | `f0cb7996` |
+| `sweep` | `iff_source` in [ConfidentialTokenSweepNative.lean](../../proofs/ConfidentialTokenSweepNative.lean) | `f0cb7996` |
+| `transferFrom` | `iff_source` in [ConfidentialTokenTransferFromNative.lean](../../proofs/ConfidentialTokenTransferFromNative.lean) | `f0cb7996` |
+| `_move` | `iff_source` in [ConfidentialTokenMoveNative.lean](../../proofs/ConfidentialTokenMoveNative.lean) | `bf95fcd6` |
+| `burn` | `iff_source` in [ConfidentialTokenBurnNative.lean](../../proofs/ConfidentialTokenBurnNative.lean) | `bf95fcd6` |
+| `burnFrom` | `iff_source` in [ConfidentialTokenBurnFromNative.lean](../../proofs/ConfidentialTokenBurnFromNative.lean) | `bf95fcd6` |
+| `clearMemos` | `iff_source` in [ConfidentialTokenClearMemosNative.lean](../../proofs/ConfidentialTokenClearMemosNative.lean) | `bf95fcd6` |
+| `totalSupply` | `totalSupply` in [ConfidentialTokenReadsNative.lean](../../proofs/ConfidentialTokenReadsNative.lean) | `bf95fcd6` |
+| `isRegistered` | `isRegistered` in [ConfidentialTokenReadsNative.lean](../../proofs/ConfidentialTokenReadsNative.lean) | `bf95fcd6` |
+| `balanceOf` | `balanceOf` in [ConfidentialTokenReadsNative.lean](../../proofs/ConfidentialTokenReadsNative.lean) | `bf95fcd6` |
+| `pendingOf` | `pendingOf` in [ConfidentialTokenReadsNative.lean](../../proofs/ConfidentialTokenReadsNative.lean) | `bf95fcd6` |
+| `computeAccountId` | `computeAccountId` in [ConfidentialTokenReadsNative.lean](../../proofs/ConfidentialTokenReadsNative.lean) | `bf95fcd6` |
+| `allowance` | `allowance` in [ConfidentialTokenReadsNative.lean](../../proofs/ConfidentialTokenReadsNative.lean) | `bf95fcd6` |
+
+Commit `bf95fcd6` also restated the first five, so that they cover any declared return values instead of one address. Read all of them at that commit or later.
+
+The sixteenth entrypoint, `mint`, is not an instance. Its `mint_preservation` theorem was already present at the pack commit and needs [more premises](../development/confidential-token.md#entrypoint-status). The theorems for `burn` and `burnFrom` here are separate from the ones in the table above. The `burnFrom` one needs no hand-written operand map, but it needs a curve coordinate law.
+
+The pack commit had an operation theorem for the `totalSupply` read, listed above. It had none for `registerWithKey`, `sweep`, `transferFrom`, `_move`, `clearMemos` or the other five reads. None of the later theorems states that a call conserves amounts or hides values.
+
+The pack also cites `5c4452d0` and `e136c24b`. Those commits added the replays of the first `burnFrom` equivalence and of the `approve` and `transfer` equivalences. The first `burnFrom` theorems were added just before, at `04c6a9da` (`native_to_source`) and `9542a618` (`iff_source`).
 
 ### Registry and vault
 
 | Claim | Theorem | What it states |
 | --- | --- | --- |
 | C6 eligibility | `verified_iff`, `funded_iff` in [EligibilityEscrowPair.lean](../../proofs/EligibilityEscrowPair.lean) | Verified evidence exists exactly when the request is eligible. The funded attempt commits only with that evidence and the matching child. |
-| C6 linked behavior | `progress`, `preservation`, `refusal`, `replay_refused` in [EligibilityEscrowLinkedFunctional.lean](../../proofs/EligibilityEscrowLinkedFunctional.lean) | Enabled calls commit, commits satisfy the postcondition, disabled calls leave state unchanged and later attempts reject. All assume `Scope`: a locked amount above zero and below 2^64, with hash and context agreement. They say nothing about an empty vault. |
+| C6 linked behavior | `progress`, `preservation`, `refusal`, `replay_refused` in [EligibilityEscrowLinkedFunctional.lean](../../proofs/EligibilityEscrowLinkedFunctional.lean) | Enabled calls commit, commits satisfy the postcondition, disabled calls leave state unchanged and later attempts reject. All assume `Scope` with hash agreement and a locked amount above zero and below 2^64. `State.before` fixes prior credit and payee at zero. They say nothing about an empty vault. |
 | C6 registry | `soundness`, `completeness`, `replay_rejected` in [EligibilityRegistryOperation.lean](../../proofs/EligibilityRegistryOperation.lean) | Relates registry authorization to native execution under hash agreement and refuses reuse. |
 | C6 atomic model | `committed`, `unchanged` in [AtomicPair.lean](../../Noctium/Verification/AtomicPair.lean) | A modeled commit applies both successors. A modeled refusal changes neither. |
 
@@ -63,9 +89,9 @@ Theorems were opened in the source at that commit. They were **not rebuilt** for
 
 | Claim | Theorem | What it states |
 | --- | --- | --- |
-| C7 scalar | `soundness`, `completeness` in [SDKScalarOperation.lean](../../proofs/SDKScalarOperation.lean) | Source and native outcomes agree for checked artifacts. |
-| C7 pair witness | `soundness`, `completeness` in [SDKPairWitnessOperation.lean](../../proofs/SDKPairWitnessOperation.lean) | Same relation for the pair provider. |
-| C7 pair arguments | `soundness`, `completeness` in [SDKPairArgumentsOperation.lean](../../proofs/SDKPairArgumentsOperation.lean) | Also requires a matching communication header for native-to-source reasoning. |
+| C7 scalar | `soundness`, `completeness` in [SDKScalarOperation.lean](../../proofs/SDKScalarOperation.lean) | Source and native outcomes agree for checked artifacts. Soundness covers any field value as plan operand and a UInt8 prior total. |
+| C7 pair witness | `soundness`, `completeness` in [SDKPairWitnessOperation.lean](../../proofs/SDKPairWitnessOperation.lean) | Same relation for the pair provider, with the same operands and prior total. |
+| C7 pair arguments | `soundness`, `completeness` in [SDKPairArgumentsOperation.lean](../../proofs/SDKPairArgumentsOperation.lean) | Same operands and prior total. Also requires a matching communication header for native-to-source reasoning. |
 | C7 pair caller | `soundness`, `completeness` in [SDKPairCallerOperation.lean](../../proofs/SDKPairCallerOperation.lean) | Covers route, selector and digest inspection under hash agreement. It does not execute the callee. |
 | C7 inspection | `soundness`, `completeness` in [SDKConstructorInspectOperation.lean](../../proofs/SDKConstructorInspectOperation.lean) | Covers the initialized amount and one-time inspection flag. |
 | C7 constructor | `soundness`, `completeness` in [SDKInitializerOperation.lean](../../proofs/SDKInitializerOperation.lean) | Relates `UInt16` source initialization to the host-state model. |
@@ -78,28 +104,21 @@ Theorems were opened in the source at that commit. They were **not rebuilt** for
 | Claim | Record | Source revision | Status and limits |
 | --- | --- | --- | --- |
 | C1, C2 | [Current development deployment](../../tests/private-claim-current.json), [ledger review](../development/private-claim-ledger-review-2026-12-18.json) | `9d12ae53614e70f1e7179397e6c05ce2f3ed65e1` | **Historical.** The example source is unchanged at the pack commit, but [Noctium/](../../Noctium) changed. `releaseApproved` is false. |
-| C1, C2 | [First deployment join](../../tests/private-claim-deployment-evidence.json) | `925164d0e17d994038d77d3b2b71c410619557d3` | **Historical.** The example source has since changed. |
 | C1 | [Restored audits](../../tests/private-claim-restored.json) | Restores the deployment in the current development record | **Historical.** Audits at heights 60, 81 and 102. |
-| C1, C8 | [Retained private receipts](../development/private-claim-receipts-2026-12-18.json) | See the record | **Historical.** The runbook joins this record and related recovery reports. |
+| C1, C8 | [Retained private receipts](../development/private-claim-receipts-2026-12-26.json) | See the record | **Historical.** The runbook joins this record and related recovery reports. |
 | C3 | [Funded bounded call](../development/bounded-scalars-funded-receipt.json) | `90eb9672648abb9147d3a344e83682e3a8b344b0` | **Historical.** Inclusion at block 8. |
 | C3 | [Cold offline replay](../development/bounded-scalars-cold-proof-replay.md) | `a275680540164310e554aea9ccc4f93ffdfe93ad` | **Historical.** The source file is unchanged. One physical host. |
 | C4 | [Mint case](../development/confidential-token-mint-case.json) | Basis `f7f6c824bb80eff9558a12164f612aa2f3b502c7` | **Historical basis.** Status `pending_exact_head_replay`. |
-| C4 | [Mint replays](../development/mint-replays-2026-12-18.json) | `1c5f6cc0e2db3860641800f6cb70df0f5c334c57` | **Historical.** Token and composition source files are unchanged. The non-funded record says `pending_funded_observer`. |
-| C4 | [Funded mint receipts](../development/funded-mint-receipts.json) | `97ef212b708b0e84f789bf93b53eff2e7246bc44` | **Historical.** The token source has since changed. |
-| All token entrypoints | [Sixteen-entrypoint localnet scenario](../../tests/confidential-token-localnet-evidence.json) | `ca520fcf3c119229b0018c156b18ad185afcde9e` | **Historical.** The token source has since changed. The record excludes compiler, privacy and production qualification. |
-| C6 | [First funded escrow](../development/eligibility-escrow-funded-receipt.json) | `c29220527b21b45497fd93790138d20ef8088a5e` | **Historical.** Composition source is unchanged. |
-| C6 | [Second funded escrow](../development/eligibility-escrow-funded-4ed93393.json) | `4ed933939862cdeddde18a25352bd3db157236df` | **Historical.** Composition source is unchanged. |
-| C6 | [Third funded escrow](../development/eligibility-escrow-funded-bd1a92cc.json) | `bd1a92cc3e4587c5e75fedc34c5351374d552453` | **Historical.** Composition source is unchanged. |
-| C7 | [SDK policy reviews](../development/sdk-policy-reviews.json) | `22a96a09fda12195f8cd85513674a8a4983e15d0` | **Historical agent reviews.** `releaseApproved` is false. |
+| C4 | [Mint replays](../development/mint-replays-2026-12-26.json) | 26 December 2026, Ledger 10 | The two runs used the same revision. The non-funded record retains `pending_funded_observer`. The offline comparison grants no release approval. |
+| C6 | [Funded escrow](../development/eligibility-escrow-funded-receipt.json) | Ledger 10, block 11 | The local audit checked both proofs and all 127 statement fields. |
+| C7 | [SDK policy reviews](../development/sdk-policy-reviews.json) | `reviewedRevision` in the linked record | **Agent reviews of six policies.** `releaseApproved` is false. |
 | C7, C8 | [Linux SDK results](../development/typescript-sdk-replay.md#linux-qualification-results) | `4d48d5bf1be12caf516765de56a10f61841320b9` and `26ec4aef01247c343c9f26eb1f7789ad246a15ba` | **Historical.** `ScalarWitness.claim` only. |
-| C7, C8 | [Composed SDK call](../development/sdk-pair-composed-call.json), [pair finality](../development/sdk-pair-finality.json), [private pair finality](../development/sdk-private-pair-finality.json) | Not recorded in the files | **Unassigned revision.** Confirm the source before use as release evidence. |
-| Maintenance | [Upgrade and lock](../development/sdk-staged-upgrade.json), [prepared submission](../development/sdk-staged-upgrade-prepared.json) | Not recorded in the files | **Unassigned revision.** Development ledger only. No theorem offered. |
+| C7, C8 | [Composed SDK call and callee recovery](../development/sdk-pair-callee-recovery.json), [pair finality](../development/sdk-pair-finality.json), [private pair finality](../development/sdk-private-pair-finality.json) | Not recorded in the files | **Unassigned revision.** Confirm the source before use as release evidence. |
+| Maintenance | [Upgrade and lock](../development/sdk-staged-upgrade.json), [installed SDK recovery](../development/sdk-staged-upgrade-installed.json) | Not recorded in the files | **Unassigned revision.** Development ledger only. No theorem offered. |
 
 ## Claims without enough evidence
 
 - Release readiness of any operation or operation set
-- Native ledger correspondence for `_move` and `clearMemos`
-- Derivation of the `burnFrom` map from circuit wires to plan operands. The [map is written by hand and checked](../development/confidential-token.md#delegated-burn-equivalence).
 - General Rust processor agreement with the Lean models
 - Reproducibility by independent builders on separate machines
 - Physical iOS or Android operation

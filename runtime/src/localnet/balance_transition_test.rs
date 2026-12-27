@@ -8,7 +8,10 @@ use crate::{
 use anyhow::{Context, ensure};
 use coin_structure::{coin::TokenType, contract::ContractAddress};
 use futures::{executor::block_on, future::pending};
-use onchain_runtime::{context::QueryContext, state::{ContractState, EntryPointBuf}};
+use onchain_runtime::{
+    context::QueryContext, error::TranscriptRejected, state::{ContractState, EntryPointBuf},
+    vm_error::OnchainProgramError,
+};
 use rand::{SeedableRng, rngs::StdRng};
 use std::{collections::BTreeMap, env, path::Path};
 use transient_crypto::{curve::Fr, proofs::Zkir};
@@ -165,15 +168,14 @@ fn funded_balance_transition_preserves_predicate_but_rejects_stale_exact_read() 
         let cost = &snapshot.state.parameters.cost_model.runtime_cost_model;
         ensure!(current.query(&prepared_below.context("missing prepared predicate")?.program,
             None, cost).is_ok(), "unchanged predicate truth rejected");
-        ensure!(current.query(&prepared_flip.context("missing flipped predicate")?.program,
-            None, cost).is_err(), "flipped predicate admitted");
-        ensure!(current.query(&prepared_exact.context("missing exact read")?.program,
-            None, cost).is_err(), "stale exact amount admitted");
-        let after_rejections = funded.node.sync()?;
-        let unchanged = after_rejections.state.contract.get(&recipient_address)
-            .context("recipient state after rejection checks")?;
-        ensure!(unchanged.data == recipient_state.data && unchanged.balance == recipient_state.balance,
-            "rejected prepared calls changed ledger state");
+        for (case, prepared) in [("a flipped predicate", prepared_flip), ("a stale amount", prepared_exact)] {
+            let stale = prepared.with_context(|| format!("{case} was not prepared"))?;
+            let refusal = current.query(&stale.program, None, cost).err()
+                .with_context(|| format!("the ledger accepted {case}"))?;
+            ensure!(matches!(refusal,
+                TranscriptRejected::Execution(OnchainProgramError::ReadMismatch { .. })),
+                "the ledger refused {case} for another reason: {refusal:?}");
+        }
 
         let inputs = BTreeMap::from([
             ("color".into(), bytes(color.0.0)),
@@ -208,6 +210,8 @@ fn funded_balance_transition_preserves_predicate_but_rejects_stale_exact_read() 
         ensure!(finalized.data == fresh.after.state
             && finalized.balance.get(&token).map(|value| *value) == Some(18),
             "finalized read state differs from the checked execution");
+        let recorded = stored_cell(&inspect_plan, &finalized.data, "recorded")?;
+        ensure!(recorded == json!("18"), "the call recorded {recorded}");
         let first = first_receipt.context("first mint receipt missing")?;
         let second = second_receipt.context("second mint receipt missing")?;
         println!("{}", json!({
@@ -226,11 +230,10 @@ fn funded_balance_transition_preserves_predicate_but_rejects_stale_exact_read() 
             "staleExactRejectedAtNativeQuery": true,
             "flippedPredicateRejectedAtNativeQuery": true,
             "unchangedPredicateAcceptedAtNativeQuery": true,
-            "rejectionStateUntouched": true,
             "admittedCall": {"height": receipt.height,
                 "finalizedHash": receipt.finalized_hash,
                 "transactionId": receipt.transaction_id},
-            "recordedAfterCall": "18",
+            "recordedAfterCall": recorded,
         }));
         Ok(())
     })

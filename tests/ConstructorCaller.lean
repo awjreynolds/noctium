@@ -40,7 +40,7 @@ noctium_contract ConstructorCaller where
   end
 end
 
-/- error: duplicate constructor binding 'present' -/
+/-- error: duplicate constructor binding 'present' -/
 #guard_msgs (substring := true) in
 noctium_contract CallerShadowsArgument where
   cell seen : Bool
@@ -50,7 +50,7 @@ noctium_contract CallerShadowsArgument where
   end
 end
 
-/- error: duplicate constructor binding 'present' -/
+/-- error: duplicate constructor binding 'present' -/
 #guard_msgs (substring := true) in
 noctium_contract CallerShadowsProjectedByte where
   cell seen : Bool
@@ -60,7 +60,7 @@ noctium_contract CallerShadowsProjectedByte where
   end
 end
 
-/- error: duplicate constructor binding 'contractId' -/
+/-- error: duplicate constructor binding 'contractId' -/
 #guard_msgs (substring := true) in
 noctium_contract DuplicateCallerComponents where
   cell seen : Bool
@@ -70,7 +70,7 @@ noctium_contract DuplicateCallerComponents where
   end
 end
 
-/- error: duplicate constructor binding 'userId' -/
+/-- error: duplicate constructor binding 'userId' -/
 #guard_msgs (substring := true) in
 noctium_contract ReusedConstructorCaller where
   cell seen : Bool
@@ -81,7 +81,7 @@ noctium_contract ReusedConstructorCaller where
   end
 end
 
-/- error: unknown Noctium value 'present' -/
+/-- error: unknown Noctium value 'present' -/
 #guard_msgs (substring := true) in
 noctium_contract CallerBeforeBinding where
   cell seen : Bool
@@ -91,7 +91,7 @@ noctium_contract CallerBeforeBinding where
   end
 end
 
-/- error: Noctium expression type mismatch -/
+/-- error: Noctium expression type mismatch -/
 #guard_msgs (substring := true) in
 noctium_contract CallerWrongType where
   cell seen : Bool

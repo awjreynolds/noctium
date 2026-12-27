@@ -1,5 +1,4 @@
-#![cfg(feature = "zkir-321")]
-
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Db, MODULUS, Plan,
     artifacts::digest,
@@ -56,7 +55,7 @@ fn initial_state(plan: &Plan) -> ChargedState<Db> {
     };
     let spent = spent.insert(
         field_value(canonical_field(STORED_FALSE).unwrap()),
-        StateValue::Cell(Sp::new(field_value(0u64.into()))),
+        StateValue::Cell(Sp::new(AlignedValue::from(false))),
     );
     ChargedState::new(StateValue::Array(
         vec![

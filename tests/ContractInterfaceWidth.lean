@@ -44,7 +44,7 @@ noctium_contract NarrowWidthBridge where
   end
 end
 
-/- error: contract reference must match the declared interface -/
+/-- error: contract reference must match the declared interface -/
 #guard_msgs (substring := true) in
 noctium_circuit wideAsNarrow where
   private target : ContractRef WideWidth
@@ -55,7 +55,7 @@ noctium_interface WrongWidthResult where
   entry update accepts [amount : UInt 8] yields [value : Native]
 end
 
-/- error: entry 'update' does not match interface 'WrongWidthResult' -/
+/-- error: entry 'update' does not match interface 'WrongWidthResult' -/
 #guard_msgs (substring := true) in
 noctium_implements WidthImplementation implements WrongWidthResult
 
@@ -63,6 +63,6 @@ noctium_interface WrongWidthArity where
   entry update accepts [] yields [value : UInt 8]
 end
 
-/- error: entry 'update' does not match interface 'WrongWidthArity' -/
+/-- error: entry 'update' does not match interface 'WrongWidthArity' -/
 #guard_msgs (substring := true) in
 noctium_implements WidthImplementation implements WrongWidthArity

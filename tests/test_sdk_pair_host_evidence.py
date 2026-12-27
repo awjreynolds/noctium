@@ -12,7 +12,7 @@ FIELDS = CHECK["FIELDS"]
 GENESIS = AUDIT["GENESIS"]
 PINNED_STATES = CHECK["retained_runs"]()[2]
 RETAINED_AUDIT = ROOT / "docs/development/sdk-pair-witness-audit.json"
-RETAINED_AUDIT_PIN = "1658eb33d7f962688d798837deaead9bc1de3eeeb6a2885f44974a8b3aa88d2b"
+RETAINED_AUDIT_PIN = "c4567a9b9430258c9c17b3c451b5cae7a3f73d2bc95b7e54ab7d129778afc5f3"
 
 
 def digest(number):
@@ -32,8 +32,8 @@ def host_report(seed, browser=False):
         "finalizedHash": digest(seed + 6), "extrinsicHash": digest(seed + 7), "extrinsicIndex": 1,
         "contractStateSha256": PINNED_STATES["Call"],
     }
-    deployment["contractStateBytes"] = 1482
-    call["contractStateBytes"] = 1482
+    deployment["contractStateBytes"] = 1486
+    call["contractStateBytes"] = 1486
     report = {"deployment": deployment, "call": call, "broadcasts": 1, "recoveries": 1}
     if browser:
         report.update(passed=True, workerRestarted=True)
@@ -54,57 +54,78 @@ class PairHostEvidenceTest(unittest.TestCase):
         CHECK["validate_distinct"]([node, browser])
 
     def test_requires_state_lengths_and_rejects_private_extras(self):
+        CHECK["validate_host"](host_report(100), False, START)
         missing_size = host_report(100)
         missing_size["call"].pop("contractStateBytes")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "receipt fields"):
             CHECK["validate_host"](missing_size, False, START)
         report = host_report(100)
         report["privateRevision"] = "r2"
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "host fields"):
             CHECK["validate_host"](report, False, START)
 
     def test_retained_audit_bytes_match_signed_off_pin(self):
         self.assertEqual(sha256(RETAINED_AUDIT.read_bytes()).hexdigest(), RETAINED_AUDIT_PIN)
 
     def test_rejects_bad_host_counts_flags_rows_and_lengths(self):
+        shared = "invalid ScalarWitness finality evidence"
         changes = (
-            lambda report: report.update(broadcasts=True),
-            lambda report: report.update(broadcasts=2),
-            lambda report: report.update(broadcasts=0),
-            lambda report: report.update(recoveries=True),
-            lambda report: report.update(workerRestarted=False),
-            lambda report: report.update(workerRestarted=1),
-            lambda report: report.update(recoveries=0),
-            lambda report: report["deployment"].update(contractStateBytes=True),
-            lambda report: report["call"].update(contractStateBytes=1483),
-            lambda report: report["deployment"].update(event="Call"),
-            lambda report: report["call"].update(contractStateSha256="f" * 64),
-            lambda report: report["call"].update(contractAddress=digest(999)),
-            lambda report: report["call"].update(height="2"),
-            lambda report: report.update(passed=1),
+            (lambda report: report.update(broadcasts=True), "broadcast count"),
+            (lambda report: report.update(broadcasts=2), "broadcast count"),
+            (lambda report: report.update(broadcasts=0), "broadcast count"),
+            (lambda report: report.update(recoveries=True), "recovery count"),
+            (lambda report: report.update(workerRestarted=False), "browser restart"),
+            (lambda report: report.update(workerRestarted=1), "browser restart"),
+            (lambda report: report.update(recoveries=0), "recovery count"),
+            (
+                lambda report: report["deployment"].update(contractStateBytes=True),
+                "contract state length",
+            ),
+            (
+                lambda report: report["call"].update(contractStateBytes=1483),
+                "contract state length",
+            ),
+            (lambda report: report["deployment"].update(event="Call"), shared),
+            (lambda report: report["call"].update(contractStateSha256="f" * 64), shared),
+            (
+                lambda report: report["call"].update(contractAddress=digest(999)),
+                "deployment and call order",
+            ),
+            (lambda report: report["call"].update(height="2"), shared),
+            (lambda report: report.update(passed=1), "browser restart"),
         )
-        for edit in changes:
+        for edit, text in changes:
             with self.subTest(edit=edit):
                 report = host_report(100, browser=True)
+                CHECK["validate_host"](report, True, START)
                 edit(report)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, text):
                     CHECK["validate_host"](report, True, START)
 
     def test_rejects_start_and_browser_scope_changes(self):
         report = host_report(100, browser=True)
-        with self.assertRaises(ValueError):
+        CHECK["validate_host"](report, True, START)
+        with self.assertRaisesRegex(ValueError, "invalid ScalarWitness finality evidence"):
             CHECK["validate_host"](report, True, {"height": "3", "blockHash": digest(100 + 3)})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "host fields"):
             CHECK["validate_host"](report, False, START)
         report.pop("workerRestarted")
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "host fields"):
             CHECK["validate_host"](report, True, START)
 
     def test_distinctness_covers_host_and_both_retained_native_runs(self):
         node = CHECK["validate_host"](host_report(100), False, START)
         browser = CHECK["validate_host"](host_report(200, browser=True), True, START)
         CHECK["validate_distinct"]([node, browser])
-        for field in ("contractAddress", "transactionId", "extrinsicHash", "blockHash"):
+        for field, text in (
+            (
+                "contractAddress",
+                "invalid PairWitness host evidence: reused contract address across pairs",
+            ),
+            ("transactionId", "invalid ScalarWitness finality evidence"),
+            ("extrinsicHash", "invalid ScalarWitness finality evidence"),
+            ("blockHash", "invalid ScalarWitness finality evidence"),
+        ):
             with self.subTest(field=field):
                 changed = deepcopy(browser)
                 changed["deployment"][field] = node["deployment"][field]
@@ -112,7 +133,7 @@ class PairHostEvidenceTest(unittest.TestCase):
                     changed["call"][field] = changed["deployment"][field]
                 if field in ("blockHash",):
                     changed["deployment"]["finalizedHash"] = changed["deployment"][field]
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, text):
                     CHECK["validate_distinct"]([node, changed])
 
         native, audited, _, _ = CHECK["retained_runs"]()
@@ -120,13 +141,13 @@ class PairHostEvidenceTest(unittest.TestCase):
             changed = deepcopy(node)
             changed["deployment"] = deepcopy(prior["deployment"])
             changed["call"] = deepcopy(prior["call"])
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "reused contract address across pairs"):
                 CHECK["validate_distinct"]([changed])
 
     def test_rejects_non_list_and_unprojected_pairs(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "pairs must be a list"):
             CHECK["validate_distinct"]((host_report(100),))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "pair fields"):
             CHECK["validate_distinct"]([host_report(100)])
 
 

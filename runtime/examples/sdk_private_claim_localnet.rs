@@ -25,13 +25,13 @@ use std::{
 use zeroize::Zeroizing;
 
 const ENDPOINT: &str = "http://127.0.0.1:39944";
-const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
-const MANIFEST: &str = "2ee04b05fec96356c88c14837854afce33f54e6205d58b4a83cae1df2b2c3523";
+const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
+const MANIFEST: &str = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5";
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const DUST_SRS: &str = "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803";
+const DUST_SRS: &str = "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
 const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
-const DEPLOY_STATE: &str = "4452a624accc739ff2b4dfcc050a514a1d2a996a7f7d9fca11c5cccea402f06e";
-const CLAIM_STATE: &str = "d03deaed2a47e077412acd4db0fb3069e47cd41d05472eebb3c8182f0c938dc3";
+const DEPLOY_STATE: &str = "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb";
+const CLAIM_STATE: &str = "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -507,11 +507,13 @@ impl Transaction {
             localnet::noctium_localnet_open(config.as_ptr(), config.len(), ptr::null(), 0, out)
         })?;
         let client = Handle::new(ffi::noctium_client_detach, |out| unsafe {
-            ffi::noctium_client_recover(
+            ffi::noctium_client_recover_checked(
                 descriptor.as_ptr(),
                 descriptor.len(),
                 context.as_ptr(),
                 context.len(),
+                id.as_ptr(),
+                id.len(),
                 out,
             )
         })?;
@@ -532,7 +534,7 @@ impl Transaction {
             bytes.as_slice() == sealed.as_slice(),
             "recovered sealed call differs"
         );
-        recovered.finish(&adapter, CLAIM_STATE, 1_874, &id, "Uncertain")
+        recovered.finish(&adapter, CLAIM_STATE, 1_878, &id, "Uncertain")
     }
 
     fn finish(
@@ -594,7 +596,7 @@ fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
     let network = NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: DEVELOPMENT_GENESIS.into(),
-        spec_version: 2001100,
+        spec_version: 3000000,
         transaction_version: 4,
         profile: PROFILE.into(),
         max_dust: 10_000_000_000_000_000_000_000,
@@ -674,6 +676,11 @@ fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
         .as_str()
         .context("block time")?
         .parse::<u64>()?;
+    let chain_parameters = hex::decode(
+        context["chainParameters"]
+            .as_str()
+            .context("chain parameters")?,
+    )?;
     target["ttl"] = json!(timestamp.checked_add(1800).context("development TTL")?);
     let target = serde_json::to_vec(&target)?;
     let open_proof = |config: &[u8], out: &mut u64| {
@@ -684,6 +691,8 @@ fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
                 target.len(),
                 config.as_ptr(),
                 config.len(),
+                chain_parameters.as_ptr(),
+                chain_parameters.len(),
                 srs.as_ptr(),
                 srs.len(),
                 coins.as_ptr(),
@@ -710,7 +719,7 @@ fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
     let deployed = Transaction::start(&proof, &client, ContractEvent::Deploy)?.finalize(
         &adapter,
         DEPLOY_STATE,
-        1_689,
+        1_693,
     )?;
     let call = Transaction::start(&proof, &client, ContractEvent::Call)?;
     ensure!(
@@ -720,7 +729,7 @@ fn run(root: &Path, drop_call_submit: bool) -> Result<Value> {
     let called = if drop_call_submit {
         call.finalize_lost_call(adapter, &client, local_config, network, &journal)?
     } else {
-        call.finalize(&adapter, CLAIM_STATE, 1_874)?
+        call.finalize(&adapter, CLAIM_STATE, 1_878)?
     };
     ensure!(
         deployed.transaction_id != called.transaction_id
@@ -754,8 +763,13 @@ fn main() {
 }
 
 #[cfg(test)]
+#[path = "../tests/common/refusal.rs"]
+mod refusal;
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use crate::refusal::{refused, refused_in};
 
     const ATTEMPT: &str = "development-attempt";
     const ADDRESS: &str = "development-contract";
@@ -790,7 +804,11 @@ mod tests {
         ] {
             let mut mutated = subject.clone();
             mutated[field] = wrong;
-            assert!(check(&mutated).is_err(), "accepted mismatched {field}");
+            refused_in(
+                format_args!("accepted mismatched {field}"),
+                check(&mutated),
+                "wallet decision subject",
+            );
         }
     }
 
@@ -798,17 +816,17 @@ mod tests {
     fn wallet_decision_requires_prepare_before_signing() {
         let subject = deployment_subject();
         for (command, signed) in [("submit", false), ("prepare", true)] {
-            assert!(
+            refused_in(
+                format_args!("accepted wallet decision for command={command}, signed={signed}"),
                 check_wallet_subject(
                     &subject,
                     command,
                     signed,
                     ATTEMPT,
                     ADDRESS,
-                    ContractEvent::Deploy
-                )
-                .is_err(),
-                "accepted wallet decision for command={command}, signed={signed}"
+                    ContractEvent::Deploy,
+                ),
+                "wallet decision subject",
             );
         }
     }
@@ -842,9 +860,10 @@ mod tests {
         ] {
             let mut changed = status.clone();
             changed[key] = value;
-            assert!(
-                call.check_uncertain(&changed, id).is_err(),
-                "accepted {key}"
+            refused_in(
+                format_args!("accepted {key}"),
+                call.check_uncertain(&changed, id),
+                "durable uncertain call identity",
             );
         }
     }
@@ -905,9 +924,9 @@ mod tests {
             assert_eq!(err.to_string(), "unexpected journal reload service");
         }
         let no_load = json!({"status": "step_done"});
-        assert!(
-            call.drive_pending(&adapter, "reload", no_load, None)
-                .is_err()
+        refused(
+            call.drive_pending(&adapter, "reload", no_load, None),
+            "development command failed",
         );
     }
 }

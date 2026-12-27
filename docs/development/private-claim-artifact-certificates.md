@@ -34,11 +34,7 @@ matched 4,680 Git blobs, 10,194 toolchain files and 74 imported products.
 The measurement, isolated authority rebuild and independent candidate
 produced the same certificate.
 
-| Development input | SHA-256 |
-| --- | --- |
-| Measurement | `7de5b9808c891760c1cfbcb9cea112587ccf738a797c54fefb3a500edccf8705` |
-| Local authority | `d4b09b4a1ec32c02c85abec08774592d6c1692ee5aea9e81c7277f4cb1175fe5` |
-| Certificate | `2cd6211c2ff37d37443a5227d3c756108e2e48650a75a81386b55a0a2a46f04b` |
+The [review record](private-claim-ledger-review-2026-12-18.json) now names the Ledger 10 profile. The earlier review covers only the inputs its reviewers examined.
 
 The regression run rejected ten changes covering artifact bytes, source,
 specification, theorem, import, target, axiom list, replay log and certificate.

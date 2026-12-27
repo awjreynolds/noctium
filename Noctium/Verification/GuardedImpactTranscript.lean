@@ -155,7 +155,7 @@ theorem checked_observation_schedule
 accepted expected schedule. A false guard preserves the group and its padded
 field width. The transcript advances only through active payloads. -/
 theorem lowerEntrypoint_guardedImpactTranscript
-    {state : List StateDecl} {entry : Entrypoint} (rewrites : Zkir.Rewrites)
+    {state : List StateDecl} [FlatRoot state] {entry : Entrypoint} (rewrites : Zkir.Rewrites)
     {json : Json} {instructions : Array Json} {rows : List Row}
     (lowered : Zkir.lowerEntrypoint state entry rewrites = .ok json)
     (instructionsParsed : Native.arrayField json "instructions" = .ok instructions)
@@ -179,7 +179,7 @@ theorem lowerEntrypoint_guardedImpactTranscript
             consumeTranscript observations transcript = some remaining ↔
               transcript = activePayloads observations ++ remaining := by
   obtain ⟨plan, expected, planAccepted, expectedAccepted, validated, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites
       state entry rewrites json lowered
   let optimized := Zkir.optimizedExpected rewrites expected
   obtain ⟨actualInstructions, _, seed, final, driver⟩ :=

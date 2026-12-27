@@ -1,6 +1,6 @@
 import { protocolVersions, SdkError, type Receipt } from "@noctium/sdk"
-import { openCallHost } from "@noctium/sdk/transaction-host"
-import { binding, client, type Input } from "./TypedWitness.ScalarWitness.claim.js"
+import { openTransactionHost, type CallWorker } from "@noctium/sdk/transaction-host"
+import { binding, client, schema, type Input } from "./TypedWitness.ScalarWitness.claim.js"
 
 const attemptId = "a".repeat(64)
 const otherAttemptId = "b".repeat(64)
@@ -34,7 +34,7 @@ function open(workerOptions: {
   failAttemptClose?: boolean
 } = {}) {
   const effects: string[] = []
-  const worker: Parameters<typeof openCallHost>[1] = {
+  const worker: CallWorker = {
     metadata: {...protocolVersions, binding, contractAddress},
     close() { effects.push("close worker") },
     async openCall(call) {
@@ -61,7 +61,7 @@ function open(workerOptions: {
     effects.push("read openDeployment")
     throw Error("call-only worker inspected deployment")
   }})
-  const host = openCallHost(binding, worker, attemptId)
+  const host = openTransactionHost({binding, result: schema.result}, worker, {attemptId})
   return {host, app: client(host.host, ["transact"], host.transport), effects}
 }
 

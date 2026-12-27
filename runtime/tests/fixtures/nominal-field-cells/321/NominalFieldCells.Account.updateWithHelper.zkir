@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs": ["Scalar<BLS12-381>"],
  "instructions":
  [{"type": "Scalar<BLS12-381>",
@@ -110,13 +110,7 @@
     "%input_other"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x0c",
@@ -125,12 +119,7 @@
     "%input_$helper4"],
    "guard": "0x01"},
   {"op": "impact",
-   "inputs":
-   ["0x10",
-    "0x01",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x00"],
    "guard": "%v5"},
   {"output": "%v8", "op": "add", "b": "%input_raw", "a": "%input_next"},
   {"op": "impact",
@@ -143,13 +132,7 @@
    "guard": "%v5"},
   {"op": "impact", "inputs": ["0x91"], "guard": "%v5"},
   {"op": "impact", "inputs": ["0x30"], "guard": "%v5"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x00"],
-   "guard": "%v5"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x00"], "guard": "%v5"},
   {"op": "impact",
    "inputs":
    ["0x0c",

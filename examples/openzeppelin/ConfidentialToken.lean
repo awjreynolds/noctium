@@ -23,7 +23,7 @@ noctium_witness_circuit registerAccount where
   public pk : JubjubPoint
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
   let derivedAccountId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   prove eq(accountId, derivedAccountId)
@@ -47,11 +47,11 @@ noctium_witness_circuit creditPending expose checkedCircuit where
   let previousC1 : JubjubPoint := jubjubFromCoordinates(previousC1X, previousC1Y)
   let previousC2 : JubjubPoint := jubjubFromCoordinates(previousC2X, previousC2Y)
   let valueField : Native := cast(Native, value)
-  let valuePoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(valueField))
+  let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(valueField))
   let countHash : Bytes32 := persistentHashNative(cast(Native, epoch))
-  let balanceR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let balanceR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("credit_balance"), recipient, countHash])))
-  let memoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("credit_memo"), recipient, countHash])))
   prove eq(eq(jubjubScalarToNative(balanceR), 0), false)
   prove eq(eq(jubjubScalarToNative(memoR), 0), false)
@@ -88,7 +88,7 @@ noctium_witness_circuit sweepPending where
   public pendingC2Y : Native
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
   let derivedAccountId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   let balanceC1 : JubjubPoint := jubjubFromCoordinates(balanceC1X, balanceC1Y)
@@ -129,7 +129,7 @@ noctium_witness_circuit transferValue expose checkedCircuit where
     jubjubFromCoordinates(balanceC2X, balanceC2Y))
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
   let derivedAccountId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let ownerPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   let ownerC1 : JubjubPoint := jubjubFromCoordinates(balanceC1X, balanceC1Y)
@@ -138,10 +138,10 @@ noctium_witness_circuit transferValue expose checkedCircuit where
   let recipientC2 : JubjubPoint := jubjubFromCoordinates(pendingC2X, pendingC2Y)
   let valueField : Native := cast(Native, value)
   let remaining : UInt 248 := sub(plaintext, cast(UInt 248, value))
-  let valuePoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(valueField))
+  let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(valueField))
   let debitHash : Bytes32 := persistentHashVector32([
     seed, bytes32("debit_balance")])
-  let debitR : JubjubScalar := jubjubScalarFromNative(degradeToNative(debitHash))
+  let debitR : JubjubScalar := reduceToJubjubScalar(degradeToNative(debitHash))
   prove eq(eq(jubjubScalarToNative(debitR), 0), false)
   let nextOwnerC1 : JubjubPoint := jubjubAdd(ownerC1, jubjubNeg(jubjubMulGenerator(debitR)))
   let nextOwnerC2 : JubjubPoint := jubjubAdd(ownerC2,
@@ -149,16 +149,16 @@ noctium_witness_circuit transferValue expose checkedCircuit where
   let recovered : JubjubPoint := jubjubAdd(nextOwnerC2,
     jubjubNeg(jubjubMul(nextOwnerC1, encryptionScalar)))
   let remainingPoint : JubjubPoint := jubjubMulGenerator(
-    jubjubScalarFromNative(cast(Native, remaining)))
+    reduceToJubjubScalar(cast(Native, remaining)))
   let countHash : Bytes32 := persistentHashNative(cast(Native, epoch))
-  let creditR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let creditR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("credit_balance"), recipient, countHash])))
   prove eq(eq(jubjubScalarToNative(creditR), 0), false)
   let nextRecipientC1 : JubjubPoint := jubjubAdd(
     recipientC1, jubjubMulGenerator(creditR))
   let nextRecipientC2 : JubjubPoint := jubjubAdd(
     jubjubAdd(recipientC2, valuePoint), jubjubMul(recipientPk, creditR))
-  let memoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let memoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("credit_memo"), recipient, countHash])))
   prove eq(eq(jubjubScalarToNative(memoR), 0), false)
   let ephemeral : JubjubPoint := jubjubMulGenerator(memoR)
@@ -172,7 +172,7 @@ noctium_witness_circuit transferValue expose checkedCircuit where
   prove eq(eq(recipientPk, identity), false)
   prove eq(jubjubAdd(ownerC2,
     jubjubNeg(jubjubMul(ownerC1, encryptionScalar))),
-    jubjubMulGenerator(jubjubScalarFromNative(cast(Native, plaintext))))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext))))
   prove eq(recovered, remainingPoint)
   prove eq(eq(recipient, bytes32("")), false)
   output ownerKeyX : Native := disclose(jubjubX(ownerPk))
@@ -205,30 +205,30 @@ noctium_witness_circuit debitBalance expose checkedCircuit where
     jubjubFromCoordinates(balanceC2X, balanceC2Y))
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
   let derivedAccountId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let ownerPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   let ownerC1 : JubjubPoint := jubjubFromCoordinates(balanceC1X, balanceC1Y)
   let ownerC2 : JubjubPoint := jubjubFromCoordinates(balanceC2X, balanceC2Y)
   let remaining : UInt 248 := sub(plaintext, cast(UInt 248, value))
   let valueField : Native := cast(Native, value)
-  let valuePoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(valueField))
+  let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(valueField))
   let debitHash : Bytes32 := persistentHashVector32([
     seed, bytes32("debit_balance")])
-  let debitR : JubjubScalar := jubjubScalarFromNative(degradeToNative(debitHash))
+  let debitR : JubjubScalar := reduceToJubjubScalar(degradeToNative(debitHash))
   let nextC1 : JubjubPoint := jubjubAdd(ownerC1, jubjubNeg(jubjubMulGenerator(debitR)))
   let nextC2 : JubjubPoint := jubjubAdd(ownerC2,
     jubjubNeg(jubjubAdd(valuePoint, jubjubMul(ownerPk, debitR))))
   let recovered : JubjubPoint := jubjubAdd(nextC2,
     jubjubNeg(jubjubMul(nextC1, encryptionScalar)))
   let remainingPoint : JubjubPoint := jubjubMulGenerator(
-    jubjubScalarFromNative(cast(Native, remaining)))
+    reduceToJubjubScalar(cast(Native, remaining)))
   prove eq(accountId, derivedAccountId)
   prove eq(eq(ownerPk, identity), false)
   prove eq(eq(jubjubScalarToNative(debitR), 0), false)
   prove eq(jubjubAdd(ownerC2,
     jubjubNeg(jubjubMul(ownerC1, encryptionScalar))),
-    jubjubMulGenerator(jubjubScalarFromNative(cast(Native, plaintext))))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext))))
   prove eq(recovered, remainingPoint)
   output keyX : Native := disclose(jubjubX(ownerPk))
   output keyY : Native := disclose(jubjubY(ownerPk))
@@ -251,7 +251,7 @@ noctium_witness_circuit approveEscrow expose checkedCircuit where
   public previousOwnerC2 : JubjubPoint
   let identity : JubjubPoint := jubjubFromCoordinates(0, 1)
   let derivedAccountId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let ownerPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   let refundedC1 : JubjubPoint := jubjubAdd(balanceC1, previousOwnerC1)
@@ -259,15 +259,15 @@ noctium_witness_circuit approveEscrow expose checkedCircuit where
   let plaintext : UInt 248 := witness plaintextBalance(refundedC1, refundedC2)
   let remaining : UInt 248 := sub(plaintext, cast(UInt 248, value))
   let valueField : Native := cast(Native, value)
-  let valuePoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(valueField))
+  let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(valueField))
   let seed : Bytes32 := witness freshSeed()
-  let debitR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let debitR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("approve_debit")])))
-  let spenderR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let spenderR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("approve_spender_ct")])))
-  let ownerR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let ownerR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("approve_owner_ct")])))
-  let ownerMemoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let ownerMemoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([seed, bytes32("approve_owner_memo")])))
   prove eq(eq(jubjubScalarToNative(debitR), 0), false)
   prove eq(eq(jubjubScalarToNative(spenderR), 0), false)
@@ -280,7 +280,7 @@ noctium_witness_circuit approveEscrow expose checkedCircuit where
   let recovered : JubjubPoint := jubjubAdd(newBalanceC2,
     jubjubNeg(jubjubMul(newBalanceC1, encryptionScalar)))
   let remainingPoint : JubjubPoint := jubjubMulGenerator(
-    jubjubScalarFromNative(cast(Native, remaining)))
+    reduceToJubjubScalar(cast(Native, remaining)))
   let spenderC1 : JubjubPoint := jubjubMulGenerator(spenderR)
   let spenderC2 : JubjubPoint := jubjubAdd(
     valuePoint, jubjubMul(spenderPk, spenderR))
@@ -297,7 +297,7 @@ noctium_witness_circuit approveEscrow expose checkedCircuit where
   prove eq(eq(spenderPk, identity), false)
   prove eq(jubjubAdd(refundedC2,
     jubjubNeg(jubjubMul(refundedC1, encryptionScalar))),
-    jubjubMulGenerator(jubjubScalarFromNative(cast(Native, plaintext))))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, plaintext))))
   prove eq(recovered, remainingPoint)
   output ownerKeyX : Native := disclose(jubjubX(ownerPk))
   output ownerKeyY : Native := disclose(jubjubY(ownerPk))
@@ -341,7 +341,7 @@ noctium_witness_circuit transferFromEscrow where
   public pendingC2 : JubjubPoint
   public creditEpoch : UInt 64
   let derivedSpenderId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedSpenderPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   prove eq(spenderId, derivedSpenderId)
@@ -349,19 +349,19 @@ noctium_witness_circuit transferFromEscrow where
   let escrowAmount : UInt 128 := cast(UInt 128, plaintextWide)
   prove eq(jubjubAdd(spenderC2,
     jubjubNeg(jubjubMul(spenderC1, encryptionScalar))),
-    jubjubMulGenerator(jubjubScalarFromNative(cast(Native, escrowAmount))))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, escrowAmount))))
   let spendSeed : Bytes32 := witness freshSeed()
   let remaining : UInt 128 := sub(escrowAmount, value)
   let valueField : Native := cast(Native, value)
-  let valuePoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(valueField))
+  let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(valueField))
   let spendEpochBytes : Bytes32 := toBytes32(cast(Native, spendEpoch))
-  let spenderR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let spenderR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([spendSeed, bytes32("spend_escrow_spender"), fromAddress,
       spenderId, spendEpochBytes])))
-  let ownerR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let ownerR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([spendSeed, bytes32("spend_escrow_owner"), fromAddress,
       spenderId, spendEpochBytes])))
-  let ownerMemoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let ownerMemoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([spendSeed, bytes32("spend_owner_memo"), fromAddress,
       spenderId, spendEpochBytes])))
   let nextSpenderC1 : JubjubPoint := jubjubAdd(
@@ -381,12 +381,12 @@ noctium_witness_circuit transferFromEscrow where
   let spendRecovered : JubjubPoint := jubjubAdd(nextSpenderC2,
     jubjubNeg(jubjubMul(nextSpenderC1, encryptionScalar)))
   let remainingPoint : JubjubPoint := jubjubMulGenerator(
-    jubjubScalarFromNative(cast(Native, remaining)))
+    reduceToJubjubScalar(cast(Native, remaining)))
   let creditSeed : Bytes32 := witness freshSeed()
   let creditCountHash : Bytes32 := persistentHashNative(cast(Native, creditEpoch))
-  let creditR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let creditR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([creditSeed, bytes32("credit_balance"), to, creditCountHash])))
-  let creditMemoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let creditMemoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([creditSeed, bytes32("credit_memo"), to, creditCountHash])))
   let nextPendingC1 : JubjubPoint := jubjubAdd(pendingC1, jubjubMulGenerator(creditR))
   let nextPendingC2 : JubjubPoint := jubjubAdd(
@@ -433,7 +433,7 @@ noctium_witness_circuit burnFromEscrow expose checkedCircuit where
   public ownerC2 : JubjubPoint
   public spendEpoch : UInt 64
   let derivedSpenderId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedSpenderPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   prove eq(spenderId, derivedSpenderId)
@@ -441,19 +441,19 @@ noctium_witness_circuit burnFromEscrow expose checkedCircuit where
   let escrowAmount : UInt 128 := cast(UInt 128, plaintextWide)
   prove eq(jubjubAdd(spenderC2,
     jubjubNeg(jubjubMul(spenderC1, encryptionScalar))),
-    jubjubMulGenerator(jubjubScalarFromNative(cast(Native, escrowAmount))))
+    jubjubMulGenerator(reduceToJubjubScalar(cast(Native, escrowAmount))))
   let spendSeed : Bytes32 := witness freshSeed()
   let remaining : UInt 128 := sub(escrowAmount, value)
   let valueField : Native := cast(Native, value)
-  let valuePoint : JubjubPoint := jubjubMulGenerator(jubjubScalarFromNative(valueField))
+  let valuePoint : JubjubPoint := jubjubMulGenerator(reduceToJubjubScalar(valueField))
   let spendEpochBytes : Bytes32 := toBytes32(cast(Native, spendEpoch))
-  let spenderR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let spenderR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([spendSeed, bytes32("spend_escrow_spender"), fromAddress,
       spenderId, spendEpochBytes])))
-  let ownerR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let ownerR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([spendSeed, bytes32("spend_escrow_owner"), fromAddress,
       spenderId, spendEpochBytes])))
-  let ownerMemoR : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let ownerMemoR : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([spendSeed, bytes32("spend_owner_memo"), fromAddress,
       spenderId, spendEpochBytes])))
   let nextSpenderC1 : JubjubPoint := jubjubAdd(
@@ -473,7 +473,7 @@ noctium_witness_circuit burnFromEscrow expose checkedCircuit where
   let spendRecovered : JubjubPoint := jubjubAdd(nextSpenderC2,
     jubjubNeg(jubjubMul(nextSpenderC1, encryptionScalar)))
   let remainingPoint : JubjubPoint := jubjubMulGenerator(
-    jubjubScalarFromNative(cast(Native, remaining)))
+    reduceToJubjubScalar(cast(Native, remaining)))
   prove eq(spendRecovered, remainingPoint)
   output spenderKeyX : Native := disclose(jubjubX(derivedSpenderPk))
   output spenderKeyY : Native := disclose(jubjubY(derivedSpenderPk))
@@ -496,7 +496,7 @@ noctium_witness_circuit clearMemoInput expose checkedCircuit where
   public accountId : Bytes32
   public expectedEpoch : UInt 64
   let derivedAccountId : Bytes32 := persistentHash32(accountSecret)
-  let encryptionScalar : JubjubScalar := jubjubScalarFromNative(degradeToNative(
+  let encryptionScalar : JubjubScalar := reduceToJubjubScalar(degradeToNative(
     persistentHashVector32([bytes32("ElGamal:secretToScalar"), encryptionSecret])))
   let derivedPk : JubjubPoint := jubjubMulGenerator(encryptionScalar)
   prove eq(accountId, derivedAccountId)

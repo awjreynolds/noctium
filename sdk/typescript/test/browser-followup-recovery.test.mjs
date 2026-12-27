@@ -5,11 +5,12 @@ import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {pathToFileURL} from "node:url"
+import {changedParameters} from "./proof/scalar-fixture.mjs"
 
 const source = new URL("../../web/tests/transaction-replay.mjs", import.meta.url)
 const sdk = new URL("../dist/index.js", import.meta.url).href
 const host = new URL("../dist/transaction-host.js", import.meta.url).href
-const k7 = new URL("./proof/k7.mjs", import.meta.url).href
+const scalarFixture = new URL("./proof/scalar-fixture.mjs", import.meta.url).href
 const encode = value => new TextEncoder().encode(JSON.stringify(value))
 const decode = bytes => JSON.parse(new TextDecoder().decode(bytes))
 const digest = letter => letter.repeat(64)
@@ -23,7 +24,11 @@ const observed = {event: "Call", transactionId: secondTx, contractAddress, heigh
   contractStateSha256: digest("3")}
 const deployment = {...observed, event: "Deploy", transactionId: deployTx, height: "2", blockHash: digest("6")}
 
-async function loadWorker(t, mockResume = false) {
+const refusedCalls = JSON.parse(await readFile(new URL("./refused-calls.json", import.meta.url)))
+const refusals = {crossedIdRefused: true, noRecordRefused: true, staleStateRefused: true,
+  changedParametersRefused: true}
+
+async function loadWorker(t, mockResume = false, mockRefusals = true) {
   const dir = await mkdtemp(join(tmpdir(), "noctium-followup-"))
   t.after(() => rm(dir, {recursive: true, force: true}))
   let sourceText = await readFile(source, "utf8")
@@ -35,17 +40,30 @@ async function loadWorker(t, mockResume = false) {
     sourceText = sourceText.replace(entry, "const resume = (...args) => globalThis.fixture.resume(...args)\n" +
       "async function realResume(descriptor, journal, dropAck) {")
   }
+  if (mockRefusals) {
+    const entry = "async function checkRefusedAttempts({"
+    assert.ok(sourceText.includes(entry))
+    sourceText = sourceText.replace(entry, "const checkRefusedAttempts = () => globalThis.fixture.refuse()\n" +
+      "async function realRefusals({")
+  }
   const modules = {
     "package.json": '{"type":"module"}',
-    "worker.mjs": sourceText.replace(launch, "export {checkFollowupWorker, committedJournal, run, runRecoveredFollowup}"),
-    "k7.mjs": `export * from ${JSON.stringify(k7)}`,
+    "worker.mjs": sourceText.replace(launch, `${mockRefusals ? "const checkRefusals = realRefusals" : "const checkRefusals = checkRefusedAttempts"}
+      export const failureCode = () => failure
+      export {checkFollowupWorker, checkRefusals, committedJournal, run, runRecoveredFollowup}`),
+    "scalar-fixture.mjs": `export * from ${JSON.stringify(scalarFixture)}`,
     "noctium_witness.js": `export default function init() { globalThis.fixture.effects.push("init") }
-      export const AuthenticatedWitness = null, BrowserClient = null
+      export const AuthenticatedWitness = null
+      export const BrowserClient = {recover(...args) { return globalThis.fixture.open(...args) }}
       export const BrowserContractTarget = {restoreDeployment(...args) { return globalThis.fixture.restore(...args) }}`,
     "browser-localnet.js": `export const Journal = {open(id) { return globalThis.fixture.open(id) }}
+      export const chainParameters = async () => {
+        globalThis.fixture.askParameters?.()
+        return new Uint8Array(791)
+      }
       export function providerReply(...args) { return globalThis.fixture.provider(...args) }`,
-    "transaction.mjs": `export const proveTransaction = null, witnessInterrupted = null
-      export function proveRetainedTransaction() { return globalThis.fixture.prove() }
+    "transaction.mjs": `export const witnessInterrupted = null
+      export function proveTransaction() { return globalThis.fixture.prove() }
       export function browserAttempt(options) { return globalThis.fixture.attempt(options) }`,
     "TypedWitness.ScalarWitness.claim.js": `import {entrypoint, integer, noResult, record} from ${JSON.stringify(sdk)}
       export const binding = {profile: "test", contract: "ScalarWitness", entrypoint: "claim"}
@@ -110,7 +128,7 @@ function fixture(fault, pending = false) {
     casCounts: {created: 0, cached: 0},
     close() { effects.push("journal closed") }
   }
-  return {effects, journal, entries, open(id) {
+  return {effects, journal, entries, async refuse() { effects.push("refusals"); return refusals }, open(id) {
     assert.equal(id, runId)
     effects.push("journal opened")
     return journal
@@ -172,9 +190,9 @@ test("a fresh browser worker recovers the second checkpoint through generated re
   globalThis.location = new URL(workerURL + "&recoverFollowup=1")
   t.after(() => { delete globalThis.location; delete globalThis.fixture })
   const expected = ["init", "journal opened", "load " + deployId, "second client opened", "load " + secondId,
-    "chain.observe.v1", "persist Committed", "cell read", "second client closed", "target closed", "journal closed"]
+    "chain.observe.v1", "persist Committed", "cell read", "second client closed", "refusals", "target closed", "journal closed"]
   globalThis.fixture = fixture()
-  assert.deepEqual(await run(), {passed: true, receipt, observed})
+  assert.deepEqual(await run(), {passed: true, receipt, observed, refusals})
   assert.deepEqual(globalThis.fixture.effects, expected)
   for (const [fault, error, last] of [
     ["load", /provider_failed/, "second client opened"],
@@ -187,7 +205,9 @@ test("a fresh browser worker recovers the second checkpoint through generated re
   ]) await t.test(fault, async () => {
     globalThis.fixture = fixture(fault)
     await assert.rejects(run(), error)
-    assert.deepEqual(globalThis.fixture.effects, [...expected.slice(0, expected.indexOf(last) + 1), ...expected.slice(-3)])
+    assert.deepEqual(globalThis.fixture.effects, [...expected.slice(0, expected.indexOf(last) + 1), "second client closed",
+      // The checkpoints are compared last, after the refused attempts.
+      ...(fault === "original checkpoint" ? ["refusals"] : []), "target closed", "journal closed"])
   })
 })
 
@@ -198,11 +218,11 @@ test("the cold browser worker commits Accepted once and reloads the same committ
   globalThis.location = new URL(workerURL + "&recoverFollowup=1")
   t.after(() => { delete globalThis.location; delete globalThis.fixture })
   globalThis.fixture = fixture(undefined, true)
-  assert.deepEqual(await run(), {passed: true, receipt, observed})
+  assert.deepEqual(await run(), {passed: true, receipt, observed, refusals})
   const opened = ["second client opened", "load " + secondId, "chain.observe.v1"]
   const closed = ["persist Committed", "cell read", "second client closed"]
   assert.deepEqual(globalThis.fixture.effects, ["init", "journal opened", "load " + deployId, ...opened,
-    "persist Accepted", "persist Accepted", "CAS", ...closed, ...opened, ...closed, "target closed", "journal closed"])
+    "persist Accepted", "persist Accepted", "CAS", ...closed, ...opened, ...closed, "refusals", "target closed", "journal closed"])
   assert.equal(globalThis.fixture.entries.get("attempt/" + secondId).revision, 4n)
   assert.equal(globalThis.fixture.entries.get("state/noctium").revision, 2n)
   for (const [fault, error, casCount] of [
@@ -230,8 +250,9 @@ test("only the dropped-first-ack writer interrupts its second Call at durable ac
     let retained = state
     const target = {
       contractAddress() { return contractAddress },
-      beginWitness(_state, _descriptor, _srs, bytes) {
+      beginWitness(_state, _descriptor, parameters, _srs, bytes) {
         const {hostContext} = decode(bytes)
+        assert.equal(parameters.length, 791)
         return {advance: () => encode({status: "need_host", request: {attemptId: hostContext.attemptId,
           operation: "private_state.read.v1", capability: "private", name: "cache"}}),
         cancelToState: () => state, free() {}}
@@ -265,7 +286,7 @@ test("only the dropped-first-ack writer interrupts its second Call at durable ac
         digest: createHash("sha256").update(bytes).digest("hex"), bytes})
     }
     globalThis.fixture = {
-      prove() { return {startCallClient: () => call, free() {}} },
+      prove() { return {proved: {startCallClient: () => call, free() {}}, result: null} },
       async continue(worker, attemptId, options) {
         assert.equal(options !== undefined, dropAck)
         activeId = attemptId
@@ -302,7 +323,8 @@ test("only the dropped-first-ack writer interrupts its second Call at durable ac
     }
     const attemptIds = [deployId, firstId]
     const beforeContinuation = await committedJournal(journal, attemptIds, "noctium")
-    const operation = runRecoveredFollowup({target, client, config: {binding: {entrypoint: "claim"},
+    const operation = runRecoveredFollowup({target, client,
+      descriptor: encode({policy: {networkId: "undeployed", maxDust: "1"}}), config: {binding: {entrypoint: "claim"},
       hostContext: {namespace: "noctium"}}, journal, deployment, call: {...observed, height: "3", transactionId: firstTx},
       attemptIds, beforeContinuation, dropAck})
     if (fault) await assert.rejects(operation, fault === "undurable" ? /follow-up did not stop at durable acceptance/ : /wrong progress cancellation/)
@@ -316,9 +338,9 @@ test("only the dropped-first-ack writer interrupts its second Call at durable ac
 })
 
 test("the preceding worker checks inclusion and terminates the independently launched recovery worker", async t => {
-  const {run, checkFollowupWorker} = await loadWorker(t, true)
+  const {run, checkFollowupWorker, failureCode} = await loadWorker(t, true)
   const later = {...observed, finalizedHeight: "7", finalizedHash: digest("9")}
-  let reply = {passed: true, receipt, observed: later}
+  let reply = {passed: true, receipt, observed: later, refusals}
   let dropAck = false
   let closed = 0
   const effects = []
@@ -342,13 +364,111 @@ test("the preceding worker checks inclusion and terminates the independently lau
     terminate() { ++closed }
   }
   t.after(() => { delete globalThis.location; delete globalThis.Worker; delete globalThis.fixture })
-  assert.deepEqual(await run(), report)
+  assert.deepEqual(await run(), {...report, ...refusals})
   assert.deepEqual(effects, ["init", "original worker finalized", "journal closed", "second worker opened"])
   dropAck = true
-  assert.deepEqual(await run(), {...report, followupPrivateCommitInterrupted: true, followupReceipt: later})
+  assert.deepEqual(await run(), {...report, ...refusals, followupPrivateCommitInterrupted: true, followupReceipt: later})
   reply = {...reply, observed: {...observed, extrinsicIndex: 3}}
   await assert.rejects(checkFollowupWorker(followup), /changed retry inclusion/)
   reply = {...reply, receipt: {...receipt, attemptId: firstId}, observed}
   await assert.rejects(checkFollowupWorker(followup), /crossed follow-up recovery/)
-  assert.equal(closed, 4)
+  reply = {...reply, receipt}
+  for (const name of Object.keys(refusals)) for (const bad of [undefined, false, 1]) {
+    reply = {...reply, refusals: {...refusals, [name]: bad}}
+    await assert.rejects(checkFollowupWorker(followup), /skipped a refusal/)
+  }
+  // A refusal keeps its own code in the parent worker. Any other text stays a follow-up failure.
+  for (const [error, code] of [["private text", "browser_setup_failed"], ["browser_no_record_failed", "browser_no_record_failed"]]) {
+    reply = {passed: false, error}
+    await assert.rejects(checkFollowupWorker(followup), /crossed follow-up recovery/)
+    assert.equal(failureCode(), code)
+  }
+  assert.equal(closed, 18)
+})
+
+test("each refused browser attempt fails under its own code", async t => {
+  const {checkRefusals, failureCode} = await loadWorker(t, false, false)
+  t.after(() => { delete globalThis.fixture; delete globalThis.indexedDB })
+  const deleted = []
+  globalThis.indexedDB = {deleteDatabase(name) { deleted.push(name) }}
+  const record = {attemptId: firstId, transactionId: firstTx, contractAddress, event: "Call", context: Uint8Array.of(1)}
+  async function check(change = {}) {
+    const real = {read: async () => undefined}, empty = {read: async () => undefined, close() {}}
+    const seen = [], fields = [], requests = []
+    let durable = "same", field
+    globalThis.fixture = {
+      // The worker opens an empty journal by ID and a refused client by its three arguments.
+      open(...args) {
+        if (args.length === 1) return empty
+        const [, , claimed] = args
+        return {claimed, request: () => [], free() {}, status: () => encode({status: "step_error",
+          error: claimed === firstTx ? "noctium_client_NoRecord" : "noctium_client_Identity", ...change.status?.(claimed)})}
+      },
+      attempt({client, attemptId, journal, provider}) {
+        return {
+          async recover(id) {
+            if (client.first) return provider("chain.observe.v1")
+            assert.equal(id, client.claimed)
+            seen.push([id === firstTx ? "same" : id === deployTx ? "deploy" : "random", journal === empty ? "empty" : "real"])
+            if (change.durable) durable = "changed"
+            throw Object.assign(Error(), {attemptId, code: id === firstTx ? "no_record" : "uncertain", ...change.recover?.(id)})
+          },
+          async submit() {
+            await provider("chain.snapshot.v1")
+            if (change.funding?.(field)) await provider("funding.native.v1")
+            const code = field === "bridgeMinimum" ? "chain_parameters_changed" : "stale_state"
+            throw Object.assign(Error(), {code: change.call?.(field) || code})
+          }
+        }
+      },
+      provider(operation) { requests.push(operation) },
+      askParameters() { requests.push("chain.parameters.v1") },
+      prove: () => ({proved: {startCallClient: () => ({free() {}}), free() {}}, result: null}),
+      async continue(worker, attemptId) {
+        const call = await worker.openCall({public: {expected: "18"}, private: {seed: "9"}})
+        assert.equal(call.attemptId, attemptId)
+        try { return await call.transaction.submit() } finally { call.close() }
+      }
+    }
+    const target = {
+      recoverClient: () => ({first: true, takeState: () => ({free() {}}), free() {}}),
+      beginWitness(_state, _descriptor, parameters) {
+        field = ["bridgeMinimum", "feePrice"].find(name => {
+          const changed = changedParameters(new Uint8Array(791), name)
+          return changed.every((byte, index) => byte === parameters[index])
+        })
+        fields.push(field)
+        return {free() {}}
+      }
+    }
+    const result = await checkRefusals({target, descriptor: encode({policy: {networkId: "undeployed", maxDust: "1"}}),
+      journal: real, record, deployment, config: {binding: {entrypoint: "claim"}, hostContext: {}},
+      durable: async () => durable})
+    assert.deepEqual(seen, [["deploy", "real"], ["random", "real"], ["same", "empty"]])
+    assert.deepEqual(fields, [undefined, "bridgeMinimum", "feePrice"])
+    assert.deepEqual(requests, refusedCalls)
+    return result
+  }
+  assert.deepEqual(await check(), refusals)
+  assert.match(deleted[0], /^noctium-localnet-[0-9a-f]{32}$/)
+  const crossed = id => id !== firstTx, unknown = id => id === firstTx
+  for (const [change, code] of [
+    [{recover: id => crossed(id) && {code: "no_record"}}, "browser_crossed_id_failed"],
+    [{recover: id => crossed(id) && {attemptId: secondId}}, "browser_crossed_id_failed"],
+    [{status: id => crossed(id) && {error: "noctium_client_NoRecord"}}, "browser_crossed_id_failed"],
+    [{durable: true}, "browser_crossed_id_failed"],
+    [{recover: id => unknown(id) && {code: "uncertain"}}, "browser_no_record_failed"],
+    [{status: id => unknown(id) && {receipt: {}}}, "browser_no_record_failed"],
+    [{call: field => !field && "invalid_reply"}, "browser_stale_state_failed"],
+    [{funding: field => !field}, "browser_stale_state_failed"],
+    ...["bridgeMinimum", "feePrice"].flatMap(name => [
+      [{call: field => field === name && "invalid_reply"}, "browser_changed_parameters_failed"],
+      [{funding: field => field === name}, "browser_changed_parameters_failed"]
+    ]),
+    [{call: field => field && "stale_state"}, "browser_changed_parameters_failed"],
+    [{call: field => field && "chain_parameters_changed"}, "browser_changed_parameters_failed"]
+  ]) {
+    await assert.rejects(check(change))
+    assert.equal(failureCode(), code)
+  }
 })

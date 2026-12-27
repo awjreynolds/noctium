@@ -37,6 +37,6 @@ The [native runtime case](../../runtime/tests/native_helper_branches.rs) uses th
 
 Source guards cover early returns, lazy expression failures, lexical scope, unit assertions, aggregate results and private control rejection. Straight-line helper artifacts and an existing guarded-partial contract supply byte-comparison checks for the shared transformation.
 
-The 71-job compiler/Claim build and the helper, control and component-disclosure checks pass. The native case passes in 0.01 seconds. Its relation contains 16 instructions, one public Native input, one private Bool input and one return binding. Three existing straight-line helper relations and the existing guarded-partial contract's relation/plan remain byte-identical. These counts do not measure K or proving time.
+The 71-job compiler/Claim build and the helper, control and component-disclosure checks pass. The native case passes. Its relation contains 16 instructions, one public Native input, one private Bool input and one return binding. Three existing straight-line helper relations and the existing guarded-partial contract's relation/plan remain byte-identical. These counts do not measure K or proving time.
 
 These checks do not establish whole-compiler preservation or full structured-effect equivalence. No new keys, proofs, deployments, K benchmark or portable SDK qualification accompanies this slice.

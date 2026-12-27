@@ -118,7 +118,7 @@ mod staged_upgrade_audit {
             NetworkPolicy {
                 network_id: "undeployed".into(),
                 genesis: DEVELOPMENT_GENESIS.into(),
-                spec_version: 2_001_100,
+                spec_version: 3_000_000,
                 transaction_version: 4,
                 profile: crate::profile::NAME.into(),
                 max_dust: 10u128.pow(22),
@@ -218,6 +218,7 @@ mod staged_upgrade_audit {
 
     #[cfg(test)]
     mod tests {
+        use crate::refusal::refused;
         use super::{MaintenanceInclusion, check_inventory};
 
         fn staged_inclusions() -> [MaintenanceInclusion; 2] {
@@ -251,33 +252,48 @@ mod staged_upgrade_audit {
                 transaction_id: "extra transaction".into(),
                 extrinsic_hash: "extra extrinsic".into(),
             };
-            assert!(check_inventory(&[first, second, extra], &staged_inclusions()).is_err());
+            refused(
+                check_inventory(&[first, second, extra], &staged_inclusions()),
+                "maintenance inclusions differ from the two staged receipts",
+            );
         }
 
         #[test]
         fn rejects_duplicate_maintenance_inclusion() {
             let [first, second] = staged_inclusions();
             let [duplicate, _] = staged_inclusions();
-            assert!(check_inventory(&[first, duplicate, second], &staged_inclusions()).is_err());
+            refused(
+                check_inventory(&[first, duplicate, second], &staged_inclusions()),
+                "maintenance inclusions differ from the two staged receipts",
+            );
         }
 
         #[test]
         fn rejects_missing_maintenance_inclusion() {
             let [first, _] = staged_inclusions();
-            assert!(check_inventory(&[first], &staged_inclusions()).is_err());
+            refused(
+                check_inventory(&[first], &staged_inclusions()),
+                "maintenance inclusions differ from the two staged receipts",
+            );
         }
 
         #[test]
         fn rejects_changed_maintenance_extrinsic_index() {
             let mut found = staged_inclusions();
             found[1].index += 1;
-            assert!(check_inventory(&found, &staged_inclusions()).is_err());
+            refused(
+                check_inventory(&found, &staged_inclusions()),
+                "maintenance inclusions differ from the two staged receipts",
+            );
         }
 
         #[test]
         fn rejects_reordered_maintenance_inclusions() {
             let [first, second] = staged_inclusions();
-            assert!(check_inventory(&[second, first], &staged_inclusions()).is_err());
+            refused(
+                check_inventory(&[second, first], &staged_inclusions()),
+                "maintenance inclusions differ from the two staged receipts",
+            );
         }
     }
 }

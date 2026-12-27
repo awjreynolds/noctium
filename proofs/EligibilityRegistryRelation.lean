@@ -27,24 +27,24 @@ def program : Program := {
     .assert (.reference "%v4"),
     .impact (.immediate one) [.immediate (scalar 48)],
     .impact (.immediate one) [.immediate (scalar 80), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate zero],
+      .immediate one, .immediate zero],
     .impact (.immediate one) [.immediate (scalar 12), .immediate one,
       .immediate (scalar (Field.modulus - 2)), .reference "%input_registeredBeneficiary"],
     .impact (.immediate one) [.immediate (scalar 48)],
     .impact (.immediate one) [.immediate (scalar 80), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate one],
+      .immediate one, .immediate one],
     .impact (.immediate one) [.immediate (scalar 12), .immediate one,
       .immediate (scalar (Field.modulus - 2)), .reference "%input_registeredTag"],
     .impact (.immediate one) [.immediate (scalar 48)],
     .impact (.immediate one) [.immediate (scalar 80), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate (scalar 2)],
+      .immediate one, .immediate (scalar 2)],
     .impact (.immediate one) [.immediate (scalar 12), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .reference "%input_spent"],
+      .immediate one, .reference "%input_spent"],
     .impact (.immediate one) [.immediate (scalar 16), .immediate one, .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate (scalar 2)],
+      .immediate one, .immediate (scalar 2)],
     .select (.immediate one) (.immediate one) (.immediate zero) "%v5",
     .impact (.immediate one) [.immediate (scalar 17), .immediate one, .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .reference "%v5"],
+      .immediate one, .reference "%v5"],
     .impact (.immediate one) [.immediate (scalar 145)],
     .output []],
   outputArity := 0
@@ -57,10 +57,10 @@ def streams (credential registered registeredTag : Scalar) (used : _root_.Bool) 
 /-- Three public reads, the write of true to slot two, then the insert. -/
 def groups (registered registeredTag : Scalar) (used : _root_.Bool) : List (List Scalar) :=
   let field := scalar (Field.modulus - 2)
-  [[scalar 48], [scalar 80, one, field, zero], [scalar 12, one, field, registered],
-   [scalar 48], [scalar 80, one, field, one], [scalar 12, one, field, registeredTag],
-   [scalar 48], [scalar 80, one, field, scalar 2], [scalar 12, one, field, bit used],
-   [scalar 16, one, one, field, scalar 2], [scalar 17, one, one, field, one], [scalar 145]]
+  [[scalar 48], [scalar 80, one, one, zero], [scalar 12, one, field, registered],
+   [scalar 48], [scalar 80, one, one, one], [scalar 12, one, field, registeredTag],
+   [scalar 48], [scalar 80, one, one, scalar 2], [scalar 12, one, one, bit used],
+   [scalar 16, one, one, one, scalar 2], [scalar 17, one, one, one, one], [scalar 145]]
 
 theorem program_skips (w : Assignment) : program.skips w = List.replicate 12 none := by rfl
 

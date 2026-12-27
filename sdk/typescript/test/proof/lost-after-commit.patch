@@ -1,13 +1,13 @@
 --- native.mjs
 +++ lost-after-commit.mjs
-@@ -1679,5 +1679,5 @@
+@@ -1785,5 +1785,5 @@
      const statePath = join(localnetConfig.journalDirectory, 'state.json');
      const targetStatePath = join(targetJournalDirectory, 'state.json');
 -    let deployed, callBaseRevision, loss, acknowledgedHead;
 +    let deployed, callBaseRevision, loss, acknowledgedHead, committedReply;
-     let stagedWitnessCancelled = false, stagedWitnessRefused = false, callQualified = false;
+     let stagedWitnessCancelled = false, stagedWitnessRefused = false, signingRefused = false, callQualified = false;
      transactionHost = openTransactionHost({
-@@ -1806,4 +1806,10 @@
+@@ -1913,4 +1913,10 @@
              ...attempt,
              result: null,
 +            transaction: {
@@ -18,21 +18,22 @@
 +            },
              async close() {
                callQualified = await attempt.close();
-@@ -1824,9 +1830,12 @@
+@@ -1931,5 +1937,5 @@
        },
      });
 -    const scenario = await runFresh(async () => transactionHost, callAttempt, dropAck,
 +    const scenario = await runFresh(async () => transactionHost, callAttempt, true,
        {attemptId: refusedAttempt, cancelledAttemptId: cancelledAttempt});
      assert.equal(stagedWitnessCancelled, true);
-     assert.equal(stagedWitnessRefused, true);
+@@ -1937,4 +1943,7 @@
+     assert.equal(signingRefused, true);
      assert.equal(callQualified, true);
 +    assert.equal(scenario.receipt, undefined);
 +    assert.equal(committedReply.attemptId, callAttempt);
 +    await assert.rejects(transactionHost.transport.deploy({}), {code: 'unavailable_capability'});
      const lostInitialPersistAcknowledgementRecovered = dropAck && callQualified;
      assert.deepEqual(scenario.calls, providerCalls);
-@@ -1846,5 +1855,5 @@
+@@ -1954,5 +1963,5 @@
        assert.ok(BigInt(recovered.receipt.finalizedHeight) > BigInt(acknowledgedHead),
          'recovery must observe a later finalized head');
 -      assert.ok(receiptIdentity(scenario.receipt) === recovered.recoveredIdentity,

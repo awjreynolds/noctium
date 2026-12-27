@@ -184,10 +184,8 @@ async fn deploy_with_journal(
     operation: &str,
     root: &Path,
 ) -> anyhow::Result<(CurrentStateContext, FinalizedReceipt)> {
-    let intent = crate::native_client::prove_deployment(
-        target.deployment_intent(),
-        &funded.node.sync()?.state.parameters,
-    )?;
+    target.check_keys(&crate::circuit_keys::local_parameters()?)?;
+    let intent = crate::native_client::proofless_deployment(target.deployment_intent()?)?;
     let bound = prepare_staged_transaction(funded, &intent).await?;
     let id =
         artifacts::digest(format!("staged-deployment:{}", bound.contract_address()).as_bytes());
@@ -712,15 +710,26 @@ async fn resume_accepted_maintenance(
                 "incomplete maintenance commit"
             );
             let successor = client.current_state_context()?;
-            ensure!(
-                client.current_state_context().is_err(),
-                "issued two state tokens"
+            crate::refusal::refused_in(
+                "a second state context",
+                client.current_state_context(),
+                &ClientError::State.to_string(),
             );
             return Ok(successor);
         }
         ensure!(
-            status["phase"] == "AwaitingCas" && client.current_state_context().is_err(),
+            status["phase"] == "AwaitingCas",
             "premature maintenance state"
+        );
+        let missing = if status["receipt"].is_null() {
+            ClientError::Receipt
+        } else {
+            ClientError::State
+        };
+        crate::refusal::refused_in(
+            "a state context before the commit",
+            client.current_state_context(),
+            &missing.to_string(),
         );
         if !rejected_early_commit {
             ensure!(

@@ -17,19 +17,19 @@ end
 noctium_witness_circuit readablePointGroupedProjection using schnorrWire where
   private signature : Payload schnorrWire
   output point : JubjubPoint := disclose(field(signature, announcement))
-  output responseValue : Native := disclose(field(signature, response))
+  output responseValue : JubjubScalar := disclose(field(signature, response))
 end
 
 noctium_witness_circuit readablePointPatternControl using schnorrWire where
   private signature : Payload schnorrWire as { announcement, response := signedResponse }
   output point : JubjubPoint := disclose(announcement)
-  output responseValue : Native := disclose(signedResponse)
+  output responseValue : JubjubScalar := disclose(signedResponse)
 end
 
 noctium_witness_circuit readablePointWitnessCall using schnorrWire where
   let signature := witness schnorrSignature()
   output point : JubjubPoint := disclose(field(signature, announcement))
-  output responseValue : Native := disclose(field(signature, response))
+  output responseValue : JubjubScalar := disclose(field(signature, response))
 end
 
 noctium_witness_circuit readableForeignPointProjection using ed25519Wire where
@@ -50,15 +50,15 @@ noctium_contract ReadablePointProjection where
   end
   entry projected uses readablePointGroupedProjection where
     return outPoint : JubjubPoint := point
-    return outResponse : Native := responseValue
+    return outResponse : JubjubScalar := responseValue
   end
   entry structured uses readablePointPatternControl where
     return outPoint : JubjubPoint := point
-    return outResponse : Native := responseValue
+    return outResponse : JubjubScalar := responseValue
   end
   entry witnessCall uses readablePointWitnessCall where
     return outPoint : JubjubPoint := point
-    return outResponse : Native := responseValue
+    return outResponse : JubjubScalar := responseValue
   end
   entry foreignPoint uses readableForeignPointProjection where
     return outPoint : Curve25519Point := point
@@ -83,7 +83,7 @@ end
   | .ok _ => Bool.true
   | .error _ => Bool.false
 
-/- error: tests/ReadablePointProjection.lean -/
+/-- undisclosed private parameter 'signature.announcement' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedPointProjection using schnorrWire where
   private signature : Payload schnorrWire

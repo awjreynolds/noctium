@@ -7,7 +7,7 @@ The fields retain their curve-specific Lean expression types. -/
 
 structure JubjubSchnorrSignature where
   announcement : Expr .jubjubPoint
-  response : Expr .native
+  response : Expr .jubjubScalar
   deriving Repr
 
 structure Secp256k1EcdsaSignature where
@@ -32,25 +32,34 @@ private def signatureCodec (id : Types.DeclId) (fields : List (String × Ty)) : 
     {name, type := .scalar ty}}]}
 }
 
+/-- An invalid signature gives false, so the caller decides what follows. Zero has no inverse and
+the identity has no coordinates: a valid value takes the place of each, and the result excludes
+both cases. An identity public key stays refused. -/
 private def ecdsaChecks (curve : Foreign.Curve) (msgHash : Expr (.bytes 32))
     (r s : Expr (.foreign (.scalar curve)))
     (pk : Expr (.foreign (.point curve))) : List (Expr .bool) × Expr .bool := Id.run do
-  let z : Expr (.foreign (.scalar curve)) :=
+  let digestModOrder : Expr (.foreign (.scalar curve)) :=
     .foreignFromBytes (.scalar curve) (.reverseBytes32 msgHash)
-  let w : Expr (.foreign (.scalar curve)) := .foreignUnary (.inv (.scalar curve)) s
-  let u1 : Expr (.foreign (.scalar curve)) := .foreignBinary (.mul (.scalar curve)) z w
+  let zeroS := .eq s (.foreignScalar curve 0)
+  let w : Expr (.foreign (.scalar curve)) :=
+    .foreignUnary (.inv (.scalar curve)) (.select zeroS (.foreignScalar curve 1) s)
+  let u1 : Expr (.foreign (.scalar curve)) := .foreignBinary (.mul (.scalar curve)) digestModOrder w
   let u2 : Expr (.foreign (.scalar curve)) := .foreignBinary (.mul (.scalar curve)) r w
   let generatorTerm : Expr (.foreign (.point curve)) :=
     .foreignUnary (.mulGenerator curve) u1
   let publicKeyTerm : Expr (.foreign (.point curve)) := .foreignBinary (.ecMul curve) pk u2
   let point : Expr (.foreign (.point curve)) :=
     .foreignBinary (.add (.point curve)) generatorTerm publicKeyTerm
-  let x : Expr (.foreign (.base curve)) := .foreignUnary (.x curve) point
+  let identityPoint := .eq point (.foreignIdentity curve)
+  let x : Expr (.foreign (.base curve)) :=
+    .foreignUnary (.x curve) (.select identityPoint pk point)
   let xModN : Expr (.foreign (.scalar curve)) := .foreignFromBytes (.scalar curve) (.foreignToBytes x)
   let nonIdentity := .eq (.eq pk (.foreignIdentity curve)) (.bool false)
   let nonzeroR := .eq (.eq r (.foreignScalar curve 0)) (.bool false)
-  let nonzeroS := .eq (.eq s (.foreignScalar curve 0)) (.bool false)
-  return ([nonIdentity, nonzeroS], .boolAnd nonzeroR (.eq xModN r))
+  let nonzeroS := .eq zeroS (.bool false)
+  let hasCoordinates := .eq identityPoint (.bool false)
+  return ([nonIdentity],
+    .boolAnd (.boolAnd nonzeroR nonzeroS) (.boolAnd hasCoordinates (.eq xModN r)))
 
 private def ecdsaVerify (curve : Foreign.Curve) (msgHash : Expr (.bytes 32))
     (r s : Expr (.foreign (.scalar curve)))
@@ -66,6 +75,11 @@ private partial def readableSignatureTerm : Expr ty → Except String Helpers.Te
   | .eq left right => return .eq (← readableSignatureTerm left) (← readableSignatureTerm right)
   | .boolAnd left right =>
     return .boolAnd (← readableSignatureTerm left) (← readableSignatureTerm right)
+  -- A recipe selects between a constant or public value and the operand that its condition tests.
+  -- The operand keeps its private origins, so the caller must still disclose the result.
+  | .select condition yes no =>
+    return .select (.disclose {} (← readableSignatureTerm condition))
+      (← readableSignatureTerm yes) (← readableSignatureTerm no)
   | .foreignPoint curve point =>
     return .foreignConstant (.point curve) (← Foreign.encodePoint curve point)
   | .foreignScalar curve value =>
@@ -108,7 +122,7 @@ private partial def readableSignatureTerm : Expr ty → Except String Helpers.Te
     return .bytes (.sha512 length) [← readableSignatureTerm value]
   | .reverseBytes32 bytes => return .bytes .reverseBytes32 [← readableSignatureTerm bytes]
   | .foreignFromBytes (length := length) kind bytes =>
-    return .bytes (.foreignFromBytes kind length) [← readableSignatureTerm bytes]
+    return .bytes (.reduceBytes (.foreign kind) length) [← readableSignatureTerm bytes]
   | .foreignToBytes (kind := kind) operand =>
     return .bytes (.foreignToBytes kind) [← readableSignatureTerm operand]
   | _ => throw "operation in the signature recipe lacks a readable witness representation"
@@ -151,17 +165,17 @@ def verify (msgHash : Expr (.bytes 32)) (signature : Secp256r1EcdsaSignature)
 end Secp256r1EcdsaSignature
 
 private def jubjubSchnorrChecks (msg : List (Expr .native))
-    (announcement : Expr .jubjubPoint) (response : Expr .native)
+    (announcement : Expr .jubjubPoint) (response : Expr .jubjubScalar)
     (pk : Expr .jubjubPoint) : List (Expr .bool) × Expr .bool := Id.run do
   let challenge := Expr.jubjubScalarFromNative (Expr.jubjubSchnorrChallenge announcement pk msg)
-  let lhs := Expr.jubjubMulGenerator (Expr.jubjubScalarFromNative response)
+  let lhs := Expr.jubjubMulGenerator response
   let rhs := Expr.jubjubAdd announcement (Expr.jubjubMul pk challenge)
   let identity := Expr.jubjubFromCoordinates (.native 0) (.native 1)
   let nonIdentity := Expr.eq (.eq pk identity) (.bool false)
   return ([nonIdentity], .eq lhs rhs)
 
 def jubjubSchnorrVerify (msg : List (Expr .native))
-    (announcement : Expr .jubjubPoint) (response : Expr .native)
+    (announcement : Expr .jubjubPoint) (response : Expr .jubjubScalar)
     (pk : Expr .jubjubPoint) : Expr .bool := Id.run do
   let (checks, equation) := jubjubSchnorrChecks msg announcement response pk
   return checks.foldr (fun check result => .assertE check result) equation
@@ -175,7 +189,7 @@ def readableJubjubSchnorrChecks (messages : List (Expr .native))
 namespace JubjubSchnorrSignature
 
 def codec : Helpers.Wire.Codec := signatureCodec "Noctium.Crypto.JubjubSchnorrSignature"
-  [("announcement", .jubjubPoint), ("response", .native)]
+  [("announcement", .jubjubPoint), ("response", .jubjubScalar)]
 
 def verify (msg : List (Expr .native)) (signature : JubjubSchnorrSignature)
     (pk : Expr .jubjubPoint) : Expr .bool :=
@@ -200,12 +214,12 @@ private def ed25519Checks {length : Nat} (msg : Expr (.bytes length))
       -- FAB fixed-byte atoms concatenate in order without length tags or padding.
       .sha512Fab {} (.tuple [.bytes 32, .bytes 32, .bytes length])
         [⟨_, encodedR⟩, ⟨_, encodedPk⟩, ⟨_, msg⟩]
-  let challenge : Expr (.foreign (.scalar .curve25519)) :=
+  let challengeModOrder : Expr (.foreign (.scalar .curve25519)) :=
     .foreignFromBytes (.scalar .curve25519) challengeBytes
   let lhs : Expr (.foreign (.point .curve25519)) :=
     .foreignUnary (.mulGenerator .curve25519) s
   let publicKeyTerm : Expr (.foreign (.point .curve25519)) :=
-    .foreignBinary (.ecMul .curve25519) pk challenge
+    .foreignBinary (.ecMul .curve25519) pk challengeModOrder
   let rhs : Expr (.foreign (.point .curve25519)) :=
     .foreignBinary (.add (.point .curve25519)) r publicKeyTerm
   let x : Expr (.foreign (.base .curve25519)) := .foreignUnary (.x .curve25519) pk

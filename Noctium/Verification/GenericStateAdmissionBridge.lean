@@ -71,17 +71,20 @@ theorem lower_field_admission (state : List StateDecl) (entry : Entrypoint)
   all_goals trivial
 
 /-- The accepted Impact plan orders the exact serialized scalar fields and
-native operations. Under scalar operation admission, both evaluations return
+native operations. Under scalar operation admission, and for operands that fit their
+byte widths, both evaluations return
 the same groups on success or the same first evaluation error. -/
 theorem lower_evaluated_plan_groups_exact (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext) (values : EvalEnv)
     (lowered : Impact.lower state entry = .ok plan)
     (modulus : ctx.modulus = Field.modulus)
-    (supported : ∀ operation ∈ plan.operations, GenericStateOps.ScalarOperation operation) :
+    (supported : ∀ operation ∈ plan.operations, GenericStateOps.ScalarOperation operation)
+    (fits : ∀ operation ∈ plan.operations, GenericStateOps.OperationFits ctx values operation) :
     plan.operations.mapM (fun operation =>
       GenericStateOps.evalFields ctx values operation.fields) =
         (GenericStateOps.evalPlan ctx values plan).map NativeState.groups := by
-  exact GenericStateOps.evalOperations_fields_exact ctx values plan.operations supported modulus
+  exact GenericStateOps.evalOperations_fields_exact ctx values plan.operations supported fits
+    modulus
     (lower_field_admission state entry plan lowered)
 
 /-- The actual lowered plan and its successful scalar VM evaluation fix the
@@ -146,7 +149,7 @@ theorem lower_public_input_only_admitted (state : List StateDecl)
     have planEq : inputPlan = plan := congrArg Prod.fst pairEq
     exact congrArg (fun candidate : Impact.Plan => candidate.operations) planEq.symm
   have scalarShape := Impact.publicInputPlan_scalar_operations
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings}
+    entry.circuit.inputs {}
       inputPlan inputAccepted compatible
   rw [operationsEq, scalarShape]
   intro operation member
@@ -167,7 +170,7 @@ theorem lower_plan_groups_supported_given_admission (state : List StateDecl)
     (∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards inputPlan =
         .ok (plan, boundaries)) ∧
     plan.operations.mapM (fun operation =>
@@ -194,7 +197,7 @@ theorem lower_plan_groups_supported (state : List StateDecl) (entry : Entrypoint
     (∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
       Impact.publicInputPlan entry.circuit.inputs
-        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
+        {} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards inputPlan =
         .ok (plan, boundaries)) ∧
     plan.operations.mapM (fun operation =>

@@ -192,7 +192,7 @@ theorem lower_scope (state : List StateDecl) (entry : Entrypoint)
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
   have inputActivity : inputPlan.activityGuards = [] := by
     have preserved := Impact.publicInputPlan_activity_guards entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+      {} inputPlan prefixAccepted
     simpa using preserved
   have source : ∀ item ∈ entry.effects.zipIdx, ScalarCellEffect state item.1 := by
     intro item member
@@ -204,7 +204,7 @@ theorem lower_scope (state : List StateDecl) (entry : Entrypoint)
       (items := entry.effects.zipIdx) (initial := inputPlan) (result := plan)
       (offsets := boundaries) unguarded source trace inputActivity
   have prefixLength := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl prefixAccepted
+    entry.circuit.inputs {} inputPlan rfl prefixAccepted
   have postPublic : plan.reads.drop inputPlan.reads.length = suffix := by
     rw [readsShape, List.drop_left]
   have actualReads :
@@ -231,11 +231,11 @@ theorem lower_guards_empty (state : List StateDecl) (entry : Entrypoint)
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
   have prefixGuards : inputPlan.guards = [] := by
     have preserved := Impact.publicInputPlan_guards entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+      {} inputPlan prefixAccepted
     simpa using preserved
   have prefixActivity : inputPlan.activityGuards = [] := by
     have preserved := Impact.publicInputPlan_activity_guards entry.circuit.inputs
-      {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+      {} inputPlan prefixAccepted
     simpa using preserved
   have source : ∀ item ∈ entry.effects.zipIdx, ScalarCellEffect state item.1 := by
     intro item member

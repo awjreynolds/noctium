@@ -5,7 +5,7 @@ import {pathToFileURL} from "node:url"
 
 const file = process.argv[2]
 assert.equal(createHash("sha256").update(await readFile(file)).digest("hex"),
-  "3cb85a333b7cf82d4fd27535d506b40fb52ef795772fcc2d9aa115983b57049d")
+  "a4bbfae7dae72daecabca08be77fd876e0d5ea79a9699256506961ea72c94750")
 const {binding, client} = await import(pathToFileURL(file))
 const host = {binding, sdkVersion: 1, abiVersion: 1, witnessProtocolVersion: 2, capabilities: ["prove"]}
 const lookup = {operation: "noctium.lookup.v1", capability: "lookup"}

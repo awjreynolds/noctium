@@ -12,71 +12,6 @@ open ScalarLowering ScalarWitnessConstruction ScalarLedgerWitnessPreflight
 open ScalarCellSourceReads
 open ScalarValidationOpcodeProfile (checkedScalarOpcodeProfile)
 
-private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
-  {({ctx with pagedBindings := entry.pagedBindings}) with
-    pagedBindingsV2 := entry.pagedBindingsV2}
-
-private theorem transcript_bind_ok {α β : Type} {first : Except String α}
-    {next : α → Except String β} {result : β} :
-    (first >>= next) = .ok result ↔ ∃ value, first = .ok value ∧ next value = .ok result := by
-  cases first <;> simp [Bind.bind, Except.bind]
-
-private theorem cell_effect_availability_of_fold (ctx : EvalContext)
-    (state : List StateDecl) {items : List (Effect × Nat)}
-    (cellScope : ∀ item ∈ items,
-      GenericStateCellAdmission.ScalarCellEffect state item.1)
-    (frame final : SourceEffects.Frame) (before : Impact.Plan)
-    (success : SourceEffects.fold ctx (items.map Prod.fst) frame = .ok final) :
-    GenericStateEffectFold.EffectAvailability ctx state frame before items := by
-  induction items generalizing frame final before with
-  | nil => exact True.intro
-  | cons item rest ih =>
-    cases item with
-    | mk effect index =>
-      change SourceEffects.fold ctx (effect :: List.map Prod.fst rest) frame = .ok final at success
-      rw [SourceEffects.fold_cons] at success
-      obtain ⟨middle, first, later⟩ := transcript_bind_ok.mp success
-      have tailScope : ∀ next ∈ rest,
-          GenericStateCellAdmission.ScalarCellEffect state next.1 := by
-        intro next member
-        exact cellScope next (List.mem_cons_of_mem (effect, index) member)
-      have tailAvailability : ∀ nextFrame nextPlan,
-          SourceEffects.step ctx effect frame = .ok nextFrame →
-          Impact.appendEffectWithActivity state effect none before = .ok nextPlan →
-          GenericStateEffectFold.EffectAvailability ctx state nextFrame nextPlan rest := by
-        intro nextFrame nextPlan step _
-        have sameFrame : nextFrame = middle := Except.ok.inj (step.symm.trans first)
-        subst nextFrame
-        exact ih tailScope middle final nextPlan later
-      have headScope : GenericStateCellAdmission.ScalarCellEffect state effect :=
-        cellScope (effect, index) (by simp)
-      cases headScope with
-      | readCell name destination ty _ _ =>
-        have readAvailable : GenericStateEffectStep.SourceReadAvailable ctx frame.2
-            (.readCell name destination ty) :=
-          GenericStateReadAuthentication.sourceStep_readCell_available ctx frame.1 frame.2
-            name destination ty middle first
-        have writeAvailable : GenericStateEffectStep.SourceWriteAvailable ctx frame.2 before
-            (.readCell name destination ty) := by
-          trivial
-        exact ⟨readAvailable, writeAvailable, tailAvailability⟩
-      | writeCell name ty value _ _ =>
-        have readAvailable : GenericStateEffectStep.SourceReadAvailable ctx frame.2
-            (.writeCell name ty value) := by
-          trivial
-        have singletonSuccess : ∃ finalEnv finalState,
-            runEffectsWithEnv ctx [.writeCell name ty value] frame.1 frame.2 =
-              .ok (finalEnv, finalState) := by
-          exact ⟨middle.1, middle.2, by simpa [SourceEffects.step] using first⟩
-        have unbound := runEffectsWithEnv_singleton_writeCell_success_unboundTarget
-          ctx frame.1 frame.2 name ty value singletonSuccess
-        have v2Unbound := runEffectsWithEnv_singleton_writeCell_success_v2Unbound
-          ctx frame.1 frame.2 name ty value singletonSuccess
-        have writeAvailable : GenericStateEffectStep.SourceWriteAvailable ctx frame.2 before
-            (.writeCell name ty value) := by
-          exact ⟨unbound, v2Unbound⟩
-        exact ⟨readAvailable, writeAvailable, tailAvailability⟩
-
 /-- From a successful admitted unguarded scalar-cell call, construct a
 satisfying witness for the decoded default ZKIR and run the accepted Impact
 plan in the VM model. Its ordered groups match the circuit, and its encoded
@@ -100,13 +35,12 @@ theorem lowerEntrypoint_checked_native_transcript
     (cellScope : ScalarCellEffects declarations entry.effects)
     (cellOperands : ∀ effect ∈ entry.effects, ScalarCellOperand effect)
     (admittedState : GenericStateEncoding.AdmittedState declarations initial initialSlots)
-    (contextBindings : ctx.pagedBindings = entry.pagedBindings)
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∃ expected outputs finalEnv entries witness readValues native finalSlots
       stateFinalTypes returned,
       Native.expectedEntrypoint declarations (Passes.pruneEntrypoint entry) = .ok expected ∧
       entry.circuit.run ctx values = .ok outputs ∧
-      sourceReadInputs (entryEffectContext ctx entry) entry.effects
+      sourceReadInputs ctx entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
@@ -123,7 +57,7 @@ theorem lowerEntrypoint_checked_native_transcript
         (fun input => ScalarCellWitnessReadSeed.seedReadValues inputs entries input.identifier) ∧
       decodeReads (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs))
         witness = .ok readValues ∧
-      GenericStateOps.evalPlan (entryEffectContext ctx entry)
+      GenericStateOps.evalPlan ctx
         ((outputs ++ values) ++ readValues) plan = .ok native ∧
       NativeState.run native (GenericStateEncoding.initial initialSlots) =
         some ⟨[.vector finalSlots],
@@ -131,7 +65,7 @@ theorem lowerEntrypoint_checked_native_transcript
             ScalarCellNativeTrace.tapeCells entries⟩ ∧
       ValidatedEffects declarations
         (initialEffectTypeEnv (Passes.pruneEntrypoint entry)) entry.effects stateFinalTypes ∧
-      runEffectsWithGuardsAndEnv (entryEffectContext ctx entry)
+      runEffectsWithGuardsAndEnv ctx
         entry.effects entry.effectGuards (outputs ++ values)
         {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
         .ok (finalEnv, next) ∧
@@ -142,12 +76,13 @@ theorem lowerEntrypoint_checked_native_transcript
         hash witness expected = some (call.body.groups witness) ∧
       expected.groups.map (List.map (interpret hash witness)) =
         (NativeState.groups native).map (List.map some) ∧
-      Entrypoint.evalReturns (entryEffectContext ctx entry) entry finalEnv = .ok returned ∧
+      Entrypoint.evalReturns ctx entry finalEnv = .ok returned ∧
       result = outputs ++ returned ∧
       call.body.returns witness = returned.map (fun binding => scalar (valueNumber binding.2)) ∧
       ∃ aliases, TypedEnvironment hash witness aliases
         ((outputs ++ values) ++ readValues)
         (plan.typeEnvironment (Passes.pruneEntrypoint entry)) := by
+  have : FlatRoot declarations := ⟨admittedState.slotBound⟩
   have requirements (expected : Native.Expected)
       (accepted : Native.expectedEntrypoint declarations (Passes.pruneEntrypoint entry) =
         .ok expected) :=
@@ -163,7 +98,7 @@ theorem lowerEntrypoint_checked_native_transcript
     (Passes.pruneEntrypoint entry) plan planAccepted unguarded compatible cellScope
     cellOperands returnScope
   obtain ⟨jsonPlan, _, planFromJson, _, _, actualRows⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions declarations entry json lowered
+    FlatRoot.lowerEntrypoint_validation_and_instructions declarations entry json lowered
   have samePlan := Except.ok.inj (planFromJson.symm.trans planAccepted)
   cases samePlan
   have rowsParsed : Native.arrayField json "instructions" =
@@ -186,52 +121,43 @@ theorem lowerEntrypoint_checked_native_transcript
     simp [unguarded]
   have outputEvaluation : entry.circuit.outputs.mapM (evalOutput ctx values) = .ok outputs :=
     (circuit_run_steps ctx entry.circuit values outputs circuitRun).2
-  let effectCtx := entryEffectContext ctx entry
-  have sourceTapeCtx : sourceReadInputs effectCtx entry.effects
+  have sourceTapeCtx : sourceReadInputs ctx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs)
       (outputs ++ values,
         {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (entries, (finalEnv, next)) := by
     have installedTape := sourceTape
-    change sourceReadInputs effectCtx entry.effects
+    change sourceReadInputs ctx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs)
       (outputs ++ values,
         {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
       .ok (entries, (finalEnv, next)) at installedTape
     exact installedTape
   have planEvaluatedEffectCtx := planEvaluated
-  change GenericStateOps.evalPlan effectCtx ((outputs ++ values) ++ readValues) plan = .ok native
+  change GenericStateOps.evalPlan ctx ((outputs ++ values) ++ readValues) plan = .ok native
       at planEvaluatedEffectCtx
   have planEvaluatedRight :
-      GenericStateOps.evalPlan effectCtx (outputs ++ (values ++ readValues)) plan = .ok native := by
+      GenericStateOps.evalPlan ctx (outputs ++ (values ++ readValues)) plan = .ok native := by
     simpa [List.append_assoc] using planEvaluatedEffectCtx
   have evaluated : (do
       let outputs ← entry.circuit.outputs.mapM (evalOutput ctx values)
       let reads ← decodeReads
         (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)) witness
-      GenericStateOps.evalPlan effectCtx ((outputs ++ values) ++ reads) plan) = .ok native := by
+      GenericStateOps.evalPlan ctx ((outputs ++ values) ++ reads) plan) = .ok native := by
     simp [outputEvaluation, readDecoded, planEvaluatedRight, Bind.bind, Except.bind]
-  have noPagedMapWrites : GenericStateCheckedReadTrace.MapWriteItemsDisjoint
-      entry.pagedBindings entry.effects.zipIdx := by
-    intro effect member
-    have effectMember : effect ∈ entry.effects := by
-      simpa only [List.zipIdx_map_fst] using member
-    cases cellScope effect effectMember <;>
-      simp [GenericStateCheckedReadTrace.MapWriteTargetDisjoint,
-        GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   let reset : LedgerState := {initial with
     unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
-  have sourceFold : SourceEffects.fold effectCtx entry.effects
+  have sourceFold : SourceEffects.fold ctx entry.effects
       (outputs ++ values, reset) = .ok (finalEnv, next) :=
-    ScalarCellSourceReads.sourceReadInputs_frame effectCtx entry.effects
+    ScalarCellSourceReads.sourceReadInputs_frame ctx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs)
       (outputs ++ values, reset) (finalEnv, next) entries sourceTape
   have resetEq : reset = initial := admittedState.unshielded_frame
-  have sourceFoldInitial : SourceEffects.fold effectCtx entry.effects
+  have sourceFoldInitial : SourceEffects.fold ctx entry.effects
       (outputs ++ values, initial) = .ok (finalEnv, next) := by
     rw [← resetEq]
     exact sourceFold
-  have sourceFoldIndexed : SourceEffects.fold effectCtx
+  have sourceFoldIndexed : SourceEffects.fold ctx
       (entry.effects.zipIdx.map Prod.fst) (outputs ++ values, initial) = .ok (finalEnv, next) := by
     simpa only [List.zipIdx_map_fst] using sourceFoldInitial
   have indexedCellScope : ∀ item ∈ entry.effects.zipIdx,
@@ -241,16 +167,6 @@ theorem lowerEntrypoint_checked_native_transcript
     have effectMember : item.1 ∈ (entry.effects.zipIdx).map Prod.fst :=
       List.mem_map_of_mem member
     simpa only [List.zipIdx_map_fst] using effectMember
-  have availability : ∀ stateOutputs,
-      entry.circuit.run ctx values = .ok stateOutputs →
-      ∀ inputPlan, inputPlan.pagedBindings = entry.pagedBindings →
-        GenericStateEffectFold.EffectAvailability effectCtx declarations
-          (stateOutputs ++ values, initial) inputPlan entry.effects.zipIdx := by
-    intro stateOutputs sourceCircuit inputPlan _inputBindings
-    have sameOutputs : stateOutputs = outputs := Except.ok.inj (sourceCircuit.symm.trans circuitRun)
-    subst stateOutputs
-    exact cell_effect_availability_of_fold effectCtx declarations indexedCellScope
-      (outputs ++ values, initial) (finalEnv, next) inputPlan sourceFoldIndexed
   let final : NativeState.Machine := ⟨[.vector finalSlots],
     ScalarCellNativePublicPrefix.sourcePublicCells entry.circuit.inputs inputs ++
       ScalarCellNativeTrace.tapeCells entries⟩
@@ -269,7 +185,7 @@ theorem lowerEntrypoint_checked_native_transcript
       (call.body.groups witness) json call rows plan initial initialSlots native final
       lowered decoded rowsParsed profile satisfies planAccepted
       (fun expected accepted => (requirements expected accepted).1) witnessInputs
-      circuitAdmission contextBindings unguardedAll effectScope noPagedMapWrites availability
+      circuitAdmission unguardedAll effectScope
       effectOperands plainReads admittedPlan.planGuards admittedState evaluated checked
   have sameOutputs : stateOutputs = outputs := Except.ok.inj (stateCircuitRun.symm.trans circuitRun)
   subst stateOutputs
@@ -287,12 +203,12 @@ theorem lowerEntrypoint_checked_native_transcript
     exact (congrArg Prod.fst resultStateEq).symm
   have nextShape : stateNext = next := congrArg Prod.snd resultStateEq
   subst stateNext
-  have sourceFold := ScalarCellSourceReads.sourceReadInputs_frame effectCtx entry.effects
+  have sourceFold := ScalarCellSourceReads.sourceReadInputs_frame ctx entry.effects
     (Impact.publicInputReadCount entry.circuit.inputs)
     (outputs ++ values,
       {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []})
     (finalEnv, next) entries sourceTapeCtx
-  have sourceEffects : runEffectsWithGuardsAndEnv effectCtx entry.effects entry.effectGuards
+  have sourceEffects : runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards
       (outputs ++ values)
       {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
       .ok (finalEnv, next) := by
@@ -302,13 +218,13 @@ theorem lowerEntrypoint_checked_native_transcript
     Except.ok.inj (effectsEvaluated.symm.trans sourceEffects)
   have envEq : stateFinalEnv = finalEnv := congrArg Prod.fst sameSourceFrame
   subst stateFinalEnv
-  have returnedEvaluation : Entrypoint.evalReturns effectCtx entry finalEnv = .ok returned := by
+  have returnedEvaluation : Entrypoint.evalReturns ctx entry finalEnv = .ok returned := by
     have sourceRunEffectCtx := sourceRun
     change entry.run ctx values initial = (do
-      let returned ← Entrypoint.evalReturns effectCtx entry finalEnv
+      let returned ← Entrypoint.evalReturns ctx entry finalEnv
       pure (outputs ++ returned, next)) at sourceRunEffectCtx
     rw [sourceRunEffectCtx] at returnedRun
-    cases evalReturnsResult : Entrypoint.evalReturns effectCtx entry finalEnv with
+    cases evalReturnsResult : Entrypoint.evalReturns ctx entry finalEnv with
     | error message => simp [evalReturnsResult, Bind.bind, Except.bind] at returnedRun
     | ok sourceValues =>
       have pairEq : (outputs ++ sourceValues, next) = (outputs ++ returned, next) := by
@@ -318,7 +234,7 @@ theorem lowerEntrypoint_checked_native_transcript
         apply List.append_cancel_left
         exact congrArg Prod.fst pairEq
       simp [returnsEq]
-  have planEvaluatedCtx : GenericStateOps.evalPlan effectCtx
+  have planEvaluatedCtx : GenericStateOps.evalPlan ctx
       ((outputs ++ values) ++ readValues) plan = .ok native := by
     simpa [List.append_assoc] using planEvaluatedRight
   exact ⟨expected, outputs, finalEnv, entries, witness, readValues, native, finalSlots,

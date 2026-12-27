@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Rebuild the recorded K6 maintenance bundles in a new local directory."""
+"""Rebuild the recorded maintenance bundles in a new local directory."""
 import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+SRS = runpy.run_path(str(SCRIPTS / "proving_parameters.py"))["SRS"]
+committed_compiler = runpy.run_path(str(SCRIPTS / "compiler_identity.py"))["committed_compiler"]
 
 
 def require(condition, message):
@@ -22,7 +27,8 @@ def digest(path):
 def run(*args, env=None):
     result = subprocess.run(args, env=env, text=True, capture_output=True)
     if result.returncode:
-        raise SystemExit(f"{' '.join(map(str, args))}: {result.stderr.strip()}")
+        reason = (result.stdout + result.stderr).strip()
+        raise SystemExit(f"{' '.join(map(str, args))}: {reason}")
     return result
 
 
@@ -32,10 +38,9 @@ def main():
             "destination must be a new absolute path")
     require(destination.parent.is_dir(), "destination parent does not exist")
     cache = Path(os.environ["NOCTIUM_CHECKOUT"])
-    profile = Path("profiles/midnight-ledger-9-zkir-3.2.1-target.json")
-    ledger = Path("tests/deployment57-public/ledger.params")
-    build = cache / "build/experiments/1608-zkir/build-manifest.json"
-    zkir = cache / "build/experiments/1608-zkir/bin/zkir"
+    profile = Path("profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json")
+    build = cache / "build/zkir/build-manifest.json"
+    zkir = cache / "build/zkir/bin/zkir"
     assembler = Path(os.environ["CARGO_TARGET_DIR"]) / "debug/noctium-bundle"
     noctium = Path(".lake/build/bin/noctium")
     record = json.loads(Path("docs/compatibility/native-observations.json").read_text())["suites"]["maintenance"]
@@ -46,24 +51,23 @@ def main():
             and build_data["repository"] == profile_data["nativeSource"]["repository"]
             and build_data["requestedVersion"] == profile_data["zkir"], "ZKIR toolchain changed")
     require(run(str(zkir), "--version").stdout.strip() == build_data["version"], "ZKIR version changed")
-    common = {"profile": profile, "ledgerParameters": ledger,
+    common = {"profile": profile,
               "toolchain": Path("tests/fixtures/caller-artifact/native-zkir.json")}
     for role, path in common.items():
         require(digest(path) == record["bundles"]["prior"]["roleHashes"][role], f"changed {role}")
-    k6 = cache / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p6"
-    require(digest(k6) == record["parametersSha256"]["bls_midnight_2p6"], "changed K6 parameters")
+    srs = cache / "build/verified-params/bls_midnight_2p9"
+    require(digest(srs) == SRS[9], "changed proof parameters")
     require(noctium.is_file() and assembler.is_file(), "build noctium and noctium-bundle first")
+    compiler = committed_compiler(Path.cwd(), "tests/verifier-maintenance", *common.values())
+    common["abi"] = compiler.header
+    require(digest(compiler.header) == record["bundles"]["prior"]["roleHashes"]["abi"], "changed abi")
     scratch_root = Path("build/experiments/bb11/maintenance-bundles")
     scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="run-", dir=scratch_root) as temp:
         scratch = Path(temp).resolve()
-        abi = scratch / "noctium_runtime.h"
-        abi.write_bytes(subprocess.check_output(["git", "show", record["investigationBase"] + ":runtime/include/noctium_runtime.h"]))
-        require(digest(abi) == record["bundles"]["prior"]["roleHashes"]["abi"], "changed historical ABI")
-        common["abi"] = abi
         params = scratch / "params"
         params.mkdir()
-        shutil.copyfile(k6, params / k6.name)
+        shutil.copyfile(srs, params / srs.name)
         staged = scratch / "bundles"
         staged.mkdir()
         pins = {}
@@ -86,28 +90,28 @@ def main():
                 require(digest(path) == expected["roleHashes"][role], f"changed {name} {role}")
             prover = scratch / (name + ".prover")
             verifier = scratch / (name + ".verifier")
-            run(str(zkir), "compile", str(circuit), str(prover), str(verifier),
-                env={**os.environ, "MIDNIGHT_PP": str(params)})
+            environment = {**os.environ, "MIDNIGHT_PP": str(params)}
+            run(str(zkir), "compile", str(circuit), str(prover), str(verifier), env=environment)
             require(digest(prover) == expected["roleHashes"]["proverKey"], f"changed {name} prover")
             require(digest(verifier) == expected["roleHashes"]["verifierKey"], f"changed {name} verifier")
             parts = {**common, "source": source, "metadata": metadata, "circuit": circuit,
-                     "plan": plan, "proverKey": prover, "verifierKey": verifier}
-            names = {"source": str(source), "profile": "target.json", "ledgerParameters": "ledger.params",
-                     "toolchain": "native-zkir.json", "proverKey": "entrypoint.prover",
-                     "verifierKey": "entrypoint.verifier"}
+                     "plan": plan}
+            names = {"source": str(source), "profile": "target.json",
+                     "toolchain": "native-zkir.json"}
             recipe = scratch / (name + "-recipe.json")
-            recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": record["investigationBase"],
+            recipe.write_text(json.dumps({"schemaVersion": 2, "compilerDigest": compiler.digest,
                                           "files": [{"role": role, "name": names.get(role, path.name),
                                                      "input": str(path.resolve())} for role, path in parts.items()]}))
             bundle = staged / name
-            pin = json.loads(run(str(assembler), "assemble", str(recipe), str(bundle)).stdout)["manifestSha256"]
+            pin = json.loads(run(str(assembler), "assemble", str(recipe), str(bundle),
+                                 env=environment).stdout)["manifestSha256"]
             require(pin == expected["currentManifest"], f"changed {name} manifest: {pin}")
-            run(str(assembler), "verify", str(bundle), pin)
+            run(str(assembler), "verify", str(bundle), pin, env=environment)
             pins[name] = pin
         staged.rename(destination)
         print("NOCTIUM_VERIFIER_MAINTENANCE_BUNDLES=" + str(destination))
         print("NOCTIUM_VERIFIER_MAINTENANCE_PINS='" + json.dumps(pins, sort_keys=True) + "'")
-        print("MIDNIGHT_PP=" + str((cache / "build/verified-params/ledger-9-zkir-321")))
+        print("MIDNIGHT_PP=" + str((cache / "build/verified-params")))
 
 
 if __name__ == "__main__":

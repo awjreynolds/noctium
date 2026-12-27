@@ -33,4 +33,4 @@ for (const enabled of [false, true]) {
   assert.deepEqual([...result.result[1]], expectedBytes);
 }
 
-console.log('Compact 0.36.1 matched both guarded opaque Cell resets and their typed returns');
+console.log('Compact 0.38.0 matched both guarded opaque Cell resets and their typed returns');

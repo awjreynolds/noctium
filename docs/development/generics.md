@@ -1,5 +1,9 @@
 # Compile-time generics
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+Steps that run a ZKIR 3.2 tool or checker do not accept current output.
+
 Bounded type and natural specialization extends the Lean source helper
 compiler. The pass turns one generic export into an ordinary monomorphic
 `Noctium.Helpers.Program`. Existing helper analysis, component disclosure,
@@ -82,24 +86,7 @@ Unit specializations retain one logical parameter and export input with zero nat
 
 Specialization resolves bounds before the ordinary Helpers range preparation. The Native index belongs to the loop body. Each concrete instance receives the existing 1,024-iteration limit and pre-allocation nested expansion check. Missing Nat parameters, reversed bounds, oversized ranges and an index referenced outside its body reject. Distinct normalized Nat arguments retain distinct declaration identities.
 
-The focused checks in `tests/GenericSpecialization.lean` cover this conversion and its rejection paths. The native range execution evidence is shared with [finite ranges](structured-cells.md#finite-range-loops). The historical qualification below predates this extension. General generic-loop preservation, anonymous operators and map/fold remain open.
-
-## Published qualification
-
-The implementation is commit `396c514de223c9cda7f6f49a4525c9531ccfe1ba`.
-All 74 selected compiler, proof, tool and fixture Git blobs and executable modes
-match the independently tested snapshot. The full compiler/source-proof check
-passed, including the new lexical-scope, active-instance, depth and normalized-type
-resource regressions. Independent compilation of both profiles produced identical
-relations and signature sidecars. Six official 3.2.1 checker cases passed.
-
-[Qualification evidence](../../tests/generics/qualification-evidence.json) records
-source, checker, relation, key and proof hashes. The two exact retained relations
-produced native proofs which the worker observed the service self-verify.
-Independent qualification checked relation identity and raw witnesses, without
-rerunning cryptographic proof verification. This is compile-time specialization
-evidence, with no general specialization-preservation theorem or ledger-deployment
-claim.
+The focused checks in `tests/GenericSpecialization.lean` cover this conversion and its rejection paths. The native range execution evidence is shared with [finite ranges](structured-cells.md#finite-range-loops). General generic-loop preservation, anonymous operators and map/fold remain open.
 
 ## Focused checks
 
@@ -116,38 +103,39 @@ lake env lean tests/generics/Native.lean
 `tests/generics/Native.lean` specializes a bounded scalar addition helper at
 `N = 15` and `N = 255`. Compile both circuits to the pinned native ZKIR profile
 in a temporary directory, then run six valid and rejecting cases through the
-official 3.2.1 checker:
+official ZKIR 4.0.0-rc.2 checker:
 
 ```sh
 OUT=/private/tmp/noctium-generic46
 lake exe noctium compile tests/generics/Native.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output "$OUT"
-node scripts/zkir/check-scalar-cases.mjs "$OUT" \
-  /private/tmp/noctium-zkir321-wasm/package/midnight_zkir_wasm_fs.js \
-  tests/generics/cases.json
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --output "$OUT"
+npm ci --prefix scripts/zkir --ignore-scripts
+node scripts/zkir/check-scalar-cases.mjs "$OUT" tests/generics/cases.json
 ```
 
-Both specializations have passed native key generation and proof through the
-loopback proof service. The service self-verifies each proof. After key
-generation, repeat either proof in a temporary output directory:
+All six cases pass. This is evidence for the two compiled circuits, not a theorem about
+specialization. To prove one, generate keys and use a temporary output directory.
+The loopback proof service verifies each proof with the verifier key that it gets:
 
 ```sh
 mkdir -p "$OUT/keys"
 MIDNIGHT_PP=/private/tmp/noctium-proof-params \
-  /private/tmp/noctium-native-zkir-321/bin/zkir compile \
+  zkir-v4 compile \
   "$OUT/genericAddSmall.zkir" \
   "$OUT/keys/genericAddSmall.prover" "$OUT/keys/genericAddSmall.verifier"
 MIDNIGHT_PP=/private/tmp/noctium-proof-params \
-  /private/tmp/noctium-native-zkir-321/bin/zkir compile \
+  zkir-v4 compile \
   "$OUT/genericAddWide.zkir" \
   "$OUT/keys/genericAddWide.prover" "$OUT/keys/genericAddWide.verifier"
-node tests/generics/prove-native.mjs "$OUT" \
-  /private/tmp/noctium-zkir321-wasm/package/midnight_zkir_wasm_fs.js genericAddSmall
-node tests/generics/prove-native.mjs "$OUT" \
-  /private/tmp/noctium-zkir321-wasm/package/midnight_zkir_wasm_fs.js genericAddWide
+node tests/generics/prove-native.mjs "$OUT" genericAddSmall
+node tests/generics/prove-native.mjs "$OUT" genericAddWide
 ```
 
-The runner checks the official 3.2.1 preimage, uses the native service at
-`127.0.0.1:16300`, and writes proof bytes only under `OUT`. It submits no ledger
-transaction. This run generated k=7 and k=6 keys from the exact two emitted
-relations. The native service self-verified a 3,468-byte proof for each one.
+The runner first runs the official checker. Then it asks for the same proof with the
+verifier key of the other specialization, and fails unless the service refuses it.
+It uses the native service at
+`127.0.0.1:26300`, or the loopback service that `NOCTIUM_PROOF_SERVER` names, and
+writes proof bytes only under `OUT`. It submits no ledger
+transaction. On 2026-12-25 both relations had k=9, the smallest size that ZKIR
+4.0.0-rc.2 gives, and proof server 10.0.0-rc.2 returned a proof of 2,609 bytes for
+each one. Compact is not part of this run.

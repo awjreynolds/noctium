@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit distribute(domain: Bytes<32>, ownBytes: Bytes<32>, otherA: Bytes<32>, otherB: Bytes<32>, skipped: Boolean, sameBytesIsContract: Boolean): [] {

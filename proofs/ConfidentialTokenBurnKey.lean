@@ -34,13 +34,13 @@ private theorem checks_from_run (ctx : EvalContext) (env outputs values : EvalEn
     (state next : LedgerState)
     (circuit : burnEntry.circuit.run ctx env = .ok values)
     (run : burnEntry.run ctx env state = .ok (outputs, next)) :
-    ∃ after, runEffectsWithEnv (installed ctx) burnChecks (values ++ env)
+    ∃ after, runEffectsWithEnv ctx burnChecks (values ++ env)
       (initial state) = .ok after := by
   obtain ⟨_, finalEnv, other, effects⟩ := run_steps ctx env outputs state next run
   cases Except.ok.inj (circuit.symm.trans other)
-  obtain ⟨_, _, _, noGuards, aligned, _⟩ := burn_operations
+  obtain ⟨_, noGuards, aligned, _⟩ := burn_operations
   rw [runEffectsWithGuardsAndEnv, aligned, noGuards] at effects
-  have completed : runEffectsWithEnv (installed ctx) burnEntry.effects
+  have completed : runEffectsWithEnv ctx burnEntry.effects
       (values ++ env) (initial state) = .ok (finalEnv, next) := by
     repeat' first | exact effects | mint_peel_success effects
   have shape : burnEntry.effects.take 12 = burnChecks := by
@@ -93,10 +93,10 @@ private theorem input_before_records {ctx : EvalContext} {env : EvalEnv} {state 
     ∃ init reg, runEffectsWithEnv ctx tail
       (("registered", .bool reg) :: ("isInitialized", .bool init) :: env) state = .ok after := by
   obtain ⟨e, s, readInit, rest⟩ :=
-    next_input (by simp [Effect.writeTarget]) success
+    next_input success
   obtain ⟨_, rest⟩ := require_input rest
   obtain ⟨e', s', readReg, rest⟩ :=
-    next_input (by simp [Effect.writeTarget]) rest
+    next_input rest
   obtain ⟨_, rest⟩ := require_input rest
   simp only [runEffectWithEnv, bind_pure_comp] at readInit readReg
   repeat' first | contradiction | mint_peel_success readInit | split at readInit
@@ -201,7 +201,7 @@ theorem burn_checked_records (ctx : EvalContext) (env outputs values : EvalEnv)
   change runEffectsWithEnv _ burnChecks combined _ = _ at checks
   unfold burnChecks at checks
   obtain ⟨init, reg, tail⟩ := input_before_records checks
-  obtain ⟨_, _, keyRead, tail⟩ := next_input (by simp [Effect.writeTarget]) tail
+  obtain ⟨_, _, keyRead, tail⟩ := next_input tail
   obtain ⟨keyEntries, fields, added, keyRoot, selectedKey, bindings, rfl, rfl⟩ :=
     read_record (account := account) (by simp [List.lookup, accountRead]) keyRead
   obtain ⟨coords, count, rfl, rfl⟩ :=
@@ -217,7 +217,7 @@ theorem burn_checked_records (ctx : EvalContext) (env outputs values : EvalEnv)
     (by simp [List.lookup_append, List.lookup, y])
   subst a b
   refine ⟨⟨keyEntries, keyRoot, selectedKey⟩, ?_⟩
-  obtain ⟨_, _, balanceRead, tail⟩ := next_input (by simp [Effect.writeTarget]) tail
+  obtain ⟨_, _, balanceRead, tail⟩ := next_input tail
   obtain ⟨entries, fields, added, root, selected, bindings, rfl, rfl⟩ :=
     read_record (account := account)
       (by simp [List.lookup_append, List.lookup, accountRead]) balanceRead

@@ -6,21 +6,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/private-record-stage.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/private-record-stage.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtime = resolve(runtimePath);
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
 const metadata = JSON.parse(readFileSync(join(runtime, 'package.json')));
-assert.equal(metadata.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(metadata.version, '0.21.0');
+assert.equal(metadata.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(metadata.version, '0.23.0');
 
 const source = fileURLToPath(new URL('./PrivateRecordStage.compact', import.meta.url));
 const experiments = fileURLToPath(new URL('../../build/experiments', import.meta.url));
 mkdirSync(experiments, { recursive: true });
 const out = mkdtempSync(join(experiments, '575-compact-'));
 try {
-  execFileSync(compactc, ['--skip-zk', source, out]);
-  const runtimeLink = join(out, 'node_modules/@midnight-ntwrk/compact-runtime');
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, out]);
+  const runtimeLink = join(out, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtime, runtimeLink, 'dir');
   const { createCircuitContext, createConstructorContext, dummyContractAddress } =

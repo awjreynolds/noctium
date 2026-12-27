@@ -1,6 +1,7 @@
 //! Exercise the same completed-invocation handoff as witness proof preparation.
 //! The target is a local fixture and transaction notices are synthetic.
 use super::*;
+use crate::refusal::refused;
 use std::path::Path;
 
 struct Fixture {
@@ -110,7 +111,10 @@ impl Fixture {
         );
         if amount != expected || tail != expected {
             assert_eq!(status["status"], "failed");
-            assert!(map.is_err());
+            refused(
+                map,
+                "native witness inputs require a completed bound execution",
+            );
             assert!(session.host.is_none());
             assert!(session.invocation_writes.is_empty());
             return Ok(None);
@@ -129,7 +133,10 @@ impl Fixture {
             )
         };
         let completed = take()?;
-        assert!(take().is_err());
+        refused(
+            take(),
+            "native witness inputs require a completed bound execution",
+        );
         Ok(Some(completed.runtime))
     }
 

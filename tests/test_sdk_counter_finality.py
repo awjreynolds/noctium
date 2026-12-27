@@ -1,6 +1,5 @@
 """Offline checks for the SDK private counter finality report."""
 import hashlib
-import json
 from pathlib import Path
 import runpy
 import unittest
@@ -25,6 +24,25 @@ def sample(browser=False):
     return report
 
 
+PINS = ("manifestSha256", "sdkSha256", "clientSha256", "configSha256", "nodeDriverSha256",
+        "nodeRunnerSha256", "browserDriverSha256")
+
+
+def pair(mapped=False):
+    """Return a report of two hosts with distinct deployments and transactions."""
+    report = {**dict.fromkeys(PINS, "a" * 64), "node": sample(), "browser": sample(browser=True)}
+    browser = report["browser"]
+    for row in (browser["deployment"], *browser["calls"]):
+        for key in ("contractAddress", "transactionId", "extrinsicHash"):
+            row[key] = "b" + row[key][1:]
+    if mapped:
+        report["mapFixture"] = CHECK["MAP_FIXTURE"].copy()
+        for host in (report["node"], browser):
+            for row, (state, length) in zip((host["deployment"], *host["calls"]), CHECK["MAP_STATES"], strict=True):
+                row.update(contractStateSha256=state, contractStateBytes=length)
+    return report
+
+
 class SdkCounterFinalityTest(unittest.TestCase):
     def assert_rejected(self, mutate, browser=False):
         report = sample(browser)
@@ -32,19 +50,17 @@ class SdkCounterFinalityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             CHECK["validate"](report, browser=browser)
 
-    def test_retained_pair(self):
-        path = ROOT / "docs/development/sdk-counter-finality.json"
-        raw = path.read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), "418c7a2bb03bd3987d1e48c2225c93d595735d18c9ef9e4427a49de5a1dd694b")
-        report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
-        CHECK["validate_pair"](report)
-        # These historical receipts predate the addition of the map adapters.
-        self.assertEqual(report["nodeDriverSha256"], "7b101ba0be07bdbdc1f66fba457d122fadc14eb4cb62627451edb501c6d3b0ee")
-        self.assertEqual(report["browserDriverSha256"], "9224e561fda36038318b624b8baa3111c5fcbaccbd159887e2fe8917b8c5b87b")
-        self.assertEqual(report["configSha256"], hashlib.sha256(
-            (ROOT / "sdk/typescript/test/proof/counter-config.mjs").read_bytes()).hexdigest())
-        with self.assertRaises(ValueError):
-            CHECK["validate_pair"](report, mapped=True)
+    def test_only_the_requested_output_roles_differ(self):
+        check = CHECK["check_metadata"]
+        bundled = {"roles": ["ledger", "witness"], "artifacts": ["plan"]}
+        emitted = {**bundled, "roles": [*bundled["roles"], "control", "typescriptBinding"]}
+        check(emitted, bundled)
+        for roles in (bundled["roles"], emitted["roles"][::-1], [*emitted["roles"], "extra"]):
+            with self.subTest(roles=roles), self.assertRaisesRegex(ValueError, "generated roles"):
+                check({**emitted, "roles": roles}, bundled)
+        for change in ({"roles": emitted["roles"]}, {"artifacts": []}, {"extra": True}):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "generated metadata"):
+                check(emitted, {**bundled, **change})
 
     def test_map_stage_binds_source_verifier_and_srs(self):
         from tempfile import TemporaryDirectory
@@ -58,9 +74,11 @@ class SdkCounterFinalityTest(unittest.TestCase):
             source.write_bytes((ROOT / "tests/MapCounter.lean").read_bytes())
             compiled = root / "counter-compiled"
             plan = compiled / (CHECK["COUNTER"]["PINS"]["entrypoint"] + ".impact.json")
+            plan_digest = fixture["planSha256"]
+
             def digest(path):
                 if path == plan:
-                    return fixture["planSha256"]
+                    return plan_digest
                 return hashlib.sha256(path.read_bytes()).hexdigest()
             validate = CHECK["validate_map_inputs"]
             with patch.dict(validate.__globals__, ROOT=root, digest=digest):
@@ -68,30 +86,40 @@ class SdkCounterFinalityTest(unittest.TestCase):
                 for field in build:
                     with self.subTest(field=field), self.assertRaises(ValueError):
                         validate({**build, field: 7 if field == "k" else "0" * 64}, compiled)
+                with self.assertRaisesRegex(ValueError, "map proof inputs"):
+                    validate({**build, "k": float(build["k"])}, compiled)
+                plan_digest = "0" * 64
+                with self.assertRaisesRegex(ValueError, "map proof inputs"):
+                    validate(build, compiled)
+                plan_digest = fixture["planSha256"]
                 source.write_bytes(b"other counter")
                 with self.assertRaises(ValueError):
                     validate(build, compiled)
 
-    def test_retained_map_pair(self):
-        raw = (ROOT / "docs/development/sdk-map-counter-finality.json").read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), "27311590344456dbaa685dd1f3e6800bfcc0d0c278d599568af09c10cb65d1ae")
-        report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
-        CHECK["validate_pair"](report, mapped=True)
-        for field, source in (("nodeDriverSha256", "sdk/node/tests/private-counter-replay.mjs"),
-                              ("browserDriverSha256", "sdk/web/tests/private-counter-replay.mjs")):
-            self.assertEqual(hashlib.sha256((ROOT / source).read_bytes()).hexdigest(), report[field])
-        self.assertEqual(hashlib.sha256((ROOT / "tests/MapCounter.lean").read_bytes()).hexdigest(),
-                         report["mapFixture"]["sourceSha256"])
+    def test_accepts_a_pair_only_with_its_own_map_fixture(self):
+        report, mapped = pair(), pair(mapped=True)
+        CHECK["validate_pair"](report)
+        CHECK["validate_pair"](mapped, mapped=True)
         with self.assertRaises(ValueError):
-            CHECK["validate_pair"](report)
-        for change in ({"releaseCredit": 0}, {"k": 7}, {"k": 8.0}, {"planSha256": "0" * 64},
+            CHECK["validate_pair"](report, mapped=True)
+        with self.assertRaises(ValueError):
+            CHECK["validate_pair"](mapped)
+        k = CHECK["MAP_FIXTURE"]["k"]
+        for change in ({"releaseCredit": 0}, {"k": k - 1}, {"k": float(k)}, {"planSha256": "0" * 64},
                        {"verifierSha256": "0" * 64}, {"sourceSha256": "0" * 64}, {"unreviewed": True}):
-            with self.subTest(change=change), self.assertRaises(ValueError):
-                CHECK["validate_pair"]({**report, "mapFixture": {**report["mapFixture"], **change}}, mapped=True)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "map fixture"):
+                CHECK["validate_pair"]({**mapped, "mapFixture": {**mapped["mapFixture"], **change}}, mapped=True)
         for name in ("node", "browser"):
-            host = report[name]
-            with self.assertRaises(ValueError):
-                CHECK["validate_pair"]({**report, name: {**host, "recoveries": 1}}, mapped=True)
+            with self.subTest(host=name), self.assertRaisesRegex(ValueError, "recoveries"):
+                CHECK["validate_pair"]({**mapped, name: {**mapped[name], "recoveries": 1}}, mapped=True)
+
+    def test_a_pair_names_every_build_digest(self):
+        report = pair()
+        for name in PINS:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "replay identity"):
+                CHECK["validate_pair"]({**report, name: "short"})
+            with self.subTest(name=name, absent=True), self.assertRaisesRegex(ValueError, "replay identity"):
+                CHECK["validate_pair"]({key: value for key, value in report.items() if key != name})
 
     def test_map_snapshots_are_distinct_and_exact(self):
         for browser in (False, True):
@@ -115,15 +143,54 @@ class SdkCounterFinalityTest(unittest.TestCase):
                 row["contractStateBytes"] = size
 
     def test_rejects_reused_deployment_or_transaction_across_hosts(self):
-        path = ROOT / "docs/development/sdk-counter-finality.json"
         for key in ("contractAddress", "transactionId", "extrinsicHash"):
-            report = json.loads(path.read_bytes())
+            report = pair()
             with self.subTest(key=key), self.assertRaises(ValueError):
                 browser = report["browser"]
                 rows = [browser["deployment"], *browser["calls"]]
                 for row in rows if key == "contractAddress" else rows[:1]:
                     row[key] = report["node"]["deployment"][key]
                 CHECK["validate_pair"](report)
+
+    def test_pair_checks_call_identity_and_exact_fields(self):
+        report = pair()
+        CHECK["validate_pair"](report)
+        with self.assertRaisesRegex(ValueError, "replay identity"):
+            CHECK["validate_pair"]({**report, "unreviewed": True})
+        for key in ("transactionId", "extrinsicHash"):
+            row = report["browser"]["calls"][1]
+            saved = row[key]
+            row[key] = report["node"]["calls"][0][key]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "reused " + key):
+                CHECK["validate_pair"](report)
+            row[key] = saved
+
+    def test_exact_browser_verdict_and_counts(self):
+        report = sample(browser=True)
+        CHECK["validate"](report, browser=True)
+        for field, value, reason in (("passed", 1, "worker restart"), ("broadcasts", 3, "broadcasts"),
+                                     ("recoveries", 2.0, "recoveries"), ("calls", report["calls"][:1], "calls")):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, reason):
+                CHECK["validate"]({**report, field: value}, browser=True)
+
+    def test_deployment_and_call_boundaries(self):
+        report = sample()
+        CHECK["validate"](report)
+        deployment = report["deployment"]
+        first, last = report["calls"]
+        for row, change, reason in (
+            (deployment, {"extra": True}, "receipt fields"),
+            (deployment, {"contractStateBytes": 1484.0}, "length"),
+            (first, {"contractAddress": "f" * 64}, "call order"),
+            (first, {"height": deployment["finalizedHeight"]}, "call order"),
+            (last, {"transactionId": deployment["transactionId"]}, "invalid ScalarWitness finality evidence"),
+        ):
+            saved = row.copy()
+            row.update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, reason):
+                CHECK["validate"](report)
+            row.clear()
+            row.update(saved)
 
     def test_accepts_ordered_node_receipts(self):
         report = sample()

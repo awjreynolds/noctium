@@ -1,9 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Plan, check, construct_state, prepare, zkir::IrSource,
+    Db, Expr, Plan, check, construct_state,
     constructor::{ConstructorAction, CounterIncrement},
+    prepare,
+    zkir::IrSource,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
@@ -94,7 +94,14 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
 
     for amount in [0, 7, u16::MAX] {
         let state = construct_state(&plan, &constructor_arguments(true, amount))?;
-        read_and_check(&plan, &relation, &state, u64::from(amount), 0, u64::from(amount))?;
+        read_and_check(
+            &plan,
+            &relation,
+            &state,
+            u64::from(amount),
+            0,
+            u64::from(amount),
+        )?;
     }
 
     let disabled = construct_state(&plan, &constructor_arguments(false, 7))?;
@@ -137,7 +144,9 @@ fn ordered_constructor_counter_reads_observe_prior_actions() -> anyhow::Result<(
         .err()
         .expect("duplicate Counter snapshot initializer must reject");
     assert!(
-        error.to_string().contains("duplicate constructor initializer"),
+        error
+            .to_string()
+            .contains("duplicate constructor initializer"),
         "{error:#}"
     );
 

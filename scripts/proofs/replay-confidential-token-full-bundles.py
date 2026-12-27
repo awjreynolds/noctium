@@ -8,42 +8,29 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import resource
 import runpy
 import shutil
 import subprocess
-import sys
 import tempfile
-import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT
 SOURCE = ROOT / "examples/openzeppelin/ConfidentialToken.lean"
-PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-LEDGER = ROOT / "tests/deployment57-public/ledger.params"
-TOOL_MANIFEST = CACHE / "build/experiments/1608-zkir/build-manifest.json"
-ZKIR = CACHE / "build/experiments/1608-zkir/bin/zkir"
-PARAMS = CACHE / "build/verified-params/ledger-9-zkir-321"
+PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+TOOL_MANIFEST = CACHE / "build/zkir/build-manifest.json"
+PARAMS = CACHE / "build/verified-params"
 DEFAULT_OUT = CACHE / "build/experiments/confidential-token-full-bundles"
-ZKIR_REVISION = "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
-ZKIR_SHA = "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
-TOOL_MANIFEST_SHA = "57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b"
-PROFILE_SHA = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-LEDGER_SHA = "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679"
-SRS = {
-    6: "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
-    7: "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
-    8: "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
-    9: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-    10: "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
-    11: "9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1",
-    12: "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8",
-    13: "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
-    14: "fc253016885ec830e97808c9ec920bb5cab5c21af590380a6cb5eb0538e2b244",
-    15: "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
-    16: "09c877216d6589b370263e18af40a030a901b41a7a7c37ef58c9901db41f05c6",
-}
+VERIFIED_TOOL = runpy.run_path(str(ROOT / "scripts/zkir/native_tool.py"))["verified_tool"]
+PROFILE_SHA = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+committed_compiler = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["committed_compiler"]
+PARAMETERS = runpy.run_path(str(ROOT / "scripts/proving_parameters.py"))
+SRS = PARAMETERS["SRS"]
 LIMIT = 1 << 30
+KEY_FILES = {"proverKey": ".prover", "verifierKey": ".verifier"}
+HOST_STATE_TESTS = (
+    "witness_execution::tests::mint_failure_release_keeps_the_admitted_host_state",
+    "proof::tests::staged_installation_and_authority_rotation_bind_current_state",
+)
 # Both local replays must use the executable Cargo reports for this build.
 BUILD = runpy.run_path(str(Path(__file__).with_name("replay-confidential-token-funded-public.py")))
 DEFAULT_ENV = BUILD["local_env"]()
@@ -72,33 +59,13 @@ def run(*args: str, env: dict[str, str] | None = None, timeout: int = 1800) -> s
     return result
 
 
-def parameter(k: int, fetch: bool) -> Path:
-    expected = SRS[k]
-    target = PARAMS / f"bls_midnight_2p{k}"
-    if target.is_file():
-        return checked(target, expected)
-    candidates = [
-        CACHE / "build/experiments/mint-whole/funded/params" / target.name,
-        CACHE / "build/toolchains/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/midnight-transient-crypto-3.0.0/static" / target.name,
-    ]
-    for candidate in candidates:
-        if candidate.is_file() and sha(candidate) == expected:
-            PARAMS.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(candidate, target)
-            return checked(target, expected)
-    if not fetch:
-        raise RuntimeError(f"official K{k} SRS missing; rerun with --fetch-official-srs")
-    PARAMS.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + ".part")
+def parameter(k: int) -> Path:
+    path = PARAMS / f"bls_midnight_2p{k}"
     try:
-        with urllib.request.urlopen(f"https://srs.midnight.network/midnight-srs-2p{k}", timeout=60) as response:
-            with temporary.open("wb") as output:
-                shutil.copyfileobj(response, output)
-        checked(temporary, expected)
-        temporary.replace(target)
-    finally:
-        temporary.unlink(missing_ok=True)
-    return target
+        return checked(path, SRS[k])
+    except RuntimeError as error:
+        raise RuntimeError(f"{error}. Run python3 scripts/proving_parameters.py "
+                           f"--fetch {PARAMS}") from error
 
 
 def selection(role: str, name: str, path: Path) -> dict[str, str]:
@@ -116,23 +83,40 @@ def verify_aliases(entries: list[dict], emitted: Path, ir: Path) -> None:
             raise RuntimeError(f"wrong circuit alias: {name}")
 
 
-def keygen(ir: Path, keys: Path, env: dict[str, str], log: Path) -> int:
-    """Run the pinned CLI's sequential compile-many loop and bound peak RSS."""
-    prior = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    with log.open("w") as output:
-        result = subprocess.run([str(ZKIR), "compile-many", str(ir), str(keys)], cwd=ROOT, env=env,
-                                stdout=output, stderr=subprocess.STDOUT, timeout=7200)
-        if result.returncode:
-            raise RuntimeError("pinned key generation failed:\n" + log.read_text()[-3000:])
-    observed = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-    if observed <= 0:
-        raise RuntimeError("key generation peak RSS was not recorded")
-    # RUSAGE_CHILDREN is an upper bound when an earlier child used more memory.
-    assert observed >= prior
-    return observed // 1024 if sys.platform == "darwin" else observed
+def program_keys(zkir: Path, ir: Path, keys: Path, env: dict[str, str]) -> Path:
+    """Let the reviewed ZKIR program make both keys of every circuit."""
+    run(str(zkir), "compile-many", str(ir), str(keys), env=env, timeout=7200)
+    expected = {circuit.stem + suffix for circuit in ir.iterdir() for suffix in KEY_FILES.values()}
+    made = {path.name for path in keys.iterdir()}
+    if made != expected:
+        raise RuntimeError(f"the ZKIR program made other key files: {sorted(made ^ expected)}")
+    return keys
 
 
-def alternate_source_bundle(original: Path, scratch: Path, revision: str, tool: Path) -> tuple[Path, str]:
+def bundle_keys(bundle: Path, pin: str, program: Path) -> dict[str, str]:
+    """Return the digests of both key files in a bundle.
+
+    The bundle manifest must name the same digests, and the keys that the ZKIR program made
+    for this circuit, in the directory `program`, must have them too.
+    """
+    manifest = json.loads(checked(bundle / "manifest.json", pin).read_bytes())
+    digests = {}
+    for role, suffix in KEY_FILES.items():
+        entries = [entry for entry in manifest["entries"] if entry["role"] == role]
+        if len(entries) != 1:
+            raise RuntimeError(f"expected one {role} in bundle {bundle.name}, got {len(entries)}")
+        digest = sha(bundle / entries[0]["path"])
+        if digest != entries[0]["sha256"]:
+            raise RuntimeError(f"{role} of bundle {bundle.name} differs from its manifest")
+        made = sha(program / (bundle.name + suffix))
+        if digest != made:
+            raise RuntimeError(f"{role} of bundle {bundle.name} has the digest {digest}, "
+                               f"but the ZKIR program made {made}")
+        digests[f"{role}Sha256"] = digest
+    return digests
+
+
+def alternate_source_bundle(original: Path, scratch: Path, compiler_digest: str, tool: Path) -> tuple[Path, str]:
     """Assemble a separately pinned bundle with changed source authority."""
     manifest = json.loads((original / "manifest.json").read_text())
     changed = scratch / "changed-source.lean"
@@ -143,19 +127,21 @@ def alternate_source_bundle(original: Path, scratch: Path, revision: str, tool: 
                         + b"\n-- changed source authority control\n")
     files = [selection(entry["role"], entry["name"],
                        changed if entry["role"] == "source" else original / entry["path"])
-             for entry in manifest["entries"]]
+             for entry in manifest["entries"] if entry["role"] not in ("proverKey", "verifierKey")]
     recipe = scratch / "changed-source.recipe.json"
-    recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": revision,
+    recipe.write_text(json.dumps({"schemaVersion": 2, "compilerDigest": compiler_digest,
                                   "files": files}, sort_keys=True) + "\n")
     alternate = scratch / "changed-source-bundle"
-    pin = json.loads(run(str(tool), "assemble", str(recipe), str(alternate)).stdout)["manifestSha256"]
-    run(str(tool), "verify", str(alternate), pin)
+    env = {**DEFAULT_ENV, "MIDNIGHT_PP": str(PARAMS)}
+    pin = json.loads(run(str(tool), "assemble", str(recipe), str(alternate),
+                         env=env).stdout)["manifestSha256"]
+    run(str(tool), "verify", str(alternate), pin, env=env)
     return alternate, pin
 
 
 def exact_test(env: dict[str, str], target: list[str], name: str) -> None:
     result = run("cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                 "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
+                 "runtime/Cargo.toml",
                  *target, name, "--", "--ignored", "--exact", env=env, timeout=1800)
     lines = [line for line in result.stdout.splitlines() if line.startswith("test ")]
     if (len(lines) != 2 or lines[0] != f"test {name} ... ok"
@@ -163,13 +149,28 @@ def exact_test(env: dict[str, str], target: list[str], name: str) -> None:
         raise RuntimeError(f"expected one successful test: {name}")
 
 
+def host_state_tests(env: dict[str, str], bundles: Path, names: list[str],
+                     authority: Path) -> None:
+    """Run the library tests that install all bundles or keep host state after a failed mint."""
+    pins = json.loads(authority.read_text())["operations"]
+    index = bundles.parent / "staged-index.json"
+    index.write_text(json.dumps([{"name": name, "directory": str(bundles / name),
+                                  "manifestSha256": pins[name]["manifestSha256"]}
+                                 for name in names]))
+    env = {**env, "NOCTIUM_MINT_FAILURE_BUNDLES": str(bundles),
+           "NOCTIUM_MINT_FAILURE_PINS": str(authority), "NOCTIUM_MINT_FAILURE_SRS": str(PARAMS),
+           "NOCTIUM_STAGED_BUNDLE_INDEX": str(index),
+           "NOCTIUM_STAGED_BUNDLE_INDEX_SHA256": sha(index)}
+    for name in HOST_STATE_TESTS:
+        exact_test(env, ["--lib"], name)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     destinations = parser.add_mutually_exclusive_group()
     destinations.add_argument("--output", type=Path)
     destinations.add_argument("--check-mint-failure", action="store_true",
-                              help="run the offline host-state replay and discard all generated bundles")
-    parser.add_argument("--fetch-official-srs", action="store_true")
+                              help="run the offline host-state tests and discard all bundles")
     parser.add_argument("--preflight-only", action="store_true",
                         help="build current compiler, emit, and check circuit/SRS identity without keygen")
     args = parser.parse_args()
@@ -189,12 +190,7 @@ def qualify(args: argparse.Namespace, output: Path) -> None:
     if not output.is_relative_to(CACHE / "build"):
         raise RuntimeError("output must be under the project build directory")
     checked(PROFILE, PROFILE_SHA)
-    checked(LEDGER, LEDGER_SHA)
-    checked(TOOL_MANIFEST, TOOL_MANIFEST_SHA)
-    manifest = json.loads(TOOL_MANIFEST.read_text())
-    if manifest["revision"] != ZKIR_REVISION or manifest["binarySha256"] != ZKIR_SHA:
-        raise RuntimeError("wrong pinned ZKIR toolchain")
-    checked(ZKIR, ZKIR_SHA)
+    zkir = VERIFIED_TOOL(TOOL_MANIFEST.parent)
     if run("git", "status", "--porcelain", "--", "Noctium", str(SOURCE.relative_to(ROOT))).stdout:
         raise RuntimeError("compiler or ConfidentialToken source has uncommitted changes")
     revision = run("git", "rev-parse", "HEAD").stdout.strip()
@@ -208,6 +204,7 @@ def qualify(args: argparse.Namespace, output: Path) -> None:
         emitted = scratch / "emitted"
         emitted.mkdir()
         run("lake", "build", "noctium", "Noctium:shared", timeout=1800)
+        compiler = committed_compiler(ROOT, SOURCE.relative_to(ROOT), PROFILE.relative_to(ROOT))
         run("lake", "env", "lean", "--run", "NoctiumMain.lean", "compile", str(SOURCE),
             "--target", str(PROFILE.relative_to(ROOT)), "--emit", "ledger", "--emit", "witness",
             "--output", str(emitted), timeout=1800)
@@ -265,22 +262,21 @@ def qualify(args: argparse.Namespace, output: Path) -> None:
             right.rename(left)
             swapped.rename(right)
         verify_aliases(entries, emitted, ir)
-        mock = run(str(ZKIR), "mock-compile-many", str(ir), timeout=1800)
+        mock = run(str(zkir), "mock-compile-many", str(ir), timeout=1800)
         circuit_degrees = [int(k) for k in re.findall(r"\bk=(\d+)\b", mock.stderr)]
-        degrees = sorted(set(circuit_degrees))
+        degrees = sorted({PARAMETERS["key_degree"](k) for k in circuit_degrees})
         if len(circuit_degrees) != 16 or any(k not in SRS for k in degrees):
             raise RuntimeError(f"unsupported or missing circuit degrees: {degrees}")
         print("required SRS degrees:", degrees, flush=True)
         for k in degrees:
-            parameter(k, args.fetch_official_srs)
+            parameter(k)
         if args.preflight_only:
             print(json.dumps({"status": "preflight-passed", "operations": len(names),
                               "witnessPlans": len(witness_plans), "degrees": degrees}, sort_keys=True))
             return
         env = DEFAULT_ENV.copy()
         env["MIDNIGHT_PP"] = str(PARAMS)
-        keys = scratch / "keys"
-        peak_kib = keygen(ir, keys, env, scratch / "keygen.log")
+        program = program_keys(zkir, ir, scratch / "keys", env)
         verify_aliases(entries, emitted, ir)
         bundles = output / "bundles"
         bundles.mkdir()
@@ -291,18 +287,13 @@ def qualify(args: argparse.Namespace, output: Path) -> None:
             name = entry["name"]
             circuit = emitted / entry["nativeCircuitFile"]
             plan = emitted / entry["nativePlanFile"]
-            prover = keys / (name + ".prover")
-            verifier = keys / (name + ".verifier")
             files = [
                 selection("source", "examples/openzeppelin/ConfidentialToken.lean", SOURCE),
                 selection("circuit", circuit.name, circuit),
                 selection("plan", plan.name, plan),
                 selection("metadata", "noctium.json", emitted / "noctium.json"),
-                selection("abi", "noctium_runtime.h", ROOT / "runtime/include/noctium_runtime.h"),
+                selection("abi", "noctium_native.h", compiler.header),
                 selection("profile", "target.json", PROFILE),
-                selection("ledgerParameters", "ledger.params", LEDGER),
-                selection("proverKey", "entrypoint.prover", prover),
-                selection("verifierKey", "entrypoint.verifier", verifier),
                 selection("toolchain", "native-zkir.json", TOOL_MANIFEST),
             ]
             if name in witness_plans:
@@ -315,30 +306,31 @@ def qualify(args: argparse.Namespace, output: Path) -> None:
             if input_retained > LIMIT:
                 raise RuntimeError(f"full bundle set exceeds 1 GiB retained payload limit at {name}")
             recipe = scratch / (name + ".recipe.json")
-            recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": revision,
+            recipe.write_text(json.dumps({"schemaVersion": 2, "compilerDigest": compiler.digest,
                                           "files": files}, sort_keys=True) + "\n")
-            assembled = json.loads(run(str(tool), "assemble", str(recipe), str(bundles / name)).stdout)
+            assembled = json.loads(run(str(tool), "assemble", str(recipe), str(bundles / name),
+                                       env=env).stdout)
             pin = assembled["manifestSha256"]
-            run(str(tool), "verify", str(bundles / name), pin)
+            run(str(tool), "verify", str(bundles / name), pin, env=env)
             manifest_bytes = json.loads((bundles / name / "manifest.json").read_text())
             bundle_bytes = sum(item["size"] for item in manifest_bytes["entries"])
             retained += bundle_bytes
             if retained > LIMIT:
                 raise RuntimeError(f"verified bundle set exceeds 1 GiB at {name}")
             pins[name] = {"manifestSha256": pin, "circuitSha256": sha(circuit),
-                          "planSha256": sha(plan), "proverKeySha256": sha(prover),
-                          "verifierKeySha256": sha(verifier), "retainedBytes": bundle_bytes}
-        authority = {"schemaVersion": 1, "compilerRevision": revision,
+                          "planSha256": sha(plan), **bundle_keys(bundles / name, pin, program),
+                          "retainedBytes": bundle_bytes}
+        authority = {"schemaVersion": 1, "compilerRevision": compiler.commit,
+                     "compilerDigest": compiler.digest,
                      "sourceSha256": source_sha, "metadataSha256": sha(emitted / "noctium.json"),
-                     "profileSha256": sha(PROFILE), "zkirBinarySha256": sha(ZKIR),
-                     "bundleToolSha256": sha(tool), "ledgerParametersSha256": sha(LEDGER),
+                     "profileSha256": sha(PROFILE), "zkirBinarySha256": sha(zkir),
+                     "bundleToolSha256": sha(tool),
                      "srsSha256": {str(k): sha(PARAMS / f"bls_midnight_2p{k}") for k in degrees},
-                     "retainedBytes": retained, "keygenPeakRssKiBUpperBound": peak_kib,
-                     "operations": pins}
+                     "retainedBytes": retained, "operations": pins}
         authority_path = output / "manifest-pins.json"
         authority_path.write_text(json.dumps(authority, sort_keys=True, indent=2) + "\n")
         first = sorted(pins)[0]
-        alternate, alternate_pin = alternate_source_bundle(bundles / first, scratch, revision, tool)
+        alternate, alternate_pin = alternate_source_bundle(bundles / first, scratch, compiler.digest, tool)
         test_env = env.copy()
         # The Rust substitution test clones one bundle under std::env::temp_dir().
         test_env["TMPDIR"] = str(scratch)
@@ -349,15 +341,12 @@ def qualify(args: argparse.Namespace, output: Path) -> None:
         exact_test(test_env, ["--test", "confidential_token_full_bundles"],
                    "complete_token_bundles_admit_and_reject_substitutions")
         if args.check_mint_failure:
-            test_env.update(NOCTIUM_MINT_FAILURE_BUNDLES=str(bundles),
-                            NOCTIUM_MINT_FAILURE_PINS=str(authority_path),
-                            NOCTIUM_MINT_FAILURE_SRS=str(PARAMS))
-            exact_test(test_env, ["--lib"],
-                       "witness_execution::tests::mint_failure_release_keeps_the_admitted_host_state")
+            host_state_tests(test_env, bundles, names, authority_path)
         if run("git", "rev-parse", "HEAD").stdout.strip() != revision or sha(SOURCE) != source_sha:
             raise RuntimeError("source revision changed during qualification")
         success = True
-        evidence = ({"mintFailure": "passed", "bundleBytes": retained} if args.check_mint_failure
+        evidence = ({"mintFailure": "passed", "stagedInstallation": "passed",
+                     "bundleBytes": retained} if args.check_mint_failure
                     else {"pins": str(authority_path), "retainedBytes": retained})
         print(json.dumps({"status": "passed", "operations": len(pins), **evidence}, sort_keys=True))
     finally:

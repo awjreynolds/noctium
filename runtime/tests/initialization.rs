@@ -1,5 +1,7 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/parameters.rs"]
+mod parameters;
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
@@ -7,14 +9,18 @@ use ledger::structure::{ContractDeploy, INITIAL_PARAMETERS};
 use noctium_runtime::{
     Db, Expr, Plan,
     assembly::prepare_constructor_deployment,
-    check, construct_state,
+    check,
+    circuit_keys::CircuitKeys,
+    construct_state,
     constructor::{ConstructorHost, InitialValue, decode_opaque_string, deployment_state},
     control::TypedResponse,
     field_value, host, prepare,
     zkir::IrSource,
 };
-use onchain_runtime::state::{ChargedState, ContractOperation, StateValue};
+use onchain_runtime::state::{ChargedState, StateValue};
+use parameters::TestParameters;
 use rand::rngs::OsRng;
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -72,13 +78,10 @@ fn sealed_default_cells_keep_typed_storage_and_reject_duplicate_initialization()
     constructor.initializers.clear();
     let initial = deployment_state(&plan, &BTreeMap::new())?;
     assert_eq!(decode_opaque_string(cell(&plan, &initial, "name"))?, "");
-    assert_eq!(
-        cell(&plan, &initial, "decimals"),
-        &field_value(Fr::from(0u64))
-    );
+    assert_eq!(cell(&plan, &initial, "decimals"), &AlignedValue::from(0u8));
     assert_eq!(
         cell(&plan, &initial, "initialized"),
-        &field_value(Fr::from(0u64))
+        &AlignedValue::from(false)
     );
     plan.constructor.as_mut().unwrap().initializers = vec![initializer.clone(), initializer];
     assert!(construct_state(&plan, &BTreeMap::new()).is_err());
@@ -90,9 +93,8 @@ fn sealed_default_cells_keep_typed_storage_and_reject_duplicate_initialization()
 fn sealed_defaults_and_constructor_only_helper_reach_native_storage() -> Result<()> {
     let (plan, ir) = fixture("Default")?;
     let initial = deployment_state(&plan, &BTreeMap::new())?;
-    for name in ["amount", "flag"] {
-        assert_eq!(cell(&plan, &initial, name), &field_value(Fr::from(0u64)));
-    }
+    assert_eq!(cell(&plan, &initial, "amount"), &AlignedValue::from(0u8));
+    assert_eq!(cell(&plan, &initial, "flag"), &AlignedValue::from(false));
     assert_eq!(decode_opaque_string(cell(&plan, &initial, "label"))?, "");
     let read = inspect(
         &plan,
@@ -210,12 +212,19 @@ fn initialize(
         ("seed".into(), json!("9")),
         ("enabled".into(), json!(enabled)),
     ]);
-    assert!(deployment_state(plan, &arguments).is_err());
+    refused(
+        deployment_state(plan, &arguments),
+        "constructor requires a private witness host",
+    );
+    let (_, circuit) = fixture("Private")?;
+    let verifier = CircuitKeys::derive("call", &circuit, &TestParameters)?
+        .verifier_key()
+        .clone();
     prepare_constructor_deployment(
         plan,
         &arguments,
         &["inspect".into()],
-        vec![("inspect".into(), ContractOperation::new(None, None))],
+        vec![("inspect".into(), verifier)],
         ConstructorHost {
             context: context(control, attempt)?,
             binding_sha256: binding,
@@ -265,8 +274,8 @@ fn private_initialization_defers_commits_until_accepted_deployment() -> Result<(
         );
         assert_eq!(read.after.state, *state);
         assert_eq!(runtime.public_status()["phase"], "prepared");
-        assert!(runtime.private_journal().is_err());
-        assert!(runtime.begin_cas(1).is_err());
+        refused(runtime.private_journal(), "invalid host lifecycle state");
+        refused(runtime.begin_cas(1), "invalid host lifecycle state");
         assert!(!runtime.notify(notice(&attempt, "bind"))?);
         let journal = runtime.private_journal()?;
         assert_eq!(
@@ -279,13 +288,13 @@ fn private_initialization_defers_commits_until_accepted_deployment() -> Result<(
         );
         for event in ["persisted", "submitted"] {
             assert!(!runtime.notify(notice(&attempt, event))?);
-            assert!(runtime.begin_cas(1).is_err());
+            refused(runtime.begin_cas(1), "invalid host lifecycle state");
         }
         if !enabled {
             assert!(!runtime.notify(notice(&attempt, "rejected"))?);
             assert_eq!(runtime.public_status()["phase"], "rejected");
-            assert!(runtime.private_journal().is_err());
-            assert!(runtime.begin_cas(1).is_err());
+            refused(runtime.private_journal(), "invalid host lifecycle state");
+            refused(runtime.begin_cas(1), "invalid host lifecycle state");
             continue;
         }
         assert!(runtime.notify(notice(&attempt, "accepted"))?);
@@ -295,16 +304,15 @@ fn private_initialization_defers_commits_until_accepted_deployment() -> Result<(
             "outcome":"committed","baseRevision":"r0","revision":"r1"});
         let mut stale = ack.clone();
         stale["journalDigest"] = json!("0".repeat(64));
-        assert!(
-            runtime
-                .finish_cas(
-                    1,
-                    Some(host::CAS),
-                    Some("private_state:SetupWallet"),
-                    Some(host::CAS_SCHEMA),
-                    stale
-                )
-                .is_err()
+        refused(
+            runtime.finish_cas(
+                1,
+                Some(host::CAS),
+                Some("private_state:SetupWallet"),
+                Some(host::CAS_SCHEMA),
+                stale,
+            ),
+            "invalid host response",
         );
         assert_eq!(runtime.public_status()["hostCasAcknowledged"], false);
         runtime.finish_cas(
@@ -315,7 +323,7 @@ fn private_initialization_defers_commits_until_accepted_deployment() -> Result<(
             ack,
         )?;
         assert_eq!(runtime.public_status()["hostCasAcknowledged"], true);
-        assert!(runtime.private_journal().is_err());
+        refused(runtime.private_journal(), "invalid host lifecycle state");
     }
     Ok(())
 }
@@ -329,15 +337,24 @@ fn invalid_witness_or_late_write_failure_returns_no_deployment_or_journal() -> R
     let mut unexpected = |_: &Json, _: &Json| -> Result<TypedResponse> {
         panic!("invalid metadata reached provider")
     };
-    assert!(initialize(&plan, true, &attempt, &"0".repeat(64), &mut unexpected).is_err());
+    refused(
+        initialize(&plan, true, &attempt, &"0".repeat(64), &mut unexpected),
+        "witness binding digest mismatch",
+    );
     let mut wrong = plan.clone();
     let constructor = wrong.constructor.as_mut().unwrap();
     constructor.witness.as_mut().unwrap().ty = "Bool".into();
-    assert!(initialize(&wrong, true, &attempt, &binding, &mut unexpected).is_err());
+    refused(
+        initialize(&wrong, true, &attempt, &binding, &mut unexpected),
+        "constructor requires a standalone scalar witness with matching result type",
+    );
     let mut duplicate = plan.clone();
     let constructor = duplicate.constructor.as_mut().unwrap();
     constructor.witness.as_mut().unwrap().name = "seed".into();
-    assert!(initialize(&duplicate, true, &attempt, &binding, &mut unexpected).is_err());
+    refused(
+        initialize(&duplicate, true, &attempt, &binding, &mut unexpected),
+        "invalid or duplicate constructor witness binding",
+    );
     for stale in [true, false] {
         let mut called = false;
         let result = initialize(&plan, true, &attempt, &binding, &mut |req, args| {

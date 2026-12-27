@@ -38,7 +38,7 @@ end
     | _ => _root_.Bool.false
   | none => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectRawKey where
   sealed set members : struct Key {
@@ -50,7 +50,7 @@ noctium_contract RejectRawKey where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongAlias where
   sealed set members : struct Key {

@@ -1,7 +1,10 @@
 //! One synthetic funded BoundedScalars operation and an independent public audit.
-#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+#![cfg(feature = "localnet")]
 
+#[path = "common/input.rs"]
+mod input;
 use anyhow::{Context, Result, ensure};
+use base_crypto::fab::AlignedValue;
 use futures::{executor::block_on, future::pending};
 use noctium_runtime::{
     Db, Plan,
@@ -18,7 +21,9 @@ use noctium_runtime::{
     proof::{LocalProver, PreparedProof, TrustedParameters},
     zkir::IrSource,
 };
-use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf, StateValue};
+use onchain_runtime::state::{
+    ChargedState, ContractOperation, ContractState, EntryPointBuf, StateValue,
+};
 use rand::{
     SeedableRng,
     rngs::{OsRng, StdRng},
@@ -37,15 +42,19 @@ use transient_crypto::{
     proofs::{VerifierKey, Zkir},
 };
 
-const GENESIS: &str = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d";
+#[path = "common/refusal.rs"]
+mod refusal;
+use refusal::{refused, refused_in};
+
+const GENESIS: &str = "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf";
 const SOURCE_SHA: &str = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e";
-const PROFILE_SHA: &str = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093";
+const PROFILE_SHA: &str = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871";
 const COMPILER_MANIFEST_SHA: &str =
-    "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208";
-const ZKIR_SHA: &str = "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364";
-const IMPACT_SHA: &str = "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c";
-const SRS_SHA: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
-const VK_SHA: &str = "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326";
+    "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6";
+const ZKIR_SHA: &str = "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f";
+const IMPACT_SHA: &str = "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410";
+const SRS_SHA: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+const VK_SHA: &str = "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978";
 
 fn sha(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
@@ -57,7 +66,7 @@ fn policy() -> NetworkPolicy {
     NetworkPolicy {
         network_id: "undeployed".into(),
         genesis: GENESIS.into(),
-        spec_version: 2_001_100,
+        spec_version: 3_000_000,
         transaction_version: 4,
         profile: noctium_runtime::profile::NAME.into(),
         max_dust: 10u128.pow(22),
@@ -85,9 +94,9 @@ fn total(state: &ContractState<Db>) -> Result<u64> {
     let StateValue::Cell(value) = cells.get(0).context("total state slot")? else {
         anyhow::bail!("total cell");
     };
-    for n in [0u64, 510] {
-        if **value == field_value(Fr::from(n)) {
-            return Ok(n);
+    for n in [0u16, 510] {
+        if **value == AlignedValue::from(n) {
+            return Ok(n.into());
         }
     }
     anyhow::bail!("unexpected total")
@@ -101,6 +110,41 @@ fn inputs(expected: u64) -> BTreeMap<String, Json> {
 }
 fn config() -> Vec<u8> {
     serde_json::to_vec(&json!({"state":{"total":"0"},"inputs":inputs(510)})).unwrap()
+}
+
+#[test]
+#[ignore = "needs the ledger output of examples/BoundedScalars.lean"]
+fn total_is_read_only_at_the_width_that_the_plan_declares() -> Result<()> {
+    let directory = input::input_path(
+        "NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR",
+        "the ledger output of examples/BoundedScalars.lean",
+    );
+    let plan: Plan = serde_json::from_slice(&fs::read(
+        directory.join("BoundedScalars.apply.impact.json"),
+    )?)?;
+    let holding = |data| ContractState::<Db> {
+        data,
+        ..Default::default()
+    };
+    let zero = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))]))?;
+    let called = prepare(
+        &plan,
+        &inputs(510),
+        &zero,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    ensure!(total(&holding(zero))? == 0, "initial total");
+    ensure!(
+        total(&holding(called.after.state.clone()))? == 510,
+        "total after the call"
+    );
+    for n in [0u64, 510] {
+        let field = StateValue::Array(vec![StateValue::from(field_value(Fr::from(n)))].into());
+        let refusal = total(&holding(ChargedState::new(field))).unwrap_err();
+        assert_eq!(refusal.to_string(), "unexpected total");
+    }
+    Ok(())
 }
 struct Material {
     bundle: VerifiedBundle,
@@ -122,9 +166,9 @@ fn material(root: &Path) -> Result<Material> {
     let plan: Plan = serde_json::from_slice(plan_bytes)?;
     ensure!(plan.entrypoint == "apply", "wrong operation");
     let circuit = IrSource::load(circuit_bytes)?;
-    ensure!(circuit.k() == 7, "wrong row power");
-    let srs = fs::read(root.join("params/bls_midnight_2p7"))?;
-    let parameters = TrustedParameters::from_bytes(&srs, 7, SRS_SHA)?;
+    ensure!(circuit.k() == 9, "wrong row power");
+    let srs = fs::read(root.join("params/bls_midnight_2p9"))?;
+    let parameters = TrustedParameters::from_bytes(&srs, 9, SRS_SHA)?;
     ensure!(
         bundle.manifest().profile == policy().profile,
         "profile identity"
@@ -241,26 +285,36 @@ fn bounded_scalars_funded_finality() -> Result<()> {
             &material.plan,
             &inputs(509),
             &zero,
-            &ledger::structure::INITIAL_PARAMETERS,
+            &node.sync()?.state.parameters,
             coin_structure::contract::ContractAddress::default(),
         )?;
-        ensure!(
-            check(&bad, &material.circuit).is_err(),
-            "509 native check accepted"
+        refused_in(
+            "an expected sum of 509",
+            bad.preimage.check(&material.circuit),
+            "Failed direct assertion",
         );
         let good = prepare(
             &material.plan,
             &inputs(510),
             &zero,
-            &ledger::structure::INITIAL_PARAMETERS,
+            &node.sync()?.state.parameters,
             coin_structure::contract::ContractAddress::default(),
         )?;
         ensure!(
             check(&good, &material.circuit).is_ok(),
             "510 native check failed"
         );
-        let prepared = PreparedProof::from_config(&material.bundle, &config(), ttl, &mut OsRng)?;
-        ensure!(prepared.k() == 7, "wrong prepared relation");
+        material
+            .bundle
+            .check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
+        let prepared = PreparedProof::from_config(
+            &material.bundle,
+            &config(),
+            &node.sync()?.state.parameters,
+            ttl,
+            &mut OsRng,
+        )?;
+        ensure!(prepared.k() == 9, "wrong prepared relation");
         let call = prepared
             .prove(
                 &LocalProver::new(StdRng::from_entropy()),
@@ -274,7 +328,7 @@ fn bounded_scalars_funded_finality() -> Result<()> {
             .context("missing deployment")?
             .prove(
                 CONTRACT_SEGMENT,
-                builtin_zkir::LocalProvingProvider {
+                zswap::prove::zkir_v4::ZkirV4ProvingProvider {
                     rng: StdRng::from_entropy(),
                     resolver: &dust,
                     params: &dust_params,
@@ -318,7 +372,7 @@ fn bounded_scalars_funded_finality() -> Result<()> {
             json!({
             "genesis":GENESIS,"profile":policy().profile,"manifestSha256":
                 material.bundle.authenticated_manifest_sha256(),
-            "compilerRevision":material.bundle.manifest().compiler.source_revision.as_str(),
+            "compilerDigest":material.bundle.manifest().compiler.source_digest.as_str(),
             "sourceSha256":SOURCE_SHA,"compilerManifestSha256":COMPILER_MANIFEST_SHA,
             "zkirSha256":ZKIR_SHA,"impactSha256":IMPACT_SHA,"srsSha256":SRS_SHA,
             "verifierKeySha256":VK_SHA,"address":second.receipt.contract_address,
@@ -369,8 +423,8 @@ fn audit(node: &Node, material: &Material, public: &Json, expected: &Json) -> Re
             && expected["profile"] == policy().profile
             && expected["manifestSha256"].as_str()
                 == material.bundle.authenticated_manifest_sha256()
-            && expected["compilerRevision"]
-                == material.bundle.manifest().compiler.source_revision.as_str()
+            && expected["compilerDigest"]
+                == material.bundle.manifest().compiler.source_digest.as_str()
             && expected["sourceSha256"] == SOURCE_SHA
             && expected["compilerManifestSha256"] == COMPILER_MANIFEST_SHA
             && expected["zkirSha256"] == ZKIR_SHA
@@ -425,26 +479,23 @@ fn independently_audit_bounded_scalars_finality() -> Result<()> {
     let public: Json = serde_json::from_slice(&fs::read(setting("NOCTIUM_BOUNDED_PUBLIC")?)?)?;
     let expected: Json = serde_json::from_slice(&fs::read(setting("NOCTIUM_BOUNDED_EXPECTED")?)?)?;
     audit(&node, &material, &public, &expected)?;
-    for field in [
-        "genesis",
-        "profile",
-        "manifestSha256",
-        "verifierKeySha256",
-        "inclusionHash",
-        "stateSha256",
+    for (field, reason) in [
+        ("genesis", "expected identity mismatch"),
+        ("profile", "expected identity mismatch"),
+        ("manifestSha256", "expected identity mismatch"),
+        ("verifierKeySha256", "expected identity mismatch"),
+        ("inclusionHash", "operation inclusion identity"),
+        ("stateSha256", "poststate digest"),
     ] {
         let mut bad = expected.clone();
         bad[field] = json!("00".repeat(32));
-        ensure!(
-            audit(&node, &material, &public, &bad).is_err(),
-            "altered {field} accepted"
-        );
+        refused_in(field, audit(&node, &material, &public, &bad), reason);
     }
     let mut bad = public.clone();
     bad["call"]["receipt"]["blockHash"] = json!("00".repeat(32));
-    ensure!(
-        audit(&node, &material, &bad, &expected).is_err(),
-        "altered inclusion accepted"
+    refused(
+        audit(&node, &material, &bad, &expected),
+        "stored receipt differs from canonical inclusion",
     );
     let mut bad = public.clone();
     let deployment: FinalizedReceipt =
@@ -454,15 +505,17 @@ fn independently_audit_bounded_scalars_finality() -> Result<()> {
     let mut bytes = Vec::new();
     tagged_serialize(&state, &mut bytes)?;
     bad["deployment"]["receipt"]["contractState"] = json!(bytes);
-    ensure!(
-        audit(&node, &material, &bad, &expected).is_err(),
-        "altered apply slot accepted"
+    refused_in(
+        "a deployment without its apply operation",
+        audit(&node, &material, &bad, &expected),
+        "noctium_client_Receipt",
     );
     let mut bad = public.clone();
     bad["call"]["receipt"]["contractState"] = json!([0]);
-    ensure!(
-        audit(&node, &material, &bad, &expected).is_err(),
-        "altered poststate accepted"
+    refused_in(
+        "an altered poststate",
+        audit(&node, &material, &bad, &expected),
+        "noctium_localnet_receipt_PrimaryState",
     );
     println!("NOCTIUM_BOUNDED_AUDIT=passed");
     Ok(())

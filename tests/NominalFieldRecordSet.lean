@@ -81,7 +81,7 @@ private def recordSetRun (amount : Nat) (adding removing : _root_.Bool) (state :
       state.trees.lookup "members" == some (.map [])
   | .error _ => _root_.Bool.false
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectWrongRecordSetAlias where
   set members : struct Key {

@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -135,7 +136,10 @@ fn opaque_either_binds_the_typed_selected_arm() -> Result<()> {
             execution.preimage.communications_commitment,
             changed.preimage.communications_commitment,
         );
-        assert!(check(&changed, &relation).is_err());
+        refused(
+            changed.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

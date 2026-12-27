@@ -1,5 +1,6 @@
 import Noctium.Backend.Impact
 import Noctium.Backend.Zkir
+import Noctium.Compiler
 import Noctium.Frontend
 
 open scoped Noctium
@@ -67,3 +68,17 @@ private def opaqueCellEntry (name : String) : Entrypoint :=
 #guard match Backend.Zkir.lowerPrunedEntrypoint OpaqueCells.state (opaqueCellEntry "readBytes") with
   | .ok _ => Bool.true
   | .error _ => Bool.false
+
+private def planCodec (state : List StateDecl) (name : String) :
+    Except String (Option String) := do
+  let selected := opaqueCellEntry name
+  let plan ← (Backend.Impact.lower state selected).mapError (·.message)
+  let raw ← Compiler.nativePlanJsonChecked TargetProfile.current ``OpaqueCells state none
+    selected plan
+  match raw.getObjVal? "opaqueBytesCodec" with
+  | .ok codec => some <$> codec.getStr?
+  | .error _ => pure none
+
+#guard (planCodec OpaqueCells.state "store").toOption == some (some "suffix-01-v1")
+#guard (planCodec OpaqueCells.state "readBytes").toOption == some (some "suffix-01-v1")
+#guard (planCodec (OpaqueCells.state.filter (·.name == "text")) "readText").toOption == some none

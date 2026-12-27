@@ -2,6 +2,8 @@
 """Read one exact capability-register entry without loading related evidence."""
 
 import argparse
+from collections import Counter
+from fnmatch import fnmatchcase
 import json
 from pathlib import Path
 
@@ -18,8 +20,12 @@ SAMPLE_LIMIT = 6
 def compact_summary(row):
     summary = {
         key: row[key]
-        for key in ("id", "surface", "noctiumStatus", "equivalence", "requiredEvidence", "source")
+        for key in ("id", "surface", "noctiumStatus", "equivalence", "compared", "requiredEvidence",
+                    "source")
     }
+    summary["compactRun"] = row["compactRun"]["result"]
+    if "LEDGER" in row["requiredEvidence"] and not row["compared"]["ledgerTargets"]:
+        summary["ledger"] = "needs evidence"
     evidence = row["observedEvidence"]
     cases = row.get("conformanceCases", [])
     summary["observedEvidence"] = evidence[:SAMPLE_LIMIT]
@@ -36,6 +42,7 @@ def zkir_summary(row):
         key: row["safeLeanSourceSupport"][key] for key in ("status", "fullyVerified")
     }
     summary["caseIds"] = [case["id"] for case in row["expectedCases"]]
+    summary["overloads"] = Counter(overload["status"] for overload in row["overloads"])
     if "jsonOpcode" in row:
         summary["jsonOpcode"] = row["jsonOpcode"]
         summary["lifecycle"] = {key: row["lifecycle"][key] for key in ("status", "replacement")}
@@ -106,6 +113,20 @@ def composition_details(matrix, row):
     }
 
 
+def open_proofs(matrix, row):
+    """The reason and owner for each combination without a proof in both directions."""
+    statuses = {
+        status for outcome in row["outcomes"] for status in outcome.get("proof", {}).values()
+    }
+    if not statuses - {"proved"}:
+        return []
+    return [
+        {key: family[key] for key in ("reason", "issue")}
+        for family in matrix["openProofs"]
+        if any(fnmatchcase(row["id"], pattern) for pattern in family["rows"])
+    ]
+
+
 def query(register, capability_id, full):
     source_path, row_key = REGISTERS[register]
     matrix = json.loads((ROOT / source_path).read_text(encoding="utf-8"))
@@ -125,11 +146,16 @@ def query(register, capability_id, full):
         }
     if register == "composition":
         details = composition_details(matrix, row) if full else {"row": composition_summary(row)}
-        return {"sourcePath": source_path, "launchAdmitted": matrix["launchAdmitted"], **details}
+        return {
+            "sourcePath": source_path,
+            "launchAdmitted": matrix["launchAdmitted"],
+            "openProofs": open_proofs(matrix, row),
+            **details,
+        }
     return {
         "sourcePath": source_path,
         "zkirRevision": matrix["target"]["zkirRevision"],
-        "historicalRowCheckedOn": matrix["checkedOn"],
+        "rowCheckedOn": matrix["checkedOn"],
         "currentSourceSnapshot": zkir_snapshot(row, matrix["currentSourceSnapshot"]),
         "row": row if full else zkir_summary(row),
     }

@@ -103,7 +103,6 @@ theorem claim_preserved {plan call : ArtifactBytes.Bytes}
     (ctx : EvalContext) (h : Hash) (addr : Address) (opening beneficiary tag : Scalar)
     (frame : Slot) (locked credited payee sel digest funded previous recipient : Scalar)
     (after : Machine) (modulus : ctx.modulus = Field.modulus)
-    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (hashed : ctx.transientHash [opening.val, beneficiary.val, tag.val] =
       .ok (h [opening, beneficiary, tag]).val)
     (accepted : Accepted plan h opening beneficiary tag frame (high addr) (low addr)
@@ -125,7 +124,7 @@ theorem claim_preserved {plan call : ArtifactBytes.Bytes}
   refine ⟨?_, ?_, ?_⟩
   · have first : vault.effects.take 1 = [.readCell "registry" "target" (.bytes 32)] := by
       with_unfolding_all rfl
-    rw [first, Verification.SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2]
+    rw [first, Verification.SourceEffects.runEffectsWithEnv_cons_step ctx]
     simp [runEffectWithEnv, vaultRequest, vaultInputsFor, vaultStateFor, Value.as,
       Value.pack, canonical_eq, List.lookup_cons, addr.size, bytes]
     rfl

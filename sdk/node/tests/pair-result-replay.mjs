@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { protocolVersions } from '@noctium/sdk';
 import { openNoctium } from './node_modules/@noctium/sdk/node/index.mjs';
 import { driveNativeWitness, nativeAttempt } from './node_modules/@noctium/sdk/node/transaction.mjs';
+import { requirePublic, runWorker } from './replay-worker.mjs';
 import { pairConfig, pairHostContext, pairKey } from './pair-config.mjs';
 
-const GENESIS = '823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d';
-const DUST_SRS = 'd3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803';
+const GENESIS = '1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf';
+const DUST_SRS = 'ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8';
 const CAS = 'private_state.compare_exchange.v1';
 const SUBMIT = 'chain.submit.v1';
 const json = value => Buffer.from(JSON.stringify(value));
@@ -83,13 +83,16 @@ async function replay(scratch) {
   const {profile, contract: contractName, entrypoint} = pairBinding;
   const plan = await readFile(join(bundleDirectory, 'plan/entrypoint.impact.json'));
   const planSha256 = digest(plan);
-  assert.equal(digest(await readFile(join(bundleDirectory, 'manifest.json'))), config.trustedManifestSha256);
+  const manifest = await readFile(join(bundleDirectory, 'manifest.json'));
+  requirePublic('manifest_sha256', digest(manifest), config.trustedManifestSha256);
   const srs = await readFile(join(parameters, 'bls_midnight_2p' + config.k));
-  assert.equal(digest(srs), config.proofParametersSha256);
-  assert.equal(digest(await readFile(join(parameters, 'bls_midnight_2p13'))), DUST_SRS);
+  requirePublic('proof_parameters_sha256', digest(srs), config.proofParametersSha256);
+  const dustSrs = await readFile(join(parameters, 'bls_midnight_2p12'));
+  requirePublic('dust_parameters_sha256', digest(dustSrs), DUST_SRS);
   const descriptor = parse(await readFile(requiredPath('NOCTIUM_PAIR_CLIENT')));
   assert.equal(descriptor.policy.profile, profile);
   assert.equal(descriptor.policy.genesis, GENESIS);
+  const {networkId, maxDust} = descriptor.policy;
   const descriptorBytes = json(descriptor);
   const {Target, Witness, Localnet} = openNoctium({
     addonPath: requiredPath('NOCTIUM_REPLAY_ADDON'), runtimePath: requiredPath('NOCTIUM_REPLAY_RUNTIME'),
@@ -116,8 +119,9 @@ async function replay(scratch) {
     localnet = Localnet.open(localnetConfig, seed);
     const chain = parse(localnet.context());
     assert.equal(chain.profile, profile);
-    assert.equal(chain.genesis, GENESIS);
+    requirePublic('genesis', chain.genesis, GENESIS);
     const ttl = Number(BigInt(chain.blockTime) + 1800n);
+    const currentParameters = () => Buffer.from(parse(localnet.context()).chainParameters, 'hex');
     const targetDescriptor = {
       abiVersion: 1, profile, ttl, journalDirectory,
       operations: [{bundleDirectory, trustedManifestSha256: config.trustedManifestSha256}],
@@ -146,13 +150,15 @@ async function replay(scratch) {
       async openDeployment(args) {
         assert.deepEqual(args, {});
         const hostContext = {...context(deployId, 'r0'), providers: [], operations: []};
+        target.checkKeys(json({abiVersion: 1, k: config.k,
+          proofParametersSha256: config.proofParametersSha256}), srs);
         const client = target.startDeployment(Buffer.from(entrypoint), descriptorBytes,
           json({hostContext, stages: []}));
         return {
           attemptId: deployId,
           transaction: nativeAttempt({
             client, localnet, profile, attemptId: deployId, contractAddress, event: 'Deploy',
-            approve: approves, checkpoint: () => {},
+            networkId, maxDust, approve: approves, checkpoint: () => {},
           }),
           close() {
             try {
@@ -189,7 +195,7 @@ async function replay(scratch) {
         const hostContext = context(id, 'r1');
         const witness = withEntropy(entropy => Witness.begin(
           target, state, callDescriptor, json({...input.public, ...input.private}),
-          json(hostContext), srs, entropy));
+          json(hostContext), currentParameters(), srs, entropy));
         state = undefined;
         let client, result;
         try {
@@ -226,7 +232,7 @@ async function replay(scratch) {
           attemptId: id, result,
           transaction: nativeAttempt({
             client: guarded, localnet, profile, attemptId: id, contractAddress, event: 'Call',
-            approve: approves, checkpoint: () => {},
+            entrypoint, networkId, maxDust, approve: approves, checkpoint: () => {},
           }),
           close() {
             try {
@@ -263,31 +269,4 @@ async function replay(scratch) {
   }
 }
 
-if (isMainThread) {
-  const worker = new Worker(new URL(import.meta.url), {stdout: true, stderr: true});
-  worker.stdout.resume();
-  worker.stderr.resume();
-  worker.once('message', ({report, error}) => {
-    if (report) process.stdout.write(JSON.stringify(report) + '\n');
-    else {
-      process.stderr.write(error + '\n');
-      process.exitCode = 1;
-    }
-  });
-  worker.once('error', () => {
-    process.stderr.write('node_worker_failed\n');
-    process.exitCode = 1;
-  });
-} else {
-  let scratch;
-  try {
-    scratch = await mkdtemp(join(requiredPath('NOCTIUM_REPLAY_WORK'), 'node-pair-result.'));
-    const report = await replay(scratch);
-    await rm(scratch, {recursive: true, force: true});
-    scratch = undefined;
-    parentPort.postMessage({report});
-  } catch {
-    if (scratch) await rm(scratch, {recursive: true, force: true});
-    parentPort.postMessage({error: 'node_' + stage + '_failed'});
-  }
-}
+await runWorker(import.meta.url, 'node-pair-result', replay, () => stage);

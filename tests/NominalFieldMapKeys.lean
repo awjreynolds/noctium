@@ -114,7 +114,7 @@ noctium_contract RejectWrongMapKeyWrite where
   end
 end
 
-/- error: nominal Field values require an explicit cast and must match the target type -/
+/-- error: nominal Field values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_contract RejectNominalRecordMapValueErasure where
   tree balances : struct Key {

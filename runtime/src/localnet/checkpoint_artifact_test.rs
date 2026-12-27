@@ -9,11 +9,13 @@ use crate::{
 };
 use anyhow::{Context, ensure};
 use futures::{executor::block_on, future::pending};
-use ledger::{error::MalformedTransaction, structure::ContractAction, verify::WellFormedStrictness};
+use ledger::{
+    error::MalformedTransaction, structure::ContractAction, verify::WellFormedStrictness,
+};
 use onchain_runtime::state::{ContractState, EntryPointBuf};
 use rand::{SeedableRng, rngs::StdRng};
 use serde_json::json;
-use std::{env, fs, io::Write, path::Path};
+use std::{env, fs, path::Path};
 use transient_crypto::curve::Fr;
 use transient_crypto::proofs::Zkir;
 
@@ -23,42 +25,53 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
     block_on(async {
         let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
         let endpoint = setting("NOCTIUM_CHECKPOINT_ARTIFACT_NODE")?;
-        ensure!(endpoint == "http://127.0.0.1:19944", "expected funded loopback node");
         let pin = setting("NOCTIUM_CHECKPOINT_ARTIFACT_PIN")?;
         let bundle_path = setting("NOCTIUM_CHECKPOINT_ARTIFACT_BUNDLE")?;
         let root = Path::new(&bundle_path);
         let bundle = artifacts::verify(root, Some(&pin))?;
-        ensure!(bundle.manifest().profile == crate::profile::NAME, "wrong selected profile");
+        ensure!(
+            bundle.manifest().profile == crate::profile::NAME,
+            "wrong selected profile"
+        );
         let manifest_bytes = fs::read(root.join("manifest.json"))?;
         let entries = &bundle.manifest().entries;
         let payloads = entries
             .iter()
             .map(|entry| fs::read(root.join(&entry.path)))
             .collect::<std::io::Result<Vec<_>>>()?;
-        let payload_size = entries.iter().map(|entry| entry.size).sum();
         let rejects_swap = |role: Role, replacement: &[u8]| {
             let selected = entries.iter().position(|entry| entry.role == role).unwrap();
-            artifacts::verify_memory_with_limit(
+            artifacts::verify_memory(
                 &manifest_bytes,
                 &pin,
-                payload_size,
                 payloads.len(),
-                |index, _| Some(if index == selected { replacement.to_vec() } else { payloads[index].clone() }),
+                |index, _| {
+                    Some(if index == selected {
+                        replacement.to_vec()
+                    } else {
+                        payloads[index].clone()
+                    })
+                },
             )
             .err()
             .map(|error| error.code)
         };
-        let other_key = include_bytes!("../../../tests/fixtures/checkpoint-artifact/other-operation.verifier");
+        let other_key =
+            include_bytes!("../../../tests/fixtures/checkpoint-artifact/other-operation.verifier");
+        let profile = std::str::from_utf8(bundle.file(Role::Profile)?)?;
+        let other_profile = profile.replace("ledger-10", "ledger-11");
+        ensure!(
+            other_profile != profile,
+            "the swapped profile equals the selected profile"
+        );
         ensure!(
             rejects_swap(Role::VerifierKey, other_key) == Some("digest_mismatch")
-                && rejects_swap(Role::Profile, include_bytes!("../../../profiles/midnight-ledger-9.json"))
-                    == Some("digest_mismatch"),
+                && rejects_swap(Role::Profile, other_profile.as_bytes()) == Some("digest_mismatch"),
             "swapped operation key or profile was admitted"
         );
         let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
         let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
-        let source_hash = artifacts::digest(bundle.source("tests/NativeCheckpoint.lean")?);
-        let compiler_revision = bundle.manifest().compiler.source_revision.clone();
+        let compiler_digest = bundle.manifest().compiler.source_digest.clone();
         let circuit_hash = artifacts::digest(bundle.file(Role::Circuit)?);
         let plan_hash = artifacts::digest(bundle.file(Role::Plan)?);
         let key_hash = artifacts::digest(bundle.file(Role::VerifierKey)?);
@@ -87,9 +100,9 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
             .get(&EntryPointBuf(b"apply".to_vec()))
             .context("checkpoint operation missing from deployed state")?;
         let installed = operation_state
-            .v3
+            .v4
             .as_ref()
-            .context("checkpoint V3 verifier missing from deployed state")?;
+            .context("checkpoint V4 verifier missing from deployed state")?;
         let mut installed_bytes = Vec::new();
         serialize::tagged_serialize(installed, &mut installed_bytes)?;
         ensure!(
@@ -114,7 +127,7 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
         let mut current = Some(deployed);
         let call_snapshot = funded.node.sync()?;
         let proved = operation
-            .prepare_call(&mut current, &parameters, inputs, &mut rng)?
+            .prepare_call(&mut current, &parameters, inputs, &call_snapshot.state.parameters, &mut rng)?
             .prove(
                 &LocalProver::new(StdRng::from_entropy()),
                 &parameters,
@@ -122,7 +135,11 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
                 pending(),
             )
             .await?;
-        let valid = one_intent(&funded.node.policy.network_id, CONTRACT_SEGMENT, proved.native().clone());
+        let valid = one_intent(
+            &funded.node.policy.network_id,
+            CONTRACT_SEGMENT,
+            proved.native().clone(),
+        );
         let mut strictness = WellFormedStrictness::default();
         strictness.enforce_balancing = false;
         valid.well_formed(&call_snapshot.state, strictness, call_snapshot.block.tblock)?;
@@ -140,7 +157,10 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
             .well_formed(&call_snapshot.state, strictness, call_snapshot.block.tblock)
             .err()
             .context("swapped public statement passed official verification")?;
-        ensure!(matches!(failure, MalformedTransaction::InvalidProof(_)), "wrong statement rejection: {failure:?}");
+        ensure!(
+            matches!(failure, MalformedTransaction::InvalidProof(_)),
+            "wrong statement rejection: {failure:?}"
+        );
         let (bound, call) = funded.finalize(proved.native()).await?;
         ensure!(
             call.event == ContractEvent::Call
@@ -153,19 +173,20 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
             final_state.data.get_ref() == predicted.after.state.get_ref(),
             "finalized state differs from the checked native execution"
         );
-        let receipt = |value: &FinalizedReceipt| json!({
-            "height": value.height,
-            "blockHash": value.block_hash,
-            "transactionId": value.transaction_id,
-            "stateSha256": artifacts::digest(&value.contract_state),
-        });
+        let receipt = |value: &FinalizedReceipt| {
+            json!({
+                "height": value.height,
+                "blockHash": value.block_hash,
+                "transactionId": value.transaction_id,
+                "stateSha256": artifacts::digest(&value.contract_state),
+            })
+        };
         let evidence = json!({
             "profile": crate::profile::NAME,
             "genesis": funded.node.policy.genesis,
-            "compilerRevision": compiler_revision,
+            "compilerDigest": compiler_digest,
             "entrypoint": "apply",
             "manifestSha256": pin,
-            "sourceSha256": source_hash,
             "circuitSha256": circuit_hash,
             "planSha256": plan_hash,
             "verifierKeySha256": key_hash,
@@ -180,10 +201,6 @@ fn checkpoint_bundle_binds_proof_key_and_finalized_call() -> anyhow::Result<()> 
             "call": receipt(&call),
         });
         println!("{}", evidence);
-        if let Some(path) = env::var_os("NOCTIUM_CHECKPOINT_ARTIFACT_EVIDENCE") {
-            let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
-            file.write_all(&serde_json::to_vec_pretty(&evidence)?)?;
-        }
         Ok(())
     })
 }

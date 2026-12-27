@@ -1,20 +1,21 @@
 {"targetProfile":
- {"zkir": "3.2.1",
-  "zkStdlib": "2.4.0",
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
   "schemaVersion": 1,
-  "qualification": "selected-native-subset-qualified",
-  "proofServer": "9.0.0",
-  "onchainRuntime": "4.0.1",
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
   "nativeSource":
-  {"tag": "zkir-3.2.1",
-   "revision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
    "repository": "https://github.com/midnightntwrk/midnight-zkir",
-   "reportedCliVersion": "midnight-zkir 3.2.0",
-   "declaredCrateVersion": "3.2.0"},
-  "name": "midnight-ledger-9-zkir-3.2.1",
-  "ledger": "9.1.0.1",
-  "circuits": "7.3.0"},
- "target": "midnight-ledger-9-zkir-3.2.1",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
  "state":
  [{"name": "inbox",
    "kind":
@@ -149,11 +150,9 @@
        "tag": "select",
        "no": {"value": false, "tag": "bool"},
        "condition":
-       {"tag": "reference",
-        "name": "_noctium_activity_guard_xxxxxxxxxxxxx"}}},
+       {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxxxxx"}}},
      "tag": "let",
-     "name":
-     "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
      "body":
      {"yes": {"tag": "reference", "name": "owner"},
       "tag": "select",
@@ -195,7 +194,7 @@
       "condition":
       {"tag": "reference",
        "name":
-       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
     "alignment": "bytes32"},
    "op": "guarded",
    "guard":
@@ -292,11 +291,9 @@
          "tag": "select",
          "no": {"value": false, "tag": "bool"},
          "condition":
-         {"tag": "reference",
-          "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
+         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
        "tag": "let",
-       "name":
-       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
        "body":
        {"yes": {"tag": "reference", "name": "owner"},
         "tag": "select",
@@ -338,7 +335,7 @@
         "condition":
         {"tag": "reference",
          "name":
-         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
       "alignment": "bytes32"},
      {"expression":
       {"value":
@@ -353,11 +350,9 @@
          "tag": "select",
          "no": {"value": false, "tag": "bool"},
          "condition":
-         {"tag": "reference",
-          "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
+         {"tag": "reference", "name": "_noctium_activity_guard_xxxxxxxxxxxx"}}},
        "tag": "let",
-       "name":
-       "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "name": "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
        "body":
        {"yes": {"tag": "reference", "name": "spender"},
         "tag": "select",
@@ -399,7 +394,7 @@
         "condition":
         {"tag": "reference",
          "name":
-         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
+         "_noctium_activity_guard_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}},
       "alignment": "bytes32"}]},
    "op": "guarded",
    "guard":

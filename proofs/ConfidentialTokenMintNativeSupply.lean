@@ -17,18 +17,18 @@ def supplyProgram : Program := {
     .bits (.reference "%input_oldSupply") 128,
     .impact (.immediate one) [.immediate (scalar 48)],
     .impact (.immediate one) [.immediate (scalar 80), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate (scalar 6)],
+      .immediate one, .immediate (scalar 6)],
     .impact (.immediate one) [.immediate (scalar 12), .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .reference "%input_oldSupply"],
+      .immediate (scalar 16), .reference "%input_oldSupply"],
     .impact (.immediate one) [.immediate (scalar 16), .immediate one, .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .immediate (scalar 6)],
+      .immediate one, .immediate (scalar 6)],
     .add (.reference "%input_oldSupply") (.reference "%input_value") "%v137",
     .bits (.reference "%v137") 129,
     .lessThan (.reference "%v137") (.immediate (scalar (2 ^ 129 - 1))) 129 "%v138",
     .assert (.reference "%v138"),
     .bits (.reference "%v137") 128,
     .impact (.immediate one) [.immediate (scalar 17), .immediate one, .immediate one,
-      .immediate (scalar (Field.modulus - 2)), .reference "%v137"],
+      .immediate (scalar 16), .reference "%v137"],
     .impact (.immediate one) [.immediate (scalar 145)],
     .output []],
   outputArity := 0
@@ -60,8 +60,8 @@ theorem check_sound {bytes : ArtifactBytes.Bytes} (checked : check bytes = Bool.
   cases h : (ArtifactBytes.parse bytes).bind project <;> simp_all [Except.toOption]
 
 def supplyOps (old next : Scalar) : List Op :=
-  [.dup, .index 6 Bool.false, .popeq (field old), .push (field (scalar 6)) Bool.false,
-    .push (field next) Bool.true, .insert 1]
+  [.dup, .index 6 Bool.false, .popeq (sized 16 old), .push (slotKey 6) Bool.false,
+    .push (sized 16 next) Bool.true, .insert 1]
 
 theorem supply_groups (w : Assignment) :
     supplyProgram.groups w = NativeState.groups (supplyOps (w "%input_oldSupply") (w "%v137")) := by
@@ -134,7 +134,6 @@ theorem supply_to_source {hash : Hash} {old value : Scalar} {w : Assignment}
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
-    (targetUnbound : totalSupplyTargetUnbound ctx)
     (bound : w "%input_value" = value)
     (sat : CircuitSatisfies hash supplyProgram ⟨[old], []⟩ w publicGroups) :
     (w "%v137").val = old.val + value.val ∧
@@ -146,7 +145,7 @@ theorem supply_to_source {hash : Hash} {old value : Scalar} {w : Assignment}
   have tapeRead : w "%input_oldSupply" = old := (List.cons.inj tape).1.symm
   rw [bound, tapeRead] at sumEq fits transcript
   exact ⟨sumEq, transcript, mint_supply_suffix_representable ctx env state old.val value.val
-    modulus supplyCell amount (tapeRead ▸ oldBound) (bound ▸ valueBound) targetUnbound fits⟩
+    modulus supplyCell amount (tapeRead ▸ oldBound) (bound ▸ valueBound) fits⟩
 
 /-- Compare source acceptance with satisfiability of the program decoded from
 the checked byte projection. The host separately pins the complete file.
@@ -156,7 +155,6 @@ theorem checked_supply_equivalence {bytes : ArtifactBytes.Bytes} (checked : chec
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
-    (targetUnbound : totalSupplyTargetUnbound ctx)
     (oldBound : old.val ≤ uint128Max) (valueBound : value.val ≤ uint128Max) :
     ∃ call, (ArtifactBytes.parse bytes).bind project = .ok call ∧
       ((∃ result, runEffectsWithEnv ctx mintSupplySuffix env state = .ok result) ↔
@@ -172,12 +170,12 @@ theorem checked_supply_equivalence {bytes : ArtifactBytes.Bytes} (checked : chec
       apply Nat.le_of_not_gt
       intro h
       rw [mint_supply_suffix_overflow ctx env state old.val value.val modulus supplyCell amount
-        oldBound valueBound targetUnbound h] at success
+        oldBound valueBound h] at success
       contradiction
     let base : Assignment := fun name => if name = "%input_oldSupply" then old else value
     exact ⟨extend base, _, rfl, supply_complete hash base fits⟩
   · rintro ⟨w, publicGroups, bound, sat⟩
-    exact ⟨_, (supply_to_source ctx env state modulus supplyCell amount targetUnbound bound sat).2.2⟩
+    exact ⟨_, (supply_to_source ctx env state modulus supplyCell amount bound sat).2.2⟩
 
 /-- Change only the final range constraint into a second widened constraint.
 The altered row is well formed, so rejection must occur at the equality check. -/

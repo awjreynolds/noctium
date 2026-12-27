@@ -243,7 +243,8 @@ theorem constraints_sound (modulus : ctx.modulus = Field.modulus)
         runConstraints ctx env conditions := by rw [runConstraints, value]
     obtain ⟨ran, others, more⟩ := ih tail (tried.imp id fun ⟨law, ran⟩ => ⟨law, step ▸ ran⟩)
     refine ⟨step.trans ran, List.forall_mem_cons.mpr ⟨?_, List.forall_mem_append.mpr
-      ⟨fine.rows, others⟩⟩, List.forall_mem_append.mpr ⟨fine.bits, more⟩⟩
+      ⟨fine.rows, others⟩⟩, List.forall_mem_cons.mpr ⟨.inr is,
+      List.forall_mem_append.mpr ⟨fine.bits, more⟩⟩⟩
     change a.read w.native ≠ zero
     rw [show a.read w.native = one from is]
     exact zero_ne_one.symm
@@ -286,5 +287,110 @@ theorem outputs_sound (modulus : ctx.modulus = Field.modulus)
     unfold evaluated at ran ⊢
     rw [List.mapM_cons, ran, value]
     rfl
+
+/-! ### Returns -/
+
+/-- The transcript fields of one returned value. -/
+def returnFields : Value → List Scalar
+  | .native n | .uint _ n => [scalar n]
+  | .bool b => [bit b]
+  | .bytes 32 bs => [scalar (high bs), scalar (low bs)]
+  | .jubjubPoint x y => [scalar x, scalar y]
+  | _ => []
+
+/-- All fields that a call returns, in declaration order. -/
+def returnTape (values : EvalEnv) : List Scalar := values.flatMap (returnFields ∘ Prod.snd)
+
+/-- The source values of the declared returns. -/
+abbrev returnValues (ctx : EvalContext) (env : EvalEnv) (outs : List Output) :
+    Except String EvalEnv :=
+  outs.mapM fun out => do
+    let value ← out.value.eval ctx env
+    if !(mint_semantics_helper% canonical) ctx out.ty value then
+      throw s!"noncanonical entrypoint return '{out.name}'"
+    pure (out.name, Value.pack out.ty value)
+
+/-- The published operands hold the fields of a located value. -/
+private theorem wires_return (defined : ∀ step ∈ steps, Defines ctx w step) {ty : Ty} {rep : Rep}
+    {v : ty.Denote} (kind : hosted ty = Bool.true) (is : rep.Is ctx w ty v)
+    {here : List Operand} {halves : List Step}
+    (found : returnWires steps rep = some (here, halves)) :
+    here.map (·.read w.native) = returnFields (Value.pack ty v) ∧
+      ∀ step ∈ halves, Holds ctx hash w step := by
+  cases rep <;> cases ty <;> simp only [Rep.Is] at is <;> try contradiction
+  case field.native a =>
+    cases found
+    exact ⟨by simp [returnFields, Value.pack, ← is, scalar_val], by simp⟩
+  case field.bool a =>
+    cases found
+    exact ⟨by simp [returnFields, Value.pack, is], by simp⟩
+  case field.uint a _ =>
+    cases found
+    exact ⟨by simp [returnFields, Value.pack, ← is.1, scalar_val], by simp⟩
+  case bytes.bytes hi lo n =>
+    by_cases h : n = 32
+    · subst h
+      simp only at is
+      cases found
+      exact ⟨by simp [returnFields, Value.pack, is.2.1, is.2.2], by simp⟩
+    · simp [h] at is
+  case point.jubjubPoint p =>
+    obtain ⟨⟨x, y⟩, split, found⟩ := Option.bind_eq_some_iff.mp found
+    cases found
+    obtain ⟨rfl, valid⟩ := is
+    have first : w.native x = scalar (w.point p).1 :=
+      defined _ (wires_mem split) (x, .native _) List.mem_cons_self
+    have second : w.native y = scalar (w.point p).2 :=
+      defined _ (wires_mem split) (y, .native _) (List.mem_cons_of_mem _ List.mem_cons_self)
+    refine ⟨by simp [returnFields, Value.pack, Operand.read, first, second],
+      List.forall_mem_singleton.mpr ⟨valid, ?_⟩⟩
+    rw [first, second, scalar_no_wrap _ valid.1, scalar_no_wrap _ valid.2.1]
+
+theorem returns_sound (modulus : ctx.modulus = Field.modulus)
+    (defined : ∀ step ∈ steps, Defines ctx w step) (bound : Bound ctx w Γ env)
+    {outs : List Output} {args : List Operand} {p : Piece}
+    (compiled : compileReturns steps Γ outs = some (args, p))
+    (tried : (∀ step ∈ steps, Holds ctx hash w step) ∨
+      (Coordinates ctx ∧ ∃ values, returnValues ctx env outs = .ok values)) :
+    ∃ values, returnValues ctx env outs = .ok values ∧
+      args.map (·.read w.native) = returnTape values ∧ (∀ step ∈ p.rows, Holds ctx hash w step) ∧
+      (∀ a ∈ p.bits, a.read w.native = zero ∨ a.read w.native = one) := by
+  induction outs generalizing args p with
+  | nil => cases compiled; exact ⟨[], rfl, rfl, by simp, by simp⟩
+  | cons out outs ih =>
+    obtain ⟨_, kind, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    obtain ⟨f, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    obtain ⟨⟨here, halves⟩, split, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    obtain ⟨⟨others, q⟩, tail, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    cases compiled
+    have kind : hosted out.ty = Bool.true := by simpa [guard] using kind
+    have split_ {values} (ran : returnValues ctx env (out :: outs) = .ok values) :
+        ∃ v rest, out.value.eval ctx env = .ok v ∧ returnValues ctx env outs = .ok rest := by
+      unfold returnValues at ran
+      rw [List.mapM_cons] at ran
+      cases value : out.value.eval ctx env with
+      | error _ => rw [value] at ran; cases ran
+      | ok v =>
+        cases later : returnValues ctx env outs with
+        | error _ =>
+          unfold returnValues at later
+          rw [value, later] at ran
+          cases good : (mint_semantics_helper% canonical) ctx out.ty v <;>
+            simp [good, Bind.bind, Except.bind, pure, Except.pure] at ran
+        | ok rest => exact ⟨v, rest, rfl, rfl⟩
+    obtain ⟨v, value, is, fine⟩ := locate_sound (hash := hash) modulus defined located bound
+      (tried.imp id fun ⟨law, _, ran⟩ => ⟨law, let ⟨v, _, value, _⟩ := split_ ran; ⟨v, value⟩⟩)
+    obtain ⟨values, ran, same, rows, bits⟩ := ih tail
+      (tried.imp id fun ⟨law, _, ran⟩ => ⟨law, let ⟨_, rest, _, ran⟩ := split_ ran; ⟨rest, ran⟩⟩)
+    obtain ⟨fields, held⟩ := wires_return (hash := hash) defined kind is split
+    refine ⟨(out.name, Value.pack out.ty v) :: values, ?_, ?_,
+      List.forall_mem_append.mpr ⟨List.forall_mem_append.mpr ⟨held, fine.rows⟩, rows⟩,
+      List.forall_mem_append.mpr ⟨fine.bits, bits⟩⟩
+    · unfold returnValues at ran ⊢
+      rw [List.mapM_cons, ran, value]
+      simp [is.canonical modulus, Bind.bind, Except.bind, pure, Except.pure]
+    · unfold returnTape at same ⊢
+      rw [List.map_append, fields, same, List.flatMap_cons]
+      rfl
 
 end OpenZeppelinPort.ConfidentialTokenNative

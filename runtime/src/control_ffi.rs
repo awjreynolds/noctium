@@ -2,15 +2,16 @@
 //! Ordinary status/request data belongs to the invocation controller and may reveal private
 //! scheduling. It is not a contract log. DF-00 covers successful scalar return payloads only.
 use crate::{
+    abi_guard::{guard, guard_on_caller_stack},
     control::{MAX_BYTES, Response, Session, TypedResponse},
     host,
+    host::private_json::{Private, private_json_bytes, wipe_json},
 };
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
-    panic::{AssertUnwindSafe, catch_unwind},
-    sync::{Mutex, OnceLock},
+    sync::{LockResult, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 use zeroize::Zeroize;
 
@@ -30,7 +31,7 @@ const MAX_PRIVATE_RESULTS: usize = 64;
 struct Begin {
     abi_version: u32,
     plan: Json,
-    inputs: BTreeMap<String, Json>,
+    inputs: Private<BTreeMap<String, Json>>,
     host_context: host::Context,
     #[serde(default)]
     trusted_binding_sha256: Option<String>,
@@ -39,7 +40,7 @@ struct Begin {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct NativeTargetBegin {
     abi_version: u32,
-    inputs: BTreeMap<String, Json>,
+    inputs: Private<BTreeMap<String, Json>>,
     host_context: host::Context,
 }
 struct Bytes {
@@ -69,12 +70,18 @@ impl Default for Registry {
     }
 }
 static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
-fn with_registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
-    let mut r = REGISTRY
+fn lock() -> LockResult<MutexGuard<'static, Registry>> {
+    REGISTRY
         .get_or_init(|| Mutex::new(Registry::default()))
         .lock()
-        .map_err(|_| INTERNAL)?;
-    f(&mut r)
+}
+fn with_registry<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut *lock().map_err(|_| INTERNAL)?)
+}
+/// Release a handle even after a panic poisoned the registry. Removal needs no other invariant,
+/// and refusing it would keep private bytes alive until the process ends.
+fn release<T>(f: impl FnOnce(&mut Registry) -> Result<T, i32>) -> Result<T, i32> {
+    f(&mut *lock().unwrap_or_else(PoisonError::into_inner))
 }
 impl Registry {
     fn token(&mut self) -> Result<u64, i32> {
@@ -91,26 +98,24 @@ impl Registry {
         accounting: Vec<crate::control::AggregateReservation>,
     ) -> Result<u64, i32> {
         if private && self.results.values().filter(|b| b.private).count() >= MAX_PRIVATE_RESULTS {
-            crate::control::wipe_json(&mut value);
+            wipe_json(&mut value);
             return Err(LIMIT);
         }
         if self.results.len() >= MAX_RESULTS {
             if private {
-                crate::control::wipe_json(&mut value);
+                wipe_json(&mut value);
             }
             return Err(LIMIT);
         }
-        let encoded = serde_json::to_vec(&value);
+        let encoded = private_json_bytes(&value);
         if private {
-            crate::control::wipe_json(&mut value);
+            wipe_json(&mut value);
         }
-        let mut bytes = encoded.map_err(|_| INTERNAL)?;
-        if bytes.len() > MAX_BYTES {
-            if private {
-                bytes.zeroize();
-            }
+        let mut encoded = encoded.map_err(|_| INTERNAL)?;
+        if encoded.len() > MAX_BYTES {
             return Err(LIMIT);
         }
+        let bytes = std::mem::take(&mut *encoded);
         let bytes = Bytes {
             bytes,
             private,
@@ -119,13 +124,6 @@ impl Registry {
         let token = self.token()?;
         self.results.insert(token, bytes);
         Ok(token)
-    }
-}
-fn guard(f: impl FnOnce() -> Result<(), i32>) -> i32 {
-    match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(())) => OK,
-        Ok(Err(c)) => c,
-        Err(_) => INTERNAL,
     }
 }
 unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
@@ -162,7 +160,7 @@ pub unsafe extern "C" fn noctium_control_begin(
         }
         let session = Session::from_json_with_binding_sha256(
             begin.plan,
-            begin.inputs,
+            begin.inputs.take(),
             begin.host_context,
             begin.trusted_binding_sha256.as_deref(),
         )
@@ -202,7 +200,7 @@ pub unsafe extern "C" fn noctium_control_begin_from_native_target(
             crate::native_ffi::native_target_context_snapshot(target_context)?;
         let session = Session::from_authenticated_native_target(
             plan_bytes,
-            begin.inputs,
+            begin.inputs.take(),
             begin.host_context,
             authenticated_target,
         )
@@ -239,16 +237,25 @@ fn action<T: ActionValue>(
 ) -> i32 {
     guard(|| {
         unsafe { output(out_result)? };
-        with_registry(|r| {
-            if r.results.len() >= MAX_RESULTS {
-                return Err(LIMIT);
-            }
-            let value = operation(r.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?)?;
-            let (json, accounting) = value.into_action_parts();
-            let token = r.result_accounted(json, private, accounting)?;
-            unsafe { out_result.write(token) };
-            Ok(())
-        })
+        run_action(session, out_result, operation, private)
+    })
+}
+/// Run one session operation behind a panic guard, after the caller cleared `out_result`.
+fn run_action<T: ActionValue>(
+    session: u64,
+    out_result: *mut u64,
+    operation: impl FnOnce(&mut Session) -> Result<T, i32>,
+    private: bool,
+) -> Result<(), i32> {
+    with_registry(|r| {
+        if r.results.len() >= MAX_RESULTS {
+            return Err(LIMIT);
+        }
+        let value = operation(r.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?)?;
+        let (json, accounting) = value.into_action_parts();
+        let token = r.result_accounted(json, private, accounting)?;
+        unsafe { out_result.write(token) };
+        Ok(())
     })
 }
 pub(crate) fn peek_completed_invocation(
@@ -415,7 +422,7 @@ pub unsafe extern "C" fn noctium_control_cancel(session: u64, out_result: *mut u
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_control_free(session: u64) -> i32 {
     guard(|| {
-        with_registry(|r| {
+        release(|r| {
             r.sessions
                 .remove(&session)
                 .map(|_| ())
@@ -446,21 +453,16 @@ pub unsafe extern "C" fn noctium_control_private_completion(
     relation_length: usize,
     out_result: *mut u64,
 ) -> i32 {
-    let relation = match unsafe { input(relation, relation_length) }
-        .and_then(|bytes| serde_json::from_slice::<Json>(bytes).map_err(|_| INVALID_ARGUMENT))
-    {
-        Ok(relation) => relation,
-        Err(code) => return code,
-    };
-    action(
-        session,
-        out_result,
-        |s| {
+    guard(|| {
+        unsafe { output(out_result)? };
+        let relation: Json = serde_json::from_slice(unsafe { input(relation, relation_length)? })
+            .map_err(|_| INVALID_ARGUMENT)?;
+        let complete = |s: &mut Session| {
             s.private_completion_accounted(&relation)
                 .map_err(|_| INVALID_STATE)
-        },
-        true,
-    )
+        };
+        run_action(session, out_result, complete, true)
+    })
 }
 /// # Safety
 /// out_result must reference a writable uint64_t. The returned token is private.
@@ -469,7 +471,7 @@ pub unsafe extern "C" fn noctium_control_private_trace(session: u64, out_result:
     action(session, out_result, |s| Ok(s.private_trace()), true)
 }
 unsafe fn length(token: u64, out_length: *mut usize, private: bool) -> i32 {
-    guard(|| {
+    guard_on_caller_stack(|| {
         if out_length.is_null() {
             return Err(INVALID_ARGUMENT);
         }
@@ -492,7 +494,7 @@ unsafe fn copy(
     out_written: *mut usize,
     private: bool,
 ) -> i32 {
-    guard(|| {
+    guard_on_caller_stack(|| {
         if out_written.is_null() {
             return Err(INVALID_ARGUMENT);
         }
@@ -518,8 +520,8 @@ unsafe fn copy(
     })
 }
 fn free(token: u64, private: bool) -> i32 {
-    guard(|| {
-        with_registry(|r| {
+    guard_on_caller_stack(|| {
+        release(|r| {
             if r.results.get(&token).is_none_or(|b| b.private != private) {
                 return Err(INVALID_HANDLE);
             }
@@ -569,4 +571,69 @@ pub unsafe extern "C" fn noctium_control_private_copy(
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_control_private_free(token: u64) -> i32 {
     free(token, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_private_completion_clears_its_output() {
+        let relations: [(&[u8], usize, i32); 3] = [
+            (b"{", 1, INVALID_ARGUMENT),
+            (b"{}", 0, INVALID_ARGUMENT),
+            (b"{}", MAX_BYTES + 1, LIMIT),
+        ];
+        for (relation, length, status) in relations {
+            let mut result = u64::MAX;
+            assert_eq!(
+                unsafe {
+                    noctium_control_private_completion(
+                        u64::MAX,
+                        relation.as_ptr(),
+                        length,
+                        &mut result,
+                    )
+                },
+                status
+            );
+            assert_eq!(result, 0);
+        }
+        assert_eq!(
+            unsafe {
+                noctium_control_private_completion(
+                    u64::MAX,
+                    b"{}".as_ptr(),
+                    2,
+                    std::ptr::null_mut(),
+                )
+            },
+            INVALID_ARGUMENT
+        );
+    }
+
+    #[test]
+    fn a_poisoned_registry_still_releases_results() {
+        const CHILD: &str = "NOCTIUM_POISONED_REGISTRY_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "control_ffi::tests::a_poisoned_registry_still_releases_results",
+                ])
+                .env(CHILD, "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let (public, private) =
+            with_registry(|r| Ok((r.result(json!({}), false)?, r.result(json!({}), true)?)))
+                .unwrap();
+        assert_eq!(guard(|| with_registry(|_| panic!("poison"))), INTERNAL);
+        assert_eq!(with_registry(|_| Ok(())), Err(INTERNAL));
+        assert_eq!(noctium_control_result_free(public), OK);
+        assert_eq!(noctium_control_private_free(private), OK);
+        assert_eq!(noctium_control_free(public), INVALID_HANDLE);
+    }
 }

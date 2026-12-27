@@ -6,11 +6,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 
 const [compactc, runtimePath, noctium] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/bounded-uint-arithmetic.mjs <compactc-0.36.1> <compact-runtime-0.21.0> [noctium]');
+  'usage: node tests/compact/bounded-uint-arithmetic.mjs <compactc-0.38.0> <compact-runtime-0.23.0> [noctium]');
 const runtimeDirectory = resolve(runtimePath);
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
-assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.21.0');
+assert.match(version, /^0\.38\.0 \(d542da7d7/);
+assert.equal(JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8')).version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const experiments = join(root, 'build/experiments');
@@ -19,7 +19,7 @@ const scratch = mkdtempSync(join(experiments, 'uint-arithmetic-'));
 try {
   const generated = join(scratch, 'compact');
   const source = join(root, 'tests/compact/BoundedUintArithmetic.compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
 
   const contractInfo = JSON.parse(readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8'));
@@ -37,7 +37,7 @@ try {
     assert.ok(sourceText.includes(type));
     const narrowerSource = join(scratch, `${operation}.compact`);
     writeFileSync(narrowerSource, sourceText.replace(type, `Uint<0..${rejectedBound}>`));
-    const rejected = spawnSync(compactc, ['--skip-zk', narrowerSource, join(scratch, operation)],
+    const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', narrowerSource, join(scratch, operation)],
       { encoding: 'utf8' });
     assert.notEqual(rejected.status, 0, `Uint<0..${rejectedBound}> must reject the Uint<8> ${operation}`);
     assert.ok((rejected.stderr + rejected.stdout).includes(`actual return type ${type}`),
@@ -53,7 +53,7 @@ try {
   const narrowedHelperSource = join(scratch, 'narrowed-helper-parameter.compact');
   const narrowedHelperOutput = join(scratch, 'narrowed-helper-parameter');
   writeFileSync(narrowedHelperSource, narrowedHelperSourceText);
-  const narrowedHelperCompile = spawnSync(compactc, ['--skip-zk', narrowedHelperSource,
+  const narrowedHelperCompile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', narrowedHelperSource,
     narrowedHelperOutput], { encoding: 'utf8' });
   const narrowedHelperDiagnostic = narrowedHelperCompile.stderr + narrowedHelperCompile.stdout;
   assert.ok(narrowedHelperCompile.status > 0,
@@ -66,17 +66,17 @@ try {
     ['BoundedUintDeclaredZeroTooNarrow.compact', /actual return type Uint<0\.\.511>.*declared return type Uint<8>/s],
     ['BoundedUintMaxAddBitRejected.compact', /resulting value might exceed largest representable Uint value/],
   ]) {
-    const rejected = spawnSync(compactc, ['--skip-zk', join(root, 'tests/compact', fixture),
+    const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', join(root, 'tests/compact', fixture),
       join(scratch, fixture.replace(/\.compact$/, ''))], { encoding: 'utf8' });
     assert.notEqual(rejected.status, 0, `${fixture} must be rejected`);
     assert.match(rejected.stderr + rejected.stdout, diagnostic);
   }
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-  assert.equal(runtime.versionString, '0.21.0');
+  assert.equal(runtime.versionString, '0.23.0');
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);
@@ -125,14 +125,14 @@ try {
 
   if (noctium) {
     const fixture = readFileSync(join(root, 'tests/BoundedUintHelper.lean'), 'utf8');
-    const guard = '#guard_msgs (substring := true) in\n';
+    const guard = /^\/-- .* -\/\n#guard_msgs \(substring := true\) in\n/m;
     assert.equal(fixture.split(guard).length, 2, 'expected one guarded rejection');
     const leanSource = join(scratch, 'NarrowedHelperArgument.lean');
     const leanOutput = join(scratch, 'native-narrowed-helper');
     const compileNarrowedLean = (guardReplacement) => {
       writeFileSync(leanSource, fixture.replace(guard, guardReplacement));
       const compile = spawnSync(noctium, ['compile', leanSource,
-        '--target', 'profiles/midnight-ledger-9-zkir-3.2.1-target.json',
+        '--target', 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json',
         '--emit', 'ledger', '--output', leanOutput], { cwd: root, encoding: 'utf8' });
       assert.ifError(compile.error);
       assert.ok(compile.status > 0, compile.stderr || compile.stdout);
@@ -140,11 +140,11 @@ try {
       return compile.stdout + compile.stderr;
     };
     const errorAt = (line) => `${leanSource}:${line}:0: error: :1:1: no compatible helper overload 'acceptBoundedSum'`;
-    const diagnostic = compileNarrowedLean('\n');
+    const diagnostic = compileNarrowedLean('\n\n');
     assert.equal(diagnostic.split('\n')[0], errorAt(58));
 
     // The same error at a neighboring line is outside the qualified location.
-    const shifted = compileNarrowedLean('\n\n');
+    const shifted = compileNarrowedLean('\n\n\n');
     const shiftedError = shifted.split('\n')[0];
     assert.notEqual(shiftedError, errorAt(58));
     assert.equal(shiftedError, errorAt(59));

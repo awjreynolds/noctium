@@ -34,7 +34,7 @@ private def inspectEntry : Entrypoint :=
 private def fullPlanJson : Except String Json := do
   let plan ← (Backend.Impact.lower ConditionalConstructorActions.state inspectEntry).mapError
     (·.message)
-  pure (Compiler.nativePlanJson TargetProfile.selected321
+  pure (Compiler.nativePlanJson TargetProfile.current
     `ConditionalConstructorActions ConditionalConstructorActions.state
     ConditionalConstructorActions.constructor inspectEntry plan)
 
@@ -71,7 +71,6 @@ private def actionState (value : Json) : String := jsonStringField value "state"
       let actions := match ctor.getObjVal? "actions" with
         | .ok value => value.getArr?.toOption.getD #[]
         | .error _ => #[]
-      let legacyInserts := ctor.getObjVal? "mapInserts"
       actions.size == 2 && actionKind (actions[0]!) == "mapInsert" &&
         actionState (actions[0]!) == "seeded" &&
         (actions[0]!.getObjVal? "key").isOk &&
@@ -80,7 +79,8 @@ private def actionState (value : Json) : String := jsonStringField value "state"
         actionKind (actions[1]!) == "initializeCellFromMapMember" &&
         actionState (actions[1]!) == "present" &&
         jsonStringField (actions[1]!) "map" == "seeded" &&
-        (actions[1]!.getObjVal? "key").isOk && !legacyInserts.isOk
+        (actions[1]!.getObjVal? "key").isOk &&
+        !(ctor.getObjVal? "mapInserts").isOk
   | .error _ => _root_.Bool.false
 
 private def nonBoolTargetRejected : _root_.Bool :=

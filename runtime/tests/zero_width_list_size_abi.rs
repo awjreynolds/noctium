@@ -1,24 +1,18 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    artifacts, check,
+    Db, Execution, Plan, artifacts, check,
     collection_ffi::{noctium_ledger_collection_size, noctium_ledger_list_head},
     create_state,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Execution, Plan,
 };
-use onchain_runtime::{
-    context::QueryContext,
-    state::{ChargedState, ContractState, StateValue},
-};
-use serde_json::{json, Value};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
@@ -141,12 +135,14 @@ fn root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot() -> Result<()
     let directory = env::var("NOCTIUM_ZERO_WIDTH_LIST_HEAD_DIR")?;
     let directory = Path::new(&directory);
     let oracle: Value = serde_json::from_slice(&fs::read(directory.join("compact-head.json"))?)?;
-    assert!(oracle["compact"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
-    assert_eq!(oracle["emptyPopRead"], "rejected");
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
+    assert_eq!(oracle["runtime"], "0.23.0");
+    assert_eq!(oracle["afterEmptyPop"], oracle["afterPop"]);
 
     let push = operation(directory, "push")?;
     let pop = operation(directory, "pop")?;
@@ -186,21 +182,8 @@ fn root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot() -> Result<()
         println!("stage={stage}, state_sha256={digest}, found={present}");
     }
 
-    let empty_pop = run(&pop, &popped)?;
-    let malformed = QueryContext::new(popped.clone(), ContractAddress::default())
-        .query(
-            &empty_pop.program,
-            None,
-            &ledger::structure::INITIAL_PARAMETERS
-                .cost_model
-                .runtime_cost_model,
-        )?
-        .context
-        .state;
-    let StateValue::Array(root) = malformed.get_ref() else {
-        panic!("expected root state array after empty pop");
-    };
-    assert!(matches!(root.get(0), Some(StateValue::Null)));
+    assert_eq!(run(&pop, &popped)?.after.state, popped);
+    let malformed = ChargedState::new(StateValue::Array(vec![StateValue::Null].into()));
     let malformed_snapshot = tagged(&malformed);
     let malformed_digest = artifacts::digest(&malformed_snapshot);
     assert_eq!(
@@ -224,11 +207,10 @@ fn root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot() ->
     let directory = env::var("NOCTIUM_ZERO_WIDTH_LIST_SIZE_DIR")?;
     let directory = Path::new(&directory);
     let oracle: Value = serde_json::from_slice(&fs::read(directory.join("compact.json"))?)?;
-    assert_eq!(oracle["compiler"], "0.36.1 (7fa3a117c 2026-11-11)");
-    assert_eq!(oracle["runtime"], "0.21.0");
-    assert_eq!(oracle["emptyPopRead"], "rejected");
+    assert_eq!(oracle["compiler"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let observations = oracle["observations"].as_array().unwrap();
-    assert_eq!(observations.len(), 3);
+    assert_eq!(observations.len(), 4);
 
     let push = operation(directory, "push")?;
     let pop = operation(directory, "pop")?;
@@ -236,11 +218,13 @@ fn root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot() ->
     let initial = create_state(&push.0, &BTreeMap::from([("inbox".into(), json!([]))]))?;
     let pushed = run(&push, &initial)?.after.state;
     let popped = run(&pop, &pushed)?.after.state;
+    let popped_empty = run(&pop, &popped)?.after.state;
 
     for ((stage, state, count), observation) in [
         ("initial", &initial, 0u8),
         ("pushed", &pushed, 1u8),
         ("popped", &popped, 0u8),
+        ("poppedEmpty", &popped_empty, 0u8),
     ]
     .into_iter()
     .zip(observations)
@@ -262,21 +246,7 @@ fn root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot() ->
         println!("stage={stage}, state_sha256={digest}, size={count}");
     }
 
-    let empty_pop = run(&pop, &popped)?;
-    let malformed = QueryContext::new(popped.clone(), ContractAddress::default())
-        .query(
-            &empty_pop.program,
-            None,
-            &ledger::structure::INITIAL_PARAMETERS
-                .cost_model
-                .runtime_cost_model,
-        )?
-        .context
-        .state;
-    let StateValue::Array(root) = malformed.get_ref() else {
-        panic!("expected root state array after empty pop");
-    };
-    assert!(matches!(root.get(0), Some(StateValue::Null)));
+    let malformed = ChargedState::new(StateValue::Array(vec![StateValue::Null].into()));
     let malformed_snapshot = tagged(&malformed);
     let malformed_digest = artifacts::digest(&malformed_snapshot);
     assert_eq!(

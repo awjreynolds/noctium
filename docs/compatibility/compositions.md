@@ -1,6 +1,6 @@
 # Composition inventory
 
-The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none.
+The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. Every operation with an unproved combination has a reason and an owning issue in `openProofs`.
 
 It supports [#97](https://github.com/awjreynolds/noctium/issues/97), [#96](https://github.com/awjreynolds/noctium/issues/96) and [#35](https://github.com/awjreynolds/noctium/issues/35). The set admitted for launch is undecided, so the file records `launchAdmitted` as `undecided` and selects nothing.
 
@@ -8,12 +8,13 @@ It supports [#97](https://github.com/awjreynolds/noctium/issues/97), [#96](https
 
 ```sh
 source scripts/noctium-dev-env.sh
-lake build $(sed -n 's/^import //p' tests/CompositionInventory.lean)
 python3 scripts/check-compositions.py
 python3 scripts/query-capability.py composition effect.writeCell --full
 ```
 
-The check runs the [producer](../../tests/CompositionInventory.lean) and takes about 90 seconds on three threads. It fails on a missing, extra or duplicate row, a changed diagnostic or proof scope, and a changed theorem premise. Add `--emit` to regenerate the file. Each new diagnostic then needs a `kind` and an `issue` or `reason`, which later runs keep.
+The check builds the library modules that the [producer](../../tests/CompositionInventory.lean) imports, then runs it. The run takes about 90 seconds on three threads. It fails on a missing, extra or duplicate row, a changed diagnostic or proof scope, and a changed theorem premise. Add `--emit` to regenerate the file. Each new diagnostic then needs a `kind` and an `issue` or `reason`, which later runs keep.
+
+Owners of unproved combinations are assigned by family. A family names operations by row id or pattern, with one reason and one issue. The check fails when an operation with an unproved admitted combination has no family or two, and when a pattern matches no such operation. It does not check that the reason is right. A family owns every unproved combination of its operations, so the issue is an area owner, not a plan for each combination.
 
 ## Read a row
 
@@ -24,11 +25,84 @@ The check runs the [producer](../../tests/CompositionInventory.lean) and takes a
 - `conditional`: the theorem has an open premise that the check does not discharge.
 - `unproved`: no cited theorem covers the emitted artifact.
 
-The producer decides every premise that depends only on the program. The `claims` table lists all premises. Hash agreement, canonical inputs and the ledger run remain assumptions about an execution.
+The producer decides every premise that depends only on the program. The `claims` table lists all premises. Hash agreement, canonical inputs and the ledger run remain assumptions about an execution. The producer runs as compiled Lean. For claims about the lowerer, this includes [three functions without a proof](../development/assurance.md#unproved-functions-in-the-compiled-circuit-check).
 
-The entrypoint and circuit theorems cover artifacts lowered with rewrites off. Default 3.2.1 builds remove repeated range checks and assertions. `shippedUnchanged` is true where that gives the same artifact. Where it is false, the `rewrites` row gives the array theorems. For ledger entrypoints with scalar circuits, returns and guards, and effects on cells or plain maps, `checked_bytes_accepted_iff` covers the shipped artifact in both directions: the [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean) versions apply to bytes that pass their executable checks. They also assume an admitted initial state and canonical inputs. No state is admitted if any contract declaration is something other than a scalar cell or a plain scalar map, even one the entrypoint does not touch. No input is canonical if the circuit has a byte, opaque or curve input. The executable checks do not test for either case yet, so for such a contract the check can pass while the theorem says nothing. No single theorem covers other shipped artifacts, and the inventory rows do not yet cite these two. The [optimization readiness record](../development/zkir-optimization-readiness.md) covers each rewrite.
+The entrypoint and circuit theorems cover artifacts lowered with rewrites off. Default builds remove repeated range checks and assertions. `shippedUnchanged` is true where that gives the same artifact. Where it is false, the `rewrites` row gives the array theorems. For ledger entrypoints with scalar circuits, returns and guards, and effects on cells or plain maps, `checked_bytes_accepted_iff` covers the shipped artifact in both directions: the [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean) versions apply to bytes that pass their executable checks. Each check refuses a contract with any declaration other than an unaligned scalar cell or a scalar map, or a circuit with a nonscalar input, even where the entrypoint does not use it. Every program that passes therefore has an admitted state and canonical inputs, as `check_applicable` proves. Acceptance is stated for whatever operations the transcript holds, so the compiled Impact plan is not a premise: the published field vector fixes the operations. The circuit also keeps every input within its source type, as `checked_bytes_canonical` proves. The theorems still assume the native hash, the meaning of each ZKIR instruction, and that every operation in the transcript is one that the `NativeState` model encodes and runs as the ledger does. The inventory rows do not yet cite these two. The [optimization readiness record](../development/zkir-optimization-readiness.md) covers each rewrite.
 
-Helper rows are unproved because no theorem relates helper lowering to the typed IR.
+Pure and ledger helper rows cite `checked_circuit` or `checked_entrypoint` where the [helper check](../../Noctium/Verification/HelperCertificate.lean) accepts the compiled output. The check runs the source helper and the lowered circuit or effects on symbolic inputs, and compares their results and ledger state on every path. An accepted output finishes and fails exactly when its source helper does. This theorem stops at the typed IR, so a row is `proved` only when a native theorem also covers that output. The other helper rows are:
+
+- `conditional`: the helper check accepts the output, and no native theorem covers it.
+- `unproved`: hosted and portable helpers, and programs that use byte strings, curve or foreign values, opaque values, witnesses, private-state staging, events, claims, or state other than cells and plain maps. A Poseidon hash in a conditional branch is also unproved, because the typed IR evaluates it on both paths.
+
+The check starts from the elaborated helper program. Parsing and elaboration of the readable syntax have no theorem. Two theorems join the check to the default artifact of a ledger helper, in both directions:
+
+- [`HelperShipped.bytes_follow_helper`](../../Noctium/Verification/HelperShipped.lean) covers scalar helpers without branches, including Poseidon, under the ledger assumptions of the shipped-artifact checks above. `scripts/proofs/replay-helper-lowering.sh` replays it on two compiled entrypoints and takes about 30 seconds.
+- [`HelperCalls.bytes_follow_helper`](../../proofs/HelperCalls.lean) covers helpers whose entrypoint also passes the whole-call check below, including branches and Map membership. It is the `helper-call` claim. Inventory rows probe it with one operation at a time, in straight code, a branch, a loop and after a conditional return. The replay applies both checks to three larger helpers, `transfer`, `batch` and `settle`. `settle` compares records, and each arm of its branch casts to a smaller type before a write.
+
+[Boolean cases](../../proofs/BooleanCalls.lean) has two entrypoints that state their conditions directly. One condition is a `boolAnd`. The other guards a write whose key and value can both fail. The kernel evaluates their accepted, skipped and refused calls. It cannot unfold the helper compiler, so the replay runs the accepted and refused helper calls as compiled code.
+
+A pure helper has no such theorem for `boolAnd`, because the whole-call check needs a ledger entrypoint.
+
+## State effects
+
+The `effect-call` claim covers the default artifact of a whole entrypoint in both directions. When [`check`](../../proofs/EffectCallExact.lean) accepts the circuit bytes, `iff_source` proves that the circuit accepts exactly the successful source calls, with the same transcript values, contract state, event log and returned fields. Source means the typed program after elaboration. No general theorem relates it to the text. Besides the check, `iff_source` has three premises:
+
+- The evaluation context uses the Midnight field modulus.
+- The `Coordinates` law holds: decoding affine Jubjub coordinates, when it succeeds, returns those coordinates.
+- The entering contract state encodes for the declarations.
+
+The direction from source to circuit (`to_accepted`) needs all three. The direction from circuit to source (`to_called`) needs only the encoding, because the statement that the circuit accepts already fixes the modulus. No hash law is assumed.
+
+[`decides`](../../proofs/EffectCallDecides.lean) gives the one outcome for a list of arguments, or shows that there is none. `check_applicable` proves that an accepted contract has an encodable state and canonical arguments.
+
+The check covers these effects, alone or in sequence, without a condition or under one that is not the literal `true` or `false`. It refuses an effect or `require` whose condition is such a literal, or reduces to one through `let`, `disclose`, `assertThen` or a selection between two equal literals. For example, it refuses `when true require eq(x, y)`, so this theorem does not cover that entrypoint. For scalar cells and plain maps, the older guarded theorem above can still apply. The check refuses the condition `let b = true in b` and accepts `let b = p in b` for an input `p`. It also accepts `boolAnd(true, on)` and `eq(1, 1)`, because the circuit computes them. The limit applies to the whole list:
+
+- Cell reads and writes.
+- Map and nested map reads, membership, writes, removal, size and emptiness.
+- `absent` on a Map, which the compiler admits only without a condition.
+- Set and nested set insertion, membership, removal, size and emptiness.
+- Counter reads, resets, increments, decrements and `counterLessThan`. An amount is below 2^32, as the ledger instruction requires.
+- Map and set operations whose last key is a record: scalar reads, membership, writes and removal.
+- Writes of a record to a cell, a map or a nested map.
+- Reads that bind every field of a record, from a cell, a map, a nested map or a map with record keys. A stored shielded coin is read in the layout of its cell. The call must not already use the names that the fields get.
+- List length, `head`, `pushFront`, `popFront` and reset, in a slot or below map keys. A push fails when the length would leave 64 bits. The head of an empty List is refused. A pop of an empty List leaves it as it is.
+- Block time comparisons and `readSelf`, under the separate `effect-call-context` claim below.
+- Conditions and Bool values built with `boolAnd`, as helper branches produce.
+- Events whose payload is empty or one Bytes32 value.
+- `require`.
+
+Values, keys and record fields are Native, Bool, UInt or Bytes32. No other length of Bytes is covered, because the shared expression rules give only Bytes32 a wire layout. The inventory uses another length only in event payloads. The check refuses any program that uses another effect or type, or declares state that it cannot encode, even when the entrypoint does not use that state. The operands of a conditional effect may need their own range or Boolean rows. They can use constants, references, `let`, sums, casts, checked subtraction, equality, conjunction, selection of scalars and `assertThen`. The check refuses a conditional effect whose operand uses anything else, such as a hash or a curve operation, unless an unconditional part of the source needs the same rows. `memberPath` on a flat Map does not reach the check: the compiler refuses the declaration and names `readMember`. No effect that receives, claims, sends or mints a coin is covered. 3,099 admitted rows are about a container of coins. 639 rows about stored coins have a proved effect call: coins in a Cell, List or Set, or as the values of a Map. 996 rows with the fields of a coin as a Map key have one too. A contract can write such a key with a plain record, but not with a `Coin`. The other rows about a container of coins have no proof, because an `OpaqueBytes`, Jubjub or foreign curve value is a Map key, or is the value that the call reads or writes. 6 rows of `require` and `emitEvent` have a proved effect call and no coin. The checker counts these four numbers and compares them with this page. Claiming, minting and sending a coin have no proved row in this inventory. Merkle effects are refused because the ledger model has no Merkle tree and no root or rehash instruction. Those rows stay `unproved`.
+
+The circuit computes the operands of a conditional effect even while the condition is false. The compiler therefore replaces each step that can fail, such as a cast to a smaller type, with one on a safe value. [`EffectCallGate.lean`](../../proofs/EffectCallGate.lean) proves that a replaced operand has the source value while the condition is true, and that its rows accept while the condition is false. This applies to every effect that the check covers.
+
+The pinned VM tests more than the constraint of some rows. The statement that the circuit accepts includes those tests as [`Tested`](../../proofs/ConfidentialTokenNativeSteps.lean), and the check refuses a row whose tests could stop the VM on a call that the source accepts. `constraints_suffice` proves that the constraints of a checked circuit already imply the tests, for a call whose ledger instructions run. It needs the Midnight field modulus and an entering state that encodes. Given curve and hash functions that match the pinned ones, these are the decoded rows where the VM can stop although the row's constraint holds:
+
+| Row | The VM stops when | The check requires |
+| --- | --- | --- |
+| `less_than` | An operand is wider than `bits` | A literal in range, or a `constrain_bits` row of that width or less that the source accounts for |
+| `assert` | The value is neither zero nor one | A source Boolean, or the result of a comparison or equality test |
+| Conditional `public_input` | The guard is neither zero nor one | A source Boolean |
+| `constrain_bits` | The width is 255 or more | The decoder allows at most 248 |
+| Any row | An operand has another kind or no earlier definition | The decoder tracks kinds and definitions |
+
+[`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) inserts rows of the first three kinds, `less_than`, `assert` and conditional `public_input`, into an accepted private claim and confirms that the pinned VM refuses them. It does not cover the last two rows of the table. The replay below inserts the same three kinds and requires the Lean check to refuse them.
+
+The `effect-call-context` claim covers a call that compares the block time or reads the contract address. `check` refuses such a call, and the weaker `checkIn` accepts it. `iff_source_in` and `decides_in` then prove the same equivalence with one more premise: the machine stack below the contract state holds the block time and the address of the source context, at the positions where `onchain-runtime` puts them. Null stands for a missing value, and a call that reads it is refused. The premise is about the ledger, so these rows are `conditional`. The caller, the token balances and the checkpoint are not covered.
+
+The statement covers the decoded circuit and a Lean model of the ledger instructions that it publishes. It does not cover the Impact plan file, gas, stack height, storage limits or how the ledger splits the transcript into segments. The model of the instructions is an assumption. It was read against `onchain-vm` at commit a2b3012, and the header of [EffectCallMachine.lean](../../proofs/EffectCallMachine.lean) records each comparison.
+
+[Twenty-six emitted entrypoints](../../proofs/EffectCalls.lean) instantiate the theorem with accepted and refused calls. A second [producer](../../tests/EffectCallInventory.lean) runs the check on every admitted effect and stored expression row. This replay checks both. No theorem shows that the check accepts everything the compiler emits. Acceptance is shown only for the 33 replayed entrypoints and for the inventory rows that cite these claims. For 33 emitted entrypoints, those twenty-six among them, it also requires the check to refuse each changed copy of the circuit. The [changes](../../scripts/proofs/EffectCallReplay.lean) are one removed row, one replaced entry of a row's `inputs` or `vals`, one removed wire guard, one changed operand of a Boolean row, one changed operand or width of a comparison, two different adjacent Impact rows exchanged, or one inserted row that the VM can refuse. The removals skip rows that change nothing: range checks on literals, assertions of the constant one, and repeats of an asserted comparison. Operands in other fields are not changed. An inserted row uses an input wider than one bit where the entrypoint has one. `pauseThenAssert` has none, so its inserted rows use only literals:
+
+```sh
+bash scripts/proofs/replay-effect-calls.sh
+```
+
+`check-compositions.py` alone carries these citations over and says so. To record them after a compiler change, keep the output of the second producer and pass it on. The replay keeps the file even when it finds old rows and fails:
+
+```sh
+bash scripts/proofs/replay-effect-calls.sh "$PWD/build/experiments/effect-call-rows.jsonl"
+python3 -B scripts/check-compositions.py --emit --effect-calls build/experiments/effect-call-rows.jsonl
+```
 
 ## Derived and chosen dimensions
 
@@ -45,8 +119,7 @@ These dimensions are chosen by hand:
 
 ## Not covered
 
-- Two different effects in one entrypoint, or paths deeper than two keys.
+- Two different effects in one entrypoint, or paths deeper than two keys. The `effect-call` theorem admits both, but no row probes them.
 - Constructor actions, circuit constraints and private circuit inputs.
 - Values at size limits.
 - Helper terms inside a loop are evaluated and discarded, so pruning can remove their native rows.
-- The local 3.3 target, except where its verdict differs from 3.2.1.

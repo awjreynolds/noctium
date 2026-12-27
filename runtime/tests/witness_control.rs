@@ -1,13 +1,15 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     host::{self, Capability, Context, Limits, Operation, Provider},
     witness::{Parameter, WitnessSignature},
 };
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh MixedFabHashToCurve artifacts in NOCTIUM_HASH_TO_CURVE_FAB_DIR"]
 fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
@@ -90,12 +92,14 @@ fn typed_witness_hash_to_curve_matches_compact() -> anyhow::Result<()> {
             .find(|field| **field == Fr::from(counter))
             .expect("bound private provider counter");
         *field = Fr::from(if counter == 257 { 258u64 } else { 257u64 });
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh Sha512Fab Lean artifacts"]
 fn typed_fab_digests_use_the_provider_record_in_host_and_native_execution() -> anyhow::Result<()> {
@@ -132,9 +136,10 @@ fn typed_fab_digests_use_the_provider_record_in_host_and_native_execution() -> a
     let request = &pending["request"];
     let mut wrong_schema = payload.clone();
     wrong_schema["id"] = json!("Sha512Fab.Other");
-    assert!(session
-        .resume_typed(reply(request, &attempt, "value", Some(wrong_schema)))
-        .is_err());
+    refused(
+        session.resume_typed(reply(request, &attempt, "value", Some(wrong_schema))),
+        "aggregate nominal type mismatch",
+    );
     assert_eq!(session.advance()?, pending);
     session.resume_typed(reply(request, &attempt, "value", Some(payload)))?;
     assert_eq!(session.advance()?["status"], "completed");
@@ -143,8 +148,7 @@ fn typed_fab_digests_use_the_provider_record_in_host_and_native_execution() -> a
     let completion = session.private_completion(&relation)?;
     let inputs = serde_json::from_value(completion["inputs"].clone())?;
     let circuit = IrSource::load(relation_bytes.as_slice())?;
-    let plan: Plan =
-        serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
+    let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
@@ -160,7 +164,6 @@ fn typed_fab_digests_use_the_provider_record_in_host_and_native_execution() -> a
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh HelperPersistentFab artifacts"]
 fn named_persistent_fab_hash_matches_direct_hash_with_a_private_provider() -> anyhow::Result<()> {
@@ -183,7 +186,10 @@ fn named_persistent_fab_hash_matches_direct_hash_with_a_private_provider() -> an
     let (mut session, control) = bound_session(&control, BTreeMap::new(), &attempt);
     let pending = session.advance()?;
     assert_eq!(pending["status"], "need_host");
-    assert_eq!(pending["request"]["name"], "HelperPersistentFab.nestedPayload");
+    assert_eq!(
+        pending["request"]["name"],
+        "HelperPersistentFab.nestedPayload"
+    );
     session.resume_typed(reply(&pending["request"], &attempt, "value", Some(payload)))?;
     assert_eq!(session.advance()?["status"], "completed");
 
@@ -208,7 +214,6 @@ fn named_persistent_fab_hash_matches_direct_hash_with_a_private_provider() -> an
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh TypedCallArguments Lean artifacts"]
 fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs() {
@@ -244,7 +249,12 @@ fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs()
     assert_eq!(private["arguments"]["payload"], byte_input);
     assert_eq!(private["arguments"]["amount"], "32");
     session
-        .resume_typed(reply(&pending["request"], &attempt, "value", Some(json!(true))))
+        .resume_typed(reply(
+            &pending["request"],
+            &attempt,
+            "value",
+            Some(json!(true)),
+        ))
         .unwrap();
     let done = session.advance().unwrap();
     assert_eq!(done["status"], "completed");
@@ -277,7 +287,10 @@ fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs()
     );
     assert_eq!(execution.returns_json()["approval"], true);
     execution.preimage.inputs[2] = Fr::from(31u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
 
     let mut reordered = binding(&plan_json);
     reordered["callInputs"].as_array_mut().unwrap().swap(0, 1);
@@ -299,10 +312,12 @@ fn hosted_arguments_move_to_the_native_header_without_changing_provider_inputs()
     let Err(error) = result else {
         panic!("reordered call header accepted")
     };
-    assert!(error.to_string().contains("native circuit inputs"), "{error:#}");
+    assert!(
+        error.to_string().contains("native circuit inputs"),
+        "{error:#}"
+    );
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn byte_witness_state_and_hash_helpers_bind_account_ciphertext_and_memo() {
     use noctium_runtime::{
@@ -438,7 +453,10 @@ fn byte_witness_state_and_hash_helpers_bind_account_ciphertext_and_memo() {
         }
         let relation = binding(&plan)["nativeRelation"].clone();
         if altered_account {
-            assert!(session.private_completion(&relation).is_err());
+            refused(
+                session.private_completion(&relation),
+                "native witness inputs require a completed bound execution",
+            );
             continue;
         }
         let completion = session.private_completion(&relation).unwrap();
@@ -477,7 +495,6 @@ fn byte_witness_state_and_hash_helpers_bind_account_ciphertext_and_memo() {
     }
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key() {
     use noctium_runtime::{
@@ -531,7 +548,10 @@ fn witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key() {
         }
         let relation = binding(&plan)["nativeRelation"].clone();
         if key != 7 {
-            assert!(session.private_completion(&relation).is_err());
+            refused(
+                session.private_completion(&relation),
+                "native witness inputs require a completed bound execution",
+            );
             continue;
         }
         let completion = session.private_completion(&relation).unwrap();
@@ -577,7 +597,6 @@ fn witness_backed_curve_helpers_bind_elgamal_outputs_and_reject_a_wrong_key() {
     }
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn typed_curve_witnesses_keep_private_values_and_feed_the_native_relation() {
     use noctium_runtime::{Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
@@ -618,10 +637,9 @@ fn typed_curve_witnesses_keep_private_values_and_feed_the_native_relation() {
             "JubjubScalar" => scalar.clone(),
             "JubjubPoint" => {
                 let invalid = json!({"kind":"jubjubPoint","x":"0","y":"0"});
-                assert!(
-                    session
-                        .resume_typed(reply(request, &attempt, "value", Some(invalid)))
-                        .is_err()
+                refused(
+                    session.resume_typed(reply(request, &attempt, "value", Some(invalid))),
+                    "invalid Jubjub point",
                 );
                 point.clone()
             }
@@ -672,28 +690,12 @@ fn typed_curve_witnesses_keep_private_values_and_feed_the_native_relation() {
     check(&execution, &circuit).unwrap();
 }
 
-#[cfg(feature = "zkir-320")]
-const SCALAR_PLAN: &str =
-    include_str!("fixtures/witness/320/TypedWitness.ScalarWitness.claim.witness.control.json");
-#[cfg(feature = "zkir-320")]
-const PAIR_PLAN: &str =
-    include_str!("fixtures/witness/320/TypedWitness.PairWitness.claim.witness.control.json");
-#[cfg(feature = "zkir-320")]
-const UNIT_PLAN: &str =
-    include_str!("fixtures/witness/320/TypedWitness.unitRelation.witness.control.json");
-#[cfg(feature = "zkir-320")]
-const EMPTY_PLAN: &str =
-    include_str!("fixtures/witness/320/TypedWitness.emptyRelation.witness.control.json");
-#[cfg(feature = "zkir-321")]
 const SCALAR_PLAN: &str =
     include_str!("fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json");
-#[cfg(feature = "zkir-321")]
 const PAIR_PLAN: &str =
     include_str!("fixtures/witness/321/TypedWitness.PairWitness.claim.witness.control.json");
-#[cfg(feature = "zkir-321")]
 const UNIT_PLAN: &str =
     include_str!("fixtures/witness/321/TypedWitness.unitRelation.witness.control.json");
-#[cfg(feature = "zkir-321")]
 const EMPTY_PLAN: &str =
     include_str!("fixtures/witness/321/TypedWitness.emptyRelation.witness.control.json");
 
@@ -744,8 +746,10 @@ fn source_context(signatures: &[WitnessSignature], attempt_id: &str) -> Context 
                 previous.argument_schema,
                 operations[&signature.operation].argument_schema
             );
-            if signature.operation == host::READ && previous.result_schema != signature.result_type {
-                operations.get_mut(host::READ).unwrap().result_schema = host::SOURCE_CELL_TYPE.into();
+            if signature.operation == host::READ && previous.result_schema != signature.result_type
+            {
+                operations.get_mut(host::READ).unwrap().result_schema =
+                    host::SOURCE_CELL_TYPE.into();
             } else {
                 assert_eq!(previous.result_schema, signature.result_type);
             }
@@ -885,11 +889,11 @@ fn respond_scalar(session: &mut Session, request: &Json, attempt_id: &str) {
         .unwrap();
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh TypedWitness artifacts in NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS"]
 fn emitted_scalar_control_checks_independent_replies() -> anyhow::Result<()> {
-    let artifacts = std::path::PathBuf::from(std::env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
+    let artifacts =
+        std::path::PathBuf::from(std::env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let source = std::fs::read_to_string(
         artifacts.join("TypedWitness.ScalarWitness.claim.witness.control.json"),
     )?;
@@ -961,17 +965,16 @@ fn emitted_scalar_control_checks_independent_replies() -> anyhow::Result<()> {
 fn typed_repeated_calls_bind_exact_relation_inputs_and_transfer_staged_runtime() {
     let attempt = "a".repeat(64);
     let (mut session, plan) = bound_session(SCALAR_PLAN, scalar_inputs(), &attempt);
-    assert!(
-        session
-            .stage(host::Stage {
-                abi_version: 2,
-                operation: host::STAGE.into(),
-                capability: "private".into(),
-                key: "cache/forged".into(),
-                ty: "UIntRange<256>".into(),
-                value: json!("999"),
-            })
-            .is_err()
+    refused(
+        session.stage(host::Stage {
+            abi_version: 2,
+            operation: host::STAGE.into(),
+            capability: "private".into(),
+            key: "cache/forged".into(),
+            ty: "UIntRange<256>".into(),
+            value: json!("999"),
+        }),
+        "manual writes are disabled for source-bound v2 plans",
     );
     let first = session.advance().unwrap();
     assert_eq!(first["status"], "need_host");
@@ -993,7 +996,10 @@ fn typed_repeated_calls_bind_exact_relation_inputs_and_transfer_staged_runtime()
         "value",
         Some(json!("0")),
     );
-    assert!(session.resume_typed(wrong_attempt).is_err());
+    refused(
+        session.resume_typed(wrong_attempt),
+        "invalid typed control host response",
+    );
     assert_eq!(session.advance().unwrap(), first);
     respond_scalar(&mut session, &first["request"], &attempt);
 
@@ -1023,15 +1029,14 @@ fn typed_repeated_calls_bind_exact_relation_inputs_and_transfer_staged_runtime()
     for expected_name in ["cache", "lookup"] {
         let next = session.advance().unwrap();
         assert_eq!(next["request"]["name"], expected_name);
-        assert!(
-            session
-                .resume_typed(reply(
-                    &previous["request"],
-                    &attempt,
-                    "value",
-                    Some(json!("14"))
-                ))
-                .is_err()
+        refused(
+            session.resume_typed(reply(
+                &previous["request"],
+                &attempt,
+                "value",
+                Some(json!("14")),
+            )),
+            "invalid typed control host response",
         );
         assert_eq!(session.advance().unwrap(), next);
         respond_scalar(&mut session, &next["request"], &attempt);
@@ -1053,7 +1058,10 @@ fn typed_repeated_calls_bind_exact_relation_inputs_and_transfer_staged_runtime()
     assert_eq!(completion["hostWrites"]["cache/last"]["value"], "14");
     let mut crossed = relation.clone();
     crossed["instructions"][0]["op"] = json!("private_input");
-    assert!(session.private_completion(&crossed).is_err());
+    refused(
+        session.private_completion(&crossed),
+        "native witness relation mismatch",
+    );
 
     assert_eq!(completion["target"]["entrypoint"], "claim");
 }
@@ -1078,7 +1086,7 @@ fn malformed_crossed_reordered_and_provider_failure_responses_keep_or_reject_the
     let failed = reply(&second["request"], &attempt, "error", None);
     assert_eq!(session.resume_typed(failed).unwrap()["status"], "failed");
     assert_eq!(session.advance().unwrap()["status"], "failed");
-    assert!(session.private_request().is_err());
+    refused(session.private_request(), "invalid control lifecycle state");
 }
 
 #[test]
@@ -1104,10 +1112,9 @@ fn dishonest_provider_result_fails_independent_source_constraints() {
     let fifth = session.advance().unwrap();
     respond_scalar(&mut session, &fifth["request"], &attempt);
     assert_eq!(session.advance().unwrap()["status"], "failed");
-    assert!(session.private_request().is_err());
+    refused(session.private_request(), "invalid control lifecycle state");
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 fn readable_private_state_source_binds_callbacks_stages_and_native_constraints() {
     use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
@@ -1150,12 +1157,12 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
             context
         };
         let digest = hex::encode(Sha256::digest(plan["binding"].as_str().unwrap().as_bytes()));
-        assert!(
+        refused(
             Session::from_json_with_invocation_target(
                 plan.clone(),
                 BTreeMap::from([
                     ("expected".into(), json!("2")),
-                    ("current".into(), json!("1"))
+                    ("current".into(), json!("1")),
                 ]),
                 make_context(),
                 Some(&digest),
@@ -1163,8 +1170,8 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
                     contract_address: "a".repeat(64),
                     entrypoint: "advance".into(),
                 }),
-            )
-            .is_err()
+            ),
+            "control input schema mismatch",
         );
         let mut session = Session::from_json_with_invocation_target(
             plan.clone(),
@@ -1188,15 +1195,14 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
             session.private_request().unwrap()["arguments"]["previous"],
             "1"
         );
-        assert!(
-            session
-                .resume_typed(reply(
-                    &call["request"],
-                    &attempt,
-                    "value",
-                    Some(json!("256"))
-                ))
-                .is_err()
+        refused(
+            session.resume_typed(reply(
+                &call["request"],
+                &attempt,
+                "value",
+                Some(json!("256")),
+            )),
+            "unsigned value outside declared type",
         );
         assert_eq!(session.advance().unwrap(), call);
         session
@@ -1210,7 +1216,10 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
         let complete = session.advance().unwrap();
         if answer == "3" {
             assert_eq!(complete["status"], "failed");
-            assert!(session.private_completion(&relation).is_err());
+            refused(
+                session.private_completion(&relation),
+                "native witness inputs require a completed bound execution",
+            );
             continue;
         }
         assert_eq!(complete["status"], "completed", "{complete}");
@@ -1238,15 +1247,15 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
             &BTreeMap::from([(native_plan.state[0].name.clone(), json!("7"))]),
         )
         .unwrap();
-        if let Ok(wrong) = prepare(
+        let wrong = prepare(
             &native_plan,
             &inputs,
             &wrong_state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        ) {
-            assert!(check(&wrong, &circuit).is_err());
-        }
+        )
+        .unwrap();
+        refused(wrong.preimage.check(&circuit), "Failed direct assertion");
         let StateValue::Array(state) = execution.after.state.get_ref() else {
             panic!("expected public state array")
         };
@@ -1258,16 +1267,18 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
         assert_eq!(fields, vec![Fr::from(2u64)]);
         // Alter the private read after host validation to exercise the native relation alone.
         execution.preimage.private_transcript[0] = Fr::from(9u64);
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Failed direct assertion",
+        );
     }
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh ReadableContainerLoop artifacts in NOCTIUM_READABLE_CONTAINER_LOOP_DIR"]
 fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
-    use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
+    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
     use onchain_runtime::state::StateValue;
     use serialize::Serializable;
     use std::{fs, path::PathBuf};
@@ -1285,7 +1296,10 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
     let source_control: Json = serde_json::from_reader(fs::File::open(
         directory.join("readableContainerLoopHost.control.json"),
     )?)?;
-    assert_eq!(source_control["name"], "noctium.witness-circuit.readableContainerLoop.v1");
+    assert_eq!(
+        source_control["name"],
+        "noctium.witness-circuit.readableContainerLoop.v1"
+    );
     assert_eq!(
         binding["sourceExport"],
         "noctium.witness-circuit.readableContainerLoop.v1"
@@ -1354,15 +1368,24 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
         .collect::<Vec<_>>();
     let run = |expected: &str, attempt: &str| -> anyhow::Result<(Session, Json, Vec<String>)> {
         let mut context = source_context(&signatures(&control_json), attempt);
-        context.capabilities.iter_mut().find(|capability| capability.id == "commit")
-            .unwrap().key_prefix = "noctium/ContainerWallet/".into();
-        let digest = hex::encode(Sha256::digest(control_json["binding"].as_str().unwrap().as_bytes()));
+        context
+            .capabilities
+            .iter_mut()
+            .find(|capability| capability.id == "commit")
+            .unwrap()
+            .key_prefix = "noctium/ContainerWallet/".into();
+        let digest = hex::encode(Sha256::digest(
+            control_json["binding"].as_str().unwrap().as_bytes(),
+        ));
         let mut session = Session::from_json_with_invocation_target(
             control_json.clone(),
             BTreeMap::from([("expected".into(), json!(expected))]),
             context,
             Some(&digest),
-            Some(InvocationTarget { contract_address: "a".repeat(64), entrypoint: "update".into() }),
+            Some(InvocationTarget {
+                contract_address: "a".repeat(64),
+                entrypoint: "update".into(),
+            }),
         )?;
         let mut trace = Vec::new();
         for (index, (name, value, event)) in callbacks.iter().enumerate() {
@@ -1400,9 +1423,10 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
     assert_eq!(failed_trace, expected_trace);
     assert_eq!(failed["status"], "failed");
     assert_eq!(failed["error"]["code"], "execution_rejected");
-    assert!(failed_session
-        .private_completion(&binding["nativeRelation"])
-        .is_err());
+    refused(
+        failed_session.private_completion(&binding["nativeRelation"]),
+        "native witness inputs require a completed bound execution",
+    );
     assert!(failed["hostWrites"].is_null());
     assert_eq!(persisted_private, "0");
     assert_eq!(state_bytes()?, original_ledger_bytes);
@@ -1443,7 +1467,6 @@ fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyh
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh TypedPointKeccak Lean artifacts"]
 fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
@@ -1467,9 +1490,11 @@ fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     assert_eq!(pending["status"], "need_host");
     let request = &pending["request"];
     let wrong_curve = json!({"kind":"foreign", "type":"Secp256r1Point", "bytes": vec![0; 33]});
-    assert!(session
-        .resume_typed(reply(request, &attempt, "value", Some(wrong_curve)))
-        .is_err());
+    assert!(
+        session
+            .resume_typed(reply(request, &attempt, "value", Some(wrong_curve)))
+            .is_err()
+    );
     assert_eq!(session.advance()?, pending);
     let point = json!({"kind":"foreign", "type":"Secp256k1Point", "bytes": hex::decode(
         "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
@@ -1481,8 +1506,7 @@ fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     let relation = serde_json::from_slice(&relation_bytes)?;
     let completion = session.private_completion(&relation)?;
     let inputs = serde_json::from_value(completion["inputs"].clone())?;
-    let plan: Plan =
-        serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
+    let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(relation_bytes.as_slice())?;
     let initial = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
@@ -1497,13 +1521,16 @@ fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh artifacts, pinned Compact results and the profile SRS"]
 fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
     use noctium_runtime::{
-        Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
+        Plan, check, create_state,
+        foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue},
+        prepare,
+        proof::TrustedParameters,
+        zkir::IrSource,
     };
     use rand::rngs::OsRng;
     use std::{fs, path::PathBuf};
@@ -1525,9 +1552,9 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     let cases = oracle["cases"].as_array().expect("Compact case array");
     assert_eq!(cases.len(), 3);
     assert!(oracle["identityRejected"].as_bool().unwrap());
@@ -1537,7 +1564,10 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
     let relation_bytes = fs::read(root.join(format!("{stem}.zkir")))?;
     let relation = serde_json::from_slice(&relation_bytes)?;
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
-    assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+    assert_eq!(
+        plan.target.as_deref(),
+        Some("midnight-ledger-10-zkir-4.0.0-rc.2")
+    );
     let circuit = IrSource::load(relation_bytes.as_slice())?;
     assert_eq!(circuit.k(), 14);
     assert_eq!(
@@ -1630,25 +1660,28 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
             assert_eq!(statement.get(1), Some(&commitment));
             let mut changed_statement = statement;
             changed_statement[1] = commitment + Fr::from(1u64);
-            assert!(
-                verifier_key
-                    .verify(
-                        &verifier_parameters,
-                        &proof,
-                        changed_statement.iter().copied(),
-                    )
-                    .is_err(),
-                "proof accepted an altered public address return"
+            refused_in(
+                "proof accepted an altered public address return",
+                verifier_key.verify(
+                    &verifier_parameters,
+                    &proof,
+                    changed_statement.iter().copied(),
+                ),
+                "Invalid outer proof",
             );
             proof_generated = true;
         }
 
-        execution.preimage.private_transcript[0] =
-            execution.preimage.private_transcript[0] + Fr::from(1u64);
-        assert!(
-            check(&execution, &circuit).is_err(),
-            "{} accepted an altered private witness",
-            case["id"]
+        // Another valid key of the same call has another address.
+        let other = &cases[(index + 1) % cases.len()]["point"]["bytes"];
+        execution.preimage.private_transcript = ForeignValue::from_bytes(
+            ForeignType::new(ForeignFamily::Secp256k1, ForeignRole::Point),
+            &serde_json::from_value::<Vec<u8>>(other.clone())?,
+        )?
+        .encode()?;
+        refused(
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
         );
     }
     assert!(
@@ -1679,11 +1712,13 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
     ))?;
     let rejected = identity_session.advance()?;
     assert_eq!(rejected["status"], "failed");
-    assert!(identity_session.private_completion(&relation).is_err());
+    refused(
+        identity_session.private_completion(&relation),
+        "native witness inputs require a completed bound execution",
+    );
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh PrivateStateMixed Lean artifacts"]
 fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Result<()> {
@@ -1761,10 +1796,9 @@ fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Resul
                 );
             }
             if ordinal == 2 && stage_again {
-                assert!(
-                    session
-                        .resume_typed(reply(request, &attempt, "value", Some(first.clone())))
-                        .is_err()
+                refused(
+                    session.resume_typed(reply(request, &attempt, "value", Some(first.clone()))),
+                    "invalid host response",
                 );
                 assert_eq!(session.advance()?, pending);
             }
@@ -1828,8 +1862,14 @@ fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Resul
     let (_, staged) = host_read(&mut cancelled)?;
     assert_eq!(staged, second);
     assert_eq!(cancelled.cancel()?["status"], "cancelled");
-    assert!(cancelled.private_request().is_err());
-    assert!(cancelled.private_completion(&relation).is_err());
+    refused(
+        cancelled.private_request(),
+        "invalid control lifecycle state",
+    );
+    refused(
+        cancelled.private_completion(&relation),
+        "native witness inputs require a completed bound execution",
+    );
 
     let attempt = "d".repeat(64);
     let mut restarted = new_session(false, &attempt);
@@ -1841,7 +1881,6 @@ fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Resul
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh PrivateStateMixed Lean artifacts"]
 fn typed_private_cells_bind_distinct_read_types() {
@@ -1947,16 +1986,23 @@ fn typed_private_cells_bind_distinct_read_types() {
     let private = session.private_request().unwrap();
     assert_eq!(private["arguments"]["key"], receipt_key);
     assert_eq!(
-        private["invocationWrites"][receipt_key]["value"], staged_receipt
+        private["invocationWrites"][receipt_key]["value"],
+        staged_receipt
     );
     let mut substituted = staged_receipt.clone();
     substituted["fields"][0]["value"]["value"] = json!("2");
-    assert!(session
-        .resume_typed(reply(request, &attempt, "value", Some(substituted)))
-        .is_err());
+    refused(
+        session.resume_typed(reply(request, &attempt, "value", Some(substituted))),
+        "invalid host response",
+    );
     assert_eq!(session.advance().unwrap(), pending);
     session
-        .resume_typed(reply(request, &attempt, "value", Some(staged_receipt.clone())))
+        .resume_typed(reply(
+            request,
+            &attempt,
+            "value",
+            Some(staged_receipt.clone()),
+        ))
         .unwrap();
     let amount_key = "noctium/PrivateStateMixed.Wallet/amount";
     let pending = session.advance().unwrap();
@@ -1975,7 +2021,10 @@ fn typed_private_cells_bind_distinct_read_types() {
     let completed = session
         .private_completion(&binding(&control)["nativeRelation"])
         .unwrap();
-    assert_eq!(completed["hostWrites"][receipt_key]["value"], staged_receipt);
+    assert_eq!(
+        completed["hostWrites"][receipt_key]["value"],
+        staged_receipt
+    );
     assert_eq!(
         completed["hostWrites"]["noctium/PrivateStateMixed.Wallet/saved"]["value"],
         "2"
@@ -2029,13 +2078,20 @@ fn typed_private_cells_bind_distinct_read_types() {
         ]
     );
     execution.preimage.private_transcript[2] = Fr::from(0u64);
-    assert!(check(&execution, &circuit).is_err());
+    refused(
+        execution.preimage.check(&circuit),
+        "Failed direct assertion",
+    );
     execution.preimage.private_transcript[2] = Fr::from(1u64);
-    execution.preimage.private_transcript[3] = Fr::from(8u64);
-    assert!(check(&execution, &circuit).is_err());
-    execution.preimage.private_transcript[3] = Fr::from(7u64);
-    execution.preimage.private_transcript[6] = Fr::from(3u64);
-    assert!(check(&execution, &circuit).is_err());
+    // The source asserts that the recipient is the public key of the secret.
+    let mut other_secret = execution.preimage.clone();
+    other_secret.private_transcript[4] = Fr::from(8u64);
+    refused(other_secret.check(&circuit), "Failed direct assertion");
+    let other = generator * EmbeddedFr::from(8u64);
+    let mut other_recipient = execution.preimage.clone();
+    other_recipient.private_transcript[5..7]
+        .copy_from_slice(&[other.x().unwrap(), other.y().unwrap()]);
+    refused(other_recipient.check(&circuit), "Failed direct assertion");
 }
 
 fn pair_value(amount: &str) -> Json {
@@ -2085,17 +2141,14 @@ fn fixed_composite_arguments_and_results_keep_component_types_and_private_leaves
     assert_eq!(completion["hostWrites"]["cache/last"]["value"], "14");
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh WitnessSource Lean artifacts"]
 fn aggregate_argument_binds_hosted_callee_and_typed_caller() {
-    let artifacts = std::path::PathBuf::from(
-        std::env::var_os("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS").unwrap(),
-    );
+    let artifacts =
+        std::path::PathBuf::from(std::env::var_os("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS").unwrap());
     assemble_pair_arguments(|name| std::fs::read(artifacts.join(name)).unwrap());
 }
 
-#[cfg(feature = "zkir-321")]
 fn assemble_pair_arguments(
     read: impl Fn(&str) -> Vec<u8>,
 ) -> (
@@ -2135,9 +2188,17 @@ fn assemble_pair_arguments(
     let (mut session, control) = bound_session(&control, inputs.clone(), &attempt);
     let pending = session.advance().unwrap();
     assert_eq!(pending["request"]["name"], "pair");
-    assert_eq!(session.private_request().unwrap()["arguments"]["request"], request);
+    assert_eq!(
+        session.private_request().unwrap()["arguments"]["request"],
+        request
+    );
     session
-        .resume_typed(reply(&pending["request"], &attempt, "value", Some(pair_value("14"))))
+        .resume_typed(reply(
+            &pending["request"],
+            &attempt,
+            "value",
+            Some(pair_value("14")),
+        ))
         .unwrap();
     assert_eq!(session.advance().unwrap()["status"], "completed");
     let relation = serde_json::from_slice::<Json>(&callee_bytes).unwrap();
@@ -2146,8 +2207,11 @@ fn assemble_pair_arguments(
     // Match the invocation target used by bound_session.
     let callee_address = ContractAddress(HashOutput([0xaa; 32]));
     let caller_address = ContractAddress(HashOutput([8; 32]));
-    let callee_state =
-        create_state(&callee_plan, &BTreeMap::from([("total".into(), json!("1"))])).unwrap();
+    let callee_state = create_state(
+        &callee_plan,
+        &BTreeMap::from([("total".into(), json!("1"))]),
+    )
+    .unwrap();
     let callee = prepare(
         &callee_plan,
         &serde_json::from_value(handoff["inputs"].clone()).unwrap(),
@@ -2157,15 +2221,28 @@ fn assemble_pair_arguments(
     )
     .unwrap();
     assert_eq!(callee.preimage.inputs, [Fr::from(7u64), Fr::from(1u64)]);
-    assert_eq!(callee.preimage.private_transcript, [Fr::from(14u64), Fr::from(1u64)]);
-    assert_eq!(callee.returns_json(), BTreeMap::from([("amount".into(), json!("14"))]));
+    assert_eq!(
+        callee.preimage.private_transcript,
+        [Fr::from(14u64), Fr::from(1u64)]
+    );
+    assert_eq!(
+        callee.returns_json(),
+        BTreeMap::from([("amount".into(), json!("14"))])
+    );
     assert_eq!(
         callee.after.state,
-        create_state(&callee_plan, &BTreeMap::from([("total".into(), json!("14"))])).unwrap()
+        create_state(
+            &callee_plan,
+            &BTreeMap::from([("total".into(), json!("14"))])
+        )
+        .unwrap()
     );
     let caller_state = create_state(
         &caller_plan,
-        &BTreeMap::from([("route".into(), json!({"kind":"bytes", "values":callee_address.0.0}))]),
+        &BTreeMap::from([(
+            "route".into(),
+            json!({"kind":"bytes", "values":callee_address.0.0}),
+        )]),
     )
     .unwrap();
     let assemble = |amount: &str, okay: bool, expected: &str| {
@@ -2238,27 +2315,27 @@ fn assemble_pair_arguments(
         let Err(error) = rejected else {
             panic!("invalid aggregate call arguments were accepted")
         };
-        assert!(error.to_string().contains("all leaves in layout order"), "{error:#}");
+        assert!(
+            error.to_string().contains("all leaves in layout order"),
+            "{error:#}"
+        );
     }
     (intent, callee_circuit, caller_circuit)
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh WitnessSource artifacts and the pinned Ledger 9 K7 SRS"]
+#[ignore = "requires fresh WitnessSource artifacts and the pinned K9 SRS"]
 fn aggregate_argument_proves_the_assembled_callee_commitment() -> anyhow::Result<()> {
     prove_pair_arguments(None)
 }
 
-#[cfg(feature = "zkir-321")]
 #[test]
-#[ignore = "requires fresh WitnessSource artifacts and pinned K7 callee and K8 caller parameters"]
+#[ignore = "requires fresh WitnessSource artifacts and pinned K9 parameters"]
 fn aggregate_argument_proves_the_assembled_caller_and_callee_commitments() -> anyhow::Result<()> {
     let srs = std::fs::read(std::env::var("NOCTIUM_PAIR_CALLER_PROOF_SRS")?)?;
     prove_pair_arguments(Some(&srs))
 }
 
-#[cfg(feature = "zkir-321")]
 fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     use base_crypto::fab::AlignedValue;
     use futures::executor::block_on;
@@ -2279,31 +2356,31 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     );
     assert_eq!(
         digest(include_bytes!(
-            "../../profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+            "../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
         )),
-        "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+        "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
     );
     let artifacts = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let read = |name: &str| {
         let pin = match name {
-            "noctium.json" => "5ac0c9d2b5f3fde4214d8daad0b080b98637f634151f8fd0271e5628711c79c3",
+            "noctium.json" => "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c",
             "TypedWitness.PairCallArguments.claim.impact.json" => {
-                "61dd586fc2599cb5067d39dd4008e008fb22000de947e9a9520210d0f82471ab"
+                "fba7412a6aa960a5bbc82cb4f2edf27aa1d9ca2639e5e63da78a52cd629cdd0e"
             }
             "TypedWitness.PairCallArguments.claim.witness.control.json" => {
-                "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d"
+                "c5cdfa381bd73a1b71e2d18f816ab5e720a7edbfba8fb9a244531d9067dcb27b"
             }
             "TypedWitness.PairCallArguments.claim.witness.json" => {
-                "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544"
+                "1c7c89294d23e070ad44929888b53a4558170701aa89c09211439dda1865b5c0"
             }
             "TypedWitness.PairCallArguments.claim.zkir" => {
-                "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc"
+                "5eccda5d14b9530a773e6c5114746c5335ab86d6758727e182bd4da10b66c2da"
             }
             "TypedWitness.PairCaller.forward.impact.json" => {
-                "e96479a39fb6c8c841dc6fc10258e1829e3e2bc2632b6026b0e6d3701a68d391"
+                "d9dafccb4e53bda21439462badb7fac5d5f199ffcf612426f2015a05425569c3"
             }
             "TypedWitness.PairCaller.forward.zkir" => {
-                "17f67e8a40aa0396941dc22f7a63ed05a88ac986481c3356d5378825f83a9efa"
+                "bfb0d1703b39d18ee266304cadf7984bd70de1a60af15a5229e09e4fa4ec6725"
             }
             _ => panic!("unreviewed artifact {name}"),
         };
@@ -2314,10 +2391,10 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     read("noctium.json");
     read("TypedWitness.PairCallArguments.claim.witness.json");
     let (intent, circuit, caller_circuit) = assemble_pair_arguments(read);
-    assert_eq!(circuit.k(), 7);
+    assert_eq!(circuit.k(), 9);
     let callee = intent.calls().nth(1).unwrap();
     let ProofPreimageVersioned::V2(preimage) = &callee.proof else {
-        panic!("expected the assembled Ledger 9 callee preimage")
+        panic!("expected the assembled callee preimage")
     };
     let preimage = &**preimage;
     assert_eq!(preimage.inputs, [7u64, 1].map(Fr::from));
@@ -2356,22 +2433,22 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     let params = TrustedParameters::from_bytes(
         &srs,
         circuit.k(),
-        "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )?;
     let verifier_params = ParamsVerifier::read(srs.as_slice())?;
     let (pk, vk) = block_on(circuit.keygen(&params))?;
-    // Independently generated by the pinned 3.2.1 CLI for this 108-row circuit.
+    // Independently generated by the pinned ZKIR compiler for this 108-row circuit.
     let mut pk_bytes = Vec::new();
     let mut vk_bytes = Vec::new();
     tagged_serialize(&pk, &mut pk_bytes)?;
     tagged_serialize(&vk, &mut vk_bytes)?;
     assert_eq!(
         digest(&pk_bytes),
-        "a7140ddfd7d2794b5c9f878d07d60865e5066fd324cc9fe7857940a5864536fc"
+        "d715ce2c8a058c0240f82d5b536ea54eb4213854d816022f693701aff5870a39"
     );
     assert_eq!(
         digest(&vk_bytes),
-        "89f837b0267514c3cb9bedf2a79931194e72e3e7a49f9829b8cd7876aa8643ad"
+        "3bc10c07d8b3a3156ac39d6b291888549e825a4c874f0feffc91cf213452bca3"
     );
 
     // Five unguarded Impact operations follow the two public header fields.
@@ -2382,8 +2459,8 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
         f(0), commitment,
         f(16), f(1), f(1), field_tag, f(14),
         f(12), f(1), field_tag, f(14),
-        f(16), f(1), f(1), field_tag, f(0),
-        f(17), f(1), f(1), field_tag, f(14),
+        f(16), f(1), f(1), f(1), f(0),
+        f(17), f(1), f(1), f(1), f(14),
         f(145),
     ];
     assert_eq!(preimage.binding_input, statement[0]);
@@ -2416,7 +2493,6 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
 fn prove_pair_caller(
     intent: &noctium_runtime::assembly::NativeIntent,
     circuit: &noctium_runtime::zkir::IrSource,
@@ -2445,7 +2521,7 @@ fn prove_pair_caller(
     assert_eq!(&callee.entry_point[..], b"claim");
     assert_eq!(callee.address.0.0, [0xaa; 32]);
     let ProofPreimageVersioned::V2(preimage) = &caller.proof else {
-        panic!("expected the assembled Ledger 9 caller preimage")
+        panic!("expected the assembled caller preimage")
     };
     let preimage = &**preimage;
     let f = Fr::from;
@@ -2470,7 +2546,7 @@ fn prove_pair_caller(
     #[rustfmt::skip]
     let statement = [
         f(0), own,
-        f(48), f(80), f(1), field_tag, f(0),
+        f(48), f(80), f(1), f(1), f(0),
         f(12), f(1), f(32), route_hi, route_lo,
         f(64), f(128), f(1), f(1), f(3), f(48), f(4),
         f(16), f(1), f(3), f(32), f(32), field_tag, route_hi, route_lo,
@@ -2560,26 +2636,26 @@ fn prove_pair_caller(
         changed.private_transcript[slot] = f(value);
         assert!(changed.check(circuit).is_err());
     }
-    assert_eq!(circuit.k(), 8);
+    assert_eq!(circuit.k(), 9);
     let params = TrustedParameters::from_bytes(
         srs,
         circuit.k(),
-        "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )?;
     let verifier_params = ParamsVerifier::read(srs)?;
     let (pk, vk) = block_on(circuit.keygen(&params))?;
-    // Independently regenerated by the pinned 3.2.1 CLI for the 234-row caller.
+    // Independently regenerated by the pinned ZKIR compiler for the 234-row caller.
     let mut pk_bytes = Vec::new();
     let mut vk_bytes = Vec::new();
     tagged_serialize(&pk, &mut pk_bytes)?;
     tagged_serialize(&vk, &mut vk_bytes)?;
     assert_eq!(
         digest(&pk_bytes),
-        "0de88fedb6b19fe7406a9f33e833f66f644a0047573bff9f907e77711c6bba0e"
+        "c6687e3900557816f1d9670495fa42e234f02618fddcca8f3e8f7750cd24c3dd"
     );
     assert_eq!(
         digest(&vk_bytes),
-        "a3832c731ad7901307b31a3af8a50e0e09cf17d65fb4ccf3964c137070da889c"
+        "265bfa262023386eadac0a04662b70a84cf4a2289fbc890667f835966eff0369"
     );
     let (proof, proved, activity) = block_on(circuit.prove(OsRng, &params, pk, preimage))?;
     assert_eq!(activity, [None; 12]);
@@ -2767,17 +2843,17 @@ fn native_typed_plans_require_a_frozen_matching_target_before_execution() {
     let digest = hex::encode(Sha256::digest(plan["binding"].as_str().unwrap().as_bytes()));
     let attempt = "8".repeat(64);
     let context = source_context(&signatures(&plan), &attempt);
-    assert!(
+    refused(
         Session::from_json_with_binding_sha256(
             plan.clone(),
             scalar_inputs(),
             context,
             Some(&digest),
-        )
-        .is_err()
+        ),
+        "native witness invocation target required",
     );
     let wrong_context = source_context(&signatures(&plan), &attempt);
-    assert!(
+    refused(
         Session::from_json_with_invocation_target(
             plan,
             scalar_inputs(),
@@ -2787,8 +2863,8 @@ fn native_typed_plans_require_a_frozen_matching_target_before_execution() {
                 contract_address: "a".repeat(64),
                 entrypoint: "other".into(),
             }),
-        )
-        .is_err()
+        ),
+        "native witness invocation entrypoint mismatch",
     );
 }
 
@@ -2801,6 +2877,9 @@ fn typed_witness_providers_cannot_impersonate_reserved_state_journal_operations(
         plan["binding"] = Json::Null;
         plan["witnesses"][0]["operation"] = json!(operation);
         let context = source_context(&signatures(&plan), &attempt);
-        assert!(Session::from_json(plan, BTreeMap::new(), context).is_err());
+        refused(
+            Session::from_json(plan, BTreeMap::new(), context),
+            "private state journal operations are reserved for source effects",
+        );
     }
 }

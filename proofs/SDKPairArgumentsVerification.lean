@@ -48,7 +48,7 @@ theorem claim_result (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
   | ok outputs =>
     have step : SDKPairWitnessVerification.subject.entry.circuit.run ctx r.env = .ok outputs := circuit
     rw [step] at prior
-    let effects := runEffectsWithGuardsAndEnv {ctx with pagedBindings := [], pagedBindingsV2 := []}
+    let effects := runEffectsWithGuardsAndEnv ctx
       subject.entry.effects subject.entry.effectGuards (outputs ++ r.env) (ledger old)
     change (effects >>= _) = _ at prior
     cases h : effects with
@@ -67,7 +67,7 @@ theorem claim_result (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
       · rename_i valid
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj prior)
         rw [ite_eq_left valid]
-        have done : runEffectsWithGuardsAndEnv {ctx with pagedBindings := [], pagedBindingsV2 := []}
+        have done : runEffectsWithGuardsAndEnv ctx
             subject.entry.effects subject.entry.effectGuards
             (SDKPairWitnessVerification.result r.expected ++ r.env) (ledger old) =
             .ok (SDKPairWitnessVerification.result r.expected ++ r.env, ledger r.expected) := by
@@ -80,7 +80,7 @@ theorem claim_result (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
             Nat.lt_trans r.expected.isLt (show 256 < Field.modulus by decide),
             Except.pure, Except.bind, Bind.bind, Pure.pure]
             rfl
-        change (runEffectsWithGuardsAndEnv {ctx with pagedBindings := [], pagedBindingsV2 := []}
+        change (runEffectsWithGuardsAndEnv ctx
           subject.entry.effects subject.entry.effectGuards
           (SDKPairWitnessVerification.result r.expected ++ r.env) (ledger old) >>= _) = _
         rw [done]

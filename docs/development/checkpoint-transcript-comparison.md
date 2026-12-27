@@ -1,5 +1,9 @@
 # Full and prefix-only checkpoint outcomes
 
+This page describes a historical run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands require the
+original tool and target versions. The page does not report a current-target result.
+
 This comparison uses two pinned source pairs. `Checkpoint.compact` and
 `NativeCheckpoint.lean` write `firstMark = 1`, conditionally checkpoint, then
 write `secondMark = 2`. `CheckpointPartial.compact` and
@@ -16,38 +20,11 @@ for the `TxPartialSuccess` event and its segment map.
 
 ## Artifact and receipt bindings
 
-The original full call receipt records a successful `Call` at block 7 and
-state SHA-256 `9de2bdf23c6b8f5393d485b101ccec194c9169630eba3786598f58b2ebe34546`.
-The existing native test checks the true and false source guards, an ordered
-checkpoint marker, the two writes, and a changed-marker rejection. The new
-record test checks the full receipt's source, ZKIR and Impact hashes against a
-fresh build and checks the state values against the retained result. The
-source hash is `bb48ee790ee7ecd75dbf15cc45758837908b5c0ab45551d1df40b962f99621f8`,
-the ZKIR hash is `c1f93eaf27fb62a6bd105f878917ddc8e637d371ce7d9e639141c025b0d35754`,
-and the Impact hash is `3ed52fe8bbc93e4b8fdf93a0f7c7d4da24af7c764b1fa7de9c018b17fe86d456`.
+The original full call receipt records a successful `Call` at block 7. The existing native test checks the true and false source guards, an ordered checkpoint marker, the two writes, and a changed-marker rejection. The record test checks the full receipt against a fresh build and the retained result.
 
-The partial receipt retains the original serialized pre-state, the exact
-prefix prediction and the full prediction digest. Its source, ZKIR and Impact
-hashes are respectively `80000c56ad475336c0c04f377c95f8dde71f8f1a89fa6b2eb0d7f403c2ce3f71`,
-`7d39bd67af7534f4916dbe97f23e5a3163d0570b901e1e1b2b013fb02bd24a70`,
-and `6f8d43e0f32dcb25d557f5ca2670b92c042aa7af05ef62bfc56c3cc6f9e4e084`.
-The pinned native tool regenerates a verifier key with SHA-256
-`a2f5f45aa0de4f883443825ff713b4055612a9b1238171f82513c8cb4ddfe32e`.
-The offline replay compares its complete bytes with the V3 key installed in
-the original pre-state. It then checks the native statement, executes the
-guaranteed transcript from that pre-state and matches the retained prefix
-bytes exactly. The prefix SHA-256 is
-`00a6c7d09ac02e95e98c5dd2302cb7bd4b4ef1f244645d28e2934c5c6dfa04b4`.
-The full prediction SHA-256 is
-`e4ea480f934a26819e93ad042413bd6273bd5b511b9401feb742c0967551bd53`.
-The replay checks both digests and confirms the states differ.
+The partial receipt retains the serialized pre-state, prefix prediction and full prediction. The offline replay compares the retained bytes and regenerated verifier key, then checks the native statement and guaranteed transcript. The replay checks that the full and prefix predictions differ.
 
-The retained Ledger event at block 139 is `TxPartialSuccess`. Its call segment
-1 failed; funding segment 0 and segment 2 succeeded. The original localnet
-test also confirmed that the private write stayed staged after recovery. The
-record replay changes the final suffix write from 128 to 127, then changes the
-communication commitment separately. Both altered statements fail the
-native checker. The receipt's finalized prefix bytes are unchanged.
+The retained Ledger event at block 139 is `TxPartialSuccess`. Its call segment 1 failed, while funding segment 0 and segment 2 succeeded. The original localnet test confirmed that the private write stayed staged after recovery. The record replay changes the final suffix write from 128 to 127, then changes the communication commitment separately. Both altered statements fail the native checker. The receipt's finalized prefix bytes are unchanged.
 
 ## Reproduce
 
@@ -85,10 +62,10 @@ NOCTIUM_CHECKPOINT_RECORD_ARTIFACTS="$scratch" \
     -- --ignored
 ```
 
-`NATIVE_ZKIR_321` is the pinned ZKIR 3.2.1 native binary from
-`scripts/zkir/bootstrap-native.mjs --version 3.2.1`. The receipt comparison
-uses the original network's pre-state bytes and the current emitted artifact
-hashes. It does not reconstruct the historical signed transaction from its
-hash. The retained funded test records the on-chain acceptance and segment
-settlement. The offline replay checks source, verifier, statement and exact
-post-state correspondence for the recorded partial call.
+`NATIVE_ZKIR_321` is the native ZKIR 3.2.1 binary. The bootstrap script of the
+current revision builds only the current ZKIR. The receipt comparison uses the
+original network's pre-state bytes and the current emitted artifact hashes. It
+does not reconstruct the historical signed transaction from its hash. The
+retained funded test records the on-chain acceptance and segment settlement.
+The offline replay checks source, verifier, statement and exact post-state
+correspondence for the recorded partial call.

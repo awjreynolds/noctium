@@ -2,8 +2,8 @@
 """Check the reviewed BoundedScalars source policy and both proof roles offline.
 
 The trusted model export is fixed at SHA-256
-f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f, exported
-from source revision 7614a6a4951f70145b9c5ca6e1980616ceecfaae. To reproduce
+10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b, exported
+from source revision 1f3dde248dcedd4185324c7f7b5de86eb713ac85. To reproduce
 its bytes after compiling the policy module, run:
 
   lake env leanexport proofs.BoundedScalarsVerification -- Noctium.Verification.FunctionalObligation Noctium.Verification.PrivacyObligation Noctium.BoundedScalarsVerification.policy propext Classical.choice Quot.sound
@@ -39,10 +39,11 @@ example : Noctium.BoundedScalarsVerification.subject.contract.name = "BoundedSca
 example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by rfl
 #noctium_source_proof_coverage BoundedScalars
 '''
-TARGET_PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-TARGET_PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-REVIEWED_MODEL_REVISION = "7614a6a4951f70145b9c5ca6e1980616ceecfaae"
-TRUSTED_MODEL_SHA256 = "f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f"
+CURRENT_TARGET = PRIVATE_CHECKER["CURRENT_TARGET"]
+TARGET_PROFILE = CURRENT_TARGET.profile_path
+TARGET_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
+REVIEWED_MODEL_REVISION = "1f3dde248dcedd4185324c7f7b5de86eb713ac85"
+TRUSTED_MODEL_SHA256 = "10a314b3bfe7b40e457da6c1af8265ff3576e911c9df0c88aae14d794ec4ee3b"
 MODEL_ROOTS = [
     "Noctium.Verification.FunctionalObligation",
     "Noctium.Verification.PrivacyObligation",
@@ -191,8 +192,7 @@ def main() -> int:
         specification = accepted["specification"]
         profile_path = ROOT / TARGET_PROFILE
         profile = json.loads(profile_path.read_text())
-        if (profile.get("name"), profile.get("ledger"), profile.get("zkir")) != \
-                ("midnight-ledger-9-zkir-3.2.1", "9.1.0.1", "3.2.1"):
+        if not CURRENT_TARGET.names_profile(profile):
             raise AssertionError(f"unexpected target profile identity: {profile}")
         artifacts = scratch / "ledger"
         run(["lake", "env", "lean", "--run", "NoctiumMain.lean", "compile",

@@ -8,16 +8,15 @@ import runpy
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
-REPORT_PATH = "docs/development/private-claim-hosts-all-2026-12-18.json"
-REPORT_PIN = "6fcebf5e64fd12e75855998c9c132c8deca5a6d995f31f879af3aad9bd819fe0"
-TARGET_PATH = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
-# File identities at report publication c0b6a29b73750e629163e9a139d3daf202bbe773.
+REPORT_PATH = "docs/development/private-claim-hosts-all-2026-12-26.json"
+REPORT_PIN = "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895"
+TARGET_PATH = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 # The comparison describes the checkout and supplies no binary build attestation.
 PUBLICATION_PINS = {
-    TARGET_PATH: "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    "runtime/Cargo.toml": "419107aaaa0ae685ce6d4e08e58dcb909aa4b03c2b5ad2b05934e01284e67267",
-    "runtime/Cargo.lock": "4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90",
-    "scripts/zkir/package-lock.json": "7853ba146e5690b9200f84fdccb2bb439be6a2c9a337562f6e7d857254af6aed",
+    TARGET_PATH: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+    "runtime/Cargo.toml": "45acdf103fc10aa41b4a32a36aa2b3e5733f0bc11a69dcfe49000240197db12c",
+    "runtime/Cargo.lock": "f69f2fc71880e48b207c21ae90de6d0b5568a73a793c458f915d35571d8db59f",
+    "scripts/zkir/package-lock.json": "d3e8aa8918bbff2e10f81fac2005ba640b2d989e05c2405e9ebd954d475637a8",
 }
 HOST = runpy.run_path(str(ROOT / "tests/check-private-claim-hosts.py"))
 AUDIT = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
@@ -35,21 +34,20 @@ def checkout_dependencies(files, material):
     manifest = tomllib.loads(files["runtime/Cargo.toml"].decode())
     lock = tomllib.loads(files["runtime/Cargo.lock"].decode())
     selected = {}
-    for alias, revision in (("zkir-321", material["nativeSourceRevision"]),
+    for alias, revision in (("zkir", material["nativeSourceRevision"]),
                             ("ledger", material["ledgerRevision"])):
         dep = manifest["dependencies"][alias]
-        require(dep["rev"] == revision, f"wrong {alias} manifest revision")
-        source = f"git+{dep['git']}?rev={revision}#{revision}"
+        source = f"git+{dep['git']}?tag={dep['tag']}#{revision}"
         matches = [p for p in lock["package"] if p["name"] == dep["package"] and p.get("source") == source]
         require(len(matches) == 1, f"wrong {alias} lock source")
         selected[alias] = {"source": source, "crateVersion": matches[0]["version"]}
     require(target["name"] == HOST["PROFILE"]
             and target["nativeSource"]["revision"] == material["nativeSourceRevision"]
-            and target["nativeSource"]["declaredCrateVersion"] == selected["zkir-321"]["crateVersion"],
+            and target["nativeSource"]["declaredCrateVersion"] == selected["zkir"]["crateVersion"],
             "target profile does not match reviewed fixture")
     npm = HOST["parse"](files["scripts/zkir/package-lock.json"])["packages"]
-    ledger = npm["node_modules/@midnight-ntwrk/ledger-v9"]
-    require(npm[""]["dependencies"]["@midnight-ntwrk/ledger-v9"] == ledger["version"] == "1.0.2",
+    ledger = npm["node_modules/@midnightntwrk/ledger-v10"]
+    require(npm[""]["dependencies"]["@midnightntwrk/ledger-v10"] == ledger["version"] == "1.0.0-rc.2",
             "wrong Node fixture ledger version")
     return {"native": selected, "nodeFixtureLedgerVersion": ledger["version"]}
 
@@ -61,8 +59,7 @@ def project(raw, files):
                   android_aar_sha256=report["hosts"]["android"]["binaries"]["androidAar"],
                   cpp_library_sha256=report["hosts"]["cpp"]["binaries"]["cppRuntime"])
     record = AUDIT["read"](AUDIT["CURRENT"], HOST["RECORD"])
-    AUDIT["check"](record, AUDIT["read"](AUDIT["LEDGER"], AUDIT["LEDGER_PIN"]),
-                   AUDIT["read"](AUDIT["HISTORICAL"]))
+    AUDIT["check"](record, AUDIT["read"](AUDIT["LEDGER"], AUDIT["LEDGER_PIN"]))
     source = record["audit"]["sourceAudit"]
     return {
         "subject": {key: report[key] for key in ("operation", "profile", "k")},

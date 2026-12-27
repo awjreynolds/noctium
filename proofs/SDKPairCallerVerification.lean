@@ -40,9 +40,8 @@ theorem dispatch_rejected (ctx : EvalContext) (modulus : ctx.modulus = Field.mod
   have disclosed : Disclosure.entrypoint caller = .ok () := by with_unfolding_all rfl
   unfold Entrypoint.run
   rw [disclosed, caller_run ctx modulus f]
-  let boundCtx := {ctx with pagedBindings := caller.pagedBindings, pagedBindingsV2 := caller.pagedBindingsV2}
-  change ((runEffectWithEnv boundCtx caller.effects[0] f.env (routeState route) >>= _) >>= _) = _
-  rw [route_read boundCtx f route ok]
+  change ((runEffectWithEnv ctx caller.effects[0] f.env (routeState route) >>= _) >>= _) = _
+  rw [route_read ctx f route ok]
   rfl
 
 theorem functional : Functional := by

@@ -1,0 +1,333 @@
+id: swallowed-error-rust
+language: rust
+severity: error
+rule:
+  any:
+    - kind: let_declaration
+      all:
+        - has: {field: pattern, regex: '^_$'}
+        - has:
+            field: value
+            any: [{kind: call_expression}, {kind: await_expression}, {kind: macro_invocation}]
+      not: {has: {field: type, pattern: $TYPE}}
+    - kind: expression_statement
+      has: {pattern: $CALL.ok()}
+---
+id: swallowed-error-bash
+language: bash
+severity: error
+rule:
+  any:
+    - kind: command
+      regex: '^(true|:)$'
+      follows: {regex: '^\|\|$'}
+    - kind: command
+      regex: '^set \+\w*e'
+---
+id: swallowed-error-yaml
+language: yaml
+severity: error
+rule:
+  kind: block_mapping_pair
+  any:
+    - regex: '^continue-on-error:\s*true'
+    - all:
+        - has: {field: key, regex: '^run$'}
+        - has: {field: value, kind: flow_node, regex: '\|\|\s*(true|:)(\W|$)'}
+---
+id: swallowed-error-javascript
+language: javascript
+severity: error
+rule:
+  any:
+    - kind: catch_clause
+      has: {field: body, not: {has: {not: {kind: comment}, pattern: $ANY}}}
+    - pattern: $PROMISE.catch(() => {})
+---
+id: swallowed-error-typescript
+language: typescript
+severity: error
+rule:
+  any:
+    - kind: catch_clause
+      has: {field: body, not: {has: {not: {kind: comment}, pattern: $ANY}}}
+    - pattern: $PROMISE.catch(() => {})
+---
+id: swallowed-error-swift
+language: swift
+severity: error
+rule:
+  any:
+    - kind: catch_block
+      not: {has: {kind: statements}}
+    - kind: try_expression
+      regex: '^try\?'
+---
+id: swallowed-error-kotlin
+language: kotlin
+severity: error
+rule:
+  kind: catch_block
+  not: {has: {kind: statements}}
+---
+id: suppressed-check-rust
+language: rust
+severity: error
+rule:
+  any: [{kind: attribute_item}, {kind: inner_attribute_item}]
+  regex: '\b(allow|expect)\s*\('
+  not: {regex: '\breason\s*='}
+---
+id: suppressed-check-typescript
+language: typescript
+severity: error
+rule: {kind: predefined_type, regex: '^any$'}
+---
+id: suppressed-check-kotlin
+language: kotlin
+severity: error
+rule: {kind: annotation, regex: '^@(file:)?Suppress\b'}
+---
+id: skipped-test-rust
+language: rust
+severity: error
+rule:
+  kind: attribute_item
+  regex: '\bignore\b'
+  not: {regex: '\bignore\s*='}
+---
+id: skipped-test-python
+language: python
+severity: error
+rule:
+  any:
+    - kind: call
+      has: {field: function, regex: '(^|\.)(skipTest|skip|skipIf|skipUnless|skipif|SkipTest|xfail|expectedFailure)$'}
+      not: {has: {field: function, regex: '^(it|lexer|parser)\.'}}
+    - kind: decorator
+      regex: '\b(skip|xfail|expectedFailure)$'
+---
+id: skipped-test-javascript
+language: javascript
+severity: error
+rule:
+  any:
+    - kind: call_expression
+      has: {field: function, regex: '^(it|test|describe|suite|t)\.(skip|todo|only)$'}
+    - kind: pair
+      has: {field: key, regex: '^(skip|todo|only)$'}
+      not: {has: {field: value, regex: '^false$'}}
+      inside:
+        kind: object
+        inside:
+          kind: arguments
+          inside: {kind: call_expression, has: {field: function, regex: '^(it|test|describe|suite|t\.test)$'}}
+---
+id: skipped-test-typescript
+language: typescript
+severity: error
+rule:
+  any:
+    - kind: call_expression
+      has: {field: function, regex: '^(it|test|describe|suite|t)\.(skip|todo|only)$'}
+    - kind: pair
+      has: {field: key, regex: '^(skip|todo|only)$'}
+      not: {has: {field: value, regex: '^false$'}}
+      inside:
+        kind: object
+        inside:
+          kind: arguments
+          inside: {kind: call_expression, has: {field: function, regex: '^(it|test|describe|suite|t\.test)$'}}
+---
+id: skipped-test-swift
+language: swift
+severity: error
+rule: {kind: call_expression, regex: '^XCTSkip(If|Unless)?\s*\('}
+---
+id: skipped-test-kotlin
+language: kotlin
+severity: error
+rule: {kind: annotation, regex: '^@(Ignore|Disabled)\b'}
+---
+id: vague-refusal-javascript
+language: javascript
+severity: error
+rule:
+  kind: call_expression
+  all:
+    - has: {field: function, regex: '^assert\.(throws|rejects)$'}
+    - has:
+        field: arguments
+        any:
+          - not: {has: {nthChild: 2}}
+          - has:
+              nthChild: 2
+              any:
+                - {kind: undefined}
+                - {kind: string}
+                - {kind: template_string}
+                - {kind: binary_expression}
+                - {any: [{kind: identifier}, {kind: member_expression}], regex: '(^|\.)([A-Z]\w*)?Error$'}
+---
+id: vague-refusal-typescript
+language: typescript
+severity: error
+rule:
+  kind: call_expression
+  all:
+    - has: {field: function, regex: '^assert\.(throws|rejects)$'}
+    - has:
+        field: arguments
+        any:
+          - not: {has: {nthChild: 2}}
+          - has:
+              nthChild: 2
+              any:
+                - {kind: undefined}
+                - {kind: string}
+                - {kind: template_string}
+                - {kind: binary_expression}
+                - {any: [{kind: identifier}, {kind: member_expression}], regex: '(^|\.)([A-Z]\w*)?Error$'}
+---
+id: vague-refusal-python
+language: python
+severity: error
+rule:
+  kind: call
+  all:
+    - has: {field: function, regex: '\.assertRaises$'}
+    - has: {field: arguments, regex: '^\((Base)?Exception|^\((ValueError|RuntimeError|SystemExit|AssertionError)\W'}
+  not: {inside: {kind: as_pattern}}
+---
+id: panic-rust
+language: rust
+severity: error
+rule:
+  any:
+    - pattern: $VALUE.unwrap()
+    - pattern: $VALUE.expect($$$)
+    - kind: macro_invocation
+      has: {field: macro, regex: '^(panic|unreachable|todo|unimplemented)$'}
+  not:
+    inside:
+      stopBy: end
+      any: [{kind: mod_item}, {kind: function_item}, {kind: impl_item}]
+      follows:
+        stopBy: {not: {any: [{kind: attribute_item}, {kind: line_comment}]}}
+        matches: test-only-attribute
+---
+id: stand-in-python
+language: python
+severity: error
+rule:
+  any: [{kind: import_statement}, {kind: import_from_statement}]
+  regex: '\b(\w*_)?(mock|mocks|simulator|fake|fakes|stub|stubs)(_\w*)?\b'
+---
+id: stand-in-javascript
+language: javascript
+severity: error
+rule:
+  any:
+    - kind: import_statement
+      regex: '(?i)(simulator|mock|\bfake|\bstub)|\bcreateCircuitContext\b|\bcreateConstructorContext\b'
+    - kind: call_expression
+      has: {field: function, regex: '(^|\.)(mockProve|createSimulator)$'}
+---
+id: stand-in-typescript
+language: typescript
+severity: error
+rule:
+  any:
+    - kind: import_statement
+      regex: '(?i)(simulator|mock|\bfake|\bstub)|\bcreateCircuitContext\b|\bcreateConstructorContext\b'
+    - kind: call_expression
+      has: {field: function, regex: '(^|\.)(mockProve|createSimulator)$'}
+---
+id: stand-in-rust
+language: rust
+severity: error
+rule: {kind: identifier, regex: '^(MockProver|mock_prove)$'}
+---
+id: either-outcome-rust
+language: rust
+severity: error
+rule:
+  any:
+    - kind: if_expression
+      all:
+        - has:
+            field: condition
+            kind: let_condition
+            has: {field: pattern, regex: '^(Ok|Err)\b'}
+        - has: {field: consequence, has: {stopBy: end, matches: assertion}}
+        - not: {has: {field: alternative, kind: else_clause}}
+    - kind: match_arm
+      regex: '^(Ok|Err)\((_|\.\.)\)\s*=>\s*(\{\s*\}|\(\))\s*,?$'
+      any:
+        - follows: {stopBy: end, kind: match_arm, has: {stopBy: end, matches: assertion}}
+        - precedes: {stopBy: end, kind: match_arm, has: {stopBy: end, matches: assertion}}
+utils:
+  assertion:
+    any:
+      - {kind: macro_invocation, has: {field: macro, regex: '^(debug_)?assert(_eq|_ne)?$'}}
+      - {kind: call_expression, has: {field: function, regex: '^refused\w*$'}}
+---
+id: ledger-name-rust
+language: rust
+severity: error
+rule:
+  kind: function_item
+  all:
+    - has: {field: name, regex: 'finali[sz]|localnet|ledger|(^|_)(node|on_chain)(_|$)'}
+    - not: {has: {field: name, regex: 'fake|scripted|in_memory'}}
+    - has: {field: body, regex: '\bFakeChain\b|\bLedgerState::new\(|\bserve\('}
+  follows:
+    stopBy: {not: {any: [{kind: attribute_item}, {kind: line_comment}]}}
+    kind: attribute_item
+    regex: '\btest\b'
+---
+id: comparison-evidence-javascript
+language: javascript
+severity: error
+rule:
+  kind: call_expression
+  any:
+    - all:
+        - has: {field: function, regex: '(^|\.)(write|append)File(Sync)?$|(^|\.)createWriteStream$'}
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              any: &named
+                - regex: 'evidence(/|\.json)'
+                - all:
+                    - pattern: $PATH
+                    - kind: identifier
+                    - inside:
+                        stopBy: end
+                        kind: program
+                        has:
+                          stopBy: end
+                          kind: variable_declarator
+                          all:
+                            - has: {field: name, pattern: $PATH}
+                            - has: {field: value, regex: 'evidence(/|\.json)'}
+    - all:
+        - has: {field: function, regex: '(^|\.)(copyFile|rename|cp)(Sync)?$'}
+        - has: {field: arguments, has: {nthChild: 2, any: *named}}
+---
+id: comparison-evidence-bash
+language: bash
+severity: error
+rule:
+  any:
+    - {kind: file_redirect, regex: '^\d?(>|&>).*evidence(/|\.json)'}
+    - {kind: command, regex: '^(cp|mv|install|tee)\b(?s:.*)evidence(/\S*|\.json)["'']?$'}
+---
+id: comparison-command-bash
+language: bash
+severity: error
+rule:
+  any: [{kind: command}, {kind: redirected_statement}]
+  all: [{regex: 'tests/compact/[\w./-]+\.mjs'}, {regex: 'evidence(/|\.json)'}]
+  not: {inside: {kind: redirected_statement}}

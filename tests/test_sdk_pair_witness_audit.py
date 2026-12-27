@@ -40,6 +40,10 @@ def fixtures():
 
 
 class PairWitnessAuditReport(unittest.TestCase):
+    def setUp(self):
+        retained, _, report = fixtures()
+        CHECK["validate_audit_report"](report, retained=retained)
+
     def test_accepts_fresh_pair_and_returns_closed_public_projection(self):
         retained, _, report = fixtures()
         pair = CHECK["validate_audit_report"](report, retained=retained)
@@ -56,28 +60,29 @@ class PairWitnessAuditReport(unittest.TestCase):
             with self.subTest(key=key, value=value):
                 retained, _, report = fixtures()
                 report[key] = value
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "wrong PairWitness audit scope"):
                     CHECK["validate_audit_report"](report, retained=retained)
         retained, _, report = fixtures()
         report["originalReport"]["k"] = True
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "changed PairWitness identity or canonical state"):
             CHECK["validate_audit_report"](report, retained=retained)
         retained, _, report = fixtures()
         report["originalReport"]["exactState"]["bytes"] = True
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "wrong PairWitness exact state"):
             CHECK["validate_audit_report"](report, retained=retained)
 
     def test_rejects_envelope_and_pair_extras_or_missing_fields(self):
-        for edit in (
-            lambda report: report.update(unreviewed=True),
-            lambda report: report["auditedPair"]["call"].update(privateValue={}),
-            lambda report: report["auditedPair"]["deployment"].pop("transactionId"),
-            lambda report: report["auditedPair"].pop("call"),
+        pair = "independent PairWitness audit differs from SDK receipts"
+        for edit, text in (
+            (lambda report: report.update(unreviewed=True), "wrong PairWitness audit scope"),
+            (lambda report: report["auditedPair"]["call"].update(privateValue={}), pair),
+            (lambda report: report["auditedPair"]["deployment"].pop("transactionId"), pair),
+            (lambda report: report["auditedPair"].pop("call"), pair),
         ):
             with self.subTest(edit=edit):
                 retained, _, report = fixtures()
                 edit(report)
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, text):
                     CHECK["validate_audit_report"](report, retained=retained)
 
     def test_rejects_crossed_receipt_or_state_pins(self):
@@ -87,56 +92,72 @@ class PairWitnessAuditReport(unittest.TestCase):
                 retained, _, report = fixtures()
                 row = report["auditedPair"]["call"]
                 row[field] = report["auditedPair"]["deployment"][field]
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(
+                    ValueError, "independent PairWitness audit differs from SDK receipts"
+                ):
                     CHECK["validate_audit_report"](report, retained=retained)
         retained, _, report = fixtures()
         report["auditedPair"]["call"]["contractStateSha256"] = digest(999)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError, "independent PairWitness audit differs from SDK receipts"
+        ):
             CHECK["validate_audit_report"](report, retained=retained)
         retained, _, report = fixtures()
         report["originalReport"]["receipt"]["contractStateBytes"] += 1
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "wrong PairWitness exact state"):
             CHECK["validate_audit_report"](report, retained=retained)
 
     def test_rejects_call_for_a_different_contract(self):
         retained, _, report = fixtures()
         report["originalReport"]["receipt"]["contractAddress"] = digest(902)
         report["auditedPair"]["call"]["contractAddress"] = digest(902)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "crossed PairWitness deployment and call"):
             CHECK["validate_audit_report"](report, retained=retained)
 
     def test_audited_pair_comparison_distinguishes_bool_from_integer(self):
         retained, _, report = fixtures()
         report["originalReport"]["receipt"]["extrinsicIndex"] = 1
         report["auditedPair"]["call"]["extrinsicIndex"] = True
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(
+            ValueError, "independent PairWitness audit differs from SDK receipts"
+        ):
             CHECK["validate_audit_report"](report, retained=retained)
 
     def test_rejects_changed_original_metadata_or_canonical_state(self):
+        identity = "changed PairWitness identity or canonical state"
+        exact = "wrong PairWitness exact state"
         edits = (
-            lambda original: original.update(sourceSha256=digest(999)),
-            lambda original: original.update(verifierKeySha256=digest(999)),
-            lambda original: original.update(parametersSha256=digest(999)),
-            lambda original: original["deployment"].update(contractStateSha256=digest(999)),
-            lambda original: original["receipt"].update(contractStateBytes=original["receipt"]["contractStateBytes"] + 1),
-            lambda original: original["exactState"].update(sha256=digest(999)),
+            (lambda original: original.update(sourceSha256=digest(999)), identity),
+            (lambda original: original.update(verifierKeySha256=digest(999)), identity),
+            (lambda original: original.update(parametersSha256=digest(999)), identity),
+            (
+                lambda original: original["deployment"].update(contractStateSha256=digest(999)),
+                "independent PairWitness audit differs from SDK receipts",
+            ),
+            (
+                lambda original: original["receipt"].update(
+                    contractStateBytes=original["receipt"]["contractStateBytes"] + 1
+                ),
+                exact,
+            ),
+            (lambda original: original["exactState"].update(sha256=digest(999)), exact),
         )
-        for edit in edits:
+        for edit, text in edits:
             with self.subTest(edit=edit):
                 retained, _, report = fixtures()
                 edit(report["originalReport"])
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, text):
                     CHECK["validate_audit_report"](report, retained=retained)
 
     def test_rejects_reused_intent_and_crossed_hash(self):
         retained, original, report = fixtures()
         original["receipt"]["intentId"] = retained["deployment"]["intentId"]
-        with self.assertRaisesRegex(ValueError, "reused retained"):
+        with self.assertRaisesRegex(ValueError, "reused retained PairWitness receipt"):
             CHECK["validate_audit_report"](report, retained=retained)
         retained, original, report = fixtures()
         for row in (original["receipt"], report["auditedPair"]["call"]):
             row["extrinsicHash"] = retained["deployment"]["blockHash"]
-        with self.assertRaisesRegex(ValueError, "reused retained"):
+        with self.assertRaisesRegex(ValueError, "reused retained PairWitness receipt"):
             CHECK["validate_audit_report"](report, retained=retained)
 
     def test_rejects_reused_receipt_and_contract_identities(self):
@@ -150,14 +171,17 @@ class PairWitnessAuditReport(unittest.TestCase):
             if field in ("blockHash", "finalizedHash"):
                 report["auditedPair"]["deployment"]["blockHash"] = report["originalReport"]["deployment"]["blockHash"]
                 report["auditedPair"]["deployment"]["finalizedHash"] = report["originalReport"]["deployment"]["finalizedHash"]
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with (
+                self.subTest(field=field),
+                self.assertRaisesRegex(ValueError, "reused retained PairWitness receipt"),
+            ):
                 CHECK["validate_audit_report"](report, retained=retained)
         retained, _, report = fixtures()
         for key in ("deployment", "receipt"):
             report["originalReport"][key]["contractAddress"] = retained[key]["contractAddress"]
         for key in ("deployment", "call"):
             report["auditedPair"][key]["contractAddress"] = retained["deployment"]["contractAddress"]
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "reused retained PairWitness contract"):
             CHECK["validate_audit_report"](report, retained=retained)
 
 
@@ -171,7 +195,7 @@ class PairWitnessAuditRunner(unittest.TestCase):
             work = Path(tmp)
             auditor = work / "auditor"
             auditor.write_bytes(b"test auditor")
-            srs = work / "params" / REPLAY["SRS_NAME"]
+            srs = work / "params" / "bls_midnight_2p9"
             srs.parent.mkdir()
             srs.write_bytes(b"srs")
 
@@ -214,7 +238,9 @@ class PairWitnessAuditRunner(unittest.TestCase):
                     patch("subprocess.run", side_effect=call), \
                     patch.dict(CHECK["AUDIT"], capture_start=lambda endpoint: original["start"]):
                 if echo_false:
-                    with self.assertRaises(ValueError):
+                    with self.assertRaisesRegex(
+                        ValueError, "PairWitness public auditor accepted a false extrinsic"
+                    ):
                         CHECK["run"](work, work, work, auditor, {}, preflight=False)
                 else:
                     result = CHECK["run"](work, work, work, auditor, {}, preflight=False)

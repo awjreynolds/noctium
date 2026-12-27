@@ -29,10 +29,24 @@ REQUIRED_CLASSES = {
     "NoctiumFailure.class",
 }
 DEVELOPMENT_CLASSES = {
+    "ApprovalRequest.class",
+    "ApprovalRequest$Companion.class",
+    "ApprovalSubject.class",
     "DevelopmentLocalnet.class",
     "DevelopmentTransaction.class",
     "DevelopmentTransaction$Command.class",
     "DevelopmentTransaction$Companion.class",
+    "DevelopmentTransaction$Refusal.class",
+    "DevelopmentTransaction$Refusal$ChainParametersChanged.class",
+    "DevelopmentTransaction$Refusal$Companion.class",
+    "DevelopmentTransaction$Refusal$Conflicted.class",
+    "DevelopmentTransaction$Refusal$FailedInPart.class",
+    "DevelopmentTransaction$Refusal$IncludedElsewhere.class",
+    "DevelopmentTransaction$Refusal$NoRecord.class",
+    "DevelopmentTransaction$Refusal$Rejected.class",
+    "DevelopmentTransaction$Refusal$ReportedExpired.class",
+    "DevelopmentTransaction$Refusal$StaleState.class",
+    "DevelopmentTransaction$Refusal$StateSuperseded.class",
     "DevelopmentTransactionKt.class",
     "LocalnetBridge.class",
 }
@@ -96,7 +110,7 @@ def check_classes(data: bytes, localnet: bool) -> None:
             require(names, PACKAGE + class_name, "classes.jar")
     else:
         leaked = sorted(name for name in names if name.startswith(PACKAGE)
-                        and name[len(PACKAGE):].startswith(("Development", "LocalnetBridge")))
+                        and name[len(PACKAGE):].startswith(("Approval", "Development", "LocalnetBridge")))
         if leaked:
             raise ArchiveError(f"classes.jar: development class leaked into default archive: {leaked[0]}")
 

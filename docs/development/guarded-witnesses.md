@@ -26,7 +26,7 @@ binding, and a duplicate name in one block fails elaboration.
 
 Use `Witness.compile` for declared typed providers. Ordinary `Helpers.compile` retains its conservative guarded-witness gate. Untyped private witness placeholders do not acquire provider bindings through this format. Host-only `noctium_control` plans keep their separate qualification boundary.
 
-The separate [structured state entry](structured-cells.md) route supports native cell and map statements inside helper bodies. A [nested scalar fixture](structured-cells.md#nested-hosted-branches-on-ledger-9) combines provider scheduling and private staging with native proving and finalized state checks. Broader ledger effects and compiler preservation have separate evidence requirements. [Guarded witness binding](https://github.com/awjreynolds/noctium/issues/84) · [Compiler preservation](https://github.com/awjreynolds/noctium/issues/21)
+The separate [structured state entry](structured-cells.md) route supports native cell and map statements inside helper bodies. A [nested scalar fixture](structured-cells.md#nested-hosted-branches-on-ledger-10) combines provider scheduling and private staging with native proving and finalized state checks. Broader ledger effects and compiler preservation have separate evidence requirements. [Guarded witness binding](https://github.com/awjreynolds/noctium/issues/84) · [Compiler preservation](https://github.com/awjreynolds/noctium/issues/21)
 
 ## Evidence boundary
 
@@ -41,13 +41,12 @@ retained tests still cover this version.
 ## Comparison reuse in the current compiler
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh` with the
-pinned 3.2.1 tool build available locally. An optional argument selects
-the build directory containing `build-manifest.json` and `bin/zkir`.
+[published `zkir-v4` program](sdk-rewrite-measurements.md) available locally.
+An optional argument selects another path to that program.
 
 For `GuardedWitness.claim`, the default and `--dedup-range-checks` builds
 both emitted 47 instructions, eight assertions and zero `less_than`
-instructions. Both relations measured 4,200 bytes and 92 rows at K7 with
-`zkir mock-compile`. The option saved no rows on this operation.
+instructions. The option saved no rows on this operation.
 
 The [Lean checker](../../scripts/proofs/GuardedWitnessComparison.lean)
 reconstructs both emissions from the selected source and compares the
@@ -95,14 +94,8 @@ IDs, reply contents and timing. The statement comparison excludes proof
 bytes, transaction headers and network activity. These results give no
 timing or cryptographic privacy guarantee.
 
-| Same in both builds | SHA-256 |
-| --- | --- |
-| Source | `ada1a784815f34f505be167b27e6650627ad97d7e775e0e86095dd182077cf66` |
-| ZKIR | `ae9c1dfd4c301dec377089e4512645313677e304f72efc2b8f2821cd8fe36001` |
-| Impact | `0cfe81d157a3ae1e9e723fbd9112ae3a7d55920efa20ae8d6aa65dc17ae89f3b` |
-| Witness binding | `f98c78ccc326463c8858c2e6590fc913d2e03687d09028a423b7729eab9d2bb8` |
-| Host control | `1ad46259922e34880380e948d0c9bf690c88657a68e390a6c319a67dca96775e` |
-| Manifest | `c035689c6bd9192fe3c1197d8fbda1effc25225c4eef8f291f845157f4ddedc8` |
+Run `scripts/proofs/replay-guarded-witness-comparison.sh` to print the digests of the emitted files.
+
 
 This check establishes byte identity for one source operation and profile.
 Mock compilation omits proof generation, verification and timing.
@@ -254,9 +247,10 @@ or physical storage recovery occurs here.
 ## Native proofs for both branches
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`
-with the official K7 parameters in
-`build/verified-params/ledger-9-zkir-321/bls_midnight_2p7` in the main checkout.
-The optional ZKIR build directory follows the flag. The replay checks both
+with the official K9 parameters in
+`build/verified-params/bls_midnight_2p9` in the main checkout.
+The optional path to the published program follows the flag. `--bundle-dir`
+also needs `NOCTIUM_ZKIR_BUILD_DIR`, because a bundle records how its zkir was built. The replay checks both
 emissions for byte equality before using one key pair for both branches.
 The pinned CLI regenerates the verifier from the text relation in a fresh
 directory. The script removes temporary keys and compiler outputs on exit.
@@ -268,7 +262,7 @@ value x, the private transcripts are `[1,x,x,0,0]` and `[0,0,0,x,x]`.
 The flag distinguishes the branches even when x is zero.
 
 The test reconstructs all 22 public fields from the binding, return
-commitment and five Impact groups. All eight proofs verified on 16 December
+commitment and five Impact groups. All eight proofs verified on 26 December
 2026. Both branches produced identical statements for each pair. Replacing
 0 or 7 with 7 also produced identical statements because the operation
 overwrites the cell without reading the prior value. Changing one field
@@ -278,8 +272,8 @@ The CLI and Rust verifier keys matched byte for byte by SHA-256.
 
 | Input or product | SHA-256 |
 | --- | --- |
-| K7 parameters | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
-| Tagged verifier key | `bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535` |
+| K9 parameters, ZKIR 4.0.0-rc.2 | `b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd` |
+| Tagged verifier key | `8f8f90c1bff1cf44690b4f8ec30b8816a27a8043b97b740e2554d7f82f1a7048` |
 
 This local check uses zero binding and zero commitment opening. The prover
 uses fresh randomness. No transaction was submitted. Equal public fields
@@ -289,11 +283,12 @@ for this example leave the provider callback order observable.
 
 Run from the repository root with Docker running and port 39944 free.
 The replay uses the cached [node and relay images](../../scripts/proofs/replay-bounded-scalars-finality.py),
-the K7 parameters above and the [funding parameters](../../scripts/proofs/replay-eligibility-escrow-funded.py).
+the K9 parameters and the [funding parameters](../../scripts/proofs/replay-eligibility-escrow-funded.py).
 The development chain uses synthetic funds.
 
 ```sh
 source scripts/noctium-dev-env.sh
+export NOCTIUM_ZKIR_BUILD_DIR="$NOCTIUM_CHECKOUT/build/zkir"
 python3 -B scripts/proofs/replay-guarded-witness-finality.py
 ```
 
@@ -324,20 +319,3 @@ The replay removes the chain, journal, generated bundle and temporary keys
 on exit. This test drops a client inside one running process. A machine
 restart, disk failure and loss of the private recovery context fall
 outside this check.
-
-On 16 December 2026, revision `f23a20254c58b177a94387ee0ebef8e7d4681579`
-produced bundle manifest SHA-256
-`2f3132527843911979ce8da03b1a2b79f5cb23928f7bfec01a1646a179966e90`.
-The following identifiers belong to one disposable chain. A fresh run
-generates new transactions.
-
-| Action | Block | Private revision | Transaction ID |
-| --- | ---: | --- | --- |
-| Deploy | 5 | r1 | `dff79be60e62048e8ef92e304357e6579da13b67c3a4ee16e4951846feaca6ae` |
-| Yes, recovered | 8 | r2 | `bcab7e7f74b0bba4067bbabf770618da2dac49fbcaeea47b6c3d74a62e93991f` |
-| No | 11 | r3 | `de74c2e9f827d8863086ef26619e6bc4045582662a2d8fe6fe81b5bb8a6369fc` |
-
-The finalized contract state at total 7 had SHA-256
-`6b057f18f73e819cbb113c8b093ae783522686172b3ea952186dd427e5a48ac2`.
-Deployment and the final call both produced the zero-state digest
-`e2f912181d33b45f16389c59fcaeeef10031f87a270c9f9e5138aa608e98908c`.

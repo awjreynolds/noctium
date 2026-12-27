@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export ledger k1BaseTree: MerkleTree<2, Secp256k1Base>;
@@ -48,4 +48,35 @@ export circuit pointPathRoot(path: MerkleTreePath<2, JubjubPoint>): Field {
 
 export circuit scalarPathRoot(path: MerkleTreePath<2, JubjubScalar>): Field {
   return disclose(merkleTreePathRoot<2, JubjubScalar>(path).field);
+}
+
+export struct CurveLeaf {
+  point: JubjubPoint;
+  scalar: Secp256k1Scalar;
+}
+
+export enum LeafMarker { Only }
+
+export struct MixedMerkleLeaf {
+  tag: Bytes<3>;
+  details: [Boolean, Uint<16>, LeafMarker];
+}
+
+export ledger curveLeaves: MerkleTree<2, CurveLeaf>;
+export ledger mixedLeaves: MerkleTree<2, MixedMerkleLeaf>;
+
+export circuit appendCurveLeaf(leaf: CurveLeaf): [] {
+  curveLeaves.insert(disclose(leaf));
+}
+
+export circuit appendMixedLeaf(leaf: MixedMerkleLeaf): [] {
+  mixedLeaves.insert(disclose(leaf));
+}
+
+export circuit curveLeafPathRoot(path: MerkleTreePath<2, CurveLeaf>): Field {
+  return disclose(merkleTreePathRoot<2, CurveLeaf>(path).field);
+}
+
+export circuit mixedLeafPathRoot(path: MerkleTreePath<2, MixedMerkleLeaf>): Field {
+  return disclose(merkleTreePathRoot<2, MixedMerkleLeaf>(path).field);
 }

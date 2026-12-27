@@ -1,10 +1,11 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Expr, Plan};
-use serde_json::{json, Value as Json};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 fn artifact_root() -> Result<PathBuf> {
@@ -60,9 +61,9 @@ fn padded_maybe_uint8_matches_compact_and_rejects_changed_binding() -> Result<()
 
     let (encode_plan, encode_circuit) = load(&root, "encodeMaybe")?;
     for (is_some, value, expected) in [
-        (false, 0, [0, 0, 0]),
-        (false, 17, [0, 17, 0]),
-        (true, 17, [1, 17, 0]),
+        (false, 0, [0, 0, 0, 0, 0]),
+        (false, 17, [0, 0, 0, 17, 0]),
+        (true, 17, [0, 0, 1, 17, 0]),
     ] {
         let encoded = run(&encode_plan, encode_inputs(is_some, value))?;
         check(&encoded, &encode_circuit)?;
@@ -72,8 +73,8 @@ fn padded_maybe_uint8_matches_compact_and_rejects_changed_binding() -> Result<()
     let (decode_plan, decode_circuit) = load(&root, "decodeMaybe")?;
     let (transcode_plan, transcode_circuit) = load(&root, "transcode")?;
     for (is_some, frame, canonical) in [
-        (false, [0, 17, 255], [0, 17, 0]),
-        (true, [1, 17, 255], [1, 17, 0]),
+        (false, [0, 0, 0, 17, 255], [0, 0, 0, 17, 0]),
+        (true, [0, 0, 1, 17, 255], [0, 0, 1, 17, 0]),
     ] {
         let decoded = run(&decode_plan, frame_inputs(&frame))?;
         check(&decoded, &decode_circuit)?;
@@ -93,12 +94,28 @@ fn padded_maybe_uint8_matches_compact_and_rejects_changed_binding() -> Result<()
                 altered.preimage.communications_commitment,
                 decoded.preimage.communications_commitment
             );
-            assert!(altered.preimage.check(&decode_circuit).is_err());
-            assert!(check(&altered, &decode_circuit).is_err());
+            refused(
+                altered.preimage.check(&decode_circuit),
+                "Communications commitment mismatch",
+            );
+            refused(
+                check(&altered, &decode_circuit),
+                "native circuit assertion or preimage check failed",
+            );
         }
     }
 
-    assert!(run(&decode_plan, frame_inputs(&[2, 17, 0])).is_err());
-    assert!(run(&decode_plan, frame_inputs(&[0, 17])).is_err());
+    refused(
+        run(&decode_plan, frame_inputs(&[0, 0, 2, 17, 0])),
+        "unsigned value outside declared type",
+    );
+    refused(
+        run(&decode_plan, frame_inputs(&[1, 0, 1, 17, 0])),
+        "helper assertion failed",
+    );
+    refused(
+        run(&decode_plan, frame_inputs(&[0, 0, 0, 17])),
+        "invalid input 'frame': byte input length mismatch",
+    );
     Ok(())
 }

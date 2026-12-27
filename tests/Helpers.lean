@@ -94,7 +94,8 @@ private def effectProgram (kind : EffectKind) (declaredPure := false) : Program 
   | _ => false
 #guard errorContains (compile (effectProgram .ledgerRead) "main") "capability unavailable"
 #guard errorContains (analyze (exported [{id := ⟨0, 0⟩, name := "syntaxPure", declaredPure := true, body := [.return none, .evaluate (.effect .event "after-return" .unit)]}])) "transitive effects"
--- FN-PURE-INACTIVE is registered for CF-01, which introduces branch syntax.
+#guard errorContains (analyze (exported [{id := ⟨0, 0⟩, name := "syntaxPure", declaredPure := true, body := [
+  .branch (.bool _root_.Bool.true) [.return none, .evaluate (.effect .event "after-return" .unit)] []]}])) "transitive effects"
 
 private def traceProgram : Program := exported [
   {id := ⟨0, 0⟩, name := "main", result := .scalar .native, body := [.return (some (.call "combine" [
@@ -107,6 +108,9 @@ private def traceProgram : Program := exported [
   | .ok (some value, events) => value.number == 4 && events == ["left", "right", "body"]
   | _ => false
 #guard errorContains (compile traceProgram "main") "capability unavailable"
+#guard errorContains (trace (exported [{id := ⟨0, 0⟩, name := "main", body := [
+  .evaluate (.bytes32Literal (List.replicate 32 0))]}]) ctx "main" [])
+  "byte-string helper evaluation requires the qualified native control runtime"
 
 private def identity (release := false) : Declaration := {
   id := ⟨0, 0⟩, name := "id", parameters := [⟨"x", .native⟩], result := .scalar .native

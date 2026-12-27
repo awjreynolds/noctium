@@ -7,11 +7,12 @@ case "$#:${1:-}" in
   1:--compare) compare=1 ;;
   *) echo "usage: $0 [--compare]" >&2; exit 2 ;;
 esac
-if [[ -n ${NOCTIUM_BURN_FROM_PROOF_SRS+x} ]]; then
-  [[ -f "$NOCTIUM_BURN_FROM_PROOF_SRS" ]] || { echo "Expected a K16 parameter file" >&2; exit 1; }
-  if [[ "$NOCTIUM_BURN_FROM_PROOF_SRS" != /* ]]; then
-    export NOCTIUM_BURN_FROM_PROOF_SRS="$PWD/$NOCTIUM_BURN_FROM_PROOF_SRS"
-  fi
+if [[ ! -f "${NOCTIUM_BURN_FROM_PROOF_SRS:-}" ]]; then
+  echo "missing input: set NOCTIUM_BURN_FROM_PROOF_SRS to the K16 parameter file bls_midnight_2p16" >&2
+  exit 2
+fi
+if [[ "$NOCTIUM_BURN_FROM_PROOF_SRS" != /* ]]; then
+  export NOCTIUM_BURN_FROM_PROOF_SRS="$PWD/$NOCTIUM_BURN_FROM_PROOF_SRS"
 fi
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
@@ -21,15 +22,15 @@ scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
   proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromLedger \
-  proofs.ConfidentialTokenEscrowConservation proofs.ConfidentialTokenMintImpactMachine \
-  proofs.ConfidentialTokenMintImpactGroups \
+  proofs.ConfidentialTokenEscrowExample proofs.ConfidentialTokenMintImpactMachine \
+  proofs.ConfidentialTokenMintImpactGroups proofs.StoredOperands \
   proofs.ConfidentialTokenTotalSupply proofs.ConfidentialTokenApproveHistory
 
 emit_token() {
   local output=$1
   shift
   isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
     --emit ledger --emit witness --output "$output" "$@"
 }
 emit_token "$scratch/artifacts"
@@ -285,7 +286,8 @@ done
 for part in NativeSteps NativeExpression NativeInputs NativePlan NativeLedger NativeMachine \
   NativeEffects NativeCheck NativeAccess NativeWrites NativeWalk NativeInterpreter NativeCircuit \
   NativeCall NativeGroups NativeWitness NativeExact ApproveNative TransferNative \
-  RegisterNative SweepNative TransferFromNative; do
+  RegisterNative SweepNative TransferFromNative MoveNative ClearMemosNative BurnNative \
+  BurnFromNative ReadsNative; do
   isolated_lean -o "$scratch/oleans/proofs/ConfidentialToken$part.olean" \
     "proofs/ConfidentialToken$part.lean"
 done
@@ -308,6 +310,7 @@ import proofs.ConfidentialTokenApproveHistory
 import proofs.ConfidentialTokenApproveMemoOpen
 import proofs.ConfidentialTokenEscrowHistory
 import proofs.ConfidentialTokenEscrowConservation
+import proofs.ConfidentialTokenEscrowExample
 import proofs.ConfidentialTokenTotalSupplyNative
 import proofs.ConfidentialTokenEscrowSupplyNative
 import proofs.ConfidentialTokenBurnFromNativeSupply
@@ -364,6 +367,11 @@ import proofs.ConfidentialTokenTransferNative
 import proofs.ConfidentialTokenRegisterNative
 import proofs.ConfidentialTokenSweepNative
 import proofs.ConfidentialTokenTransferFromNative
+import proofs.ConfidentialTokenMoveNative
+import proofs.ConfidentialTokenClearMemosNative
+import proofs.ConfidentialTokenBurnNative
+import proofs.ConfidentialTokenBurnFromNative
+import proofs.ConfidentialTokenReadsNative
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -689,10 +697,12 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.Exact.iff_source,
     ``ConfidentialTokenNative.tied_groups,
     ``ConfidentialTokenNative.effect_ran,
+    ``ConfidentialTokenNative.returns_sound,
     ``ConfidentialTokenNative.call_ran,
     ``ConfidentialTokenNative.to_accepted,
     ``ConfidentialTokenNative.to_called,
     ``ConfidentialTokenNative.iff_source,
+    ``ConfidentialTokenNative.constraints_suffice,
     ``ConfidentialTokenApprove.Native.source_to_native,
     ``ConfidentialTokenApprove.Native.native_to_source,
     ``ConfidentialTokenApprove.Native.iff_source,
@@ -708,6 +718,24 @@ run_cmd do
     ``ConfidentialTokenTransferFrom.Native.source_to_native,
     ``ConfidentialTokenTransferFrom.Native.native_to_source,
     ``ConfidentialTokenTransferFrom.Native.iff_source,
+    ``ConfidentialTokenMove.Native.source_to_native,
+    ``ConfidentialTokenMove.Native.native_to_source,
+    ``ConfidentialTokenMove.Native.iff_source,
+    ``ConfidentialTokenClearMemos.Native.source_to_native,
+    ``ConfidentialTokenClearMemos.Native.native_to_source,
+    ``ConfidentialTokenClearMemos.Native.iff_source,
+    ``ConfidentialTokenBurn.Native.source_to_native,
+    ``ConfidentialTokenBurn.Native.native_to_source,
+    ``ConfidentialTokenBurn.Native.iff_source,
+    ``ConfidentialTokenBurnFrom.Native.source_to_native,
+    ``ConfidentialTokenBurnFrom.Native.native_to_source,
+    ``ConfidentialTokenBurnFrom.Native.iff_source,
+    ``ConfidentialTokenReads.Native.totalSupply,
+    ``ConfidentialTokenReads.Native.isRegistered,
+    ``ConfidentialTokenReads.Native.balanceOf,
+    ``ConfidentialTokenReads.Native.pendingOf,
+    ``ConfidentialTokenReads.Native.computeAccountId,
+    ``ConfidentialTokenReads.Native.allowance,
     ``ConfidentialTokenBurnFrom.ArtifactHistory.replay,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.required,
     ``ConfidentialTokenBurnFrom.ArtifactRetry.rejected,
@@ -793,6 +821,7 @@ run_cmd do
     ``ConfidentialTokenApprove.Intervening.preserves,
     ``ConfidentialTokenApprove.changed_amount_excludes_old_memo,
     ``ConfidentialTokenApprove.escrow_history_conservation,
+    ``ConfidentialTokenApprove.EscrowExample.conserved,
     ``ConfidentialTokenApprove.mixed_replacement_rejected,
     ``ConfidentialTokenApprove.approval_refund_inputs,
     ``ConfidentialTokenApprove.approval_liquid_decryptions,
@@ -823,8 +852,10 @@ EOF
 isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 (
   cd "$scratch/artifacts"
-  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{registerWithKey,sweep,approve,transfer,transferFrom,burn,burnFrom}.{zkir,impact.json,witness.control.json} \
-    OpenZeppelinPort.ConfidentialToken.totalSupply.{zkir,impact.json}
+  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{registerWithKey,sweep,approve,transfer,_move,transferFrom}.{zkir,impact.json,witness.control.json} \
+    OpenZeppelinPort.ConfidentialToken.{clearMemos,burn,burnFrom}.{zkir,impact.json,witness.control.json} \
+    OpenZeppelinPort.ConfidentialToken.{totalSupply,isRegistered,balanceOf,pendingOf}.{zkir,impact.json} \
+    OpenZeppelinPort.ConfidentialToken.{computeAccountId,allowance}.{zkir,impact.json}
 )
 
 # The full Rust history embeds fixtures relative to the driver at compile time.
@@ -836,14 +867,16 @@ cat runtime/tests/confidential_token.rs scripts/proofs/native/{approve,burn,burn
 for part in src web examples vendor; do
   ln -s "$PWD/runtime/$part" "$runtime/$part"
 done
+ln -s "$PWD/runtime/tests/common" "$runtime/tests/common"
 ln -s "$scratch/artifacts" "$runtime/tests/fixtures/confidential-token/321"
 run_case() {
   local case_name=$1
   shift
   NOCTIUM_TRANSFER_ARTIFACTS="$scratch/artifacts" cargo +1.100.0 test \
     --manifest-path "$runtime/Cargo.toml" --locked --offline \
-    --no-default-features --features zkir-321 --test token_current \
+    --test token_current \
     "$case_name" -- --exact "$@" | tee "$scratch/native.log"
+  grep -Fxq "test $case_name ... ok" "$scratch/native.log"
   grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/native.log"
 }
 run_case confidential_token_transfer_native_observation --ignored
@@ -856,11 +889,9 @@ isolated_lean --run scripts/proofs/DirectBurnNative.lean "$scratch/direct-burn.j
 run_case approval_initializes_both_escrow_copies
 NOCTIUM_BURN_FROM_FIXTURE="$scratch/burn-from.json" \
   run_case delegated_burn_checks_spender_escrow_and_supply --nocapture
-if [[ -n ${NOCTIUM_BURN_FROM_PROOF_SRS+x} ]]; then
-  grep -Fxq 'burnFrom K16 verified: supply 10, 0 skipped groups' "$scratch/native.log"
-  grep -Fxq 'burnFrom K16 verified: supply 7, 9 skipped groups' "$scratch/native.log"
-  grep -Fxq 'burnFrom: two attached proofs verified under one intent' "$scratch/native.log"
-fi
+grep -Fxq 'burnFrom K16 verified: supply 10, 0 skipped groups' "$scratch/native.log"
+grep -Fxq 'burnFrom K16 verified: supply 7, 9 skipped groups' "$scratch/native.log"
+grep -Fxq 'burnFrom: two attached proofs verified under one intent' "$scratch/native.log"
 isolated_lean --run scripts/proofs/BurnFromNative.lean "$scratch/burn-from.json" "$scratch/artifacts"
 isolated_lean -o "$scratch/oleans/scripts/proofs/TokenCallOracle.olean" \
   scripts/proofs/TokenCallOracle.lean
@@ -874,7 +905,21 @@ NOCTIUM_PROVED_SWEEP_FIXTURE="$scratch/sweep.json" \
   run_case sweeps_match_their_source_calls
 NOCTIUM_PROVED_TRANSFER_FROM_FIXTURE="$scratch/transferFrom.json" \
   run_case delegated_transfers_match_their_source_calls
-for entry in approve transfer registerWithKey sweep transferFrom; do
+NOCTIUM_PROVED_MOVE_FIXTURE="$scratch/_move.json" \
+  run_case moves_match_their_source_calls
+NOCTIUM_PROVED_CLEAR_MEMOS_FIXTURE="$scratch/clearMemos.json" \
+  run_case memo_clears_match_their_source_calls
+NOCTIUM_PROVED_BURN_FIXTURE="$scratch/burn.json" \
+  run_case burns_match_their_source_calls
+NOCTIUM_PROVED_BURN_FROM_FIXTURE="$scratch/burnFrom.json" \
+  run_case delegated_burns_match_their_source_calls
+NOCTIUM_PROVED_READS_FIXTURE="$scratch/reads.json" \
+  run_case reads_match_their_source_calls
+for entry in approve transfer registerWithKey sweep transferFrom _move clearMemos burn burnFrom; do
   isolated_lean --run scripts/proofs/TokenCallNative.lean "$entry" "$scratch/$entry.json" \
+    "$scratch/artifacts"
+done
+for entry in totalSupply isRegistered balanceOf pendingOf computeAccountId allowance; do
+  isolated_lean --run scripts/proofs/TokenCallNative.lean "$entry" "$scratch/reads.json" \
     "$scratch/artifacts"
 done

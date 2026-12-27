@@ -29,7 +29,7 @@ noctium_contract SealedRecordCell where
   end
 end
 
-/- error: sealed state 'position' cannot be written by an entrypoint -/
+/-- sealed state 'position' cannot be written by an entrypoint -/
 #guard_msgs (substring := true) in
 noctium_contract RejectSealedRecordWrite where
   sealed cell position : struct Position { active : Bool }

@@ -1,5 +1,8 @@
 # SHA-512 and Keccak-256
 
+Results here that name Ledger 9 or ZKIR 3.2 come from
+[an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
+
 `sha512(value)` accepts `Bytes n` and returns `Bytes 64`.
 `keccak256(value)` returns `Bytes32` and uses Keccak padding, distinct from
 SHA3-256. Both accept source lengths from 0 through the existing 1024-byte limit.
@@ -36,9 +39,9 @@ SHA3 substitution, and malformed producer alignment/count/ranges reject.
 Empty hashes pass the official checker and native circuit sizing. A focused
 Rust host Session case exercises the same operations through the interpreter.
 
-These are source, checker, sizing and host execution results on the selected
+These are source, checker, sizing and host execution results on the earlier
 3.2.1 profile. No new keys, proofs or deployment were created for this feature.
-`keccak256(point)` also accepts a typed `Secp256k1Point` on the 3.2.1 profile.
+`keccak256(point)` also accepts a typed `Secp256k1Point`.
 Its 96-byte FAB preimage includes both coordinates and the field-encoded identity
 flag. The compiler binds the five aligned operands to one validated point.
 Compact and the native checker agree on the generator digest. The native case
@@ -52,7 +55,7 @@ checked named records and tuples. The backend derives the atom order and byte
 widths from the layout. The native producer checks those widths and binds the
 same typed operands. `Sha512Fab.hash` computes both digests over a record with
 Bytes32, Bool, UInt16 and Native fields. Both Keccak digests match Compact
-0.36.1. The native check rejects UInt16 overflow and a changed return
+0.38.0. The native check rejects UInt16 overflow and a changed return
 commitment. The existing point case emits the same ZKIR and Impact bytes.
 [Mixed FAB source](../../tests/Sha512Fab.lean) · [Compact oracle](../../tests/compact/sha512-fab.mjs) · [Native check](../../runtime/tests/sha512_fab.rs)
 
@@ -85,7 +88,7 @@ changes from 32 to 160. Both tools reject a 32-byte argument to the
 33-byte entrypoint. The native checker rejects a Keccak result from the
 original input substituted into the changed-input call.
 
-Use Lean 4.35.0, Compact 0.36.1 (`7fa3a117c`), Runtime 0.21.0 and Rust
+Use Lean 4.35.0, Compact 0.38.0 (`d542da7d7`), Runtime 0.23.0 and Rust
 1.100.0 with Ledger 9.1.0.1 and ZKIR 3.2.1. The Compact runner records
 the layouts and full digest hex. The native test checks the same
 digests against the Rust hash implementations and freshly emitted
@@ -97,16 +100,16 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/fixed-byte-hashes.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 lake build noctium Noctium:shared
-"$COMPACTC_0361" --skip-zk tests/compact/ByteHashesFixedWidths.compact "$scratch/compact"
-mkdir -p "$scratch/node_modules/@midnight-ntwrk"
-ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+"$COMPACTC" --feature-ledger-10 --skip-zk tests/compact/ByteHashesFixedWidths.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnightntwrk"
+ln -s "$COMPACT_RUNTIME" "$scratch/node_modules/@midnightntwrk/compact-runtime-v2"
 cp tests/compact/byte-hashes-fixed-widths.mjs "$scratch/"
-node "$scratch/byte-hashes-fixed-widths.mjs" "$("$COMPACTC_0361" --version)" > "$scratch/compact.json"
+node "$scratch/byte-hashes-fixed-widths.mjs" "$("$COMPACTC" --version)" > "$scratch/compact.json"
 .lake/build/bin/noctium compile tests/ByteHashes.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_FIXED_BYTE_HASHES_DIR="$scratch/native" \
 NOCTIUM_FIXED_BYTE_HASHES_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test byte_hashes -- --include-ignored
+  --test byte_hashes -- --include-ignored
 ```

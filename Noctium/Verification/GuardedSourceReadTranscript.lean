@@ -87,7 +87,7 @@ private theorem initialObservations (hash : Hash) (assignment : Assignment) (ent
 circuit declarations, then the accepted state read descriptors with their
 normalized guards. Raw call arguments stay private and separate. -/
 theorem lower_checked_guarded_source_read_transcript
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) [FlatRoot state] (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
     (expected : Native.Expected) (plan : Impact.Plan)
     (hash : Hash) (values : EvalEnv) (assignment : Assignment)
     (bytes : ArtifactBytes.Bytes) (json : Json) (rows : List GuardedScalarRows.Row)

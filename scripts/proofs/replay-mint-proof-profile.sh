@@ -50,6 +50,6 @@ leanexport MintModel -- \
   OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient \
   OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint > "$scratch/proof.ndjson"
 lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts" >&2
 python3 -B scripts/proofs/check-mint-proof-profile.py "$scratch" "$value" "$3"

@@ -83,24 +83,6 @@ def StepTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step
   (Coordinates ctx ∧ ∃ env' state', advance ctx env state effect guard = .ok (env', state') ∧
     ∀ b ∈ p.binds, ∀ v, env'.lookup b.1 = some v → Wired w b.1 v)
 
-/-- Names in scope have equal values on the host and in the source. -/
-private theorem scope_same {names : List String} (found : scope Γ = some names)
-    (bound : Bound ctx w Γ env) (hosts : Hosts host w Γ) :
-    ∀ n ∈ names, host.lookup n = env.lookup n := by
-  unfold scope at found
-  split at found <;> cases found
-  rename_i all
-  intro n mem
-  obtain ⟨⟨name, ty, rep⟩, inside, rfl⟩ := List.mem_map.mp mem
-  cases look : Γ.lookup name with
-  | none => exact absurd (List.lookup_eq_none_iff.mp look _ inside) (by simp)
-  | some found =>
-    obtain ⟨ty, rep⟩ := found
-    obtain ⟨v, at_, is⟩ := bound _ _ _ look
-    obtain ⟨_, _, split⟩ := List.lookup_eq_some_iff.mp look
-    have kind := List.all_eq_true.mp all (name, ty, rep) (by rw [split.1]; simp)
-    rw [at_, hosts _ _ _ look, value_of_is kind is]
-
 private theorem require_ran {condition : Expr .bool} {p : Piece}
     (compiled : compile steps Γ (.require condition, none) = some p)
     (ready : Ready ctx w steps host Γ p.binds env state xs)
@@ -121,7 +103,6 @@ private theorem require_ran {condition : Expr .bool} {p : Piece}
     rw [advance_active]
     unfold act
     mint_unfold_semantics runGuardedActiveEffect
-    rw [unpaged ready.paged]
     rfl
   have good : Good ctx hash w steps (condition.eval ctx env) := by
     refine tried.imp And.left fun ⟨law, _, _, ran, _⟩ => ⟨law, ?_⟩
@@ -143,7 +124,8 @@ private theorem require_ran {condition : Expr .bool} {p : Piece}
       | «false» => cases ran
   subst yes
   refine ⟨Bool.true, [], state, xs, rfl, .inl ?_, ready.encoded, trivial,
-    List.forall_mem_cons.mpr ⟨?_, fine.rows⟩, fine.bits, ?_, ?_⟩
+    List.forall_mem_cons.mpr ⟨?_, fine.rows⟩, List.forall_mem_cons.mpr ⟨.inr is, fine.bits⟩,
+    ?_, ?_⟩
   · rw [run, value]; rfl
   · change a.read w.native ≠ zero
     rw [show a.read w.native = one from is]
@@ -171,45 +153,63 @@ private theorem default_bindings {destinations : List (String × Ty)}
 theorem guard_true {p : Prop} [Decidable p] {u : Unit}
     (h : (guard p : Option Unit) = some u) : p := by simpa [guard] using h
 
-/-- The names and types that each compiled effect binds. -/
+/-- The names, types and rows of each compiled effect. -/
 private theorem piece_binds {effect : Effect} {p : Piece}
     (compiled : effectPiece steps Γ effect = some p) :
     p.binds.map Prod.fst = newNames effect ∧ match effect with
-      | .readCell _ d ty => ty = .bool ∧ ∃ rep, p.binds = [(d, (.bool, rep))]
-      | .memberPath _ d _ => ∃ rep, p.binds = [(d, (.bool, rep))]
+      | .readCell _ d ty =>
+        (ty = .bool ∧ ∃ f, locateInput steps d .«public» .bool = some f ∧
+          p.binds = [(d, (.bool, f.rep))] ∧ p.rows = f.rows ∧ p.bits = f.bits) ∨
+        ∃ maximum rep, ty = .uint maximum ∧ p.binds = [(d, (.uint maximum, rep))]
+      | .memberPath _ d _ => ∃ f, locateInput steps d .«public» .bool = some f ∧
+        p.binds = [(d, (.bool, f.rep))] ∧ p.rows = f.rows ∧ p.bits = f.bits
       | .counterRead _ d _ => ∃ rep, p.binds = [(d, (.uint (2 ^ 64 - 1), rep))]
       | .readCompositePath _ _ _ _ destinations =>
-        p.binds = recordBinds destinations ∧ ∀ d ∈ destinations, d.2 = .native
-      | _ => p.binds = [] := by
+        p.binds = recordBinds destinations ∧ (∀ d ∈ destinations, d.2 = .native) ∧
+          p.rows = [] ∧ p.bits = []
+      | .writeCell .. => p.binds = []
+      | _ => p.binds = [] ∧ p.rows = [] ∧ p.bits = [] := by
   unfold effectPiece at compiled
   split at compiled <;> try contradiction
   case h_1 =>
+    obtain ⟨f, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    cases compiled
+    exact ⟨rfl, .inl ⟨rfl, f, located, rfl, rfl, rfl⟩⟩
+  case h_12 =>
+    obtain ⟨_, same, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     obtain ⟨f, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     cases compiled
-    exact ⟨rfl, rfl, _, rfl⟩
+    exact ⟨rfl, .inr ⟨_, f.rep, rfl, by rw [guard_true same]⟩⟩
+  case h_13 =>
+    obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+    cases compiled
+    exact ⟨rfl, rfl⟩
   all_goals obtain ⟨⟨_, _, content⟩, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   case h_3 =>
     cases content <;> try contradiction
     obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     obtain ⟨_, checked, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     cases compiled
-    exact ⟨List.map_map, rfl, (guard_true checked).2.2.2⟩
+    exact ⟨List.map_map, rfl, (guard_true checked).2.2.2, rfl, rfl⟩
   case h_8 | h_9 | h_10 =>
     (try cases content) <;> try contradiction
     all_goals
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
       cases compiled
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl⟩
   case h_2 | h_7 =>
     (try cases content) <;> try contradiction
     all_goals
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-      obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
+      obtain ⟨_, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
       cases compiled
-      first | exact ⟨rfl, rfl⟩ | exact ⟨rfl, _, rfl⟩
+      first | exact ⟨rfl, rfl, rfl, rfl⟩ | exact ⟨rfl, _, located, rfl, rfl, rfl⟩
   all_goals
     (try cases content) <;> try contradiction
     all_goals
@@ -217,15 +217,23 @@ private theorem piece_binds {effect : Effect} {p : Piece}
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
       obtain ⟨_, _, compiled⟩ := Option.bind_eq_some_iff.mp compiled
       cases compiled
-      first | exact ⟨rfl, rfl⟩ | exact ⟨rfl, _, rfl⟩
+      first | exact ⟨rfl, rfl, rfl, rfl⟩ | exact ⟨rfl, _, rfl⟩
+
+/-- The value that an inactive read leaves. -/
+def idle : Ty → Value
+  | .bool => .bool Bool.false
+  | _ => .native 0
+
+abbrev idles (binds : Symbols) : EvalEnv := binds.map fun b => (b.1, idle b.2.1)
 
 /-- The source reads an activity guard before the effect. -/
 private theorem advance_guard {effect : Effect} {condition : Expr .bool} {p : Piece}
     (compiled : effectPiece steps Γ effect = some p)
-    (native : ∀ b ∈ p.binds, b.2.1 = .native) :
-    advance ctx env state effect (some condition) =
-      (condition.eval ctx env >>= fun active => if active then act ctx env state effect
-        else .ok (env ++ p.binds.map (fun b => (b.1, .native 0)), state)) := by
+    (kinds : ∀ b ∈ p.binds, b.2.1 = .native ∨ b.2.1 = .bool) :
+    ∃ after, (after = idles p.binds ++ env ∨ after = env ++ idles p.binds) ∧
+      advance ctx env state effect (some condition) =
+        (condition.eval ctx env >>= fun active => if active then act ctx env state effect
+          else .ok (after, state)) := by
   have active {effect : Effect} :
       (Except.bind (act ctx env state effect) fun (after, next) => .ok (after, next)) =
         act ctx env state effect := by
@@ -233,6 +241,24 @@ private theorem advance_guard {effect : Effect} {condition : Expr .bool} {p : Pi
   have shape := (piece_binds compiled).2
   unfold effectPiece at compiled
   split at compiled <;> try contradiction
+  all_goals
+    dsimp only at shape
+    first
+    | (refine ⟨env, .inr (by rw [shape.1]; exact (List.append_nil _).symm), ?_⟩)
+    | (refine ⟨env, .inr (by rw [shape]; exact (List.append_nil _).symm), ?_⟩)
+    | (rcases shape with ⟨type_, _⟩ | ⟨_, _, _, shape⟩
+       · cases type_
+       · rw [shape] at kinds; simp at kinds)
+    | (rcases shape with ⟨_, f, _, shape, _⟩ | ⟨_, _, type_, _⟩
+       rotate_left
+       · cases type_
+       refine ⟨_, .inl rfl, ?_⟩
+       rw [shape])
+    | (obtain ⟨f, _, shape, _⟩ := shape
+       refine ⟨_, .inl rfl, ?_⟩
+       rw [shape])
+    | (obtain ⟨_, shape⟩ := shape; rw [shape] at kinds; simp at kinds)
+    | (refine ⟨_, .inr rfl, ?_⟩)
   all_goals
     unfold advance
     mint_unfold_semantics runGuardedEffectStep
@@ -244,11 +270,11 @@ private theorem advance_guard {effect : Effect} {condition : Expr .bool} {p : Pi
       | «false» =>
         clear active compiled
         first
-        | (rw [shape]; exact congrArg (fun e => Except.ok (e, state)) (List.append_nil _).symm)
-        | (obtain ⟨_, _, shape⟩ := shape; rw [shape] at native; simp at native)
-        | (obtain ⟨_, shape⟩ := shape; rw [shape] at native; simp at native)
-        | (rw [shape.1, List.map_map]
-           simp only [default_bindings shape.2, Bind.bind, Except.bind]
+        | rfl
+        | (rw [shape.1]
+           unfold idles
+           rw [List.map_map]
+           simp only [default_bindings shape.2.1, Bind.bind, Except.bind]
            rfl)
 
 /-- An inactive guarded read is forced to zero, and its rows accept. -/
@@ -312,62 +338,83 @@ private theorem guarded_items {items : List Item} {t : ConfidentialTokenMintImpa
       | none => rfl
       | some m => exact ih others m
 
-private theorem zero_new {binds : Symbols} (native : ∀ b ∈ binds, b.2.1 = .native)
+private theorem idle_new {binds : Symbols}
+    (kinds : ∀ b ∈ binds, b.2.1 = .native ∨ b.2.1 = .bool)
     (shape : ∀ b ∈ binds, b.2.2 = .field (.reference ("%input_" ++ b.1)))
     (forced : ∀ b ∈ binds, w.native ("%input_" ++ b.1) = zero) :
-    New ctx w binds (binds.map fun b => (b.1, .native 0)) := by
+    New ctx w binds (idles binds) := by
   induction binds with
   | nil => trivial
   | cons b bs ih =>
-    obtain ⟨native, natives⟩ := List.forall_mem_cons.mp native
+    obtain ⟨kind, others⟩ := List.forall_mem_cons.mp kinds
     obtain ⟨shape, shapes⟩ := List.forall_mem_cons.mp shape
     obtain ⟨zero_, zeros⟩ := List.forall_mem_cons.mp forced
     obtain ⟨name, ty, rep⟩ := b
-    cases native
     change rep = .field (.reference ("%input_" ++ name)) at shape
     subst shape
-    refine ⟨⟨rfl, ?_, 0, rfl, ?_⟩, ih natives shapes zeros⟩
-    · exact zero_
-    · change (w.native ("%input_" ++ name)).val = 0
+    rcases kind with kind | kind <;> cases kind
+    · refine ⟨⟨rfl, zero_, 0, rfl, ?_⟩, ih others shapes zeros⟩
+      change (w.native ("%input_" ++ name)).val = 0
       rw [show w.native ("%input_" ++ name) = zero from zero_]
       rfl
+    · exact ⟨⟨rfl, zero_, Bool.false, rfl, zero_⟩, ih others shapes zeros⟩
 
-private theorem zeros_lookup {binds : Symbols} {b : String × (Ty × Rep)} (inside : b ∈ binds) :
-    (binds.map fun b => (b.1, Value.native 0)).lookup b.1 = some (.native 0) := by
+private theorem idles_lookup {binds : Symbols} {b : String × (Ty × Rep)}
+    (distinct : (binds.map Prod.fst).Nodup) (inside : b ∈ binds) :
+    (idles binds).lookup b.1 = some (idle b.2.1) := by
   induction binds with
   | nil => cases inside
   | cons c cs ih =>
+    rw [List.map_cons, List.nodup_cons] at distinct
+    unfold idles at ih ⊢
     rw [List.map_cons, List.lookup_cons]
-    split
-    · rfl
-    · rename_i other
-      rcases List.mem_cons.mp inside with rfl | inside
-      · simp at other
-      · exact ih inside
+    rcases List.mem_cons.mp inside with rfl | inside
+    · simp
+    · rw [beq_eq_false_iff_ne.mpr]
+      · exact ih distinct.2 inside
+      · exact fun eq => distinct.1 (eq ▸ List.mem_map_of_mem (f := Prod.fst) inside)
 
-private theorem native_shape {effect : Effect} {p : Piece}
-    (compiled : effectPiece steps Γ effect = some p) :
-    ∀ b ∈ p.binds, b.2.1 = .native → b.2.2 = .field (.reference ("%input_" ++ b.1)) := by
+/-- A read that can be inactive has one wire, and its rows accept a zero there. -/
+private theorem idle_shape {effect : Effect} {p : Piece}
+    (compiled : effectPiece steps Γ effect = some p)
+    (kinds : ∀ b ∈ p.binds, b.2.1 = .native ∨ b.2.1 = .bool)
+    (bare_ : p.binds = [] → p.rows = [] ∧ p.bits = []) :
+    (∀ b ∈ p.binds, b.2.2 = .field (.reference ("%input_" ++ b.1))) ∧
+      ((∀ b ∈ p.binds, w.native ("%input_" ++ b.1) = zero) →
+        (∀ step ∈ p.rows, Holds ctx hash w step) ∧
+          ∀ a ∈ p.bits, a.read w.native = zero ∨ a.read w.native = one) := by
+  have flag {d : String} {f : Found} (located : locateInput steps d .«public» .bool = some f)
+      (binds : p.binds = [(d, (.bool, f.rep))]) (rows : p.rows = f.rows)
+      (bits : p.bits = f.bits) :
+      (∀ b ∈ p.binds, b.2.2 = .field (.reference ("%input_" ++ b.1))) ∧
+        ((∀ b ∈ p.binds, w.native ("%input_" ++ b.1) = zero) →
+          (∀ step ∈ p.rows, Holds ctx hash w step) ∧
+            ∀ a ∈ p.bits, a.read w.native = zero ∨ a.read w.native = one) := by
+    obtain ⟨_, _, located⟩ := Option.bind_eq_some_iff.mp located
+    cases located
+    rw [binds, rows, bits]
+    refine ⟨List.forall_mem_singleton.mpr rfl, fun off => ?_⟩
+    have off := List.forall_mem_singleton.mp off
+    exact ⟨List.forall_mem_singleton.mpr (.inl off), List.forall_mem_singleton.mpr (.inl off)⟩
   have shape := (piece_binds compiled).2
-  intro b inside native
   split at shape
-  · obtain ⟨_, _, shape⟩ := shape
-    rw [shape] at inside
-    cases List.mem_singleton.mp inside
-    cases native
+  · rcases shape with ⟨_, _, located, binds, rows, bits⟩ | ⟨_, _, _, shape⟩
+    · exact flag located binds rows bits
+    · rw [shape] at kinds
+      simp at kinds
+  · obtain ⟨_, located, binds, rows, bits⟩ := shape
+    exact flag located binds rows bits
   · obtain ⟨_, shape⟩ := shape
-    rw [shape] at inside
-    cases List.mem_singleton.mp inside
-    cases native
-  · obtain ⟨_, shape⟩ := shape
-    rw [shape] at inside
-    cases List.mem_singleton.mp inside
-    cases native
-  · rw [shape.1] at inside
+    rw [shape] at kinds
+    simp at kinds
+  · rw [shape.1, shape.2.2.1, shape.2.2.2]
+    refine ⟨fun b inside => ?_, by simp⟩
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp inside
     rfl
-  · rw [shape] at inside
-    cases inside
+  · rw [shape, (bare_ shape).1, (bare_ shape).2]
+    simp
+  · rw [shape.1, shape.2.1, shape.2.2]
+    simp
 
 private theorem mapM_source {α β : Type} {f : α → Option β} {sources : List α} {targets : List β}
     (found : sources.mapM f = some targets) : ∀ b ∈ targets, ∃ a ∈ sources, f a = some b := by
@@ -405,12 +452,13 @@ private theorem guarded_ran {effect : Effect} {condition : Expr .bool} {p : Piec
       let .field g := f.rep | none
       let t ← termOf (← scope Γ) condition
       let p ← effectPiece steps Γ effect
-      guard (p.rows = [] ∧ p.bits = [] ∧ p.tests = [] ∧ (∀ b ∈ p.binds, b.2.1 = .native) ∧
-        ∀ item ∈ p.items, item.guard = none)
+      guard (p.tests = [] ∧ (∀ b ∈ p.binds, b.2.1 = .native ∨ b.2.1 = .bool) ∧
+        (∀ item ∈ p.items, item.guard = none) ∧ (p.binds = [] → p.rows = [] ∧ p.bits = []))
       let zeros ← p.binds.mapM fun b => zeroRows steps g ("%input_" ++ b.1)
       return { p with
         items := p.items.map fun item => { item with guard := some t }
-        rows := f.rows ++ zeros.flatten, bits := g :: f.bits }) = some p := by
+        rows := f.rows ++ (p.rows ++ zeros.flatten)
+        bits := g :: (f.bits ++ p.bits) }) = some p := by
     cases effect <;> exact compiled
   obtain ⟨f, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨rep, rows, bits⟩ := f
@@ -422,9 +470,10 @@ private theorem guarded_ran {effect : Effect} {condition : Expr .bool} {p : Piec
   obtain ⟨_, checked, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨zeros, zeroed, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   cases compiled
-  obtain ⟨noRows, noBits, noTests, native, plain⟩ := guard_true checked
-  have run := advance_guard (condition := condition) (ctx := ctx) (env := env) (state := state)
-    piece native
+  obtain ⟨noTests, kinds, plain, bare_⟩ := guard_true checked
+  obtain ⟨after, idled, run⟩ := advance_guard (condition := condition) (ctx := ctx) (env := env)
+    (state := state) piece kinds
+  obtain ⟨shaped, quiet⟩ := idle_shape (ctx := ctx) (hash := hash) (w := w) piece kinds bare_
   have good : Good ctx hash w steps (condition.eval ctx env) := by
     refine tried.imp And.left fun ⟨law, _, _, ran, _⟩ => ⟨law, ?_⟩
     rw [run] at ran
@@ -444,16 +493,16 @@ private theorem guarded_ran {effect : Effect} {condition : Expr .bool} {p : Piec
     rintro ⟨_, env', state', ran, wired⟩ rfl
     rw [run] at ran
     cases ran
-    refine wired b inside (.native 0) ?_
-    rw [List.lookup_append, ready.fresh b inside]
-    exact zeros_lookup inside
-  have rowsHold : ∀ step ∈ rows ++ zeros.flatten, Holds ctx hash w step := by
-    refine List.forall_mem_append.mpr ⟨fine.rows, fun step inside => ?_⟩
+    have wire := wired b inside (idle b.2.1) (by
+      rcases idled with rfl | rfl <;>
+        simp [List.lookup_append, ready.fresh b inside, idles_lookup ready.distinct inside])
+    rcases kinds b inside with kind | kind <;> rw [kind] at wire <;> exact wire
+  have zerosHold : ∀ step ∈ zeros.flatten, Holds ctx hash w step := by
+    intro step inside
     obtain ⟨zero_, one_, inside⟩ := List.mem_flatten.mp inside
     obtain ⟨b, bound, found⟩ := mapM_source zeroed _ one_
     exact (zero_rows ready.defined found is (.inr (forced b bound))).2 _ inside
-  have bitsHold : ∀ a ∈ g :: bits, a.read w.native = zero ∨ a.read w.native = one := by
-    refine List.forall_mem_cons.mpr ⟨?_, fine.bits⟩
+  have gate : g.read w.native = zero ∨ g.read w.native = one := by
     rw [show g.read w.native = bit active from is]
     cases active
     · exact .inl rfl
@@ -461,19 +510,27 @@ private theorem guarded_ran {effect : Effect} {condition : Expr .bool} {p : Piec
   have testsHold : ∀ t ∈ q.tests, t.passes ctx host = Bool.true := by simp [noTests]
   cases active with
   | «false» =>
-    exact ⟨Bool.false, _, state, xs, value, .inr run, ready.encoded,
-      zero_new native (fun b inside => native_shape piece b inside (native b inside))
-        (fun b inside => forced b inside rfl), rowsHold, bitsHold, testsHold,
+    obtain ⟨own, flags⟩ := quiet fun b inside => forced b inside rfl
+    refine ⟨Bool.false, idles q.binds, state, xs, value, ?_, ready.encoded,
+      idle_new kinds shaped (fun b inside => forced b inside rfl),
+      List.forall_mem_append.mpr ⟨fine.rows, List.forall_mem_append.mpr ⟨own, zerosHold⟩⟩,
+      List.forall_mem_cons.mpr ⟨gate, List.forall_mem_append.mpr ⟨fine.bits, flags⟩⟩, testsHold,
       by rw [items]; simp [Event.cells]⟩
+    rcases idled with rfl | rfl
+    · exact .inl run
+    · exact .inr run
   | «true» =>
     have run : advance ctx env state effect (some condition) = act ctx env state effect := run
-    obtain ⟨new, state', xs', ran, encoded, fresh, _, _, moved⟩ :=
+    obtain ⟨new, state', xs', ran, encoded, fresh, own, flags, moved⟩ :=
       effect_ran (hash := hash) (reads := reads) piece ready (tried.imp
         (fun ⟨all, m, ran⟩ => ⟨all, m, items.symm.trans ran⟩)
-        fun ⟨_, env', state', ran, wired⟩ => ⟨env', state', run.symm.trans ran, wired⟩)
+        fun ⟨law, env', state', ran, wired⟩ =>
+          ⟨law, env', state', run.symm.trans ran, wired⟩)
     rw [← run] at ran
-    exact ⟨Bool.true, new, state', xs', value, ran, encoded, fresh, rowsHold, bitsHold,
-      testsHold, items.trans moved⟩
+    exact ⟨Bool.true, new, state', xs', value, ran, encoded, fresh,
+      List.forall_mem_append.mpr ⟨fine.rows, List.forall_mem_append.mpr ⟨own, zerosHold⟩⟩,
+      List.forall_mem_cons.mpr ⟨gate, List.forall_mem_append.mpr ⟨fine.bits, flags⟩⟩, testsHold,
+      items.trans moved⟩
 
 /-- Every compiled step runs on both sides once it runs on one. -/
 private theorem step_ran {effect : Effect} {guard : Option (Expr .bool)} {p : Piece}
@@ -498,7 +555,8 @@ private theorem step_ran {effect : Effect} {guard : Option (Expr .bool)} {p : Pi
     have noTests := guard_true checked
     obtain ⟨new, state', xs', ran, encoded, fresh, rows, bits, moved⟩ :=
       effect_ran (hash := hash) (reads := reads) piece ready (tried.imp id
-        fun ⟨_, env', state', ran, wired⟩ => ⟨env', state', advance_active.symm.trans ran, wired⟩)
+        fun ⟨law, env', state', ran, wired⟩ =>
+          ⟨law, env', state', advance_active.symm.trans ran, wired⟩)
     rw [← advance_active] at ran
     exact ⟨Bool.true, new, state', xs', rfl, ran, encoded, fresh, rows, bits, by simp [noTests],
       moved⟩
@@ -712,7 +770,6 @@ theorem observe_cons {effect : Effect} {guard : Option (Expr .bool)}
 theorem walk_ran {items : List (Effect × Option (Expr .bool))} {last : Symbols} {q : Piece}
     (compiled : compileAll steps Γ items = some (last, q))
     (modulus : ctx.modulus = Field.modulus)
-    (paged : ctx.pagedBindings = [] ∧ ctx.pagedBindingsV2 = [])
     (defined : ∀ step ∈ steps, Defines ctx w step)
     (bound : Bound ctx w Γ env) (outside : ∀ n, n ∉ Γ.map Prod.fst → env.lookup n = none)
     (hosts : Hosts host w last) (encoded : encodeState state = some xs)
@@ -744,7 +801,7 @@ theorem walk_ran {items : List (Effect × Option (Expr .bool))} {last : Symbols}
         host.lookup n = some (s.2.value w s.1) := fun n s found =>
       hosts n s.1 s.2 (compileAll_extends later found)
     have ready : Ready ctx w steps host Γ p.binds env state xs := {
-      modulus, paged, defined, bound, fresh, distinct, encoded
+      modulus, defined, bound, fresh, distinct, encoded
       hosts := fun n ty rep found => hosts n ty rep (compileAll_extends whole found)
       hosted := fun b inside => hosted b.1 b.2 (by
         rw [List.lookup_append, lookup_of_mem distinct inside]; rfl) }

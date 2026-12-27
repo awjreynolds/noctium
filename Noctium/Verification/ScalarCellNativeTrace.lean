@@ -9,7 +9,7 @@ open ScalarCellEffectEvaluation ScalarCellSourceReads
 
 /-- Native read equality cells in the order recorded by the source run. -/
 def tapeCells (entries : List (Impact.Read × Scalar)) : List Cell :=
-  entries.map fun entry => field entry.2
+  entries.map fun entry => ⟨storedAlignment entry.1.ty, entry.2⟩
 
 /-- Run the accepted Impact chunks in the VM model in lockstep with the successful source steps.
 Each read extends the VM read tape by the cell observed by that source step.
@@ -29,7 +29,7 @@ theorem cell_trace_run (ctx : EvalContext) (state : List StateDecl)
     (agrees : AgreesOnTypes types before.1 complete)
     (encoded : GenericStateEncoding.encodeState state before.2 = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus)
+    (stateBound : state.length ≤ Backend.Impact.rootSegmentLength)
     (modulus : ctx.modulus = Field.modulus)
     (prefixEvaluated : GenericStateOps.evalPlan ctx complete prePlan = .ok nativePrefix)
     (prefixRun : NativeState.run nativePrefix initial = some ⟨[.vector slots], publicReads ++ currentReads⟩) :

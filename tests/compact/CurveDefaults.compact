@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export circuit inspect(): [JubjubScalar, JubjubPoint, Secp256k1Base, Secp256k1Scalar,

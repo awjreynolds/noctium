@@ -1,5 +1,8 @@
 # Big Bang 11 SDK lifecycle and recovery
 
+The circuit sizes on this page are from Ledger 9 with ZKIR 3.2.1,
+[an earlier target](../guide/README.md#the-target-profile).
+
 ## Merged qualification update
 
 [PR #2688](https://github.com/awjreynolds/noctium/pull/2688) merged into `main` on 20 December 2026
@@ -50,9 +53,8 @@ The hosted Ubuntu workflow above ran on a separate runner.
 
 ## Current local evidence
 
-The [worker reply edition](sdk-scalar-edition-worker-reply.json) changes
-only the transaction host source digest relative to the named-result
-edition. An unclassified exception after dispatch now preserves the
+The worker reply edition changed only the transaction host source digest
+relative to the named-result edition. It was for Ledger 9 and is deleted. An unclassified exception after dispatch now preserves the
 attempt ID and requires recovery. A failure opening the worker still
 allows retry. The Rust client checks the signed call target before
 binding a journal. See the [regression results](big-bang-11-mutations.md#worker-reply-loss-and-rust-call-identity).
@@ -60,9 +62,13 @@ The [replay checks](typescript-sdk-replay.md#run-the-check) use the new edition.
 The historical named-result receipts and browser bundle retain their
 original pins. They give no funded qualification to the newer build.
 
-The [Node receipt record](sdk-worker-reply-node.json) covers three
-fresh K7 ledgers with archive
-`8d139957b9251843cbf53637bf74e0a432208b3b148bfee142b54ee0f9b92897`.
+Eight SDK runs named in this handoff used builds of 20 December 2026 and were
+not repeated on the current build. The [SDK replay guide](typescript-sdk-replay.md#runs-not-repeated-on-the-current-build)
+lists three of them with their archive. The records of the other five are deleted: these
+runs need new evidence on Ledger 10. All eight are history and close no gate.
+
+The Node receipt record covered three fresh K7 ledgers on Ledger 9. The
+record is deleted.
 The parallel package build used the reviewed six-operation reports
 and regenerated coverage. Its preflight refused 23 altered inputs
 and three invalid readback sets. The native auditor checked the
@@ -81,8 +87,9 @@ received the reply. The SDK returned uncertainty with the attempt ID and
 refused another submission. Fresh process recovery matched the saved
 transaction identity and kept revision r2. The Node-only diagnostic
 used the same application, SDK and auditor. The offline check
-`python3 -B sdk/typescript/test/test_replay_graph.py` reconstructs the
-test worker and checks the digests, nine receipts and distinct ledgers.
+`python3 -B sdk/typescript/test/test_replay_graph.py` checks the recorded build
+digests, nine receipts and distinct ledgers. It applies the test patch to the
+current worker only to show that the patch still fits.
 No browser or Linux qualification accompanies these runs.
 
 The [installed inspection bundle](sdk-operation-coverage.md#installed-inspection-bundle-on-node)
@@ -96,9 +103,9 @@ out of unattended inspection checks.
 
 The [named-result SDK run](typescript-sdk-replay.md#scalar-recovery-with-the-named-result-sdk)
 finished at 10:33 UTC on 20 December. Six fresh ledgers produced 16
-receipts across Node, Chrome, Rust and C++. The current K7 inventory
-covers 122 deployments and 276 receipts. Including all four Chrome interruption
-runs gives 126 deployments and 288 receipts. The [latest run](typescript-sdk-replay.md#chrome-restart-after-the-private-write)
+receipts across Node, Chrome, Rust and C++. The K7 inventory of that
+day covers 122 deployments and 276 receipts. Including all four Chrome interruption
+runs gives 126 deployments and 288 receipts. The [last of them](typescript-sdk-replay.md#chrome-restart-after-the-private-write)
 killed Chrome after the second private write and before acknowledgement.
 Recovery read the saved receipt once, kept revision r2 and submitted
 nothing. All [ten mutations](big-bang-11-mutations.md#unacknowledged-browser-write)
@@ -107,15 +114,13 @@ The [mutation checks](big-bang-11-mutations.md#named-result-ledger-retention)
 exercise build and evidence selection. The run adds development
 evidence only. All 24 strict findings remain open.
 
-The [PairWitness rerun](sdk-pair-hosts-named.json) passed on Node and Chrome
-with the same current package. The native receipt auditor checked both
-proofs. The separate PairWitness inventory covers six deployments and
+The PairWitness rerun passed on Node and Chrome with the package of that
+day. The native receipt auditor checked both proofs. The separate PairWitness inventory covers six deployments and
 twelve receipts including the earlier SDK and native records. See the
 [mutation checks](big-bang-11-mutations.md#pairwitness-sdk-edition).
 
-A separate local package rebuild reproduced archive
-`3574cc3dec0772e452a492d4a29fe028deedc9123f0defd931359b6f6409a2aa`,
-all 32 build fields and all 26 installed files. The offline K7 comparison
+A separate local package rebuild reproduced all 32 build fields and all
+26 installed files. The offline K7 comparison
 matched eight inputs across the package and the Rust reference. Two
 fresh native ledgers finalized Rust and C++ deployments at height 5
 and calls at height 8. Both recovered after losing the submission
@@ -144,14 +149,16 @@ crash record belongs to the earlier package.
 
 The [independent named-call audit](typescript-sdk-replay.md#independent-named-call-audit)
 verified four new calls against their deployed keys using the package
-with the revised README. Both hosts deployed at 4 and called at 7
+with the revised README from 20 December 2026. It was not repeated on the
+current build. Both hosts deployed at 4 and called at 7
 in the control runs. Both recovered calls at 8 after deployment at 5.
 The offline check counted ten distinct deployments and twenty receipts
 across all three named-call records. Only the four new calls have this
 additional proof audit. See the [mutation results](big-bang-11-mutations.md#independent-named-call-audit).
 
 The [named recovery run](typescript-sdk-replay.md#recovering-a-named-call)
-checked four fresh deployments and eight receipts on archive 473f3e630e5d.
+checked four fresh deployments and eight receipts on the package prepared
+for that run.
 Both hosts recovered a lost acknowledgement with one broadcast and one
 private commit. The [mutation log](big-bang-11-mutations.md#named-result-recovery)
 covers the late cancellation fix and the corrected Node fixture.
@@ -163,7 +170,7 @@ The [named result replay](typescript-sdk-replay.md#named-results-on-node-and-chr
 used a new 26-file package on two disposable Ledger 9 nodes. The generated
 PairCallArguments client returned 14 after one call broadcast and one
 private commit per host. Node deployed at 4 and called at 7. Chrome
-deployed at 5 and called at 8. Python checked both [receipt pairs](sdk-pair-results.json)
+deployed at 5 and called at 8. Python checked both receipt pairs
 against canonical blocks and state. This run covers uninterrupted calls.
 The earlier recovery evidence below belongs to its original SDK archive.
 This local run did not qualify the package on Linux.
@@ -191,9 +198,9 @@ All six operations have scoped ABI agreement evidence. The current
 fixture-specific elaboration evidence. [Retained deployments](sdk-operation-coverage.md#retained-deployment-identity)
 cover all six operations on disposable ledgers. The three [pair deployments](sdk-pair-deployment-replay.md)
 passed on three fresh ledgers. The caller route points to the deployed callee.
-Four release gates per operation give 24 strict findings. The [scalar edition](sdk-scalar-edition-map.json)
-binds the retained local identity, registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
-alongside the earlier ABI proof and readback hashes.
+Four release gates per operation give 24 strict findings. The scalar edition
+bound the retained local identity, registration theorem and [compiler receipt](sdk-scalar-registration-replay.json)
+alongside the earlier ABI proof and readback hashes. It was for Ledger 9 and is deleted.
 
 Fresh kernels checked two [constructor roots](sdk-constructor-agreement.json),
 four [pair roots](sdk-pair-source.json), three [pair registration roots](sdk-pair-registration.json)
@@ -226,16 +233,17 @@ used the same generated client and archive on Node and Chrome. Node
 deployed at 5 and called at 8. Chrome deployed at 4 and called at 7.
 Each recovered after one lost submission acknowledgement and committed
 one private write. Both passed the independent Rust receipt audit.
-The [public record](sdk-pair-hosts.json) joins two native runs for four
-deployments and eight distinct receipts. See the [mutation log](big-bang-11-mutations.md#installed-pairwitness-transaction-hosts).
+With two native runs this gave four
+deployments and eight distinct receipts. The records of these Ledger 9 runs are
+deleted. The runs need new evidence on Ledger 10. See the [mutation log](big-bang-11-mutations.md#installed-pairwitness-transaction-hosts).
 
 The [funded composition](sdk-pair-deployment-replay.md#funded-caller-and-callee)
 settled PairCaller and PairCallArguments in one transaction at block 10
 after deployments at blocks 4 and 7. The route stayed fixed and the
-callee total reached 14. A [second replay](sdk-pair-cold-audit.json)
+callee total reached 14. A second replay
 settled at block 11. A fresh process reconstructed the transaction
 and intent IDs from the three included extrinsics. Both runs cover one
-fixture.
+fixture. The records of these two Ledger 9 runs are deleted.
 
 A [third run](sdk-pair-deployment-replay.md#callee-journal-recovery)
 deployed at blocks 10 and 13 and settled at block 16. After independent
@@ -252,17 +260,14 @@ private journals still need a recovery protocol.
   pending lookup, refused a later lookup and retried from the same deployment.
   Each accepted call committed private state once. Normal recovery preserved
   inclusion after head advancement. Lost acknowledgements required no resubmission.
-- The [ledger report](sdk-scalar-transaction-host-2026-12-19.json) and
-  [K7 comparison](sdk-k7-transaction-host-2026-12-19.json) agree on eight
-  shared inputs. The [termination replay](sdk-scalar-crash-2026-12-20.json) and
-  [fresh Rust and C++ audit](native-k7-crash-2026-12-20.json) bring the
-  earlier corpus to 104 deployments and 228 receipts. The two reports
-  use the same receipt auditor. Their native runtime builds differ.
+- The ledger report, the termination replay and the fresh Rust and C++
+  audit brought the earlier corpus to 104 deployments and 228 receipts.
+  The two reports used the same receipt auditor. Their native runtime
+  builds differed. The three records were of Ledger 9 and are deleted.
   The package built identically under two file creation masks. A fresh
   local rebuild matched all 32 build inputs and all 26 installed files.
-- The [restart replay](sdk-scalar-target-reuse-2026-12-19.json) and
-  [paired K7 comparison](sdk-k7-target-reuse-2026-12-19.json) cover the
-  subsequent build. On four fresh networks Node and Chrome authenticated
+- The restart replay covered the subsequent build. Its record was of
+  Ledger 9 and is deleted. On four fresh networks Node and Chrome authenticated
   the original deployment, recovered the saved Call and released its state
   once after finality and durable commit. Both started another witness and
   cancelled at its first pending read. Neither journal changed. A second
@@ -305,24 +310,22 @@ private journals still need a recovery protocol.
   fresh kernel replay. The trace adds supporting evidence only.
 - The [inspection replay](sdk-operation-coverage.md#funded-inspection-after-deployment)
   settled a deployment and an inspect call for each seed. All three
-  calls returned the initial amount and set the spent flag. Six local
-  refusals preserved the finalized state. The installed keys rejected
-  120 altered statements.
+  calls returned the initial amount and set the spent flag. The
+  installed keys rejected 120 altered statements.
 - The [generated inspection client](sdk-operation-coverage.md#generated-inspection-client)
   completed the same sequence on a separate disposable ledger. The client
   checked both refusals, the typed result and native snapshots at all three
   seeds. The test transport is specific to this fixture.
 - The [private counter caller](portable-artifacts.md#generate-typescript-from-lean)
-  exercised the qualified read and next-value callbacks. The
-  [compiler replay](sdk-scalar-edition-qualified-providers.json) changed only
-  the generator source digest relative to the
-  [call host edition](sdk-scalar-edition-call-host.json). Fresh WitnessSource
+  exercised the qualified read and next-value callbacks. The compiler replay
+  changed only the generator source digest relative to the call host
+  edition, which was for Ledger 9 and is deleted. Fresh WitnessSource
   compiler outputs matched the previous files byte for byte. The comparison
   reused the earlier boundary and K7 statement evidence. Historical ledger
   runs and fixed-commit rebuilds retain their original editions.
-- The [private counter replay](typed-witnesses.md#private-counter-recovery-on-ledger-9)
+- The [private counter replay](typed-witnesses.md#private-counter-recovery-on-ledger-10)
   used one Rust deployment and two calls. Recovered clients verified
-  both K7 proofs and rejected all 62 altered statements. The wallet
+  both K9 proofs and rejected all 62 altered statements. The wallet
   advanced from r1 to r3.
 - The [installed counter replay](typed-witnesses.md#installed-counter-client-in-node-and-chrome)
   ran the same generated TypeScript client on two fresh ledgers. Node reopened
@@ -454,16 +457,14 @@ passed. No new funded or Linux result accompanies this comparison.
 Both [pair operations](sdk-operation-coverage.md#pair-processor-comparison)
 matched the 128 Lean cases on native Rust and the Node-hosted WASM witness.
 Each K7 verifier accepted 32 proofs. The upstream prover rejected 96
-invalid assignments per operation. The wrapper rechecked the installed
-archive and the generated binding identities. The archive SHA-256 was
-`c72f6c5f763c599cdad79c5c8ddc45b2db626000c7ef56deecf5de04ef9ce39c`.
-This comparison used local previews and required no ledger.
+invalid assignments per operation. The wrapper rechecked the installed archive and generated binding
+identities. This comparison used local previews and required no ledger.
 
 ## Caller and inspect comparisons
 
 The [standalone comparison](sdk-operation-coverage.md#caller-and-inspection-processor-comparison)
-verified 72 caller proofs and six inspect proofs against the prepared SDK
-archive beginning `c72f6c5f`. The native checker and upstream K7 prover both rejected 18 inspect cases.
+verified 72 caller proofs and six inspect proofs against the SDK archive
+prepared for that run. The native checker and upstream K7 prover both rejected 18 inspect cases.
 The installed clients handled all 96 input frames with synthetic transport
 replies. See the [mutation results](big-bang-11-mutations.md#caller-and-inspection-processor-matrices).
 These tests ran separately from the integrated development replay.
@@ -478,7 +479,7 @@ the native driver, generated code or worker inputs. Keep each receipt set
 with its original archive, application and worker digests.
 
 The [abrupt Node restart](typescript-sdk-replay.md#terminating-the-node-writer)
-passed on four fresh ledgers with the [matched K7 comparison](sdk-k7-crash-2026-12-20.json).
+passed on four fresh ledgers.
 The Node process stopped after durable acceptance on the interrupted
 schedule. Recovery issued one private exchange. The next reload issued
 none. The comparison matched 32 build inputs and 26 installed files.
@@ -527,11 +528,11 @@ Node and Chrome checked three keys after each recovery. The K8 map
 fixture has no release credit. The older K7 counter receipts retain
 their original driver hashes.
 
-The [current edition](sdk-scalar-edition-map.json) changes the generator,
-TypeScript binding and transaction host source digests, plus the scalar
-readback identity. The [earlier edition](sdk-scalar-edition-finality.json)
-retains the earlier client identity. Both editions refer to the same
-six ScalarWitness artifacts and proof declarations.
+The edition of that date changed the generator, TypeScript binding and
+transaction host source digests, plus the scalar readback identity. The
+edition before it kept the earlier client identity. Both editions referred
+to the same six ScalarWitness artifacts and proof declarations. Both were
+for Ledger 9 and are deleted.
 
 The Lean kernel accepted six [map source theorems](../../proofs/SDKMapCounter.lean).
 They cover writes to keys 1 and 2, preservation of other entries,
@@ -548,8 +549,7 @@ at `b188c260` passed a separate kernel check and 12 replay cases.
 The combined run had already passed the callback stage when this
 additional check joined the script.
 
-After the schema downgrade fix, archive `e657a1ebaf65` passed installed
-and journal checks. Node recovered at heights 8 and 11 after deployment
+After the schema downgrade fix, the installed and journal checks passed. Node recovered at heights 8 and 11 after deployment
 at 5. Chrome recovered at 7 and 10 after deployment at 4. The retained
 map report belongs to this rebuilt archive. All 12 counter checks passed.
 
@@ -560,8 +560,8 @@ A second build under a different file creation mask reproduced the
 archive and matched all 32 build inputs and 26 installed files.
 The historical termination record keeps its original edition and archive.
 
-The [native companion](native-k7-map-crash-2026-12-20.json) added two
-fresh ledgers. Rust and C++ used the same receipt auditor as the SDK.
+The native companion added two fresh ledgers. Its record was of Ledger 9
+and is deleted. Rust and C++ used the same receipt auditor as the SDK.
 At the map checkpoint the inventory covered 110 deployments and 244 receipts.
 The independent comparison rejected 20 altered inputs. The map checkpoint predates
 the hosted run above. All 24 strict release checks remain open.

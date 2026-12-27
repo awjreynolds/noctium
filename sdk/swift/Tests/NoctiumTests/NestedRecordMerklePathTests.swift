@@ -4,8 +4,8 @@ import Noctium
 import XCTest
 
 final class NestedRecordMerklePathTests: XCTestCase {
-    private let planDigest = "197a02c75fca966c62d90b0a1ebabbd16c87dc8ace828f842355fce44d67608b"
-    private let stateDigest = "0e14af9ddaf230c25c28d04b935e2d488f53d5d75ee1e40a10e1138540a08b48"
+    private let planDigest = "52c7c43de1238b6beadf18c089b1160f5bb96c9752f2b4a35496f8ae51b51e6f"
+    private let stateDigest = "0b7e8691863ab60b59bea1438058016e707b1c42fb59d0db7c6dc0b64f6718c3"
     private let oracleDigest = "d62f6052ec8cf997fd0da4846a136aac9275b37d8017d01271e28c5844a234af"
     private let compactRoot = "41498041122156615907734201443800972360403159218673782910906735168768629395736"
     private let schema = #"{"schemaVersion":1,"typeFingerprint":"NoctiumCompositeTypeV1;t3;[b3;sBsU65535;]NoctiumCompositeLayoutV1;0;0;","layout":{"kind":"tuple","items":[{"kind":"bytes","length":3},{"kind":"scalar","leaf":{"kind":"bool"}},{"kind":"scalar","leaf":{"kind":"uint","maximum":"65535"}}]},"counts":{"leaves":5,"expandedNodes":7,"layoutNodes":4}}"#

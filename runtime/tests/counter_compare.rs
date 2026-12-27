@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Db, Plan};
+use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{json, Value as Json};
+use refusal::refused_in;
+use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
     env,
@@ -70,10 +71,12 @@ fn counter_comparison_checks_bounds_nested_guards_and_read_after_write() {
     let directory = artifacts();
     let oracle: Json =
         serde_json::from_slice(&std::fs::read(directory.join("compact.json")).unwrap()).unwrap();
-    assert!(oracle["compact"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.38.0 (d542da7d7")
+    );
     assert_eq!(oracle["standaloneReadAfterIncrement"], 300);
     assert_eq!(oracle["nestedReadAfterSeed"], 300);
     assert_eq!(oracle["inactiveMissingPath"], false);
@@ -88,12 +91,18 @@ fn counter_comparison_checks_bounds_nested_guards_and_read_after_write() {
         ])
     );
     assert_eq!(oracle["invalidThreshold"]["value"], outside);
-    assert_eq!(oracle["invalidThreshold"]["rootDiagnostic"], format!(
-        "CompactError: type error: inspect argument 1 (argument 2 as invoked from Typescript) at CounterCompare.compact line 7 char 1; expected value of type Uint<0..{outside}> but received {outside}n"
-    ));
-    assert_eq!(oracle["invalidThreshold"]["disabledNestedDiagnostic"], format!(
-        "CompactError: type error: inspectNested argument 3 (argument 4 as invoked from Typescript) at CounterCompare.compact line 22 char 1; expected value of type Uint<0..{outside}> but received {outside}n"
-    ));
+    assert_eq!(
+        oracle["invalidThreshold"]["rootDiagnostic"],
+        format!(
+            "CompactError: type error: inspect argument 1 (argument 2 as invoked from Typescript) at CounterCompare.compact line 7 char 1; expected value of type Uint<0..{outside}> but received {outside}n"
+        )
+    );
+    assert_eq!(
+        oracle["invalidThreshold"]["disabledNestedDiagnostic"],
+        format!(
+            "CompactError: type error: inspectNested argument 3 (argument 4 as invoked from Typescript) at CounterCompare.compact line 22 char 1; expected value of type Uint<0..{outside}> but received {outside}n"
+        )
+    );
     assert_eq!(oracle["invalidThreshold"]["absentOwner"], true);
     assert_eq!(oracle["invalidThreshold"]["statePreserved"], true);
     let (inspect, inspect_circuit) = fixture(&directory, "inspect");
@@ -185,16 +194,16 @@ fn counter_comparison_checks_bounds_nested_guards_and_read_after_write() {
     .unwrap();
     check(&inactive_missing, &nested_circuit).unwrap();
     assert_below(&inactive_missing, false);
-    assert!(
+    refused_in(
+        "active comparison of a missing nested counter must fail",
         prepare(
             &inspect_nested,
             &inputs(true, 301),
             &initial,
             parameters,
             address,
-        )
-        .is_err(),
-        "active comparison of a missing nested counter must fail"
+        ),
+        "missing map path key",
     );
 
     let StateValue::Array(slots) = initial.get_ref() else {
@@ -204,15 +213,15 @@ fn counter_comparison_checks_bounds_nested_guards_and_read_after_write() {
     let malformed = ChargedState::new(StateValue::Array(
         slots.insert(0, malformed_counter).unwrap(),
     ));
-    assert!(
+    refused_in(
+        "a Counter value with non-Bytes8 alignment must fail",
         prepare(
             &inspect,
             &inputs(true, 301),
             &malformed,
             parameters,
             address,
-        )
-        .is_err(),
-        "a Counter value with non-Bytes8 alignment must fail"
+        ),
+        "state cell alignment or encoding mismatch",
     );
 }

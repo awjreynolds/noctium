@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
@@ -25,13 +26,13 @@ struct CompactSpec {
 }
 
 #[test]
-#[ignore = "requires fresh NestedGenericForwarding Ledger 9/ZKIR 3.2.1 artifacts and compact.json"]
+#[ignore = "requires fresh NestedGenericForwarding artifacts and compact.json"]
 fn nested_type_and_natural_forwarding_matches_compact() -> Result<()> {
     let directory = PathBuf::from(env::var("NOCTIUM_NESTED_GENERIC_FORWARDING_DIR")?);
     let oracle: CompactOracle =
         serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
-    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle.runtime, "0.21.0");
+    assert!(oracle.compiler.starts_with("0.38.0 (d542da7d7"));
+    assert_eq!(oracle.runtime, "0.23.0");
     let metadata: Json = serde_json::from_reader(File::open(directory.join("noctium.json"))?)?;
     let operations = metadata["contracts"][0]["entrypoints"]
         .as_array()
@@ -156,7 +157,10 @@ fn nested_type_and_natural_forwarding_matches_compact() -> Result<()> {
         changed.returns[1].expression = Expr::Constant {
             value: (spec.bound.parse::<u64>()? + 1).to_string(),
         };
-        assert!(check(&run(&changed, &inputs)?, &relation).is_err());
+        refused(
+            run(&changed, &inputs)?.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }

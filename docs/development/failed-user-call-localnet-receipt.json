@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 2,
+  "source": [
+    "tests/UserClaim.lean"
+  ],
+  "sourceSha256": {
+    "tests/UserClaim.lean": "e07db077d11bb908a8c7dd3fd85583e0d06d73356adcae0d9f1a65e2fe51a932"
+  },
+  "revision": "edb7598affada3eee180a9bc9e2fc31d64dfe785",
+  "runtimeSources": {
+    "sha256": "5f371637155a20397f5f2d82410c9585c1d7fd326afe3ce4bb07aeeda248a15b",
+    "note": "For information only. This identifies the runtime sources that produced the run. No check compares it, and it does not show a match with a later runtime."
+  },
+  "program": {
+    "targetDirectory": "build/native-220/target",
+    "path": "debug/build/noctium-runtime/f4c73897a5f33cbb/out/noctium_runtime-f4c73897a5f33cbb",
+    "sha256": "a7d638f2a4969b785abf318b4ed11cf8cfd738356575b37798fb0bb47d362aaf"
+  },
+  "recordedOn": "2026-12-26",
+  "test": "failed_user_call_returns_the_night_and_keeps_the_fee",
+  "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
+  "network": {
+    "genesis": "1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+    "specVersion": 3000000,
+    "transactionVersion": 4
+  },
+  "artifacts": {
+    "claim": {
+      "source": "tests/UserClaim.lean",
+      "entrypoint": "UserClaim.claim",
+      "manifestSha256": "c1b9435722a36d71923da332ce81321df9f1f66878cfbd647777d0efd9ad662d",
+      "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+      "nativeZkirRevision": "57039d9cb4648424f563197b07be89dd198df704",
+      "k": 9,
+      "rows": 170,
+      "circuitSha256": "3292ae3574e2a9aeb284a720c5c9d09e0e1e1ab93cff99fc4e88ac7b5e87feea",
+      "impactPlanSha256": "2daf56540fc8188ae4a54994a3d00dbf90838fd7a761e980a68e514306fa6e1c",
+      "profileSha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
+      "proverKeySha256": "ce266fb5442a7c3f3eb2bc1f7d66fe92848a32ed80bd9a01933f8ad8ce49cf3f",
+      "verifierKeySha256": "5b01511e388039d95787288baf9da6aaf8555d210c122da2f0804fbd48e1ea5b"
+    }
+  },
+  "transactions": [
+    {
+      "event": "ContractDeploy",
+      "outcome": "TxApplied",
+      "height": 6,
+      "blockHash": "686025e30de862fd87ed7592c2fea4810116a394aec20030994f84c29d62a0a9",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "2bd12a88c46f59e2019a1a699cec0de5408c0ef0c887520d75c060623ac1372a",
+      "transactionId": "1e02b1937590fb5d16bc75f081d0fbf4fa420d3fcb93da94c42013efc7751218",
+      "contractAddress": "f8368d124fbe7b4e2028fe3584cea73a9f08856f93c33952932e491c1da3471c",
+      "stateBytes": 1532,
+      "stateSha256": "73574d24c4f5bf7fcbb882213ace5a0627ce0ba68c6b910904d5cbfde99721fb"
+    },
+    {
+      "event": "ContractCall",
+      "outcome": "TxApplied",
+      "height": 9,
+      "blockHash": "988a6d4726cea85fb231e741bde26edf2f0aa16e4ddb9e32600c7b636f1b64af",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "e03c8fa3ad56639ff4926a79a2c5147092ec18363e3058308678c076c312f753",
+      "transactionId": "81119c2bab73afb11c4abff376b9f49e145fc4cc77fda4f3e640209e1201ef93",
+      "contractAddress": "f8368d124fbe7b4e2028fe3584cea73a9f08856f93c33952932e491c1da3471c",
+      "stateBytes": 1600,
+      "stateSha256": "d6f0f78958676b3a6e3f939c4b9388f249e0893c7bb21235fa30a60bbbde3a42"
+    },
+    {
+      "event": "TxPartialSuccess",
+      "outcome": "TxPartialSuccess",
+      "height": 12,
+      "blockHash": "8089f1c7a5747ee89c4e39717f22bfd57e1fe10b49ab9cf6fa04d6a38bf4755f",
+      "extrinsicIndex": 4,
+      "extrinsicHash": "cd4242e78903246260c30a48080802b5d49c99018263b77c3b3c91e0ed6efd67",
+      "transactionId": "7fd26db239709a147aeac45ca7ffbd984fe88bb10ef0f25e24982ecfc2c9abe9",
+      "contractAddress": "f8368d124fbe7b4e2028fe3584cea73a9f08856f93c33952932e491c1da3471c",
+      "stateBytes": 1600,
+      "stateSha256": "d6f0f78958676b3a6e3f939c4b9388f249e0893c7bb21235fa30a60bbbde3a42"
+    }
+  ],
+  "acceptedClaim": "81119c2bab73afb11c4abff376b9f49e145fc4cc77fda4f3e640209e1201ef93",
+  "bundleManifestSha256": "c1b9435722a36d71923da332ce81321df9f1f66878cfbd647777d0efd9ad662d",
+  "contractAddress": "f8368d124fbe7b4e2028fe3584cea73a9f08856f93c33952932e491c1da3471c",
+  "contractUnchangedByFailedClaim": true,
+  "deploymentHeight": 6,
+  "dustPaidForFailedClaim": "283880446883339",
+  "failedCallParts": [
+    "fallible"
+  ],
+  "failedClaim": "7fd26db239709a147aeac45ca7ffbd984fe88bb10ef0f25e24982ecfc2c9abe9",
+  "failedClaimOutcome": "FailedInPart",
+  "k": 9,
+  "nightBalanceUnchanged": true,
+  "returnedNightGeneratesDust": true,
+  "spentNightCameBackAsNewCoin": true
+}

@@ -15,10 +15,10 @@ PAIR = DRIVER["PAIR"]
 COUNTER = DRIVER["COUNTER"]
 AUDIT = DRIVER["AUDIT"]
 CALLEE, CALLER = (DRIVER[key] for key in ("CALLEE", "CALLER"))
-START, URL, digest = (OLD[key] for key in ("START", "URL", "digest"))
+START, URL, COMPILER, digest = (OLD[key] for key in ("START", "URL", "COMPILER", "digest"))
 
 
-def bundle(root, operation, source):
+def bundle(root, operation, source, compiler=COMPILER):
     root.mkdir(exist_ok=True)
     names = [source, "noctium.json", operation + ".zkir", operation + ".impact.json", "entrypoint.verifier"]
     files = {}
@@ -31,7 +31,7 @@ def bundle(root, operation, source):
         destination.write_bytes(raw)
         files[name] = SDK["digest"](raw)
         entries.append({"name": name, "path": path, "sha256": files[name], "size": len(raw)})
-    raw = SDK["encoded"]({"entries": entries})
+    raw = SDK["encoded"]({"compiler": {"sourceDigest": compiler}, "entries": entries})
     (root / "manifest.json").write_bytes(raw)
     return {"bundle": str(root), "manifestSha256": SDK["digest"](raw)}, files
 
@@ -73,10 +73,25 @@ class PrivatePairReplay(unittest.TestCase):
                     "contractStateSha256": digest(143)},
             result={"total": "14", "route": callee["contractAddress"]},
         )
-        self.params = (self.root / "build/verified-params/ledger-9-zkir-321/bls_midnight_2p7")
+        self.params = (self.root / "build/verified-params/bls_midnight_2p9")
         self.params.parent.mkdir(parents=True)
         self.params.write_bytes(b"K7 fixture")
         self.enterContext(patch.dict(AUDIT, SRS=SDK["digest"](self.params.read_bytes())))
+        DRIVER["validate"](self.report, self.deployments)
+        self.audit = PAIR["inclusion_audit"](SDK["encoded"](self.report))
+
+    def test_record_needs_the_reader_that_decoded_both_states(self):
+        validate, reader = DRIVER["validate_recovered"], "the separate reader did not confirm this composed call"
+        record = {**self.report, "inclusionAudit": self.audit, "recovery": DRIVER["RECOVERY"]}
+        self.assertEqual(validate(record, self.deployments), DRIVER["validate"](self.report, self.deployments))
+        old_reader = DRIVER["MODULE"] + "sdk_pair_cold_audit"
+        for name, changed in (
+            ("missing", {key: value for key, value in record.items() if key != "inclusionAudit"}),
+            ("reader without the states", {**record, "inclusionAudit": {**self.audit, "case": old_reader}}),
+            ("other evidence", {**record, "callee": {**record["callee"], "contractStateSha256": digest(999)}}),
+        ):
+            with self.subTest(changed=name), self.assertRaisesRegex(ValueError, reader):
+                validate(changed, self.deployments)
 
     def test_rejects_crossed_caller_source(self):
         self.report["deployments"][1]["sourceSha256"] = self.source["sourceSha256"]
@@ -96,6 +111,24 @@ class PrivatePairReplay(unittest.TestCase):
         self.private.write_bytes(SDK["encoded"](settings))
         with self.assertRaisesRegex(ValueError, "wrong .* bundle pin"):
             DRIVER["deployment_evidence"](self.config, self.private, self.source)
+
+    def test_rejects_a_record_without_a_compiler(self):
+        for value in (None, "A" * 64):
+            self.report["compilerDigest"] = value
+            with self.assertRaisesRegex(ValueError, "the record names no compiler digest"):
+                DRIVER["validate"](self.report, self.deployments)
+        del self.report["compilerDigest"]
+        with self.assertRaisesRegex(ValueError, "the record names no compiler digest"):
+            DRIVER["validate"](self.report, self.deployments)
+
+    def test_a_run_refuses_a_caller_bundle_of_another_compiler(self):
+        private, _ = bundle(self.root / "private", CALLER, "tests/PairPrivateCaller.lean", "6" * 64)
+        self.private.write_bytes(SDK["encoded"]({CALLER: private}))
+        with (
+            patch.dict(DRIVER["run"].__globals__, CALLER_MANIFEST=private["manifestSha256"]),
+            self.assertRaisesRegex(ValueError, CALLER + " and .* name different compilers"),
+        ):
+            DRIVER["run"](self.work, self.config, self.registry, self.private, {}, True)
 
     def replay(self, *, fault=None, preflight=False, interrupt_writer=False):
         phases = []
@@ -138,6 +171,11 @@ class PrivatePairReplay(unittest.TestCase):
             if fault == "chain":
                 raise ValueError("chain differs")
 
+        external = subprocess.run
+
+        def run(command, **options):
+            return external(command, **options) if command[0] == "git" else rust(command, **options)
+
         def rust(command, *, cwd, env, **options):
             self.assertEqual(cwd, ROOT)
             self.assertEqual(command[-6:], ["--", "--exact", "--ignored", "--nocapture", "--color", "never"])
@@ -163,7 +201,7 @@ class PrivatePairReplay(unittest.TestCase):
                 if fault == "leak":
                     public["journal"] = {}
                 evidence.write_bytes(SDK["encoded"](public))
-            elif name == DRIVER["MODULE"] + "sdk_pair_cold_audit":
+            elif name == DRIVER["MODULE"] + "sdk_pair_state_audit":
                 phases.append("cold")
                 self.assertNotIn(DRIVER["JOURNAL_ENV"], env)
                 self.assertEqual(evidence.read_bytes(), SDK["encoded"](self.report))
@@ -209,7 +247,7 @@ class PrivatePairReplay(unittest.TestCase):
             patch.dict(AUDIT, capture_start=lambda _: dict(START)),
             patch.dict(PAIR, restart_binary=build_binary),
             patch.dict(DRIVER["INTERRUPTER"], interrupt=interrupt),
-            patch("subprocess.run", side_effect=rust),
+            patch("subprocess.run", side_effect=run),
         ):
             arguments = self.work, self.config, self.registry, self.private, env, preflight
             if fault is None:
@@ -230,7 +268,7 @@ class PrivatePairReplay(unittest.TestCase):
     def test_publication_requires_both_audits_and_three_restarts(self):
         phases, result = self.replay()
         self.assertEqual(phases[-8:], ["enter", "compose", "chain", "cold", "lost", "commit", "terminal", "exit"])
-        self.assertEqual(result, {**self.report, "recovery": {
+        self.assertEqual(result, {**self.report, "inclusionAudit": self.audit, "recovery": {
             "boundary": "callerCasSynced", "lostCasReply": True, "privateCommits": 2,
             "lostExchanges": 1, "commitExchanges": 2, "terminalExchanges": 0,
         }})
@@ -246,7 +284,7 @@ class PrivatePairReplay(unittest.TestCase):
         phases, result = self.replay(interrupt_writer=True)
         self.assertEqual(phases[-9:], ["build", "enter", "compose", "chain", "cold",
                                       "kill", "commit", "terminal", "exit"])
-        self.assertEqual(result, {**self.report, "recovery": {
+        self.assertEqual(result, {**self.report, "inclusionAudit": self.audit, "recovery": {
             "boundary": "callerCasSynced", "lostCasReply": True, "privateCommits": 2,
             "lostExchanges": 1, "commitExchanges": 2, "terminalExchanges": 0,
             "writerExit": "SIGKILL", "checkpoint": "afterCallerCasSyncBeforeReply",
@@ -266,6 +304,11 @@ class PrivatePairReplay(unittest.TestCase):
 
     def test_rejects_chain_fault(self):
         self.replay(fault="chain")
+
+    def test_refuses_to_publish_a_record_that_its_own_reader_refuses(self):
+        with (patch.dict(PAIR, inclusion_audit=lambda data: {}),
+              self.assertRaisesRegex(ValueError, "the separate reader did not confirm this composed call")):
+            self.replay()
 
     def test_rejects_cold_audit_failure(self):
         self.replay(fault="cold")
@@ -290,11 +333,11 @@ class PrivatePairReplay(unittest.TestCase):
 
 
 class PrivatePairRetained(unittest.TestCase):
-    INTERRUPTION = {}
+    INTERRUPTED = False
     PATH = ROOT / "docs/development/sdk-private-pair-finality.json"
-    PIN = "e8c71950979c33b62707f12b268ba8270f18e64a4104c5d8d2fb7d9e78b148b7"
+    PIN = "5e70aa90b3e9dd3780a64897a972f1ebef0d51ff852d9e12c51ebae2a63ade29"
     REFERENCE = ROOT / "docs/development/sdk-pair-callee-recovery.json"
-    REFERENCE_PIN = "3b31440b948f3321cc052e6386815b7a726df9f0a8991c2ee619a771f4c520b5"
+    REFERENCE_PIN = "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6"
 
     def setUp(self):
         self.raw = self.PATH.read_bytes()
@@ -306,27 +349,19 @@ class PrivatePairRetained(unittest.TestCase):
             {key: value for key, value in callee.items() if key not in {"receipt", "state"}},
             {
                 "operation": CALLER, "contractName": "TypedWitness.PairPrivateCaller", "entrypoint": "forward",
-                "manifestSha256": "3a6a0a9f14474190345ce86e26e6e81bec52e75b93a9c1f6930cd6a8c2043ff5",
+                "manifestSha256": "597db899a0e74585330fcb0cfe2616619f582f4c20e72342eb50be7ca53c4968",
                 "sourceSha256": "6856d66d61595ae3060944393972b507b744f306edc08cffe0a6c4604a587d04",
-                "compilerManifestSha256": "091d52dfd3741eb0e43073d2c4514bd82fbc7cdbeda09665805e559e161f9eb5",
-                "circuitSha256": "32edd62b6348f21d67dcb074b589ef8567bce24aba510f8526f7162dd3675184",
-                "planSha256": "d67d485a16840a84a413c715baa16fe085e889cbf7dc8e1f6cdbf6749a55de3f",
-                "verifierKeySha256": "21d3a1055b36414bb483e4d7e58868cc06111c24afe8f2941ee54872d78359f4",
-                "installedVerifierSha256": "21d3a1055b36414bb483e4d7e58868cc06111c24afe8f2941ee54872d78359f4",
+                "compilerManifestSha256": "2df7d65e928e46cdeb40c088a91a43e68ecc96ec2eadd6985301df2e03d17dd6",
+                "circuitSha256": "00bc65b746d6b04de69d9e4bcadcc526817da3f047c1981040b2afa99f69ee7f",
+                "planSha256": "3bd6e21fc38848c9f412fd6cdeb0581b9c8db2870845e2658cde607b13bfe204",
+                "verifierKeySha256": "486563b925b3f1820294a46ac42b544966b92c07f4fad9f23d8a8bf90a46a456",
+                "installedVerifierSha256": "486563b925b3f1820294a46ac42b544966b92c07f4fad9f23d8a8bf90a46a456",
             },
         )
+        self.check_public_record(self.report)
 
     def check_public_record(self, report):
-        recovery = report.get("recovery")
-        expected = {
-            "boundary": "callerCasSynced", "lostCasReply": True, "privateCommits": 2,
-            "lostExchanges": 1, "commitExchanges": 2, "terminalExchanges": 0, **self.INTERRUPTION,
-        }
-        DRIVER["require"](type(recovery) is dict and set(recovery) == set(expected)
-                          and all(type(recovery[key]) is type(value) and recovery[key] == value
-                                  for key, value in expected.items()), "unexpected recovery evidence")
-        return DRIVER["validate"]({key: value for key, value in report.items() if key != "recovery"},
-                                  self.deployments)
+        return DRIVER["validate_recovered"](report, self.deployments, interrupted=self.INTERRUPTED)
 
     def check_pin(self, data):
         DRIVER["require"](SDK["digest"](data) == self.PIN, "unexpected retained report digest")
@@ -379,26 +414,26 @@ class PrivatePairRetained(unittest.TestCase):
         ):
             with self.subTest(key=key):
                 fake = {**self.report, "recovery": {**self.report["recovery"], key: value}}
-                with self.assertRaisesRegex(ValueError, "unexpected recovery evidence"):
+                with self.assertRaisesRegex(ValueError, "wrong pair recovery summary"):
                     self.check_public_record(fake)
 
 
 class InterruptedPairRetained(PrivatePairRetained):
     PATH = ROOT / "docs/development/sdk-private-pair-interruption.json"
-    PIN = "7f95130171d6be03deb9819d03416a9eee1e3001edccdc64760f439bd713dab8"
-    INTERRUPTION = {"writerExit": "SIGKILL", "checkpoint": "afterCallerCasSyncBeforeReply"}
+    PIN = "edec538cb61a2b69826099ba6f0c8a26a8f0e2dee95d996e9d0ad32aa685ceb7"
+    INTERRUPTED = True
 
     def test_rejects_wrong_exit_and_checkpoint(self):
         for key, value in (("writerExit", "SIGTERM"), ("checkpoint", "afterCalleeCasSync")):
             with self.subTest(key=key):
                 recovery = {**self.report["recovery"], key: value}
-                with self.assertRaisesRegex(ValueError, "unexpected recovery evidence"):
+                with self.assertRaisesRegex(ValueError, "wrong pair recovery summary"):
                     self.check_public_record({**self.report, "recovery": recovery})
 
     def test_separate_funded_transaction(self):
         prior = DRIVER["ART"]["strict_json"](PrivatePairRetained.PATH.read_bytes(), "prior replay")
         self.assertNotEqual(self.report["call"]["transactionId"], prior["call"]["transactionId"])
-        with self.assertRaisesRegex(ValueError, "unexpected recovery evidence"):
+        with self.assertRaisesRegex(ValueError, "wrong pair recovery summary"):
             self.check_public_record(prior)
 
 

@@ -166,9 +166,9 @@ theorem approve_registered_keys (ctx : EvalContext) (env outputs values : EvalEn
   unfold runEffectsWithEnv at checks
   rw [List.foldlM_append] at checks
   obtain ⟨⟨middle, ledger⟩, before, checks⟩ := bind_ok checks
-  change runEffectsWithEnv (mintEffectContext ctx) keyChecks middle ledger = _ at checks
+  change runEffectsWithEnv ctx keyChecks middle ledger = _ at checks
   have frame := fun name ok =>
-    reads_preserve name (mintEffectContext ctx) rfl rfl prior
+    reads_preserve name ctx prior
       (values ++ env) middle (ConfidentialTokenBurn.initial state) ledger ok before
   obtain ⟨rfl, _⟩ := frame "accountId" (by with_unfolding_all rfl)
   have input (name : String) {v : Value} (given : env.lookup name = some v)
@@ -190,7 +190,7 @@ theorem approve_registered_keys (ctx : EvalContext) (env outputs values : EvalEn
       rcases listed with rfl | rfl | rfl | rfl <;> with_unfolding_all rfl
     exact (frame name ok).2.trans (unusedNames name listed)
   unfold keyChecks at checks
-  obtain ⟨_, _, first, checks⟩ := next_input (by rfl) checks
+  obtain ⟨_, _, first, checks⟩ := next_input checks
   obtain ⟨entries, a, b, root, ownerRecord, rfl, rfl⟩ := read_key ownerAt first
   obtain ⟨ha, checks⟩ := require_input checks
   obtain ⟨hb, checks⟩ := require_input checks
@@ -201,7 +201,7 @@ theorem approve_registered_keys (ctx : EvalContext) (env outputs values : EvalEn
     (by simp [List.lookup_append, fresh "storedOwnerKey_y" (by decide), List.lookup])
     (by simp [List.lookup_append, outY])
   subst a b
-  obtain ⟨_, _, second, checks⟩ := next_input (by rfl) checks
+  obtain ⟨_, _, second, checks⟩ := next_input checks
   obtain ⟨entries', c, d, root', spenderRecord, rfl, rfl⟩ :=
     read_key (account := spender) (by simp [List.lookup_append, spenderAt]) second
   cases Option.some.inj (root.symm.trans root')

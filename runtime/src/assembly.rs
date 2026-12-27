@@ -1,20 +1,27 @@
 //! Native assembly of private, unbalanced deploy/call intents. No proving or network.
 #[cfg(test)]
+mod composition_gas_tests;
+#[cfg(test)]
 mod mint_parent_replay;
 
 use crate::artifacts::{Role, VerifiedBundle};
+use crate::circuit_keys::{CircuitKeys, CircuitVerifier};
 #[cfg(test)]
 use crate::create_state;
 use crate::zkir::IrSource;
 use crate::{
-    Config, Db, Execution, LEDGER_REVISION, Plan, ZKIR_REVISION, field_value,
-    prepare_with_context_and_block_time,
+    Config, Db, Execution, LEDGER_REVISION, Plan, PreparationCursor, ZKIR_REVISION, field_value,
+    finish_preparation,
+    transaction_shape::{UserOffer, split_calls},
+    unshielded_caller::SnapshotUnshieldedSpendScope,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use base_crypto::time::Timestamp;
-use coin_structure::coin::{Commitment, PublicAddress};
+use coin_structure::coin::PublicAddress;
+#[cfg(feature = "localnet")]
+use coin_structure::contract::ContractAddress;
 use ledger::{
-    construct::{ContractCallPrototype, PreTranscript, partition_transcripts},
+    construct::{ContractCallPrototype, PreTranscript},
     structure::{
         ContractAction, ContractCall, ContractDeploy, Intent, LedgerParameters, ProofKind,
         ProofPreimageMarker, ProofPreimageVersioned, Signature, StandardTransaction,
@@ -38,15 +45,41 @@ use std::{
     ops::Deref,
     path::{Path, PathBuf},
 };
-use storage::storage::Map;
 use transient_crypto::{
     commitment::PedersenRandomness,
     curve::Fr,
-    proofs::{KeyLocation, ProofPreimage, ProverKey, VerifierKey, Zkir},
+    proofs::{KeyLocation, ParamsProverProvider, ProofPreimage, VerifierKey, Zkir},
 };
 
 pub type NativeIntent = Intent<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
-pub(crate) type BookedComIndices = Map<Commitment, u64, Db>;
+
+#[derive(Clone, Copy)]
+enum Caller<'a> {
+    Absent,
+    #[cfg(feature = "localnet")]
+    Contract(ContractAddress),
+    User(&'a SnapshotUnshieldedSpendScope<'a>),
+}
+
+impl Caller<'_> {
+    fn address(self) -> Option<PublicAddress> {
+        match self {
+            Self::Absent => None,
+            #[cfg(feature = "localnet")]
+            Self::Contract(address) => Some(PublicAddress::Contract(address)),
+            Self::User(scope) => Some(PublicAddress::User(scope.address())),
+        }
+    }
+
+    fn offer(self) -> Option<UserOffer> {
+        match self {
+            Self::Absent => None,
+            #[cfg(feature = "localnet")]
+            Self::Contract(_) => None,
+            Self::User(scope) => Some(scope.guaranteed_offer()),
+        }
+    }
+}
 
 /// One prepared source call and the initial ledger context used to replay it.
 pub struct CheckedNativeCall<'a> {
@@ -209,8 +242,8 @@ pub(crate) fn partition_composition(
         .iter()
         .map(|offer| offer.pre_transcript.clone())
         .collect();
-    let partitions = partition_transcripts(&pre_transcripts, parameters)
-        .map_err(|_| anyhow!("official native call forest partition failed"))?;
+    let partitions = split_calls(&pre_transcripts, None, parameters)
+        .context("official native call forest partition failed")?;
     ensure!(
         partitions.len() == offers.len(),
         "invalid native partition count"
@@ -305,6 +338,7 @@ pub fn assemble_checked_calls(
             output: call.execution.call_output()?,
             communication_commitment_rand: call.communication_commitment_rand,
             key_location: expected.key_location.clone(),
+            inner_proofs: expected.inner_proofs.clone(),
         });
         let ContractAction::Call(native) = &*intent
             .actions
@@ -350,14 +384,15 @@ fn empty_transcript(
     })
 }
 
-/// Explicit input bytes. Keys must come from a trusted, pinned key-generation step.
-/// The assembler checks native encodings and k, not cryptographic key/IR correspondence.
+/// Explicit input bytes. There is no key among them: the assembler makes both keys from the
+/// circuit after it has compared the circuit with the compiler's metadata.
 pub struct Inputs<'a> {
+    /// The bytes of the `noctium.json` that the compiler wrote with this plan and circuit.
+    pub metadata: &'a [u8],
     pub plan: &'a [u8],
     pub circuit: &'a [u8],
-    pub prover_key: &'a [u8],
-    pub verifier_key: &'a [u8],
-    pub ledger_parameters: &'a [u8],
+    /// The current ledger parameters of the chain that will run the call, as it returns them.
+    pub chain_parameters: &'a [u8],
     pub config: &'a [u8],
     pub ttl_unix: u64,
 }
@@ -411,6 +446,10 @@ fn nonzero_random(rng: &mut (impl Rng + CryptoRng)) -> Result<Fr> {
     }
     Err(anyhow!("host entropy rejected"))
 }
+#[cfg_attr(
+    not(feature = "localnet"),
+    allow(dead_code, reason = "only a relay pair reads the call context back")
+)]
 struct Built {
     initial: ContractState<Db>,
     predicted: ContractState<Db>,
@@ -427,6 +466,7 @@ struct Built {
 }
 
 /// Checked execution data retained only while assembling a relay/destination pair.
+#[cfg(feature = "localnet")]
 pub(crate) struct CheckedCurrentStateCall {
     pub(crate) execution: Execution,
     pub(crate) initial_context: QueryContext<Db>,
@@ -640,11 +680,14 @@ pub fn prepare_constructor_deployment(
     plan: &Plan,
     arguments: &BTreeMap<String, Json>,
     expected_operations: &[String],
-    operations: Vec<(String, ContractOperation)>,
+    operations: Vec<(String, CircuitVerifier)>,
     host: crate::constructor::ConstructorHost<'_>,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<(ContractDeploy<Db>, crate::host::Runtime)> {
-    let operations = checked_operation_names(expected_operations, operations)?;
+    let operations = operations
+        .into_iter()
+        .map(|(name, key)| (name, key.operation()));
+    let operations = checked_operation_names(expected_operations, operations.collect())?;
     ensure!(
         operations.contains_key(&plan.entrypoint),
         "selected operation missing from contract"
@@ -690,41 +733,6 @@ pub(crate) fn prepare_operation_map_deployment_target(
     })
 }
 
-/// Prepare a V2 deployment using only the canonical cursor-zero state derived
-/// from the nominated owner, session, and expected root. This builds a local
-/// intent; it does not submit or authorize the deployer as owner.
-#[cfg(feature = "zkir-330")]
-pub fn prepare_paged_opaque_v2_deployment_target(
-    plan: &Plan,
-    contract: &str,
-    initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
-    expected_operations: &[String],
-    operations: Vec<(String, ContractOperation)>,
-    ttl: u64,
-    rng: &mut (impl Rng + CryptoRng),
-) -> Result<PreparedOperationMapDeployment> {
-    ensure!(ttl > 0, "TTL must be explicit Unix seconds");
-    ensure!(
-        !contract.is_empty() && contract.len() <= 4096,
-        "invalid contract name"
-    );
-    ensure!(valid_operation_name(&plan.entrypoint), "invalid entrypoint");
-    let operations = checked_operation_names(expected_operations, operations)?;
-    ensure!(
-        operations.contains_key(&plan.entrypoint),
-        "selected operation missing from contract"
-    );
-    let data = crate::constructor::construct_paged_opaque_v2_initial_state(plan, initialization)?;
-    let deployment = deployment_with_operations(data, operations, rng);
-    let address = hex::encode(deployment.address().0.0);
-    let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
-    Ok(PreparedOperationMapDeployment {
-        intent,
-        address,
-        contract: contract.to_owned(),
-    })
-}
-
 fn contract_initial_state(
     plan: &Plan,
     state: &BTreeMap<String, Json>,
@@ -750,12 +758,12 @@ fn contract_initial_state(
 pub(crate) fn prepare_deployment_target(
     plan: &Plan,
     state: &BTreeMap<String, Json>,
-    verifier: VerifierKey,
+    verifier: &CircuitVerifier,
     ttl: u64,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<PreparedDeployment> {
     ensure!(ttl > 0, "TTL must be explicit Unix seconds");
-    let operation = ContractOperation::new(Some(verifier), None);
+    let operation = verifier.operation();
     let (initial, _) = contract_initial_state(plan, state, &operation)?;
     let deployment = ContractDeploy::new(rng, initial);
     let address = hex::encode(deployment.address().0.0);
@@ -792,7 +800,6 @@ fn build_with_rng(
     ensure!(ttl > 0, "TTL must be explicit Unix seconds");
     let (initial, entry) = contract_initial_state(plan, &config.state, &operation)?;
     let deployment = ContractDeploy::new(&mut rng, initial.clone());
-    let com_indices = Map::new();
     build_for_deployment(
         plan,
         config,
@@ -805,8 +812,7 @@ fn build_with_rng(
         deployment,
         None,
         block,
-        &com_indices,
-        None,
+        Caller::Absent,
         None,
         &mut rng,
     )
@@ -824,17 +830,16 @@ fn build_for_deployment(
     deployment: ContractDeploy<Db>,
     retained_intent: Option<&NativeIntent>,
     block: Option<&BlockContext>,
-    com_indices: &BookedComIndices,
-    caller: Option<PublicAddress>,
+    caller: Caller<'_>,
     communication_commitment_rand: Option<Fr>,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<Built> {
     ensure!(ttl > 0, "TTL must be explicit Unix seconds");
+    let user_offer = caller.offer();
     let address = deployment.address();
     let mut context = QueryContext::new(initial.data.clone(), address);
     context.call_context.balance = initial.balance.clone();
-    context.call_context.caller = caller;
-    context.call_context.com_indices = com_indices.clone();
+    context.call_context.caller = caller.address();
     // prepare's zero-randomness preimage is diagnostic only. Reuse only its
     // evaluated program and private fields, then repartition for this commitment.
     if let Some(block) = block {
@@ -844,12 +849,15 @@ fn build_for_deployment(
         context.call_context.last_block_time = block.last_block_time;
     }
     let initial_context = context.clone();
-    let evaluated = prepare_with_context_and_block_time(
-        plan,
-        &config.inputs,
-        context.clone(),
-        parameters,
-        block.is_some(),
+    let evaluated = finish_preparation(
+        PreparationCursor::from_context(
+            plan,
+            &config.inputs,
+            context.clone(),
+            parameters,
+            block.is_some(),
+        )?
+        .paid_by(user_offer.clone()),
     )?;
     let call_input = evaluated.call_input()?;
     let call_output = evaluated.call_output()?;
@@ -863,15 +871,16 @@ fn build_for_deployment(
         call_output.clone(),
         randomness,
     );
-    let mut partitions = partition_transcripts(
+    let mut partitions = split_calls(
         &[PreTranscript {
             context: context.clone(),
             program: evaluated.program.clone(),
             comm_comm: Some(commitment),
         }],
+        user_offer.as_ref(),
         parameters,
     )
-    .map_err(|_| anyhow!("native transaction partition failed"))?;
+    .context("native transaction partition failed")?;
     ensure!(partitions.len() == 1, "expected one call partition");
     let (mut guaranteed, fallible) = partitions.pop().unwrap();
     let mut after = context;
@@ -934,6 +943,7 @@ fn build_for_deployment(
         output: call_output,
         communication_commitment_rand: randomness,
         key_location: KeyLocation(Cow::Owned(plan.entrypoint.clone())),
+        inner_proofs: evaluated.preimage.inner_proofs.clone(),
     };
     let ttl = Timestamp::from_secs(ttl);
     let deploy = match retained_intent {
@@ -1008,8 +1018,7 @@ pub(crate) fn prepare_call_for_target(
         (**deployment).clone(),
         Some(&target.intent),
         None,
-        &Map::new(),
-        None,
+        Caller::Absent,
         None,
         rng,
     )?;
@@ -1044,7 +1053,6 @@ pub(crate) fn prepare_call_for_current_state(
         target,
         &ready,
         current,
-        &Map::new(),
         None,
         None,
         rng,
@@ -1066,9 +1074,8 @@ pub(crate) fn prepare_call_for_ready_state(
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
     current: &ContractState<Db>,
-    com_indices: &BookedComIndices,
     block: Option<&BlockContext>,
-    caller: Option<PublicAddress>,
+    unshielded_scope: Option<&SnapshotUnshieldedSpendScope<'_>>,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<(NativeIntent, ContractState<Db>, Execution)> {
     let built = build_ready_state_call(
@@ -1083,15 +1090,15 @@ pub(crate) fn prepare_call_for_ready_state(
         target,
         ready,
         current,
-        com_indices,
         block,
-        caller,
+        unshielded_scope.map_or(Caller::Absent, Caller::User),
         None,
         rng,
     )?;
     Ok((built.call, built.predicted, built.execution))
 }
 
+#[cfg(feature = "localnet")]
 pub(crate) fn prepare_checked_call_for_ready_state(
     plan: &Plan,
     contract: &str,
@@ -1104,8 +1111,7 @@ pub(crate) fn prepare_checked_call_for_ready_state(
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
     current: &ContractState<Db>,
-    com_indices: &BookedComIndices,
-    caller: Option<PublicAddress>,
+    caller: Option<ContractAddress>,
     communication_commitment_rand: Option<Fr>,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<CheckedCurrentStateCall> {
@@ -1121,9 +1127,8 @@ pub(crate) fn prepare_checked_call_for_ready_state(
         target,
         ready,
         current,
-        com_indices,
         None,
-        caller,
+        caller.map_or(Caller::Absent, Caller::Contract),
         communication_commitment_rand,
         rng,
     )?;
@@ -1148,9 +1153,8 @@ fn build_ready_state_call(
     target: &PreparedOperationMapDeployment,
     ready: &ContractState<Db>,
     current: &ContractState<Db>,
-    com_indices: &BookedComIndices,
     block: Option<&BlockContext>,
-    caller: Option<PublicAddress>,
+    caller: Caller<'_>,
     communication_commitment_rand: Option<Fr>,
     rng: &mut (impl Rng + CryptoRng),
 ) -> Result<Built> {
@@ -1199,7 +1203,6 @@ fn build_ready_state_call(
         (**deployment).clone(),
         Some(target.intent()),
         block,
-        com_indices,
         caller,
         communication_commitment_rand,
         rng,
@@ -1216,7 +1219,7 @@ pub(crate) fn prepare_call(
     plan: &Plan,
     config: &Config,
     parameters: &LedgerParameters,
-    verifier: VerifierKey,
+    verifier: &CircuitVerifier,
     circuit: &IrSource,
     ttl: u64,
     block: Option<&BlockContext>,
@@ -1226,7 +1229,7 @@ pub(crate) fn prepare_call(
         plan,
         config,
         parameters,
-        ContractOperation::new(Some(verifier), None),
+        verifier.operation(),
         circuit,
         ttl,
         block,
@@ -1241,6 +1244,7 @@ struct OutputDirectory {
 }
 impl OutputDirectory {
     fn new(path: &Path) -> Result<Self> {
+        #[cfg_attr(not(unix), allow(unused_mut, reason = "only Unix sets a mode"))]
         let mut options = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -1256,6 +1260,7 @@ impl OutputDirectory {
         })
     }
     fn directory(&self, name: &str) -> Result<()> {
+        #[cfg_attr(not(unix), allow(unused_mut, reason = "only Unix sets a mode"))]
         let mut options = fs::DirBuilder::new();
         #[cfg(unix)]
         {
@@ -1289,45 +1294,44 @@ impl Drop for OutputDirectory {
 
 /// Validate and assemble before creating the private output directory. Never overwrites.
 /// Output intents contain witness material and require private storage.
-pub fn assemble(inputs: Inputs<'_>, output: &Path) -> Result<Json> {
+pub fn assemble(
+    inputs: Inputs<'_>,
+    parameters: &impl ParamsProverProvider,
+    output: &Path,
+) -> Result<Json> {
+    assemble_with_keys(inputs, output, |entry, circuit| {
+        CircuitKeys::derive(entry, circuit, parameters)
+    })
+}
+
+fn assemble_with_keys(
+    inputs: Inputs<'_>,
+    output: &Path,
+    make_keys: impl FnOnce(&str, &IrSource) -> Result<CircuitKeys>,
+) -> Result<Json> {
     ensure!(
-        inputs.plan.len() <= 1_048_576
+        inputs.metadata.len() <= 4_194_304
+            && inputs.plan.len() <= 1_048_576
             && inputs.config.len() <= 1_048_576
             && inputs.circuit.len() <= 4_194_304
-            && inputs.ledger_parameters.len() <= 1_048_576
-            && inputs.prover_key.len() <= 134_217_728
-            && inputs.verifier_key.len() <= 1_048_576,
+            && inputs.chain_parameters.len() <= 1_048_576,
         "assembly input limit exceeded"
     );
     ensure!(!output.exists(), "output directory already exists");
-    let plan: Plan = serde_json::from_slice(inputs.plan).context("invalid source plan")?;
+    let (plan, circuit) =
+        crate::compiler_record::load_files(inputs.metadata, inputs.plan, inputs.circuit)?;
     ensure!(
         crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref()),
         "plan target differs from linked native profile"
     );
     let config = crate::parse_private_config(inputs.config)?;
-    let parameters: LedgerParameters =
-        decode(inputs.ledger_parameters).context("invalid ledger parameters")?;
-    let circuit = IrSource::load(inputs.circuit).context("invalid native circuit")?;
+    let parameters = crate::chain_parameters::decode_chain_parameters(inputs.chain_parameters)?;
     ensure!(
         circuit.do_communications_commitment,
         "circuit must bind communication commitment"
     );
-    let prover: ProverKey<IrSource> =
-        decode(inputs.prover_key).context("invalid native prover key")?;
-    let raw = prover
-        .init()
-        .map_err(|_| anyhow!("native prover key initialization failed"))?;
-    ensure!(
-        raw.k() == circuit.k(),
-        "prover key and circuit size mismatch"
-    );
-    let verifier: VerifierKey =
-        decode(inputs.verifier_key).context("invalid native verifier key")?;
-    verifier
-        .init()
-        .map_err(|_| anyhow!("native verifier key initialization failed"))?;
-    let operation = ContractOperation::new(Some(verifier), None);
+    let keys = make_keys(&plan.entrypoint, &circuit)?;
+    let operation = keys.verifier_key.operation();
     let operation_bytes = bytes(&operation)?;
     let built = build(
         &plan,
@@ -1361,19 +1365,13 @@ pub fn assemble(inputs: Inputs<'_>, output: &Path) -> Result<Json> {
             && hex::encode(deployment.address().0.0) == built.address,
         "serialized deployment state mismatch"
     );
-    let summary = json!({"qualification":"native Rust constructor preimage checked; no proof or ledger acceptance","runtime":"native Rust","nodeInvoked":false,"address":built.address,"entrypoint":plan.entrypoint,"k":circuit.k(),"operationBytes":operation_bytes.len(),"operations":built.operations,"guaranteedOps":built.guaranteed,"fallibleOps":built.fallible,"ttlUnix":inputs.ttl_unix,"sourcePlanSha256":digest(inputs.plan),"nativeCircuitSha256":digest(inputs.circuit),"ledgerParametersSha256":digest(inputs.ledger_parameters),"initialStateSha256":digest(&initial_bytes),"predictedStateSha256":digest(&predicted_bytes),"ledgerRevision":LEDGER_REVISION,"zkirRevision":ZKIR_REVISION,"zkirRelease":crate::profile::RELEASE,"runtimeProfile":crate::profile::ABI,"officialConstructorPreimageChecked":true,"nativeSerializationRoundtrip":true,"freshCryptographicRandomness":true,"keyPairAssociationVerified":false,"cryptographicProofGenerated":false,"transactionSubmitted":false});
+    let summary = json!({"qualification":"native Rust constructor preimage checked; no proof or ledger acceptance","runtime":"native Rust","nodeInvoked":false,"address":built.address,"entrypoint":plan.entrypoint,"k":circuit.k(),"operationBytes":operation_bytes.len(),"operations":built.operations,"guaranteedOps":built.guaranteed,"fallibleOps":built.fallible,"ttlUnix":inputs.ttl_unix,"sourcePlanSha256":digest(inputs.plan),"nativeCircuitSha256":digest(inputs.circuit),"ledgerParametersSha256":digest(inputs.chain_parameters),"initialStateSha256":digest(&initial_bytes),"predictedStateSha256":digest(&predicted_bytes),"ledgerRevision":LEDGER_REVISION,"zkirRevision":ZKIR_REVISION,"zkirRelease":crate::profile::RELEASE,"runtimeProfile":crate::profile::ABI,"officialConstructorPreimageChecked":true,"nativeSerializationRoundtrip":true,"freshCryptographicRandomness":true,"keysMadeFromCircuit":true,"cryptographicProofGenerated":false,"transactionSubmitted":false});
     let mut directory = OutputDirectory::new(output)?;
     directory.directory("keys")?;
     directory.directory("zkir")?;
     for (name, value) in [
-        (
-            format!("keys/{}.prover", plan.entrypoint),
-            inputs.prover_key.to_vec(),
-        ),
-        (
-            format!("keys/{}.verifier", plan.entrypoint),
-            inputs.verifier_key.to_vec(),
-        ),
+        (format!("keys/{}.prover", plan.entrypoint), keys.prover),
+        (format!("keys/{}.verifier", plan.entrypoint), keys.verifier),
         (
             format!("zkir/{}.zkir", plan.entrypoint),
             inputs.circuit.to_vec(),
@@ -1387,9 +1385,10 @@ pub fn assemble(inputs: Inputs<'_>, output: &Path) -> Result<Json> {
             "constructor-preimage.bin".into(),
             bytes(real_preimage(&call)?)?,
         ),
+        ("noctium.json".into(), inputs.metadata.to_vec()),
         ("source-plan.json".into(), inputs.plan.to_vec()),
         ("runtime-config.json".into(), inputs.config.to_vec()),
-        ("ledger.params".into(), inputs.ledger_parameters.to_vec()),
+        ("ledger.params".into(), inputs.chain_parameters.to_vec()),
         (
             "native-contract.json".into(),
             serde_json::to_vec_pretty(&summary)?,
@@ -1401,31 +1400,92 @@ pub fn assemble(inputs: Inputs<'_>, output: &Path) -> Result<Json> {
     Ok(summary)
 }
 
+/// Check that the files a deployment submits belong to an already checked plan and circuit.
+///
+/// `read` returns the bytes of a file in an assembled directory. The keys, the binary circuit
+/// and both intents reach the ledger or the prover. The plan and circuit text do not.
+pub fn check_submitted_files(
+    plan: &Plan,
+    circuit: &IrSource,
+    state: &BTreeMap<String, Json>,
+    address: &str,
+    parameters: &impl ParamsProverProvider,
+    read: impl Fn(&str) -> Result<Vec<u8>>,
+) -> Result<()> {
+    let entrypoint = &plan.entrypoint;
+    ensure!(
+        read(&format!("zkir/{entrypoint}.bzkir"))? == bytes(circuit)?,
+        "binary circuit differs from the checked circuit"
+    );
+    let keys = CircuitKeys::derive(entrypoint, circuit, parameters)?;
+    keys.check(
+        &read(&format!("keys/{entrypoint}.prover"))?,
+        &read(&format!("keys/{entrypoint}.verifier"))?,
+    )?;
+
+    let operation = keys.verifier_key.operation();
+    let (expected, _) = contract_initial_state(plan, state, &operation)?;
+    let deploy: NativeIntent =
+        decode(&read("deploy-intent.bin")?).context("invalid deployment intent")?;
+    let mut actions = deploy.actions.iter_deref();
+    let (Some(ContractAction::Deploy(deployment)), None) = (actions.next(), actions.next()) else {
+        return Err(anyhow!(
+            "deployment intent must hold exactly one deployment"
+        ));
+    };
+    ensure!(
+        bytes(&deployment.initial_state)? == bytes(&expected)?,
+        "deployment intent holds another initial state or verifier key than the checked circuit"
+    );
+    ensure!(
+        hex::encode(deployment.address().0.0) == address,
+        "deployment intent has another contract address"
+    );
+
+    let call: NativeIntent = decode(&read("call-intent.bin")?).context("invalid call intent")?;
+    let preimage = real_preimage(&call)?;
+    preimage
+        .check(circuit)
+        .map_err(|_| anyhow!("call intent does not satisfy the checked circuit"))?;
+    let Some(ContractAction::Call(call)) = call.actions.iter_deref().next() else {
+        return Err(anyhow!("call intent must hold exactly one call"));
+    };
+    ensure!(
+        hex::encode(call.address.0.0) == address && call.entry_point.0 == entrypoint.as_bytes(),
+        "call intent names another contract or entrypoint"
+    );
+    Ok(())
+}
+
 /// Assemble exclusively from retained, verified public payloads and separate private inputs.
 /// Callers authenticate the bundle with an external trusted manifest digest at verification.
+/// The bundle's own keys must be the ones that its circuit yields.
 pub fn assemble_verified(
     bundle: &VerifiedBundle,
     private_config: &[u8],
+    chain_parameters: &[u8],
     ttl_unix: u64,
+    parameters: &impl ParamsProverProvider,
     output: &Path,
 ) -> Result<Json> {
-    assemble(
+    assemble_with_keys(
         Inputs {
+            metadata: bundle.file(Role::Metadata)?,
             plan: bundle.file(Role::Plan)?,
             circuit: bundle.file(Role::Circuit)?,
-            prover_key: bundle.file(Role::ProverKey)?,
-            verifier_key: bundle.file(Role::VerifierKey)?,
-            ledger_parameters: bundle.file(Role::LedgerParameters)?,
+            chain_parameters,
             config: private_config,
             ttl_unix,
         },
         output,
+        |_, _| Ok(bundle.derive_checked_keys(parameters)?),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::refusal::refused;
     struct ConstantRng(u8, usize);
     impl rand::RngCore for ConstantRng {
         fn next_u32(&mut self) -> u32 {
@@ -1476,7 +1536,7 @@ mod tests {
     fn selected_fixture_json() -> Json {
         let mut value: Json =
             serde_json::from_str(include_str!("../tests/fixtures/unsigned/plan.json")).unwrap();
-        if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
+        {
             value["target"] = json!(crate::profile::NAME);
             value["targetProfile"] = crate::profile::target_json();
         }
@@ -1485,28 +1545,20 @@ mod tests {
     fn selected_fixture_plan() -> Plan {
         serde_json::from_value(selected_fixture_json()).unwrap()
     }
+    fn fixture_circuit() -> Vec<u8> {
+        let mut circuit: Json =
+            serde_json::from_slice(include_bytes!("../tests/fixtures/unsigned/circuit.zkir"))
+                .unwrap();
+        circuit["version"] = crate::profile::zkir_version();
+        circuit.to_string().into_bytes()
+    }
     fn sample() -> (Plan, Config, IrSource) {
         (selected_fixture_plan(),
          serde_json::from_value(json!({"inputs":{"left":"255","right":"255","expected":"510"},"state":{"total":"0"}})).unwrap(),
-         IrSource::load(include_bytes!("../tests/fixtures/unsigned/circuit.zkir").as_slice()).unwrap())
+         IrSource::load(fixture_circuit().as_slice()).unwrap())
     }
-    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn prepared_composition_offer_case() -> (Execution, IrSource, QueryContext<Db>) {
-        let (plan, config, source_circuit) = sample();
-        #[cfg(feature = "zkir-330")]
-        let mut plan = plan;
-        #[cfg(feature = "zkir-321")]
-        let plan = plan;
-        let mut relation = serde_json::to_value(source_circuit).unwrap();
-        relation["version"] = json!({
-            "major": 3,
-            "minor": if cfg!(feature = "zkir-330") { 3 } else { 2 }
-        });
-        #[cfg(feature = "zkir-330")]
-        {
-            plan.native_relation = Some(relation.clone());
-        }
-        let circuit = IrSource::load(serde_json::to_vec(&relation).unwrap().as_slice()).unwrap();
+        let (plan, config, circuit) = sample();
         let initial_context = QueryContext::new(
             create_state(&plan, &config.state).unwrap(),
             coin_structure::contract::ContractAddress::default(),
@@ -1526,55 +1578,7 @@ mod tests {
             .map(|name| (name.to_string(), ContractOperation::new(None, None)))
             .collect()
     }
-    #[cfg(feature = "zkir-330")]
-    #[test]
-    fn direct_composition_offer_requires_the_bound_native_relation() {
-        let (execution, circuit, initial_context) = prepared_composition_offer_case();
-        let checked = CheckedNativeCall {
-            execution: &execution,
-            circuit: &circuit,
-            initial_context: initial_context.clone(),
-            entry_point: EntryPointBuf(b"apply".to_vec()),
-            communication_commitment_rand: Fr::from(42u64),
-        };
-        assert!(
-            checked
-                .composition_offer(&ledger::structure::INITIAL_PARAMETERS)
-                .is_ok()
-        );
 
-        let mut changed_relation = serde_json::to_value(&circuit).unwrap();
-        changed_relation["version"] = json!({"major": 3, "minor": 3});
-        changed_relation["instructions"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({
-                "output": "%unused_relation_change",
-                "op": "add",
-                "a": "0x01",
-                "b": "0x01"
-            }));
-        let changed_circuit =
-            IrSource::load(serde_json::to_vec(&changed_relation).unwrap().as_slice()).unwrap();
-        assert!(execution.preimage.check(&changed_circuit).is_ok());
-        let changed_call = CheckedNativeCall {
-            execution: &execution,
-            circuit: &changed_circuit,
-            initial_context,
-            entry_point: EntryPointBuf(b"apply".to_vec()),
-            communication_commitment_rand: Fr::from(42u64),
-        };
-        let error = match changed_call.composition_offer(&ledger::structure::INITIAL_PARAMETERS) {
-            Ok(_) => panic!("a checker-accepted relation outside the compiler binding must fail"),
-            Err(error) => error,
-        };
-        assert!(
-            format!("{error:#}")
-                .contains("native relation differs from bound paged OpaqueBytes plan")
-        );
-    }
-
-    #[cfg(feature = "zkir-321")]
     #[test]
     fn direct_composition_offer_keeps_321_behavior() {
         let (execution, circuit, initial_context) = prepared_composition_offer_case();
@@ -1639,7 +1643,6 @@ mod tests {
         assert_eq!(decoded.ttl.to_secs(), 2_000_000_000);
     }
     // The recorded claim plan and circuit are pinned to the 3.2.1 target.
-    #[cfg(feature = "zkir-321")]
     #[test]
     fn pure_call_retains_the_transcript_required_by_ledger_sequencing() {
         let plan: Plan = serde_json::from_slice(include_bytes!(
@@ -1714,8 +1717,14 @@ mod tests {
         {
             let directory = OutputDirectory::new(&path).unwrap();
             directory.write("private.bin", b"synthetic").unwrap();
-            assert!(OutputDirectory::new(&path).is_err());
-            assert!(directory.write("private.bin", b"replacement").is_err());
+            refused(
+                OutputDirectory::new(&path),
+                "output directory must be new: File exists",
+            );
+            refused(
+                directory.write("private.bin", b"replacement"),
+                "File exists",
+            );
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -1742,35 +1751,112 @@ mod tests {
         assert!(
             assemble(
                 Inputs {
+                    metadata: b"{}",
                     plan: b"{}",
                     circuit: b"{}",
-                    prover_key: b"",
-                    verifier_key: b"",
-                    ledger_parameters: b"",
+                    chain_parameters: b"",
                     config: b"{}",
                     ttl_unix: 2_000_000_000
                 },
+                &NoParameters,
                 &path
             )
             .is_err()
         );
         assert!(!path.exists());
     }
+    use transient_crypto::proofs::ParamsProver;
+    struct NoParameters;
+    impl ParamsProverProvider for NoParameters {
+        async fn get_params(&self, _: u8) -> std::io::Result<ParamsProver> {
+            Err(std::io::Error::other("no parameters"))
+        }
+    }
+
+    /// The metadata a compiler would write for these files.
+    fn recorded(plan: &[u8], circuit: &[u8]) -> Vec<u8> {
+        let digest = crate::artifacts::digest;
+        let entry = json!({"name": "apply", "nativePlanSha256": digest(plan),
+            "nativeCircuitSha256": digest(circuit)});
+        let contract = json!({"name": "BoundedScalars", "entrypoints": [entry]});
+        json!({"schemaVersion": crate::compiler_record::METADATA_VERSION,
+            "stateLayout": crate::state_layout::supported_json(), "contracts": [contract]})
+        .to_string()
+        .into_bytes()
+    }
+    #[test]
+    fn assembly_refuses_a_circuit_or_plan_that_the_compiler_did_not_record() {
+        let path =
+            std::env::temp_dir().join(format!("noctium-assembly-record-{}", OsRng.r#gen::<u64>()));
+        let plan = serde_json::to_vec(&selected_fixture_json()).unwrap();
+        let circuit = fixture_circuit();
+        let circuit = circuit.as_slice();
+        let mut weaker: Json = serde_json::from_slice(circuit).unwrap();
+        let steps = weaker["instructions"].as_array_mut().unwrap();
+        let last = steps
+            .iter()
+            .rposition(|step| step["op"] == "assert")
+            .unwrap();
+        steps.remove(last);
+        let mut other = selected_fixture_json();
+        other["operations"].as_array_mut().unwrap().pop();
+        let metadata = recorded(&plan, circuit);
+        let refusal = |metadata: &[u8], plan: &[u8], circuit: &[u8]| {
+            let inputs = Inputs {
+                metadata,
+                plan,
+                circuit,
+                chain_parameters: b"",
+                config: b"{}",
+                ttl_unix: 2_000_000_000,
+            };
+            let error = assemble(inputs, &NoParameters, &path)
+                .unwrap_err()
+                .to_string();
+            assert!(!path.exists());
+            error
+        };
+        let weaker = weaker.to_string().into_bytes();
+        let other = other.to_string().into_bytes();
+        for (reason, error) in [
+            (
+                "circuit differs from the compiler record",
+                refusal(&metadata, &plan, &weaker),
+            ),
+            (
+                "plan differs from the compiler record",
+                refusal(&metadata, &other, circuit),
+            ),
+            (
+                "unsupported compiler metadata version",
+                refusal(b"{}", &plan, circuit),
+            ),
+            // The recorded files pass, and assembly stops at the next input.
+            (
+                "invalid private configuration (line 1, column 2)",
+                refusal(&metadata, &plan, circuit),
+            ),
+        ] {
+            assert_eq!(error, reason);
+        }
+    }
     #[test]
     fn malformed_private_config_discards_value_bearing_parser_cause() {
         let path =
             std::env::temp_dir().join(format!("noctium-assembly-privacy-{}", OsRng.r#gen::<u64>()));
         let selected_plan = serde_json::to_vec(&selected_fixture_json()).unwrap();
+        let circuit = fixture_circuit();
+        let circuit = circuit.as_slice();
         let error = assemble(
             Inputs {
+                metadata: &recorded(&selected_plan, circuit),
                 plan: &selected_plan,
-                circuit: b"{}",
-                prover_key: b"",
-                verifier_key: b"",
-                ledger_parameters: b"",
+                circuit,
+                chain_parameters: b"",
                 config: br#"{"inputs":"SENTINEL_SECRET_PRIVATE_CONFIG","state":{}}"#,
                 ttl_unix: 2_000_000_000,
             },
+            &NoParameters,
             &path,
         )
         .unwrap_err();
@@ -1786,56 +1872,64 @@ mod tests {
         assert!(!path.exists());
     }
 
-    #[cfg(feature = "zkir-321")]
+    fn input(variable: &str) -> Result<PathBuf> {
+        std::env::var_os(variable)
+            .map(PathBuf::from)
+            .ok_or_else(|| anyhow!("missing input: set {variable}"))
+    }
+
     #[test]
-    #[ignore = "requires fresh ConstructorPreflight artifacts and pinned K7 parameters"]
+    #[ignore = "requires fresh ConstructorPreflight artifacts and pinned K9 parameters"]
     fn constructor_deployment_bytes_match_both_targets() -> Result<()> {
+        check_constructor_deployments(None)
+    }
+
+    #[test]
+    #[ignore = "needs ConstructorPreflight output, the K9 parameters and the frames of constructor-frames.mjs"]
+    fn constructor_deployment_bytes_match_the_sdk_frames() -> Result<()> {
+        let frames = fs::read_to_string(input("NOCTIUM_CONSTRUCTOR_SDK_FRAMES")?)?;
+        let output = input("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS")?;
+        check_constructor_deployments(Some((&frames, &output)))
+    }
+
+    fn check_constructor_deployments(sdk: Option<(&str, &Path)>) -> Result<()> {
         use crate::{artifacts::digest, proof::TrustedParameters};
+        use base_crypto::fab::AlignedValue;
         use onchain_runtime::state::{ChargedState, StateValue};
         use storage::arena::Sp;
 
         let seeds = [0u64, 19, 65535];
-        let frames = std::env::var_os("NOCTIUM_CONSTRUCTOR_SDK_FRAMES");
-        let output = std::env::var_os("NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS");
-        ensure!(
-            frames.is_some() == output.is_some(),
-            "constructor deployment replay requires both SDK frames and an output directory"
-        );
-        let corpus_path = std::env::var_os("NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS");
-        ensure!(
-            corpus_path.is_none() || frames.is_some(),
-            "deployment corpus requires SDK frames"
-        );
-        let frames = frames.map(fs::read_to_string).transpose()?;
-        let mut rows = frames.as_deref().unwrap_or_default().split_inclusive('\n');
+        let corpus_path = sdk.and_then(|_| std::env::var_os("NOCTIUM_CONSTRUCTOR_DEPLOY_CORPUS"));
+        let mut rows = sdk.map_or("", |(frames, _)| frames).split_inclusive('\n');
 
-        let dir = PathBuf::from(std::env::var("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?);
+        let dir = input("NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR")?;
         let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
         let circuit = fs::read(dir.join("ConstructorPreflight.inspect.zkir"))?;
         assert_eq!(
             digest(&impact),
-            "2a3fffcb67e6bb6a2d256ec726bd92a4b61f1a40580e1cf40a723441ef869998"
+            "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
         );
         assert_eq!(
             digest(&circuit),
-            "4a98441e53bda302bad87ff66cfd8073077708cacabd74491f90a8df4a80fba0"
+            "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522"
         );
         let plan: Plan = serde_json::from_slice(&impact)?;
         let circuit = IrSource::load(circuit.as_slice())?;
         let params = TrustedParameters::from_bytes(
-            &fs::read(std::env::var("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?,
+            &fs::read(input("NOCTIUM_CONSTRUCTOR_PROOF_SRS")?)?,
             circuit.k(),
-            "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+            "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         )?;
         let (_, vk) = futures::executor::block_on(circuit.keygen(&params))?;
         assert_eq!(
             digest(&bytes(&vk)?),
-            "214a08aeee83ecbd12810166fdedb6f5dc8b19ca79f94037d3c692a2b21ee91b"
+            "6947f823f5085f4b5dd02b705dba3f62a0f1e945820504bab3f4f6bc6395f553"
         );
 
         // Only test data uses fixed entropy. Compare both production paths
         // against the source layout and a single independently named operation.
-        let operation = ContractOperation::new(Some(vk.clone()), None);
+        let verifier = CircuitVerifier::for_test(vk);
+        let operation = verifier.operation();
         let mut corpus = Sha256::new();
         let mut actions = Vec::new();
         let ttl = 2_000_000_000;
@@ -1846,7 +1940,7 @@ mod tests {
         for value in 0..=u16::MAX {
             let seed = u64::from(value);
             let sample = seeds.contains(&seed);
-            let args = if frames.is_some() {
+            let args = if sdk.is_some() {
                 let row = rows
                     .next()
                     .ok_or_else(|| anyhow!("missing SDK constructor frame {seed}"))?;
@@ -1866,7 +1960,7 @@ mod tests {
                 BTreeMap::from([("seedValue".into(), json!(seed.to_string()))])
             };
             let single =
-                prepare_deployment_target(&plan, &args, vk.clone(), ttl, &mut ConstantRng(1, 0))?;
+                prepare_deployment_target(&plan, &args, &verifier, ttl, &mut ConstantRng(1, 0))?;
             let mapped = prepare_operation_map_deployment_target(
                 &plan,
                 "ConstructorPreflight",
@@ -1876,9 +1970,9 @@ mod tests {
                 ttl,
                 &mut ConstantRng(1, 0),
             )?;
-            let reference = |amount: u64, keyed: bool, nonce: u8| {
-                let cells =
-                    [amount, 0].map(|n| StateValue::Cell(Sp::new(field_value(Fr::from(n)))));
+            let reference = |amount: u16, keyed: bool, nonce: u8| {
+                let cells = [amount.into(), false.into()]
+                    .map(|cell: AlignedValue| StateValue::Cell(Sp::new(cell)));
                 let mut state = ContractState::<Db>::default();
                 state.data = ChargedState::new(StateValue::Array(cells.to_vec().into()));
                 let inspect = if keyed {
@@ -1891,7 +1985,7 @@ mod tests {
                     .insert(EntryPointBuf(b"inspect".to_vec()), inspect);
                 ContractDeploy::new(&mut ConstantRng(nonce, 0), state)
             };
-            let expected = reference(seed, true, 1);
+            let expected = reference(value, true, 1);
             let raw = bytes(&expected)?;
             let address = digest(&raw);
             assert_eq!(single.address, address);
@@ -1922,9 +2016,9 @@ mod tests {
                 continue;
             }
             actions.push((seed, single_bytes));
-            assert_ne!(expected.address(), reference(seed ^ 1, true, 1).address());
-            assert_ne!(expected.address(), reference(seed, false, 1).address());
-            assert_ne!(expected.address(), reference(seed, true, 2).address());
+            assert_ne!(expected.address(), reference(value ^ 1, true, 1).address());
+            assert_ne!(expected.address(), reference(value, false, 1).address());
+            assert_ne!(expected.address(), reference(value, true, 2).address());
             corpus.update(expected.address().0.0);
         }
         ensure!(rows.next().is_none(), "extra SDK constructor frame");
@@ -1933,10 +2027,10 @@ mod tests {
         }
         assert_eq!(
             hex::encode(corpus.finalize()),
-            "408a26c9811c7d5dd82c274998de9c3e78706858190d1b77228bf818c3906bdc"
+            "d4ec7815aeec61fc0b01a48324073d9015070583df22d543ef614716dd0fc9e9"
         );
-        if let Some(path) = output {
-            let mut directory = OutputDirectory::new(Path::new(&path))?;
+        if let Some((_, path)) = sdk {
+            let mut directory = OutputDirectory::new(path)?;
             for (seed, action) in actions {
                 directory.write(&format!("{seed}.deploy.bin"), &action)?;
             }
@@ -2009,7 +2103,7 @@ mod tests {
         let too_many: Vec<_> = (0..=crate::artifacts::MAX_ENTRIES)
             .map(|index| format!("op{index}"))
             .collect();
-        assert!(
+        refused(
             prepare_operation_map_deployment_target(
                 &plan,
                 "BoundedScalars",
@@ -2021,8 +2115,8 @@ mod tests {
                     .collect(),
                 2_000_000_000,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "invalid operation count",
         );
     }
 
@@ -2033,7 +2127,6 @@ mod tests {
             name: "unused".into(),
             kind: json!({"cell":"UIntRange<511>"}),
             sealed: false,
-            cell_alignment: None,
         });
         config.state.insert("unused".into(), json!("0"));
         let names = vec!["apply".to_owned(), "alias".to_owned()];
@@ -2088,12 +2181,12 @@ mod tests {
         );
         assert_eq!(
             crate::read_state_cell(
-                &plan,
+                plan.state.len(),
                 &QueryContext::new(predicted.data.clone(), deployment.address()),
                 1,
                 &[],
                 "UIntRange<511>",
-                "field"
+                "bytes:2"
             )
             .unwrap(),
             crate::input_value("UIntRange<511>", &json!("7")).unwrap()
@@ -2135,7 +2228,7 @@ mod tests {
         };
         let current = deployment.initial_state.clone();
 
-        assert!(
+        refused(
             prepare_call_for_current_state(
                 &plan,
                 "BoundedScalars",
@@ -2148,10 +2241,10 @@ mod tests {
                 &target,
                 &current,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "selected operation does not match plan",
         );
-        assert!(
+        refused(
             prepare_call_for_current_state(
                 &plan,
                 "BoundedScalars",
@@ -2164,8 +2257,8 @@ mod tests {
                 &target,
                 &current,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "selected operation verifier differs from ready state",
         );
 
         let mut changed = current.clone();
@@ -2173,7 +2266,7 @@ mod tests {
             EntryPointBuf(b"apply".to_vec()),
             ContractOperation::new(None, None),
         );
-        assert!(
+        refused(
             prepare_call_for_current_state(
                 &plan,
                 "BoundedScalars",
@@ -2186,8 +2279,8 @@ mod tests {
                 &target,
                 &changed,
                 &mut rng,
-            )
-            .is_err()
+            ),
+            "current contract operation revision or authority differs from ready state",
         );
     }
 
@@ -2201,7 +2294,7 @@ mod tests {
         let target = prepare_deployment_target(
             &plan,
             &config.state,
-            verifier.clone(),
+            &CircuitVerifier::for_test(verifier.clone()),
             2_000_000_000,
             &mut rng,
         )

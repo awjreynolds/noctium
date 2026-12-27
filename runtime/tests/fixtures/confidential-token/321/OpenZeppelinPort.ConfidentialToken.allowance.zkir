@@ -1,4 +1,4 @@
-{"version": {"minor": 2, "major": 3},
+{"version": {"minor": 0, "major": 4},
  "outputs":
  ["Scalar<BLS12-381>",
   "Scalar<BLS12-381>",
@@ -254,13 +254,7 @@
     "%input__noctium_bytes32_spender_low31"],
    "guard": "0x01"},
   {"op": "impact", "inputs": ["0x30"], "guard": "0x01"},
-  {"op": "impact",
-   "inputs":
-   ["0x50",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x07"],
-   "guard": "0x01"},
+  {"op": "impact", "inputs": ["0x50", "0x01", "0x01", "0x07"], "guard": "0x01"},
   {"op": "impact",
    "inputs":
    ["0x10",
@@ -289,15 +283,7 @@
    "b": "0x00",
    "a": "%input__noctium_bytes32_owner_high"},
   {"op": "impact",
-   "inputs":
-   ["0x51",
-    "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
-    "0x07",
-    "0x01",
-    "0x20",
-    "%v28",
-    "%v27"],
+   "inputs": ["0x51", "0x01", "0x01", "0x07", "0x01", "0x20", "%v28", "%v27"],
    "guard": "%v0"},
   {"output": "%v29",
    "op": "cond_select",
@@ -344,7 +330,7 @@
    "inputs":
    ["0x52",
     "0x01",
-    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x01",
     "0x07",
     "0x01",
     "0x20",

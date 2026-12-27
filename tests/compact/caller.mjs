@@ -36,4 +36,4 @@ for (const tag of ['contract', 'user', undefined]) {
     assert.equal(ledger(state).recorded, enabled ? tag !== undefined : recorded);
   }
 }
-console.log('Compact 0.36.1 matched absent, contract and user callers in both guard branches');
+console.log('Compact 0.38.0 matched absent, contract and user callers in both guard branches');

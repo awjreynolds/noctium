@@ -1,13 +1,14 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom};
 use noctium_runtime::{
-    canonical_field, check, create_state, field_decimal, field_value, merkle::merkle_tree_at,
-    prepare, zkir::IrSource, Db, Plan, Value, MODULUS,
+    Db, MODULUS, Plan, Value, canonical_field, check, create_state, field_decimal, field_value,
+    merkle::merkle_tree_at, prepare, zkir::IrSource,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{json, Value as Json};
+use refusal::refused;
+use serde_json::{Value as Json, json};
 use serialize::Serializable;
 use std::{
     collections::BTreeMap,
@@ -265,14 +266,16 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         &cleared.after.state,
     );
     assert_eq!(missing_parent_skipped.after.state, cleared.after.state);
-    assert!(prepare(
-        &missing_parent,
-        &inputs(&missing_parent, 3, 0, true),
-        &cleared.after.state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    refused(
+        prepare(
+            &missing_parent,
+            &inputs(&missing_parent, 3, 0, true),
+            &cleared.after.state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        ),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
 
     let inactive = run(
         &defaults,
@@ -424,10 +427,12 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
             "result":["true","2","0"], "size":"2", "zero":"29", "largest":"0"
         })
     );
-    assert!(oracle["rejected"]["modulusDiagnostic"]
-        .as_str()
-        .unwrap()
-        .contains("insertDefault argument 1"));
+    assert!(
+        oracle["rejected"]["modulusDiagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("insertDefault argument 1")
+    );
     assert_eq!(oracle["rejected"]["originalStatePreserved"], true);
     assert!(canonical_field(MODULUS).is_err());
     let largest_field = canonical_field(&largest)?;
@@ -550,7 +555,10 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
     let rejection = rejected
         .err()
         .expect("noncanonical Field modulus must reject");
-    assert_eq!(format!("{rejection:#}"), "invalid input 'key': Native input out of range");
+    assert_eq!(
+        format!("{rejection:#}"),
+        "invalid input 'key': Native input out of range"
+    );
     assert_eq!(state_bytes(&largest_seed.after.state)?, prior_bytes);
     assert_eq!(
         raw_value(&largest_seed.after.state, &seed, Fr::from(0u64)),
@@ -569,6 +577,9 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
         .expect("accepted private key witness");
     defaulted.preimage.private_transcript[key_index] = Fr::from(0u64);
     assert_eq!(defaulted.returns_json()["stored"], "0");
-    assert!(check(&defaulted, &default_circuit).is_err());
+    refused(
+        defaulted.preimage.check(&default_circuit),
+        "Public transcript input mismatch",
+    );
     Ok(())
 }

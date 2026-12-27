@@ -32,6 +32,9 @@ private def controls (plan call : ArtifactBytes.Bytes) : Except String Unit := d
     unless (← rows[i]!.getObjValAs? String "op") == "assert" do throw "missing assertion"
     reject (← replace relation "instructions" (.arr (rows.eraseIdx! i)))
   let impact := ArtifactBytes.tree plan
+  NativeRelationJson.refuseLayouts
+    (fun raw => fileBytes raw.compress == fileBytes (expectedPlan EligibilityRegistryImpact.referencePlan).compress)
+    impact
   let ops ← impact.getObjValAs? (Array Json) "operations"
   let setFalse ← replace ops[10]! "expression" (json% {"tag":"constant","value":"0"})
   let wrongSlot ← replace ops[9]! "expression" (json% {"tag":"constant","value":"1"})
@@ -47,4 +50,4 @@ def main (args : List String) : IO Unit := do
   let call := (← IO.FS.readBinFile (root / "EligibilityRegistry.authorize.zkir")).data.toList
   unless checked plan call do throw (IO.userError "registry artifact certificate rejected")
   IO.ofExcept (controls plan call)
-  IO.println "EligibilityRegistry.authorize: 28 instructions, 12 operations, 8 mutations rejected"
+  IO.println "EligibilityRegistry.authorize: 28 instructions, 12 operations, 12 mutations rejected"

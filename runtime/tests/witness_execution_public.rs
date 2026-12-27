@@ -4,6 +4,7 @@ use futures::executor::block_on;
 use ledger::structure::{ContractAction, ProofVersioned};
 use noctium_runtime::{
     artifacts::{self, Role, VerifiedBundle},
+    chain_parameters::{LedgerParameters, decode_chain_parameters},
     control::TypedResponse,
     host::{self, Capability, Context, Limits, Operation, Provider},
     profile,
@@ -28,8 +29,11 @@ use transient_crypto::{
 };
 
 #[allow(dead_code)]
-#[path = "fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"]
-mod generated_counter;
+mod generated_counter {
+    include!(
+        "fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"
+    );
+}
 
 #[test]
 fn generated_rust_binding_encodes_inputs_and_correlates_provider_replies() {
@@ -55,6 +59,13 @@ fn generated_rust_binding_encodes_inputs_and_correlates_provider_replies() {
 
 const TTL: u64 = 2_000_000_000;
 
+fn development_chain() -> LedgerParameters {
+    decode_chain_parameters(include_bytes!(
+        "fixtures/ledger-parameters/development.params"
+    ))
+    .unwrap()
+}
+
 fn required_env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("missing {name}"))
 }
@@ -65,15 +76,15 @@ fn fixture() -> (VerifiedBundle, TrustedParameters) {
     let bundle = artifacts::verify(root.as_ref(), Some(&manifest)).unwrap();
     let bytes = std::fs::read(required_env("NOCTIUM_WITNESS_PUBLIC_PARAMETERS")).unwrap();
     let digest = required_env("NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256");
-    let parameters = TrustedParameters::from_bytes(&bytes, 7, &digest).unwrap();
+    let parameters = TrustedParameters::from_bytes(&bytes, 9, &digest).unwrap();
     (bundle, parameters)
 }
 
 fn same_degree_alternate_parameters(source: &[u8]) -> Vec<u8> {
     const POINT_BYTES: usize = 96;
     const G2_BYTES: usize = 384;
-    let old_k = 8usize;
-    let new_k = 7usize;
+    let old_k = 10usize;
+    let new_k = 9usize;
     assert_eq!(source.len(), 4 + (1 << old_k) * 2 * POINT_BYTES + G2_BYTES);
     assert_eq!(
         u32::from_le_bytes(source[..4].try_into().unwrap()),
@@ -96,7 +107,7 @@ fn alternate_parameters() -> TrustedParameters {
     let source = std::fs::read(required_env("NOCTIUM_WITNESS_PUBLIC_ALT_PARAMETERS")).unwrap();
     let bytes = same_degree_alternate_parameters(&source);
     let digest = hex::encode(Sha256::digest(&bytes));
-    TrustedParameters::from_bytes(&bytes, 7, &digest).unwrap()
+    TrustedParameters::from_bytes(&bytes, 9, &digest).unwrap()
 }
 
 fn source_context(plan: &Json, attempt_id: &str) -> Context {
@@ -270,7 +281,7 @@ fn descriptor() -> Json {
         "policy": {
             "networkId": "noctium-test",
             "genesis": "8".repeat(64),
-            "specVersion": 2001100,
+            "specVersion": 3000000,
             "transactionVersion": 4,
             "profile": profile::NAME,
             "maxDust": "10000000000000000000000"
@@ -347,6 +358,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
             bad_inputs,
             bad_context,
             &alternate,
+            &ledger::structure::INITIAL_PARAMETERS,
             TTL,
         ),
         Err(Error::Proof(proof::Error::BindingMismatch))
@@ -363,6 +375,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         wrong_inputs,
         wrong_context,
         &parameters,
+        &ledger::structure::INITIAL_PARAMETERS,
         TTL,
     )
     .unwrap();
@@ -382,6 +395,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         cancelled_inputs,
         cancelled_context,
         &parameters,
+        &ledger::structure::INITIAL_PARAMETERS,
         TTL,
     )
     .unwrap();
@@ -405,9 +419,16 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         WitnessTarget::from_state_config(&bundle, state, &parameters, TTL, &mut rng).unwrap();
     let address = target.contract_address().to_owned();
     let (source_inputs, context) = source_inputs_and_context(&control_plan, "14", &attempt);
-    let mut execution =
-        WitnessExecution::from_target(&bundle, target, source_inputs, context, &parameters, TTL)
-            .unwrap();
+    let mut execution = WitnessExecution::from_target(
+        &bundle,
+        target,
+        source_inputs,
+        context,
+        &parameters,
+        &ledger::structure::INITIAL_PARAMETERS,
+        TTL,
+    )
+    .unwrap();
     assert_eq!(execution.contract_address(), address);
     assert_eq!(execution.entrypoint(), "claim");
     assert!(complete_source(&mut execution, &attempt).is_some());
@@ -463,6 +484,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         cancel_inputs,
         cancel_context,
         &parameters,
+        &ledger::structure::INITIAL_PARAMETERS,
         TTL,
     )
     .unwrap();
@@ -494,6 +516,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         drop_inputs,
         drop_context,
         &parameters,
+        &ledger::structure::INITIAL_PARAMETERS,
         TTL,
     )
     .unwrap();
@@ -526,8 +549,8 @@ fn compare_scalar_statements(host: &[Fr], rust: &[Fr], rejects: impl Fn(&[Fr]) -
     let expected = [
         f(16), f(1), f(1), marker, f(14),
         f(12), f(1), marker, f(14),
-        f(16), f(1), f(1), marker, f(0),
-        f(17), f(1), f(1), marker, f(14),
+        f(16), f(1), f(1), f(1), f(0),
+        f(17), f(1), f(1), f(1), f(14),
         f(145),
     ];
     for statement in [host, rust] {
@@ -548,7 +571,7 @@ fn compare_scalar_statements(host: &[Fr], rust: &[Fr], rejects: impl Fn(&[Fr]) -
 // The generated TypeScript API returns a public intent and a void result.
 // Never substitute a host-supplied source result for the independent Rust run.
 #[test]
-#[ignore = "requires fresh Node and Chrome public intents, authenticated scalar bundle and K7 SRS"]
+#[ignore = "requires fresh Node and Chrome public intents, scalar bundle and the K9 parameters"]
 fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
     use base_crypto::time::Timestamp;
     use ledger::{dust::DustActions, structure::UnshieldedOffer};
@@ -567,8 +590,16 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
     .unwrap();
     let attempt = "a".repeat(64);
     let (inputs, context) = source_inputs_and_context(&plan, "14", &attempt);
-    let mut rust =
-        WitnessExecution::from_target(&bundle, target, inputs, context, &parameters, TTL).unwrap();
+    let mut rust = WitnessExecution::from_target(
+        &bundle,
+        target,
+        inputs,
+        context,
+        &parameters,
+        &development_chain(),
+        TTL,
+    )
+    .unwrap();
     assert_eq!(rust.entrypoint(), "claim");
     let (result, callbacks) = complete_source(&mut rust, &attempt).unwrap();
     assert_eq!(result, json!("14"));
@@ -606,8 +637,8 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
         let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
             panic!("expected one public CALL");
         };
-        let ProofVersioned::V3(native_proof) = &call.proof else {
-            panic!("expected a native V3 proof");
+        let ProofVersioned::V4(native_proof) = &call.proof else {
+            panic!("expected a native V4 proof");
         };
         let statement = call.public_inputs(intent.binding_commitment).unwrap();
         verifier
@@ -656,7 +687,7 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
         assert_eq!(call.entry_point, reference.entry_point);
         assert_eq!(call.guaranteed_transcript, reference.guaranteed_transcript);
         assert_eq!(call.fallible_transcript, reference.fallible_transcript);
-        let ProofVersioned::V3(native_proof) = &call.proof else {
+        let ProofVersioned::V4(native_proof) = &call.proof else {
             unreachable!();
         };
         compare_scalar_statements(&fields, &statement, |changed| {
@@ -684,7 +715,7 @@ fn packaged_typescript_and_rust_verify_one_scalar_witness_statement() {
 }
 
 #[test]
-#[ignore = "requires the packaged C++ smoke, authenticated scalar bundle and pinned K7 SRS"]
+#[ignore = "requires the packaged C++ smoke, scalar bundle and the K9 parameters"]
 fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
     let (bundle, parameters) = fixture();
     let control_plan: Json =
@@ -711,6 +742,10 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
     let mut child = Command::new(required_env("NOCTIUM_WITNESS_PUBLIC_CPP"))
         .arg(Path::new(&bundle_root).join("witness/entrypoint.control.json"))
         .arg(&parameter_path)
+        .arg(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/ledger-parameters/development.params"),
+        )
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -760,6 +795,7 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
         rust_inputs,
         rust_context,
         &parameters,
+        &development_chain(),
         TTL,
     )
     .unwrap();
@@ -800,8 +836,8 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
         let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
             panic!("expected one public CALL");
         };
-        let ProofVersioned::V3(proof) = &call.proof else {
-            panic!("expected a native V3 proof");
+        let ProofVersioned::V4(proof) = &call.proof else {
+            panic!("expected a native V4 proof");
         };
         let statement = call.public_inputs(intent.binding_commitment).unwrap();
         verifier
@@ -817,7 +853,7 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
         rust_call.guaranteed_transcript
     );
     assert_eq!(cpp_call.fallible_transcript, rust_call.fallible_transcript);
-    let ProofVersioned::V3(cpp_native_proof) = &cpp_call.proof else {
+    let ProofVersioned::V4(cpp_native_proof) = &cpp_call.proof else {
         unreachable!();
     };
     compare_scalar_statements(&cpp_statement, &rust_statement, |changed| {
@@ -846,7 +882,7 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
 }
 
 #[test]
-#[ignore = "requires the packaged Swift K7 report, authenticated bundle and SRS"]
+#[ignore = "requires the packaged Swift report, authenticated bundle and SRS"]
 fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
     let (bundle, parameters) = fixture();
     let corpus: Json =
@@ -865,8 +901,16 @@ fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
     let mut rng = OsRng;
     let target =
         WitnessTarget::from_state_config(&bundle, state, &parameters, TTL, &mut rng).unwrap();
-    let mut rust =
-        WitnessExecution::from_target(&bundle, target, inputs, context, &parameters, TTL).unwrap();
+    let mut rust = WitnessExecution::from_target(
+        &bundle,
+        target,
+        inputs,
+        context,
+        &parameters,
+        &development_chain(),
+        TTL,
+    )
+    .unwrap();
 
     let pending = rust.advance().unwrap();
     let request = &pending["request"];
@@ -929,8 +973,8 @@ fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
         let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
             panic!("expected one public CALL");
         };
-        let ProofVersioned::V3(native_proof) = &call.proof else {
-            panic!("expected a native V3 proof");
+        let ProofVersioned::V4(native_proof) = &call.proof else {
+            panic!("expected a native V4 proof");
         };
         let statement = call.public_inputs(intent.binding_commitment).unwrap();
         verifier
@@ -953,7 +997,7 @@ fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
         swift_call.fallible_transcript,
         rust_call.fallible_transcript
     );
-    let ProofVersioned::V3(swift_proof) = &swift_call.proof else {
+    let ProofVersioned::V4(swift_proof) = &swift_call.proof else {
         unreachable!();
     };
     compare_scalar_statements(&swift_statement, &rust_statement, |changed| {

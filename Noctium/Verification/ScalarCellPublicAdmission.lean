@@ -135,8 +135,7 @@ private theorem publicInputScalarOperation_fields_admitted (input : Input)
 /-- Each real accepted scalar public-input operation carries only scalar
 expressions in its transcript groups. The theorem follows the production
 input fold and projects Native, Bool, and UInt source references explicitly.
-The initial plan may retain the entrypoint's paged bindings, provided it has
-not already contributed operations. -/
+The initial plan has not already contributed operations. -/
 theorem publicInputPlan_fields_admitted_from (inputs : List Input)
     (initial plan : Impact.Plan) (initialOperations : initial.operations = [])
     (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)

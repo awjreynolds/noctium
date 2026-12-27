@@ -102,7 +102,6 @@ theorem entry_loop (ep : Entrypoint) (ctx : EvalContext) (env env' : EvalEnv)
     forIn ep.effects.zipIdx (env, state) (callerStep ep ctx) = .ok (env', next) := by
   rw [runEffectsWithGuardsAndEnv, aligned, guarded] at success
   simp only [ite_true] at success
-  mint_peel_success success
   change ((forIn ep.effects.zipIdx (env, state) (callerStep ep ctx)) >>= fun
       (frame : CallerFrame) => (pure (frame.1, frame.2) : Except String CallerFrame)) = _ at success
   have project : (fun (frame : CallerFrame) =>
@@ -119,7 +118,7 @@ private theorem effects_loop (ctx : EvalContext) (env env' : EvalEnv)
     (success : runEffectsWithGuardsAndEnv ctx burnFromEntry.effects burnFromEntry.effectGuards
       env state = .ok (env', next)) :
     forIn burnFromEntry.effects.zipIdx (env, state) (callerStep burnFromEntry ctx) = .ok (env', next) := by
-  obtain ⟨_, _, _, aligned, guarded, _, _, _⟩ := burnFrom_operations
+  obtain ⟨_, aligned, guarded, _, _, _⟩ := burnFrom_operations
   exact entry_loop _ ctx env env' state next aligned guarded success
 
 private theorem effects_keep_spender (ctx : EvalContext) (env env' : EvalEnv)

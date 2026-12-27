@@ -7,7 +7,7 @@ import Noctium.Verification.ScalarInstructionEncoding
 
 /-
 This pilot exercises one public UInt 8 ledger entry with two casts of the same
-immutable SSA input. The selected profile is ZKIR 3.2.1. The range-only pass
+immutable SSA input. The target is ZKIR 4. The range-only pass
 removes duplicate bounds. The source has no less-than comparisons, so comparison
 reuse leaves the non-range instruction sequence unchanged.
 
@@ -152,7 +152,7 @@ private def booleanRangeExpected : Native.Expected := {
 }
 
 private def booleanRangeRelation (instructions : Array Json) : Json := Json.mkObj [
-  ("version", Json.mkObj [("major", toJson (3 : Nat)), ("minor", toJson (2 : Nat))]),
+  ("version", Json.mkObj [("major", toJson (4 : Nat)), ("minor", toJson (0 : Nat))]),
   ("inputs", Json.arr #[]), ("outputs", Json.arr #[]),
   ("do_communications_commitment", Json.bool (_root_.Bool.false)),
   ("instructions", Json.arr instructions)]

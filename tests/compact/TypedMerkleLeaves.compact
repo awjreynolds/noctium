@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export ledger ordinary: MerkleTree<2, Boolean>;
@@ -15,6 +15,10 @@ export circuit appendOrdinary(leaf: Boolean): [] {
 
 export circuit writeOrdinary(index: Uint<64>, leaf: Boolean): [] {
   ordinary.insertIndex(disclose(leaf), disclose(index));
+}
+
+export circuit hashOrdinary(index: Uint<64>, leafHash: Bytes<32>): [] {
+  ordinary.insertHashIndex(disclose(leafHash), disclose(index));
 }
 
 export circuit defaultOrdinary(index: Uint<64>): [] {

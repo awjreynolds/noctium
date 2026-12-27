@@ -75,6 +75,9 @@ else
     cp -R "$4/bundle" "$stage/assets/proof/bundle"
     cp "$5" "$stage/assets/replay-corpus.json"
   fi
+  if (( $# >= 4 )) && ! "$localnet"; then
+    cp "$repo/runtime/tests/fixtures/ledger-parameters/development.params" "$stage/assets/proof/chain.params"
+  fi
   sources=("$sdk/WitnessSmoke.kt")
   instrumentation=.WitnessSmoke
   if "$private_claim"; then

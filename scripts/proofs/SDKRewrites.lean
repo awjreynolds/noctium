@@ -31,8 +31,8 @@ def lower (s : Selection) (mode : Zkir.Rewrites) : Option Products := do
   guard (selectedEntry.name == s.selectedEntry && s.contract.name == s.declaration.toString)
   let ep := Passes.pruneEntrypoint selectedEntry
   let (plan, call) ← (Zkir.lowerPrunedEntrypoint s.contract.state ep mode).toOption
-  let raw ← (Compiler.nativePlanJsonChecked TargetProfile.selected321 s.declaration
-    s.contract.state s.contract.constructor ep plan Bool.false [] (some call)).toOption
+  let raw ← (Compiler.nativePlanJsonChecked TargetProfile.current s.declaration
+    s.contract.state s.contract.constructor ep plan Bool.false).toOption
   return ⟨(raw.compress ++ "\n").toUTF8.data, (call.pretty ++ "\n").toUTF8.data⟩
 
 def check (s : Selection) (before after : Products) : _root_.Bool :=

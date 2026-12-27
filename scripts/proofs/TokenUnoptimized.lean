@@ -1,7 +1,7 @@
 import examples.openzeppelin.ConfidentialToken
 
 /-! Emit every ConfidentialToken relation before the range, assertion and
-comparison rewrites. The CLI has no 3.2.1 mode for this baseline. -/
+comparison rewrites. The CLI has no mode for this baseline. -/
 open Noctium Noctium.Backend OpenZeppelinPort
 
 def main (args : List String) : IO Unit := do

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Replay both claims against one Lean input schedule and the registered artifacts.
 set -euo pipefail
+: "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:?set it to the K9 parameter file bls_midnight_2p9}"
 cd "$(dirname "$0")/../.."
 export NOCTIUM_PAIR_ARTIFACT_DIR
 NOCTIUM_PAIR_ARTIFACT_DIR=$(cd "${1:?expected WitnessSource output directory}" && pwd -P)
@@ -26,12 +27,10 @@ PY
 lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKPairProcessorMatrix.lean > "$NOCTIUM_PAIR_MATRIX"
 verify_inputs
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test sdk_pair_matrix \
+  --test sdk_pair_matrix \
   -- --ignored --exact --test-threads=2 --nocapture --color never --format pretty pair_processor_matrix | tee "$scratch/native.log"
 grep -Fxq 'test pair_processor_matrix ... ok' "$scratch/native.log"
 verify_inputs
-if [[ -n "${NOCTIUM_PAIR_WITNESS_PROOF_SRS:-}" ]]; then
-  for contract in PairWitness PairCallArguments; do
-    grep -Fxq "$contract K7 verified 32 rejected 96" "$scratch/native.log"
-  done
-fi
+for contract in PairWitness PairCallArguments; do
+  grep -Fxq "$contract K9 verified 32 rejected 96" "$scratch/native.log"
+done

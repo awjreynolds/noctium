@@ -23,7 +23,8 @@ BASES = {
 FIELDS = {"operation", "gate", "requirement", "basis", "scope", "claim", "excludes", "identity",
           "evidence"}
 # Host runs qualify only the implementation they exercised.
-HOST_SOURCES = ("sdk/typescript/src/*.ts", "sdk/node/*.mjs", "sdk/node/*.cc", "sdk/web/*.mjs",
+HOST_SOURCES = ("sdk/typescript/src/**/*.ts", "sdk/node/build.sh", "sdk/web/package.sh",
+                "runtime/web/src/**/*.rs", "runtime/web/Cargo.toml", "sdk/node/*.mjs", "sdk/node/*.cc", "sdk/web/*.mjs",
                 "runtime/include/*.h", "runtime/src/**/*.rs", "runtime/Cargo.toml", "runtime/Cargo.lock")
 
 
@@ -103,9 +104,13 @@ def check_hosts(record, documents, label):
     for host, path in hosts.items():
         require(path in documents, f"{label} {host} report is not in the evidence")
         ran = {"operation": record["operation"], "host": host,
-               **{key: identity[key] for key in ("genesis", "verifierKeySha256", "hostSourceSha256")}}
+               **{key: identity[key] for key in ("genesis", "verifierKeySha256", "hostSourceSha256", "targetProfile")}}
         require(all(documents[path].get(key) == value for key, value in ran.items()),
                 f"{label} {host} report ran a different operation, host or build")
+        results = documents[path].get("results")
+        require(documents[path].get("status") == "passed" and isinstance(results, list) and results
+                and all(isinstance(result, dict) and result.get("status") == "passed" for result in results),
+                f"{label} {host} report needs successful results")
 
 
 def check_scope(record, documents, receipts, label):

@@ -1,5 +1,5 @@
 import { protocolVersions, SdkError } from "./index.js"
-import type { ApprovalRequest, Cancellation, HostProviders, Options, Phase, Receipt } from "./index.js"
+import type { ApprovalRequest, Cancellation, ErrorCode, HostProviders, Options, Phase, Receipt } from "./index.js"
 
 // Internal to trusted adapters. Only a Rust client supplies status and receipt data.
 // A provider response must pass through the native driver before reaching this layer.
@@ -30,6 +30,8 @@ interface Status {
   contractAddress: string
   event: Event
   busy?: boolean
+  error?: string
+  guaranteedPartApplied?: boolean
   durableAcknowledged: boolean
   privateCommitted?: boolean
   privateAcknowledged?: boolean
@@ -66,6 +68,18 @@ type SubmittingDriver = Driver | AuthorizedMaintenanceDriver
 const submits = (driver: SubmittingDriver | MaintenanceRecoveryDriver): driver is SubmittingDriver =>
   driver.event === "Deploy" || driver.event === "Call" ||
   (driver.event === "Maintain" && "authorized" in driver && driver.authorized === true)
+
+/** The action a driver prepares. Rust's pending request must name the same one.
+ * Recovery never asks for approval, so its drivers can omit the last three fields. */
+export interface ApprovalSubject {
+  readonly profile: string
+  readonly attemptId: string
+  readonly contractAddress: string
+  readonly event: Event
+  readonly entrypoint?: string | null
+  readonly networkId?: string
+  readonly maxDust?: string
+}
 
 export type MaintenanceAction =
   | {readonly kind: "replaceVerifier", readonly operation: string}
@@ -112,6 +126,31 @@ export interface SubmittedMaintenance {
   readonly contractAddress: string
 }
 
+/** Rust's step errors that need their own response, by the only command that reports each one. */
+const stepErrors: {readonly [command: string]: Readonly<Record<string, ErrorCode>>} = {
+  prepare: {
+    noctium_client_StaleState: "stale_state",
+    noctium_client_ChainParametersChanged: "chain_parameters_changed"
+  },
+  restore: {noctium_client_NoRecord: "no_record"},
+  observe: {
+    noctium_client_IncludedElsewhere: "included_elsewhere",
+    noctium_client_StateSuperseded: "state_superseded",
+    noctium_client_FailedInPart: "failed_in_part",
+    noctium_client_ReportedExpired: "reported_expired"
+  }
+}
+function stepError(command: string, {status, busy, error}: Status): ErrorCode | undefined {
+  const codes = stepErrors[command]
+  if (status !== "step_error" || busy !== false || !codes || !error || !Object.hasOwn(codes, error)) return undefined
+  return codes[error]
+}
+/** A step that ended before Rust held an attempt. It can only name the driver's own contract. */
+const unbound = (status: Status, {profile, contractAddress}: {profile: string, contractAddress: string}) =>
+  status.abiVersion === protocolVersions.abiVersion && status.profile === profile &&
+  status.attemptId === undefined && status.transactionId === undefined &&
+  (status.contractAddress === undefined || status.contractAddress === contractAddress)
+
 const digest = (value: string) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value)
 const invalid = (): never => { throw new SdkError("invalid_reply") }
 
@@ -135,27 +174,44 @@ export async function interruptible<T>(signal: Cancellation | undefined, invoke:
   }
 }
 
-/** Check Rust's pending identity before exposing a decision to the wallet.
+const text = (value: unknown): value is string => typeof value === "string" && value.length > 0
+const dustLimit = (value: unknown): value is string => typeof value === "string" &&
+  /^(?:0|[1-9][0-9]{0,38})$/.test(value) && BigInt(value) < 1n << 128n
+
+type ApprovalAction = Omit<ApprovalRequest, "requestId" | "operation" | "capability">
+
+/** Copy the driver's expected action with one read per field. Refuse an incomplete one. */
+function approvalAction(expected: ApprovalSubject): ApprovalAction | undefined {
+  const {profile, attemptId, contractAddress, event, entrypoint, networkId, maxDust} = expected
+  if (!text(profile) || !digest(attemptId) || !digest(contractAddress) || !text(networkId) || !dustLimit(maxDust))
+    return undefined
+  const action = {profile, attemptId, contractAddress, networkId, maxDust}
+  if (event === "Call" && text(entrypoint)) return Object.freeze({...action, event, entrypoint})
+  if ((event === "Deploy" || event === "Maintain") && entrypoint === null)
+    return Object.freeze({...action, event, entrypoint})
+  return undefined
+}
+const actionFields = ["profile", "attemptId", "contractAddress", "event", "entrypoint", "networkId", "maxDust"] as const
+
+/** Check Rust's pending action before exposing a decision to the wallet. The owner receives
+ * the checked values, never the request object. Each field is read once.
  * The transaction ID does not exist until signing and sealing finish. */
-export function approvals(profile: string, attemptId: string, approve: HostProviders["approve"],
-  contractAddress: string, event: Event) {
+export function approvals(expected: ApprovalSubject, approve: HostProviders["approve"]) {
+  const action = approvalAction(expected)
   const seen = new Set<string>()
-  return async (request: ApprovalRequest & {readonly contractAddress: string, readonly event: Event},
-    signal?: Cancellation) => {
+  return async (request: ApprovalRequest, signal?: Cancellation) => {
     const {requestId, capability, operation} = request
-    if (!profile || request.profile !== profile || !digest(attemptId) || request.attemptId !== attemptId ||
-        !digest(contractAddress) || request.contractAddress !== contractAddress ||
-        (event !== "Call" && event !== "Deploy" && event !== "Maintain") || request.event !== event ||
+    if (!action || !actionFields.every(field => request[field] === action[field]) ||
         typeof requestId !== "string" || !/^[1-9][0-9]{0,19}$/.test(requestId) ||
         BigInt(requestId) >= 1n << 64n || seen.has(requestId) ||
         typeof capability !== "string" || !capability ||
-        (operation !== "funding.native.v1" && operation !== "approval.sign.v1")) invalid()
+        (operation !== "funding.native.v1" && operation !== "approval.sign.v1")) return invalid()
     if (signal?.aborted) throw new SdkError("cancelled")
     seen.add(requestId)
     // A late decision has no authority and the request ID stays consumed.
     return interruptible(signal, async () => {
       try {
-        return await approve(Object.freeze({attemptId, requestId, operation, capability, profile})) === true
+        return await approve(Object.freeze({...action, requestId, operation, capability})) === true
       } catch { return false }
     })
   }
@@ -248,12 +304,24 @@ interface Recovery {
 export function transactions(driver: SubmittingDriver): Recovery & {submit(options?: Options): Promise<Receipt>}
 export function transactions(driver: MaintenanceRecoveryDriver): Recovery
 export function transactions(driver: SubmittingDriver | MaintenanceRecoveryDriver) {
-  async function recover(transactionId: string, options?: Options) {
-    if (!digest(transactionId)) invalid()
-    return transact(driver, transactionId, options)
+  let busy = false
+  async function run(start: () => Promise<Receipt>) {
+    if (busy) throw new SdkError("transaction_busy")
+    busy = true
+    try {
+      return await start()
+    } finally {
+      busy = false
+    }
+  }
+  function recover(transactionId: string, options?: Options) {
+    return run(() => {
+      if (!digest(transactionId)) invalid()
+      return transact(driver, transactionId, options)
+    })
   }
   if (!submits(driver)) return {recover}
-  return {submit: (options?: Options) => transact(driver, undefined, options), recover}
+  return {submit: (options?: Options) => run(() => transact(driver, undefined, options)), recover}
 }
 
 /** Broadcast a signed maintenance attempt through the host-authorized native driver.
@@ -266,8 +334,10 @@ export async function submitPreparedMaintenance(driver: PreparedMaintenanceDrive
 
   const uncertain = () => new SdkError("uncertain", attemptId)
   async function checkedPhase(command: PreparedMaintenanceCommand) {
+    let refused: ErrorCode | undefined
     try {
       const status = await driver.step(command)
+      if (unbound(status, {profile, contractAddress})) refused = stepError(command, status)
       if (status.abiVersion === protocolVersions.abiVersion && status.profile === profile &&
           status.attemptId === attemptId && status.contractAddress === contractAddress &&
           status.event === event && status.transactionId === transactionId &&
@@ -276,13 +346,13 @@ export async function submitPreparedMaintenance(driver: PreparedMaintenanceDrive
     } catch {
       // Only a correlated durable native status establishes the outcome.
     }
+    if (refused) throw new SdkError(refused, attemptId)
     throw uncertain()
   }
 
   if (await checkedPhase("restore") !== "Prepared") throw uncertain()
-  const submitted = await checkedPhase("submit")
-  if (submitted === "Rejected") throw new SdkError("rejected", attemptId)
-  if (submitted !== "Submitted") throw uncertain()
+  // A pool refusal does not show that the ledger never included the transaction.
+  if (await checkedPhase("submit") !== "Submitted") throw uncertain()
   return Object.freeze({attemptId, transactionId, contractAddress})
 }
 
@@ -345,13 +415,35 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
       throw new SdkError("provider_failed")
     }
   }
-  function completeStep(reply: Status) {
+  // Broadcasting proves nothing about exclusion. Only a finalized observation, or the
+  // durable record it left, reports a rejection.
+  function submittedStep(reply: Status) {
+    const status = completeStep("submit", reply)
+    if (status.phase !== "Submitted" || status.durableAcknowledged !== true) throw uncertain()
+  }
+  // Each of these errors needs its own response. Reporting one as uncertain would hide it from the application.
+  function refuse(command: Command, status: Status) {
+    const code = stepError(command, status)
+    if (!code) return
+    if (command === "observe") correlated(status)
+    else if (!unbound(status, {profile, contractAddress})) invalid()
+    const partial = code === "failed_in_part"
+    if (partial && typeof status.guaranteedPartApplied !== "boolean") invalid()
+    terminal = new SdkError(code, command === "prepare" ? undefined : attemptId,
+      partial ? status.guaranteedPartApplied : undefined)
+    throw terminal
+  }
+  function completeStep(command: Command, reply: Status) {
+    refuse(command, reply)
     const status = correlated(reply)
     if (status.status !== "step_done") invalid()
     transactionId = status.transactionId
-    if (status.phase === "Conflicted" || status.phase === "Rejected") {
+    if (command === "submit" && status.phase === "Rejected") throw uncertain()
+    if (["Conflicted", "Rejected", "PartiallyAccepted"].includes(status.phase)) {
       if (status.durableAcknowledged !== true) invalid()
-      terminal = new SdkError(status.phase === "Conflicted" ? "conflicted" : "rejected", attemptId)
+      // Rust records PartiallyAccepted only with a receipt whose state is the predicted state at the checkpoint.
+      terminal = status.phase === "PartiallyAccepted" ? new SdkError("failed_in_part", attemptId, true)
+        : new SdkError(status.phase === "Conflicted" ? "conflicted" : "rejected", attemptId)
       throw terminal
     }
     return status
@@ -368,7 +460,7 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
         await cancelPrepared(freshDriver)
         throw new SdkError("cancelled")
       }
-      status = completeStep(prepared)
+      status = completeStep("prepare", prepared)
       if (status.phase !== "Prepared") invalid()
       try {
         await progress("Prepared")
@@ -384,24 +476,22 @@ export async function transact(driver: SubmittingDriver | MaintenanceRecoveryDri
         throw error
       }
       exposed = true
-      status = completeStep(await freshDriver.step("submit", undefined))
-      if (status.phase === "Uncertain") throw uncertain()
-      if (status.phase !== "Submitted" || status.durableAcknowledged !== true) throw uncertain()
+      submittedStep(await freshDriver.step("submit", undefined))
       await progress("Submitted")
     } else {
-      status = completeStep(await driver.step("restore", undefined))
+      status = completeStep("restore", await driver.step("restore", undefined))
       if (!["Submitted", "Uncertain", "AwaitingCas", "Committed"].includes(status.phase) ||
           status.durableAcknowledged !== true) throw uncertain()
     }
     for (let count = 0; count < 240; count++) {
       checkCancellation()
-      status = completeStep(await driver.step("observe", undefined))
+      status = completeStep("observe", await driver.step("observe", undefined))
       if (status.receipt) {
         if (!["AwaitingCas", "Committed"].includes(status.phase) || status.durableAcknowledged !== true) invalid()
         const finalized = receipt(status)
         await progress("Accepted")
         checkCancellation()
-        const committed = completeStep(await driver.step("commit", undefined))
+        const committed = completeStep("commit", await driver.step("commit", undefined))
         if (committed.phase !== "Committed" || committed.privateCommitted !== true ||
             committed.privateAcknowledged !== true || committed.durableAcknowledged !== true) throw uncertain()
         const result = receipt(committed)

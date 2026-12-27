@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnight-ntwrk/compact-runtime';
+import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnightntwrk/compact-runtime-v2';
 import { Contract } from './compact/contract/index.js';
 
 const contract = new Contract({});
@@ -24,3 +24,4 @@ const { result: wide } = await invoke('fieldWide', 0x0201n);
 for (const [index, size] of [32, 33, 64].entries()) {
   assert.deepEqual(wide[index], Uint8Array.from([1, 2, ...Array(size - 2).fill(0)]));
 }
+console.log('Compact 0.38.0 gave the stated bytes for each width');

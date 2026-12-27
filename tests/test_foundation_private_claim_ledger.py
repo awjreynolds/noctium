@@ -30,9 +30,13 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
         self.evidence = {"profileSha256": self.digest, "operations": operations}
         self.rows = next(op["assuranceRoles"] for op in operations if op["operation"] == OPERATION)
 
-    def attach(self, path=PATH, pin=PIN):
+    def attach(self, path=PATH, pin=PIN, source_report=None, *, rows=None):
         FOUNDATION["attach_private_claim_ledger"](
-            self.rows, path, pin, self.profile, self.digest, self.operation, self.target)
+            self.rows if rows is None else rows, path, pin, self.profile, self.digest,
+            self.operation, self.target, source_report)
+
+    def accept_retained_record(self):
+        self.attach(rows=copy.deepcopy(self.rows))
 
     def test_real_record_attaches_to_open_roles_without_altering_strict_findings(self):
         before = FOUNDATION["strict_findings"](self.evidence)
@@ -60,6 +64,7 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
         self.assertTrue(all(row["dischargeEvidence"] is None for row in self.rows))
 
     def test_rejects_missing_false_or_non_boolean_hash_agreement(self):
+        self.accept_retained_record()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
             for replacement in (None, False, 1):
@@ -76,9 +81,9 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
                     self.assertFalse(any("supplementaryEvidence" in row for row in self.rows))
 
     def test_rejects_another_fresh_source_report(self):
+        self.accept_retained_record()
         with self.assertRaisesRegex(ValueError, "Foundation identity"):
-            FOUNDATION["attach_private_claim_ledger"](
-                self.rows, PATH, PIN, self.profile, self.digest, self.operation, self.target, "0" * 64)
+            self.attach(source_report="0" * 64)
         self.assertFalse(any("supplementaryEvidence" in row for row in self.rows))
 
     def test_validate_only_rejects_empty_ledger_pin(self):
@@ -108,40 +113,47 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), PATH.read_bytes())
 
     def test_requires_separate_digest(self):
-        for path, pin in ((PATH, None), (None, PIN), (PATH, "0" * 64)):
-            with self.subTest(path=path, pin=pin), self.assertRaises(ValueError):
+        self.accept_retained_record()
+        separate = "requires a separate reviewed digest"
+        for path, pin, text in ((PATH, None, separate), (None, PIN, separate),
+                                (PATH, "0" * 64, f"{PATH.name} differs from reviewed evidence")):
+            with self.subTest(path=path, pin=pin), self.assertRaisesRegex(ValueError, text):
                 self.attach(path, pin)
 
     def test_rejects_individually_repinned_inconsistent_records(self):
+        self.accept_retained_record()
         record = json.loads(PATH.read_bytes())
+        identity = "differs from the Foundation identity"
+        audit = "has an incomplete artifact audit"
         changes = [
-            ("operation", "BoundedScalars.apply"),
-            ("targetProfileSha256", "0" * 64),
-            ("releaseApproved", True),
-            ("authoritySourceExportsMatched", 1),
-            (("statementIdentity", "modelSha256"), "0" * 64),
-            (("statementIdentity", "proofExportSha256"), "0" * 64),
-            (("statementIdentity", "profileSha256"), "0" * 64),
-            (("sourceObserver", "releasePolicy"), "all"),
-            (("sourceProofs", "privacy"), record["sourceProofs"]["functional"]),
-            (("registry", "index"), False),
-            (("ledgerSha256", "PrivateClaim.claim.zkir"), "0" * 64),
-            (("ledgerSha256", "PrivateClaim.claim.impact.json"), "0" * 64),
-            (("ledgerSha256", "noctium.json"), "0" * 64),
-            (("artifactAudit", "observer"), "allOutcomes"),
-            (("artifactAudit", "retainedBytesKernelMatched"), 1),
-            (("artifactAudit", "eligibleSourceCompletenessChecked"), False),
-            (("artifactAudit", "externalAuthoritySha256"), ""),
-            ("certificateSha256", ""),
-            ("artifactAudit", []),
-            ("openFoundationRoles", []),
-            ("openFoundationRequirements", []),
-            ("sourceReportSha256", None),
-            ("auxiliaryStandaloneSha256", False),
+            ("operation", "BoundedScalars.apply", identity),
+            ("targetProfileSha256", "0" * 64, identity),
+            ("releaseApproved", True, identity),
+            ("authoritySourceExportsMatched", 1, identity),
+            (("statementIdentity", "modelSha256"), "0" * 64, identity),
+            (("statementIdentity", "proofExportSha256"), "0" * 64, identity),
+            (("statementIdentity", "profileSha256"), "0" * 64, identity),
+            (("sourceObserver", "releasePolicy"), "all", identity),
+            (("sourceProofs", "privacy"), record["sourceProofs"]["functional"], identity),
+            (("registry", "index"), False, identity),
+            (("ledgerSha256", "PrivateClaim.claim.zkir"), "0" * 64, identity),
+            (("ledgerSha256", "PrivateClaim.claim.impact.json"), "0" * 64, identity),
+            (("ledgerSha256", "noctium.json"), "0" * 64, identity),
+            (("artifactAudit", "observer"), "allOutcomes", audit),
+            (("artifactAudit", "retainedBytesKernelMatched"), 1, audit),
+            (("artifactAudit", "eligibleSourceCompletenessChecked"), False, audit),
+            (("artifactAudit", "externalAuthoritySha256"), "", "identity externalAuthoritySha256"),
+            ("certificateSha256", "", "identity certificateSha256"),
+            ("artifactAudit", [], "expected PrivateClaim ledger review and artifact audit objects"),
+            ("openFoundationRoles", [], identity),
+            ("openFoundationRequirements", [], identity),
+            ("sourceReportSha256", None, "review sourceReportSha256"),
+            ("auxiliaryStandaloneSha256", False, "review auxiliaryStandaloneSha256"),
+            ("compilerDigest", None, "review compilerDigest"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.json"
-            for key, value in changes:
+            for key, value, text in changes:
                 changed = copy.deepcopy(record)
                 if isinstance(key, tuple):
                     changed[key[0]][key[1]] = value
@@ -149,7 +161,7 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
                     changed[key] = value
                 raw = json.dumps(changed).encode()
                 path.write_bytes(raw)
-                with self.subTest(key=key), self.assertRaises(ValueError):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, text):
                     self.attach(path, hashlib.sha256(raw).hexdigest())
 
 

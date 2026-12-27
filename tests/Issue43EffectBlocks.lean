@@ -79,11 +79,17 @@ private def issue43EffectBlockState : LedgerState := {
 private def issue43UndisclosedParentWrite : Entrypoint :=
   {issue43EffectBlockEntry with
     effects := [.writeCell "final" .native (.native 1)]
+    effectSpans := []
     effectGuards := [some (.ref "choose" : Expr .bool)]}
 
 #guard match Disclosure.entrypoint issue43UndisclosedParentWrite with
-  | .error _ => Bool.true
+  | .error diagnostic =>
+    diagnostic.message.startsWith "undisclosed private control from parameter 'choose' at " &&
+      (diagnostic.message.splitOn " reaches public cell write 'final';").length == 2
   | .ok _ => Bool.false
+
+#guard (Disclosure.entrypoint {issue43UndisclosedParentWrite with
+  effectGuards := [some (.disclose {} (.ref "choose") : Expr .bool)]}).isOk
 
 noctium_circuit issue43BranchLocalEscapeRelation where
 end

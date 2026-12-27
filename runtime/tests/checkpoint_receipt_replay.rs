@@ -1,13 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Plan, check, create_state, prepare, prepare_with_context, zkir::IrSource};
+use noctium_runtime::{
+    Db, Plan, check, create_state, prepare, prepare_with_context, zkir::IrSource,
+};
 use onchain_runtime::{
     context::QueryContext,
     ops::Op,
-    state::{ContractState, EntryPointBuf},
+    state::{ContractOperation, ContractState, EntryPointBuf},
 };
+use refusal::refused;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::Path};
@@ -17,12 +20,35 @@ fn digest(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+fn encoded(value: &(impl serialize::Serializable + serialize::Tagged)) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    serialize::tagged_serialize(value, &mut bytes).unwrap();
+    bytes
+}
+
+fn deployed(
+    data: onchain_runtime::state::ChargedState<Db>,
+    verifier_key: &Path,
+) -> ContractState<Db> {
+    let verifier_key = fs::read(verifier_key).unwrap();
+    let verifier_key = serialize::tagged_deserialize(&verifier_key[..]).unwrap();
+    let mut state = ContractState::<Db>::default();
+    state.data = data;
+    state.operations = state.operations.insert(
+        EntryPointBuf(b"apply".to_vec()),
+        ContractOperation::new(Some(verifier_key), None),
+    );
+    state
+}
+
 fn text<'a>(value: &'a Value, name: &str) -> &'a str {
-    value[name].as_str().unwrap_or_else(|| panic!("missing {name}"))
+    value[name]
+        .as_str()
+        .unwrap_or_else(|| panic!("missing {name}"))
 }
 
 #[test]
-#[ignore = "requires freshly emitted full and partial checkpoint artifacts"]
+#[ignore = "requires fresh NativeCheckpoint and NativeCheckpointPartial artifacts and keys in NOCTIUM_CHECKPOINT_RECORD_ARTIFACTS"]
 fn checkpoint_receipts_replay_against_their_pinned_plans() {
     let root = env::var("NOCTIUM_CHECKPOINT_RECORD_ARTIFACTS").unwrap();
     let root = Path::new(&root);
@@ -46,10 +72,16 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         artifacts("full", "NativeCheckpoint");
     assert_eq!(
         digest(include_bytes!("../../tests/NativeCheckpoint.lean")),
-        text(&full, "sourceSha256")
+        text(&full["sourceSha256"], "tests/NativeCheckpoint.lean")
     );
-    assert_eq!(digest(&full_plan_bytes), text(&full, "impactPlanSha256"));
-    assert_eq!(digest(&full_circuit_bytes), text(&full, "circuitSha256"));
+    assert_eq!(
+        digest(&full_plan_bytes),
+        text(&full["artifacts"]["apply"], "impactPlanSha256")
+    );
+    assert_eq!(
+        digest(&full_circuit_bytes),
+        text(&full["artifacts"]["apply"], "circuitSha256")
+    );
     let initial = create_state(
         &full_plan,
         &BTreeMap::from([
@@ -71,6 +103,11 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         full_execution.activity_schedule
     );
     assert_eq!(full_execution.returns_json()["current"], json!("2"));
+    let transcripts = (&full_execution.guaranteed, &full_execution.fallible);
+    assert!(
+        matches!(transcripts, (Some(_), None)),
+        "the full call is divided at its checkpoint"
+    );
     let full_values = create_state(
         &full_plan,
         &BTreeMap::from([
@@ -80,21 +117,39 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
     )
     .unwrap();
     assert_eq!(full_execution.after.state.get_ref(), full_values.get_ref());
-    assert_eq!(full["receipts"][1]["event"], "Call");
-    assert_eq!(full["exactPredictedStateAccepted"], true);
+    let full_key = root.join("full/NativeCheckpoint.apply.verifier");
+    let [deployment, call] = &full["transactions"].as_array().unwrap()[..] else {
+        panic!("the full record holds a deployment and a call");
+    };
+    assert_eq!(deployment["event"], "ContractDeploy");
+    assert_eq!(call["event"], "ContractCall");
+    assert_eq!(call["outcome"], "TxApplied");
     assert_eq!(
-        text(&full["receipts"][1], "stateSha256"),
-        "9de2bdf23c6b8f5393d485b101ccec194c9169630eba3786598f58b2ebe34546"
+        digest(&encoded(&deployed(initial, &full_key))),
+        text(deployment, "stateSha256")
+    );
+    assert_eq!(
+        digest(&encoded(&deployed(full_execution.after.state, &full_key))),
+        text(call, "stateSha256")
     );
 
     let (partial_plan, partial_circuit, partial_plan_bytes, partial_circuit_bytes) =
         artifacts("partial", "NativeCheckpointPartial");
     assert_eq!(
         digest(include_bytes!("../../tests/NativeCheckpointPartial.lean")),
-        text(&partial, "sourceSha256")
+        text(
+            &partial["sourceSha256"],
+            "tests/NativeCheckpointPartial.lean"
+        )
     );
-    assert_eq!(digest(&partial_plan_bytes), text(&partial, "impactPlanSha256"));
-    assert_eq!(digest(&partial_circuit_bytes), text(&partial, "zkirSha256"));
+    assert_eq!(
+        digest(&partial_plan_bytes),
+        text(&partial["artifacts"]["apply"], "impactPlanSha256")
+    );
+    assert_eq!(
+        digest(&partial_circuit_bytes),
+        text(&partial["artifacts"]["apply"], "circuitSha256")
+    );
     let pre_state_bytes = hex::decode(text(&partial, "preState")).unwrap();
     assert_eq!(digest(&pre_state_bytes), text(&partial, "preStateSha256"));
     let pre_state: ContractState<Db> = serialize::tagged_deserialize(&pre_state_bytes[..]).unwrap();
@@ -102,7 +157,7 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         .operations
         .get(&EntryPointBuf(b"apply".to_vec()))
         .unwrap();
-    let installed = operation.v3.as_ref().unwrap();
+    let installed = operation.v4.as_ref().unwrap();
     let mut installed_bytes = Vec::new();
     serialize::tagged_serialize(installed, &mut installed_bytes).unwrap();
     assert_eq!(
@@ -139,7 +194,10 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         .fallible
         .as_ref()
         .expect("missing fallible continuation");
-    assert!(matches!(fallible.program.iter_deref().next(), Some(Op::Ckpt)));
+    assert!(matches!(
+        fallible.program.iter_deref().next(),
+        Some(Op::Ckpt)
+    ));
     let prefix = QueryContext::new(pre_state.data.clone(), address)
         .run_transcript(guaranteed, &params.cost_model.runtime_cost_model)
         .unwrap();
@@ -157,9 +215,18 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
     prefix_state.data = prefix.context.state;
     let mut prefix_bytes = Vec::new();
     serialize::tagged_serialize(&prefix_state, &mut prefix_bytes).unwrap();
-    assert_eq!(hex::encode(&prefix_bytes), text(&partial, "prefixPrediction"));
-    assert_eq!(digest(&prefix_bytes), text(&partial, "prefixPredictionSha256"));
-    assert_eq!(digest(&prefix_bytes), text(&partial, "finalizedStateSha256"));
+    assert_eq!(
+        hex::encode(&prefix_bytes),
+        text(&partial, "prefixPrediction")
+    );
+    assert_eq!(
+        digest(&prefix_bytes),
+        text(&partial, "prefixPredictionSha256")
+    );
+    assert_eq!(
+        digest(&prefix_bytes),
+        text(&partial, "finalizedStateSha256")
+    );
     let mut full_state: ContractState<Db> =
         serialize::tagged_deserialize(&pre_state_bytes[..]).unwrap();
     full_state.data = execution.after.state;
@@ -174,6 +241,8 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
     assert_eq!(partial["segments"]["1"], false);
     assert_eq!(partial["segments"]["2"], true);
     assert_eq!(partial["recoveredPartial"], true);
+    assert_eq!(partial["feeSpentInFinalizedState"], true);
+    assert!(text(&partial, "feeDust").parse::<u128>().unwrap() > 0);
     assert_eq!(partial["privateStoreUnchanged"], true);
 
     let mut wrong_suffix = prepare_with_context(
@@ -190,7 +259,10 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         .rfind(|field| **field == Fr::from(128u64))
         .expect("final suffix write missing");
     *final_write = Fr::from(127u64);
-    assert!(check(&wrong_suffix, &partial_circuit).is_err());
+    refused(
+        wrong_suffix.preimage.check(&partial_circuit),
+        "Public transcript input mismatch",
+    );
 
     let mut wrong_communication = prepare_with_context(
         &partial_plan,
@@ -205,5 +277,8 @@ fn checkpoint_receipts_replay_against_their_pinned_plans() {
         .as_mut()
         .unwrap();
     *commitment = *commitment + Fr::from(1u64);
-    assert!(check(&wrong_communication, &partial_circuit).is_err());
+    refused(
+        wrong_communication.preimage.check(&partial_circuit),
+        "Communications commitment mismatch",
+    );
 }

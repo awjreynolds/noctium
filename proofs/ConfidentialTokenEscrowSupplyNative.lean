@@ -39,7 +39,7 @@ theorem EscrowHistory.supply_debit {ctx : EvalContext} {owner spender : List Nat
 expected supply or choosing a getter witness. -/
 def EncodesSupply (state : LedgerState) (items : List Slot) : Prop :=
   ∃ n, state.cells.lookup "totalSupply" = some (.uint uint128Max n) ∧
-    items[6]? = some (.cell (field (scalar n)))
+    items[6]? = some (.cell (sized 16 (scalar n)))
 
 /-- Across any mixed history, the native getter accepts exactly the supply
 left after all burns. The premise relates only the final slot and cell. -/
@@ -52,12 +52,12 @@ theorem EscrowHistory.native_getter_iff {ctx : EvalContext} {owner spender : Lis
     {items : List Slot} (encoded : EncodesSupply final items)
     (streams : InputStreams) (groups : List (List Scalar)) (returns : List Scalar)
     (afterVm : Machine) :
-    (∃ assignment, run (readCellOps 6 (field (assignment inputName)))
+    (∃ assignment, run (readCellOps 6 (sized 16 (assignment inputName)))
       ⟨[.vector items], []⟩ = some afterVm ∧
       Satisfies (fun _ => zero) supplyProgram streams assignment groups returns) ↔
     streams = ⟨[scalar (supply - spent)], []⟩ ∧
     groups = supplyImpactGroups (supply - spent) ∧ returns = [scalar (supply - spent)] ∧
-    afterVm = ⟨[.vector items], [field (scalar (supply - spent))]⟩ := by
+    afterVm = ⟨[.vector items], [sized 16 (scalar (supply - spent))]⟩ := by
   obtain ⟨_, current⟩ := history.supply_debit modulus supplyCell bound
   obtain ⟨n, decoded, slot6⟩ := encoded
   cases Option.some.inj (current.symm.trans decoded)
@@ -76,7 +76,7 @@ theorem EscrowHistory.stale_getter_rejected {ctx : EvalContext} {owner spender :
     (bound : supply ≤ uint128Max) (positive : 0 < spent)
     {items : List Slot} (encoded : EncodesSupply final items)
     (groups : List (List Scalar)) (returns : List Scalar) (afterVm : Machine) :
-    ¬ ∃ assignment, run (readCellOps 6 (field (assignment inputName)))
+    ¬ ∃ assignment, run (readCellOps 6 (sized 16 (assignment inputName)))
       ⟨[.vector items], []⟩ = some afterVm ∧
       Satisfies (fun _ => zero) supplyProgram ⟨[scalar supply], []⟩ assignment groups returns := by
   intro accepted

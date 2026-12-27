@@ -1,11 +1,13 @@
 import Lean
+import Noctium.Verification.NativeRelationJson
 import Noctium.Verification.NativeState
 
 namespace Noctium.Verification.NativeStateJson
 open Lean NativeRelation NativeState
+open NativeRelationJson (sameJson)
 
 inductive SymbolicOp where
-  | push (value : Operand) (storage : _root_.Bool)
+  | push (value : Operand) (alignment : Alignment) (storage : _root_.Bool)
   | popeq (value : Operand) (alignment : Alignment)
   | dup
   | index (slot : Nat) (path : _root_.Bool)
@@ -14,7 +16,7 @@ inductive SymbolicOp where
   deriving Repr, DecidableEq
 
 def SymbolicOp.instantiate (w : Assignment) : SymbolicOp → Op
-  | .push value storage => .push (field (value.read w)) storage
+  | .push value alignment storage => .push ⟨alignment, value.read w⟩ storage
   | .popeq value alignment => .popeq ⟨alignment, value.read w⟩
   | .dup => .dup
   | .index slot path => .index slot path
@@ -29,21 +31,6 @@ private def exactFields (json : Json) (fields : List String) : Except String Uni
     "unexpected plan fields"
 private def str (json : Json) (name : String) : Except String String :=
   (json.getObjVal? name).bind Json.getStr?
-
-/-- Fuel-bounded structural JSON equality avoids Lean.Json's opaque partial
-BEq implementation in kernel certificates. Exhausted fuel rejects. -/
-private def sameJson : Nat → Json → Json → _root_.Bool
-  | 0, _, _ => false
-  | _ + 1, .null, .null => true
-  | _ + 1, .bool a, .bool b => a == b
-  | _ + 1, .str a, .str b => a == b
-  | _ + 1, .num a, .num b => a.mantissa == b.mantissa && a.exponent == b.exponent
-  | fuel + 1, .arr a, .arr b => a.size == b.size && (a.toList.zip b.toList).all (fun p => sameJson fuel p.1 p.2)
-  | fuel + 1, .obj a, .obj b =>
-    let left := a.toList
-    let right := b.toList
-    left.length == right.length && (left.zip right).all (fun p => p.1.1 == p.2.1 && sameJson fuel p.1.2 p.2.2)
-  | _, _, _ => false
 
 private def naturalField (json : Json) (name : String) : Except String Nat := do
   match ← json.getObjVal? name with
@@ -84,14 +71,17 @@ private def operation (json : Json) : Except String SymbolicOp := do
   match ← str json "op" with
   | "push" =>
     exactFields json ["op", "alignment", "expression", "storage"]
-    ensure ((← str json "alignment") == "field") "unsupported push alignment"
-    return .push (← expression (← json.getObjVal? "expression"))
+    let alignment ← match ← str json "alignment" with
+      | "field" => pure Alignment.field
+      | "bytes:1" => pure (Alignment.bytes 1)
+      | _ => throw "unsupported push alignment"
+    return .push (← expression (← json.getObjVal? "expression")) alignment
       (← (← json.getObjVal? "storage").getBool?)
   | "popeq" =>
     exactFields json ["op", "alignment", "expression"]
     let alignment ← match ← str json "alignment" with
       | "field" => pure Alignment.field
-      | "bit" => pure Alignment.bit
+      | "bit" => pure (Alignment.bytes 1)
       | _ => throw "unsupported read alignment"
     return .popeq (← expression (← json.getObjVal? "expression")) alignment
   | "dup" => exactFields json ["op"]; return .dup
@@ -127,12 +117,13 @@ def guards : Json := Json.arr #[
 layout. Target profile and descriptive circuit metadata are carried as JSON,
 not treated as authenticated build or implementation evidence. -/
 def decode (json : Json) : Except String (List SymbolicOp) := do
-  exactFields json ["targetProfile", "target", "state", "schemaVersion", "reads", "operations",
-    "nativeCircuitFile", "guards", "entrypoint", "contractName", "circuit"]
+  exactFields json ["targetProfile", "target", "stateLayout", "state", "schemaVersion", "reads",
+    "operations", "nativeCircuitFile", "guards", "entrypoint", "contractName", "circuit"]
   ensure ((← naturalField json "schemaVersion") == 1) "unsupported plan schema version"
-  ensure ((← str json "target") == "midnight-ledger-9-zkir-3.2.1") "unexpected target"
+  ensure ((← str json "target") == "midnight-ledger-10-zkir-4.0.0-rc.2") "unexpected target"
   ensure ((← str json "contractName") == "PrivateClaim" && (← str json "entrypoint") == "claim" &&
     (← str json "nativeCircuitFile") == "PrivateClaim.claim.zkir") "unexpected claim artifact identity"
+  ensure (NativeRelationJson.currentLayout json) "unexpected state layout"
   ensure (sameJson 1000 (← json.getObjVal? "state") schema) "unexpected native state slots"
   ensure (sameJson 1000 (← json.getObjVal? "reads") reads) "unexpected ordered native read declarations"
   ensure (sameJson 1000 (← json.getObjVal? "guards") guards) "unexpected state requirements"

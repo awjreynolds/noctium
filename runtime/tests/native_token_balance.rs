@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::hash::HashOutput;
 use coin_structure::{
     coin::{ShieldedTokenType, TokenType, UnshieldedTokenType},
@@ -10,13 +10,14 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::{context::QueryContext, state::ChargedState};
+use refusal::refused;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 const BALANCE_HELPERS_K: u8 = 9;
 const BALANCE_HELPERS_RELATION_SHA256: &str =
-    "e87255cc5e3917eead87106b2e674785d8affea9a5bfd31ff34f5b6f8476ec78";
+    "f40e66d1eaead0c077c11d9d757b4189b08218370f195c1fe3dacfa35fd8ad30";
 const OFFICIAL_K9_SRS_SHA256: &str =
     "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
@@ -54,11 +55,7 @@ fn balance_helper_execution(
     )?)
 }
 
-fn assert_balance_helper_outputs(
-    execution: &Execution,
-    amount: u128,
-    expected: [bool; 4],
-) {
+fn assert_balance_helper_outputs(execution: &Execution, amount: u128, expected: [bool; 4]) {
     let returns = execution.returns_json();
     assert_eq!(returns["exactAmount"], json!(amount.to_string()));
     for (name, expected) in ["belowLimit", "atLeastLimit", "aboveLimit", "atMostLimit"]
@@ -141,8 +138,14 @@ fn tagged_token_balance_reads_bind_to_the_selected_ledger_namespace() -> anyhow:
         wide_exact.returns_json()["exactAmount"],
         json!(u128::MAX.to_string())
     );
-    assert!(prepare(false, 0, true, false, None, Some(u128::MAX)).is_err());
-    assert!(prepare(false, u128::MAX, true, false, None, Some(0)).is_err());
+    refused(
+        prepare(false, 0, true, false, None, Some(u128::MAX)),
+        "native balance comparisons require UInt64 operands",
+    );
+    refused(
+        prepare(false, u128::MAX, true, false, None, Some(0)),
+        "native balance comparisons require UInt64 operands",
+    );
 
     let inactive = execute(true, 20, false, false, Some(17), Some(23))?;
     assert_eq!(inactive.returns_json()["exactAmount"], json!("0"));
@@ -156,10 +159,9 @@ fn tagged_token_balance_reads_bind_to_the_selected_ledger_namespace() -> anyhow:
             .query(&predicate_only.program, None, cost)
             .is_ok()
     );
-    assert!(
-        context(Some(10), Some(23))
-            .query(&predicate_only.program, None, cost)
-            .is_err()
+    refused(
+        context(Some(10), Some(23)).query(&predicate_only.program, None, cost),
+        "mismatch between expected",
     );
     Ok(())
 }
@@ -200,19 +202,42 @@ fn unshielded_balance_helpers_match_compact() -> anyhow::Result<()> {
     }
     let mut wrong = plan.clone();
     let Some(noctium_runtime::Instruction::ReadTokenBalance { is_unshielded, .. }) =
-        wrong.operations.iter_mut().find(|op| matches!(op,
-            noctium_runtime::Instruction::ReadTokenBalance { comparison: None, .. }))
-    else { panic!("missing exact balance read") };
+        wrong.operations.iter_mut().find(|op| {
+            matches!(
+                op,
+                noctium_runtime::Instruction::ReadTokenBalance {
+                    comparison: None,
+                    ..
+                }
+            )
+        })
+    else {
+        panic!("missing exact balance read")
+    };
     *is_unshielded = noctium_runtime::Expr::Bool { value: false };
     let swapped = balance_helper_execution(&wrong, &state, Some(17), 20, true)?;
     assert_eq!(swapped.returns_json()["exactAmount"], json!("11"));
-    assert!(check(&swapped, &circuit).is_err());
+    refused(
+        swapped.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
     let mut altered = prepare(Some(17), 20, true)?;
-    altered.preimage.public_transcript_outputs =
-        prepare(Some(18), 20, true)?.preimage.public_transcript_outputs.clone();
-    assert!(check(&altered, &circuit).is_err());
-    assert!(prepare(Some(u128::MAX), 20, true).is_err());
-    assert!(prepare(Some(8), u128::MAX, true).is_err());
+    altered.preimage.public_transcript_outputs = prepare(Some(18), 20, true)?
+        .preimage
+        .public_transcript_outputs
+        .clone();
+    refused(
+        altered.preimage.check(&circuit),
+        "Public transcript input mismatch",
+    );
+    refused(
+        prepare(Some(u128::MAX), 20, true),
+        "native balance comparisons require UInt64 operands",
+    );
+    refused(
+        prepare(Some(8), u128::MAX, true),
+        "native balance comparisons require UInt64 operands",
+    );
     Ok(())
 }
 
@@ -243,11 +268,8 @@ fn unshielded_balance_helpers_generate_and_bind_native_proof() -> anyhow::Result
         env::var_os("NOCTIUM_BALANCE_HELPERS_PROOF_PARAMETERS")
             .expect("NOCTIUM_BALANCE_HELPERS_PROOF_PARAMETERS"),
     )?;
-    let parameters = TrustedParameters::from_bytes(
-        &parameter_bytes,
-        BALANCE_HELPERS_K,
-        OFFICIAL_K9_SRS_SHA256,
-    )?;
+    let parameters =
+        TrustedParameters::from_bytes(&parameter_bytes, BALANCE_HELPERS_K, OFFICIAL_K9_SRS_SHA256)?;
     assert_eq!(parameters.sha256(), OFFICIAL_K9_SRS_SHA256);
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let state = create_state(&plan, &BTreeMap::new())?;
@@ -257,12 +279,8 @@ fn unshielded_balance_helpers_generate_and_bind_native_proof() -> anyhow::Result
     assert_balance_helper_outputs(&execution, 17, [true, false, false, true]);
 
     let (prover_key, verifier_key) = block_on(relation.keygen(&parameters))?;
-    let (proof, statement, activity) = block_on(relation.prove(
-        OsRng,
-        &parameters,
-        prover_key,
-        &execution.preimage,
-    ))?;
+    let (proof, statement, activity) =
+        block_on(relation.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
     assert_eq!(activity, execution.activity_schedule);
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
 
@@ -273,20 +291,21 @@ fn unshielded_balance_helpers_generate_and_bind_native_proof() -> anyhow::Result
     assert_eq!(statement.get(1), Some(&commitment));
     let mut changed_statement = statement;
     changed_statement[1] = commitment + Fr::from(1u64);
-    assert!(verifier_key
-        .verify(
+    refused(
+        verifier_key.verify(
             &verifier_parameters,
             &proof,
             changed_statement.iter().copied(),
-        )
-        .is_err());
+        ),
+        "Invalid outer proof",
+    );
 
     println!(
         "Unshielded balance helper proof passed: k={}, relation_sha256={}, srs_sha256={}, proof_bytes={}, five_outputs=checked, changed_communication_commitment=rejected",
         BALANCE_HELPERS_K,
         BALANCE_HELPERS_RELATION_SHA256,
         parameters.sha256(),
-        proof.0.len(),
+        proof.bytes.len(),
     );
     Ok(())
 }

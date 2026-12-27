@@ -26,7 +26,7 @@ noctium_witness_circuit fixedByteMerklePathInputs using pathWire with rootProgra
   output root := disclose(invoke(merklePathRootTypedLeaf, [proofPath]))
 end
 
-/- error: undisclosed private -/
+/-- undisclosed private provider result 'readPath' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsUndisclosedFixedByteRoot using pathWire with rootProgram where
   let proofPath := witness readPath()

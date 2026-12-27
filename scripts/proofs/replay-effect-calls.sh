@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Compile fourteen contracts with the default options and replay the whole-call theorems about state
+# effects and compiled helpers on the emitted bytes. No proving tool or network is used.
+set -euo pipefail
+if [[ $# -gt 1 || ( $# == 1 && ( $1 != /* || -e $1 || ! -d $(dirname "$1") ) ) ]]; then
+  echo "usage: $0 [/absolute/path/to/new-rows.jsonl]" >&2
+  exit 2
+fi
+kept_rows=${1:-}
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+source scripts/noctium-dev-env.sh
+unset LEAN_PATH LEAN_SRC_PATH
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/effect-calls.XXXXXXXX")
+trap 'rm -rf -- "${scratch:?}"' EXIT
+profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
+profile_sha=3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871
+echo "$profile_sha  $profile" | shasum -a 256 --check --quiet
+
+inventory=()
+while IFS= read -r module; do inventory+=("$module"); done \
+  < <(sed -n 's/^import //p' tests/CompositionInventory.lean)
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend \
+  Noctium.Verification.HelperShipped "${inventory[@]}" >&2
+emit() {
+  local source_file=$1 output=$2
+  lake env lean --run NoctiumMain.lean compile "$source_file" --target "$profile" \
+    --emit ledger --emit witness --output "$scratch/$output" >&2
+}
+# The expression rules come from the token proofs, and one of those reads the token artifacts.
+emit examples/openzeppelin/ConfidentialToken.lean token
+export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
+export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
+# shellcheck source=scripts/proofs/mint-source-closure.sh
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallDecides \
+  examples.StandardEvents >&2
+
+mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
+contracts=(tests/EffectCallCases tests/EffectCallLedger tests/EffectCallLists
+  tests/EffectCallReads tests/EffectCallRecords tests/EventAssertionRollback
+  tests/Issue43MapMembership tests/NativeBlockTime tests/NativeContractAddress tests/NativeSet
+  tests/NestedMapSize tests/ZeroWidthSet tests/HelperLowering tests/NativeHelperBranches)
+for module in "${contracts[@]}" proofs/EffectCalls proofs/HelperCalls proofs/BooleanCalls; do
+  isolated_lean -D Elab.async=false -D warningAsError=true \
+    -o "$scratch/oleans/$module.olean" "$module.lean" >&2
+done
+# No rewrite option appears here, so the files are what a user gets.
+for module in "${contracts[@]}" examples/StandardEvents; do
+  emit "$module.lean" "$(basename "$module")"
+  find "$scratch/$(basename "$module")" -name '*.zkir' -exec cp {} "$scratch/artifacts/" \;
+done
+EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
+  -D warningAsError=true scripts/proofs/EffectCallReplay.lean
+
+# Judge every admitted effect row of the composition inventory with the same check.
+isolated_lean -D Elab.async=false -D warningAsError=true \
+  -o "$scratch/oleans/tests/CompositionInventory.olean" tests/CompositionInventory.lean >&2
+EFFECT_CALL_ROWS="$scratch/rows.jsonl" LEAN_NUM_THREADS=$NOCTIUM_PROOF_JOBS isolated_lean \
+  -D warningAsError=true tests/EffectCallInventory.lean >&2
+unset LEAN_PATH
+if [[ -n $kept_rows ]]; then
+  cp "$scratch/rows.jsonl" "$kept_rows"
+fi
+python3 -B scripts/check-compositions.py --effect-calls "$scratch/rows.jsonl"

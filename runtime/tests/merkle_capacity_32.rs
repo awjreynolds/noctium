@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -15,6 +15,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use sha2::{Digest, Sha256};
@@ -124,7 +125,7 @@ fn sparse_last_index_matches_compact_and_rejects_capacity_index() {
     let initial_digest = state_digest(&initial);
     assert_eq!(
         initial_digest,
-        "380cafa47ee97b698b938da646b308ec4a66ed820e09f8c22e6f7450393206c5"
+        "c08e1c8b178e805f825e22f600d3b95ca4fc1f2db572ac41c73db3c208b4a627"
     );
 
     let hash = json!({"kind":"bytes", "values":vec![7u8; 32]});
@@ -154,7 +155,10 @@ fn sparse_last_index_matches_compact_and_rejects_capacity_index() {
     assert_eq!(current.returns_json()["isValid"], true);
     assert_eq!(current.after.state, state);
     current.preimage.public_transcript_outputs[0] = 0u64.into();
-    assert!(check(&current, &root.1).is_err());
+    refused(
+        current.preimage.check(&root.1),
+        "Public transcript input mismatch",
+    );
     let stale = check_root("0");
     assert_eq!(stale.returns_json()["isValid"], false);
     assert_eq!(stale.after.state, state);
@@ -162,7 +166,7 @@ fn sparse_last_index_matches_compact_and_rejects_capacity_index() {
     let full_digest = state_digest(&state);
     assert_eq!(
         full_digest,
-        "b4b475f3dfbf623cc23b5440195beda64fa798323c7eb8438634fe69e55a0c4b"
+        "0d9f4b027bf9614689ba3f8e50028bbb2de4a371b54ec06533210857c66e2a54"
     );
     assert!(
         prepare(
@@ -192,7 +196,7 @@ fn terminal_cursor_survives_typed_collection_snapshot_page() {
     assert_eq!(snapshot(&write.0, &initial), ("0".into(), 0));
     assert_eq!(
         state_digest(&initial),
-        "380cafa47ee97b698b938da646b308ec4a66ed820e09f8c22e6f7450393206c5"
+        "c08e1c8b178e805f825e22f600d3b95ca4fc1f2db572ac41c73db3c208b4a627"
     );
     let written = run(
         &write,
@@ -209,7 +213,7 @@ fn terminal_cursor_survives_typed_collection_snapshot_page() {
     assert_eq!(snapshot(&write.0, &full), (COMPACT_ROOT.into(), CAPACITY));
     assert_eq!(
         state_digest(&full),
-        "b4b475f3dfbf623cc23b5440195beda64fa798323c7eb8438634fe69e55a0c4b"
+        "0d9f4b027bf9614689ba3f8e50028bbb2de4a371b54ec06533210857c66e2a54"
     );
 
     for (state, root, first_free) in [(&initial, "0", "0"), (&full, COMPACT_ROOT, "4294967296")] {

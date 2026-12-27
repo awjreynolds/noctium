@@ -6,13 +6,13 @@ import {mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs
 
 const [compactc, runtimeArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeArgument,
-  'usage: node tests/compact/generic-foreign-curve-module.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/generic-foreign-curve-module.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version', '--verbose'], {encoding: 'utf8'}).trim();
-assert.match(compilerVersion, /^release:\s+0\.36\.1$/m);
-assert.match(compilerVersion, /^commit-hash:\s+7fa3a117c5e7efe9d2c51da04263e5f0b3509144$/m);
+assert.match(compilerVersion, /^release:\s+0\.38\.0$/m);
+assert.match(compilerVersion, /^commit-hash:\s+d542da7d7b9ea109ecf73f44eca43e7bdeedcc56$/m);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/GenericForeignCurveModule.compact');
@@ -21,13 +21,13 @@ mkdirSync(experiments, {recursive: true});
 const scratch = mkdtempSync(join(experiments, '860-foreign-curve-module-'));
 try {
   const generated = join(scratch, 'compact');
-  const compile = spawnSync(compactc, ['--skip-zk', source, generated], {encoding: 'utf8'});
+  const compile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], {encoding: 'utf8'});
   assert.equal(compile.status, 0, compile.stderr || compile.stdout);
 
   const manifest = JSON.parse(readFileSync(
     join(generated, 'compiler/contract-info.json'), 'utf8'));
-  assert.equal(manifest['compiler-version'], '0.36.1');
-  assert.equal(manifest['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.equal(manifest['compiler-version'], '0.38.0');
+  assert.equal(manifest['compiler-commit'], 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56');
   const expectedTypes = [
     'Secp256k1Base', 'Secp256k1Scalar', 'Secp256k1Point',
     'Secp256r1Base', 'Secp256r1Scalar', 'Secp256r1Point',
@@ -50,7 +50,7 @@ try {
     assert.match(declarations, new RegExp(`\\b${name}\\(`), `missing TypeScript export ${name}`);
   }
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), {recursive: true});
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);

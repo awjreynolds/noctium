@@ -2,17 +2,17 @@ import assert from "node:assert/strict"
 import {registerHooks} from "node:module"
 import {test} from "node:test"
 import {SdkError} from "../dist/index.js"
-import {browserAttempt, proveRetainedTransaction, witnessInterrupted} from "../../web/transaction.mjs"
+import {browserAttempt, proveTransaction, witnessInterrupted} from "../../web/transaction.mjs"
 
 const worker = new URL("../../web/tests/transaction-replay.mjs", import.meta.url)
 const adapter = new URL("../../web/transaction.mjs", import.meta.url)
 const stubs = new Map([
   ["./noctium_witness.js", "export default null; export const AuthenticatedWitness = null, BrowserClient = null, BrowserContractTarget = null"],
-  ["./browser-localnet.js", "export const Journal = null, providerReply = null"],
+  ["./browser-localnet.js", "export const chainParameters = null, Journal = null, providerReply = null"],
   ["./TypedWitness.ScalarWitness.claim.js", "export const binding = null"],
   ["./recover.js", "export const openRecoveryHost = null, recoverClaim = null"],
   ["./app.js", "export const openTransactionHost = null, protocolVersions = null, runContinuation = null, runFresh = null"],
-  ["./k7.mjs", "export const k7 = {hostContext: {namespace: 'noctium'}}, planSha256 = null, receiptIdentity = null"]
+  ["./scalar-fixture.mjs", "export const changedParameters = null, scalarFixture = {hostContext: {namespace: 'noctium'}}, planSha256 = null, receiptIdentity = null"]
 ])
 
 async function loadProbe(t) {
@@ -56,11 +56,13 @@ const cache = {name: "cache", operation: "private_state.read.v1", capability: "p
 const lookup = {name: "lookup", operation: "noctium.lookup.v1", capability: "lookup",
   resultType: schema, parameters: [{name: "seed", type: schema}]}
 const binding = {profile: "test", contract: "ScalarWitness", entrypoint: "claim"}
-const config = {binding, k: 7, ttl: 800, proofParametersSha256: "c".repeat(64), srs: Uint8Array.of(1),
+const config = {binding, k: 9, ttl: 800, proofParametersSha256: "c".repeat(64), srs: Uint8Array.of(1),
+  chainParameters: Uint8Array.of(2),
   hostContext: {attemptId, namespace},
   manifest: encode({entries: [{role: "plan"}, {role: "witnessControl"}]}),
   payloads: [encode({contractName: binding.contract, entrypoint: binding.entrypoint}), encode({witnesses: [cache, lookup]})]}
 const failed = {abiVersion: 1, status: "failed", error: {code: "execution_rejected"}}
+const provedCall = {free() { assert.fail("a successful proof was freed") }}
 const claim = {public: {expected: "14"}, private: {seed: "7"}}
 
 function retainedWitness(config, state, trace, {schedule = [cache, cache, lookup], noStage = false,
@@ -111,7 +113,7 @@ function retainedWitness(config, state, trace, {schedule = [cache, cache, lookup
     prepareProof() {
       trace.push("prepared")
       assert.equal(refusing, false)
-      return {async proveLocally() { trace.push("proved"); return "success" }, free() { trace.push("proof freed") }}
+      return {async proveLocally() { trace.push("proved"); return provedCall }, free() { trace.push("proof freed") }}
     },
     free() { trace.push("freed") }
   }
@@ -124,7 +126,7 @@ async function checkAdapterRejection(options, expectedTrace, bufferCount) {
     trace.push("private")
     return witness.privateRequest()
   }}
-  await assert.rejects(proveRetainedTransaction(observed, config, {...claim, async respond(name) {
+  await assert.rejects(proveTransaction(observed, config, {...claim, async respond(name) {
     trace.push(name)
     if (options.refusing && name === "lookup") throw new SdkError("provider_failed")
     return "1"
@@ -180,7 +182,6 @@ test("browser adapter rejects exposed witness results before proof preparation",
 async function replay(probe, {effect = () => {}, ...options} = {}) {
   const trace = [], records = new Map()
   const journal = {casCounts: {created: 0, cached: 0}, async read(record) { return records.get(record) }}
-  const refusal = new SdkError("provider_failed")
   const expectedState = {free() { trace.push("state freed") }}
   const witness = retainedWitness(config, expectedState, trace, options)
   try {
@@ -189,9 +190,9 @@ async function replay(probe, {effect = () => {}, ...options} = {}) {
         trace.push(name)
         if (name === "cache") return "1"
         effect(records, journal)
-        throw refusal
+        throw new SdkError("provider_failed")
       }}, journal)
-    assert.equal(result.outcome, refusal)
+    assert.equal(result.outcome.code, "provider_failed")
     assert.equal(result.state, expectedState)
     return {trace, state: result.state}
   } catch (error) {
@@ -374,28 +375,30 @@ test("Chrome replay requires staged witness cancellation and refusal without pro
     const pending = stageRetainedCall(witness, config, claim, signal.signal,
       () => assert.fail("prepared witness has no checkpoint to return")).then(proved =>
       openProvedCall(proved, null, signal.signal, async () => assert.fail("opened native client after abort")))
-    const rejected = assert.rejects(pending, error => error === witnessInterrupted)
+    const rejected = assert.rejects(pending, {code: "cancelled"})
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(trace, ["proving"])
     signal.abort()
     await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(trace, ["proving"])
     proving.resolve(result)
     await rejected
-    assert.deepEqual(trace, ["proving", "proof freed", "freed", "proved call freed"])
+    assert.deepEqual(trace, ["proving", "proved call freed", "proof freed", "freed"])
   })
   await t.test("the cancellation control discards the staged write and transfers the exact checkpoint", {timeout: 1000}, async () => {
     const {trace, state} = await replayCancellation(stageRetainedCall)
     assert.deepEqual(trace, ["cache", "resumed", "cache", "resumed", "lookup", "cancelled", "freed"])
     const retry = {...config, hostContext: {namespace, attemptId: "b".repeat(64)}}
-    const target = {beginWitness(current, _descriptor, _srs, input) {
+    const target = {beginWitness(current, _descriptor, _chainParameters, _srs, input) {
       assert.equal(current, state)
       assert.equal(decode(input).hostContext.attemptId, retry.hostContext.attemptId)
       return retainedWitness(retry, state, trace, {refusing: false})
     }}
     const witness = beginRetainedWitness(target, state, retry, claim)
     try {
-      assert.equal(await proveRetainedTransaction(witness, retry, {...claim, async respond(name) {
+      assert.deepEqual(await proveTransaction(witness, retry, {...claim, async respond(name) {
         return name === "cache" ? "1" : "14"
-      }}), "success")
+      }}), {proved: provedCall, result: null})
     } finally { witness.free() }
   })
   await t.test("the cancellation control requires both cache replies before lookup", {timeout: 1000}, async () => {
@@ -440,7 +443,8 @@ test("Chrome replay requires staged witness cancellation and refusal without pro
     const funding = Promise.withResolvers()
     const trace = []
     const contractAddress = "b".repeat(64)
-    const scope = {attemptId, contractAddress, profile: binding.profile, event: "Call"}
+    const scope = {attemptId, contractAddress, profile: binding.profile, event: "Call", entrypoint: "claim",
+      networkId: "undeployed", maxDust: "1000000"}
     let cancelled = false
     let operation = "chain.snapshot.v1"
     const client = {
@@ -494,10 +498,11 @@ test("Chrome replay requires staged witness cancellation and refusal without pro
     const {trace, state} = await replay(probe)
     const fresh = {...config, hostContext: {namespace, attemptId: "b".repeat(64)}}
     let begin
-    const target = {beginWitness(current, descriptor, srs, inputs) {
+    const target = {beginWitness(current, descriptor, chainParameters, srs, inputs) {
       assert.equal(current, state)
-      assert.deepEqual(decode(descriptor), {abiVersion: 1, operation: "claim", k: 7, ttl: 800,
+      assert.deepEqual(decode(descriptor), {abiVersion: 1, operation: "claim", k: 9, ttl: 800,
         proofParametersSha256: config.proofParametersSha256})
+      assert.equal(chainParameters, config.chainParameters)
       assert.equal(srs, config.srs)
       assert.deepEqual(decode(inputs), {abiVersion: 1, hostContext: fresh.hostContext, inputs: {expected: "14", seed: "7"}})
       begin = inputs
@@ -505,9 +510,9 @@ test("Chrome replay requires staged witness cancellation and refusal without pro
     }}
     const witness = beginRetainedWitness(target, state, fresh, claim)
     assert.ok(begin.every(byte => byte === 0))
-    assert.equal(await proveRetainedTransaction(witness, fresh, {...claim, async respond(name) {
+    assert.deepEqual(await proveTransaction(witness, fresh, {...claim, async respond(name) {
       return name === "cache" ? "1" : "14"
-    }}), "success")
+    }}), {proved: provedCall, result: null})
     assert.deepEqual(trace.slice(-3), ["prepared", "proved", "proof freed"])
   })
 })

@@ -6,12 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/private-bytes33-projection.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/private-bytes33-projection.mjs <compactc-0.38.0> <compact-runtime-0.23.0>');
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
+assert.match(compiler, /^0\.38\.0 \(d542da7d7/);
 const runtimeDirectory = resolve(runtimePath);
 const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
-assert.equal(runtime.versionString, '0.21.0');
+assert.equal(runtime.versionString, '0.23.0');
 
 const fixtures = dirname(fileURLToPath(import.meta.url));
 const source = join(fixtures, 'PrivateBytes33Projection.compact');
@@ -21,7 +21,7 @@ const scratch = mkdtempSync(join(experiments, 'private-bytes33-projection-'));
 
 try {
   const generated = join(scratch, 'compact');
-  execFileSync(compactc, ['--skip-zk', source, generated]);
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated]);
 
   const sourceText = readFileSync(source, 'utf8');
   const undisclosedText = sourceText.replace('disclose(payload[32])', 'payload[32]');
@@ -29,12 +29,12 @@ try {
   const undisclosedSource = join(scratch, 'UndisclosedBytes33Projection.compact');
   writeFileSync(undisclosedSource, undisclosedText);
   const undisclosed = spawnSync(compactc,
-    ['--skip-zk', undisclosedSource, join(scratch, 'undisclosed')], { encoding: 'utf8' });
+    ['--feature-ledger-10', '--skip-zk', undisclosedSource, join(scratch, 'undisclosed')], { encoding: 'utf8' });
   assert.ifError(undisclosed.error);
   assert.ok(undisclosed.status > 0, 'Compact accepted an undisclosed private byte');
   assert.match(undisclosed.stderr, /disclos/i);
 
-  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 

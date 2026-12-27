@@ -10,24 +10,6 @@ namespace Noctium.SDKPairArgumentsReconstruction
 open Lean Verification NativeRelation SDKPairArgumentsImpact SDKPairArgumentsVerification
 open SDKPairWitnessImpact (context environment)
 
-/-- The two operations have the same five Impact operations. Transfer only
-the operand bounds, independently of their distinct circuit layouts. -/
-theorem operand_bounds (plan : Json) (matched : Matches plan)
-    (supplied proposed : Scalar) (ops : List NativeState.Op)
-    (ran : ImpactPlanAgreement.evaluatePlan 3 context (environment supplied proposed) plan = some ops) :
-    supplied.val ≤ 255 ∧ proposed.val ≤ 255 := by
-  let sibling := (((referencePlan.setObjVal! "contractName" (.str "TypedWitness.PairWitness")).setObjVal!
-    "entrypoint" (.str "claim")).setObjVal! "nativeCircuitFile"
-      (.str "TypedWitness.PairWitness.claim.zkir")).setObjVal! "target"
-      (.str "midnight-ledger-9-zkir-3.2.1")
-  have ok : SDKPairWitnessImpact.Matches sibling := by
-    constructor <;> with_unfolding_all rfl
-  apply SDKPairWitnessReconstruction.operand_bounds sibling ok supplied proposed ops
-  rw [(ImpactScheduleComparison.evaluations_eq_of_matches ok.2 3 context
-    (environment supplied proposed) (fun _ => none)).1]
-  exact (ImpactScheduleComparison.evaluations_eq_of_matches matched.2 3 context
-    (environment supplied proposed) (fun _ => none)).1.symm.trans ran
-
 /-- Start with one satisfying assignment and arbitrary public, private,
 argument and return tapes. The checked plan's return expression follows
 from successful execution and the recovered bound on the proposed write. -/
@@ -55,7 +37,7 @@ theorem accepted_raw_iff (matched : Matches plan)
   obtain ⟨pub, priv⟩ := raw
   constructor
   · rintro ⟨ops, p, w, ran, decoded, sat, header, skips, final⟩
-    obtain ⟨hs, hp⟩ := operand_bounds plan matched supplied proposed ops ran
+    have hp := (operand_bounds plan matched supplied proposed ops ran).2
     have shape : pub = [w "%input_expected"] := by
       rw [SDKPairArgumentsRelation.decode_checked checked] at decoded
       cases decoded
@@ -66,14 +48,14 @@ theorem accepted_raw_iff (matched : Matches plan)
       ⟨ops, p, w, ran, decoded, sat, header, skips, final,
         evaluate_return plan matched supplied proposed hp⟩
     obtain ⟨byte, pair, reply, returned, rfl, writeEq, stateEq⟩ :=
-      (accepted_iff plan call matched checked hash _ _ _ _ _ _ _ _ hs hp).mp native
+      (accepted_iff plan call matched checked hash _ _ _ _ _ _ _ _).mp native
     exact ⟨rfl, byte, pair, reply, returned, writeEq, stateEq⟩
   · rintro ⟨shape, byte, pair, reply, returned, rfl, stateEq⟩
     change pub = [proposed] at shape
     subst pub
     obtain ⟨ops, p, w, ran, decoded, sat, header, skips, final, _⟩ :=
-      (accepted_iff plan call matched checked hash proposed old proposed proposed args priv returns after
-        (Nat.le_of_lt_succ byte) (Nat.le_of_lt_succ byte)).mpr
+      (accepted_iff plan call matched checked hash proposed old proposed proposed args priv returns
+        after).mpr
           ⟨byte, pair, reply, returned, rfl, rfl, stateEq⟩
     exact ⟨ops, p, w, ran, decoded, sat, header, skips, final⟩
 

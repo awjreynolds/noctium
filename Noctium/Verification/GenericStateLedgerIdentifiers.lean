@@ -8,7 +8,7 @@ open Backend NativeRelationJson
 /-- Strict native decoding admits actual scalar source inputs and plain
 post-public scalar reads, and confirms that the accepted call has no raw
 header inputs. -/
-theorem accepted_input_identifiers (state : List StateDecl)
+theorem accepted_input_identifiers (state : List StateDecl) [FlatRoot state]
     (entry : Entrypoint) (plan : Impact.Plan)
     (expected : Native.Expected) (json : Lean.Json)
     (relation : NativeRelation.Program)

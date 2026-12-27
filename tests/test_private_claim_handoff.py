@@ -34,7 +34,8 @@ class HandoffTest(unittest.TestCase):
         (self.fixture / "bundle/keys").mkdir(parents=True)
         verifier = b"fixture verifier"
         (self.fixture / "bundle/keys/entrypoint.verifier").write_bytes(verifier)
-        manifest = handoff.encode({"entries": [{"path": "keys/entrypoint.verifier",
+        manifest = handoff.encode({"compiler": {"sourceDigest": "a" * 64},
+                                   "entries": [{"path": "keys/entrypoint.verifier",
                                                 "sha256": sha256(verifier).hexdigest()}]})
         (self.fixture / "bundle/manifest.json").write_bytes(manifest)
         synthetic = b'{"source":"synthetic test placeholder"}'
@@ -43,24 +44,24 @@ class HandoffTest(unittest.TestCase):
         (self.fixture / "srs").write_bytes(srs)
         self.record = {
             "material": dict(manifestSha256=sha256(manifest).hexdigest(), srsSha256=sha256(srs).hexdigest()),
-            "specification": {"policy": dict(networkId="undeployed", genesis=handoff.K7["GENESIS"],
-                                              specVersion=2001100, transactionVersion=4,
+            "specification": {"compilerDigest": "a" * 64, "policy": dict(networkId="undeployed", genesis=handoff.K7["GENESIS"],
+                                              specVersion=3000000, transactionVersion=4,
                                               profile=handoff.K9["PROFILE"], maxDust=10**22)},
         }
         (self.fixture / "target.json").write_bytes(handoff.K9["target_bytes"](self.record["material"]))
-        funding = {"bls_midnight_2p13": b"fixture dust params"}
+        funding = {"bls_midnight_2p12": b"fixture dust params"}
         for name in handoff.FUNDING["DUST"]:
             funding[name] = ("fixture " + name).encode()
         for name, payload in funding.items():
             target = self.funding / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(payload)
-        dust_srs = sha256(funding.pop("bls_midnight_2p13")).hexdigest()
+        dust_srs = sha256(funding.pop("bls_midnight_2p12")).hexdigest()
         self.enterContext(patch.object(handoff, "reviewed_record", return_value=self.record))
         # runpy functions retain their own globals, independently of the returned namespace.
         self.enterContext(patch.dict(handoff.K9["fixture_pins"].__globals__, {"SYNTHETIC": sha256(synthetic).hexdigest()}))
         self.enterContext(patch.dict(handoff.FUNDING, {
-            "SRS": {13: dust_srs},
+            "SRS": {12: dust_srs},
             "DUST": {name: sha256(payload).hexdigest() for name, payload in funding.items()},
         }))
         self.state = b"public test state"
@@ -106,19 +107,19 @@ class HandoffTest(unittest.TestCase):
                 self.assertEqual(descriptor["trustedManifestSha256"], self.record["material"]["manifestSha256"])
                 self.assertEqual(descriptor["proofParametersSha256"], self.record["material"]["srsSha256"])
                 self.assertEqual((out / claim).read_bytes(), (self.fixture / "synthetic-claim.json").read_bytes())
-                for name in ["bls_midnight_2p13", *handoff.FUNDING["DUST"]]:
+                for name in ["bls_midnight_2p12", *handoff.FUNDING["DUST"]]:
                     self.assertEqual((out / localnet / "params" / name).read_bytes(), (self.funding / name).read_bytes())
                 self.assertEqual({str(p.relative_to(out)) for p in out.rglob("*") if p.is_file()}, {
                     claim, target, "srs", "bundle/manifest.json", "bundle/keys/entrypoint.verifier",
                     *(str(Path(localnet) / name) for name in ("client.json", "localnet.json")),
-                    *(str(Path(localnet) / "params" / name) for name in ["bls_midnight_2p13", *handoff.FUNDING["DUST"]]),
+                    *(str(Path(localnet) / "params" / name) for name in ["bls_midnight_2p12", *handoff.FUNDING["DUST"]]),
                 })
 
     def test_stage_refuses_substitutions_and_unpinned_private_inputs(self):
         changes = (self.fixture / "target.json", self.fixture / "synthetic-claim.json",
                    self.fixture / "srs", self.fixture / "bundle/manifest.json",
-                   self.fixture / "bundle/keys/entrypoint.verifier", self.funding / "bls_midnight_2p13",
-                   self.funding / "dust/10/spend.prover")
+                   self.fixture / "bundle/keys/entrypoint.verifier", self.funding / "bls_midnight_2p12",
+                   self.funding / "dust/11/spend.prover")
         for path in changes:
             with self.subTest(path=path.name):
                 previous = path.read_bytes()
@@ -319,7 +320,7 @@ class HandoffTest(unittest.TestCase):
 
     def audit_envelope(self):
         return {"receipts": self.pair, "publicStatementSuffix": {
-            "arity": 75, "sha256": "3def0c27b32f5ccf9273048b8a657233d938f1974fbad462063f7f2547e2cd68",
+            "arity": 75, "sha256": "0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958",
         }}
 
     def test_audit_selects_the_requested_output_envelope(self):
@@ -514,6 +515,18 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(ledger[6], ("sleep", 0.2))
         for host, pair in pairs.items():
             self.assertEqual(report["hosts"][host]["receipts"], pair)
+        self.assertEqual(report["compilerDigest"], "a" * 64)
+
+    def test_a_bundle_of_another_compiler_stops_before_the_sdks(self):
+        self.record["specification"]["compilerDigest"] = "6" * 64
+        args = SimpleNamespace(raw=self.root, host=["swift"], execute=True)
+        with (
+            patch.object(handoff, "retained_fixture", return_value=self.fixture),
+            patch.object(handoff, "stage", side_effect=AssertionError("staged an SDK")),
+            self.assertRaisesRegex(
+                SystemExit, "^PrivateClaim K9 replay failed during retained input verification$"),
+        ):
+            replay.replay(args, self.root)
 
     def test_loopback_probe_does_not_retry_an_occupied_port(self):
         busy = OSError(errno.EADDRINUSE, "port in use")
@@ -590,6 +603,44 @@ class HandoffTest(unittest.TestCase):
             ("rm", "-v", "node"), ("network", "rm", "internal"),
             ("network", "rm", "external"),
         ])
+
+    def test_genesis_startup_failure_shows_the_node_before_cleanup(self):
+        chain = replay.CHAIN
+        for genesis, shown, message in (
+            (None, None, "no genesis after 60 attempts"),
+            (None, OSError("log unavailable"), "no genesis after 60 attempts"),
+            ("0x" + chain.GENESIS, None, "caller failed"),
+        ):
+            events = []
+
+            def show(node):
+                events.append(("show", node))
+                if shown:
+                    raise shown
+
+            with (
+                self.subTest(genesis=genesis, shown=shown),
+                patch.object(chain, "docker", side_effect=lambda *args: args[0]),
+                patch.object(chain, "cleanup", side_effect=lambda *_: events.append("cleanup")),
+                patch.object(chain, "rpc", return_value=genesis),
+                patch.object(chain.time, "sleep"),
+                self.assertRaisesRegex(RuntimeError, message) as caught,
+            ):
+                with chain.disposable_node("test-", on_failure=show):
+                    raise RuntimeError("caller failed")
+            self.assertEqual(events, [("show", "create"), "cleanup"])
+            self.assertEqual(getattr(caught.exception, "__notes__", []), [str(shown)] if shown else [])
+
+    def test_genesis_startup_success_shows_no_node(self):
+        chain = replay.CHAIN
+        with (
+            patch.object(chain, "docker", side_effect=lambda *args: args[0]),
+            patch.object(chain, "cleanup"),
+            patch.object(chain, "rpc", return_value="0x" + chain.GENESIS),
+            patch.object(chain.time, "sleep"),
+        ):
+            with chain.disposable_node("test-", on_failure=lambda _: self.fail("shown")):
+                pass
 
     def test_relay_bridge_is_opt_in_and_removed_after_success(self):
         chain = replay.CHAIN

@@ -1,3 +1,4 @@
+import proofs.StoredOperands
 import proofs.ConfidentialTokenBurnFromNativeSupply
 import Noctium.Verification.ImpactScheduleComparison
 
@@ -20,24 +21,25 @@ private def difference : Json :=
   Json.mkObj [("tag", .str "usub"), ("maximum", .str (toString uint128Max)),
     ("left", refJson "currentSupply"), ("right", refJson "value")]
 
-private def pushJson (expr : Json) (storage : _root_.Bool) : Json :=
-  Json.mkObj [("alignment", .str "field"), ("expression", expr),
+private def pushJson (alignment : String) (expr : Json) (storage : _root_.Bool) : Json :=
+  Json.mkObj [("alignment", .str alignment), ("expression", expr),
     ("op", .str "push"), ("storage", .bool storage)]
 
 def referencePlan : Json :=
   Json.mkObj [("operations", .arr #[
     Json.mkObj [("op", .str "dup")],
     Json.mkObj [("op", .str "index"), ("pushPath", .bool Bool.false), ("slot", toJson (6 : Nat))],
-    Json.mkObj [("alignment", .str "field"), ("expression", castJson (refJson "currentSupply")),
+    Json.mkObj [("alignment", .str "bytes:16"), ("expression", castJson (refJson "currentSupply")),
       ("op", .str "popeq")],
-    pushJson indexSix Bool.false, pushJson (castJson difference) Bool.true,
+    pushJson "bytes:1" indexSix Bool.false,
+    pushJson "bytes:16" (castJson difference) Bool.true,
     Json.mkObj [("n", toJson (1 : Nat)), ("op", .str "insert")]])]
 
 private def schedule : List ScheduledOperation :=
   [⟨none, .dup⟩, ⟨none, .index 6 Bool.false none⟩,
-   ⟨none, .popeq "field" (castJson (refJson "currentSupply"))⟩,
-   ⟨none, .push Bool.false "field" indexSix⟩,
-   ⟨none, .push Bool.true "field" (castJson difference)⟩,
+   ⟨none, .popeq "bytes:16" (castJson (refJson "currentSupply"))⟩,
+   ⟨none, .push Bool.false "bytes:1" indexSix⟩,
+   ⟨none, .push Bool.true "bytes:16" (castJson difference)⟩,
    ⟨none, .insert 1⟩]
 
 private theorem decoded : decodePlanOperations referencePlan = .ok schedule := by
@@ -63,7 +65,7 @@ private theorem reference_eval (modulus : ctx.modulus = Field.modulus)
 private theorem field_eval (modulus : ctx.modulus = Field.modulus)
     {raw : Json} {n : Nat} (bound : n ≤ uint128Max)
     (child : evaluate 2 ctx env raw = some (.uint uint128Max n)) :
-    evaluateAligned 3 ctx env "field" (castJson raw) = some (field (scalar n)) := by
+    evaluateAligned 3 ctx env "bytes:16" (castJson raw) = some (sized 16 (scalar n)) := by
   have shape : ImpactExpressionNode.decode (castJson raw) =
       .ok (.cast "Native" raw) := by with_unfolding_all rfl
   have fits : n < ctx.modulus := by
@@ -75,9 +77,12 @@ private theorem field_eval (modulus : ctx.modulus = Field.modulus)
     simp [evaluateNode, child, parsed, ImpactScalarPrimitives.cast, valid modulus bound,
       scalarNumber?, nativeLiteral, fits]
     rfl
-  unfold evaluateAligned
-  rw [casted]
-  rfl
+  have small : (scalar n).val = n := scalar_no_wrap n (modulus ▸ fits)
+  refine StoredOperands.sized_operand 16 (small.symm ▸ casted) ⟨by decide, by decide, ?_⟩
+  change (scalar n).val < 256 ^ 16
+  rw [small]
+  unfold uint128Max at bound
+  omega
 
 private theorem difference_eval (modulus : ctx.modulus = Field.modulus)
     {supply cost : Nat} (bound : supply ≤ uint128Max) (enough : cost ≤ supply)
@@ -103,13 +108,8 @@ private theorem difference_eval (modulus : ctx.modulus = Field.modulus)
     show supply ≤ uint128Max + cost by omega, small, guard]
 
 private theorem slot_eval (modulus : ctx.modulus = Field.modulus) (env : EvalEnv) :
-    evaluateAligned 3 ctx env "field" indexSix = some (field (scalar 6)) := by
-  have shape : ImpactExpressionNode.decode indexSix =
-      .ok (.native (toString (6 : Nat))) := by with_unfolding_all rfl
-  unfold evaluateAligned
-  rw [evaluate_decoded 2 ctx env shape]
-  simp only [evaluateNode, ImpactDecimal.parseCanonical_toString, modulus]
-  rfl
+    evaluateAligned 3 ctx env "bytes:1" indexSix = some (slotKey 6) :=
+  StoredOperands.slot_operand 6 (by decide) modulus (by with_unfolding_all rfl)
 
 theorem evaluate_suffix (raw : Json)
     (matched : ImpactScheduleComparison.«matches» 5 raw referencePlan = Bool.true)
@@ -145,15 +145,16 @@ theorem source_to_decoded_write (raw : Json)
     (source : burnFromEntry.run ctx sourceEnv state = .ok (out, next))
     (old : env.lookup "currentSupply" = some (.uint uint128Max supply))
     (operand : env.lookup "value" = some (.uint uint128Max cost)) :
-    let updated := items.set 6 (.cell (field (scalar (supply - cost))))
+    let updated := items.set 6 (.cell (sized 16 (scalar (supply - cost))))
     ∃ ops, ImpactPlanAgreement.evaluatePlan 3 ctx env raw = some ops ∧
       CircuitSatisfies hash fragment ⟨[scalar supply], [scalar cost]⟩
         (assignment supply cost) (groups ops) ∧
       NativeState.run ops ⟨[.vector items], reads⟩ =
-        some ⟨[.vector updated], reads ++ [field (scalar supply)]⟩ ∧
+        some ⟨[.vector updated], reads ++ [sized 16 (scalar supply)]⟩ ∧
       ConfidentialTokenApprove.EncodesSupply next updated ∧
-      NativeState.run (GenericStateVM.readCellOps 6 (field (scalar (supply - cost))))
-        ⟨[.vector updated], []⟩ = some ⟨[.vector updated], [field (scalar (supply - cost))]⟩ := by
+      NativeState.run (GenericStateVM.readCellOps 6 (sized 16 (scalar (supply - cost))))
+        ⟨[.vector updated], []⟩ = some
+          ⟨[.vector updated], [sized 16 (scalar (supply - cost))]⟩ := by
   obtain ⟨enough, sat, executed, written, getter⟩ :=
     source_complete hash reads modulus supplyCell bound encoded amount source
   exact ⟨_, evaluate_suffix raw matched modulus bound enough old operand, sat, executed,
@@ -170,9 +171,10 @@ theorem source_to_decoded_write (raw : Json)
   let agrees := fun rows => ImpactScheduleComparison.«matches» 5
     (Json.mkObj [("operations", .arr rows)]) referencePlan
   unless agrees suffix do throw (IO.userError "decoded burnFrom supply schedule differs")
-  if agrees (suffix.set! 4 (pushJson (castJson (refJson "currentSupply")) Bool.true)) then
+  let reread := pushJson "bytes:16" (castJson (refJson "currentSupply")) Bool.true
+  if agrees (suffix.set! 4 reread) then
     throw (IO.userError "accepted unchanged supply in place of subtraction")
-  if agrees (suffix.set! 4 (pushJson (castJson difference) Bool.false)) then
+  if agrees (suffix.set! 4 (pushJson "bytes:16" (castJson difference) Bool.false)) then
     throw (IO.userError "accepted non-storage supply push")
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom.NativeSupply

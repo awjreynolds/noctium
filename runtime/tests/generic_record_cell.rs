@@ -1,5 +1,3 @@
-#![cfg(feature = "zkir-321")]
-
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Execution, Plan, check, construct_state, prepare, zkir::IrSource};
@@ -9,9 +7,7 @@ use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
 fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("GenericRecordCell.{entry}");
-    let plan = serde_json::from_reader(File::open(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
+    let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
 }

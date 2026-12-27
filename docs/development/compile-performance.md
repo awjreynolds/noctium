@@ -1,5 +1,10 @@
 # Compiler timing snapshot
 
+> **Historical.** These times come from 16 November 2026. The compiler then targeted
+> Ledger 9.1.0.1 with ZKIR 3.2.0. No measurement of these two programs exists for the
+> current target. The [OpenZeppelin timing](oz-compile-performance.md) is a separate
+> measurement.
+
 Measured on 2026-11-16 from an isolated clean archive of published commit `1a972c3032ac9efe55b8f8950ab43c3718cd9b3d`. The host was Darwin arm64 with Lean 4.35.0 already installed. Other development builds ran concurrently. These are small-workload observations, not an idle-machine performance guarantee.
 
 | Workload | Check, median | Compile, median | Compile range |

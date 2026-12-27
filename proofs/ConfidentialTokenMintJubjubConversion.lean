@@ -2,7 +2,7 @@ import proofs.ConfidentialTokenMintRustBits
 import proofs.ConfidentialTokenMintNativeMemo
 
 /-! Native-to-Jubjub and the one-output Encode branch, midnight-zkir
-7a51b33. The model interprets the two 256-bit digits of from_bytes_wide
+57039d9. The model interprets the two 256-bit digits of from_bytes_wide
 as integers. It assumes the field library implements modular reduction,
 without verifying Montgomery multiplication or the Rust compiler. -/
 

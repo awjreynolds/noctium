@@ -1,6 +1,10 @@
-#![cfg(feature = "zkir-321")]
+#[path = "common/foreign_cells.rs"]
+mod foreign_cells;
+#[path = "common/refusal.rs"]
+mod refusal;
 
 use base_crypto::fab::AlignedValue;
+use foreign_cells::compact_cell;
 use noctium_runtime::{
     Db, Plan, Value, check,
     constructor::construct_state,
@@ -10,6 +14,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use storage::arena::Sp;
@@ -68,22 +73,15 @@ fn foreign_cell(value: &StateValue<Db>, ty: ForeignType) -> Json {
     let mut fields = Vec::new();
     value.value_only_field_repr(&mut fields);
     let decoded = ForeignValue::decode(ty, &fields).unwrap();
-    let atoms: Vec<_> = decoded
-        .encode()
-        .unwrap()
-        .into_iter()
-        .map(field_value)
-        .collect();
-    assert_eq!(**value, AlignedValue::concat(atoms.iter()));
+    assert_eq!(**value, compact_cell(ty, &decoded.encode().unwrap()));
     Value::Foreign(decoded).public_json()
 }
 
-fn replace_cell(state: &ChargedState<Db>, slot: usize, fields: &[Fr]) -> ChargedState<Db> {
+fn replace_cell(state: &ChargedState<Db>, slot: usize, cell: AlignedValue) -> ChargedState<Db> {
     let StateValue::Array(array) = state.get_ref() else {
         panic!("expected state array")
     };
-    let atoms: Vec<_> = fields.iter().copied().map(field_value).collect();
-    let cell = StateValue::Cell(Sp::new(AlignedValue::concat(atoms.iter())));
+    let cell = StateValue::Cell(Sp::new(cell));
     ChargedState::new(StateValue::Array(array.insert(slot, cell).unwrap()))
 }
 
@@ -154,21 +152,33 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
         };
         assert_eq!(*map.get(&sibling_key).unwrap(), sibling_value);
         assert_eq!(state, before);
-        let original = execution.preimage.public_transcript_outputs[0];
-        execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);
-        assert!(check(&execution, &circuit).is_err());
+        // The first input is the new value of the first cell, and the first read is its old value.
+        let new = execution.preimage.private_transcript[..2].to_vec();
+        execution.preimage.public_transcript_outputs[..2].copy_from_slice(&new);
+        refused(
+            execution.preimage.check(&circuit),
+            "Public transcript input mismatch",
+        );
         state = execution.after.state.clone();
         previous = supplied;
     }
-    for (name, fields) in [
-        ("kBaseCell", vec![Fr::from(1u64)]),
+    let base = ForeignType::new(ForeignFamily::Secp256k1, ForeignRole::Base);
+    let point = ForeignType::new(ForeignFamily::Secp256k1, ForeignRole::Point);
+    let zero = field_value(Fr::from(0u64));
+    let largest_24_byte_limb = Fr::from_le_bytes(&[0xff; 24]).unwrap();
+    for (name, cell) in [
+        ("kBaseCell", field_value(Fr::from(1u64))),
         (
             "kBaseCell",
-            vec![Fr::from(0u64), Fr::from(u64::MAX) + Fr::from(1u64)],
+            AlignedValue::concat([zero.clone(), zero].iter()),
         ),
-        ("kPointCell", vec![Fr::from(0u64); 5]),
+        (
+            "kBaseCell",
+            compact_cell(base, &[largest_24_byte_limb, Fr::from(u64::MAX)]),
+        ),
+        ("kPointCell", compact_cell(point, &[Fr::from(0u64); 5])),
     ] {
-        let malformed = replace_cell(&state, slot(&plan, name), &fields);
+        let malformed = replace_cell(&state, slot(&plan, name), cell);
         assert!(
             prepare(
                 &plan,
@@ -178,7 +188,7 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
                 coin_structure::contract::ContractAddress::default(),
             )
             .is_err(),
-            "noncanonical {name}"
+            "malformed {name}"
         );
     }
     let mut wrong_schema: Json = serde_json::from_str(include_str!(
@@ -186,7 +196,7 @@ fn foreign_cells_and_map_values_roundtrip_through_native_state() {
     ))
     .unwrap();
     let state_schema = wrong_schema["state"].as_array_mut().unwrap();
-    state_schema[map_slot]["kind"]["map"][0] = json!("Secp256k1Base");
+    state_schema[map_slot]["kind"]["map"][0] = json!("JubjubPoint");
     let wrong_schema: Plan = serde_json::from_value(wrong_schema).unwrap();
     assert!(construct_state(&wrong_schema, &BTreeMap::new()).is_err());
 }

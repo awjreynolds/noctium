@@ -50,37 +50,47 @@ class ProviderSchedule(unittest.TestCase):
         self.trace.result({"passed": True})
         self.trace.verify(self.rows)
         for key in self.rows:
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with (
+                self.subTest(key=key),
+                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+            ):
                 self.trace.verify({**self.rows, key: {"transactionId": digest(10)}})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             self.trace.request(request(OBSERVE, 1))
 
     def test_crossed_marker_or_extra_write(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             self.trace.result({"transactionId": digest(0)})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             sent(self.trace, 2)
 
     def test_recovery_requires_fresh_finality_before_followup(self):
         observed(self.trace, 1)
         self.restart()
         self.trace.response(OBSERVE, digest(1), {"kind": "observed", "status": "pending"})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             sent(self.trace, 2)
         observed(self.trace, 1)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             sent(self.trace, 1)
         sent(self.trace, 2)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             sent(self.trace, 3)
         self.trace.result({"passed": True})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             self.trace.verify(self.rows)
 
     def test_provider_reply_must_match_request(self):
         for status in ("uncertain", "rejected"):
-            with self.subTest(status=status), self.assertRaises(ValueError):
+            with (
+                self.subTest(status=status),
+                self.assertRaisesRegex(ValueError, "invalid browser process schedule"),
+            ):
                 self.trace.response(SUBMIT, digest(1), {**ACK, "status": status})
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "invalid browser process schedule"):
             self.trace.response(OBSERVE, digest(1), {"kind": "observed", "status": "finalized",
                                                       "receipt": {"transactionId": digest(2)}})
+
+
+if __name__ == "__main__":
+    unittest.main()

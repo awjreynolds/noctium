@@ -14,19 +14,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeDirectory, openZeppelinRoot, outputArgument] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory && openZeppelinRoot,
-  'usage: node tests/compact/confidential-token-total-supply.mjs <compactc-0.36.1> <compact-runtime-0.21.0> <openzeppelin-contracts-compact-root> [compiled-output]');
+  'usage: node tests/compact/confidential-token-total-supply.mjs <compactc-0.38.0> <compact-runtime-0.23.0> <openzeppelin-contracts-compact-root> [compiled-output]');
 
-const expectedCompactCommit = '7fa3a117c5e7efe9d2c51da04263e5f0b3509144';
+const expectedCompactCommit = 'd542da7d7b9ea109ecf73f44eca43e7bdeedcc56';
 const expectedOpenZeppelinCommit = 'f85f1a23685c6bbedfc8c2589ae3aa128aff7c46';
 const expectedWrapperHash = '4f30d84cf9567529ca15cade71f22cab08512a6371b6277655352943efa836f9';
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c /,
-  `expected pinned Compact 0.36.1 compiler, got ${compilerVersion}`);
+assert.match(compilerVersion, /^0\.38\.0 \(d542da7d7 /,
+  `expected pinned Compact 0.38.0 compiler, got ${compilerVersion}`);
 
 const runtime = resolve(runtimeDirectory);
 const runtimePackage = JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8'));
-assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
-assert.equal(runtimePackage.version, '0.21.0');
+assert.equal(runtimePackage.name, '@midnightntwrk/compact-runtime-v2');
+assert.equal(runtimePackage.version, '0.23.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(
@@ -44,20 +44,20 @@ const generated = resolve(outputArgument ?? join(
 const manifestPath = join(generated, 'compiler/contract-manifest.json');
 if (!existsSync(manifestPath)) {
   mkdirSync(dirname(generated), { recursive: true });
-  execFileSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  execFileSync(compactc, ['--feature-ledger-10', '--skip-zk', source, generated], { encoding: 'utf8' });
 }
 
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-assert.equal(manifest['compiler-version'], '0.36.1');
+assert.equal(manifest['compiler-version'], '0.38.0');
 assert.equal(manifest['compiler-commit'], expectedCompactCommit);
-assert.equal(manifest['runtime-version'], '0.21.0');
+assert.equal(manifest['runtime-version'], '0.23.0');
 const relationPath = join(generated, 'zkir/totalSupply.zkir');
 assert.ok(existsSync(relationPath), 'the pinned compile must retain totalSupply.zkir');
 const relation = JSON.parse(readFileSync(relationPath, 'utf8'));
 assert.deepEqual(relation.inputs, []);
 assert.deepEqual(relation.outputs, ['Scalar<BLS12-381>']);
 
-const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+const runtimeLink = join(generated, 'node_modules/@midnightntwrk/compact-runtime-v2');
 mkdirSync(dirname(runtimeLink), { recursive: true });
 if (!existsSync(runtimeLink)) {
   symlinkSync(runtime, runtimeLink, 'dir');
@@ -67,7 +67,7 @@ if (!existsSync(runtimeLink)) {
 }
 
 const compactRuntime = await import(pathToFileURL(join(runtime, 'dist/index.js')).href);
-assert.equal(compactRuntime.versionString, '0.21.0');
+assert.equal(compactRuntime.versionString, '0.23.0');
 const generatedContract = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
 const { Contract, ledger, pureCircuits } = generatedContract;
 

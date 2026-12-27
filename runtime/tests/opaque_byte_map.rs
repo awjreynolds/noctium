@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{
     collections::BTreeMap,
@@ -142,7 +143,10 @@ fn opaque_bytes_map_round_trips_and_binds_one_compress_field() {
             json!({"kind":"opaqueString","value":"wrong kind"}),
         );
         let unchanged = state.clone();
-        assert!(prepare(&store_plan, &malformed, &state, params, address).is_err());
+        refused(
+            prepare(&store_plan, &malformed, &state, params, address),
+            "invalid input 'payload': invalid opaque byte object",
+        );
         assert_eq!(state, unchanged);
 
         if payload == vec![0x00, 0x01, 0xff] {
@@ -151,7 +155,10 @@ fn opaque_bytes_map_round_trips_and_binds_one_compress_field() {
             let original_output = altered.preimage.public_transcript_outputs[output_index];
             altered.preimage.public_transcript_outputs[output_index] =
                 original_output + Fr::from(1u64);
-            assert!(check(&altered, &read_circuit).is_err());
+            refused(
+                altered.preimage.check(&read_circuit),
+                "Public transcript input mismatch",
+            );
         }
     }
 }

@@ -1,8 +1,9 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
@@ -16,9 +17,9 @@ fn empty_loop_returns_seven_and_rejects_altered_bound_output() -> Result<()> {
         oracle["compiler"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert_eq!(oracle["input"], "7");
     assert_eq!(oracle["result"], "7");
     assert_eq!(
@@ -51,6 +52,9 @@ fn empty_loop_returns_seven_and_rejects_altered_bound_output() -> Result<()> {
     let mut altered = plan.clone();
     assert_eq!(altered.returns.len(), 1);
     altered.returns[0].expression = Expr::Constant { value: "8".into() };
-    assert!(check(&execute(&altered)?, &relation).is_err());
+    refused(
+        execute(&altered)?.preimage.check(&relation),
+        "Communications commitment mismatch",
+    );
     Ok(())
 }

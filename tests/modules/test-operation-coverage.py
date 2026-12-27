@@ -73,7 +73,8 @@ def check(directory, log, scratch):
            "unexpected proof credit")
     reject(coverage, lambda raw: raw + raw, "expected exactly one Lean coverage report")
     reject(artifacts / "ModuleLedger.againUpdate.zkir",
-           lambda _: (artifacts / "ModuleLedger.differentUpdate.zkir").read_bytes(), "unreviewed module ZKIR")
+           lambda _: (artifacts / "ModuleLedger.differentUpdate.zkir").read_bytes(),
+           "circuit_manifest_digest_mismatch")
     reject(artifacts / "ModuleLedger.firstUpdate.impact.json",
            lambda _: (artifacts / "ModuleLedger.againUpdate.impact.json").read_bytes(), "impact_entrypoint_mismatch")
     print(f"ModuleLedger checked four exports, eight missing roles and {rejected} rejected changes.")

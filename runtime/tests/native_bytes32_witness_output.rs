@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
     Plan, check,
@@ -10,6 +10,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::StateValue;
+use refusal::refused_in;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -116,10 +117,7 @@ fn disclosed_bytes32_helper_result_binds_the_full_native_ledger_key() {
             let StateValue::Cell(value) = &*stored else {
                 panic!("expected stored count")
             };
-            assert_eq!(
-                &**value,
-                &noctium_runtime::field_value(transient_crypto::curve::Fr::from(37))
-            );
+            assert_eq!(&**value, &AlignedValue::from(37u8));
         }
 
         // The last digest byte is outside the low 248-bit chunk and must still bind.
@@ -131,9 +129,10 @@ fn disclosed_bytes32_helper_result_binds_the_full_native_ledger_key() {
         changed_inputs.insert("expectedAccountId".into(), bytes(&changed_digest));
         match prepare(&plan, &changed_inputs, &initial, params, address) {
             Err(error) => assert!(error.to_string().contains("helper assertion failed")),
-            Ok(changed) => assert!(
-                check(&changed, &circuit).is_err(),
-                "changed high byte must fail the native helper relation"
+            Ok(changed) => refused_in(
+                "changed high byte must fail the native helper relation",
+                changed.preimage.check(&circuit),
+                "Failed direct assertion",
             ),
         }
     }

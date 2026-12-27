@@ -175,33 +175,15 @@ private theorem map_write_insert_depth_bound (state : List StateDecl)
       exact ⟨_, _, raw, appended, operations⟩
   have rawInvariant : InsertDepthBound raw.operations ∧
       ScalarOpsSupported raw.operations := by
-    cases binding : before.pagedBindings.find? (fun binding => binding.pages == name) with
-    | none =>
-      obtain ⟨_, shape, supported⟩ := append_write_map_scalar_supported state before raw
-        name keyTy valueTy selected stored keyScalar valueScalar binding appended beforeSupported
-      constructor
-      · rw [shape]
-        apply append_bounded_suffix before.operations _ beforeBound
-        intro depth member
-        simp at member
-        omega
-      · exact supported
-    | some _ =>
-      have bindingIsBound :
-          before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none := by
-        rw [binding]
-        simp
-      obtain ⟨_, _, shape, supported⟩ := append_write_map_paged_scalar_supported state
-        before raw name keyTy valueTy selected stored keyScalar valueScalar bindingIsBound
-        appended beforeSupported
-      constructor
-      · rw [shape]
-        rw [List.append_assoc]
-        apply append_bounded_suffix before.operations _ beforeBound
-        intro depth member
-        simp at member
-        omega
-      · exact supported
+    obtain ⟨_, shape, supported⟩ := append_write_map_scalar_supported state before raw
+      name keyTy valueTy selected stored keyScalar valueScalar appended beforeSupported
+    constructor
+    · rw [shape]
+      apply append_bounded_suffix before.operations _ beforeBound
+      intro depth member
+      simp at member
+      omega
+    · exact supported
   constructor
   · rw [sameOperations]
     exact rawInvariant.1
@@ -250,7 +232,7 @@ private theorem requireAbsent_insert_depth_bound (state : List StateDecl)
       state before after name keyTy key keyScalar accepted
     let suffix : List Impact.Op :=
       [.dup, .index slot,
-        .push (.field (scalarCellWriteExpression keyScalar key)) false,
+        .push (Impact.storedAligned keyTy (scalarCellWriteExpression keyScalar key)) false,
         .member, .popeq (.bit false)]
     have suffixShape : after.operations = before.operations ++ suffix := by
       simpa [suffix] using shape
@@ -260,7 +242,11 @@ private theorem requireAbsent_insert_depth_bound (state : List StateDecl)
     have suffixSupported : ScalarOpsSupported suffix := by
       intro operation member
       simp only [suffix, List.mem_cons, List.not_mem_nil, or_false] at member
-      rcases member with h | h | h | h | h <;> subst operation <;> trivial
+      rcases member with h | h | h | h | h <;> subst operation
+      case inr.inr.inl =>
+        exact GenericStateOps.scalarAligned_stored
+          (GenericStateCellAdmission.widthAdmitted_of_cellType keyScalar) _
+      all_goals trivial
     rw [suffixShape]
     exact ⟨append_bounded_suffix before.operations suffix beforeBound suffixBound,
       append_scalar_supported before.operations suffix beforeSupported suffixSupported⟩
@@ -326,9 +312,9 @@ theorem lower_inserts_fit (state : List StateDecl) (entry : Entrypoint)
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
   have inputBound := public_input_plan_insert_depth_bound entry.circuit.inputs
-    {pagedBindings := entry.pagedBindings} inputPlan rfl inputAccepted compatible
+    {} inputPlan rfl inputAccepted compatible
   have inputSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
+    entry.circuit.inputs {} inputPlan inputAccepted
     compatible (by intro op member; simp at member)
   have traceEffects : ∀ item ∈ entry.effects.zipIdx, ScalarEffect state item.1 := by
     intro item member

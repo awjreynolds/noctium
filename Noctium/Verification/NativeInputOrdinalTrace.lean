@@ -362,7 +362,7 @@ restricted to the nonforeign fragment; this theorem establishes names and
 visibility, not assignment value equality. -/
 theorem lowerEntrypoint_inputDescriptors_of_checkedScalarProfile
     (rewrites : Backend.Zkir.Rewrites)
-    (state : List StateDecl) (entry : Entrypoint)
+    (state : List StateDecl) [FlatRoot state] (entry : Entrypoint)
     (json : Lean.Json) (program : NativeRelation.Program)
     (lowered : Backend.Zkir.lowerEntrypoint state entry rewrites = .ok json)
     (decoded : NativeRelationJson.decode json = .ok program)
@@ -380,7 +380,7 @@ theorem lowerEntrypoint_inputDescriptors_of_checkedScalarProfile
       program.instructions.flatMap strictInstructionInputDescriptors =
         expected.inputs.map expectedInputDescriptor := by
   obtain ⟨_, expected, _, expectedAccepted, validated, _⟩ :=
-    Backend.Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites
+    FlatRoot.lowerEntrypoint_validation_and_instructions_with_rewrites
       state entry rewrites json lowered
   obtain ⟨headerInstructions, rawInputsHeader, headerInstructionsParsed,
     decodedRows⟩ := NativeRelationInstructionProjection.decode_headerAndInstructions decoded

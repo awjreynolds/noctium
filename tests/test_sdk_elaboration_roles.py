@@ -80,3 +80,7 @@ class PairRoles(unittest.TestCase):
                              if not item["declaration"].endswith(".route_preserved")]
         with self.assertRaisesRegex(ValueError, "subject or theorem"):
             COVERAGE["apply_elaboration"](index, trace, op)
+
+
+if __name__ == "__main__":
+    unittest.main()

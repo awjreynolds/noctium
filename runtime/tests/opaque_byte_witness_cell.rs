@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value, ValueAtom};
 use coin_structure::contract::ContractAddress;
@@ -18,6 +18,7 @@ use noctium_runtime::{
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{
@@ -28,7 +29,7 @@ use transient_crypto::{
 
 const WITNESS: &str = "OpaqueByteWitnessCell.readPrivateBytes";
 const OPERATION: &str = "noctium.witness.OpaqueByteWitnessCell.readPrivateBytes.v1";
-const BINDING: &str = "d26e8571ae5c808b7451f8c155cfcadaeebaa69310ef56e36975c4dc7769610a";
+const BINDING: &str = "df6bd546a78df4b52b97d6595fce308625a006e1e8ef588d1d470fc7949490c0";
 
 fn opaque(bytes: &[u8]) -> Json {
     json!({"kind": "opaqueBytes", "values": bytes})
@@ -135,7 +136,7 @@ fn prove(
     verifier_params: &ParamsVerifier,
     projection_index: usize,
 ) -> Result<()> {
-    assert_eq!(circuit.k(), 6);
+    assert_eq!(circuit.k(), 9);
     let (prover, verifier) = block_on(circuit.keygen(parameters))?;
     let (proof, proved, activity) =
         block_on(circuit.prove(OsRng, parameters, prover, &execution.preimage))?;
@@ -147,11 +148,10 @@ fn prove(
     assert_eq!(proved, statement);
     verifier.verify(verifier_params, &proof, statement.iter().copied())?;
     statement[2 + projection_index] = statement[2 + projection_index] + Fr::from(1u64);
-    assert!(
-        verifier
-            .verify(verifier_params, &proof, statement.into_iter())
-            .is_err(),
-        "proof accepted a changed Compress field"
+    refused_in(
+        "proof accepted a changed Compress field",
+        verifier.verify(verifier_params, &proof, statement.into_iter()),
+        "Invalid outer proof",
     );
     Ok(())
 }
@@ -169,7 +169,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     };
     let control: Json = serde_json::from_slice(&artifact(
         "publish.witness.control.json",
-        "64ff8a4befd6ea987b660bb3fd4e32bcf9de3900308dd43896dee836ebd4a1eb",
+        "e1a491f07c7d8fd4b163908cf0ad385c6708fd95f1768dd97daa94ce9d676293",
     )?)?;
     assert_eq!(
         control["binding"].as_str().unwrap().as_bytes(),
@@ -177,43 +177,52 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     );
     let plan: Plan = serde_json::from_slice(&artifact(
         "publish.impact.json",
-        "3063503bc10b91f0585a7b817832c0462b34fb36c52e11976e63a57a7ec901b4",
+        "76ece78629cbde281ef370fb6fd0de9458575064dcec5057d849a4cec42bf21e",
     )?)?;
     let zkir = artifact(
         "publish.zkir",
-        "c4a8ff06e68fd3930c12953de26633bf2a3bafa4ac303747322ab95efd02c621",
+        "d1303175d5f72054d8cf3c067d66a4749b161a49fcb821915954590a189b4e12",
     )?;
     let circuit = IrSource::load(zkir.as_slice())?;
     let relation = serde_json::from_slice(&zkir)?;
     let read: Plan = serde_json::from_slice(&artifact(
         "readBytes.impact.json",
-        "7fa00138223b850dbf07ebb614cf3a0b11515ed9e4c0c23b37fa9faa13f2cbac",
+        "20f5cd5c30cd38e6807195cf53587d029d008224f30fa80217f8b3dba7ae6f8e",
     )?)?;
     let read_circuit = IrSource::load(
         artifact(
             "readBytes.zkir",
-            "edde98001556a82595641ba6e9ca8a31b38b0a41a2e7ad4966cda553c893dc24",
+            "df213d94a6e43fcc43dd861b1bdd4282742dfd7ec447bd2b23780f2945c5d94b",
         )?
         .as_slice(),
     )?;
     let srs = fs::read(
         PathBuf::from(std::env::var("NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR")?)
-            .join("bls_midnight_2p6"),
+            .join("bls_midnight_2p9"),
     )?;
     let parameters = TrustedParameters::from_bytes(
         &srs,
-        6,
-        "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
+        9,
+        "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
     )?;
     let verifier_params = ParamsVerifier::read(srs.as_slice())?;
     let address = ContractAddress::default();
     let initial = create_state(&plan, &BTreeMap::from([("bytes".into(), opaque(&[42]))]))?;
     assert_eq!(raw_cell(&[0, 255, 0])?.value.0[0].0, vec![0, 255, 0, 1]);
-    assert!(stored_atom(&[0, 255, 0]).is_err());
+    refused(
+        stored_atom(&[0, 255, 0]),
+        "aligned value is not in normal form (has trailing zero bytes)",
+    );
 
     let mut old_plan = plan.clone();
     old_plan.opaque_bytes_codec = None;
-    assert!(create_state(&old_plan, &BTreeMap::from([("bytes".into(), opaque(&[42]))])).is_err());
+    refused(
+        create_state(
+            &old_plan,
+            &BTreeMap::from([("bytes".into(), opaque(&[42]))]),
+        ),
+        "opaque byte plan lacks codec marker",
+    );
 
     // Retain the typed provider and native binding, but remove only disclose.
     // The control layer must fail before exposing any input for a Cell write.
@@ -229,7 +238,10 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
         denied.advance()?,
         json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}})
     );
-    assert!(denied.private_completion(&relation).is_err());
+    refused(
+        denied.private_completion(&relation),
+        "native witness inputs require a completed bound execution",
+    );
 
     for (case, bytes) in [(0, &[][..]), (1, &[0, 255, 0][..])] {
         let mut provider = session(control.clone(), case)?;
@@ -247,13 +259,18 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
                 json!({"kind":"opaqueString","value":"x"}),
                 "invalid opaque byte object",
             ),
-            (json!({"kind":"opaqueBytes","values":[256]}),
-                "expected canonical opaque byte integer"),
+            (
+                json!({"kind":"opaqueBytes","values":[256]}),
+                "expected canonical opaque byte integer",
+            ),
         ] {
             let error = provider.resume_typed(reply(request, invalid)).unwrap_err();
             assert_eq!(error.root_cause().to_string(), reason);
             assert_eq!(provider.advance()?, pending);
-            assert!(provider.private_completion(&relation).is_err());
+            refused(
+                provider.private_completion(&relation),
+                "native witness inputs require a completed bound execution",
+            );
         }
         provider.resume_typed(reply(request, opaque(bytes)))?;
         let done = provider.advance()?;
@@ -293,7 +310,10 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
         prove(&write, &circuit, &parameters, &verifier_params, 18)?;
         prove(&observed, &read_circuit, &parameters, &verifier_params, 8)?;
         write.preimage.public_transcript_inputs[18] = projection + Fr::from(1u64);
-        assert!(check(&write, &circuit).is_err());
+        refused(
+            write.preimage.check(&circuit),
+            "Public transcript input mismatch",
+        );
     }
     Ok(())
 }

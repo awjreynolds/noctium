@@ -1,18 +1,20 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/input.rs"]
+mod input;
 use base_crypto::fab::AlignedValue;
+use input::input_path;
 use noctium_runtime::{
-    canonical_field, check, create_state, field_value, prepare, zkir::IrSource, Db, Plan, MODULUS,
+    Db, MODULUS, Plan, canonical_field, check, create_state, field_value, prepare, zkir::IrSource,
 };
 use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, path::Path};
 
 fn vector_set_artifacts() -> std::path::PathBuf {
-    std::env::var_os("NOCTIUM_VECTOR_SET_KEYS_DIR")
-        .map(std::path::PathBuf::from)
-        .expect("set NOCTIUM_VECTOR_SET_KEYS_DIR to fresh VectorSetKeys artifacts")
+    input_path(
+        "NOCTIUM_VECTOR_SET_KEYS_DIR",
+        "the ledger output of tests/VectorSetKeys.lean",
+    )
 }
 
 fn load_plan(directory: &Path, name: &str) -> Plan {
@@ -56,6 +58,48 @@ fn assert_vector_set(state: &ChargedState<Db>, expected: &[(&str, &str)]) {
     for (first, second) in expected {
         assert!(set.get(&vector_key(first, second)).is_some());
     }
+}
+
+fn largest_field() -> anyhow::Result<String> {
+    Ok((MODULUS.parse::<BigUint>()? - BigUint::from(1u8)).to_string())
+}
+
+#[test]
+#[ignore = "needs the output of tests/compact/vector-set-keys.mjs"]
+fn compact_keeps_the_same_vector_keys_at_the_field_bounds() -> anyhow::Result<()> {
+    let path = input_path(
+        "NOCTIUM_VECTOR_SET_KEYS_COMPACT",
+        "the output of tests/compact/vector-set-keys.mjs",
+    );
+    let oracle: Json = serde_json::from_slice(&std::fs::read(path)?)?;
+    let maximum = largest_field()?;
+    assert_eq!(oracle["compact"], "0.38.0 (d542da7d7 2026-12-18)");
+    assert_eq!(oracle["runtime"], "0.23.0");
+    assert_eq!(oracle["boundary"]["modulus"], MODULUS);
+    assert_eq!(oracle["boundary"]["maximum"], maximum);
+    assert_eq!(
+        oracle["boundary"]["keys"],
+        json!([["0", maximum], [maximum, "0"], ["0", "0"]])
+    );
+    assert_eq!(
+        oracle["boundary"]["retainedAfterRemove"],
+        json!([[maximum, "0"], ["0", "0"]])
+    );
+    assert_eq!(
+        oracle["outputs"]["boundaryUpdate"],
+        json!([true, true, true, "3"])
+    );
+    assert_eq!(
+        oracle["outputs"]["boundaryRemove"],
+        json!([false, true, true, "2"])
+    );
+    assert!(
+        oracle["boundary"]["noncanonicalDiagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("remove argument 2")
+    );
+    Ok(())
 }
 
 #[test]
@@ -165,42 +209,12 @@ fn root_vector_set_preserves_order_duplicates_removal_and_reset() -> anyhow::Res
     );
     assert_vector_set(&after_remove, &[("11", "23")]);
 
-    let maximum = (MODULUS.parse::<BigUint>()? - BigUint::from(1u8)).to_string();
+    let maximum = largest_field()?;
     let boundary_inputs = BTreeMap::from([
         ("first".into(), json!("0")),
         ("second".into(), json!(maximum)),
         ("third".into(), json!("0")),
     ]);
-    let oracle = std::env::var_os("NOCTIUM_VECTOR_SET_KEYS_COMPACT")
-        .map(|path| -> anyhow::Result<Json> { Ok(serde_json::from_slice(&std::fs::read(path)?)?) })
-        .transpose()?;
-    if let Some(oracle) = &oracle {
-        assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
-        assert_eq!(oracle["runtime"], "0.21.0");
-        assert_eq!(oracle["boundary"]["modulus"], MODULUS);
-        assert_eq!(oracle["boundary"]["maximum"], maximum);
-        assert_eq!(
-            oracle["boundary"]["keys"],
-            json!([["0", maximum], [maximum, "0"], ["0", "0"]])
-        );
-        assert_eq!(
-            oracle["boundary"]["retainedAfterRemove"],
-            json!([[maximum, "0"], ["0", "0"]])
-        );
-        assert_eq!(
-            oracle["outputs"]["boundaryUpdate"],
-            json!([true, true, true, "3"])
-        );
-        assert_eq!(
-            oracle["outputs"]["boundaryRemove"],
-            json!([false, true, true, "2"])
-        );
-        assert!(oracle["boundary"]["noncanonicalDiagnostic"]
-            .as_str()
-            .unwrap()
-            .contains("remove argument 2"));
-    }
-
     let boundary_inserted = prepare(&update, &boundary_inputs, &state, parameters, address)?;
     assert_eq!(
         check(&boundary_inserted, &update_circuit)?,

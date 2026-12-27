@@ -1,9 +1,10 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Context;
 use noctium_runtime::{
     Expr, FabHashInput, Plan, check, create_state, evaluate, prepare, zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::curve::Fr;
@@ -84,10 +85,16 @@ fn sha512_fab_matches_compact_and_native_relation() -> anyhow::Result<()> {
         let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
         execution.preimage.communications_commitment =
             Some((commitment + Fr::from(1u64), randomness));
-        assert!(check(&execution, &circuit).is_err());
+        refused(
+            execution.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
     let mut invalid = inputs(257);
     invalid.insert("counterInput".into(), json!("65536"));
-    assert!(prepare(&plan, &invalid, &initial, parameters, address).is_err());
+    refused(
+        prepare(&plan, &invalid, &initial, parameters, address),
+        "invalid input 'counterInput': unsigned value outside declared type",
+    );
     Ok(())
 }

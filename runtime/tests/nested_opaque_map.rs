@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
@@ -14,12 +14,13 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::fab::AlignedValueExt;
 
-const COMPACT_VERSION: &str = "0.36.1 (7fa3a117c 2026-11-11)";
+const COMPACT_VERSION: &str = "0.38.0 (d542da7d7 2026-12-18)";
 
 fn artifacts() -> Result<PathBuf> {
     Ok(PathBuf::from(
@@ -312,7 +313,7 @@ fn assert_bucket_sizes(
 fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result<()> {
     let compact = compact_reference()?;
     assert_eq!(compact["compact"], COMPACT_VERSION);
-    assert_eq!(compact["runtime"], "0.21.0");
+    assert_eq!(compact["runtime"], "0.23.0");
     assert_eq!(
         compact["byteReads"],
         json!({
@@ -474,30 +475,30 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     assert_bool(&missing_string_owner, false);
 
     for (operation, inputs) in [(&read_bytes, &missing_child), (&read_bytes, &missing_owner)] {
-        assert!(
+        refused(
             prepare(
                 &operation.0,
                 inputs,
                 &state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
+            ),
+            "missing map path key",
         );
     }
     for (operation, inputs) in [
         (&read_string, &missing_child),
         (&read_string, &missing_owner),
     ] {
-        assert!(
+        refused(
             prepare(
                 &operation.0,
                 inputs,
                 &state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
+            ),
+            "missing map path key",
         );
     }
 
@@ -567,15 +568,15 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.plan),
-        "5405ad0d0ca83176db0448a3f659424f38c2bcdd29c2de2772d62a9999a5a8e1"
+        "75d5c6418f38c4054b648bfa5de7b41021791a7c17b760242a5f0264b938be76"
     );
     assert_eq!(
         artifacts::digest(&before_overwrite.state),
-        "68f30cf577b0553aedae51db8f82999474b5bbe3d8e2b88cedde97456b696dd7"
+        "b348763987d1664bef530260b04ccfc1be4b8df8e0858736246cd5b5ba612031"
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.state),
-        "1e5dd00f5dc017d417a2dff13a7f9cbb251cd372d59aedf4dc7a659478a5341a"
+        "ed45c76262fdb2d67e0f8fdf6e913abd0b97d78e7bc5a9b0e1e04d6a28403d47"
     );
     for (_, path, value) in &deep_cases[1..] {
         assert_nested_value(
@@ -591,7 +592,10 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     }
 
     for path in [[0x11, 0x77, 0xaa], [0x11, 0x99, 0x44], [0x33, 0x77, 0x44]] {
-        assert!(run(&read_deep, &deep_inputs(path), &state).is_err());
+        refused(
+            run(&read_deep, &deep_inputs(path), &state),
+            "missing map path key",
+        );
     }
     Ok(())
 }

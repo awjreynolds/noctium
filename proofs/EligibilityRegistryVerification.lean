@@ -63,7 +63,6 @@ private theorem circuit_result (valid : Canonical ctx beneficiary tag credential
 
 set_option maxHeartbeats 1000000 in
 private theorem effects_result (valid : Canonical ctx beneficiary tag credential)
-    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (registeredBeneficiaryOk : registeredBeneficiary < ctx.modulus)
     (registeredTagOk : registeredTag < ctx.modulus) :
     runEffectsWithGuardsAndEnv ctx authorize.effects authorize.effectGuards
@@ -85,13 +84,13 @@ private theorem effects_result (valid : Canonical ctx beneficiary tag credential
     by_cases tagMatches : registeredTag = tag <;>
     by_cases unused : used = _root_.Bool.false <;>
     simp! [authorize, EligibilityRegistry, authorizeInputs, registryState,
-      SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2, doneEffects,
+      SourceEffects.runEffectsWithEnv_cons_step ctx, doneEffects,
       runEffectWithEnv, Expr.eval, Value.as, Value.pack, canonical_eq,
       sameValue_native_eq, valid.beneficiary, valid.tag, valid.credential,
       registeredBeneficiaryOk, registeredTagOk, Nat.not_le.mpr valid.beneficiary,
       Nat.not_le.mpr valid.tag, Nat.not_le.mpr valid.credential,
       Nat.not_le.mpr registeredBeneficiaryOk, Nat.not_le.mpr registeredTagOk,
-      updateAssoc, legacy, v2, beq_eq_false_iff_ne, Except.pure, Except.bind,
+      updateAssoc, beq_eq_false_iff_ne, Except.pure, Except.bind,
       Bind.bind, Pure.pure, beneficiaryMatches, tagMatches, unused] <;> try rfl
 
 /-- Successful execution of the actual source entrypoint proves the private
@@ -117,17 +116,14 @@ theorem authorize_iff (valid : Canonical ctx beneficiary tag credential)
     simp [rejected, Bind.bind, Except.bind]
   | ok publicOutputs =>
     obtain ⟨eligible, rfl⟩ := (circuit_result valid publicOutputs).mp execution
-    let bound := {ctx with
-      pagedBindings := authorize.pagedBindings
-      pagedBindingsV2 := authorize.pagedBindingsV2}
-    have boundValid : Canonical bound beneficiary tag credential :=
+    have boundValid : Canonical ctx beneficiary tag credential :=
       ⟨valid.modulus, valid.beneficiary, valid.tag, valid.credential⟩
     change ((do
-        let (_, next) ← runEffectsWithGuardsAndEnv bound authorize.effects authorize.effectGuards
+        let (_, next) ← runEffectsWithGuardsAndEnv ctx authorize.effects authorize.effectGuards
           (authorizeInputs beneficiary tag credential)
           (registryState registeredBeneficiary registeredTag used)
         pure ([], next)) : Except String (EvalEnv × LedgerState)) = .ok (outputs, after) ↔ _
-    rw [effects_result boundValid rfl rfl registeredBeneficiaryOk registeredTagOk]
+    rw [effects_result boundValid registeredBeneficiaryOk registeredTagOk]
     split
     · rename_i holds
       simp [eligible, holds.1, holds.2.1, holds.2.2, Bind.bind, Except.bind,
@@ -148,17 +144,14 @@ theorem replay_failure (valid : Canonical ctx beneficiary tag credential)
   rw [sourceOperation.2.2.2]
   have circuitOk := (circuit_result valid []).mpr ⟨oracle, rfl⟩
   rw [circuitOk]
-  let bound := {ctx with
-    pagedBindings := authorize.pagedBindings
-    pagedBindingsV2 := authorize.pagedBindingsV2}
-  have boundValid : Canonical bound beneficiary tag credential :=
+  have boundValid : Canonical ctx beneficiary tag credential :=
     ⟨valid.modulus, valid.beneficiary, valid.tag, valid.credential⟩
   change ((do
-      let (_, next) ← runEffectsWithGuardsAndEnv bound authorize.effects authorize.effectGuards
+      let (_, next) ← runEffectsWithGuardsAndEnv ctx authorize.effects authorize.effectGuards
         (authorizeInputs beneficiary tag credential)
         (registryState registeredBeneficiary registeredTag _root_.Bool.true)
       pure ([], next)) : Except String (EvalEnv × LedgerState)) = _
-  rw [effects_result boundValid rfl rfl registeredBeneficiaryOk registeredTagOk]
+  rw [effects_result boundValid registeredBeneficiaryOk registeredTagOk]
   simp [Except.bind, Bind.bind]
 
 def initial (state : LedgerState) : Prop :=

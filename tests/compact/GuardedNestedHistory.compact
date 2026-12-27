@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 import CompactStandardLibrary;
 
 export ledger archives: Map<Bytes<32>, Map<Field, HistoricMerkleTree<2, Field>>>;

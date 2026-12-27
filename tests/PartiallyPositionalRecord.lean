@@ -27,17 +27,25 @@ noctium_witness observeC(marker : Native) : Native
 noctium_witness_circuit inspect using readingWire where
   public seed : Native
   let reading := record(Payload readingWire, {
+    a := witness observeA(add(seed, 1)),
     c := witness observeC(add(seed, 3)),
-    b := witness observeB(add(seed, 2)),
-    a := witness observeA(add(seed, 1))
+    b := witness observeB(add(seed, 2))
   })
   output result := disclose(reading)
 end
 
-#guard (Noctium.Witness.compile inspect.__program
-  "noctium.witness-circuit.PartiallyPositionalRecord.inspect.v1").isOk
+private def callNames (program : Noctium.Helpers.Program) (name : String) : List String :=
+  match Noctium.Witness.compile program
+    s!"noctium.witness-circuit.PartiallyPositionalRecord.{name}.v1" with
+  | .ok compiled => compiled.calls.map (·.name)
+  | .error _ => []
 
-/- error: duplicate record field 'a' -/
+#guard callNames inspect.__program "inspect" == [
+  "PartiallyPositionalRecord.observeA",
+  "PartiallyPositionalRecord.observeC",
+  "PartiallyPositionalRecord.observeB"]
+
+/-- error: duplicate record field 'a' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit duplicateA using readingWire where
   public seed : Native

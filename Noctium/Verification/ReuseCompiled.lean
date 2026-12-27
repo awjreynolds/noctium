@@ -4,8 +4,8 @@ import Noctium.Verification.ReuseFingerprint
 /-! Cache hits in accepted circuits and ledger calls. -/
 namespace Noctium.Verification.ReuseCompiled
 
-open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
-  ReuseReroute ReuseLowering ReuseProgram ReuseExact ReuseFingerprint
+open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseCode ReuseKeys
+  ReuseTrace ReuseReroute ReuseLowering ReuseProgram ReuseExact ReuseFingerprint
 
 /-- Both programs accept the same source inputs and show the same input stream,
 transcript and returned values. The first half is the security direction. -/
@@ -118,12 +118,14 @@ end Fab
 
 /-- What a hit on `key` at `state` returned, compared with a miss there. `final`
 is the finished lowering. The miss emits `copies` under names the allocator has
-not used, and any later operand may read them instead of the cached names. -/
+not used, and any later operand may read them instead of the cached names. Such
+rows always exist. -/
 def HitExact (layout : String → Json) (state final : LowerState) (key : Zkir.ExpressionKey)
     (out : String) : Prop :=
   ∃ (olds : List Nat) (after : List Json),
     (olds[position key]?).map freshName = some out ∧
     final.instructions.toList = state.instructions.toList ++ after ∧
+    Misses layout key olds.length ∧
     ∀ {copies later : List Json} {made news : List Nat},
       Emission layout key copies made news → news.length = olds.length → made.Nodup →
       (∀ new ∈ made, final.next ≤ new) → Each (Rerouted (olds.zip news)) after later →
@@ -137,9 +139,9 @@ theorem hit_exact {layout : String → Json} {state final : LowerState}
     (member : (key, out) ∈ state.expressions) : HitExact layout state final key out := by
   have justified := (start.cache.resolve_left fun rejected => clean (rejected.grows grows))
     key out member
-  obtain ⟨olds, place, undo⟩ := hit_unshares justified (start.results key out member).named
+  obtain ⟨olds, place, misses, undo⟩ := hit_unshares justified (start.results key out member).named
   obtain ⟨after, rows⟩ := grows.rows
-  refine ⟨olds, after, place, rows, fun miss length nodup unused moved evaluate => ?_⟩
+  refine ⟨olds, after, place, rows, misses, fun miss length nodup unused moved evaluate => ?_⟩
   rw [rows]
   exact unshares_same (undo miss length nodup (fun raw inside new made shown =>
     finish.rows raw (rows ▸ inside) _ shown new (unused new made) rfl) moved) evaluate
@@ -182,46 +184,65 @@ theorem validated_clean {expected : Native.Expected} {program : Json} {state : L
   rw [refused] at supported
   cases supported
 
-/-- `state` is an earlier point of the lowering that ended at `final`. Entries
-are never dropped, so `final` itself covers every entry any hit used. -/
+/-- `state` is an earlier point of the lowering that ended at `final`. -/
 structure Earlier (layout : String → Json) (state final : LowerState) : Prop where
   traced : Traced layout state
   grows : Grows state final
 
+/-- `holds` is true of every cache entry at every earlier point of the lowering,
+and every cache lookup that succeeds does so at such a point. The second part
+names the lookups through a `Code`, in which only a recorded lookup can see a
+cache. The proof builds that code from the lookups in the compiler's helpers. -/
+structure Lookups (layout : String → Json) (operation : StateM LowerState Unit)
+    (holds : LowerState → Found → Prop) : Prop where
+  entries : ∀ here found, Earlier layout here (operation.run {}).2 → found.In here →
+    holds here found
+  hits : ∃ code : Code Unit, code.run = operation ∧ ∀ here found, code.Finds {} here found →
+    Earlier layout here (operation.run {}).2 ∧ found.In here
+
+theorem keeps_lookups {layout : String → Json} {operation : StateM LowerState Unit}
+    {holds : LowerState → Found → Prop} (keeps : Keeps True layout [] operation)
+    (each : ∀ here found, Earlier layout here (operation.run {}).2 → found.In here →
+      holds here found) : Lookups layout operation holds := by
+  unfold Keeps at keeps
+  obtain ⟨_, code, same, covered⟩ := keeps
+  refine ⟨each, code, same, fun here found finds => ⟨?_, Code.finds_in finds⟩⟩
+  obtain ⟨traced, _, grows⟩ :=
+    covered {} (Traced.empty layout) (.inr trivial) (by simp) here found finds
+  exact ⟨traced, grows⟩
+
+/-- What is true of a row found in the cache. Opened points have their own
+theorem. -/
+def OfRow (holds : LowerState → Zkir.ExpressionKey → String → Prop) (here : LowerState) :
+    Found → Prop
+  | .row key out => holds here key out
+  | .point .. => True
+
 private theorem compiled_exact {layout : String → Json} {operation : StateM LowerState Unit}
     (keeps : Keeps True layout [] operation) (clean : ¬ Rejected (operation.run {}).2) :
-    Earlier layout (operation.run {}).2 (operation.run {}).2 ∧
-      ∀ {state : LowerState} {key : Zkir.ExpressionKey} {out : String},
-        Earlier layout state (operation.run {}).2 → (key, out) ∈ state.expressions →
-          HitExact layout state (operation.run {}).2 key out := by
-  unfold Keeps at keeps
-  have finish := (keeps {} (Traced.empty layout) (.inr trivial) (by simp)).1
-  exact ⟨⟨finish, Grows.refl _⟩, fun earlier member =>
-    hit_exact earlier.traced finish earlier.grows clean member⟩
+    Lookups layout operation (OfRow (HitExact layout · (operation.run {}).2)) :=
+  keeps_lookups keeps fun _ found earlier member =>
+    match found, member with
+    | .row _ _, member => hit_exact earlier.traced keeps.run earlier.grows clean member
+    | .point .., _ => trivial
 
-/-- Every cached name in an accepted circuit is exact. -/
+/-- Every cache hit taken while lowering an accepted circuit is exact. -/
 theorem circuit_reuse_exact {circuit : Circuit} {program : Json}
     (accepted : lowerCircuit circuit = .ok program) :
-    let final := ((lowerBody (Passes.pruneCircuit circuit)).run {}).2
-    Native.arrayField program "instructions" = .ok final.instructions ∧
-      Earlier fabLayout final final ∧
-      ∀ {state : LowerState} {key : Zkir.ExpressionKey} {out : String},
-        Earlier fabLayout state final → (key, out) ∈ state.expressions →
-          HitExact fabLayout state final key out := by
+    let body := lowerBody (Passes.pruneCircuit circuit)
+    Native.arrayField program "instructions" = .ok (body.run {}).2.instructions ∧
+      Lookups fabLayout body (OfRow (HitExact fabLayout · (body.run {}).2)) := by
   have rows := lowerCircuit_instructions circuit program accepted
   obtain ⟨expected, _, valid⟩ := lowerCircuit_validated circuit program accepted
   exact ⟨rows, compiled_exact (keeps_body fabLayouts _) (validated_clean valid rows)⟩
 
-/-- Every cached name in an accepted ledger call is exact. -/
+/-- Every cache hit taken while lowering an accepted ledger call is exact. -/
 theorem entrypoint_reuse_exact {state : List StateDecl} {entry : Entrypoint} {program : Json}
     (accepted : lowerEntrypoint state entry = .ok program) :
-    ∃ plan, Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
-      let final := ((lowerEntrypointBody (Passes.pruneEntrypoint entry) plan).run {}).2
-      Native.arrayField program "instructions" = .ok final.instructions ∧
-        Earlier fabLayout final final ∧
-        ∀ {state : LowerState} {key : Zkir.ExpressionKey} {out : String},
-          Earlier fabLayout state final → (key, out) ∈ state.expressions →
-            HitExact fabLayout state final key out := by
+    ∃ plan, Impact.lowerLedger state (Passes.pruneEntrypoint entry) = .ok plan ∧
+      let body := lowerEntrypointBody (Passes.pruneEntrypoint entry) plan
+      Native.arrayField program "instructions" = .ok (body.run {}).2.instructions ∧
+        Lookups fabLayout body (OfRow (HitExact fabLayout · (body.run {}).2)) := by
   obtain ⟨plan, expected, planned, _, valid, rows⟩ :=
     lowerEntrypoint_validation_and_instructions state entry program accepted
   exact ⟨plan, planned, rows, compiled_exact (keeps_entrypointBody fabLayouts _ plan)

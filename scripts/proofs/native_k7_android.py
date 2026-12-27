@@ -23,7 +23,7 @@ PROOF = runpy.run_path(str(SDK / "tests/check-smoke-proof.py"))
 AAR = PROOF["AAR"]
 FINALITY = runpy.run_path(str(HERE / "check-sdk-scalar-finality.py"))
 FUNDING = runpy.run_path(str(HERE / "replay-eligibility-escrow-funded.py"))
-MANIFEST = "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc"
+MANIFEST = runpy.run_path(str(HERE / "stage_scalar_fixture.py"))["MANIFEST"]
 PLAN = ROOT / "runtime/tests/fixtures/witness/321/TypedWitness.scalarHost.control.json"
 AVD = "noctium-api35-arm64"
 SERIAL = "emulator-5554"
@@ -39,7 +39,8 @@ def require(condition, reason):
         raise ValueError("Android K7 " + reason)
 
 
-def environment(work):
+def toolchain(work):
+    """Return the build environment. The Cargo target under work belongs to this build alone."""
     tools = Path(os.environ.get("NOCTIUM_CHECKOUT", FUNDING["CACHE"])) / "build/toolchains"
     sdk = tools / "android-sdk"
     kotlin = tools / "android-kotlin-1.9.24/kotlinc"
@@ -53,9 +54,17 @@ def environment(work):
     for name in ("ANDROID_SERIAL", "ADB_SERVER_SOCKET", "ANDROID_ADB_SERVER_ADDRESS",
                  "ANDROID_ADB_SERVER_PORT", "ANDROID_EMULATOR_ADB_PORT", "CARGO_BUILD_BUILD_DIR"):
         env.pop(name, None)
-    for path in (Path(env["ADB"]), Path(env["ANDROID_EMULATOR"]), java / "bin/keytool",
-                 kotlin / "bin/kotlinc", sdk / "build-tools/35.0.0/apksigner"):
+    for path in (Path(env["ADB"]), java / "bin/keytool", kotlin / "bin/kotlinc",
+                 sdk / "build-tools/35.0.0/apksigner"):
         require(path.is_file() and os.access(path, os.X_OK), "missing local tool")
+    return env
+
+
+def environment(work):
+    """Return the build environment after checking the project emulator."""
+    env = toolchain(work)
+    sdk, emulator = Path(env["ANDROID_SDK_ROOT"]), Path(env["ANDROID_EMULATOR"])
+    require(emulator.is_file() and os.access(emulator, os.X_OK), "missing local tool")
     config = sdk / f"avd/{AVD}.avd/config.ini"
     paths = [s[5:] for s in (sdk / f"avd/{AVD}.ini").read_text().splitlines() if s.startswith("path=")]
     require(paths == [str(config.parent)] and
@@ -75,22 +84,22 @@ def assets(bundle, params):
         return json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
 
     target = dict(abiVersion=1, profile=PROOF["PROFILE"], trustedManifestSha256=MANIFEST,
-                  k=7, proofParametersSha256=FINALITY["SRS"], ttl=1)  # Replaced using node time.
+                  k=9, proofParametersSha256=FINALITY["SRS"], ttl=1)  # Replaced using node time.
     client = dict(abiVersion=1, policy=dict(networkId="undeployed", genesis=FINALITY["GENESIS"],
-                  specVersion=2001100, transactionVersion=4, profile=PROOF["PROFILE"],
+                  specVersion=FINALITY["CHAIN"]["SPEC_VERSION"], transactionVersion=4, profile=PROOF["PROFILE"],
                   maxDust="10000000000000000000000"), capabilities=dict(chain="localnet",
                   funding="development", signing="approval", journal="store"))
-    dust = FUNDING["SRS"][13]
+    dust = FUNDING["SRS"][12]
     settings = dict(client, endpoint=FINALITY["ENDPOINT"], timeoutMillis=30000,
                     maxResponseBytes=67108864, maxReplayBlocks="100000", publicDevelopmentGenesis=True,
                     parameterSource="https://srs.midnight.network/", dustSrsSha256=dust)
     manifest = pinned(bundle / "manifest.json", MANIFEST)
     files = {"bundle/manifest.json": manifest, "target.json": encode(target),
-             "srs": pinned(params / "bls_midnight_2p7", FINALITY["SRS"]),
+             "srs": pinned(params / "bls_midnight_2p9", FINALITY["SRS"]),
              "localnet/client.json": encode(client), "localnet/localnet.json": encode(settings)}
     for item in PROOF["parse"](manifest)["entries"]:
         files["bundle/" + item["path"]] = pinned(bundle / item["path"], item["sha256"])
-    for name, pin in {"bls_midnight_2p13": dust, **FUNDING["DUST"]}.items():
+    for name, pin in {"bls_midnight_2p12": dust, **FUNDING["DUST"]}.items():
         files["localnet/params/" + name] = pinned(params / name, pin)
     return files
 
@@ -139,7 +148,8 @@ def instrumentation(output, *, lost_submit=False):
     for row in pair.values():
         require(type(row) is dict and row.keys() == fields | {"intentId", "contractStateBytes"}
                 and type(row["intentId"]) is str and re.fullmatch("[0-9a-f]{64}", row["intentId"])
-                and type(row["contractStateBytes"]) is int and row["contractStateBytes"] == 1482,
+                and type(row["contractStateBytes"]) is int
+                and row["contractStateBytes"] == FINALITY["STATE_BYTES"],
                 "receipt fields")
     require(pair["deployment"]["intentId"] != pair["call"]["intentId"], "duplicate intent")
     require(report["recoveredTransactionId"] == pair["call"]["transactionId"], "crossed recovery")
@@ -151,7 +161,16 @@ def instrumentation(output, *, lost_submit=False):
     return pair
 
 
-def run_emulator(env, apk, endpoint, *, lost_submit=False):
+def witness_report(output):
+    """Read the offline WitnessSmoke report. Never echo an unexpected stream."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    require(len(lines) == 3 and lines[0] ==
+            "INSTRUMENTATION_RESULT: stream=Noctium Android witness passed"
+            and lines[-1] == "INSTRUMENTATION_CODE: -1", "instrumentation failed")
+    return PROOF["parse"](lines[1])
+
+
+def run_emulator(env, apk, endpoint, *, lost_submit=False, component=".DevelopmentSmoke", read=None):
     require(endpoint == FINALITY["ENDPOINT"] == "http://127.0.0.1:39944", "wrong endpoint")
     devices = command([env["ADB"], "devices"], env, 10).splitlines()
     require(devices and devices[0] == "List of devices attached" and
@@ -184,8 +203,8 @@ def run_emulator(env, apk, endpoint, *, lost_submit=False):
             try:
                 options = ["-e", "noctiumLostSubmit", "1"] if lost_submit else []
                 output = adb("shell", "am", "instrument", "-w", "-r", *options,
-                             PACKAGE + "/.DevelopmentSmoke", timeout=600)
-                return instrumentation(output, lost_submit=lost_submit)
+                             PACKAGE + "/" + component, timeout=600)
+                return read(output) if read else instrumentation(output, lost_submit=lost_submit)
             finally:
                 require(adb("uninstall", PACKAGE, timeout=30) == "Success", "uninstall failed")
         finally:
@@ -208,7 +227,7 @@ def package_files(work, lost_submit):
 
 def verified_runner(work, bundle, params, pins, *, lost_submit=False):
     """Recheck an isolated build using two independently retained package digests."""
-    env = environment(work)
+    env = toolchain(work)
     files = package_files(work, lost_submit)
     aar, apk = files.values()
 
@@ -221,7 +240,7 @@ def verified_runner(work, bundle, params, pins, *, lost_submit=False):
 
     def run(endpoint):
         checked()
-        return run_emulator(env, apk, endpoint, lost_submit=lost_submit)
+        return run_emulator(environment(work), apk, endpoint, lost_submit=lost_submit)
 
     return run, files
 
@@ -246,11 +265,16 @@ def prepare(work, bundle, params):
     return package_apk(work, bundle, params, env)
 
 
+def runtime_archive(work):
+    """The Rust library that both packages link. No other build writes to this path."""
+    return work / "cargo/aarch64-linux-android/debug/libnoctium_runtime.a"
+
+
 def link_submit_loss(work, env):
     """Relink only the test JNI library, reusing the isolated build's Rust archive."""
     host = "darwin-x86_64" if sys.platform == "darwin" else "linux-x86_64"
     tools = Path(env["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt" / host / "bin"
-    archive = work / "cargo/aarch64-linux-android/debug/libnoctium_runtime.a"
+    archive = runtime_archive(work)
     library = work / "submit-loss.so"
     command([tools / "aarch64-linux-android24-clang", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
              "-fPIC", "-shared", "-fvisibility=hidden", "-DNOCTIUM_LOCALNET", "-I", ROOT / "runtime/include",
@@ -264,8 +288,9 @@ def link_submit_loss(work, env):
             test.writestr(item, library.read_bytes() if item.filename == AAR["JNI"] else base.read(item))
 
 
-def prepare_lost_submit(work, bundle, params):
-    env = environment(work)
+def prepare_lost_submit(work, bundle, params, *, env=None):
+    """Build the lost-reply app. A phone run passes toolchain(work) and needs no emulator."""
+    env = env or environment(work)
     command(["bash", SDK / "package.sh", "--localnet", work / "base.aar"], env, 1800)
     link_submit_loss(work, env)
     return package_apk(work, bundle, params, env, lost_submit=True)

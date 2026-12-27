@@ -5,7 +5,7 @@ use super::*;
 mod impact;
 
 pub(super) const KEY: &str = "guarded/last";
-const VERIFIER_PIN: &str = "bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535";
+const VERIFIER_PIN: &str = "8f8f90c1bff1cf44690b4f8ec30b8816a27a8043b97b740e2554d7f82f1a7048";
 const PROVIDERS: [(&str, &str, &str, &str); 6] = [
     ("flag", "noctium.flag.v1", "flag", "Bool"),
     ("yesAmount", "noctium.yes.v1", "yes", "Native"),
@@ -24,19 +24,19 @@ pub(super) fn check_bundle(bundle: &artifacts::VerifiedBundle) -> Result<()> {
     for (role, pin) in [
         (
             Role::Circuit,
-            "ae9c1dfd4c301dec377089e4512645313677e304f72efc2b8f2821cd8fe36001",
+            "7596d194bc4b75c4fa01bdfc50d7e91676e6459b012356a8363fdb8c63a72dff",
         ),
         (
             Role::Plan,
-            "0cfe81d157a3ae1e9e723fbd9112ae3a7d55920efa20ae8d6aa65dc17ae89f3b",
+            "a4311e2498a3cd6f2f337fba024b5e054b0947f8844ad4b1d08d39857b89aa5b",
         ),
         (
             Role::WitnessBinding,
-            "f98c78ccc326463c8858c2e6590fc913d2e03687d09028a423b7729eab9d2bb8",
+            "65141669f0af25d983a572e761bc864dc22d874ca1e3225db8e6d04d06c21e05",
         ),
         (
             Role::WitnessControl,
-            "1ad46259922e34880380e948d0c9bf690c88657a68e390a6c319a67dca96775e",
+            "bb670600aef175736df57fc4584b08367f6a2ac50b4913c55fc7af50c1a9dc33",
         ),
         (Role::VerifierKey, VERIFIER_PIN),
     ] {
@@ -54,7 +54,7 @@ pub(super) fn audit_call(
     address: &str,
     x: &str,
 ) -> Result<()> {
-    let impact = impact::expected(transient_crypto::curve::Fr::from(x.parse::<u64>()?));
+    let impact = impact::expected(transient_crypto::curve::Fr::from(x.parse::<u64>()?), -2);
     audit_proved_call(bytes, state, address, b"claim", VERIFIER_PIN, &impact)
 }
 
@@ -155,6 +155,7 @@ pub(super) async fn calls(
             BTreeMap::from([("expected".into(), json!(x))]),
             context(host, &attempt)?,
             parameters,
+            &host.node.sync()?.state.parameters,
         )?;
         source(&mut execution, &attempt, choice, x)?;
         let mut proof = execution.prepare_contract_proof(&mut OsRng)?;
@@ -213,7 +214,7 @@ pub(super) async fn calls(
 }
 
 #[test]
-#[ignore = "requires a disposable Ledger 9 development node and fresh guarded bundle"]
+#[ignore = "requires a disposable development node and fresh guarded bundle"]
 fn guarded_claim_finality() -> Result<()> {
     let report = block_on(run(Scenario::Guarded))?;
     println!("NOCTIUM_GUARDED_FINALITY={report}");

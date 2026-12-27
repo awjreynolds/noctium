@@ -1,15 +1,16 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
 // Compile with:
-// lake exe noctium compile tests/FieldArithmetic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/field-arithmetic-native
+// lake exe noctium compile tests/FieldArithmetic.lean --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger --output build/experiments/field-arithmetic-native
 // Then run with NOCTIUM_NATIVE_FIELD_ARITHMETIC_DIR pointing at that output.
 fn artifacts() -> Result<(Plan, IrSource)> {
     let directory = PathBuf::from(
@@ -157,9 +158,10 @@ fn source_native_field_arithmetic_matches_modular_relation_and_rejects_forged_wi
                 .unwrap();
             let original = execution.preimage.private_transcript[input_position];
             execution.preimage.private_transcript[input_position] = Fr::from(0u64);
-            assert!(
-                check(&execution, &circuit).is_err(),
-                "native relation accepted a forged field witness"
+            refused_in(
+                "native relation accepted a forged field witness",
+                execution.preimage.check(&circuit),
+                "Communications commitment mismatch",
             );
             execution.preimage.private_transcript[input_position] = original;
             check(&execution, &circuit)?;
@@ -170,7 +172,7 @@ fn source_native_field_arithmetic_matches_modular_relation_and_rejects_forged_wi
 }
 
 #[test]
-#[ignore = "requires fresh MixedFieldArithmetic outputs and the official k8 SRS"]
+#[ignore = "requires fresh MixedFieldArithmetic outputs and the official K9 SRS"]
 fn mixed_native_field_and_uint_arithmetic_matches_both_frontends() -> Result<()> {
     use futures::executor::block_on;
     use transient_crypto::proofs::{ParamsVerifier, Zkir};
@@ -262,15 +264,15 @@ fn mixed_native_field_and_uint_arithmetic_matches_both_frontends() -> Result<()>
         proof_execution.activity_schedule
     );
     let parameter_bytes = fs::read(
-        std::env::var_os("NOCTIUM_MIXED_FIELD_ARITHMETIC_K8_SRS")
-            .expect("set NOCTIUM_MIXED_FIELD_ARITHMETIC_K8_SRS to the official k8 SRS"),
+        std::env::var_os("NOCTIUM_MIXED_FIELD_ARITHMETIC_SRS")
+            .expect("set NOCTIUM_MIXED_FIELD_ARITHMETIC_SRS to the official K9 SRS"),
     )?;
-    const K8_SRS_SHA256: &str = "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
-    assert_eq!(ordinary_circuit.k(), 8);
+    const SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+    assert_eq!(ordinary_circuit.k(), 9);
     let parameters = noctium_runtime::proof::TrustedParameters::from_bytes(
         &parameter_bytes,
         ordinary_circuit.k(),
-        K8_SRS_SHA256,
+        SRS_SHA256,
     )?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = block_on(ordinary_circuit.keygen(&parameters))?;
@@ -289,14 +291,13 @@ fn mixed_native_field_and_uint_arithmetic_matches_both_frontends() -> Result<()>
     assert_eq!(statement.get(1), Some(&commitment));
     let mut changed_statement = statement;
     changed_statement[1] = commitment + Fr::from(1u64);
-    assert!(
-        verifier_key
-            .verify(
-                &verifier_parameters,
-                &proof,
-                changed_statement.iter().copied(),
-            )
-            .is_err()
+    refused(
+        verifier_key.verify(
+            &verifier_parameters,
+            &proof,
+            changed_statement.iter().copied(),
+        ),
+        "Invalid outer proof",
     );
 
     Ok(())

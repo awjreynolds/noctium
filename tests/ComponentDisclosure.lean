@@ -128,6 +128,20 @@ private def scalarWideningProgram (visibility : Visibility) (release : Bool := f
   "private parameter 'source'"
 #guard accepted (ComponentDisclosure.checkProgram (scalarWideningProgram .private true) "entry")
 
+-- An early return reveals its condition even when both returned values are constants.
+private def earlyReturn (visibility : Visibility) (condition : Term := .ref "early") : Program :=
+  exportedProgram [
+    {id := ⟨0, 0⟩, name := "entry", parameters := [{name := "early", ty := .bool}],
+      result := .scalar .native,
+      body := [.branch condition [.return (some (.native 1))] [], .return (some (.native 0))]}
+  ] [{name := "early", ty := .bool, visibility}]
+
+#guard accepted (ComponentDisclosure.checkProgram (earlyReturn .public) "entry")
+#guard rejectedWith (ComponentDisclosure.checkProgram (earlyReturn .private) "entry")
+  "private control from parameter 'early'"
+#guard accepted (ComponentDisclosure.checkProgram
+  (earlyReturn .private (.disclose {} (.ref "early"))) "entry")
+
 -- An export's declaration identity wins over an ambiguous same-name overload set.
 private def selectedExportOverload : Program := {
   declarations := [
@@ -410,3 +424,90 @@ private def privateStateProgram (value : Term) : Program := exportedProgram [
 #guard rejectedWith
   (Helpers.compile (privateStateProgram (.disclose {} (.effect .privateState "account.balance" (.native 1)))) "entry")
   "native helper capability unavailable"
+
+-- Each rule that joins values keeps the origins of every operand. One operand is private per case.
+private def scalarFlow (inputs : List (String × Ty × Visibility)) (body : List Statement)
+    (result : ResultType) : Except Diagnostic Unit :=
+  ComponentDisclosure.checkProgram (exportedProgram [
+    {id := ⟨0, 0⟩, name := "entry", result, body,
+      parameters := inputs.map fun (name, ty, _) => {name, ty}}]
+    (inputs.map fun (name, ty, visibility) => {name, ty, visibility})) "entry"
+
+private def threeNatives (secret : String) : List (String × Ty × Visibility) :=
+  ["a", "b", "c"].map fun name => (name, .native, if name == secret then .private else .public)
+
+private def namesPayload (secret : String) (value : Term) (result : Ty := .native) : Bool :=
+  rejectedWith (scalarFlow (threeNatives secret) [.return (some value)] (.scalar result))
+    s!"undisclosed private parameter '{secret}'"
+
+#guard ["a", "b"].all fun secret => namesPayload secret (.eq (.ref "a") (.ref "b")) .bool
+
+private def choices (flag : Visibility) (secret : String) : List (String × Ty × Visibility) :=
+  ("flag", .bool, flag) :: threeNatives secret
+
+private def selections : List Term := [
+  .select (.ref "flag") (.ref "a") (.ref "b"),
+  .ite (.ref "flag") (.ref "a") (.ref "b")]
+
+#guard selections.all fun value => ["a", "b"].all fun secret => rejectedWith
+  (scalarFlow (choices .public secret) [.return (some value)] (.scalar .native))
+  s!"undisclosed private parameter '{secret}'"
+#guard selections.all fun value => rejectedWith
+  (scalarFlow (choices .private "none") [.return (some value)] (.scalar .native))
+  "undisclosed private control from parameter 'flag'"
+#guard selections.all fun value => accepted
+  (scalarFlow (choices .public "none") [.return (some value)] (.scalar .native))
+
+-- A release of the selected value does not release the condition.
+#guard selections.all fun value => rejectedWith
+  (scalarFlow (choices .private "none") [.return (some (.disclose {} value))] (.scalar .native))
+  "undisclosed private control from parameter 'flag'"
+
+private def shortCircuits : List Term := [
+  .andThen (.ref "left") (.ref "right"), .orElse (.ref "left") (.ref "right")]
+
+#guard shortCircuits.all fun value => rejectedWith
+  (scalarFlow [("left", .bool, .public), ("right", .bool, .private)]
+    [.return (some value)] (.scalar .bool))
+  "undisclosed private parameter 'right'"
+#guard shortCircuits.all fun value => rejectedWith
+  (scalarFlow [("left", .bool, .private), ("right", .bool, .public)]
+    [.return (some value)] (.scalar .bool))
+  "undisclosed private control from parameter 'left'"
+
+-- The later of two returns counts as much as the first, for its value and for its condition.
+#guard rejectedWith (scalarFlow (choices .public "b")
+    [.branch (.ref "flag") [.return (some (.ref "a"))] [.return (some (.ref "b"))]]
+    (.scalar .native))
+  "undisclosed private parameter 'b'"
+#guard rejectedWith (scalarFlow [("open", .bool, .public), ("flag", .bool, .private)]
+    [.branch (.ref "open") [.return (some (.native 0))]
+      [.return (some (.ite (.ref "flag") (.native 1) (.native 2)))]]
+    (.scalar .native))
+  "undisclosed private control from parameter 'flag'"
+#guard rejectedWith (scalarFlow [("flag", .bool, .private)]
+    [.branch (.ref "flag") [.return (some (.native 1))] [.return (some (.native 2))]]
+    (.scalar .native))
+  "undisclosed private control from parameter 'flag'"
+
+-- Every component of a returned record is checked, not only the first one.
+#guard ["a", "b"].all fun secret => rejectedWith
+  (scalarFlow (threeNatives secret)
+    [.return (some (.composite recordType [.ref "a", .ref "b"]))] (.composite recordType))
+  s!"undisclosed private parameter '{secret}'"
+
+private def pointRecord : Types.CompositeType := .tuple [.scalar .native, .scalar .jubjubPoint]
+
+#guard rejectedWith
+  (scalarFlow [("a", .native, .public), ("point", .jubjubPoint, .private)]
+    [.return (some (.composite pointRecord [.ref "a", .ref "point"]))] (.composite pointRecord))
+  "undisclosed private parameter 'point'"
+
+-- A public index into a private vector selects a private value.
+#guard rejectedWith (ComponentDisclosure.checkProgram
+    (vectorProgram [.return (some (.index (.ref "items") (.ref "position")))] .private .public) "entry")
+  "undisclosed private parameter 'items.0'"
+
+-- A provider result needs a release, like a private parameter.
+#guard rejectedWith (scalarFlow [] [.return (some (.witness "attestation" .native))] (.scalar .native))
+  "undisclosed private provider result 'attestation'"

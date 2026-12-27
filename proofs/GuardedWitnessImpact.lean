@@ -15,7 +15,7 @@ def successor (x : Scalar) : Machine :=
 /-- Keep the public input and the proposed write independent until the
 circuit transcript forces them to agree. The old cell is never read. -/
 def operations (x proposed : Scalar) : List Op :=
-  [.push (field x) Bool.false, .popeq (field x), .push (field zero) Bool.false,
+  [.push (field x) Bool.false, .popeq (field x), .push (slotKey 0) Bool.false,
    .push (field proposed) Bool.true, .insert 1]
 
 theorem execution (x old : Scalar) :
@@ -27,7 +27,8 @@ theorem execution (x old : Scalar) :
 theorem transcript_iff (x supplied proposed : Scalar) :
     NativeState.groups (operations supplied proposed) = GuardedWitnessRelation.groups x ↔
       supplied = x ∧ proposed = x := by
-  simp [NativeState.groups, operations, Op.fields, Cell.fields, field, GuardedWitnessRelation.groups]
+  simp [NativeState.groups, operations, Op.fields, Cell.fields, field, slotKey, sized,
+    Alignment.scalar, GuardedWitnessRelation.groups]
   <;> simp [show scalar 1 = one by rfl, show scalar 0 = zero by rfl]
 
 def context : EvalContext :=
@@ -45,17 +46,18 @@ def referencePlan : Json :=
   json% {"operations":[
     {"op":"push","alignment":"field","expression":$(reference "expected"),"storage":false},
     {"op":"popeq","alignment":"field","expression":$(reference "expected")},
-    {"op":"push","alignment":"field","expression":$(indexZero),"storage":false},
+    {"op":"push","alignment":"bytes:1","expression":$(indexZero),"storage":false},
     {"op":"push","alignment":"field","expression":$(reference "result"),"storage":true},
     {"op":"insert","n":1}]}
 
 def Matches (raw : Json) : Prop :=
-  ImpactScheduleComparison.«matches» 4 raw referencePlan = Bool.true
+  NativeRelationJson.currentPlan raw ["returns"] = Bool.true ∧
+    ImpactScheduleComparison.«matches» 4 raw referencePlan = Bool.true
 
 private def schedule : List ScheduledOperation :=
   [⟨none, .push Bool.false "field" (reference "expected")⟩,
    ⟨none, .popeq "field" (reference "expected")⟩,
-   ⟨none, .push Bool.false "field" indexZero⟩,
+   ⟨none, .push Bool.false "bytes:1" indexZero⟩,
    ⟨none, .push Bool.true "field" (reference "result")⟩,
    ⟨none, .insert 1⟩]
 
@@ -65,7 +67,7 @@ private theorem decoded : decodePlanOperations referencePlan = .ok schedule := b
 theorem activity (raw : Json) (matched : Matches raw) (env : EvalEnv) :
     ImpactTranscriptSchedule.evaluateSchedule 2 context env (fun _ => none) raw =
       some (List.replicate 5 none) := by
-  rw [(ImpactScheduleComparison.evaluations_eq_of_matches matched 2 context env
+  rw [(ImpactScheduleComparison.evaluations_eq_of_matches matched.2 2 context env
     (fun _ => none)).2]
   unfold ImpactTranscriptSchedule.evaluateSchedule
   rw [decoded]
@@ -88,7 +90,7 @@ private theorem nativeRead (name : String) (env : EvalEnv) (value : Scalar)
   rw [canonical]
 
 private theorem zeroOperand (env : EvalEnv) :
-    evaluateAligned 2 context env "field" indexZero = some (field (scalar 0)) := by
+    evaluateAligned 2 context env "bytes:1" indexZero = some (slotKey 0) := by
   have decodedZero : ImpactExpressionNode.decode indexZero =
       .ok (.native (toString (0 : Nat))) := by with_unfolding_all rfl
   unfold evaluateAligned
@@ -102,7 +104,7 @@ theorem evaluate (raw : Json) (matched : Matches raw) (x proposed : Scalar) :
   let env := environment x proposed
   have publicInput := nativeRead "expected" env x (by rfl)
   have result := nativeRead "result" env proposed (by rfl)
-  rw [(ImpactScheduleComparison.evaluations_eq_of_matches matched 2 context env
+  rw [(ImpactScheduleComparison.evaluations_eq_of_matches matched.2 2 context env
     (fun _ => none)).1]
   unfold ImpactPlanAgreement.evaluatePlan
   rw [decoded]

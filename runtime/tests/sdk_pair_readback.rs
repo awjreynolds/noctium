@@ -1,16 +1,15 @@
-#![cfg(feature = "zkir-321")]
-
 #[path = "common/cell_snapshot.rs"]
 mod cell_snapshot;
 
 use anyhow::{Context as _, Result, ensure};
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Db, Execution, Plan,
     artifacts::digest,
     check,
     control::{InvocationTarget, Session, TypedResponse},
-    create_state, field_decimal, field_value, host, prepare,
+    create_state, field_decimal, host, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
@@ -229,7 +228,7 @@ impl Claim {
         };
         assert_eq!(
             &**total,
-            &field_value(expected_field),
+            &AlignedValue::from(row.expected),
             "native total encoding for {row:?}"
         );
         let mut fields = Vec::new();

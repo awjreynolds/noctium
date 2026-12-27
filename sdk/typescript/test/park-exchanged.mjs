@@ -1,7 +1,7 @@
 // The attempt is still Accepted. The private journal has already committed r2.
 async function checkExchanged(journal, attemptId, transactionId, identity) {
   const cas = await journal.read("cas/" + attemptId)
-  const state = await journal.read("state/" + k7.hostContext.namespace)
+  const state = await journal.read("state/" + scalarFixture.hostContext.namespace)
   check(cas?.committed === true && cas.revision === "r2" && cas.identity.baseRevision === "r1" &&
     cas.identity.attemptId === attemptId && cas.identity.transactionId === transactionId &&
     JSON.stringify(cas.identity) === JSON.stringify(identity) &&

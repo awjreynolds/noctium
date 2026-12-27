@@ -32,14 +32,14 @@ end
       | _, _ => _root_.Bool.false
   | none => _root_.Bool.false
 
-/- error: byte constructor pattern requires exactly 3 items -/
+/-- error: byte constructor pattern requires exactly 3 items -/
 #guard_msgs (substring := true) in
 noctium_contract RejectsShortConstructorBytePattern where
   constructor(source : Bytes 3 as [firstByte, lastByte]) where
   end
 end
 
-/- error: duplicate constructor parameter or byte binding 'source' -/
+/-- error: duplicate constructor parameter or byte binding 'source' -/
 #guard_msgs (substring := true) in
 noctium_contract RejectsConstructorBytePatternCollision where
   constructor(source : Bytes 3 as [source, _, lastByte]) where

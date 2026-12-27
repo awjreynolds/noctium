@@ -30,4 +30,4 @@ for (const address of cases) {
     assert.deepEqual(ledger(state).lastAddress, enabled ? address : before);
   }
 }
-console.log('Compact 0.36.1 matched both address reads and both guarded skips');
+console.log('Compact 0.38.0 matched both address reads and both guarded skips');

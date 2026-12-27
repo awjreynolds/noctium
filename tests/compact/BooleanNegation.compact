@@ -1,4 +1,4 @@
-pragma language_version 0.28;
+pragma language_version 0.30;
 
 export circuit negate(value: Boolean): Boolean {
   return !value;

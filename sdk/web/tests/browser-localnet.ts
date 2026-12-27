@@ -34,7 +34,7 @@ type Receipt = {
     contractStateSha256: string, event: string,
 }
 type Status = {
-    status: string, phase?: string, busy: boolean, durableAcknowledged?: boolean,
+    status: string, error?: string, phase?: string, busy: boolean, durableAcknowledged?: boolean,
     attemptId?: string, transactionId?: string, privateCommitted?: boolean, privateAcknowledged?: boolean,
     receipt?: Receipt,
 }
@@ -43,17 +43,18 @@ type ProofStats = {
     entrypoint: string, profile: string, manifestSha256: string, parametersSha256: string,
 }
 type Checkpoint = {
-    recoveryContext: Uint8Array, transactionDigest: string, expectedState: string,
+    attemptId: string, recoveryContext: Uint8Array, transactionDigest: string, expectedState: string,
     transactionId: string, deployment: Receipt, proof: ProofStats,
 }
 
 const phases: Record<string, string[]> = {
     Prepared: ["Prepared", "Persisted", "Submitted", "Cancelled"],
     Persisted: ["Persisted", "Submitted", "Cancelled"],
-    Submitted: ["Submitted", "Uncertain", "Accepted", "Rejected"],
-    Uncertain: ["Submitted", "Uncertain", "Accepted", "Rejected"],
+    Submitted: ["Submitted", "Uncertain", "Accepted", "PartiallyAccepted", "Rejected"],
+    Uncertain: ["Submitted", "Uncertain", "Accepted", "PartiallyAccepted", "Rejected"],
     Accepted: ["Accepted", "Committed", "Conflicted"],
-    Committed: ["Committed"], Conflicted: ["Conflicted"], Cancelled: ["Cancelled"], Rejected: ["Rejected"],
+    PartiallyAccepted: ["PartiallyAccepted"], Committed: ["Committed"], Conflicted: ["Conflicted"],
+    Cancelled: ["Cancelled"], Rejected: ["Rejected"],
 }
 
 function sameIdentity(left: Identity, right: Identity) {
@@ -98,7 +99,9 @@ export class Journal {
             await finished
             return value
         } catch (error) {
-            try { tx.abort() } catch { /* The failed transaction has closed. */ }
+            try { tx.abort() } catch (closed) {
+                if (!(closed instanceof DOMException && closed.name === "InvalidStateError")) throw closed
+            }
             await finished.catch(() => {})
             throw error
         }
@@ -119,7 +122,8 @@ export class Journal {
     async reply(request: Request, bytes: Uint8Array) {
         if (request.operation === "journal.load.v1") {
             const attempt = await this.read<Attempt>("attempt/" + decoder.decode(bytes))
-            check(attempt && await sha256(attempt.bytes.slice()) === attempt.digest, "Invalid stored attempt")
+            if (!attempt) return { kind: "absent" }
+            check(await sha256(attempt.bytes.slice()) === attempt.digest, "Invalid stored attempt")
             checkAttemptRevision(attempt)
             return { kind: "loaded", revision: attempt.revision.toString(), record: hex(attempt.bytes) }
         }
@@ -303,9 +307,15 @@ type DriveOptions = {
     approve: boolean,
     requests?: string[],
     transaction?: (operation: string, transaction: Transaction) => Promise<void>,
+    alter?: (reply: ProviderReply) => ProviderReply,
 }
 
-export async function providerReply(operation: string, transaction?: Transaction, bytes?: Uint8Array, approval = false) {
+type ProviderReply = {
+    kind: string, status?: string, chainParameters?: string, receipt?: { contractState: number[] },
+}
+
+export async function providerReply(operation: string, transaction?: Transaction, bytes?: Uint8Array,
+    approval = false): Promise<ProviderReply> {
     const response = await fetch("./provider", {
         method: "POST",
         mode: "same-origin",
@@ -318,6 +328,14 @@ export async function providerReply(operation: string, transaction?: Transaction
     })
     check(response.ok, "Localnet provider failed: " + operation)
     return await response.json()
+}
+
+/** Read the chain's current ledger parameters. Call it again for every attempt. */
+export async function chainParameters() {
+    const { kind, chainParameters: encoded } = await providerReply("chain.parameters.v1")
+    check(kind === "parameters" && encoded !== undefined && /^(?:[0-9a-f]{2})+$/.test(encoded),
+        "Malformed chain parameters")
+    return Uint8Array.from(encoded.match(/../g) ?? [], byte => parseInt(byte, 16))
 }
 
 async function drive(client: BrowserClient, journal: Journal, options: DriveOptions, command?: string) {
@@ -343,7 +361,8 @@ async function drive(client: BrowserClient, journal: Journal, options: DriveOpti
                 const transaction = transport.byteLength ? parse<Transaction>(transport) : undefined
                 if (transaction) await options.transaction?.(request.operation, transaction)
                 const approval = request.operation === "funding.native.v1" || request.operation === "approval.sign.v1"
-                reply = await providerReply(request.operation, transaction, bytes, approval)
+                const answer = await providerReply(request.operation, transaction, bytes, approval)
+                reply = options.alter ? options.alter(answer) : answer
             }
             const replyBytes = encode(reply)
             try { client.complete(request.requestId, replyBytes) } finally { replyBytes.fill(0) }
@@ -370,7 +389,7 @@ async function finalized(client: BrowserClient, journal: Journal, options: Drive
     const deadline = Date.now() + 90_000
     while (Date.now() < deadline) {
         const status = await drive(client, journal, options, "observe")
-        check(status.status === "step_done", "Finality verification failed")
+        check(status.status === "step_done", "The reported finality did not match the attempt")
         if (status.receipt) {
             check(status.phase === "AwaitingCas" || allowCommitted && status.phase === "Committed",
                 "Unexpected finalized client phase: " + JSON.stringify(status))
@@ -379,6 +398,38 @@ async function finalized(client: BrowserClient, journal: Journal, options: Drive
         await new Promise(resolve => setTimeout(resolve, 300))
     }
     throw new Error("Timed out waiting for localnet finality")
+}
+
+export async function refuseAlteredState(client: BrowserClient, journal: Journal, options: DriveOptions,
+    attemptId: string) {
+    const key = "attempt/" + attemptId
+    const before = await journal.read<Attempt>(key)
+    let altered = 0
+    const alter = (reply: ProviderReply) => {
+        if (reply.status !== "finalized") return reply
+        const state = reply.receipt?.contractState.slice()
+        check(state?.length, "Finalized observation has no contract state")
+        state.push(state.pop()! ^ 1)
+        altered++
+        return { ...reply, receipt: { ...reply.receipt, contractState: state } }
+    }
+    const deadline = Date.now() + 90_000
+    while (Date.now() < deadline) {
+        const status = await drive(client, journal, { ...options, alter }, "observe")
+        if (!altered) {
+            check(status.status === "step_done" && !status.receipt, "Unexpected pending observation")
+            await new Promise(resolve => setTimeout(resolve, 300))
+            continue
+        }
+        const after = await journal.read<Attempt>(key)
+        check(altered === 1 && status.status === "step_error" && status.error === "noctium_client_Receipt"
+            && !status.receipt, "Altered finalized state was accepted")
+        check(before && after?.revision === before.revision && after.digest === before.digest
+            && !await journal.read("state/noctium") && !await journal.read("cas/" + attemptId),
+        "Altered finalized state changed durable or private state")
+        return true
+    }
+    throw new Error("Timed out waiting for a finalized observation")
 }
 
 export async function submitLocalnet(proved: BrowserProvedCall, runId: string, attemptId: string, proof: ProofStats) {
@@ -426,7 +477,7 @@ export async function submitLocalnet(proved: BrowserProvedCall, runId: string, a
                     transaction: async (operation, binding) => {
                         check(operation === "chain.submit.v1" && broadcasts.length === 0, "Unexpected transaction request")
                         broadcasts.push(binding)
-                        await journal.checkpoint({ recoveryContext, transactionId,
+                        await journal.checkpoint({ attemptId, recoveryContext, transactionId,
                             transactionDigest: await sha256(encoder.encode(binding.transaction)),
                             expectedState: binding.expectedState, deployment, proof })
                     },
@@ -460,7 +511,8 @@ export async function resumeLocalnet(runId: string) {
         check(checkpoint, "Missing durable browser checkpoint")
         let call: BrowserClient
         try {
-            call = BrowserClient.recover(nativeDescriptor, checkpoint.recoveryContext)
+            call = BrowserClient.recover(
+                nativeDescriptor, checkpoint.recoveryContext, checkpoint.transactionId)
         } finally {
             checkpoint.recoveryContext.fill(0)
         }
@@ -478,6 +530,7 @@ export async function resumeLocalnet(runId: string) {
             phase(restored, "Submitted")
             check(restored.transactionId === checkpoint.transactionId && requests[0] === "journal.load.v1",
                 "Worker did not recover the submitted attempt")
+            const alteredStateRefused = await refuseAlteredState(call, journal, observe, checkpoint.attemptId)
             const receipt = await finalized(call, journal, observe)
             check(receipt.transactionId === checkpoint.transactionId && receipt.event === "Call"
                 && receipt.contractAddress === checkpoint.deployment.contractAddress
@@ -493,12 +546,15 @@ export async function resumeLocalnet(runId: string) {
                 check(state?.revision === 1n && state.values["cache/last"]?.value === "14",
                     "Wrong private-state value or duplicate write")
             }
-            check(!requests.includes("chain.submit.v1")
-                && requests.filter(operation => operation === "private_state.compare_exchange.v1").length === 1,
-            "Restart repeated broadcast or private CAS")
+            const privateCommits = requests.filter(
+                operation => operation === "private_state.compare_exchange.v1").length
+            check(!requests.includes("chain.submit.v1") && privateCommits === 1,
+                "Restart repeated broadcast or private CAS")
+            const { policy } = parse<{ policy: { maxDust: string } }>(nativeDescriptor)
             return { passed: true, callbacks: 5, result: 14, ...checkpoint.proof,
                 localnet: { deployment: checkpoint.deployment, receipt, approvalDenied: true,
-                    recoveredWithoutReproof: true, pendingBeforeRestart: true, broadcasts: 1, privateCommits: 1, exactState: true } }
+                    alteredStateRefused, maxDust: policy.maxDust, recoveredWithoutReproof: true,
+                    pendingBeforeRestart: true, broadcasts: 1, privateCommits, exactState: true } }
         } finally {
             call.free()
         }
@@ -542,7 +598,8 @@ export async function raceLocalnet(runId: string, workerId: string) {
             },
         }
         const recoveryContext = checkpoint.recoveryContext.slice()
-        const recover = () => BrowserClient.recover(nativeDescriptor, recoveryContext)
+        const recover = () => BrowserClient.recover(
+            nativeDescriptor, recoveryContext, checkpoint.transactionId)
         checkpoint.recoveryContext.fill(0)
         let call: BrowserClient | null = null
         let receipt: Receipt

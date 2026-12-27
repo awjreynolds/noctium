@@ -33,13 +33,13 @@ Native typed inputs perform canonical foreign decoding. `Encode` expands a Secp 
 
 Use `secp256k1Point(x, y)`, `secp256r1Point(x, y)` or `curve25519Point(x, y)` with literal natural-number coordinates. Noctium checks coordinate bounds and curve membership at compile time. Curve25519 also requires prime-subgroup membership. Use the corresponding `Identity()` constructor for the identity element, including `curve25519Identity()` for the Edwards identity `(0, 1)`.
 
-The ZKIR 3.2.1 target emits a typed `load_constant`. A Secp point carries two encoded coordinates and an identity flag. A Curve25519 point carries two encoded coordinates. Use `curveFromCoordinates` for coordinates computed at runtime.
+The compiler emits a typed `load_constant`. A Secp point carries two encoded coordinates and an identity flag. A Curve25519 point carries two encoded coordinates. Use `curveFromCoordinates` for coordinates computed at runtime.
 
 The source fixture rejects an off-curve Secp point, a curve type mismatch and a Curve25519 point outside the prime subgroup. The Rust case compares all three emitted constants and returned points with the native codec, then checks the Secp256k1 witness control encoding. [Source fixture](../../tests/ForeignPointLiterals.lean) · [Native case](../../runtime/tests/foreign_point_literals.rs)
 
 ## Host values
 
-The Rust runtime exposes this path with `zkir-321`. Public/provider JSON uses canonical bytes:
+The Rust runtime exposes this path. Public/provider JSON uses canonical bytes:
 
 ```json
 {"kind":"foreign","type":"Secp256k1Scalar","bytes":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}

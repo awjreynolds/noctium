@@ -23,13 +23,12 @@ theorem last_step : approveEntry.effects.zipIdx =
   with_unfolding_all rfl
 
 theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
-    (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+    (mint_semantics_helper% runGuardedEffectStep) ctx
       env state approveWrite none =
-      runEffectWithEnv (mintEffectContext ctx) approveWrite env state := by
+      runEffectWithEnv ctx approveWrite env state := by
   rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
   mint_unfold_semantics runGuardedActiveEffect
   simp only [approveWrite, runEffectWithEnv, bind_pure_comp]
-  rfl
 
 /-- The guarded creation of an owner map and the conditional read of a past
 allowance both preserve the original pair of keys and the new ciphertexts. -/
@@ -48,8 +47,8 @@ theorem approve_written_escrow (ctx : EvalContext) (env values outputs : EvalEnv
     (circuit : approveEntry.circuit.run ctx env = .ok values)
     (run : approveEntry.run ctx env state = .ok (outputs, next)) :
     SpenderEscrow next owner spender s1 s2 ∧ OwnerEscrow next owner spender o1 o2 := by
-  obtain ⟨_, legacy, v2, aligned, guarded⟩ := approve_operations
-  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+  obtain ⟨_, aligned, guarded⟩ := approve_operations
+  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv ctx
       approveEntry.effects approveEntry.effectGuards (values ++ env)
       (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
     unfold Entrypoint.run at run
@@ -64,7 +63,6 @@ theorem approve_written_escrow (ctx : EvalContext) (env values outputs : EvalEnv
       obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
       obtain ⟨_, _, doneRun⟩ := bind_ok returned
       cases doneRun
-      rw [legacy, v2] at effects
       exact ⟨_, effects⟩
   obtain ⟨finalEnv, effects⟩ := evaluated
   have loop := entry_loop approveEntry _ _ _ _ _ aligned guarded effects
@@ -72,7 +70,7 @@ theorem approve_written_escrow (ctx : EvalContext) (env values outputs : EvalEnv
   obtain ⟨⟨before, input⟩, first, last⟩ := cut_loop approveEntry _ beforeEscrow _ _ _ loop
   have kept (name : String) (listed : name ∈ requiredNames) {v : Value}
       (found : (values ++ env).lookup name = some v) : before.lookup name = some v :=
-    loop_keeps approveEntry (mintEffectContext ctx) name v beforeEscrow
+    loop_keeps approveEntry ctx name v beforeEscrow
       (values ++ env, ConfidentialTokenBurn.initial state) (before, input)
       (List.all_eq_true.mp prefix_shape _ listed) found first
   have projected (name : String) (listed : name ∈ requiredNames) {v : Value}
@@ -88,7 +86,7 @@ theorem approve_written_escrow (ctx : EvalContext) (env values outputs : EvalEnv
   obtain ⟨⟨after, updated⟩, active, yielded⟩ := bind_ok action
   cases yielded
   cases finish
-  change (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
+  change (mint_semantics_helper% runGuardedEffectStep) ctx
     before input approveWrite none = _ at active
   rw [write_action] at active
   exact approve_write_escrow _ before _ input _ owner spender s1 s2 o1 o2

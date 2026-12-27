@@ -79,8 +79,13 @@ int main(int argc, char **argv) {
       "\"id\":\"PaddedMaybeUInt8Codec.MaybeUInt8\",\"kind\":\"struct\"},\"status\":\"completed\"}";
   const char REJECTED_RESULT[] =
       "{\"abiVersion\":1,\"error\":{\"code\":\"execution_rejected\"},\"status\":\"failed\"}";
-  const char *frames[] = {"[0,17,255]", "[1,17,255]", "[2,17,0]", "[0,17]", "[0,17,0,0]"};
-  const char *expected[] = {ABSENT_RESULT, PRESENT_RESULT, REJECTED_RESULT, NULL, NULL};
+  const char *frames[] = {
+      "[0,0,0,17,255]", "[0,0,1,17,255]", "[0,0,2,17,0]",
+      "[0,1,1,17,0]", "[0,0,0,17]", "[0,0,0,17,0,0]",
+  };
+  const char *expected[] = {
+      ABSENT_RESULT, PRESENT_RESULT, REJECTED_RESULT, REJECTED_RESULT, NULL, NULL,
+  };
   for (size_t i = 0; i < sizeof(frames) / sizeof(frames[0]); ++i) {
     char *status = run(plan, frames[i]);
     if (expected[i] == NULL) {
@@ -93,7 +98,8 @@ int main(int argc, char **argv) {
   free(plan);
   puts("{\"adapter\":\"C control ABI\",\"decoded\":[{\"is_some\":false,\"value\":\"17\"},"
        "{\"is_some\":true,\"value\":\"17\"}],\"padding255Same\":true,"
-       "\"invalidTagRejectedAt\":\"advance\",\"rejectedReturnedValue\":false,"
+       "\"invalidTagRejectedAt\":\"advance\",\"otherVersionRejectedAt\":\"advance\","
+       "\"rejectedReturnedValue\":false,"
        "\"shortRejectedAt\":\"begin\",\"longRejectedAt\":\"begin\","
        "\"invalidWidthSessionToken\":0}");
   return 0;

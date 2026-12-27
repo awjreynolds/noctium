@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::{Context, Result};
 use noctium_runtime::{
     Db, Execution, Expr, Plan, artifacts, check,
@@ -15,6 +15,7 @@ use noctium_runtime::{
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
+use refusal::{refused, refused_in};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -165,7 +166,11 @@ fn guarded_access_skips_missing_ancestors_and_preserves_exact_state() -> Result<
         let wrong = execute(&forged, &active, &state)?;
         assert_eq!(wrong.returns_json()["selectedCount"], "2");
         let circuit = IrSource::load(fs::File::open(artifact(&stem, "zkir"))?)?;
-        assert!(check(&wrong, &circuit).is_err(), "{entry}");
+        refused_in(
+            format_args!("{entry}"),
+            wrong.preimage.check(&circuit),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }
@@ -499,7 +504,10 @@ fn emitted_map_removal_and_retained_relation_check_the_same_transitions() -> Res
         ])
     };
     let before = bytes(&state);
-    assert!(execute(&plan(remove)?, &inputs(9, true), &state).is_err());
+    refused(
+        execute(&plan(remove)?, &inputs(9, true), &state),
+        "native state transcript rejected (spent nullifier or state mismatch)",
+    );
     assert_eq!(bytes(&state), before);
     for (owner, enabled, changed) in [
         (9, false, false),
@@ -550,7 +558,7 @@ fn native_set_replays_five_retained_calls_and_preserves_read_only_bytes() -> Res
     )?;
     let calls = receipt["calls"].as_array().unwrap();
     assert_eq!(calls.len(), 5);
-    // Input order from the receipt's funded driver at revision 65d4ceb6.
+    // Input order from the funded test that recorded the receipt.
     for (index, (adding, removing, clearing)) in [
         (true, false, false),
         (true, false, false),

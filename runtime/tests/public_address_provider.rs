@@ -1,5 +1,5 @@
-#![cfg(feature = "zkir-321")]
-
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
@@ -10,6 +10,7 @@ use noctium_runtime::{
     prepare,
     zkir::IrSource,
 };
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -114,12 +115,12 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
         oracle["echoArms"],
         json!(["01".repeat(32), "02".repeat(32)])
     );
-    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["runtime"], "0.23.0");
     assert!(
         oracle["compact"]
             .as_str()
             .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
+            .starts_with("0.38.0 (d542da7d7")
     );
 
     let artifact = |suffix: &str| directory.join("lean").join(format!("{STEM}.{suffix}"));
@@ -188,7 +189,10 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
             Fr::from(u64::from(is_left))
         );
         execution.preimage.private_transcript[0] = Fr::from(u64::from(!is_left));
-        assert!(check(&execution, &relation).is_err());
+        refused(
+            execution.preimage.check(&relation),
+            "Communications commitment mismatch",
+        );
     }
     Ok(())
 }
