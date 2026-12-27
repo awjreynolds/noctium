@@ -1,5 +1,9 @@
+import ast
 import json
+from pathlib import Path
 import re
+import subprocess
+import sys
 
 INDEXER_REFERENCE = "tests/standard-helper-event-localnet-evidence.json"
 OTHER_TESTS = {
@@ -92,3 +96,83 @@ def check_trace(root, recipe, opened, cache):
     parameters = cache.resolve()
     require_listed((name for name in opened
                     if not (root / name).resolve().is_relative_to(parameters)), listed)
+
+
+def driver_files(root, recipe):
+    scripts = root / "scripts"
+    pending = [scripts / name for name in (
+        "replay-live-receipts.py", "replay-native-220.py", "live_operations.py", "live_execution.py",
+        "development_chain.py", "check-native-220.py", "compiler_identity.py", "zkir/published_tool.py",
+        "localnet/observe-contracts.mjs", "record_opens.c")]
+    if recipe.get("indexer"):
+        pending.append(scripts / "localnet/check-standard-helper-events-indexer.mjs")
+    if "compare" in recipe:
+        comparator = recipe["compare"][0]
+        if comparator not in ("scripts/zkir/check-verifier-key-maintenance.mjs", "scripts/zkir/check-ir-maintenance.mjs"):
+            raise ValueError("unknown live comparator")
+        pending.append(root / comparator)
+    for item in recipe.get("inputs", {}).values():
+        for part in item["tree"].values():
+            if "compact" in part:
+                pending.append(root / "tests/compact" / part["compact"])
+                pending.append(root / "tests/compact" / part["contract"])
+            if "script" in part:
+                pending.append(root / part["script"].split()[1])
+    seen = set()
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        text = path.read_text()
+        if path.suffix == ".py":
+            for node in ast.walk(ast.parse(text)):
+                if isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    modules = [node.module]
+                else:
+                    continue
+                for name in modules:
+                    module = scripts / (name.replace(".", "/") + ".py")
+                    if module.is_file():
+                        pending.append(module)
+        elif path.suffix in (".mjs", ".js"):
+            for name in re.findall(r"""(?:from|import|require)\s*\(?\s*['"](\.[^'"]+)['"]""", text):
+                if path.parent == root / "tests/compact" and name == "./compact/contract/index.js":
+                    continue
+                pending.append((path.parent / name).resolve())
+    return seen
+
+
+def installed(folder, digest_path):
+    modules = folder / "node_modules"
+    for path in modules.rglob("*"):
+        if path.is_symlink() and (not path.is_file() or not path.resolve().is_relative_to(modules.resolve())):
+            raise ValueError(f"unbound package link: {path}")
+    return [digest_path(folder / name) for name in ("package.json", "package-lock.json", "node_modules")]
+
+
+def tool_inputs(live, recipe, runner):
+    root, replay = live["ROOT"], live["replay"]
+    packages = [live["OBSERVER_PACKAGES"]]
+    if recipe.get("partial") and packages[0].resolve() != (root / "scripts/preview").resolve():
+        packages.append(root / "scripts/preview")
+    if "compare" in recipe:
+        packages.append(root / "scripts/zkir")
+    files = ["lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock", "runtime/Cargo.toml",
+             "runtime/rust-toolchain.toml", ".lake/build/bin/noctium"]
+    commands = [["node", "--version"], ["cargo", "+1.100.0", "--version"],
+                ["rustc", "+1.100.0", "--version"], ["lean", "--version"], ["lake", "--version"]]
+    versions = [subprocess.check_output(command, cwd=root, text=True, timeout=30).strip()
+                for command in commands]
+    docker = live["docker"]("version", "--format", "{{.Client.Version}}/{{.Server.Version}}")
+    if not all(versions) or not docker:
+        raise ValueError("missing live tool version")
+    compact = []
+    if any("compact" in part for item in recipe.get("inputs", {}).values() for part in item["tree"].values()):
+        compiler = Path(runner.external["COMPACTC"]).resolve()
+        compact = [replay["digest_path"](path) for path in (
+            compiler, compiler.with_name("compactc.bin"), runner.external["COMPACT_RUNTIME"])]
+    return [compact, replay["digest_files"](root / path for path in files), sys.version, versions, docker,
+            [installed(folder, replay["digest_path"]) for folder in packages]]

@@ -911,7 +911,7 @@ class ExternalInputs(unittest.TestCase):
                                ({"external": "K13_SRS"}, 13), ("${K17_SRS:?}", 17)):
             with self.subTest(recipe=recipe), patch.dict(os.environ, NOCTIUM_CHECKOUT=str(self.directory)), \
                     patch.dict(runner.__init__.__globals__, ROOT=self.directory, DOWNLOADS=self.directory,
-                               runtime_digest=lambda: self.fail("runtime build inputs read before preflight")):
+                               replay_cache_digest=lambda: self.fail("runtime build inputs read before preflight")):
                 with self.assertRaisesRegex(replay["ReplayError"], f"missing pinned parameters K{degree}_SRS") as error:
                     runner(inventory, self.directory, [recipe])
                 self.assertIn(str(self.directory / "build" / external[f"K{degree}_SRS"]["path"]), str(error.exception))
@@ -1337,7 +1337,7 @@ class Commands(unittest.TestCase):
 
     def test_stored_outcomes_belong_to_one_target(self):
         shared = replay["shared_inputs"]
-        with patch.dict(shared.__globals__, compiler_digest=lambda: "", runtime_digest=lambda: ""):
+        with patch.dict(shared.__globals__, compiler_digest=lambda: "", replay_cache_digest=lambda: ""):
             before = shared()
             self.assertEqual(shared(), before)
             with patch.dict(shared.__globals__, BUILD_OPTIONS=["--features", "other"]):

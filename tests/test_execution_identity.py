@@ -167,17 +167,31 @@ class IdentityTests(unittest.TestCase):
                 self.assertTrue(receipts.holds(checked))
                 self.assertEqual(checked["execution"], proof)
                 self.assertFalse(receipts.holds(receipts.check_execution(root, path.name, match)))
-                self.assertFalse(receipts.holds(receipts.check_execution(root, path.name, match, runtime="a" * 64)))
+                self.assertFalse(receipts.holds(receipts.check_execution(root, path.name, match, runner="a" * 64)))
                 store = root / "build/evidence-refresh/checked" / digest(path.name)
                 store.parent.mkdir(parents=True)
                 store.write_text(json.dumps(proof))
                 executable = root / "build/native-220/target/test"
                 executable.parent.mkdir(parents=True)
                 executable.write_bytes(program.read_bytes())
-                self.assertTrue(receipts.holds(receipts.check_execution(root, path.name, match, runtime="a" * 64)))
-                self.assertFalse(receipts.holds(receipts.check_execution(root, path.name, match, runtime="d" * 64)))
-                executable.write_bytes(b"changed")
-                self.assertFalse(receipts.holds(receipts.check_execution(root, path.name, match, runtime="a" * 64)))
+                with patch.object(receipts.live_execution, "checkout_subject", return_value=proof["current"]):
+                    def accepted():
+                        return receipts.holds(receipts.check_execution(root, path.name, match, runner=object()))
+                    self.assertFalse(accepted())
+                    fresh = deepcopy(proof)
+                    fresh["current"] = fresh["recorded"]["inputs"]
+                    with patch.object(receipts, "compiler_digest", return_value="a" * 64), \
+                            patch.object(receipts.live_execution, "checkout_subject", return_value=inputs):
+                        store.write_text(json.dumps(fresh))
+                        self.assertTrue(accepted())
+                        for key in FIELDS - {"compiler", "runtimeBinary", "recipe", "receiptPath"}:
+                            invented = deepcopy(fresh)
+                            invented["current"][key] = "d" * 64
+                            store.write_text(json.dumps(invented))
+                            self.assertFalse(accepted(), key)
+                        store.write_text(json.dumps(fresh))
+                        executable.write_bytes(b"changed")
+                        self.assertFalse(accepted())
             self.assertIsNone(authorization(*args, None, root))
             self.assertIsNone(authorization(root, path.name, recipe, "e" * 64, proof, root))
             program.write_bytes(b"changed")

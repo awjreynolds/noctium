@@ -534,6 +534,73 @@ class Runs(unittest.TestCase):
 
 
 class RunInputs(unittest.TestCase):
+    def test_current_checkout_rechecks_each_run_input(self):
+        execution = receipts.live_execution
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+
+            def put(name, value="initial"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(value)
+                return path
+            for name in ("scripts/replay-live-receipts.py", "scripts/replay-native-220.py",
+                         "scripts/live_operations.py", "scripts/live_execution.py", "scripts/development_chain.py",
+                         "scripts/check-native-220.py", "scripts/compiler_identity.py", "scripts/zkir/published_tool.py",
+                         "scripts/record_opens.c", "scripts/preview/package.json", "scripts/preview/package-lock.json",
+                         "lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock", "runtime/Cargo.toml",
+                         "runtime/rust-toolchain.toml", ".lake/build/bin/noctium", "profile", "file", "import.lean",
+                         "build/verified-params/bls_midnight_2p9", "build/verified-params/transaction",
+                         "compiled", "tests/read.json", "tests/unread.json"):
+                put(name)
+            put("scripts/replay-native-220.py", "import midnight_targets")
+            put("scripts/midnight_targets.py")
+            put("scripts/localnet/observe-contracts.mjs", "import './child.mjs'")
+            put("scripts/localnet/child.mjs", "import './grandchild.mjs'")
+            put("scripts/localnet/grandchild.mjs")
+            put("scripts/preview/node_modules/@polkadot/api/index.js")
+            put("runtime/src/lib.rs", 'include_bytes!("../../compiled"); std::fs::read("../tests/read.json");')
+            put("runtime/tests/other.rs", 'std::fs::read("../tests/unread.json");')
+            binary = put("build/native-220/target/test")
+            recipe = FRESH_RECIPE | {"expect": {}, "roles": []}
+            artifact = FRESH["artifacts"]["op"] | {"k": 9}
+            replay = live["replay"] | {"PROFILE": "profile", "lean_closure": lambda _: [root / "import.lean"],
+                                       "committed_compiler": lambda _: SimpleNamespace(digest=OTHER)}
+            versions = {"node": "v1", "docker": "1/1"}
+            scope = live | {"ROOT": root, "replay": replay, "CHAIN": dict(live["CHAIN"]),
+                            "OBSERVER_PACKAGES": root / "scripts/preview", "given_inputs": lambda *_: {},
+                            "bundle": lambda *_: (root, artifact), "docker": lambda *_: versions["docker"],
+                            "program_record": lambda _: {"sha256": replay["digest_path"](binary)}}
+            raw = put(RECEIPT, json.dumps(FRESH | {"program": scope["program_record"](recipe) | {"path": "test"}}))
+            proof = "build/evidence-refresh/checked/" + execution.digest(RECEIPT)
+
+            def accepted():
+                return execution.current_authorization(root, RECEIPT, recipe, OTHER, BUILT) is not None
+            with patch.dict(replay["digest_files"].__globals__, ROOT=root), \
+                    patch.dict(os.environ, MIDNIGHT_PP=str(root / "build/verified-params")), \
+                    patch.object(execution.runpy, "run_path", side_effect=lambda _: dict(scope)), \
+                    patch.object(execution, "payload", return_value=execution_inputs(OTHER)["bundles"]["op"]), \
+                    patch.object(subprocess, "check_output", side_effect=lambda cmd, **kw: versions.get(cmd[0], "1")):
+                subject = execution.subject_for(RECEIPT, recipe, {"op": (root, artifact)},
+                                                root / "build/verified-params", BUILT, scope, execution.SHARED_LEDGER)
+                record = {"inputs": subject, "receipt": replay["digest_path"](raw)}
+                put(proof, json.dumps({"recorded": record, "current": subject}))
+                self.assertTrue(accepted())
+                for name in ("compiled", "tests/read.json", "tests/unread.json", "scripts/replay-native-220.py",
+                             "scripts/midnight_targets.py", "scripts/localnet/grandchild.mjs", "import.lean",
+                             "scripts/preview/node_modules/@polkadot/api/index.js", "profile", ".lake/build/bin/noctium",
+                             "build/verified-params/bls_midnight_2p9", "build/verified-params/transaction"):
+                    with self.subTest(name=name):
+                        previous = (root / name).read_text()
+                        put(name, previous + "\n")
+                        self.assertEqual(accepted(), name == "tests/unread.json")
+                        put(name, previous)
+                for mapping, key in ((versions, "node"), (versions, "docker"), (scope["CHAIN"], "NODE_IMAGE"),
+                                     (scope["CHAIN"], "GENESIS"), (scope["CHAIN"], "SPEC_VERSION")):
+                    with self.subTest(key=key), patch.dict(mapping, {key: STATE}):
+                        self.assertFalse(accepted())
+                self.assertTrue(accepted())
+
     def test_compiler_and_open_log_refuse_a_missing_read(self):
         inputs = live["live_inputs"]
         recipe = {"entries": {}}
@@ -860,9 +927,11 @@ class Processes(unittest.TestCase):
 
     def accepted(self, root, runtime=OTHER):
         with patch.dict(receipts.LIVE_RECIPES, {RECEIPT: FRESH_RECIPE}), \
-                patch.object(receipts, "compiler_digest", return_value=OTHER):
+                patch.object(receipts, "compiler_digest", return_value=OTHER), \
+                patch.object(receipts.live_execution, "checkout_subject",
+                             return_value=execution_inputs(self.binary) | {"runtimeInputs": runtime}):
             return receipts.holds(receipts.check_execution(
-                root, RECEIPT, {"state": "identical", "live": True}, runtime=runtime))
+                root, RECEIPT, {"state": "identical", "live": True}, runner=BUILT))
 
     def test_a_fresh_run_gives_the_line_of_the_step_and_an_accepted_authorization(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -902,8 +971,10 @@ class Processes(unittest.TestCase):
                  "BUILD_OPTIONS": live["BUILD_OPTIONS"], "given_inputs": lambda *_: {},
                  "program_record": lambda _: {"sha256": OTHER}}
         recipe = {"test": "t", "entries": {}, "expect": {}, "rows": {}, "roles": {}}
-        own, shared = (states["subject_for"]("a", recipe, {}, "/c", BUILT, scope, states[ledger])
-                       for ledger in ("FRESH_LEDGER", "SHARED_LEDGER"))
+        subject = states["subject_for"]
+        with patch.dict(subject.__globals__, tool_inputs=lambda *_: OTHER):
+            own, shared = (subject("a", recipe, {}, "/c", BUILT, scope, states[ledger])
+                           for ledger in ("FRESH_LEDGER", "SHARED_LEDGER"))
         self.assertEqual({key for key in own if own[key] != shared[key]}, {"initialState"})
 
     def test_a_client_run_starts_the_built_program(self):

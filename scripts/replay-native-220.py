@@ -202,8 +202,8 @@ def compiler_digest():
     return digest_files(compiler_files())
 
 
-def runtime_digest():
-    """Bind the Rust workspace and the repository files that its sources include."""
+def replay_cache_digest():
+    """Invalidate local script, command and assembly caches for any possible workspace input."""
     files = {p for p in (ROOT / "runtime").rglob("*") if p.is_file()
              and "target" not in p.relative_to(ROOT).parts}
     files |= repository_reads(p for p in files if p.suffix == ".rs")
@@ -1018,7 +1018,7 @@ class Runner:
         self.prebuilt = set()
         self.external = self.find_external()
         require_parameters(selected, inventory.recipes["external"], self.external)
-        self.runtime = runtime_digest()
+        self.runtime = replay_cache_digest()
         build_compiler({s for key in inventory.rows for s in inventory.contract_sources(key)}
                        | origin_sources(inventory.origins))
         self.compiler = os.environ["NATIVE220_COMPILER"]
@@ -1479,7 +1479,7 @@ class RowReplay:
             match = receipts.compare(name, receipts.load(ROOT, name), emitted,
                                      self.inventory.recipes["receiptChecks"].get(name))
             if name in receipts.LIVE_RECIPES or name == receipts.COIN_RECORD:
-                match = receipts.check_execution(ROOT, name, match, runtime=self.runner.runtime)
+                match = receipts.check_execution(ROOT, name, match, runner=self.runner)
             results[name] = match
         return results
 
@@ -1571,7 +1571,7 @@ def select_rows(inventory, arguments):
 
 def shared_inputs():
     runner = [digest_path(module) for module in (__file__, receipts.__file__)]
-    return digest_json([runner, BUILD_OPTIONS, compiler_digest(), runtime_digest(),
+    return digest_json([runner, BUILD_OPTIONS, compiler_digest(), replay_cache_digest(),
                         digest_path(REJECTIONS), json.loads(RECIPES.read_bytes())["external"]])
 
 
