@@ -37,9 +37,9 @@ bash tests/check-private-claim-retained-receipts.sh
 
 Expected results:
 
-- 14 changed current records and 18 changed restored records reject.
-- Restored audits report heights 60, 81 and 102.
-- Ten ledger-review tests pass.
+- 16 changed current records and 18 changed restored records reject.
+- The current audit records finalized height 38. The restored audit records height 60 and reconstructs height 77.
+- The ledger-review suite has twelve tests. A reviewed source digest mismatch blocks qualification.
 - The receipt check reports nine addresses, 18 receipts and suffix digest `0af16c3eae73e872694156ac19ba675f6b2597eb2ff884f30f7ef609719d0958`. It reports `proofsReverified` as false.
 
 ## 3. Check mint records

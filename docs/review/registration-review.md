@@ -62,9 +62,9 @@ Sizes estimate lines to move or touch, not savings. Keep declaration order, name
 
 | Rank | Place and obstruction | Smallest useful repair |
 | ---: | --- | --- |
-| 1 | runtime/src/lib.rs:8191, execute_next spans 1,857 lines. | Isolate the index, push and insert arms first, about 160 lines. Keep the cursor update in one place. |
+| 1 | runtime/src/lib.rs:8226, execute_next spans 1,857 lines. | Isolate the index, push and insert arms first, about 160 lines. Keep the cursor update in one place. |
 | 2 | Noctium/Authoring.lean:1794, lowerExpr spans 1,605 lines. | After language unification, separate byte and curve operators in groups of about 100 lines. |
-| 3 | Noctium/Frontend/Core.lean:7983, elabContract spans 867 lines in a 9,522-line file. | Move state declaration handling behind one typed result, about 200 lines, after unification. |
+| 3 | Noctium/Frontend/Core.lean:8097, elabContract spans 867 lines in a 9,632-line file. | Move state declaration handling behind one typed result, about 200 lines, after unification. |
 | 4 | runtime/src/control.rs:6834, step hides which tasks reach a provider in 988 lines. | Separate request creation and resumption, about 150 lines. |
 | 5 | runtime/src/control.rs:1589, expr parses 921 lines of cases. | Group scalar and aggregate parsing separately, about 200 lines first. |
 | 6 | Noctium/Backend/Impact.lean:529 and 654, two matches describe the same transcript. | Put fields and fieldGroups together with one table of expected group boundaries, 229 lines plus tests. |
@@ -85,7 +85,7 @@ Sizes estimate lines to move or touch, not savings. Keep declaration order, name
 
 ## Proposed gate, disabled
 
-Today 210 Lean definitions or Rust functions exceed 100 lines. Twenty-two files exceed 2,000 lines. The three trees have 179,216, 104,612 and 128,426 lines respectively in compiler, runtime and proofs. Of 10,180 detected theorem and lemma headers, 2,805 have adjacent documentation and 7,375 lack it. Documentation presence does not establish a plain-language claim.
+Today 210 Lean definitions or Rust functions exceed 100 lines. Twenty-two files exceed 2,000 lines. The three trees have 180,488, 106,692 and 128,576 lines respectively in compiler, runtime and proofs. Of 10,180 detected theorem and lemma headers, 2,805 have adjacent documentation and 7,375 lack it. Documentation presence does not establish a plain-language claim.
 
 Compare each change to its base. Require a reason, owner and planned split for a new or enlarged function above 100 lines, a file above 2,000 lines or an increase in the measured core. Review scope changes alongside the numbers. Never count moving a root out of the scan as a reduction. Require one plain sentence for every new or changed claimed theorem, checked against its actual hypotheses by a reviewer. Use the claim registry to narrow the header count before enforcing this rule. Keep the current totals visible without failing unchanged files.
 

@@ -104,9 +104,9 @@ The pack also cites `5c4452d0` and `e136c24b`. Those commits added the replays o
 | Claim | Record | Source revision | Status and limits |
 | --- | --- | --- | --- |
 | C1, C2 | [Current development deployment](../../tests/private-claim-current.json), [ledger review](../development/private-claim-ledger-review-2026-12-18.json) | `9d12ae53614e70f1e7179397e6c05ce2f3ed65e1` | **Historical.** The example source is unchanged at the pack commit, but [Noctium/](../../Noctium) changed. `releaseApproved` is false. |
-| C1 | [Restored audits](../../tests/private-claim-restored.json) | Restores the deployment in the current development record | **Historical.** Audits at heights 60, 81 and 102. |
+| C1 | [Restored audits](../../tests/private-claim-restored.json) | Restores the deployment in the current development record | **Historical.** The restored audit records height 60 and reconstructed height 77. |
 | C1, C8 | [Retained private receipts](../development/private-claim-receipts-2026-12-26.json) | See the record | **Historical.** The runbook joins this record and related recovery reports. |
-| C3 | [Funded bounded call](../development/bounded-scalars-funded-receipt.json) | `90eb9672648abb9147d3a344e83682e3a8b344b0` | **Historical.** Inclusion at block 8. |
+| C3 | [Funded bounded call](../development/bounded-scalars-funded-receipt.json) | Compiler revision `5b7520578b26ebd99fc6b59c991bc928cf03e489` | **Historical.** Inclusion at block 8. |
 | C3 | [Cold offline replay](../development/bounded-scalars-cold-proof-replay.md) | `a275680540164310e554aea9ccc4f93ffdfe93ad` | **Historical.** The source file is unchanged. One physical host. |
 | C4 | [Mint case](../development/confidential-token-mint-case.json) | Basis `f7f6c824bb80eff9558a12164f612aa2f3b502c7` | **Historical basis.** Status `pending_exact_head_replay`. |
 | C4 | [Mint replays](../development/mint-replays-2026-12-26.json) | 26 December 2026, Ledger 10 | The two runs used the same revision. The non-funded record retains `pending_funded_observer`. The offline comparison grants no release approval. |

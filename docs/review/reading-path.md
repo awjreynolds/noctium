@@ -10,7 +10,7 @@ Try an existing identifier with different secrets. Then ask whether a state with
 
 ## 2. Check the meaning of the source, about 100 lines
 
-In Noctium/Frontend/Core.lean read the insert branches near 5298, then elaborateCompositePathWrite at 4089. Follow lowerTreePath and elaborateLedgerFieldValues. The result must select a named record and preserve the declared leaf order. The term is Effect.writeCompositePath. Compare the four values against SpendableCiphertext at the declaration, before looking at the generated program. Swapping two Native fields survives a type check.
+In Noctium/Frontend/Core.lean read the insert branches near 5414, then elaborateCompositePathWrite at 4189. Follow lowerTreePath and elaborateLedgerFieldValues. The result must select a named record and preserve the declared leaf order. The term is Effect.writeCompositePath. Compare the four values against SpendableCiphertext at the declaration, before looking at the generated program. Swapping two Native fields survives a type check.
 
 Read Noctium/Backend/Impact.lean at lowerWithEffectBoundaries. Entry validation and disclosure precede the public input prefix and guarded effects. Inspect Noctium/Disclosure.lean at entrypoint. Try removing the explicit disclosure on a private-derived output. A theorem about the elaborated term starts after this translation.
 
@@ -38,7 +38,7 @@ Next read proofs/ConfidentialTokenRegisterNative.lean, then ConfidentialTokenNat
 
 ## 6. Check the runtime and the observer, about 300 lines
 
-Under runtime/src read witness_execution.rs at advance and prepare_proof. Trace the wallet replies through control.rs. Inspect lib.rs at execute_next, especially IndexPath at 8600, PushFields at 8664 and Insert at 10003. The native depth is 2 + 1 − 1. Op::Ins uses n = 2 and cached = false. In finish, context.query applies the program to the supplied ledger context. Compare the resulting balance record, pending record and untouched supply. A query result gives no finality evidence.
+Under runtime/src read witness_execution.rs at advance and prepare_proof. Trace the wallet replies through control.rs. Inspect lib.rs at execute_next, especially IndexPath at 8634, PushFields at 8698 and Insert at 10037. The native depth is 2 + 1 − 1. Op::Ins uses n = 2 and cached = false. In finish, context.query applies the program to the supplied ledger context. Compare the resulting balance record, pending record and untouched supply. A query result gives no finality evidence.
 
 Read lib.rs at check for the communication commitment and activity schedule. In proof.rs follow checked_prove into verify_service_response. Swap the key or statement. Verification must fail. Separately inspect private_proof_wire_payload. Sending the preimage to a service reveals witness material even if every proof verifies. Inspect host requests, errors and logs before making any privacy claim.
 
