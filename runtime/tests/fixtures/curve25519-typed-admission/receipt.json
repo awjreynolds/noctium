@@ -9,11 +9,11 @@
     "tests/modules/ForeignCurveGenericIdentity.lean": "d72d92273de15b62834cdfc2286cc2afb0859c918f86d2258e73b5d5d3cc0f7a"
   },
   "artifactsSha256": {
-    "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "bfc2ca1248e5f38af0d07721f1554864b898c5f14555ce26802510ba86e31c78",
+    "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "c6e13dfed544684fcd5202a51fb987f74b6242b6caa4610a6dc391bd83eb62ac",
     "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "6aea37aee71c8108754a3d81c1595bb62f5042aca870b4eb926e5c8c0deb307f",
-    "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "bda9c54e9b34812c62526f14eb4c910d275190246166fdc1f2eb823a9e391564",
+    "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "fad602c29e6d54e0c7d074c3bc2685f102fa7612f33b513a9c9319a9d567dfda",
     "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "bbae8225d955e0cef555692f40afc3b7f448ab536ed3c522d08f346e98a848bd",
-    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "bb078fe13ee84f5ed6ef4d02120a4a9178bb06d68a29dabfa7751aeca564c1bb",
+    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "7ba5a383ec42067ab1d3c97b4812221abeca9174891ba1d781c7e8d30652d052",
     "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "d2770923be853f2a8449c6c9655aa8318d1c3c00615e78893b32ca8931e881b3"
   },
   "modulus": {
