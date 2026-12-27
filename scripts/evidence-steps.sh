@@ -72,6 +72,7 @@ publish() {
 }
 staged=()
 record_pins() { python3 -B scripts/record_pins.py "$@"; }
+export NOCTIUM_RECORD_STEP="$step"
 export NOCTIUM_PIN_REVIEW="$work/review-pins"
 python3 -B "$P/pin_review.py" "$step"
 case "$step" in

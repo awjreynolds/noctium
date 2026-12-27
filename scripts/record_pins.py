@@ -6,6 +6,7 @@ A step checks its new records first, then writes records and digests together. L
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -125,6 +126,10 @@ def pins_of(owner, root=ROOT):
 
 
 def save(owner, pins, root=ROOT, names=None):
+    step = os.environ.get("NOCTIUM_RECORD_STEP")
+    for producer, owners in PRODUCERS.items():
+        if step and owner in owners and producer != step:
+            raise ValueError(f"{step}: wrong writer for {owner}, expected {producer}")
     path = root / PINS / f"{owner}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(pins, indent=2, sort_keys=True) + "\n")

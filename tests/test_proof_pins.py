@@ -147,3 +147,11 @@ class ProofPins(unittest.TestCase):
             maps[next(iter(maps))] = {}
             with self.assertRaisesRegex(ValueError, "selected artifacts"):
                 writer["registrations"](self.root)
+
+    def test_wrong_step_cannot_write_a_pin_even_when_the_owner_runs(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, NOCTIUM_RECORD_STEP="R6-i"):
+            with self.assertRaisesRegex(ValueError, "wrong writer"):
+                record_pins.save("elaboration", {"a": "a" * 64}, self.root)
+        self.assertFalse((self.root / "scripts/record-pins/elaboration.json").exists())
