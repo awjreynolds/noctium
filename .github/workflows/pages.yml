@@ -1,0 +1,67 @@
+name: Noctium guide
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'site/**'
+      - 'scripts/build-site.py'
+      - 'docs/guide/**'
+      - 'docs/ROADMAP.md'
+      - 'examples/BoundedScalars.lean'
+      - 'LICENSE'
+      - 'docs/compatibility/compact-feature-matrix.json'
+      - 'docs/compatibility/native-220.json'
+      - 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json'
+      - 'tests/guide-cases/*.md'
+      - 'tests/test_guide_examples.py'
+      - 'tests/test_site.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: noctium-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check and package the guide
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Pandoc 3.9.0.2
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/jgm/pandoc/releases/download/3.9.0.2/pandoc-3.9.0.2-linux-amd64.tar.gz -o pandoc.tar.gz
+          echo 'a69abfababda8a56969a254b09f9553a7be89ddec00d4e0fe9fd585d71a67508  pandoc.tar.gz' | sha256sum -c
+          tar -xzf pandoc.tar.gz pandoc-3.9.0.2/bin/pandoc
+          echo "$RUNNER_TEMP/pandoc-3.9.0.2/bin" >> "$GITHUB_PATH"
+      - name: Check refusals and build the guide
+        run: |
+          python3.12 -B tests/test_site.py -v
+          python3.12 -B scripts/build-site.py
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/noctium-site
+  deploy:
+    name: Publish the Pages artifact
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

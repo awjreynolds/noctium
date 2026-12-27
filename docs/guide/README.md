@@ -10,7 +10,9 @@ Noctium lets you write those rules in a Lean file. You’ll build a faucet with 
 
 This release targets Midnight’s local development network only. The ledger version is 10.1.0.0-rc.2. The proof circuit format (ZKIR) is 4.0.0-rc.2. You need no wallet or node to finish the code.
 
-On an Apple silicon Mac, get the complete `build/noctium-macos-arm64` directory from a trusted builder or [build the release in a checkout](../../scripts/release/local-install.md). Keep these guide pages open separately. The release omits them. Copy the whole directory to `$HOME/noctium-macos-arm64`. The local checksums have no signature. Lean runs project code during builds. Start in an empty directory.
+There is no public download yet. Read the [first contract](first.md) and the [Noctium source](https://github.com/awjreynolds/noctium).
+
+The commands below assume you already have the complete Apple silicon Mac build at `$HOME/noctium-macos-arm64`. The local checksums have no signature. Lean runs project code during builds. Start in an empty directory.
 
 ```sh
 export PATH="$HOME/noctium-macos-arm64/bin:$PATH"
@@ -19,13 +21,13 @@ noctium test Faucet
 cd Faucet
 ```
 
-Repeat the `export` line in each new terminal, including your editor’s terminal. After `new`, run `noctium test Faucet`. Leave `Brief.json` until [review](audit.md). The starter also prompts you to choose an authority. Wait until page 8.
+Repeat the `export` line in each new terminal, including your editor’s terminal. After `new`, run `noctium test Faucet`. Leave `Brief.json` until [review](audit.md). On page 8 you’ll choose who, if anyone, gets to replace the code used to check proofs.
 
 The starter tracks a shared price, initially 5. `PASS build` means Lean built the project contract. The compiler emits files in a temporary directory. “Not a deployable contract bundle” means these files describe computations and state for local checks. Deployment needs more, including keys.
 
 Read the three `PASS` lines in order. The unit test refuses an update based on a stale price. The property test tries 17 new prices. The “state machine” test carries the price through a change, a stale update and a retry. Expect `3 passed, 0 failed`, then `PASS compiled circuit replay (21 calls)`. Replay runs the recorded calls against compiled circuits. Both stages must pass. Neither generates a proof or runs a ledger.
 
-Open `Faucet` in your editor. Stay there for the rest of the guide. Keep the generated Lake files and `lean-toolchain`. Each page replaces the whole named file unless instructed to append. Stop on unexpected errors. Page 5 includes one deliberate failure.
+Open `Faucet` in your editor. Stay there for the rest of the guide. Leave the files created by Lake, Lean’s build tool, and `lean-toolchain` in the project. Each page replaces the whole named file unless instructed to append. Stop on unexpected errors. Page 5 includes one deliberate failure.
 
 1. [Spend from a reserve](first.md)
 2. [Give each account a balance](state.md)

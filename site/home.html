@@ -1,0 +1,38 @@
+<section class="hero"><div class="wrap stage"><div class="hero-mark" aria-hidden="true"></div>
+<div class="intro"><span class="pill"><i></i> Smart contracts for Midnight, in Lean 4</span>
+<h1>Prove what your<br><em>contracts do.</em></h1>
+<p>Noctium is a compiler for Midnight smart contracts. You write a contract in Lean 4, test it and prove rules about it in one project.</p>
+<p>Why bother? A test checks the calls you thought of. A proof checks a rule for every successful call to your source code.</p>
+<p class="status"><strong>Research preview.</strong> Local net only, with test tokens. No audit. There is no public download yet.</p>
+<div class="actions"><a class="primary" href="start/">Get started $arrow</a><a class="secondary" href="examples/">$code View examples</a></div>
+</div></div></section>
+<section class="wrap demo" id="demo"><div>
+<div class="eyebrow">Interactive example</div>
+<h2>What does a sum reveal?</h2>
+<p>Two private inputs range from 0 to 255. Anyone who knows their sum can narrow down the possibilities. A sum of 255 leaves 256 possible pairs. A sum of 510 leaves one.</p>
+<div id="slider" hidden>
+<div class="readout"><label for="sum">Public sum</label><output for="sum" id="n">255</output></div>
+<input id="sum" type="range" min="0" max="510" value="255" step="1">
+<div class="marks"><button type="button" data-n="0">0</button><button type="button" data-n="255">255</button><button type="button" data-n="510">510</button></div>
+<div aria-live="polite" class="answer"><strong id="pairs"></strong><span id="example"></span></div>
+</div>
+<a class="inline" href="privacy/">Choose what your contract publishes $arrow</a>
+</div>
+<div class="editor"><div class="tabs" hidden><button type="button" data-panel="circuit" aria-pressed="true">Contract</button><button type="button" data-panel="lemma" aria-pressed="false">Proof</button></div>
+<div id="circuit">$circuit<div class="file"><a href="$source/blob/main/examples/BoundedScalars.lean">BoundedScalars.lean $external</a><span>Lean 4</span></div></div>
+<div id="lemma">$lemma<p>At 510, both inputs must be 255. Lean checks this for all pairs at once. The slider counts pairs in your browser.</p><div class="file"><a href="FirstProof.lean">FirstProof.lean</a><span>Lean 4</span></div></div>
+</div></section>
+<section class="more"><div class="wrap"><div class="eyebrow">Guide</div><h2>Build a faucet, page by page</h2>
+<p>The faucet holds 100 test tokens and gives each account number one claim. The guide starts with an empty project and ends with a folder for a reviewer.</p>
+<div class="paths">
+<a href="first/"><small>01 / Write</small><h3>Spend from a reserve $arrow</h3>Read a public balance, subtract a claim and write the result.</a>
+<a href="testing/"><small>02 / Test</small><h3>Try six claims $arrow</h3>Check each refusal, then run the same calls through the compiled circuit.</a>
+<a href="proof/"><small>03 / Prove</small><h3>Account for every token $arrow</h3>Show that all payouts plus the reserve still make 100, for any number of claims.</a>
+</div><div class="also"><a class="inline" href="from-solidity/">Coming from Solidity $arrow</a><a class="inline" href="compact/">Coming from Compact $arrow</a></div></div></section>
+<section class="more"><div class="wrap"><div class="eyebrow">Evidence</div><h2>What is shown, and what is open?</h2>
+<p>0 of 220 native capability rows have current evidence. An evidence refresh comes next. There is no proof for the whole compiler, and nobody outside the project has reviewed it.</p>
+<div class="paths">
+<a href="guarantees/#source-and-compiled-behaviour"><small>01 / Source and circuit</small><h3>A proof, then a sample $arrow</h3>The proof covers your source. Tests try the compiled circuit with changed values.</a>
+<a href="guarantees/#public-observations"><small>02 / Privacy</small><h3>You approve each release $arrow</h3>The checker refuses an output from a private input until you allow it.</a>
+<a href="guarantees/#ledger-and-deployment"><small>03 / Ledger</small><h3>Real proofs on a local node $arrow</h3>The node is disposable and runs older development rules.</a>
+</div><a href="guarantees/#what-remains-open" class="inline">See what remains open $arrow</a></div></section>

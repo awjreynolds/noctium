@@ -44,7 +44,7 @@ cp Contract.lean TokenForReview.lean
 noctium compile Contract.lean --output build/token-guide
 ```
 
-Look for `noctium.json` in `build/token-guide`. This manifest lists the generated files. A circuit relation describes valid inputs and outputs. A native entrypoint relation covers the ledger operation. State metadata describes storage. Choose a fresh output directory if you compile again.
+Look for `noctium.json` in `build/token-guide`. This manifest lists the generated files. A circuit relation describes valid inputs and outputs. The native entrypoint file describes which ledger reads and writes the operation allows. State metadata describes storage. Choose a fresh output directory if you compile again.
 
 Now each accepted claim moves a positive amount from the reserve to a new balance. The last 12 tokens are available for a claim of exactly 12. A larger request fails before subtraction. One person still has access to many account numbers.
 
