@@ -351,8 +351,8 @@
         },
         "impact": {
           "path": "../../runtime/tests/fixtures/native-copy/321/NativeCopy.store.impact.json",
-          "bytes": 4622,
-          "sha256": "1570af57f0f5f7676623adf53023483df29147ace22543c6a21c8806c7793b85"
+          "bytes": 4702,
+          "sha256": "fe2251c6331aeda5dd1b6e45003955de476f3db1dcd14b7cd8d4492ff7aa42b7"
         }
       },
       "refs": [
@@ -1118,8 +1118,8 @@
         {
           "signature": "Byte",
           "status": "tested",
-          "fixture": "runtime/tests/fixtures/native-grouped-bytes32-witness-output/321/NativeGroupedBytes32WitnessOutput.register.zkir",
-          "test": "runtime/tests/native_bytes32_witness_output.rs::disclosed_bytes32_helper_result_binds_the_full_native_ledger_key",
+          "fixture": "runtime/tests/fixtures/native-byte-indexing/321/NativeByteIndexing.inspect.zkir",
+          "test": "runtime/tests/native_byte_indexing.rs::computed_bytes_index_through_hash_serialization_and_selection",
           "theorem": null,
           "proof": null
         },
@@ -5590,8 +5590,8 @@
         {
           "signature": "Bytes<n>",
           "status": "tested",
-          "fixture": "runtime/tests/fixtures/native-grouped-bytes32-witness-output/321/NativeGroupedBytes32WitnessOutput.register.zkir",
-          "test": "runtime/tests/native_bytes32_witness_output.rs::disclosed_bytes32_helper_result_binds_the_full_native_ledger_key",
+          "fixture": "runtime/tests/fixtures/native-byte-indexing/321/NativeByteIndexing.inspect.zkir",
+          "test": "runtime/tests/native_byte_indexing.rs::computed_bytes_index_through_hash_serialization_and_selection",
           "theorem": null,
           "proof": "byte_constraints"
         }
