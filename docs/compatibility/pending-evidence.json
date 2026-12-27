@@ -1,5 +1,5 @@
 {
-  "sources": "6891f9c255fdf830e2bfee1010973e709b17dbd836be9f3fcc0a2fdc22f26e54",
+  "sources": "b080a22599c303800e0192852528a0465cee8a538f71a50f5746bd15abd59fbb",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -13,7 +13,7 @@
     "docs/agents/pr-verifier-fixer.md": "52c7302cd84a81c8a838250bb9a0763c36e96b1cb6a1cc47aa675df78a0661f0",
     "docs/agents/security-review.md": "ceabde33ba4ec2bb48234269b9da0bcdce24f064958fa35f1911ecfa74697dc5",
     "docs/agents/versions.md": "90b640b5640e631dc0984059ad408577c3049b85a102b6b96a624d6cc89104c1",
-    "docs/compatibility/GOAL.md": "9f4660eb3269144c9bf607dd36abfe483aedf3a635507e0e83cf589d63a90f4c",
+    "docs/compatibility/GOAL.md": "8cd02c7e0c771a5f781386bcc381a38ddd599d37595aa2cda69af3c7c3226d6c",
     "docs/compatibility/compact-parity.md": "634e035b48012a67377d005d4107a127e106e99ade91db2bbaaa5d4ced9e8b8c",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
     "docs/compatibility/compact-regression-evidence.md": "36e1b0a14a917a0dab7454ca5b93c3a5be0417830d0e7c1493204de6dae9eb8c",
@@ -24,7 +24,7 @@
     "docs/compatibility/compositions.md": "081ab625b20a3f2b03631c6225ffd176289602b90f9a41efdfca7ddab9727737",
     "docs/compatibility/helper-early-return.md": "c6adf06602c871979621ad194eb6faf4de1d6248ffe6fe4e59341a09839488b9",
     "docs/compatibility/key-bundle-digests.json": "3a3ec531b7cc21a9bbf066435e850c792268e1c97db66d8d1ca40e4dd93a9e25",
-    "docs/compatibility/midnight-roadmap.md": "ab9dc5f445d236ec5743ec10cebac9c9aa5673fe38976c6a1d12297e16727aa7",
+    "docs/compatibility/midnight-roadmap.md": "ffc18e17b1f6e89c367c5dddbd09fa65be54f98936f11233fbd6f894bc1ffe1c",
     "docs/compatibility/native-220-criteria.md": "c203e0ab095bc54f5dffe33793af76d2a6fae111790314022c42ef4a7b54539b",
     "docs/compatibility/native-220-recipes.json": "fe3a9f2f244b77652d3b0883e84ff9fa229bfd2c4979889e2163f947de696ec5",
     "docs/compatibility/native-live-recipes.json": "92e0dfb51cc68d0f74a648afb7cfad9282dc3f23e34da7f4e0c00216bcd58cb4",
@@ -39,7 +39,7 @@
     "docs/designs/portable-runtime.md": "7235b443e87ff169e579a5f00c7b2e32b48cf10927600d2914029c0d2f1ddddd",
     "docs/designs/private-state-lifecycle.md": "23a6886ec7264ef545fe88900a9b93a37e88bca0d769d09d79b0665de3669063",
     "docs/designs/scalar-types.md": "f647c1a82e20ea1da9d47907942495501a0a8cac29b0e0469dc759197ced30f9",
-    "docs/development/aggregate-serialization.md": "7d3dad59816815d80f165a73c72ed7c5f1a2054440f27418e47942df8b11ac24",
+    "docs/development/aggregate-serialization.md": "566492465c487284815f93687b4a392624aba74457df2e27162b08f425394fda",
     "docs/development/assurance.md": "b03e43ef2461db3b0109f951735097c08543b40fd70e3d4ec28f4e4d0e02fbbe",
     "docs/development/big-bang-10-handoff.md": "21d20ac73bbf00a2824ae861c7d5ebe984f677987df0b8ac9faf40d1bd487f2e",
     "docs/development/big-bang-11-handoff.md": "d17d22522d6343dbba2424e3b51bb0974ff2935bd709b8edb76ecb144e85b01b",
@@ -52,7 +52,7 @@
     "docs/development/bounded-scalars-cold-proof-replay.md": "71ae946e1d61421602d5e7263c681a45a2fda5a2dc5dd6c972165a2ac45e826b",
     "docs/development/bounded-scalars-completeness.md": "054a0222c5388171f91ec0525e93d6ea1f6a36cbf22d417531879865caa3d48d",
     "docs/development/bounded-scalars-finality.md": "5defe2d289bbfcaf5fe6c5cd0a98b200992a81bfebf0e3642f8e854d5a363cad",
-    "docs/development/bounded-scalars-policy.md": "9e163fd9402deb006753fecd7bc692066eaa76d911a0533740c1f7dc8e60129f",
+    "docs/development/bounded-scalars-policy.md": "e72a737778999adcf757860655b7666218d8921e9e70fb81633366ca566fe32a",
     "docs/development/bounded-scalars-proof-binding.md": "64943628403187a8234fbe3cedfd49966029069ec9527ccbc104a3db38f95e64",
     "docs/development/byte-hashes.md": "4dd2cbd58dfc61286077c2212d765cc68d16e97f1b768a750c037cc7d616092c",
     "docs/development/byte-storage.md": "c87e7b4b1cc127b44e0d801ab6d13fe7d1bd6e6b4940c9489850f0a09ee79001",
@@ -61,7 +61,7 @@
     "docs/development/checkpoint-artifact-comparison.md": "9230a8be057ed65034420860e77eed442414d1e482ec519ddd734b20a4cf2a7f",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
     "docs/development/code-rules.md": "ef67e05c62f9831347243682f597e8e65e153e8ebc36dc78055159968d07628d",
-    "docs/development/committed-returns.md": "f4639cab5ad1256efff1db2d4ba2e49396f87392cb01d753d2c53e0d7a394bf6",
+    "docs/development/committed-returns.md": "633eac69ee45dda9cdd9bc8ea059d03e83d8af29e9a783eb0f5623032993448e",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "1771089bbfa8fb60324dfeb8fba1a2f4567a1facf91c9c7109f94c5f2a176b05",
     "docs/development/composite-values.md": "3c2a1050b230dde946637836d70d6dd30107b2360b8db6183fe1599163367373",
@@ -118,7 +118,7 @@
     "docs/development/named-helpers.md": "24baccda6d12da006d0469a3a83b512182cca8080a658960a0458dbc164c9a45",
     "docs/development/namespaces.md": "3e7099d8e0c9a811b8770b9a0c7fa1296115f54d92c0898c805c06be784488f0",
     "docs/development/native-assembler.md": "532dd3f5ab883d504559905df08da7edef913c77140cf75086197e932a8728fa",
-    "docs/development/native-call-claims.md": "521c498eb65109cf1e6ad2107eabc2299104dfff8252ef66c7636cb900ce92c2",
+    "docs/development/native-call-claims.md": "5e9466047f07a2261a8f74731dacbf4bba0bf3effb4b40e467e5b33aec495d1c",
     "docs/development/native-client-abi.md": "686667f9aacc1a11ec0dfd8af92489327e501fdc43bd40e302923f87c3151147",
     "docs/development/native-client.md": "86decc4212d7049d9f095ce04376f65e9ceb49ebf5ec8fef23fbb95c607565c2",
     "docs/development/native-contract.md": "eedb3a4e5251230169e881a63b4d969d6dcbb9dc18a9adb82c140e6621c191d5",
@@ -166,7 +166,7 @@
     "docs/development/roadmap-local-qualification-2026-12-15.md": "bd39f8fe9327fdf6928a34879ffff00d049c3a16c92e8518e3ebd0b8fbdc9130",
     "docs/development/scalar-cell-transcript.md": "fbe50b43fdbd69da3694aeaa741eb846143648181f11e57f12faaf354c7117c3",
     "docs/development/scalar-from-bytes.md": "412d35e14568154b072f9f74b764b6188c598188d82067937e58e62a8d82db63",
-    "docs/development/scalar-serialization.md": "7e090eef43e61bf836eee442d88673e3db77ce1a06f2ee6877b829869376603a",
+    "docs/development/scalar-serialization.md": "3d6f5a6b20fa1851caeea34fc31b90a4fefd661c7f3879ec38471cb6c308cc74",
     "docs/development/sdk-clean-build.md": "ebe66c3ea6f9860d7953358e206707e862e2de3bca45253c68920886bf68a009",
     "docs/development/sdk-gate-records.json": "ef6b73ed2f8492fdb00120234bc5d2d5543871d3da07d00a1f9686e4398bd01c",
     "docs/development/sdk-linux-key.md": "8ebe5904c48c3628c9f762dc59eb4d652c042a4742cb6fb05d8ab8cab6ffe1e9",
@@ -195,7 +195,7 @@
     "docs/development/web-witness-sdk.md": "2d6345c5e7c4790b732b8df9a062f9cbe316aeecaeb61c241a3c0bfad521ea45",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/development/zkir-missing-overloads.md": "a6719b49c07c26d9925945af2326285480fa35243acc0f95fa35c87dfb6f0193",
-    "docs/development/zkir-optimization-readiness.md": "2bfa2ecc29225650a91186b63be5b6798180d7b82d1b7993e83105973d0e0f15",
+    "docs/development/zkir-optimization-readiness.md": "5f8996b3913b4d193a0cc27ef2ca616195e7c6eb32cdc305989c3b87b4b1da5a",
     "docs/guide/README.md": "a9594445a3158aef68993cefe49f758f46db58f426af042f1c9767c3c9b8f130",
     "docs/guide/audit.md": "8bc5143cf45e04e9354a7754bd447170e346e3f79ba55269fb12d41a95ac4e5a",
     "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
@@ -212,7 +212,7 @@
     "docs/guide/testing.md": "07c246ab56f39fd3e4cfb8222554ba3bb09b071c3ad65a99bd56ab50bce2aa91",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "770896c7a9b72efed7445b0d0de70c6e239b38c275e532a5ce82ec5313dd14d1",
-    "docs/research/compiler-optimisation-strategy.md": "676c5b353697b695aa5b75846a341cc864d6277df5b0273d80eee2638baf71d5",
+    "docs/research/compiler-optimisation-strategy.md": "66530df8a43460357f71a5c18879201af59b1daefff0ad3b00de0ad07f51beb5",
     "docs/research/contract-interface-width.md": "f02cc060f21c0313b2fda3db06d5f9ddba5f3b0557a5a4a3c0e1edbd2e499815",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
     "docs/research/engineering-readiness.md": "545d3b93aa7801099657a60d355dd4a210df06191e3d8dce267087072f2ca217",
@@ -248,7 +248,7 @@
     "examples/SharedPrice/Brief.json": "21065547540cc8366564cb97a8870f2d17e4a2c3bb23e4e4d467b67d38c1b137",
     "lake-manifest.json": "2d7c26fd7c2eaac04a2d9d7d5d592e6d8eda65573a5a342cd564073182f544ef",
     "midnight-releases.json": "ce99f1d3f5296a4f2803deda8c23f87eb6ad0edc4a6acea3d754b429534eb530",
-    "profiles/foundation-source-v1.json": "14cb00ad52efed0fcfa531324c9319999944a7fe33e65cc2ea069cbf926374a9",
+    "profiles/foundation-source-v1.json": "60a47ae55bcde21ddddcc9d906c18928e3841a9b22ac2fffaea6e7ea2ed5dce9",
     "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     "proofs/JournalLifecycle.lean": "abf4aaeafb6e97cdf54c987ac6aa5c7d0dab31efc101e73c099c23de76c38e5d",
     "proofs/SDKDeploymentReceipt.lean": "965d1f69b4298729fad5f841479e34be0745cc506f1106659e3dc41b2ffd66b8",
@@ -718,7 +718,7 @@
     "runtime/tests/native_boolean_gates.rs": "208ecf2d6d8ef9d86380416242dd48906773fd694d31648617ff25f5fbef220a",
     "runtime/tests/native_byte_packing.rs": "8509015d56bdcae8af0fa8a0f99bb9f500b6947c521be01aaf4710c2dbf9ba34",
     "runtime/tests/native_byte_reverse.rs": "e4f650a928dc01100d816def74e38777bb134aeda7cfbf0b98abc1d3a11c1fc0",
-    "runtime/tests/native_composition.rs": "984c9386deba293151fd2ccb9cf8e6b02d731de1eb423695828e9b7abe9e2003",
+    "runtime/tests/native_composition.rs": "4fe8d6f316670008d997851b32e7574dd4e2179fdc974a73d8646952e3cf4d04",
     "runtime/tests/native_field_arithmetic.rs": "a7bf807ef859584e23d20e2799d8a4e671d8dfe2928993cc36525db440eb17a3",
     "runtime/tests/native_proof_smoke.rs": "0e5bc38efb640a2cc3ae201fc04e849749029ba6ba2c1636991ee6339e33da97",
     "runtime/tests/native_shielded_mint_recipient.rs": "63cb8df40be2927ed3aeb7365631c7e433acc515a439d071aea0f0f2af3f19c6",
@@ -942,7 +942,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "held source awaits reading",
-      "digest": "70f63f6dba8c65f87157734d951cfc65f2fd4f73451c5ccd28bbf2996817b926"
+      "digest": "8ff89e24c62545b860d86f70ce88789b2bdafc563a05b5e2db3fa6cc91ef2fe0"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
@@ -1992,7 +1992,7 @@
       "record": "proofs/PrivateClaimVerification.model.sha256",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "4d068b21acc1ac37e4ee7728584fc1975be2e37e24ca7b18bd8f12367c990656"
+      "digest": "76a7a7ae3c468408ea08ace940b107dc5b5c634fcb84de065e5423dca1de7854"
     },
     {
       "record": "proofs/SDKReceiptStart.lean",
@@ -2064,7 +2064,7 @@
       "record": "runtime/tests/aggregate_serialization.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "1febc9c6cc0311129a25aa52c1b411c385db7d03e7a71b46ec09d0ea4616a9f9"
+      "digest": "8b7565d92f1568d906f0c99fff3cb5a4755b65cf8557862d2f6639ecc8aaf76b"
     },
     {
       "record": "runtime/tests/aligned_byte_concat.rs",
@@ -2136,7 +2136,7 @@
       "record": "runtime/tests/fixed_bytes_codec_padding.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "1d1a1362bf0b52864ff55744bae535089b640ee5a05c1f39c60a9a7f824afe7e"
+      "digest": "7004dcb000eb19143a5ade1575687534fb73cd45060a1964904fda7d00e2fa4f"
     },
     {
       "record": "runtime/tests/historic_merkle_capacity_32.rs",
@@ -2394,7 +2394,7 @@
       "record": "scripts/proofs/check-bounded-scalars-audit.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "f484a67c0977a9da5355681e794db4fb6aa221d5178f8027c9646e423b936618"
+      "digest": "9528594de16d90cee9f792aa8162cfcfc3be76e12071ae5044461bffaa596011"
     },
     {
       "record": "scripts/proofs/check-confidential-token-mint-case.py",
@@ -2418,7 +2418,7 @@
       "record": "scripts/proofs/check-foundation-elaboration.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "922ebc948433fa6f1fffd7a7ff000fcba2d4445f96a75142781c27ad29b21aa8"
+      "digest": "cebd6a921d63d2a0def552eb1452c1228a4ea6235939522f1a1718df3eab0ef6"
     },
     {
       "record": "scripts/proofs/check-foundation-opcode-matrix.py",
@@ -2430,7 +2430,7 @@
       "record": "scripts/proofs/check-foundation-source-profile.py",
       "step": "R6-a",
       "reason": "held source awaits reading",
-      "digest": "fed3e5fda86403dd7821870550e9f8c682fde5d076e1274e590138fa94837cf9"
+      "digest": "a2adc376b692e9ee7e4cbef55f98f230f3bf05d38ee9e7ed337bf5bf24b26618"
     },
     {
       "record": "scripts/proofs/check-foundation-supplement.py",
@@ -2946,7 +2946,7 @@
       "record": "scripts/proofs/report-bounded-scalars.py",
       "step": "R6-i5",
       "reason": "held source awaits reading",
-      "digest": "025990bcaae04cff0a290813600429f8428e76f4cfff7620b5ea7a0f28cfc246"
+      "digest": "0ff567f3d0f00ab47bfdad53c5d38cf8bbbf535ab07f59691716190a75d5f950"
     },
     {
       "record": "scripts/proofs/report-eligibility-registry.py",
