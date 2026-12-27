@@ -50,7 +50,7 @@ def tests : List Test := [
 noctium test
 ```
 
-Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 4 refused` counts calls through the compiled circuit. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters. The replay and cost checks before a local deployment use those defaults too. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
+Expect `PASS unit six claims` and `PASS compiled circuit replay (6 calls)`. The first checks the source and each refusal message. The line `Token.claim compiled replay: 2 accepted, 4 refused` counts calls through the compiled circuit. Replay makes no proof and sends no transaction. Offline replay uses the published default ledger parameters, including before a local deployment. The separate command `noctium cost` reports circuit size in rows and `k`. A live chain sets its own cost limits, so a call within the offline limit might exceed the live limit. The output reader `Token.claim.amount` returns the last successful claim’s payout. After a refusal the reader returns `none`.
 
 | Account | Base + bonus | Expected result | Reserve | Balances after the call |
 | --- | --- | --- | --- | --- |

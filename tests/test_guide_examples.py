@@ -370,6 +370,12 @@ class NewcomerMessages(unittest.TestCase):
         self.assertIn("unknown nominal UInt type 'Cois'", output.splitlines()[0])
         self.assertEqual(output.splitlines()[1:], ["help: Did you mean 'Coins'?"])
 
+    def test_offline_replay_and_circuit_size_have_distinct_limits(self):
+        guide = (ROOT / "docs/guide/testing.md").read_text()
+        self.assertIn("Offline replay uses the published default ledger parameters", guide)
+        self.assertIn("`noctium cost` reports circuit size in rows and `k`", guide)
+        self.assertNotIn("replay and cost checks before a local deployment use those defaults", guide)
+
     def test_unguarded_subtraction(self):
         tests = FENCE.findall((ROOT / "docs/guide/testing.md").read_text())[0][1]
         with linked_repository("underflow-") as work:
