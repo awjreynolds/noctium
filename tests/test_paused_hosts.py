@@ -103,12 +103,19 @@ class PausedHosts(unittest.TestCase):
     def test_swift_snapshot_statements_are_separate(self):
         inventory = REPLAY["Inventory"]()
         states = json.loads(REPLAY["STATUS"].read_bytes())["rows"]
+        matrix = json.loads((COMPAT / "compact-feature-matrix.json").read_bytes())
+        features = {r["id"]: r for r in matrix["features"]}
         for key in ("C-ADT-COUNTER-READ", "C-ADT-LIST-ITERATOR", "C-ADT-MAP-ITERATOR"):
             row = inventory.rows[key]["row"]
             self.assertNotEqual(row["status"], "paused")
             paused = row["pausedHosts"]
             self.assertEqual(paused["status"], "paused")
             self.assertTrue(paused["statement"].startswith("Swift "))
+            feature = features[key]
+            self.assertEqual(feature["pausedHosts"]["status"], "paused")
+            self.assertEqual(feature["pausedHosts"]["statement"], paused["statement"])
+            self.assertFalse(any(map(policy.paused, feature["observedEvidence"])))
+            self.assertNotIn("swift", feature["notes"].lower())
             self.assertEqual(paused["profileSha256"], REPLAY["GATE"]["PROFILE_SHA"])
             self.assertTrue(paused["evidence"])
             self.assertTrue(all(map(policy.paused, paused["evidence"])))
