@@ -13,7 +13,7 @@
     "eligibleSourceCompletenessChecked": true,
     "exactArtifactByteBuildBindingVerified": true,
     "externalAuthorityKernelMatched": true,
-    "externalAuthoritySha256": "279c487047757946aaa88d1e136650f04e05f7286da8f51c91cd960ea3162006",
+    "externalAuthoritySha256": "2f8a2fa72a18f25eb5dd1fa703edb4e5b778ea9859ec546f348b9abeaf90b78c",
     "finalBindingImplementationAgreementRequired": true,
     "hashAndNativeImplementationAgreementRequired": true,
     "nativePrivacyChecked": true,
@@ -22,27 +22,28 @@
     "proofByteZeroKnowledgeProved": false,
     "reproduciblePublicBuildChecked": true,
     "retainedBytesKernelMatched": true,
-    "sourceCommit": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+    "sourceCommit": "fad48f9abbd963f2f892c0b64c447ec85b1996dd",
     "sourceFunctionalChecked": true,
     "sourcePrivacyChecked": true,
-    "sourceTree": "a55e028f2d4e9f362455e97b86e980c34d787b9b",
+    "sourceTree": "2409ac06abb648653cb8705d30059bf564567ec9",
     "specificationReviewVerified": false,
     "status": "exact-retained-artifact-bytes-and-scoped-privacy-checked",
     "successfulValidExecutionsOnly": true,
     "toolchainSha256": "86091fb262b7dced37da8f094acc64f4e10589728b947425d445e82f5297bb3e"
   },
-  "artifactModelSha256": "c7d717f2f2bcc7ca34992a2ff0df900e262c1222fd60ddbcd4b4881265445514",
+  "artifactModelSha256": "1b6bda320ca8319455c5fbd38395db72d6205cca2a8dd219c452b3e626ce1d15",
   "authoritySourceExportsMatched": true,
   "auxiliaryStandaloneSha256": "b82fad3c2d49ab1ae542f2d1dccfb913c49738051b6c26b9ceb0aafd77739dfb",
-  "baseProofSha256": "65fd0a1b982428a6b334bb02de804c601d065d2d403c417847f0d069bfe9cf9c",
-  "certificateSha256": "31a2b897828ee3bdf297ccb80744b9fe78dd2b7cde703efaf76c21e780042b3d",
+  "baseProofSha256": "76e37d00938332cd31bee013159435367d621fcb5226a70d3097eb42f57971e4",
+  "certificateSha256": "b6f9ba36d3ef8de05f40caee0ab3140de16995d7da22e3e7b965cf07b1545a98",
   "compiledContractVerified": false,
-  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
-  "compilerProductSha256": "634b11b76452bdf1386de06383fb2948e97d3c2d3580861548e44bbe7715fe22",
+  "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
+  "compilerProductSha256": "4aeb7afececf9ed6f0f79d8536cd8654889651b4ccbf78871da26415100f632d",
+  "constructorCoveredByTheorem": false,
   "ledgerSha256": {
-    "PrivateClaim.claim.impact.json": "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b",
+    "PrivateClaim.claim.impact.json": "10687203246deb3a9ecbcdd0260094edd0b717c62d4061da08f5611d606b6a65",
     "PrivateClaim.claim.zkir": "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
-    "noctium.json": "233214ae04c6d6096f76e83cdde0bb8082ee6f1d8f4a562e9b9777c77bb23ec7"
+    "noctium.json": "2714222dcfb61ba9b431ba4e368fb4da98f0f7724ce33130a12cbe54bb0a86c3"
   },
   "nativePolicy": "Noctium.PrivateClaimNativePrivacy.policy",
   "openFoundationRequirements": [
@@ -65,11 +66,11 @@
     "entrypoint": "claim",
     "index": 0,
     "kind": "entrypoint",
-    "manifestSha256": "233214ae04c6d6096f76e83cdde0bb8082ee6f1d8f4a562e9b9777c77bb23ec7"
+    "manifestSha256": "2714222dcfb61ba9b431ba4e368fb4da98f0f7724ce33130a12cbe54bb0a86c3"
   },
   "releaseApproved": false,
   "schemaVersion": 1,
-  "sourceClosureSha256": "e03daa228d2356bf39de69c5079237dc8b598697f62211a3452d857e46428729",
+  "sourceClosureSha256": "e6a266cee58386fdd7ea7e30ea6c501a99f19a68b97303a335dbb4dae5064bbe",
   "sourceObserver": {
     "privacyDomain": "exact pinned functional invariant and precondition; invalid/ineligible attempts are not implied covered",
     "privacyScope": "successful-only-under-pinned-precondition",
@@ -81,18 +82,18 @@
     "functional": "Noctium.PrivateClaimVerification.functional",
     "privacy": "Noctium.PrivateClaimVerification.privacy"
   },
-  "sourceReportSha256": "29afcfb1dbc0066afd6a327cc83d2e720ae2322fa2836a3e86de95cb6ecc26fe",
+  "sourceReportSha256": "30722ef4b866625366c07a9b3bd1c7b5312c0955a94cc2353f2dcab9ae4c185d",
   "statementIdentity": {
     "functionalProposition": "Noctium.Verification.FunctionalObligation Noctium.PrivateClaimVerification.policy",
-    "modelSha256": "6cac508e3e7adb008d37ca4a8b83a10012e02db2dedaca481d2611397e082e59",
+    "modelSha256": "611695b843b790e27c2384a580d14e4f865ddd99a42a93367f1679e7688c4001",
     "policy": "Noctium.PrivateClaimVerification.policy",
     "privacyProposition": "Noctium.Verification.PrivacyObligation Noctium.PrivateClaimVerification.policy",
     "profile": "foundation-source-v1",
-    "profileSha256": "14cb00ad52efed0fcfa531324c9319999944a7fe33e65cc2ea069cbf926374a9",
-    "proofExportSha256": "8662fa2bc9ce279db5d7d2dad5e5deaf90c54d90e63073d89caeb21f56b5ccc9",
+    "profileSha256": "60a47ae55bcde21ddddcc9d906c18928e3841a9b22ac2fffaea6e7ea2ed5dce9",
+    "proofExportSha256": "86201e8405cd1dc53f4e90e214fdb52523e234acee14a7faa48505de916db47b",
     "sourceSha256": {
-      "examples/PrivateClaim.lean": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
-      "proofs/PrivateClaim.lean": "16e10c483b5ba07ca8218b457b8084087527fce612200b3a899276f3fc884f32",
+      "examples/PrivateClaim.lean": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2",
+      "proofs/PrivateClaim.lean": "84a9d4bf8db89481a6eaae9610badd8df0d111c5821634972c593bc87596e337",
       "proofs/PrivateClaimVerification.lean": "1b85f743ecc93a47dbca727006b49a5ad46767d3162c2783eb857fb19a1eacc8"
     },
     "subject": "Noctium.PrivateClaimVerification.policy.subject"

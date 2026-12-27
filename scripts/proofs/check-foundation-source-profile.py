@@ -53,8 +53,8 @@ ASSURANCE_ROLE_NAMES = [
 # Fresh source replays matched the reviewed Foundation reports from the
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
-    "PrivateClaim.claim": "8662fa2bc9ce279db5d7d2dad5e5deaf90c54d90e63073d89caeb21f56b5ccc9",
-    "BoundedScalars.apply": "3ce0f9df162c81358e2d0ae7ad629c701b4616796ddd08a575806831531cd1b7",
+    "PrivateClaim.claim": "86201e8405cd1dc53f4e90e214fdb52523e234acee14a7faa48505de916db47b",
+    "BoundedScalars.apply": "83932a1dcaf7bfad02e14cf2c3e13d87bc10b7213385b03c6285c1d57ed8800d",
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
