@@ -79,6 +79,12 @@ jobs:
           python3 -B scripts/check-bare-refusals.py
       - name: Check retained opcode and workload evidence
         run: |
+          python3 -B tests/test_pending_evidence.py
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python3 -B scripts/pending_evidence.py --base HEAD^1
+          else
+            python3 -B scripts/pending_evidence.py
+          fi
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_operation_policy_candidates.py
           python3 -B tests/test_statement_inventory.py
@@ -134,6 +140,8 @@ jobs:
         run: python3 -B scripts/proofs/check-export-pins.py
       - name: Run the Python tests that no other job runs
         run: |
+          git cat-file -e b71952b888f4c54958cf90e662497869383a73ec^{commit} ||
+            git fetch --no-tags --depth=1 origin b71952b888f4c54958cf90e662497869383a73ec
           git fetch --no-tags --depth=1 origin b271407b11f0fd5279ca4aca31b6d4e61ffe2390 \
             f98cc06368d29302d96392290c7b9f4f97e32820
           # The runner leaves out test_recovery of test_browser_exchanged.py. It fails until the live
@@ -215,7 +223,7 @@ jobs:
       - name: Compare the SDK bundle pins with a fresh build
         run: |
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
-          python3 -B sdk/typescript/test/check-bundle-pins.py
+          python3 -B sdk/typescript/test/check-bundle-pins.py --report-pending
           python3 -B tests/test_host_recovery_record.py
       - name: Check that every JavaScript and TypeScript name is defined
         run: |

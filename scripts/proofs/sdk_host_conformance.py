@@ -349,8 +349,8 @@ def check_refusals(report, where):
     )
 
 
-def check_report(report, *, root=ROOT):
-    """Validate one report and require that its host source is unchanged."""
+def check_contents(report):
+    """Check the recorded fields before comparing them with this checkout."""
     keys(report, REPORT, str(report.get("host", "report")) if type(report) is dict else "report")
     host = report["host"]
     require(type(host) is str and host in HOSTS, f"unknown host {host!r}")
@@ -367,6 +367,12 @@ def check_report(report, *, root=ROOT):
     check_state(report, host)
     check_refusals(report, host)
     keys(report["source"], {"files", "sha256"}, f"{host} source")
+    return host
+
+
+def check_report(report, *, root=ROOT):
+    """Validate one report and require that its host source is unchanged."""
+    host = check_contents(report)
     require(
         json.dumps(report["source"], sort_keys=True)
         == json.dumps(source_digest(host, root), sort_keys=True),
@@ -398,6 +404,11 @@ def compare(reports, pending=(), *, root=ROOT):
         host = check_report(report, root=root)
         require(host not in rows, f"{host}: more than one report")
         rows[host] = report
+    return compare_checked(rows, pending)
+
+
+def compare_checked(rows, pending):
+    """Compare validated host observations, including their independent transaction identities."""
     require(not rows.keys() & set(pending), "a reported host cannot also be pending")
     missing = HOSTS.keys() - rows.keys() - set(pending)
     require(not missing, f"missing host reports: {', '.join(sorted(missing))}")

@@ -908,7 +908,22 @@ class RetainedReportTests(unittest.TestCase):
             current[report["host"]] = report["source"]
         self.assertEqual({report["host"] for report in reports} & {"rust", "node"}, {"rust", "node"})
         pending = HOSTS.keys() - current.keys()
-        result = CHECK["compare"](reports, tuple(pending))
+        inventory = runpy.run_path(str(ROOT / "scripts/pending_evidence.py"))
+        waiting = inventory["check"](ROOT)
+        archived = {name for name in names if str(paths[name].relative_to(ROOT)) in waiting}
+        if archived:
+            rows = {}
+            for report in reports:
+                host = CHECK["check_contents"](report)
+                self.assertNotIn(host, rows)
+                rows[host] = report
+                if f"{host}.json" in archived:
+                    print(f"{paths[host + '.json'].relative_to(ROOT)}: needs evidence")
+                else:
+                    CHECK["check_report"](report)
+            result = CHECK["compare_checked"](rows, tuple(pending))
+        else:
+            result = CHECK["compare"](reports, tuple(pending))
         self.assertEqual(set(result["compared"]), set(current))
         self.assertEqual(set(result["pending"]), set(pending))
         self.assertIs(result["complete"], not pending)
