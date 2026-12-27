@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "commit": "72107f85ef4ed108da100939581e00144b0381fd",
-  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "commit": "174c4019124b8fc60fe51f9b6fcaf10a5dc24134",
+  "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
   "target": {
     "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
     "sha256": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
@@ -23,10 +23,10 @@
     "swapped-first-path-selector",
     "missing-root-assertion"
   ],
-  "proofExportSha256": "357e5781a2066f2b56adac446409804f7c710259d9ec731ed914e6d65e8ca56f",
+  "proofExportSha256": "39248c86d1e3f453c3556d3343d445b865bbd19472b8892b0df161b0ddd55f33",
   "scope": "actual claim scalar/Boolean/hash target relation and JSON-tree certificate",
   "sourceCompleteness": true,
-  "sourceSha256": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
+  "sourceSha256": "4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2",
   "status": "passed",
   "nativeQualification": {
     "scope": "official checker on the claim; no ledger call, byte certificate or witness soundness proof",
@@ -101,7 +101,7 @@
       "nativeKeygenSucceeded": true,
       "otherVerifierKeyRefused": true,
       "proofBytes": 2993,
-      "proofSha256": "b6d91b0667cdecafda598ee8cf7ebe3378539b053f840646c5c42be0e2e5000f"
+      "proofSha256": "b788420add760ea53ea6d4c5739199c67ba8787f47bf38ed999883c750cd57be"
     }
   }
 }
