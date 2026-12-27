@@ -6,7 +6,7 @@ Paths below are relative to this folder. Each citation names a declaration.
 
 - Compiler.lean calls `Zkir.lean#lowerPrunedEntrypoint` for an already pruned ordinary entry. The result pairs a logical plan with a checked ledger relation. For an unpruned entry use `Zkir.lean#lowerEntrypoint` to get the relation alone.
 - For the VM operations in the physical root use `Impact.lean#lowerLedger`. For logical operation boundaries before nesting use `Impact.lean#lowerWithEffectBoundaries`. Each end is exclusive and includes the public input prefix.
-- A migration reads the prior layout and writes the next through `Migration.lean#lowerPlan`. Nested proof checks use `InnerProofs.lean#lowerEntrypoint`. The optional record read optimization uses `LedgerReadOptimization.lean#lowerRecordMap` with evidence from `LedgerReadBound.lean#checkRecordMap`.
+- A migration reads the prior layout and writes the next through `Migration.lean#lowerPlan`. [The standalone inner proof test](../../tests/InnerProofs.lean) defines its own `lowerEntrypoint` for nested proof checks. The optional record read optimization uses `LedgerReadOptimization.lean#lowerRecordMap` with evidence from `LedgerReadBound.lean#checkRecordMap`.
 - Check instruction support in `Native.lean#requireInstruction` and known key generation refusals in `KeyGeneration.lean#refusalReason?`. An empty refusal result gives no key generation guarantee.
 
 ## Invariants

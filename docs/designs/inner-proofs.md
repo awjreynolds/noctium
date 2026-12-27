@@ -1,20 +1,13 @@
 # Inner proof checks in Lean
 
-This experimental compiler API targets ZKIR 4.0.0-rc.2 and Ledger 10.1.0.0-rc.2.
+[The standalone Lean test](../../tests/InnerProofs.lean) defines and exercises
+experimental lowering for ZKIR 4.0.0-rc.2 and Ledger 10.1.0.0-rc.2.
 The standard compiler and ordinary runtime loader still reject inner proof programs.
-Use the explicit entrypoint lowering API and the opt-in Rust reader below.
 
-```lean
-import Noctium.Backend.InnerProofs
-
-open Noctium Noctium.InnerProofs
-
-def redeemRelation (entry : Entrypoint) (state : List StateDecl)
-    (issuerKey : ByteArray) (pinnedDigest : String) :=
-  Backend.InnerProofs.lowerEntrypoint state entry {
-    key := ⟨issuerKey, pinnedDigest, ["serial"], 0⟩
-    requests := [⟨"voucher", [("serial", "publicSerial")]⟩] }
-```
+The test defines a `redeem` entrypoint. One request binds the field `serial`
+to public input `x`. A second request binds the same field to `y`.
+`compileBatch` calls `lowerEntrypoint` for the single request and the pair.
+The test compares the emitted instructions with the expected order.
 
 Fix the key and its lowercase SHA-256 digest without a hex prefix in the contract build.
 Use bare processed KZG MidnightVK bytes. Review the inner circuit and its key provenance.
@@ -23,7 +16,7 @@ The key omits field names, meanings and carried accumulator count. Declare zero 
 confirm against the issuer's circuit. Never reclassify an accumulator as ordinary fields.
 
 Declare one to three distinct field names in the inner circuit's exact order.
-Bind each to a public Native entrypoint input. The example expects publicSerial.
+Bind each to a public Native entrypoint input. The example uses `x` and `y`.
 Use one or more uniquely named proof witnesses under the same key. Supply Poseidon
 proofs in witnessOrder. Names identify slots, not proof bytes. publicStatements lists
 the disclosed input names per slot. Proof use is unconditional. A single repeated
@@ -32,7 +25,7 @@ proof with the same statement risks linkage through its exposed accumulator.
 The effect has no result to copy, store, select or discard. Constructors and guards
 have no place in this API. Each proof feeds one preparation. Two or more preparations
 feed one accumulation. The final check exposes one accumulator for outer verification.
-Use Backend.InnerProofs.validate to compare a program with the checked source.
+The test uses `validate` to compare a program with the checked source.
 
 Under inner and outer proof soundness, correct key selection, and completed pairing
 checks, acceptance would establish existence of a proof for each ordered statement.
@@ -41,8 +34,12 @@ Bind the action and contract domain in the inner relation. For a single-use vouc
 check the public serial against the spent set and insert the serial in the same call.
 The compiler does not enforce replay protection.
 
-Run `lake env lean --run tests/InnerProofs.lean` after building Noctium.Backend.InnerProofs.
-Lean tests use synthetic key headers.
+Run the test from the repository root. The Lean checks use synthetic key headers.
+
+```sh
+lake build Noctium.Backend.Zkir Noctium.EntryPointHash
+lake env lean --run tests/InnerProofs.lean
+```
 
 ## Native proof checks
 
