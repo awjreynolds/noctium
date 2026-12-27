@@ -12,6 +12,11 @@ noctium_contract ProtectedCallee where
   cell permitted : Bytes32
   cell enforce : Bool
   cell balance : Native
+  constructor(permitted : Bytes32, enforce : Bool, balance : Native) where
+    initialize permitted := permitted
+    initialize enforce := enforce
+    initialize balance := balance
+  end
   entry move uses protectedInput arguments [amount] where
     read permitted as parent
     read enforce as checkCaller
@@ -187,3 +192,6 @@ private def generatedForwardingClaim : _root_.Bool := Id.run do
     site.results == [("result", .native)] && ep.effectGuards[0]?.join.isSome
 
 #guard generatedForwardingClaim
+
+#guard (ProtectedCallee.constructor.getD {}).initializers.map (·.state) ==
+  ["permitted", "enforce", "balance"]

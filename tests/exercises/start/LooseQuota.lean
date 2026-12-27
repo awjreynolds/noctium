@@ -8,6 +8,7 @@ end
 
 noctium_contract LooseQuota where
   cell left : UInt 32
+  constructor(left : UInt 32) where initialize left := left end
   entry take uses looseInputs arguments [count] where
     read left as available
     assert disclose(count <= available), "insufficient quota"

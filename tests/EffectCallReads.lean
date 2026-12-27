@@ -49,6 +49,12 @@ noctium_contract EffectCallReads where
 
   map audited : Bytes32 => Bool
 
+  constructor(owner : Bytes32, kept : Bool, nonce : Bytes32, color : Bytes32,
+      value : UInt 128, mtIndex : UInt 64) where
+    initialize latest := fields(owner, kept)
+    initialize reserve := fields(nonce, color, value, mtIndex)
+  end
+
   entry review uses reading where
     read latest as last
     when active read receipts[owner] as mine

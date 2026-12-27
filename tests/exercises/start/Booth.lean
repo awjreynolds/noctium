@@ -11,6 +11,7 @@ end
 noctium_contract Booth where
   cell quota : Bytes32
   cell sold : UInt 32
+  constructor(quota : Bytes32) where initialize quota := quota end
   entry sell uses sellInputs where
     read quota as target
     read sold as previous

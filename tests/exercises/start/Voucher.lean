@@ -12,6 +12,10 @@ end
 noctium_contract Voucher where
   cell voucherTag : Native
   cell remaining : UInt 32
+  constructor(voucherTag : Native, remaining : UInt 32) where
+    initialize voucherTag := voucherTag
+    initialize remaining := remaining
+  end
   entry redeem uses redeemInputs where
     read voucherTag as registered
     read remaining as available

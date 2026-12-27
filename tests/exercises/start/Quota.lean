@@ -9,6 +9,7 @@ end
 
 noctium_contract Quota where
   cell left : UInt 32
+  constructor(left : UInt 32) where initialize left := left end
   entry take uses takeInputs arguments [count] where
     read left as available
   end

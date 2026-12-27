@@ -781,6 +781,17 @@ struct Operation {
 
 impl Operation {
     fn load(role: &str, entry: &str, state: BTreeMap<String, Json>) -> Self {
+        Self::load_with(role, entry, |plan| create_state(plan, &state).unwrap())
+    }
+
+    #[cfg(feature = "localnet")]
+    fn deploy(role: &str, entry: &str, arguments: BTreeMap<String, Json>) -> Self {
+        Self::load_with(role, entry, |plan| {
+            noctium_runtime::constructor::deployment_state(plan, &arguments).unwrap()
+        })
+    }
+
+    fn load_with(role: &str, entry: &str, initial: impl FnOnce(&Plan) -> ChargedState<Db>) -> Self {
         let root = PathBuf::from(env::var_os("NOCTIUM_COMPOSITION_BUNDLES").unwrap());
         let role_upper = role.to_ascii_uppercase();
         let pin = env::var(format!("NOCTIUM_COMPOSITION_{role_upper}_SHA256")).unwrap();
@@ -797,7 +808,7 @@ impl Operation {
         let verifier = bundle.check_keys(&srs).unwrap();
         let entry = EntryPointBuf(entry.as_bytes().to_vec());
         let mut contract = ContractState::<Db>::default();
-        contract.data = create_state(&plan, &state).unwrap();
+        contract.data = initial(&plan);
         contract.operations = contract
             .operations
             .insert(entry.clone(), verifier.operation());
@@ -1153,16 +1164,15 @@ fn run_local_composition(case: LocalCase) {
                 BTreeMap::from([("acceptedCredential".into(), owners.credentials[0].clone())]);
             let callee_state = BTreeMap::from([
                 ("balance".into(), json!("10")),
-                ("count".into(), json!("0")),
                 ("acceptedCredential".into(), owners.credentials[1].clone()),
             ]);
             Pair {
-                caller: Operation::load("caller", "claim", caller_state),
-                callee: Operation::load("callee", "advance", callee_state),
+                caller: Operation::deploy("caller", "claim", caller_state),
+                callee: Operation::deploy("callee", "advance", callee_state),
             }
         } else if aggregate {
             let callee = Operation::load("callee", "inspectPayment", BTreeMap::new());
-            let caller = Operation::load(
+            let caller = Operation::deploy(
                 "caller",
                 "claim",
                 BTreeMap::from([("route".into(), bytes32(callee.deploy.address().0))]),
@@ -1174,13 +1184,10 @@ fn run_local_composition(case: LocalCase) {
                 "claim",
                 BTreeMap::from([("calls".into(), json!("0"))]),
             );
-            let caller = Operation::load(
+            let caller = Operation::deploy(
                 "caller",
                 "claim",
-                BTreeMap::from([
-                    ("route".into(), bytes32(callee.deploy.address().0)),
-                    ("calls".into(), json!("0")),
-                ]),
+                BTreeMap::from([("route".into(), bytes32(callee.deploy.address().0))]),
             );
             Pair { caller, callee }
         } else {
@@ -1405,7 +1412,7 @@ async fn qualify_caller(
             ("balance".into(), json!(balance)),
         ])
     };
-    let callee = Operation::load("callee", "move", callee_state("10"));
+    let callee = Operation::deploy("callee", "move", callee_state("10"));
     let child = callee.deploy.address();
     let parent_deployed = deploy(&caller.deploy).await;
     let child_deployed = deploy(&callee.deploy).await;
@@ -1955,8 +1962,8 @@ async fn qualify_registry(
             ),
         ])
     };
-    let mut caller = Operation::load("caller", "claim", config(first));
-    let rotate = Operation::load("rotate", "rotateRoute", config(first));
+    let mut caller = Operation::deploy("caller", "claim", config(first));
+    let rotate = Operation::deploy("rotate", "rotateRoute", config(first));
     let extra = rotate
         .deploy
         .initial_state

@@ -23,6 +23,8 @@ noctium_contract EffectCallLedger where
   cell chair : Bytes32
   map votes : Bool => UInt 8
 
+  constructor(chair : Bytes32) where initialize chair := chair end
+
   entry spend uses counterChange where
     counterLessThan total against limit as isBelow
     assert isBelow, "isBelow must hold"

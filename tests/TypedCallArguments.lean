@@ -62,6 +62,10 @@ end
 noctium_contract TypedCaller where
   cell route : Bytes32
   cell adminCommitment : Native
+  constructor(route : Bytes32, adminCommitment : Native) where
+    initialize route := route
+    initialize adminCommitment := adminCommitment
+  end
   entry claim uses typedCallerInput where
     read route as target
     claimContractCall(target,
@@ -151,3 +155,6 @@ noctium_contract HostedCallArguments where
     return approval : Bool := result
   end
 end
+
+#guard (TypedCaller.constructor.getD {}).initializers.map (·.state) ==
+  ["route", "adminCommitment"]
