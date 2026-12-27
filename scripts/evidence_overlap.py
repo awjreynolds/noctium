@@ -7,9 +7,11 @@ import shutil
 import threading
 import time
 
+from cargo_target import use_checkout_target
+
 SANDBOX = Path("/usr/bin/sandbox-exec")
 TOOL_PROGRAM = Path(__file__).with_name("evidence_tool.py")
-SHARED = {"cargo": "runtime/target", "native-220": "build/native-220"}
+SHARED = {"cargo": str(use_checkout_target(".", {})), "native-220": "build/native-220"}
 CODE = (".py", ".sh", ".mjs", ".js", ".ts", ".mts", ".rs", ".lean")
 WORDS = re.compile(r"[\w.-]+")
 CALLED = re.compile(r"[\w.-]+\.(?:py|sh|mjs|js|mts|ts|rs|lean)\b")

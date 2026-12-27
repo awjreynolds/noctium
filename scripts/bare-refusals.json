@@ -243,10 +243,6 @@
   "count": 1,
   "reason": "requires fresh HistoricIndexedReset artifacts in NOCTIUM_HISTORIC_INDEXED_RESET_DIR"
  },
- "runtime/tests/historic_merkle_capacity_32.rs": {
-  "count": 1,
-  "reason": "requires fresh depth-32 HistoricMerkleTree Lean artifacts"
- },
  "runtime/tests/initialization.rs": {
   "count": 1,
   "reason": "requires fresh NOCTIUM_INITIALIZATION_DIR artifacts"
@@ -270,10 +266,6 @@
  "runtime/tests/map_set_transitions.rs": {
   "count": 1,
   "reason": "Requires freshly compiled edge, reset, remove and set plans under NOCTIUM_MAP_SET_DIR."
- },
- "runtime/tests/merkle_capacity_32.rs": {
-  "count": 1,
-  "reason": "requires fresh depth-32 Lean artifacts"
  },
  "runtime/tests/merkle_history.rs": {
   "count": 2,
