@@ -1,6 +1,7 @@
 """A pending result is unavailable to all evidence consumers."""
 
 from pathlib import Path
+import re
 import sys
 import unittest
 import tempfile
@@ -16,6 +17,21 @@ class Pending(unittest.TestCase):
     def inventory(self, entries, reviewed=None):
         return evidence.partition({"report": "R5"}, {"R5", "R9b"}, {"report": "a" * 64},
                                   reviewed or {}, entries)
+
+    def test_scope_links_name_the_current_lean_sources(self):
+        page = ROOT / "docs/review/scope.md"
+        rows = re.findall(r"\]\(([^)]+\.lean)\) `([0-9a-f]{64})`", page.read_text())
+        self.assertGreaterEqual(len(rows), 4)
+        for link, digest in rows:
+            with self.subTest(link=link):
+                self.assertEqual(evidence.digest((page.parent / link).read_bytes()), digest)
+
+    def test_claim_summary_names_its_recorded_source_artifact_and_export(self):
+        record = evidence.read(ROOT / "tests/private-claim-lowering-evidence.json")
+        page = (ROOT / "docs/development/private-claim-lowering-proofs.md").read_text()
+        paragraph = next(line for line in page.splitlines() if "[qualification summary]" in line)
+        self.assertEqual(re.findall(r"`([0-9a-f]{64})`", paragraph),
+                         [record[key] for key in ("sourceSha256", "artifactSha256", "proofExportSha256")])
 
     def test_unlisted_stale_record(self):
         with self.assertRaisesRegex(ValueError, "missing from pending"):

@@ -32,16 +32,16 @@ The older Ledger 9 profile and the 3.3.0 continuation target are excluded.
 
 | Group | Operations | Source and SHA-256 |
 | --- | --- | --- |
-| Private claim | `PrivateClaim.claim` | [PrivateClaim.lean](../../examples/PrivateClaim.lean) `060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201` |
-| Bounded scalars | `BoundedScalars.apply` | [BoundedScalars.lean](../../examples/BoundedScalars.lean) `e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e` |
+| Private claim | `PrivateClaim.claim` | [PrivateClaim.lean](../../examples/PrivateClaim.lean) `4dce149a260071015fea1e9fd00cba3c167ef465b90f0eea585ee43105dd39d2` |
+| Bounded scalars | `BoundedScalars.apply` | [BoundedScalars.lean](../../examples/BoundedScalars.lean) `5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27` |
 | Confidential token | `registerWithKey`, `mint`, `sweep`, `transfer`, `_move`, `burn`, `clearMemos`, `totalSupply`, `isRegistered`, `balanceOf`, `pendingOf`, `computeAccountId`, `approve`, `allowance`, `transferFrom`, `burnFrom` | [ConfidentialToken.lean](../../examples/openzeppelin/ConfidentialToken.lean) |
 | Composed mint | `TokenMinter.claimMint` with `mint` | [ConfidentialTokenComposition.lean](../../examples/openzeppelin/ConfidentialTokenComposition.lean) |
 | Eligibility escrow | `EligibilityRegistry.authorize` with `EscrowVault.release` | [EligibilityEscrowComposition.lean](../../examples/EligibilityEscrowComposition.lean) |
-| SDK fixtures | `TypedWitness.ScalarWitness.claim`, `TypedWitness.PairWitness.claim`, `TypedWitness.PairCallArguments.claim`, `TypedWitness.PairCaller.forward` | [WitnessSource.lean](../../tests/WitnessSource.lean) `2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8` |
-| SDK initializer | `ConstructorPreflight.inspect`, `ConstructorPreflight.constructor` | [ConstructorPreflight.lean](../../tests/ConstructorPreflight.lean) `79982e251aa13c526f827a5a74a160e368745ef0f82ffa1bd76cb42ca3b9834c` |
+| SDK fixtures | `TypedWitness.ScalarWitness.claim`, `TypedWitness.PairWitness.claim`, `TypedWitness.PairCallArguments.claim`, `TypedWitness.PairCaller.forward` | [WitnessSource.lean](../../tests/WitnessSource.lean) `b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad` |
+| SDK initializer | `ConstructorPreflight.inspect`, `ConstructorPreflight.constructor` | [ConstructorPreflight.lean](../../tests/ConstructorPreflight.lean) `423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211` |
 | Maintenance | Staged verifier replacement and lock | [Staged upgrade guide](../development/staged-verifier-upgrade.md) |
 
-Evidence differs by operation. Some have only a historical run. Check the [evidence index](evidence-index.md) before relying on a row.
+The table names the current source files. Each run records its own inputs. Evidence differs by operation. Some have only a historical run. Check the [evidence index](evidence-index.md) before relying on a row.
 
 ## Claims offered
 
