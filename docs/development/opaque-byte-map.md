@@ -184,15 +184,17 @@ NOCTIUM_OPAQUE_STRING_MAP_DIR="$artifacts" \
   opaque_string_map_round_trips_canonical_utf8 -- --ignored --exact
 ```
 
-## Ledger 9 localnet runs
+## Recorded localnet runs
 
-The OpaqueBytes receipts below also predate `suffix-01-v1`. Fresh artifacts,
-keys and a finalized state are required to qualify the new codec on ledger.
+The linked OpaqueBytes receipt records a finalized run on
+`midnight-ledger-10-zkir-4.0.0-rc.2`, recorded at revision `fd35e965`.
+That revision already defines the `suffix-01-v1` codec in the Rust runtime.
+The receipt supports the listed localnet case. It does not qualify every
+opaque-byte operation or establish public-network deployment.
 
 ### OpaqueBytes
 
 The read proof binds the disclosed return to its public transcript.
-Finalized calls need evidence on Ledger 10.
 
 Reproduce on the isolated development chain. Use its exact genesis and runtime
 from the [localnet guide](../../scripts/localnet10/README.md). Compile the Lean
