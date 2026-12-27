@@ -125,6 +125,8 @@ def main() -> int:
     with model.open("rb") as handle:
         actual_pin = hashlib.file_digest(handle, "sha256").hexdigest()
     if actual_pin != TRUSTED_MODEL_SHA256:
+        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"]("BoundedScalars model", TRUSTED_MODEL_SHA256, actual_pin,
+            after=model.read_bytes(), sources=("proofs/BoundedScalarsVerification.lean", "examples/BoundedScalars.lean", "Noctium"))
         parser.error("trusted model export does not match the reviewed BoundedScalars model pin")
 
     run(["lake", "build", "Noctium", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",

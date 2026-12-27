@@ -112,6 +112,10 @@ def prepare(env, work):
     for role, (entry, k, circuit_pin, plan_pin) in RELATIONS.items():
         circuit = artifacts / (entry + ".zkir")
         plan = artifacts / (entry + ".impact.json")
+        for path, expected in ((circuit, circuit_pin), (plan, plan_pin)):
+            if digest(path) != expected:
+                runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](path.name, expected, digest(path), after=path.read_bytes(),
+                    sources=("examples/EligibilityEscrowComposition.lean", "Noctium"))
         if digest(circuit) != circuit_pin or digest(plan) != plan_pin:
             raise RuntimeError(f"{role} circuit or Impact digest changed")
         prover = work / (role + ".prover")

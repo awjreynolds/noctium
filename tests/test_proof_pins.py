@@ -77,3 +77,22 @@ class ProofPins(unittest.TestCase):
             for text in ("REVIEW", "-" + old, "+" + new):
                 self.assertIn(text, log.getvalue())
             self.assertEqual(pin.read_text(), new)
+
+    def test_changed_root_list_stops_before_export(self):
+        import os
+        import runpy
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        checker = runpy.run_path(str(ROOT / "scripts/proofs/check-observer-export.py"))
+        candidate = self.root / "report.json"
+        candidate.write_bytes(b'{"evidence":[]}')
+        with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=str(self.root / "review")), redirect_stderr(StringIO()) as log, \
+                patch("subprocess.run", return_value=type("Diff", (), {"stdout": "source diff", "stderr": ""})()) as calls:
+            with self.assertRaises(SystemExit) as stop:
+                checker["audit_report"](self.root, "exporter", module="module", stem="test",
+                                        report_pin=checker["REPORT"], model_pin=checker["MODEL"], proofs_pin=checker["PROOFS"])
+            self.assertEqual(stop.exception.code, 78)
+            self.assertEqual([c.args[0][:2] for c in calls.call_args_list], [["git", "diff"]])
+            for text in (checker["REPORT"], hashlib.sha256(candidate.read_bytes()).hexdigest(), "source diff"):
+                self.assertIn(text, log.getvalue())

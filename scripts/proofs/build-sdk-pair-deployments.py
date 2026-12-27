@@ -29,6 +29,8 @@ VERIFIED_TOOL = runpy.run_path(str(ROOT / "scripts/zkir/native_tool.py"))["verif
 
 def checked(path, pin):
     _, raw = ART["safe_artifact"](path.parent, path.name, "bundle_input")
+    if digest(raw) != pin:
+        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](path.name, pin, digest(raw), sources=("tests/PairPrivateCaller.lean", "tests/WitnessSource.lean", "Noctium"))
     require(digest(raw) == pin, f"unexpected SHA-256 for {path.name}")
     return raw
 

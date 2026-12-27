@@ -110,6 +110,8 @@ def prepare(env, work):
         "zkirSha256":artifacts/"BoundedScalars.apply.zkir",
         "impactSha256":artifacts/"BoundedScalars.apply.impact.json"}
     for name,path in paths.items():
+        if sha(path) != PINS[name]:
+            runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](name, PINS[name], sha(path), after=path.read_bytes(), sources=(str(SOURCE), "Noctium"))
         assert sha(path) == PINS[name], (name,path,sha(path))
     params = work / "params"
     params.mkdir()

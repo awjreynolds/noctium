@@ -76,6 +76,9 @@ emit() {
     --emit ledger --emit witness "$@" --output "$scratch/$mode" >&2
 }
 emit baseline
+if [[ -n "${NOCTIUM_PIN_REVIEW:-}" && -n "${bundle:-}" ]]; then
+  python3 -B scripts/proofs/pin_review.py guarded "$scratch/baseline"
+fi
 emit optimized --dedup-range-checks
 lean -D Elab.async=false -D warningAsError=true --run "$certificate" "$scratch" >&2
 
