@@ -1354,13 +1354,21 @@ class Commands(unittest.TestCase):
 
     def test_open_rows_select_current_checks_without_editing_archived_outcomes(self):
         inventory = replay["Inventory"]()
-        for key, replacements in replay["REPLAY_CHECKS"].items():
+        replacements = {
+            "C-ADT-MAP-INSERTCOIN": "binary_keys_use_the_exact_compact_atom",
+            "C-STDLIB-SERIALIZE": "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs",
+            "C-STDLIB-DESERIALIZE": "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs",
+        }
+        self.assertEqual(set(inventory.recipes["replayChecks"]), set(replacements))
+        for key, current in replacements.items():
             entry = inventory.rows[key]
             archived = json.loads((ROOT / entry["record"]).read_bytes())["observations"][key]
             self.assertEqual(inventory.records[entry["record"]]["observations"][key], archived)
-            for old, current in replacements.items():
-                self.assertIn(current, inventory.checks(key))
-                self.assertNotIn(old, inventory.checks(key))
+            self.assertIn(current, inventory.checks(key))
+            old = ("a_contract_with_an_opaque_byte_key_is_not_deployed" if key.startswith("C-ADT-")
+                   else "p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs")
+            self.assertEqual(entry["observation"]["checks"],
+                             [current if check == old else check for check in archived["checks"]])
 
     def test_every_recorded_check_has_a_recipe(self):
         inventory = replay["Inventory"]()

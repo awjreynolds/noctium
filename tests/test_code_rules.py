@@ -1046,10 +1046,11 @@ class RunRecords(unittest.TestCase):
             row = {"id": "A", "success": "old", "status": "needs evidence", "result": result}
             seen = {"checks": ["check"], "positive": "yes", "negative": "no", "passed": False}
             commands = {"A": "run"}
+            planned = {}
 
             def write():
                 (folder / "native-220.json").write_text(json.dumps({"rows": [row]}))
-                (folder / "native-220-recipes.json").write_text(json.dumps({"commands": commands}))
+                (folder / "native-220-recipes.json").write_text(json.dumps({"commands": commands, "replayChecks": planned}))
                 (root / record).write_text(json.dumps({"revision": revision, "observations": {"A": seen}}))
 
             revision = result["revision"]
@@ -1058,11 +1059,13 @@ class RunRecords(unittest.TestCase):
             git("commit", "-qm", "base")
             base = git("rev-parse", "HEAD")
             row["success"] = "current"
+            planned["A"] = ["replacement"]
             write()
             git("commit", "-qam", "review")
             revision = git("rev-parse", "HEAD")
             result["revision"] = revision
             row["status"], seen["passed"] = "accepted", True
+            seen["checks"] = ["replacement"]
             write()
             def hits():
                 return [hit.text for hit in RUNS.relabelled_hits(root, base) if hit.text.startswith("A:")]

@@ -826,16 +826,6 @@ def shim(name, arguments):
 
 # Rows and recipes
 
-REPLAY_CHECKS = {
-    "C-ADT-MAP-INSERTCOIN": {
-        "a_contract_with_an_opaque_byte_key_is_not_deployed": "binary_keys_use_the_exact_compact_atom"
-    },
-    **{key: {"p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs":
-             "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs"}
-       for key in ("C-STDLIB-SERIALIZE", "C-STDLIB-DESERIALIZE")},
-}
-
-
 class Inventory:
     """The frozen rows, their observations and the recipes that replay named checks."""
 
@@ -854,10 +844,11 @@ class Inventory:
             if name not in self.records:
                 self.records[name] = json.loads((ROOT / name).read_bytes())
             observation = self.records[name]["observations"][row["id"]]
-            replacements = REPLAY_CHECKS.get(row["id"], {})
-            if replacements and row["status"] == "needs evidence":
-                observation = {**observation, "checks": [
-                    replacements.get(check, check) for check in observation["checks"]]}
+            planned = self.recipes.get("replayChecks", {}).get(row["id"])
+            if planned is not None:
+                if row["status"] == "accepted" and observation["checks"] != planned:
+                    raise ReplayError(f"{row['id']} accepted checks differ from replay recipe")
+                observation = {**observation, "checks": planned}
             suite = self.records[name]["suites"][observation["suite"]]
             self.rows[row["id"]] = {"row": row, "record": name, "observation": observation,
                                     "suite": suite}

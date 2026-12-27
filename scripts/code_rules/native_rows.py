@@ -41,10 +41,14 @@ def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
     for reason in withdrawal_problems(base, rows(base), rows(None), withdrawals):
         yield Hit("relabelled-record", TABLE, 1, reason)
 
-    def subject(revision, key, record):
+    def subject(revision, key, record, *, replay=False):
         row = rows(revision).get(key, {})
         command = row["check"] if "check" in row else read(revision, RECIPES)["commands"].get(key)
         seen = read(revision, record)["observations"].get(key, {})
+        if replay and row.get("status") == "needs evidence":
+            planned = read(revision, RECIPES).get("replayChecks", {}).get(key)
+            if planned is not None:
+                seen = {**seen, "checks": planned}
         return ({k: v for k, v in row.items() if k not in ("status", "result", "check")}, command,
                 {k: v for k, v in seen.items() if k not in ("subjectSha256", "passed")})
 
@@ -91,7 +95,7 @@ def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
         revision = result.get("revision")
         if not revision or revision == old.get("revision") or revision != current.get("revision"):
             return "missing or stale run revision"
-        if not ancestor(revision) or subject(revision, key, record) != subject(None, key, record):
+        if not ancestor(revision) or subject(revision, key, record, replay=True) != subject(None, key, record):
             return "text, command or checks differ from the run"
         if any(result.get(field) != seen.get(field) for field in ("positive", "negative")):
             return "outcome differs from observation"

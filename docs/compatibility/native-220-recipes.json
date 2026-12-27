@@ -1,5 +1,33 @@
 {
   "version": 1,
+  "replayChecks": {
+    "C-ADT-MAP-INSERTCOIN": [
+      "every_collection_takes_every_amount",
+      "compact_makes_the_same_calls",
+      "a_used_key_keeps_its_coin",
+      "one_call_receives_and_pays",
+      "a_map_keeps_a_coin_under_each_kind_of_key",
+      "binary_keys_use_the_exact_compact_atom",
+      "a_key_outside_its_type_is_refused",
+      "a_coin_below_thirteen_parents_changes_only_its_path"
+    ],
+    "C-STDLIB-SERIALIZE": [
+      "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
+      "framed_record_vector_matches_compact_and_rejects_changed_binding",
+      "scalar_serialization_matches_pinned_reference_and_native_checks",
+      "selected_enum_boundary_matches_compact_and_rejects_bad_ordinals",
+      "native_jubjub_scalar_typed_encode_decode_keeps_exact_wire",
+      "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs"
+    ],
+    "C-STDLIB-DESERIALIZE": [
+      "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
+      "framed_record_vector_matches_compact_and_rejects_changed_binding",
+      "scalar_serialization_matches_pinned_reference_and_native_checks",
+      "selected_enum_boundary_matches_compact_and_rejects_bad_ordinals",
+      "p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs",
+      "native_jubjub_scalar_typed_encode_decode_keeps_exact_wire"
+    ]
+  },
   "receiptSources": {
     "docs/development/k7-host-recovery-receipt.json": [
       "tests/WitnessSource.lean"
