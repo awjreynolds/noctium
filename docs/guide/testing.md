@@ -114,4 +114,4 @@ Expect `2 passed, 0 failed` and replay of eight calls. Each test starts fresh.
 
 Follow `unexpected refusal: reserve too low (expected acceptance)` to the assertion at the printed file and line. Check the previous reserve. A typo in `refuse` gives `expected refusal: typo, actual: reserve too low`. If the call succeeds instead, look for `actual: accepted`.
 
-[Next, prove the source rule](proof.md)
+[Next, try an owner and a transfer](owner.md)

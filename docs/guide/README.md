@@ -31,13 +31,13 @@ The “Changed values” block is part of a normal run. Some changes produce ano
 
 The last three lines of the starter check the source API (`noctium_require_source_api`), the Midnight target (`noctium_require_target`) and the Lean version (`#guard`). Replacing the whole file drops those checks. For your own project, keep the three lines at the bottom of `Contract.lean`, after the last `end`.
 
-Open `Faucet` in your editor. Stay there for the rest of the guide. Leave the files created by Lake, Lean’s build tool, and `lean-toolchain` in the project. Each page replaces the whole named file unless instructed to append. Stop on unexpected errors. Page 5 includes one deliberate failure.
+Open `Faucet` in your editor. The owner example uses a second project and then returns to `Faucet`. Leave the files created by Lake, Lean’s build tool, and `lean-toolchain` in the project. Each page replaces the whole named file unless instructed to append. Stop on unexpected errors. Page 5 includes one deliberate failure.
 
 1. [Spend from a reserve](first.md)
 2. [Give each account a balance](state.md)
 3. [Choose what becomes public](privacy.md)
 4. [Refuse invalid claims and compile](checks.md)
-5. [Test a sequence](testing.md)
+5. [Test a sequence](testing.md), then try [An owner and a transfer](owner.md)
 6. [Prove one rule](proof.md)
 7. [Require a second contract](calls.md)
 8. [Deploy on a disposable node](localnet.md)
