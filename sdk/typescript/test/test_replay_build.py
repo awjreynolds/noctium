@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import replay_build
+import replay_corpus
 
 PINS = {name: hashlib.sha256(name.encode()).hexdigest() for name in replay_build.pair_builds.RUNS["scalar-sdk"]}
 PINS.update({name: "f" * 64 for name in replay_build.PACKED})
@@ -80,7 +82,9 @@ class ReplayBuild(unittest.TestCase):
             page, controller = work / "web/witness-smoke.html", work / "sdk/web/tests/run-localnet.py"
             controller.parent.mkdir(parents=True)
             shutil.copyfile(source / "sdk/web/tests/witness-smoke.html", page)
-            shutil.copyfile(source / "sdk/web/tests/run-localnet.py", controller)
+            original = runpy.run_path(str(source / "tests/pending_inputs.py"))["test_input"]
+            controller.write_bytes(original("sdk/typescript/test/replay_corpus.py", "sdk/web/tests/run-localnet.py",
+                                            replay_corpus.REPLAY_BOOTSTRAP["browserController"]))
             with (
                 patch.object(replay_build, "root", work),
                 patch.object(replay_build, "verify_archive", return_value={}),

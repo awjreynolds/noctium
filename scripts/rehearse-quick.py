@@ -28,6 +28,7 @@ def offline(command):
                               "uv tool run --offline --from uv==0.14.0 uv --version | grep -E '^uv 0[.]14[.]0 '")
     command = command.replace("rustup toolchain install 1.100.0 --profile minimal --no-self-update",
                               "rustup run 1.100.0 rustc --version | grep '^rustc 1[.]100[.]0 '")
+    command = command.replace(f"git fetch --no-tags --depth=1 origin {BASE}", f"git cat-file -e {BASE}^{{commit}}")
     return re.sub(r"git fetch --no-tags --depth=1 origin ([a-f0-9]{40})\s+([a-f0-9]{40})",
                   r"git cat-file -e \1^{commit} && git cat-file -e \2^{commit}",
                   command.replace("\\\n", " "))

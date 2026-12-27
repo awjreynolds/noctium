@@ -24,6 +24,17 @@ ROW = {"operation": OPERATION, "index": 0, "kind": "entrypoint", "declaration": 
 
 class ScalarTraceTest(unittest.TestCase):
     def setUp(self):
+        snapshot = COVERAGE["CHECKERS"][OPERATION]["source_snapshot"]
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        original = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["test_input"]
+        for name in snapshot():
+            target = folder / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if name == ROW["source"]:
+                target.write_bytes(original("scripts/proofs/check-sdk-scalar-body.py", name, ROW["sourceSha256"]))
+            else:
+                target.write_bytes((ROOT / name).read_bytes())
+        self.enterContext(patch.dict(snapshot.__globals__, ROOT=folder))
         reports = {name: RECEIPT[name] for name in RECEIPT if name.endswith("ReportSha256")}
         current = REGISTRATION["receipt_bytes"](
             OPERATION, 0, RECEIPT["artifactSha256"],

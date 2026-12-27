@@ -72,7 +72,9 @@ class SdkCounterFinalityTest(unittest.TestCase):
             root = Path(tmp)
             source = root / "tests/MapCounter.lean"
             source.parent.mkdir()
-            source.write_bytes((ROOT / "tests/MapCounter.lean").read_bytes())
+            original = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["test_input"]
+            source.write_bytes(original("scripts/proofs/replay-sdk-counter-finality.py",
+                                        "tests/MapCounter.lean", fixture["sourceSha256"]))
             compiled = root / "counter-compiled"
             plan = compiled / (CHECK["COUNTER"]["PINS"]["entrypoint"] + ".impact.json")
             plan_digest = fixture["planSha256"]
