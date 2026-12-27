@@ -35,7 +35,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "asymmetric-uint-subtraction.mjs": {
    "sha256": "b6eb0969df4286e66683b7f684089fe4f7cc99feb9aacdbae40a5a7cf79b1a84",
@@ -90,7 +90,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "bounded-uint-arithmetic.mjs": {
    "sha256": "f8c386dab81f77b86494ea97d799cf2d01b4118daa9a6841f4c5156ad9a44951",
@@ -130,7 +130,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "byte-storage-cells.mjs": {
    "sha256": "812ab773179c587855b8369d2767f0475c4c1b646e4b49abef50ef10ceba8d8a",
@@ -139,7 +139,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "caller.mjs": {
    "sha256": "d18143ea9e3aa1b2f0133146c6aba9c8ebb8f7448ad33cd08af4c4785af166f0",
@@ -166,7 +166,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "checkpoint-partial.mjs": {
    "sha256": "830912fce418d8cd9cc2a8d83ac3e9dfd959b1bc38ee4fc9da20cf4e128c5314",
@@ -184,7 +184,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "coin-names.mjs": {
    "sha256": "2f9ef21a75a425fff865952262f3a72c7e4b602f2b479b208521c0a71d404e5d",
@@ -359,7 +359,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 9
+   "seconds": 8
   },
   "contract-interfaces.py": {
    "sha256": "2fc16ba9c3b78479bcf166556f0ae7ccc8459930c3a3b030c25c776cbe275233",
@@ -461,7 +461,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "curve25519-projection-parity.mjs": {
    "sha256": "e819a480addde1a800e92ae860f71d33447d6d4eba379166adf7885309973175",
@@ -470,7 +470,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "curve25519-reduce-64.mjs": {
    "sha256": "97cafda8771022a5919b08a5b685b2e1d927e64a5ead66fd74fd80ba6a2c67b2",
@@ -479,7 +479,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "curve25519-scalar-arithmetic.mjs": {
    "sha256": "cd1cf2753d70b85b320ed38b7186bb5727a9aa5a88ebcc4f26b152680f1f8d4d",
@@ -543,7 +543,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "discarded-witness-order.mjs": {
    "sha256": "3a76cb1d0589a7f2a9a6bcc4d9add920e1d5005c7a9812e699131277009cd72b",
@@ -552,7 +552,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "distinct-caller-self.mjs": {
    "sha256": "e8dbf018daa293ff89482f540347933adc4bbb4c129f2520195faedace766a7c",
@@ -580,7 +580,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "ed25519-maximum-message.mjs": {
    "sha256": "64eb899592ee6446dd48e3bd7eb41263e290846380753c267a30527c2c2d0e52",
@@ -608,7 +608,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "empty-loop-return.mjs": {
    "sha256": "045553c72d0c25426be68901abd9311b57c7bc68f0a974868017efd1b958c4d3",
@@ -637,7 +637,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "end-vector-slice.mjs": {
    "sha256": "d842db4cd6b4c1275184a0704956d461c317298f2212c62edafecef1e91bb74c",
@@ -690,7 +690,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "field-wrapped-narrow.mjs": {
    "sha256": "53697b88c39499ef0b9d6030172897587e4ae73128b70f76bd90748776c857f2",
@@ -708,7 +708,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "finite-range-shadow-replay.mjs": {
    "sha256": "d646cc808827de541d657b9772b0d4ba6c06fdaf9324b495754f6e8c1a796e7f",
@@ -717,7 +717,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "finite-witness-loop-depth.mjs": {
    "sha256": "8510be64a587cdd4f201ef1aa14c488431bc3fb858acbb81568a839a2aa4779d",
@@ -746,7 +746,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 5
+   "seconds": 4
   },
   "fixed-byte-list-maybe.mjs": {
    "sha256": "c5f42f5d49013886917b387b1cff579769537d9ddb5531410968815e17b300e4",
@@ -764,7 +764,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "fixed-byte-record-set.mjs": {
    "sha256": "9b95bc1219f4e3aeb4863ce45eb5a45b98810604417e07b237b7ec82ecd7720a",
@@ -812,7 +812,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "fixed-sequence-shadow-replay.mjs": {
    "sha256": "29e098249b6b8568c79199d657c7457cd618853da65253c01661ed74dca13d2c",
@@ -821,7 +821,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "flat-fab-tuple.mjs": {
    "sha256": "3a4d0d44877acf7ad7093d2a21812c6472f64ff30fb4cd515f538b216f9305cf",
@@ -830,7 +830,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "flat-record-cell-reset.mjs": {
    "sha256": "b84b733bf6b54b8fcbe634de15790d560135542f2ee6cb51a7abd2a1e53c7944",
@@ -857,7 +857,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "foreign-keys.mjs": {
    "sha256": "f1b21e92d92c822a7d63e7e6efc02595086c40d56d0910654a9f6b05ce7d11c0",
@@ -885,7 +885,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "generic-foreign-cell.mjs": {
    "sha256": "28b61b685a9fc9a9d6e0ee1aa9fecd7cc6794296fae2fa4f69400a29875263e7",
@@ -903,7 +903,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "generic-foreign-map.mjs": {
    "sha256": "9e5a88bc441b60aec45333f1efa1ce62cc7fc0bfd0c9c3912a7f4ef4c7fa3d6c",
@@ -939,7 +939,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "generic-record-cell.mjs": {
    "sha256": "905956bcdc4561de208c080138db4854e95d117a2710c0adb833af1e39dc7b62",
@@ -948,7 +948,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "generic-record-map.mjs": {
    "sha256": "61c732fc87ee90f6298569c5994520780f76fe1f9274d597863f5157b94a7979",
@@ -975,7 +975,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "guarded-call.mjs": {
    "sha256": "76ba02d157a823b66e649d12ebb20ae4234d531899679beed36b77e3f53b0df7",
@@ -1057,7 +1057,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "hash-padding-boundaries.mjs": {
    "sha256": "ec8b98f48b184106307524de64df23a45ce0f70c859824fef9bc0cd58c1f4ce7",
@@ -1066,7 +1066,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "helper-early-return.mjs": {
    "sha256": "80fc402ef11725c6bdba3f64aece2d5a7f41064ae75461b157c5c6d5fc8b73d5",
@@ -1075,7 +1075,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "helper-shadow.mjs": {
    "sha256": "0feec0048e076a46ddbc2d5316fafeecf04aac69584deb34149b51a1110921b1",
@@ -1130,7 +1130,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "import-view-name-resolution.mjs": {
    "sha256": "1f1f8c59b774eff4534bda1213baedab76e464e8cf3c81ed275220ce4084566e",
@@ -1152,7 +1152,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 5
+   "seconds": 4
   },
   "inactive-either-maybe-transient-hash.mjs": {
    "sha256": "3feb2c322656f92daac810703470fe23407c3f9f4d6be14736399297f33694e3",
@@ -1161,7 +1161,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "include-search-path.mjs": {
    "sha256": "122e76a38e99d542a4048cfe5c45c1f9ffc08d21eb385814c267e9a77036e1ed",
@@ -1170,7 +1170,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "indexed-merkle.mjs": {
    "sha256": "e750f033e35b07eae3a1dbed11f7d3802f919e8a304b31f4594e54835bb46c5a",
@@ -1188,7 +1188,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "jubjub-group-parity.mjs": {
    "sha256": "e54132ed31da3caea8b2905e67e3737c71c0364fd1d08b88784558031172943d",
@@ -1197,7 +1197,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "jubjub-scalar-boundary.mjs": {
    "sha256": "959614fec5ba5383fcf475384369b30f7225e1d87f2b53b4bfd97e9a48931342",
@@ -1206,7 +1206,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "jubjub-scalar-bytes.mjs": {
    "sha256": "ffc303c4cc4aa379633e65ec19ba8538318b27aacd1f3f4593c1a19d29fb5e53",
@@ -1235,7 +1235,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "jubjub-schnorr-1020.mjs": {
    "sha256": "d0d7243c152b2f8096308c335f9da6fecd5b45cdb6821028420d7c3fdd068c77",
@@ -1253,7 +1253,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "kernel-context.mjs": {
    "sha256": "eb7dc265b5d8352776d6b14566ec217e0d19202452d664cdc4b3006ef1926aed",
@@ -1262,7 +1262,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "language-version.sh": {
    "sha256": "5f79b2ba9d4abd813a2ecb900f19b7b6418a75c75ef5098704538dd32a6029ff",
@@ -1297,7 +1297,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "list-isempty-parity.mjs": {
    "sha256": "c1fc20d6f73b47adee8f65211dec2937456ae0ead42b97563be54d58cc94d5fd",
@@ -1343,7 +1343,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "merkle-capacity-32.mjs": {
    "sha256": "e91b05d6f55aea8a02eb67f366c59066955a232a716d8813ee481ed0036d55de",
@@ -1380,7 +1380,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 11
+   "seconds": 10
   },
   "mixed-fab-hash-to-curve.mjs": {
    "sha256": "eae0eef21a3ee01a50a4e4deccb585bc76689c0b5a88cc03de141700b6b01780",
@@ -1389,7 +1389,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "mixed-fab-persistent-hash.mjs": {
    "sha256": "28864a7c42c132e7a31036169ced049e37eda6808053d428df272878639a7123",
@@ -1407,7 +1407,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "mixed-record-cell-reset.mjs": {
    "sha256": "f3b7604fa54ae0b68a6ad4f8d64d2810c734fefc166105bfab201e51596b8727",
@@ -1434,7 +1434,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "module-type-exports.mjs": {
    "sha256": "ddf83582e554973ccdabda51690e6dec42dd6831fb725083b70b9cd1a9b3b885",
@@ -1454,7 +1454,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 8
+   "seconds": 7
   },
   "named-composite-constructor.mjs": {
    "sha256": "a0a7dc4e8d35a51c00089d6998331896e8b2625cc12aabc68cc714f91fed0e72",
@@ -1463,7 +1463,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "named-ecdsa-corpus.mjs": {
    "sha256": "c2d0dddfb01b123a78fe43b6c0e0c0d0f2cfd98058ce9dda1b67809b4d49af6a",
@@ -1472,7 +1472,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "named-enum-members.mjs": {
    "sha256": "604874b5becec7c04eab764dc8267a13a1e4dcd8bf5a86fa4a6dc6d356ea223f",
@@ -1481,7 +1481,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "named-fold-overloads.mjs": {
    "sha256": "b6e8cae8ff490e82a40481beaa9262457a07227886af47de7053a9e8b7ee6e55",
@@ -1510,7 +1510,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "narrow-byte-packing.mjs": {
    "sha256": "f77df4f0446f5c920517c0843fa7971c55d8ee055f2270c160b9843d7cc06e24",
@@ -1519,7 +1519,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "native-alias-wrapper-export.mjs": {
    "sha256": "f4172006f5847602589b8199e9e1d4d550a0562cb3ed9f36509863b8ba1998b7",
@@ -1613,7 +1613,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-aggregate-equality.mjs": {
    "sha256": "a2cfb097624bb9f882d39dadf889a2ba0b99f6c901681b3f24765f7229c272df",
@@ -1622,7 +1622,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-either-bundle.mjs": {
    "sha256": "aedd593a8b3beda277e9d239d2f8ce9fcaa088d5ae4321603604dd432c6f7416",
@@ -1631,7 +1631,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-either-return.mjs": {
    "sha256": "e0a45b7ec4b04b76d969507f03855b39c5b5c70f6b7aa0422f4a9bd6ed201c52",
@@ -1640,7 +1640,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-fixed-byte-record-map.mjs": {
    "sha256": "46db8b92917b055fa59ad022b4f76017ec85e4fffa3379470da7a0416c0e1937",
@@ -1704,7 +1704,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-maybe-input.mjs": {
    "sha256": "2115899c5266cc6c2f77dafbdefed72ada5b07de3410d53b72fb4f77b16edb89",
@@ -1713,7 +1713,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-maybe-uint.mjs": {
    "sha256": "56b8d70b038b8d6af0cfcc9b199bbbae2ecad5c294a7bff92c2174865b89ba3a",
@@ -1722,7 +1722,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-merkle-append-capacity.mjs": {
    "sha256": "f7597f6292ee32a7d2bd2d51cfa0920f450cb399301b45dce1cbe339fdf70c33",
@@ -1803,7 +1803,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-record-key-byte-values.mjs": {
    "sha256": "0355c5fbeacb222368aa1b29a170b86aee5be63011abaa186a712c3226c3c3b1",
@@ -1857,7 +1857,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-two-parent-record-key-values.mjs": {
    "sha256": "39c128631e99f80e5256f0397a5b5f37da5b24f0deda56dafae1705de58896c9",
@@ -1929,7 +1929,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "nominal-field-scalar-map.mjs": {
    "sha256": "959aace7affbc063b67c043573105e2bba8b12b375763384337de8f3728c5822",
@@ -1975,7 +1975,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nominal-scalar-serialization.mjs": {
    "sha256": "e0e895e1777fac6aacf960084e3703566a40230ea801dca462f723a310beba36",
@@ -1984,7 +1984,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "nominal-uint-equality.mjs": {
    "sha256": "a4e56b7217526ecdd9fc03e5d6a43df93e720cfe7a4385459e2d15e7160badd0",
@@ -2012,7 +2012,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 6
+   "seconds": 5
   },
   "nonbinary-uint-conditional.mjs": {
    "sha256": "7224324fedda9e2bbb73162f47bec4957676dfd140bbf9115299128d0faffa7d",
@@ -2040,7 +2040,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 4
+   "seconds": 3
   },
   "opaque-bytes.mjs": {
    "sha256": "a4fd1b9327c766c3771c09dbbc6b10c29894281f553b6b04a0f0da86f3203a6f",
@@ -2085,7 +2085,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "opaque-equality.mjs": {
    "sha256": "1f2dd882df3598580d57761865d879bf6cf1fb2d497d8b53fff8fbc019bc5620",
@@ -2103,7 +2103,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "opaque-lists.mjs": {
    "sha256": "3daaa59e1052dc32a99cca0d0578322df9cc494aa459654a5e98046c1f93b7de",
@@ -2121,7 +2121,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "opaque-module-cells.mjs": {
    "sha256": "1ccc33498dc112a4ca1bcf70c4f0ab3d743a18487c861f9e1f8769c76e601438",
@@ -2148,7 +2148,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "ordered-constructor-counter-read.mjs": {
    "sha256": "5212c69f751162cba12d73a0fcfba872e2487e52e20842143ec5f95ee302b900",
@@ -2223,7 +2223,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "p256-wire-roles.mjs": {
    "sha256": "c2717478b4df976f27fbff7b166203e3e7f4b2da0c00ed4c2dfc7e361ed1726f",
@@ -2250,7 +2250,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "paired-sequence-fold.mjs": {
    "sha256": "0c0e5f941ae961ba6fca86b91ea6635ca84855afb3167db3c36dcb437f38e114",
@@ -2287,7 +2287,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "projected-bytes-witness.mjs": {
    "sha256": "6fd80b07383de53f9d06f973161bc6efef9cd1ddabb7386d16bc01888dfb29cd",
@@ -2296,7 +2296,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "public-address-value.mjs": {
    "sha256": "15969950da2656dab50b2894604d13ad7e1390fc07deec00532219c86f560fb9",
@@ -2305,7 +2305,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "public-module-aliases.mjs": {
    "sha256": "5b9256bee75d64635a7a30b9b7ef6760b7de20cc3c01753d849eb8bcfee89e3e",
@@ -2314,7 +2314,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "pure-helpers.mjs": {
    "sha256": "f7ebf0043cf5064b631d3507abe2fdd24150b7a0c220901a988302b9798d448e",
@@ -2323,7 +2323,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "qualified-field-helper.mjs": {
    "sha256": "02e08b6b8394f49f1fd72e77812eb033056e429cd701debb5f4e4fb0746375ce",
@@ -2341,7 +2341,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "raw-partial-claims.mjs": {
    "sha256": "3827b714a7d02ae8135937e1a3966e3cd34e092246ed5f263ff0a10da2459676",
@@ -2350,7 +2350,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "raw-shielded-claims.mjs": {
    "sha256": "fecd6f0d36eea9d79debf58fe91577612f8c6fcaa89262de8601bb640a78cbc9",
@@ -2368,7 +2368,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "readable-conditional-field.mjs": {
    "sha256": "3b6bbc009249cd1e7c6273edac4b56bd95f38359c82171f06e98c20fab3c6fce",
@@ -2423,7 +2423,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "readable-iteration.mjs": {
    "sha256": "f446a6f98f41baa64075f0694388fd2e9c2002773b50764bde06e675839236c7",
@@ -2459,7 +2459,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "receive-unshielded.mjs": {
    "sha256": "8929321419e243eed90547d3c2084db5a2ef73426dcad4b8e7ade5c9e149ff59",
@@ -2504,7 +2504,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "record-list-snapshot-head.mjs": {
    "sha256": "7f18233d7cc71aa1399076782924d03bc0465a57008cdc9c22b1388b466b5d72",
@@ -2550,7 +2550,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "root-fixed-byte-record-map.mjs": {
    "sha256": "cb7e0adeea1d89b6363af9f0f25b842aa3ecf3efcf3e3666de1cf4d0a4788675",
@@ -2586,7 +2586,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "scalar-maybe-authoring.mjs": {
    "sha256": "928d91ff9188ef8528a3ab88a20e8b50f8d91bc31a18bec456c19d45b8f43d94",
@@ -2595,7 +2595,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "scalar-transient-hash.mjs": {
    "sha256": "124e772bb1d884ac618b07d61af583bdfc663c94fc5fd9b3c9235b1617832e82",
@@ -2604,7 +2604,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "scoped-generic-helper.mjs": {
    "sha256": "cc6f5e3ffa6f5b41767cd237d1a64bd89b93dcdc8e551b97dcc28c7d2057e604",
@@ -2667,7 +2667,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "secp256r1-scalar-snapshot-path.mjs": {
    "sha256": "9c180b9c9929abc56db67047b732ee695cf8132dc9340af79cd1a0d6650b67de",
@@ -2705,7 +2705,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "selected-record-list-reset.mjs": {
    "sha256": "04ce326b01bed7407ea42334ae3c39e4e0272a799d20e69ffd1c2d645c80e43f",
@@ -2723,7 +2723,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "shielded-mint-recipient.mjs": {
    "sha256": "d504391d3e2de0d5becce0bd55aff31824bbcd24e56282c9c80b6d084135cbd0",
@@ -2759,7 +2759,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 326
+   "seconds": 281
   },
   "source-tools.mjs": {
    "sha256": "22f1d09046a443592896d256e87276247ff10262e79657fd7d82eed5719ca95e",
@@ -2768,7 +2768,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "standalone-mints.mjs": {
    "sha256": "854c9d222a758c8c347b9b0ab31a9a832588637f6bd997487e55632dd7b803e2",
@@ -2835,7 +2835,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "swift-generic-record-map.mjs": {
    "sha256": "b359ee22a3f6ca68b17379757b207b6d4843d3836b9f3edcc49bf229e29aa478",
@@ -2981,7 +2981,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "uint8-subtraction-fold-tail.mjs": {
    "sha256": "4c0fe07b31725206e3b7572103e4fb44e924af6dff857f42dbcf64374c5927f4",
@@ -2990,7 +2990,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "unknown-record-field.mjs": {
    "sha256": "e8a6a7de68c6addf246197a291ba3d6dff6ec58e1b40f14d60e1e77cc4a5db7e",
@@ -3000,7 +3000,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 12
+   "seconds": 9
   },
   "unshielded-full-width-send.mjs": {
    "sha256": "4699dc0af04fced5408017aebaec1f955cc66feff0bc1abca5cb277b0b7b44a2",
@@ -3057,7 +3057,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "utf8-byte-literals.mjs": {
    "sha256": "e4fa42d2a160dacdb00330a6ad7d2e85ece82fa31e9b9b958eeecc9af5ca7cf7",
@@ -3122,7 +3122,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "witness-gate-short-circuit.mjs": {
    "sha256": "5b6192539ca4cf864492404b891dfc70fb4b6882016ceaf961b7b22549d3a1a7",
@@ -3131,7 +3131,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "witness-visibility.mjs": {
    "sha256": "f919c20e487bf6daccb90012e0c8c9260f01dd5cf2b9ee80ee368335acdf7b2c",
@@ -3149,7 +3149,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "zero-only-uint-codec.mjs": {
    "sha256": "e87c3ed91eba91797482f186a4fbdddb2279b228a766e1a173b0b4c6436a2627",
@@ -3158,7 +3158,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "zero-only-uint-multiply.mjs": {
    "sha256": "b0408a3c593e2be553d69df7840d5d536e8a9b7e8915aa840a34a4585fb8e7e0",
