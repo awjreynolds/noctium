@@ -1050,7 +1050,8 @@ class Commands(unittest.TestCase):
                 ("program", "scripts/check-native-220.py", "docs/compatibility/native-220.json")):
             with self.subTest(how):
                 self.assertIn(ROOT / file, reads(f"run {script} {{output}}"))
-        self.assertEqual([p for p in reads("bash tests/disclosure-cli.sh") if ".lake" in p.parts], [])
+        inputs = reads("bash tests/disclosure-cli.sh")
+        self.assertEqual([p for p in inputs if ".lake" in p.relative_to(ROOT).parts], [])
 
     def failures(self, step, folder, passes=True):
         """Replay a row that has one command and one named check."""
