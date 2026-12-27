@@ -42,6 +42,12 @@ private def Call.failureSpan (call : Call) (ctx : EvalContext) (before : LedgerS
 structure Record where
   json : Lean.Json
   changes : Unit → List Lean.Json
+  refusalMessage : Option String := none
+
+def Record.localnetJson (row : Record) : Lean.Json :=
+  match row.refusalMessage with
+  | some message => row.json.setObjVal! "message" (.str message)
+  | none => row.json
 
 abbrev Check := StateT (Array Record) (Except String)
 
@@ -184,18 +190,18 @@ private inductive CallFailure where
   | expectation (diagnostic : String)
 
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
-    (expect : Except String (EvalEnv × LedgerState) → Except CallFailure Unit) :
+    (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
   let result := call.entry.run ctx call.inputs before
   match expect result with
-  | .ok _ =>
+  | .ok message =>
     let (outputs, after) := result.toOption.getD ([], before)
     let record ← liftM (m := Except String) do
       pure (Lean.Json.mkObj [
         ("operation", .str call.entry.name), ("inputs", ← valuesJson call.inputs),
         ("before", ← stateJson before), ("after", ← stateJson after),
         ("outputs", ← valuesJson outputs), ("refused", Lean.toJson result.toOption.isNone)])
-    modify (·.push ⟨record, fun _ => call.changes ctx before⟩)
+    modify (·.push ⟨record, fun _ => call.changes ctx before, message⟩)
     return (after, result.toOption.isNone, outputs)
   | .error failure =>
     let span := match result with
@@ -218,7 +224,9 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
 def Call.check (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except String (EvalEnv × LedgerState) → Except String Unit) :
     Check (LedgerState × _root_.Bool) := do
-  let (after, refused, _) ← call.checked ctx before fun result => (expect result).mapError CallFailure.evaluator
+  let (after, refused, _) ← call.checked ctx before fun result => do
+    (expect result).mapError CallFailure.evaluator
+    return none
   return (after, refused)
 
 structure SequenceResult where
@@ -497,13 +505,15 @@ private def perform (before : Snapshot) (action : Action) (expected : Expectatio
   let (after, refused, outputs) ← action.request.checked context before.ledger fun result => do
     match expected, result with
     | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted")
-    | _, .ok _ => pure ()
+    | _, .ok _ => return none
     | .either, .error reason =>
       unless refusals.contains reason do throw (.evaluator reason)
+      return some ((action.message before.ledger reason).getD reason)
     | _, .error reason =>
       let some actual := action.message before.ledger reason | throw (.evaluator reason)
       let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)")
       unless wanted == actual do throw (.expectation s!"expected refusal: {wanted}, actual: {actual}")
+      return some actual
   if let some args := before.deployment then
     let encoded ← liftM (valuesJson args)
     modify fun rows => rows.modify (rows.size - 1) fun row =>
@@ -581,7 +591,7 @@ private def recordSequence (initial : Snapshot) (calls : List Action) : Check Un
   let mut previous : Option Lean.Json := none
   for action in calls do
     state := (← perform state action .either).1
-    let some ⟨row, _⟩ := (← get).back? | throw "missing sequence call"
+    let some ⟨row, _, _⟩ := (← get).back? | throw "missing sequence call"
     if let some prior := previous then
       unless (prior.getObjVal? "after").toOption == (row.getObjVal? "before").toOption &&
           (prior.getObjVal? "walletAfter").toOption == (row.getObjVal? "wallet").toOption &&

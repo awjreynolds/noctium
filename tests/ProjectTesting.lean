@@ -203,6 +203,25 @@ test_interface Reward
 
 private def claim (base : Nat) := Reward.claim (base := base) (bonus := 3)
 
+private def localnetTrace : Check Unit := do
+  let initial ← Reward.deploy
+  let paid ← call initial (claim 9)
+  let kept ← refuse paid "reserve too low" (claim 99)
+  discard (refuse kept "empty base" (claim 0))
+
+#guard match localnetTrace.run #[] with
+  | .error _ => Bool.false
+  | .ok (_, rows) =>
+    rows.all (fun row => (row.json.getObjVal? "message").isOk == Bool.false) &&
+    rows.toList.map (fun row => (row.localnetJson.getObjValAs? String "message").toOption) ==
+      [none, some "reserve too low", some "empty base"]
+
+#guard match (trial generated).check.run #[] with
+  | .error _ => Bool.false
+  | .ok (_, rows) =>
+    rows.toList.filterMap (fun row => (row.localnetJson.getObjValAs? String "message").toOption) ==
+      List.replicate 6 "state transition guard failed"
+
 #guard (unit "typed outputs" do
   let initial ← Reward.deploy
   unless Reward.claim.amount initial == none do throw "output before call"
