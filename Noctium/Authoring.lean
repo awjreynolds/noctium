@@ -4575,14 +4575,13 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
         logicalEnv := logicalEnv ++ [(input.name, input.ty, value)]
       let mut logicalOutputAliases : List (String × Ty × Name) := []
       let mut nominalUIntOutputs : List (String × NominalUIntType) := []
-      let bytes32Bindings := if grouped then
-          (authoredOutputs.filter (·.value.type == .scalar (.bytes 32))).map fun item =>
-            (item.name, item.bindingName)
-        else []
+      let bindingOf := fun (item : AuthoredOutput) => if grouped then some item.bindingName else none
+      let mut outputNames : List LeafTrace.OutputName := authoredOutputs.map fun item =>
+        {name := item.name, binding? := bindingOf item}
       unless scalarReturnBindings.isEmpty do
         let nominalOutputs := authoredOutputs.filterMap fun item =>
           item.value.nominalUInt.map fun nominal => (item.name, nominal)
-        return ([], [], bytes32Bindings, nominalOutputs)
+        return ([], [], outputNames, nominalOutputs)
       let defineAlias (item : AuthoredOutput) (ty : Ty) (value : TSyntax `term) : CommandElabM Name := do
         let suffix := s!"__logicalOutput_{item.ordinal}_{item.name}"
         let aliasName := generatedName fullName suffix
@@ -4633,6 +4632,8 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
           unless fields.length == layout.checked.value.leafCount do
             throwErrorAt stx "circuit output layout exceeds the compiled Native fields"
           remaining := rest
+          outputNames := outputNames ++ fields.zipIdx.map fun (name, position) =>
+            {name, binding? := bindingOf item, leaf? := some (position, fields.length)}
           if let some nominalUInt := item.value.nominalUInt then
             let [physicalName] := fields
               | throwErrorAt stx "nominal UInt scalar output must have one Native field"
@@ -4691,7 +4692,7 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
               (item.name, nominalUInt), (physicalName, nominalUInt)]
         unless remaining.isEmpty do
           throwErrorAt stx "circuit output layout did not consume the compiled Native fields"
-      pure (logicalOutputAliases, registeredAggregates, bytes32Bindings,
+      pure (logicalOutputAliases, registeredAggregates, outputNames,
         nominalUIntOutputs.eraseDups)
     let signatureTerms ← witnesses.mapM quoteSignature
     let signatureTerms := signatureTerms.toArray

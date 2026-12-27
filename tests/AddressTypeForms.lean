@@ -262,7 +262,10 @@ noctium_contract MixedLetRefused where
   end
 end
 
-/-- error: claimUnshieldedCoinSpend cannot determine one address type for this value -/
+/--
+error: Noctium expression type mismatch. Expected Bytes32, found Native.
+help: Supply a Bytes32 value. For a map key, match the type before =>.
+-/
 #guard_msgs in
 noctium_contract ByteOfNumberRefused where
   cell total : Native

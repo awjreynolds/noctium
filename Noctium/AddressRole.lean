@@ -141,21 +141,21 @@ private def encoded (value : LeafTrace) : Ty → Nat → LeafTrace
   | .bytes size, length => value.append size (length - size) .raw
   | _, length =>
     if value matches .raw then .raw
-    else ofBytes (value.leaf :: List.replicate (length - 1) .raw)
+    else match value.leaf with
+      | .undetermined => ofBytes (List.replicate length .undetermined)
+      | origin => ofBytes (origin :: List.replicate (length - 1) .raw)
 
 private def numberFromBytes (value : LeafTrace) (type : Ty) (length : Nat) : LeafTrace :=
   let belowEveryFieldOrder := length < 32
   let onlyOneByteFits := Wire.scalarWidth type == some 1
   match value.origins length with
   | first :: rest =>
-    if !rest.all (· == .raw) then .raw
-    else if first == .raw || belowEveryFieldOrder || onlyOneByteFits then
+    if rest.all (· == .raw) && (first == .raw || belowEveryFieldOrder || onlyOneByteFits) then
       ofOrigins (.scalar type) [first]
     else .leaves (.scalar type) [.undetermined]
   | [] => .raw
 
-/-- An operation that moves bytes keeps their origins. Any other one computes new bytes. -/
-private def ofBytesOp : Helpers.BytesOp → List LeafTrace → LeafTrace
+def ofBytesOp : Helpers.BytesOp → List LeafTrace → LeafTrace
   | .concatBytes left right, [first, second] => first.append left right second
   | .sliceBytes _ start stop, [value] => value.slice start stop
   | .reverseBytes _, [value] | .reverseBytes32, [value] => value.reverse
@@ -263,18 +263,27 @@ private def ofExport (program : Helpers.Program) (exportName : String) :
     (parameters.map (·, .raw)) declaration.body
   (traces, joinAll returned)
 
-end LeafTrace
+structure OutputName where
+  name : String
+  binding? : Option String := none
+  leaf? : Option (Nat × Nat) := none
 
-/-- The outputs of an exported declaration whose Bytes32 value is not raw. `bindings` gives the
-program name for each output of a group. -/
-def Bytes32Role.ofOutputs (program : Helpers.Program) (exportName : String)
-    (outputs : List (String × Ty)) (bindings : List (String × String) := []) :
-    List (String × Bytes32Role) :=
-  let (traces, returned) := LeafTrace.ofExport program exportName
-  let direct := (outputs.filter fun (name, ty) =>
-    ty == .bytes 32 && (bindings.lookup name).isNone).map fun (name, _) => (name, returned.role)
-  let grouped := bindings.map fun (name, binding) =>
-    (name, ((traces.lookup binding).getD .undetermined).role)
-  (direct ++ grouped).filter (·.2 != .raw)
+def ofOutputs (program : Helpers.Program) (exportName : String) (outputs : List String)
+    (described : List OutputName := []) : List (String × LeafTrace) :=
+  let (traces, returned) := ofExport program exportName
+  let leafOf := fun (position : Nat) =>
+    if outputs.length == 1 then none else some (position, outputs.length)
+  let others : List OutputName := (outputs.zipIdx.filter fun (name, _) => described.all (·.name != name)).map
+    fun (name, position) => {name, leaf? := leafOf position}
+  (described ++ others).filterMap fun output =>
+    let value := match output.binding? with
+      | none => returned
+      | some binding => (traces.lookup binding).getD .undetermined
+    let trace := match output.leaf? with
+      | none => value
+      | some (position, count) => ofBytes [(value.origins count).getD position .undetermined]
+    if trace matches .raw then none else some (output.name, trace)
+
+end LeafTrace
 
 end Noctium
