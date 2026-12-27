@@ -8,7 +8,7 @@ fn always_on_rewrites_keep_both_verdicts() -> Result<()> {
         // A payment of 300, the largest accepted amount, then 301.
         (
             "AggregateSerialization.Codec.inspectPayment",
-            frame_inputs(&[44, 1, 1, 0, 1, 1, 12, 42, 200, 255]),
+            frame_inputs(&wire_frames("payment")?.0),
             Some("Failed direct assertion"),
         ),
         // A private payload, then one with a changed limb and the same commitment.

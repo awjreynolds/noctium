@@ -27,7 +27,7 @@ fn rewrite_relation(directory: &std::path::Path, operation: &str) -> Result<IrSo
 fn inspect_payment_modes_reject_at_the_kept_comparison() -> Result<()> {
     let root = PathBuf::from(std::env::var("NOCTIUM_REWRITE_DIR")?);
     let operation = "AggregateSerialization.Codec.inspectPayment";
-    let inputs = frame_inputs(&[44, 1, 1, 0, 1, 1, 12, 42, 200, 255]);
+    let inputs = frame_inputs(&wire_frames("payment")?.0);
     let execution = rewrite_case(&root.join("default"), operation, &inputs)?;
     // The first two private bytes encode the amount 300, the largest accepted value.
     assert_eq!(execution.preimage.private_transcript[0], Fr::from(44u64));

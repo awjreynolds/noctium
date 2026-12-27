@@ -1,5 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
+#[path = "common/wire_frames.rs"]
+mod wire_frames;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -25,6 +27,7 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 use transient_crypto::proofs::{ParamsVerifier, Zkir};
+use wire_frames::wire_frames;
 
 fn artifact_root() -> Result<PathBuf> {
     Ok(std::env::var("NOCTIUM_AGGREGATE_WIRE_ARTIFACTS")?.into())
@@ -161,16 +164,33 @@ fn aggregate_wire_matches_compact_reference() -> Result<()> {
             ContractAddress::default(),
         )
     };
-    let frame = [44, 1, 1, 0, 1, 1, 12, 42, 200, 255];
-    let result = run(&frame)?;
+    let (frame, padded_frames) = wire_frames("payment")?;
+    let mut result = run(&frame)?;
     check(&result, &circuit)?;
     let expected = bytes(&[44, 1, 1, 0, 1, 1, 12, 42, 0, 0]);
     assert_eq!(result.returns_json()["encoding"], expected);
     let host_result = wire_session(&control, "transcode", frame_inputs(&frame))?.advance()?;
     assert_eq!(host_result["status"], "completed");
     assert_eq!(host_result["result"], expected);
+    for padded in &padded_frames {
+        refused(run(padded), "unsigned value outside declared type");
+        assert_eq!(
+            wire_session(&control, "transcode", frame_inputs(padded))?.advance()?["status"],
+            "failed"
+        );
+        let original = result.preimage.private_transcript.clone();
+        result.preimage.private_transcript = padded
+            .iter()
+            .map(|byte| Fr::from(u64::from(*byte)))
+            .collect();
+        refused(
+            result.preimage.check(&circuit),
+            "Equality constraint failed",
+        );
+        result.preimage.private_transcript = original;
+    }
     for (offset, value) in [(0, 45), (2, 2), (5, 2)] {
-        let mut invalid = frame;
+        let mut invalid = frame.clone();
         invalid[offset] = value;
         assert!(run(&invalid).is_err(), "invalid byte at offset {offset}");
         assert_eq!(
@@ -193,7 +213,7 @@ fn named_payment_return_uses_the_committed_record_layout() -> Result<()> {
         serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
     let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
-    let frame = [44, 1, 1, 0, 1, 1, 12, 42, 200, 255];
+    let frame = wire_frames("payment")?.0;
     let inputs = frame_inputs(&frame);
     let expected = expected_payment();
     let run = |plan: &Plan, inputs: &BTreeMap<String, Json>| {
@@ -216,7 +236,7 @@ fn named_payment_return_uses_the_committed_record_layout() -> Result<()> {
     assert_eq!(host_result["status"], "completed");
     assert_eq!(host_result["result"], expected);
     for (offset, value) in [(0, 45), (2, 2), (5, 2)] {
-        let mut invalid = frame;
+        let mut invalid = frame.clone();
         invalid[offset] = value;
         let invalid = frame_inputs(&invalid);
         refused(
@@ -253,7 +273,7 @@ fn mixed_payment_returns_keep_their_own_fields() -> Result<()> {
     let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
     let circuit = IrSource::load(fs::File::open(root.join(format!("{name}.zkir")))?)?;
     let state = create_state(&plan, &BTreeMap::new())?;
-    let inputs = frame_inputs(&[44, 1, 1, 0, 1, 1, 12, 42, 200, 255]);
+    let inputs = frame_inputs(&wire_frames("payment")?.0);
     let mut execution = prepare(
         &plan,
         &inputs,
@@ -337,8 +357,7 @@ fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
         ("comparison", 9u8, COMPARISON_RELATION_SHA256, K9_SRS_SHA256),
     ];
     let expected_name = "AggregateSerialization.Codec.inspectPayment";
-    let frame = [44, 1, 1, 0, 1, 1, 12, 42, 200, 255];
-    let inputs = frame_inputs(&frame);
+    let inputs = frame_inputs(&wire_frames("payment")?.0);
 
     let default_impact = fs::read(
         root.join("default")
@@ -476,7 +495,7 @@ fn aggregate_results_bind_the_caller_to_the_callee() -> Result<()> {
     let callee_state = create_state(&callee_plan, &BTreeMap::new())?;
     let callee_execution = prepare(
         &callee_plan,
-        &frame_inputs(&[44, 1, 1, 0, 1, 1, 12, 42, 200, 255]),
+        &frame_inputs(&wire_frames("payment")?.0),
         &callee_state,
         &INITIAL_PARAMETERS,
         callee,
@@ -558,7 +577,7 @@ fn decoded_fields_drive_approval_without_returning_the_record() -> Result<()> {
             ContractAddress::default(),
         )
     };
-    let frame = [44, 1, 1, 0, 1, 0, 12, 42, 200, 255];
+    let frame = wire_frames("approval")?.0;
     let mut result = run(&frame)?;
     check(&result, &circuit)?;
     assert_eq!(
@@ -569,7 +588,7 @@ fn decoded_fields_drive_approval_without_returning_the_record() -> Result<()> {
     assert_eq!(host_result["status"], "completed");
     assert_eq!(host_result["result"], "42");
     for (offset, value) in [(2, 0), (4, 0), (5, 1)] {
-        let mut denied = frame;
+        let mut denied = frame.clone();
         denied[offset] = value;
         assert!(run(&denied).is_err());
         assert_eq!(

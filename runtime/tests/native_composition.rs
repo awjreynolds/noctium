@@ -9,6 +9,9 @@ mod node_refusal;
 mod recorded_receipt;
 #[path = "common/refusal.rs"]
 mod refusal;
+#[cfg(feature = "localnet")]
+#[path = "common/wire_frames.rs"]
+mod wire_frames;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::{ContractDeploy, INITIAL_PARAMETERS, LedgerState, ProofPreimageVersioned};
@@ -1219,7 +1222,7 @@ fn run_local_composition(case: LocalCase) {
                     ]),
                     BTreeMap::from([(
                         "frame".into(),
-                        json!({"kind":"bytes","values":[44,1,1,0,1,1,12,42,200,255]}),
+                        json!({"kind":"bytes","values":wire_frames::wire_frames("payment").unwrap().0}),
                     )]),
                 )
             } else if interface {
