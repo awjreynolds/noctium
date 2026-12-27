@@ -1083,7 +1083,344 @@
     "C-ADT-MAP-INSERTCOIN": {
       "reason": "Offline key checks do not show a Native key on the ledger or insertion below 14 parents. Keep this revised domain open for replay and review.",
       "unverifiedRowSha256": "1e45e2d39fe88d5720c2ed68eef1a59467e1ef399fee7cf0ea9cffd07c1948b3",
-      "publishedRowSha256": "4d83ff95e762dd792f092c4bd8c31a2e6199b32559bd70e60b5adf2e4264c83e"
+      "publishedRowSha256": "f994e7d55005944f7006ecbf315de60813522fa108dd09751256170ff8dc4cfa",
+      "correctedRowSha256": "4d83ff95e762dd792f092c4bd8c31a2e6199b32559bd70e60b5adf2e4264c83e"
+    }
+  },
+  "corrections": {
+    "C-ADT-CELL-WRITE": {
+      "baseSha256": "e9a32915df18c252006046929b82795ae692f704c2e642c6c2c9903f96c25f06",
+      "correctedSha256": "7091ed51271e670aae95fce8360c3e374884837face2125345436a56981100ec"
+    },
+    "C-ADT-CELL-WRITECOIN": {
+      "baseSha256": "b1e1808e5b37d442ca8deac608257f7d9c0400691b74465f83a1d1b62a65ac6a",
+      "correctedSha256": "eee4d62fddb5e2cfa29dafb124467ba46786d87a344c2b3024b27671793ed0f3"
+    },
+    "C-ADT-COUNTER-DECREMENT": {
+      "baseSha256": "4783f95ccd2c959b2350a32e48c23f7e9109e8e7091961dd6d84ebda596fe75e",
+      "correctedSha256": "66c89e5a35f0fbf608230010e9f3a40778373d4bac9f9b2521d0803f3e62bbbf"
+    },
+    "C-ADT-COUNTER-READ": {
+      "baseSha256": "b016fe493ce45d6819349fecbb69790d20ed4a66cbd43ca4bf8e81b18d359877",
+      "publishedSha256": "93f0845049b749431d8263ca3d2d40aa57fc096f2185161f504eda34fada2f07",
+      "correctedSha256": "f249af7b20867da7bdd908a9ee884be264b7f9ed53b566dfd4aecb9b320dc89c"
+    },
+    "C-ADT-COUNTER-RESETTODEFAULT": {
+      "baseSha256": "a04d3dd00d44714434855be58f80ceeb83206067283751d60f4f2395dfc20f7a",
+      "correctedSha256": "2eca0eb83f20976dec64c21624ba0f75726319e1e0ebb783ef4550ee00986e2b"
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTHASH": {
+      "baseSha256": "03bb6f64501ee79ec4f2d5ccdca0a77a691b4ebec205d54437c117ef04a05a83",
+      "correctedSha256": "83abe8298caf7b1e710160f4b6cecaf1de6f5c6cd3f9c1d1abbf54ea36495f00"
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTHASHINDEX": {
+      "baseSha256": "65794c37e0d288342634ab2606a8eae99610423d7fd84ecadb0c11a947184a25",
+      "correctedSha256": "8e711637a2dbb1c5d68469c54030fd1321535f1891f6aef18a0dcad437f5a51f"
+    },
+    "C-ADT-KERNEL-CALLER": {
+      "baseSha256": "4a03f39ff2e26914af4dc18cfd7919022e319caafca2df8fd08efdc1c4e1e0b7",
+      "correctedSha256": "c959fedd7f5c056d27d6ed8e6c3b4d19127d1c4f749d2def1f289b78c96a8991"
+    },
+    "C-ADT-KERNEL-CLAIMCONTRACTCALL": {
+      "baseSha256": "36d85aecc56c5be33f7bceef56d2e3355bcb0bfd8a91dd17e6dbad95bff963b4",
+      "correctedSha256": "5fccdc1b4a19add9f1641cc0523f76ff8c95713f7182a7f036bf6520f3a77f4c"
+    },
+    "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND": {
+      "baseSha256": "e6367f04960a7c8e6a2224189f5947f348518630107f05f9b69c4ceb76628735",
+      "correctedSha256": "298dcc61d60fd2a1eb8a4b1f1e6d63444e465ac60c87576cacc9c47d1e084221"
+    },
+    "C-ADT-KERNEL-CLAIMZSWAPCOINRECEIVE": {
+      "baseSha256": "54bb0ccbb0eee329701ccf5df28740409b300f53e35ee0e882090619ebe481ab",
+      "correctedSha256": "ac033a7f3aac9d1bfe068a50b28592e9ce418bfadcceb6072f1803e58d95fe96"
+    },
+    "C-ADT-KERNEL-CLAIMZSWAPCOINSPEND": {
+      "baseSha256": "d408f78509d67e96f2f00bc0957a96b07c7f831ef238783898d9bf2d70ef9514",
+      "correctedSha256": "5822f1911f59abc34f6db9b67e9855fd0af18ac5de28cc8e79e14c35eef4baee"
+    },
+    "C-ADT-KERNEL-CLAIMZSWAPNULLIFIER": {
+      "baseSha256": "458e6c4cfd754139091b7cbc9f7987bd88163391312ad50dad6c29bb487b2349",
+      "correctedSha256": "55df381629fdcb7a88252e529196c84f452057bf6947b97a93394e2fd63336ca"
+    },
+    "C-ADT-LIST-HEAD": {
+      "baseSha256": "5c93901e05c1a58fba388c2dc2323d52a2563c8b45b2f3bb9faa33f4a97a8ddc",
+      "correctedSha256": "95fea4233bf221514e86f1218a4ea021309f5f70ecbf95869817af29da5b3836"
+    },
+    "C-ADT-LIST-ITERATOR": {
+      "baseSha256": "94bf9634a456d8d46a868d489244e57a6b04582ebf472d211d6865a86a7a80eb",
+      "publishedSha256": "632f2a88ad2218e748fec81688ba4bc1a80ab2bfa67bc70d8245b3fa83ec02aa",
+      "correctedSha256": "a6f703a15ca6f330328b2bdcd805c352c45929fd2b88161793e14937cd2dd309"
+    },
+    "C-ADT-LIST-PUSHFRONT": {
+      "baseSha256": "31c0dc9320f60e62382122af76a4fad16dae1bb694be5564bb3af3df4a1f6ab6",
+      "correctedSha256": "930b9c6ae8f7cadb4c4eceac5450077034d3a0e6b279cf51fda4857421918c85"
+    },
+    "C-ADT-MAP-INSERTCOIN": {
+      "baseSha256": "64841227568e728ec64ac8e20a24f072382aec2d99a24059c8945b5583917e5a",
+      "publishedSha256": "d1e53b0e1d06d52c771113e485de341a73e94361926b4909ea9e6428ae34f9a8",
+      "correctedSha256": "7dc54745e47ddff68f7b046be43f52e7361629f74bf81d0be6e324ad1d9e5703"
+    },
+    "C-ADT-MERKLETREE-INSERTHASHINDEX": {
+      "baseSha256": "5dca8191f7ba48f46ffb0d3f76d5006240d08896d58a2a38e021d439168ffab1",
+      "correctedSha256": "90514ac65573238f1e8d3fec172c0dbc2ac789d8ed7d9458d8257c2894f35b96"
+    },
+    "C-ADT-SET-INSERTCOIN": {
+      "baseSha256": "80e6b1cd93b5567a69b11a5d51ac98014d253b47f8349482124546ef3c74e586",
+      "correctedSha256": "25ef9d65a2787d7185b7962e1f30112e8f1c1484ff38ad6da6871d236ae8bab2"
+    },
+    "C-ADT-SET-MEMBER": {
+      "baseSha256": "b5df3eb5474c501ba84a8533fb95eb631e945e1ad18ba3cfb87040e1d98d296a",
+      "correctedSha256": "3aaebc634eccb4d3f98a524a1c3aa9fee6eceea986e4cc82e95a4cf3776c341b"
+    },
+    "C-ARTIFACT-MANIFEST": {
+      "baseSha256": "f33dc503deeefffff5471ef7f56fa3597e247becd3908c7f9b8ec54efcdbbcaf",
+      "correctedSha256": "85d056d0ff7d19f790b4a4cf896b015cac62771f0487954cb07817f0c1cc4b40"
+    },
+    "C-CONTRACT-CALL": {
+      "baseSha256": "e5fecf86c7768c3364b369a2b04a6f82c2493ec90c1180391681196894a0cd37",
+      "correctedSha256": "8040a117d7b96be006547243a75b2dc6f813dbc8d307b0f3a25fd3a185c5b177"
+    },
+    "C-DIAGNOSTIC": {
+      "baseSha256": "5544f747a8c8dde2cf152b5c7e1867c2c133eda0b6f52c00a75822a77a2b3d5c",
+      "correctedSha256": "b1705c1e166fbd81249b06367e72b7bc6898e64918aa3dcad0bffde32eb4aa53"
+    },
+    "C-LANG-ASSERT": {
+      "baseSha256": "5308f6637720ecf94842c229bf4494b4c3e58f9a2a4d1dc8b4291e29cc805fff",
+      "correctedSha256": "c4d72e0c9c4ce08c73e02dc771a706ee7ef0ba7f1367fc0161887df46b71a62e"
+    },
+    "C-LANG-BYTES": {
+      "baseSha256": "61b225b60524ce2a144f86931c97d2f66c715055efed94ac79bd25dad85ee350",
+      "correctedSha256": "e9579ef3936c04164f2916739a45f711248a75c667bb745bee15237da3ad2f6f"
+    },
+    "C-LANG-DEFAULT": {
+      "baseSha256": "22e836688aee9f6d924018888e75931642ab7e2b21eb38dcd8c424f1435fc1b3",
+      "correctedSha256": "57151ecf4b73d3b1c6e26123a56422a5f3beee9f9d9a65bfffd1fea1750ebf0c"
+    },
+    "C-LANG-FUNCTION": {
+      "baseSha256": "f15d2f242def728874c2dc40e38891c509504ca86d3a0057842f100bdd3f036a",
+      "correctedSha256": "69870d6b8fe33432d700975497f3f890796767f7ed5cc53415bc20e2087475df"
+    },
+    "C-LANG-GENERICS": {
+      "baseSha256": "c615969784f931fc5f7a901841915669420f35d18038cbd3ac8ba37f1c9683f6",
+      "correctedSha256": "1b0a20f5487176d7079093c807045ad3b924c4e48dc020d7edea41d21b712336"
+    },
+    "C-LANG-LOOP": {
+      "baseSha256": "2c8ddbd21f587691a241f0327a494d041baef53953b687bd569656429c7ad729",
+      "correctedSha256": "c343765403bf5f33b6903037bc2e23b2b7448ad23bf59a33bb93e49bd57a462a"
+    },
+    "C-LANG-MODULE": {
+      "baseSha256": "bc5dc4450d983e234e4015ae7e4ac0ae0806c451e003782318e4184af0d28543",
+      "correctedSha256": "c9d7c0ecba5f55e67a7f0efab3f24856fdde752c01c5db339b6f36d37b9d7d61"
+    },
+    "C-LANG-PRAGMA": {
+      "baseSha256": "6eb2f1f129186dcea32df8f07237f4a79af74e263ba7319df31009c839869248",
+      "correctedSha256": "07378dfda03bcad998a8d7b0e3c523e26ec383b7d51e5f72ad38f9ab8606f39f"
+    },
+    "C-LANG-SCOPE": {
+      "baseSha256": "44d611d32967e7bbb6677973af836770b682c8ca10d9ec2a7527ed17ed9b02e0",
+      "correctedSha256": "668e8c3ac255d441fedf836dd9d2634c6e31a1318ef7179e0bca8d82885ad98b"
+    },
+    "C-LANG-SELECT": {
+      "baseSha256": "af9f64a6884f9bc635980f3d601cdf7a39f070e7f409d8931f8d18e644a346cd",
+      "correctedSha256": "099fb50f6d7e13488140a1e4b313e6ee4190a7951df90575876b9fecea0ff8ff"
+    },
+    "C-LANG-STRUCT": {
+      "baseSha256": "4cf4c2bbc75222419dbb9305435578b1cef60f80f6d8a48ef7ebdfb653fdd5f4",
+      "correctedSha256": "8259831b4769a11ad5923796b8cf177ce7f89a7fc1120f1fbecdaf1e688c0793"
+    },
+    "C-LANG-SUBTYPE": {
+      "baseSha256": "b061f013af98aaf853fb9d08f9cbcff60b2f288fa620a6e1708928e5b95dae01",
+      "correctedSha256": "347c56ef9546edab5ec175ad8c11542ed03cb8d39f37642322e484493f184a9f"
+    },
+    "C-LANG-TUPLE": {
+      "baseSha256": "38796ac5c16bd1dd6ea0d8c397a2dbd91998172211bfd10f7bddde4418a810b3",
+      "correctedSha256": "9afd4fc78188d40d5664caf83bc810875620227e7a919791bc85dc4581782732"
+    },
+    "C-LANG-VECTOR": {
+      "baseSha256": "ddcf5038f5db1359b846e00bc49e3eab357ea981e51683a24e7f53809d3f70c1",
+      "correctedSha256": "f68a5ea160906aed85f37c905a06e58d6a3f8a564e2a3b28fbdbc692168e9761"
+    },
+    "C-PRIVATE-INPUT": {
+      "baseSha256": "ed9964911aa5890f623f085707a10894a9e453387e977b3bd4e44dd564bd7853",
+      "correctedSha256": "b525dcde24b93398b4d5bd26846b6984295f27d47560ecf47c2ff2f61b0804ab"
+    },
+    "C-PRIVATE-STATE": {
+      "baseSha256": "06d0eefc8f8d8df38670bc0243273124a91668015692f134706ff109d83cdac3",
+      "correctedSha256": "6953e746027e4762d3b41affd4059127a4ba79cc993b188e4178496b3815403c"
+    },
+    "C-PRIVATE-WITNESS": {
+      "baseSha256": "a455dc44f420e650d2f512c7d30f2b13e1af00e3dddecfd3a1ff3d2bba17e719",
+      "correctedSha256": "280f9199c77d06d8f42a900b222b7d2055b74f1cbb494d28874586ffa085ea49"
+    },
+    "C-SDK-INTEGRATION": {
+      "baseSha256": "ee5084317b053ddbabc02dbc91879f289a9695e6e8aa5902c92d0434471f27b5",
+      "correctedSha256": "715e918354c33259dfdb4a8c9ffe8de7555ad3e155773e5a178a9dba34bab785"
+    },
+    "C-SDK-MAINTENANCE": {
+      "baseSha256": "dbac058ef318a32b4df5c28afb44b153657500fad0a127b492a587e83bb730ee",
+      "correctedSha256": "db8856c7f4f441edb123e86d3bb8d8f48dcb7d4fdc69555dc457daf02eb8d33a"
+    },
+    "C-STATE-NESTED": {
+      "baseSha256": "4c464468a0543d78b9b0744521d9b5a2974089468cb42e0efd00d190ce113f98",
+      "correctedSha256": "4b55ec4e20e988845f00b201cb302cb5abef4205206f29f43c163aeabee995d4"
+    },
+    "C-STDLIB-BLOCKTIMEGTE": {
+      "baseSha256": "d1b12166745221efb28fc3c731bc004a82f9b26a91b760cc0444b8aa20ce5088",
+      "correctedSha256": "dffe6d827ba68e424251a424455682a7b92f8357fe15b9eacf96ab118a1c5e26"
+    },
+    "C-STDLIB-BLOCKTIMELTE": {
+      "baseSha256": "5960500fdc645733db33f30afb65566a4ce5fbe6613fd1e2987018e0bf992bc9",
+      "correctedSha256": "9147a08d5a798189d54fd084b28d1bbe2ccce44936a9e4a4a9e627977ac738e7"
+    },
+    "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
+      "baseSha256": "5242fd67de65b5b9e3de0b2aaf623f13b29fa2ba663dfef293a4a1254515968d",
+      "correctedSha256": "55989933b8856f561b5ce9ce0e94f33ebf80d92ab71c11cf4e56b1eead6ad829"
+    },
+    "C-STDLIB-CREATEZSWAPINPUT": {
+      "baseSha256": "fa8238eb091057c1f9929ee98a6aeb9c14e43994fc6241f6828c35a5f45b6217",
+      "correctedSha256": "5b1cabaefe3eaf980130d13ce64b0a48308b4470632cda138e9dd51fd9db7e1d"
+    },
+    "C-STDLIB-CURVE25519SCALAR": {
+      "baseSha256": "f1d71726bc3497814fa7fd7a6d2075e51c833b14ecb8e98d7eac8ef3206e5773",
+      "correctedSha256": "d1c9b5183c0ddc775ca4b160a4407d9e59ba95bc22ba8901478c807c338af7d1"
+    },
+    "C-STDLIB-DESERIALIZE": {
+      "baseSha256": "9057175bb56a980973d11df47a973d7474dae460f8534e35f0af15c5040f97ae",
+      "correctedSha256": "edd492a2c106d922425153a542753dbb484e4e2706ab170a0e4cd82e80dcd3d4"
+    },
+    "C-STDLIB-ED25519VERIFY": {
+      "baseSha256": "bbca676662d76835917185595662f59db257cd0fb0e62834294d9222d18dbe16",
+      "correctedSha256": "706582c6727c98cd6fe8624bd5a64285cf4b09901c29db480b92371e82b9ee0d"
+    },
+    "C-STDLIB-EVOLVENONCE": {
+      "baseSha256": "79bf4a0b4cd70e68de59af44e9df1e0af7bf20e6ed73e65ac78174bdb44c4be4",
+      "correctedSha256": "49b9028fc277b5d6077a67cf43ef40e3078a6ea343fbda7571ac389416c632e9"
+    },
+    "C-STDLIB-HASHTOCURVE": {
+      "baseSha256": "544350726378d74bedd349c87c67739c8be440c7442ace7e56d5ed35ba6e2041",
+      "correctedSha256": "aee7748f918ee358f28d2a885a2c3cd7024acfec51de22f7aff51293ef0532fd"
+    },
+    "C-STDLIB-JUBJUBSCHNORRSIGNATURE": {
+      "baseSha256": "e8d2ecee3a89fd651799444fcd79b933cfd6a594daa2349350ec5389b7f0be9c",
+      "correctedSha256": "89638f239b5bc91ac74fbdfd5af54e1aaea9640c74a77cb461e0de31fd41bdec"
+    },
+    "C-STDLIB-JUBJUBSCHNORRVERIFY": {
+      "baseSha256": "3d526f0508e2ade37ea7f2ee4f7b1d714c16f66d71a605a3fad0dcaf9dfe3689",
+      "correctedSha256": "bbb7f1f1eaebb394ef99aec815d434963193fcda0fee4b9eff3966437794f141"
+    },
+    "C-STDLIB-KECCAK256": {
+      "baseSha256": "003f5812b389f20935ad519ae1bf4903f258663976bb25cb38054e1dfe541c9c",
+      "correctedSha256": "927b70365d409129d7a1975163feb00c82062f6e069c8c0adbee0b4cd39b66d9"
+    },
+    "C-STDLIB-MERGECOIN": {
+      "baseSha256": "cd2cc05637811a589b6d5b93fe97f847e467320574f35c030f5d841f0bca4cd1",
+      "correctedSha256": "116fece4d36f3df0b28e3413a5475e7a557820410b974d3299a119a59014bf8d"
+    },
+    "C-STDLIB-MERGECOINIMMEDIATE": {
+      "baseSha256": "af2615bbb9167dee920e5c7f07a4f3a4533e5267739aa8674c98e7e5d14022cd",
+      "correctedSha256": "b404ca872d6e552b44b779f2e3cdbf831906b0cbbd1bc7e50c5d901f7bb7bbd6"
+    },
+    "C-STDLIB-MERKLETREEPATH": {
+      "baseSha256": "6230fd6cab0e2be7d70e129935f52d6a7c2323d4dce799cda3274c9689f66e26",
+      "correctedSha256": "7292ba0f612f2adf0e9e8bd3acec1807c1c6c9493d1134a020bb6ae8f9d12076"
+    },
+    "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH": {
+      "baseSha256": "0cbe3f4bf9287eaf715c1260f101122ed147e94119e08e0118beb39322228670",
+      "correctedSha256": "d13d6db31031d3a6b164c246a34c2b652c62eafd334028a67d8d52806da50006"
+    },
+    "C-STDLIB-NATIVETOKEN": {
+      "baseSha256": "683f24b88910889bcfccefdbeea351a83dca5e9aec24759c47b4c5fb0f0cb70f",
+      "correctedSha256": "7f78ff899e213c4dd553825238e02fa6f09ac70b1df904224a3afd9ebb448e03"
+    },
+    "C-STDLIB-PERSISTENTHASH": {
+      "baseSha256": "8d9c476e666942d4906cabbbd5430bc0eed62dee289eaf3bd627e77bf8a8d9e4",
+      "correctedSha256": "86fcd5d6a53ac196768cc07755c2d4ca22e48fd281fa8c2102c87f39edb9d719"
+    },
+    "C-STDLIB-PUBLICADDRESS": {
+      "baseSha256": "b1777c82601cbba65b712f2c768c24bea3e8d60d5c0b73beca828e2faa7bc062",
+      "publishedSha256": "539c4aeeb892de34019714e731dc995a77e01eda5bd19632955a61c76faff62e",
+      "correctedSha256": "78d13fae840984b19dec4dd7e7d5f0613ce16f3877d9d1db12213d4c05705dd3"
+    },
+    "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": {
+      "baseSha256": "5868eb87f8c0a44626167180c3090fb68e0f08d764098df53eeed42b5c685336",
+      "correctedSha256": "75bcafaa939da5fe50373ca791a944209becd2403de8b70f2ccb251bf33d2c60"
+    },
+    "C-STDLIB-RECEIVESHIELDED": {
+      "baseSha256": "5c34643fe3f72ad4602b37d431880f5f537e13e1c895e14d92691207f89cb87b",
+      "correctedSha256": "b2da9cdb52427caf063f83005d86ca8ff19955c57b064f72ce8f53fe1c75cf70"
+    },
+    "C-STDLIB-SECP256K1BASE": {
+      "baseSha256": "6d85be2166a4e23b369f45bb5a852ce4a89b5f9f4272ca4d06b0aad379c77431",
+      "correctedSha256": "61c3e407ead526d8f0897f589e69231708ab65f05d3f4eb9e0131155353d5d66"
+    },
+    "C-STDLIB-SECP256K1ECDSAVERIFY": {
+      "baseSha256": "d0fc7ff8afbf508dad5a2d7df51d19018cfed12768cc93717eff94c8bfd02fdf",
+      "correctedSha256": "285bd63da4b9389c410f4f7b0dd74521266681f3588b780ba4eef06ff6756ac7"
+    },
+    "C-STDLIB-SECP256K1POINTX": {
+      "baseSha256": "5f64a8af5ada2b5a5142ff34cf9e3b329efdfa1412817fa95f7b0b88271b7376",
+      "correctedSha256": "29a42618e7430bd5980dd8e489116192d8a6c96fa9db089c5285b615effa664c"
+    },
+    "C-STDLIB-SECP256K1POINTY": {
+      "baseSha256": "367eb9168a41f3fe4f3f57f5ee57988bf54d14df97492b32675f46be401cb4e3",
+      "correctedSha256": "92dab0bc1dd0a992022fce6e69968319248eb86080485fc61d4f6b9571cde33b"
+    },
+    "C-STDLIB-SECP256K1SCALAR": {
+      "baseSha256": "1a1f69a1abefe59f700a947917fdd1ccb8b188a806c3f677aef8caed00bc72d4",
+      "correctedSha256": "d6c843c15be2e34331fddba2a64af778f6b4c1869361ab8fd26b7eb287c5c543"
+    },
+    "C-STDLIB-SECP256R1BASE": {
+      "baseSha256": "fe12036582ba5910eb436cd8f4daeb8839a14c8cc2aa5ae21897fe63bec133ed",
+      "correctedSha256": "26f416d1b0a62e6b9a613a979520a049343175934d9fa057411485bfa5bf7d65"
+    },
+    "C-STDLIB-SECP256R1ECDSAVERIFY": {
+      "baseSha256": "033210f02cb1567d4d4aed5da7fc0bbede48cee05cf2dfb87969e3f31c22c662",
+      "correctedSha256": "b35dba3bcce1fb3715f0f5a91e79b12eb231ff8af38784a42be37f1770749c07"
+    },
+    "C-STDLIB-SECP256R1SCALAR": {
+      "baseSha256": "f5a48dabf048fb88b622849a18b6452b1d79c83cc3ea7cde40a1823d1a23b23b",
+      "correctedSha256": "b2b921bc24d26e8ba5c2eb82b169c7da92dd8a9e90e1586bc4b6a91271c2d164"
+    },
+    "C-STDLIB-SENDIMMEDIATESHIELDED": {
+      "baseSha256": "0b2f27930863a43b03827f47638b53b1ebd6dff083d044717e9a51cbd3c75cf3",
+      "correctedSha256": "f3d0f5693763bff40e552e341e088cdc75602f83df60f886e931da9976e58063"
+    },
+    "C-STDLIB-SENDSHIELDED": {
+      "baseSha256": "2c144600193d16b8a60bce974865a2d06f2c3a5a93d62f4b9f312d8d6f8eea57",
+      "correctedSha256": "e33e1a28f480734adef2cf258a00ef1b2150e503a47da8858098253f541605e2"
+    },
+    "C-STDLIB-SENDUNSHIELDED": {
+      "baseSha256": "0764237da11426ce4af96f826496d74312a024a25852532155a4ea9941cb5672",
+      "correctedSha256": "b0b6d3c215f4669ea103002f091314bd9ce5770887b82603654602d48f8829ce"
+    },
+    "C-STDLIB-SERIALIZE": {
+      "baseSha256": "fd81790b68089d23cfac39e7e41a9d0b81d45850502531bd20b33441be6cf882",
+      "correctedSha256": "1910f3dd0d51aa5f2e2c69ffbf81e29862e3019d7ac521395cccd38acf35b387"
+    },
+    "C-STDLIB-SHIELDEDBURNADDRESS": {
+      "baseSha256": "21f282d86d7fcc0e9af5806ea5756b9e658245c9c37a27a395f3ca384295c5d0",
+      "publishedSha256": "bafb90a2982991987617d8a2d7976da32b2369f52bed2636c12c2e5d28a6b45a",
+      "correctedSha256": "4c3d0de91a99672f09c8ef71ae4bef7dedbdd9e745060295e1f47e0cfe33687b"
+    },
+    "C-STDLIB-SHIELDEDSENDRESULT": {
+      "baseSha256": "c462f8c015dea2edc52bfb5c1141cf74ba50403bab7d8e8b8263cf8571adb7e7",
+      "correctedSha256": "271a404f56ed71d4b34eaf889dbb53c521cba353bd67825002b091d1e31c7980"
+    },
+    "C-STDLIB-TOKENTYPE": {
+      "baseSha256": "ab5283ed9a4383ca628a505c02602074e7eb345c5f6846834c54aae60b99bc24",
+      "correctedSha256": "6e2c4e85f4402975c60e4150026ace8cc25b62d69eb93968e0e207d5deba9140"
+    },
+    "C-STDLIB-TRANSIENTHASH": {
+      "baseSha256": "85b2988c75ce7f6f3aa80c7a073fff26dc3da1c09cc247019d2e48611592273a",
+      "correctedSha256": "53944c2a02bceccda12fd77503da152189924923c5a70be89af58c46e3ade972"
+    },
+    "C-STDLIB-UNSHIELDEDMINT": {
+      "baseSha256": "7b0b81c14a8a22b1bdc6dcf372a896db244b6228987ab0e08a9a7973ed93eb5c",
+      "correctedSha256": "07f5f05bbd3e4c0ef1771d9394cd5ef2f2e03f2bfc1db70f506a8024d8e4da05"
+    },
+    "C-STDLIB-USERADDRESS": {
+      "baseSha256": "6142714c90928457cc9604cf1cfaa6f0bb3265367ca3e25e57b9b81ecb87f7b1",
+      "publishedSha256": "32a9cb3fd1554a5944246987723ffe48cda80713ed06937727e86e83e932602c",
+      "correctedSha256": "32c0e6d7db729ec1991e2febd37737396f3f8cca5e5095985f47efbf7d889b28"
     }
   }
 }

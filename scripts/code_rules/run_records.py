@@ -322,8 +322,9 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
             if hashlib.sha256((root / path).read_bytes()).hexdigest() == review["new"]:
                 approved.add(path)
     changed = list(changed_files(root, start))
+    corrections = {}
     if any(new in {TABLE, RECIPES, WITHDRAWALS, *RECORDS} for _, new in changed):
-        yield from native_row_hits(root, start)
+        yield from native_row_hits(root, start, corrections)
     for old, new in changed:
         if old == REPLAY_TABLE and new == REPLAY_TABLE and (root / WITHDRAWALS).is_file():
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
@@ -342,6 +343,9 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
         if is_record(new) and not (old == new and new in approved):
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
             after = json.loads((root / new).read_text())
+            if old == new and new in corrections:
+                for key in corrections[new]:
+                    after["observations"][key] = before["observations"][key]
             if old == new == TABLE:
                 prior = {row["id"]: row for row in before["rows"]}
                 for index, row in enumerate(after["rows"]):

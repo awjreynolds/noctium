@@ -52,10 +52,14 @@ class NativeScope(unittest.TestCase):
                      "no current result is bound to this source revision; replay and review the row"]]
         if replay["revision"] == gate["WITHDRAWAL_REPLAY"]:
             self.assertEqual(len(stale), 173)
+        corrections = gate["load_withdrawals"](ROOT).get("corrections", {})
         for key in stale:
             self.assertEqual(rows[key]["status"], "needs evidence")
             self.assertEqual(replay["rows"][key]["state"], gate["receipts"].STALE)
-            with self.assertRaisesRegex(ValueError, "(?:stale evidence|counts paused host evidence)"):
+            expected = "(?:stale evidence|counts paused host evidence)"
+            if key in corrections and rows[key]["result"]["subjectSha256"] != gate["subject"](rows[key]):
+                expected = "missing or mismatched result"
+            with self.assertRaisesRegex(ValueError, expected):
                 gate["check_result"](rows[key])
 
     def test_withdrawals_use_pinned_hashes_without_a_git_base(self):

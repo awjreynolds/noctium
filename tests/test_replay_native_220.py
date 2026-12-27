@@ -244,6 +244,27 @@ class States(unittest.TestCase):
             self.assertEqual(path.read_text().count(
                 "The table currently lists 0 accepted rows, 2 open rows and 1 paused row."), 2)
 
+    def test_a_correction_expires_only_with_a_fresh_reading(self):
+        row = json.loads(gate["TABLE"].read_bytes())["rows"][0]
+        key = row["id"]
+        manifest = {"rows": {}, "corrections": {key: {}}}
+        clear = replay["clear_completed_withdrawals"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "withdrawals.json"
+            path.write_text(json.dumps(manifest))
+            clear([{**row, "status": "needs evidence"}], "new", path)
+            self.assertEqual(json.loads(path.read_bytes()), manifest)
+            row["status"] = "accepted"
+            row["result"].update(revision="new", subjectSha256=gate["subject"](row))
+            for review in [{}, {"commit": "old", "reader": "reader"}, {"commit": "new", "reader": ""}]:
+                row["result"]["acceptance"] = review
+                with self.assertRaisesRegex(replay["ReplayError"], "needs a new reader"):
+                    clear([row], "new", path)
+                self.assertEqual(json.loads(path.read_bytes()), manifest)
+            row["result"]["acceptance"] = {"commit": "new", "reader": "reader"}
+            clear([row], "new", path)
+            self.assertEqual(json.loads(path.read_bytes())["corrections"], {})
+
     def test_rebind_clears_only_freshly_accepted_withdrawals(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "withdrawals.json"

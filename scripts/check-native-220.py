@@ -12,7 +12,8 @@ import re
 from midnight_targets import CURRENT
 import native_220_receipts as receipts
 from paused_hosts import paused
-from code_rules.withdrawn_rows import load as load_withdrawals, published_row, result_digest
+from code_rules.native_rows import RECORDS
+from code_rules.withdrawn_rows import corrected_text, load as load_withdrawals, published_row, result_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "docs/compatibility/native-220.json"
@@ -257,8 +258,20 @@ def check_withdrawals(rows, replay):
             raise ValueError(f"{key} resolved withdrawal needs a fresh reviewed result")
     for key, item in manifest["domainWithdrawals"].items():
         row = current[key]
-        if row["status"] != "needs evidence" or result_digest(published_row(row)) != item["publishedRowSha256"]:
+        if row["status"] != "needs evidence" or result_digest(published_row(row)) != (
+                item.get("correctedRowSha256", item["publishedRowSha256"])):
             raise ValueError(f"{key} domain withdrawal requires the open published row")
+    records = {}
+    recipes = json.loads(RECIPES.read_bytes())
+    for key, item in manifest.get("corrections", {}).items():
+        row = current.get(key, {})
+        record = (row.get("result") or {}).get("record")
+        if not record or record not in RECORDS:
+            raise ValueError(f"{key} missing result of corrected row")
+        if record not in records:
+            records[record] = json.loads((ROOT / record).read_bytes())["observations"]
+        if not corrected_text(item, row, records[record].get(key, {}), recipes):
+            raise ValueError(f"{key} correction needs the exact open row and an unpassed observation")
     for key, entry in manifest["rows"].items():
         row = current.get(key)
         if row is None:

@@ -28,7 +28,7 @@ def published_row(row):
 def load(root):
     value = json.loads((root / MANIFEST).read_bytes())
     fields = {"version", "baseRevision", "acceptedBaseRevisions", "rows", "domainWithdrawals"}
-    if set(value) - {"resolved"} != fields or value["version"] != 1:
+    if set(value) - {"resolved", "corrections"} != fields or value["version"] != 1:
         raise ValueError(f"{MANIFEST} has unexpected fields")
     if not re.fullmatch(r"[0-9a-f]{40}", value["baseRevision"]):
         raise ValueError(f"{MANIFEST} has no base revision")
@@ -56,12 +56,53 @@ def load(root):
         if not all(DIGEST.fullmatch(row[field]) for field in
                    ("baseSubjectSha256", "baseResultSha256")):
             raise ValueError(f"{MANIFEST} has a bad digest for {key}")
+    for key, item in value.get("corrections", {}).items():
+        if (set(item) - {"publishedSha256"} != {"baseSha256", "correctedSha256"}
+                or not all(DIGEST.fullmatch(digest) for digest in item.values())):
+            raise ValueError(f"{MANIFEST} has an invalid correction for {key}")
     for key, item in value["domainWithdrawals"].items():
         if (key != "C-ADT-MAP-INSERTCOIN" or not item["reason"].strip()
                 or not all(DIGEST.fullmatch(item[field]) for field in
                            ("unverifiedRowSha256", "publishedRowSha256"))):
             raise ValueError(f"{MANIFEST} has an invalid domain withdrawal for {key}")
+        if "correctedRowSha256" in item and (
+                key not in value.get("corrections", {}) or not DIGEST.fullmatch(item["correctedRowSha256"])):
+            raise ValueError(f"{MANIFEST} has an invalid corrected domain for {key}")
     return value
+
+
+def text_digest(row, observation, recipes):
+    key = row["id"]
+    command = row.get("check", recipes["commands"].get(key))
+    planned = recipes.get("replayChecks", {}).get(key)
+    return result_digest([row, observation, command, planned])
+
+
+def corrected_text(item, row, observation, recipes):
+    return (row.get("status") == "needs evidence" and bool(row.get("result"))
+            and observation.get("passed") is False
+            and text_digest(published_row(row), observation, recipes) == item["correctedSha256"])
+
+
+def correction_matches(manifest, base, old, observed, previous_recipes, row, seen, recipes):
+    item = manifest.get("corrections", {}).get(row["id"])
+    if not item or not old or not old.get("result"):
+        return False
+    if base == manifest["baseRevision"]:
+        expected = item["baseSha256"]
+    elif base == HOST_BASE and base in manifest["acceptedBaseRevisions"]:
+        expected = item.get("publishedSha256", item["baseSha256"])
+    else:
+        return False
+    if row["id"] == "C-ADT-MAP-INSERTCOIN":
+        domain = manifest["domainWithdrawals"].get(row["id"], {})
+        prior = "publishedRowSha256" if base == HOST_BASE else "unverifiedRowSha256"
+        if (result_digest(old) != domain.get(prior)
+                or result_digest(published_row(row)) != domain.get("correctedRowSha256")):
+            return False
+    return (text_digest(old, observed, previous_recipes) == expected
+            and (old["result"] == row.get("result") or host_split(base, old, row))
+            and corrected_text(item, row, seen, recipes))
 
 
 def domain_withdrawal(manifest, base, old, row, previous_command, command):

@@ -176,6 +176,17 @@ def clear_completed_withdrawals(rows, revision, path=None):
             if group == "rows":
                 manifest.setdefault("resolved", {})[key] = prior
             removed = True
+    for key in list(manifest.get("corrections", {})):
+        row = indexed.get(key, {})
+        if row.get("status") != "accepted":
+            continue
+        result = row.get("result") or {}
+        review = result.get("acceptance") or {}
+        if (result.get("revision") != revision or result.get("subjectSha256") != GATE["subject"](row)
+                or review.get("commit") != revision or not review.get("reader", "").strip()):
+            raise ReplayError(f"{key} needs a new reader before removing its correction")
+        del manifest["corrections"][key]
+        removed = True
     if removed:
         write_json(path, manifest)
 

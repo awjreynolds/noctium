@@ -1143,6 +1143,53 @@ class RunRecords(unittest.TestCase):
 
 
 class NativeWithdrawals(unittest.TestCase):
+    def test_only_the_exact_open_correction_keeps_its_old_result(self):
+        old = {"id": "A", "status": "accepted", "success": "old", "result": {"revision": "old"}}
+        row = {**old, "status": "needs evidence", "success": "new"}
+        observed = {"passed": True, "positive": "old"}
+        seen = {"passed": False, "positive": "new"}
+        recipes = {"commands": {"A": "run"}}
+        digest = WITHDRAWALS.text_digest
+        item = {"baseSha256": digest(old, observed, recipes), "correctedSha256": digest(row, seen, recipes)}
+        manifest = {"baseRevision": "base", "corrections": {"A": item}}
+
+        def matches(before=old, after=row, observation=seen, commands=recipes):
+            return WITHDRAWALS.correction_matches(manifest, "base", before, observed, recipes,
+                                                  after, observation, commands)
+
+        self.assertTrue(matches())
+        self.assertFalse(matches(before={**old, "success": "other"}))
+        self.assertFalse(matches(before={k: v for k, v in old.items() if k != "result"}))
+        self.assertFalse(matches(after={**row, "success": "other"}))
+        self.assertFalse(matches(after={**row, "result": {"revision": "new"}}))
+        self.assertFalse(matches(after={**row, "status": "accepted"}))
+        self.assertFalse(matches(observation={**seen, "positive": "other"}))
+        self.assertFalse(matches(observation={**seen, "passed": True}))
+        self.assertFalse(matches(commands={"commands": {"A": "other"}}))
+        self.assertFalse(matches(commands={**recipes, "replayChecks": {"A": ["other"]}}))
+
+    def test_map_correction_requires_both_domain_pins(self):
+        key = "C-ADT-MAP-INSERTCOIN"
+        old = {"id": key, "status": "needs evidence", "domain": "old", "result": {"revision": "old"}}
+        row = {**old, "domain": "current"}
+        seen = {"passed": False}
+        recipes = {"commands": {key: "run"}}
+        digest = WITHDRAWALS.text_digest
+        item = {"baseSha256": digest(old, seen, recipes), "correctedSha256": digest(row, seen, recipes)}
+        pins = {"unverifiedRowSha256": WITHDRAWALS.result_digest(old),
+                "correctedRowSha256": WITHDRAWALS.result_digest(row)}
+        manifest = {"baseRevision": "base", "corrections": {key: item}, "domainWithdrawals": {key: pins}}
+
+        def matches():
+            return WITHDRAWALS.correction_matches(manifest, "base", old, seen, recipes, row, seen, recipes)
+
+        self.assertTrue(matches())
+        for field in pins:
+            original = pins[field]
+            pins[field] = "0" * 64
+            self.assertFalse(matches())
+            pins[field] = original
+
     def test_an_open_domain_only_changes_the_named_check(self):
         row = {"id": "C-ADT-MAP-INSERTCOIN", "status": "needs evidence", "domain": "old"}
         manifest = {"domainWithdrawals": {row["id"]: {"publishedRowSha256": WITHDRAWALS.result_digest(row)}}}

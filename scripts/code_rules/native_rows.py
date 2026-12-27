@@ -9,7 +9,7 @@ import re
 
 from code_rules.hits import Hit
 from code_rules.tools import output
-from code_rules.withdrawn_rows import domain_withdrawal, host_split, published_row
+from code_rules.withdrawn_rows import correction_matches, domain_withdrawal, host_split, published_row
 from code_rules.withdrawn_rows import load as load_withdrawals
 from code_rules.withdrawn_rows import problems as withdrawal_problems
 from native_220_receipts import digest_content
@@ -22,7 +22,7 @@ RECORDS = {f"docs/compatibility/native-{name}.json"
 WITHDRAWALS = "scripts/code_rules/withdrawn-rows.json"
 
 
-def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
+def native_row_hits(root: Path, base: str, corrections=None) -> Iterator[Hit]:
     """A changed accepted row needs the reviewed wording, checks and inputs of its own run."""
     manifest_path = root / WITHDRAWALS
     withdrawals = load_withdrawals(root) if manifest_path.is_file() else {
@@ -79,6 +79,13 @@ def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
         current = read(None, record)
         seen = current["observations"].get(key, {})
         observed = read(base, record)["observations"].get(key, {})
+        if key in withdrawals.get("corrections", {}):
+            if not correction_matches(withdrawals, base, previous, observed, read(base, RECIPES),
+                                      row, seen, read(None, RECIPES)):
+                return "open correction differs from its old or new text, result or checks"
+            if corrections is not None:
+                corrections.setdefault(record, set()).add(key)
+            return None
         unchanged = seen in (observed, {**observed, "passed": False})
         if unchanged:
             before, now = subject(base, key, record)[1], subject(None, key, record)[1]
