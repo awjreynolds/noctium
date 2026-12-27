@@ -157,8 +157,9 @@ class DevelopmentTransaction internal constructor(
          */
         data object ReportedExpired : Refusal()
         /**
-         * Final. The attempt can never land. Its time to live passed, and Rust's own complete scan of finalized
-         * blocks did not find it. Prove a new call if it is still needed.
+         * Final. The attempt can never land. Either the chain adapter reported from the first submission that no
+         * node can have taken it, or its time to live passed and Rust's own complete scan of finalized blocks did
+         * not find it. Prove a new call if it is still needed.
          */
         data object Rejected : Refusal()
         /**

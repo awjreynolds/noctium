@@ -200,8 +200,9 @@ public final class DevelopmentTransaction {
         /// Not final. A relay reports that the attempt expired, and Rust could not check that. The transaction may
         /// still land, so a replacement can take effect twice. Observe again. `DevelopmentLocalnet` never reports it.
         case reportedExpired
-        /// Final. The attempt can never land. Its time to live passed, and Rust's own complete scan of finalized
-        /// blocks did not find it. Prove a new call if it is still needed.
+        /// Final. The attempt can never land. Either the chain adapter reported from the first submission that no
+        /// node can have taken it, or its time to live passed and Rust's own complete scan of finalized blocks did
+        /// not find it. Prove a new call if it is still needed.
         case rejected
         /// The call was accepted and took effect, but the private store held another revision, so none of the
         /// call's private writes was applied. Never repeat the call. Keep the journal record, because it holds the

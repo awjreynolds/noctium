@@ -7,11 +7,13 @@ export type ErrorCode =
   | "unsupported_version" | "unavailable_capability" | "invalid_value"
   | "artifact_mismatch" | "invalid_reply" | "provider_failed" | "cancelled"
   | "missing_intent_sha256" | "intent_sha256_mismatch" | "proof_failed" | "signing_refused" | "uncertain" | "transaction_busy"
+  | "outside_time_to_dismiss"
   /** The call was accepted and took effect, but the private store held another revision, so none of the call's
    * private writes was applied. Never repeat the call. Read the contract state and reconcile the private state. */
   | "conflicted"
-  /** Final. The attempt can never land: its time to live passed, and this host's own complete scan of finalized
-   * blocks did not find it. Prove a new call if it is still needed. */
+  /** Final. The attempt can never land. Either the chain adapter reported from the first submission that no node can
+   * have taken it, or its time to live passed and this host's own complete scan of finalized blocks did not
+   * find it. Prove a new call if it is still needed. */
   | "rejected"
   /** Not final. The application's own relay reports that the attempt expired, and the browser cannot check that.
    * The transaction may still land, so a replacement can take effect twice. Recover the attempt again. */
@@ -20,7 +22,6 @@ export type ErrorCode =
   | "stale_state"
   /** The chain changed its ledger parameters after proving, so the gas in the call no longer holds. A change of the
    * fee prices alone is accepted. The wallet was not asked. Read the parameters again and prove a new call. */
-  | "outside_time_to_dismiss"
   | "chain_parameters_changed"
   /** The journal holds no such attempt. Do not wait for this attempt. This says nothing about the chain. If the
    * journal was lost, read the contract state first. */
