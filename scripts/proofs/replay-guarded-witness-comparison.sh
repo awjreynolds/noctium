@@ -82,6 +82,7 @@ fi
 emit optimized --dedup-range-checks
 lean -D Elab.async=false -D warningAsError=true --run "$certificate" "$scratch" >&2
 
+unset LEAN_PATH
 case_name=guarded_witness_comparison_replays_both_modes
 NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
   cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
@@ -197,7 +198,7 @@ if sys.argv[5] == "1":
         cli = Path(os.environ["CARGO_TARGET_DIR"]) / "debug/noctium-bundle"
         emitted = root / "baseline"
         committed_compiler = runpy.run_path("scripts/compiler_identity.py")["committed_compiler"]
-        compiler = committed_compiler(Path.cwd(), source, profile_path)
+        compiler = committed_compiler(Path.cwd(), source, profile_path, proof=True)
         parts = [
             ("source", str(source), source), ("profile", "target.json", profile_path),
             ("metadata", "noctium.json", emitted / "noctium.json"),

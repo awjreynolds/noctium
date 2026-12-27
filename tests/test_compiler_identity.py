@@ -319,6 +319,9 @@ def recipe_faults(text):
     if any(value.strip() not in ("", "compiler.digest", "compiler_digest")
            for _, _, value in recipes) or FIXED.search(text):
         faults.append("fixed compiler")
+    if re.search(r'"(?:certificate|certificates|leanVerifiedStatements)"', text) and not re.search(
+            r"committed_compiler\([^;]*?\bproof=True\s*\)", text):
+        faults.append("narrow proof identity")
     if not SHARED_CALL.search(text):
         faults.append("own compiler identity")
     return faults
@@ -370,6 +373,11 @@ class LakeInventoryTests(unittest.TestCase):
 
 
 class RecipeWriterTests(unittest.TestCase):
+    def test_certificate_bundles_require_proof_scope(self):
+        guarded = (ROOT / "scripts/proofs/replay-guarded-witness-comparison.sh").read_text()
+        self.assertEqual(recipe_faults(guarded), [])
+        self.assertIn("narrow proof identity", recipe_faults(guarded.replace(", proof=True", "")))
+
     def test_every_recipe_takes_its_compiler_from_the_checkout(self):
         listing = subprocess.run(["git", "ls-files", "-z", "--", "scripts", "sdk"], cwd=ROOT,
                                  check=True, capture_output=True, text=True).stdout
