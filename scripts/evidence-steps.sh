@@ -1,0 +1,360 @@
+#!/usr/bin/env bash
+set -eo pipefail
+umask 077
+step=$1
+work=$2
+helpers=$3
+shift 3
+source scripts/noctium-dev-env.sh
+set -u
+P=scripts/proofs
+T=sdk/typescript/test
+D=docs/development
+target=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
+compiler=.lake/build/bin/noctium
+export MIDNIGHT_PP="$PWD/build/verified-params"
+export NOCTIUM_PAIR_WITNESS_PROOF_SRS="$MIDNIGHT_PP/bls_midnight_2p9"
+export NOCTIUM_PAIR_CALLER_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+export NOCTIUM_MINT_PROOF_SRS="$MIDNIGHT_PP/bls_midnight_2p15"
+export NOCTIUM_BURN_FROM_PROOF_SRS="$MIDNIGHT_PP/bls_midnight_2p16"
+export NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR="$MIDNIGHT_PP"
+export NOCTIUM_BOUNDED_SCALARS_PROOF_SRS="$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+export NOCTIUM_REPLAY_PARAMETERS="$MIDNIGHT_PP"
+export NOCTIUM_REPLAY_FIXTURE="$work/../R5.current/prepared/fixture"
+export NOCTIUM_TYPED_WITNESS_BUNDLE="$NOCTIUM_REPLAY_FIXTURE/bundle"
+export NOCTIUM_SDK_BOUNDARY_REPORT="$work/../R6-i.current/boundary.json"
+export CARGO_TARGET_DIR="$PWD/runtime/target"
+proof() { python3 -B "$P/$1.py" "${@:2}"; }
+replay() { python3 -B scripts/replay-native-220.py "$@"; }
+require_input() {
+  local name
+  for name in "$@"; do
+    if [[ -z "${!name:-}" ]]; then
+      echo "Independent input required: $name" >&2
+      exit 78
+    fi
+  done
+}
+measure() {
+  local pattern=$1
+  shift
+  "$@" 2>&1 | tee "$work/last"
+  grep -Eq "$pattern" "$work/last"
+}
+capture() {
+  local output=$1
+  shift
+  "$@" > "$work/$output"
+  python3 -B - "$work/$output" <<'PY'
+import json,sys
+from pathlib import Path
+result = json.loads(Path(sys.argv[1]).read_bytes())
+if not isinstance(result, dict) or not result or result.get("status") in ("failed", "rejected"):
+    sys.exit("missing or refused report")
+print(sys.argv[1], sorted(result))
+PY
+}
+publish() {
+  local name=$1
+  shift
+  capture "$name.json" "$@"
+  cp "$work/$name.json" "$D/$name.json"
+}
+case "$step" in
+  R1)
+    lake build noctium
+    replay committed --update
+    measure '0 differed, 0 to correct' replay committed ;;
+  R1a)
+    replay bundles --update
+    measure 'key bundles built, 0 differ' replay bundles ;;
+  R2)
+    python3 -B scripts/regenerate-snapshot-fixtures.py
+    measure '^0 of [1-9][0-9]* fixture files changed' python3 -B scripts/regenerate-snapshot-fixtures.py ;;
+  R3)
+    "$compiler" compile examples/openzeppelin/ConfidentialToken.lean --target "$target" --emit ledger --emit witness --output "$work/mint"
+    measure 'rejectedSubstitutions' proof check-confidential-token-mint --artifacts "$work/mint" ;;
+  R5)
+    cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-bundle
+    node scripts/zkir/bootstrap-native.mjs build/zkir
+    python3 -B "$T/prepare-qualification.py" --compiler "$compiler" --zkir build/zkir/bin/zkir \
+      --bundler "$CARGO_TARGET_DIR/debug/noctium-bundle" --parameters "$MIDNIGHT_PP" "$work/prepared"
+    python3 -B "$T/check-bundle-pins.py" --compile
+    proof write-scalar-states "$work/prepared/fixture"
+    measure '^0 of ' proof write-scalar-states --check "$work/prepared/fixture" ;;
+  R6-a0)
+    proof check-bounded-scalars-policy --export-model "$work/model"
+    require_input BOUNDED_POLICY_SHA256
+    capture audit proof check-bounded-scalars-policy --trusted-model-sha256 "$BOUNDED_POLICY_SHA256" ;;
+  R6-a4)
+    measure '^Wrote ' proof record-bounded-scalars-audit ;;
+  R6-a3)
+    require_input NOCTIUM_PROOF_SERVER
+    [[ "$NOCTIUM_PROOF_SERVER" =~ ^http://127\.0\.0\.1:[0-9]+/?$ ]]
+    proof check-private-claim-lowering --output-dir "$work/lowering"
+    proof check-private-claim-privacy --native-checker --output-dir "$work/privacy"
+    "$compiler" compile examples/PrivateClaim.lean --target "$target" --output "$work/claim"
+    node tests/private-claim-lowering-checker.mjs "$work/claim/claimRelation.zkir" "$PWD/build/zkir/bin/zkir" > "$work/proof.log"
+    measure '^Wrote ' proof record-private-claim-evidence --lowering "$work/lowering" --privacy "$work/privacy" --claim-proof "$work/proof.log" ;;
+  R6-a1)
+    capture claim proof check-private-claim-audit --report
+    proof check-foundation-elaboration BoundedScalars.apply
+    proof check-foundation-elaboration PrivateClaim.claim
+    proof check-bounded-scalars-operation --export-model-only --output-dir "$work/model"
+    require_input BOUNDED_OPERATION_SHA256
+    capture audit proof check-bounded-scalars-operation --trusted-model-export "$work/model/baseline-model.ndjson" \
+      --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit" ;;
+  R6-a5)
+    require_input CLAIM_AUTHORITY CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE CLAIM_SOURCE_REPORT
+    capture review proof review-private-claim-ledger --authority "$CLAIM_AUTHORITY" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
+      --bundle "$CLAIM_CANDIDATE" --source-report "$CLAIM_SOURCE_REPORT"
+    cmp "$work/review" "$1" ;;
+  R6-a2)
+    bash "$P/replay-private-claim-comparison.sh" build/zkir ;;
+  R6-b)
+    bash "$P/replay-foundation-syntax.sh"
+    bash "$P/replay-foundation-supplement.sh" ;;
+  R6-c1)
+    mkdir "$work/escrow"
+    bash "$P/build-eligibility-escrow.sh" "$work/escrow"
+    test -d "$work/escrow/artifacts" ;;
+  R6-d2)
+    measure 'Direct burn: 10 operands, 34 groups' bash "$P/replay-confidential-token-transfer.sh" ;;
+  R6-e)
+    bash "$P/replay-observer-policy.sh" ;;
+  R6-g)
+    bash "$P/replay-mint-proof-profile.sh" --export-model "$work/model"
+    require_input MINT_MODEL_SHA256
+    bash "$P/replay-mint-proof-profile.sh" --trusted-model-sha256 "$MINT_MODEL_SHA256" "$work/report" ;;
+  R6-h)
+    bash "$P/replay-opaque-byte-witness.sh" --require-native ;;
+  R6-k)
+    bash "$P/replay-bounded-scalars-cost.sh" build/zkir ;;
+  R6-processor)
+    bash "$P/replay-mint-processor-histories.sh" ;;
+  R7-a)
+    python3 -B scripts/check-compositions.py --emit
+    bash "$P/replay-effect-calls.sh" "$work/effects"
+    python3 -B scripts/check-compositions.py --effect-calls "$work/effects" ;;
+  R7-b)
+    RECORD_FIXED_BYTE_INDEX_DIAGNOSTIC=1 python3 -B scripts/run-compact-comparisons.py fixed-byte-index-diagnostic.mjs ;;
+  R7-c)
+    python3 -B scripts/compact_tools.py > "$work/tools"
+    "$compiler" compile tests/modules/ForeignCurveGenericIdentity.lean --target "$target" --emit ledger --output "$work/native"
+    for mode in --write --verify; do
+      node tests/compact/curve25519-typed-admission.mjs "$(head -1 "$work/tools")" "$(tail -1 "$work/tools")" "$work/native" runtime/tests/fixtures/curve25519-typed-admission/receipt.json "$mode"
+    done
+    python3 -B scripts/run-compact-comparisons.py --jobs 2 jubjub-scalar-typed-admission.mjs ed25519-maximum-message.mjs mutual-helper-recursion.mjs unshielded-send-zero.mjs ;;
+  R7-c2)
+    measure '[1-9][0-9]* of [1-9][0-9]* comparison programs passed' python3 -B scripts/run-compact-comparisons.py --record --jobs 3 ;;
+  R9a)
+    python3 -B scripts/record-local-receipts.py "$@" | tee "$work/local"
+    for path in "$@"; do grep -Fx "passed $path" "$work/local"; done ;;
+  R9b)
+    live=(python3 -B scripts/replay-live-receipts.py --cache "$MIDNIGHT_PP")
+    "${live[@]}" --prepare "$@"
+    "${live[@]}" --prepared --reuse "$@" | tee "$work/live"
+    for path in "$@"; do grep -Fx "recorded $path" "$work/live" || grep -F "$path: run reused, made on compiler " "$work/live"; done ;;
+  R9c)
+    measure 'Wrote .*coin-claims-localnet-receipt-v2.json' node scripts/localnet10/coins.mjs ;;
+  R9d-Ticket-pair)
+    proof replay-ticket-pair --live "$work/ticket.json"
+    grep -q 'liveLedgerRun' "$work/ticket.json"
+    cp "$work/ticket.json" "$1"
+    proof replay-ticket-pair --check
+    proof replay-ticket-pair --audit ;;
+  R9d-Bounded)
+    measure 'bounded apply public audit passed' proof replay-bounded-scalars-finality
+    measure 'NOCTIUM_GUARDED_FINALITY=' proof replay-guarded-witness-finality
+    measure 'funded registry and vault independently audited' proof replay-eligibility-escrow-funded
+    cp build/experiments/bounded-finality/receipt.json "$D/bounded-scalars-funded-receipt.json"
+    cp build/experiments/eligibility-funded/receipt.json "$D/eligibility-escrow-funded-receipt.json" ;;
+  R9d-Confidential)
+    proof replay-confidential-token-funded-public --include-dust --include-release | tee "$work/mint"
+    for part in FUNDED DUST SETTLED_RELEASE; do grep -q "NOCTIUM_MINT_${part}_PUBLIC=" "$work/mint"; done ;;
+  R9d-Standard)
+    "$compiler" compile examples/StandardEvents.lean --target "$target" --emit ledger --output "$work/events"
+    measure '6 mutations rejected' python3 -B scripts/check-standard-helper-event-delivery.py --artifacts "$work/events" --record ;;
+  R9d-Outcomes)
+    capture outcomes proof replay-live-outcomes merged expiry long-expiry
+    for outcome in merged expiry long-expiry; do grep -qF "\"$outcome\"" "$work/outcomes"; done ;;
+  R9d-Layout)
+    bash "$P/build-layout-migration-bundles.sh" "$work/layout"
+    capture report proof replay-layout-migration --live "$work/layout"
+    measure 'checkedReceipts' node scripts/zkir/check-layout-migration.mjs "$work/report"
+    cp "$work/report" "$1" ;;
+  R6-c2)
+    require_input ESCROW_POLICY_SHA256
+    capture policy proof check-escrow-linked-policy --candidate "$1" --candidate-sha256 "$ESCROW_POLICY_SHA256" --artifacts "$work/../R6-c1.current/escrow/artifacts"
+    proof diff-escrow-linked-policy "$1" ;;
+  R6-c)
+    bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;
+  R6-i0)
+    python3 -B "$T/scalar_review.py" ;;
+  R6-i)
+    proof check-sdk-source-pins
+    bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
+    export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
+    bash "$P/replay-sdk-scalar.sh" "$work/report" ;;
+  R9d-Initializer)
+    publish sdk-initializer-finality proof replay-sdk-initializer-finality
+    publish sdk-inspection-finality proof replay-sdk-initializer-finality --inspect
+    publish sdk-generated-inspection-finality proof replay-sdk-initializer-finality --generated ;;
+  R9d-Pairs)
+    mkdir -p "$work/full"
+    "$compiler" compile tests/WitnessSource.lean --target "$target" --emit ledger --emit witness --emit control --bindings typescript --output "$work/first"
+    bash "$P/check-sdk-inventory.sh" "$work/full" "$work/first"
+    registry="$work/full/sdk-registry.json"
+    tools=(--parameters "$MIDNIGHT_PP" --zkir "$PWD/build/zkir/bin/zkir" --bundle-cli "$CARGO_TARGET_DIR/debug/noctium-bundle")
+    proof build-sdk-pair-deployments --registry "$registry" --artifacts "$work/first" "${tools[@]}" --output "$work/pairs"
+    bash tests/pair-private-caller.sh "$work/private"
+    proof build-private-pair-caller --artifacts "$work/private/caller" "${tools[@]}" --output "$work/caller"
+    pair=("$work/pairs/deployments.json" "$registry")
+    publish sdk-pair-finality proof replay-sdk-pair-finality "${pair[@]}"
+    publish sdk-pair-callee-recovery proof replay-sdk-pair-finality "${pair[@]}" --composed
+    publish sdk-pair-callee-interruption proof replay-sdk-pair-finality "${pair[@]}" --composed --kill-after-cas
+    publish sdk-private-pair-finality proof replay-private-pair-finality "${pair[@]}" "$work/caller/deployments.json"
+    publish sdk-private-pair-interruption proof replay-private-pair-finality "${pair[@]}" "$work/caller/deployments.json" --interrupt-writer
+    publish sdk-pair-witness-call proof replay-sdk-pair-witness-call "$work/pairs/pair-witness" "$registry"
+    publish sdk-pair-witness-audit proof audit-sdk-pair-witness "$work/pairs/pair-witness" "$registry" "$CARGO_TARGET_DIR/debug/examples/sdk_pair_witness_receipt_audit" ;;
+  R6-i5)
+    proof report-bounded-scalars --output-dir "$work/bounded"
+    proof check-private-claim-audit --proof-profile-output-dir "$work/private" ;;
+  R8-rebuild)
+    capture rebuild proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
+    capture quotation proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --module-quotation ;;
+  R6-i4)
+    python3 -B "$T/scalar_review.py"
+    test -s "$1" ;;
+  R6-i-first-pass)
+    if ! python3 -B "$T/scalar_review.py"; then
+      bash "$P/replay-sdk-scalar.sh" "$work/candidate" --first-pass || exit 78
+      exit 1
+    fi
+    proof check-sdk-source-pins ;;
+  R8)
+    bash "$P/replay-sdk-scalar.sh" "$work/report"
+    require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256
+    printf '%s  %s\n' "$SDK_ARCHIVE_SHA256" "$SDK_ARCHIVE" | shasum -a 256 --check
+    python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
+  R9d-ScalarWitness)
+    require_input SDK_ARCHIVE CHROME
+    mkdir "$work/local"
+    bash "$T/prepare-localnet.sh" "$work/local" "$SDK_ARCHIVE"
+    measure 'publicReceipts' python3 -B "$T/localnet.py" "$work/local" ;;
+  R9d-Staged-upgrade)
+    require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256
+    bash "$P/build-verifier-maintenance-bundles.sh" "$work/bundles"
+    stage() {
+      local name=$1 mode=$2
+      shift 2
+      capture "$name.json" proof replay-staged-upgrade "$mode" "$work/bundles" "$@"
+      measure 'checkedReceipts' node scripts/zkir/check-staged-upgrade.mjs "$work/$name.json"
+      cp "$work/$name.json" "$D/$name.json"
+    }
+    stage sdk-staged-upgrade --live
+    stage sdk-staged-upgrade-recovery --live-recovery
+    stage sdk-staged-upgrade-node --live-node-recovery
+    stage sdk-staged-upgrade-proposal --live-node-proposal
+    stage sdk-staged-upgrade-installed --live-node-recovery --sdk-archive "$SDK_ARCHIVE" --sdk-sha256 "$SDK_ARCHIVE_SHA256"
+    stage sdk-staged-upgrade-proposal-installed --live-node-proposal --sdk-archive "$SDK_ARCHIVE" --sdk-sha256 "$SDK_ARCHIVE_SHA256" ;;
+  R9d-Counters)
+    require_input SDK_ARCHIVE CHROME
+    bash "$P/build-private-counter-bundle.sh" "$work/counter"
+    bash "$P/build-private-counter-bundle.sh" "$work/map" --map
+    capture counter.json proof replay-sdk-counter-finality --archive "$SDK_ARCHIVE"
+    capture map.json proof replay-sdk-counter-finality --archive "$SDK_ARCHIVE" --map
+    publish private-counter-finality proof replay-private-counter-finality ;;
+  R9d-All)
+    proof replay-sdk-hosts --host rust --host node ;;
+  R6-i3)
+    proof check-literals ;;
+  R9d-deployment)
+    require_input CLAIM_AUTHORITY_DIR CLAIM_CANDIDATE CLAIM_HELPER
+    measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$helpers/batch19/private-claim-run.py" "$PWD" "$work/run" \
+      --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --helper "$CLAIM_HELPER"
+    python3 -B tests/check-private-claim-current.py --raw "$work/run"
+    python3 -B tests/check-private-claim-restored.py --raw "$work/run" ;;
+  R9d-Private-claim)
+    capture offline proof replay-private-claim-hosts --raw "$work/../R9d-deployment.current/run" --mode rust ;;
+  R9d-receipts)
+    require_input CLAIM_RUST CLAIM_RUST_SHA256 CLAIM_AUDITOR CLAIM_AUDITOR_SHA256
+    args=(--raw "$work/../R9d-deployment.current/run" --funding-cache "$MIDNIGHT_PP" --execute --host rust --drop-call-submit
+          --auditor "$CLAIM_AUDITOR" --auditor-sha256 "$CLAIM_AUDITOR_SHA256" --rust-binary "$CLAIM_RUST" --rust-binary-sha256 "$CLAIM_RUST_SHA256")
+    capture recovery proof replay-private-claim-receipts "${args[@]}"
+    capture suffix proof replay-private-claim-receipts "${args[@]}" --verified-public-suffix
+    cp "$work/recovery" "$1"
+    cp "$work/suffix" "$2" ;;
+  R9d-claim)
+    python3 -B tests/check-private-claim-current.py --raw "$work/../R9d-deployment.current/run"
+    python3 -B tests/check-private-claim-restored.py --raw "$work/../R9d-deployment.current/run" ;;
+  R6-a)
+    bash "$P/replay-foundation-source-profile.sh" source-v1 --bounded-completeness-output "$work/completeness" ;;
+  R6-R6d-mint)
+    capture case proof replay-confidential-token-mint-case --full
+    proof check-funded-mint-evidence-join ;;
+  R6-d)
+    bash "$P/replay-mint-pair-history.sh" --with-native ;;
+  R6-f)
+    python3 -B tests/operation-policy/edits.py mint
+    python3 -B tests/operation-policy/edits.py claim
+    python3 -B tests/proof-corpus/corpus.py
+    python3 -B tests/operation-sequences/sequences.py --write
+    measure '^operation sequences: .* checked' python3 -B tests/operation-sequences/sequences.py ;;
+  R6-j)
+    measure '^ok ' proof check-export-pins --rebuild ;;
+  R10)
+    require_input SDK_LINUX_BUILD SDK_MACOS_BUILD
+    python3 -B "$T/check-scalar-runs.py" "$work/../R8.current/report"
+    cmp "$SDK_LINUX_BUILD" "$D/sdk-scalar-builders/linux.json"
+    cmp "$SDK_MACOS_BUILD" "$D/sdk-scalar-builders/macos.json" ;;
+  R11)
+    measure 'Validated Compact capability register:' python3 -B scripts/check-compact-capability-register.py --update
+    python3 -B scripts/check-compact-capability-register.py
+    python3 -B scripts/check-zkir-overloads.py ;;
+  R11-pins)
+    proof check-native-workload-evidence
+    proof check-foundation-opcode-matrix ;;
+  R13c)
+    require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256 SDK_RUNTIME SDK_RUNTIME_SHA256 CHROME
+    proof replay-typescript-rust-k7 "$SDK_ARCHIVE" "$SDK_ARCHIVE_SHA256" "$SDK_RUNTIME" "$SDK_RUNTIME_SHA256" "$NOCTIUM_REPLAY_FIXTURE/web"
+    proof replay-confidential-token-full-bundles --output "$work/bundles"
+    bash "$P/replay-inspect-payment-cost.sh"
+    bash "$P/replay-mint-caller-native.sh"
+    proof check-named-sdk-readbacks "$work/../R8.current/report" ;;
+  R13a)
+    require_input SDK_ARCHIVE
+    mkdir "$work/archive"
+    bash "$T/prepare-replay-build.sh" "$work/archive" "$SDK_ARCHIVE" ;;
+  R14)
+    require_input CHROME SDK_ARCHIVE RECOVERY_PROVIDER
+    measure 'Two Chrome workers shared one finalized call' python3 -B scripts/localnet/record-host-recovery.py \
+      --package "$SDK_ARCHIVE" --provider "$RECOVERY_PROVIDER" --parameters "$MIDNIGHT_PP" --chrome "$CHROME" \
+      --bundle "$NOCTIUM_TYPED_WITNESS_BUNDLE" --output "$work/recovery.json"
+    cp "$work/recovery.json" "$D/k7-host-recovery-receipt.json"
+    python3 -B scripts/localnet/check-host-recovery.py ;;
+  R8-run-review)
+    report="$work/../R8.current/report"
+    python3 -B "$T/check-scalar-runs.py" "$report"
+    proof sdk-operation-coverage "$report" --policy sdk-development-v1
+    python3 -B tests/check-sdk-operation-coverage.py "$report" ;;
+  R12-list)
+    python3 -B scripts/run-native-checks.py --update
+    python3 -B scripts/run-native-checks.py ;;
+  R15)
+    replay run --min-free 60
+    require_input NATIVE_REVIEWS
+    test -s "$NATIVE_REVIEWS" ;;
+  R12)
+    replay rebind --min-free 60 --reviews "$NATIVE_REVIEWS"
+    python3 -B scripts/check-native-220.py --write-summary
+    python3 -B scripts/check-native-220.py ;;
+  R13)
+    require_input RELEASE_SECOND_BUILD
+    python3 -B scripts/release/release_manifest.py build --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --shared-lake-cache "$work/release"
+    python3 -B scripts/release/release_manifest.py compare "$work/release" "$RELEASE_SECOND_BUILD"
+    cp "$work/release/manifest.json" "$work/release/builder.json" "$D/release-manifest/"
+    python3 -B scripts/release/release_manifest.py check "$D/release-manifest/manifest.json" ;;
+  *) exit 2 ;;
+esac
+printf 'completed %s\n' "$step"
