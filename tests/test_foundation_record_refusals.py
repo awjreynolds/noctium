@@ -10,7 +10,9 @@ REVIEW = runpy.run_path(str(ROOT / "scripts/proofs/review-foundation-records.py"
 
 class FoundationRecordRefusals(unittest.TestCase):
     def test_record_digest_by_role(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as temporary:
+        scratch = ROOT / "build/experiments"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as temporary:
             candidate = Path(temporary) / "candidate.json"
             for key, role in (("supplement", "supplement"), ("source_bridge", "source bridge"),
                               ("execution", "source execution")):

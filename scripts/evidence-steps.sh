@@ -5,6 +5,7 @@ step=$1
 work=$2
 helpers=$3
 shift 3
+unset CARGO_TARGET_DIR NOCTIUM_DEFAULT_CARGO_TARGET
 source scripts/noctium-dev-env.sh
 set -u
 P=scripts/proofs
@@ -23,8 +24,6 @@ export NOCTIUM_REPLAY_PARAMETERS="$MIDNIGHT_PP"
 export NOCTIUM_REPLAY_FIXTURE="$work/../R5.current/prepared/fixture"
 export NOCTIUM_TYPED_WITNESS_BUNDLE="$NOCTIUM_REPLAY_FIXTURE/bundle"
 export NOCTIUM_SDK_BOUNDARY_REPORT="$work/../R6-i.current/boundary.json"
-export CARGO_TARGET_DIR="$PWD/runtime/target"
-unset NOCTIUM_DEFAULT_CARGO_TARGET
 if [[ -n "${CHROME:-}" ]]; then
   export NOCTIUM_REFRESH_CHROME="$CHROME"
   export CHROME="$work/chrome"

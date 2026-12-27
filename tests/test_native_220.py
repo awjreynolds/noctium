@@ -175,7 +175,9 @@ class NativeScope(unittest.TestCase):
 
     def test_omitted_receipt_list_does_not_hide_stale_evidence(self):
         receipt = {"source": "examples/BoundedScalars.lean", "sourceSha256": "0" * 64}
-        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+        scratch = ROOT / "build/experiments"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as directory:
             path = Path(directory) / "receipt.json"
             path.write_text(json.dumps(receipt))
             name = str(path.relative_to(ROOT))

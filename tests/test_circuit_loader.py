@@ -32,7 +32,7 @@ LOADS = {
     "runtime/src/localnet/live_contract.rs": (1, "test code, from a verified bundle"),
     "runtime/examples/claim_deployment/mod.rs": (1, "only its size; the assembler checks it"),
     "runtime/examples/confidential_token_localnet.rs": (1, "a verified bundle"),
-    "runtime/examples/native_client.rs": (1, "a verified bundle, only its size"),
+    "runtime/examples/native_client.rs": (2, "verified standalone and sequence bundles for parameters and cost"),
     "runtime/examples/opaque_byte_map_localnet.rs": (2, "verified bundles"),
     "scripts/localnet10/counter/src/main.rs": (1, "the counter tool, which makes its own keys"),
 }

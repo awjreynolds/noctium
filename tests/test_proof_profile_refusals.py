@@ -13,7 +13,9 @@ class ProfileRefusals(unittest.TestCase):
     def test_canonical_profile(self):
         verify = VERIFY["verify"]
         operation = "PrivateClaim.claim"
-        with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as temporary:
+        scratch = ROOT / "build/experiments"
+        scratch.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as temporary:
             directory = Path(temporary)
             for name, data in (("proof-profile.json", b'{"operation":"PrivateClaim.claim","profile":{"name":"test","sha256":"'
                                 + hashlib.sha256(b"target").hexdigest().encode() + b'"},"roles":[]}'),
