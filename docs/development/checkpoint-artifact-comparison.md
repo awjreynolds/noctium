@@ -1,8 +1,8 @@
 # Checkpoint operation artifact comparison
 
-This page records a run with Compact 0.36.1 on
-[an earlier target](../guide/README.md#the-target-profile). Its commands need the
-revision of that run. The Compact side was not run with 0.38.0.
+This page compares Compact 0.38.0 and Noctium artifacts for Ledger 10.1.0.0-rc.2.
+The retained Compact compiler metadata and finalized receipt are under
+`tests/fixtures/checkpoint-artifact/`.
 
 `NativeCheckpoint.apply` is one selected stateful operation. The Compact source is
 `tests/compact/Checkpoint.compact`; the Noctium source is
