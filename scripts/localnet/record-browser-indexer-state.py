@@ -90,7 +90,7 @@ def browser_environment(chrome):
 
 def fixture(browser, artifacts, port, revision, environment):
     """Describe the browser run for the check that queries the node and the indexer."""
-    return {"schemaVersion": 2, "source": [SOURCE],
+    return {"schemaVersion": 2, "receiptPath": f"docs/development/{RECEIPT}", "source": [SOURCE],
             "sourceSha256": {SOURCE: live["replay"]["digest_path"](ROOT / SOURCE)},
             "environment": environment, "revision": revision, "target": live["PROFILE"], "genesis": live["GENESIS"],
             "nodeEndpoint": f"http://127.0.0.1:{port}",

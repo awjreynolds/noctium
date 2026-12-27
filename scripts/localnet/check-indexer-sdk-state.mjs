@@ -86,6 +86,7 @@ const host = {
 }
 
 assert.equal(fixture.schemaVersion, 2)
+assert.equal(fixture.receiptPath, 'docs/development/indexer-sdk-state-receipt.json')
 assert.equal(fixture.target, 'midnight-ledger-10-zkir-4.0.0-rc.2')
 assert.match(fixture.revision, /^[0-9a-f]{40}$/)
 assert.match(fixture.genesis, digest)
@@ -165,6 +166,7 @@ assert.throws(() => confirm({ ...valid, blockHash: previousHash }), /block diffe
 console.log(JSON.stringify({
   passed: true,
   schemaVersion: 2,
+  fixturePath: 'tests/indexer-sdk-state-fixture.json',
   fixtureSha256: sha256(readFileSync(fixturePath)),
   source: fixture.source,
   sourceSha256: fixture.sourceSha256,
