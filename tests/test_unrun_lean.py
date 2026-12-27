@@ -150,6 +150,23 @@ class UnrunLeanTests(unittest.TestCase):
         )
         self.assertTrue(list((check.ROOT / check.EXERCISES).glob("*.lean")))
 
+    def unresolved(self, graph, root):
+        libraries = ("Noctium", "Lean", "LeanExport", "Std", "Init", "Lake")
+        return {
+            (name, module)
+            for name in check.every(graph)
+            for module in check.IMPORT.findall((root / name).read_text())
+            if module not in graph[name] and module.split(".")[0] not in libraries
+        }
+
+    def test_the_sweep_finds_every_import_of_a_file_it_compiles_alone(self):
+        files = check.repository_files(check.ROOT)
+        graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
+        self.assertEqual(self.unresolved(graph, check.ROOT), set())
+        _, graph = self.unrun({"tests/exercises/New.lean": "import LooseQuota\n",
+                               "tests/exercises/start/LooseQuota.lean": ""})
+        self.assertEqual(self.unresolved(graph, self.root), {("tests/exercises/New.lean", "LooseQuota")})
+
     def test_a_prepared_file_needs_a_job_that_still_compiles_it(self):
         workflow = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
         outer, inner, source = "scripts/all.sh", "scripts/replay.sh", "tests/Prepared.lean"

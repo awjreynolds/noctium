@@ -54,6 +54,8 @@ PREPARED = {
         "ci:assurance", "scripts/proofs/replay-helper-lowering.sh"),
     "scripts/proofs/ShippedOperations.lean": (
         "ci:assurance", "scripts/proofs/replay-shipped-operations.sh"),
+    "tests/exercises/PairCertificates.lean": (
+        "ci:review-workflow", "tests/exercises/check_exercises.py"),
 }
 TOKEN_FIXTURE = "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"  # Proofs that read emitted token artifacts.
 EXERCISES = "tests/exercises/reference/"
