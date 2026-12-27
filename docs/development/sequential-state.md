@@ -13,7 +13,7 @@ The implementation is commit `cd4eb2bb0ad57d088c155b11a665487ff8e8da51`. Its com
 
 Each completed suffix runs once. Prefix queries receive the same runtime cost model as final native execution. Reads before the first write use the original context and skip prefix execution. The prefix context supplies values for later reads only. The existing full-program native query, transcript partitioning, transcript execution, and returned successor-state path remain in place.
 
-Map insertion remains supported. Map-value reads remain explicitly rejected by Impact lowering.
+Map insertion and Map-value reads are supported by Impact lowering. `tests/Issue68MapReads.lean` checks that lowering emits the expected operations. This fixture covers ordered cell reads and does not test reading a Map value.
 
 ## Fixture coverage
 

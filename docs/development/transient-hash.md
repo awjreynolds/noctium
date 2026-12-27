@@ -79,7 +79,7 @@ The [typed signature helpers](signatures.md) build on this field-vector preimage
 
 [Issue 81](https://github.com/awjreynolds/noctium/issues/81), [Source fixture](../../tests/TransientHash.lean), [native case](../../runtime/tests/transient_hash.rs). The focused case checks empty, singleton, legacy three-field and longer vectors, exact native reference values, order/length binding, cached operand assertions and committed results.
 
-The 67-job compiler/Claim build, source fixture, producer inventory/bounds/type guards, guide snippet and legacy 3.2.0 runtime library compilation pass. The native case passes in 0.02 seconds. One focused host/control case covers both operation routes at lengths 0, 1, 3 and 1024, legacy equivalence and malformed type/arity rejection in 0.05 seconds. Re-exported Source artifacts match the retained fixture bytes.
+The 67-job compiler/Claim build, source fixture, producer inventory/bounds/type guards and guide snippet passed. The runtime library compilation used the historical ZKIR 3.2.0 package. The current `runtime/Cargo.toml` targets Ledger 10.1.0.0-rc.2 and ZKIR 4.0.0-rc.2, so that legacy build is not a check of the current runtime. The native case passed in 0.02 seconds. One focused host/control case covered both operation routes at lengths 0, 1, 3 and 1024, legacy equivalence and malformed type/arity rejection in 0.05 seconds. Re-exported Source artifacts matched the retained fixture bytes.
 
 The entrypoint has 15 instructions, six private inputs and six output fields. Four hash operations have arities 3, 0, 1 and 5. Equivalent legacy/vector expressions and repeated longer vectors share their computations. These are structural counts, not proving-time measurements.
 

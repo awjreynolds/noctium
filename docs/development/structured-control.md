@@ -180,9 +180,10 @@ reuse the same source name. Nested conditions are totalized under their parent
 guard, so an inactive narrowing cast or assertion does not execute. `assert missing(map[key]), "message"`
 queries inside blocks remain unsupported. This package has one ZKIR 4
 native checker test in `tests/Issue43EffectBlocks.lean` and
-`runtime/tests/effect_blocks.rs`. General `Helpers.Statement.branch` and witness
-integration still need their own native path. These checks do not add ledger
-deployment evidence.
+`runtime/tests/effect_blocks.rs`. Structured helper branches also have a native typed-witness path.
+`tests/StructuredLedgerWitness.lean`, `runtime/tests/structured_cells.rs` and
+the finalized calls recorded in `structured-cells.md` cover that integration.
+These checks do not establish general compiler preservation.
 
 ## Authoring and compilation
 

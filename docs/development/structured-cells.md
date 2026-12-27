@@ -41,7 +41,7 @@ Assertions and partial computations retain guarded evaluation. Active invalid ca
 
 This route supports the existing scalar value types: Native, Bool, bounded UInt, fixed bytes, Jubjub scalar/point and the registered foreign field/curve families. Key types follow the existing ledger validation. The native map cases exercise Bytes32 keys with Native and Bytes33 values. The helper resource policy bounds the owning schema to 256 declarations, and results are scalar or Unit.
 
-Typed providers and private staging share the same structured body with ordered state effects. The nested scalar example below has native proof and finalized Ledger 9 evidence. Aggregate values and nested ledger trees through helper statements remain open. Existing contract effect blocks retain broader state operations. Ordinary `Helpers.compile` and portable host-control plans reject ledger statements. `stage` retains its private journal meaning.
+Typed providers and private staging share the same structured body with ordered state effects. The nested scalar example below has native proof and finalized Ledger 10 evidence, recorded in `guarded-ledger-localnet-receipts.json`. Aggregate values and nested ledger trees through helper statements remain open. Existing contract effect blocks retain broader state operations. Ordinary `Helpers.compile` and portable host-control plans reject ledger statements. `stage` retains its private journal meaning.
 
 ## Focused evidence
 
