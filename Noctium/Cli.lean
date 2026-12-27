@@ -180,23 +180,54 @@ private def authorHelp (message line : String) : Option String := do
     return "Declare the name after uses above the contract, for example 'noctium_circuit request where ... end' and 'entry claim uses request where'."
   none
 
+private def readHint (message : String) (prior : List String) : Option String := do
+  let ["unknown Noctium value ", name, ""] := message.splitOn "'" | none
+  for line in prior.reverse do
+    let code := line.trimAscii.toString
+    if code.startsWith "noctium_" then break
+    if code.startsWith "cell " || code.startsWith "sealed cell " then
+      let some cell := ((code.splitOn ":").headD "").trimAscii.toString.splitOn " " |>.getLast?
+        | continue
+      return s!"Read a cell first, for example 'read {cell} as {name}'."
+  none
+
 private def explainFirstError (input source output : String) : String := Id.run do
   let lines := output.splitOn "\n"
+  let sourceLines := source.splitOn "\n"
   for (diagnostic, index) in lines.zipIdx do
     let [location, message] := diagnostic.splitOn ": error: " | continue
     unless location.startsWith (input ++ ":") do continue
-    let [row, _] := (location.drop (input.length + 1)).toString.splitOn ":" | continue
+    let [row, col] := (location.drop (input.length + 1)).toString.splitOn ":" | continue
     let some number := row.toNat? | continue
-    let line := (source.splitOn "\n")[number - 1]?.getD ""
+    let line := sourceLines[number - 1]?.getD ""
+    let prior := sourceLines.take (number - 1)
+    if message.endsWith "expected ','" then
+      for (text, n) in (sourceLines.take number).zipIdx.reverse do
+        let code := text.trimAsciiStart.toString
+        if code.isEmpty || code.startsWith "--" then continue
+        if code.startsWith "assert " && !code.contains "\"" then
+          return s!"{input}:{n + 1}:{text.length - code.length}: error: assert needs a refusal text.\nhelp: Use assert amount > 0, \"empty claim\".\n"
+        break
     if message == "unexpected token '#noctium_check_target'; expected 'end'" ||
         message == "unexpected token '#noctium_compile_target'; expected 'end'" then
-      return String.intercalate "\n" (lines.set index
-        s!"{location}: error: Unclosed block. Add 'end' on a new line after the last declaration.")
-    let some help := authorHelp message line | return output
-    let explained := lines.take (index + 1) ++ [s!"{location}: help: {help}"]
-    if message == "unexpected identifier; expected command" then
-      return String.intercalate "\n" explained ++ "\n"
-    return String.intercalate "\n" (explained ++ lines.drop (index + 1))
+      return s!"{location}: error: Unclosed block. Add 'end' on a new line after the last declaration.\n"
+    if let some column := col.toNat? then
+      let rest := line.drop column
+      let token := rest.trimAsciiStart
+      let site := s!"{input}:{row}:{line.length - token.toString.length}"
+      if message.startsWith "unexpected token '='; expected ':='" && token.startsWith "=" then
+        return s!"{site}: error: Use ':=' for assignment instead of '='.\n"
+      if let ["unexpected token ", word, "; expected identifier"] := message.splitOn "'" then
+        if word != "set" && word.toList.all Char.isAlphanum && token.startsWith word then
+          return s!"{site}: error: '{word}' is a reserved word. Choose another name.\n"
+    let first := String.intercalate "\n" (lines.take (index + 1)) ++ "\n"
+    if let some help := authorHelp message line then
+      return first ++ s!"{location}: help: {help}\n"
+    if message.startsWith "unexpected " then return first
+    unless (lines[index + 1]?.getD "").startsWith "help:" do
+      if let some help := readHint message prior then
+        return first ++ s!"help: {help}\n"
+    return output
   return output
 
 private def process (install : Option Installation) (opts : Options) (compiling : Bool) (extra : Array String := #[]) : IO UInt32 := do
