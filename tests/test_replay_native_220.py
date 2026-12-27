@@ -182,6 +182,13 @@ class States(unittest.TestCase):
         with patch.dict(replay["step_reads"].__globals__, load_step=steps.get):
             self.assertEqual(replay["step_reads"](steps), {"docs/a.json": "1", "docs/b.json": None})
 
+    def test_resume_rechecks_live_execution_inputs(self):
+        result = {"ok": True, "inputs": "current", "reads": {}}
+        completed = replay["skip_completed"]
+        self.assertTrue(completed(result, "current", {"evidence": []}))
+        for name in receipts.LIVE_RECIPES:
+            self.assertFalse(completed(result, "current", {"evidence": [name]}), name)
+
     def test_a_row_is_stale_when_a_file_that_its_test_opened_changes(self):
         with tempfile.TemporaryDirectory() as folder, \
                 patch.dict(replay["is_current"].__globals__, ROOT=Path(folder)):

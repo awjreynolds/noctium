@@ -1603,6 +1603,11 @@ def require_bound_files(inventory, rows):
         raise ReplayError(f"rows name files that do not exist:\n{listed}")
 
 
+def skip_completed(outcome, inputs, row):
+    return (not receipts.LIVE_RECIPES.keys() & set(row["evidence"])
+            and is_current(outcome, inputs) and outcome["ok"])
+
+
 def run(arguments):
     """Replay the selected rows until they are done or the budget runs out."""
     inventory = Inventory()
@@ -1615,7 +1620,7 @@ def run(arguments):
         evaluator = RowReplay(Runner(inventory, Path(scratch), selected))
         for index, key in enumerate(rows):
             earlier, inputs = row_outcome(key), row_inputs(inventory, key, shared)
-            if is_current(earlier, inputs) and earlier["ok"]:
+            if skip_completed(earlier, inputs, inventory.rows[key]["row"]):
                 continue
             if arguments.budget and time.monotonic() - started > arguments.budget:
                 print(f"budget spent before {key}, {index} of {len(rows)} rows visited", flush=True)
