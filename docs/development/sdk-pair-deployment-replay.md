@@ -396,9 +396,13 @@ The replay pins both bundles and verifies the installed verifier bytes
 against them. The private manifest covers both Lean sources, compiler
 metadata, ZKIR, Impact plan, witness binding, witness control, target,
 runtime ABI, toolchain and keys. The builder checks
-the pinned K9 parameters before generating keys.
+its source and ABI pins before checking the K9 parameters and generating keys.
+The [builder](../../scripts/proofs/build-private-pair-caller.py) rejects the
+current copies of `tests/PairPrivateCaller.lean`, `tests/WitnessSource.lean`
+and `runtime/include/noctium_native.h` at the pin check. The table describes
+an earlier build. Reproduction with current sources needs evidence.
 
-| Artifact | SHA-256 |
+| Artifact | Retained build SHA-256 |
 | --- | --- |
 | Private caller bundle manifest | `597db899a0e74585330fcb0cfe2616619f582f4c20e72342eb50be7ca53c4968` |
 | Private caller verifier key | `486563b925b3f1820294a46ac42b544966b92c07f4fad9f23d8a8bf90a46a456` |
