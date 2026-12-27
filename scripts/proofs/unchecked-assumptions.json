@@ -138,19 +138,5 @@
   "Noctium.Witness.Semantics.recordInvocation_replayInvocation_matches: no checker shows that Noctium.Witness.Semantics.recordInvocation accepts fresh compiler output",
   "Noctium.Witness.Semantics.recordInvocation_replayInvocation_matches: no checker shows that _private.Noctium.Witness.Semantics.0.Noctium.Witness.Semantics.entryEnvironment accepts fresh compiler output",
   "Noctium.Witness.Semantics.recordInvocation_replayInvocation_matches: no checker shows that _private.Noctium.Witness.Semantics.0.Noctium.Witness.Semantics.entrypoint accepts fresh compiler output"
- ],
- "the driver reads single plan fields by name and does not read the others": [
-  "SDKCommitRecovery: accepts a compiled plan with an unknown field",
-  "SDKConstructorInspectVerification: accepts a compiled plan with an unknown field",
-  "SDKPairArgumentsVerification: accepts a compiled plan with an unknown field",
-  "SDKPairCallerVerification: accepts a compiled plan with an unknown field",
-  "SDKPairWitnessVerification: accepts a compiled plan with an unknown field",
-  "SDKScalarControl: accepts a compiled plan with an unknown field",
-  "SDKScalarControlElaboration: accepts a compiled plan with an unknown field",
-  "SDKScalarElaborationJoin: accepts a compiled plan with an unknown field",
-  "SDKScalarFinality: accepts a compiled plan with an unknown field",
-  "SDKScalarRefusal: accepts a compiled plan with an unknown field",
-  "SDKScalarSecondRecovery: accepts a compiled plan with an unknown field",
-  "SDKScalarStagedRefusal: accepts a compiled plan with an unknown field"
  ]
 }

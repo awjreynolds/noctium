@@ -1,3 +1,4 @@
+import proofs.SDKPairCallerImpact
 import proofs.SDKPairCallerVerification
 
 open Lean Noctium Noctium.SDKPairComposition Noctium.SDKPairCallerVerification
@@ -73,6 +74,8 @@ def main (args : List String) : IO Unit := do
   let [dir] := args | throw (IO.userError "expected SDK artifact directory")
   let file := System.FilePath.mk dir / "TypedWitness.PairCaller.forward.impact.json"
   let plan ← IO.ofExcept (Json.parse (← IO.FS.readFile file))
+  unless Noctium.SDKPairCallerImpact.matchesPlan plan do
+    throw (IO.userError "unexpected PairCaller plan")
   IO.ofExcept sourceChecks
   IO.ofExcept (layout plan)
   let circuit ← IO.ofExcept (plan.getObjVal? "circuit")

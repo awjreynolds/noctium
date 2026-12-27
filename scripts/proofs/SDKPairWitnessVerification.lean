@@ -1,3 +1,4 @@
+import proofs.SDKPairWitnessImpact
 import proofs.SDKPairWitnessVerification
 
 open Lean Noctium Noctium.Verification Noctium.SDKPairWitnessVerification
@@ -101,6 +102,9 @@ def main (args : List String) : IO Unit := do
     let path := System.FilePath.mk dir / ("TypedWitness.PairWitness.claim." ++ suffix)
     IO.ofExcept (Json.parse (← IO.FS.readFile path))
   let plan ← loadArtifact "impact.json"
+  unless Noctium.SDKPairWitnessImpact.identified plan &&
+      Noctium.Verification.ImpactScheduleComparison.«matches» 4 plan Noctium.SDKPairWitnessImpact.referencePlan do
+    throw (IO.userError "unexpected PairWitness plan")
   let binding ← loadArtifact "witness.json"
   let control ← loadArtifact "witness.control.json"
   let call ← loadArtifact "zkir"
