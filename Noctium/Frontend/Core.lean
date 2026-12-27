@@ -4994,8 +4994,10 @@ private def coinRecipient (state : EntryEffects) (recipient : TSyntax `nlcoinrec
     CommandElabM CoinRecipient := do
   match recipient with
   | `(nlcoinrecipient| contractOrUser($tag:nlexpr, $address:nlexpr)) =>
-    if (← nominalBytes32Of state address "contractOrUser").isSome then
-      throwErrorAt address "this value already has an address type. Give it as the recipient"
+    if let some role ← nominalBytes32Of state address "contractOrUser" then
+      unless role == .contractAddress && boolLiteralValue? tag == some _root_.Bool.true do
+        throwErrorAt address "this value already has an address type. Give it as the recipient"
+      if state.isOwnAddress address then return .own
     let value ← checkedExpression state.env address (.bytes 32)
     match tag with
     | `(nlexpr| false) => pure (.user value)
