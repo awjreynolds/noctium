@@ -13,7 +13,7 @@ BASE = "b71952b888f4c54958cf90e662497869383a73ec"
 
 
 def quick_steps(root):
-    query = 'puts JSON.generate(YAML.load_file(ARGV[0]).fetch("jobs").fetch("quick").fetch("steps"))'
+    query = 'puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true).fetch("jobs").fetch("quick").fetch("steps"))'
     steps = json.loads(subprocess.check_output(
         ["ruby", "-ryaml", "-rjson", "-e", query, ".github/workflows/ci.yml"], cwd=root))
     commands = [step for step in steps if "run" in step]
