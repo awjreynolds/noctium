@@ -251,9 +251,11 @@ def assumption_faults(lean: list[str], graph: dict[str, dict[str, str]], cited: 
     """Return each assumption about compiler output that no checker tests."""
     modules = {name: f"scripts.proofs.{name}" for name in names}
     readers = assumptions.driver_readers(lean, ROOT, list(modules.values()), workers)
-    checkers = [({source[:-5].replace("/", ".")
-                  for source in imported(graph, {f"scripts/proofs/{name}.lean"})},
-                 readers[module]) for name, module in modules.items()]
+    checkers = []
+    for name, module in modules.items():
+        driver = f"scripts/proofs/{name}.lean"
+        dependencies = assumptions.checker_modules(ROOT, driver, imported(graph, {driver}))
+        checkers.append((dependencies, readers[module]))
     theorems = assumptions.cited_theorems(lean, ROOT, cited, words, scratch)
     faults = assumptions.unsupported(theorems, checkers)
     changed = {}

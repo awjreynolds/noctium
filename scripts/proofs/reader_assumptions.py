@@ -89,6 +89,12 @@ def cited_theorems(lean: list[str], root: Path, sources: set[str], words: set[st
     return list(found.values())
 
 
+def checker_modules(root: Path, driver: str, imported: set[str]) -> set[str]:
+    """The build graph omits prebuilt Noctium modules. Count explicit library imports too."""
+    direct = re.findall(r"^import (Noctium\.[\w.]+)\s*$", (root / driver).read_text(), re.MULTILINE)
+    return {source[:-5].replace("/", ".") for source in imported} | set(direct)
+
+
 def is_shared(reader: str) -> bool:
     """Tell a reader of any contract from one written for a single contract in proofs/."""
     return PRIVATE.sub("", reader).startswith(SHARED)

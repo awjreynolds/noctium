@@ -1,3 +1,4 @@
+import Noctium.Witness.Semantics
 import proofs.SDKScalarReplay
 
 open Lean Noctium Noctium.Witness.Semantics Noctium.SDKScalarRecording Noctium.SDKScalarReplay
