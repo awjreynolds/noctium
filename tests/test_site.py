@@ -19,6 +19,8 @@ class Site(unittest.TestCase):
         self.assertIn("The node runs older development rules", text["localnet/index.html"])
         self.assertIn("NOT CHECKED", text["audit/index.html"])
         self.assertIn("theorem allClaims", text["proof/index.html"])
+        self.assertIn("import Noctium.Verification.Payout", text["proof/index.html"])
+        self.assertIn("expected refusal:", text["localnet/index.html"])
         self.assertIn("noctium_circuit boundedRelation", text["index.html"])
         self.assertNotIn('class="sh"', files["index.html"])
         self.assertNotIn("trusted builder", text["start/index.html"])
