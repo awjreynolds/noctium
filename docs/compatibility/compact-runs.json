@@ -102,7 +102,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "bounded-uint-cell.mjs": {
    "sha256": "74c7c10c68999a89ff3b85ae0fe4f4ef3368392fe5afc3e374059969cec2f827",
@@ -112,7 +112,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 4
+   "seconds": 3
   },
   "byte-aligned-uint128-cell.mjs": {
    "sha256": "0a354e51c6c70ce09dfdcb72c8d54ef2583d0943fec34cf79a90a094d7e9a295",
@@ -212,7 +212,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "composed-receive-unshielded.mjs": {
    "sha256": "54eb3e7bd9bd49c8aa240414b725b279f24fd4a4f3c75df26735f15cb7b19d6c",
@@ -240,7 +240,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "composite-either.mjs": {
    "sha256": "d811a082bf178dd69dcd7ca69f8f8986aac34f8d6be3288aa7dd6b979a8e3631",
@@ -304,7 +304,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "constructor-loops.mjs": {
    "sha256": "28af602b5349d140addf835c70b9b66fb7be8587dc97c61327415b0f30ec6ccb",
@@ -405,7 +405,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "counter-reset-increment.mjs": {
    "sha256": "12af0cdbdcd58e10cfa3e512b51d63a3852cc95fe48188e2c722aaf1929cb31c",
@@ -414,7 +414,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "crossed-tuple-uint-equality.mjs": {
    "sha256": "59e84bc17565bc42468f97c1422535d966e07d1c4738c54c748605b0ee4633d2",
@@ -498,7 +498,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "deep-opaque-bytes-list-snapshot-size.mjs": {
    "sha256": "48218c6669b7bce85d6ffcb1d8495172985d013df0e65ad2a16bb4020ff125d2",
@@ -534,7 +534,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "direct-fieldless-enum-codec.mjs": {
    "sha256": "040c6155fd8af62f9719a48a87c83c654d62b3b0fc0a15afed53f31db5a43b15",
@@ -571,7 +571,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "duplicate-raw-call-claims.mjs": {
    "sha256": "f59557ee47a62651e23cac41dc76ef81cc97c41da807e0427b5c68d326e46f82",
@@ -599,7 +599,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "either-branch-construction.mjs": {
    "sha256": "15cb9bd73c01fb262080d70f64598bdf65728b7eb8a8a4d35f8efa271f7a7642",
@@ -681,7 +681,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 2
+   "seconds": 1
   },
   "field-uint128-narrow.mjs": {
    "sha256": "3a399eb9fdfb1ea6e9d2fa944cb0b4dcd4d424abd725cd5c04028a6eab9af020",
@@ -699,7 +699,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "field-zero-range-cast.mjs": {
    "sha256": "b1984b0fb8fc6779914b51e8fe0546bb447c1af72af6f7d9d7986334d71cca7d",
@@ -773,7 +773,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "fixed-byte-slice.mjs": {
    "sha256": "9d256d561efe1268b773554c616410125f9895a5308859bab293bbbc75b18f40",
@@ -921,7 +921,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "generic-jubjub-map.mjs": {
    "sha256": "5fa51576874f024196345f0c4dd4611ab173f411b122aaf6f107b4a8d265133c",
@@ -1003,7 +1003,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "guarded-ledger.mjs": {
    "sha256": "2fea930b0378a9697d9c7f3e752b908d863dd0bd3bc8b5dfade727a4c31a1f62",
@@ -1012,7 +1012,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "guarded-nested-history.mjs": {
    "sha256": "48e2b8d708d57a7aa1f689cfba813f42200b4d47b860071e9e81fe432a95b435",
@@ -1179,7 +1179,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "indexed-shielded-nonce.mjs": {
    "sha256": "2441b82bdb7650f13a9c749c6e099407a6db410ced63620d162d4e43e0c44c60",
@@ -1416,7 +1416,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "mixed-sequence-join.mjs": {
    "sha256": "2fadf1bf967b8911cb257c1fbcf335fb597394e32ea84b662b4fd4ea9dbb2583",
@@ -1667,7 +1667,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-generic-forwarding.mjs": {
    "sha256": "16f2b615744f52007f80425a62af9bd4a4ac65bb86b51fabbe286cb0d799a2da",
@@ -1830,7 +1830,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nested-record-merkle-leaves.mjs": {
    "sha256": "df412c90a6df0a453c3a5e3668cb101acc8eb743549c1250c4b9c9db740f479b",
@@ -1875,7 +1875,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "nominal-field-cells.mjs": {
    "sha256": "a698db6b97bb65820b4e392b685809b7c6b11c8131505df4b4c877d766db84d8",
@@ -2049,7 +2049,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "opaque-cell-reset.mjs": {
    "sha256": "3cf1d12c083b49fbda4582f5452db08465a910cc50f835bb917795ec28c90ca5",
@@ -2067,7 +2067,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "opaque-defaults.mjs": {
    "sha256": "87c099d407a0e3b4618629cd231d642dff0d6799918c06e569ebc87cf712d1eb",
@@ -2139,7 +2139,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "opaque-witness-disclosure.mjs": {
    "sha256": "37c786a8fa45cc65bb4b7db1354ea56d9cab6345bace382440a3b52a550c5ab7",
@@ -2214,7 +2214,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "p256-maybe-identity.mjs": {
    "sha256": "f7766b47c7e40322b4564a193939109826a4d9c75eab6c719d602d0388762b66",
@@ -2350,7 +2350,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 0
+   "seconds": 1
   },
   "raw-shielded-claims.mjs": {
    "sha256": "fecd6f0d36eea9d79debf58fe91577612f8c6fcaa89262de8601bb640a78cbc9",
@@ -2405,7 +2405,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "readable-generic-range.mjs": {
    "sha256": "d197953a7aefc918550f0d8edbccbe7362550bbcd7932f4ad3267af22b298685",
@@ -2468,7 +2468,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "record-constructor.mjs": {
    "sha256": "6047bbed770d85a14a28bdf17bfa2ac3d94cd3d470d132010ad23f985e83033a",
@@ -2477,7 +2477,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   },
   "record-key-byte-map-reset.mjs": {
    "sha256": "294c7ba1abc59a69522d6ee217539953f00dabc7fc26d30b72ebcf7aded858e0",
@@ -2759,7 +2759,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 281
+   "seconds": 240
   },
   "source-tools.mjs": {
    "sha256": "22f1d09046a443592896d256e87276247ff10262e79657fd7d82eed5719ca95e",
@@ -3158,7 +3158,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 0
+   "seconds": 1
   },
   "zero-only-uint-multiply.mjs": {
    "sha256": "b0408a3c593e2be553d69df7840d5d536e8a9b7e8915aa840a34a4585fb8e7e0",
@@ -3233,7 +3233,7 @@
    },
    "compactc": "0.38.0 (d542da7d7 2026-12-18)",
    "result": "passed",
-   "seconds": 1
+   "seconds": 0
   }
  }
 }
