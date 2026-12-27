@@ -29,6 +29,8 @@ def load_register():
 
 
 class CompactCapabilityRegisterTests(unittest.TestCase):
+    FEATURE = "C-ADT-MAP-INSERTCOIN"
+
     @classmethod
     def setUpClass(cls):
         cls.original = json.loads(MATRIX.read_text())
@@ -168,9 +170,21 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(message, result.stderr)
 
+    def test_old_targets_fail_for_distinct_reasons_on_features_and_cited_programs(self):
+        register = load_register()
+        kinds = set(self.original["evidenceKinds"])
+        for name, reason in ((self.FEATURE, "ledger target without a finalized record"),
+                             ("C-ADT-KERNEL-SELF", "ledger targets invalid")):
+            with self.subTest(row=name):
+                row = deepcopy(next(row for row in self.original["features"] if row["id"] == name))
+                register.validate_comparison(row, kinds)
+                row["compared"]["ledgerTargets"] = ["midnight-ledger-9-zkir-3.2.1"]
+                with self.assertRaisesRegex(ValueError, f"{reason} for {name}"):
+                    register.validate_comparison(row, kinds)
+
     def test_a_ledger_9_record_is_no_ledger_evidence(self):
         old = "midnight-ledger-9-zkir-3.2.1"
-        self.refuse("C-ADT-KERNEL-SELF", "ledger target without a finalized record for C-ADT-KERNEL-SELF",
+        self.refuse(self.FEATURE, f"ledger target without a finalized record for {self.FEATURE}",
                     compared=lambda now: {**now, "ledgerTargets": [old]})
         self.refuse("C-SDK-INTEGRATION",
                     "Noctium level stronger than the evidence for C-SDK-INTEGRATION: ledger",
