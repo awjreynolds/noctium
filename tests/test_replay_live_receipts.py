@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -24,6 +25,21 @@ CALL, OTHER, STATE = "a" * 64, "b" * 64, "c" * 64
 BUILT = SimpleNamespace(compiler="compiler", runtime="runtime")
 KEY_RECEIPT = "tests/native-verifier-key-replacement-localnet-evidence.json"
 CIRCUIT, PLAN, MANIFEST = "d" * 64, "e" * 64, "f" * 64
+RECEIPT = "record.json"
+FRESH_RECIPE = {"test": "test", "rows": {}, "entries": {"op": "file#op"}}
+FRESH = {"test": "test", "rows": {}, "artifacts": {"op": {
+    "source": "file", "entrypoint": "op", "compilerDigest": OTHER, "manifestSha256": MANIFEST,
+    **dict.fromkeys(("circuitSha256", "impactPlanSha256", "profileSha256", "proverKeySha256",
+                     "verifierKeySha256"), OTHER)}}}
+
+
+def execution_inputs(binary):
+    execution = live["live_execution"]
+    identity = execution["reusable_run"].__globals__
+    return {**dict.fromkeys(identity["FIELDS"], OTHER), "runtimeBinary": binary,
+            "bundles": {"op": dict.fromkeys(identity["PAYLOAD"], OTHER)},
+            "receiptPath": execution["digest"](RECEIPT),
+            "recipe": execution["recipe_digest"](FRESH_RECIPE, {"op": MANIFEST})}
 
 
 def observed(*transactions):
@@ -764,7 +780,7 @@ class Processes(unittest.TestCase):
         written = []
         tools = {**live["replay"], "STATE": checkout / "scratch", "Inventory": lambda: None,
                  "Runner": lambda _, scratch: SimpleNamespace(scratch=scratch, runtime=OTHER),
-                 "write_json": lambda path, value: written.append(value)}
+                 "digest_path": lambda path: OTHER, "write_json": lambda path, value: written.append(path.name)}
         recipe = {"test": "t", "entries": {}, "expect": {}, "prefix": "X", "indexer": True}
         options = SimpleNamespace(draft=False, prepare=False, prepared=False, port=1,
                                   cache=checkout / "scratch")
@@ -776,9 +792,10 @@ class Processes(unittest.TestCase):
                            run_test=lambda *_: edit("test") or {"transactionId": CALL},
                            check_indexer=lambda *_: edit("indexer"),
                            observe=lambda *_: observed(CALL)), \
+                patch.dict(live["live_execution"], subject_for=lambda *_: {"fresh": True}), \
                 redirect_stdout(io.StringIO()) as printed:
             failed = live["run"](options, {"a": recipe})
-        return failed, len(written), printed.getvalue()
+        return failed, written.count("a"), printed.getvalue()
 
     def test_a_source_edited_after_the_build_refuses_the_receipt(self):
         for moment, count in ((None, 1), ("test", 0), ("indexer", 0)):
@@ -786,6 +803,72 @@ class Processes(unittest.TestCase):
                 failed, written, printed = self.record(Path(folder), moment)
                 self.assertEqual((failed, written), ([] if count else ["a"], count))
                 self.assertEqual("local changes" in printed, not count)
+
+    def fresh(self, root, subjects, record=True):
+        """Record one receipt with these execution inputs before and after the run."""
+        def repeat(*_):
+            if not record:
+                raise ReplayError("refused")
+            (root / RECEIPT).write_text(json.dumps({**FRESH, "program": {"path": "test", "sha256": self.binary}}))
+        tools = {**live["replay"], "STATE": root / "scratch", "committed_revision": lambda _: "0" * 40,
+                 "Inventory": lambda: None, "Runner": lambda *_: SimpleNamespace(runtime=OTHER)}
+        options = SimpleNamespace(draft=False, prepare=False, prepared=False, port=1, cache="/c")
+        subjects = iter(subjects)
+        with patch.dict(SCOPE, replay=tools, ROOT=root, prepare=lambda *_: None, clean_runtime=lambda: None,
+                        compiled_in=set, bundle=lambda *_: None, repeat=repeat,
+                        disposable_ledger=lambda *_: nullcontext(("http://n", "n"))), \
+                patch.dict(live["live_execution"], subject_for=lambda *inputs: next(subjects)
+                           if inputs[-1] == live["live_execution"]["SHARED_LEDGER"] else None), \
+                redirect_stdout(io.StringIO()) as printed:
+            return live["run"](options, {RECEIPT: FRESH_RECIPE}), printed.getvalue()
+
+    def accepted(self, root, runtime=OTHER):
+        with patch.dict(receipts.LIVE_RECIPES, {RECEIPT: FRESH_RECIPE}), \
+                patch.object(receipts, "compiler_digest", return_value=OTHER):
+            return receipts.holds(receipts.check_execution(
+                root, RECEIPT, {"state": "identical", "live": True}, runtime=runtime))
+
+    def test_a_fresh_run_gives_the_line_of_the_step_and_an_accepted_authorization(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            program = root / "build/native-220/target/test"
+            program.parent.mkdir(parents=True)
+            program.write_bytes(b"program")
+            self.binary = hashlib.sha256(b"program").hexdigest()
+            inputs = execution_inputs(self.binary)
+            step = (ROOT / "scripts/evidence-steps.sh").read_text().split("  R9b)\n")[1].split(";;")[0]
+            pattern = re.search(r'grep (-\w+) "([^"]*)" "\$work/live"', step)
+            self.assertFalse(self.accepted(root))
+            failed, printed = self.fresh(root, [inputs, inputs])
+            self.assertEqual(failed, [])
+            found = subprocess.run(["grep", pattern[1], pattern[2].replace("$path", RECEIPT)],
+                                   input=printed, text=True, capture_output=True)
+            self.assertEqual(found.returncode, 0, printed)
+            self.assertTrue(self.accepted(root))
+            self.assertFalse(self.accepted(root, "e" * 64))
+
+            for subjects, record, reason in (
+                    ([inputs, inputs | {"runtimeBinary": "e" * 64}], True, "inputs changed during the run"),
+                    ([inputs], False, "refused"), ([None], True, "are not known")):
+                with self.subTest(reason=reason):
+                    self.fresh(root, [inputs, inputs])
+                    failed, printed = self.fresh(root, subjects, record)
+                    self.assertEqual(failed, [RECEIPT])
+                    self.assertIn(reason, printed)
+                    self.assertNotIn(f"recorded {RECEIPT}", printed)
+                    self.assertFalse(self.accepted(root))
+
+    def test_a_run_on_the_shared_ledger_never_counts_as_a_run_on_its_own(self):
+        states = live["live_execution"]
+        replay = {"committed_compiler": lambda _: SimpleNamespace(digest=OTHER), "PROFILE": "profile",
+                  "digest_files": lambda paths: OTHER, "digest_path": lambda path: OTHER}
+        scope = {"replay": replay, "ROOT": ROOT, "CHAIN": live["CHAIN"], "PROFILE": live["PROFILE"],
+                 "BUILD_OPTIONS": live["BUILD_OPTIONS"], "given_inputs": lambda *_: {},
+                 "program_record": lambda _: {"sha256": OTHER}}
+        recipe = {"test": "t", "entries": {}, "expect": {}, "rows": {}, "roles": {}}
+        own, shared = (states["subject_for"]("a", recipe, {}, "/c", BUILT, scope, states[ledger])
+                       for ledger in ("FRESH_LEDGER", "SHARED_LEDGER"))
+        self.assertEqual({key for key in own if own[key] != shared[key]}, {"initialState"})
 
     def test_a_client_run_starts_the_built_program(self):
         with tempfile.TemporaryDirectory() as folder, \

@@ -132,7 +132,10 @@ def current_authorization(root, name, recipe, current_compiler, runtime):
     return authorization(root, name, recipe, current_compiler, proof, root / "build/native-220/target")
 
 
-def subject_for(name, recipe, built, cache, runner, live):
+FRESH_LEDGER, SHARED_LEDGER = "fresh-development-ledger", "shared-development-ledger"
+
+
+def subject_for(name, recipe, built, cache, runner, live, ledger=FRESH_LEDGER):
     if recipe.keys() - RECIPE or not {"test", "entries", "expect", "rows", "roles"} <= recipe.keys():
         return None
     replay, root, chain = live["replay"], live["ROOT"], live["CHAIN"]
@@ -166,5 +169,5 @@ def subject_for(name, recipe, built, cache, runner, live):
         "genesis": chain["GENESIS"], "network": digest([chain["SPEC_VERSION"], chain["TRANSACTION_VERSION"]]),
         "buildOptions": digest(live["BUILD_OPTIONS"]), "tools": replay["digest_files"](
             root / f for f in ("lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock")),
-        "initialState": digest(["fresh-development-ledger", chain["GENESIS"]]),
+        "initialState": digest([ledger, chain["GENESIS"]]),
         "receiptPath": digest(name), "bundles": payloads}

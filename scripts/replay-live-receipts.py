@@ -666,12 +666,40 @@ def repeat(runner, name, recipe, ledger, cache, unchanged, built=None):
     replay["write_json"](ROOT / name, value)
 
 
+def checked_file(name):
+    return ROOT / "build/evidence-refresh/checked" / live_execution["digest"](name)
+
+
+def record_shared(runner, name, recipe, ledger, arguments, unchanged):
+    """Record a new run on the ledger of the batch and bind the inputs that it ran with.
+
+    The native rows accept a live receipt only with these inputs. No earlier run is read.
+    """
+    checked_file(name).unlink(missing_ok=True)
+    built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
+
+    def subject():
+        try:
+            return live_execution["subject_for"](name, recipe, built, arguments.cache, runner, globals(),
+                                                 live_execution["SHARED_LEDGER"])
+        except (ValueError, KeyError) as error:
+            raise ReplayError(f"{name}: execution inputs cannot be bound: {error}") from error
+    before = subject()
+    if before is None:
+        raise ReplayError(f"{name}: the execution inputs of this recipe are not known")
+    repeat(runner, name, recipe, ledger, arguments.cache, unchanged, built)
+    if subject() != before:
+        raise ReplayError(f"{name}: execution inputs changed during the run")
+    recorded = {"inputs": before, "receipt": replay["digest_path"](ROOT / name)}
+    replay["write_json"](checked_file(name), {"recorded": recorded, "current": before})
+
+
 def refresh_one(runner, name, recipe, arguments, unchanged):
     built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
     identity = live_execution["subject_for"]
     subject = identity(name, recipe, built, arguments.cache, runner, globals())
     checkpoint = ROOT / "build/evidence-refresh/live" / live_execution["digest"](name)
-    checked = checkpoint.parent.parent / "checked" / checkpoint.name
+    checked = checked_file(name)
     checked.unlink(missing_ok=True)
     path = ROOT / name
     unchanged()
@@ -806,8 +834,12 @@ def run(arguments, recipes):
             for name in sorted(recipes, key=lambda name: name in included):
                 started = time.monotonic()
                 try:
-                    repeat(runner, name, recipes[name], ledger, arguments.cache, unchanged)
-                    print(f"recorded {name} in {time.monotonic() - started:.0f}s", flush=True)
+                    if arguments.draft:
+                        repeat(runner, name, recipes[name], ledger, arguments.cache, unchanged)
+                    else:
+                        record_shared(runner, name, recipes[name], ledger, arguments, unchanged)
+                    print(f"{name} took {time.monotonic() - started:.0f}s", flush=True)
+                    print(f"recorded {name}", flush=True)
                 except (ReplayError, subprocess.TimeoutExpired) as error:
                     failed.append(name)
                     print(f"FAILED {name}: {error}", flush=True)
