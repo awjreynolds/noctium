@@ -67,6 +67,8 @@ def environment(folder):
 
 
 def rehearse(logs):
+    if sys.platform == "darwin":
+        print("This macOS rehearsal does not cover Linux tool versions.", flush=True)
     failed = []
     (ROOT / "build/experiments").mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as directory:
