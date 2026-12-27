@@ -36,8 +36,6 @@
   "_private.proofs.ConfidentialTokenBurnFromExact.0.OpenZeppelinPort.ConfidentialTokenBurnFrom.Exact.to_accepted: no checker shows that OpenZeppelinPort.ConfidentialTokenBurnFrom.ImpactBytes.check accepts fresh compiler output"
  ],
  "needs evidence: no driver applies this reader to compiler output, or it reads something else": [
-  "Noctium.BoundedScalarsABI.unique_frame: no checker shows that Noctium.BoundedScalarsOperation.decode accepts fresh compiler output",
-  "Noctium.BoundedScalarsOperation.soundness: no checker shows that Noctium.BoundedScalarsOperation.decode accepts fresh compiler output",
   "Noctium.EffectCall.check_applicable: no checker shows that Noctium.EffectCall.check accepts fresh compiler output",
   "Noctium.EffectCall.constraints_suffice: no checker shows that Noctium.EffectCall.check accepts fresh compiler output",
   "Noctium.EffectCall.constraints_suffice: no checker shows that Noctium.EffectCall.circuitRows accepts fresh compiler output",
@@ -70,12 +68,6 @@
   "Noctium.Verification.GuardedCallArtifacts.lower_checked_guarded_call_artifacts: no checker shows that Noctium.Verification.ImpactPlanStatementAgreement.matchesBytes accepts fresh compiler output",
   "Noctium.Verification.HelperCertificate.checked_circuit: no checker shows that Noctium.Verification.HelperCertificate.inspectCircuit accepts fresh compiler output",
   "Noctium.Verification.HelperCertificate.checked_entrypoint: no checker shows that Noctium.Verification.HelperCertificate.inspect accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_comparison_preserves_scalarCall_bytes: no checker shows that Noctium.Verification.ScalarCellZkirByteBinding.decodeScalarCallBytes accepts fresh compiler output",
-  "Noctium.Verification.ShippedCertificate.Certified.accepted_iff: no checker shows that Noctium.Verification.ScalarCellZkirByteBinding.decodeScalarCallBytes accepts fresh compiler output",
-  "Noctium.Verification.ShippedCertificate.check_applicable: no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-  "Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff: no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-  "Noctium.Verification.ShippedCertificate.checked_bytes_canonical: no checker shows that Noctium.Verification.ScalarCellZkirByteBinding.decodeScalarCallBytes accepts fresh compiler output",
-  "Noctium.Verification.ShippedCertificate.checked_bytes_canonical: no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
   "Noctium.Verification.ShippedGuardedCertificate.Certified.accepted_iff: no checker shows that Noctium.Verification.GuardedZkirArtifact.check accepts fresh compiler output",
   "Noctium.Verification.ShippedGuardedCertificate.check_applicable: no checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
   "Noctium.Verification.ShippedGuardedCertificate.checked_bytes_accepted_iff: no checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
@@ -94,20 +86,6 @@
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output"
  ],
  "needs evidence: a driver applies this shared reader, but none that imports the theorem": [
-  "Noctium.BoundedScalarsRawABI.checkRaw_iff: no checker shows that Noctium.Verification.BoundedScalarsIdentity.check accepts fresh compiler output",
-  "Noctium.BoundedScalarsRawABI.checkRaw_native_iff: no checker shows that Noctium.Verification.BoundedScalarsIdentity.check accepts fresh compiler output",
-  "Noctium.Verification.GenericStateAcceptedSoundness.accepted_entrypoint_run_sound: no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output",
-  "Noctium.Verification.GenericStateAcceptedSoundness.accepted_entrypoint_run_sound: no checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-  "Noctium.Verification.GenericStateConverseCompleteness.accepted_entrypoint_run_complete: no checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-  "Noctium.Verification.RangeDedup.removeDuplicateAssertions_preserves_decoded: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.RangeDedup.reuseComparisons_preserves_decoded: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_comparison_preserves_scalarCall_bytes: no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_comparison_preserves_scalarCall_bytes: no checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_comparison_preserves_scalarCall_kernel: no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_comparison_preserves_scalarCall_kernel: no checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_scalarCall_sourceRequirements: no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupAcceptedEntrypoint.lowerEntrypoint_scalarCall_sourceRequirements: no checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
-  "Noctium.Verification.RangeDedupKernel.parsed_range_run_preserves_kernel: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
   "Noctium.Verification.ScalarCache.cached_hash_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
   "Noctium.Verification.ScalarCache.cached_hash_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
   "Noctium.Verification.ScalarCache.cached_hash_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
@@ -129,10 +107,6 @@
   "Noctium.Verification.ScalarLowering.cached_mul_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeInstruction accepts fresh compiler output",
   "Noctium.Verification.ScalarLowering.cached_mul_meaning: no checker shows that Noctium.Verification.NativeRelationJson.decodeOperand accepts fresh compiler output",
   "Noctium.Verification.ScalarLowering.cached_mul_meaning: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output",
-  "Noctium.Verification.ScalarTranslationSoundness.lowerCircuit_sound: no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-  "Noctium.Verification.ScalarWitnessConstruction.lowerCircuit_complete: no checker shows that Noctium.Verification.NativeRelationJson.decode accepts fresh compiler output",
-  "Noctium.Verification.ShippedCertificate.Certified.accepted_iff: no checker shows that Noctium.Backend.Native.arrayField accepts fresh compiler output",
-  "Noctium.Verification.ShippedCertificate.Certified.accepted_iff: no checker shows that Noctium.Verification.NativeRelationJson.decodeScalarCall accepts fresh compiler output",
   "Noctium.Verification.ShippedGuardedCertificate.Certified.accepted_iff: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output"
  ]
 }
