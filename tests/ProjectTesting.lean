@@ -68,6 +68,41 @@ private def providerCall : Call :=
 #guard failure (unit "private" (discard (sample.check ctx {} fun _ => throw "secret 73"))) ==
   "state transition guard failed\n  pay(amount=7) at Contract.lean:11:5"
 
+private def missingFunction (ctx : Noctium.EvalContext) : String :=
+  let condition := Noctium.Expr.eq (.poseidon2 0 (.native 1) (.native 2)) (.native 1)
+  let request := { sample with entry := {sample.entry with
+    effects := [.require condition], effectGuards := [], effectSpans := [⟨"Contract.lean", 12, 5⟩]} }
+  failure (unit "missing function" (discard (request.check ctx {} fun result => discard result)))
+
+#guard missingFunction context == "source tests do not provide poseidon2\n  pay(amount=7) at Contract.lean:12:5"
+#guard missingFunction ctx == "private call failed\n  pay(amount=7) at Contract.lean:12:5"
+
+#guard [
+  ("qualified Jubjub point-validation oracle is unavailable", "jubjub.pointValid"),
+  ("qualified Jubjub coordinate oracle is unavailable", "jubjubFromCoordinates"),
+  ("qualified Jubjub generator-multiplication oracle is unavailable", "jubjubMulGenerator"),
+  ("qualified Jubjub multiplication oracle is unavailable", "jubjubMul"),
+  ("qualified Jubjub addition oracle is unavailable", "jubjubAdd"),
+  ("qualified Jubjub negation oracle is unavailable", "jubjubNeg"),
+  ("qualified hash_to_curve oracle is unavailable", "hashToCurve"),
+  ("qualified foreign point-addition oracle is unavailable", "foreign.pointAdd"),
+  ("qualified foreign point-multiplication oracle is unavailable", "curveMul"),
+  ("qualified foreign generator-multiplication oracle is unavailable", "curveMulGenerator"),
+  ("qualified foreign point-serialization oracle is unavailable", "foreign.pointToBytes"),
+  ("qualified foreign point-decoding oracle is unavailable", "foreign.pointFromBytes"),
+  ("qualified transient_hash oracle is unavailable", "transientHash"),
+  ("qualified Bytes32 persistent-hash oracle is unavailable", "persistentHash32"),
+  ("qualified FAB Compress oracle is unavailable", "opaqueBytesCompress"),
+  ("qualified SHA-512 oracle is unavailable", "sha512"),
+  ("qualified Keccak-256 oracle is unavailable", "keccak256"),
+  ("qualified Jubjub byte-serialization oracle is unavailable", "jubjubToBytes32"),
+  ("qualified Jubjub byte-decoding oracle is unavailable", "jubjubFromBytes32"),
+  ("unsupported test oracle: poseidon2", "poseidon2"),
+  ("missing execution contract address", "readSelf"),
+  ("missing execution block time", "blockTime")].all fun (reason, name) =>
+    missingFunction {ctx with poseidon2 := fun _ _ _ => .error reason} ==
+      s!"source tests do not provide {name}\n  pay(amount=7) at Contract.lean:12:5"
+
 private def replayOrder : Check Unit := do
   for n in [7, 3, 8] do
     let call := { sample with inputs := [("secret", .native 73), ("amount", .native n)] }

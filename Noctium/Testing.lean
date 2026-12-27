@@ -190,6 +190,31 @@ private inductive CallFailure where
   | evaluator (reason : String)
   | expectation (diagnostic : String)
 
+private def unavailableFunction : String → Option String
+  | "qualified Jubjub point-validation oracle is unavailable" => some "jubjub.pointValid"
+  | "qualified Jubjub coordinate oracle is unavailable" => some "jubjubFromCoordinates"
+  | "qualified Jubjub generator-multiplication oracle is unavailable" => some "jubjubMulGenerator"
+  | "qualified Jubjub multiplication oracle is unavailable" => some "jubjubMul"
+  | "qualified Jubjub addition oracle is unavailable" => some "jubjubAdd"
+  | "qualified Jubjub negation oracle is unavailable" => some "jubjubNeg"
+  | "qualified hash_to_curve oracle is unavailable" => some "hashToCurve"
+  | "qualified foreign point-addition oracle is unavailable" => some "foreign.pointAdd"
+  | "qualified foreign point-multiplication oracle is unavailable" => some "curveMul"
+  | "qualified foreign generator-multiplication oracle is unavailable" => some "curveMulGenerator"
+  | "qualified foreign point-serialization oracle is unavailable" => some "foreign.pointToBytes"
+  | "qualified foreign point-decoding oracle is unavailable" => some "foreign.pointFromBytes"
+  | "qualified transient_hash oracle is unavailable" => some "transientHash"
+  | "qualified Bytes32 persistent-hash oracle is unavailable" => some "persistentHash32"
+  | "qualified FAB Compress oracle is unavailable" => some "opaqueBytesCompress"
+  | "qualified SHA-512 oracle is unavailable" => some "sha512"
+  | "qualified Keccak-256 oracle is unavailable" => some "keccak256"
+  | "qualified Jubjub byte-serialization oracle is unavailable" => some "jubjubToBytes32"
+  | "qualified Jubjub byte-decoding oracle is unavailable" => some "jubjubFromBytes32"
+  | "unsupported test oracle: poseidon2" => some "poseidon2"
+  | "missing execution contract address" => some "readSelf"
+  | "missing execution block time" => some "blockTime"
+  | _ => none
+
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
@@ -208,6 +233,9 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
     let span := match result with
       | .error _ => call.failureSpan ctx before
       | .ok _ => call.entry.span
+    if let .error reason := result then
+      if let some name := unavailableFunction reason then
+        throw s!"source tests do not provide {name}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
     let message := match failure, Disclosure.inputEnvironment call.entry.circuit with
       | .expectation diagnostic, .ok _ => diagnostic
       | .evaluator reason, .ok origins =>
