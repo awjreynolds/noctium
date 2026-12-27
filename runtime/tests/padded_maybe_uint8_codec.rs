@@ -1,5 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
+#[path = "common/wire_frames.rs"]
+mod wire_frames;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -7,6 +9,7 @@ use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
 use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
+use wire_frames::wire_frames;
 
 fn artifact_root() -> Result<PathBuf> {
     Ok(std::env::var("NOCTIUM_PADDED_MAYBE_UINT8_CODEC_DIR")?.into())
@@ -72,17 +75,23 @@ fn padded_maybe_uint8_matches_compact_and_rejects_changed_binding() -> Result<()
 
     let (decode_plan, decode_circuit) = load(&root, "decodeMaybe")?;
     let (transcode_plan, transcode_circuit) = load(&root, "transcode")?;
-    for (is_some, frame, canonical) in [
-        (false, [0, 0, 0, 17, 255], [0, 0, 0, 17, 0]),
-        (true, [0, 0, 1, 17, 255], [0, 0, 1, 17, 0]),
-    ] {
+    for (is_some, name) in [(false, "absentUInt8"), (true, "presentUInt8")] {
+        let (frame, padded_frames) = wire_frames(name)?;
         let decoded = run(&decode_plan, frame_inputs(&frame))?;
         check(&decoded, &decode_circuit)?;
         assert_eq!(decoded.returns_json()["decoded"], maybe(is_some, 17));
 
         let transcoded = run(&transcode_plan, frame_inputs(&frame))?;
         check(&transcoded, &transcode_circuit)?;
-        assert_eq!(transcoded.returns_json()["encoding"], bytes(&canonical));
+        assert_eq!(transcoded.returns_json()["encoding"], bytes(&frame));
+        for padded in &padded_frames {
+            for plan in [&decode_plan, &transcode_plan] {
+                refused(
+                    run(plan, frame_inputs(padded)),
+                    "unsigned value outside declared type",
+                );
+            }
+        }
 
         if !is_some {
             let mut changed = decode_plan.clone();

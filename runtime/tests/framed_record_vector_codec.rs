@@ -1,5 +1,7 @@
 #[path = "common/refusal.rs"]
 mod refusal;
+#[path = "common/wire_frames.rs"]
+mod wire_frames;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
@@ -8,6 +10,7 @@ use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
+use wire_frames::wire_frames;
 
 fn artifact_root() -> Result<PathBuf> {
     Ok(std::env::var("NOCTIUM_FRAMED_RECORD_VECTOR_CODEC_DIR")?.into())
@@ -60,7 +63,7 @@ fn run(plan: &Plan, inputs: BTreeMap<String, Json>) -> Result<noctium_runtime::E
 #[ignore = "requires fresh FramedRecordVectorCodec Lean artifacts"]
 fn framed_record_vector_matches_compact_and_rejects_changed_binding() -> Result<()> {
     let root = artifact_root()?;
-    let canonical = [0, 0, 1, 2, 1, 0, 1, 2, 0];
+    let (canonical, padded_frames) = wire_frames("readings")?;
     let expected = readings();
 
     let (encode_plan, encode_circuit) = load(&root, "encodeReadings")?;
@@ -85,9 +88,9 @@ fn framed_record_vector_matches_compact_and_rejects_changed_binding() -> Result<
     let result = transcode(&canonical)?;
     check(&result, &transcode_circuit)?;
     assert_eq!(result.returns_json()["encoding"], bytes(&canonical));
-    let padded = transcode(&[0, 0, 1, 2, 1, 0, 1, 2, 9])?;
-    check(&padded, &transcode_circuit)?;
-    assert_eq!(padded.returns_json()["encoding"], bytes(&canonical));
+    for padded in &padded_frames {
+        refused(transcode(padded), "unsigned value outside declared type");
+    }
     refused(
         transcode(&canonical[..8]),
         "invalid input 'frame': byte input length mismatch",

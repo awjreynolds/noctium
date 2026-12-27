@@ -1,6 +1,9 @@
+#[path = "common/refusal.rs"]
+mod refusal;
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use refusal::refused;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
@@ -94,17 +97,18 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
         assert_eq!(accepted["frame"], json!(frame));
         assert_eq!(accepted["decoded"], json!(prefix));
         assert_eq!(accepted["canonical"], json!(canonical));
-        let execution = execute(&frame)?;
-        assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
-        assert_eq!(
-            execution.returns_json()["decodedValue"],
-            json!({"kind":"bytes", "values":prefix})
-        );
-        assert_eq!(
-            execution.returns_json()["canonicalFrame"],
-            json!({"kind":"bytes", "values":canonical})
-        );
+        refused(execute(&frame), "helper assertion failed");
     }
+    let execution = execute(&canonical)?;
+    assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+    assert_eq!(
+        execution.returns_json()["decodedValue"],
+        json!({"kind":"bytes", "values":prefix})
+    );
+    assert_eq!(
+        execution.returns_json()["canonicalFrame"],
+        json!({"kind":"bytes", "values":canonical})
+    );
     for version in [[1, 0], [0, 1]] {
         let error = execute(&serialized(version, 0))
             .err()

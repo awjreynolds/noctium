@@ -676,7 +676,6 @@ fn hosted_and_native_wire_checks_agree() -> Result<()> {
     let open = |frame: &[u8]| wire_session(&control, "decode", frame_inputs(frame));
     let mut frame = [0u8; 36];
     frame[2] = 42;
-    frame[35] = 91;
     let mut session = open(&frame)?;
     let hosted = session.advance()?;
     assert_eq!(hosted["status"], "completed");
@@ -693,9 +692,21 @@ fn hosted_and_native_wire_checks_agree() -> Result<()> {
         ContractAddress::default(),
     )?;
     check(&execution, &circuit)?;
-    frame[35] = 0;
     assert_eq!(execution.returns_json()["encoding"], bytes(&frame));
     assert_eq!(hosted["result"], bytes(&frame));
+    frame[35] = 91;
+    assert_eq!(open(&frame)?.advance()?["status"], "failed");
+    refused(
+        prepare(
+            &plan,
+            &frame_inputs(&frame),
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        ),
+        "helper assertion failed",
+    );
+    frame[35] = 0;
 
     let modulus: BigUint = MODULUS.parse()?;
     frame[2..34].copy_from_slice(&modulus.to_bytes_le());
