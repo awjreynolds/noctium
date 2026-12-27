@@ -6,7 +6,7 @@ The registry follows the exact 51 instruction and 16 value-type inventory at nat
 
 ## Supported extension contract
 
-`Native.lean` records every instruction and value-type name in pinned enum order. Sixteen instruction descriptors support the current Native-scalar producer: Add, Mul, Neg, TestEq, Not, Assert, CondSelect, ConstrainBits, ConstrainEq, ConstrainToBoolean, LessThan, TransientHash, PublicInput, PrivateInput, Impact and Output. Only the native `Scalar<BLS12-381>` value representation is enabled. Noctium Bool and UInt values use constrained Native fields. Native `IrType::Bool`, bytes and all foreign-curve types remain unsupported here.
+The [registry](../../Noctium/Backend/Native.lean) defines support per instruction and type. The [inventory test](../../tests/NativeProducer.lean#L138) expects 40 accepted instructions. Registered types include Native, Bool, Byte, Bytes, Jubjub points and scalars, and foreign curve values. Each operation has its own operand rules.
 
 Each supported descriptor requires typing, encoding, privacy, effects, preconditions, guard policy, public-binding policy and exact field metadata. None has a default. A regression tactic verifies an omitted privacy/effect rule does not elaborate. Unknown instructions reject. Known unsupported inventory entries reject with an explicit implementation boundary. Registering a descriptor without an executable validation rule still rejects.
 
@@ -22,9 +22,9 @@ Range obligations also cover declared Bool/UInt inputs and intermediate source e
 
 Exactly one final Output is mandatory. Standalone relations disable communications commitment and match their declared Native return signature. Ledger-call relations enable commitment and use an empty explicit return. Their exact typed Impact schedule supplies the public binding. This check does not authenticate runtime randomness, binding input, keys or an externally supplied ledger state.
 
-PublicInput and PrivateInput accept only null guards in the current producer. Impact accepts only the literal active guard one. A preprocessing guard does not establish in-circuit activation, disclosure permission, lazy host execution or totality of inactive partial operations. Guarded source execution and unsupported partial primitives reject until their separate source and native packages are qualified.
+The [input check](../../Noctium/Backend/NativeProducer.lean#L502) requires a null guard unless the source specifies a conditional public ledger read. Its Boolean guard must match the expected term. The [Impact check](../../Noctium/Backend/NativeProducer.lean#L966) compares each Boolean guard with the source schedule, defaulting to one only for an empty schedule.
 
-Current caps are 8,192 instructions, 4,096 operands per vector, 2,048 transcript input definitions, 256 returns, 65,536 symbolic nodes per computed value and symbolic depth 256. The byte-storage fixture needs 4,813 instructions and 1,208 inputs to retain the bytewise Source Bytes1024 ABI. Focused guards reject both instruction and input counts above the caps. These caps bound this producer check. They are not a complete source/elaboration/proving resource policy.
+Current caps are 8,192 instructions, 4,096 operands per vector, 2,048 transcript input definitions, 256 returns, 65,536 symbolic nodes per computed value and symbolic depth 256. The retained Ledger 10 byte-storage fixture has 4,707 ZKIR instructions. These caps apply to the producer check.
 
 ## Typed Bool plan repair
 
@@ -39,26 +39,26 @@ This map covers all 22 inventory requirements. A checked scalar rule is not a co
 | Inventory requirement | Current evidence and remaining boundary |
 | --- | --- |
 | WELLFORMED | Executable SSA/reference and single-final-Output checks, malformed producer tests. Source-to-native preservation remains separate. |
-| TYPECHECK | Exact current Native overloads and generated Impact field typing. Other 14 native value types and unsupported instructions fail closed. |
-| BOOLEAN | Explicit abstract 0/1 preconditions for Assert, Not, selectors and guards. Native typed Bool is not enabled. |
-| RANGES | Current UInt/scalar bounds and pre-use LessThan widths checked. Foreign conversions and inactive partial computations remain blocked. |
-| GUARDEDINPUTS | Non-null input guards and nonconstant/false Impact guards reject. Structured guarded source execution and totalization remain unimplemented. |
+| TYPECHECK | Instruction descriptors constrain operand types and generated Impact fields. |
+| BOOLEAN | Assert, Not, selectors and guards require Boolean values. The registry also includes typed Bool operations. |
+| RANGES | The validator checks scalar bounds and operand widths before LessThan. |
+| GUARDEDINPUTS | A mismatched public read guard or Impact activity guard fails validation. |
 | PUBLICBINDING | Exact symbolic public payload/group/read/return schedule checked against typed source/plan. Native ledger interpretation still depends on its separately tested codec and runtime. |
 | DISCLOSURE | DF-00 runs before source/native lowering, and descriptors require privacy metadata. Broader native/function/composite privacy analysis remains open. |
 | PRIVATEHOST | Outside this producer check. Provider capability, persistence, cancellation and accepted-outcome journal work belong to the native runtime track. |
 | COMMITMENT | Header mode and return shape checked. Real randomness, call binding, key identity and encoded preimage agreement remain native assembly/verifier obligations. |
-| CANONICAL | Strict current Native immediates and type representation. Runtime canonical witness decoding and future foreign/byte encodings remain separate obligations. |
+| CANONICAL | The producer checks immediate encodings. The runtime separately decodes witness values. |
 | DEPENDENCIES | New compiler checks are Lean-only. Existing pinned native tools remain external dependencies. Compact stays absent from the execution dependency closure. |
 | PROOFBOUNDARY | Raw checker observations and native keygen are reported separately below. Malicious internal-witness proving and complete verifier soundness remain open. |
 | LEDGERTRANSCRIPT | Exact current typed payloads, activity groups and read ordering checked. Ledger codec semantics, actual costs and guaranteed/fallible partitioning remain separately qualified runtime obligations. |
-| COMPOSITION | Cross-contract source/native composition remains unsupported and requires authenticated interface/key/entrypoint rules. |
+| COMPOSITION | This check does not establish cross-contract interface or key identity. |
 | FAILURE | Ordered source assertions and scalar partial-expression checks retained. Structured partial failure, host outcomes and persistence remain separate packages. |
 | LEDGERASSETS | No asset primitive is enabled by this registry. Conservation, ownership, authority and change require the asset implementation packages. |
 | LIFECYCLE | Constructors, sealed state and maintenance/authority operations require native ledger lifecycle work. This gate does not qualify them. |
 | RESOURCE | Current instruction/vector/symbolic/schema caps enforced. Whole-source, proving-memory and host/network budgets remain a wider policy. |
 | SOURCEPROVENANCE | Registry drift test matches all 51/16 names to the pinned source inventory. Executable hashes, artifact authentication and deployed-key identity remain separate provenance checks. |
 | FORMAT | Exact current producer JSON-AST schema and IR 4.0 checked. Tool release, ledger and host ABI versions remain independent and profile-validated. |
-| HASHALIGNMENT | Only Native field-vector TransientHash is enabled. FAB byte alignment, option/compression segments and other hashes remain blocked. |
+| HASHALIGNMENT | The registry distinguishes Native vector hashing, fixed bytes and aligned persistent hash preimages. |
 | MALICIOUSWITNESS | Raw out-of-range/wrong-statement tests exercise the official checker. This does not replace internal-witness or full native soundness proofs. |
 
 ## Qualification results
@@ -74,7 +74,7 @@ This map covers all 22 inventory requirements. A checked scalar rule is not a co
 
 No malicious internal-witness proof or new ledger transaction was produced for these raw observations. Full native soundness and verifier-boundary work remain open. The raw fixture runner deliberately bypasses the Lean gate to measure upstream behavior and is not an artifact-production route.
 
-The accepted private-claim circuit retains SHA-256 `c569dd887fdf6aa3bdd2c8e2358985657ad3612eb72e0eb16f28682bb2b2b81c`. All 17 scalar artifact files remain byte-identical. The public Bool relation/cell relation also match a separately built pre-change compiler snapshot; only the formerly mistyped plan expressions require an intentional JSON cast change.
+The [Foundation checker](../../scripts/proofs/check-foundation-source-profile.py) pins the private-claim circuit at SHA-256 `5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2`. This pin alone gives no current-source qualification.
 
 ## Reproduce
 
