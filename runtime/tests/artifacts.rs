@@ -2273,22 +2273,11 @@ fn nested_either_interface_matches_authenticated_bundle() {
     );
 
     let fixture = Fixture::new();
-    let mut recipe = fixture.recipe();
-    recipe.compiler_digest = "c".repeat(64);
     let source_name = "tests/CompositeEitherInput.lean";
     let source = include_bytes!("../../tests/CompositeEitherInput.lean");
     let profile = include_bytes!("../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json");
     fs::write(fixture.path("Contract.lean"), source).unwrap();
     fs::write(fixture.path("target.json"), profile).unwrap();
-    recipe.files.retain_mut(|selection| match selection.role {
-        Role::Source => {
-            selection.name = source_name.into();
-            true
-        }
-        Role::Circuit | Role::Plan | Role::Metadata => false,
-        _ => true,
-    });
-
     let entrypoint = "echoNested";
     let compiler_artifacts = [
         (Role::Metadata, "noctium.json"),
@@ -2303,16 +2292,30 @@ fn nested_either_interface_matches_authenticated_bundle() {
             "CompositeEitherInput.echoNested.witness.control.json",
         ),
     ];
-    recipe
-        .files
-        .extend(compiler_artifacts.iter().map(|&(role, name)| Selection {
-            role,
-            name: name.into(),
-            input: directory.join(name),
-        }));
+    let recipe = || {
+        let mut recipe = fixture.recipe();
+        recipe.compiler_digest = "c".repeat(64);
+        recipe.files.retain_mut(|selection| match selection.role {
+            Role::Source => {
+                selection.name = source_name.into();
+                true
+            }
+            Role::Circuit | Role::Plan | Role::Metadata => false,
+            _ => true,
+        });
 
+        recipe
+            .files
+            .extend(compiler_artifacts.iter().map(|&(role, name)| Selection {
+                role,
+                name: name.into(),
+                input: directory.join(name),
+            }));
+
+        recipe
+    };
     let bundle_path = fixture.path("nested-either-bundle");
-    let manifest = assemble(recipe, &bundle_path).unwrap();
+    let manifest = assemble(recipe(), &bundle_path).unwrap();
     let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
     let verified = artifacts::verify(&bundle_path, Some(&pin)).unwrap();
     assert_eq!(verified.authenticated_manifest_sha256(), Some(pin.as_str()));
@@ -2418,6 +2421,32 @@ fn nested_either_interface_matches_authenticated_bundle() {
             .collect::<Vec<_>>(),
         result_names
     );
+
+    let mut swapped_metadata = metadata.clone();
+    let swapped_returns = swapped_metadata["contracts"][0]["entrypoints"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["name"] == entrypoint)
+        .unwrap()["returns"]
+        .as_array_mut()
+        .unwrap();
+    swapped_returns[0]["expression"]["name"] = json!(result_names[1]);
+    swapped_returns[1]["expression"]["name"] = json!(result_names[0]);
+    let mut swapped_recipe = recipe();
+    let selection = swapped_recipe
+        .files
+        .iter_mut()
+        .find(|item| item.role == Role::Metadata)
+        .unwrap();
+    selection.input = fixture.path("swapped-noctium.json");
+    fs::write(&selection.input, swapped_metadata.to_string()).unwrap();
+    let rejected = fixture.path("swapped-either-bools");
+    assert_eq!(
+        failure(assemble(swapped_recipe, &rejected)),
+        "plan_mismatch"
+    );
+    assert!(!rejected.exists());
 
     for (role, filename) in [
         (
