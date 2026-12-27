@@ -44,6 +44,13 @@ private def replay (planBytes relationBytes : ByteArray) : Except String Unit :=
     if (NativeStateJson.decode (← serialize changed)).isOk then
       throw "accepted changed PrivateClaim read or guard order"
 
+  let ctor := doc.getObjValD "constructor"
+  let initializers ← (ctor.getObjValD "initializers").getArr?
+  for changed in [json% {"parameters": [], "initializers": []},
+      ctor.setObjVal! "initializers" (.arr initializers.reverse)] do
+    if (NativeStateJson.decode (doc.setObjVal! "constructor" changed)).isOk then
+      throw "accepted a changed PrivateClaim constructor"
+
   -- Syntactically valid changes must decode to a different program.
   for (index, op) in ([(7, .index 1), (17, .index 2 Bool.false),
       (18, .push (.field (.ref "campaign"))), (20, .insert 1)] : List (Nat × Backend.Impact.Op)) do
@@ -62,4 +69,4 @@ def main (args : List String) : IO Unit := do
   let relation ← pinned dir "PrivateClaim.claim.zkir"
     "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2"
   IO.ofExcept (replay plan relation)
-  IO.println "PrivateClaim Impact checked 6 theorems, 3 ledger pins, 21 operations, 55 instructions and 10 refusals."
+  IO.println "PrivateClaim Impact checked 6 theorems, 3 ledger pins, 21 operations, 55 instructions and 12 refusals."
