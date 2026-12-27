@@ -44,6 +44,16 @@ class EvidenceRefresh(unittest.TestCase):
                      "midnight_targets.py", "compiler_identity.py", "zkir/published_tool.py"):
             self.assertIn(ROOT / "scripts" / name, paths)
 
+    def test_only_exclusive_r4_gets_twelve_jobs(self):
+        board = RUN["Board"]()
+        flag = "NOCTIUM_R4_ALONE"
+        for name, alone, busy, enabled in (("R4", True, False, True), ("R4", False, False, False),
+                                           ("R4", True, True, False), ("R5", True, False, False)):
+            board.running = {"R2": {}} if busy else {name: {}}
+            with patch.dict(RUN["os"].environ, {flag: "1"}):
+                _, env = RUN["step_command"](name, node(exclusive=alone), ROOT, ROOT, board)
+            self.assertEqual(env.get(flag), "1" if enabled else None)
+
     def test_live_step_never_schedules_the_pin_or_loses_a_receipt(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         node = graph["R9b"]

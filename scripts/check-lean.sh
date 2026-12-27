@@ -5,7 +5,9 @@ cd "$(dirname "$0")/.."
 modules=$(find Noctium -name '*.lean' | sed 's/\.lean$//; s,/,.,g' | sort)
 # shellcheck disable=SC2086 # One argument per module name.
 lake build Noctium noctium $modules
-python3 -B scripts/check-unrun-lean.py --all
+sweep=(--all)
+if [[ ${NOCTIUM_R4_ALONE:-} == 1 ]]; then sweep+=(--jobs 12); fi
+python3 -B scripts/check-unrun-lean.py "${sweep[@]}"
 
 lake build Noctium.Verification.UInt128ReadBound
 mkdir -p .lake/build/lib/lean/tests build/experiments

@@ -176,6 +176,9 @@ def step_command(name, node, helpers, work, board):
     command = ["bash", str(DRIVER), name, str(work), str(helpers), *outputs]
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
     env.pop("NOCTIUM_REFRESH_PROGRESS", None)
+    env.pop("NOCTIUM_R4_ALONE", None)
+    if name == "R4" and node.get("exclusive") and not (board.running.keys() - {name}):
+        env["NOCTIUM_R4_ALONE"] = "1"
     if board.overlap and board.overlap.shares(name):
         tools(work / "tools", ROOT, board.overlap.graph, STATE / "lake.lock")
         env["PATH"] = f"{work / 'tools'}{os.pathsep}{env['PATH']}"
