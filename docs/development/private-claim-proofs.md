@@ -15,7 +15,7 @@ the constructor. The proofs start from a state with some root and campaign.
 
 For a checked example, open [the contract](../../examples/PrivateClaim.lean)
 beside [its proof](../../proofs/PrivateClaim.lean). Find
-`absent spent[nullifier]` and the corresponding `effects_reject_recorded`
+`assert missing(spent[nullifier])` and the corresponding `effects_reject_recorded`
 clause. The replay removes this check from a temporary copy. The changed
 contract still compiles, but the proof must fail at that clause. The teaching
 copy carries no proof or deployment qualification.

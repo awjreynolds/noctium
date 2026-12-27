@@ -138,7 +138,7 @@ The `regress` command takes the same authority/bundle arguments as `verify`. It 
 
 A dedicated kernel sub-check must reject changed whitespace even when the earlier hash-manifest gate is deliberately bypassed. A fresh whitespace variant still passes the parsing/model equality, showing the rejection binds exact bytes rather than confusing whitespace with malformed JSON. A valid semantic instruction mutation must fail at the actual kernel decoding equality. Import or setup failures never count as semantic rejection evidence.
 
-`native-agreement --bundle ... --cargo /path/to/cargo --native-checker /path/to/official-3.2.1/midnight_zkir_wasm_fs.js` runs the separate Rust serde_json 1.0.154 probe and official ZKIR parser samples. Accepted samples include whitespace, escapes, UInt64 bounds, nesting and the actual public artifacts. Official parsing checks whitespace and ASCII-escape variants of the actual standalone/call artifacts.
+The retained parser-agreement run used the official ZKIR 3.2.1 parser with the separate Rust serde_json 1.0.154 probe. Its accepted samples include whitespace, escapes, UInt64 bounds, nesting and the actual artifacts from that run. The 3.2.1 parser does not accept current ZKIR 4.0.0-rc.2 output, so this command is historical evidence and must not be run against current artifacts.
 
 Those samples qualify implementation agreement for the retained subset. They are not proofs of Rust, serde_json, the native parser or the complete JSON language. `NativeParserAgreement` names the finite-artifact implementation assumption explicitly.
 

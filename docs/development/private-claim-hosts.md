@@ -48,4 +48,4 @@ the four-host report against the target and dependency locks. The source
 and tree IDs in the audited fixture identify the original deployment.
 They do not attest to the build of each SDK binary.
 
-The checkout comparison lists each file separately. The target profile, Rust manifest, Cargo lockfile and Node lockfile match the inputs of the four-host run.
+The checkout comparison lists each file separately. The target profile and Node lockfile match the four-host run's pins. The current Rust manifest and Cargo lockfile differ from its recorded pins, so this checkout comparison does not confirm those two inputs for the historical run. The report does not attest to the build of each SDK binary.
