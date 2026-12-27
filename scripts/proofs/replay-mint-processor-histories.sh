@@ -13,7 +13,8 @@ source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistory
   proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement \
   proofs.ConfidentialTokenMintProcessorCases proofs.BoundedScalarsProcessorReuse
 test "$(grep -c '^examples/' "$scratch/local-order")" = 2
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 63
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 64
+grep -Fxq 'proofs/ConfidentialTokenPlanState.lean' "$scratch/local-order"
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
