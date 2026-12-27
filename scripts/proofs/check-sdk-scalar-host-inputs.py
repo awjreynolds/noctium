@@ -7,7 +7,7 @@ import sys
 WRAPPER = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-source-reconstruction.py")))
 VERIFIER = WRAPPER["VERIFIER"]
 REPORT = "6ee03fe61132236bd7afe6e377a46850eb46751c0dfb7280a72df1e9ce9bc7da"
-PROOFS = "af3d43b4f40429daac194639ddc18bb846ebd5dbec7184f7b8f2c2978f9e42d8"
+PROOFS = "4ab4ee6ceee3b042e7f8a8e64dfec8e8f3bfd23afef45529f27429787f57f5e2"
 INPUTS = {
     "proofs/SDKScalarHostInputs.lean":
         "9e50da64aac3051771a6f343944f9d550d6f3145142d1836a14023085220a4fb",

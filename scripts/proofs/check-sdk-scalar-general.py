@@ -7,7 +7,7 @@ import sys
 BODY = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-body.py")))
 VERIFIER = BODY["VERIFIER"]
 REPORT = "4f969086805b263dbb9b010c22fd87d1ccb4b25ce58c343249a97240191166b2"
-PROOFS = "e51daff2f059e6d787d9688158ba218870cf17da5862c333c17c03d7f7bf70d5"
+PROOFS = "e7181f961854f05759a683cd078ec125e46e62c3ca49576edba8283c0319a7e7"
 INPUTS = {
     "proofs/SDKScalarGeneral.lean":
         "8b1e2bbba6d16f7ad29fc92216b194dd91a3d46539d2ebe448a2e5cbdaacfe14",

@@ -14,7 +14,7 @@ SOURCE_SHA256 = "d0c6ade5042e7c5f1dd18135101ff4f0ab3cc9a00a5f3ee0fab790f8e9e0e6c
 DRIVER = "scripts/proofs/SDKScalarSourceReconstruction.lean"
 RETAINED = "docs/development/sdk-scalar-source-reconstruction.json"
 REPORT = "6a005564ffef9cebedb3af97d43e7394b811de2bb634b41be22ef3173369af95"
-PROOFS = "3ad1c7a0a6c2c51579c247b79d84e360762d13dfbd5bfb763d3a1713f5cc7b6e"
+PROOFS = "db95e022f0f9e855e6c2bae10c16305242a7dd52d90e1f840ef74e5361684bd2"
 SUPPORT = {
     DRIVER: "eb5b755772f06829d464e062b57570aa23ba92e35d48d02bc249c4fd24e8616f",
     "Noctium/Frontend/Core.lean":

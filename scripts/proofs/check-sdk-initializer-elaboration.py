@@ -6,7 +6,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 VERIFY = runpy.run_path(str(Path(__file__).with_name("check-observer-export.py")))
 REPORT = "96deba1949bdbd49ed3d5a22314f17b154a31e5ba3c21d3493a68857f762cede"
-PROOFS = "a198b5d151cd747b77a3e76e9ba3ec1244e33bf5447efe6d0dc564fcd5cf31c3"
+PROOFS = "de6bcc642fa813fb57ad9912b47f4d10cc75da3c3c54e5805574858d7fb8be20"
 MODEL = VERIFY["MODEL"]
 FRAME = "tests/ConstructorPreflight.lean"
 FRAME_SHA256 = "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"

@@ -12,7 +12,7 @@ SOURCE_SHA256 = "9ec85f968b7184b3f3bd815036ef9b51fdeeb2731e0eb2d719d436f3beddb71
 RETAINED = "docs/development/sdk-constructor-source.json"
 REPORT = "54da0b91b40e07f67e8c4683e35b85deb5b8feb7c90b5122c73cace0178a15bd"
 MODULE = "proofs.SDKConstructorSource"
-PROOFS = "fd137ee959399e9c0549848d9b67b100eb5a32722857b3759be22fb8f60bdb1f"
+PROOFS = "564f8b96d48ea36efe8a962bc7136d4a62a527254840a2840392a7bc90fb1788"
 SUPPORT = {
     "tests/ConstructorPreflight.lean": "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211",
     "scripts/proofs/SDKConstructorSource.lean": "64b34adcf65acb4f6b23e0a6ac505a84c80cdb1a67d148fe3c754b29e75bbc81",

@@ -28,7 +28,7 @@ SUPPORT = {
 }
 RETAINED = "docs/development/sdk-scalar-pending-lookup.json"
 REPORT = "0e605d96609d0e49a9978f14b3259c89305086c9a9bbe976543ccc90016895db"
-PROOFS = "db8b6a61349636ba97bf6ea649f96ec83063d7a22a0fa74b139c10ae7b2483f3"
+PROOFS = "bb848861e5d0f9a62e68a5fff9ce2a6ea1ffb0dfe8f48f3e331637862bc8c734"
 
 
 def check_inputs(root, artifacts):

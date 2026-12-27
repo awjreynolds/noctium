@@ -12,7 +12,7 @@ FRAME = "tests/ConstructorPreflight.lean"
 FRAME_SHA256 = "423a633263754e2ce4c7a3455cb492c9dce44587e4e25f755e813e79137e6211"
 RETAINED = "docs/development/sdk-inspect-abi.json"
 REPORT = "59fbe6ade863266c24905b37f10d12d859f67a37df29673d1b0221e6eda8696a"
-PROOFS = "83288022350b57c2f38705baff92b4ff8773855d969878279eb32d2c12a37f1d"
+PROOFS = "8e59e9eac5de3ea10a1b81682c1eaf532efe8cc2f93f67082e1c7aeadee1ab97"
 ARTIFACTS = {
     "ConstructorPreflight.inspect.impact.json": "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466",
     "ConstructorPreflight.inspect.zkir": "74ffd144ea778c893ddbd5168957931fd49a319eeb81a1e3350fa5994bc5f522",
