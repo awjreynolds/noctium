@@ -477,9 +477,12 @@ class CollectingPass(unittest.TestCase):
         first, records, complete = calls("--first-pass"), calls("--check-records"), calls()
         coverage = "scripts/proofs/sdk-operation-coverage.py run/scalar-report "
         policy = "--inventory run --policy sdk-development-v1"
+        early = ("-m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition.ComposedReceipt "
+                 "tests.test_sdk_pair_witness_call.PairWitnessCallTest tests.test_sdk_finality_roles "
+                 "tests.test_sdk_scalar_deployed_identity")
         finality = Counter([
-            "-m unittest tests.test_sdk_finalized_identity tests.test_sdk_pair_composition.RetainedRecovery "
-            "tests.test_sdk_pair_witness_call.RetainedWitnessCall",
+            "-m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call "
+            "tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity",
             coverage + policy,
             "tests/check-sdk-operation-coverage.py report run",
             "tests/check-sdk-registration-coverage.py report",
@@ -497,12 +500,12 @@ class CollectingPass(unittest.TestCase):
         ])
         self.assertEqual(complete - first, retained + finality)
         self.assertEqual(first - complete, Counter([
-            *(call + " --produce" for call in registrations),
+            early, *(call + " --produce" for call in registrations),
             *(call + " --first-pass" for call in review),
             "scripts/proofs/write-sdk-readbacks.py run --first-pass", coverage + "--source-only " + policy,
         ]))
         self.assertEqual(complete - records, finality)
-        self.assertEqual(records - complete, Counter([coverage + "--records-only " + policy]))
+        self.assertEqual(records - complete, Counter([early, coverage + "--records-only " + policy]))
         graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
         self.assertIn("R6-i-first-pass", graph["R8"]["after"])
         self.assertLessEqual({"R9d-Initializer", "R9d-Pairs", "R6-i4"}, set(graph["R6-i-first-pass"]["after"]))
@@ -515,7 +518,7 @@ class CollectingPass(unittest.TestCase):
         for mode, failure in (("--produce-records", "scalar_review.py"),
                               ("--first-pass", "check-sdk-inventory.sh")):
             result, calls, _, made = self.replay(mode, fail=(failure,))
-            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.returncode, 3, result.stderr)
             self.assertFalse(made)
             self.assertIn(failure, calls[-1])
 
