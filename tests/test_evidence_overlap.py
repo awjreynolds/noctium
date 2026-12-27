@@ -425,10 +425,10 @@ class Tools(unittest.TestCase):
                     if owner == "replacement":
                         flag.rename(flag.with_suffix(".old"))
                         flag.write_bytes(other)
-                    raise KeyboardInterrupt
+                    raise KeyboardInterrupt("slot wait interrupted")
 
                 with patch.object(overlap.Quiet, "busy", return_value=True), patch.object(overlap.time, "sleep", interrupt):
-                    with self.assertRaises(KeyboardInterrupt), overlap.Quiet(flag.parent):
+                    with self.assertRaisesRegex(KeyboardInterrupt, "slot wait interrupted"), overlap.Quiet(flag.parent):
                         self.fail("measurement started during interruption")
                 if owner == "ours":
                     self.assertFalse(flag.exists())
