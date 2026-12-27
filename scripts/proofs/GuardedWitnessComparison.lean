@@ -210,7 +210,7 @@ private def checkRelation (files : Files) : Except String Unit := do
 
 open Witness.JournalLifecycle in
 private def checkJournal (control : Json) : Except String Unit := do
-  let ctx := {fixtureContext with entrypoint := "claim"
+  let ctx := {fixtureContext with entrypoint := "claim",
     capabilities := fixtureContext.capabilities.map fun grant => {grant with keyPrefix := "guarded/"}}
   unless ctx.valid && ctx.mayStage "guarded/last" && Witness.HostCasCorrelation.canonicalHash fixtureDigest do
     throw "invalid guarded journal inputs"

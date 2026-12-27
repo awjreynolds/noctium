@@ -429,7 +429,7 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
   let privateTape ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "privateTape")))
   let activeTape ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "activeTape")))
   let initial := startCase recipientHi recipientLo amount publicTape privateTape activeTape
-  obtain ⟨_admitted, empty, bound⟩ :=
+  have facts :=
     initialMemory program names recipientHi recipientLo amount publicTape privateTape activeTape
   let collected ← collect sidecar {} initial program.rows
   let trace := collected.trace
@@ -438,7 +438,7 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
     have aux : ConfidentialTokenMintTaggedMemory.emptyAux initial k := ⟨rfl, rfl, rfl⟩
     cases h : initial.scalar.memory k <;>
       simp [ConfidentialTokenMintTaggedMemory.count, h, aux.1, aux.2.1, aux.2.2]
-  let acceptedRun ← finished decoded collected empty start bound
+  let acceptedRun ← finished decoded collected facts.2.1 start facts.2.2
   let final := acceptedRun.val
   have _consumed := runFinished_observes acceptedRun.property.1
   let proofFields ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "proofPublicFields")))
