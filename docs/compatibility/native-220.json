@@ -8836,7 +8836,7 @@
       "id": "C-STDLIB-DESERIALIZE",
       "behavior": "deserialize decodes fixed frames. Scalar padding must be zero. The padded Maybe example preserves its inactive payload.",
       "domain": "Little-endian Bool, bounded UInt, field roles, fixed bytes, enum ordinals, tuples, records and vectors, including nested sums. Current frame budget 1024 bytes. Opaque, contract, ADT and unsupported point types reject.",
-      "success": "Decode [0,0,0,17,255] as absent with payload 17, refuse any version other than two zero bytes, and preserve ordered readings (true,258),(false,513).",
+      "success": "Decode [0,0,0,17,0] as absent with payload 17, refuse [0,0,0,17,200], refuse any version other than two zero bytes, and preserve ordered readings (true,258),(false,513).",
       "boundary": "Reject tag 2, wrong width, invalid ordinals, scalar encodings at or above their order, and nonzero scalar tails. Rebinding the absent payload to 18 fails.",
       "path": "Noctium/Wire.lean -> Noctium/Helpers/Wire.lean -> Noctium/Frontend/Core.lean",
       "evidence": [

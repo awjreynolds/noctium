@@ -179,8 +179,8 @@
     },
     "C-STDLIB-DESERIALIZE": {
       "subjectSha256": "db2b34a26a818995e147b4925083089a441b8d9be7c26bdc511e421bb521164f",
-      "positive": "The absent frame [0,0,0,17,255] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 match Compact 0.38.0.",
-      "negative": "Tag 2, short and long frames, ordinal 257 and 65535, and a noncanonical Native modulus frame and P256 scalar inputs q and q+1 reject. Substitution of 18 for 17 fails the original relation.",
+      "positive": "The absent frame [0,0,0,17,0] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 match Compact 0.38.0.",
+      "negative": "Tag 2, nonzero padding, short and long frames, ordinal 257 and 65535, and a noncanonical Native modulus frame and P256 scalar inputs q and q+1 reject. Substitution of 18 for 17 fails the original relation.",
       "passed": false,
       "suite": "hashes",
       "checks": [
@@ -787,7 +787,7 @@
     },
     "C-STDLIB-SERIALIZE": {
       "subjectSha256": "26151206501531b8cd842e20b23d80447a11949c6495951e1b035e3085978c44",
-      "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and restores the final padding byte to zero on re-encoding. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
+      "positive": "The two readings encode as [0,0,1,2,1,0,1,2,0]. The native checker accepts the canonical frame and re-encodes the same bytes. Native JubjubScalar 7 gives 00 00 07 and 31 zero bytes, then decodes to 7.",
       "negative": "Short frames and opaque byte or string payloads fail admission. Invalid fields, substituted enum results and altered public bindings fail.",
       "passed": false,
       "suite": "hashes",
