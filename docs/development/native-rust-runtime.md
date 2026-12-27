@@ -2,9 +2,9 @@
 
 Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
-Checked on 2026-11-16 for [Run the private claim in a native Rust runtime without Node](https://github.com/awjreynolds/noctium/issues/30).
+Checked on 2026-11-16 for [Run the private claim in a native Rust runtime without Node](https://github.com/awjreynolds/noctium/issues/30). This page records the historical ZKIR 3.2.0 probe and its schema-version-1 implementation, not the current runtime target.
 
-The bounded runtime in `runtime/` executes the actual Lean compiler's schema-version-1 plan without invoking Node or loading a JavaScript/WASM package. The compiler remains Lean. This runtime consumes emitted program data through public native Midnight APIs.
+The probe executed a schema-version-1 plan from the Lean compiler through native Midnight APIs without Node or a JavaScript/WASM package. The current runtime requires schema 2.
 
 ## Verified scope
 
@@ -73,9 +73,9 @@ An optional `--write-checker-preimage PRIVATE_FILE` writes the diagnostic preima
 
 ## Remaining boundaries
 
-The probe implements the current initial Native/Bool and cell/map slice. It explicitly rejects state reads after a write, nonempty initial maps, unsupported operation shapes, and unsupported schema versions. Ordered state effects beyond the claim need expanded evaluation and conformance coverage rather than a support claim.
+That historical probe implemented an initial Native/Bool and cell/map slice. It rejected state reads after a write, nonempty initial maps, unsupported operation shapes, and unsupported schema versions. The current runtime requires plan schema 2, supports reads after writes through its ordered query context, and verifies bundle contents against manifest digests. These later capabilities do not change the scope of the old probe results.
 
-Compiler bundle hashes and ABI compatibility are not yet verified by the runtime. The CLI uses trusted source-generated artifacts for this experiment. A production loader must bind the plan, circuit, keys, profile, and canonical schema in a verified manifest.
+The historical CLI used trusted source-generated artifacts for this experiment and did not verify compiler bundle hashes or ABI compatibility. The current runtime's bundle verifier checks file digests against the manifest, while the trust source for that manifest remains a separate authority decision.
 
 Communication randomness and binding input are zero in this diagnostic checker context, matching the existing checker helper. Real transactions require fresh communication randomness and their actual binding input. No diagnostic proof or preimage is suitable for attachment to a transaction.
 

@@ -20,7 +20,7 @@ Circuit outputs become available as their private dependencies arrive. Complete-
 
 The [Lean contract](../../tests/NativePreparationCursor.lean) reads `beforeBalance`, uses private `delta` in a disclosed write, reads `afterBalance`, constrains the public expected result and returns the resulting balance.
 
-The [Rust case](../../runtime/tests/preparation_cursor.rs) begins with balance 3 and expected result 10. It receives the ledger read before the private-input request. The host computes `delta = beforeBalance + 4`, supplies 7, resumes, and observes balance 10. The pinned 3.2.1 checker accepts the resulting relation and transcript. Essential negative cases cover incomplete finish, unknown/type-invalid/replacement input batches, and a malformed native instruction poisoning the cursor.
+The [Rust case](../../runtime/tests/preparation_cursor.rs) begins with balance 3 and expected result 10. It receives the ledger read before the private-input request. The host computes `delta = beforeBalance + 4`, supplies 7, resumes, and observes balance 10. The retained fixture was checked by the earlier ZKIR 3.2.1 checker. The current runtime pins ZKIR 4.0.0-rc.2, so this historical checker result does not qualify the current target. Essential negative cases cover incomplete finish, unknown/type-invalid/replacement input batches, and a malformed native instruction poisoning the cursor.
 
 The current structured-map scenario also passes through the same executor. Only the circuit and ledger plan consumed by these tests are retained as fixtures.
 

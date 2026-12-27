@@ -78,7 +78,7 @@ The output parent directory must already exist. The selected output directory mu
 
 The stdout summary contains the contract address, public artifact/state digests, operation counts, expiry, source revisions and qualification flags. It omits witness values and private configuration digests. Private configuration parse errors retain numeric locations and discard value-bearing parser causes, including under full Rust error-chain formatting. The constructor check is recorded separately from proof generation and ledger acceptance. This tool does neither. A native toolkit step supplies fees, proving, signing and submission later.
 
-The current bound is one call with no explicit circuit input/output payload beyond the compiler-owned transcript representation. Native state-map initialization and reads-after-writes retain the evaluator's existing restrictions. Each assembler build targets the pinned ledger revision and one matching native source, ZKIR 4.0.0-rc.2. Profile labels cannot switch the linked implementation.
+The current bound is one call. Its `ContractCallPrototype` carries explicit `call_input` and `call_output` values, which the assembler includes with the compiler-owned transcript representation. Native state-map initialization retains the evaluator's existing restrictions. Each assembler build targets the pinned ledger revision and one matching native source, ZKIR 4.0.0-rc.2. Profile labels cannot switch the linked implementation.
 
 ## Verification
 
