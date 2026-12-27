@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "commit": "174c4019124b8fc60fe51f9b6fcaf10a5dc24134",
+  "commit": "3758aca0240692158794b88e0be4384fae754538",
   "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
   "target": {
     "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
@@ -37,7 +37,7 @@
   "hostPremise": "shared parent public context and communication randomness; real proof-phase binding agrees with the public binding view",
   "issue58Complete": false,
   "kernelReplayed": true,
-  "nativeCheckerSha256": "6dfe3d32649669cd3e9dcb98d26f12772f856f61e48fb0e377fa78a4489c4fa7",
+  "nativeCheckerSha256": "d05331ea2faf22adaac4a4628281208d7c0d75d58b3a00e6cb921324710db24d",
   "nativeImplementationAgreementRequired": true,
   "nativeSamplesChecked": true,
   "observables": [
@@ -118,7 +118,7 @@
     "coupledHostCoins": true,
     "finalProofPhaseBindingOverrideVerified": false,
     "finalBindingImplementationAgreementRequired": true,
-    "publicStatementSha256": "ca573ca4065d1799e647f2617c4bfef51cd76c559fdaa3b304d6480c2919905f",
+    "publicStatementSha256": "1c0718875d789bee71b8d7c811484f100acfdc85537f1b92abbe7f07f1ee4975",
     "unpairedCoinsChangeObservation": true,
     "proofBytesZeroKnowledgeProved": false,
     "byteParserCertificate": false,

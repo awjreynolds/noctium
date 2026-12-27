@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "commit": "174c4019124b8fc60fe51f9b6fcaf10a5dc24134",
+  "commit": "3758aca0240692158794b88e0be4384fae754538",
   "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
   "target": {
     "profile": "midnight-ledger-10-zkir-4.0.0-rc.2",
@@ -101,7 +101,7 @@
       "nativeKeygenSucceeded": true,
       "otherVerifierKeyRefused": true,
       "proofBytes": 2993,
-      "proofSha256": "b788420add760ea53ea6d4c5739199c67ba8787f47bf38ed999883c750cd57be"
+      "proofSha256": "6e6fd38bfc2d0ad48df4d8da70fec9499ff97a65a526fd122092fb4d7bfc2004"
     }
   }
 }
