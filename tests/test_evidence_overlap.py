@@ -321,12 +321,13 @@ class Order(unittest.TestCase):
         for one, two, reason in (
                 ("R9c", "R9d-Confidential", "port 29944"), ("R9b", "R9d-Layout", "clean tree"),
                 ("R9d-Bounded", "R9d-Pairs", "port 39944"), ("R6-h", "R6-k", "cargo"),
-                ("R9b", "R6-h", "R6-h names an output of R9b"),
                 ("R6-processor", "R6-b", "runs alone"), ("R13c", "R6-b", "runs alone"),
                 ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "names an output of R7-a"),
                 ("R9a", "R7-a", "clean tree")):
             self.assertIn(reason, plan.apart(one, two))
-        for pair in (("R9b", "R6-b"), ("R9b", "R6-g"), ("R6-e", "R9d-Bounded"), ("R6-g", "R6-a4")):
+        self.assertIn("R9d-deployment", plan.owners("R6-h"))
+        self.assertNotIn("R9b", plan.owners("R6-h"))
+        for pair in (("R9b", "R6-b"), ("R9b", "R6-g"), ("R9b", "R6-h"), ("R6-e", "R9d-Bounded"), ("R6-g", "R6-a4")):
             self.assertEqual(plan.apart(*pair), "")
         for name, step in graph.items():
             for other in graph:
