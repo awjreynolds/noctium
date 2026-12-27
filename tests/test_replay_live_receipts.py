@@ -682,7 +682,7 @@ class Phases(unittest.TestCase):
               compiled="c"):
         steps, runner = [], SimpleNamespace(**vars(runner))
         tools = {**live["replay"], "STATE": Path(folder), "Inventory": lambda: None,
-                 "Runner": lambda *_: runner, "head_revision": lambda: revision,
+                 "Runner": lambda *_: steps.append("runner") or runner, "head_revision": lambda: revision,
                  "digest_files": lambda paths: [compiled, *map(str, paths)],
                  "own_cargo_target": lambda: steps.append("target")}
         options = SimpleNamespace(draft=True, prepare=phase == "prepare",
@@ -703,10 +703,10 @@ class Phases(unittest.TestCase):
 
     def test_the_node_starts_only_in_the_second_phase(self):
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(self.start(folder, "prepare", names=("a", "b")), ["clean", "build"])
+            self.assertEqual(self.start(folder, "prepare", names=("a", "b")), ["clean", "runner", "build"])
             self.assertEqual(self.start(folder, "prepared", names=("a", "b")),
-                             ["target", "node", "b", "a"])
-            self.assertEqual(self.start(folder, None), ["clean", "build", "node", "a"])
+                             ["target", "runner", "node", "b", "a"])
+            self.assertEqual(self.start(folder, None), ["clean", "runner", "build", "node", "a"])
 
     def test_a_change_between_the_phases_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -727,7 +727,7 @@ class Phases(unittest.TestCase):
             self.start(folder, "prepare")
             read_again = SimpleNamespace(compiler="compiler", runtime="other")
             self.assertEqual(self.start(folder, "prepared", runner=read_again),
-                             ["target", "node", "a"])
+                             ["target", "runner", "node", "a"])
 
 
 class Processes(unittest.TestCase):

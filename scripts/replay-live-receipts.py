@@ -822,7 +822,6 @@ def read_prepared(runner, recipes, revision):
     A test also reads recorded runs, and an earlier part of the batch may have replaced one.
     Only the compiled files must be unchanged.
     """
-    replay["own_cargo_target"]()
     path = replay["STATE"] / "prepared.json"
     if not path.is_file():
         raise ReplayError("nothing is prepared: run the same command with --prepare first")
@@ -942,11 +941,14 @@ def run(arguments, recipes):
     replay["STATE"].mkdir(parents=True, exist_ok=True)
     failed = []
     with tempfile.TemporaryDirectory(dir=replay["STATE"], prefix="scratch-") as scratch:
+        if arguments.prepared:
+            replay["own_cargo_target"]()
+        else:
+            clean_runtime()
         runner = replay["Runner"](replay["Inventory"](), Path(scratch))
         if arguments.prepared:
             included = read_prepared(runner, recipes, revision)
         else:
-            clean_runtime()
             prepare(runner, recipes)
             included = compiled_in()
         runner.live_compiled = compiled_digest(included)
