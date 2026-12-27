@@ -89,3 +89,27 @@ def problems(base, baseline, current, manifest):
                     else {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}))):
             found.append(f"{key}: credit loss has no withdrawal entry")
     return sorted(set(found))
+
+
+HOST_BASE = "b71952b888f4c54958cf90e662497869383a73ec"
+HOST_SPLITS = {
+    "C-ADT-COUNTER-READ": "9728f7adc034ee5ae7337002ed39b01230f6dfa30ccb98515562442fbb122a6c",
+    "C-ADT-LIST-ITERATOR": "3c7abaaeb73b34de4e1c876a6e15931f496747802fa7b65dde0b89aa4af0177c",
+    "C-ADT-MAP-ITERATOR": "15010be6577420b9cf75c2d42894a17834acbd00130420fd1d5c8da02d0ebea5",
+    "C-ARTIFACT-HOST": "4046d6b20d506a8c8d74c2bcc3a9ab7a545d3316f4e824b0ccaacf69c09b4609",
+    "C-STDLIB-CONTRACTADDRESS": "8c3c2364dadc8cc1daa246dc761e30fa3a08159734580b1cc44cba21e307b980",
+    "C-STDLIB-PUBLICADDRESS": "b76fe51bdef291eb4113197f50fc710a351232deea4fea1837388b3cfc4c6c9d",
+    "C-STDLIB-SHIELDEDBURNADDRESS": "8bf75fc25aad44fb6156e8546e37d074068122fac9fbbb9074387335f60fe00d",
+    "C-STDLIB-USERADDRESS": "63a56928b0d41a37ca5bb244a464c877da8d350d4e08a69bb6af12eb12f634c2"
+}
+
+
+def host_split(base, old, row):
+    if not old or base != HOST_BASE or HOST_SPLITS.get(row.get("id")) != result_digest(row):
+        return False
+    paused = row.get("pausedHosts", {})
+    result = row["result"]
+    files = {**result["files"], **paused.get("files", {})}
+    return (RANK[row["status"]] <= RANK[old["status"]]
+            and {**result, "files": files} == old["result"]
+            and set(row["evidence"]) | set(paused.get("evidence", [])) == set(old["evidence"]))

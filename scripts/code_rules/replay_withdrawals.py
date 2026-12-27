@@ -1,4 +1,5 @@
 from code_rules.hits import Hit
+from code_rules.withdrawn_rows import HOST_BASE, HOST_SPLITS
 
 
 TABLE = "docs/compatibility/native-220-replay.json"
@@ -12,7 +13,20 @@ def mask_approved_replay_withdrawals(base, baseline, current, manifest):
     accepted = {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}
     if base not in accepted:
         return masked, found
+    if base == HOST_BASE:
+        for key in HOST_SPLITS:
+            old = baseline.get(key)
+            state = "paused" if key == "C-ARTIFACT-HOST" else "needs replay"
+            expected = {"state": state, "steps": 0, "receipts": {}, "history": old}
+            if key == "C-STDLIB-SHIELDEDBURNADDRESS" and old:
+                expected = {**old, "blockedBy": ["C-STDLIB-CONTRACTADDRESS"]}
+            if old and current.get(key) == expected:
+                masked[key] = old
+            else:
+                found.append(Hit("relabelled-record", TABLE, 1, f"{key}: changed host replay history"))
     for key, entry in manifest["rows"].items():
+        if base == HOST_BASE and key in HOST_SPLITS:
+            continue
         row_base = entry.get("baseRevision")
         if row_base and base != row_base:
             continue

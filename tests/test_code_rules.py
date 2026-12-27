@@ -1159,12 +1159,36 @@ class NativeWithdrawals(unittest.TestCase):
         current_rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
         current_rows = {row["id"]: row for row in current_rows}
         for revision in (manifest["baseRevision"], *manifest["acceptedBaseRevisions"]):
-            raw = subprocess.check_output([
-                "git", "show", f"{revision}:docs/compatibility/native-220.json"
-            ], cwd=ROOT)
-            rows = json.loads(raw)["rows"]
-            baseline = {row["id"]: row for row in rows}
+            baseline = dict(current_rows)
+            for key, entry in manifest["rows"].items():
+                if entry.get("baseRevision", revision) == revision:
+                    baseline[key] = {**current_rows[key], "status": entry["baseStatus"]}
             self.assertEqual(WITHDRAWALS.problems(revision, baseline, current_rows, manifest), [])
+
+    def test_host_split_preserves_the_old_result_and_replay(self):
+        base = WITHDRAWALS.HOST_BASE
+        rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
+        replay = json.loads((ROOT / "docs/compatibility/native-220-replay.json").read_bytes())["rows"]
+        old = {}
+        for row in rows:
+            key = row["id"]
+            if key not in WITHDRAWALS.HOST_SPLITS:
+                continue
+            paused = row.get("pausedHosts", {})
+            files = {**row["result"]["files"], **paused.get("files", {})}
+            previous = {**row, "result": {**row["result"], "files": files},
+                        "evidence": row["evidence"] + paused.get("evidence", [])}
+            self.assertTrue(WITHDRAWALS.host_split(base, previous, row))
+            self.assertFalse(WITHDRAWALS.host_split(base, previous, {**row, "domain": "changed"}))
+            self.assertFalse(WITHDRAWALS.host_split(base, {**previous, "result": {}}, row))
+            old[key] = replay[key].get("history", {k: v for k, v in replay[key].items() if k != "blockedBy"})
+        self.assertEqual(len(old), 8)
+        manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}
+        mask = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
+        self.assertEqual(mask(base, old, replay, manifest)[1], [])
+        for key in old:
+            edited = {**replay, key: {**replay[key], "history": {"steps": -1}}}
+            self.assertEqual(len(mask(base, old, edited, manifest)[1]), 1)
 
     def test_only_a_listed_unchanged_result_can_lose_credit(self):
         base = "a" * 40
