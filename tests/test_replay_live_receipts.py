@@ -53,7 +53,7 @@ class Settings(unittest.TestCase):
             self.assertIn(operation, sequence)
         standalone = before_sequence.split("if !configuration.sequence {", 1)[1]
         prepare = standalone.index("PreparedProof::from_config_in_block(")
-        prove = standalone.index("prove_call(&prepared).await?")
+        prove = standalone.index("prove_call(&prepared, &call_srs).await?")
         self.assertLess(prepare, prove)
         self.assertLess(prove, standalone.index("submit("))
         self.assertIn("return Ok(());", standalone)

@@ -54,6 +54,14 @@ struct Configuration {
     resume_attempt: Option<String>,
     #[serde(default)]
     sequence: bool,
+    #[serde(default)]
+    additional_bundles: Vec<BundlePath>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BundlePath {
+    bundle: PathBuf,
+    manifest_sha256: String,
 }
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -89,20 +97,34 @@ fn fresh_runtime(
     entrypoint: &str,
     namespace: &str,
     base: &str,
+    writes: &Json,
 ) -> Result<host::Runtime> {
+    let prefix = if writes.get("claims/accepted").is_some() {
+        "claims/"
+    } else {
+        "noctium/"
+    };
     let context = serde_json::from_value(
-        json!({"protocolVersion":1,"namespace":namespace,"baseRevision":base,"attemptId":attempt,"capabilities":[{"id":"store","namespace":namespace,"keyPrefix":"claims/","operations":[host::STAGE,host::CAS]}],"operations":[],"providers":[],"commitCapability":"store"}),
+        json!({"protocolVersion":1,"namespace":namespace,"baseRevision":base,"attemptId":attempt,"capabilities":[{"id":"store","namespace":namespace,"keyPrefix":prefix,"operations":[host::STAGE,host::CAS]}],"operations":[],"providers":[],"commitCapability":"store"}),
     )?;
     let mut runtime =
         host::Runtime::new(context, &BTreeMap::new(), address.into(), entrypoint.into())?;
-    runtime.stage(host::Stage {
-        abi_version: 1,
-        operation: host::STAGE.into(),
-        capability: "store".into(),
-        key: "claims/accepted".into(),
-        ty: "Bool".into(),
-        value: json!(true),
-    })?;
+    for (key, write) in writes
+        .as_object()
+        .ok_or_else(|| anyhow!("invalid writes"))?
+    {
+        runtime.stage(host::Stage {
+            abi_version: 1,
+            operation: host::STAGE.into(),
+            capability: "store".into(),
+            key: key.clone(),
+            ty: write["type"]
+                .as_str()
+                .ok_or_else(|| anyhow!("private type"))?
+                .into(),
+            value: write["value"].clone(),
+        })?;
+    }
     runtime.execution_finished(true)?;
     Ok(runtime)
 }
@@ -118,14 +140,21 @@ fn recovered_runtime(attempt: &SubmissionAttempt) -> Result<host::Runtime> {
             .as_str()
             .ok_or_else(|| anyhow!("invalid trusted journal"))?,
         &attempt.record().identity().base_revision,
+        &journal["writes"],
     )?;
     Ok(runtime)
 }
+#[path = "../src/bin/noctium-replay/hosted.rs"]
+mod hosted;
 type Fields = BTreeMap<String, Json>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Step {
+struct Call {
+    operation: String,
+    wallet: Fields,
+    #[serde(rename = "walletAfter")]
+    wallet_after: Fields,
     inputs: Fields,
     refused: bool,
     before: Fields,
@@ -136,7 +165,7 @@ struct Step {
 #[serde(deny_unknown_fields)]
 struct Sequence {
     state: Fields,
-    calls: Vec<Step>,
+    calls: Vec<Call>,
 }
 
 struct SubmissionNode<'a> {
@@ -202,7 +231,10 @@ async fn finish(
     }
     let deadline = Instant::now() + wait;
     let receipt = loop {
-        if let Some(receipt) = attempt.observe_once(&mut runtime, node, store).await? {
+        if let Some(receipt) = node
+            .observe_attempt_once(&mut attempt, &mut runtime, store)
+            .await?
+        {
             match receipt {
                 ObservedReceipt::Full(receipt) => break receipt,
                 ObservedReceipt::Partial(partial) => {
@@ -256,6 +288,112 @@ async fn finish(
         .transpose()
         .map_err(Into::into)
 }
+fn register_private_types(control: &Json, types: &mut BTreeMap<String, String>) -> Result<()> {
+    let mut insert = |key: &Json, ty: &Json| -> Result<()> {
+        let key = key.as_str().ok_or_else(|| anyhow!("private key"))?;
+        let ty = ty.as_str().ok_or_else(|| anyhow!("private type"))?;
+        ensure!(
+            types
+                .insert(key.to_owned(), ty.to_owned())
+                .is_none_or(|old| old == ty),
+            "conflicting private types for {key}"
+        );
+        Ok(())
+    };
+    for witness in control["witnesses"]
+        .as_array()
+        .ok_or_else(|| anyhow!("missing witnesses"))?
+    {
+        ensure!(witness["operation"] == host::READ, "unsupported provider");
+        insert(&witness["privateKey"], &witness["resultType"])?;
+    }
+    for function in control["functions"]
+        .as_array()
+        .ok_or_else(|| anyhow!("missing functions"))?
+    {
+        for statement in function["body"]
+            .as_array()
+            .ok_or_else(|| anyhow!("missing body"))?
+        {
+            if statement["tag"] == "stage" {
+                insert(&statement["key"], &statement["type"])?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn resident_bytes() -> Result<u64> {
+    let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
+    let size = std::mem::size_of::<libc::proc_taskinfo>() as i32;
+    let read = unsafe {
+        libc::proc_pidinfo(
+            std::process::id() as i32,
+            libc::PROC_PIDTASKINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    ensure!(read == size, "memory measurement failed");
+    Ok(unsafe { info.assume_init() }.pti_resident_size)
+}
+
+#[cfg(target_os = "linux")]
+fn resident_bytes() -> Result<u64> {
+    let status = std::fs::read_to_string("/proc/self/status")?;
+    let kb = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmRSS:"))
+        .and_then(|line| line.split_whitespace().next())
+        .ok_or_else(|| anyhow!("missing VmRSS"))?;
+    Ok(kb.parse::<u64>()? * 1024)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn resident_bytes() -> Result<u64> {
+    Err(anyhow!(
+        "localnet memory measurement requires macOS or Linux"
+    ))
+}
+
+struct ProofMemory {
+    stop: std::sync::mpsc::Sender<()>,
+    sampler: std::thread::JoinHandle<Result<u64>>,
+}
+
+impl ProofMemory {
+    fn start() -> Result<Self> {
+        let mut peak = resident_bytes()?;
+        let (stop, receiver) = std::sync::mpsc::channel();
+        let sampler = std::thread::spawn(move || {
+            while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                receiver.recv_timeout(Duration::from_millis(5))
+            {
+                peak = peak.max(resident_bytes()?);
+            }
+            Ok(peak.max(resident_bytes()?))
+        });
+        Ok(Self { stop, sampler })
+    }
+
+    fn finish(self) -> Result<u64> {
+        drop(self.stop);
+        self.sampler
+            .join()
+            .map_err(|_| anyhow!("memory sampler stopped"))?
+    }
+}
+
+struct Measurement {
+    index: usize,
+    elapsed: u128,
+    rows: usize,
+    k: u8,
+    memory: u64,
+}
+
 async fn run(configuration: Configuration) -> Result<()> {
     ensure!(configuration.approve, "explicit host approval is required");
     ensure!(
@@ -317,10 +455,7 @@ async fn run(configuration: Configuration) -> Result<()> {
     let material = cache.dust().await?;
     let dust_srs = cache.parameters(material.k()).await?;
     let bundle = artifacts::verify(&configuration.bundle, Some(&configuration.manifest_sha256))?;
-    let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
-    let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
-    let call_srs = cache.parameters(k).await?;
-    bundle.check_keys(&call_srs)?;
+
     let private = read(&configuration.private_config, 1_048_576)?;
     let provider = zswap::prove::zkir_v4::ZkirV4ProvingProvider {
         rng: StdRng::from_entropy(),
@@ -328,19 +463,23 @@ async fn run(configuration: Configuration) -> Result<()> {
         params: &dust_srs,
     };
     let ttl = snapshot.block.tblock.to_secs() + 1800;
-    let prove_call = async |prepared: &PreparedProof| {
-        prepared
-            .prove(
-                &LocalProver::new(StdRng::from_entropy()),
-                &call_srs,
-                1_048_576,
-                pending(),
-            )
-            .await
-    };
+    let prove_call =
+        async |prepared: &PreparedProof, call_srs: &noctium_runtime::proof::TrustedParameters| {
+            prepared
+                .prove(
+                    &LocalProver::new(StdRng::from_entropy()),
+                    call_srs,
+                    1_048_576,
+                    pending(),
+                )
+                .await
+        };
     let submit = async |source: TransactionSource<'_>,
                         target: Option<&WitnessContractTarget>,
-                        lose_reply: bool|
+                        lose_reply: bool,
+                        entrypoint: &str,
+                        writes: &Json,
+                        measurement: Option<Measurement>|
            -> Result<Option<CurrentStateContext>> {
         let funding = DevelopmentFunding::new(
             &node,
@@ -362,6 +501,20 @@ async fn run(configuration: Configuration) -> Result<()> {
         let bound = source
             .bind(configuration.policy.clone(), &node, &funding, &signing)
             .await?;
+        if let Some(Measurement {
+            index,
+            elapsed,
+            rows,
+            k,
+            memory,
+        }) = measurement
+        {
+            println!(
+                "{}",
+                json!({"call":index,"operation":entrypoint,"provingMs":elapsed,"rows":rows,"k":k,
+                "fee":bound.dust_paid()?.to_string(),"memoryBytes":memory})
+            );
+        }
         let namespace = format!("native-client-{}", &bound.contract_address()[..16]);
         let base = store
             .revision(&namespace)
@@ -372,9 +525,10 @@ async fn run(configuration: Configuration) -> Result<()> {
         let mut runtime = fresh_runtime(
             &id,
             bound.contract_address(),
-            &plan.entrypoint,
+            entrypoint,
             &namespace,
             &base,
+            writes,
         )?;
         let attempt = SubmissionAttempt::new(bound, &id, &mut runtime)?;
         finish(
@@ -389,6 +543,10 @@ async fn run(configuration: Configuration) -> Result<()> {
         .await
     };
     if !configuration.sequence {
+        let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+        let k = IrSource::load(bundle.file(Role::Circuit)?)?.k();
+        let call_srs = cache.parameters(k).await?;
+        bundle.check_keys(&call_srs)?;
         let prepared = PreparedProof::from_config_in_block(
             &bundle,
             &private,
@@ -397,7 +555,7 @@ async fn run(configuration: Configuration) -> Result<()> {
             &snapshot.block,
             &mut OsRng,
         )?;
-        let call = prove_call(&prepared).await?;
+        let call = prove_call(&prepared, &call_srs).await?;
         let (_, deploy) = prepared
             .deployment_intent()
             .ok_or_else(|| anyhow!("deployment material missing"))?
@@ -407,8 +565,25 @@ async fn run(configuration: Configuration) -> Result<()> {
                 &snapshot.state.parameters.cost_model.runtime_cost_model,
             )
             .await?;
-        submit(TransactionSource::Action(&deploy), None, false).await?;
-        submit(TransactionSource::Call(&call), None, false).await?;
+        let accepted = json!({"claims/accepted":{"type":"Bool","value":true}});
+        submit(
+            TransactionSource::Action(&deploy),
+            None,
+            false,
+            &plan.entrypoint,
+            &accepted,
+            None,
+        )
+        .await?;
+        submit(
+            TransactionSource::Call(&call),
+            None,
+            false,
+            &plan.entrypoint,
+            &accepted,
+            None,
+        )
+        .await?;
         return Ok(());
     }
     let Sequence {
@@ -416,13 +591,70 @@ async fn run(configuration: Configuration) -> Result<()> {
         calls: steps,
     } = serde_json::from_slice(&private)?;
     ensure!(!steps.is_empty(), "empty localnet sequence");
+    let mut bundles = vec![bundle];
+    for extra in configuration.additional_bundles {
+        bundles.push(artifacts::verify(
+            &extra.bundle,
+            Some(&extra.manifest_sha256),
+        )?);
+    }
+    let bundles = artifacts::ContractBundleSet::new(bundles)?;
+    let mut operations = BTreeMap::new();
+    let mut types = BTreeMap::new();
+    for (name, selected) in bundles.iter() {
+        let ir = IrSource::load(selected.file(Role::Circuit)?)?;
+        let params = cache.parameters(ir.k()).await?;
+        selected.check_keys(&params)?;
+        let witness = if let Ok(bytes) = selected.file(Role::WitnessControl) {
+            let control: Json = serde_json::from_slice(bytes)?;
+            register_private_types(&control, &mut types)?;
+            Some(hosted::Hosted::new(
+                control,
+                bundles.contract_name(),
+                name,
+                selected.file(Role::Circuit)?,
+            )?)
+        } else {
+            None
+        };
+        let plan: Plan = serde_json::from_slice(selected.file(Role::Plan)?)?;
+        operations.insert(
+            name.to_owned(),
+            (plan, params, ir.model().rows(), ir.k(), witness),
+        );
+    }
     let target = WitnessContractTarget::from_state_config(
-        artifacts::ContractBundleSet::new(vec![bundle])?,
+        bundles,
         &serde_json::to_vec(&json!({"state": state}))?,
         ttl,
         &mut OsRng,
     )?;
-    let operation = target.operation(&plan.entrypoint, &call_srs, ttl)?;
+    let wallet_writes = |wallet: &Fields| -> Result<Json> {
+        let mut writes = json!({});
+        for (key, value) in wallet {
+            let ty = types
+                .get(key)
+                .ok_or_else(|| anyhow!("unknown private field {key}"))?;
+            writes[key] = json!({"type":ty,"value":value});
+        }
+        Ok(writes)
+    };
+    let mut wallet = &steps[0].wallet;
+    for step in &steps {
+        ensure!(
+            wallet == &step.wallet && (!step.refused || step.wallet == step.wallet_after),
+            "private sequence mismatch"
+        );
+        if let Some((_, _, _, _, None)) = operations.get(&step.operation) {
+            ensure!(step.wallet == step.wallet_after, "unexpected private write");
+        }
+        ensure!(
+            operations.contains_key(&step.operation),
+            "unknown operation"
+        );
+        wallet = &step.wallet_after;
+    }
+    let initial_writes = wallet_writes(&steps[0].wallet)?;
     let (_, deploy) = target
         .deployment_intent()?
         .prove(
@@ -437,21 +669,38 @@ async fn run(configuration: Configuration) -> Result<()> {
         .chain(steps.iter().map(Some))
         .enumerate()
     {
+        let name = step.unwrap_or(&steps[0]).operation.as_str();
+        let (plan, call_srs, rows, k, witness) = &operations[name];
+        let operation = target.operation(name, call_srs, ttl)?;
+        let namespace = format!("native-client-{}", &operation.contract_address()[..16]);
+        let mut measurement = None;
+        let writes;
         let call;
         let source = if let Some(step) = step {
-            let snapshot = node.sync()?;
+            for (key, expected) in &step.wallet {
+                let saved = store
+                    .private_value(&namespace, key)
+                    .map_err(|_| anyhow!("private read failed"))?
+                    .ok_or_else(|| anyhow!("missing committed private state"))?;
+                ensure!(&saved["value"] == expected, "private input mismatch");
+            }
+            writes = match witness {
+                Some(control) => control.check(step, index, operation.contract_address())?,
+                None => json!({}),
+            };
+            let snapshot = node.observed_snapshot()?;
             let state = current
                 .as_ref()
                 .ok_or_else(|| anyhow!("missing committed state"))?;
             let data = operation.finalized_data(state, &snapshot)?;
             ensure!(
-                data.get_ref() == noctium_runtime::replay_state(&plan, &step.before)?.get_ref(),
+                data.get_ref() == noctium_runtime::replay_state(plan, &step.before)?.get_ref(),
                 "call {index} starting ledger state mismatch"
             );
-            let ledger = noctium_runtime::ledger_fields(&plan, data)?;
+            let ledger = noctium_runtime::ledger_fields(plan, data)?;
             let prepared = operation.prepare_call_in_block(
                 &mut current,
-                &call_srs,
+                call_srs,
                 step.inputs.clone(),
                 &snapshot.state.parameters,
                 &snapshot.block,
@@ -469,28 +718,59 @@ async fn run(configuration: Configuration) -> Result<()> {
                 println!("{}", json!({"refused":index,"ledger":ledger}));
                 continue;
             }
-            call = prove_call(&prepared?).await?;
+            let memory = ProofMemory::start()?;
+            let started = Instant::now();
+            call = prove_call(&prepared?, call_srs).await?;
+            measurement = Some(Measurement {
+                index,
+                elapsed: started.elapsed().as_millis(),
+                rows: *rows,
+                k: *k,
+                memory: memory.finish()?,
+            });
             TransactionSource::Call(&call)
         } else {
+            writes = initial_writes.clone();
             TransactionSource::Action(&deploy)
         };
-        current = submit(source, Some(&target), step.is_some() && lose_reply).await?;
+        let wallet = step.map_or(&steps[0].wallet, |step| &step.wallet_after);
+
+        current = submit(
+            source,
+            Some(&target),
+            step.is_some() && lose_reply,
+            name,
+            &writes,
+            measurement,
+        )
+        .await?;
+        for (key, expected) in wallet {
+            ensure!(
+                store
+                    .private_value(&namespace, key)
+                    .map_err(|_| anyhow!("private read failed"))?
+                    .as_ref()
+                    .and_then(|write| write.get("value"))
+                    == Some(expected),
+                "private commit mismatch"
+            );
+        }
         if step.is_some() {
             lose_reply = false;
         }
         let expected = step.map_or(&steps[0].before, |step| &step.after);
-        let snapshot = node.sync()?;
+        let snapshot = node.observed_snapshot()?;
         let state = current
             .as_ref()
             .ok_or_else(|| anyhow!("missing finalized state"))?;
         let data = operation.finalized_data(state, &snapshot)?;
         ensure!(
-            data.get_ref() == noctium_runtime::replay_state(&plan, expected)?.get_ref(),
+            data.get_ref() == noctium_runtime::replay_state(plan, expected)?.get_ref(),
             "step {index} finalized ledger state mismatch"
         );
         println!(
             "{}",
-            json!({"step":index,"ledger":noctium_runtime::ledger_fields(&plan, data)?})
+            json!({"step":index,"ledger":noctium_runtime::ledger_fields(plan, data)?})
         );
     }
     Ok(())
@@ -513,5 +793,41 @@ fn main() {
     if let Err(error) = result {
         eprintln!("native client failed: {error}");
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_read_and_stage_types_must_agree() -> Result<()> {
+        let mut types = BTreeMap::new();
+        let mut control = json!({"witnesses":[{"operation":host::READ,"privateKey":"noctium/a","resultType":"Native"}],
+            "functions":[{"body":[{"tag":"stage","key":"noctium/b","type":"Bool"}]}]});
+        register_private_types(&control, &mut types)?;
+        assert_eq!(types["noctium/a"], "Native");
+        assert_eq!(types["noctium/b"], "Bool");
+        control["functions"][0]["body"][0]["key"] = json!("noctium/a");
+        assert!(register_private_types(&control, &mut types).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn bound_journal_keeps_private_values_and_operation() -> Result<()> {
+        let id = "a".repeat(64);
+        let writes = json!({"noctium/Wallet/nonce":{"type":"UIntRange<256>","value":"17"}});
+        let mut runtime = fresh_runtime(&id, &"1".repeat(64), "transfer", "test", "r1", &writes)?;
+        runtime.notify(host::Notice {
+            abi_version: 1,
+            event: "bind".into(),
+            attempt_id: id,
+            transaction_id: "2".repeat(64),
+        })?;
+        let journal = runtime.private_journal()?;
+        assert_eq!(journal["writes"], writes);
+        assert_eq!(journal["entrypoint"], "transfer");
+        assert!(ProofMemory::start()?.finish()? > 0);
+        Ok(())
     }
 }
