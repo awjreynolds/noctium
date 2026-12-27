@@ -42,6 +42,9 @@ finish() {
 trap finish EXIT
 failed="$scratch/failed-checks"
 check() {
+  if [[ -n ${NOCTIUM_PIN_REVIEW:-} && $1 == python3 && ( ${3:-} == tests/* || ${4:-} == unittest ) ]]; then
+    set -- env -u NOCTIUM_PIN_REVIEW "$@"
+  fi
   if [[ $first_pass == false ]]; then
     "$@"
   elif ! "$@"; then
@@ -434,8 +437,8 @@ if [[ $# == 1 ]]; then
 fi
 cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
-python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
-python3 -B tests/check-sdk-registration-coverage.py "$1"
+env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
+env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-registration-coverage.py "$1"
 if [[ $# == 2 ]]; then
   complete=true
   python3 -B sdk/typescript/test/check-scalar-profile.py "$1" --first-pass
@@ -447,5 +450,5 @@ edition_args=("$1" "$scratch/first" "$NOCTIUM_SDK_BOUNDARY_REPORT" "$NOCTIUM_SCA
 if [[ -n "${NOCTIUM_SCALAR_EDITION:-}" ]]; then
   python3 -B scripts/proofs/check-sdk-scalar-edition.py --write "$NOCTIUM_SCALAR_EDITION" "${edition_args[@]}"
 else
-  python3 -B tests/check-sdk-scalar-edition.py "${edition_args[@]}"
+  env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-scalar-edition.py "${edition_args[@]}"
 fi

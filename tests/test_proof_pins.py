@@ -204,3 +204,19 @@ class ProofPins(unittest.TestCase):
         subprocess.run(["git", "apply", "--check", proposal], cwd=self.root, check=True)
         self.assertIn(old, holder.read_text())
         self.assertIn(old, catalog.read_text())
+
+    def test_negative_controls_keep_their_original_refusals(self):
+        import subprocess
+        shell = (ROOT / "scripts/proofs/replay-sdk-scalar.sh").read_text()
+        command = "check() {" + shell.split("check() {", 1)[1].split("\n}", 1)[0] + "\n}"
+        probe = self.root / "tests"
+        probe.mkdir()
+        for file in (probe / "control.py", self.root / "production.py"):
+            file.write_text('import os\nprint(os.getenv("NOCTIUM_PIN_REVIEW", "ordinary refusal"))\n')
+        result = subprocess.run(["bash", "-ec", command + """
+first_pass=false
+export NOCTIUM_PIN_REVIEW=review
+check python3 -B tests/control.py
+check python3 -B production.py
+"""], cwd=self.root, check=True, capture_output=True, text=True)
+        self.assertEqual(result.stdout.splitlines(), ["ordinary refusal", "review"])

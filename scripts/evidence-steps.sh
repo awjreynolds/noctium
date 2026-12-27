@@ -73,8 +73,11 @@ publish() {
 staged=()
 record_pins() { python3 -B scripts/record_pins.py "$@"; }
 export NOCTIUM_RECORD_STEP="$step"
-export NOCTIUM_PIN_REVIEW="$work/review-pins"
-python3 -B "$P/pin_review.py" "$step"
+NOCTIUM_PIN_REVIEW="$work/review-pins" python3 -B "$P/pin_review.py" "$step"
+case "$step" in
+  R1|R6-a0|R6-a1|R6-a4|R6-c|R6-c2|R6-e|R6-g|R6-h|R6-deployment|R6-records|R6-i|R6-i0|R9d-Bounded|R9d-Layout|R9d-Pairs)
+    export NOCTIUM_PIN_REVIEW="$work/review-pins" ;;
+esac
 case "$step" in
   R8|R9d-ScalarWitness|R9d-Staged-upgrade|R9d-Counters|R9d-All|R13a|R13c|R14)
     require_input SDK_ARCHIVE SDK_ARCHIVE_SHA256
