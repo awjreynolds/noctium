@@ -13,8 +13,9 @@ from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = runpy.run_path(str(ROOT / "tests/compiler_fixture.py"))
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/replay-private-counter-finality.py"))
-COMPILER = CHECK["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
+COMPILER = FIXTURE["digest"](CHECK["IDENTITY"], ROOT)
 REPORT_PATH = ROOT / "docs/development/private-counter-finality.json"
 
 
@@ -96,6 +97,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
 
     def run_with_bundle_of(self, compiler, *, result_lines=1):
         """Run the program with a bundle of this compiler and return what it prints."""
+        self.enterContext(FIXTURE["inventory"](CHECK["IDENTITY"]))
         external, check = subprocess.run, Mock()
 
         def program(command, **options):
@@ -106,7 +108,8 @@ class PrivateCounterFinalityTest(unittest.TestCase):
                 bundle = Path(command[2])
                 bundle.mkdir()
                 (bundle / "manifest.json").write_text(
-                    json.dumps({"compiler": {"sourceDigest": compiler}}))
+                    json.dumps({"entries": [{"role": "source", "name": "examples/PrivateStateCounter.lean"}],
+                                "compiler": {"sourceDigest": compiler}}))
             elif "--exact" in command:
                 report = {key: value for key, value in self.report.items()
                           if key != "compilerDigest"}

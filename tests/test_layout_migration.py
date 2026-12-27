@@ -20,7 +20,8 @@ def manifests(compiler=DIGEST, **digests):
     """Return the manifest of each bundle, all by one compiler except the given ones."""
     names = {name: digests.get(name.replace("-", "_"), compiler) for name in REPLAY["PINS"]}
     compilers = {name: {"sourceDigest": digest} if digest else {} for name, digest in names.items()}
-    return {name: json.dumps({"compiler": compiler, "bundle": name})
+    return {name: json.dumps({"compiler": compiler, "bundle": name,
+                              "entries": [{"role": "source", "name": "Contract.lean"}]})
             for name, compiler in compilers.items()}
 
 
@@ -91,7 +92,9 @@ class LiveRunTests(unittest.TestCase):
         self.write("README.md", "one\n")
         self.git("init", "-q")
         self.commit()
-        texts = manifests(REPLAY["IDENTITY"]["compiler_digest"](self.root, "HEAD"))
+        identify = REPLAY["IDENTITY"]["compiler_digest"]
+        self.enterContext(mock.patch.dict(identify.__globals__, emission_inputs=lambda *_: ({"Noctium/Version.lean"}, [])))
+        texts = manifests(identify(self.root, "HEAD", "Contract.lean"))
         for name, text in texts.items():
             (self.bundles / name).mkdir(parents=True)
             (self.bundles / name / "manifest.json").write_text(text)

@@ -160,7 +160,7 @@ def prepare(work, env, *, inspect=False, generated=False):
     assets = work / "assets"
     subprocess.run(["bash", HERE / "build-sdk-initializer-finality.sh", assets, srs],
                    cwd=ROOT, env=env, check=True, stdout=subprocess.PIPE, timeout=1200)
-    compiler = IDENTITY["committed_compiler"](ROOT).digest
+    compiler = IDENTITY["committed_compiler"](ROOT, "tests/WitnessSource.lean").digest
     actions = assets / "initializer-deployment/deploy-actions"
     env.update(NOCTIUM_CONSTRUCTOR_DEPLOY_ACTIONS=str(actions),
                NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR=str(assets / "ctor"),

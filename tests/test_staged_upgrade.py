@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = runpy.run_path(str(ROOT / "tests/compiler_fixture.py"))
 REPLAY = runpy.run_path(str(ROOT / "scripts/proofs/replay-staged-upgrade.py"))
 RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
 INVALID_RECEIPT = "invalid ScalarWitness finality evidence"
@@ -30,7 +31,8 @@ class RecoveryEntryTests(unittest.TestCase):
 
 class CompilerDigestTests(unittest.TestCase):
     def setUp(self):
-        self.digest = REPLAY["IDENTITY"]["compiler_digest"](ROOT, "HEAD")
+        self.enterContext(FIXTURE["inventory"](REPLAY["IDENTITY"]))
+        self.digest = FIXTURE["digest"](REPLAY["IDENTITY"], ROOT)
         self.report = json.loads(RECORD.read_bytes()) | {
             "genesis": REPLAY["AUDIT"]["GENESIS"], "pins": REPLAY["PINS"],
             "compilerDigest": self.digest}
@@ -61,7 +63,8 @@ class CompilerDigestTests(unittest.TestCase):
         def start(**digests):
             for name in REPLAY["PINS"]:
                 (bundles / name / "manifest.json").write_text(json.dumps(
-                    {"compiler": {"sourceDigest": digests.get(name, self.digest)}}))
+                    {"entries": [{"role": "source", "name": "tests/verifier-maintenance/prior/VerifierMaintenance.lean"}],
+                     "compiler": {"sourceDigest": digests.get(name, self.digest)}}))
             return REPLAY["run"](bundles, bundles)
 
         self.assertEqual(start(), self.report)
