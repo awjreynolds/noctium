@@ -39,7 +39,7 @@ SUPPORT = {
     "proofs/SDKConstructorInspectImpact.lean": "c4c601b0c56748f837e756d251c886450f6cc002c53058f7bbef800c50f7d144",
     "proofs/SDKConstructorInspectRelation.lean": "b16fc8c7448bb48980fbb138409b91e2a4b203697a1234f23b82f65b83c8ca18",
     "scripts/proofs/sdk-constructor-abi.mjs": "9e9b6c2c593f391939d856ce1e4410cfcc55043442863518a4cb7379a052f25c",
-    "runtime/tests/sdk_constructor_abi.rs": "7564cf916c0a5106db57d0db092399e51c368fefd2e03fbf389125b6330fb6df",
+    "runtime/tests/sdk_constructor_abi.rs": "211dcb96155cf8ff6fdeec8967da09e8039bc35389282f558761f6a6d898cd95",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/src/constructor.rs": "4fceabcd73ef678a8bdfb7dee3e5a6bc4523f8d13c17b6bcaf4b29cd30b744c4",
     "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",

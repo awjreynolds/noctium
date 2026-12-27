@@ -26,7 +26,7 @@ SUPPORT = {
     "proofs/SDKScalarFinality.lean":
         "ab51d13ee5753e5a1e5916ad60f4f259195eb3fe98a8574992e1207dfc0d647c",
     "scripts/proofs/SDKScalarStagedRefusal.lean":
-        "99beac38a84c88b36f0ccae448b2d4f64d13465e5e1ebe1060014295a7a0c5da",
+        "b95bb8fbb267f5aa1b346b5d0736375abd05aaecc84372185777e46793d01c88",
     "scripts/proofs/SDKScalarStagedRefusalEvidence.lean":
         "e4b5c02a508f5118fa5014d7bd8940cf1b14705c8146f1f5674dd4d0bafc0cdb",
 }

@@ -32,7 +32,7 @@ SUPPORT = {
     "scripts/proofs/SDKScalarCompilerAgreementEvidence.lean":
         "26a7932b4467d3ee83bf0d5f78163f587d5095c30d8ff22893d36a70ee80f89d",
     "scripts/proofs/SDKScalarElaborationJoin.lean":
-        "7f85206eba1eba0439e39b862c3782ee62e144d9f2797456b29e14e132bf56f5",
+        "7f7ddd0c0c5c59c042741d9993c82bb6957afa93372040b2b5784777816d2df2",
 }
 RETAINED = "docs/development/sdk-scalar-compiler-agreement.json"
 REPORT = "7d607c6248987b73dfe401a125ee65c1ffef17f414c08984cdf99551d72ab43d"
