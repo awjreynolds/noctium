@@ -52,14 +52,6 @@
   "Noctium.SDKScalarGeneral.refusal_iff: no checker shows that Noctium.SDKScalarGeneral.validates accepts fresh compiler output",
   "Noctium.SDKScalarGeneral.success_iff: no checker shows that Noctium.SDKScalarGeneral.validates accepts fresh compiler output",
   "Noctium.ShippedOperations.counter_advance_exact: no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-  "Noctium.Verification.GuardedCallArtifacts.lower_checked_guarded_call_artifacts: no checker shows that Noctium.Verification.GuardedZkirArtifact.check accepts fresh compiler output",
-  "Noctium.Verification.GuardedCallArtifacts.lower_checked_guarded_call_artifacts: no checker shows that Noctium.Verification.ImpactPlanStatementAgreement.matchesBytes accepts fresh compiler output",
-  "Noctium.Verification.ShippedGuardedCertificate.Certified.accepted_iff: no checker shows that Noctium.Verification.GuardedZkirArtifact.check accepts fresh compiler output",
-  "Noctium.Verification.ShippedGuardedCertificate.check_applicable: no checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
-  "Noctium.Verification.ShippedGuardedCertificate.checked_bytes_accepted_iff: no checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
-  "Noctium.Verification.ShippedGuardedCertificate.checked_bytes_canonical: no checker shows that Noctium.Verification.GuardedStatementConsumption.consumeArtifact accepts fresh compiler output",
-  "Noctium.Verification.ShippedGuardedCertificate.checked_bytes_canonical: no checker shows that Noctium.Verification.GuardedZkirArtifact.decodeBytes accepts fresh compiler output",
-  "Noctium.Verification.ShippedGuardedCertificate.checked_bytes_canonical: no checker shows that Noctium.Verification.ShippedGuardedCertificate.check accepts fresh compiler output",
   "Noctium.Witness.JournalLifecycle.failure_drops_writes: no checker shows that Noctium.Witness.JournalLifecycle.Context.mayStage accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output",
@@ -70,8 +62,5 @@
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.exponent accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.point accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output"
- ],
- "needs evidence: a driver applies this shared reader, but none that imports the theorem": [
-  "Noctium.Verification.ShippedGuardedCertificate.Certified.accepted_iff: no checker shows that Noctium.Verification.NativeRelationJson.validIdentifier accepts fresh compiler output"
  ]
 }
