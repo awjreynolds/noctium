@@ -88,6 +88,7 @@ CHECKERS = {
     "GuardedArtifactReaders": ("{guarded-cell}",),
     "GuardedWitnessComparison": ("{guarded}",),
     "HelperArtifactReaders": ("{helpers}",),
+    "MintInitialMemory": (f"{{token}}/{MINT}", f"{{token-dedup}}/{MINT}"),
     "MintCommittedReleaseControls": (),
     "OpaqueByteWitnessReplay": ("{opaque}",),
     "PrivateClaimArtifactReaders": ("{claim-standalone}", "{claim}", TARGET),
