@@ -14,7 +14,7 @@
           "scripts/proofs/check-sdk-rewrite-modes.py",
           "scripts/proofs/replay-bounded-scalars-finality.py"
         ],
-        "sha256": "dfd99dc9af831a8dc7bbf1bd3d5a9298b590e625684c3db9551c973fb979f410"
+        "sha256": "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f"
       },
       "noctium.json": {
         "holders": [
@@ -25,7 +25,7 @@
           "scripts/proofs/check-sdk-rewrite-modes.py",
           "scripts/proofs/replay-bounded-scalars-finality.py"
         ],
-        "sha256": "a2c25877f5fb681c5984fc4cd8067129e7696acee0837fc792ad8a366a17c8c6"
+        "sha256": "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a"
       }
     },
     "source": "examples/BoundedScalars.lean"
@@ -43,7 +43,7 @@
           "runtime/tests/bounded_scalars_proof_binding.rs",
           "scripts/proofs/check-sdk-rewrite-modes.py"
         ],
-        "sha256": "d8c659d69ea3565df972007aead83f9c83a2fbd48fbae3ca49b612e079ae2d7e"
+        "sha256": "ee8418ddb74276148e91ed6e8c0e99f511b4e34e0900acfc09970b309c6ef14c"
       }
     },
     "source": "examples/BoundedScalars.lean"
@@ -61,14 +61,14 @@
           "scripts/proofs/check-private-claim-replay.py",
           "sdk/typescript/test/prepare-qualification.py"
         ],
-        "sha256": "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b"
+        "sha256": "10687203246deb3a9ecbcdd0260094edd0b717c62d4061da08f5611d606b6a65"
       },
       "noctium.json": {
         "holders": [
           "scripts/proofs/PrivateClaimImpactLowering.lean",
           "scripts/proofs/check-foundation-source-profile.py"
         ],
-        "sha256": "233214ae04c6d6096f76e83cdde0bb8082ee6f1d8f4a562e9b9777c77bb23ec7"
+        "sha256": "2714222dcfb61ba9b431ba4e368fb4da98f0f7724ce33130a12cbe54bb0a86c3"
       }
     },
     "source": "examples/PrivateClaim.lean"
@@ -90,14 +90,14 @@
           "scripts/proofs/check-sdk-initializer-abi.py",
           "scripts/proofs/check-sdk-inspect-abi.py"
         ],
-        "sha256": "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+        "sha256": "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
       },
       "noctium.json": {
         "holders": [
           "runtime/tests/constructor_preflight.rs",
           "scripts/proofs/check-sdk-inspect-abi.py"
         ],
-        "sha256": "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259"
+        "sha256": "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
       }
     },
     "source": "tests/ConstructorPreflight.lean"
@@ -116,13 +116,13 @@
           "scripts/proofs/replay-private-counter-finality.py",
           "sdk/typescript/test/proof/counter-config.mjs"
         ],
-        "sha256": "302a9f3675cadbae36e9c47511661262f3dc94249138b3052fbc862ee6106729"
+        "sha256": "b27e254a8810b53b8000fe000525b4db00ac5a415b2887cba7095779f1f29653"
       },
       "NoctiumExamples.PrivateStateCounter.advance.witness.control.json": {
         "holders": [
           "scripts/proofs/replay-private-counter-finality.py"
         ],
-        "sha256": "a0e36c7936a2c3adbad454967e66081928890340ade4fb7ee5196fcc9777a626"
+        "sha256": "3f68b4637e4246c0db2ce2d9f86e7d7d9d2070c43ef27a6d99b7cda01a9c4671"
       }
     },
     "source": "examples/PrivateStateCounter.lean"
@@ -141,7 +141,7 @@
           "runtime/tests/eligibility_escrow_proof_pair.rs",
           "scripts/proofs/replay-eligibility-escrow-funded.py"
         ],
-        "sha256": "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca"
+        "sha256": "9c495964afc8f82854157842423fec6ec6739ddbfd3133d423a07df0619561af"
       },
       "EscrowVault.release.impact.json": {
         "holders": [
@@ -149,13 +149,13 @@
           "runtime/tests/eligibility_escrow_proof_pair.rs",
           "scripts/proofs/replay-eligibility-escrow-funded.py"
         ],
-        "sha256": "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac"
+        "sha256": "182360fe3fb15e8dff2d91207ac10c30249cc3681e5c0f209ae3ead367008cc5"
       },
       "noctium.json": {
         "holders": [
           "scripts/proofs/check-escrow-linked-policy.py"
         ],
-        "sha256": "c6e0e4fd34fd3cc9507f7ebe1b5359251e186cc6228a78a6053056bbc90b5ee3"
+        "sha256": "cd69cf7a3e9cfe6a665f5016f3f438d28c09e5d69b018a108b2be196d29b52b8"
       }
     },
     "source": "examples/EligibilityEscrowComposition.lean"
@@ -172,7 +172,7 @@
         "holders": [
           "runtime/tests/typed_witness_localnet/guarded.rs"
         ],
-        "sha256": "a4311e2498a3cd6f2f337fba024b5e054b0947f8844ad4b1d08d39857b89aa5b"
+        "sha256": "3cf13a318e1863688453a5105ff21ec6e7c3a3076c3e086dc5f55e231f41e394"
       },
       "GuardedWitness.claim.witness.control.json": {
         "holders": [
@@ -197,7 +197,7 @@
           "scripts/proofs/replay-sdk-counter-finality.py",
           "sdk/typescript/test/proof/counter-map-config.mjs"
         ],
-        "sha256": "b6cc7159bb7e85c00dc55be964c6e38ff8e534d022f0a24adaec9810c0f39060"
+        "sha256": "2fb52c64a53d5f64220b5f3632f037530c2a7da3c5400bd64575469ae03ad6c2"
       }
     },
     "source": "tests/MapCounter.lean"
@@ -215,7 +215,7 @@
           "scripts/proofs/check-funded-mint-evidence-join.py",
           "scripts/proofs/native/mint_seed_owners.rs"
         ],
-        "sha256": "20fdef88be3ca791d94648bda3d593be70c0b7165d382dc0eb0123d29fc96b55"
+        "sha256": "126e3869a73d614b6f96a6a7fe15a93987d71e3c81b0d30fa96a7f3ef3c66ba1"
       }
     },
     "source": "examples/openzeppelin/ConfidentialTokenComposition.lean"
@@ -228,14 +228,14 @@
           "runtime/tests/opaque_byte_witness_cell.rs",
           "scripts/proofs/check-opaque-byte-witness.py"
         ],
-        "sha256": "76ece78629cbde281ef370fb6fd0de9458575064dcec5057d849a4cec42bf21e"
+        "sha256": "9f63d6469239aa12f8a5d5dad2888e5096245329e001a14bc5f0500d87661533"
       },
       "OpaqueByteWitnessCell.OpaqueByteWitnessCell.readBytes.impact.json": {
         "holders": [
           "runtime/tests/opaque_byte_witness_cell.rs",
           "scripts/proofs/check-opaque-byte-witness.py"
         ],
-        "sha256": "20f5cd5c30cd38e6807195cf53587d029d008224f30fa80217f8b3dba7ae6f8e"
+        "sha256": "bc661f1fbcb63175c7a16db3b0b0e611163fde268e4988977535cf2d4931d85e"
       },
       "OpaqueByteWitnessCell.discloseBytes.witness.control.json": {
         "holders": [
@@ -247,7 +247,7 @@
         "holders": [
           "scripts/proofs/check-opaque-byte-witness.py"
         ],
-        "sha256": "8c0ff1ca08a48f94c0566cd4c01fb4ef455120fdc9cec5d7fd1a29776e95f455"
+        "sha256": "d4a84cb30ff99cb10d441b644de4932a2befbfbf690798a8b85d7382a4eefa9b"
       }
     },
     "source": "tests/OpaqueByteWitnessCell.lean"
@@ -273,7 +273,7 @@
         "holders": [
           "scripts/proofs/check-opaque-byte-witness.py"
         ],
-        "sha256": "34e4e1ad8cb08e722d5c476f66f28cfe928687197dbf2ad437b9ba5fd73003df"
+        "sha256": "8f609299da46b540ca445e38b80c345882eab5e712a3b3a398b15654e43f4c59"
       }
     },
     "source": "tests/OpaqueByteWitnessCell.lean"
@@ -294,7 +294,7 @@
         "holders": [
           "runtime/tests/witness_control.rs"
         ],
-        "sha256": "fba7412a6aa960a5bbc82cb4f2edf27aa1d9ca2639e5e63da78a52cd629cdd0e"
+        "sha256": "46622cd518d0ed66aa50f87d6ae3e5379cff640a6010acb85a39e89d657d31b0"
       },
       "TypedWitness.PairCallArguments.claim.witness.control.json": {
         "holders": [
@@ -306,7 +306,7 @@
         "holders": [
           "runtime/tests/witness_control.rs"
         ],
-        "sha256": "d9dafccb4e53bda21439462badb7fac5d5f199ffcf612426f2015a05425569c3"
+        "sha256": "2c714bd8502d3b46e3827cf606f99c0e4003af71f5b47302e0d8a3fbd0014244"
       },
       "TypedWitness.PairWitness.claim.impact.json": {
         "holders": [
@@ -315,7 +315,7 @@
           "sdk/typescript/test/pair-config.test.mjs",
           "sdk/typescript/test/proof/pair-config.mjs"
         ],
-        "sha256": "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92"
+        "sha256": "ea54d8446e866d446eaafac0a163598401a35db57ac288c5e7053fcad6abbc59"
       },
       "TypedWitness.PairWitness.claim.witness.control.json": {
         "holders": [
@@ -334,7 +334,7 @@
           "sdk/typescript/test/prepare-qualification.py",
           "sdk/typescript/test/proof/scalar-fixture.mjs"
         ],
-        "sha256": "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+        "sha256": "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692"
       },
       "TypedWitness.ScalarWitness.claim.witness.control.json": {
         "holders": [
@@ -349,7 +349,7 @@
           "runtime/tests/witness_control.rs",
           "sdk/typescript/test/operation-profile.mjs"
         ],
-        "sha256": "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c"
+        "sha256": "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2"
       }
     },
     "source": "tests/WitnessSource.lean"
@@ -364,7 +364,7 @@
         "holders": [
           "runtime/tests/eligibility_escrow_proof.rs"
         ],
-        "sha256": "def71612980a1d85c800a75504639077bc8d8f42830e5f02bb9fe0b206dd3f1b"
+        "sha256": "fd442ecd1492522ddce35ce161904839bc531fc492fe9b7bc99d48827b8971c2"
       }
     },
     "source": "examples/EligibilityEscrow.lean"
@@ -392,7 +392,7 @@
           "scripts/proofs/check-confidential-token-mint.py",
           "scripts/proofs/native/mint.rs"
         ],
-        "sha256": "261d5682bdd1314696165eae30c2f02a56009139f799366ce6ae637e94d3a09a"
+        "sha256": "d530ac536ad6b6f0a5a57d6513c9a29b48f7e8a4002195d4ed40fcf69e285bf5"
       },
       "OpenZeppelinPort.ConfidentialToken.registerWithKey.impact.json": {
         "holders": [
@@ -405,7 +405,7 @@
           "scripts/proofs/check-confidential-token-mint-case.py",
           "scripts/proofs/check-confidential-token-mint.py"
         ],
-        "sha256": "0e1fdeb10aef38e80d89fb0e3024db637b11459ed37ddbe19a547e7829d70e6f"
+        "sha256": "5aa6870295b3af55100314262991c635aafcb4823b0bac80ad54bff4d93c6223"
       }
     },
     "source": "examples/openzeppelin/ConfidentialToken.lean"

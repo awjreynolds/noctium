@@ -27,7 +27,7 @@ PINS = {
     "genesis": AUDIT["GENESIS"],
     "parametersSha256": AUDIT["SRS"],
     "circuitSha256": "1a986239b61917a138bcc2b73cc1afb1d39017a0dbf2cc2f342e181a49998d44",
-    "impactSha256": "302a9f3675cadbae36e9c47511661262f3dc94249138b3052fbc862ee6106729",
+    "impactSha256": "b27e254a8810b53b8000fe000525b4db00ac5a415b2887cba7095779f1f29653",
     "witnessControlSha256": "3f68b4637e4246c0db2ce2d9f86e7d7d9d2070c43ef27a6d99b7cda01a9c4671",
 }
 

@@ -207,7 +207,7 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
     let impact = fs::read(dir.join("ConstructorPreflight.inspect.impact.json"))?;
     assert_eq!(
         digest(&impact),
-        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+        "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let parse = |state: &str| {
@@ -563,11 +563,11 @@ fn constructor_preflight_proves_inspect_from_initialized_state() -> anyhow::Resu
     );
     assert_eq!(
         digest(&fs::read(dir.join("noctium.json"))?),
-        "3582ddbaf3d85a14bd6fd8dd2ede050a44491a99f6f77a2793e295f664dab259"
+        "8e85922ee3070462e12c7d05b04d2a965ec1f460ea1147a0e0ea789626cc89c5"
     );
     assert_eq!(
         digest(&impact),
-        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+        "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
     );
     assert_eq!(
         digest(&zkir),

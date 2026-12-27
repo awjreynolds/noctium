@@ -216,7 +216,7 @@ BASIS_ARTIFACT_SHA256 = {
     "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
 }
 ARTIFACT_SHA256 = {
-    "noctium.json": "0e1fdeb10aef38e80d89fb0e3024db637b11459ed37ddbe19a547e7829d70e6f",
+    "noctium.json": "5aa6870295b3af55100314262991c635aafcb4823b0bac80ad54bff4d93c6223",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "d064281e5d7e2085246351c85379a8190086e481725df30442055bdb9fa1385b",
     "OpenZeppelinPort.ConfidentialToken.mint.zkir": "e883e2521fbf62afc304cc820ad823adde4e98e4de59e051b6687374c1980ea5",
     "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "9240e3f9908fcce4ecbc5d375de9bc058af8244658d31e5440c75579a994e804",

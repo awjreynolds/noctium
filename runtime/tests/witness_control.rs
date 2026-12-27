@@ -2381,9 +2381,9 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
     let artifacts = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
     let read = |name: &str| {
         let pin = match name {
-            "noctium.json" => "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c",
+            "noctium.json" => "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2",
             "TypedWitness.PairCallArguments.claim.impact.json" => {
-                "fba7412a6aa960a5bbc82cb4f2edf27aa1d9ca2639e5e63da78a52cd629cdd0e"
+                "46622cd518d0ed66aa50f87d6ae3e5379cff640a6010acb85a39e89d657d31b0"
             }
             "TypedWitness.PairCallArguments.claim.witness.control.json" => {
                 "c5cdfa381bd73a1b71e2d18f816ab5e720a7edbfba8fb9a244531d9067dcb27b"
@@ -2395,7 +2395,7 @@ fn prove_pair_arguments(caller_srs: Option<&[u8]>) -> anyhow::Result<()> {
                 "5eccda5d14b9530a773e6c5114746c5335ab86d6758727e182bd4da10b66c2da"
             }
             "TypedWitness.PairCaller.forward.impact.json" => {
-                "d9dafccb4e53bda21439462badb7fac5d5f199ffcf612426f2015a05425569c3"
+                "2c714bd8502d3b46e3827cf606f99c0e4003af71f5b47302e0d8a3fbd0014244"
             }
             "TypedWitness.PairCaller.forward.zkir" => {
                 "bfb0d1703b39d18ee266304cadf7984bd70de1a60af15a5229e09e4fa4ec6725"

@@ -72,7 +72,7 @@ fn generated_inspect_abi_readback() -> Result<()> {
     let zkir = fs::read(artifacts.join("ConstructorPreflight.inspect.zkir"))?;
     assert_eq!(
         digest(&impact),
-        "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c"
+        "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466"
     );
     assert_eq!(
         digest(&zkir),

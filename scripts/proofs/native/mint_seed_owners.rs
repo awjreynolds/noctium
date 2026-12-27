@@ -155,7 +155,7 @@ fn caller_material(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSourc
     };
     let plan = serde_json::from_slice(&read(
         ".impact.json",
-        "20fdef88be3ca791d94648bda3d593be70c0b7165d382dc0eb0123d29fc96b55",
+        "126e3869a73d614b6f96a6a7fe15a93987d71e3c81b0d30fa96a7f3ef3c66ba1",
     )?)?;
     let circuit = IrSource::load(
         read(

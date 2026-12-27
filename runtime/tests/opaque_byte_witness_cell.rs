@@ -177,7 +177,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     );
     let plan: Plan = serde_json::from_slice(&artifact(
         "publish.impact.json",
-        "76ece78629cbde281ef370fb6fd0de9458575064dcec5057d849a4cec42bf21e",
+        "9f63d6469239aa12f8a5d5dad2888e5096245329e001a14bc5f0500d87661533",
     )?)?;
     let zkir = artifact(
         "publish.zkir",
@@ -187,7 +187,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     let relation = serde_json::from_slice(&zkir)?;
     let read: Plan = serde_json::from_slice(&artifact(
         "readBytes.impact.json",
-        "20f5cd5c30cd38e6807195cf53587d029d008224f30fa80217f8b3dba7ae6f8e",
+        "bc661f1fbcb63175c7a16db3b0b0e611163fde268e4988977535cf2d4931d85e",
     )?)?;
     let read_circuit = IrSource::load(
         artifact(

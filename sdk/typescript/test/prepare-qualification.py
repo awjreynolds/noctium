@@ -39,13 +39,13 @@ SCALAR = Operation(
     "TypedWitness.ScalarWitness.claim", "tests/WitnessSource.lean",
     "338e14c842cdbbb50fbde5d702f94077bb45c5227a6de839d055ea16cbf56720",
     "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739", True,
-    "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+    "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692",
     "2dab9941de1bbae92ea7043cf2e265ac6292f99bc45d140fe08c3ae56c2144f3")
 CLAIM = Operation(
     "PrivateClaim.claim", "examples/PrivateClaim.lean",
     "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
     runpy.run_path(str(IDENTITY.with_name("record_pins.py")))["pins_of"]("claim-fixtures")["fixture"], False,
-    "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b", None)
+    "10687203246deb3a9ecbcdd0260094edd0b717c62d4061da08f5611d606b6a65", None)
 
 
 def checked(data, digest, label, reason):

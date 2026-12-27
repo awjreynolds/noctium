@@ -1,4 +1,4 @@
-export const planSha256 = "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+export const planSha256 = "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692"
 const namespace = "noctium"
 const read = "private_state.read.v1"
 const lookup = "noctium.lookup.v1"

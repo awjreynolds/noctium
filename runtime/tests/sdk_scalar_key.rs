@@ -98,12 +98,12 @@ fn emitted_scalar_key_matches_both_retained_states() -> Result<()> {
         (
             "manifest",
             &manifest,
-            "73e0156bd5678abe346a9941fa27f96ed6b11baf705607f651ac0b627de1cb2c",
+            "81a9c494744aee3f3d6d6f5626f1f70223d00a6a6d227ec9e5203827df82ffe2",
         ),
         (
             "impact",
             &impact,
-            "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4",
+            "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692",
         ),
         ("circuit", &zkir, &STATES.circuit_sha256),
         (

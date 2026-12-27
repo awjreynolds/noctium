@@ -8,7 +8,7 @@ use noctium_runtime::{artifacts::digest, client::FinalizedReceipt, native_ffi::I
 use serde_json::{Value, json};
 
 pub(super) const INSPECT_PLAN_SHA256: &str =
-    "050ded6635fe3301e990bb6419c66ab9a0fbb1ba8759ebca7f01cd5764644a8c";
+    "25afc511782450e97bd0bae1c6f48a656cd4d537408cd210960326409c2f0466";
 
 pub(super) fn snapshot(receipt: &FinalizedReceipt, plan: &[u8]) -> Result<Value> {
     let state = &receipt.contract_state;

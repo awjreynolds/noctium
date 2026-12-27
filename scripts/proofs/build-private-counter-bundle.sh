@@ -44,7 +44,7 @@ profile_pin = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 if map_variant:
     source = Path("tests/MapCounter.lean")
     source_pin = "97b9294cf37e03249dc2989e6166cd117a3ca6c6cd095294de6255e4962428d4"
-    plan_pin = "b6cc7159bb7e85c00dc55be964c6e38ff8e534d022f0a24adaec9810c0f39060"
+    plan_pin = "2fb52c64a53d5f64220b5f3632f037530c2a7da3c5400bd64575469ae03ad6c2"
     verifier_pin = "2a4a89f2a9cbd740c334e782358effc9023d95e57008305234b661b9e573e8af"
 else:
     source = Path("examples/PrivateStateCounter.lean")

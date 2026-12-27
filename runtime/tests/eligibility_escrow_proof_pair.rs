@@ -37,11 +37,11 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         let circuit_bytes = fs::read(directory.join(format!("{name}.zkir")))?;
         let (plan_sha, circuit_sha) = match name {
             "EligibilityRegistry.authorize" => (
-                "980c8b1aa15445c91792fe21ecb534004fde2db1727f3f71c097cd468fefbcca",
+                "9c495964afc8f82854157842423fec6ec6739ddbfd3133d423a07df0619561af",
                 "4dcb39dd3d15a4fe95a4a0911b1c931f909dd6bf32d18f87e38a921b5a9254d5",
             ),
             "EscrowVault.release" => (
-                "d08f8800c367af163701d78066b3f318f0b4b822ef5e0d55a21360be7d71a3ac",
+                "182360fe3fb15e8dff2d91207ac10c30249cc3681e5c0f209ae3ead367008cc5",
                 "aa2bbc8e8f7099e6f576b1fa38b2ae046257212fec542103fd663632a97c97b9",
             ),
             _ => anyhow::bail!("unexpected entrypoint"),

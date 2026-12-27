@@ -289,7 +289,7 @@ fn prepared_pair_claim() -> anyhow::Result<(noctium_runtime::Execution, IrSource
     let impact = read("impact.json")?;
     assert_eq!(
         digest(&impact),
-        "def263d2c95246fc5fa6bea50f363823be14f4edda1781365345607e20b9bb92"
+        "ea54d8446e866d446eaafac0a163598401a35db57ac288c5e7053fcad6abbc59"
     );
     let plan: Plan = serde_json::from_slice(&impact)?;
     let total =
@@ -369,7 +369,7 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
     let bytes = read("zkir")?;
     assert_eq!(
         digest(&impact),
-        "247fe813de9a998bc3b9c7e0344d8aee68c4a2f911dcd5a4fd4ca2dcc6fb15a4"
+        "f271beb300c2cf3ca8272fb0c2534d398ac7724b7693b527b6d378406adfb692"
     );
     assert_eq!(
         digest(&bytes),
