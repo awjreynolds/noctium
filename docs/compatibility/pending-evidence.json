@@ -2969,7 +2969,7 @@
       "record": "scripts/proofs/sdk_host_conformance.py",
       "step": "R16-review",
       "reason": "The input changed since the last review. Check the current digest and its consumers.",
-      "digest": "dea3286dade6fcd515fabed075001c1fbc4b101c509247563b0e96a716494e5b"
+      "digest": "03532361426b2f88f697f23382e1557ac8aa5c6a0e953aa12527e6796369c025"
     },
     {
       "record": "scripts/proofs/sdk_named_readback.py",
