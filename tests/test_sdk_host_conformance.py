@@ -824,7 +824,7 @@ class LedgerPortTests(unittest.TestCase):
 
 
 class RetainedReportTests(unittest.TestCase):
-    """Check the committed reports apart from their source binding, which each run renews."""
+    """Compare the retained reports with their current sources."""
 
     REPORT_DIRECTORY = ROOT / "docs/development/host-conformance"
     PAUSED_REPORTS = {
@@ -852,6 +852,7 @@ class RetainedReportTests(unittest.TestCase):
             missing = CHECK["REPORT"] - report.keys()
             extra = report.keys() - CHECK["REPORT"]
             self.assertFalse(extra, f"{name}: unexpected fields {sorted(extra)}")
+            # A report from older source may also record fewer build outputs. A current one may not.
             if name in self.PAUSED_REPORTS and missing:
                 self.assertEqual(missing, {"compilerDigest"}, f"{name}: only compilerDigest may be absent")
                 self.assertEqual(report.get("host"), self.PAUSED_REPORTS[name])
@@ -862,15 +863,6 @@ class RetainedReportTests(unittest.TestCase):
             current[report["host"]] = report["source"]
         self.assertEqual({report["host"] for report in reports} & {"rust", "node"}, {"rust", "node"})
         pending = HOSTS.keys() - current.keys()
-        original = CHECK["check_report"].__globals__["source_digest"]
-        self.addCleanup(CHECK["check_report"].__globals__.__setitem__, "source_digest", original)
-        CHECK["check_report"].__globals__["source_digest"] = lambda host, _root: current[host]
-        # A report from older source may also record fewer build outputs. A current one may not.
-        older = {report["host"]: set(report["artifacts"]) for report in reports
-                 if report["source"] != original(report["host"], ROOT)}
-        patch = mock.patch.dict(CHECK["ARTIFACTS"], older)
-        patch.start()
-        self.addCleanup(patch.stop)
         result = CHECK["compare"](reports, tuple(pending))
         self.assertEqual(set(result["compared"]), set(current))
         self.assertEqual(set(result["pending"]), set(pending))

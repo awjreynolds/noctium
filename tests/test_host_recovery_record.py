@@ -305,7 +305,7 @@ class HostRecovery(unittest.TestCase):
             recovery["check"](foreign)
 
         changed = copy.deepcopy(value)
-        changed["nodeImage"] = "midnightntwrk/midnight-node@sha256:" + "0" * 64
+        changed["nodeImage"] = value["nodeImage"][:-1] + ("0" if value["nodeImage"][-1] != "0" else "1")
         with self.assertRaisesRegex(recovery["RecoveryError"], "the record has another node image"):
             recovery["check"](changed)
 

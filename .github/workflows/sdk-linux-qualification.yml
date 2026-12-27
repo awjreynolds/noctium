@@ -346,9 +346,7 @@ jobs:
       - name: Read one Chrome call back from the node and the indexer
         shell: bash
         run: |
-          set +e
-          (
-            set -e
+          bash -euo pipefail > "$RUNNER_TEMP/indexer-sdk-state.log" 2>&1 <<'RUN' || {
             npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
             python3 -B scripts/localnet/record-browser-indexer-state.py \
               --web "$SDK_WORK/replay/web" \
@@ -356,12 +354,11 @@ jobs:
               --parameters "$NOCTIUM_REPLAY_PARAMETERS" --chrome "$CHROME" \
               --bundle "$SDK_WORK/prepared/fixture/bundle" \
               --output "$RUNNER_TEMP/indexer-sdk-state"
-          ) > "$RUNNER_TEMP/indexer-sdk-state.log" 2>&1
-          status=$?
-          if (( status != 0 )); then
+          RUN
+            status=$?
             printf 'Read one Chrome call back from the node and the indexer failed (exit %s)\n' "$status"
             exit "$status"
-          fi
+          }
       - name: Upload the Chrome and indexer record
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -373,9 +370,7 @@ jobs:
       - name: Recover one bundle on the Rust and Chrome hosts
         shell: bash
         run: |
-          set +e
-          (
-            set -e
+          bash -euo pipefail > "$RUNNER_TEMP/k7-host-recovery.log" 2>&1 <<'RUN' || {
             bash sdk/web/package.sh "$SDK_WORK/web-package"
             cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
               --features localnet --example browser_localnet_provider
@@ -385,12 +380,11 @@ jobs:
               --parameters "$NOCTIUM_REPLAY_PARAMETERS" --chrome "$CHROME" \
               --bundle "$SDK_WORK/prepared/fixture/bundle" \
               --output "$RUNNER_TEMP/k7-host-recovery-receipt.json"
-          ) > "$RUNNER_TEMP/k7-host-recovery.log" 2>&1
-          status=$?
-          if (( status != 0 )); then
+          RUN
+            status=$?
             printf 'Recover one bundle on the Rust and Chrome hosts failed (exit %s)\n' "$status"
             exit "$status"
-          fi
+          }
       - name: Upload the Rust and Chrome recovery record
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
