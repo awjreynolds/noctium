@@ -71,7 +71,9 @@ class NativeScope(unittest.TestCase):
         changed_replay = json.loads(json.dumps(replay))
         changed_replay["revision"] = gate["WITHDRAWAL_REPLAY"]
         changed_replay["rows"][e0_key]["state"] = "replayed on current source"
-        with self.assertRaisesRegex(ValueError, f"{e0_key} withdrawal does not have its expected replay state"):
+        open_only = {**manifest, "resolved": {}}
+        with (patch.dict(gate["check_withdrawals"].__globals__, load_withdrawals=lambda _: open_only),
+              self.assertRaisesRegex(ValueError, f"{e0_key} withdrawal does not have its expected replay state")):
             gate["check_withdrawals"](table["rows"], changed_replay)
         rows = [dict(row) for row in table["rows"]]
         withdrawn = manifest["rows"]

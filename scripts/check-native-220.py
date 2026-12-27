@@ -12,7 +12,7 @@ import re
 from midnight_targets import CURRENT
 import native_220_receipts as receipts
 from paused_hosts import paused
-from code_rules.withdrawn_rows import load as load_withdrawals, result_digest
+from code_rules.withdrawn_rows import load as load_withdrawals, published_row, result_digest
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "docs/compatibility/native-220.json"
@@ -257,7 +257,7 @@ def check_withdrawals(rows, replay):
             raise ValueError(f"{key} resolved withdrawal needs a fresh reviewed result")
     for key, item in manifest["domainWithdrawals"].items():
         row = current[key]
-        if row["status"] != "needs evidence" or result_digest(row) != item["publishedRowSha256"]:
+        if row["status"] != "needs evidence" or result_digest(published_row(row)) != item["publishedRowSha256"]:
             raise ValueError(f"{key} domain withdrawal requires the open published row")
     for key, entry in manifest["rows"].items():
         row = current.get(key)

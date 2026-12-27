@@ -15,7 +15,16 @@ def reviewed_replays(rows, revision, previous):
             and row["result"].get("acceptance", {}).get("commit") == revision}
 
 
-def mask_approved_replay_withdrawals(base, baseline, current, manifest, reviewed=()):
+def open_replays(rows, replay, previous):
+    """Return the open rows that a later revision replayed and that name why they stay open."""
+    if replay.get("revision") in (None, previous):
+        return set()
+    return {row["id"] for row in rows if row["status"] == "needs evidence"
+            and replay["rows"].get(row["id"], {}).get("steps", 0) > 0
+            and {"needs", "blockedBy", "awaitsReader"} & replay["rows"][row["id"]].keys()}
+
+
+def mask_approved_replay_withdrawals(base, baseline, current, manifest, reviewed=(), still_open=()):
     found = []
     masked = dict(current)
     accepted = {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}
@@ -27,6 +36,10 @@ def mask_approved_replay_withdrawals(base, baseline, current, manifest, reviewed
             if key in reviewed and key != "C-ARTIFACT-HOST":
                 if key != "C-STDLIB-SHIELDEDBURNADDRESS" and current.get(key, {}).get("history") != old:
                     found.append(Hit("relabelled-record", TABLE, 1, f"{key}: changed host replay history"))
+                continue
+            if key in still_open and old and (key == "C-STDLIB-SHIELDEDBURNADDRESS"
+                                              or current[key].get("history") == old):
+                masked[key] = old
                 continue
             state = "paused" if key == "C-ARTIFACT-HOST" else "needs replay"
             expected = {"state": state, "steps": 0, "receipts": {}, "history": old}
@@ -46,6 +59,9 @@ def mask_approved_replay_withdrawals(base, baseline, current, manifest, reviewed
         if old is None or row is None:
             found.append(Hit("relabelled-record", TABLE, 1,
                              f"{key}: withdrawal names a missing replay row"))
+            continue
+        if key in still_open:
+            masked[key] = old
             continue
         expected = dict(old)
         if row_base:

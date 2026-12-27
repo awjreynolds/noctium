@@ -25,6 +25,7 @@ CARGO = importlib.import_module("code_rules.cargo")
 RUNS = importlib.import_module("code_rules.run_records")
 WITHDRAWALS = importlib.import_module("code_rules.withdrawn_rows")
 REPLAY_WITHDRAWALS = importlib.import_module("code_rules.replay_withdrawals")
+NATIVE_ROWS = importlib.import_module("code_rules.native_rows")
 LEAN = importlib.import_module("code_rules.lean")
 SOURCES = importlib.import_module("code_rules.sources")
 SWITCH_OFF = "-".join(("ast-grep", "ignore"))
@@ -1184,7 +1185,9 @@ class NativeWithdrawals(unittest.TestCase):
         rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
         report = json.loads((ROOT / "docs/compatibility/native-220-replay.json").read_bytes())
         replay = report["rows"]
-        reviewed = REPLAY_WITHDRAWALS.reviewed_replays(rows, report["revision"], "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee")
+        previous = "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee"
+        reviewed = REPLAY_WITHDRAWALS.reviewed_replays(rows, report["revision"], previous)
+        still_open = REPLAY_WITHDRAWALS.open_replays(rows, report, previous)
         old = {}
         for row in rows:
             key = row["id"]
@@ -1208,10 +1211,77 @@ class NativeWithdrawals(unittest.TestCase):
         self.assertEqual(len(old), 8)
         manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}
         mask = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
-        self.assertEqual(mask(base, old, replay, manifest, reviewed)[1], [])
+        self.assertEqual(mask(base, old, replay, manifest, reviewed, still_open)[1], [])
         for key in old.keys() - (reviewed & {"C-STDLIB-SHIELDEDBURNADDRESS"}):
             edited = {**replay, key: {**replay[key], "history": {"steps": -1}}}
-            self.assertEqual(len(mask(base, old, edited, manifest, reviewed)[1]), 1)
+            self.assertEqual(len(mask(base, old, edited, manifest, reviewed, still_open)[1]), 1)
+
+    def test_an_open_row_may_only_lose_its_pass_and_move_to_the_repeated_coin_record(self):
+        folder, record = "docs/compatibility", "docs/compatibility/native-values.json"
+        published, repeated = WITHDRAWALS.PUBLISHED_COINS, WITHDRAWALS.REPEATED_COINS
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / folder).mkdir(parents=True)
+
+            def git(*words):
+                command = ["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid", *words]
+                return subprocess.run(command, cwd=root, check=True, capture_output=True,
+                                      text=True).stdout.strip()
+
+            def hits(row, seen, base):
+                (root / folder / "native-220.json").write_text(json.dumps({"rows": [row]}))
+                (root / folder / "native-220-recipes.json").write_text(json.dumps({"commands": {"A": "run"}}))
+                (root / record).write_text(json.dumps({"revision": "2" * 40, "observations": {"A": seen}}))
+                return [hit.text for hit in NATIVE_ROWS.native_row_hits(root, base)] if base else []
+
+            result = {"revision": "1" * 40, "record": record, "positive": "yes", "negative": "no"}
+            row = {"id": "A", "status": "needs evidence", "evidence": [published], "result": result}
+            seen = {"checks": ["check"], "positive": "yes", "negative": "no", "passed": True}
+            hits(row, seen, None)
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD")
+            moved, failed = {**row, "evidence": [repeated]}, {**seen, "passed": False}
+            for new_row, new_seen in ((row, failed), (moved, seen), (moved, failed)):
+                self.assertEqual(hits(new_row, new_seen, base), [])
+            for new_row, new_seen in ((row, {**failed, "positive": "more"}), ({**moved, "domain": "more"}, failed),
+                                      ({**row, "evidence": ["other"]}, failed), ({**moved, "status": "accepted"}, seen),
+                                      (moved, {**failed, "checks": ["other"]})):
+                self.assertTrue(hits(new_row, new_seen, base))
+            hits(row, failed, base)
+            git("commit", "-qam", "open")
+            self.assertTrue(hits(row, seen, git("rev-parse", "HEAD")))
+
+    def test_an_open_row_shows_its_new_replay_without_credit(self):
+        rows = [{"id": "A", "status": "needs evidence"}]
+        select, mask = REPLAY_WITHDRAWALS.open_replays, REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
+        fresh = {"state": "replayed on current source", "steps": 3, "receipts": {}, "awaitsReader": True}
+        replay = {"revision": "new", "rows": {"A": fresh}}
+        self.assertEqual(select(rows, replay, "old"), {"A"})
+        self.assertEqual(select(rows, replay, "new"), set())
+        self.assertEqual(select([{**rows[0], "status": "accepted"}], replay, "old"), set())
+        for change in ({"steps": 0}, {"awaitsReader": None}):
+            row = {k: v for k, v in (fresh | change).items() if v is not None}
+            self.assertEqual(select(rows, {**replay, "rows": {"A": row}}, "old"), set())
+        base = "a" * 40
+        manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {"A": {}}}
+        old = {"A": {"state": "replayed on current source", "steps": 1, "receipts": {}}}
+        self.assertEqual(mask(base, old, replay["rows"], manifest, set(), {"A"}), (old, []))
+        self.assertEqual(len(mask(base, old, replay["rows"], manifest)[1]), 1)
+        host = "C-ADT-LIST-ITERATOR"
+        manifest = {"baseRevision": WITHDRAWALS.HOST_BASE, "acceptedBaseRevisions": [], "rows": {}}
+        kept, lost = fresh | {"history": old["A"]}, fresh
+        for row, found in ((kept, 7), (lost, 8)):
+            self.assertEqual(len(mask(WITHDRAWALS.HOST_BASE, {host: old["A"]}, {host: row},
+                                      manifest, set(), {host})[1]), found)
+
+    def test_a_coin_row_may_name_the_repeated_record_only_while_open(self):
+        old, new = WITHDRAWALS.PUBLISHED_COINS, WITHDRAWALS.REPEATED_COINS
+        row = {"id": "A", "status": "needs evidence", "domain": "old", "evidence": ["x", new]}
+        self.assertEqual(WITHDRAWALS.published_row(row), {**row, "evidence": ["x", old]})
+        accepted = {**row, "status": "accepted"}
+        self.assertEqual(WITHDRAWALS.published_row(accepted), accepted)
 
     def test_a_replayed_host_keeps_its_history_and_needs_new_review(self):
         key = "C-ADT-COUNTER-READ"

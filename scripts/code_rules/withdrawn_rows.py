@@ -7,12 +7,22 @@ import re
 MANIFEST = "scripts/code_rules/withdrawn-rows.json"
 RANK = {"paused": 0, "blocked": 1, "needs implementation": 2,
         "needs evidence": 3, "accepted": 4}
+PUBLISHED_COINS = "docs/development/coin-claims-localnet-receipt.json"
+REPEATED_COINS = "docs/development/coin-claims-localnet-receipt-v2.json"
 DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
 def result_digest(result):
     raw = json.dumps(result, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(raw).hexdigest()
+
+
+def published_row(row):
+    """Return an open row with the published coin record in place of the repeated one."""
+    if row["status"] != "needs evidence":
+        return row
+    evidence = [PUBLISHED_COINS if name == REPEATED_COINS else name for name in row.get("evidence", [])]
+    return {**row, "evidence": evidence} if "evidence" in row else row
 
 
 def load(root):
@@ -56,6 +66,7 @@ def load(root):
 
 def domain_withdrawal(manifest, base, old, row, previous_command, command):
     item = manifest.get("domainWithdrawals", {}).get(row["id"])
+    row = published_row(row)
     if not item or row["status"] != "needs evidence" or result_digest(row) != item["publishedRowSha256"]:
         return False
     if base == HOST_BASE:
