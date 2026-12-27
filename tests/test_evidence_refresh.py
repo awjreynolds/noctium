@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -113,6 +114,21 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertEqual(graph["R9b"]["port"], 41944)
         self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
         subprocess.run(["bash", "-n", RUN["DRIVER"]], check=True)
+
+    def test_traced_commands_match_the_export_inventory(self):
+        from proof_replay import LIST, OWNERS, command_for
+        inventory = json.loads((ROOT / LIST).read_bytes())["replays"]
+        self.assertEqual(set(inventory) - OWNERS.keys(), {
+            "observer-historical", "sdk-terminal-persistence", "foundation-source-profile"})
+        driver = RUN["DRIVER"].read_text()
+        work = Path("work")
+        for name, (step, _) in OWNERS.items():
+            with self.subTest(name=name):
+                body = driver.split(f"  {step})\n")[1].split(";;")[0]
+                self.assertIn(f"    traced {name} ", body)
+                line = next(line for line in body.splitlines() if line.startswith(f"    traced {name} "))
+                args = shlex.split(line.split(" >")[0].replace("$P", "scripts/proofs").replace("$work", str(work)))
+                self.assertEqual(args[2:], command_for(name, inventory[name], work))
 
     def test_scalar_replay_waits_for_proof_inputs(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())

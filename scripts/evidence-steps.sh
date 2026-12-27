@@ -35,6 +35,7 @@ BROWSER
   chmod 700 "$CHROME"
 fi
 proof() { python3 -B "$P/$1.py" "${@:2}"; }
+traced() { python3 -B scripts/proof_replay.py "$work" "$step" "$@"; }
 replay() { python3 -B scripts/replay-native-220.py "$@"; }
 require_input() {
   local name
@@ -157,8 +158,8 @@ case "$step" in
   R6-a2)
     bash "$P/replay-private-claim-comparison.sh" build/zkir ;;
   R6-b)
-    bash "$P/replay-foundation-syntax.sh"
-    bash "$P/replay-foundation-supplement.sh" ;;
+    traced foundation-syntax bash "$P/replay-foundation-syntax.sh"
+    traced foundation-supplement bash "$P/replay-foundation-supplement.sh" ;;
   R6-c1)
     mkdir "$work/escrow"
     bash "$P/build-eligibility-escrow.sh" "$work/escrow"
@@ -166,14 +167,14 @@ case "$step" in
   R6-d2)
     measure 'Direct burn: 10 operands, 34 groups' bash "$P/replay-confidential-token-transfer.sh" ;;
   R6-e)
-    bash "$P/replay-observer-policy.sh" ;;
+    traced observer bash "$P/replay-observer-policy.sh" ;;
   R6-g)
-    bash "$P/replay-mint-proof-profile.sh" --export-model "$work/model"
+    traced mint-profile-model bash "$P/replay-mint-proof-profile.sh" --export-model "$work/model"
     python3 -B "$P/pin_review.py" model MINT_MODEL_SHA256 "$work/model"
     require_input MINT_MODEL_SHA256
     bash "$P/replay-mint-proof-profile.sh" --trusted-model-sha256 "$MINT_MODEL_SHA256" "$work/report" ;;
   R6-h)
-    bash "$P/replay-opaque-byte-witness.sh" --require-native ;;
+    traced opaque-byte bash "$P/replay-opaque-byte-witness.sh" --require-native ;;
   R6-k)
     bash "$P/replay-bounded-scalars-cost.sh" build/zkir ;;
   R6-processor)
@@ -249,7 +250,7 @@ case "$step" in
     capture policy proof check-escrow-linked-policy --candidate "$1" --candidate-sha256 "${ESCROW_POLICY_SHA256:-}" --artifacts "$work/../R6-c1.current/escrow/artifacts"
     proof diff-escrow-linked-policy "$1" ;;
   R6-c)
-    bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;
+    traced linked-escrow bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;
   R6-deployment)
     bash "$P/build-sdk-initializer-finality.sh" "$work/deployment" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --produce
     cp "$work/deployment/initializer-deployment/report.json" "$1"
@@ -269,7 +270,7 @@ case "$step" in
     record_pins write sdk-registrations ;;
   R6-i)
     proof check-sdk-source-pins
-    bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
+    traced sdk-boundaries bash "$P/replay-sdk-boundaries.sh" > "$work/boundary.json"
     export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
     bash "$P/replay-sdk-scalar.sh" "$work/report" ;;
   R9d-Initializer)
@@ -313,7 +314,7 @@ case "$step" in
     fi
     proof check-sdk-source-pins ;;
   R8)
-    bash "$P/replay-sdk-scalar.sh" "$work/report"
+    traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"
     python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
   R9d-ScalarWitness)
     require_input CHROME
@@ -390,15 +391,15 @@ case "$step" in
     proof replay-confidential-token-funded-public --include-dust | tee "$work/funded"
     proof record-mint-replays --case "$work/case" --funded "$work/funded" --artifacts "$work/mint" ;;
   R6-d)
-    bash "$P/replay-mint-pair-history.sh" --with-native ;;
+    traced mint-pair bash "$P/replay-mint-pair-history.sh" --with-native ;;
   R6-f)
-    python3 -B tests/operation-policy/edits.py mint
-    python3 -B tests/operation-policy/edits.py claim
-    python3 -B tests/proof-corpus/corpus.py
+    traced mint-record python3 -B tests/operation-policy/edits.py mint
+    traced claim-record python3 -B tests/operation-policy/edits.py claim
+    traced corpus python3 -B tests/proof-corpus/corpus.py
     python3 -B tests/operation-sequences/sequences.py --write
     measure '^operation sequences: .* checked' python3 -B tests/operation-sequences/sequences.py ;;
   R6-j)
-    measure '^ok ' proof check-export-pins --rebuild ;;
+    measure '^ok ' proof check-export-pins --proof-passes "$work/passes.json" --rebuild ;;
   R10)
     require_input SDK_LINUX_BUILD SDK_MACOS_BUILD
     python3 -B "$T/check-scalar-runs.py" "$work/../R8.current/report"

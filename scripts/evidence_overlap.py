@@ -199,6 +199,7 @@ class Board:
         self.lock = threading.RLock()
         self.overlap = overlap
         self.running, self.crossed, self.faults = {}, {}, {}
+        self.proof_steps = {}
         self.head = None
 
     def start(self, name, node, head):

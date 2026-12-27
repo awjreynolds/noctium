@@ -22,6 +22,7 @@ from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Qui
 from live_inputs import LIVE_PIN, check_order
 from paused_hosts import paused
 from record_pins import validate_producers, verify_products
+from proof_replay import OWNERS
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = ROOT / "scripts/evidence-graph.json"
@@ -173,9 +174,27 @@ def quarantine(work, outputs, revision):
             git("restore", "--worktree", "--source", revision, "--", *sorted(partial))
 
 
+def proof_passes(board):
+    head = git("rev-parse", "HEAD")
+    passed = {}
+    for step, (node, source, upstream) in board.proof_steps.items():
+        key = fingerprint(node, source, upstream)
+        path = STATE / (step + ".json")
+        if reason(path, key, paths_digest(node["outputs"]), node.get("products", ()), node.get("tools", ())):
+            continue
+        saved = json.loads(path.read_bytes())
+        if (saved.get("proofHead") == head and saved.get("proofs")
+                and saved.get("session") == digest(os.getenv("NOCTIUM_REFRESH_SESSION"))):
+            passed[step] = dict(work=str((STATE / saved["log"]).parent), checks=saved["proofs"],
+                                key=key, log=saved["sha256"], head=head)
+    return passed
+
+
 def step_command(name, node, helpers, work, board):
     outputs = [path for path in node["outputs"] if name != "R9b" or path != LIVE_PIN]
     command = ["bash", str(DRIVER), name, str(work), str(helpers), *outputs]
+    if name == "R6-j":
+        save(work / "passes.json", proof_passes(board))
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
     env.pop("NOCTIUM_REFRESH_PROGRESS", None)
     env.pop("NOCTIUM_R4_ALONE", None)
@@ -195,7 +214,7 @@ def step_command(name, node, helpers, work, board):
     return command, env
 
 
-def accept(name, node, key, work, seconds, still_open, board):
+def accept(name, node, key, work, seconds, still_open, board, start_head=None):
     allowed = node["outputs"] + node.get("prepare", [])
     log = work / "step.log"
     products = product_digest(work, node.get("products", ()))
@@ -215,7 +234,9 @@ def accept(name, node, key, work, seconds, still_open, board):
     link.replace(alias)
     save(STATE / (name + ".json"), dict(inputs=key, outputs=paths_digest(node["outputs"]),
          log=str(log.relative_to(STATE)), sha256=sha(log.read_bytes()), products=products, tools=built,
-         seconds=seconds, open=list(still_open)))
+         seconds=seconds, open=list(still_open), proofHead=start_head,
+         session=digest(os.getenv("NOCTIUM_REFRESH_SESSION")),
+         proofs={p.name: sha(p.read_bytes()) for p in work.glob("*.proof.json")}))
     return "PASS", str(log), seconds
 
 
@@ -223,6 +244,7 @@ def execute(name, node, helpers, key, still_open, board):
     began = time.monotonic()
     work = Path(tempfile.mkdtemp(prefix=name + ".", dir=STATE))
     log = work / "step.log"
+    start_head = board.head
     command, env = step_command(name, node, helpers, work, board)
     pending = STATE / (name + ".pending")
     if node.get("port"):
@@ -251,7 +273,7 @@ def execute(name, node, helpers, key, still_open, board):
                 quarantine(work, allowed, board.head)
             return ("REVIEW" if reviews or result.returncode == 78 else "FAILED", str(log), seconds)
         with board.lock:
-            found = accept(name, node, key, work, seconds, still_open, board)
+            found = accept(name, node, key, work, seconds, still_open, board, start_head)
     except (ValueError, OSError, subprocess.SubprocessError):
         with board.lock:
             quarantine(work, allowed, board.head)
@@ -291,6 +313,10 @@ class Refresh:
         self.board = Board(overlap)
 
     def settle(self, name, result):
+        if (result[0] in ("PASS", "SKIP") and os.getenv("NOCTIUM_REFRESH_SESSION")
+                and name in {owner for owner, _ in OWNERS.values()}):
+            node = self.graph[name]
+            self.board.proof_steps[name] = node, self.source, self.upstream.copy()
         self.results[name] = result
         self.ready.pop(name, None)
         record_progress(name, result, self.plan, self.still_open[name])
@@ -313,6 +339,8 @@ class Refresh:
         current = paths_digest(node["outputs"])
         why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))
         same_session = os.environ.get("NOCTIUM_REFRESH_SESSION")
+        if name == "R6-j":
+            why = "revalidate proof reads"
         if not same_session and (node.get("port") or node.get("review")):
             why = why or ("recheck binary and run inputs" if node.get("port") else "verify independent review")
         if self.plan and any(self.results[p][0] == "PLAN" for p in node["after"]):
