@@ -131,12 +131,14 @@ case "$step" in
     measure '^Wrote ' proof record-private-claim-evidence --lowering "$work/lowering" --privacy "$work/privacy" --claim-proof "$work/proof.log" ;;
   R6-a1)
     capture claim proof check-private-claim-audit --report
-    proof check-foundation-elaboration BoundedScalars.apply
-    proof check-foundation-elaboration PrivateClaim.claim
+    capture bounded-scalars-elaboration.json proof check-foundation-elaboration BoundedScalars.apply
+    capture private-claim-elaboration.json proof check-foundation-elaboration PrivateClaim.claim
     proof check-bounded-scalars-operation --export-model-only --output-dir "$work/model"
     require_input BOUNDED_OPERATION_SHA256
     capture audit proof check-bounded-scalars-operation --trusted-model-export "$work/model/baseline-model.ndjson" \
-      --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit" ;;
+      --trusted-model-sha256 "$BOUNDED_OPERATION_SHA256" --output-dir "$work/audit"
+    cp "$work/bounded-scalars-elaboration.json" "$work/private-claim-elaboration.json" "$D/"
+    record_pins write elaboration ;;
   R6-a5)
     require_input CLAIM_AUTHORITY CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE CLAIM_SOURCE_REPORT
     capture review proof review-private-claim-ledger --authority "$CLAIM_AUTHORITY" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \

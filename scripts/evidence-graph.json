@@ -521,7 +521,11 @@
     "after": [
       "R6-a4"
     ],
-    "outputs": [],
+    "outputs": [
+      "docs/development/bounded-scalars-elaboration.json",
+      "docs/development/private-claim-elaboration.json",
+      "scripts/record-pins/elaboration.json"
+    ],
     "review": true,
     "review_inputs": [
       "BOUNDED_OPERATION_SHA256"
@@ -1271,10 +1275,7 @@
       "R6-a5",
       "R9d-Bounded"
     ],
-    "outputs": [
-      "docs/development/bounded-scalars-elaboration.json",
-      "docs/development/private-claim-elaboration.json"
-    ],
+    "outputs": [],
     "seconds": "709 repeat",
     "overlap": [
       "tree"
