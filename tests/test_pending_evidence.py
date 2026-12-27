@@ -51,6 +51,16 @@ class Pending(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "gate: claim credits report"):
             evidence.check_credit(waiting, [], [gate])
 
+    def test_reviewed_record_cannot_credit_an_unchecked_theorem(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            record = root / "inventory.json"
+            record.write_text('{"claims":[{"name":"Reader.accepts"}]}')
+            waiting = {"theorem:Reader.accepts": {"step": "R6-i3"}}
+            with self.assertRaisesRegex(ValueError, "inventory.json credits theorem:Reader.accepts"):
+                evidence.check_reviewed_records(root, [record.name], waiting)
+            evidence.check_reviewed_records(root, [record.name], {})
+
     def test_a_page_must_disclose_each_pending_reference(self):
         waiting = self.inventory([self.record])
         with tempfile.TemporaryDirectory() as directory:

@@ -1,5 +1,9 @@
 # Composition inventory
 
+> Current qualification needs evidence from R7-a. See the [pending records](pending-evidence.json) before using the historical results.
+
+The inventory cites 23 theorems whose reader assumptions still need checks against current compiler output. A `proved` label describes a theorem under its premises. It gives no proof for the current emitted contract until those checks pass.
+
 The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. Each unproved operation in the [IR](../../Noctium/IR.lean) inventory has one owner in `openProofs`.
 
 [EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The producer cites a whole-call proof for 42 counter bound rows. The `numbered-insertion` and `scalar-expressions` groups track the missing whole-call proofs for `numberedInsert` and `ult`, respectively.
@@ -27,7 +31,7 @@ Owners of unproved combinations are assigned by family. A family names operation
 - `conditional`: the theorem has an open premise that the check does not discharge.
 - `unproved`: no cited theorem covers the emitted artifact.
 
-The producer decides every premise that depends only on the program. The `claims` table lists all premises. Hash agreement, canonical inputs and the ledger run remain assumptions about an execution. The producer runs as compiled Lean. For claims about the lowerer, this includes [three functions without a proof](../development/assurance.md#unproved-functions-in-the-compiled-circuit-check).
+The producer checks program conditions when building the inventory. Those checks leave the reader assumptions above open. The `claims` table lists all premises. Hash agreement, canonical inputs and the ledger run remain assumptions about an execution. The producer runs as compiled Lean. For claims about the lowerer, this includes [three functions without a proof](../development/assurance.md#unproved-functions-in-the-compiled-circuit-check).
 
 The entrypoint and circuit theorems cover artifacts lowered with rewrites off. Default builds remove repeated range checks and assertions. `shippedUnchanged` is true where that gives the same artifact. Where it is false, the `rewrites` row gives the array theorems. For ledger entrypoints with scalar circuits, returns and guards, and effects on cells or plain maps, `checked_bytes_accepted_iff` covers the shipped artifact in both directions: the [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean) versions apply to bytes that pass their executable checks. Each check refuses a contract with any declaration other than an unaligned scalar cell or a scalar map, or a circuit with a nonscalar input, even where the entrypoint does not use it. Every program that passes therefore has an admitted state and canonical inputs, as `check_applicable` proves. Acceptance is stated for whatever operations the transcript holds, so the compiled Impact plan is not a premise: the published field vector fixes the operations. The circuit also keeps every input within its source type, as `checked_bytes_canonical` proves. The theorems still assume the native hash, the meaning of each ZKIR instruction, and that every operation in the transcript is one that the `NativeState` model encodes and runs as the ledger does. The inventory rows do not yet cite these two. The [optimization readiness record](../development/zkir-optimization-readiness.md) covers each rewrite.
 
@@ -47,7 +51,7 @@ A pure helper has no such theorem for `boolAnd`, because the whole-call check ne
 
 ## State effects
 
-The `effect-call` claim covers the default artifact of a whole entrypoint in both directions. When [`check`](../../proofs/EffectCallExact.lean) accepts the circuit bytes, `iff_source` proves that the circuit accepts exactly the successful source calls, with the same transcript values, contract state, event log and returned fields. Source means the typed program after elaboration. No general theorem relates it to the text. Besides the check, `iff_source` has three premises:
+The `effect-call` claim requires the whole-entrypoint reader to accept the default artifact before either direction applies. When [`check`](../../proofs/EffectCallExact.lean) accepts the circuit bytes, `iff_source` proves that the circuit accepts exactly the successful source calls, with the same transcript values, contract state, event log and returned fields. Source means the typed program after elaboration. No general theorem relates it to the text. Besides the check, `iff_source` has three premises:
 
 - The evaluation context uses the Midnight field modulus.
 - The `Coordinates` law holds: decoding affine Jubjub coordinates, when it succeeds, returns those coordinates.

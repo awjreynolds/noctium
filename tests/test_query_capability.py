@@ -37,7 +37,8 @@ class CapabilityQueryTests(unittest.TestCase):
     def test_pending_matrix_never_implies_current_qualification(self):
         inventory = json.loads((ROOT / "docs/compatibility/pending-evidence.json").read_bytes())
         pending = {entry["record"]: entry["step"] for entry in inventory["pending"]}
-        for register, matrix, name in (("compact", COMPACT, "C-ADT-LIST-HEAD"), ("zkir", ZKIR, "ZKIR-OP-MUL")):
+        for register, matrix, name in (("compact", COMPACT, "C-ADT-LIST-HEAD"), ("zkir", ZKIR, "ZKIR-OP-MUL"),
+                                       ("composition", COMPOSITIONS, "effect.writeCell")):
             result = self.result(register, name, "--full", brief=False)
             self.assertEqual(result.get("pending", False), str(matrix) in pending)
             if str(matrix) in pending:

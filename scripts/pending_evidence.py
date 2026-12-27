@@ -103,9 +103,19 @@ def require_current(waiting, references, consumer):
             raise ValueError(f"{consumer} credits {name}, which needs evidence from {waiting[name]['step']}")
 
 
+def theorem_references(text, waiting):
+    return {name for name in waiting if name.startswith("theorem:") and name.removeprefix("theorem:") in text}
+
+
+def check_reviewed_records(root, reviewed, missing):
+    for name in reviewed:
+        if name.endswith(".json"):
+            require_current(missing, theorem_references((root / name).read_text(), missing), name)
+
+
 def references(root, page, waiting):
     text = (root / page).read_text()
-    names = {name for name in waiting if name.startswith("theorem:") and name.removeprefix("theorem:") in text}
+    names = theorem_references(text, waiting)
     for link in re.findall(r"\]\(([^)# ]+)", text):
         if ":" not in link:
             name = os.path.normpath(os.path.join(os.path.dirname(page), link))
@@ -151,6 +161,7 @@ def check(root, base=None):
     if credited := missing.keys() & doc["reviewed"].keys():
         raise ValueError(f"unchecked theorem marked current: {sorted(credited)}")
     waiting = partition(owners, graph, hashes, doc["reviewed"], doc["pending"])
+    check_reviewed_records(root, doc["reviewed"], {name: waiting[name] for name in missing})
     if base:
         prior = subprocess.check_output(["git", "ls-tree", base, "--", LIST], cwd=root)
         if prior:

@@ -2,6 +2,8 @@
 
 > Current qualification needs evidence from R16-review, R6-a, R6-a4, R6-i3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
+The soundness claim needs evidence that the reader accepts the current compiler output. The statements below describe the result under the certificate premise.
+
 `BoundedScalars.apply` starts with a public `total` cell of zero. The public
 `expected` input and `total` range from 0 to 510, inclusive. The private
 `left` and `right` operands range from 0 to 255, inclusive. An enabled call
