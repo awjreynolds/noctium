@@ -37,6 +37,17 @@ def read(path):
     return json.loads(path.read_bytes(), object_pairs_hook=unique)
 
 
+def missing_readers(root):
+    groups = read(root / "scripts/proofs/unchecked-assumptions.json")
+    missing = {}
+    for reason, rows in groups.items():
+        if reason.startswith("needs evidence:"):
+            for row in rows:
+                theorem, detail = row.split(": ", 1)
+                missing.setdefault("theorem:" + theorem, []).append(detail)
+    return {name: "\n".join(sorted(details)) for name, details in missing.items()}
+
+
 def records(root):
     graph = read(root / GRAPH)
     owners = {path: step for step, item in graph.items() for path in item["outputs"]}
@@ -44,6 +55,7 @@ def records(root):
         if role != "local only":
             for name in names:
                 owners.setdefault(name, "R16-review")
+    owners.update(dict.fromkeys(missing_readers(root), "R6-i3"))
     return graph, owners
 
 
@@ -92,8 +104,9 @@ def require_current(waiting, references, consumer):
 
 
 def references(root, page, waiting):
-    names = set()
-    for link in re.findall(r"\]\(([^)# ]+)", (root / page).read_text()):
+    text = (root / page).read_text()
+    names = {name for name in waiting if name.startswith("theorem:") and name.removeprefix("theorem:") in text}
+    for link in re.findall(r"\]\(([^)# ]+)", text):
         if ":" not in link:
             name = os.path.normpath(os.path.join(os.path.dirname(page), link))
             if name in waiting and not name.endswith(".md"):
@@ -132,7 +145,11 @@ def check(root, base=None):
     if set(doc) != {"sources", "reviewed", "pending"} or doc["sources"] != source_digest(root, "HEAD"):
         raise ValueError("review the evidence inventory for the changed sources")
     graph, owners = records(root)
-    hashes = {name: digest((root / name).read_bytes()) for name in owners}
+    missing = missing_readers(root)
+    hashes = {name: digest(missing[name].encode() if name in missing else (root / name).read_bytes())
+              for name in owners}
+    if credited := missing.keys() & doc["reviewed"].keys():
+        raise ValueError(f"unchecked theorem marked current: {sorted(credited)}")
     waiting = partition(owners, graph, hashes, doc["reviewed"], doc["pending"])
     if base:
         prior = subprocess.check_output(["git", "ls-tree", base, "--", LIST], cwd=root)
