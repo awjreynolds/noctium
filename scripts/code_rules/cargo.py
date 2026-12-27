@@ -1,4 +1,4 @@
-"""Find Cargo features that a command names and no crate has."""
+"""Find Cargo features that no crate has and Cargo commands that name no Rust version."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ NAMES = r"(\w[\w/-]*(?:,\w[\w/-]*)*)"
 OPTION = re.compile(rf"""--features(?:["'],\s*["']|[=\s]\s*["']?){NAMES}""")
 VALUE = re.compile(rf"""\bfeatures\s*=\s*["']{NAMES}["']""", re.IGNORECASE)
 SHELL_VALUE = re.compile(rf"^\s*features={NAMES}", re.IGNORECASE | re.MULTILINE)
+BARE_CARGO = re.compile(r"(?<![\w./~-])cargo[ \t]+(?:build|check|install|run|rustc|test)\b")
 OTHER_CRATE = re.compile(r"--package\b.*--features")
 
 
@@ -49,3 +50,12 @@ def feature_hits(root: Path, files: list[str]) -> Iterator[Hit]:
             for line, names in named_features(name, (root / name).read_text()):
                 for feature in sorted(set(names.split(",")) - known):
                     yield Hit("unknown-feature", name, line, f"--features {feature}")
+
+
+def toolchain_hits(root: Path, files: list[str]) -> Iterator[Hit]:
+    """Report each workflow or release command that leaves the Rust version to the machine."""
+    for name in files:
+        if name.startswith((".github/", "scripts/release/")) and name.endswith((".yml", ".yaml", ".sh")):
+            text = (root / name).read_text()
+            for found in BARE_CARGO.finditer(text):
+                yield Hit("unpinned-rust", name, text.count("\n", 0, found.start()) + 1, found[0])

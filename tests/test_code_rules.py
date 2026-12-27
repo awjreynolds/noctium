@@ -180,13 +180,17 @@ REFUSED = {
         "          node tests/compact/a.mjs > tests/a-evidence.json\n",
         {"comparison-evidence": 1},
     ),
+    "scripts/release/build.sh": (
+        "#!/bin/sh\nA=0 cargo build --locked\ncargo  test\n",
+        {"unpinned-rust": 2},
+    ),
     "scripts/features.py": (
         'A = ["--features",\n     "gone"]\nFEATURES = "gone"\n',
         {"unknown-feature": 2},
     ),
     ".github/workflows/features.yml": (
         "on: push\njobs:\n  a:\n    steps:\n      - run: cargo build --features gone\n",
-        {"unknown-feature": 1},
+        {"unknown-feature": 1, "unpinned-rust": 1},
     ),
     "runtime/src/private.rs": (
         "/// A.\n#[inline]\nfn a() {}\n/** B. */\nstruct B {\n    /// C.\n    c: u8,\n}\n"
@@ -367,6 +371,9 @@ ACCEPTED = {
     "scripts/features.sh": (
         '#!/bin/sh\ncargo build --features localnet,a\ncargo build --features "$features"\n'
         "features=localnet\necho $features\ncargo build --package other --features binary\n"
+    ),
+    "scripts/release/build.sh": (
+        "#!/bin/sh\nA=0 cargo +1.100.0 build\nls ~/.cargo/registry\n./scripts/cargo-target.sh build\n"
     ),
     "scripts/features.py": 'B = "b"\nFEATURES = B\nA = ["--features", FEATURES]\n',
     "tests/b-evidence.json": '{"runs": [{"recordedOn": "2026-12-24"}]}',

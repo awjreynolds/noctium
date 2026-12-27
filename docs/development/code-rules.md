@@ -51,6 +51,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `either-outcome` | a Rust test with `if let Ok(..) = call { assert }` and no `else`, or an empty `Err(_) => {}` beside an assertion | it passes when the call fails and when it works |
 | `ledger-name` | a Rust test on `FakeChain`, a scripted node or `LedgerState::new` whose name says finalized, localnet, ledger, node or on_chain | a reader takes it for a run on a real ledger. Put `fake`, `scripted` or `in_memory` in the name |
 | `unknown-feature` | a Cargo feature that no crate has, in a workflow, a script or the SDKs | the command fails, and the tests after it never run |
+| `unpinned-rust` | `cargo build` and other build commands without `+1.100.0` in a workflow or a release script | the machine's default compiler builds the package, and nobody knows which one |
 | `vague-refusal` | `assert.throws(call)`, `assert.throws(call, TypeError)`, `assert.throws(call, "text")`, `assertRaises(ValueError)` without a look at the error | the test passes for the wrong reason |
 | `stand-in` | a mock or simulator in a script that is no unit test, or in a record that says it is live | it is no evidence |
 | `comparison-evidence` | a comparison with Compact's in-process runtime that writes to an `evidence` path, or whose result does not say what it is | a comparison in Compact's in-process runtime passes for release evidence |

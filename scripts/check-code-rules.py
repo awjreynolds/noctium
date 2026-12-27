@@ -17,7 +17,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from code_rules.cargo import feature_hits
+from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
 from code_rules.hits import Hit
 from code_rules.lean import all_file_hits
@@ -55,6 +55,7 @@ RULES = {
     "plan-input-codec": "Decode initial and deferred inputs with plan_input_value.",
     "stale-impact-plan": "Use Impact schema 2 and supply circuit.sharedBindings.",
     "unknown-feature": "No crate has this Cargo feature, so the command fails. Remove it.",
+    "unpinned-rust": "Name the Rust version: cargo +1.100.0. The default differs per machine.",
     "vague-refusal": "Any error passes this test. Name the expected error.",
     "stand-in": "A simulator or mock is no evidence. Use real keys, proofs and a real ledger.",
     "finality-height": "Pair the finalized head hash with its own height.",
@@ -92,6 +93,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found += ruff_hits(root, ending(".py"))
     found += shell_hits(root, ending(".sh"))
     found += feature_hits(root, files)
+    found += toolchain_hits(root, files)
     found += finality_hits(root, ending(".rs"))
     found += record_hits(root, ending(".json"))
     return [*found, *unmarked_hits(root, files), *comparison_hits(root, files)]
