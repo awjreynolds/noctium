@@ -44,6 +44,31 @@ OWNERS = {
     "claim-recovery": ("docs/development/private-claim-rust-recovery-2026-12-26.json",
                        "docs/development/private-claim-rust-recovery-suffix-2026-12-26.json"),
 }
+PRODUCERS = {
+    "R6-a1": "elaboration",
+    "R6-deployment": "sdk-deployment",
+    "R9d-receipts": "claim-fixtures",
+}
+
+
+def validate_producers(graph):
+    for step, owner in PRODUCERS.items():
+        pin = f"{PINS}/{owner}.json"
+        required = {pin, *OWNERS[owner]}
+        for name, node in graph.items():
+            if name != step and required.intersection(node["outputs"]):
+                raise ValueError(f"{name}: wrong writer for {owner}, expected {step}")
+        if step in graph and (missing := required.difference(graph[step]["outputs"])):
+            raise ValueError(f"{step}: undeclared outputs {sorted(missing)}")
+
+
+def verify_products(step, root):
+    if owner := PRODUCERS.get(step):
+        expected = load(owner, OWNERS[owner], root)
+        if digests(owner, root) != expected:
+            raise ValueError(f"{step}: products differ from {owner} pins")
+
+
 CLAIM = frozenset("""
 private-claim-current private-claim-restored specification helper helperProvenance sourceProvenance
 archiveReport archive archiveBytes materialManifest keygenInvocation nativeManifest proverKey verifierKey

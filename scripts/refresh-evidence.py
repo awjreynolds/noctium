@@ -21,6 +21,7 @@ from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Qui
                               heavy_slots, remaining, tools)
 from live_inputs import LIVE_PIN, check_order
 from paused_hosts import paused
+from record_pins import validate_producers, verify_products
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = ROOT / "scripts/evidence-graph.json"
@@ -66,6 +67,7 @@ def validate(graph, commands):
                     output in owned or paused(output) or not (ROOT / path).is_file()):
                 raise ValueError(f"{name}: unsafe, absent, paused or duplicate output {output}")
             owned.add(output)
+    validate_producers(graph)
     order = dependency_order(graph)
     if "R9b" in graph:
         check_order(ROOT, graph, order)
@@ -202,6 +204,7 @@ def accept(name, node, key, work, seconds, still_open, board):
     if fault := board.judge(name, git("rev-parse", "HEAD"), updates, work / "tools/tree-reads"):
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
+    verify_products(name, ROOT)
     if updates := updates.intersection(allowed):
         git("diff", "--check", "HEAD", "--", *sorted(updates))
         git("commit", "--only", "-m", f"Refresh checked evidence for {name}", "--", *sorted(updates))

@@ -459,5 +459,49 @@ class EvidenceRefresh(unittest.TestCase):
                 self.assertEqual(execute("R2", node(port=39944), folder, "b")[0], "REVIEW")
 
 
+    def test_wrong_pin_writer(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        pin = "scripts/record-pins/elaboration.json"
+        graph["R6-a1"]["outputs"].remove(pin)
+        graph["R6-a"]["outputs"].append(pin)
+        with self.assertRaisesRegex(ValueError, "wrong writer"):
+            RUN["validate"](graph, set(graph))
+
+    def test_undeclared_product(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        graph["R6-deployment"]["outputs"].remove("docs/development/sdk-deployment-corpus.json")
+        with self.assertRaisesRegex(ValueError, "undeclared outputs"):
+            RUN["validate"](graph, set(graph))
+
+    def test_producer_and_reader_converge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "state"
+            state.mkdir()
+            driver = root / "driver.sh"
+            driver.write_text('if [[ "$1" == R6-a1 ]]; then printf "{}\\n" > "$4"\n'
+                              'python3 -B - "$4" "$5" "$6" <<\'PY\'\n'
+                              'import hashlib,json,sys,pathlib\n'
+                              'a,b,p=sys.argv[1:]\n'
+                              'pathlib.Path(p).write_text(json.dumps({n:hashlib.sha256(pathlib.Path(n).read_bytes()).hexdigest() for n in (a,b)}))\n'
+                              'PY\nfi\necho completed "$1"\n')
+            names = json.loads(RUN["GRAPH"].read_bytes())["R6-a1"]["outputs"]
+            graph = {"R6-a1": node(light=True, outputs=names), "R6-a": node("R6-a1", light=True)}
+            for name in names:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("{}")
+            def git(*args):
+                return "\n".join([*names, "driver.sh"]) if args[0] == "ls-files" else "head"
+            with patch.dict(SCOPE, ROOT=root, STATE=state, DRIVER=driver, changed=set, git=git):
+                for expected in ("PASS", "SKIP"):
+                    with redirect_stdout(io.StringIO()) as log:
+                        self.assertEqual(RUN["schedule"](graph, graph, RUN["sources"](graph), root, False), 0)
+                    for step in graph:
+                        self.assertIn(f"{step}\t{expected}\t", log.getvalue())
+                (root / names[0]).write_text('{"changed":true}')
+                with self.assertRaisesRegex(ValueError, "products differ"):
+                    RUN["verify_products"]("R6-a1", root)
+
+
 if __name__ == "__main__":
     unittest.main()
