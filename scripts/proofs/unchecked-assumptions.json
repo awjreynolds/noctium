@@ -48,13 +48,10 @@
   "Noctium.ShippedOperations.counter_advance_exact: no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
   "Noctium.Witness.JournalLifecycle.failure_drops_writes: no checker shows that Noctium.Witness.JournalLifecycle.Context.mayStage accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
-  "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.checked_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
-  "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.checked_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.digest accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.exponent accepts fresh compiler output",
-  "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.point accepts fresh compiler output",
-  "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.checkedArtifact accepts fresh compiler output"
+  "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.TypedState.point accepts fresh compiler output"
  ]
 }
