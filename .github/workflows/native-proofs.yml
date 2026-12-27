@@ -388,8 +388,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-user-static
           sudo systemctl restart systemd-binfmt
           grep -q '^enabled$' /proc/sys/fs/binfmt_misc/qemu-aarch64
-          images=$(grep -oE "[a-z/-]+@sha256:[0-9a-f]{64}" scripts/localnet10/stack.mjs)
-          [[ $(wc -l <<<"$images") == 4 ]]
+          images=$(node scripts/localnet10/stack.mjs images)
+          [[ $(wc -l <<<"$images") -eq 4 ]]
           for image in $images; do
             case $image in
               */midnight-node@*) docker pull --platform=linux/arm64 "$image" ;;

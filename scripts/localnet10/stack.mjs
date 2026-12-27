@@ -186,8 +186,16 @@ function run([command, ...args]) {
 }
 
 async function main([mode, ...command]) {
+  if (mode === 'images' && !command.length) {
+    const pins = Object.values(images);
+    if (new Set(pins).size !== pins.length || pins.some(pin => !/^[a-z0-9/-]+@sha256:[0-9a-f]{64}$/.test(pin))) {
+      throw new Error('Expected distinct digest-pinned localnet images');
+    }
+    console.log(pins.join('\n'));
+    return 0;
+  }
   if (mode !== 'params' && (mode !== 'run' || !command.length)) {
-    console.error('Usage: node scripts/localnet10/stack.mjs params | run COMMAND [ARG ...]');
+    console.error('Usage: node scripts/localnet10/stack.mjs images | params | run COMMAND [ARG ...]');
     return 1;
   }
   await turn();
