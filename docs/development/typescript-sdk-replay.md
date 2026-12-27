@@ -48,18 +48,16 @@ circuit and has no such witness.
 ## Reading cells from plans with shared bindings
 
 Node and Web pass the plan and tagged snapshot to the same native
-[Cell getter](../../runtime/src/collection_ffi.rs). A version 2 Impact
-plan with shared circuit bindings now passes through the runtime
-environment validator for root Cell reads. The request ABI stays at
-version 1. The getter checks the target profile, both digests, declared
-cell type and stored encoding. A version 1 plan with shared bindings
-fails. The map getter also admits a version 2 root map with Native keys, Bool
-values and no parent keys. Other collection reads still require version 1
-plans.
+[Cell getter](../../runtime/src/collection_ffi.rs). All Impact plans use schema 2 and carry a `sharedBindings` array.
+The request ABI stays at version 1. The getter checks the target profile,
+both digests, declared cell type, stored encoding and circuit environment.
+An empty binding array supports the full set of collection reads.
+With shared bindings, reads support root cells and root maps with Native
+keys, Bool values and no parent keys.
 
 The [pair cell tests](../../runtime/tests/sdk_pair_cell.rs) exercise both
 generated pair contracts at 0 and 255. They reject 256, mismatched
-digests, malformed bindings, schema changes and version 2 map size.
+digests, malformed bindings, schema changes and map size with shared bindings.
 These tests exercise the native interface directly. They give no
 evidence of deployment, settlement or a browser session.
 

@@ -1,134 +1,40 @@
-# Write, check and run a Noctium contract
+# Build a token for Midnight
 
-Follow this guide from a clean checkout to a checked contract, then to a
-private one-time claim on a local development network. It describes Noctium
-0.1.0 with Lean 4.35.0.
+Start with [From Solidity](from-solidity.md) for a line-by-line comparison. The installed tools cover local checks, optional deployment on a disposable Docker node and a report for review.
 
-1. [Build the compiler and check a contract](#build-the-compiler)
-2. [Learn the contract language](language.md)
-3. [Read the diagnostics](diagnostics.md)
-4. [Prove a property of your own contract](first-proof.md)
-5. [Look up the proof commands](proofs.md)
-6. [Run a private claim on a local network](local-claim.md)
-7. [Try a proof exercise](exercises/README.md)
+Midnight records public state on a shared ledger. A caller supplies inputs and proves the contract rules hold. The ledger checks the proof. A private input stays with the party making the proof.
 
-Each page says which commands its author ran. The
-[guide test](../../tests/test_guide_examples.py) compiles every Lean example
-in these pages and compares each rejection quoted on the diagnostics page with
-the compiler's output. It runs locally or in a workflow started by hand, not on
-pull requests.
-
-## Build the compiler
-
-Install Git and [elan](https://github.com/leanprover/elan#installation). Elan
-selects the Lean version in `lean-toolchain`.
-
-```sh
-git clone https://github.com/awjreynolds/noctium.git
-cd noctium
-lake build
-lake exe noctium check examples/BoundedScalars.lean
-lake exe noctium compile examples/BoundedScalars.lean --output build/bounded
-```
-
-`check` elaborates the file and validates it for the selected target. It
-prints this line and exits 0:
-
-```text
-checked 1 circuit(s), 1 contract(s); target midnight-ledger-10-zkir-4.0.0-rc.2 (unqualified)
-```
-
-`compile` does the same work and writes four files: `boundedRelation.zkir`,
-`BoundedScalars.apply.zkir`, `BoundedScalars.apply.impact.json` and
-`noctium.json`. The output directory must be new or empty.
-
-Test the exit status in scripts. A failing `check` can print a `checked …`
-line for the circuits it accepted before the error. Lean diagnostics go to
-standard output and command-line errors go to standard error.
-
-Keep your own contract inside the clone, for example
-`examples/MyContract.lean`, and run every command from the repository root.
-
-Compile only Lean source you trust. Importing a Lean module can run its
-elaboration code.
+Noctium lets you write those rules in a Lean file. You’ll build a faucet with 100 test tokens. Each account number gets one claim. These balances belong to your contract. Anyone chooses the account and the amount. Never put funds behind this example.
 
 ## The target profile
 
-A profile pins the ledger, the circuit format and the native components.
-Noctium has one profile. `lake exe noctium profiles` prints it.
+This release targets Midnight’s local development network only. The ledger version is 10.1.0.0-rc.2. The proof circuit format (ZKIR) is 4.0.0-rc.2. You need no wallet or node to finish the code.
 
-| Profile | Manifest | Circuit format | Status |
-| --- | --- | --- | --- |
-| `midnight-ledger-10-zkir-4.0.0-rc.2` | [profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json](../../profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json) | ZKIR 4.0.0-rc.2 | `unqualified` |
-
-It pins ledger 10.1.0.0-rc.2, circuits 8.0.0-rc.2, zkStdlib 3.0.0-rc.2, proof
-server 10.0.0-rc.2 and on-chain runtime 5.0.0-rc.2. These are release
-candidates that Midnight published. "Unqualified" makes no claim for the
-profile as a whole. Tests, receipts and measurements in this repository that
-name ZKIR 3.2.0 or 3.2.1 belong to earlier targets, which the compiler refuses.
-
-`check` and `compile` use this profile when `--target` is absent. A source file
-can [require a profile](language.md#versions-and-targets).
-
-## Choose outputs
-
-`--emit` selects a role and repeats. Without it, the compiler writes every role
-that applies to the source.
-
-| Role | Files | Purpose |
-| --- | --- | --- |
-| `ledger` | `Contract.entry.zkir`, `Contract.entry.impact.json` | The circuit and ledger plan for a contract call |
-| `standalone` | `circuit.zkir` | The relation without ledger effects |
-| `witness` | `.witness.json`, `.witness.control.json` | Host callbacks and private state |
-| `control` | `.control.json` | Host-only control |
-| `specialization` | `.specialization.json` | Generic instances |
-| `observations` | `.observations.json` | Declared observations |
-
-To write only what an entrypoint with a host witness needs, name both roles:
+On an Apple silicon Mac, get the complete `build/noctium-macos-arm64` directory from a trusted builder or [build the release in a checkout](../../scripts/release/local-install.md). Keep these guide pages open separately. The release omits them. Copy the whole directory to `$HOME/noctium-macos-arm64`. The local checksums have no signature. Lean runs project code during builds. Start in an empty directory.
 
 ```sh
-lake exe noctium compile examples/PrivateStateCounter.lean \
-  --emit ledger --emit witness --output build/counter
+export PATH="$HOME/noctium-macos-arm64/bin:$PATH"
+noctium new Faucet
+noctium test Faucet
+cd Faucet
 ```
 
-`--bindings rust` or `--bindings typescript` adds typed host modules.
-`compile` never creates keys. Its output is
-[not a deployable bundle](../development/portable-artifacts.md#artifact-stages).
+Repeat the `export` line in each new terminal, including your editor’s terminal. After `new`, run `noctium test Faucet`. Leave `Brief.json` until [review](audit.md). The starter also prompts you to choose an authority. Wait until page 8.
 
-`Native` inputs are canonical decimal strings below the field modulus.
-Unsigned inputs are decimal strings within the declared range. Public
-`Bytes32` inputs occupy two bounded field chunks. The exact rules are in
-[unsigned scalars](../development/native-unsigned-scalars.md),
-[public Bytes32](../development/public-bytes32.md) and
-[composite values](../development/composite-values.md).
+The starter tracks a shared price, initially 5. `PASS build` means Lean built the project contract. The compiler emits files in a temporary directory. “Not a deployable contract bundle” means these files describe computations and state for local checks. Deployment needs more, including keys.
 
-## What each stage establishes
+Read the three `PASS` lines in order. The unit test refuses an update based on a stale price. The property test tries 17 new prices. The “state machine” test carries the price through a change, a stale update and a retry. Expect `3 passed, 0 failed`, then `PASS compiled circuit replay (21 calls)`. Replay runs the recorded calls against compiled circuits. Both stages must pass. Neither generates a proof or runs a ledger.
 
-| Stage | What success tells you |
-| --- | --- |
-| `noctium check` | The source type-checks, follows the disclosure rules and fits the target |
-| `noctium compile` | The emitted circuit and plan passed the compiler's own validators |
-| `noctium proof check` | A Lean theorem has the exact statement required for one source operation |
-| Zero-knowledge proof | One invocation satisfies one compiled circuit |
-| Finalized local transaction | One development network accepted one call |
+Open `Faucet` in your editor. Stay there for the rest of the guide. Keep the generated Lake files and `lean-toolchain`. Each page replaces the whole named file unless instructed to append. Stop on unexpected errors. Page 5 includes one deliberate failure.
 
-One stage never stands in for another. Read
-[what is proved and what is trusted](../designs/architecture.md#assurance-boundaries)
-before relying on a contract.
+1. [Spend from a reserve](first.md)
+2. [Give each account a balance](state.md)
+3. [Choose what becomes public](privacy.md)
+4. [Refuse invalid claims and compile](checks.md)
+5. [Test a sequence](testing.md)
+6. [Prove one rule](proof.md)
+7. [Require a second contract](calls.md)
+8. [Deploy on a disposable node](localnet.md)
+9. [Hand over for review](audit.md)
 
-## Unsupported and unverified
-
-- **Preview network.** No Noctium claim has been deployed on Preview. The
-  [Preview harness](../../scripts/preview/README.md) needs a funded wallet, and
-  using one awaits an owner decision.
-- **Production.** No profile, contract or SDK here is approved for production
-  use or real funds.
-- **Whole-compiler correctness.** Lean proofs cover named passes and named
-  operations. A contract that compiles has no preservation theorem by default.
-- **Compact.** Noctium does not read Compact source or use its compiler or
-  runtime, so there is no adapter to configure. Compact is a
-  [comparison reference](../compatibility/comparison.md). Most compared
-  features are still marked unverified, and this guide claims no parity.
-
-The [language page](language.md#capabilities-and-evidence) links each language
-area to its evidence. The [roadmap](../ROADMAP.md) lists open work.
+Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) nearby.

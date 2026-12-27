@@ -1,5 +1,7 @@
 # Android authenticated Set pages, #1380
 
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 The packaged Android SDK exposes `LedgerSnapshot.bytes32SetPage` for
 authenticated `Set<Bytes32>` snapshots. Each member is returned as 64
 lowercase hexadecimal characters, without a prefix.

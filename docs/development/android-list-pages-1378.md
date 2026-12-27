@@ -1,5 +1,7 @@
 # Android authenticated List pages, #1378
 
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 The packaged Android SDK exposes the native `noctium_ledger_collection_page`
 ABI through `LedgerSnapshot.collectionPage` and a decoded `listPage` helper.
 

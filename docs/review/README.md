@@ -2,6 +2,8 @@
 
 Start here for an outside security or specification review of Noctium. The pack supports issues [#23](https://github.com/awjreynolds/noctium/issues/23), [#102](https://github.com/awjreynolds/noctium/issues/102) and [#104](https://github.com/awjreynolds/noctium/issues/104). It prepares a review. No independent review has taken place, and nothing here approves a release or authorizes a public network deployment.
 
+For a source walkthrough on the current tree, [follow a balance write](reading-path.md) and [inspect the measured review surface](registration-review.md). These pages do not refresh the evidence below.
+
 The pack describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b` of 20 December 2026. Some later results are also described, each marked with its own commit:
 
 - The first [`burnFrom` equivalence](evidence-index.md#confidential-token), replayed at `5c4452d0`.

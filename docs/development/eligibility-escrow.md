@@ -181,7 +181,9 @@ Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh --policy-only`
 for the [candidate policy](escrow-linked-policy-candidate.json), the 17
 [linked statements](escrow-linked-evidence.json) and the five emitted files.
 The replay checks the source pins, both operations and the full manifest.
-The candidate still requires independent review.
+Ten source pins already differed from the candidate before the constructor
+checks changed, including both identity files. The candidate covers its
+pinned revision only. Current sources need fresh evidence and independent review.
 
 Use `python3 -B scripts/proofs/diff-escrow-linked-policy.py CANDIDATE.json`
 to compare a proposed public record with the pinned baseline. The report

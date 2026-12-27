@@ -62,7 +62,7 @@ run coin_claims the_ledger_takes_each_coin_once
 run coins a_call_moves_coins_on_both_sides_of_its_checkpoint
 run coins a_coin_below_thirteen_parents_changes_only_its_path
 run coins a_coin_inserted_twice_is_one_member
-run coins a_contract_with_an_opaque_byte_key_is_not_deployed
+run coins binary_keys_use_the_exact_compact_atom
 run coins a_deposit_takes_only_its_color
 run coins a_key_outside_its_type_is_refused
 run coins a_malformed_amount_and_a_missing_parent_are_refused
@@ -414,10 +414,10 @@ skip ledger_matches_each_shielded_claim_role_across_calls: needs a development l
 skip main: a script, not a Rust test
 skip merkle_path_entry_generates_and_binds_native_proof: needs K9_SRS
 skip mixed_native_field_and_uint_arithmetic_matches_both_frontends: needs K9_SRS
-skip packaged_cpp_and_rust_verify_the_same_scalar_witness_statement: a script, not a Rust test
-skip packaged_swift_and_rust_verify_one_scalar_witness_statement: a script, not a Rust test
+skip packaged_cpp_and_rust_verify_the_same_scalar_witness_statement: paused-hosts
+skip packaged_swift_and_rust_verify_one_scalar_witness_statement: paused-hosts
 skip proof::tests::real_crypto_rejects_each_statement_field_and_wrong_key: needs K9_SRS, fresh proof keys
-skip public_address_control_smoke: a script, not a Rust test
+skip public_address_control_smoke: paused-hosts
 skip readable_iteration_generates_and_binds_native_proof: needs K9_SRS
 skip rejected_assertion_produces_no_call_intent_or_state_files: needs fresh proof keys
 skip replace_rotate_insert_remove_and_lock_on_one_native_deployment: needs fresh proof keys

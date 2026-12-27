@@ -27,7 +27,9 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 
 The [Linux checks](docs/development/typescript-sdk-replay.md#linux-qualification-results) covered the claim on four fresh Ledger 9 development ledgers per run. The upgrade used a separate development ledger on macOS. The Linux checks still need evidence on Ledger 10. Noctium remains a research preview.
 
-Start with the [proof-first roadmap](docs/ROADMAP.md) for the next Lean theorem, the six outcomes and their acceptance criteria.
+Follow the [token guide](docs/guide/README.md) with the [local macOS arm64 build](scripts/release/local-install.md). Run `noctium new Faucet` to create a starter project and `noctium test Faucet` to check the starter before writing the token contract.
+
+The [roadmap](docs/ROADMAP.md) describes the closed trial, research preview and proof goals.
 
 The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) starts with an ordinary Lean specification beside the contract. The planned workbench gives authors reusable proofs and points to unmet obligations in their source. An auditor gets a redacted bundle to check offline, with the exact operation, permitted disclosures and assumptions behind each guarantee. [Planned proof workbench](https://github.com/awjreynolds/noctium/issues/103)
 
@@ -44,9 +46,9 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Witness host | Noctium execution path | Compact compiler output |
 | --- | --- | --- |
 | Rust | ✓ Native | n/a |
-| C / C++ | ✓ Native ABI | n/a |
-| Kotlin / Android | ✓ Native | n/a |
-| Swift / Apple | ✓ Native | n/a |
+| C / C++ | [paused](docs/development/paused-hosts.md) | n/a |
+| Kotlin / Android | [paused](docs/development/paused-hosts.md) | n/a |
+| Swift / Apple | [paused](docs/development/paused-hosts.md) | n/a |
 | TypeScript / web | ✓ WASM | ✓ Generated JavaScript and TypeScript declarations |
 
 A checkmark means that the host has an execution path in this repository. No host has made a call on a Ledger 10 node yet. The Compact column covers generated interfaces for each host. [SDK evidence and scope](docs/compatibility/comparison.md#witness-execution-targets)
@@ -57,7 +59,7 @@ A checkmark means that the host has an execution path in this repository. No hos
 - **Specify and prove** correctness, invariants and scoped privacy with ordinary Lean theorems and tactics.
 - **Compile and execute** through native ZKIR circuits, Impact ledger plans and a Rust client for proving, funding, submission and recovery.
 
-The compiler and primary lowering are written in Lean. Contract execution uses a finite supported subset. Proof authoring uses Lean's full theorem language. The Rust and C/C++ application paths need no Node, and Noctium has no Compact compiler or runtime dependency.
+The compiler and primary lowering are written in Lean. Contract execution uses a finite supported subset. Proof authoring uses Lean's full theorem language. The Rust application path needs no Node, and Noctium has no Compact compiler or runtime dependency.
 
 The Rust host uses Midnight's pinned on-chain runtime to prepare native Impact ledger operations, reads, costs and transaction transcripts. The node verifies the proof and executes those ledger operations against chain state. Witness execution and persisted private state stay off chain.
 
@@ -83,7 +85,7 @@ For packaging a contract, `--emit ledger --emit witness` selects the ledger rela
 
 Add `--dedup-range-checks` to reuse earlier range checks and identical bounded comparisons. Generate fresh keys for any relation the pass changes. [Circuit-size measurements](docs/development/oz-compile-performance.md#reuse-existing-byte-leaves)
 
-For native proofs and transactions, follow the [Rust client guide](docs/development/native-client.md) or [C/C++ client ABI](docs/development/native-client-abi.md), [retained artifact workflow](docs/development/portable-artifacts.md) and [pinned native toolchain setup](docs/development/native-toolchain.md). Those paths add Rust, native build tools, proving parameters and an isolated localnet. A C or C++ host can complete a transaction only on the local development network, with a library built with the `localnet` feature. The [local deployment harness](docs/development/native-contract.md) runs one claim from source on a development chain.
+For native proofs and transactions, follow the [Rust client guide](docs/development/native-client.md), [retained artifact workflow](docs/development/portable-artifacts.md) and [pinned native toolchain setup](docs/development/native-toolchain.md). Those paths add Rust, native build tools, proving parameters and an isolated localnet. The [local deployment harness](docs/development/native-contract.md) runs one claim from source on a development chain.
 
 Use `Noctium.Frontend`, the `Noctium` scope and `noctium_*` declarations. Native hosts use `noctium_*` C symbols and `noctium_*.h` headers. The compiler and runtime now use one [canonical namespace](docs/development/namespaces.md).
 
@@ -100,7 +102,7 @@ noctium_circuit boundedRelation where
   private left : UInt 8
   private right : UInt 8
   let sum : UIntRange 511 := add(left, right)
-  assert eq(sum, expected)
+  assert eq(sum, expected), "sum does not match expected"
   output result : UIntRange 511 := expected
 end
 ```
@@ -109,7 +111,7 @@ The full example writes the result to a ledger cell. The current [private claim 
 
 ## What is proved
 
-Lean theorems establish specified contract properties. Runtime zero-knowledge proofs establish satisfaction of the emitted circuit and bound statement. The preservation proofs and artifact certificates below connect source properties to native artifacts for the qualified private claim.
+A Lean theorem establishes the proposition stated over its definitions and execution model. A source theorem alone says nothing about compiled output. Runtime zero-knowledge proofs establish satisfaction of the emitted circuit and bound statement. The preservation proofs and artifact certificates below connect source properties to native artifacts for the qualified private claim.
 
 | Published result | What the evidence establishes |
 | --- | --- |
@@ -136,7 +138,7 @@ Three runs per compiler on an Apple M3 Max. The ports use different ABIs, state 
 
 The active work is to [prove Noctium's Lean-to-native compiler](docs/compatibility/GOAL.md) on actual source and emitted artifacts, then extend the proved fragment toward full native ZKIR 4 and Midnight ledger coverage. Compact comparisons are retained for diagnosis of specific discrepancies.
 
-The repository has a client for [Rust and C/C++](docs/development/native-client.md), [Swift](docs/development/swift-witness-sdk.md), [Kotlin Android](docs/development/android-witness-sdk.md) and [TypeScript with WASM](docs/development/web-witness-sdk.md). The C, Swift and Kotlin clients can complete a transaction only on the local development network, because an application cannot connect its own wallet, node or journal to them yet. Calls from each client on a Ledger 10 network are open, and so are physical devices, public networks and production wallets.
+Use the [Rust client](docs/development/native-client.md) or [TypeScript with WASM](docs/development/web-witness-sdk.md). Swift, Kotlin/Android and C/C++ hosts are [paused until after 1.0](docs/development/paused-hosts.md). Node still uses the shared C ABI.
 
 Today: `Native`, `Bool`, bounded unsigned scalars, typed helpers, [bounded type and natural specialization](docs/development/generics.md), scalar and component disclosure checks, and lazy host control. Checked composite layouts and codecs are present. [Source helper outputs](docs/development/component-disclosure.md) flatten checked composite results into native circuit leaves. Source/native examples cover guarded state effects, Bytes32 map keys, [nested owner/spender paths](tests/NestedEscrow.lean), Native-field records, [guarded map deletion](docs/development/native-map-remove.md), [native Counter operations](docs/development/native-counter.md), [memo Lists](docs/development/native-lists.md), account hashes and domain-separated SHA-256 preimages.
 

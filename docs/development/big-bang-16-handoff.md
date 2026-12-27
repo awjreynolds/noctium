@@ -29,7 +29,7 @@ new layout. It also prepares the exercises that outside engineers need.
 | Token calls | `registerWithKey`, `sweep` and `transferFrom` accept exactly the successful source calls, under the same four premises as `approve` and `transfer`. | [Token call equivalence](confidential-token.md#token-call-equivalence) |
 | Layout migration | One signed update installs a one-time migration and the version 2 verifiers. A proved call then converts the data. Nine finalized transactions on a local development ledger show it, including recovery by a second process. On a second contract, another wallet copied the upgrade, ran the migration first and merged the owner's call. The owner's host reported each outcome and never repeated a call that had landed. | [Layout migration](layout-migration.md) |
 | Offline review | One command reviews the claim or the token mint from a redacted bundle without a network. | [Runbook](../review/runbook.md#6-review-one-operation-from-a-bundle) |
-| Exercises | Four exercises have starting files, reference solutions and a results checker. | [Exercises](../guide/exercises/README.md) |
+| Exercises | Four exercises have starting files, reference solutions and a results checker. | [Exercises](../development/exercises/README.md) |
 
 The token `check` accepts more programs than before. It now allows entrypoints
 without effect guards, constant record fields, narrowing casts with their range

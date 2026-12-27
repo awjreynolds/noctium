@@ -18,8 +18,8 @@ below. That does not count as a result.
 - [Elan](https://github.com/leanprover/elan#installation). It installs the Lean
   version in `lean-toolchain`, which includes `leanexport`.
 - Some practice with Lean proofs. The guide does not teach Lean.
-- The [contract guide](../README.md), the [language page](../language.md) and
-  the [proof page](../proofs.md), read beforehand.
+- The [contract guide](../../guide/README.md), the [language page](../../guide/cheat-sheet.md) and
+  the [proof page](../proof-registration.md), read beforehand.
 
 Exercises need no wallet, Docker, Rust, network node or private data. After the
 first build they work offline.
@@ -83,7 +83,7 @@ Write `Bool.true` and `_root_.Bool`, and choose other names for variables.
 
 ## What to record
 
-Copy [results-template.json](results-template.json) and fill in one entry per
+Copy [results-template.json](../../../tests/exercises/results-template.json) and fill in one entry per
 attempt.
 
 | Field | Meaning |

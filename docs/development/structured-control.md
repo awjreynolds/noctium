@@ -53,10 +53,10 @@ Use a statement block for branch-local bindings, assertions and witnesses.
 ```lean
 if choice then
   let selected := witness loadLeft()
-  prove eq(field(selected, amount), expected)
+  assert eq(field(selected, amount), expected), "selected amount mismatch"
 else
   let selected := witness loadRight()
-  prove eq(field(selected, amount), expected)
+  assert eq(field(selected, amount), expected), "selected amount mismatch"
 end
 witness afterChoice(expected)
 ```
@@ -131,8 +131,8 @@ lake env lean --run tests/Issue43GuardedReads.lean \
   /path/to/guarded-read-statement.json
 ```
 
-Guarded writes and `require` also support partial scalar expressions. Inactive
-unsigned subtraction, narrowing casts and inline `assertThen` use safe native
+Guarded writes and `assert` also support partial scalar expressions. Inactive
+unsigned subtraction, narrowing casts and inline `assert(condition, "message", value)` use safe native
 defaults. Active expressions retain their original rejection behavior. The
 compiler captures activity under a fresh name before transforming nested
 `let` expressions, so local shadowing preserves the original guard. Disclosure
@@ -140,7 +140,7 @@ checks still run on the original source value and control.
 
 ```lean
 when disclose(enabled) write quota := disclose(sub(left, right))
-when disclose(enabled) require assertThen(approved, true)
+when disclose(enabled) assert assert(approved, "approved must hold", true), "approval required"
 ```
 
 One focused native test covers inactive failures, corresponding active
@@ -177,7 +177,7 @@ if disclose(enabled) then {
 
 Both arms are checked. Read locals stay inside their branch, and both arms may
 reuse the same source name. Nested conditions are totalized under their parent
-guard, so an inactive narrowing cast or assertion does not execute. `absent`
+guard, so an inactive narrowing cast or assertion does not execute. `assert missing(map[key]), "message"`
 queries inside blocks remain unsupported. This package has one ZKIR 4
 native checker test in `tests/Issue43EffectBlocks.lean` and
 `runtime/tests/effect_blocks.rs`. General `Helpers.Statement.branch` and witness

@@ -20,7 +20,7 @@ published test values.
 
 ## Prepare
 
-You need the [compiler](README.md#build-the-compiler), Rust 1.100.0 through
+You need the [compiler](../guide/README.md), Rust 1.100.0 through
 rustup, Node.js 24, a C toolchain and a running Docker. Never configure a
 wallet that holds funds.
 

@@ -149,55 +149,6 @@ conformance and keyless synthesis measurements for this one read.
 [Compact pin](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.36.1) ·
 [ZKIR source](https://github.com/midnightntwrk/midnight-zkir/tree/7a51b3385bbf4bce3604df87a7c70867c9ab43c0)
 
-## Matched totalSupply reproduction
-
-The commands in this section, in the sweep and transfer reproduction sections and in
-"Reproduction and limits" belong to the older revision that was measured and do not
-run on the current code.
-
-Use the pinned OpenZeppelin checkout and Compact 0.36.1 reference from the
-reproduction notes. Set `COMPACTC_0361` to the compiler executable,
-`COMPACT_RUNTIME_0210` to the Compact Runtime 0.21.0 package directory,
-`OZ_SOURCE` to the OpenZeppelin checkout at
-`f85f1a23685c6bbedfc8c2589ae3aa128aff7c46`, and `ZKIR_321` to the
-selected ZKIR 3.2.1 sizing executable.
-
-```sh
-set -eu
-scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
-LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build noctium
-.lake/build/bin/noctium compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness \
-  --ledger-read-bound OpenZeppelinPort.ConfidentialToken.totalSupply \
-  --output "$scratch/native"
-
-NOCTIUM_TOTAL_SUPPLY_ARTIFACTS="$scratch/native" \
-NOCTIUM_TOTAL_SUPPLY_RESULT="$scratch/native.json" \
-  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features zkir-321 --test confidential_token \
-    confidential_token_total_supply_native_observation -- --exact --ignored
-node tests/compact/confidential-token-total-supply.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" "$OZ_SOURCE" "$scratch/compact" \
-  > "$scratch/compact.json"
-
-# Compare the read ABI and observed cases before sizing.
-python3 - "$scratch/native.json" "$scratch/compact.json" <<'PYTHON'
-import json
-from pathlib import Path
-import sys
-native, compact = [json.loads(Path(name).read_bytes()) for name in sys.argv[1:]]
-assert (native["abi"], native["cases"]) == (compact["abi"], compact["cases"])
-state = compact["compact"]["stateMapping"]
-atoms = [state[key] for key in ["cellEncodingAtZero", "cellEncodingAtTen"]]
-assert [atom["value"][0]["$bytes"] for atom in atoms] == native["native"]["ledgerValueAtomHex"]
-PYTHON
-
-"$ZKIR_321" mock-compile "$scratch/native/OpenZeppelinPort.ConfidentialToken.totalSupply.zkir"
-"$ZKIR_321" mock-compile "$scratch/compact/zkir/totalSupply.zkir"
-```
-
 ## Paired sweep state observations
 
 Both generated interfaces accepted a no-argument sweep and returned the
@@ -230,37 +181,6 @@ tested state transition and leaves paired K and rows unreported.
 [Native port](../../examples/openzeppelin/ConfidentialToken.lean) ·
 [Pinned token module](https://github.com/OpenZeppelin/compact-contracts/blob/f85f1a23685c6bbedfc8c2589ae3aa128aff7c46/contracts/src/token/ConfidentialFungibleToken.compact)
 
-## Paired sweep reproduction
-
-Use the same pinned Compact compiler, runtime and OpenZeppelin checkout as
-the totalSupply comparison. The native replay uses the stock Noctium port
-and the selected Ledger 9.1.0.1 / ZKIR 3.2.1 profile.
-
-```sh
-set -eu
-scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
-lake build Noctium.Compiler Noctium.Frontend Noctium.Cli
-lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --dedup-range-checks --output "$scratch/native"
-NOCTIUM_SWEEP_ARTIFACTS="$scratch/native" NOCTIUM_SWEEP_RESULT="$scratch/native.json" \
-  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features zkir-321 --test confidential_token \
-    confidential_token_sweep_native_observation -- --exact --ignored
-node tests/compact/confidential-token-sweep.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" "$OZ_SOURCE" "$scratch/compact" \
-  > "$scratch/compact.json"
-python3 - "$scratch/native.json" "$scratch/compact.json" <<'PYTHON'
-import json
-from pathlib import Path
-import sys
-native, compact = [json.loads(Path(name).read_bytes()) for name in sys.argv[1:]]
-for field in ["before", "after", "returnedCaller", "siblingUnchanged"]:
-    assert native["observation"][field] == compact["observation"][field]
-PYTHON
-```
-
 ## Paired transfer state observations
 
 The in-process replay starts after two synthetic registrations, pending
@@ -289,44 +209,9 @@ reads. Compact reads the corresponding state in the circuit. The
 return and tested logical changes match. The different input and state
 bindings leave this case unqualified for paired K and row measurements.
 
-## Paired transfer reproduction
+## Historical commands and limits
 
-Use the same Compact compiler, runtime and OpenZeppelin inputs as the sweep.
-
-```sh
-set -eu
-mkdir -p build/experiments
-scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
-lake build Noctium.Compiler Noctium.Frontend Noctium.Cli
-lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --dedup-range-checks --output "$scratch/native"
-NOCTIUM_TRANSFER_ARTIFACTS="$scratch/native" NOCTIUM_TRANSFER_RESULT="$scratch/native.json" \
-  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
-    --no-default-features --features zkir-321 --test confidential_token \
-    confidential_token_transfer_native_observation -- --exact --ignored
-node tests/compact/confidential-token-sweep.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" "$OZ_SOURCE" "$scratch/compact" transfer \
-  > "$scratch/compact.json"
-python3 - "$scratch/native.json" "$scratch/compact.json" <<'PYTHON'
-import json
-from pathlib import Path
-import sys
-native, compact = [json.loads(Path(name).read_bytes()) for name in sys.argv[1:]]
-for field in ["before", "after", "returnedCaller"]:
-    assert native["observation"][field] == compact["observation"][field], field
-native_memo, compact_memo = [result["observation"]["memo"] for result in [native, compact]]
-assert native_memo["bobCountBefore"] == compact_memo["bobMemoCountBefore"]
-assert native_memo["bobCountAfter"] == compact_memo["bobMemoCountAfter"]
-assert native_memo["transferredAmount"] == compact_memo["newestMemoDecryptsTo"]
-for result in [native, compact]:
-    assert result["rejection"]["rejected"] is True
-    assert result["rejection"]["stateUnchanged"] is True
-PYTHON
-```
-
-## Reproduction and limits
+These commands describe the measured revision. The current compiler targets Ledger 10.
 
 ```sh
 .lake/build/bin/noctium compile examples/openzeppelin/ConfidentialToken.lean \

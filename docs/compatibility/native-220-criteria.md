@@ -54,7 +54,7 @@ The fields are `behavior`, `domain`, `success`, `boundary` and `requiredWork`. [
 | C-ADT-SET-INSERTCOIN | `boundary` | A receive builds its offer from the call's claims without a booking step. The prior knownCoin ownership gap remains explicit, and tests cover missing parents, bad amounts, and duplicate Set insertion. The live receipt still needs complete artifact digests. |
 | C-ADT-SET-INSERTCOIN | `requiredWork` | The recipient checks are dropped, because a received coin always belongs to the contract; the fourteenth parent Map is still asked for. |
 | C-ARTIFACT-HOST | `domain` | K9 is the size of the Ledger 10 bundle and replaces the Ledger 9 value K7. |
-| C-ARTIFACT-HOST | `requiredWork` | The corpus and input checks remain mandatory. The paused hosts still require same-bundle comparisons on Ledger 10. |
+| C-ARTIFACT-HOST | `requiredWork` | The corpus and input checks remain mandatory. Cross-host qualification is [paused](../development/paused-hosts.md) pending same-bundle comparisons on Ledger 10. |
 | C-ARTIFACT-LEDGER | `requiredWork` | Both Ledger 10 receipts require fresh source hashes and separate checks of full and prefix states. |
 | C-ARTIFACT-MANIFEST | `requiredWork` | ZKIR 4 circuits are asked for in addition, because the committed ones are of ZKIR 3.2. |
 | C-ARTIFACT-ZKIR | `domain` | The target is now Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. |

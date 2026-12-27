@@ -15,7 +15,9 @@ FAB stores one `Compress` atom. An empty payload projects to zero. A nonempty
 payload appends a `1` terminator before the length-bound transient commitment.
 The source accepts logical payloads up to 1 MiB. Ledger serialization limits
 one atom to 524287 bytes, so this native representation admits at most 524286
-logical bytes. The compiler marks opaque plans `suffix-01-v1`. The runtime
+logical bytes. The compiler marks these value plans `suffix-01-v1`.
+[Binary keys](shielded-coins.md) use `compact-key-v1` and reject a trailing zero.
+The runtime
 rejects older plans and states without the codec marker before decoding.
 [Pinned Compact reference](../../tests/compact/opaque-bytes.mjs)
 
@@ -363,7 +365,7 @@ payload without explicit disclosure.
 Use `eq(a, b)` for two opaque values of the same kind. The host compares
 the exact string or byte array. ZKIR `test_eq` compares the two native
 Compress fields, so the proof binds the result at the ledger encoding
-boundary. OpaqueBytes uses the `suffix-01-v1` envelope and permits a logical
+boundary. This example uses the `suffix-01-v1` envelope and permits a logical
 payload ending in zero. Older Compact comparisons below are historical.
 
 The paired fixture checks empty values, equality, distinct and prefix-related

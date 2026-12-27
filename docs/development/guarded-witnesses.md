@@ -16,6 +16,8 @@ Private values used to control public observations still require explicit disclo
 
 ## Authoring and scope
 
+Adding a witness preserves grouped scalar output names and types. For example, `output x : Bytes 32 := input` keeps a single `x` in a scalar group. To expose a record, qualify every output in the group with `result.`, as in `output result.keyX : Native := x` and `output result.keyY : Native := y`. The [ConfidentialToken example](../../examples/openzeppelin/ConfidentialToken.lean) uses this spelling for its checked record fields.
+
 The [Source fixture](../../tests/GuardedWitness.lean) uses `noctium_witness_circuit` and an ordinary contract entrypoint. Its flag provider selects an amount provider and a unit or empty-result provider. A shared tail call follows the branch. Each selected branch stages a private value, and the contract stores the checked public result.
 
 Each readable conditional arm has its own scope. A branch-local `let` or

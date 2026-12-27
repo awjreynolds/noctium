@@ -4,7 +4,9 @@
 
 ## Scope and evidence
 
-The 220 ASCII-sorted IDs exclude C-NATIVE-POSEIDON. The native target is Ledger 10 with ZKIR 4.0.0-rc.2. The table currently lists 105 accepted and 115 open rows. Accepted status rests on the recorded evidence and review. The final rebind still needs to replay rows against the completed tree.
+The active Counter read, List iterator and Map iterator rows cover native checks and the shared ABI. Each row lists its Swift checks separately under `pausedHosts`. No Swift result counts toward acceptance.
+
+The 220 ASCII-sorted IDs exclude C-NATIVE-POSEIDON. The native target is Ledger 10 with ZKIR 4.0.0-rc.2. The table currently lists 101 accepted rows, 118 open rows and one paused row. Accepted status rests on the recorded evidence and review. The final rebind still needs to replay rows against the completed tree.
 
 Each row names a responsible work area, production path, domain, observable outcomes, check and outstanding work. Dependencies refer to required behaviors. The issue assignee owns changes within the area. Read the original sources named by the matching inventory ID alongside each domain. Current implementation limits describe gaps wherever the reference admits more. A check exercises the named path. Additional observations in the success, boundary and requiredWork fields remain mandatory. A standalone codec, partial implementation or narrower example never establishes the whole behavior.
 
@@ -51,6 +53,8 @@ The replay record gives each row one state.
 
 | State | Meaning |
 | --- | --- |
+| paused | Cross-host qualification contributes no current acceptance. |
+| needs replay | Earlier results include a paused host. Repeat the active checks before review. |
 | replayed on current source | Every check passed. No cited receipt describes a network run. |
 | receipts match identical artifacts | Every check passed, and the current compiler emits every circuit and plan digest in the cited network receipts. The network run itself was not repeated. |
 | stale, needs a new receipt | Every check passed, but a cited receipt names other artifacts, none, or no circuit and plan for one of its bundles. `needs` lists the run to repeat. |
@@ -60,7 +64,7 @@ A stale or failed row returns to `needs evidence`, as does any row that depends 
 
 The replay needs these retained inputs, each pinned by digest in the recipes: K9 to K17 proof parameters, Compact 0.38.0 with its runtime, and the native ZKIR tool. It looks in `build/native-220/`, `build/` and the main checkout named by `NOCTIUM_CHECKOUT`. A missing input fails the check that uses it.
 
-Some tests also read an optional input and leave out a comparison without it. The recipes supply every such input, so a replay makes the comparison: the emitted `NativeCounter` for the Counter snapshot test, the C++ client for the two `merkle_reads` tests, the compiled merge for the shielded merge test, and the Lean history for the bounded scalar replay. A plain `cargo test` without these variables does not.
+Some tests also read an optional input and leave out a comparison without it. The recipes supply every such input, so a replay makes the comparison: the emitted `NativeCounter` for the Counter snapshot test, the compiled merge for the shielded merge test, and the Lean history for the bounded scalar replay. A plain `cargo test` without these variables does not.
 
 Some tests read circuits, plans and witness programs that are committed as fixtures. Such a test says something about the current compiler only while the committed file equals its output. The `committed` recipes give the Lean source and emission options of each file, or of the `files` in a directory, and the replay compares every file before it accepts a check that reads it. A file without a source has a `reason` and a `sha256` instead: a circuit written by hand, a plan without operations, or output of an earlier compiler kept for its layout. `--update` never changes such a file. The comparison covers every file that the test program names, so it can include files that one test does not use. The `committed` command builds the compiler, compares every tracked compiler output file, whether or not a check reads it, and fails for a missing file or one without a recipe. Start the [committed circuits workflow](../../.github/workflows/committed-circuits.yml) by hand to run the comparison. With `--update` it replaces the files that differ:
 
@@ -97,7 +101,7 @@ The program digest identifies the file that ran. Clean builds of one revision in
 
 ### Repeat a local check
 
-`scripts/record-local-receipts.py` repeats the C, Swift and version checks behind the local receipts. The [local recipes](native-local-recipes.json) give the scope, the files and the entrypoints that each receipt names. The Swift checks need macOS on ARM64.
+`scripts/record-local-receipts.py` refreshes runtime ABI and language receipts by default. The [paused hosts](../development/paused-hosts.md) keep their original records.
 
 ```sh
 python3 -B scripts/record-local-receipts.py
@@ -105,11 +109,11 @@ python3 -B scripts/record-local-receipts.py
 
 The command needs a clean checkout. It empties `build/native-220/local` and builds every program there. It writes the receipts only when all chosen checks passed. Each receipt names the Noctium compiler, the Compact compiler and every test program that its check started, by the digest of the file.
 
-The table currently lists 105 accepted rows and 115 open rows. The checker reports accepted rows whose evidence may not cover the stated criteria. The final rebind replays every row against the completed tree and updates status from the new results.
+The table currently lists 101 accepted rows, 118 open rows and one paused row. The checker reports accepted rows whose evidence may not cover the stated criteria. The final rebind replays every row against the completed tree and updates status from the new results.
 
-`scripts/run-native-checks.py` runs the named Rust checks whose inputs come from the Noctium compiler and Compact 0.38.0 alone. The manual [native proof workflow](../../.github/workflows/native-proofs.yml) runs them in four shards. The first shard also runs the `committed` comparison. The same job then runs the 65 other test programs that read committed circuits or plans, through the `plain` and `emitted` groups of [runtime-suites.json](runtime-suites.json). A test program that executes no test is reported as `NOT RUN`, and the run fails. A group without `features` builds for the default target, `FEATURES` in `scripts/rust_test_inventory.py`. [native-row-checks.txt](native-row-checks.txt) names each selected check, and gives the reason for each check left out, such as the proof parameters it needs. The runner fails when the rows give another list, or when a selected test did not run and pass. Pull requests compare the list without running the tests. After a reviewed change, `--update` rewrites it. A local run counts a pass that it reused from an earlier run apart from new ones.
+`scripts/run-native-checks.py` runs the named Rust checks whose inputs come from the Noctium compiler and Compact 0.38.0 alone. The manual [native proof workflow](../../.github/workflows/native-proofs.yml) runs them in four shards. The first shard also runs the `committed` comparison. The same job then runs the other test programs that read committed circuits or plans, through the `plain` and `emitted` groups of [runtime-suites.json](runtime-suites.json). A test program that executes no test is reported as `NOT RUN`, and the run fails. A group without `features` builds for the default target, `FEATURES` in `scripts/rust_test_inventory.py`. [native-row-checks.txt](native-row-checks.txt) names each selected check, and gives the reason for each check left out, such as the proof parameters it needs. The runner fails when the rows give another list, or when a selected test did not run and pass. Pull requests compare the list without running the tests. After a reviewed change, `--update` rewrites it. A local run counts a pass that it reused from an earlier run apart from new ones.
 
-The recorded steps add up to about 80 minutes, measured one at a time on a busy machine, and most of that is Lean emission. The build of about 210 Rust test programs comes on top. A replay with nothing changed takes about 12 seconds. The Swift comparison in `C-ARTIFACT-HOST` needs macOS.
+The recorded steps add up to about 80 minutes, measured one at a time on a busy machine, and most of that is Lean emission. The build of about 210 Rust test programs comes on top. A replay with nothing changed takes about 12 seconds. The Swift comparison in `C-ARTIFACT-HOST` is paused.
 
 ## Reviewed results
 
@@ -119,7 +123,7 @@ Each observation names the checks behind both outcomes. A suite groups repeated 
 
 The [collections](native-collections.json), [language](native-language.json), [typed sums](native-sums.json), [values and cryptography](native-values.json) and [other native observations](native-observations.json) records separate the assertions by ID. The same native test often answers several questions. The check count measures distinct named checks, including scripts. The acceptance count measures IDs.
 
-Run the host proof controls offline with the authenticated NativeCaller bundle, its manifest digest and K9 parameters recorded under `suites.host`. Set `NOCTIUM_TEST_BUNDLE`, `NOCTIUM_TEST_MANIFEST_SHA256`, `NOCTIUM_TEST_PROOF_PARAMETERS` and `NOCTIUM_TEST_PROOF_PARAMETERS_SHA256` accordingly. Point `NOCTIUM_TEST_PRIVATE_CONFIG` to a file containing the recorded synthetic caller JSON. The ZKIR observation gives the additional verifier and digest controls. The Swift report and network observations come from retained runs. Local replay used no funded transactions.
+The [paused host procedure](../development/paused-hosts.md) covers the former Swift and C++ proof controls. Keep their earlier runs separate from current evidence.
 
 Three older receipts carry superseded source hashes. Their `historicalInputsSha256` entries identify comparison material only. For RecordConstructor and typed record-key calls, the selected current artifacts reproduce the recorded operation. For raw receive, the helper reproduces the selected relation, commitment and index. The revised merge circuit adds a UInt64 output check. Only the matching raw probe and recorded claim values support the historical comparison. Current merge checks exercise the revised circuit separately.
 

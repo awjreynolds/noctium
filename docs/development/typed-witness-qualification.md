@@ -1,6 +1,6 @@
 # Typed-witness qualification
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 This page says how each host runs the typed-witness contracts, and which checks exist. A finalized
 call needs evidence on Ledger 10, unless its section names a Ledger 10 record. A result with a date

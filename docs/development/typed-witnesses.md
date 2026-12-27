@@ -14,8 +14,8 @@ Witness providers supply untrusted values through explicit operation and capabil
 For straight-line scalar contracts, start with [the private state counter](../../examples/PrivateStateCounter.lean).
 `noctium_private_state` declares wallet-owned typed cells. `noctium_witness` declares
 an untrusted callback. A `noctium_witness_circuit ... where` body reads private
-cells, states acceptance conditions with `prove`, and stages updates through the
-same Rust execution plan described below. `prove` creates circuit constraints,
+cells, states acceptance conditions with `assert`, and stages updates through the
+same Rust execution plan described below. `assert` creates circuit constraints,
 not Lean theorems. A private read or calculation needs no `disclose`. A public
 result derived from either needs explicit release.
 
@@ -25,10 +25,9 @@ and `JubjubPoint`. The `.observations.json` records authored proof conditions
 separately from generated validity checks for source review. Composite curve
 schemas and structured source branches remain separate work.
 
-Use `assertUnit(condition, "message")` to attach a static message to a readable
+Use `assert condition, "message"` to attach a static message to a readable
 assertion. The message appears in the failed result from the local portable
-`Session` witness runner, which helps distinguish assertion sites. The one-argument
-form keeps its generic failure. These messages stay in the portable control plan;
+`Session` witness runner, which helps distinguish assertion sites. These messages stay in the portable control plan;
 they do not enter ZKIR or change the circuit relation. Native checking still
 rejects a false assertion through the circuit constraints.
 

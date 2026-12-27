@@ -89,10 +89,10 @@
       "tests/compact-snapshot-lookups.sh",
       "tests/compact/swift-nested-fixed-byte-record-map.mjs",
       "runtime/tests/fixtures/nested-fixed-byte-record-map/compact.json",
-      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json",
-      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json",
-      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/empty.state",
-      "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/populated.state"
+      "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/compact.json",
+      "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/plan.impact.json",
+      "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/empty.state",
+      "runtime/tests/fixtures/snapshots/NestedFixedByteRecordMap/populated.state"
     ]
   },
   "tests/event-assertion-rollback-evidence.json": {

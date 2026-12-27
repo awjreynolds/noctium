@@ -1,19 +1,17 @@
 # SDK host conformance
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Rust and Node matched on Ledger 10 with ZKIR 4.0.0-rc.2. The browser comparison is pending.
 The other reports cover earlier targets.
 
-Every SDK host runs one operation, `TypedWitness.ScalarWitness.claim`, from the same
+The active SDK hosts run one operation, `TypedWitness.ScalarWitness.claim`, from the same
 [inputs](../../tests/fixtures/k7-rust-swift-corpus.json), bundle and proving
 parameters. Each run writes one report. One command compares the reports.
 
 ```sh
 python3 -B scripts/proofs/sdk_host_conformance.py \
-  docs/development/host-conformance/rust.json docs/development/host-conformance/node.json \
-  --pending cpp --pending swift-macos --pending swift-ios-simulator \
-  --pending android-emulator --pending browser --table
+  docs/development/host-conformance/{rust,node}.json --pending browser --table
 ```
 
 The command fails on a missing host or case, a difference between hosts, a
@@ -68,7 +66,7 @@ pinned SHA-256 digest.
 | --- | --- |
 | Every host | `bls_midnight_2p9` |
 | Every host except `browser` | `bls_midnight_2p12` and `dust/11/spend.bzkir`, `.prover` and `.verifier` |
-| `cpp` | `bls_midnight_2p10`, which it offers as the wrong parameters |
+| `cpp` | Paused. `bls_midnight_2p10`, which it offers as the wrong parameters |
 
 One command packs the SDK, runs every host that an Apple silicon Mac supports,
 replaces the retained reports and compares them.
@@ -87,12 +85,12 @@ empty Cargo target: 3 minutes to pack, then 1.5 to 6 minutes for each host.
 
 | Host | Also needs |
 | --- | --- |
-| `rust`, `cpp` | Docker with the pinned node image |
+| `rust` | Docker with the pinned node image |
 | `node` | `--archive` with the output of `sdk/typescript/pack.mjs` |
 | `browser` | `--archive`, `CHROME` and `--live` with the summary that `localnet.py` wrote to stderr for that archive |
-| `swift-macos` | Apple silicon and Xcode |
-| `swift-ios-simulator` | An iOS simulator runtime and the `aarch64-apple-ios-sim` Rust target. The run creates and deletes its own device |
-| `android-emulator` | The project Android tools and the `noctium-api35-arm64` device |
+| `swift-macos` | Paused. Apple silicon and Xcode |
+| `swift-ios-simulator` | Paused. An iOS simulator runtime and the `aarch64-apple-ios-sim` Rust target. The run creates and deletes its own device |
+| `android-emulator` | Paused. The project Android tools and the `noctium-api35-arm64` device |
 
 Each run builds in a private Cargo target. In the usual target of the checkout,
 another build can replace a library after it was built and before it is linked or

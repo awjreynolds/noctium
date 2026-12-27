@@ -428,7 +428,6 @@
         "runtime/tests/fixtures/native-counter/321/NativeCounter.resetCounters.zkir",
         "runtime/tests/counter_snapshot_ffi.rs",
         "runtime/tests/counter_maximum_snapshot_ffi.rs",
-        "docs/development/swift-counter-snapshot-receipt.json",
         "docs/development/native-counter-read-reset-localnet-receipt.json"
       ],
       "owner": "Cells and counters",
@@ -447,7 +446,6 @@
           "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
           "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
           "docs/development/native-counter-read-reset-localnet-receipt.json": "6a201c60beade8feae1d6acd445bb1684139d7328d94330a6af23a4c4bb42b00",
-          "docs/development/swift-counter-snapshot-receipt.json": "ed39dfca3b7338738d63c977f0ca5b7eb15bd116509e733d509f195394469a18",
           "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
           "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
           "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909",
@@ -473,6 +471,17 @@
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "UInt64 from root or nested Bytes8 counter. Host getter preserves the full unsigned width. All five retained Impact plans match current emission. ReadCounters, resetCounters and reduce ZKIR match. The changed bump and guarded circuits were executed from current output, and readTotal has no embedded fixture."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "docs/development/swift-counter-snapshot-receipt.json"
+        ],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "statement": "Swift Counter snapshot reads",
+        "files": {
+          "docs/development/swift-counter-snapshot-receipt.json": "ed39dfca3b7338738d63c977f0ca5b7eb15bd116509e733d509f195394469a18"
+        }
       }
     },
     {
@@ -2781,8 +2790,7 @@
       "evidence": [
         "runtime/tests/collection_reads.rs",
         "runtime/tests/deep_opaque_bytes_list.rs",
-        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json",
-        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"
+        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json"
       ],
       "owner": "Collection snapshot reads",
       "dependencies": [
@@ -2801,7 +2809,6 @@
           "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
           "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
           "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": "366b37c56363effbe5597ecd581d9da34e799ca4b7be8cd348d6e0e12f50a56f",
-          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": "7a690ba514675affab00a3c410aeb9e6441a748193a5885ba5a7cbc0cb8747e8",
           "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
           "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
           "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909",
@@ -2827,6 +2834,17 @@
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "Host-only iterator over typed snapshot nodes. Page boundaries must retain duplicates and exact order."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"
+        ],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "statement": "Swift List page iteration",
+        "files": {
+          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": "7a690ba514675affab00a3c410aeb9e6441a748193a5885ba5a7cbc0cb8747e8"
+        }
       }
     },
     {
@@ -3196,7 +3214,7 @@
     {
       "id": "C-ADT-MAP-INSERTCOIN",
       "behavior": "Map.insertCoin. Insert a coin that the call received or made with an ordinary Map insert.",
-      "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Map keys of type Native, Bool, UInt, Bytes, a Secp256k1, Secp256r1 or Curve25519 value, or a flat record, and Coin values under at most 13 parent Maps. OpaqueString, JubjubPoint, JubjubScalar and OpaqueBytes do not work as the key of any Map. The compiler refuses the first three. The runtime refuses OpaqueBytes when it builds the state for the deployment, so nothing is sent.",
+      "domain": "A coin has a nonce, a color and an amount. It has no index: the offer builder finds the coin by its commitment. Map keys of type Native, Bool, UInt, Bytes, a Secp256k1, Secp256r1 or Curve25519 value, or a flat record, and Coin values under at most 13 parent Maps. KeyCoins.deposit in tests/OpaqueMapKeys.lean uses OpaqueString, JubjubPoint and JubjubScalar keys and an OpaqueBytes key below an OpaqueString parent. A JubjubPoint field in a record key already works.",
       "success": "The coin is stored under its key and the other keys do not change.",
       "boundary": "An insert under a used key is refused, so that no stored coin is lost. Plain values are not accepted as a coin. `knownCoin` makes a coin from them without a claim, and nothing then checks that the contract owns that coin. A key outside its declared type is refused before any change.",
       "path": "Noctium/Frontend/Core.lean -> Noctium/Backend/Impact.lean -> runtime/src/shielded.rs -> runtime/src/lib.rs",
@@ -3382,11 +3400,7 @@
       "boundary": "Empty Map yields no entries. Reject malformed paths, invalid page bounds and stale digests.",
       "path": "runtime/src/collection_ffi.rs",
       "evidence": [
-        "runtime/tests/collection_reads.rs",
-        "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs",
-        "runtime/tests/swift_generic_record_map_fixture.rs",
-        "runtime/tests/swift_bytes33_map_fixture.rs",
-        "tests/swift-nested-field-bool-map-evidence.json"
+        "runtime/tests/collection_reads.rs"
       ],
       "owner": "Collection snapshot reads",
       "dependencies": [
@@ -3418,9 +3432,6 @@
           "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.impact.json": "3d90d47facdbf3023cf98f044a93b7b5ff7c2fa37730d98e0aa42a2b76a68aeb",
           "runtime/tests/fixtures/nested-fixed-byte-record-map/321/NestedFixedByteRecordMap.initializeOwner.zkir": "5b7409abd337c2ec193db706385b9218f6e80de9a400f69f2d587dc9b7ad93a1",
           "runtime/tests/map_set_transitions.rs": "a57f318287d1ad5cf9b0348250de26414e0c579ee066aee4e4e0e870c84b6ff6",
-          "runtime/tests/swift_bytes33_map_fixture.rs": "17e12d2d82d7703f236f660b0be097c6e2399b052276d54dce9ac77cd6cc85b6",
-          "runtime/tests/swift_generic_record_map_fixture.rs": "9f21241cff33469d443cdb6b6a11269acfc1b4cb120de0e836abc24648a60116",
-          "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs": "d3d80ffcc6538bb9855cd59cfa5225aec9f999887c1ee480fad3b0af1f32797a",
           "tests/MapSetTransitions.lean": "4cec980901fca8311541ccd4583ceb3615a6d3f686d63e55759ab3543a34e7cd",
           "tests/NativeMapDefault.lean": "86d3ee236e4719dffb1488eff0b9dff4d18a89339aa2ef27dd0975ec9f1227f9",
           "tests/NativeMapRemove.lean": "a3c53cc99d3df8fe39b381e72a0da27d9940369bc25bb98b6acbf0d80b7668e2",
@@ -3429,12 +3440,28 @@
           "tests/RecordMapCollections.lean": "c6a591d68cc0efe6499b66a2df9a98a5a1c8ac4509e9af671a87bd41506e1e4a",
           "tests/TwoParentRecordMap.lean": "b712e16aad66a3cf452f978d174fc599d05681f27bf0345716451cdf8d4d58d5",
           "tests/TypedRecordMapKey.lean": "0e42c4a66352e1b70e6e4c19030aab3c253702202dfdbe3fcd0beed821726f6a",
-          "tests/swift-nested-field-bool-map-evidence.json": "0a6538e6a0b6662483179430bd6b9663ea61e259a7ca4dc4693c2550413edbeb",
           "docs/compatibility/native-collections.json": "6ad551d7d75a8d57427eba2a46771e7aaace186b76844b88fe00ac633b94bb05"
         },
         "record": "docs/compatibility/native-collections.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "Wrong parent type, stale plan or state hash, negative or excessive offset, zero or excessive limit return no token."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs",
+          "runtime/tests/swift_generic_record_map_fixture.rs",
+          "runtime/tests/swift_bytes33_map_fixture.rs",
+          "tests/swift-nested-field-bool-map-evidence.json"
+        ],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "statement": "Swift Map page iteration",
+        "files": {
+          "runtime/tests/swift_bytes33_map_fixture.rs": "17e12d2d82d7703f236f660b0be097c6e2399b052276d54dce9ac77cd6cc85b6",
+          "runtime/tests/swift_generic_record_map_fixture.rs": "9f21241cff33469d443cdb6b6a11269acfc1b4cb120de0e836abc24648a60116",
+          "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs": "d3d80ffcc6538bb9855cd59cfa5225aec9f999887c1ee480fad3b0af1f32797a",
+          "tests/swift-nested-field-bool-map-evidence.json": "0a6538e6a0b6662483179430bd6b9663ea61e259a7ca4dc4693c2550413edbeb"
+        }
       }
     },
     {
@@ -5178,18 +5205,16 @@
       "path": "runtime/src/host.rs -> runtime/src/witness_execution.rs -> runtime/src/native_ffi.rs",
       "evidence": [
         "runtime/tests/witness_execution_public.rs",
-        "runtime/tests/witness_public_cpp_smoke.cpp",
         "runtime/tests/composite_either_input.rs",
         "tests/fixtures/k7-rust-swift-corpus.json",
-        "docs/development/rust-swift-k7-statement-receipt.json",
         "docs/development/typed-witness-qualification.md"
       ],
       "owner": "Portable proof hosts",
       "dependencies": [
         "C-ARTIFACT-MANIFEST"
       ],
-      "status": "needs evidence",
-      "requiredWork": "The four-host comparison needs evidence (host paused). Match a fresh corpus digest to the Rust and Swift records. Authenticate the current bundle, library, SRS and controls against the chosen pair. Stage NOCTIUM_WITNESS_PUBLIC_* inputs following the Rust and C++ K7 instructions. The present Rust and Swift record is of the Ledger 9 target. Compare Rust with Swift on the Ledger 10 bundle, and record it with scripts/proofs/replay-swift-rust-k7.sh in docs/development/rust-swift-k7-statement-receipt.json. Compare Rust with C++ on the same bundle with scripts/proofs/replay-cpp-rust-k7.sh, the named check packaged_cpp_and_rust_verify_the_same_scalar_witness_statement.",
+      "status": "paused",
+      "requiredWork": "Swift, Kotlin/Android and C/C++ hosts are paused until after 1.0. Requalify the selected pair on one current target before claiming cross-host agreement.",
       "result": {
         "subjectSha256": "c12b51b7b57890a0680e7f925348536ad4ac62d6bd71b547d4ec39e4f4434764",
         "positive": "The 12-role K7 bundle and public corpus match the retained manifest. Rust/C++ and Rust/Swift compare result 14, callback order cache, cache, lookup, cache, lookup and a single verifier. The retained pair has 22 statement fields, 20 equal transcript fields and two independent commitments.",
@@ -5226,6 +5251,15 @@
         "record": "docs/compatibility/native-observations.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
         "resolution": "Rust uses public parameters. The Swift side consumes a previously packaged report. Separate nested payload checks use selected ledger and witness roles."
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/witness_public_cpp_smoke.cpp",
+          "docs/development/rust-swift-k7-statement-receipt.json"
+        ],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+        "target": "midnight-ledger-9-zkir-3.2.1"
       }
     },
     {
@@ -8234,7 +8268,7 @@
       "dependencies": [
         "C-STDLIB-EITHER"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Pair fresh provider artifacts with the retained PublicAddressValue reference for both nominal arms. The reference file is external to Git.",
       "result": {
         "subjectSha256": "52f314ee398cc00556f09227cdb48afe90ad87ddefbce51b0a13239398eac7cc",
@@ -8268,6 +8302,11 @@
           "runtime/tests/common/refusal.rs": "748da538aa02819cd6fd0970bbcb624642aeb79788e21fbb62f3c53e4bda6752",
           "runtime/tests/public_address_provider.rs": "93e8fe2750573a99a1f00fdd036ba54d2d0faa80c411d32a6442b7a34040a78b"
         }
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
       }
     },
     {
@@ -11464,15 +11503,14 @@
       "evidence": [
         "tests/PublicAddressProvider.lean",
         "tests/PublicAddressValue.lean",
-        "runtime/tests/public_address_provider.rs",
-        "runtime/tests/public_address_control_smoke.c"
+        "runtime/tests/public_address_provider.rs"
       ],
       "owner": "typed addresses",
       "dependencies": [
         "C-STDLIB-USERADDRESS",
         "C-STDLIB-CONTRACTADDRESS"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly hashed retained provider oracle f5edfbf0. Rerun the typed callback and verify the selected native return and retry behavior.",
       "result": {
         "subjectSha256": "578bbf4b53f538a115593f80192dca8e7e767a7b34e28a95246fcae564e7eb88",
@@ -11507,6 +11545,13 @@
           "runtime/tests/common/refusal.rs": "748da538aa02819cd6fd0970bbcb624642aeb79788e21fbb62f3c53e4bda6752",
           "runtime/tests/public_address_provider.rs": "93e8fe2750573a99a1f00fdd036ba54d2d0faa80c411d32a6442b7a34040a78b"
         }
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/public_address_control_smoke.c"
+        ],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
       }
     },
     {
@@ -12985,7 +13030,7 @@
         "C-STDLIB-ZSWAPCOINPUBLICKEY",
         "C-STDLIB-CONTRACTADDRESS"
       ],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "The local k8 parameter digest was checked. Regenerate and verify the typed output and changed commitment with current artifacts.",
       "result": {
         "subjectSha256": "30d1e352bf8772bc64a8d1b06c22dbff872438b1f2ee31f8d76003e49128ee47",
@@ -14281,12 +14326,11 @@
       "evidence": [
         "tests/PublicAddressProvider.lean",
         "tests/PublicAddressValue.lean",
-        "runtime/tests/public_address_provider.rs",
-        "runtime/tests/public_address_control_smoke.c"
+        "runtime/tests/public_address_provider.rs"
       ],
       "owner": "typed addresses",
       "dependencies": [],
-      "status": "accepted",
+      "status": "needs evidence",
       "requiredWork": "Freshly hashed retained provider oracle f5edfbf0. Rerun the typed callback and verify the selected native return and retry behavior.",
       "result": {
         "subjectSha256": "ffd5a9fb4f9293926c9a5c3b270e8256cc62ceb045ecc15fae065f40db609738",
@@ -14321,6 +14365,13 @@
           "runtime/tests/common/refusal.rs": "748da538aa02819cd6fd0970bbcb624642aeb79788e21fbb62f3c53e4bda6752",
           "runtime/tests/public_address_provider.rs": "93e8fe2750573a99a1f00fdd036ba54d2d0faa80c411d32a6442b7a34040a78b"
         }
+      },
+      "pausedHosts": {
+        "status": "paused",
+        "evidence": [
+          "runtime/tests/public_address_control_smoke.c"
+        ],
+        "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
       }
     },
     {

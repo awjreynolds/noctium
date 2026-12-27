@@ -18,13 +18,17 @@ Complete the circuit and the entrypoint `redeem` so that:
   `remaining` fails;
 - nothing else changes, and the call returns no output.
 
-The code must stay private. The [language page](../language.md) covers
+The code must stay private. The [language page](../../guide/cheat-sheet.md) covers
 constraints, guards and unsigned arithmetic.
 
 ## 2. Try it
 
 In `VoucherProof.lean`, prove `spends`, `wrong_code`, `wrong_tag` and
 `overdraw`. They run your operation on fixed values with a stand-in hash.
+Prove the exact error for each rejected redemption. A wrong code gives
+`circuit constraint failed`. A valid code for a different tag gives
+`state transition guard failed`. Spending more than the balance gives
+`unsigned subtraction underflow`.
 
 ## 3. Specify it
 

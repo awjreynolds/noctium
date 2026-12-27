@@ -24,6 +24,14 @@ Changed argument type `Uint<16>` failed with `the type of its first argument is 
 
 These runs used `--skip-zk`. They establish source admission and emitted interface metadata, not proof generation or ledger acceptance.
 
+## Proof eligibility
+
+[Compact 0.38 requires a proof for each interface method](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/doc/compact-reference.mdx#L749-L751). Compact exposes the constant `extra` as an application function. Only `update` belongs to its narrow interface.
+
+Noctium also registers the wider interface, which requires both methods. Each contract entry carries a circuit. The helper purity flag restricts effects and has no role in interface registration. The Lean check `interface_methods_have_proof_circuits` looks up both methods by name, lowers each to ZKIR and checks the compiler's key-generation restrictions. This check generates no keys or proofs.
+
+If C-TOOL-PURE-CIRCUITS introduces proof-free application functions, keep them out of interface implementations and add a rejection test alongside the feature.
+
 For the value conversion probe, the source declared separate `NarrowWidth` and `WideWidth` contract types, with `WideWidth` carrying the matching `update` plus `extra`. `const narrowed: NarrowWidth = value` failed with `mismatch between actual type contract WideWidth<update..., extra...> and declared type contract NarrowWidth<update...> of const binding`. Passing a `WideWidth` value to `forward(target: NarrowWidth, ...)` failed with `no compatible function named forward` and printed both named contract types. These probes did not emit executable output.
 
 ## Proposed decision CI-WIDTH-01

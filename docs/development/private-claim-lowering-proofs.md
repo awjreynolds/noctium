@@ -70,7 +70,7 @@ node tests/private-claim-lowering-checker.mjs \
   .noctium/audits/private-claim-lowering/emitted/claimRelation.zkir
 ```
 
-An optional second argument points to the matching native CLI. It generates fresh keys and requests a standalone proof from the loopback proof server named by `NOCTIUM_PROOF_SERVER`, by default `http://127.0.0.1:26300`. The server verifies the proof with the verifier key that it gets. The program fails unless the server refuses the same witness with the verifier key of the swapped-selector mutant. This submits no ledger transaction.
+For the optional proof, set `MIDNIGHT_PP` to the verified parameter directory and pass the matching native CLI as the second argument. For example, run `export MIDNIGHT_PP="$PWD/build/verified-params"` first. The key compiler uses only local parameters. It generates fresh keys and requests a standalone proof from the loopback proof server named by `NOCTIUM_PROOF_SERVER`, by default `http://127.0.0.1:26300`. The server verifies the proof with the verifier key that it gets. The program fails unless the server refuses the same witness with the verifier key of the swapped-selector mutant. This submits no ledger transaction.
 
 Nine measured checker vectors cover a valid claim, changed direction, non-Boolean direction, wrong root, wrong nullifier, wrong final public Impact, and the two structural mutants. The missing-root-assert mutant accepts an incorrect root. The swapped-selector mutant rejects the original relation's witness and accepts a witness for its changed relation. Those observations demonstrate real semantic sensitivity rather than malformed-input rejection.
 

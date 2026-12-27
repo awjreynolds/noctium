@@ -1,6 +1,6 @@
 # Noctium documentation
 
-Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [compiler quick start](../README.md#try-the-compiler). To assess the guarantees, read [what is proved and what is trusted](designs/architecture.md#assurance-boundaries).
+Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [token guide](guide/README.md). To assess the guarantees, read [what is proved and what is trusted](designs/architecture.md#assurance-boundaries).
 
 [Proof-first roadmap](ROADMAP.md) · [Linux SDK results](development/typescript-sdk-replay.md#linux-qualification-results) · [Transaction recovery](development/big-bang-11-handoff.md) · [Contract upgrades](development/big-bang-12-handoff.md) · [Replay the mint proof](development/mint-proof.md)
 
@@ -10,16 +10,16 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 
 | Your task | Start here |
 | --- | --- |
-| Follow one path from checkout to a local claim | [Contract author guide](guide/README.md) |
-| Prove a property of your own contract | [First proof](guide/first-proof.md) |
-| Practise a proof, or run an outside author session | [Proof exercises](guide/exercises/README.md) |
+| Build a token with balances | [Contract author guide](guide/README.md) |
+| Prove a token accounting rule | [First proof](guide/proof.md) |
+| Practise a proof, or run an outside author session | [Proof exercises](development/exercises/README.md) |
 | Write and compile a contract | [Current private claim example](../examples/NoctiumPrivateClaim.lean), [example guide](../examples/README.md), [bounded scalars](../examples/BoundedScalars.lean), [named helpers](development/named-helpers.md), [compile-time generics](development/generics.md) |
 | Understand private and public data | [Scalar disclosure](development/disclosure.md), [structured host control](development/structured-control.md), [private-state lifecycle](designs/private-state-lifecycle.md) |
 | Recover a transaction after a lost reply | [TypeScript client on Node and Chrome](development/typescript-sdk-replay.md), [worker restart evidence of 20 December](development/big-bang-11-handoff.md#current-local-evidence) |
 | Replace a verifier and lock a contract | [Staged upgrade](development/staged-verifier-upgrade.md), [Node submission and recovery](development/big-bang-12-handoff.md#prepared-maintenance-submission), [Node adapter](../sdk/node/README.md#submit-and-recover-a-staged-maintenance-transaction) |
 | Exchange contract state with Compact | [State layout](development/state-layout.md) |
 | Embed native execution | [Rust runtime](development/native-rust-runtime.md), [C/C++ control header](../runtime/include/noctium_control.h) |
-| Build a native application | [Rust client](development/native-client.md), [C/C++ client ABI](development/native-client-abi.md) for proofs and local net transactions, [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
+| Build a native application | [Rust client](development/native-client.md), [paused hosts](development/paused-hosts.md), [proof API](development/native-proof-api.md), [native assembler](development/native-assembler.md) |
 | Understand native call composition | [Call claims, intent assembly and proof attachment](development/native-call-claims.md) |
 | Track Midnight's upcoming contract features | [Roadmap and pinned ledger capabilities](research/midnight-roadmap.md) |
 | Review contract correctness | [Actual-source proofs](development/private-claim-proofs.md), [registered obligations and axiom policy](development/proof-registration.md) |
@@ -37,14 +37,14 @@ The compiler has [one target](guide/README.md#the-target-profile), ZKIR 4.0.0-rc
 
 1. Build the [independent native ZKIR toolchain](development/native-toolchain.md).
 2. Prepare [retained public bundles](development/portable-artifacts.md) and an [isolated localnet](../scripts/localnet10/README.md).
-3. Use the [Rust client and its qualification test](development/native-client.md), or the [C/C++ proof and transaction ABI](development/native-client-abi.md), which completes transactions on the local net only. Both have qualified private-claim deployment, call and recovery evidence on the earlier ZKIR 3.2.0 and 3.2.1 targets. The [JavaScript development harness](development/native-contract.md) is optional.
-4. Compare the retained evidence for [bounded scalars](development/unsigned-localnet.md) and [earlier 3.2.1 profile](development/zkir-3.2.1-integrated.md).
+3. Use the [Rust client and its qualification test](development/native-client.md). The [JavaScript development harness](development/native-contract.md) is optional. Swift, Kotlin/Android and C/C++ hosts are [paused](development/paused-hosts.md).
+4. Compare the retained evidence for the [native claim](development/native-localnet.md), [bounded scalars](development/unsigned-localnet.md) and [earlier 3.2.1 profile](development/zkir-3.2.1-integrated.md).
 
 Keep private invocation files separate from public artifacts. Receipt reports identify their tested program, compiler and target profile. A passing example does not qualify the full capability inventory.
 
 ## Follow the proof chain
 
-These layers establish different properties. Contract theorems describe intended source behavior. Preservation and artifact certificates connect those properties to the qualified native claim. Runtime ZK proofs serve the separate role of proving an invocation satisfies its bound circuit statement.
+These layers establish different properties. A contract theorem describes the definitions and execution model in its statement. It establishes intended source behavior only when those definitions model the source, and says nothing about compiled output unless it states a preservation result. Preservation and artifact certificates connect source properties to the qualified native claim. Runtime ZK proofs serve the separate role of proving an invocation satisfies its bound circuit statement.
 
 | Boundary | Evidence and reproduction |
 | --- | --- |
@@ -87,7 +87,7 @@ The [November assurance report](development/assurance.md) records the proved pru
 - [Foreign-field implementation plan](designs/foreign-types.md), delivered Secp slices and remaining Curve25519, storage and assurance work.
 - [Resumable native preparation](development/native-preparation-cursor.md), checked ledger reads before private inputs arrive, with one ordered native executor.
 - [Sequential native cell reads](development/sequential-state.md), with source-generated read-after-write fixtures on both runtime profiles. Generic state preservation remains separate proof work.
-- [Composite type identity and bounded layouts](development/composite-types.md), plus [checked values and Rust/C++ codecs](development/composite-values.md). [Component-aware helper outputs](development/component-disclosure.md) compile to native circuit leaves with disclosure checks. Bytes32-keyed ledger records support nonempty Native-only layouts.
+- [Composite type identity and bounded layouts](development/composite-types.md), plus [checked values and Rust codecs](development/composite-values.md). [Component-aware helper outputs](development/component-disclosure.md) compile to native circuit leaves with disclosure checks. Bytes32-keyed ledger records support nonempty Native-only layouts.
 - [Portable runtime design](designs/portable-runtime.md) and the [host/runtime boundary](research/noctium-portable-runtime-boundary.md).
 - [Typed source witnesses](development/typed-witnesses.md), including canonical composite calls, source-staged reads, public witness artifacts and the consuming native proof/client handoff.
 - [Compiler optimisation strategy](research/compiler-optimisation-strategy.md), a primary-source review of Lean compilation, explicit artifact targets, ZKIR constraints and plan size.

@@ -1,6 +1,6 @@
 # Native call-claim references
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -171,14 +171,42 @@ head. Each address uses the existing Bytes32 encoding.
 
 ```lean
 read route as target
-claimContractCall(target,
-  disclose(callCommitment("store", opening, [proposedAmount], [expectedStored])))
+let stored := call target.store(proposedAmount)
 ```
 
-The target's interface supplies the method selector and ordered argument and
-result types. A private target still needs an explicit `disclose(target)`.
-Native call assembly checks the selected address, operation, and committed
-argument and return values against the supplied callee relation.
+The interface supplies the method selector and ordered argument and result
+types. For unit methods, write `call target.close()`. Use a disclosed local
+reference for a private target. The compiler generates the claim and reserves
+the opening and result wires. A skipped branch never resolves the callee.
+
+The [guarded example](../../tests/ContractCaller.lean) writes the disclosed
+result to the caller's marker. Run `scripts/proofs/replay-prepared-move.sh`
+with a disposable development node, `NOCTIUM_LOCALNET_RPC` and published
+`MIDNIGHT_PP` parameters. The test proves both branches and checks both
+finalized contract states after reopening the transaction store.
+Run `node tests/compact/guarded-call.mjs "$COMPACTC" "$COMPACT_RUNTIME"`
+with the Compact 0.38.0 executable and runtime 0.23.0 package directory
+to compare results, claim counts and callee lookups.
+
+With the localnet feature, use `noctium_native_prepare_call` or the Node,
+Swift and Kotlin `PreparedCall` constructors on a worker thread. Supply UTF-8
+JSON descriptor bytes, JSON input bytes and raw caller and callee proving
+parameters. The descriptor has `abiVersion` 1, `endpoint`, `policy` (the native
+NetworkPolicy), `ttl` (absolute seconds), `caller` and optional `callee`.
+Each operation needs `address` (lowercase hex), `bundleDirectory`,
+`trustedManifestSha256` and `proofParametersSha256`. Pin both hashes
+independently of the supplied files. A skipped site accepts empty callee
+parameters and an absent callee descriptor. Pass only source inputs.
+
+Read the session summary with `noctium_native_advance` or `summary()`.
+The summary contains the pinned height and block, action count and declared
+caller outputs. Preparation does not submit. The Rust host consumes
+`take_prepared_call` once for funding and submission. Release unused sessions
+with `noctium_native_free`, SDK close or Swift deinitialization. This path
+supports one witness-free site with a unit or scalar result. For a pair
+without private writes, keep the transaction record and trusted digest in
+separate storage. Recover by observation only, including after an uncertain
+send. Private writers still require their journals.
 
 For a record field named `target`, `read route as stored` binds
 `stored_target` with its declared interface. A record write or List push
@@ -446,7 +474,8 @@ own slot. The [Rust and C++ run](composition-cpp-localnet-receipt.json) finalize
 
 ## Fund and observe on localnet
 
-Pass `ProvedIntent::native()` to `client::BoundTransaction::prepare`.
+Pass `proved.native()` and `proved.origin()` to `client::BoundTransaction::prepare_proved_call`.
+The client compares the ledger parameters and each contract state with a fresh snapshot before funding.
 The native DUST adapter funds the call intent in its own fee segment. The
 client verifies the sealed transaction and predicts each affected contract
 state from the finalized snapshot. `Node::finalized_receipt` checks the exact

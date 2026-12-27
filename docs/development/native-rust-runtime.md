@@ -1,6 +1,6 @@
 # Native Rust runtime probe
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Checked on 2026-11-16 for [Run the private claim in a native Rust runtime without Node](https://github.com/awjreynolds/noctium/issues/30).
 

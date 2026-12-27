@@ -10,7 +10,7 @@ let count : UIntRange 301 := deserialize(UIntRange 301, countFrame)
 output countWire : Bytes 6 := disclose(serialize(count, 6))
 ```
 
-A serialized value starts with two version bytes, `0` and `0`. The encoding of the value follows, then zeros up to the requested width. The least width is therefore two more than the encoding in the table: a `UInt 8` needs `Bytes 3`. `deserialize` refuses other version bytes, decodes the value behind them and ignores the remaining input bytes. The compiler checks both lengths. Private inputs keep their disclosure requirements through both operations. [Example](../../examples/ScalarSerialization.lean) · [Format 0.0](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/doc/serialization-v0.mdx)
+A serialized value starts with two version bytes, `0` and `0`. The encoding of the value follows, then zeros up to the requested width. The least width is therefore two more than the encoding in the table: a `UInt 8` needs `Bytes 3`. `deserialize` refuses other version bytes, out-of-range values and nonzero padding. The compiler checks both lengths. Private inputs keep their disclosure requirements through both operations. [Example](../../examples/ScalarSerialization.lean) · [Format 0.0](https://github.com/LFDT-Minokawa/compact/blob/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56/doc/serialization-v0.mdx)
 
 Use `toBytes` and [`fromBytes`](scalar-from-bytes.md) for the encoding without version bytes. Event fields, commitments and hashes also use the encoding without them.
 
@@ -20,15 +20,15 @@ Use `toBytes` and [`fromBytes`](scalar-from-bytes.md) for the encoding without v
 | `UInt n`, `UIntRange n` | Little-endian. The declared inclusive maximum determines the width. A zero maximum uses zero bytes. Decoding checks the actual bound. |
 | `Bytes n` | The first `n` bytes in source order. |
 | `Native` | 32 little-endian bytes. The decoder compares the original prefix against the re-encoded residue to reject values at or above the field modulus. |
-| `JubjubScalar` and foreign scalar or base fields | 32 little-endian bytes. Decoding reduces the input by the respective field modulus. |
+| `JubjubScalar` and foreign scalar or base fields | 32 little-endian bytes. The decoded integer must be smaller than the selected field modulus. |
 
-`deserialize` is not one-to-one: it reduces scalar and base field values and ignores trailing bytes, so do not use its input as an identity. [`fromBytes`](scalar-from-bytes.md) refuses both.
+The same checks apply to every leaf in a struct, vector, tuple, Maybe or Either, including inactive payloads. Padding inside a codec frame must also be zero. Use `reduceBytes` for explicit modular reduction without a version header.
 
 The typed operations lower through the existing scalar and byte instructions. Event emission uses the same Boolean and unsigned byte encoders. Point encoding stays outside this interface. The codec also supports [readable witness helpers and typed aggregate helpers](aggregate-serialization.md). [Standard events](standard-events.md)
 
 ## Published cases
 
-Compact publishes 88 cases for this format. Noctium keeps [the same file](../../tests/compact/serialization-v0.json) and runs every case on the host and in the circuit. 52 are round trips and 19 must be refused. In the other 17 the value is outside its field and `deserialize` reduces it, as Compact does.
+Compact publishes 88 cases for this format. Noctium keeps [the same file](../../tests/compact/serialization-v0.json) and runs every case on the host and in the circuit. Noctium expects 52 round trips and 36 refusals. Compact rejects 19 frames and reduces 17 out-of-range values. [The shared test table](../../tests/strict-deserialize.json) names those 17 and adds three padding cases and a nested foreign scalar.
 
 ```sh
 lake build noctium
@@ -62,19 +62,7 @@ NOCTIUM_SERIALIZATION_ARTIFACTS="$PWD/build/experiments/scalar-serialization" \
 
 The P-256 scalar modulus `q` is
 `115792089210356248762697446949407573529996955224135760342422259061068512044369`.
-The Base modulus is larger. From the same little-endian 32-byte frames `q`
-and `q + 1`, circuit `deserialize` retains each value as Base and reduces
-Scalar to zero and one. `serialize` returns all 32 Base bytes. Scalar emits
-33 bytes, with a zero byte at the end in both cases. The pinned Compact
-0.36.1 / Runtime 0.21.0 replay and native Ledger 9.1.0.1 / ZKIR 3.2.1
-relation match independent modular arithmetic for every byte.
-
-Circuit decoding reduces the input modulo its selected field. Direct typed
-host admission has a different rule: it accepts `q` and `q + 1` as Base,
-and rejects both as Scalar because neither is canonical in the Scalar
-field. The circuit host rejects a 31-byte frame for its declared Bytes32
-argument. Both source compilers reject a Scalar serialization width of 31.
-The native relation rejects a changed bound Base output.
+The Base modulus is larger. Both `q` and `q + 1` fit Base. Neither fits Scalar, so the combined entry refuses both inputs. Compact 0.38.0 reduces them to zero and one. The test checks those reference bytes separately. For valid frames below `q`, the test checks both encodings, zero padding and rejection of an altered Base output. The entry expects 34 input bytes including the version.
 
 ```sh
 set -eu
@@ -90,7 +78,7 @@ NOCTIUM_P256_WIRE_ROLES_DIR="$scratch/native" \
 NOCTIUM_P256_WIRE_ROLES_COMPACT="$scratch/compact.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
     --test p256_wire_roles \
-    p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs -- --ignored --exact
+    p256_wire_roles_refuse_at_scalar_modulus_and_bind_outputs -- --ignored --exact
 sed -e 's/serialize(scalar, 33)/serialize(scalar, 31)/' \
   -e 's/Bytes 33/Bytes 31/g' \
   -e '/^private def p256WireRolesEntry/,$d' \

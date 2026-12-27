@@ -1,5 +1,7 @@
 # PrivateClaim K9 offline SDK proofs
 
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 [SDK host conformance](host-conformance.md) covers a different operation.
 
 `PrivateClaim.claim` proves offline on each SDK host. Each SDK proves against a fresh local deployment and self-verifies. No account is funded and no transaction is submitted.

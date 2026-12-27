@@ -15,9 +15,16 @@ needs explicit disclosure, as in `increment total by disclose(amount)`.
 initialization. A reset initializes an absent counter leaf or replaces an
 existing value. Contracts decide whether to expose reset to callers.
 
+[`raise total to limit`](../../tests/CounterRaise.lean) stores the larger value.
+[`lower total to limit`](../../tests/CounterLower.lean) stores the smaller value.
+Both require an existing Counter and a public `UInt 64` limit. The circuit binds
+the limit. The ledger compares the live counter with the limit at execution.
+To submit across another update, fund and sign before the other update lands.
+The client rejects a stale snapshot at funding.
+
 `counterLessThan path against limit as below` binds a Bool from the native VM. The threshold has type `UInt 64`, and equality returns `false`. The same syntax works on a standalone Counter or a nested path. Under `when`, an inactive comparison returns `false` without reading the path or evaluating the threshold. Active comparisons require an existing Counter with the ledger's Bytes8 alignment. Disclose private values before using them in the path, threshold or public activity guard.
 
-Updates use native `Idx(push_path)`, one `Addi` or `Subi`, then `Ins`. The
+Increments and decrements use native `Idx(push_path)`, one `Addi` or `Subi`, then `Ins`. The
 relation binds the evaluated amount in the immediate operand. Updates do not
 bind the previous value as a circuit read unless the source requests a read.
 The native VM rejects u64 overflow and underflow. A false guard skips path
@@ -123,3 +130,25 @@ NOCTIUM_COUNTER_COMPARE_NODE=http://127.0.0.1:29944 \
 ```
 
 [Native-field memo Lists](native-lists.md) have a separate source/native example.
+
+## NumberedSet
+
+Declare a root collection with `numberedSet members : UInt 8`. The ledger stores
+one array with the counter at index 0 and a map of keys to UInt64 numbers at
+index 1. Both start empty or zero. See [NumberedMembers](../../tests/NumberedMembers.lean).
+
+`insert members[x]` assigns the current number and advances by one only for a
+new key. The ledger checks membership and reads the counter during execution.
+Preparing an insert alone discloses the key without binding the current counter.
+`insert members[x] keepingNumber` assigns the current number without advancing.
+A duplicate keeps its first number in both forms.
+
+Use `read members as next` for the counter and `read members[x] as assigned` for
+a stored number. A missing lookup fails. Use `member members[x] as present`
+before a conditional lookup. `size` and `isEmpty` describe the map.
+`remove members[x]` leaves the counter unchanged. `reset members` clears both.
+
+The Counter forms above also work on members. After decrement, lower or
+keepingNumber, multiple keys might share one number. Iterate by key. The
+collection page API returns the usual map entries with decimal UInt64 values
+and a next offset. Pass the field name and an empty key path.

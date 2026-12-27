@@ -1,6 +1,6 @@
 # Native proof ABI phase A
 
-Swift, Kotlin and C/C++ hosts are paused until after 1.0.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
@@ -45,3 +45,9 @@ Free result and private tokens after use. Caller-owned copies remain the host's 
 The ABI allows at most 8 sessions, 2 live prepare/prove/verification calls, 64 ordinary result tokens, and 16 private tokens. Private configuration, proof responses, and results are capped at 1 MiB; descriptor and reply metadata at 64 KiB; and public parameters at the size for K = 25. A bundle has the limits of [the bundle format](portable-artifacts.md#canonical-representation-and-limits), because its trusted manifest digest already fixes every file size. The private `/prove` request carries the keys and the circuit of the bundle, so their sizes bound it. A request that is larger than the address space of the host returns `LIMIT`, and so does one whose buffer the host cannot reserve. A host that runs out of memory elsewhere can still be ended by the system. These are host/resource limits for this ABI, not compiler capability limits.
 
 This API's checks establish the retained verifier key's relation for the exact native statement. They do not prove a general connection from Lean source through compiler output to generated keys, nor audit the full native source or compiler. Bundle digests authenticate bytes only. The host remains responsible for source-certificate authority, native implementation/key generation, SRS ceremony relations, service authorization, and entropy quality. TypeScript/WASM, Kotlin, and Swift SDKs remain goals.
+
+## Buffer ownership
+
+For `noctium_native_bundle_reason`, a non-null destination needs writable space for the supplied capacity. The result describes the most recent bundle open on the calling thread.
+
+Keep typed call buffers live and disjoint until return. Read declared outputs with `noctium_native_advance` and release the owned session with `noctium_native_free`.

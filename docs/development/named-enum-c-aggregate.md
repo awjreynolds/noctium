@@ -1,8 +1,10 @@
 # Fieldless enum identities through the C aggregate codec
 
-This page describes a historical run with Compact 0.36.1 on
-[an earlier target](../guide/README.md#the-target-profile). Its commands require the
-original tool and target versions. The page does not report a current-target result.
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
+This page records a run with Compact 0.36.1 on
+[an earlier target](../guide/README.md#the-target-profile). Its commands need the
+original tool and target versions. This run gives no current-target result.
 
 Issue [#1979](https://github.com/awjreynolds/noctium/issues/1979) checks the
 compiler-emitted `NamedEnumMembers.RecipientKind` and

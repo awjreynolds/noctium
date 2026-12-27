@@ -128,7 +128,7 @@ A call without a `checkpoint` has one part. So does a call that fits into the gu
 
 A prepared call can be refused if the contract's state changes before it is sent. Prepare it again from the new state.
 
-A call whose condition is false can move no coin at all. The host must prepare such a call on the path without coins, like an entrypoint that has no coin statement. Today the path with coins refuses it with the general error `State`.
+Use `bind_shielded_call` for either outcome of a conditional payment. When both transaction parts have no offer, the host binds the proved call through ordinary funding. The same proof and contract state binding apply.
 
 ## Send a coin
 
@@ -199,16 +199,13 @@ A Cell, a List, a Set and the values of a Map can have the type `Coin`. A `Coin`
 These types work as the key of a Map of coins:
 
 - `Native`, `Bool`, `UInt` and `Bytes`
+- `OpaqueString`, `OpaqueBytes`, `JubjubPoint` and `JubjubScalar`
 - the field elements and points of Secp256k1, Secp256r1 and Curve25519
 - a record whose fields are `Native`, `Bool`, `UInt`, `Bytes` or `JubjubPoint`
 
-`OpaqueString`, `JubjubPoint`, `JubjubScalar` and `OpaqueBytes` do not work as the key of any Map, with coins or with other values:
+Maps with scalar values and Sets accept `OpaqueString`, `OpaqueBytes`, `JubjubPoint` and `JubjubScalar` keys. The same keys work in nested paths and flat key records. See [the collection cases](../../tests/OpaqueMapKeys.lean).
 
-- `OpaqueString`: the compiler refuses the declaration of the Map.
-- `JubjubPoint` and `JubjubScalar`: the compiler refuses the entrypoint that uses the key.
-- `OpaqueBytes`: the contract compiles. The runtime refuses it when it builds the state for the deployment.
-
-In each case there is no transaction, so nothing is sent.
+A plan with binary keys declares `compact-key-v1`. Every binary input in the plan uses the raw Compact atom. Empty keys are valid. Nonempty text and binary keys must end in a nonzero byte. Set `compactBinaryKeys` in the Lean evaluation context for these plans. Ordinary binary value storage keeps `suffix-01-v1`. The runtime refuses a plan combining binary keys with suffix-coded binary storage.
 
 ## Who refuses a repeated coin
 

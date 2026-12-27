@@ -34,7 +34,7 @@ still require `disclose` when they depend on private values.
 let adjusted := map([values], fun value => do
   let widened := cast(Native, value)
   let result := add(widened, offset)
-  prove boolNot(eq(result, 999))
+  assert boolNot(eq(result, 999)), "reserved result"
   return result
 end)
 ```

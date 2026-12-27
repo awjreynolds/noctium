@@ -20,6 +20,103 @@
     },
     "proofs": {
       "about": "Suites that make or check proofs with the public K9 to K17 parameters."
+    },
+    "paused-hosts": {
+      "about": "Swift, Kotlin/Android and standalone C/C++ clients. Shared Node ABI tests stay active.",
+      "pending": {
+        "reason": "Paused by the owner until after 1.0. See docs/development/paused-hosts.md.",
+        "issue": 99
+      },
+      "hosts": [
+        "swift",
+        "android",
+        "cpp"
+      ],
+      "paths": [
+        "sdk/swift/",
+        "sdk/android/",
+        "tests/device/ios/",
+        "docs/development/rust-swift-k7-statement-receipt.json",
+        "docs/development/composition-cpp-localnet-receipt.json",
+        "docs/development/private-claim-hosts-all-2026-12-18.json",
+        "docs/development/private-claim-hosts-all-2026-12-26.json",
+        "docs/development/native-scalar-hosts.json",
+        "docs/development/native-scalar-lost-reply.json",
+        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json",
+        "tests/swift-nested-field-bool-map-evidence.json",
+        "docs/development/swift-counter-snapshot-receipt.json",
+        "runtime/tests/swift_nested_set_fixture.rs",
+        "runtime/tests/swift_nested_fixed_byte_record_map_fixture.rs",
+        "runtime/tests/swift_generic_record_map_fixture.rs",
+        "runtime/tests/swift_bytes33_map_fixture.rs",
+        "runtime/tests/c-programs.json",
+        "runtime/tests/counting/"
+      ],
+      "checks": [
+        "packaged_swift_snapshot_pages",
+        "packaged_swift_and_rust_verify_one_scalar_witness_statement",
+        "packaged_cpp_and_rust_verify_the_same_scalar_witness_statement",
+        "public_address_control_smoke"
+      ],
+      "commands": [
+        "python3 -B scripts/run-c-programs.py",
+        "bash tests/public-address-control-smoke.sh",
+        "bash sdk/bridge/check-swift.sh",
+        "bash sdk/swift/test-package-targets.sh",
+        "bash sdk/swift/test-package.sh",
+        "bash scripts/paused-kotlin.sh",
+        "python3 -B -m unittest discover -s sdk/android/tests -p 'test_check_*.py'",
+        "bash tests/check-private-claim-retained-receipts.sh",
+        "bash tests/swift-snapshot-pages.sh",
+        "bash scripts/proofs/replay-swift-rust-k7.sh",
+        "cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --lib --crate-type cdylib && library=\"$CARGO_TARGET_DIR/debug/libnoctium_runtime.dylib\" && bash scripts/proofs/replay-cpp-rust-k7.sh \"$library\" \"$(shasum -a 256 < \"$library\" | cut -d\" \" -f1)\"",
+        "python3 -B scripts/proofs/replay-native-k7-audit.py --swift --android",
+        "python3 -B scripts/proofs/check-native-k7-audit.py native",
+        "python3 -B scripts/proofs/check-native-k7-audit.py native-loss"
+      ],
+      "python": [
+        "test_device_qualification",
+        "test_native_k7_android",
+        "test_native_k7_swift",
+        "test_native_k7_audit",
+        "test_native_k7_retained",
+        "test_native_k9_cpp",
+        "test_native_k9_android",
+        "test_swift_rust_record",
+        "test_private_claim_host_conformance",
+        "test_private_claim_host_reader",
+        "test_private_claim_hosts",
+        "test_private_claim_handoff",
+        "test_private_claim_native_handoff",
+        "test_private_claim_receipt_report",
+        "test_private_claim_receipt_batches",
+        "test_private_claim_receipt_retention",
+        "test_private_claim_evidence_join",
+        "test_private_claim_receipt_diagnostics",
+        "test_private_claim_advanced_head"
+      ],
+      "sdkReplayTests": [
+        "test_paused_report_sources",
+        "test_a_cpp_host_runs_the_library_that_its_report_digests",
+        "test_a_cpp_run_takes_the_compiler_from_its_bundle",
+        "test_the_cpp_report_digests_the_library_that_both_programs_load",
+        "test_the_native_audit_digests_the_library_that_its_cpp_host_loads",
+        "test_android_apps_link_the_archive_of_this_run_and_the_report_binds_it"
+      ],
+      "scripts": {
+        "tests/test_swift_rust_record.py": {
+          "runs": {},
+          "reason": "It looks for the cargo test command in scripts/proofs/replay-swift-rust-k7.sh and starts none."
+        }
+      },
+      "refresh": [
+        "python3 -B scripts/refresh-paused-hosts.py",
+        "python3 -B scripts/record-local-receipts.py docs/development/deep-opaque-bytes-list-swift-pages-receipt.json tests/swift-nested-field-bool-map-evidence.json docs/development/swift-counter-snapshot-receipt.json",
+        "python3 -B scripts/replay-live-receipts.py --cache \"$MIDNIGHT_PP\" composition-cpp-localnet-receipt"
+      ],
+      "scalarState": {
+        "callSha256": "b9d53274b33019c7e79589fa0111a57010d3f87bb2b4514876c541b4494bafca"
+      }
     }
   },
   "suites": {
@@ -966,6 +1063,7 @@
         "selected_entrypoint_association_mismatch_rejects_before_set_creation",
         "shared_directory_prefixes_require_consistent_casing_before_writing",
         "symlinks_in_sources_payloads_or_bundle_roots_reject",
+        "the_abi_role_only_accepts_the_native_header_name",
         "tool_release_label_and_source_revision_cannot_be_mixed",
         "typed_witness_role_bounds_apply_before_json_parse",
         "unicode_logical_names_reject_before_filesystem_normalization",
@@ -1301,160 +1399,169 @@
     "circuit_loading": {
       "group": "plain"
     },
-    "collection_reads": {
-      "group": "emitted",
-      "env": {
-        "NOCTIUM_LIST_HEAD_SCALAR_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/NativeScalarListMaybe.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_LIST_HEAD_RECORD_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/RecordListHeadMaybe.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_RECORD_MAP_KEY_PAGE_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/TypedRecordMapKey.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_FIXED_RECORD_MAP_PAGE_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/RootFixedByteRecordMap.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_FIXED_RECORD_MAP_PAGE_COMPACT": {
-          "tree": {
-            "compact.json": {
-              "compact": "root-fixed-byte-record-map.mjs"
+    "collection_reads": [
+      {
+        "group": "emitted",
+        "env": {
+          "NOCTIUM_LIST_HEAD_SCALAR_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/NativeScalarListMaybe.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
             }
           },
-          "select": "compact.json"
-        },
-        "NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/FixedByteRecordSet.lean",
-              "roles": [
-                "ledger"
-              ]
+          "NOCTIUM_LIST_HEAD_RECORD_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/RecordListHeadMaybe.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          },
+          "NOCTIUM_RECORD_MAP_KEY_PAGE_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/TypedRecordMapKey.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          },
+          "NOCTIUM_FIXED_RECORD_MAP_PAGE_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/RootFixedByteRecordMap.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          },
+          "NOCTIUM_FIXED_RECORD_MAP_PAGE_COMPACT": {
+            "tree": {
+              "compact.json": {
+                "compact": "root-fixed-byte-record-map.mjs"
+              }
             },
-            "compact.json": {
-              "compact": "fixed-byte-record-set.mjs"
-            }
-          }
-        },
-        "NOCTIUM_SET_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/NativeSet.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_RECORD_SET_COLLECTIONS_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/RecordSetCollections.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/ByteAlignedUInt128Cell.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_TYPED_RECORD_CELL_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/TypedRecordCell.lean",
-              "roles": [
-                "ledger"
-              ]
-            }
-          }
-        },
-        "NOCTIUM_MAP_ISEMPTY_COMPACT": {
-          "tree": {
-            "compact.json": {
-              "compact": "map-is-empty-parity.mjs"
+            "select": "compact.json"
+          },
+          "NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/FixedByteRecordSet.lean",
+                "roles": [
+                  "ledger"
+                ]
+              },
+              "compact.json": {
+                "compact": "fixed-byte-record-set.mjs"
+              }
             }
           },
-          "select": "compact.json"
-        },
-        "NOCTIUM_ANDROID_COLLECTION_PLAN": {
-          "tree": {
-            "": {
-              "emit": "sdk/android/tests/CollectionPages.lean",
-              "roles": [
-                "ledger"
-              ]
+          "NOCTIUM_SET_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/NativeSet.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
             }
           },
-          "select": "AndroidCollectionPages.inspect.impact.json"
-        },
-        "NOCTIUM_FIXED_BYTE_KEYS_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/FixedByteCollectionKeys.lean",
-              "roles": [
-                "ledger"
-              ]
+          "NOCTIUM_RECORD_SET_COLLECTIONS_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/RecordSetCollections.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
             }
+          },
+          "NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/ByteAlignedUInt128Cell.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          },
+          "NOCTIUM_TYPED_RECORD_CELL_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/TypedRecordCell.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          },
+          "NOCTIUM_MAP_ISEMPTY_COMPACT": {
+            "tree": {
+              "compact.json": {
+                "compact": "map-is-empty-parity.mjs"
+              }
+            },
+            "select": "compact.json"
+          },
+          "NOCTIUM_FIXED_BYTE_KEYS_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/FixedByteCollectionKeys.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          },
+          "NOCTIUM_BYTES33_PAGE_COMPACT": {
+            "tree": {
+              "compact.json": {
+                "compact": "fixed-byte-collection-keys.mjs"
+              }
+            },
+            "select": "compact.json"
           }
         },
-        "NOCTIUM_BYTES33_PAGE_COMPACT": {
-          "tree": {
-            "compact.json": {
-              "compact": "fixed-byte-collection-keys.mjs"
-            }
-          },
-          "select": "compact.json"
-        }
+        "only": [
+          "bytes33_map_pages_match_compact_after_overwrite",
+          "host_map_is_empty_matches_compact_after_updates",
+          "list_head_reads_source_emitted_scalar_and_record_snapshots",
+          "record_key_map_pages_sort_and_validate_typed_keys",
+          "record_key_map_pages_with_fixed_bytes_match_compact",
+          "source_emitted_cell_get_reads_u128_and_checked_record",
+          "source_emitted_fixed_byte_record_set_pages_match_compact",
+          "source_emitted_sets_support_native_and_checked_record_membership"
+        ]
       },
-      "only": [
-        "android_collection_snapshot_transitions",
-        "bytes33_map_pages_match_compact_after_overwrite",
-        "host_map_is_empty_matches_compact_after_updates",
-        "list_head_reads_source_emitted_scalar_and_record_snapshots",
-        "record_key_map_pages_sort_and_validate_typed_keys",
-        "record_key_map_pages_with_fixed_bytes_match_compact",
-        "source_emitted_cell_get_reads_u128_and_checked_record",
-        "source_emitted_fixed_byte_record_set_pages_match_compact",
-        "source_emitted_sets_support_native_and_checked_record_membership"
-      ]
-    },
+      {
+        "group": "paused-hosts",
+        "env": {
+          "NOCTIUM_ANDROID_COLLECTION_PLAN": {
+            "tree": {
+              "": {
+                "emit": "sdk/android/tests/CollectionPages.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            },
+            "select": "AndroidCollectionPages.inspect.impact.json"
+          }
+        },
+        "only": [
+          "android_collection_snapshot_transitions"
+        ]
+      }
+    ],
     "composed_receive_unshielded": {
       "group": "emitted",
       "env": {
@@ -2781,7 +2888,7 @@
       }
     ],
     "merkle_reads": {
-      "group": "emitted",
+      "group": "paused-hosts",
       "env": {
         "NOCTIUM_COLLECTION_CPP": {
           "tree": {
@@ -3642,10 +3749,6 @@
     "nested_set_snapshot_size_abi": {
       "group": "plain"
     },
-    "noctium-witness-web/--lib": {
-      "reason": "No job names the library tests of the browser witness package. They need no input.",
-      "issue": 2668
-    },
     "nominal_field_cells": {
       "group": "plain"
     },
@@ -3687,6 +3790,21 @@
             },
             "compact.json": {
               "compact": "nominal-uint-equality.mjs"
+            }
+          }
+        }
+      }
+    },
+    "numbered_set": {
+      "group": "emitted",
+      "env": {
+        "NOCTIUM_NUMBERED_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/NumberedMembers.lean",
+              "roles": [
+                "ledger"
+              ]
             }
           }
         }
@@ -4004,11 +4122,6 @@
     },
     "private_record_receipt": {
       "group": "keyed"
-    },
-    "private_record_stage_localnet": {
-      "reason": "It sends transactions to a local Midnight network, which no workflow starts.",
-      "issue": 99,
-      "startedBy": "docs/compatibility/native-live-recipes.json"
     },
     "profiles": {
       "group": "plain"
@@ -4670,6 +4783,14 @@
         "signature_results_refuse_another_key_message_or_signature"
       ]
     },
+    "skipped_reads": {
+      "group": "proofs",
+      "env": {
+        "NOCTIUM_SKIPPED_READS_PROOF_PARAMETERS": {
+          "external": "K9_SRS"
+        }
+      }
+    },
     "state_layout": {
       "group": "plain"
     },
@@ -4782,41 +4903,98 @@
         "structured_helper_binds_guarded_bytes32_map_effects_and_returns"
       ]
     },
-    "swift_bytes33_map_fixture": {
-      "group": "emitted",
-      "env": {
-        "NOCTIUM_FIXED_BYTE_KEYS_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/FixedByteCollectionKeys.lean",
-              "roles": [
-                "ledger"
-              ]
+    "swift_bytes33_map_fixture": [
+      {
+        "group": "emitted",
+        "env": {
+          "NOCTIUM_FIXED_BYTE_KEYS_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/FixedByteCollectionKeys.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
             }
           }
-        }
-      }
-    },
-    "swift_generic_record_map_fixture": {
-      "group": "emitted",
-      "env": {
-        "NOCTIUM_GENERIC_RECORD_MAP_DIR": {
-          "tree": {
-            "": {
-              "emit": "tests/modules/GenericRecordMap.lean",
-              "roles": [
-                "ledger"
-              ]
+        },
+        "only": [
+          "runtime_bytes33_map_fixture_matches_compact_and_rejects_bad_digest"
+        ]
+      },
+      {
+        "group": "paused-hosts",
+        "env": {
+          "NOCTIUM_FIXED_BYTE_KEYS_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/FixedByteCollectionKeys.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
             }
           }
-        }
+        },
+        "only": [
+          "swift_bytes33_map_fixture_matches_compact_and_rejects_bad_digest"
+        ]
       }
-    },
-    "swift_nested_fixed_byte_record_map_fixture": {
-      "group": "plain"
-    },
+    ],
+    "swift_generic_record_map_fixture": [
+      {
+        "group": "emitted",
+        "env": {
+          "NOCTIUM_GENERIC_RECORD_MAP_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/modules/GenericRecordMap.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          }
+        },
+        "only": [
+          "runtime_generic_record_map_fixture_matches_compact_and_rejects_bad_pages"
+        ]
+      },
+      {
+        "group": "paused-hosts",
+        "env": {
+          "NOCTIUM_GENERIC_RECORD_MAP_DIR": {
+            "tree": {
+              "": {
+                "emit": "tests/modules/GenericRecordMap.lean",
+                "roles": [
+                  "ledger"
+                ]
+              }
+            }
+          }
+        },
+        "only": [
+          "swift_generic_record_map_fixture_matches_compact_and_rejects_bad_pages"
+        ]
+      }
+    ],
+    "swift_nested_fixed_byte_record_map_fixture": [
+      {
+        "group": "plain",
+        "only": [
+          "runtime_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages"
+        ]
+      },
+      {
+        "group": "paused-hosts",
+        "only": [
+          "swift_nested_fixed_byte_record_map_matches_compact_and_rejects_bad_pages"
+        ]
+      }
+    ],
     "swift_nested_set_fixture": {
-      "group": "plain"
+      "group": "paused-hosts"
     },
     "ticket_pair": {
       "reason": "Its live tests send transactions to a local Midnight network, which no workflow starts. Its audit test reads the record of such a run. scripts/proofs/replay-ticket-pair.py --live starts both.",
@@ -5225,11 +5403,11 @@
           "issue": 2668
         },
         "packaged_cpp_and_rust_verify_the_same_scalar_witness_statement": {
-          "reason": "It starts a packaged C++ host. No workflow builds that package together with this test.",
+          "reason": "Paused until after 1.0. The paused-hosts group owns the packaged replay.",
           "issue": 99
         },
         "packaged_swift_and_rust_verify_one_scalar_witness_statement": {
-          "reason": "It starts a packaged Swift host. No workflow builds that package together with this test.",
+          "reason": "Paused until after 1.0. The paused-hosts group owns the packaged replay.",
           "issue": 87
         }
       }
@@ -5429,7 +5607,7 @@
           "reads_pair_claims_initial_and_written_uint8_bounds",
           "rejects_out_of_range_uint8_and_digest_mismatches",
           "rejects_malformed_pair_plan_bindings_and_schema_versions",
-          "rejects_schema_two_collection_size"
+          "collection_size_requires_schema_two_without_shared_bindings"
         ]
       }
     },
@@ -5577,10 +5755,6 @@
       "runs": {},
       "reason": "It writes cargo test commands into small example workflows and starts none."
     },
-    "tests/test_swift_rust_record.py": {
-      "runs": {},
-      "reason": "It looks for the cargo test command in scripts/proofs/replay-swift-rust-k7.sh and starts none."
-    },
     "tests/test_workflow_files.py": {
       "runs": {},
       "reason": "It writes cargo test commands into small example workflows and starts none."
@@ -5602,6 +5776,14 @@
     }
   },
   "tests": {
+    "private_record_stage_localnet": [
+      {
+        "names": ["private_record_stage_commits_once_after_finality"],
+        "reason": "This test sends transactions to a local Midnight network.",
+        "issue": 99,
+        "startedBy": "docs/compatibility/native-live-recipes.json"
+      }
+    ],
     "--example sdk_private_claim_receipt_audit": [
       {
         "names": [
@@ -5612,6 +5794,15 @@
       }
     ],
     "--lib": [
+      {
+        "names": [
+          "assembly::prepared_callee::tests::prepared_move_binds_parent_state_key_and_single_result",
+          "localnet::tests::prepared_move::prepared_move_finalizes_and_checks_recovery_without_private_writes"
+        ],
+        "reason": "The prepared call checks use published parameters, emitted ContractCaller bundles and a funded disposable ledger.",
+        "issue": 99,
+        "startedBy": "scripts/proofs/replay-prepared-move.sh"
+      },
       {
         "names": [
           "localnet::tests::sdk_pair_deployment::sdk_pair_deployment_bundle_preflight",
@@ -5782,6 +5973,22 @@
         "reason": "Needs a running local Ledger 10 node, which no workflow starts. node scripts/localnet10/coins.mjs makes the bundles, starts the node and runs it.",
         "issue": 99,
         "startedBy": "scripts/localnet10/coins.mjs"
+      },
+      {
+        "names": [
+          "localnet::tests::aggregate_state::aggregate_state_matches_compact_bytes",
+          "localnet::tests::aggregate_state::constructor_merkle_matches_compact_bytes",
+          "localnet::tests::aggregate_state::constructor_loops_match_compact",
+          "localnet::tests::aggregate_state::numbered_members_match_compact",
+          "localnet::tests::aggregate_state::ledger_locals_keep_the_first_read",
+          "localnet::tests::aggregate_state::ledger_loops_preserve_read_order",
+          "localnet::tests::aggregate_state::implicit_defaults_match_compact",
+          "localnet::tests::live_contract::raise_after_an_intervening_call",
+          "localnet::tests::live_contract::lower_after_an_intervening_call"
+        ],
+        "reason": "Needs authenticated bundles and a funded local Ledger 10 node.",
+        "issue": 99,
+        "startedBy": "scripts/localnet10/compact-gaps.sh"
       },
       {
         "names": [

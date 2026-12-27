@@ -24,7 +24,7 @@ The check stops when it meets a file that it cannot read. A code file must be UT
 These stay allowed:
 
 - shebang, SPDX and copyright lines
-- documentation of a public item: `/-- -/`, `///`, `/** */`, a docstring, and one module text before the first declaration
+- one adjacent, checkable sentence above each [listed core function](../review/core-promises.txt), using Lean `/-- -/` or Rust `///`. The base comparison checks new public documentation in Noctium and runtime/src. Existing documentation stays under the previous baseline.
 - the expected message of `#guard_msgs`
 - text that a tool requires: the version after a pinned action, `# shellcheck source=`, and `@ts-expect-error` in a test
 
@@ -54,6 +54,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `vague-refusal` | `assert.throws(call)`, `assert.throws(call, TypeError)`, `assert.throws(call, "text")`, `assertRaises(ValueError)` without a look at the error | the test passes for the wrong reason |
 | `stand-in` | a mock or simulator in a script that is no unit test, or in a record that says it is live | it is no evidence |
 | `comparison-evidence` | a comparison with Compact's in-process runtime that writes to an `evidence` path, or whose result does not say what it is | a comparison in Compact's in-process runtime passes for release evidence |
+| `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
 | `unpublished-version` | what `check-midnight-versions.py` refuses | we name a version that does not exist |
@@ -144,8 +145,8 @@ uv run --project scripts/code_rules python -B tests/test_code_rules.py
 - `either-outcome` does not know that an earlier line checked the result. Use `match` with both outcomes there.
 - `unknown-feature` does not follow a variable, but it reads the text given to a variable named `features`.
 - `comparison-evidence` finds a record by the name of its program in the text. It reads `tests/`, not the receipts in `docs/development/` that also cite a comparison.
-- `relabelled-record` believes a mark. It cannot tell that somebody typed a new date by hand, or put a passed case with its own time in the place of a failed one.
-- `relabelled-record` lets a removed named value, such as one case of an object of cases, pass when another value in the same object has a new mark.
+- `relabelled-record` believes a mark. It cannot tell that somebody typed a new date by hand.
+- `relabelled-record` pairs named list items by name. Removing a case from a list or a keyed object requires a new mark outside the cases. Unnamed list items still pair by position after exact matches.
 - A record without marks may lose its meaning in other ways: a changed result passes there. Text and binary records are not compared.
 - A record that is deleted as a whole is not reported.
 - `stand-in` refuses a record only when it names the stand-in.

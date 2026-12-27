@@ -65,9 +65,9 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Host | Noctium execution path | Compact 0.38.0 compiler output |
 | --- | --- | --- |
 | Rust | ✓ Native witness runtime and client. Optional per-contract Rust wrappers. [Rust witness guide](../development/typed-witnesses.md) | n/a |
-| C / C++ | ✓ C ABI and C++ witness execution. [Guide](../development/typed-witness-qualification.md) | n/a |
-| Kotlin / Android | ✓ Native library for arm64. [Android guide](../development/android-witness-sdk.md) | n/a |
-| Swift / Apple | ✓ Native library for macOS and iOS. [Swift guide](../development/swift-witness-sdk.md) | n/a |
+| C / C++ | [paused](../development/paused-hosts.md) | n/a |
+| Kotlin / Android | [paused](../development/paused-hosts.md) | n/a |
+| Swift / Apple | [paused](../development/paused-hosts.md) | n/a |
 | TypeScript / web | ✓ WASM witness execution and proving. [Web guide](../development/web-witness-sdk.md) | ✓ Generated JavaScript execution and TypeScript witness declarations. [Witness guide](https://docs.midnight.network/guides/private-state-witnesses) |
 
 Noctium's host-neutral witness plan serves these runtimes. The OpenZeppelin timing command emits that plan and generates zero SDK bindings. [Benchmark](../development/oz-compile-performance.md)

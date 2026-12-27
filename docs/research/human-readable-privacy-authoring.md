@@ -54,7 +54,7 @@ Consequently, this accepted relation reveals the entire secret:
 ```lean
 private secret : UInt 8
 public expected : UInt 8
-assert eq(secret, expected)
+assert eq(secret, expected), "secret does not match expected"
 ```
 
 The circuit's successful proof establishes equality with the public number. A Boolean access check reveals less, but still reveals a predicate. Repeated chosen thresholds or guesses also create a query channel when an observer sees outcomes.
@@ -64,7 +64,7 @@ The current PrivateClaim binds a computed private-derived nullifier to an alread
 Recommended new source spelling:
 
 ```lean
-prove eq(computedNullifier, suppliedNullifier)
+assert eq(computedNullifier, suppliedNullifier), "computedNullifier does not match suppliedNullifier"
 ```
 
 Treat `prove` as an explicit acceptance claim and lower it to the existing constraint plus source policy metadata. Require this spelling for private-dependent, author-written assertions or requirements in the new ergonomic surface. Retain legacy `assert` semantics for compatibility. This is a circuit constraint declaration, not a Lean theorem tactic or an assertion about a theorem already proved. `prove p` authorizes learning that `p` holds on acceptance. It does not declassify the operands, publish the Boolean on rejection, or authorize privately guarded ledger writes.
@@ -202,8 +202,8 @@ noctium_witness_circuit advanceCounter where
   public expected : UInt 8
   read private Wallet.saved as previous
   let next : UInt 8 := witness nextValue(previous)
-  prove eq(next, cast(UInt 8, add(previous, uint(1))))
-  prove eq(next, expected)
+  assert eq(next, cast(UInt 8, add(previous, uint(1)))), "private counter must increase by one"
+  assert eq(next, expected), "next does not match expected"
   stage Wallet.saved := next
   output nextCount : UInt 8 := expected
 end
@@ -212,7 +212,7 @@ noctium_contract CounterReceipt where
   cell count : UInt 8
   entry advance uses advanceCounter where
     read count as current
-    require eq(add(current, uint(1)), expected)
+    assert eq(add(current, uint(1)), expected), "counter does not match expected increment"
     write count := nextCount
   end
 end

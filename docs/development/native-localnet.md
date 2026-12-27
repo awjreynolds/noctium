@@ -7,5 +7,5 @@ and digests of that run.
 
 This run is no evidence for the current target. The harness that assembled it has
 been removed, and the source file has changed since. To run the claim on the current
-target, use the [local claim guide](../guide/local-claim.md). The
+target, use the [local claim guide](local-claim.md). The
 [native contract page](native-contract.md) has the separate commands.

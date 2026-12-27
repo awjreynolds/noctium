@@ -1,0 +1,29 @@
+# Token cheat sheet
+
+| You want to | Write | Meaning |
+| --- | --- | --- |
+| Take an input | `public account : UInt 8` | Everyone sees a number from 0 to 255 |
+| Keep an input local | `private bonus : UInt 8` | One call supplies the value |
+| Publish a sum | `disclose(add(base, bonus))` | Review what the total reveals |
+| Store a value | `cell reserve : UInt 16` | One public number from 0 to 65,535 |
+| Store balances | `map balances : UInt 8 => UInt 16` | Account number to balance |
+| Set the initial supply | `initialize reserve := 100` | Inside the constructor |
+| Read a cell | `read reserve as left` | Use the name for the rest of the entry |
+| Test for absence | `missing(balances[account])` | A zero balance still counts as present |
+| Guard a write | `assert amount <= left, "reserve too low"` | Refuse if false |
+| Credit an account | `insert balances[account] := amount` | Replaces an existing balance |
+| Spend | `write reserve := sub(left, amount)` | Refuse underflow |
+| Name a public result | `output amount : UInt 16 := disclose(add(base, bonus))` | Publish the total |
+| Check membership | `member balances[account] as claimed` | Bind a Boolean |
+| Skip an unsafe write | `when amount <= left write reserve := sub(left, amount)` | Evaluate only when covered |
+| Fix an address | `sealed cell registry : Bytes32` | Set once in the constructor |
+| Run tests | `noctium test` | Run source tests and replay from page 5 |
+| Expect success | `let a ← call (← Token.deploy) (claim 7 9 3)` | Start fresh and save the new state |
+| Expect refusal | `let b ← refuse a "already claimed" (claim 7 4 1)` | Check the reason and keep state |
+| Close a block | `end` | One for each `where` |
+
+Use `eq(a, b)` for equality. Sums grow wider. A cast such as `cast(UInt 8, total)` refuses totals above 255. Keep balances unsigned. Field arithmetic wraps.
+
+Start with the first error in [your file](first.md). Read the line and column after the filename. An error on the next declaration often means a missing `end` above. If the first circuit is unknown, check both opening lines.
+
+[Back to the guide](README.md)

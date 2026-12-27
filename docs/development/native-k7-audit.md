@@ -1,5 +1,7 @@
 # Native transaction recovery
 
+Swift, Kotlin/Android and standalone C/C++ hosts are [paused until after 1.0](paused-hosts.md). Their results apply only to the recorded targets. Node still uses the shared C ABI.
+
 Four native hosts deploy the same bundle and call `TypedWitness.ScalarWitness.claim`,
 each on its own disposable node. Each host restores the original transaction and checks
 the expected private value after finality.

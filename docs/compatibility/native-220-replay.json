@@ -468,84 +468,89 @@
       }
     },
     "C-ADT-COUNTER-READ": {
-      "state": "failed on current source",
-      "steps": 16,
-      "receipts": {
-        "docs/development/swift-counter-snapshot-receipt.json": {
-          "live": false,
-          "state": "identical",
-          "matched": {
-            "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.impact.json"
-            ],
-            "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.zkir"
-            ]
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 16,
+        "receipts": {
+          "docs/development/swift-counter-snapshot-receipt.json": {
+            "live": false,
+            "state": "identical",
+            "matched": {
+              "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.impact.json"
+              ],
+              "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.zkir"
+              ]
+            },
+            "unmatched": [],
+            "reproducedBy": "packaged_swift_snapshot_pages"
           },
-          "unmatched": [],
-          "reproducedBy": "packaged_swift_snapshot_pages"
+          "docs/development/native-counter-read-reset-localnet-receipt.json": {
+            "live": true,
+            "state": "identical",
+            "matched": {
+              "09f1706d93ab15dee2e4002b029266862b3751301bdf683f430a7b39722a82d6": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.bump.zkir"
+              ],
+              "1020c753be6e8811ecf60d4ffc0008c7570242da4a5b3550729ad44b47ecb90f": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.bump.impact.json"
+              ],
+              "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.impact.json"
+              ],
+              "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readCounters.zkir"
+              ],
+              "5463ac5070e20e6892f41c4a9c9c10779da16ed89dc74cad17654a494b7e6912": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.guarded.zkir"
+              ],
+              "a1419b49f232d8b2fc4b9317789a3264f1b394a2d43d4546a41961122fb7f843": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.reduce.impact.json"
+              ],
+              "bccf5effaa47ffb90fdb1f00561c75b4ac99fd4238af8ce2c3ca12e796fd4b0d": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.reduce.zkir"
+              ],
+              "be42ad58b558ee325d3a9bf19a141a7e71d004c704cbc5aec4201cb8db21c75b": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.resetCounters.zkir"
+              ],
+              "c1b444cc554db6ce5f9b71f620ce6acce33c39d779fc9fdab206651257f791a8": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.resetCounters.impact.json"
+              ],
+              "d0e04606168d429012ae6164cc6c81d7f4ba6eadb1b9b5dbf3cf48a5dde9e83c": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.guarded.impact.json"
+              ],
+              "f1bdf3ad56a3236717e99e82f11434f2182b37b2391cec7f54b830472d6bc812": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readTotal.zkir"
+              ],
+              "fd9fd7674b35e3fa8165a678f3f08ca94af1d6e5f5fe54e5fb5b15914a37cb53": [
+                "tests/NativeCounter.lean",
+                "NativeCounter.readTotal.impact.json"
+              ]
+            },
+            "unmatched": []
+          }
         },
-        "docs/development/native-counter-read-reset-localnet-receipt.json": {
-          "live": true,
-          "state": "identical",
-          "matched": {
-            "09f1706d93ab15dee2e4002b029266862b3751301bdf683f430a7b39722a82d6": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.bump.zkir"
-            ],
-            "1020c753be6e8811ecf60d4ffc0008c7570242da4a5b3550729ad44b47ecb90f": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.bump.impact.json"
-            ],
-            "146553d5ee4c493d8e7bb8d033baacaa66e2cf83baf053a56959006036c63c2e": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.impact.json"
-            ],
-            "533ec134190bdaaa3369e7333e3c99b9408b796a3c7e6345faf7300d559750d0": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readCounters.zkir"
-            ],
-            "5463ac5070e20e6892f41c4a9c9c10779da16ed89dc74cad17654a494b7e6912": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.guarded.zkir"
-            ],
-            "a1419b49f232d8b2fc4b9317789a3264f1b394a2d43d4546a41961122fb7f843": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.reduce.impact.json"
-            ],
-            "bccf5effaa47ffb90fdb1f00561c75b4ac99fd4238af8ce2c3ca12e796fd4b0d": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.reduce.zkir"
-            ],
-            "be42ad58b558ee325d3a9bf19a141a7e71d004c704cbc5aec4201cb8db21c75b": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.resetCounters.zkir"
-            ],
-            "c1b444cc554db6ce5f9b71f620ce6acce33c39d779fc9fdab206651257f791a8": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.resetCounters.impact.json"
-            ],
-            "d0e04606168d429012ae6164cc6c81d7f4ba6eadb1b9b5dbf3cf48a5dde9e83c": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.guarded.impact.json"
-            ],
-            "f1bdf3ad56a3236717e99e82f11434f2182b37b2391cec7f54b830472d6bc812": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readTotal.zkir"
-            ],
-            "fd9fd7674b35e3fa8165a678f3f08ca94af1d6e5f5fe54e5fb5b15914a37cb53": [
-              "tests/NativeCounter.lean",
-              "NativeCounter.readTotal.impact.json"
-            ]
-          },
-          "unmatched": []
-        }
-      },
-      "needs": [
-        "fix the failing check: packaged_swift_snapshot_pages"
-      ]
+        "needs": [
+          "fix the failing check: packaged_swift_snapshot_pages"
+        ]
+      }
     },
     "C-ADT-COUNTER-RESETTODEFAULT": {
       "state": "receipts match identical artifacts",
@@ -2428,93 +2433,98 @@
       }
     },
     "C-ADT-LIST-ITERATOR": {
-      "state": "failed on current source",
-      "steps": 46,
-      "receipts": {
-        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": {
-          "live": false,
-          "state": "identical",
-          "matched": {
-            "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.zkir"
-            ],
-            "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.zkir"
-            ],
-            "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.impact.json"
-            ],
-            "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.impact.json"
-            ],
-            "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.zkir"
-            ],
-            "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.zkir"
-            ],
-            "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.impact.json"
-            ],
-            "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.impact.json"
-            ]
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 46,
+        "receipts": {
+          "docs/development/deep-opaque-bytes-list-c-pages-receipt.json": {
+            "live": false,
+            "state": "identical",
+            "matched": {
+              "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.zkir"
+              ],
+              "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.zkir"
+              ],
+              "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.impact.json"
+              ],
+              "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.impact.json"
+              ],
+              "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.zkir"
+              ],
+              "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.zkir"
+              ],
+              "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.impact.json"
+              ],
+              "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.impact.json"
+              ]
+            },
+            "unmatched": [],
+            "reproducedBy": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group"
           },
-          "unmatched": [],
-          "reproducedBy": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group"
+          "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": {
+            "live": false,
+            "state": "identical",
+            "matched": {
+              "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.zkir"
+              ],
+              "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.zkir"
+              ],
+              "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.impact.json"
+              ],
+              "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.pop.impact.json"
+              ],
+              "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.inspect.zkir"
+              ],
+              "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.zkir"
+              ],
+              "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.push.impact.json"
+              ],
+              "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
+                "tests/DeepOpaqueBytesList.lean",
+                "DeepOpaqueBytesList.clear.impact.json"
+              ]
+            },
+            "unmatched": [],
+            "reproducedBy": "packaged_swift_snapshot_pages"
+          }
         },
-        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json": {
-          "live": false,
-          "state": "identical",
-          "matched": {
-            "150c392f4c8b7223fb63c6f0a3a34e0cd2998c570c48baac13e9d3336120c970": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.zkir"
-            ],
-            "26228f2bce2c8fc997affd6b78d5d55bb0fefab32a3e6858b7eca5b5f4a4e12f": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.zkir"
-            ],
-            "49621551f96b4e99854e99f833e2903702c0638df4a2c516702c23f94fc662d3": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.impact.json"
-            ],
-            "54130c7dac555e323322c53b092dd03cc2ebe33e25d3c01dabfdbffca39ac97c": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.pop.impact.json"
-            ],
-            "69378c7b25f55b07b04f79de8842173cc1e0e3f3b4852cbbff273d5ddad275c9": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.inspect.zkir"
-            ],
-            "cb66566f913c6327c4586bb666594ff04b0ed9dff10879a2c7f2a13cec63b2c0": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.zkir"
-            ],
-            "e18aaab48804677cb9e1cad53c1bb3d030910aca3dc51cb5263ca9c5b9e78d18": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.push.impact.json"
-            ],
-            "fbef845f2849f38fa6f6406f7b5d47fe6df38cd91e3de13741009fe6b72a3a4d": [
-              "tests/DeepOpaqueBytesList.lean",
-              "DeepOpaqueBytesList.clear.impact.json"
-            ]
-          },
-          "unmatched": [],
-          "reproducedBy": "packaged_swift_snapshot_pages"
-        }
-      },
-      "needs": [
-        "fix the failing check: packaged_swift_snapshot_pages"
-      ]
+        "needs": [
+          "fix the failing check: packaged_swift_snapshot_pages"
+        ]
+      }
     },
     "C-ADT-LIST-LENGTH": {
       "state": "receipts match identical artifacts",
@@ -3098,22 +3108,27 @@
       }
     },
     "C-ADT-MAP-ITERATOR": {
-      "state": "failed on current source",
-      "steps": 35,
-      "receipts": {
-        "tests/swift-nested-field-bool-map-evidence.json": {
-          "live": false,
-          "state": "different",
-          "matched": {},
-          "unmatched": [
-            "sourceSha256.sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json"
-          ],
-          "reproducedBy": "packaged_swift_snapshot_pages"
-        }
-      },
-      "needs": [
-        "fix the failing check: packaged_swift_snapshot_pages"
-      ]
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 35,
+        "receipts": {
+          "tests/swift-nested-field-bool-map-evidence.json": {
+            "live": false,
+            "state": "different",
+            "matched": {},
+            "unmatched": [
+              "sourceSha256.sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json"
+            ],
+            "reproducedBy": "packaged_swift_snapshot_pages"
+          }
+        },
+        "needs": [
+          "fix the failing check: packaged_swift_snapshot_pages"
+        ]
+      }
     },
     "C-ADT-MAP-LOOKUP": {
       "state": "receipts match identical artifacts",
@@ -4184,23 +4199,28 @@
       }
     },
     "C-ARTIFACT-HOST": {
-      "state": "failed on current source",
-      "steps": 13,
-      "receipts": {
-        "docs/development/rust-swift-k7-statement-receipt.json": {
-          "live": false,
-          "state": "different",
-          "matched": {},
-          "unmatched": [
-            "circuitSha256"
-          ]
-        }
-      },
-      "needs": [
-        "fix the failing check: packaged_cpp_and_rust_verify_the_same_scalar_witness_statement",
-        "fix the failing check: packaged_swift_and_rust_verify_one_scalar_witness_statement",
-        "repeat the local run in docs/development/rust-swift-k7-statement-receipt.json: different"
-      ]
+      "state": "paused",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "failed on current source",
+        "steps": 13,
+        "receipts": {
+          "docs/development/rust-swift-k7-statement-receipt.json": {
+            "live": false,
+            "state": "different",
+            "matched": {},
+            "unmatched": [
+              "circuitSha256"
+            ]
+          }
+        },
+        "needs": [
+          "fix the failing check: packaged_cpp_and_rust_verify_the_same_scalar_witness_statement",
+          "fix the failing check: packaged_swift_and_rust_verify_one_scalar_witness_statement",
+          "repeat the local run in docs/development/rust-swift-k7-statement-receipt.json: different"
+        ]
+      }
     },
     "C-ARTIFACT-LEDGER": {
       "state": "receipts match identical artifacts",
@@ -5088,9 +5108,14 @@
       "receipts": {}
     },
     "C-STDLIB-CONTRACTADDRESS": {
-      "state": "replayed on current source",
-      "steps": 17,
-      "receipts": {}
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "replayed on current source",
+        "steps": 17,
+        "receipts": {}
+      }
     },
     "C-STDLIB-CREATEZSWAPINPUT": {
       "state": "replayed on current source",
@@ -5897,9 +5922,14 @@
       "receipts": {}
     },
     "C-STDLIB-PUBLICADDRESS": {
-      "state": "replayed on current source",
-      "steps": 18,
-      "receipts": {}
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "replayed on current source",
+        "steps": 18,
+        "receipts": {}
+      }
     },
     "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": {
       "state": "stale, needs a new receipt",
@@ -6512,7 +6542,10 @@
     "C-STDLIB-SHIELDEDBURNADDRESS": {
       "state": "replayed on current source",
       "steps": 7,
-      "receipts": {}
+      "receipts": {},
+      "blockedBy": [
+        "C-STDLIB-CONTRACTADDRESS"
+      ]
     },
     "C-STDLIB-SHIELDEDCOININFO": {
       "state": "replayed on current source",
@@ -7036,9 +7069,14 @@
       "receipts": {}
     },
     "C-STDLIB-USERADDRESS": {
-      "state": "replayed on current source",
-      "steps": 18,
-      "receipts": {}
+      "state": "needs replay",
+      "steps": 0,
+      "receipts": {},
+      "history": {
+        "state": "replayed on current source",
+        "steps": 18,
+        "receipts": {}
+      }
     },
     "C-STDLIB-ZSWAPCOINPUBLICKEY": {
       "state": "replayed on current source",

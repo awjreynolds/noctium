@@ -193,8 +193,8 @@ checks the selected target, contract, entrypoint, circuit filename, caller
 return, ten ordered read declarations, eight guards and 34 operations. The
 replay rejects ten changes across those fields. Given both checked artifacts,
 the machine theorem uses reconstructed operands and requires matching
-entering records. The decoder leaves the constructor, state declarations
-and embedded circuit body uninterpreted. The machine theorem starts with
+entering records. The decoder checks all 12 state slots against the source and leaves the
+constructor and embedded circuit body uninterpreted. The machine theorem starts with
 a satisfying assignment. The source theorem below supplies one.
 
 The [source encoder](../../proofs/ConfidentialTokenBurnSourceState.lean)
@@ -1065,7 +1065,7 @@ The [full successor theorem](../../proofs/ConfidentialTokenBurnFromFullSuccessor
 starts from checked Impact and ZKIR bytes. The [Impact decoder](../../proofs/ConfidentialTokenBurnFromImpactBytes.lean)
 checks the target, entrypoint, 25 read declarations, 18 guards, 93 operations
 and public caller reference. Ten altered files fail this check. The decoder
-does not interpret the constructor, state metadata or embedded circuit.
+checks all 12 state slots against the source. It skips the constructor and embedded circuit.
 
 Given a successful source call, encoded state, checked arguments, the production
 field modulus and successful witness preparation, Lean derives all 11 escrow
@@ -1463,7 +1463,7 @@ rows already make. The removal test skips them.
 
 `check` runs as compiled Lean on fresh bytes, so its result is not a kernel theorem.
 It compares the plan's `returns` section with the source declaration but does not
-evaluate it. The plan's `state`, `constructor` and `circuit` sections are not decoded.
+evaluate it. The decoder compares the ordered `state` declarations with the source and skips `constructor` and `circuit`.
 The Impact machine is a model without gas, caching or serialization. The check refuses a
 circuit above 96 KiB and a plan above 160 KiB. The `transferFrom` files have 97,112 and
 146,740 bytes, so its circuit is within 1,192 bytes of the limit.
