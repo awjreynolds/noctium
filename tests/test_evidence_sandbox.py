@@ -32,7 +32,6 @@ class Sandbox(shared.Worlds):
         self.assertEqual((world.root / "a").read_text(), "old\n")
 
 
-@unittest.skipUnless(sys.platform == "darwin", "macOS file recorder")
 class ProofPasses(shared.Worlds):
     def checkout(self, extra=""):
         world = self.world({"R6-e": node(), "R6-j": node("R6-e", overlap=["tree"])}, {
