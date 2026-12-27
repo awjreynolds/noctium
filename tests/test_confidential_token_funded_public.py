@@ -325,7 +325,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
 
             with mock.patch.dict(prepare.__globals__, run=run,
                                  validate_toolchain=lambda: None,
-                                 committed_compiler=lambda *_inputs: None):
+                                 committed_compiler=lambda *_inputs, proof: self.assertTrue(proof)):
                 with self.assertRaisesRegex(StopIteration, "^caller import checked$"):
                     prepare(env, work)
             self.assertEqual(env, {"LEAN_PATH": "previous", "CARGO_TARGET_DIR": str(target)})

@@ -501,7 +501,7 @@ def prepare_bundles(env: dict[str, str], work: Path) -> tuple[dict[str, dict], P
     run(["lake", "build", "Noctium:shared", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
          "Noctium.Semantics", "noctium"], env=env, timeout=1800, label="compiler build")
     compiler = committed_compiler(
-        ROOT, *(path.relative_to(ROOT) for path in (TOKEN_SOURCE, CALLER_SOURCE, PROFILE)))
+        ROOT, *(path.relative_to(ROOT) for path in (TOKEN_SOURCE, CALLER_SOURCE, PROFILE)), proof=True)
 
     # The caller imports the token. Build that import from this checkout and
     # prefer it to any existing example module, including on a warm builder.
