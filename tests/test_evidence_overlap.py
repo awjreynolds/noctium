@@ -55,7 +55,7 @@ class World:
     def git(self, *args):
         return subprocess.check_output(["git", *args], cwd=self.root, text=True).strip()
 
-    def run(self, free=100 * GIB):
+    def run(self, free=100 * GIB, source="source"):
         plan = overlap.Overlap(self.graph, lambda name: self.owners.get(name, set()), self.sandboxed)
         usage = type("Usage", (), {"free": free})
         environment = {"MARKS": str(self.marks)}
@@ -63,7 +63,7 @@ class World:
                 patch.object(SCOPE["shutil"], "disk_usage", return_value=usage), \
                 patch.dict(os.environ, environment), redirect_stdout(io.StringIO()) as out:
             order = RUN["dependency_order"](self.graph)
-            RUN["schedule"](self.graph, order, "source", self.root / "build", False, plan)
+            RUN["schedule"](self.graph, order, source, self.root / "build", False, plan)
         self.rows = {row.split("\t")[0]: row.split("\t")[1:] for row in out.getvalue().splitlines()[1:]}
         return {name: row[0] for name, row in self.rows.items()}
 
@@ -204,6 +204,24 @@ class Scheduler(unittest.TestCase):
                             "R2": "meet R1; until git cat-file -e HEAD~1 2>/dev/null; do sleep .02; done"})
         self.assertEqual(world.run(), {"R1": "FAILED", "R2": "FAILED"})
         self.assertIn("HEAD changed", world.detail("R2"))
+
+    def test_a_resume_in_the_same_session_repeats_only_what_changed(self):
+        graph = {"R1": node(outputs=["a"], port=41944), "R2": node("R1", review=True, review_inputs=["ANSWER"]),
+                 "R3": node("R2")}
+        world = self.world(graph, {})
+        passed, skipped = dict.fromkeys(graph, "PASS"), dict.fromkeys(graph, "SKIP")
+        with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="one", ANSWER="yes"):
+            self.assertEqual(world.run(), passed)
+            self.assertEqual(world.run(), skipped)
+            self.assertEqual(world.run(source="a changed script"), passed)
+            with patch.dict(os.environ, ANSWER="no"):
+                self.assertEqual(world.run(source="a changed script"), {"R1": "SKIP", "R2": "PASS", "R3": "PASS"})
+            with patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="two"):
+                self.assertEqual(world.run(), passed)
+        with patch.dict(os.environ, ANSWER="yes"):
+            os.environ.pop("NOCTIUM_REFRESH_SESSION", None)
+            self.assertEqual(world.run(), passed)
+            self.assertEqual(world.run(), {"R1": "PASS", "R2": "PASS", "R3": "SKIP"})
 
     def test_the_next_step_starts_without_waiting_for_the_group(self):
         world = self.world({"R1": node(), "R2": node(), "R3": node("R1")},

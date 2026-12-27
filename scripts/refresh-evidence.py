@@ -295,7 +295,8 @@ class Refresh:
         key = fingerprint(node, self.source, self.upstream)
         current = paths_digest(node["outputs"])
         why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))
-        if node.get("port") or node.get("review"):
+        same_session = os.environ.get("NOCTIUM_REFRESH_SESSION")
+        if not same_session and (node.get("port") or node.get("review")):
             why = why or ("recheck binary and run inputs" if node.get("port") else "verify independent review")
         if self.plan and any(self.results[p][0] == "PLAN" for p in node["after"]):
             why = why or "conditional on fresh parent outputs"
