@@ -16,7 +16,7 @@ Each entry of the [native inventory](zkir-feature-matrix.json) has an `overloads
 
 ## Proofs
 
-`proof` names the test that proves a row, or is null. 104 rows have one: 84 `tested`, 8 `redundant`, 7 `deprecated` and all 5 `missing`. They cover every operation that Noctium offers and all three foreign curves. These tests passed with ZKIR 4.0.0-rc.2. They build their own circuits. For the 84 rows they show that the operation proves on ZKIR 4.0.0-rc.2, and nothing about the relation that the compiler emits. Of the other 220 rows, 207 rest on execution and synthesis only. These include curve multiplication on Secp256r1 and Curve25519. The 13 `later` rows were read from the source and never run.
+`proof` names the test that proves a row, or is null. 104 rows have one: 84 `tested`, 8 `redundant`, 7 `deprecated` and all 5 `missing`. They cover every operation that Noctium offers and all three foreign curves. These tests passed with ZKIR 4.0.0-rc.2. They build their own circuits. For the 84 rows they show that the operation proves on ZKIR 4.0.0-rc.2, and nothing about the relation that the compiler emits. Of the other 220 rows, 207 rest on execution and synthesis only. These include curve multiplication on Secp256r1 and Curve25519. The 13 `later` rows have no Noctium source-level test. `runtime/tests/inner_proofs.rs` exercises selected inner-proof and verification circuits directly, but it does not qualify each matrix overload as Noctium-emitted code.
 
 The [proof tests](../../runtime/tests/zkir_constraint_proofs.rs) join rows into 11 circuits from K9 to K14. For each circuit they generate keys, prove an accepted case and verify it. They then check that:
 
@@ -58,5 +58,5 @@ After a pin or compiler change, correct the rows that the check names. A new `te
 - Synthesis runs without a witness. For a row without `proof`, a rejected case shows only that the executor refuses it.
 - `Bytes<n>` rows use one or two lengths. The script checks that a named test loads the relation, and review decides whether its rejected inputs reach the overload.
 - Widths and other immediate parameters are outside the rows. The inventory entry of each operation records them.
-- The `later` rows are derived from the pinned source only. No test runs them.
+- The `later` rows are derived from the pinned source. Direct runtime tests cover selected inner-proof and verification circuits, while each Noctium source-level overload still lacks a test.
 - `jubjub_scalar_from_native`, `bytes_into_natives` and `bytes_from_natives` have an upstream retirement note but no replacement.

@@ -38,7 +38,7 @@ The compiler has [one target](guide/README.md#the-target-profile), ZKIR 4.0.0-rc
 1. Build the [independent native ZKIR toolchain](development/native-toolchain.md).
 2. Prepare [retained public bundles](development/portable-artifacts.md) and an [isolated localnet](../scripts/localnet10/README.md).
 3. Use the [Rust client and its qualification test](development/native-client.md). The [JavaScript development harness](development/native-contract.md) is optional. Swift, Kotlin/Android and C/C++ hosts are [paused](development/paused-hosts.md).
-4. Compare the retained evidence for [bounded scalars](development/unsigned-localnet.md) and the [earlier 3.2.1 profile](development/zkir-3.2.1-integrated.md).
+4. Compare the retained evidence for [bounded scalars](development/unsigned-localnet.md), and read the [earlier 3.2.1 profile](development/zkir-3.2.1-integrated.md) as historical evidence only.
 
 Keep private invocation files separate from public artifacts. Receipt reports identify their tested program, compiler and target profile. A passing example does not qualify the full capability inventory.
 
@@ -83,9 +83,9 @@ The [November assurance report](development/assurance.md) records the proved pru
 - [Jubjub ledger storage](development/jubjub-storage.md), checked scalar/point values across cells, maps and nested leaves.
 - [Foreign ledger state](development/foreign-trees.md), typed scalar leaves and keys, explicit parent creation, guarded defaults and preserved sibling entries.
 - [Curve25519 types](development/curve25519.md), prime-order Edwards points, distinct scalar encoding, typed operations and point storage.
-- [Foreign-field implementation plan](designs/foreign-types.md), delivered Secp slices and remaining Curve25519, storage and assurance work.
+- [Foreign-field implementation](designs/foreign-types.md), with typed Secp and Curve25519 operations and storage shapes whose broader qualification remains open.
 - [Resumable native preparation](development/native-preparation-cursor.md), checked ledger reads before private inputs arrive, with one ordered native executor.
-- [Sequential native cell reads](development/sequential-state.md), with source-generated read-after-write fixtures on both runtime profiles. Generic state preservation remains separate proof work.
+- [Sequential native cell reads](development/sequential-state.md), with source-generated read-after-write fixtures and historical Ledger 9 runtime records. Generic state preservation remains separate proof work.
 - [Composite type identity and bounded layouts](development/composite-types.md), plus [checked values and Rust codecs](development/composite-values.md). [Component-aware helper outputs](development/component-disclosure.md) compile to native circuit leaves with disclosure checks. Bytes32-keyed ledger records support nonempty Native-only layouts.
 - [Portable runtime design](designs/portable-runtime.md) and the [host/runtime boundary](research/noctium-portable-runtime-boundary.md).
 - [Typed source witnesses](development/typed-witnesses.md), including canonical composite calls, source-staged reads, public witness artifacts and the consuming native proof/client handoff.

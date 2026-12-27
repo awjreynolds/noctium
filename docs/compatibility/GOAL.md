@@ -90,15 +90,15 @@ Follow the [proof order](../ROADMAP.md#proof-order) from guarded mint effects th
 
 ## Present evidence
 
-The proof, local network and host results below have not been repeated on Ledger 10 with ZKIR 4.0.0-rc.2. They are open for the current target.
+The records below have different targets and scopes. Several receipts dated 2026-12-26 record Ledger 10 localnet activity. Their stated programs and outcomes do not qualify every feature or host path.
 
 The [Rust runtime](../development/native-rust-runtime.md) reproduces native state and checker preimages without Node. Scoped host providers and [private journals](../designs/private-state-lifecycle.md) have a tested transaction-bound lifecycle with private-only transport and correlated compare-and-swap. The [typed source-witness subset](../development/typed-witness-qualification.md) records its own immutable-source and host evidence. Durable storage and truthful acceptance evidence remain host assumptions. Later sections record paused hosts and TypeScript/WASM work on development ledgers. Full witness-language coverage, physical-device qualification, full feature parity and complete formal verification remain outstanding.
 
-The [scalar slice](../development/unsigned-localnet.md) implements source-backed unsigned bounds, conversions, canonical ABI values and native range constraints. Thirty-four raw-witness cases pass with the ZKIR 4.0.0-rc.2 checker. A finalized deployment and call of the Rust-assembled integer contract need evidence on Ledger 10. Nominal aliases, additional scalar operators and full feature equivalence remain outstanding.
+The [scalar slice](../development/unsigned-localnet.md) implements source-backed unsigned bounds, conversions, canonical ABI values and native range constraints. Thirty-four raw-witness cases pass with the ZKIR 4.0.0-rc.2 checker. The [funded receipt](../development/bounded-scalars-funded-receipt.json) records a Ledger 10 call at inclusion height 8 and final total 510. Additional scalar operators and full feature equivalence remain outstanding.
 
 The mandatory [scalar disclosure pass](../development/disclosure.md) tracks private value and control origins at current public sinks. A native proof of an authorized release is not shown for the current version. This is scoped data-flow enforcement, not a theorem covering failure, timing, host logs or every future native primitive.
 
-The [recipient-bound disclosure example](../development/directed-disclosure.md) combines a sealed key, a Lean proof of the actual source policy and a K12 ciphertext write. A finalized run in which the intended recipient recovers the value needs evidence on Ledger 10. Midnight's standard wire format and full privacy preservation remain open.
+The [recipient-bound disclosure example](../development/directed-disclosure.md) combines a sealed key, a Lean proof of the actual source policy and a K12 ciphertext write. Its [receipt](../development/directed-disclosure-receipt.json) records a Ledger 10 deployment at height 448 and call at height 451, including receiver recovery. Midnight's standard wire format and full privacy preservation remain open.
 
 The [native producer gate](../development/native-producer-safety.md) validates emitted relations before artifact publication. The pinned inventory has 51 instruction names, including seven deprecated names. Noctium registers 40 of the 44 non-deprecated instructions, with scoped support across 15 of the 16 native value types. The other four instructions and the `Accumulator` type check other proofs. Noctium does not offer them yet. The [current source snapshot](zkir-feature-matrix.json) records the supported variants. Sixty-five producer cases and targeted native observations cover typing, range, SSA, assertion, output and public-binding rules. Formal source-to-native preservation remains separate.
 
@@ -145,11 +145,11 @@ The [source proof-audit foundation](../development/proof-registration.md) provid
 
 [Native call-claim references](../development/native-call-claims.md) use the pinned nine-op kernel macro and pass a checked caller/callee partition with actual nonempty input and typed returns. Exact call identity, distinct commitments, guarded skip activity and source disclosure rejection have focused evidence.
 
-[Native call forest assembly](../development/native-call-claims.md#assemble-a-native-call-forest) now constructs an unbalanced intent and checks the ledger order and each circuit preimage. The case covers a caller, its callee and an independent root. Checked verifier-key resolution, proof attachment and composed localnet acceptance remain open.
+[Native call forest assembly](../development/native-call-claims.md#assemble-a-native-call-forest) constructs an unbalanced intent and checks ledger order and each circuit preimage. The [native-composition receipt](../development/native-composition-receipt.json) records two deployments and composed calls on Ledger 10, finalized at height 391, with state hashes for both contracts. Broader verifier-key resolution and composition remain open.
 
 [Composed proof attachment](../development/native-call-claims.md#prove-a-composed-intent) now checks retained keys against installed operations and attaches two native V4 proofs to one intent. The sealed transaction passes the pinned ledger verifier with fee balancing disabled. Funded node submission, finality and state equality remain open.
 
-The native Rust adapter composes a caller and one leaf callee in one transaction, and compares each finalized contract state with the strict ledger prediction. Finalized calls need evidence on Ledger 10. Private-journal and foreign-language composition remain open.
+The native Rust adapter composes a caller and one leaf callee in one transaction, and compares each finalized contract state with the strict ledger prediction. The [native-composition receipt](../development/native-composition-receipt.json) records this Ledger 10 run, finalized at height 391. Private-journal and foreign-language composition remain open.
 
 The [separate-owner composition path](../development/native-call-claims.md#prove-calls-with-separate-witness-owners) finalizes one caller and callee after two Rust processes independently prove their calls against the same public draft. The coordinator exchanges canonical public offers and detached proofs. Private-journal recovery and foreign SDK bindings remain open.
 
@@ -169,6 +169,6 @@ The one-time claim from Swift needs evidence on Ledger 10.
 
 [Typed call commitments](../development/native-call-claims.md#check-the-call-payload-against-a-declared-interface) check ordered arguments and expected results against the declared callee and lower to the existing native hash and ABI field encoding. The mixed source pair assembles a checked intent and rejects an altered expected result. Host plans keep generated bindings flat and retain evaluation of zero-width expressions.
 
-[Registry-selected calls](../development/native-call-claims.md#bind-the-entrypoint-and-read-the-address-from-a-registry) use a ledger `Bytes32` address and a compiler-bound selector. Finalized calls to two addresses after a registry rotation need evidence on Ledger 10.
+[Registry-selected calls](../development/native-call-claims.md#bind-the-entrypoint-and-read-the-address-from-a-registry) use a ledger `Bytes32` address and a compiler-bound selector. The [native-registry receipt](../development/native-registry-receipt.json) records calls to two addresses after a registry rotation on Ledger 10, with calls at heights 404, 407 and 410. It does not record a finalized height.
 
-[`requireContractCaller`](../development/native-call-claims.md#require-the-immediate-contract-caller) checks the immediate contract parent against the ledger's tagged caller. Finalized calls need evidence on Ledger 10. The caller operation remains outside the pinned ledger context.
+[`requireContractCaller`](../development/native-call-claims.md#require-the-immediate-contract-caller) checks the immediate contract parent against the ledger's tagged caller. The [native-caller receipt](../development/native-caller-receipt.json) records caller and callee calls at height 420 on Ledger 10. It does not record a finalized height. The caller operation remains outside the pinned ledger context.
