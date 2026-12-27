@@ -1,3 +1,4 @@
+import Noctium.EntryPointHash
 import Noctium.Frontend
 
 namespace Noctium.Testing
@@ -380,6 +381,8 @@ def run (tests : List Test) (artifacts runner : String)
 
 def context : EvalContext := {
   modulus := Field.modulus
+  persistentHash32 := fun bytes =>
+    pure ((EntryPointHash.sha256Bytes ⟨(bytes.map UInt8.ofNat).toArray⟩).map UInt8.toNat)
   poseidon2 := fun _ _ _ => .error "unsupported test oracle: poseidon2"
 }
 
