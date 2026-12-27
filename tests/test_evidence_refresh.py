@@ -273,6 +273,17 @@ class EvidenceRefresh(unittest.TestCase):
             self.assertNotIn("rustup toolchain install", command)
             subprocess.run(["bash", "-n", "-c", command], check=True)
 
+    def test_linux_quick_runs_the_same_job_and_returns_its_failure(self):
+        quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
+        launcher = ROOT / "scripts/rehearse-quick-linux.sh"
+        with tempfile.TemporaryDirectory() as folder, patch.object(subprocess, "call", return_value=7) as call:
+            self.assertEqual(quick["main"](["--linux", folder]), 7)
+            call.assert_called_once_with(["bash", launcher, Path(folder).resolve()])
+        script = launcher.read_text()
+        self.assertIn("python3 -B scripts/rehearse-quick.py /logs", script)
+        self.assertIn("--network none", script)
+        subprocess.run(["bash", "-n", launcher], check=True)
+
     def test_unknown_cycles_overlaps_and_paused_inputs(self):
         validate = RUN["validate"]
         for graph, reason in zip(({"R1": node("R2")}, {"R1": node("R1")},

@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 from pathlib import Path
@@ -9,7 +10,8 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "b71952b888f4c54958cf90e662497869383a73ec"
+BASE = "03ed8ca6756ebcf4299556d791554103843bf5fa"
+REFERENCE = "b71952b888f4c54958cf90e662497869383a73ec"
 
 
 def quick_steps(root):
@@ -28,7 +30,7 @@ def offline(command):
                               "uv tool run --offline --from uv==0.14.0 uv --version | grep -E '^uv 0[.]14[.]0 '")
     command = command.replace("rustup toolchain install 1.100.0 --profile minimal --no-self-update",
                               "rustup run 1.100.0 rustc --version | grep '^rustc 1[.]100[.]0 '")
-    command = command.replace(f"git fetch --no-tags --depth=1 origin {BASE}", f"git cat-file -e {BASE}^{{commit}}")
+    command = command.replace(f"git fetch --no-tags --depth=1 origin {REFERENCE}", f"git cat-file -e {REFERENCE}^{{commit}}")
     return re.sub(r"git fetch --no-tags --depth=1 origin ([a-f0-9]{40})\s+([a-f0-9]{40})",
                   r"git cat-file -e \1^{commit} && git cat-file -e \2^{commit}",
                   command.replace("\\\n", " "))
@@ -66,7 +68,8 @@ def environment(folder):
 
 def rehearse(logs):
     failed = []
-    with tempfile.TemporaryDirectory(dir=logs) as directory:
+    (ROOT / "build/experiments").mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as directory:
         folder = Path(directory)
         root = checkout(folder)
         env = environment(folder)
@@ -83,5 +86,17 @@ def rehearse(logs):
     return int(bool(failed))
 
 
+def main(arguments):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--linux", action="store_true", help="run the same quick job in Ubuntu with Docker")
+    parser.add_argument("logs", type=Path)
+    args = parser.parse_args(arguments)
+    logs = args.logs.resolve()
+    logs.mkdir(parents=True, exist_ok=True)
+    if args.linux:
+        return subprocess.call(["bash", ROOT / "scripts/rehearse-quick-linux.sh", logs])
+    return rehearse(logs)
+
+
 if __name__ == "__main__":
-    sys.exit(rehearse(Path(sys.argv[1]).resolve()))
+    sys.exit(main(sys.argv[1:]))
