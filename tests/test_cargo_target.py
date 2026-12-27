@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 RULE = ROOT / "scripts/cargo-target.sh"
@@ -175,6 +176,15 @@ class ScriptTests(unittest.TestCase):
         "scripts/run-c-programs.py": 1,  # Its own checkout.
         "scripts/zkir/bootstrap-native.mjs": 3,  # The pinned ZKIR tool, one per revision.
     }
+
+    def test_project_replay_uses_the_checkout_default_or_explicit_target(self):
+        for file in ("project-native.py", "project-dishonest.py"):
+            for target, expected in (("previous", ROOT / "runtime/target"), ("named dir", Path("named dir"))):
+                with self.subTest(file=file, target=target), patch.dict(
+                    os.environ, {DEFAULT: "previous", "CARGO_TARGET_DIR": target}
+                ):
+                    replay = runpy.run_path(str(ROOT / "tests" / file))
+                    self.assertEqual(replay["HOST"], expected / "debug/noctium-replay")
 
     def test_no_script_chooses_a_target_by_itself(self):
         found = {

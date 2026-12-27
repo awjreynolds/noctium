@@ -11,7 +11,8 @@ floor() {
 floor 60
 lake build noctium
 floor 60
-(cd runtime && CARGO_TARGET_DIR="$PWD/target" CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client)
+source scripts/cargo-target.sh "$PWD"
+CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
 floor 60
 mkdir -p build/install
 stage=$(mktemp -d build/install/stage.XXXXXXXX)
@@ -20,7 +21,7 @@ lib=$stage/noctium/.lake/build/lib/lean
 mkdir -p "$stage"/{bin,libexec,template,profiles,scripts} "$lib"
 node -e 'if (process.versions.node.split(".")[0] !== "24") throw Error("expected Node 24")'
 cp -c "$(command -v node)" "$stage/libexec/node"
-cp -c runtime/target/debug/{noctium-replay,noctium-bundle,examples/native_client} "$stage/libexec/"
+cp -c "$CARGO_TARGET_DIR"/debug/{noctium-replay,noctium-bundle,examples/native_client} "$stage/libexec/"
 cp runtime/include/noctium_native.h midnight-releases.json "$stage/profiles/"
 cp scripts/{ProjectAxioms.lean,ProjectImports.lean,project-{report,host,localnet}.ts,project-{receipts,node}.mjs} "$stage/scripts/"
 python3 -B scripts/project_pins.py > "$stage/profiles/pins.json"

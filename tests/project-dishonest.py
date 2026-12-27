@@ -3,13 +3,15 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import shutil
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / ".lake/build/bin/noctium"
-HOST = ROOT / "runtime/target/debug/noctium-replay"
+TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"](ROOT)
+HOST = TARGET / "debug/noctium-replay"
 CONSTRAINTS = {"assert", "constrain_bits", "constrain_eq", "constrain_to_boolean"}
 SUITES = ["examples/SharedPrice", "examples/Token", "tests/DishonestProver",
           "tests/ReplayCollections", "tests/ReplayPrivate"]

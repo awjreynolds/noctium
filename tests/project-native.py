@@ -1,11 +1,13 @@
 import json
 from pathlib import Path
+import runpy
 import subprocess
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / ".lake/build/bin/noctium"
-HOST = ROOT / "runtime/target/debug/noctium-replay"
+TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"](ROOT)
+HOST = TARGET / "debug/noctium-replay"
 SECRET = "3567190281"
 
 

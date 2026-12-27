@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if grep -nE 'runtime/target|examples/SharedPrice|python3|scripts/project_|/Users/|/home/' Noctium/Testing.lean Noctium/Installation.lean; then
+if grep -nE 'runtime[/\\]target|examples/SharedPrice|python3|scripts/project_|/Users/|/home/' Noctium/Testing.lean Noctium/Installation.lean; then
   echo 'Checkout dependency in the installed library' >&2
   exit 1
 fi
