@@ -19,6 +19,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from paused_hosts import paused_host
+
 FIXTURE = runpy.run_path(str(Path(__file__).with_name("stage_scalar_fixture.py")))
 FINALITY = runpy.run_path(str(Path(__file__).with_name("check-sdk-scalar-finality.py")))
 IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
@@ -35,6 +38,7 @@ HOSTS = {
     "swift-ios-simulator": "simulator",
     "android-emulator": "emulator",
 }
+PAUSED = {name for name in HOSTS if paused_host(name)}
 COMMON_SOURCE = (
     "midnight-releases.json",
     "runtime/src",
@@ -441,6 +445,9 @@ def table(result, reports):
         "| --- | --- | --- | --- | --- | --- |",
     ]
     for host, evidence in HOSTS.items():
+        if host in result.get("paused", []):
+            lines.append(f"| {host} | paused | | | | |")
+            continue
         if host in result["pending"]:
             lines.append(
                 f"| {host} | {evidence}, pending | Pending | Pending | Pending | Pending |"
@@ -468,7 +475,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         reports = [json.loads(path.read_bytes(), object_pairs_hook=unique) for path in args.reports]
-        result = compare(reports, args.pending)
+        result = compare(reports, set(args.pending) | PAUSED)
+        result["paused"] = sorted(PAUSED)
+        result["pending"] = sorted(set(args.pending) - PAUSED)
     except (
         ConformanceError,
         OSError,

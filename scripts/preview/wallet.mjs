@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, open, readFile, chmod, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { MidnightBech32m, UnshieldedAddress } from '@midnightntwrk/wallet-sdk/address-format';
 import { WalletSeeds } from '@midnightntwrk/wallet-sdk/hd';
 import { createKeystore } from '@midnightntwrk/wallet-sdk/unshielded';
 
@@ -21,6 +22,12 @@ export async function loadPreviewIdentity(directory = process.env.NOCTIUM_WALLET
   const seed = (await readFile(seedPath, 'utf8')).trim();
   if (!/^[0-9a-f]{64}$/.test(seed)) throw new Error('Invalid stored seed format');
   return { ...deriveIdentity(Buffer.from(seed, 'hex'), 'preview'), seedPath };
+}
+
+export function unshieldedAddress(address, networkId) {
+  const parsed = MidnightBech32m.parse(address);
+  if (parsed.asString() !== address) throw new Error('Non-canonical address');
+  return parsed.decode(UnshieldedAddress, networkId);
 }
 
 export function deriveIdentity(master, networkId) {

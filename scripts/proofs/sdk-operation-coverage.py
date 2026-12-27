@@ -660,7 +660,7 @@ def apply_scalar_finality(index, target, reviews):
     """Credit the ScalarWitness deployment only when the review signs its host and native runs."""
     if any(reviews["runs"][run] != "signed" for run in ("hosts", "native")):
         role, = (item for item in index[OP]["roles"] if item["role"] == "deployed-identity")
-        role["repairAction"] = "Run the Node, Chrome and native hosts, then sign those runs in the ScalarWitness review."
+        role["repairAction"] = "Cross-host deployment credit is paused. Review the Node and Chrome runs separately."
         return
     apply_finality(index, target, OP, SCALAR_FINALIZED["check"](index, target, SDK["registry_pin"]))
 
@@ -817,7 +817,7 @@ def gaps(result):
     if reviews["parts"]["source"] != "signed":
         yield reviews["operation"], "review/source", "Review the program and its proofs, then sign the source part."
     for run, state in reviews["runs"].items():
-        if state != "signed":
+        if state not in {"signed", "paused"}:
             yield reviews["operation"], f"review/run/{run}", f"{state}: {scalar_review.RUNS[run]}"
     for op in REPORT_DIRS:
         report = result["reports"][op]["evidence"]

@@ -29,6 +29,7 @@ inductive CircuitStatement where
 inductive StateField where
   | cell (name : Name) (type : TypeSyntax)
   | map (name : Name) (key value : TypeSyntax)
+  | claimConstructor
   deriving BEq, Repr
 
 inductive LedgerEffect where
@@ -90,7 +91,8 @@ def privateClaim : Program := {
     .assertion (.equal (ref `computedNullifier) (ref `suppliedNullifier)),
     .result `nullifier .native (ref `suppliedNullifier)]
   contractName := `PrivateClaim
-  fields := [.cell `acceptedRoot .native, .cell `campaignId .native, .map `spent .native .bool]
+  fields := [.cell `acceptedRoot .native, .cell `campaignId .native, .map `spent .native .bool,
+    .claimConstructor]
   entryName := `claim
   entryCircuit := `claimRelation
   effects := [.read `acceptedRoot `storedRoot, .require (.equal (ref `storedRoot) (ref `root)),

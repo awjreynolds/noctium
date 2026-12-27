@@ -31,7 +31,7 @@ const routeWire = {kind: "bytes", values: Array.from(route)}
 const validState = {route: routeWire}
 const invalidValue = {code: "invalid_value"}
 const invalidReply = {code: "invalid_reply"}
-const reply = result => ({result, publicIntent: new Uint8Array()})
+const reply = result => ({result, intentSha256: "9".repeat(64), publicIntent: new Uint8Array()})
 
 function connect(capabilities, transport) {
   return client({...protocolVersions, binding, capabilities}, capabilities, transport)

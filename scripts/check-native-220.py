@@ -11,6 +11,7 @@ import re
 
 from midnight_targets import CURRENT
 import native_220_receipts as receipts
+from paused_hosts import paused
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "docs/compatibility/native-220.json"
@@ -18,11 +19,11 @@ REPLAY = ROOT / "docs/compatibility/native-220-replay.json"
 RECIPES = ROOT / "docs/compatibility/native-220-recipes.json"
 MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
 SOURCE = "00aaaa196402f7e2ac4be2c964837005f6f2d758"
-MATRIX_SHA = "e5fd79f9688fb9139ca318a01e1aac1651f0c5ce17cd9e39ea7445703cf5daa7"
+MATRIX_SHA = "308cdeab600deb3a0d4f9434113048d077481f0195adb50eead5a9fd25bf597e"
 SCOPE_SHA = "c59e8f26b4d5cb114bcff595503863e9a3d0b55019448139ca402e3e81758562"
 PROFILE = CURRENT.profile_path
 PROFILE_SHA = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
-STATUSES = {"accepted", "needs evidence", "needs implementation", "blocked"}
+STATUSES = {"paused", "accepted", "needs evidence", "needs implementation", "blocked"}
 FIELDS = ("id", "behavior", "domain", "success", "boundary", "path", "check", "owner", "requiredWork")
 
 
@@ -127,6 +128,8 @@ def check_result(row):
     if not result or result.get("subjectSha256") != subject(row):
         raise ValueError(f"{key} missing or mismatched result")
     inputs = result["files"]
+    if any(map(paused, [*inputs, *result.get("testFiles", {})])):
+        raise ValueError(f"{key} counts paused host evidence")
     required = set(row["evidence"]) | set(production_paths(row))
     if not required <= inputs.keys() or inputs.get(PROFILE) != PROFILE_SHA:
         raise ValueError(f"{key} incomplete inputs or wrong profile")
@@ -141,6 +144,8 @@ def check_result(row):
     check_inputs(key, record["sharedInputs"])
     observation = record["observations"][key]
     checks = observation["checks"]
+    if any(map(paused, checks)):
+        raise ValueError(f"{key} counts a paused host check")
     if (not isinstance(checks, list) or not checks
             or not all(isinstance(name, str) and name.strip() for name in checks)
             or len(set(checks)) != len(checks)):
@@ -158,6 +163,8 @@ def check_result(row):
 def check_replayed(row, state, revision):
     """Tie a row's status to its recorded replay and to the receipts it cites."""
     key = row["id"]
+    if (row["status"] == "paused") != (state["state"] == "paused"):
+        raise ValueError(f"{key} inconsistent paused status")
     holds = (state["state"] in (receipts.REPLAYED, receipts.IDENTICAL)
              and not {"blockedBy", "awaitsReader"} & state.keys())
     if holds != (row["status"] == "accepted"):

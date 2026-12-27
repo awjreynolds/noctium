@@ -57,7 +57,7 @@ CHANNELS = {
 
 
 def read_supplement():
-    raw = RECORD["checked"](SUPPLEMENT_RECORD, SUPPLEMENT["REPORT"])
+    raw = RECORD["checked"](SUPPLEMENT_RECORD, SUPPLEMENT["REPORT"], subject="Foundation supplement")
     report = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_supplement")
     groups = {channel: [] for channel in CHANNELS}
     seen = set()
@@ -74,7 +74,7 @@ def read_supplement():
 
 
 def read_execution():
-    raw = RECORD["checked"](EXECUTION_RECORD, EXECUTION_PIN)
+    raw = RECORD["checked"](EXECUTION_RECORD, EXECUTION_PIN, subject="Foundation source execution")
     theorems = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_source_execution")
     expected = {EXECUTION_NAMESPACE + name for rows in EXECUTION_SCOPES.values() for name in rows}
     if set(theorems) != expected | {EXECUTION_NAMESPACE + SELECTION}:
@@ -83,7 +83,7 @@ def read_execution():
 
 
 def read_source_bridge():
-    raw = RECORD["checked"](SOURCE_BRIDGE_RECORD, SOURCE_BRIDGE_PIN)
+    raw = RECORD["checked"](SOURCE_BRIDGE_RECORD, SOURCE_BRIDGE_PIN, subject="Foundation source bridge")
     theorems = FOUNDATION["ARTIFACT_CHECKER"]["strict_json"](raw, "foundation_source_bridge")
     if set(theorems) != set(SOURCE_BRIDGE_ROOTS.values()):
         raise ValueError("Foundation source bridge declaration set mismatch")

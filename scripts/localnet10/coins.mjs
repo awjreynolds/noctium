@@ -3,13 +3,15 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { builtCompiler, bundle, cargo, commit, env, prepare, profile, read } from './bundle.mjs';
+import { serviceRelease } from './service-release.mjs';
 import { addNodeReasons } from './node-reasons.mjs';
 import { checkout, endpoints, nodeLog, params, rpc } from './stack.mjs';
+import { checkCoinEvidence, coinEvidence } from './coin-receipt.mjs';
 
 const source = 'tests/CoinClaims.lean';
 const test = 'localnet::tests::coin_claims::a_node_settles_the_coins_of_each_part_once';
-const record = 'docs/development/coin-claims-localnet-receipt.json';
-const nodeRelease = { version: '3.0.0-beta.1', ledger: '10.1.0.0-rc.0' };
+const record = 'docs/development/coin-claims-localnet-receipt-v2.json';
+const { version, ledger } = serviceRelease('node');
 const contracts = {
   CoinClaims: ['credit', 'store', 'storeTwice', 'payBoth', 'mergeBoth', 'mergeReceived', 'payAndReceive',
     'splitAndReceive', 'mintTwice', 'twoParts', 'readBack', 'through', 'mintOut'],
@@ -71,22 +73,38 @@ async function submit(work) {
   const bundles = Object.values(contracts).flat().map((entry) => `${work}/bundles/${entry}`);
   const compilerDigest = read('python3', ['-B', 'scripts/compiler_identity.py', 'bundled', ...bundles]).trim();
   const report = runTest(work);
-  addNodeReasons(report, await nodeLog());
+  await addNodeReasons(report, nodeLog);
   for (const [kind, count] of Object.entries(required)) {
     if (report[kind].length !== count) throw new Error(`The report has ${report[kind].length} ${kind}, not ${count}`);
   }
   const applied = new Set(report.calls.filter(({ result }) => result === 'applied').map(({ operation }) => operation));
   const open = Object.values(rows).flat().filter((entry) => !applied.has(entry));
   if (open.length) throw new Error(`No finalized call of ${open}`);
-  const circuits = Object.fromEntries(Object.entries(contracts).flatMap(([contract, entries]) => entries.map((entry) =>
-    [`${contract}.${entry}`, sha256(`${work}/compiled/${contract}.${entry}.zkir`)])));
+  const manifests = JSON.parse(readFileSync(`${work}/manifests.json`));
+  const artifacts = Object.entries(contracts).flatMap(([contract, entries]) => entries.map(entry => {
+    const name = `${contract}.${entry}`;
+    const path = `${work}/bundles/${entry}/manifest.json`;
+    if (sha256(path) !== manifests[entry]) throw new Error(`Changed manifest for ${name}`);
+    const manifest = JSON.parse(readFileSync(path));
+    function artifact(role, suffix) {
+      const file = name + suffix;
+      const matches = manifest.entries.filter(item => item.role === role);
+      if (matches.length !== 1 || matches[0].name !== file ||
+          matches[0].sha256 !== sha256(`${work}/compiled/${file}`)) throw new Error(`Wrong ${role} for ${name}`);
+      return matches[0].sha256;
+    }
+    return { name, circuit: artifact('circuit', '.zkir'), plan: artifact('plan', '.impact.json') };
+  }));
   const target = JSON.parse(readFileSync(`${checkout}/${profile}`, 'utf8'));
-  writeFileSync(`${checkout}/${record}`, `${JSON.stringify({
-    schemaVersion: 1, target: target.name, revision: commit(), compilerDigest,
+  const receipt = {
+    schemaVersion: 2, target: target.name, revision: commit(), compilerDigest,
     genesis: await rpc('chain_getBlockHash', [0]),
-    node: { ...nodeRelease, reported: await rpc('system_version') }, runtime: { ledger: target.ledger },
-    source: { path: source, sha256: sha256(`${checkout}/${source}`) }, circuits, rows, ...report,
-  }, null, 2)}\n`);
+    node: { version, ledger, reported: await rpc('system_version') }, runtime: { ledger: target.ledger },
+    source: { path: source, sha256: sha256(`${checkout}/${source}`) }, rows, ...report,
+    ...coinEvidence(report.calls, artifacts),
+  };
+  checkCoinEvidence(receipt, report.calls, artifacts);
+  writeFileSync(`${checkout}/${record}`, `${JSON.stringify(receipt, null, 2)}\n`);
   console.log(`Wrote ${record}`);
 }
 

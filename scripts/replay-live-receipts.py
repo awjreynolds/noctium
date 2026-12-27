@@ -23,6 +23,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+applied_labels = runpy.run_path(str(ROOT / "scripts/live_operations.py"))["applied_labels"]
 sys.path.insert(0, str(ROOT / "scripts"))
 import native_220_receipts as receipts  # noqa: E402  The script directory is not a package.
 
@@ -197,7 +198,12 @@ def given_inputs(runner, recipe):
 
 def fill(template, names):
     """Replace {name} markers. Other braces belong to JSON settings."""
-    return re.sub(r"\{([\w.-]+)\}", lambda found: names[found[1]], template)
+    def substitute(found):
+        if found[1] not in names:
+            raise ReplayError("unknown live receipt marker")
+        return names[found[1]]
+
+    return re.sub(r"\{([\w.-]+)\}", substitute, template)
 
 
 def environment(recipe, names):
@@ -511,6 +517,18 @@ def check_transactions(report, observed):
     visit(report)
 
 
+def check_rows(recipe, transactions):
+    rows = recipe.get("rows", {})
+    if not rows:
+        return
+    matrix = json.loads((ROOT / "docs/compatibility/compact-feature-matrix.json").read_bytes())
+    known = {feature["id"] for feature in matrix["features"]}
+    applied = applied_labels(recipe["entries"], transactions)
+    for row, operations in rows.items():
+        if row not in known or not isinstance(operations, list) or not operations or not set(operations) <= applied:
+            raise ReplayError(f"unknown row or missing applied entry for row {row}: {operations}")
+
+
 def check_report(recipe, report, observed):
     """Compare what the test reported with the recipe and with the finalized blocks."""
     for key, expected in recipe["expect"].items():
@@ -526,6 +544,7 @@ def check_report(recipe, report, observed):
                 row["outcome"] == "TxPartialSuccess" and row["transactionId"] == report.get("transactionId")
                 and row.get("stateSha256") == digest for row in observed["transactions"]):
             raise ReplayError("partial checkpoint state differs from the finalized block")
+    check_rows(recipe, observed["transactions"])
     outcomes = [item["outcome"] for item in observed["transactions"]]
     if unknown := set(outcomes) - {"TxApplied", "TxPartialSuccess"}:
         raise ReplayError(f"a transaction has the outcome {', '.join(sorted(unknown))}")
@@ -572,7 +591,7 @@ def receipt(recipe, revision, runner, artifacts, observed, report):
         "recordedOn": datetime.date.today().isoformat(), "test": recipe["test"],
         "target": PROFILE, "nodeImage": NODE_IMAGE,
         "network": {k: observed[k] for k in ("genesis", "specVersion", "transactionVersion")},
-        "artifacts": artifacts, "transactions": observed["transactions"]}
+        "artifacts": artifacts, "rows": recipe.get("rows", {}), "transactions": observed["transactions"]}
     if "nest" in recipe:
         report = {recipe["nest"]: report}
     if clash := [k for k in described.keys() & report.keys() if described[k] != report[k]]:

@@ -34,10 +34,17 @@ private def check : Except String Unit := do
     throw "wrong PairWitness result or total"
   -- Change each tag without changing the underlying scalar. The last two
   -- controls have a valid reply but an out-of-range private request.
-  for bad in [frame (.uint 256 255) lo lo hi yes, frame x (.uint 255 0) lo hi yes,
-      frame x lo (.bool Bool.false) hi yes, frame x lo lo x yes, frame x lo lo hi (.bool Bool.true),
-      frame x (.native 256) lo hi yes, frame x lo (.native 2) hi yes] do
-    if (run bad).isOk then throw "accepted malformed PairWitness frame"
+  for (bad, reason) in [
+      (frame (.uint 256 255) lo lo hi yes, "input type mismatch for 'expected'"),
+      (frame x (.uint 255 0) lo hi yes, "input type mismatch for 'request.amount'"),
+      (frame x lo (.bool Bool.false) hi yes, "input type mismatch for 'request.okay'"),
+      (frame x lo lo x yes, "input type mismatch for '$helper7'"),
+      (frame x lo lo hi (.bool Bool.true), "input type mismatch for '$helper8'"),
+      (frame x (.native 256) lo hi yes, "scalar conversion exceeds unsigned bound"),
+      (frame x lo (.native 2) hi yes, "scalar conversion exceeds unsigned bound")] do
+    match run bad with
+    | .ok _ => throw "accepted malformed PairWitness frame"
+    | .error message => unless message == reason do throw message
 
 def main (args : List String) : IO Unit := do
   unless args.isEmpty do throw (IO.userError "expected no arguments")

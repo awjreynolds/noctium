@@ -22,7 +22,7 @@ MODEL_ROOTS = [
 ]
 
 
-def require(condition: object, detail: object = "proof check failed") -> None:
+def require(condition: object, detail: object) -> None:
     if not condition:
         raise AssertionError(detail)
 
@@ -72,12 +72,12 @@ def main() -> int:
                 require(expected_error in result["error"], result)
             else:
                 require(checked.returncode == 0, result)
-                require(result["compiledContractVerified"] is False)
-                require(result["sourceFunctionalChecked"] is True)
-                require(result["sourcePrivacyChecked"] is privacy)
-                require("precondition" in result["specification"])
-                require("enabled" in result["specification"])
-                require("releaseDefinition" in result["specification"])
+                require(result["compiledContractVerified"] is False, "compiled contract status")
+                require(result["sourceFunctionalChecked"] is True, "functional proof status")
+                require(result["sourcePrivacyChecked"] is privacy, "privacy proof status")
+                require("precondition" in result["specification"], "missing precondition")
+                require("enabled" in result["specification"], "missing enabled predicate")
+                require("releaseDefinition" in result["specification"], "missing release definition")
             return result
 
         build(source)
@@ -87,24 +87,24 @@ def main() -> int:
                                                "VerificationFixture.releasingFunctional"])
         accepted = audit(model, proofs, pin, privacy=True)
         missing_privacy = audit(model, proofs, pin)
-        require(missing_privacy["status"] == "source-functional-only")
+        require(missing_privacy["status"] == "source-functional-only", "functional-only status")
         paired_roles = accepted["roleRecords"]
-        require([record["role"] for record in paired_roles] == ["functional", "privacy"])
+        require([record["role"] for record in paired_roles] == ["functional", "privacy"], "paired role order")
         for record, obligation in zip(paired_roles, ("FunctionalObligation", "PrivacyObligation"), strict=True):
             declaration = f"Noctium.Verification.{obligation}"
-            require(record["schemaVersion"] == 1)
-            require(record["obligationDeclaration"] == declaration)
-            require(record["policyDeclaration"] == "VerificationFixture.policy")
-            require(record["proofDeclaration"] == f"VerificationFixture.{record['role']}")
-            require(record["proposition"] == f"{declaration} VerificationFixture.policy")
-            require(record["axioms"] == ["propext", "Classical.choice", "Quot.sound"])
-        require(missing_privacy["roleRecords"] == paired_roles[:1])
-        require(missing_privacy["axioms"] == paired_roles[0]["axioms"])
-        require(set(accepted["axioms"]) == {axiom for record in paired_roles for axiom in record["axioms"]})
+            require(record["schemaVersion"] == 1, "role schema version")
+            require(record["obligationDeclaration"] == declaration, "obligation declaration")
+            require(record["policyDeclaration"] == "VerificationFixture.policy", "policy declaration")
+            require(record["proofDeclaration"] == f"VerificationFixture.{record['role']}", "proof declaration")
+            require(record["proposition"] == f"{declaration} VerificationFixture.policy", "role proposition")
+            require(record["axioms"] == ["propext", "Classical.choice", "Quot.sound"], "role axioms")
+        require(missing_privacy["roleRecords"] == paired_roles[:1], "functional-only roles")
+        require(missing_privacy["axioms"] == paired_roles[0]["axioms"], "functional-only axioms")
+        require(set(accepted["axioms"]) == {axiom for record in paired_roles for axiom in record["axioms"]}, "combined axioms")
         audit(model, proofs, pin, policy_name="wrongContractPolicy", expected_error="wrong_obligation")
         audit(model, proofs, pin, policy_name="wrongSpecPolicy", expected_error="wrong_obligation")
         release_only = audit(model, proofs, pin, name="releasingFunctional", policy_name="releasingPolicy")
-        require(release_only["sourcePrivacyChecked"] is False)
+        require(release_only["sourcePrivacyChecked"] is False, "release-only privacy status")
         audit(model, proofs, pin, name="releasingFunctional", policy_name="releasingPolicy",
               privacy=True, privacy_name="releasingFunctional", expected_error="wrong_obligation")
         run(["lake", "env", "leanchecker", "--from-export", str(proofs)])
@@ -126,8 +126,8 @@ def main() -> int:
         ])
         failure_accepted = audit(failure_model, failure_proofs, failure_pin, name="failureFunctional",
                                  privacy=True, policy_name="failurePolicy", privacy_name="failureSuccessfulPrivacy")
-        require(failure_accepted["specification"]["privacyScope"] == "successful-only-under-pinned-precondition")
-        require(failure_accepted["specification"]["releasePolicy"] == "none")
+        require(failure_accepted["specification"]["privacyScope"] == "successful-only-under-pinned-precondition", "failure privacy scope")
+        require(failure_accepted["specification"]["releasePolicy"] == "none", "failure release policy")
         audit(failure_model, failure_proofs, failure_pin, name="failureFunctional", privacy=True,
               policy_name="failureAllOutcomesPolicy", privacy_name="failureSuccessfulPrivacy",
               expected_error="wrong_obligation")

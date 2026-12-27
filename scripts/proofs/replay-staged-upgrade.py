@@ -66,11 +66,12 @@ def require(ok, label):
 
 
 def validate(report):
-    require(type(report) is dict, "scope")
+    require(type(report) is dict, "report type")
     IDENTITY["check_compiler"](report)
-    require(set(report) == SCOPE
-            and report["releaseCredit"] is False and report["genesis"] == AUDIT["GENESIS"]
-            and report["pins"] == PINS, "scope")
+    require(set(report) == SCOPE, "scope fields")
+    require(report["releaseCredit"] is False, "scope releaseCredit")
+    require(report["genesis"] == AUDIT["GENESIS"], "scope genesis")
+    require(report["pins"] == PINS, "scope pins")
     return validate_receipts(report["start"], report["receipts"], EVENTS)
 
 
@@ -83,16 +84,26 @@ def validate_receipts(start, rows, events):
                 "receipt fields")
         text, size = row["contractStateHex"], row["contractStateBytes"]
         require(type(size) is int and 0 < size < 65536 and type(text) is str and len(text) == 2 * size, "state size")
-        state = bytes.fromhex(text)
+        try:
+            state = bytes.fromhex(text)
+        except ValueError:
+            raise ValueError("staged upgrade: state hex") from None
         require(text == state.hex(), "state bytes")
         AUDIT["validate_row"]({k: row[k] for k in AUDIT["FIELDS"]}, event, hashlib.sha256(state).hexdigest())
-        require(row["contractAddress"] == rows[0]["contractAddress"] and int(row["height"]) > previous
-                and {row["blockHash"], row["finalizedHash"]}.isdisjoint({AUDIT["GENESIS"], start["blockHash"]}),
-                "address or order")
+        require(row["contractAddress"] == rows[0]["contractAddress"], "contract address")
+        require(int(row["height"]) > previous, "inclusion order")
+        require({row["blockHash"], row["finalizedHash"]}.isdisjoint({AUDIT["GENESIS"], start["blockHash"]}),
+                "reused start or genesis")
         previous = int(row["finalizedHeight"])
     for first, second in combinations(rows, 2):
         AUDIT["distinct_receipts"](first, second)
     return rows
+
+
+def check_recovery_entry(entry, expected):
+    require(type(entry) is dict and entry.keys() == expected.keys(), "maintenance recovery fields")
+    for key, value in expected.items():
+        require(type(entry[key]) is type(value) and entry[key] == value, f"maintenance recovery {key}")
 
 
 def validate_recovery(report, *, node=False):
@@ -113,8 +124,7 @@ def validate_recovery(report, *, node=False):
             "submissions": 1,
             "recoverySubmissions": 0,
         }
-        require(type(entry) is dict and entry == expected
-                and all(type(entry[k]) is type(v) for k, v in expected.items()), "maintenance recovery")
+        check_recovery_entry(entry, expected)
     return rows
 
 
@@ -235,7 +245,7 @@ def validate_installed_recovery(report):
     require(type(identity) is dict and set(identity) == {"archiveSha256", "nativeRuntimeSha256", "files"},
             "installed SDK fields")
     for field in ("archiveSha256", "nativeRuntimeSha256"):
-        require(is_digest(identity[field]), "installed SDK digest")
+        require(is_digest(identity[field]), f"installed SDK digest {field}")
     ARCHIVE["validate_archive_pins"](identity["files"])
     return validate_node_recovery({key: value for key, value in report.items() if key != "installedSdk"})
 
@@ -273,12 +283,12 @@ def maintenance_extrinsics(rows):
 
 def check_extrinsic(value, row, ttl):
     """The receipt's hash authenticates these bytes. The WASM checker decodes the whole update."""
-    require(type(value) is str and value == value.lower() and len(value) % 2 == 0, "maintenance extrinsic")
+    require(type(value) is str and value == value.lower() and len(value) % 2 == 0, "maintenance extrinsic encoding")
     try:
         raw = bytes.fromhex(value)
     except ValueError:
-        raise ValueError("staged upgrade: maintenance extrinsic") from None
-    require(hashlib.blake2b(raw, digest_size=32).hexdigest() == row["extrinsicHash"], "maintenance extrinsic")
+        raise ValueError("staged upgrade: maintenance extrinsic hex") from None
+    require(hashlib.blake2b(raw, digest_size=32).hexdigest() == row["extrinsicHash"], "maintenance extrinsic digest")
     # The maintenance and fee intents each carry the TTL as a prefix and four little-endian bytes.
     require(2**30 <= ttl < 2**32 and raw.count(b"\x03" + ttl.to_bytes(4, "little")) == 2, "finalized ttl")
 
@@ -322,8 +332,8 @@ def validate_changes(rows, entries):
             "expectedStateSha256": after["contractStateSha256"],
             "approvals": ["funding.native.v1", "approval.sign.v1"], "refusals": refusals,
         }
-        require(type(proposal["counter"]) is int and type(proposal["locksContract"]) is bool
-                and all(proposal[key] == value for key, value in expected.items()), "proposal subject")
+        for key, value in expected.items():
+            require(type(proposal[key]) is type(value) and proposal[key] == value, f"proposal subject {key}")
         ttl, message = proposal["ttl"], proposal["signingBytesHex"]
         require(type(ttl) is str and ttl.isascii() and ttl.isdecimal() and ttl == str(int(ttl)) and int(ttl) > 0,
                 "proposal ttl")
@@ -342,8 +352,8 @@ def validate_browser_proposal(report):
     """Require both changes to be proposed, broadcast once and recovered by the installed browser SDK."""
     require(type(report) is dict and set(report) == SCOPE | {"recoveries", "installedSdk"}, "browser evidence")
     identity = report["installedSdk"]
-    require(type(identity) is dict and set(identity) == {"archiveSha256", "files"}
-            and is_digest(identity["archiveSha256"]), "installed SDK fields")
+    require(type(identity) is dict and set(identity) == {"archiveSha256", "files"}, "browser SDK fields")
+    require(is_digest(identity["archiveSha256"]), "browser SDK archive digest")
     ARCHIVE["validate_archive_pins"](identity["files"])
     rows = validate({key: report[key] for key in SCOPE})
     entries = report["recoveries"]
@@ -354,9 +364,10 @@ def validate_browser_proposal(report):
                     "submissionHost": "browser", "submissions": 1}
         require(type(entry) is dict and set(entry) == set(expected) | {
             "chrome", "proposal", "extrinsicHex", "accepted", "terminal"}, "browser recovery fields")
-        require(all(type(entry[k]) is type(v) and entry[k] == v for k, v in expected.items()), "browser submission")
+        for key, value in expected.items():
+            require(type(entry[key]) is type(value) and entry[key] == value, f"browser submission {key}")
         require(type(entry["chrome"]) is str and re.fullmatch(r"[1-9][0-9]*(\.[0-9]+){0,3}", entry["chrome"]),
-                "browser version")
+                "browser version format")
         # The first fresh worker starts from the lost acknowledgement. The second repeats a settled change.
         validate_observation(entry["accepted"], row, "Submitted", 1)
         validate_observation(entry["terminal"], row, "Committed", 0)
@@ -365,7 +376,7 @@ def validate_browser_proposal(report):
         require(heads_advance(pair), "browser head")
         observations.extend(pair)
     require(heads_advance(observations), "browser replay order")
-    require(entries[0]["chrome"] == entries[1]["chrome"], "browser version")
+    require(entries[0]["chrome"] == entries[1]["chrome"], "browser version mismatch")
     validate_changes(rows, entries)
     return rows
 
@@ -436,7 +447,7 @@ def run(bundles, work, *, restart=False, node=False, propose=False, archive=None
                         "finalized head")
         COUNTER["check_chain"](rows, start)
     if chrome is not None:
-        require(archive_identity(work) == identity, "installed SDK changed during replay")
+        require(archive_identity(work) == identity, "installed SDK archive changed during replay")
         report["installedSdk"] = identity
         validate_browser_proposal(report)
         return report

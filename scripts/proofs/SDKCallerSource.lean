@@ -26,8 +26,11 @@ private def decode (scope circuit contract : Syntax) : Except String Fragment :=
 
   let `(noctium_contract $name:ident where $states:nlstate* $entries:nlentry* end) := contract
     | throw "expected a contract declaration"
-  let [field] := states.toList | throw "expected one cell"
+  let [field, ctor] := states.toList | throw "expected one cell and its constructor"
   let `(nlstate| cell $route:ident : Bytes32) := field | throw "expected a Bytes32 route cell"
+  let `(nlstate| constructor($arg:ident : Bytes32) where initialize $dest:ident := $src:ident end) := ctor
+    | throw "expected a route constructor"
+  unless [arg, dest, src].all (·.getId == route.getId) do throw "wrong route initializer"
   let [operation] := entries.toList | throw "expected one entrypoint"
   let `(nlentry| entry $entryName:ident uses $usesCircuit:ident where
       $body:nlstatement* $returns:nlreturn* end) := operation | throw "expected a circuit entrypoint"
@@ -108,6 +111,7 @@ run_cmd do
     ("private requestOkay : Bool", "private requestOkay : UInt 8", "expected a private Bool flag"),
     ("private expected : UInt 8", "private expected : UInt 16", "expected a private UInt 8 return input"),
     ("cell route : Bytes32", "cell route : Bytes 32", "expected a Bytes32 route cell"),
+    ("initialize route := route", "initialize route := other", "wrong route initializer"),
     ("uses pairClaimInputs where", "uses pairRelation where", mismatch),
     ("read route as target", "read other as target", mismatch),
     ("claimContractCall(target,", "claimContractCall(other,", mismatch),

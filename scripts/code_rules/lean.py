@@ -25,6 +25,10 @@ DECLARATION = re.compile(
 PRIVATE_NEXT = re.compile(r"\s*(?:@\[[^\]]*\]\s*)*private\b")
 GUARD_NEXT = re.compile(r"\s*#guard_msgs\b")
 PATTERNS = {
+    "partial-call-reset": re.compile(
+        r"\bwith(?:\s+(?:unshielded(?:Inputs|Outputs|SpendClaims|Mints)|shielded(?:Claims|Mints))"
+        r"\s*:=\s*\[\s*\],?){3,5}\s*\}"
+    ),
     "unproved": re.compile(
         r"(?<![\w.])(?:sorry|axiom|native_decide|bv_decide)\b|\+native\b"
         r"|(?:\bby|[;·])[ \t]+admit\b|\n[ \t]*admit[ \t]*$|\bdebug\.skipKernelTC\s+true\b",
@@ -133,6 +137,12 @@ def lean_hits(path: str, text: str, first: int = 1) -> Iterator[Hit]:
     found = list(spans(text))
     code = blanked(text, found)
     yield from comment_hits(path, text, code, found, first)
+    if path.startswith("Noctium/Frontend"):
+        for span in found:
+            if span.kind == "literal" and text[max(0, span.start - 2) : span.start] == "s!":
+                literal = text[span.start : span.end]
+                if re.search(r"\{[^{}]*\.get(?:Tail)?Pos\?", literal):
+                    yield Hit("positioned-name", path, first + text.count("\n", 0, span.start), literal)
     for rule, pattern in PATTERNS.items():
         for match in pattern.finditer(code) if applies(rule, path) else ():
             line = first + code.count("\n", 0, match.end())

@@ -1,0 +1,87 @@
+"""Check the revision of each changed native result independently of its neighbours."""
+
+from collections.abc import Iterator
+from functools import cache
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from code_rules.hits import Hit
+from code_rules.tools import output
+from native_220_receipts import digest_content
+
+TABLE = "docs/compatibility/native-220.json"
+RECIPES = "docs/compatibility/native-220-recipes.json"
+RECORDS = {f"docs/compatibility/native-{name}.json"
+           for name in ("observations", "collections", "language", "sums", "values")}
+
+
+def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
+    """A changed accepted row needs the reviewed wording, checks and inputs of its own run."""
+    @cache
+    def read(revision, name):
+        if revision is None:
+            return json.loads((root / name).read_bytes())
+        return json.loads(output(["git", "show", f"{revision}:{name}"], root, (0,)))
+
+    @cache
+    def rows(revision):
+        return {row["id"]: row for row in read(revision, TABLE)["rows"]}
+
+    def subject(revision, key, record):
+        row = rows(revision).get(key, {})
+        command = row["check"] if "check" in row else read(revision, RECIPES)["commands"].get(key)
+        seen = read(revision, record)["observations"].get(key, {})
+        return ({k: v for k, v in row.items() if k not in ("status", "result", "check")}, command,
+                {k: v for k, v in seen.items() if k not in ("subjectSha256", "passed")})
+
+    @cache
+    def ancestor(revision):
+        return re.fullmatch("[0-9a-f]{40}", revision) and output(
+            ["git", "merge-base", revision, "HEAD"], root, (0,)).strip() == revision
+
+    @cache
+    def digest(name, test):
+        path = root / name
+        if not path.resolve().is_relative_to(root.resolve()):
+            return object()
+        if test:
+            return digest_content(path)
+        return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+    def problem(key, row):
+        previous = rows(base).get(key, {})
+        old = previous.get("result") or {}
+        result = row.get("result") or {}
+        record = result.get("record")
+        if record not in RECORDS:
+            return "missing result record"
+        current = read(None, record)
+        seen = current["observations"].get(key, {})
+        if row == previous and subject(None, key, record) == subject(base, key, record) and (
+                seen == read(base, record)["observations"].get(key)):
+            return None
+        if seen.get("passed") is not (row["status"] == "accepted"):
+            return "observation disagrees with status"
+        if row["status"] == "needs evidence" and result == old:
+            return None
+        revision = result.get("revision")
+        if not revision or revision == old.get("revision") or revision != current.get("revision"):
+            return "missing or stale run revision"
+        if not ancestor(revision) or subject(revision, key, record) != subject(None, key, record):
+            return "text, command or checks differ from the run"
+        if any(result.get(field) != seen.get(field) for field in ("positive", "negative")):
+            return "outcome differs from observation"
+        for field in ("files", "testFiles"):
+            files = result.get(field)
+            if not files or not isinstance(files, dict):
+                return f"missing {field}"
+            for name, expected in files.items():
+                if (field == "files" and not expected) or digest(name, field == "testFiles") != expected:
+                    return f"stale {field} digest for {name}"
+        return None
+
+    for key, row in rows(None).items():
+        if reason := problem(key, row):
+            yield Hit("relabelled-record", TABLE, 1, f"{key}: {reason}")

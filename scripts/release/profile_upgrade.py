@@ -43,6 +43,8 @@ def changed_inputs(before, after):
     for boundary, row in before.items():
         old, new = row["inputs"], after[boundary]["inputs"]
         names = sorted(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
+        if boundary == "hostAdapters":
+            names = [name for name in names if name not in release.GROUP["hosts"]]
         if names:
             result[boundary] = {
                 name: {"before": old.get(name), "after": new.get(name)} for name in names
@@ -100,7 +102,8 @@ def affected_records(manifest, inputs, after):
                 {
                     "build": [BUILD],
                     "model": model_commands(evidence["modelAgreement"]),
-                    "receipt": sorted(part["replay"] for part in evidence["trustedObservation"]),
+                    "receipt": sorted(part["replay"] for part in evidence["trustedObservation"]
+                                      if not any(map(release.paused, part["files"]))),
                 },
             )
         )
@@ -127,7 +130,9 @@ def affected_records(manifest, inputs, after):
             )
         )
     for row in manifest["hostArtifacts"]:
-        for host in row["hosts"]:
+        if release.paused(row["file"]):
+            continue
+        for host in sorted(row["hosts"].keys() - set(release.GROUP["hosts"])):
             changed = set(changes[row["operation"]])
             if host in inputs.get("hostAdapters", {}):
                 changed.add("hostAdapters")
@@ -165,13 +170,18 @@ def cited(manifest):
     """Map each record to the evidence it cites, using the names from affected_records."""
     result = {}
     for row in manifest["operations"]:
-        result[f"operation {row['operation']}"] = row["evidence"]["trustedObservation"]
+        result[f"operation {row['operation']}"] = [
+            part for part in row["evidence"]["trustedObservation"]
+            if not any(map(release.paused, part["files"]))
+        ]
     for row in manifest["constructors"]:
         result[f"constructor {row['contract']}"] = [row["trustedObservation"]]
     for row in manifest["compositions"]:
         result[f"composition {row['caller']} -> {row['callee']}"] = [row["trustedObservation"]]
     for row in manifest["hostArtifacts"]:
-        for host in row["hosts"]:
+        if release.paused(row["file"]):
+            continue
+        for host in sorted(row["hosts"].keys() - set(release.GROUP["hosts"])):
             result[f"host {host} {row['operation']}"] = [{"files": {row["file"]: row["sha256"]}}]
     for row in manifest["lifecycle"]:
         result[f"lifecycle {row['subject']}"] = [{"files": {row["file"]: row["sha256"]}}]

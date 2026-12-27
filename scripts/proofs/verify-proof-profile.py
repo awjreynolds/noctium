@@ -50,7 +50,7 @@ PINS = {
 }
 
 
-def checked(path, digest):
+def checked(path, digest, *, subject=None):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"expected a regular file at {path}")
     # Every reviewed input fits below 1 MiB. Bound reads of submitted files.
@@ -59,7 +59,7 @@ def checked(path, digest):
     if len(data) > 2**20:
         raise ValueError(f"oversized evidence file {path}")
     if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f"{path} differs from reviewed evidence, repeat the source audit and review")
+        raise ValueError(f"{subject or path.name} differs from reviewed evidence, repeat the source audit and review")
     return data
 
 
@@ -68,9 +68,12 @@ def verify(operation, directory, root=ROOT):
     raw = checked(directory / "proof-profile.json", json_pin)
     markdown = checked(directory / "proof-profile.md", markdown_pin)
     report = json.loads(raw)
-    if (report["operation"] != operation or RENDER["render_json"](report).encode() != raw
-            or RENDER["render_markdown"](report).encode() != markdown):
-        raise ValueError("operation or canonical rendering mismatch")
+    if report["operation"] != operation:
+        raise ValueError("proof profile operation mismatch")
+    if RENDER["render_json"](report).encode() != raw:
+        raise ValueError("proof profile JSON rendering mismatch")
+    if RENDER["render_markdown"](report).encode() != markdown:
+        raise ValueError("proof profile Markdown rendering mismatch")
     profile = report["profile"]
     checked(root / "profiles" / (profile["name"] + "-target.json"), profile["sha256"])
     for role in report["roles"]:

@@ -88,16 +88,21 @@ def main (args : List String) : IO Unit := do
   let call ← readArtifact "zkir"
   IO.ofExcept sourceChecks
   IO.ofExcept (layout plan binding control call)
-  for wrong in [plan.setObjVal! "contractName" (json% "TypedWitness.PairWitness"),
+  let sibling := plan.setObjVal! "contractName" (json% "TypedWitness.PairWitness")
+  let .error "crossed declaration" := layout sibling binding control call |
+    throw (IO.userError "wrong refusal for a sibling plan")
+  for wrong in [
       plan.setObjVal! "callInputs" (json% ["request.okay","request.amount"]),
       plan.setObjVal! "callInputs" (json% ["$helper7","$helper8"]),
       plan.setObjVal! "returns" (json% []),
       plan.setObjVal! "returns" (json% [{"name":"amount","type":"Native","visibility":"public"}])] do
-    if (layout wrong binding control call).isOk then throw (IO.userError "accepted changed plan")
+    let .error "wrong PairCallArguments plan arguments or return" := layout wrong binding control call |
+       throw (IO.userError "accepted changed plan")
   let header ← IO.ofExcept (call.getObjValAs? (Array Json) "inputs")
   for wrong in [call.setObjVal! "inputs" (.arr (header.swapIfInBounds 0 1)),
       call.setObjVal! "outputs" (json% []), call.setObjVal! "do_communications_commitment" (json% false)] do
     let bound := binding.setObjVal! "nativeRelation" wrong
     let linked := control.setObjVal! "binding" (.str bound.compress)
-    if (layout plan bound linked wrong).isOk then throw (IO.userError "accepted changed call header")
+    let .error "wrong PairCallArguments call header" := layout plan bound linked wrong |
+       throw (IO.userError "accepted changed call header")
   IO.println "PairCallArguments.claim checked 6 source theorems, 4 successes, 2 failed replies and 8 interface mutations."

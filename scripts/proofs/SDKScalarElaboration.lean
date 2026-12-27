@@ -84,8 +84,8 @@ private def changedReplies (circuit : Circuit) (source : RecordedInvocation) : E
     unless !replay.matchesRecordedSource && replay.completeInputs.map (·.value) ==
         r.env.map (fun p => .scalar p.2) do throw "wrong altered replay slot"
     let .failure _ := replay.execution.result | throw "altered erased program succeeded"
-    let .error _ := circuit.run ctx r.env | throw "altered compiled circuit succeeded"
-    let .error _ := subject.entry.run ctx r.env (ledger 17) | throw "altered quote succeeded"
+    let .error "helper assertion failed" := circuit.run ctx r.env | throw "altered compiled circuit succeeded"
+    let .error "helper assertion failed" := subject.entry.run ctx r.env (ledger 17) | throw "altered quote succeeded"
     if (SDKScalarElaboration.run TypedWitness.scalarProgram r).isSome then
       throw "altered source projection succeeded"
 

@@ -36,7 +36,9 @@ import sys
 import tempfile
 import time
 
+from code_rules.sources import generated_binding
 from midnight_targets import CURRENT
+from paused_hosts import active, paused
 import native_220_receipts as receipts
 
 ROOT = Path(os.environ.get("NATIVE220_ROOT", Path(__file__).resolve().parents[1]))
@@ -120,10 +122,14 @@ def is_pinned(path, item, platform=sys.platform):
     return program.is_file() and digest_path(program) == item["starts"]["sha256"].get(platform)
 
 
+def pinned_folders(checkout):
+    return (DOWNLOADS, ROOT / "build", checkout / "build/native-220", checkout / "build",
+            checkout / TARGET)
+
+
 def find_pinned(item, checkout):
     """Locate one pinned file in this checkout or in the one that shares its downloads."""
-    bases = (DOWNLOADS, ROOT / "build", checkout / "build/native-220", checkout / "build",
-             checkout / TARGET)
+    bases = pinned_folders(checkout)
     return next((base / item["path"] for base in bases if is_pinned(base / item["path"], item)),
                 None)
 
@@ -159,7 +165,8 @@ def runtime_digest():
     """Bind the Rust workspace and the repository files that its sources include."""
     files = {p for p in (ROOT / "runtime").rglob("*") if p.is_file()
              and "target" not in p.relative_to(ROOT).parts}
-    return digest_files(files | repository_reads(p for p in files if p.suffix == ".rs"))
+    files |= repository_reads(p for p in files if p.suffix == ".rs")
+    return digest_files({p for p in files if not paused(str(p.relative_to(ROOT)))})
 
 
 @functools.cache
@@ -282,7 +289,7 @@ def committed_artifacts(source):
         for base in (source.parent, source.parent.parent, ROOT, ROOT / "runtime"):
             for path in base.glob(name.rstrip("/")):
                 found |= set(path.iterdir() if path.is_dir() else [path])
-    found = {p for p in found if COMPILER_OUTPUT.fullmatch(p.name) or p.name == "plan.json"}
+    found = {p for p in found if COMPILER_OUTPUT.fullmatch(p.name) or p.name == "plan.json" or generated_binding(p)}
     included = re.findall(r"include_(?:bytes|str)!\s*\(([^;]*?\.(?:zkir|impact\.json))\"", text)
     if included and not found:
         raise ReplayError(f"{source.name} includes artifacts that the replay cannot find")
@@ -327,7 +334,7 @@ def origin_output(origin):
     if "program" in origin:
         step, output = run_generator(origin["program"])
     else:
-        step, output = emit(origin["source"], origin["roles"])
+        step, output = emit(origin["source"], origin["roles"], origin.get("bindings"))
     if not step["ok"]:
         raise ReplayError(f"{step['source']} did not compile; see {step['log']}")
     return step, output
@@ -362,7 +369,7 @@ def compare_artifacts(origins, compactc=None):
         elif "reason" not in origin:
             step, output = origin_output(origin)
             fresh = output / origin.get("as", path.name)
-            expected = step["files"].get(fresh.name)
+            expected = step["files"].get(str(fresh.relative_to(output)))
             compared += 1
         if not path.is_file() or expected is None or digest_path(path) != expected:
             stale[path] = fresh
@@ -472,9 +479,11 @@ def build_compiler(sources):
     os.environ["NATIVE220_COMPILER"] = built_compiler()
 
 
-def emit(source, roles):
+def emit(source, roles, bindings=None):
     """Compile one Lean source with the current compiler and keep the exact output bytes."""
     flags = [flag for role in sorted(roles) for flag in ("--emit", role)]
+    if bindings:
+        flags.extend(["--bindings", bindings])
     return emission(source, sorted(roles), [str(COMPILER), "compile", source, "--target", PROFILE,
                                             *flags, "--output"])
 
@@ -795,7 +804,7 @@ class Inventory:
     def __init__(self):
         self.table = json.loads(TABLE.read_bytes())
         self.recipes = json.loads(RECIPES.read_bytes())
-        self.origins = committed_origins(self.recipes["committed"])
+        self.origins = committed_origins(active(self.recipes["committed"]))
         self.records = {}
         self.rows = {}
         for row in self.table["rows"]:
@@ -830,7 +839,8 @@ class Inventory:
         """A row's named checks, and those that reproduce its local receipts."""
         reproduce = self.recipes["receiptChecks"]
         cited = [reproduce[n] for n in self.rows[key]["row"]["evidence"] if n in reproduce]
-        return list(dict.fromkeys([*self.rows[key]["observation"]["checks"], *cited]))
+        return [name for name in dict.fromkeys([*self.rows[key]["observation"]["checks"], *cited])
+                if not paused(name)]
 
     def programs(self, key):
         """Test programs that a row's command and checks run."""
@@ -934,15 +944,34 @@ def bundle_parts(value):
     return [value] if "assemble" in value else bundle_parts(list(value.values()))
 
 
+def require_parameters(selected, external, found):
+    """Check named parameters before compiling. Key recipes without a degree start at K9."""
+    required = set()
+    for recipe in selected:
+        text = json.dumps(recipe)
+        names = set(re.findall(r"\bK[0-9]+_SRS\b", text))
+        if not names and ('"assemble":' in text or '"keys":' in text):
+            names.add("K9_SRS")
+        required.update(names)
+    missing = sorted(required - found.keys())
+    if missing:
+        checkout = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
+        places = dict.fromkeys(str(base / external[name]["path"]) for name in missing
+                               for base in pinned_folders(checkout))
+        raise ReplayError(f"missing pinned parameters {', '.join(missing)}. Searched:\n" +
+                          "\n".join(places))
+
+
 class Runner:
     """Replays rows inside one scratch directory and reports what each needs."""
 
-    def __init__(self, inventory, scratch):
+    def __init__(self, inventory, scratch, selected=()):
         self.inventory = inventory
         self.scratch = scratch
         self.prebuilt = set()
-        self.runtime = runtime_digest()
         self.external = self.find_external()
+        require_parameters(selected, inventory.recipes["external"], self.external)
+        self.runtime = runtime_digest()
         build_compiler({s for key in inventory.rows for s in inventory.contract_sources(key)}
                        | origin_sources(inventory.origins))
         self.compiler = os.environ["NATIVE220_COMPILER"]
@@ -988,7 +1017,7 @@ class Runner:
         if {str(Path(path).parent) for path in found} != {str(shims)}:
             raise ReplayError(f"recorded commands would bypass the runner: {found}")
         return {**os.environ, "NATIVE220_ROOT": str(ROOT), "NATIVE220_STATE": str(STATE),
-                "NATIVE220_PARAMETERS": self.parameters(),
+                "NATIVE220_PARAMETERS": self.parameters(), "MIDNIGHT_PARAM_SOURCE": "file:///unavailable/",
                 "NATIVE220_LAKE": real_tool("lake"), "NATIVE220_CARGO": real_tool("cargo"),
                 "NATIVE220_MKTEMP": real_tool("mktemp"),
                 "NATIVE220_COMPILER": self.compiler,
@@ -1517,7 +1546,8 @@ def run(arguments):
     started = time.monotonic()
     shared = shared_inputs()
     with tempfile.TemporaryDirectory(dir=STATE, prefix="scratch-") as scratch:
-        evaluator = RowReplay(Runner(inventory, Path(scratch)))
+        selected = [(inventory.command(key), inventory.recipes_for(key)) for key in rows]
+        evaluator = RowReplay(Runner(inventory, Path(scratch), selected))
         for index, key in enumerate(rows):
             earlier, inputs = row_outcome(key), row_inputs(inventory, key, shared)
             if is_current(earlier, inputs) and earlier["ok"]:
@@ -1571,6 +1601,10 @@ def is_accepted(state):
     return has_passed(state) and not {"blockedBy", "awaitsReader"} & state.keys()
 
 
+def needs_reader(row):
+    return row["status"] != "accepted" or row["result"]["subjectSha256"] != GATE["subject"](row)
+
+
 def load_reviews(file, inventory, revision):
     """Read the decisions of readers who compared open rows with the replayed commit."""
     with Path(file).open(newline="") as lines:
@@ -1583,7 +1617,7 @@ def load_reviews(file, inventory, revision):
         key = entry["id"]
         if key not in inventory.rows or key in reviews:
             raise ReplayError(f"{file}: unknown or repeated row {key}")
-        if inventory.rows[key]["row"]["status"] == "accepted":
+        if not needs_reader(inventory.rows[key]["row"]):
             raise ReplayError(f"{file}: {key} is not open")
         if None in entry or not all((entry[field] or "").strip() for field in REVIEW_FIELDS):
             raise ReplayError(f"{file}: {key} needs a text in each of the "
@@ -1597,7 +1631,7 @@ def load_reviews(file, inventory, revision):
 def await_readers(inventory, states, reviews):
     """Keep an open row open until a reader says how its criteria are shown."""
     for key, entry in inventory.rows.items():
-        if has_passed(states[key]) and entry["row"]["status"] != "accepted" and key not in reviews:
+        if has_passed(states[key]) and needs_reader(entry["row"]) and key not in reviews:
             states[key]["awaitsReader"] = True
 
 
@@ -1610,6 +1644,9 @@ def all_states(inventory, reviews=()):
         raise ReplayError(f"{len(unvisited)} rows have no result for this checkout, "
                           f"starting with {unvisited[0]}. Use run first.")
     states = {key: row_state(outcome) for key, outcome in outcomes.items()}
+    for key, entry in inventory.rows.items():
+        if entry["row"].get("status") == "paused":
+            states[key] = {"state": "paused", "steps": states[key]["steps"], "receipts": {}}
     await_readers(inventory, states, reviews)
     block_dependents(inventory, states)
     return outcomes, states
@@ -1641,7 +1678,8 @@ def fixture_files():
     """List every tracked file that is named like compiler output."""
     listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, text=True, check=True,
                             capture_output=True).stdout.split("\0")
-    return {ROOT / name for name in listed if COMPILER_OUTPUT.fullmatch(Path(name).name)}
+    return {ROOT / name for name in listed
+            if not paused(name) and (COMPILER_OUTPUT.fullmatch(Path(name).name) or generated_binding(ROOT / name))}
 
 
 def committed(arguments):
@@ -1650,7 +1688,7 @@ def committed(arguments):
     A file that no recipe covers fails the comparison, and so does a changed exception.
     """
     recipes = json.loads(RECIPES.read_bytes())
-    origins = committed_origins(recipes["committed"])
+    origins = committed_origins(active(recipes["committed"]))
     build_compiler(origin_sources(origins))
     checkout = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     compared, stale = compare_artifacts(origins,
@@ -1672,10 +1710,13 @@ def committed(arguments):
 
 def bundles(arguments):
     """Compare or record the digests of every key bundle that the test lists name."""
-    parts = bundle_parts([json.loads(path.read_bytes()) for path in (RECIPES, SUITES)])
+    inputs = [json.loads(path.read_bytes()) for path in (RECIPES, SUITES)]
+    parts = bundle_parts(inputs)
+    selected = [recipe for data in inputs for group in ("tests", "targets", "suites")
+                for recipe in data.get(group, {}).values() if bundle_parts(recipe)]
     recorded = json.loads(BUNDLE_DIGESTS.read_text())
     with tempfile.TemporaryDirectory(dir=STATE, prefix="scratch-") as scratch:
-        runner = Runner(Inventory(), Path(scratch))
+        runner = Runner(Inventory(), Path(scratch), selected)
         current = {bundle_name(part): bundle_digests(runner.assembled(part)) for part in parts}
     if not current:
         raise ReplayError("no recipe names a key bundle")
@@ -1704,7 +1745,7 @@ def committed_revision(records=()):
 
 def refresh_receipts(inventory, states):
     """Record current source digests in local receipts that a passing named check reproduces."""
-    for name in inventory.recipes["receiptChecks"]:
+    for name in active(inventory.recipes["receiptChecks"]):
         cited = [key for key, e in inventory.rows.items() if name in e["row"]["evidence"]]
         if not cited:
             continue
@@ -1722,7 +1763,7 @@ def reviewed_files(row):
     """
     named = dict.fromkeys([*row["evidence"], *re.split(r" -> | \+ |, ", row["path"])])
     kept = [f for f in row["result"]["files"]
-            if f in named or not f.startswith(("runtime/tests/", "profiles/"))]
+            if not paused(f) and (f in named or not f.startswith(("runtime/tests/", "profiles/")))]
     return list(dict.fromkeys([*kept, *named, PROFILE]))
 
 
@@ -1732,6 +1773,8 @@ def bind_row(row, state, revision, reads, review=None):
     `reads` maps each file that the tests of the row contain or opened to its digest.
     `review` is the decision that accepts an open row.
     """
+    if state["state"] == "paused":
+        return
     row["status"] = "accepted" if is_accepted(state) else "needs evidence"
     if is_accepted(state):
         row["result"]["subjectSha256"] = GATE["subject"](row)
@@ -1753,6 +1796,9 @@ def bind_observations(inventory, states):
         if is_accepted(states[key]) and entry["observation"]["subjectSha256"] != subject:
             entry["observation"]["subjectSha256"] = subject
             changed.append(key)
+        if is_accepted(states[key]):
+            entry["observation"]["checks"] = [name for name in entry["observation"]["checks"]
+                                                if not paused(name)]
         entry["observation"]["passed"] = is_accepted(states[key])
     if changed:
         print(f"{len(changed)} rows have a new text. Read their outcomes: {', '.join(changed)}")
@@ -1784,7 +1830,7 @@ def rebind(arguments):
 
     The replay starts from an empty state directory, so it reuses no result of another run.
     It records the results even when a row fails, and then returns 1.
-    A passing replay keeps an accepted row. It accepts an open row only with a line in `--reviews`.
+    An open row or a changed criterion needs a line in `--reviews` and a passing replay.
     """
     revision = committed_revision()
     reviews = load_reviews(arguments.reviews, Inventory(), revision) if arguments.reviews else {}
@@ -1809,6 +1855,10 @@ def rebind(arguments):
     for key, entry in inventory.rows.items():
         bind_row(entry["row"], states[key], revision, outcomes[key]["reads"], reviews.get(key))
     write_json(TABLE, inventory.table)
+    if STATUS.is_file():
+        for key, prior in json.loads(STATUS.read_bytes())["rows"].items():
+            if key in states and "history" in prior:
+                states[key]["history"] = prior["history"]
     write_json(STATUS, {"version": 1, "revision": revision, "rows": states})
     print(json.dumps(Counter(s["state"] for s in states.values())))
     return result

@@ -34,7 +34,7 @@ private def readCircuitStatement : TSyntax `nlcstmt → Except String CircuitSta
   | `(nlcstmt| private $id:ident : $ty:nltype) => return .input Bool.false id.getId (← readType ty)
   | `(nlcstmt| let $id:ident : $ty:nltype := $value:nlexpr) =>
     return .binding id.getId (← readType ty) (← readExpression 16 value)
-  | `(nlcstmt| assert $condition:nlexpr) => return .assertion (← readExpression 16 condition)
+  | `(nlcstmt| assert $condition:nlexpr, $_:str) => return .assertion (← readExpression 16 condition)
   | `(nlcstmt| output $id:ident : $ty:nltype := $value:nlexpr) =>
     return .result id.getId (← readType ty) (← readExpression 16 value)
   | _ => throw "unexpected circuit statement"
@@ -43,16 +43,21 @@ private def readStateField : TSyntax `nlstate → Except String StateField
   | `(nlstate| cell $id:ident : $ty:nltype) => return .cell id.getId (← readType ty)
   | `(nlstate| map $id:ident : $key:nltype => $value:nltype) =>
     return .map id.getId (← readType key) (← readType value)
+  | `(nlstate| constructor($r:ident : Native, $c:ident : Native) where
+      initialize $a:ident := $x:ident
+      initialize $b:ident := $y:ident end) =>
+    if [r, c, a, x, b, y].map (·.getId) == [`root, `campaign, `acceptedRoot, `root, `campaignId, `campaign]
+    then pure .claimConstructor else throw "unexpected claim initializer"
   | _ => throw "unexpected state declaration"
 
 private def readLedgerEffect (statement : TSyntax `nlstatement) : Except String LedgerEffect := do
   let `(nlstatement| $effect:nleffect) := statement | throw "unexpected entry body"
   match effect with
   | `(nleffect| read $field:ident as $destination:ident) => pure (.read field.getId destination.getId)
-  | `(nleffect| require $condition:nlexpr) => return .require (← readExpression 16 condition)
+  | `(nleffect| assert $condition:nlexpr, $_:str) => return .require (← readExpression 16 condition)
   | `(nleffect| write $field:ident := $value:nlexpr) =>
     return .write field.getId (← readExpression 16 value)
-  | `(nleffect| absent $field:ident [ $key:nlexpr ]) => return .absent field.getId (← readExpression 16 key)
+  | `(nleffect| assert missing($field:ident [ $key:nlexpr ]), $_:str) => return .absent field.getId (← readExpression 16 key)
   | `(nleffect| insert $field:ident [ $key:nlexpr ] := $value:nlexpr) =>
     return .insert field.getId (← readExpression 16 key) (← readExpression 16 value)
   | _ => throw "unexpected ledger effect"
@@ -133,9 +138,11 @@ run_cmd do
   let claimFile := "examples/PrivateClaim.lean"
   let claim ← IO.FS.readFile claimFile
   checkSource env claimFile claim privateClaim
+  expectRejected env claimFile claim (claim.replace "initialize campaignId := campaign"
+    "initialize campaignId := root") privateClaim "unexpected claim initializer"
   expectRejected env claimFile claim
-    (claim.replace "absent spent[nullifier]\n    insert spent[nullifier] := true"
-      "insert spent[nullifier] := true\n    absent spent[nullifier]")
+    (claim.replace "assert missing(spent[nullifier]), \"nullifier already spent\"\n    insert spent[nullifier] := true"
+      "insert spent[nullifier] := true\n    assert missing(spent[nullifier]), \"nullifier already spent\"")
     privateClaim "parsed source differs from reviewed source structure"
   expectRejected env claimFile claim
     (claim.replace "insert spent[nullifier] := true"
@@ -143,6 +150,6 @@ run_cmd do
     privateClaim "unexpected entrypoint returns"
   expectRejected env claimFile claim (claim ++ "\ndef broken :\n")
     privateClaim "source parser reported an error"
-  logInfo "Checked BoundedScalars and PrivateClaim source syntax and six rejection controls."
+  logInfo "Checked BoundedScalars and PrivateClaim source syntax and seven rejection controls."
 
 end FoundationSourceSyntax

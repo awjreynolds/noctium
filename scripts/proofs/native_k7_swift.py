@@ -28,9 +28,9 @@ MARKER = "NOCTIUM_SWIFT_RECEIPTS "
 CALLBACKS = ["cache", "cache", "lookup", "cache", "lookup"]
 
 
-def require(condition):
+def require(condition, reason):
     if not condition:
-        raise ValueError("invalid Swift K7 replay")
+        raise ValueError(f"invalid Swift K7 replay: {reason}")
 
 
 def receipts(output, *, lost_submit=False):
@@ -38,28 +38,36 @@ def receipts(output, *, lost_submit=False):
     lines = output.decode().splitlines()
     cases = [line for line in lines if line.startswith("Test Case ")]
     case = LOSS_CASE if lost_submit else CASE
-    require(len(cases) == 2 and cases[0] == case + " started." and cases[1].startswith(case + " passed "))
-    [raw] = [line[len(MARKER):] for line in lines if line.startswith(MARKER)]
-    report = json.loads(raw, object_pairs_hook=FINALITY["unique"])
+    require(len(cases) == 2, "case count")
+    require(cases[0] == case + " started.", "case start")
+    require(cases[1].startswith(case + " passed "), "case result")
+    records = [line[len(MARKER):] for line in lines if line.startswith(MARKER)]
+    require(len(records) == 1, "report count")
+    report = json.loads(records[0], object_pairs_hook=FINALITY["unique"])
     flags = {"staleReplyRejected", "sameTransactionBytes", "privateAcknowledged", "sourcePrivateValueMatched"}
     fields = flags | {"callbacks", "recoveredTransactionId", "deployment", "call"}
     if lost_submit:
         fields.update({"submittedPhase", "restoredPhase", "restoredDurable",
                        "submitReplyDiscarded", "callSubmitDispatches"})
-    require(type(report) is dict and set(report) == fields)
+    require(type(report) is dict and set(report) == fields, "report fields")
     if lost_submit:
-        require(report["submittedPhase"] == report["restoredPhase"] == "Uncertain"
-                and report["restoredDurable"] is True and report["submitReplyDiscarded"] is True
-                and type(report["callSubmitDispatches"]) is int and report["callSubmitDispatches"] == 1)
-    require(all(report[key] is True for key in flags) and report["callbacks"] == CALLBACKS)
+        require(report["submittedPhase"] == "Uncertain", "submittedPhase")
+        require(report["restoredPhase"] == "Uncertain", "restoredPhase")
+        require(report["restoredDurable"] is True, "restoredDurable")
+        require(report["submitReplyDiscarded"] is True, "submitReplyDiscarded")
+        require(type(report["callSubmitDispatches"]) is int, "dispatch type")
+        require(report["callSubmitDispatches"] == 1, "callSubmitDispatches")
+    for key in sorted(flags):
+        require(report[key] is True, key)
+    require(report["callbacks"] == CALLBACKS, "callbacks")
     pair = {key: report[key] for key in ("deployment", "call")}
     for row in pair.values():
-        require(type(row) is dict and set(row) == FINALITY["FIELDS"] | {"intentId", "contractStateBytes"})
-        require(type(row["contractStateBytes"]) is int
-                and row["contractStateBytes"] == FINALITY["STATE_BYTES"])
-        require(type(row["intentId"]) is str and re.fullmatch("[a-f0-9]{64}", row["intentId"]))
-    require(report["recoveredTransactionId"] == pair["call"]["transactionId"] and
-            pair["deployment"]["intentId"] != pair["call"]["intentId"])
+        require(type(row) is dict and set(row) == FINALITY["FIELDS"] | {"intentId", "contractStateBytes"}, "receipt fields")
+        require(type(row["contractStateBytes"]) is int, "state size type")
+        require(row["contractStateBytes"] == FINALITY["STATE_BYTES"], "state size")
+        require(type(row["intentId"]) is str and re.fullmatch("[a-f0-9]{64}", row["intentId"]), "intent encoding")
+    require(report["recoveredTransactionId"] == pair["call"]["transactionId"], "recoveredTransactionId")
+    require(pair["deployment"]["intentId"] != pair["call"]["intentId"], "reused intent")
     FINALITY["validate"]({key: {k: row[k] for k in FINALITY["FIELDS"]} for key, row in pair.items()})
     if lost_submit:
         pair.update(submitReplyDiscarded=report["submitReplyDiscarded"],
@@ -73,7 +81,8 @@ def add_submit_loss(package):
 
 
 def build(work, *, lost_submit=False):
-    require(sys.platform == "darwin" and platform.machine() == "arm64")
+    require(sys.platform == "darwin", "platform")
+    require(platform.machine() == "arm64", "architecture")
     package, scratch = work / "package", work / "build"
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("NOCTIUM_SWIFT_", "DYLD_")) and k != "CARGO_BUILD_BUILD_DIR"}
@@ -91,13 +100,14 @@ def build(work, *, lost_submit=False):
     listed = subprocess.run(["swift", "test", *options, "list", "--skip-build", "--disable-swift-testing"],
                             cwd=ROOT, env=env, check=True, capture_output=True, timeout=120)
     selectors = listed.stdout.decode().splitlines()
-    require(selectors.count(SELECTOR) == 1 and selectors.count(LOSS_SELECTOR) == int(lost_submit))
+    require(selectors.count(SELECTOR) == 1, "ordinary selector")
+    require(selectors.count(LOSS_SELECTOR) == int(lost_submit), "loss selector")
     archive = package / "CNoctium.xcframework/macos-arm64/libnoctium_runtime.a"
     [suite] = (scratch / "debug").glob("*.xctest")
     binary = suite / "Contents/MacOS" / suite.stem
     prefix = "swiftLoss" if lost_submit else "swift"
     files = {prefix + "Runtime": archive, prefix + "Tests": binary}
-    require(all(path.is_file() and path.resolve().is_relative_to(work) for path in files.values()))
+    require(all(path.is_file() and path.resolve().is_relative_to(work) for path in files.values()), "output paths")
     return files
 
 
@@ -110,15 +120,15 @@ def prepare_lost_submit(work, bundle, params):
 
 
 def pinned_parameters(bundle, params):
-    require(hashlib.sha256((bundle / "manifest.json").read_bytes()).hexdigest() == MANIFEST)
+    require(hashlib.sha256((bundle / "manifest.json").read_bytes()).hexdigest() == MANIFEST, "manifest")
     srs = (params / "bls_midnight_2p9").read_bytes()
-    require(hashlib.sha256(srs).hexdigest() == FINALITY["SRS"])
+    require(hashlib.sha256(srs).hexdigest() == FINALITY["SRS"], "parameters")
     return srs
 
 
 def development_fixture(work, bundle, params, endpoint):
     """Write the public localnet fixture that the Swift development tests read."""
-    require(endpoint == FINALITY["ENDPOINT"])
+    require(endpoint == FINALITY["ENDPOINT"], "endpoint")
     srs = pinned_parameters(bundle, params)
     fixture = work / "fixture"
     fixture.mkdir(mode=0o700)

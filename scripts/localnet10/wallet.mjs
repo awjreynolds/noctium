@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { buildWallet } from '../preview/wallet-full.mjs';
-import { deriveIdentity } from '../preview/wallet.mjs';
-import { endpoints, graphql, height, rpc, waitFor } from './stack.mjs';
+import { deriveIdentity, unshieldedAddress } from '../preview/wallet.mjs';
+import { checkGenesis, endpoints, graphql, height, rpc, waitFor } from './stack.mjs';
 
 export const NIGHT = '0'.repeat(64);
 export const genesis = Buffer.alloc(32);
@@ -45,7 +45,29 @@ export async function send({ wallet, keystore }, transfer) {
   return { kind: transfer.type, ...await settled(await wallet.submitTransaction(finalized)) };
 }
 
+export function fundingTarget([command, networkId, address, ...extra]) {
+  if (command !== 'fund' || !address || extra.length)
+    throw new Error('Usage: node scripts/localnet10/wallet.mjs fund undeployed ADDRESS');
+  if (networkId !== network.networkId) throw new Error('Funding requires undeployed');
+  return unshieldedAddress(address, network.networkId);
+}
+
+async function fund(receiverAddress) {
+  checkGenesis(await rpc('chain_getBlockHash', [0]));
+  const sender = await open(genesis);
+  try {
+    await sender.wallet.waitForSyncedState();
+    const night = 1_000_000_000_000n;
+    const sent = await send(sender, { type: 'unshielded', outputs: [{ type: NIGHT, receiverAddress, amount: night }] });
+    console.log(JSON.stringify({ networkId: network.networkId, night: String(night), sent,
+      next: 'Register the received NIGHT for DUST generation in the receiving wallet and wait for DUST to accrue.' }));
+  } finally {
+    await sender.wallet.stop();
+  }
+}
+
 async function main() {
+  if (process.argv.length > 2) return fund(fundingTarget(process.argv.slice(2)));
   const sender = await open(genesis);
   const receiver = await open(randomBytes(32));
   try {

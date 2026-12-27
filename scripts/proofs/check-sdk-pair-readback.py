@@ -123,7 +123,7 @@ CASES = {
     "sdk_pair_cell": ["reads_pair_claims_initial_and_written_uint8_bounds",
                       "rejects_out_of_range_uint8_and_digest_mismatches",
                       "rejects_malformed_pair_plan_bindings_and_schema_versions",
-                      "rejects_schema_two_collection_size"],
+                      "collection_size_requires_schema_two_without_shared_bindings"],
 }
 
 

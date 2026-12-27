@@ -16,9 +16,9 @@ CASE = "Test Case '-[" + SELECTOR.replace("/", " ") + "]'"
 MARKER = "NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_ONLY "
 
 
-def require(ok):
+def require(ok, reason):
     if not ok:
-        raise ValueError("Swift PrivateClaim check failed")
+        raise ValueError(f"Swift PrivateClaim check failed: {reason}")
 
 
 def digest(path):
@@ -27,7 +27,8 @@ def digest(path):
 
 
 def build(work, cargo):
-    require(sys.platform == "darwin" and platform.machine() == "arm64")
+    require(sys.platform == "darwin", "platform")
+    require(platform.machine() == "arm64", "architecture")
     package = work / "package"
     scratch = work / "build"
     env = {k: v for k, v in os.environ.items()
@@ -44,12 +45,13 @@ def build(work, cargo):
     listed = subprocess.run(["swift", "test", *options, "list", "--skip-build", "--disable-swift-testing"],
                             cwd=ROOT, env=env, check=True, capture_output=True, timeout=120)
     selectors = listed.stdout.decode().splitlines()
-    require(selectors.count(SELECTOR) == 1 and not any("testOriginalPrivateClaimLocalnet" in s for s in selectors))
+    require(selectors.count(SELECTOR) == 1, "proof selector")
+    require(not any("testOriginalPrivateClaimLocalnet" in s for s in selectors), "localnet selector")
     archive = package / "CNoctium.xcframework/macos-arm64/libnoctium_runtime.a"
     [suite] = (scratch / "debug").glob("*.xctest")
     binary = suite / "Contents/MacOS" / suite.stem
     files = {"swiftRuntime": archive, "swiftTests": binary}
-    require(all(path.is_file() and path.resolve().is_relative_to(work) for path in files.values()))
+    require(all(path.is_file() and path.resolve().is_relative_to(work) for path in files.values()), "build outputs")
     return files
 
 
@@ -57,20 +59,26 @@ def decode(result, *, altered):
     lines = result.stdout.decode().splitlines()
     tests = [line for line in lines if line.startswith("Test Case ")]
     rows = [line[len(MARKER):] for line in lines if line.startswith(MARKER)]
-    require(len(tests) == 2 and tests[0] == CASE + " started.")
+    require(len(tests) == 2, "case count")
+    require(tests[0] == CASE + " started.", "case start")
     if altered:
-        require(result.returncode == 1 and tests[1].startswith(CASE + " failed ") and not rows
-                and result.stdout.count(b"nativeStatus(1)") == 1)
+        require(result.returncode == 1, "negative exit")
+        require(tests[1].startswith(CASE + " failed "), "negative case")
+        require(not rows, "unexpected proof")
+        require(result.stdout.count(b"nativeStatus(1)") == 1, "negative status")
         return None
-    require(result.returncode == 0 and tests[1].startswith(CASE + " passed ") and len(rows) == 1)
+    require(result.returncode == 0, "proof exit")
+    require(tests[1].startswith(CASE + " passed "), "proof case")
+    require(len(rows) == 1, "proof count")
 
     def unique(pairs):
         row = dict(pairs)
-        require(len(row) == len(pairs))
+        require(len(row) == len(pairs), "duplicate field")
         return row
 
     report = json.loads(rows[0], object_pairs_hook=unique)
-    require(type(report) is dict and not report.keys() & {"binaries", "alteredVerifierRefused", "alteredPlanRefused"})
+    require(type(report) is dict, "report object")
+    require(not report.keys() & {"binaries", "alteredVerifierRefused", "alteredPlanRefused"}, "reserved fields")
     return report
 
 
@@ -98,5 +106,5 @@ def replay(work, fixture, cargo):
             data[-1] ^= 1
             payload.write_bytes(data)
             run(copy, altered=True)
-    require(pins == {key: digest(path) for key, path in files.items()})
+    require(pins == {key: digest(path) for key, path in files.items()}, "binary pins")
     return dict(report, binaries=pins, alteredVerifierRefused=True, alteredPlanRefused=True)

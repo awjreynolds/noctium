@@ -13,9 +13,13 @@ RECEIPT = runpy.run_path(str(handoff.PROOFS / "check-private-claim-receipt-repor
 INVALID = "invalid retained PrivateClaim K9 receipt batch comparison"
 
 
-def require(condition):
+class ComparisonError(ValueError):
+    pass
+
+
+def require(condition, reason):
     if not condition:
-        raise ValueError(INVALID)
+        raise ComparisonError(f"{INVALID}: {reason}")
 
 
 def compare(mobile_raw, desktop_raw, *, mobile_pin, desktop_pin, mobile_auditor_pin,
@@ -32,7 +36,8 @@ def compare(mobile_raw, desktop_raw, *, mobile_pin, desktop_pin, mobile_auditor_
         recovery = {}
         suffix_auditors = {}
         for mode, raw, pin, auditor_pin, binary_pins in recovery_reports:
-            require(mode in RECEIPT["RECOVERY_MODES"] and mode not in recovery)
+            require(mode in RECEIPT["RECOVERY_MODES"], "recovery mode")
+            require(mode not in recovery, "duplicate recovery mode")
             recovery[mode], recovered_pairs = review(raw, pin, mode=mode, auditor_pin=auditor_pin,
                                                      binary_pins=binary_pins)
             pairs.extend(recovered_pairs)
@@ -41,21 +46,25 @@ def compare(mobile_raw, desktop_raw, *, mobile_pin, desktop_pin, mobile_auditor_
         if recovery:
             batches["recoveryReports"] = recovery
         if require_all_public_suffixes:
-            require(suffix_auditors.keys() == RECEIPT["SUFFIX_MODES"].keys()
-                    and len(set(suffix_auditors.values())) == 1)
+            require(suffix_auditors.keys() == RECEIPT["SUFFIX_MODES"].keys(), "suffix hosts")
+            require(len(set(suffix_auditors.values())) == 1, "suffix auditor")
             checked = [recovery[mode] for mode in suffix_auditors]
             suffix = checked[0]["publicStatementSuffix"]
-            require(all(summary["publicStatementSuffix"] == suffix for summary in checked))
+            require(all(summary["publicStatementSuffix"] == suffix for summary in checked), "suffix mismatch")
             batches["checkedPublicStatementSuffixHosts"] = sorted(host for summary in checked
                                                                   for host in summary["checkedHosts"])
             batches["publicStatementSuffix"] = suffix
         addresses = {pair["deployment"]["contractAddress"] for pair in pairs}
         rows = [row for pair in pairs for row in pair.values()]
-        require(len(addresses) == len(pairs))
+        require(len(addresses) == len(pairs), "reused contractAddress")
         for field in ("transactionId", "intentId", "extrinsicHash"):
-            require(len({row[field] for row in rows}) == len(rows))
+            require(len({row[field] for row in rows}) == len(rows), f"reused {field}")
+    except ComparisonError:
+        raise
+    except RECEIPT["ReportError"] as error:
+        raise ComparisonError(f"{INVALID}: {error.reason}") from None
     except (OSError, ValueError, TypeError, LookupError, RecursionError):
-        raise ValueError(INVALID) from None
+        raise ComparisonError(f"{INVALID}: batch inputs") from None
     return {
         **batches,
         "checkedAddresses": len(addresses),
@@ -66,7 +75,8 @@ def compare(mobile_raw, desktop_raw, *, mobile_pin, desktop_pin, mobile_auditor_
 
 
 def read_report(path):
-    require(path.is_file() and not path.is_symlink())
+    require(path.is_file(), "batch file")
+    require(not path.is_symlink(), "batch link")
     with path.open("rb") as stream:
         return stream.read(RECEIPT["MAX_REPORT"] + 1)
 
@@ -75,7 +85,8 @@ def binary_pins(items):
     pins = {}
     for item in items:
         name, separator, pin = item.partition("=")
-        require(separator and name not in pins)
+        require(separator, "binary argument")
+        require(name not in pins, "duplicate binary")
         pins[name] = pin
     return pins
 
@@ -95,7 +106,7 @@ def main():
     try:
         recovery = []
         for fields in args.recovery_report:
-            require(len(fields) >= 5)
+            require(len(fields) >= 5, "recovery arguments")
             mode, path, pin, auditor_pin, *binaries = fields
             recovery.append((mode, read_report(Path(path)), pin, auditor_pin, binary_pins(binaries)))
         result = compare(

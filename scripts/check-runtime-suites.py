@@ -131,6 +131,8 @@ def parse_cargo(place, words):
     split = words.index("--") if "--" in words else len(words)
     command = Command(place)
     parse_options(command, iter(words[:split]))
+    if command.manifest == "runtime/web/Cargo.toml":
+        command.suites = ["noctium-witness-web/" + name for name in command.suites]
     if command.manifest in OTHER_CRATES:
         return None
     parse_harness(command, iter(words[split + 1:]))

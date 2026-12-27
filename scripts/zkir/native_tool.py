@@ -47,7 +47,9 @@ def verified_tool(directory):
         print(f"notice: {REVIEWED.name} has no reviewed digest for {host}, so {binary} was "
               "compared only with its own build manifest", file=sys.stderr)
     elif build["binarySha256"] != reviewed["binarySha256"]:
-        raise ToolError(f"{binary} is not the reviewed program for {host}")
+        raise ToolError(f"{binary} is not the reviewed program for {host}. "
+                        f"Compare the build toolchain and request a digest review for "
+                        f"{build['binarySha256']} before using this build.")
     return binary
 
 

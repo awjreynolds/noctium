@@ -23,6 +23,8 @@ def compact_summary(row):
         for key in ("id", "surface", "noctiumStatus", "equivalence", "compared", "requiredEvidence",
                     "source")
     }
+    if "pausedHosts" in row:
+        summary["pausedHosts"] = row["pausedHosts"]["status"]
     summary["compactRun"] = row["compactRun"]["result"]
     if "LEDGER" in row["requiredEvidence"] and not row["compared"]["ledgerTargets"]:
         summary["ledger"] = "needs evidence"

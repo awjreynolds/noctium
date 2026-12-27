@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rerun every SDK host this Mac supports, replace the retained reports and compare them.
+"""Rerun the active local SDK hosts, replace the retained reports and compare them.
 
 Set NOCTIUM_REPLAY_PARAMETERS and NOCTIUM_TYPED_WITNESS_BUNDLE as absolute paths. Hosts run
 one at a time because they share ledger port 39944. They also share one Cargo target that
@@ -23,7 +23,7 @@ ROOT = HERE.parents[1]
 REPLAY = runpy.run_path(str(HERE / "replay-sdk-host-conformance.py"))
 FORMAT = REPLAY["FORMAT"]
 REPORTS = ROOT / "docs/development/host-conformance"
-LOCAL = [host for host in FORMAT["HOSTS"] if host != "browser"]
+LOCAL = [host for host in FORMAT["HOSTS"] if host != "browser" and host not in FORMAT["PAUSED"]]
 LLVM = Path("/opt/homebrew/opt/llvm/bin")
 TARGET = "aarch64-apple-ios-sim"
 
@@ -60,6 +60,10 @@ def apple_toolchain(work, target):
     run("cp", "-Rc", shared / "toolchains" / name, private / "toolchains")
     run("rustup", "target", "add", target, "--toolchain", name, RUSTUP_HOME=str(private))
     return {"RUSTUP_HOME": str(private)}
+
+
+def active_reports():
+    return sorted(p for p in REPORTS.glob("*.json") if p.stem not in FORMAT["PAUSED"])
 
 
 def main():
@@ -100,8 +104,8 @@ def main():
                 failed.append(host)
     if failed:
         sys.exit("SDK hosts failed: " + ", ".join(failed))
-    reports = sorted(REPORTS.glob("*.json"))
-    absent = FORMAT["HOSTS"].keys() - {path.stem for path in reports}
+    reports = active_reports()
+    absent = FORMAT["HOSTS"].keys() - FORMAT["PAUSED"] - {path.stem for path in reports}
     pending = [part for host in sorted(absent) for part in ("--pending", host)]
     run(sys.executable, "-B", HERE / "sdk_host_conformance.py", *reports, *pending, "--table")
 

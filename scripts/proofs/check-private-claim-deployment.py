@@ -36,16 +36,15 @@ def retained(path: Path, pin: str | None = None, limit: int = MAX_JSON) -> bytes
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
-        assert stat.S_ISREG(info.st_mode) and info.st_size <= limit, (
-            "invalid_bounded_input"
-        )
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise AssertionError("invalid_bounded_input")
         data = stream.read(limit + 1)
-    assert len(data) <= limit, "input_limit"
-    if pin is not None:
-        assert (
-            re.fullmatch("[0-9a-f]{64}", pin)
-            and hashlib.sha256(data).hexdigest() == pin
-        ), "external_input_pin_mismatch"
+    if len(data) > limit:
+        raise AssertionError("input_limit")
+    if pin is not None and (
+        not re.fullmatch("[0-9a-f]{64}", pin) or hashlib.sha256(data).hexdigest() != pin
+    ):
+        raise AssertionError("external_input_pin_mismatch")
     return data
 
 
@@ -206,16 +205,27 @@ def source_audit(args, work: Path) -> tuple[dict, dict, dict]:
 def validate_execution(value: dict, record: Path) -> None:
     """Accept only the public Rust result, without arbitrary helper diagnostics."""
 
+    def require(condition, reason):
+        if not condition:
+            raise ValueError(reason)
+
     def hex_digest(x):
         return type(x) is str and re.fullmatch("[0-9a-f]{64}", x)
 
-    assert set(value) == {"status", "address", "deploymentRecordSha256", "audit"}
-    assert value["status"] == "native-deployment-and-claim-qualified"
-    assert hex_digest(value["address"]) and hex_digest(value["deploymentRecordSha256"])
+    require(
+        type(value) is dict
+        and set(value) == {"status", "address", "deploymentRecordSha256", "audit"},
+        "execution fields",
+    )
+    require(
+        value["status"] == "native-deployment-and-claim-qualified", "execution status"
+    )
+    require(hex_digest(value["address"]), "execution address")
+    require(hex_digest(value["deploymentRecordSha256"]), "record digest")
     deployment = json.loads(
         retained(record, value["deploymentRecordSha256"], 16 * 1024 * 1024)
     )
-    assert deployment["address"] == value["address"]
+    require(deployment["address"] == value["address"], "deployment address")
     audit = value["audit"]
     fixed = {
         "address": value["address"],
@@ -229,45 +239,70 @@ def validate_execution(value: dict, record: Path) -> None:
         "trustedNodeFinalityRequired": True,
         "universalCompilerVerified": False,
     }
-    assert set(audit) == set(fixed) | {
-        "currentFinalizedHash",
-        "currentFinalizedHeight",
-        "observations",
-    }, "unexpected native audit fields"
-    assert all(type(audit[k]) is type(v) and audit[k] == v for k, v in fixed.items())
-    assert hex_digest(audit["currentFinalizedHash"])
-    assert type(audit["currentFinalizedHeight"]) is int
+    require(
+        type(audit) is dict
+        and set(audit)
+        == set(fixed)
+        | {
+            "currentFinalizedHash",
+            "currentFinalizedHeight",
+            "observations",
+        },
+        "audit fields",
+    )
+    for key, expected in fixed.items():
+        require(
+            type(audit[key]) is type(expected) and audit[key] == expected,
+            f"audit {key}",
+        )
+    require(hex_digest(audit["currentFinalizedHash"]), "finalized hash")
+    require(type(audit["currentFinalizedHeight"]) is int, "finalized height")
     digests = {"transactionId", "blockHash", "extrinsicHash", "contractStateSha256"}
     height = 0
+    require(
+        type(audit["observations"]) is list and len(audit["observations"]) == 2,
+        "observation count",
+    )
     for event, observation in zip(
         ("Deploy", "Call"), audit["observations"], strict=True
     ):
-        assert set(observation) == digests | {"height", "event", "extrinsicIndex"}
-        assert observation["event"] == event
-        assert all(hex_digest(observation[k]) for k in digests)
-        assert (
-            type(observation["extrinsicIndex"]) is int
-            and observation["extrinsicIndex"] >= 0
+        require(
+            type(observation) is dict
+            and set(observation) == digests | {"height", "event", "extrinsicIndex"},
+            "observation fields",
         )
-        assert (
+        require(observation["event"] == event, "observation event")
+        for key in sorted(digests):
+            require(hex_digest(observation[key]), f"observation {key}")
+        require(
+            type(observation["extrinsicIndex"]) is int
+            and observation["extrinsicIndex"] >= 0,
+            "extrinsic index",
+        )
+        require(
             type(observation["height"]) is int
-            and height < observation["height"] <= audit["currentFinalizedHeight"]
+            and height < observation["height"] <= audit["currentFinalizedHeight"],
+            "observation height",
         )
         receipt = deployment["deployment" if event == "Deploy" else "call"]["receipt"]
-        assert receipt["contractAddress"] == value["address"]
+        require(receipt["contractAddress"] == value["address"], "receipt address")
         for key in observation.keys() - {"contractStateSha256"}:
-            assert (
+            require(
                 type(receipt[key]) is type(observation[key])
-                and receipt[key] == observation[key]
-            ), "native observation differs from receipt"
+                and receipt[key] == observation[key],
+                f"{event} receipt differs at {key}",
+            )
         state = receipt["contractState"]
-        assert isinstance(state, list) and all(
-            type(byte) is int and 0 <= byte < 256 for byte in state
+        require(
+            isinstance(state, list)
+            and all(type(byte) is int and 0 <= byte < 256 for byte in state),
+            "state bytes",
         )
-        assert (
+        require(
             hashlib.sha256(bytes(state)).hexdigest()
-            == observation["contractStateSha256"]
-        ), "native state digest differs from receipt"
+            == observation["contractStateSha256"],
+            f"{event} state digest differs",
+        )
         height = observation["height"]
 
 
@@ -372,20 +407,16 @@ def keygen(
 
 
 def prepare_material(
-    args, spec: dict, work: Path, output: Path, ledger_parameters: Path
+    args, work: Path, output: Path, ledger_parameters: Path
 ) -> dict:
     """Assemble and independently qualify public material in output. Its log stays in work."""
-    save(
-        output / "native-abi.json",
-        {"abiVersion": 1, "profile": spec["policy"]["profile"]},
-    )
     request = common_request(args, output / "native-bundle", work)
     request.update(
         mode="prepare",
         auditedArtifacts=str(args.audit_bundle / "artifacts"),
         auditedSource=str(args.audit_bundle / "source"),
         ledgerParameters=str(ledger_parameters),
-        abi=str(output / "native-abi.json"),
+        abi=str(ROOT / "runtime/include/noctium_native.h"),
     )
     material = helper(args, request, work, "material")
     assert (
@@ -414,7 +445,7 @@ def build(args) -> dict:
         spec["nativeToolchainSha256"],
     )
     material = prepare_material(
-        args, spec, args.output, args.output, args.ledger_parameters
+        args, args.output, args.output, args.ledger_parameters
     )
     manifest = {
         "schemaVersion": 1,
@@ -515,7 +546,7 @@ def check_package(args, work: Path) -> tuple[dict, dict]:
                 spec["ledgerParametersSha256"],
             )
         )
-        material = prepare_material(args, spec, work, fresh, ledger)
+        material = prepare_material(args, work, fresh, ledger)
     assert package.get("nativeManifestSha256") == material["manifestSha256"], (
         "reconstructed_native_manifest_mismatch"
     )

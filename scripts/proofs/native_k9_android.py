@@ -47,8 +47,9 @@ def instrumentation(output):
                  wrongSecretRejected=True, funded=False, submitted=False)
     controls = dict(wrongVerifierRejected=True, wrongPlanRejected=True, verifierSha256=VERIFIER,
                     planSha256=PROOF["CLAIM_PLAN"], syntheticInputsSha256=PROOF["CLAIM_INPUTS"])
-    require(row.keys() == fixed.keys() | controls.keys() | {"publicIntentHex", "publicIntentSha256"} and
-            all(type(row[k]) is type(v) and row[k] == v for k, v in (fixed | controls).items()), "proof fields")
+    require(row.keys() == fixed.keys() | controls.keys() | {"publicIntentHex", "publicIntentSha256"}, "proof fields")
+    for name, value in (fixed | controls).items():
+        require(type(row[name]) is type(value) and row[name] == value, f"proof {name}")
     raw = row["publicIntentHex"]
     require(type(raw) is str and len(raw) % 2 == 0 and re.fullmatch("[a-f0-9]+", raw), "intent encoding")
     digest = sha256(bytes.fromhex(raw)).hexdigest()

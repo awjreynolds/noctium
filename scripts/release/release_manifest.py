@@ -23,6 +23,9 @@ import tomllib
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from paused_hosts import GROUP, paused
+
 TESTS = ROOT / "sdk/typescript/test"
 sys.path.insert(0, str(TESTS))
 try:
@@ -53,15 +56,16 @@ SUFFIXES = {
 }
 KEYS = {"proverKey": "prover", "verifierKey": "verifier"}
 # A host adapter is every file its package is built from.
-HOSTS = {
+ADAPTERS = {
     "rust": ("runtime/src/", "runtime/Cargo.toml", "runtime/Cargo.lock"),
-    "cpp": ("runtime/include/", "runtime/src/", "runtime/Cargo.lock"),
-    "swift": ("sdk/swift/", "runtime/include/", "runtime/src/", "runtime/Cargo.lock"),
-    "android": ("sdk/android/", "runtime/include/", "runtime/src/", "runtime/Cargo.lock"),
-    "node": ("sdk/node/", "runtime/include/", "runtime/src/", "runtime/Cargo.lock"),
-    "browser": ("sdk/web/", "runtime/web/", "runtime/src/", "runtime/Cargo.lock"),
+    "cpp": ("runtime/include/", "runtime/src/", "runtime/Cargo.toml", "runtime/Cargo.lock"),
+    "swift": ("sdk/swift/", "runtime/include/", "runtime/src/", "runtime/Cargo.toml", "runtime/Cargo.lock"),
+    "android": ("sdk/android/", "runtime/include/", "runtime/src/", "runtime/Cargo.toml", "runtime/Cargo.lock"),
+    "node": ("sdk/node/", "runtime/include/", "runtime/src/", "runtime/Cargo.toml", "runtime/Cargo.lock"),
+    "browser": ("sdk/web/", "runtime/web/", "runtime/src/", "runtime/Cargo.toml", "runtime/Cargo.lock"),
     "typescript": ("sdk/typescript/src/", "sdk/typescript/package-lock.json"),
 }
+HOSTS = {name: paths for name, paths in ADAPTERS.items() if name not in GROUP["hosts"]}
 LIMITS = [
     "Records are unsigned. A reviewer must confirm the source commit separately.",
     "Matching digests do not prove that a circuit means the same as its source.",
@@ -370,6 +374,7 @@ def host_artifacts(tree, profile, spec, measured):
     check_binds(document, spec["binds"], measured, name)
     hosts = {}
     for host, row in sorted(pointer(document, spec["hosts"], name).items()):
+        require(host not in GROUP["hosts"], f"{name}: paused host {host}")
         require(
             row["operation"] == spec["operation"]
             and row["profile"] == profile
@@ -513,7 +518,8 @@ def describe_operations(tree, scope, profile, measured):
         name, row = spec["operation"], measured[spec["operation"]]
         digests[name] = check_measurement(scope, spec, row)
         receipts = [
-            receipt(tree, scope, profile, part, name, digests[name]) for part in spec["receipts"]
+            receipt(tree, scope, profile, part, name, digests[name])
+            for part in spec["receipts"] if not paused(part["file"])
         ]
         source = scope["sources"][spec["source"]]["source"]
         operations.append(
@@ -610,7 +616,7 @@ def describe(tree, measured):
         "compositions": compositions,
         "hostArtifacts": [
             host_artifacts(tree, profile, spec, digests[spec["operation"]])
-            for spec in scope["hostArtifacts"]
+            for spec in scope["hostArtifacts"] if not paused(spec["file"])
         ],
         "lifecycle": [lifecycle(tree, scope, spec) for spec in scope["lifecycle"]],
         "limits": LIMITS,

@@ -5,7 +5,7 @@
 `refused(call, "expected text")`. In Python, `assertRaises(ValueError)` is the same fault. Use
 `assertRaisesRegex(ValueError, "expected text")`, or read the caught exception. In Lean, compare the
 error in `| .error message => message == "expected text"`, or use `#guard_msgs` with the text. The
-recorded numbers may only fall. `--update` lowers them. Each recorded Python or Lean file states
+recorded numbers may only fall. `--update` lowers them. Each recorded file states
 its reason.
 """
 
@@ -32,8 +32,6 @@ BARE = re.compile(
     r"|#\[should_panic\]"
     r"|\bErr\(\s*(?:_\w*|\.\.)\s*\)\s*=>\s*(?:\{\s*\}|\(\s*\))"
     r"|\bif\s+(?!!)[^;]*?\.is_ok\(\s*\)\s*\{\s*(?:\w+::)*(?:panic|unreachable|bail)!"
-    r"|assert_eq!\([^;]*?\.is_ok\(\s*\)\s*,\s*false\b"
-    r"|assert_eq!\(\s*false\s*,[^;]*?\.is_ok\(\s*\)"
 )
 TAKEN_ERROR = re.compile(r"\.(?:unwrap_err\(\s*\)|expect_err\((?:[^()]|\([^()]*\))*\))\s*;")
 USED_VALUE = re.compile(r"(?:\s|\"\")*(?:let\s+(?!_\s*=)|return\b|(?!_\s*=)[\w.*\[\]]+\s*=(?!=))")
@@ -73,22 +71,50 @@ LEAN_COMMENT = re.compile(r"/-|-/|[^/-]+|.", re.DOTALL)
 
 def bare_refusals(source: str) -> int:
     """Count the places that accept any error."""
-    code = NOISE.sub('""', source)
+    return len(rust_bare_refusals(source))
+
+
+def rust_bare_refusals(source: str) -> list[int]:
+    """List Rust refusal lines, preserving line breaks inside comments and strings."""
+    code = NOISE.sub(lambda match: (" " if match[0].startswith("/") else '""')
+                     + "\n" * match[0].count("\n"), source)
     dropped = [taken for taken in TAKEN_ERROR.finditer(code)
                if not USED_VALUE.match(code, statement_start(code, taken.start()))]
-    return len(BARE.findall(code)) + len(dropped) + skipped_refusals(code)
+    places = [match.start() for match in BARE.finditer(code)] + [match.start() for match in dropped]
+    return sorted(code.count("\n", 0, at) + 1 for at in places + skipped_refusals(code)
+                  + compared_success(code))
 
 
-def skipped_refusals(code: str) -> int:
+def compared_success(code: str) -> list[int]:
+    """Find is_ok compared with an expectation that includes refusal cases."""
+    places = []
+    for assertion in re.finditer(r"\bassert_eq!\s*\(", code):
+        args = []
+        start = at = assertion.end()
+        while at < len(code) and len(args) < 2:
+            if code[at] in ",)":
+                args.append(code[start:at].strip())
+                if code[at] == ")":
+                    break
+                start = at + 1
+            at = group_end(code, at) if code[at] in "([{" else at + 1
+        if len(args) == 2 and "true" not in args and any(
+                re.search(r"\.is_ok\(\s*\)$", arg) for arg in args):
+            places.append(assertion.start())
+    return places
+
+
+def skipped_refusals(code: str) -> list[int]:
     """Count each `if let Ok(..)` without `else` whose check does not run when the call fails."""
-    skipped = 0
+    skipped = []
     for accepted in IF_ACCEPTED.finditer(code):
         start = group_end(code, accepted.end() - 1)
         while code[start:start + 1] not in ("", "{"):
             start = group_end(code, start) if code[start] in "([" else start + 1
         end = group_end(code, start) if start < len(code) else start
-        skipped += (CLAIMED_REFUSAL.search(code, start, end) is not None
-                    and not re.compile(r"\s*else\b").match(code, end))
+        if (CLAIMED_REFUSAL.search(code, start, end) is not None
+                and not re.compile(r"\s*else\b").match(code, end)):
+            skipped.append(accepted.start())
     return skipped
 
 
@@ -242,15 +268,28 @@ def is_call(node: ast.AST, *names: str) -> bool:
 
 
 def python_bare_refusals(source: str) -> list[int]:
-    """List the lines that accept any exception or any nonzero exit code."""
+    """List unlabelled checks and tests accepting any exception or nonzero exit code."""
     functions = [node for node in ast.walk(ast.parse(source))
                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    named_checks = any(function.name == "require" and len(function.args.args) >= 2
+                       and function.args.args[1].arg == "reason" for function in functions)
     lines = set()
     for function in functions:
+        reasons = set()
         caught = {id(item.context_expr): (block, item.optional_vars.id)
                   for block in ast.walk(function) if isinstance(block, (ast.With, ast.AsyncWith))
                   for item in block.items if isinstance(item.optional_vars, ast.Name)}
         for node in ast.walk(function):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "require":
+                reason = node.args[1] if len(node.args) > 1 else next(
+                    (item.value for item in node.keywords if item.arg == "reason"), None)
+                if reason is None or isinstance(reason, ast.Constant) and not reason.value:
+                    lines.add(node.lineno)
+                elif named_checks and isinstance(reason, ast.Constant) and isinstance(reason.value, str):
+                    if reason.value in reasons:
+                        lines.add(node.lineno)
+                    reasons.add(reason.value)
+                continue
             if is_call(node, "assertRaises"):
                 block = caught.get(id(node))
                 bare = block is None or not reads_exception(function, *block)
@@ -280,15 +319,8 @@ def new_refusals(found: Counter, recorded: Counter) -> list[str]:
 
 
 def check_rust() -> tuple[Counter, Counter]:
-    found = Counter({name: count for name in tracked("*.rs")
-                     if (count := bare_refusals((ROOT / name).read_text()))})
-    recorded = Counter(json.loads(RECORD.read_text()))
-    if faults := new_refusals(found, recorded):
-        sys.exit("\n".join([*faults, 'Name the reason with refused(call, "expected text").']))
-    if "--update" in sys.argv[1:]:
-        RECORD.write_text(json.dumps(dict(sorted(found.items())), indent=1) + "\n")
-        recorded = found
-    return found, recorded
+    return check_lines("Rust", tracked("*.rs"), RECORD, rust_bare_refusals,
+                       'Name the reason with refused(call, "expected text").')
 
 
 def check_lines(language: str, files: list[str], record_path: Path, places_in, advice: str,
@@ -314,7 +346,7 @@ def check_lines(language: str, files: list[str], record_path: Path, places_in, a
 
 def check_python() -> tuple[Counter, Counter]:
     return check_lines("Python", tracked("*.py"), PYTHON_RECORD, python_bare_refusals,
-                       'Name the reason with assertRaisesRegex(Error, "expected text").')
+                       'Give require a distinct reason and check the text with assertRaisesRegex(Error, "expected text").')
 
 
 def check_lean() -> tuple[Counter, Counter]:

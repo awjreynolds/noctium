@@ -13,7 +13,7 @@ import sys
 
 from code_rules.hits import TEST_PATH, Hit, comment_hits, excuses
 from code_rules.lean import lean_hits
-from code_rules.sources import PARSED, ToolError
+from code_rules.sources import PARSED, ToolError, generated_binding
 
 HERE = Path(__file__).resolve().parent
 RUFF_RULES = {
@@ -129,7 +129,15 @@ def syntax_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     matches = ast_grep(root, parsed) if parsed else []
     tests = rust_test_files(matches)
     for match in matches:
-        if match["ruleId"] not in (*MODULES, *TEST_MODULES):
+        if match["ruleId"] == "module-rust" and "PATH" in match["metaVariables"]["single"]:
+            target, = module_paths(match)
+            try:
+                generated = generated_binding(root / target)
+            except OSError as error:
+                raise ToolError(f"cannot read Rust module {target}: {error}") from error
+            if generated:
+                yield Hit("formatted-output", match["file"], match["range"]["start"]["line"] + 1, target)
+        elif match["ruleId"] not in (*MODULES, *TEST_MODULES):
             yield from match_hits(match, tests)
 
 

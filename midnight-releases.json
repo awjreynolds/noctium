@@ -64,6 +64,8 @@
       "repository": "https://github.com/midnightntwrk/midnight-node",
       "tag": "node-3.0.0-beta.1",
       "commit": "d77a935fbbaa1dd3a95ca961e61f7c001bee17e8",
+      "ledger": "10.1.0.0-rc.0",
+      "ledgerCommit": "43810fcfd5d6c698faa288d38803d0415da4e0b2",
       "images": {
         "midnightntwrk/midnight-node": "sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4",
         "midnightntwrk/midnight-node-toolkit": "sha256:dda61f30d1a596f658398a47fcf2746184acfc765befde1ddda7543c52a22cdc"
@@ -80,6 +82,8 @@
       "repository": "https://github.com/midnightntwrk/midnight-indexer",
       "tag": "v4.5.0-rc.0",
       "commit": "2eb24d3adc6b46f3f25b8039ba65c3624c73645b",
+      "ledger": "10.1.0.0-rc.0",
+      "ledgerCommit": "43810fcfd5d6c698faa288d38803d0415da4e0b2",
       "images": {
         "midnightntwrk/midnight-indexer": "sha256:8b41a233f35a8c25d63c61bae05537a904dc62b4988be6e5b616fdea945b0a24"
       }

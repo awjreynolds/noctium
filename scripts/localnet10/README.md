@@ -36,6 +36,20 @@ chain. It reads the result from the indexer and the node. The wallet is the one 
 [Preview scripts](../preview/README.md), on this network. The seed of the genesis wallet is public.
 Never use it on a public network.
 
+## Fund a local wallet
+
+With the disposable stack running, pass the receiver's unshielded address as one argument.
+
+```sh
+node scripts/localnet10/wallet.mjs fund undeployed "$ADDRESS"
+node --test scripts/preview/funding.test.mjs
+```
+
+The command checks the network ID, the full Bech32m address and the node's development genesis hash.
+The genesis wallet sends 1,000,000,000,000 base units of unshielded NIGHT. The receipt shows the
+finalized transfer. The receiver must register the new NIGHT outputs for DUST generation and wait for
+enough DUST to pay fees. The transfer sends no DUST. Stopping the disposable stack discards the funds.
+
 Midnight's toolkit 3.0.0-beta.1 can talk to the running stack from its network:
 
 ```sh
@@ -111,6 +125,10 @@ also names the compiler digest, every claim, and who refused each call.
 ```sh
 node scripts/localnet10/counter.mjs
 ```
+
+The test creates a fresh wallet in memory, funds its address through the command above, registers
+NIGHT for DUST and pays for deployment and calls from this wallet. After each invalid proof rejection,
+the test releases the wallet's DUST reservation for the refused transaction.
 
 This compiles `examples/midnight/Counter.lean` with our compiler, builds `counter/` and runs two counters on
 a new stack: ours, and `counter/counter.compact` as compactc 0.38.0 compiled it

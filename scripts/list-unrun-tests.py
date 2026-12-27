@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List the Python, Node, Swift and Kotlin test files that no workflow job runs.
+"""List the project tool, Python, Node, Swift and Kotlin test files that no workflow job runs.
 
 A file counts as run when a workflow step names it, or when a shell script or npm test script
 that a step reaches names it. Test files that another Python or Node program starts count as
@@ -16,6 +16,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
 KINDS = {
+    "project": r"^(?:tests/(?:project-[^/]+|installed-paths)\.(?:sh|ts|mjs|py)|scripts/release/check-local\.sh)$",
     "python": r"(?:^|/)test_[^/]+\.py$",
     "node": r"\.test\.(?:mjs|js|ts)$",
     "swift": r"^sdk/swift/.*Tests\.swift$|^tests/device/ios/Tests/.*\.swift$",
@@ -64,7 +65,10 @@ def named_patterns(texts):
                 found.add(word.replace(".", "/") + ".py")
         for folder, pattern in re.findall(r"discover -s (\S+) -p '([^']+)'", text):
             found.add(f"{folder}/{pattern}")
-    return {name for name in found if "test" in name.lower() or name.endswith(".kt")}
+    if "scripts/check-claim-tests.py" in found:
+        from paused_hosts import claim_tests
+        found.update(claim_tests())
+    return {name for name in found if "test" in name.lower() or name.endswith((".kt", "scripts/release/check-local.sh"))}
 
 
 def main():

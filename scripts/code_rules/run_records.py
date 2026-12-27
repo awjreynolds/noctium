@@ -11,6 +11,7 @@ import re
 import subprocess
 
 from code_rules.hits import Hit
+from code_rules.native_rows import RECIPES, RECORDS, TABLE, native_row_hits
 from code_rules.tools import output
 
 PLACE = re.compile(r"^(?:docs|sdk|tests)/(?!.*fixtures?/)", re.IGNORECASE)
@@ -138,9 +139,13 @@ def pairs(old: list, new: list) -> Iterator[tuple[object, object]]:
             yield item, item
         else:
             changed.append(item)
-    for number, item in enumerate(changed):
-        yield (left[number] if number < len(left) else MISSING), item
-    for item in left[len(changed):]:
+    def name(item):
+        return item.get("name") if isinstance(item, dict) else None
+
+    for item in changed:
+        match = next((i for i, previous in enumerate(left) if name(previous) == name(item)), None)
+        yield (left.pop(match) if match is not None else MISSING), item
+    for item in left:
         yield item, MISSING
 
 
@@ -158,10 +163,19 @@ def compare(old: object, new: object, key: str, path: str, siblings: dict) -> Ch
         before = old if isinstance(old, dict) else {}
         gone = [name for name in before if name not in new]
         children = []
+        marks = []
         for name in [*new, *gone]:
             below = f"{path}.{name}" if path else name
             values = before.get(name, MISSING), new.get(name, MISSING)
-            children.append(compare(*values, name, below, new))
+            child = compare(*values, name, below, new)
+            if name in gone and isinstance(before[name], dict):
+                found.lost += child.pending
+            else:
+                children.append(child)
+                if not isinstance(values[1], dict | list):
+                    marks.append(child)
+        if found.lost:
+            found.judge_lost(marks)
         for child in children:
             if child.lost:
                 child.judge_lost([other for other in children if other is not child])
@@ -304,7 +318,10 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
         elif previous == review["base"] and (root / path).is_file():
             if hashlib.sha256((root / path).read_bytes()).hexdigest() == review["new"]:
                 approved.add(path)
-    for old, new in changed_files(root, start):
+    changed = list(changed_files(root, start))
+    if any(new in {TABLE, RECIPES, *RECORDS} for _, new in changed):
+        yield from native_row_hits(root, start)
+    for old, new in changed:
         if is_record(new) and not (old == new and new in approved):
             before = json.loads(output(["git", "show", f"{start}:{old}"], root, (0,)))
             for place in relabelled(before, json.loads((root / new).read_text())):

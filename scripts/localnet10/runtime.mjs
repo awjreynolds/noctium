@@ -16,7 +16,7 @@ const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest(
 
 function writeInputs(contract, output) {
   if (contract === contracts.claim) run(process.execPath, ['scripts/zkir/claim-config.mjs', output]);
-  else writeFileSync(output, JSON.stringify({ inputs: {}, state: { round: '0' } }));
+  else writeFileSync(output, JSON.stringify({ inputs: {}, state: {} }));
 }
 
 function deployAndCall(work, contract) {

@@ -185,7 +185,8 @@ def main() -> int:
         plan, call = join_impact_emissions(ledger_plan, ledger_call, plan_bytes, call_bytes)
         impact["combinedCallBytesMatch"] = True
         impact["combinedPlanMatchesWithoutStandaloneFile"] = True
-        require(len(plan["operations"]) == 21 and len(call["instructions"]) == 55)
+        require(len(plan["operations"]) == 21, "claim operation count")
+        require(len(call["instructions"]) == 55, "claim instruction count")
         source_dir = scratch / "source"
         (source_dir / "proofs").mkdir(parents=True)
 
@@ -204,8 +205,9 @@ def main() -> int:
                 proof_line = next(i for i, line in enumerate(contents.splitlines(), 1) if marker in line)
                 require(f"{filename}:{proof_line}:" in result.stdout, result.stdout + result.stderr)
                 require("decide" in result.stdout and "error:" in result.stdout, result.stdout)
-                require("unknown module" not in result.stdout and "unknown identifier" not in result.stdout)
-                require("theorems cannot use" not in result.stdout)
+                require("unknown module" not in result.stdout, "missing certificate module")
+                require("unknown identifier" not in result.stdout, "unknown certificate identifier")
+                require("theorems cannot use" not in result.stdout, "invalid certificate theorem")
                 (output / (filename + ".rejection.txt")).write_text(result.stdout + result.stderr)
             return result.stdout
 

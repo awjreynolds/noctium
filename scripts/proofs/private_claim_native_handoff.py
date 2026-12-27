@@ -20,7 +20,8 @@ def fixture_settings(fixture, record):
 
     policy = dict(record["specification"]["policy"])
     policy["maxDust"] = str(policy["maxDust"])
-    handoff.require(policy["genesis"] == handoff.K7["GENESIS"] and policy["profile"] == handoff.K9["PROFILE"])
+    handoff.require(policy["genesis"] == handoff.K7["GENESIS"], "native genesis")
+    handoff.require(policy["profile"] == handoff.K9["PROFILE"], "native profile")
     client = dict(abiVersion=1, policy=policy,
                   capabilities=dict(chain="localnet", funding="development", signing="approval", journal="store"))
     endpoint = handoff.K7["ENDPOINT"]
@@ -45,9 +46,9 @@ def fixture_pins(fixture, record):
 
 def stage(host, work, proof_fixture, funding_cache):
     """Copy only verified public and synthetic inputs into a fresh host directory."""
-    handoff.require(host in ("rust", "cpp"))
+    handoff.require(host in ("rust", "cpp"), "native host")
     for path in (work, proof_fixture, funding_cache):
-        handoff.require(path.is_dir() and path.resolve(strict=True) == path)
+        handoff.require(path.is_dir() and path.resolve(strict=True) == path, "native directory")
     record = handoff.reviewed_record()
     proof_pins = handoff.K9["fixture_pins"](proof_fixture, record["material"])
     handoff.K9["verify_fixture"](proof_fixture, proof_pins)
@@ -70,11 +71,16 @@ def stage(host, work, proof_fixture, funding_cache):
 
 def receipts(stdout, returncode, start, *, drop_call_submit=False):
     """Accept a single JSON receipt pair and use the same verifier as Swift/Android."""
-    handoff.require(type(returncode) is int and returncode == 0
-                    and type(stdout) is bytes and len(stdout) <= handoff.MAX_STREAM)
+    handoff.require(type(returncode) is int, "native exit type")
+    handoff.require(returncode == 0, "native exit code")
+    handoff.require(type(stdout) is bytes, "native stream type")
+    handoff.require(len(stdout) <= handoff.MAX_STREAM, "native stream size")
     lines = stdout.splitlines()
-    handoff.require(len(lines) == 1)
-    record = json.loads(lines[0].decode("utf-8"), object_pairs_hook=handoff.K7["unique"])
+    handoff.require(len(lines) == 1, "native line count")
+    try:
+        record = json.loads(lines[0].decode("utf-8"), object_pairs_hook=handoff.K7["unique"])
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("invalid native receipt JSON") from None
     return handoff.project_result(record, start, drop_call_submit)
 
 
@@ -85,12 +91,14 @@ def runner(host, work, fixture, binary, binary_sha256, *, runtime=None, runtime_
     C++ uses an adjacent runtime library loaded by its loader-relative link.
     Rust must be a standalone executable.
     """
-    handoff.require(type(drop_call_submit) is bool)
-    handoff.require(host in ("rust", "cpp")
-                    and fixture == work / "funded-fixture" and fixture.resolve(strict=True) == fixture
-                    and handoff.digest(binary_sha256) and os.access(binary, os.X_OK))
-    handoff.require((runtime is None) == (host == "rust") and
-                    (handoff.digest(runtime_sha256) if host == "cpp" else runtime_sha256 is None))
+    handoff.require(type(drop_call_submit) is bool, "native recovery flag")
+    handoff.require(host in ("rust", "cpp"), "runner host")
+    handoff.require(fixture == work / "funded-fixture", "fixture location")
+    handoff.require(fixture.resolve(strict=True) == fixture, "fixture path")
+    handoff.require(handoff.digest(binary_sha256), "binary digest")
+    handoff.require(os.access(binary, os.X_OK), "executable permission")
+    handoff.require((runtime is None) == (host == "rust"), "runtime selection")
+    handoff.require(handoff.digest(runtime_sha256) if host == "cpp" else runtime_sha256 is None, "runtime digest")
     expected = fixture_pins(fixture, handoff.reviewed_record())
     handoff.K9["verify_fixture"](fixture, expected)
 
@@ -104,7 +112,7 @@ def runner(host, work, fixture, binary, binary_sha256, *, runtime=None, runtime_
         files = {key: exe}
         pins = {key: binary_sha256}
         if host == "cpp":
-            handoff.require(sys.platform == "darwin" or sys.platform.startswith("linux"))
+            handoff.require(sys.platform == "darwin" or sys.platform.startswith("linux"), "native platform")
             suffix = "dylib" if sys.platform == "darwin" else "so"
             files["cppRuntime"] = binaries / f"libnoctium_runtime.{suffix}"
             handoff.copy_pinned(runtime, files["cppRuntime"], runtime_sha256)
@@ -120,11 +128,12 @@ def runner(host, work, fixture, binary, binary_sha256, *, runtime=None, runtime_
     invoked = False
 
     def check_pins(paths, expected_pins):
-        handoff.require({name: handoff.file_pin(path) for name, path in paths.items()} == expected_pins)
+        handoff.require({name: handoff.file_pin(path) for name, path in paths.items()} == expected_pins, "staged binary pins")
 
     def run(start):
         nonlocal invoked
-        handoff.require(not invoked and not (fixture / "journal").exists())
+        handoff.require(not invoked, "runner already invoked")
+        handoff.require(not (fixture / "journal").exists(), "existing journal")
         handoff.K7["start_height"](start)
         handoff.K9["verify_fixture"](fixture, expected)
         check_pins(files, pins)

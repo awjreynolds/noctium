@@ -51,8 +51,8 @@ def run(*args, env=None, capture=False):
 def docker(*args):
     return subprocess.check_output(["docker", *args], text=True, timeout=40).strip()
 
-def rpc(method, params=None):
-    request = urllib.request.Request(URL, json.dumps({"jsonrpc":"2.0","id":1,
+def rpc(method, params=None, *, endpoint=URL):
+    request = urllib.request.Request(endpoint, json.dumps({"jsonrpc":"2.0","id":1,
         "method":method,"params":params or []}).encode(), {"Content-Type":"application/json"})
     with urllib.request.urlopen(request, timeout=3) as response:
         return json.load(response)["result"]
@@ -158,10 +158,10 @@ def test(env,name):
         raise RuntimeError(f"{name} did not pass")
     return result
 
-def wait_for_genesis():
+def wait_for_genesis(endpoint=URL):
     for attempt in range(60):
         try:
-            block = rpc("chain_getBlockHash", [0])
+            block = rpc("chain_getBlockHash", [0], endpoint=endpoint)
         except (OSError, KeyError, ValueError):
             block = None
         if block == "0x" + GENESIS:
@@ -176,7 +176,10 @@ def wait_for_genesis():
 
 @contextmanager
 def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=None,
-                    on_failure=None, separate_relay_bridge=False):
+                    on_failure=None, separate_relay_bridge=False, port=39944):
+    if type(port) is not int or not 1024 <= port <= 65535:
+        raise ValueError("invalid local port")
+    endpoint = f"http://127.0.0.1:{port}"
     docker("image","inspect",NODE_IMAGE,"--format","{{.Id}}")
     name = prefix + secrets.token_hex(5)
     network = docker("network","create","--internal",name)
@@ -199,7 +202,7 @@ def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=
                    +name+"');s.pipe(t);t.pipe(s);s.on('error',()=>t.destroy());"
                    "t.on('error',()=>s.destroy());}).listen(9944,'0.0.0.0');")
         relay_args = ("--read-only", "--name",name+"-relay","--cap-drop","ALL","--security-opt",
-            "no-new-privileges","-p","127.0.0.1:39944:9944","--entrypoint","node",
+            "no-new-privileges","-p",f"127.0.0.1:{port}:9944","--entrypoint","node",
             RELAY_IMAGE,"-e",forward)
         if separate_relay_bridge:
             # Keep the created container ID so cleanup also covers a failed start.
@@ -208,9 +211,9 @@ def disposable_node(prefix="noctium-bounded-", *, before_start=None, after_stop=
         else:
             relay = docker("run", "--pull", "never", "--rm", "-d", *relay_args)
         docker("network","connect",name,relay)
-        wait_for_genesis()
+        wait_for_genesis(endpoint)
         time.sleep(20)
-        yield URL
+        yield endpoint
         if after_stop:
             docker("stop", "--time", "25", node)
             stopped = True

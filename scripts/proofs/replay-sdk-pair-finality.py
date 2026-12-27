@@ -81,6 +81,8 @@ def validate(report, source, *, composed=False):
     previous = AUDIT["start_height"](start)
     rows = []
     operations = list(PINS)[1:] if composed else list(PINS)
+    require(type(report["deployments"]) is list, "pair deployment list")
+    require(len(report["deployments"]) == len(operations), "pair deployment count")
     for operation, entry in zip(operations, report["deployments"], strict=True):
         manifest, verifier = PINS[operation]
         contract, name = operation.rsplit(".", 1)

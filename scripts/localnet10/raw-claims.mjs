@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { builtCompiler, bundle, cargo, commit, env, prepare, profile, read } from './bundle.mjs';
+import { serviceRelease } from './service-release.mjs';
 import { addNodeReasons } from './node-reasons.mjs';
 import { checkout, endpoints, nodeLog, params, rpc } from './stack.mjs';
 
 const test = 'localnet::tests::coin_claims::raw_claims::a_node_settles_raw_claims_only_with_their_coins';
 const record = 'docs/development/raw-claims-localnet-receipt.json';
-const nodeRelease = { version: '3.0.0-beta.1', ledger: '10.1.0.0-rc.0' };
+const { version, ledger } = serviceRelease('node');
 const contracts = {
   RawClaimCoins: { source: 'tests/RawClaimCoins.lean', entries: ['mintOut'] },
   RawShieldedClaims: { source: 'tests/RawShieldedClaims.lean',
@@ -66,14 +67,14 @@ async function submit(work) {
   const bundles = Object.keys(manifests).map((entry) => `${work}/bundles/${entry}`);
   const compilerDigest = read('python3', ['-B', 'scripts/compiler_identity.py', 'bundled', ...bundles]).trim();
   const report = runTest(work, manifests);
-  addNodeReasons(report, await nodeLog());
+  await addNodeReasons(report, nodeLog);
   checkCoverage(report);
   const target = JSON.parse(readFileSync(`${checkout}/${profile}`, 'utf8'));
   const sources = Object.values(contracts).map(({ source }) => ({ path: source, sha256: sha256(`${checkout}/${source}`) }));
   writeFileSync(`${checkout}/${record}`, `${JSON.stringify({
     schemaVersion: 1, target: target.name, revision: commit(), compilerDigest,
     genesis: await rpc('chain_getBlockHash', [0]),
-    node: { ...nodeRelease, reported: await rpc('system_version') }, runtime: { ledger: target.ledger },
+    node: { version, ledger, reported: await rpc('system_version') }, runtime: { ledger: target.ledger },
     sources, circuits, rows, ...report,
   }, null, 2)}\n`);
   console.log(`Wrote ${record}`);

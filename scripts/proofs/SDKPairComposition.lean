@@ -73,13 +73,13 @@ private def mutationControls (plan call : Json) : Except String Unit := do
   let wrongOp := callerClaim.setObjVal! "entryPointHash"
     (json% {"tag":"bytes32Literal","values":$(toJson (EntryPointHash.hash "forward"))})
   for changed in [wrongAddress, wrongOp] do
-    if (checkCaller (plan.setObjVal! "operations" (.arr (ops.set! 3 changed))) call).isOk then
+    let .error "wrong route read or claim operands" := checkCaller (plan.setObjVal! "operations" (.arr (ops.set! 3 changed))) call |
       throw "accepted changed claim address or operation"
   let rows ← call.getObjValAs? (Array Json) "instructions"
   let fields ← rows[77]!.getObjValAs? (Array Json) "inputs"
   for changed in [fields.swapIfInBounds 1 2, fields.eraseIdx! 0, fields.eraseIdx! 3] do
     let hash := rows[77]!.setObjVal! "inputs" (.arr changed)
-    if (checkCaller plan (call.setObjVal! "instructions" (.arr (rows.set! 77 hash)))).isOk then
+    let .error "wrong native caller hash input or output use" := checkCaller plan (call.setObjVal! "instructions" (.arr (rows.set! 77 hash))) |
       throw "accepted reordered or shortened native caller preimage"
 
 private def sourceControls : Except String Unit := do
@@ -100,13 +100,16 @@ private def sourceControls : Except String Unit := do
     throw "unexpected source claim"
   for wrong in [[14, 7, 0, 255], [13, 8, 0, 255], [13, 7, 1, 255], [13, 7, 0, 254],
       [13, 0, 7, 255], [13, 255, 1, 255], [13, 7, 0]] do
-    if (check wrong).isOk then throw "accepted altered preimage"
+    let .error "unexpected input" := check wrong |
+      throw "accepted altered preimage"
   let other : Request := {r with request := ⟨8, Bool.false⟩}
   let (otherOut, _) ← subject.entry.run ctx other.env (ledger 19)
   let some otherFields := calleeFields f.opening other.env otherOut | throw "missing other fields"
-  if (check otherFields).isOk then throw "accepted a successful callee with a different request"
+  let .error "unexpected input" := check otherFields |
+    throw "accepted a successful callee with a different request"
   let invalid : Request := {r with answer := ⟨255, Bool.false⟩}
-  if (subject.entry.run ctx invalid.env (ledger 19)).isOk then throw "accepted false reply"
+  let .error "circuit constraint failed" := subject.entry.run ctx invalid.env (ledger 19) |
+    throw "accepted false reply"
 
 def run (root : System.FilePath) : IO Unit := do
   let (plan, call) ← replay root ``TypedWitness.PairCaller TypedWitness.PairCaller caller

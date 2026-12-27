@@ -6,7 +6,7 @@
 PREPARED_FIXTURE is the `fixture` directory that sdk/typescript/test/prepare-qualification.py
 writes. Its manifest must have the digest pinned there. The states come from the plan and the
 verifier key of that bundle, never from a ledger, so a live run stays an independent check.
-The Swift, Kotlin and Node tests run without the repository, so their copies of its values are replaced.
+The Node test runs without the repository and needs its own copy of these values.
 With --check nothing is written, and a different file is an error.
 """
 import argparse
@@ -19,14 +19,18 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+from paused_hosts import active
+
 FIXTURE = runpy.run_path(str(HERE / "stage_scalar_fixture.py"))
 STATES = ROOT / "tests/fixtures/scalar-witness"
 FILES = ("states.json", "deployment.bin", "call.bin", "second-call.bin")
-COPIES = {
+HOST_COPIES = {
     "sdk/android/tests/DevelopmentSmoke.kt": ("callSha256",),
     "sdk/node/tests/localnet-replay.mjs": ("callSha256", "stateBytes"),
     "sdk/swift/Tests/NoctiumTests/WitnessSessionTests.swift": ("callSha256",),
 }
+COPIES = active(HOST_COPIES)
 TEMPLATES = {
     ("sdk/node/tests/localnet-replay.mjs", "stateBytes"): "const EXPECTED_STATE_BYTES = {};",
 }
@@ -42,7 +46,7 @@ def build(prepared, output):
 
 def copied(text, name, old, new):
     """Replace each value of the old record in one host test. Every value must be there once."""
-    for field in COPIES[name]:
+    for field in HOST_COPIES[name]:
         template = TEMPLATES.get((name, field), "{}")
         before, after = template.format(old[field]), template.format(new[field])
         if text.count(before) != 1:

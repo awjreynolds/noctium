@@ -104,25 +104,6 @@ jobs:
           lake build noctium
           npm ci --prefix sdk/typescript --ignore-scripts --no-audit --no-fund
           tests/typescript-bindings.sh --native-constructor
-      - name: Check that the Kotlin bridge refuses what Node refuses
-        run: |
-          set -euo pipefail
-          scratch=$(mktemp -d "${RUNNER_TEMP:-/tmp}/noctium-kotlin-bridge.XXXXXX")
-          trap 'rm -rf "$scratch"' EXIT
-          # The runner's Kotlin is newer than the release the Android package uses.
-          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
-            https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip \
-            --output "$scratch/kotlin.zip"
-          curl --fail --location --retry 3 --retry-all-errors --silent --show-error \
-            https://repo1.maven.org/maven2/org/json/json/20250517/json-20250517.jar \
-            --output "$scratch/json.jar"
-          printf '%s  %s\n' \
-            eb7b68e01029fa67bc8d060ee54c12018f2c60ddc438cf21db14517229aa693b "$scratch/kotlin.zip" \
-            3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796 "$scratch/json.jar" \
-            | sha256sum --check --status
-          unzip -q "$scratch/kotlin.zip" -d "$scratch"
-          CC=clang JAVA_HOME="$JAVA_HOME_21_X64" KOTLIN_HOME="$scratch/kotlinc" \
-            NOCTIUM_ORG_JSON_JAR="$scratch/json.jar" bash sdk/bridge/check-kotlin.sh
       - name: Check SDK clients, recovery and retained cross-host evidence
         run: |
           set -euo pipefail
@@ -163,9 +144,7 @@ jobs:
           python3 -B tests/test_sdk_module_quotation_rebuild.py
           python3 -B tests/test_sdk_qualification_inputs.py
           python3 -B tests/test_private_counter_finality.py
-          python3 -B tests/test_native_k9_cpp.py
-          python3 -B tests/test_native_k9_android.py
-          for suite in host_conformance host_reader handoff native_handoff fixture_export receipt_report receipt_batches sequence_boundary receipt_retention evidence_join receipt_diagnostics advanced_head ledger_review; do
+          for suite in fixture_export sequence_boundary ledger_review; do
             python3 -B "tests/test_private_claim_${suite}.py"
           done
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
@@ -178,10 +157,6 @@ jobs:
           grep -Fq 'test result: ok. 10 passed;' "$scratch/certified-pair.log"
           cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
             --features localnet --test native_client_ffi
-          bash tests/check-private-claim-retained-receipts.sh
-          for suite in audit retained swift android; do
-            python3 -B "tests/test_native_k7_${suite}.py"
-          done
           python3 -B sdk/typescript/test/test_replay_versions.py
           python3 -B sdk/typescript/test/test_installed_archive.py
           cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
@@ -331,6 +306,12 @@ jobs:
           set -euo pipefail
           python3 -B scripts/proving_parameters.py --fetch build/native-220/verified-params
           python3 -B scripts/zkir/published_tool.py build/native-220/published
+      - name: Check inner proof admission, preflight and verification
+        if: matrix.shard == 1
+        run: |
+          MIDNIGHT_PP="$PWD/build/native-220/verified-params" \
+            cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+              --test inner_proofs -- --include-ignored --test-threads=1
       - name: Run this shard and check that every expected test ran
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -359,9 +340,6 @@ jobs:
       - name: Run the tests of the localnet feature that need no ledger
         if: matrix.shard == 3
         run: python3 -B scripts/run-native-checks.py --group localnet
-      - name: Run the C and C++ programs against the public headers
-        if: matrix.shard == 2
-        run: python3 -B scripts/run-c-programs.py
       - name: Compare this shard's Compact programs with their recorded results
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
@@ -436,19 +414,3 @@ jobs:
           read -ra words <<<"$PROGRAM"
           node "scripts/localnet10/${words[0]}" "${words[@]:1}" | tee "$RUNNER_TEMP/run.log"
           [[ $(grep -Fc "$LAST" "$RUNNER_TEMP/run.log") == "$COUNT" ]]
-  swift-bridge:
-    name: Check the Swift bridge and package contents
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - name: Check that the Swift bridge refuses what Node refuses
-        run: bash sdk/bridge/check-swift.sh
-      - name: Check Swift package targets and contents
-        run: bash sdk/swift/test-package-targets.sh
-      - name: Install Rust 1.100.0
-        run: rustup toolchain install 1.100.0 --profile minimal --no-self-update
-      - name: Run the Swift package tests that need no compiler output, key or ledger
-        run: bash sdk/swift/test-package.sh

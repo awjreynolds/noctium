@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { serviceImage } from './service-release.mjs';
 
 const exec = promisify(execFile);
 const name = 'noctium-l10';
@@ -13,9 +14,8 @@ const turnPort = 29945;
 export const checkout = resolve(fileURLToPath(import.meta.url), '../../..');
 export const params = resolve(process.env.NOCTIUM_L10_PROOF_CACHE ?? `${checkout}/build/experiments/l10/params`);
 const images = {
-  // node 3.0.0-beta.1, midnight-indexer 4.5.0-rc.0, proof-server 10.0.0-rc.2
-  node: 'midnightntwrk/midnight-node@sha256:966c8171a4895e248c6f21774229a273e42bf0818dc7d6393adff526d2de9aa4',
-  indexer: 'midnightntwrk/midnight-indexer@sha256:8b41a233f35a8c25d63c61bae05537a904dc62b4988be6e5b616fdea945b0a24',
+  node: serviceImage('node'),
+  indexer: serviceImage('indexer'),
   proof: 'midnightntwrk/proof-server@sha256:3b460952b1faece4568719e28227c7a7f282a84d848b1997c3023973a7f98cd8',
   relay: 'node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf',
 };
@@ -90,6 +90,11 @@ async function fetchParams() {
   }
 }
 
+export function checkGenesis(first) {
+  if (first !== genesis) throw new Error(`Unexpected genesis ${first}`);
+  return first;
+}
+
 async function up() {
   for (const image of Object.values(images)) await docker('image', 'inspect', image);
   await docker('network', 'create', '--internal', '--label', `${label}=${name}`, name);
@@ -113,8 +118,7 @@ async function up() {
   await waitFor(async () => await height() >= 2, 'block two');
   const runtime = await rpc('state_getRuntimeVersion');
   if (runtime.specVersion !== specVersion) throw new Error(`Unexpected runtime ${runtime.specVersion}`);
-  const first = await rpc('chain_getBlockHash', [0]);
-  if (first !== genesis) throw new Error(`Unexpected genesis ${first}`);
+  const first = checkGenesis(await rpc('chain_getBlockHash', [0]));
   await waitFor(async () => await height(await rpc('chain_getFinalizedHead')) >= 1, 'a finalized block');
   await waitFor(healthy(26300), 'the proof server');
   const block = await waitFor(async () => (await graphql('{block{height protocolVersion}}')).block, 'the indexer');

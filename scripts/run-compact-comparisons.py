@@ -17,8 +17,9 @@ of the program and of the files that it names, the compiler and the seconds. The
 rests on it. It also writes the files in "records", with the commit of the run, so it refuses
 uncommitted changes outside docs.
 
-A program fails unless it exits 0, compiles a Compact source, compares a value after that and
-prints or writes a result. The check of a compiler's exit status is not a comparison. Counts come
+The runner checks only the exit status of entries under "scripts". Each other program must
+exit 0, compile a Compact source, compare a value after compilation and
+print or write a result. The check of a compiler's exit status is not a comparison. Counts come
 from scripts/count-compact-comparisons.mjs. They do not show that a comparison is a useful one.
 """
 
@@ -179,7 +180,8 @@ def run_record(program, outcome, version):
     files = {str(path.relative_to(ROOT)): digest(path)
              for path in inputs(program, outcome.counts)}
     return {"sha256": digest(program), "inputs": dict(sorted(files.items())), "compactc": version,
-            "result": outcome.problem or "passed", "seconds": round(outcome.seconds)}
+            "result": outcome.problem or "passed", "seconds": round(outcome.seconds),
+            **({"checked": "exit status only"} if outcome.counts is None else {})}
 
 
 def in_shard(names, shard):

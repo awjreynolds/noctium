@@ -20,9 +20,9 @@ PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 INVALID = b"NOCTIUM_CPP_K9_INVALID_ARGUMENT\n"
 
 
-def require(ok):
+def require(ok, reason):
     if not ok:
-        raise ValueError("C++ PrivateClaim check failed")
+        raise ValueError(f"C++ PrivateClaim check failed: {reason}")
 
 
 def digest(path):
@@ -32,45 +32,50 @@ def digest(path):
 
 def unique(pairs):
     record = dict(pairs)
-    require(len(record) == len(pairs))
+    require(len(record) == len(pairs), "duplicate field")
     return record
 
 
-def exact(record, fixed, other):
-    require(type(record) is dict and record.keys() == fixed.keys() | set(other))
-    require(all(type(record[key]) is type(value) and record[key] == value for key, value in fixed.items()))
+def exact(subject, record, fixed, other):
+    require(type(record) is dict and record.keys() == fixed.keys() | set(other), f"{subject} fields")
+    for key, value in fixed.items():
+        require(type(record[key]) is type(value) and record[key] == value, f"{subject} {key}")
 
 
 def decode(completed, *, reject):
-    require(completed.returncode == 0 and not completed.stderr)
+    require(completed.returncode == 0, "exit code")
+    require(not completed.stderr, "stderr")
     if reject:
-        require(completed.stdout == INVALID)
+        require(completed.stdout == INVALID, "negative response")
         return None
+    lines = completed.stdout.split(b"\n")
+    require(len(lines) == 3, "line count")
+    require(lines[-1] == b"", "terminator")
     try:
-        request, result, end = completed.stdout.split(b"\n")
-        require(end == b"")
-        request, result = (json.loads(data, object_pairs_hook=unique) for data in (request, result))
-    except (ValueError, RecursionError):
-        raise ValueError("C++ PrivateClaim check failed") from None
-    exact(request, dict(abiVersion=1, status="need_proof", operation="native.prove.v1",
+        request, result = (json.loads(data, object_pairs_hook=unique) for data in lines[:2])
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
+        raise ValueError("C++ PrivateClaim check failed: report JSON") from None
+    exact("request", request, dict(abiVersion=1, status="need_proof", operation="native.prove.v1",
                         capability="host.prover", profile=PROFILE, encoding="midnight-prove-v2",
                         maxResponseBytes=1048576, k=9, sourceManifestSha256=MANIFEST, srsSha256=SRS),
           {"privatePayloadBytes", "requestId"})
     for key, limit in (("requestId", 2**64 - 1), ("privatePayloadBytes", 1048576)):
-        require(type(request[key]) is int and 0 < request[key] <= limit)
-    exact(result, dict(abiVersion=1, status="proved", profile=PROFILE, intentEncoding="public-pedersen-commitment",
-                       funded=False, submitted=False), {"publicIntentHex", "publicIntentSha256"})
+        require(type(request[key]) is int and 0 < request[key] <= limit, f"request {key}")
+    exact("result", result, dict(abiVersion=1, status="proved", profile=PROFILE, intentEncoding="public-pedersen-commitment",
+                       funded=False, submitted=False), {"publicIntentHex", "publicIntentSha256", "intentSha256", "deploymentIntentSha256"})
+    for key in ("intentSha256", "deploymentIntentSha256"):
+        require(type(result[key]) is str and re.fullmatch(r"[a-f0-9]{64}", result[key]), f"result {key}")
     raw = result["publicIntentHex"]
-    require(type(raw) is str and len(raw) % 2 == 0 and re.fullmatch(r"[a-f0-9]+", raw))
+    require(type(raw) is str and len(raw) % 2 == 0 and re.fullmatch(r"[a-f0-9]+", raw), "intent encoding")
     intent = sha256(bytes.fromhex(raw)).hexdigest()
-    require(intent == result["publicIntentSha256"])
+    require(intent == result["publicIntentSha256"], "intent digest")
     return intent
 
 
 def build(work, library, pin, env):
     staged = work / "libnoctium_runtime.dylib"
     shutil.copyfile(library, staged)
-    require(digest(staged) == pin)
+    require(digest(staged) == pin, "staged digest")
     shutil.copyfile(ROOT / "runtime/include/noctium_native.h", work / "noctium_native.h")
 
     def command(*args):
@@ -81,37 +86,42 @@ def build(work, library, pin, env):
     command("xcrun", "tapi", "stubify", "--filetype=tbd-v4", staged, "-o", "original.tbd")
     stub, count = re.subn(r"^install-name:.*$", 'install-name: "@rpath/libnoctium_runtime.dylib"',
                           (work / "original.tbd").read_text(), flags=re.MULTILINE)
-    require(count == 1)
+    require(count == 1, "install name count")
     (work / "runtime.tbd").write_text(stub)
     exe = work / "private-claim"
     command("clang++", "-arch", "arm64", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-I", work,
             HERE / "native_k9_cpp.cpp", "runtime.tbd", "-Wl,-rpath,@loader_path", "-o", exe)
     linked = command("otool", "-L", exe).decode().splitlines()[1:]
-    require([line.split()[0] for line in linked if "libnoctium_runtime" in line] == ["@rpath/" + staged.name])
+    require([line.split()[0] for line in linked if "libnoctium_runtime" in line] == ["@rpath/" + staged.name], "runtime linkage")
     return {"cppRuntime": staged, "cppTests": exe}
 
 
 def replay(work, fixture, *, library=None, library_sha256=None):
-    require(library is not None and library.is_file() and not library.is_symlink()
-            and type(library_sha256) is str and re.fullmatch(r"[0-9a-f]{64}", library_sha256)
-            and digest(library) == library_sha256)
-    require(sys.platform == "darwin" and platform.machine() == "arm64")
+    require(library is not None, "missing library")
+    require(library.is_file(), "library file")
+    require(not library.is_symlink(), "library link")
+    require(type(library_sha256) is str, "pin type")
+    require(re.fullmatch(r"[0-9a-f]{64}", library_sha256), "pin encoding")
+    require(digest(library) == library_sha256, "library digest")
+    require(sys.platform == "darwin", "platform")
+    require(platform.machine() == "arm64", "architecture")
     env = {name: os.environ[name] for name in ("PATH", "HOME", "DEVELOPER_DIR") if name in os.environ}
     env.update(TMPDIR=str(work), CLANG_MODULE_CACHE_PATH=str(work / "clang"))
     files = build(work, library, library_sha256, env)
     pins = {name: digest(f) for name, f in files.items()}
-    require(pins["cppRuntime"] == library_sha256)
-    require(digest(fixture / "bundle/manifest.json") == MANIFEST and digest(fixture / "srs") == SRS
-            and digest(fixture / "synthetic-claim.json") == SYNTHETIC)
+    require(pins["cppRuntime"] == library_sha256, "runtime pin")
+    require(digest(fixture / "bundle/manifest.json") == MANIFEST, "manifest")
+    require(digest(fixture / "srs") == SRS, "parameters")
+    require(digest(fixture / "synthetic-claim.json") == SYNTHETIC, "synthetic claim")
     target = json.loads((fixture / "target.json").read_bytes(), object_pairs_hook=unique)
-    exact(target, dict(abiVersion=1, profile=PROFILE, trustedManifestSha256=MANIFEST,
+    exact("target", target, dict(abiVersion=1, profile=PROFILE, trustedManifestSha256=MANIFEST,
                        proofParametersSha256=SRS, k=9, ttl=2000000000), set())
 
     def run(bundle, inputs, *, reject):
         descriptor = work / "descriptor.json"
         descriptor.write_text(json.dumps(dict(target, bundleDirectory=str(bundle),
                                               proofServiceCapability="host.prover", maxResponseBytes=1048576)))
-        require(pins == {name: digest(f) for name, f in files.items()})
+        require(pins == {name: digest(f) for name, f in files.items()}, "pre-run pins")
         result = subprocess.run([files["cppTests"], "reject" if reject else "prove",
                                  descriptor, inputs, CHAIN_PARAMETERS, fixture / "srs"],
                                 cwd=work, env=env, capture_output=True, timeout=240)
@@ -122,7 +132,7 @@ def replay(work, fixture, *, library=None, library_sha256=None):
     with tempfile.TemporaryDirectory(dir=work) as temp:
         changed = Path(temp) / "synthetic.json"
         raw = inputs.read_bytes()
-        require(raw.count(b'"secret": "42"') == 1)
+        require(raw.count(b'"secret": "42"') == 1, "secret count")
         changed.write_bytes(raw.replace(b'"secret": "42"', b'"secret": "0"'))
         run(bundle, changed, reject=True)
     for name in ("keys/entrypoint.verifier", "plan/entrypoint.impact.json"):
@@ -134,7 +144,7 @@ def replay(work, fixture, *, library=None, library_sha256=None):
             data[-1] ^= 1
             path.write_bytes(data)
             run(altered, inputs, reject=True)
-    require(pins == {name: digest(f) for name, f in files.items()})
+    require(pins == {name: digest(f) for name, f in files.items()}, "post-run pins")
     return dict(status="proved", proofVerified=True, operation="PrivateClaim.claim", profile=PROFILE,
                 k=9, manifestSha256=MANIFEST, proofParametersSha256=SRS, publicIntentSha256=intent,
                 wrongSecretRejected=True, alteredPlanRefused=True, alteredVerifierRefused=True,

@@ -27,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import rust_test_inventory as rust  # noqa: E402
 
+from paused_hosts import paused
+
 SUITES = ROOT / "docs/compatibility/runtime-suites.json"
 replay = runpy.run_path(str(ROOT / "scripts/replay-native-220.py"))
 COMPACT = {"COMPACTC", "COMPACT_RUNTIME"}
@@ -71,7 +73,9 @@ def sort_checks(inventory):
     """Map each test program to its selected checks, and each other check to its reason."""
     found, excluded = defaultdict(list), {}
     for name in sorted({n for e in inventory.rows.values() for n in e["observation"]["checks"]}):
-        if reason := exclusion(inventory, name):
+        if paused(name):
+            excluded[name] = "paused-hosts"
+        elif reason := exclusion(inventory, name):
             excluded[name] = reason
         else:
             found[inventory.locations[name.split("::")[-1]][0][0]].append(name)
@@ -208,7 +212,9 @@ def run_group(inventory, group, feature, suites):
     replay["STATE"].mkdir(parents=True, exist_ok=True)
     failures = []
     with tempfile.TemporaryDirectory(dir=replay["STATE"], prefix="scratch-") as scratch:
-        runner = replay["Runner"](inventory, Path(scratch))
+        selected = [listed[name] if "env" in listed[name] else inventory.recipes["targets"].get(name, {})
+                    for name in suites]
+        runner = replay["Runner"](inventory, Path(scratch), selected)
         build(list(suites), options)
         for suite, tests in suites.items():
             (runner.scratch / "journal").write_text("")

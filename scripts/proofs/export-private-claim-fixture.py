@@ -20,7 +20,7 @@ SOURCE_PROVENANCE_PIN = "68f8b3c58022779bd5ef0928abc8ff844a7e2973a3993b6e0a05f58
 def raw_pins(raw, record):
     material = record["material"]
     manifest_path = raw / BUNDLE / "manifest.json"
-    handoff.require(handoff.file_pin(manifest_path) == material["manifestSha256"])
+    handoff.require(handoff.file_pin(manifest_path) == material["manifestSha256"], "export manifest digest")
     manifest = handoff.K9["read"](manifest_path, material["manifestSha256"])
     pins = {
         "public/specification.json": record["specificationSha256"],
@@ -43,26 +43,28 @@ def raw_pins(raw, record):
     for entry in manifest["entries"]:
         name = entry["path"]
         path = BUNDLE + "/" + name
-        handoff.require(not {"", ".", ".."}.intersection(name.split("/"))
-                        and "\\" not in name and path not in pins and handoff.digest(entry["sha256"]))
+        handoff.require(not {"", ".", ".."}.intersection(name.split("/")), "manifest path components")
+        handoff.require("\\" not in name, "manifest path separator")
+        handoff.require(path not in pins, "duplicate manifest path")
+        handoff.require(handoff.digest(entry["sha256"]), "manifest entry digest")
         pins[path] = entry["sha256"]
-    handoff.require(len(pins) == INPUT_COUNT)
+    handoff.require(len(pins) == INPUT_COUNT, "fixture input count")
     return pins
 
 
 def verify_files(root, pins):
-    handoff.require(root.is_dir() and root.resolve(strict=True) == root)
+    handoff.require(root.is_dir() and root.resolve(strict=True) == root, "fixture directory")
     for name, expected in pins.items():
-        handoff.require(handoff.file_pin(root / name) == expected)
+        handoff.require(handoff.file_pin(root / name) == expected, "fixture file digest")
 
 
 def validate(raw, funding_cache=None):
-    handoff.require(raw.is_dir() and raw.resolve(strict=True) == raw)
+    handoff.require(raw.is_dir() and raw.resolve(strict=True) == raw, "raw fixture directory")
     record = handoff.reviewed_record()
     pins = raw_pins(raw, record)
     # Refuse changed bytes and links before giving paths to the provenance checker.
     verify_files(raw, pins)
-    handoff.require(handoff.K9["audit"](raw) == record)
+    handoff.require(handoff.K9["audit"](raw) == record, "fixture audit")
     if funding_cache is not None:
         funding_pins = {"bls_midnight_2p12": handoff.FUNDING["SRS"][12], **handoff.FUNDING["DUST"]}
         verify_files(funding_cache, funding_pins)
@@ -75,9 +77,9 @@ def export(raw, output, pins):
         for name, expected in pins.items():
             handoff.copy_pinned(raw / name, output / name, expected)
         entries = list(output.rglob("*"))
-        handoff.require(all(path.resolve(strict=True) == path for path in entries)
-                        and {path.relative_to(output).as_posix() for path in entries if path.is_file()} == pins.keys())
-        handoff.require(validate(output)[0] == pins)
+        handoff.require(all(path.resolve(strict=True) == path for path in entries), "export file links")
+        handoff.require({path.relative_to(output).as_posix() for path in entries if path.is_file()} == pins.keys(), "export file set")
+        handoff.require(validate(output)[0] == pins, "exported pins")
     except BaseException:
         shutil.rmtree(output)
         raise
@@ -99,7 +101,7 @@ def main():
         pins, manifest = validate(raw, cache)
         report = {"checkedFiles": len(pins), "manifestSha256": manifest, "fundingCacheChecked": cache is not None}
         if args.export is not None:
-            handoff.require(EXPERIMENTS.resolve() == EXPERIMENTS)
+            handoff.require(EXPERIMENTS.resolve() == EXPERIMENTS, "experiments path")
             EXPERIMENTS.mkdir(parents=True, exist_ok=True)
             output = EXPERIMENTS / args.export
             export(raw, output, pins)

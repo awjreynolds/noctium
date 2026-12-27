@@ -43,7 +43,8 @@ private def rejectCrossed (inv : RecordedInvocation) : Except String Unit := do
         {e with name := "other"}, {e with operation := "other"}, {e with capability := "other"},
         {e with privateKey := some "other"}, {e with resultType := .unit}] do
       let modified := {inv with observation := {obs with tape := obs.tape.set e.ordinal changed}}
-      if (replayInvocation {} 4096 ctx modified inv.originalInputs).isOk then
+      let .error "witness tape does not match the compiler call binding" :=
+        replayInvocation {} 4096 ctx modified inv.originalInputs |
         throw "accepted crossed callback identity"
     if e.name == "lookup" then
       -- A different canonical seed still passes type checks. Erased evaluation

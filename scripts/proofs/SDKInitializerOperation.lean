@@ -72,7 +72,7 @@ private def checkPlan (raw : Json) : Except String Nat := do
     raw.setObjVal! "nativeCircuitFile" (.str "ConstructorPreflight.constructor.zkir"),
     raw.setObjVal! "target" (.str "midnight-ledger-8"),
     raw.setObjVal! "targetProfile" (json% {}),
-    raw.setObjVal! "schemaVersion" (json% 2),
+    raw.setObjVal! "schemaVersion" (json% 1),
     raw.setObjVal! "constructor" .null,
     raw.setObjVal! "state" (.arr (state.swapIfInBounds 0 1)),
     raw.setObjVal! "state" (.arr (state.push state[0]!)),

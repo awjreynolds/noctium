@@ -28,7 +28,7 @@ const providers = {
   cache: {operation: "private_state.read.v1", capability: "private"},
   lookup: {operation: "noctium.lookup.v1", capability: "lookup"}
 }
-const reply = (value) => ({result: value, publicIntent: new Uint8Array()})
+const reply = (value) => ({result: value, intentSha256: "9".repeat(64), publicIntent: new Uint8Array()})
 const invalidValue = {code: "invalid_value"}
 const invalidReply = {code: "invalid_reply"}
 

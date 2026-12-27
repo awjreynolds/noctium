@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@polkadot/api": "16.5.6",
     "@midnightntwrk/wallet-sdk": "3.0.0-rc.0",
     "@midnightntwrk/wallet-sdk-abstractions": "4.0.0-rc.0",
+    "@polkadot/api": "16.5.6",
     "rxjs": "7.8.2",
     "ws": "8.23.0"
   },
@@ -14,5 +14,8 @@
   },
   "scripts": {
     "wallet": "node wallet.mjs"
+  },
+  "devDependencies": {
+    "@scure/base": "2.5.1"
   }
 }

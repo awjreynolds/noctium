@@ -19,7 +19,7 @@ private def checkShape (circuit contract : Syntax) : Except String Unit := do
     | throw "expected one Noctium circuit"
   let [input, assertion] := statements.toList | throw "expected two circuit statements"
   let `(nlcstmt| public $_:ident : $_:nltype) := input | throw "expected one public circuit input"
-  let `(nlcstmt| assert $_:nlexpr) := assertion | throw "expected one circuit assertion"
+  let `(nlcstmt| assert $_:nlexpr, $_:str) := assertion | throw "expected one circuit assertion"
   let `(noctium_contract $_:ident where $states:nlstate* $entries:nlentry* end) := contract
     | throw "expected one Noctium contract"
   let [sealedCell, flag, initializer] := states.toList | throw "expected two cells and a constructor"
@@ -38,7 +38,7 @@ private def checkShape (circuit contract : Syntax) : Except String Unit := do
   let [readSeed, readSpent, guard, effect] := body.toList | throw "expected four entrypoint statements"
   let `(nlstatement| read $_:nlpath as $_:ident) := readSeed | throw "expected a cell read"
   let `(nlstatement| read $_:nlpath as $_:ident) := readSpent | throw "expected a cell read"
-  let `(nlstatement| require $_:nlexpr) := guard | throw "expected a guard before the write"
+  let `(nlstatement| assert $_:nlexpr, $_:str) := guard | throw "expected a guard before the write"
   let `(nlstatement| write $_:ident := $_:nlexpr) := effect | throw "expected a cell write"
   let [result] := returns.toList | throw "expected one public return"
   let `(nlreturn| return $_:ident : $_:nltype := $_:nlexpr) := result | throw "expected a typed public return"
@@ -90,9 +90,9 @@ run_cmd do
     ("initialize spent := false", "initialize spent := true", tokenMismatch),
     ("entry inspect uses constructorPreflightInputs", "entry inspect uses otherInputs", tokenMismatch),
     ("read initialAmount as observedAmount", "read initialAmount as otherAmount", tokenMismatch),
-    ("require eq(wasSpent, false)", "require eq(wasSpent, true)", tokenMismatch),
-    ("require eq(wasSpent, false)\n    write spent := true",
-      "write spent := true\n    require eq(wasSpent, false)", "expected a guard before the write"),
+    ("assert eq(wasSpent, false), \"wasSpent must be false\"", "assert eq(wasSpent, true), \"wasSpent must be false\"", tokenMismatch),
+    ("assert eq(wasSpent, false), \"wasSpent must be false\"\n    write spent := true",
+      "write spent := true\n    assert eq(wasSpent, false), \"wasSpent must be false\"", "expected a guard before the write"),
     ("write spent := true", "write spent := false", tokenMismatch),
     ("return amountResult : UInt 16 := observedAmount", "return amountResult : UInt 8 := observedAmount", tokenMismatch),
     ("return amountResult : UInt 16 := observedAmount", "return amountResult : UInt 16 := 0", tokenMismatch),

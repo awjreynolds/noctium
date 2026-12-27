@@ -64,10 +64,10 @@ def file_pins(files):
 
 def android_assets(fixture):
     host_plan = ANDROID_K7["PLAN"]
-    REQUIRE(handoff.file_pin(host_plan) == ANDROID["HOST_PLAN"])
+    REQUIRE(handoff.file_pin(host_plan) == ANDROID["HOST_PLAN"], "Android host plan")
     assets = {"assets/plan.json": host_plan.read_bytes()}
     for path in fixture.rglob("*"):
-        REQUIRE(path.resolve(strict=True) == path)
+        REQUIRE(path.resolve(strict=True) == path, "Android asset path")
         if path.is_file():
             assets["assets/proof/" + path.relative_to(fixture).as_posix()] = path.read_bytes()
     return assets
@@ -75,8 +75,8 @@ def android_assets(fixture):
 
 def inspect_assets(archive, assets):
     names = ANDROID_PROOF["AAR"]["members"](archive, "APK")
-    REQUIRE({name for name in names if name.startswith("assets/")} == assets.keys())
-    REQUIRE(all(archive.read(name) == data for name, data in assets.items()))
+    REQUIRE({name for name in names if name.startswith("assets/")} == assets.keys(), "asset names")
+    REQUIRE(all(archive.read(name) == data for name, data in assets.items()), "asset bytes")
     return ANDROID_PROOF["check_bundle"](archive, names, ANDROID["MANIFEST"], private_claim=True)
 
 
@@ -112,15 +112,15 @@ def check_retained_parsers(raw, swift, android):
     ])
     start = {"height": "0", "blockHash": handoff.K7["GENESIS"]}
     try:
-        REQUIRE(handoff.receipts("swift", swift_data, 0, start, swift_fixture=swift) == pair)
-        REQUIRE(handoff.receipts("android", android_data, 0, start) == pair)
+        REQUIRE(handoff.receipts("swift", swift_data, 0, start, swift_fixture=swift) == pair, "Swift preflight pair")
+        REQUIRE(handoff.receipts("android", android_data, 0, start) == pair, "Android preflight pair")
     finally:
         export.unlink()
     assets = android_assets(android)
     with zipfile.ZipFile(io.BytesIO(), "w") as archive:
         for name, data in assets.items():
             archive.writestr(name, data)
-        REQUIRE(inspect_assets(archive, assets)["operation"] == "PrivateClaim.claim")
+        REQUIRE(inspect_assets(archive, assets)["operation"] == "PrivateClaim.claim", "asset operation")
 
 
 def swift_runner(work, fixture, *, drop_call_submit=False):
@@ -130,24 +130,26 @@ def swift_runner(work, fixture, *, drop_call_submit=False):
     products = SWIFT["build"](work, lost_submit=drop_call_submit)
     files = {key.replace("swiftLoss", "swift"): path.resolve(strict=True) for key, path in products.items()}
     selector = handoff.SWIFT_RECOVERY_SELECTOR if drop_call_submit else handoff.SWIFT_SELECTOR
-    REQUIRE(all(path.is_relative_to(work) for path in files.values()))
+    REQUIRE(all(path.is_relative_to(work) for path in files.values()), "Swift build path")
     suite = files["swiftTests"].parents[2]
-    REQUIRE(suite.is_relative_to(work) and suite.suffix == ".xctest")
+    REQUIRE(suite.is_relative_to(work), "Swift suite path")
+    REQUIRE(suite.suffix == ".xctest", "Swift suite extension")
     pins = file_pins(files)
     env = {key: os.environ[key] for key in ("PATH", "DEVELOPER_DIR", "HOME", "TMPDIR") if key in os.environ}
     env[handoff.SWIFT_ENV] = str(fixture)
 
     def run(start):
         with phase("swift SDK input pin verification"):
-            REQUIRE(pins == file_pins(files) and fixture_pins == file_pins(fixture_files))
+            REQUIRE(pins == file_pins(files), "Swift binary pins")
+            REQUIRE(fixture_pins == file_pins(fixture_files), "Swift fixture pins")
         with phase("swift SDK execution"):
             with phase("swift SDK process start", errors=(OSError,)):
                 result = subprocess.run(["xcrun", "xctest", "-XCTest", selector, suite],
                                         cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         timeout=600)
-            REQUIRE(result.returncode == 0)
+            REQUIRE(result.returncode == 0, "Swift exit status")
         with phase("swift SDK output pin verification"):
-            REQUIRE(pins == file_pins(files))
+            REQUIRE(pins == file_pins(files), "Swift post-run pins")
         with phase("swift SDK receipt parsing"):
             return handoff.receipts("swift", result.stdout, result.returncode, start, swift_fixture=fixture,
                                     drop_call_submit=drop_call_submit)
@@ -170,18 +172,20 @@ def android_runner(work, fixture, *, drop_call_submit=False):
     tools = Path(env["ANDROID_SDK_ROOT"]) / "build-tools/35.0.0"
     command([tools / "apksigner", "verify", apk], env, 60)
     permissions = command([tools / "aapt2", "dump", "permissions", apk], env, 30).splitlines()
-    REQUIRE(permissions == ["package: " + ANDROID["PACKAGE"], "uses-permission: name='android.permission.INTERNET'"])
+    REQUIRE(permissions == ["package: " + ANDROID["PACKAGE"], "uses-permission: name='android.permission.INTERNET'"], "APK permissions")
     manifest = command([tools / "aapt2", "dump", "xmltree", apk, "--file", "AndroidManifest.xml"], env, 30)
-    REQUIRE(manifest.count("E: instrumentation ") == 1 and '=".DevelopmentSmoke"' in manifest)
+    REQUIRE(manifest.count("E: instrumentation ") == 1, "instrumentation count")
+    REQUIRE('=".DevelopmentSmoke"' in manifest, "instrumentation class")
     inspection = ANDROID_PROOF["AAR"]
     inspection["check_archive"](aar, True)
     with zipfile.ZipFile(aar) as library, zipfile.ZipFile(apk) as app:
         inspect_assets(app, assets)
         names = {info.filename for info in app.infolist() if not info.is_dir()}
         jni = library.read(inspection["JNI"])
-        REQUIRE({"AndroidManifest.xml", "classes.dex"} <= names
-                and {name for name in names if name.startswith("lib/")} == {ANDROID_PROOF["LIB"]}
-                and app.read(ANDROID_PROOF["LIB"]) == jni and (ANDROID_K7["LOSS_SYMBOL"] in jni) == drop_call_submit)
+        REQUIRE({"AndroidManifest.xml", "classes.dex"} <= names, "APK contents")
+        REQUIRE({name for name in names if name.startswith("lib/")} == {ANDROID_PROOF["LIB"]}, "APK libraries")
+        REQUIRE(app.read(ANDROID_PROOF["LIB"]) == jni, "APK runtime")
+        REQUIRE((ANDROID_K7["LOSS_SYMBOL"] in jni) == drop_call_submit, "APK loss mode")
     env = ANDROID["private_environment"](work, env)
 
     def run(start):
@@ -189,11 +193,11 @@ def android_runner(work, fixture, *, drop_call_submit=False):
             return {"androidAar": handoff.file_pin(aar), "androidApk": handoff.file_pin(apk)}
 
         with phase("android SDK input pin verification"):
-            REQUIRE(pins == current())
+            REQUIRE(pins == current(), "Android pre-run pins")
         with phase("android SDK process start"):
             output = run_isolated_android(env, apk, drop_call_submit=drop_call_submit)
         with phase("android SDK output pin verification"):
-            REQUIRE(pins == current())
+            REQUIRE(pins == current(), "Android post-run pins")
         with phase("android SDK receipt parsing"):
             return handoff.receipts("android", output.encode(), 0, start, drop_call_submit=drop_call_submit)
 
@@ -216,11 +220,12 @@ def run_isolated_android(env, apk, *, drop_call_submit=False):
     with owned_process(adb_launch, env) as adb_daemon:
         wait_for_adb_port(adb_daemon, server_port)
         devices = command(server + ["devices"], env, 10).splitlines()
-        REQUIRE(devices == ["List of devices attached"])
+        REQUIRE(devices == ["List of devices attached"], "attached devices")
         with owned_process(launch, env) as emulator:
             def adb(*arguments, timeout=15):
                 def dispatch():
-                    REQUIRE(adb_daemon.poll() is None and emulator.poll() is None)
+                    REQUIRE(adb_daemon.poll() is None, "adb process")
+                    REQUIRE(emulator.poll() is None, "emulator process")
                     return command(server + ["-s", serial, *arguments], env, timeout)
 
                 if arguments[:3] != ("shell", "am", "instrument"):
@@ -229,7 +234,7 @@ def run_isolated_android(env, apk, *, drop_call_submit=False):
                     output = dispatch()
                     status = [line for line in output.splitlines() if line.startswith("INSTRUMENTATION_CODE: ")]
                     if len(status) == 1:
-                        REQUIRE(status == ["INSTRUMENTATION_CODE: -1"])
+                        REQUIRE(status == ["INSTRUMENTATION_CODE: -1"], "instrumentation status")
                     return output
 
             return instrument(adb, env, apk, avd, serial, package, drop_call_submit=drop_call_submit)
@@ -238,10 +243,10 @@ def run_isolated_android(env, apk, *, drop_call_submit=False):
 def wait_for_adb_port(process, port):
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
-        REQUIRE(process.poll() is None)
+        REQUIRE(process.poll() is None, "process startup")
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.2):
-                REQUIRE(process.poll() is None)
+                REQUIRE(process.poll() is None, "process liveness")
                 return
         except OSError:
             time.sleep(0.2)
@@ -275,38 +280,42 @@ def instrument(adb, env, apk, avd, serial, package, *, drop_call_submit=False):
         time.sleep(2)
     else:
         raise RuntimeError("isolated Android emulator did not boot")
-    REQUIRE(adb("shell", "getprop", "ro.boot.qemu.avd_name") == avd)
+    REQUIRE(adb("shell", "getprop", "ro.boot.qemu.avd_name") == avd, "emulator name")
     ANDROID["command"](["bash", ANDROID["SDK"] / "tests/check-smoke-emulator.sh", serial], env, 30)
-    REQUIRE(not adb("shell", "pm", "list", "packages", package))
+    REQUIRE(not adb("shell", "pm", "list", "packages", package), "existing package")
     relay = ANDROID_K7["PORT"]
     adb("reverse", "--no-rebind", relay, relay)
     try:
-        REQUIRE(adb("install", apk, timeout=120).splitlines()[-1:] == ["Success"])
+        REQUIRE(adb("install", apk, timeout=120).splitlines()[-1:] == ["Success"], "APK install")
         try:
             extra = ("-e", "noctiumLostSubmit", "1") if drop_call_submit else ()
             return adb("shell", "am", "instrument", "-w", "-r", *extra, handoff.ANDROID_SELECTOR, timeout=600)
         finally:
-            REQUIRE(adb("uninstall", package, timeout=30) == "Success")
+            REQUIRE(adb("uninstall", package, timeout=30) == "Success", "APK uninstall")
     finally:
         adb("reverse", "--remove", relay)
 
 
 def audit(endpoint, pair, start, auditor, auditor_pin, srs, *, verified_public_suffix=False):
-    REQUIRE(endpoint == handoff.K7["ENDPOINT"] and handoff.file_pin(auditor) == auditor_pin)
-    REQUIRE(handoff.file_pin(srs) == handoff.reviewed_record()["material"]["srsSha256"])
+    REQUIRE(endpoint == handoff.K7["ENDPOINT"], "endpoint")
+    REQUIRE(handoff.file_pin(auditor) == auditor_pin, "auditor digest")
+    REQUIRE(handoff.file_pin(srs) == handoff.reviewed_record()["material"]["srsSha256"], "parameter digest")
     # Independently bind the pre-host head to the same finalized chain.
     at = handoff.K7["start_height"](start)
-    REQUIRE(handoff.K7["rpc"]("chain_getBlockHash", [at]) == "0x" + start["blockHash"])
+    REQUIRE(handoff.K7["rpc"]("chain_getBlockHash", [at]) == "0x" + start["blockHash"], "start block hash")
     flags = ["--verified-public-suffix"] if verified_public_suffix else []
     result = subprocess.run([auditor, *flags, endpoint, srs], input=handoff.encode(pair), stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, check=True, timeout=240, env={})
-    REQUIRE(len(result.stdout) <= handoff.K7["MAX_REPORT"])
-    output = json.loads(result.stdout, object_pairs_hook=handoff.K7["unique"])
+    REQUIRE(len(result.stdout) <= handoff.K7["MAX_REPORT"], "auditor output size")
+    try:
+        output = json.loads(result.stdout, object_pairs_hook=handoff.K7["unique"])
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError("invalid PrivateClaim auditor JSON") from None
     if verified_public_suffix:
-        REQUIRE(type(output) is dict and output.keys() == {"receipts", "publicStatementSuffix"})
-        REQUIRE(handoff.encode(output["publicStatementSuffix"]) == handoff.encode(handoff.PUBLIC_SUFFIX))
+        REQUIRE(type(output) is dict and output.keys() == {"receipts", "publicStatementSuffix"}, "audit envelope fields")
+        REQUIRE(handoff.encode(output["publicStatementSuffix"]) == handoff.encode(handoff.PUBLIC_SUFFIX), "public statement suffix")
         output = output["receipts"]
-    REQUIRE(handoff.project(output, start) == pair)
+    REQUIRE(handoff.project(output, start) == pair, "audited receipts")
 
 
 def probe_loopback(port):
@@ -336,8 +345,8 @@ def replay(args, work):
     hosts = args.host or ("swift", "android")
     recover_call = getattr(args, "drop_call_submit", False)
     suffix = getattr(args, "verified_public_suffix", False)
-    REQUIRE(not suffix or recover_call)
-    REQUIRE(not recover_call or (args.execute and len(hosts) == 1))
+    REQUIRE(not suffix or recover_call, "suffix requires recovery")
+    REQUIRE(not recover_call or (args.execute and len(hosts) == 1), "recovery execution mode")
     for host in hosts:
         with phase(f"{host} fixture staging"):
             host_work = work / host
@@ -352,7 +361,7 @@ def replay(args, work):
                     hosts=sorted(hosts), checkedParsersWithRetainedPublicReceipts=True, executedSdk=False)
 
     with phase("auditor pin verification"):
-        REQUIRE(os.access(args.auditor, os.X_OK))
+        REQUIRE(os.access(args.auditor, os.X_OK), "auditor permission")
         auditor = work / "receipt-auditor"
         handoff.copy_pinned(args.auditor, auditor, args.auditor_sha256)
         auditor.chmod(0o500)
@@ -383,9 +392,9 @@ def replay(args, work):
                 with phase(f"{host} SDK execution"):
                     outcome = run(start)
                     if recover_call:
-                        REQUIRE(type(outcome) is tuple and len(outcome) == 2)
+                        REQUIRE(type(outcome) is tuple and len(outcome) == 2, "recovery result")
                         pair, recovery = outcome
-                        REQUIRE(handoff.encode(recovery) == handoff.encode(handoff.CALL_RECOVERY))
+                        REQUIRE(handoff.encode(recovery) == handoff.encode(handoff.CALL_RECOVERY), "driver recovery payload")
                     else:
                         pair = outcome
                 with phase(f"{host} canonical receipt and proof audit"):
@@ -398,10 +407,10 @@ def replay(args, work):
                     reports[host]["recovery"] = recovery
     with phase("cross-host receipt identity"):
         addresses = {report["receipts"]["call"]["contractAddress"] for report in reports.values()}
-        REQUIRE(len(addresses) == len(reports))
+        REQUIRE(len(addresses) == len(reports), "reused host address")
         for key in ("transactionId", "extrinsicHash", "intentId"):
             REQUIRE(len({row[key] for report in reports.values() for row in report["receipts"].values()})
-                    == 2 * len(reports))
+                    == 2 * len(reports), f"reused host {key}")
     return dict(mode="disposableDevelopmentReplay", operation="PrivateClaim.claim", k=9,
                 manifestSha256=handoff.reviewed_record()["material"]["manifestSha256"],
                 compilerDigest=compiler, auditorSha256=args.auditor_sha256, hosts=reports)
@@ -457,7 +466,7 @@ def main():
     os.umask(0o077)
     with phase("scratch directory setup or cleanup"):
         experiments = handoff.ROOT / "build/experiments"
-        REQUIRE(experiments.resolve() == experiments)
+        REQUIRE(experiments.resolve() == experiments, "experiment root")
         experiments.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="private-claim-receipts.", dir=experiments) as directory:
             report = replay(args, Path(directory))
