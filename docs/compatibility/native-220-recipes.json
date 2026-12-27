@@ -9,7 +9,8 @@
       "a_map_keeps_a_coin_under_each_kind_of_key",
       "binary_keys_use_the_exact_compact_atom",
       "a_key_outside_its_type_is_refused",
-      "a_coin_below_thirteen_parents_changes_only_its_path"
+      "a_coin_below_thirteen_parents_changes_only_its_path",
+      "typed_coin_keys_require_an_existing_parent_and_an_unused_leaf"
     ],
     "C-STDLIB-SERIALIZE": [
       "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
@@ -3890,6 +3891,57 @@
             "": {
               "emit": "tests/ShieldedCoinInfo.lean",
               "roles": []
+            }
+          }
+        }
+      }
+    },
+    "finite_range_shadow_replay": {
+      "env": {
+        "NOCTIUM_FINITE_RANGE_SHADOW_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/FiniteRangeShadowReplay.lean",
+              "roles": [
+                "ledger",
+                "witness"
+              ]
+            }
+          }
+        },
+        "NOCTIUM_FINITE_RANGE_SHADOW_COMPACT": {
+          "tree": {
+            "compact.json": {
+              "compact": "finite-range-shadow-replay.mjs"
+            }
+          },
+          "select": "compact.json"
+        }
+      }
+    },
+    "guarded_nested_record_set_member": {
+      "env": {
+        "NOCTIUM_GUARDED_RECORD_SET_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/GuardedNestedRecordSetMember.lean",
+              "roles": [
+                "ledger"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "map_keys": {
+      "env": {
+        "NOCTIUM_MAP_KEYS_DIR": {
+          "tree": {
+            "": {
+              "emit": "tests/OpaqueMapKeys.lean",
+              "roles": [
+                "ledger"
+              ]
             }
           }
         }

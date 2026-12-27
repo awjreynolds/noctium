@@ -45,7 +45,7 @@
       "subjectSha256": "2a4f289ad690fb36edb2c47ea20735ccd03a78a9fb36d9fe292aca286e88e829",
       "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y.",
       "negative": "Native construction rejects (0,0) and (0,p−1) as invalid Jubjub points. Compact JS passes both through.",
-      "passed": true,
+      "passed": false,
       "suite": "curves",
       "checks": [
         "jubjub_construction_generates_and_binds_native_proof",
@@ -179,9 +179,9 @@
     },
     "C-STDLIB-DESERIALIZE": {
       "subjectSha256": "db2b34a26a818995e147b4925083089a441b8d9be7c26bdc511e421bb521164f",
-      "positive": "The absent frame [0,0,0,17,255] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 and P256 base versus scalar reduction at q and q+1 match Compact 0.38.0.",
-      "negative": "Tag 2, short and long frames, ordinal 257 and 65535, and a noncanonical Native modulus frame reject. Substitution of 18 for 17 fails the original relation.",
-      "passed": true,
+      "positive": "The absent frame [0,0,0,17,255] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 match Compact 0.38.0.",
+      "negative": "Tag 2, short and long frames, ordinal 257 and 65535, and a noncanonical Native modulus frame and P256 scalar inputs q and q+1 reject. Substitution of 18 for 17 fails the original relation.",
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
@@ -270,7 +270,7 @@
       "subjectSha256": "969477a71b196a6a3b63f9ee18236fd418c35247659e801ff1d9b08b587b45cc",
       "positive": "RFC 8032 vectors for empty and one-byte messages pass. Both authoring paths check retained 960 and 961 byte messages and an independent 1024 byte synthetic case using one unmodified SHA-512 preimage. Ordered widths are [1024], [32,32,961], [32,32,1024].",
       "negative": "Changed bytes yield false. Identity public key, malformed R, noncanonical S, truncated input and altered Bool fail. Both frontends reject 1025 bytes.",
-      "passed": true,
+      "passed": false,
       "suite": "signatures",
       "checks": [
         "rfc8032_one_byte_matches_native_signature_and_challenge",
@@ -294,7 +294,7 @@
       "subjectSha256": "17b42134df2b7a54c23301cdd066c594a77ef5f6d33be590d920850de01c69aa",
       "positive": "Counters 257 and 258 give both pinned coordinates. Direct and hosted operands preserve Bytes32 splitting and field order. The zero-byte field keeps its place but contributes no leaf. Nested curves and 1024 Native inputs match the native primitive.",
       "negative": "The runtime rejects a 31-byte substitution, one byte for Bytes0, a provider count of 65536, altered private inputs and 1025 fields. Lean admits 1024 and rejects 1025.",
-      "passed": true,
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "hash_to_curve_checks_the_field_count_before_evaluation",
@@ -379,7 +379,7 @@
       "subjectSha256": "63a50e5327e34373a058c89eaa15e22f0660491ea908d0df3784d9f2e76dd91d",
       "positive": "The nonce-five and identity-announcement records echo their JubjubPoint announcement and JubjubScalar response unchanged.",
       "negative": "Wrong nominal identity, foreign point in the announcement slot, omitted response and changed commitment fail. The refusal of another declaration, a foreign point and a missing response is tested, its reason is not.",
-      "passed": true,
+      "passed": false,
       "suite": "signatures",
       "checks": [
         "portable_signature_records_roundtrip_and_reject_wrong_identity"
@@ -415,7 +415,7 @@
       "subjectSha256": "c6146c14956eee0b8639b7642423d01e80e59d34d251de29e0766d13b00b27c0",
       "positive": "Field, 96-byte Secp256k1 encodings and both mixed-record counters match the reference digests. The 135- and 136-byte cases match Keccak256 before and after changing the final byte. Record and fixed-byte ZKIR use keccak256.",
       "negative": "Invalid points, the field modulus, short inputs, incorrect record identity, another accepted point digest under the original binding and SHA3 substitution reject. Lean admits length 1024 and rejects 1025.",
-      "passed": true,
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "field_keccak_matches_compact_boundaries_and_rejects_the_modulus",
@@ -446,7 +446,7 @@
       "subjectSha256": "686b0bc2451ff4476a25e759949bd30ace245dea8540a71bd33c4dd4259cb6a3",
       "positive": "The ordered private input starts 01 80 00 ff, then sibling 17 and direction, then 29 and the opposite direction. Reversing directions gives the other pinned root. The shielded role fixture validates an independent private depth-20 path.",
       "negative": "Short leaves, a missing path entry, a nonempty depth-zero path and a substituted path ID reject. The depth-20 case rejects invalid authorization. The refusal of a short leaf, a missing entry and an entry at depth zero is tested, its reason is not.",
-      "passed": true,
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "fixed_byte_merkle_path_matches_compact_in_both_directions",
@@ -511,7 +511,7 @@
       "subjectSha256": "9c0bcc415e92da58c1ab160620a7c62bf03f39445eeb5b03cd312902e361cf1b",
       "positive": "Counts 5 and 6 give pinned persistent digests regardless of opening. Empty bytes, wide chunks crossing 31 bytes, ordered vectors, curves and a named provider record all pass.",
       "negative": "Count 7, malformed Bytes width, wrong vector arity, altered outputs and implicit release of the private digest fail. The helper rejects opaque Compress in a tuple. The mixed-layout operation rejects a scalar root independently of its operand shape.",
-      "passed": true,
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "bounded_fab_hash_commit_matches_compact_and_rejects_out_of_range_count",
@@ -631,7 +631,7 @@
       "subjectSha256": "65017ad3d268ea8fe6f9543930e4ee7b07b050cdefeaaf01c9f8e5b80aa25126",
       "positive": "kX matches G and 2G and reverses the compressed X bytes.",
       "negative": "Identity, cross-curve input and substituting kY for kX fail.",
-      "passed": true,
+      "passed": false,
       "suite": "curves",
       "checks": [
         "native_secp_points_scalars_and_affine_coordinates_match_compact",
@@ -646,7 +646,7 @@
       "subjectSha256": "2bf85f0acc6aa39e54d0986ad2dc46333b6364bf0c4f3c8518b81e0bb6b2aab0",
       "positive": "kY matches G and 2G and its low bit matches the compressed prefix.",
       "negative": "Identity, cross-curve input and substituting kX for kY fail.",
-      "passed": true,
+      "passed": false,
       "suite": "curves",
       "checks": [
         "native_secp_points_scalars_and_affine_coordinates_match_compact",
@@ -817,7 +817,7 @@
     "C-STDLIB-TOKENTYPE": {
       "subjectSha256": "261bbdd3fd03d0597026302f6f528e161ef32c4c9475fb2582a610b9bd65903e",
       "positive": "All four explicit ordered domain and issuer cases match the pinned 32-byte colors. Native color remains zero. A fresh K13 proof verifies for domain 00 repeated 32 times and address ff repeated 32 times.",
-      "negative": "The same proof fails with domain 01 or address fe, changing one argument at a time. Both arguments reject 31 bytes, 33 bytes, byte 256 and a UserAddress record. Typed encoding rejects a UserAddress as the issuing contract.",
+      "negative": "The same proof fails with domain 01 or address fe, changing one argument at a time. Both arguments reject 31 bytes, 33 bytes, byte 256 and a UserAddress record.",
       "passed": false,
       "suite": "address",
       "checks": [
@@ -835,9 +835,9 @@
     },
     "C-STDLIB-TRANSIENTHASH": {
       "subjectSha256": "c5c4deff46baf239b7bca581ee8cfd997d46101538a64e22be28bfbc557d07a0",
-      "positive": "The same active Either value with inactive payloads 0, 17 and 255 gives three distinct retained digests and requires no provider. Both emission modes pass.",
+      "positive": "The same active Either value with inactive payloads 0, 17 and 255 gives three distinct retained digests and requires no provider.",
       "negative": "Inactive 256, an altered public digest, and release of a private hash without disclosure reject.",
-      "passed": true,
+      "passed": false,
       "suite": "hashes",
       "checks": [
         "inactive_either_maybe_fields_bind_transient_hash",

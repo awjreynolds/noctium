@@ -1081,9 +1081,9 @@
   ],
   "domainWithdrawals": {
     "C-ADT-MAP-INSERTCOIN": {
-      "reason": "The expanded opaque key domain had no new run. Keep the published row open until coin replay and independent domain review.",
+      "reason": "Offline key checks do not show a Native key on the ledger or insertion below 14 parents. Keep this revised domain open for replay and review.",
       "unverifiedRowSha256": "1e45e2d39fe88d5720c2ed68eef1a59467e1ef399fee7cf0ea9cffd07c1948b3",
-      "publishedRowSha256": "f994e7d55005944f7006ecbf315de60813522fa108dd09751256170ff8dc4cfa"
+      "publishedRowSha256": "4d83ff95e762dd792f092c4bd8c31a2e6199b32559bd70e60b5adf2e4264c83e"
     }
   }
 }

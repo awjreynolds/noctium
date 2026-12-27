@@ -80,17 +80,20 @@ class CoinReadinessTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "file set differs"):
             readiness.check_emitted_files(self.record, self.compiled)
 
-    def test_all_seventeen_rows_need_fully_applied_calls(self):
+    def test_all_qualifying_rows_need_fully_applied_calls(self):
+        self.assertEqual(readiness.REQUIRED_ROWS["C-STDLIB-CREATEZSWAPINPUT"],
+                         ["payAndReceive", "through"])
         readiness.validate_candidate_rows(self.record["calls"])
         for row, entries in readiness.REQUIRED_ROWS.items():
-            with self.subTest(row=row):
-                changed = deepcopy(self.record)
-                for selected in changed["calls"]:
-                    if (selected["contract"], selected["operation"]) == (
-                            readiness.OPERATION_CONTRACT[entries[0]], entries[0]):
-                        selected["result"] = "applied before the checkpoint only"
-                with self.assertRaisesRegex(ValueError, row):
-                    readiness.validate_candidate_row(changed["calls"], row)
+            for entry in entries:
+                with self.subTest(row=row, entry=entry):
+                    changed = deepcopy(self.record)
+                    for selected in changed["calls"]:
+                        if (selected["contract"], selected["operation"]) == (
+                                readiness.OPERATION_CONTRACT[entry], entry):
+                            selected["result"] = "applied before the checkpoint only"
+                    with self.assertRaisesRegex(ValueError, row):
+                        readiness.validate_candidate_row(changed["calls"], row)
 
     def test_partial_controls_and_refusals_are_required(self):
         record = deepcopy(self.record)

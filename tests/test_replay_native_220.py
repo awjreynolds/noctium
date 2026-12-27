@@ -1394,8 +1394,12 @@ class Commands(unittest.TestCase):
             self.assertIn(current, inventory.checks(key))
             old = ("a_contract_with_an_opaque_byte_key_is_not_deployed" if key.startswith("C-ADT-")
                    else "p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs")
-            self.assertEqual(entry["observation"]["checks"],
-                             [current if check == old else check for check in archived["checks"]])
+            expected = [current if check == old else check for check in archived["checks"]]
+            if key == "C-ADT-MAP-INSERTCOIN":
+                needed = "typed_coin_keys_require_an_existing_parent_and_an_unused_leaf"
+                if needed not in expected:
+                    expected.append(needed)
+            self.assertEqual(entry["observation"]["checks"], expected)
 
     def test_every_recorded_check_has_a_recipe(self):
         inventory = replay["Inventory"]()

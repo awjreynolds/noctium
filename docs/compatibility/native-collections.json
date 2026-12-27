@@ -87,7 +87,7 @@
       "subjectSha256": "fc0175421c3f52061582cf5c99ffbca4b89a7d681618c165beabb98c5b60aad4",
       "positive": "Fresh opaque writes and reads preserve the nonempty UTF-8 and binary payloads. The nonempty 40-byte nested payload keeps its five trailing zeros and maximum UInt64. An adjacent marker write of 37 leaves the sealed record unchanged. The guarded helper writes 3 + 7 = 10 and skips the write and fallible cast for disabled input 8.",
       "negative": "Altered Compress inputs and packed Bytes40 input fail checking. Bytes3 for Bytes4, Bytes39 for Bytes40, UInt16 value 65536 and enabled narrowing to UInt3 of 8 all reject. An altered inactive guard fails the checker.",
-      "passed": true,
+      "passed": false,
       "suite": "cells",
       "checks": [
         "opaque_root_cells_round_trip_and_bind_compress_values",
@@ -127,8 +127,8 @@
     "C-ADT-COUNTER-DECREMENT": {
       "subjectSha256": "7a7c8bb6edfe24e6d036166f710665b34847d2060be20ee59467a088e5b35970",
       "positive": "The dynamic 2 decrement takes (13,3) to (11,1). Subtracting 1 from (10,1) yields (9,0), preserving sibling 9. Both immediate operands are checked.",
-      "negative": "A late nested underflow after a valid root subtraction preserves the prior tagged state. A changed selected Subi fails the relation.",
-      "passed": true,
+      "negative": "A late nested underflow after a valid root subtraction leaves all three counter cells unchanged. A changed selected Subi fails the relation.",
+      "passed": false,
       "suite": "cells",
       "checks": [
         "counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths",
@@ -177,7 +177,8 @@
         "reads_root_and_nested_counters_as_decimal_strings",
         "rejects_unpinned_wrong_type_missing_and_misaligned_counters",
         "source_emitted_counter_snapshots_match_compact_getters",
-        "two_parent_counter_maximum_and_rollback_match_compact_snapshot"
+        "two_parent_counter_maximum_and_rollback_match_compact_snapshot",
+        "a_new_counter_reads_as_zero"
       ],
       "fixtures": [
         "NativeCounter",
@@ -188,7 +189,7 @@
       "subjectSha256": "91afb6ea3a2494740fb31983a017aad706cc5c74b92e59643780cf003caaca5e",
       "positive": "Root and selected counters reset to zero. Beside existing sibling 1, reset creates a missing leaf as 0. In a separate checked call, reset then increment changes the maximum leaf to 1 with root 10 and sibling 9 unchanged.",
       "negative": "A missing parent rejects. Skipping reset makes the increment overflow. Both failures preserve the original tagged state. Changing the bound output from 1 to 2 fails checking.",
-      "passed": true,
+      "passed": false,
       "suite": "cells",
       "checks": [
         "native_counter_codec_updates_reads_guards_and_checked_arithmetic",
@@ -468,7 +469,7 @@
       "subjectSha256": "081a88b81b7e118173b0808709a2aa7d5d259d346db284a4a7ee81d5325933ff",
       "positive": "The active trace adds 7 and 3 to give 10. Disabled effects add nothing. A single UInt128 maximum succeeds. Same-byte contract and user claims remain 17 and 3. The recipient test checks credits of 5 and 2.",
       "negative": "Each destination starts at UInt64 maximum minus 7 for success, then at UInt64 maximum and UInt128 maximum for isolated failures. Prior state and effects stay equal. Public tag substitution and changed keyed transcript fail.",
-      "passed": true,
+      "passed": false,
       "suite": "kernel",
       "checks": [
         "tagged_settlement_effects_bind_to_token_and_recipient",
@@ -545,7 +546,8 @@
       "checks": [
         "list_head_returns_one_typed_maybe",
         "native_zero_width_list_maybe_matches_compact_and_an_empty_pop_changes_nothing",
-        "root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot"
+        "root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot",
+        "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment"
       ]
     },
     "C-ADT-LIST-ISEMPTY": {
@@ -606,14 +608,15 @@
       "subjectSha256": "93bb9fc2bc9c4851aec84c4d1d9bacb6534d500e3327042eed0c857b5b721ef1",
       "positive": "Push 255 succeeds, and a push after a pop of the empty List gives the same state. Pushes give exact UInt8, Native, Bytes128 and Bytes0 heads with their tails, siblings and Bytes128 alignment, and the length grows by one each time. A disabled push leaves the state as it was, also below an absent owner.",
       "negative": "UInt8 256, a Null in the place of the List and an active absent outer key each reject in preparation. After a reset of that Null the push works. A malformed Bytes128 alignment rejects on inspection. The refusal of 256 as a UInt8, an absent outer key and a push onto a Null is tested, its reason is not.",
-      "passed": true,
+      "passed": false,
       "suite": "list",
       "checks": [
         "guarded_list_reads_and_writes_respect_the_selected_path",
         "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment",
         "native_map_of_list_chains_push_front_length_head_and_pop",
         "native_zero_width_list_maybe_matches_compact_and_an_empty_pop_changes_nothing",
-        "list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest"
+        "list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest",
+        "selected_record_list_reset_matches_compact_and_rejects_missing_owner"
       ]
     },
     "C-ADT-LIST-PUSHFRONTCOIN": {
@@ -951,7 +954,8 @@
         "compact_makes_the_same_calls",
         "containers_of_other_owners_do_not_change",
         "a_coin_inserted_twice_is_one_member",
-        "a_coin_below_thirteen_parents_changes_only_its_path"
+        "a_coin_below_thirteen_parents_changes_only_its_path",
+        "a_malformed_amount_and_a_missing_parent_are_refused"
       ],
       "fixtures": [
         "Coins"
@@ -986,7 +990,7 @@
       "subjectSha256": "cacdd640423038688812da5cae3c30bca261f3c521433fdab934c514a6ee77d6",
       "positive": "Presence holds after insertion and clears after removal. Adjacent members 9 and 10 remain distinct. C ABI verifies membership independently.",
       "negative": "Malformed UInt8 member, stale snapshot, invalid non-Null marker and missing active path reject.",
-      "passed": true,
+      "passed": false,
       "suite": "map-set",
       "checks": [
         "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
@@ -996,7 +1000,8 @@
         "native_set_replays_five_retained_calls_and_preserves_read_only_bytes",
         "set_member_reports_root_membership_and_rejects_invalid_requests",
         "native_zero_width_set_matches_compact_and_binds_result",
-        "zero_width_set_member_snapshot_abi_matches_compact_and_rejects_tampering"
+        "zero_width_set_member_snapshot_abi_matches_compact_and_rejects_tampering",
+        "guarded_nested_record_membership_binds_public_result"
       ]
     },
     "C-ADT-SET-REMOVE": {
@@ -1157,7 +1162,7 @@
       "subjectSha256": "30d1e352bf8772bc64a8d1b06c22dbff872438b1f2ee31f8d76003e49128ee47",
       "positive": "The no-input return selects the ZswapCoinPublicKey arm. Both typed addresses contain 32 zero bytes. The verified K9 proof binds [1,0,0,0,0] with the observed opening. State stays identical and both ledger transcripts are absent.",
       "negative": "With identical opening and four zero address fields, changing only the tag to contract invalidates the proof. Incrementing the communication commitment also fails verification.",
-      "passed": true,
+      "passed": false,
       "suite": "read-coins",
       "checks": [
         "burn_returns_both_typed_address_arms_without_ledger_effects"
