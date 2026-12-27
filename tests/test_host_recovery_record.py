@@ -291,13 +291,23 @@ class HostRecovery(unittest.TestCase):
         with self.assertRaisesRegex(recovery["RecoveryError"], "submitted Rust transaction"):
             recovery["check"](changed, RECORDED)
 
-    def test_the_recorded_ledger_9_run_is_refused(self):
-        command = [sys.executable, "-B", ROOT / "scripts/localnet/check-host-recovery.py"]
-        for arguments in ([], [recovery["RECORD"]]):
-            result = subprocess.run([*command, *arguments], capture_output=True, text=True,
-                                    check=False, timeout=60)
-            self.assertEqual((result.returncode, result.stdout, result.stderr),
-                             (1, "", "the record has another ledger\n"))
+    def test_the_recorded_ledger_10_run_is_accepted_and_alterations_are_refused(self):
+        value = json.loads(recovery["RECORD"].read_bytes())
+        self.assertEqual(recovery["PROFILE"], "midnight-ledger-10-zkir-4.0.0-rc.2")
+        self.assertEqual(value["rust"]["profile"], recovery["PROFILE"])
+        recovery["check"](value)
+
+        foreign = copy.deepcopy(value)
+        foreign_profile = "midnight-ledger-9-zkir-3.2.1"
+        foreign["rust"]["profile"] = foreign_profile
+        foreign["browserResult"]["profile"] = foreign_profile
+        with self.assertRaisesRegex(recovery["RecoveryError"], "the record has another profile"):
+            recovery["check"](foreign)
+
+        changed = copy.deepcopy(value)
+        changed["nodeImage"] = "midnightntwrk/midnight-node@sha256:" + "0" * 64
+        with self.assertRaisesRegex(recovery["RecoveryError"], "the record has another node image"):
+            recovery["check"](changed)
 
     def test_only_the_synthetic_result_and_public_fields_are_admitted(self):
         admit = record["indexed"]["require_public"]

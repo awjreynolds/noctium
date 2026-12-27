@@ -826,10 +826,41 @@ class LedgerPortTests(unittest.TestCase):
 class RetainedReportTests(unittest.TestCase):
     """Check the committed reports apart from their source binding, which each run renews."""
 
+    REPORT_DIRECTORY = ROOT / "docs/development/host-conformance"
+    PAUSED_REPORTS = {
+        "android-emulator.json": "android-emulator",
+        "cpp.json": "cpp",
+        "swift-ios-simulator.json": "swift-ios-simulator",
+        "swift-macos.json": "swift-macos",
+    }
+    PAUSED_REASON = "host paused by the owner, 26 Dec"
+
     def test_retained_reports_agree(self):
-        directory = ROOT / "docs/development/host-conformance"
-        reports = [json.loads(path.read_bytes()) for path in sorted(directory.glob("*.json"))]
-        current = {report["host"]: report["source"] for report in reports}
+        directory = self.REPORT_DIRECTORY
+        paths = {path.name: path for path in directory.glob("*.json")}
+        required = {"rust.json", "node.json", *self.PAUSED_REPORTS}
+        allowed = required | {"browser.json"}
+        self.assertTrue(required <= paths.keys(), f"missing reports: {sorted(required - paths.keys())}")
+        self.assertFalse(paths.keys() - allowed, f"unexpected reports: {sorted(paths.keys() - allowed)}")
+        if "browser.json" not in paths:
+            print("browser.json: absent")
+        names = required | ({"browser.json"} if "browser.json" in paths else set())
+        reports = []
+        current = {}
+        for name in sorted(names):
+            report = json.loads(paths[name].read_bytes())
+            missing = CHECK["REPORT"] - report.keys()
+            extra = report.keys() - CHECK["REPORT"]
+            self.assertFalse(extra, f"{name}: unexpected fields {sorted(extra)}")
+            if name in self.PAUSED_REPORTS and missing:
+                self.assertEqual(missing, {"compilerDigest"}, f"{name}: only compilerDigest may be absent")
+                self.assertEqual(report.get("host"), self.PAUSED_REPORTS[name])
+                print(f"{name}: {self.PAUSED_REASON}")
+                continue
+            self.assertFalse(missing, f"{name}: missing fields {sorted(missing)}")
+            reports.append(report)
+            current[report["host"]] = report["source"]
+        self.assertEqual({report["host"] for report in reports} & {"rust", "node"}, {"rust", "node"})
         pending = HOSTS.keys() - current.keys()
         original = CHECK["check_report"].__globals__["source_digest"]
         self.addCleanup(CHECK["check_report"].__globals__.__setitem__, "source_digest", original)
@@ -841,7 +872,14 @@ class RetainedReportTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         result = CHECK["compare"](reports, tuple(pending))
+        self.assertEqual(set(result["compared"]), set(current))
+        self.assertEqual(set(result["pending"]), set(pending))
         self.assertIs(result["complete"], not pending)
+        self.assertIs(result["releaseApproved"], False)
+        table = CHECK["table"](result, reports)
+        for host in set(self.PAUSED_REPORTS.values()) - current.keys():
+            [row] = [line for line in table.splitlines() if line.startswith(f"| {host} |")]
+            self.assertEqual(row.count("Pending"), 4)
 
 
 if __name__ == "__main__":

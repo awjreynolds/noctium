@@ -179,13 +179,16 @@ class Command(unittest.TestCase):
                 code = stopped.code
         return code, output.getvalue()
 
-    def test_only_a_signed_run_passes(self):
+    def test_an_unsigned_source_is_refused_before_the_run(self):
+        with synthetic_run.signed_parts(synthetic_run.UNSIGNED):
+            self.assertIn("source part of the ScalarWitness review is not signed", self.run_command("native")[0])
+
+    def test_each_run_needs_its_own_run_signature(self):
         raws = {run: encoded(audit(run)) for run in LOSS}
         for run, raw in raws.items():
-            self.assertIn("source part of the ScalarWitness review is not signed", self.run_command(run)[0])
             others = {name: value for name, value in raws.items() if name != run}
-            with synthetic_run.signed_runs(others):
-                self.assertIn("does not sign the run", self.run_command(run)[0])
+            with self.subTest(unsigned=run), synthetic_run.signed_runs(others):
+                self.assertIn(f"does not sign the run {scalar_review.RUNS[run]}", self.run_command(run)[0])
             with synthetic_run.signed_runs(raws):
                 code, output = self.run_command(run)
                 self.assertEqual(code, 0)

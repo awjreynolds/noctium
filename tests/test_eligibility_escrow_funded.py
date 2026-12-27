@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 REPLAY = runpy.run_path(str(ROOT / "scripts/proofs/replay-eligibility-escrow-funded.py"))
 GLOBALS = REPLAY["main"].__globals__
+COMPILER_IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
 FUNDED = ["funded", "audit", "relay", "node", "network"]
 
 
@@ -94,11 +95,21 @@ class ReceiptTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.out = Path(temporary.name)
+        root = Path(temporary.name)
+        self.out = root / "out"
+        self.out.mkdir()
         self.receipt = self.out / "receipt.json"
         self.receipt.write_bytes(b"prior success")
         fixture = ROOT / "docs/development/eligibility-escrow-funded-receipt.json"
         self.report = json.loads(fixture.read_text())
+        bundle_root = root / "bundles"
+        self.bundles = {}
+        for role, pins in self.report["bundles"].items():
+            bundle = bundle_root / role
+            bundle.mkdir(parents=True)
+            (bundle / "manifest.json").write_text(json.dumps({
+                "compiler": {"sourceDigest": pins["compilerDigest"]}}))
+            self.bundles[role] = bundle
         self.statements = {"registry": list(range(40)), "vault": list(range(87))}
         self.report["leanVerifiedStatements"] = {
             role: {"fields": len(fields), "sha256": hashlib.sha256(
@@ -116,8 +127,9 @@ class ReceiptTests(unittest.TestCase):
             prefix = "NOCTIUM_ELIGIBILITY_" + role.upper()
             env[prefix + "_SHA256"] = pins["manifestSha256"]
             env[prefix + "_VERIFIER_SHA256"] = pins["verifierKeySha256"]
-            env["NOCTIUM_ELIGIBILITY_COMPILER_DIGEST"] = "c" * 64
             env["NOCTIUM_ELIGIBILITY_COMPILER_REVISION"] = pins["compilerRevision"]
+        env["NOCTIUM_ELIGIBILITY_COMPILER_DIGEST"] = COMPILER_IDENTITY["bundled_compiler"](
+            ROOT, self.bundles)
         return env
 
     def docker(self, *args):
@@ -181,6 +193,12 @@ class ReceiptTests(unittest.TestCase):
 
     def replay(self):
         replace = os.replace
+        run = subprocess.run
+
+        def command(args, **kwargs):
+            if isinstance(args, (list, tuple)) and args and args[0] == "cargo":
+                return self.cargo(args, **kwargs)
+            return run(args, **kwargs)
 
         def publish(source, destination):
             self.assertEqual(self.events, [*FUNDED, "lean"])
@@ -193,7 +211,7 @@ class ReceiptTests(unittest.TestCase):
 
         with mock.patch.dict(GLOBALS, OUT=self.out, prepare=self.prepare,
                              docker=self.docker, rpc=self.rpc, run=self.lean), \
-                mock.patch("time.sleep"), mock.patch.object(subprocess, "run", self.cargo), \
+                mock.patch("time.sleep"), mock.patch.object(subprocess, "run", command), \
                 mock.patch.object(os, "replace", publish), mock.patch("builtins.print"):
             REPLAY["main"]()
 
@@ -201,8 +219,8 @@ class ReceiptTests(unittest.TestCase):
         self.report["chain"].update(genesis=REPLAY["GENESIS"], specVersion=REPLAY["CHAIN"]["SPEC_VERSION"],
                                     profile="midnight-ledger-10-zkir-4.0.0-rc.2")
         for role, relation in REPLAY["RELATIONS"].items():
-            self.report["bundles"][role].update(compilerDigest="c" * 64, circuitSha256=relation[2],
-                                                impactSha256=relation[3], srsSha256=REPLAY["SRS"][relation[1]])
+            self.report["bundles"][role].update(circuitSha256=relation[2], impactSha256=relation[3],
+                                                srsSha256=REPLAY["SRS"][relation[1]])
         for stage, message in (("wrong funded", "funded Rust test"), ("wrong audit", "audit failed")):
             self.fault = stage
             self.events.clear()
@@ -244,6 +262,20 @@ class ReceiptTests(unittest.TestCase):
                     self.assertEqual(ended[-3:], ["relay", "node", "network"])
                 self.assertEqual(self.receipt.read_bytes(), b"prior success")
                 self.assertEqual(list(self.out.iterdir()), [self.receipt])
+
+    def test_refuses_a_wrong_bundle_compiler_digest_before_funding(self):
+        for bundle in self.bundles.values():
+            manifest = json.loads((bundle / "manifest.json").read_text())
+            manifest["compiler"]["sourceDigest"] = "c" * 64
+            (bundle / "manifest.json").write_text(json.dumps(manifest))
+        funded = mock.Mock(side_effect=AssertionError("funded must not start"))
+        with mock.patch.dict(GLOBALS, funded=funded):
+            with self.assertRaisesRegex(ValueError, "the bundles name compiler .* but commit .* has compiler"):
+                self.replay()
+        funded.assert_not_called()
+        self.assertEqual(self.events, [])
+        self.assertEqual(self.receipt.read_bytes(), b"prior success")
+        self.assertEqual(list(self.out.iterdir()), [self.receipt])
 
 
 if __name__ == "__main__":

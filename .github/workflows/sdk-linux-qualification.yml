@@ -344,31 +344,38 @@ jobs:
           path: ${{ runner.temp }}/browser.json
           if-no-files-found: error
       - name: Read one Chrome call back from the node and the indexer
-        id: indexer-state
         shell: bash
         run: |
-          npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
-          python3 -B scripts/localnet/record-browser-indexer-state.py \
-            --web "$SDK_WORK/replay/web" \
-            --provider "$CARGO_TARGET_DIR/debug/examples/browser_localnet_provider" \
-            --parameters "$NOCTIUM_REPLAY_PARAMETERS" --chrome "$CHROME" \
-            --bundle "$SDK_WORK/prepared/fixture/bundle" \
-            --output "$RUNNER_TEMP/indexer-sdk-state" 2>&1 | tee "$RUNNER_TEMP/indexer-sdk-state.txt"
+          set +e
+          (
+            set -e
+            npm ci --prefix scripts/preview --ignore-scripts --no-audit --no-fund
+            python3 -B scripts/localnet/record-browser-indexer-state.py \
+              --web "$SDK_WORK/replay/web" \
+              --provider "$CARGO_TARGET_DIR/debug/examples/browser_localnet_provider" \
+              --parameters "$NOCTIUM_REPLAY_PARAMETERS" --chrome "$CHROME" \
+              --bundle "$SDK_WORK/prepared/fixture/bundle" \
+              --output "$RUNNER_TEMP/indexer-sdk-state"
+          ) > "$RUNNER_TEMP/indexer-sdk-state.log" 2>&1
+          status=$?
+          if (( status != 0 )); then
+            printf 'Read one Chrome call back from the node and the indexer failed (exit %s)\n' "$status"
+            exit "$status"
+          fi
       - name: Upload the Chrome and indexer record
-        if: ${{ !cancelled() && steps.indexer-state.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: indexer-sdk-state
           path: |
             ${{ runner.temp }}/indexer-sdk-state/indexer-sdk-state-fixture.json
             ${{ runner.temp }}/indexer-sdk-state/indexer-sdk-state-receipt.json
-            ${{ runner.temp }}/indexer-sdk-state.txt
           if-no-files-found: error
       - name: Recover one bundle on the Rust and Chrome hosts
-        id: host-recovery
         shell: bash
         run: |
-          {
+          set +e
+          (
+            set -e
             bash sdk/web/package.sh "$SDK_WORK/web-package"
             cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml \
               --features localnet --example browser_localnet_provider
@@ -378,20 +385,23 @@ jobs:
               --parameters "$NOCTIUM_REPLAY_PARAMETERS" --chrome "$CHROME" \
               --bundle "$SDK_WORK/prepared/fixture/bundle" \
               --output "$RUNNER_TEMP/k7-host-recovery-receipt.json"
-          } 2>&1 | tee "$RUNNER_TEMP/k7-host-recovery.txt"
+          ) > "$RUNNER_TEMP/k7-host-recovery.log" 2>&1
+          status=$?
+          if (( status != 0 )); then
+            printf 'Recover one bundle on the Rust and Chrome hosts failed (exit %s)\n' "$status"
+            exit "$status"
+          fi
       - name: Upload the Rust and Chrome recovery record
-        if: ${{ !cancelled() && steps.host-recovery.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: k7-host-recovery
-          path: |
-            ${{ runner.temp }}/k7-host-recovery-receipt.json
-            ${{ runner.temp }}/k7-host-recovery.txt
+          path: ${{ runner.temp }}/k7-host-recovery-receipt.json
           if-no-files-found: error
       - name: Remove qualification scratch files
         if: always()
         shell: bash
         run: |
+          rm -f -- "$RUNNER_TEMP/indexer-sdk-state.log" "$RUNNER_TEMP/k7-host-recovery.log"
           rm -rf -- "$RUNNER_TEMP/noctium-bindgen" "$RUNNER_TEMP/noctium-sdk-cargo" "$RUNNER_TEMP/noctium-sdk-snapshot"
           if [[ "${SDK_WORK:-}" == "$RUNNER_TEMP"/noctium-sdk-qualification.?????? ]]; then
             rm -rf -- "$SDK_WORK"

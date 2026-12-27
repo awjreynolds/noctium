@@ -84,3 +84,7 @@ class PartialObserver(unittest.TestCase):
                 result = self.observe(case)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

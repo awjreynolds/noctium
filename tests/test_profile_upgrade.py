@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 import unittest
 
@@ -8,11 +9,19 @@ upgrade = load("profile_upgrade")
 SWIFT = "sdk/swift/Package.swift"
 WIRE = "runtime/src/composition_wire.rs"
 CLAIM = "operation PrivateClaim.claim"
-K7 = {
+K9 = {
+    "operation PrivateClaim.claim",
+    "operation EscrowVault.release",
+    "operation EligibilityRegistry.authorize",
     "operation ConstructorPreflight.inspect",
     "operation NoctiumExamples.PrivateStateCounter.advance",
     "operation TypedWitness.ScalarWitness.claim",
     "constructor ConstructorPreflight",
+    "composition EscrowVault.release -> EligibilityRegistry.authorize",
+    "host swift PrivateClaim.claim",
+    "host rust PrivateClaim.claim",
+    "host cpp PrivateClaim.claim",
+    "host android PrivateClaim.claim",
 }
 LIFECYCLE = {f"lifecycle {row['subject']}" for row in SCOPE["lifecycle"]}
 
@@ -72,11 +81,11 @@ class UpgradeTests(ReleaseCase):
             ),
             (
                 release.SCOPE,
-                SCOPE["parameters"]["7"],
+                SCOPE["parameters"][str(SCOPE["operations"][0]["k"])],
                 "0" * 64,
                 "keyParameters",
-                K7,
-                {"build", "receipt"},
+                K9,
+                {"build", "receipt", "host"},
             ),
             (SWIFT, None, None, "hostAdapters", {"host swift PrivateClaim.claim"}, {"host"}),
             (
@@ -153,15 +162,19 @@ class UpgradeTests(ReleaseCase):
         self.assertEqual(self.accept()["freshRecords"], ["host swift PrivateClaim.claim"])
 
     def test_an_edited_receipt_for_an_old_transaction_is_refused(self):
-        pins = {**SCOPE["parameters"], "9": "0" * 64}
-        self.repository.write(release.SCOPE, "/parameters", pins)
-        for name in (SCOPE["operations"][0]["receipts"][0], SCOPE["hostArtifacts"][0]):
-            path = self.repository.root / name["file"]
-            path.write_text(json.dumps(json.loads(path.read_text()), indent=3))
         claim = SCOPE["operations"][0]["receipts"][0]
-        self.repository.write(claim["file"], claim["binds"]["parameters"], "0" * 64)
-        pair = SCOPE["compositions"][0]["receipt"]["file"]
-        self.repository.write(pair, "/bundles/vault/srsSha256", "0" * 64)
+        host = SCOPE["hostArtifacts"][0]
+        self.measured = copy.deepcopy(self.measured)
+        self.measured["operations"]["PrivateClaim.claim"]["artifacts"]["circuit"]["sha256"] = (
+            "0" * 64
+        )
+        for linked in claim.get("linked", []):
+            path = self.repository.root / linked["file"]
+            path.write_text(json.dumps(json.loads(path.read_text()), indent=3))
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            self.repository.write(claim["file"], linked["digest"], digest)
+        self.repository.write(claim["file"], claim["binds"]["circuit"], "0" * 64)
+        self.repository.write(host["file"], host["binds"]["circuit"], "0" * 64)
         with self.assertRaises(release.ReleaseError) as caught:
             self.accept()
         self.assertIn(f"{CLAIM} cites transaction ", str(caught.exception))
