@@ -14,12 +14,15 @@ class Site(unittest.TestCase):
         self.assertIn("Only claims 1 and 5 get proofs", files["localnet.html"])
         self.assertIn("The node runs older development rules", files["status.html"])
         self.assertIn("NOT CHECKED", files["audit.html"])
-        self.assertIn("theorem allClaims", files["index.html"])
+        self.assertIn("theorem allClaims", files["proof.html"])
+        self.assertIn("noctium_contract Token", files["index.html"])
+        self.assertNotIn('class="sh"', files["index.html"])
+        self.assertNotIn("trusted builder", files["README.html"])
         self.assertIn("undisclosed private", files["errors.html"])
         for name, html in files.items():
             if name.endswith(".html"):
                 self.assertIn("Research preview · Local net only · No audit", html)
-                self.assertNotRegex(html, r"<script|https?://")
+                self.assertNotRegex(html.replace(SITE["SOURCE"], ""), r"<script|https?://")
 
     def check_page_fault(self, fault, message):
         pages, commands = SITE["sources"]()
@@ -58,6 +61,23 @@ class Site(unittest.TestCase):
 
     def test_inline_command(self):
         self.check_page_fault("Run `noctium publish Faucet`.", "untested command .*noctium publish")
+
+    def test_root_relative(self):
+        self.check_page_fault("[Next](/first.html)", "root-relative link .*first.html")
+
+    def test_install_notice_before_commands(self):
+        pages, commands = SITE["sources"]()
+        pages["README"] = pages["README"].replace(SITE["NOTICE"], "") + "\n\n" + SITE["NOTICE"]
+        with patch.dict(SITE, sources=lambda: (pages, commands)):
+            with self.assertRaisesRegex(ValueError, "missing no-download notice before code on README"):
+                BUILD()
+
+    def test_home_claim(self):
+        pages, commands = SITE["sources"]()
+        pages["index"] += "\n\nNoctium supports every ledger operation."
+        with patch.dict(SITE, sources=lambda: (pages, commands)):
+            with self.assertRaisesRegex(ValueError, "claim without reviewed row on index.html"):
+                BUILD()
 
     def test_dead_link(self):
         self.check_page_fault("[Next](first.md#missing)", "dead link .*first.html#missing")

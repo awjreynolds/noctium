@@ -13,6 +13,8 @@ OUTPUT = ROOT / "build/noctium-site"
 TEST = runpy.run_path(str(ROOT / "tests/test_guide_examples.py"))
 FENCE = TEST["FENCE"]
 PAGES = json.loads((SITE / "pages.json").read_text())
+SOURCE = "https://github.com/awjreynolds/noctium"
+NOTICE = "There is no public download yet."
 BANNED = re.compile(
     r"\b(secure|safe|audited|verified|bank[\s-]*grade|production[\s-]*ready|"
     r"end[\s-]*to[\s-]*end proof|parity|compatible with Compact|runs on Midnight)\b", re.I
@@ -32,24 +34,29 @@ def sources():
             if kind in ("sh", "sh reject"):
                 commands.update(body.splitlines())
         pages[name] = page
-    pages["README"] = re.sub(r" or \[build the release in a checkout\]\([^)]+\)", "", pages["README"])
     local = pages["localnet"].split("To try another sequence,")[0]
     pages["localnet"] = re.sub(r"If one is missing, .*?retry\. ", "", local) + pages["localnet"].splitlines()[-1]
     diagnostics = (ROOT / "tests/guide-cases/diagnostics.md").read_text()
     pages["errors"] = "# Error messages\n\n" + pages["cheat-sheet"].split("\n\n")[-2]
     for match in list(FENCE.finditer(diagnostics))[:4]:
         pages["errors"] += "\n\n" + match[0]
-    intro = (ROOT / "README.md").read_text().split("\n\n")[1].split(". ")[0]
-    example = pages["README"].split("\n\n")[3].split(". ")
-    pages["index"] = f"# {intro}.\n\n{example[1]}. {example[2]}.\n\n"
-    pages["index"] += ". ".join(example[4:]) + "\n\n"
-    pages["index"] += "[Install on Apple silicon](README.md#the-target-profile)\n\n"
-    pages["index"] += pages["README"].split("\n\n")[6] + "\n\n"
-    pages["index"] += next(FENCE.finditer(pages["README"]))[0]
-    for name in ("checks", "testing", "proof"):
-        heading = pages[name].splitlines()[0][2:]
-        block = next(FENCE.finditer(pages[name]))[0]
-        pages["index"] += f"\n\n## [{heading}]({name}.md)\n\n{block}"
+    contract = next(FENCE.finditer(pages["first"]))[0]
+    pages["index"] = f"""# Write Midnight smart contracts in Lean
+
+Noctium is a Lean 4 compiler for Midnight smart contracts. Follow a 100-token faucet from its first ledger write to a rule against repeat claims. See how to publish a payout total while keeping the base and bonus as private inputs.
+
+Local development only. The test node runs older rules. A local run does not establish support for an rc.2 network. Never use real funds.
+
+{NOTICE} Read the [guide](first.md) or [browse the source]({SOURCE}).
+
+## Spend from a reserve
+
+{contract}
+
+A claim of 7 leaves 93. So far, nobody receives the 7.
+
+[Start with the first contract](first.md) to trace the ledger write, then [credit an account](state.md).
+"""
     pages["status"] = "# Status and limits\n\n" + pages["README"].split("\n\n")[5]
     pages["status"] += "\n\n" + pages["localnet"].split("\n\n")[1].split(". ")[-1]
     pages["status"] += "\n\n" + pages["proof"].split("\n\n")[-2].split(". ")[-1]
@@ -126,7 +133,14 @@ def validate(files, commands):
         visible = unescape(re.sub("<[^>]+>", "", html))
         if match := BANNED.search(visible):
             raise ValueError(f"banned wording on {name}: {match[0]}")
+        if name in ("index.html", "README.html"):
+            if NOTICE not in html.split("<code>", 1)[0]:
+                raise ValueError(f"missing no-download notice before code on {name}")
         for href in re.findall('href="([^"]+)"', html):
+            if href == SOURCE and name in ("index.html", "README.html"):
+                continue
+            if href.startswith("/"):
+                raise ValueError(f"root-relative link on {name}: {href}")
             path, _, fragment = href.partition("#")
             target = files.get(path or name)
             if href != "style.css" and (target is None or fragment and f'id="{fragment}"' not in target):
