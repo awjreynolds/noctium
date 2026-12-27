@@ -84,7 +84,7 @@ The compiler checks each lowered circuit against the typed source before it retu
 These claims depend on the three functions when their check runs as compiled code:
 
 - Every claim for a program with the premise that the lowerer returned its circuit, such as `lowerCircuit circuit = .ok json`. In the [composition inventory](../compatibility/compositions.md) these are `circuit-*`, `entrypoint-*`, `guarded-*` and `comparison-reuse`. `scalar-folding` depends only on `Term.equal`.
-- The shipped-artifact checks, [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean), because they lower the source again. `HelperShipped.bytes_follow_helper` uses the unguarded check.
+- The shipped-artifact checks, [unguarded](../../Noctium/Verification/ShippedCertificate.lean) and [guarded](../../Noctium/Verification/ShippedGuardedCertificate.lean), because they lower the source again. `HelperShipped.bytes_follow_helper` uses the unguarded check. The shipped certificate checker does not yet cover contracts comparing unsigned values with `<` or `<=`.
 - The `native_decide` results in [ScalarValidatedProgram](../../tests/ScalarValidatedProgram.lean) and [BoundedScalarsOpcodeProfile](../../tests/scalars/BoundedScalarsOpcodeProfile.lean). These are tests, and the axiom policy above refuses such a proof.
 
 These do not depend on them:
