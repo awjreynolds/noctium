@@ -30,6 +30,8 @@ def program_files(root, target):
         folder = "examples" if target == "native_client" else "tests"
         files.add(runtime / folder / f"{target}.rs")
         folders.append(f"{folder}/{target}")
+        if target == "typed_witness_localnet":
+            files.add(runtime / "tests/guarded_witness/impact.rs")
         if target == "deployment_audit":
             folders.append("examples/claim_deployment")
     for folder in folders:

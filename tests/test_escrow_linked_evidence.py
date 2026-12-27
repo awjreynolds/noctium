@@ -5,6 +5,7 @@ from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import runpy
 import sys
@@ -47,7 +48,9 @@ def mutations(report, source, committed):
 def refuse_before_export(work, candidate, invoke, label):
     trial = work / "report.json"
     trial.write_bytes(candidate)
-    with patch("subprocess.run", side_effect=AssertionError(f"{label} reached the exporter")):
+    with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=""), patch(
+        "subprocess.run", side_effect=AssertionError(f"{label} reached the exporter")
+    ):
         try:
             invoke()
         except ValueError as error:

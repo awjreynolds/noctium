@@ -630,6 +630,12 @@ class RunInputs(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unlisted live inputs.*omitted"):
                     check()
 
+    def test_typed_witness_includes_the_shared_impact_module(self):
+        inputs = live["live_inputs"]
+        shared = "runtime/tests/guarded_witness/impact.rs"
+        self.assertIn(shared, inputs.program_files(ROOT, "typed_witness_localnet"))
+        self.assertNotIn(shared, inputs.program_files(ROOT, "--lib"))
+
     def test_only_deployment_audit_reads_the_wide_compiler(self):
         inputs = live["live_inputs"]
         with tempfile.TemporaryDirectory() as folder:
