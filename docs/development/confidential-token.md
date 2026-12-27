@@ -1465,8 +1465,8 @@ rows already make. The removal test skips them.
 It compares the plan's `returns` section with the source declaration but does not
 evaluate it. The decoder compares the ordered `state` declarations with the source and skips `constructor` and `circuit`.
 The Impact machine is a model without gas, caching or serialization. The check refuses a
-circuit above 96 KiB and a plan above 160 KiB. The `transferFrom` files have 97,112 and
-146,740 bytes, so its circuit is within 1,192 bytes of the limit.
+circuit above 96 KiB and a plan above 160 KiB. The retained `transferFrom` circuit occupies 95,158 bytes,
+3,146 below the limit. The Impact plan occupies 146,838 bytes.
 
 These theorems relate two executions. They do not state that a call preserves amounts or
 hides values.
@@ -1571,8 +1571,8 @@ metadata omits. The proof checks the exact operation sequence, read type,
 return binding, and target identity in both forms.
 
 All sixteen reference circuit entrypoints and the constructor metadata path
-are present. Nominal result layouts and composition remain open. The completed
-localnet scenario now exercises every entrypoint with native proofs and receipts. Constructor execution is off chain,
+are present. Nominal result layouts and composition remain open. A complete set of Ledger 10
+receipts for the sixteen entrypoints still needs evidence. Constructor execution is off chain,
 without a constructor proof on the ledger. Mint is the ungated public-supply
 benchmark operation, not a production issuance policy. The default replay
 uses the native checker. Neither replay deploys a contract.
