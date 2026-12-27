@@ -352,6 +352,7 @@ case "$step" in
     capture suffix proof replay-private-claim-receipts "${args[@]}" --verified-public-suffix
     cp "$work/recovery" "$1"
     cp "$work/suffix" "$2"
+    python3 -B scripts/claim_fixtures.py
     record_pins write claim-recovery --program auditor "$CLAIM_AUDITOR_SHA256" --program rustTests "$CLAIM_RUST_SHA256" ;;
   R9d-claim)
     python3 -B tests/check-private-claim-current.py --raw "$work/../R9d-deployment.current/run"

@@ -39,7 +39,7 @@ class AndroidK9(unittest.TestCase):
         directory = ROOT / "tests/fixtures/claim-manifests"
         fixture = (directory / "fixture.json").read_bytes()
         deployment = (directory / "deployment.json").read_bytes()
-        fixture_pin = "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c"
+        fixture_pin = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("claim-fixtures")["fixture"]
         self.assertEqual(sha256(fixture).hexdigest(), fixture_pin)
         self.assertEqual(sha256(deployment).hexdigest(), ANDROID.MANIFEST)
         self.assertNotEqual(fixture_pin, ANDROID.MANIFEST)

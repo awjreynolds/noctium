@@ -13,6 +13,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PINS = "scripts/record-pins"
 OWNERS = {
+    "claim-fixtures": ("tests/fixtures/claim-manifests/abi.schema.json",
+                       "tests/fixtures/claim-manifests/fixture.json"),
     "ticket-pair": ("docs/development/ticket-pair-receipt.json",),
     "layout-migration": ("docs/development/sdk-layout-migration.json",),
     "bounded": ("docs/development/bounded-scalars-funded-receipt.json",

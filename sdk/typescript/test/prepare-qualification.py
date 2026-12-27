@@ -44,7 +44,7 @@ SCALAR = Operation(
 CLAIM = Operation(
     "PrivateClaim.claim", "examples/PrivateClaim.lean",
     "5eff684bae68dafcd4cee2037e1368c39e84e1f7af3d40188d4bb14226b59eb2",
-    "cb0cff22d0bda4f41147f71c46e05f974c8a99c35bbeba2b43361d80afd0625c", False,
+    runpy.run_path(str(IDENTITY.with_name("record_pins.py")))["pins_of"]("claim-fixtures")["fixture"], False,
     "5a6bef6b852869ba7e8ea63f7c73eccaf7daefe1208baa08742a9439d1869a0b", None)
 
 

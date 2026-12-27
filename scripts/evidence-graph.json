@@ -1244,7 +1244,8 @@
       "docs/development/private-claim-rust-recovery-suffix-2026-12-26.json",
       "tests/fixtures/claim-manifests/abi.schema.json",
       "tests/fixtures/claim-manifests/fixture.json",
-      "scripts/record-pins/claim-recovery.json"
+      "scripts/record-pins/claim-recovery.json",
+      "scripts/record-pins/claim-fixtures.json"
     ],
     "port": 39944,
     "review": true,
