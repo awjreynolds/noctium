@@ -557,7 +557,7 @@
 "runtime/tests/reuse_evaluator.rs": {"private-doc": 3},
 "runtime/tests/root_fab_vector_hash_commit.rs": {"comment": 2},
 "runtime/tests/scalar_from_bytes.rs": {"comment": 1},
-"runtime/tests/scalar_serialization.rs": {"comment": 2},
+"runtime/tests/scalar_serialization.rs": {"comment": 1},
 "runtime/tests/scoped_generic_helper.rs": {"comment": 1},
 "runtime/tests/sdk_caller_matrix.rs": {"comment": 4},
 "runtime/tests/sdk_caller_readback.rs": {"comment": 3},
