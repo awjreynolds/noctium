@@ -1,0 +1,107 @@
+import hashlib
+import json
+from pathlib import Path
+
+from execution_identity import reusable_run
+
+BASE = {"abi", "source", "circuit", "plan", "metadata", "profile", "toolchain", "proverKey", "verifierKey"}
+WITNESS = {"witnessBinding", "witnessControl"}
+MANIFEST = {"schemaVersion", "kind", "profile", "ledgerRevision", "zkirRevision", "compiler", "stages", "entries"}
+RECIPE = {"test", "roles", "entries", "expect", "rows", "env", "prefix", "program", "nest",
+          "client", "asserted", "partial", "with"}
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def unique(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate manifest field")
+    return dict(pairs)
+
+
+def payload(folder, artifact, compiler, profile):
+    raw = (folder / "manifest.json").read_bytes()
+    manifest = json.loads(raw, object_pairs_hook=unique)
+    if (set(manifest) != MANIFEST or manifest["schemaVersion"] != 2 or
+            manifest["kind"] != "noctium-public-entrypoint-bundle" or manifest["profile"] != profile or
+            hashlib.sha256(raw).hexdigest() != artifact["manifestSha256"] or
+            set(manifest["compiler"]) != {"sourceDigest", "implementation", "toolchain"} or
+            manifest["compiler"].pop("sourceDigest") != compiler or artifact["compilerDigest"] != compiler):
+        raise ValueError("unbound manifest")
+    files = {}
+    paths = {"manifest.json"}
+    for entry in manifest["entries"]:
+        if set(entry) != {"role", "name", "path", "size", "sha256"}:
+            raise ValueError("unknown entry")
+        path = folder / entry["path"]
+        if (entry["role"] in files or entry["path"] in paths or path.is_symlink() or
+                not path.resolve().is_relative_to(folder.resolve()) or not path.is_file() or
+                path.stat().st_size != entry["size"] or type(entry["size"]) is not int):
+            raise ValueError("invalid bundle entry")
+        with path.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != entry["sha256"]:
+            raise ValueError("changed bundle bytes")
+        files[entry["role"]] = actual
+        paths.add(entry["path"])
+    if set(files) not in (BASE, BASE | WITNESS) or any(
+            path.is_symlink() or (path.is_file() and str(path.relative_to(folder)) not in paths)
+            for path in folder.rglob("*")):
+        raise ValueError("unexpected bundle inventory")
+    witness = {key: files.pop(key) for key in WITNESS if key in files}
+    return files | {"manifestPayload": digest(manifest), "witness": digest(witness),
+                    "operation": digest([artifact["source"], artifact["entrypoint"]])}
+
+
+def decision(stored, subject, recipe, raw):
+    if (type(stored) is not dict or stored.keys() != {"inputs", "receipt"} or
+            stored["receipt"] != hashlib.sha256(raw).hexdigest() or
+            not reusable_run(stored["inputs"], subject, set(recipe["entries"]))):
+        return None
+    record = json.loads(raw, object_pairs_hook=unique)
+    inputs = stored["inputs"]
+    if (record["program"]["sha256"] != inputs["runtimeBinary"] or
+            set(record["artifacts"]) != set(recipe["entries"]) or
+            record["test"] != recipe["test"] or record["rows"] != recipe["rows"]):
+        return None
+    for label, entry in record["artifacts"].items():
+        if entry["compilerDigest"] != inputs["compiler"] or (
+                entry["source"] + "#" + entry["entrypoint"] != recipe["entries"][label]):
+            return None
+        for role, key in (("circuit", "circuitSha256"), ("plan", "impactPlanSha256"),
+                          ("profile", "profileSha256"), ("proverKey", "proverKeySha256"),
+                          ("verifierKey", "verifierKeySha256")):
+            if entry[key] != inputs["bundles"][label][role]:
+                return None
+    return f"run reused, made on compiler {inputs['compiler']}; the present compiler emits the same bytes"
+
+
+def subject_for(name, recipe, built, cache, runner, live):
+    if recipe.keys() - RECIPE or not {"test", "entries", "expect", "rows", "roles"} <= recipe.keys():
+        return None
+    replay, root, chain = live["replay"], live["ROOT"], live["CHAIN"]
+    compiler = replay["committed_compiler"](root).digest
+    sources = set()
+    payloads, parameters = {}, {}
+    for label, (folder, artifact) in built.items():
+        if artifact["source"] + "#" + artifact["entrypoint"] != recipe["entries"][label]:
+            raise ValueError("wrong live operation")
+        sources.update(replay["lean_closure"](artifact["source"]))
+        payloads[label] = payload(folder, artifact, compiler, live["PROFILE"])
+        parameters[label] = replay["digest_path"](Path(cache) / f"bls_midnight_2p{artifact['k']}")
+    drivers = ["scripts/" + f for f in ("replay-live-receipts.py", "live_execution.py",
+               "execution_identity.py", "native_220_receipts.py", "live_operations.py",
+               "development_chain.py", "localnet/observe-contracts.mjs", "preview/package-lock.json")]
+    return {
+        "compiler": compiler, "runtimeBinary": live["program_record"](recipe)["sha256"],
+        "runtimeInputs": runner.runtime, "sourceClosure": replay["digest_files"](sources),
+        "test": digest(recipe["test"]), "recipe": digest(recipe),
+        "driver": replay["digest_files"](root / f for f in drivers), "parameters": digest(parameters),
+        "profile": replay["digest_path"](root / replay["PROFILE"]), "nodeImage": digest(chain["NODE_IMAGE"]),
+        "genesis": chain["GENESIS"], "network": digest([chain["SPEC_VERSION"], chain["TRANSACTION_VERSION"]]),
+        "buildOptions": digest(live["BUILD_OPTIONS"]), "tools": replay["digest_files"](
+            root / f for f in ("lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock")),
+        "initialState": digest(["fresh-development-ledger", chain["GENESIS"]]),
+        "receiptPath": digest(name), "bundles": payloads}

@@ -27,6 +27,7 @@ applied_labels = runpy.run_path(str(ROOT / "scripts/live_operations.py"))["appli
 sys.path.insert(0, str(ROOT / "scripts"))
 import native_220_receipts as receipts  # noqa: E402  The script directory is not a package.
 
+live_execution = runpy.run_path(str(ROOT / "scripts/live_execution.py"))
 replay = runpy.run_path(str(ROOT / "scripts/replay-native-220.py"))
 ReplayError = replay["ReplayError"]
 RECIPES = ROOT / "docs/compatibility/native-live-recipes.json"
@@ -622,13 +623,14 @@ def bundle_names(label, path, digests, cache):
             f"srs.{label}": replay["digest_path"](parameters)}
 
 
-def repeat(runner, name, recipe, ledger, cache, unchanged):
+def repeat(runner, name, recipe, ledger, cache, unchanged, built=None):
     """Repeat one recorded run and write its receipt.
 
     `unchanged` returns the revision of the checkout, or raises when it changed since the build.
     """
     endpoint, container = ledger
-    built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
+    if built is None:
+        built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
     folder = Path(tempfile.mkdtemp(dir=runner.scratch, prefix="bundles-"))
     names = {"node": endpoint, "cache": str(cache), "bundles": str(folder),
              # Some tests keep an entrypoint's files in "<entrypoint>-bundle".
@@ -662,6 +664,36 @@ def repeat(runner, name, recipe, ledger, cache, unchanged):
     check_manifests(folder, value["artifacts"])
     unchanged()  # The receipt also holds digests that were read after the first check.
     replay["write_json"](ROOT / name, value)
+
+
+def refresh_one(runner, name, recipe, arguments, unchanged):
+    built = {label: bundle(runner, recipe, label) for label in recipe["entries"]}
+    identity = live_execution["subject_for"]
+    subject = identity(name, recipe, built, arguments.cache, runner, globals())
+    checkpoint = ROOT / "build/evidence-refresh/live" / live_execution["digest"](name)
+    path = ROOT / name
+    unchanged()
+    if subject and checkpoint.is_file() and path.is_file():
+        try:
+            stored = json.loads(checkpoint.read_bytes(), object_pairs_hook=live_execution["unique"])
+            raw = path.read_bytes()
+            message = live_execution["decision"](stored, subject, recipe, raw)
+            value = json.loads(raw)
+            if message and not receipts.invalid_run(name, value, True):
+                check_rows(recipe, value["transactions"])
+                unchanged()
+                print(f"{name}: {message}", flush=True)
+                return
+        except (ValueError, KeyError, TypeError, AttributeError, ReplayError):
+            print(f"{name}: incomplete execution evidence", flush=True)
+    with disposable_ledger(arguments.port, recipe.get("indexer", False)) as ledger:
+        repeat(runner, name, recipe, ledger, arguments.cache, unchanged, built)
+    if subject:
+        if identity(name, recipe, built, arguments.cache, runner, globals()) != subject:
+            raise ReplayError(f"{name}: execution inputs changed during the run")
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        replay["write_json"](checkpoint, {"inputs": subject, "receipt": replay["digest_path"](path)})
+    print(f"recorded {name}", flush=True)
 
 
 def prepare(runner, recipes):
@@ -758,6 +790,12 @@ def run(arguments, recipes):
         if arguments.prepare:
             write_prepared(runner, recipes, revision, included)
             return failed
+        if getattr(arguments, "reuse", False):
+            if arguments.draft:
+                raise ReplayError("draft receipts cannot establish reuse")
+            for name in sorted(recipes, key=lambda name: name in included):
+                refresh_one(runner, name, recipes[name], arguments, unchanged)
+            return failed
         indexer = any(recipe.get("indexer") for recipe in recipes.values())
         with disposable_ledger(arguments.port, indexer) as ledger:
             for name in sorted(recipes, key=lambda name: name in included):
@@ -790,6 +828,8 @@ def main():
                        help="build the bundles and the programs, and stop before the node")
     phase.add_argument("--prepared", action="store_true",
                        help="run what --prepare built, if the checkout is still the same")
+    parser.add_argument("--reuse", action="store_true",
+                        help="compare authenticated run inputs before starting a fresh isolated ledger")
     parser.add_argument("--draft", action="store_true",
                         help="allow local changes, to try a recipe before committing it")
     arguments = parser.parse_args()
