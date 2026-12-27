@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 
+from cargo_target import check_runtime_profile
 from code_rules.sources import generated_binding
 from midnight_targets import CURRENT
 from paused_hosts import active, paused
@@ -1805,6 +1806,7 @@ def committed_revision(records=()):
 
     `records` names files that the caller itself writes as results.
     """
+    check_runtime_profile()
     listing = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True,
                              capture_output=True, check=True).stdout.splitlines()
     changed = [line[3:] for line in listing if line[3:] not in records]
@@ -1886,6 +1888,7 @@ def own_cargo_target():
     Cargo names a program by its path in the workspace, so in a shared target directory it can
     take the program of another checkout for a current one.
     """
+    check_runtime_profile()
     os.environ["CARGO_TARGET_DIR"] = str(STATE / "target")
 
 

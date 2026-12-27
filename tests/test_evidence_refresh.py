@@ -1,6 +1,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import re
 import runpy
@@ -22,6 +23,53 @@ def node(*after, **options):
 
 
 class EvidenceRefresh(unittest.TestCase):
+    def test_profile_overrides_stop_refresh_before_reading_the_graph(self):
+        for name, value in (("CARGO_PROFILE_DEV_OPT_LEVEL", "0"), ("CARGO_PROFILE_TEST_OPT_LEVEL", "0"),
+                            ("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_WASM_CODEGEN_UNITS", "4"),
+                            ("CARGO_PROFILE_DEV_DEBUG", "2"), ("CARGO_INCREMENTAL", "1"),
+                            ("CARGO_BUILD_INCREMENTAL", "true"), ("RUSTFLAGS", "-C opt-level=0"),
+                            ("CARGO_ENCODED_RUSTFLAGS", "-C\x1fopt-level=0"),
+                            ("CARGO_BUILD_RUSTFLAGS", "-Cdebug-assertions=no"),
+                            ("CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS", "-Copt-level=0")):
+            with self.subTest(name=name), patch.dict(os.environ, {name: value}, clear=True), \
+                    patch.object(sys, "argv", ["refresh-evidence.py"]), \
+                    patch.object(Path, "read_bytes", side_effect=AssertionError("read graph before profile")):
+                with self.assertRaisesRegex(ValueError, name):
+                    RUN["main"]()
+
+    def test_standalone_measurements_and_records_share_the_profile_guard(self):
+        import compiler_identity
+        import record_pins
+        import run_identity
+        from cargo_target import use_checkout_target
+
+        name = "CARGO_PROFILE_TEST_OPT_LEVEL"
+        defaults = {"CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0",
+                    "CARGO_PROFILE_TEST_DEBUG": "0", "CARGO_BUILD_JOBS": "2"}
+        use_checkout_target(ROOT, defaults)
+        with patch.dict(os.environ, {name: "0"}):
+            with self.assertRaisesRegex(ValueError, name):
+                use_checkout_target(ROOT)
+            with self.assertRaisesRegex(ValueError, name):
+                compiler_identity.committed_compiler(ROOT)
+            with self.assertRaisesRegex(ValueError, name):
+                compiler_identity.bundled_compiler(ROOT, {})
+            with self.assertRaisesRegex(ValueError, name):
+                run_identity.committed_head(ROOT)
+            with self.assertRaisesRegex(ValueError, name):
+                run_identity.checkout(ROOT)
+            with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, name):
+                record_pins.save("bounded", {}, Path(folder))
+            for script in ("replay-inspect-payment-cost.sh", "replay-bounded-scalars-cost.sh"):
+                with self.subTest(script=script), tempfile.TemporaryDirectory() as empty:
+                    env = os.environ | {"NOCTIUM_ZKIR_BUILD_DIR": empty}
+                    env.pop("NOCTIUM_BOUNDED_SCALARS_PROOF_SRS", None)
+                    args = [empty] if "bounded" in script else []
+                    result = subprocess.run(["bash", ROOT / "scripts/proofs" / script, *args],
+                                            env=env, text=True, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(name, result.stderr)
+
     def test_a_replay_with_differences_never_counts_as_equal(self):
         step = RUN["DRIVER"].read_text().split("  R1)")[1].split(";;")[0]
         pattern = re.search(r"measure '([^']+)' replay committed", step)[1]

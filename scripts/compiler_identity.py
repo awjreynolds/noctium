@@ -6,8 +6,10 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 
+check_runtime_profile = runpy.run_path(str(Path(__file__).with_name("cargo_target.py")))["check_runtime_profile"]
 CONFIG = ("lakefile.lean", "lake-manifest.json", "lean-toolchain")
 FLAGS = ("LEAN_CC", "LEAN_AR", "LEAN_OPTS", "LEANC_OPTS", "CFLAGS", "CXXFLAGS", "LDFLAGS")
 SOURCES = ("Noctium", "Noctium.lean", "NoctiumMain.lean", *CONFIG)
@@ -147,6 +149,7 @@ def committed_compiler(root, *packed, proof=False, proof_imports=()):
     Refuse if a source, the header or a packed file has uncommitted changes, or if the built
     compiler is older than its sources.
     """
+    check_runtime_profile()
     if proof_imports and not proof:
         raise ValueError("staged imports require a proof record")
     inputs = [*SOURCES, HEADER, *map(str, packed), *proof_imports]
@@ -201,6 +204,7 @@ def manifest_compiler(manifests):
 
 def bundled_compiler(root, bundles):
     """Return the compiler digest of the named bundles, which must be the one of the checkout."""
+    check_runtime_profile()
     manifests = {name: json.loads((Path(bundle) / "manifest.json").read_bytes())
                  for name, bundle in bundles.items()}
     compiler = manifest_compiler(manifests)

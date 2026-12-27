@@ -128,6 +128,7 @@ def pins_of(owner, root=ROOT):
 
 
 def save(owner, pins, root=ROOT, names=None):
+    runpy.run_path(str(Path(__file__).with_name("cargo_target.py")))["check_runtime_profile"]()
     step = os.environ.get("NOCTIUM_RECORD_STEP")
     for producer, owners in PRODUCERS.items():
         if step and owner in owners and producer != step:

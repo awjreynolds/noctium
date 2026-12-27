@@ -7,6 +7,7 @@ if (( $# > 1 )) || [[ $# == 1 && $1 != --smoke ]]; then
 fi
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
+python3 -B scripts/cargo_target.py
 tool=${NOCTIUM_ZKIR_BUILD_DIR:-"$NOCTIUM_CHECKOUT/build/zkir"}
 srs=${NOCTIUM_AGGREGATE_WIRE_SRS_DIR:-"$NOCTIUM_CHECKOUT/build/verified-params"}
 for file in "$tool"/{build-manifest.json,bin/zkir} "$srs"/bls_midnight_2p{9,10}; do

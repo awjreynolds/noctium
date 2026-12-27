@@ -127,6 +127,14 @@ def transcript(body):
 
 
 class InstalledScratch(unittest.TestCase):
+    def test_project_commands_resolve_temporary_paths_before_use(self):
+        resolved = r"\brealpathSync\s*\(\s*(?:os\s*\.\s*)?tmpdir\s*\(\s*\)\s*\)"
+        for path in (ROOT / "scripts").glob("project-*"):
+            if path.suffix in {".ts", ".mjs", ".js"}:
+                with self.subTest(script=path.name):
+                    source = re.sub(resolved, "", path.read_text())
+                    self.assertNotRegex(source, r"\btmpdir\s*(?:\(|as\b)")
+
     def test_installed_host_resolves_linked_tmpdir(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

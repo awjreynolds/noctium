@@ -45,6 +45,7 @@ def head(root):
 
 def committed_head(root):
     """Return the commit of this checkout. Refuse uncommitted changes outside docs."""
+    IDENTITY["check_runtime_profile"]()
     changed = changed_sources(root)
     if changed:
         raise ValueError(f"uncommitted source changes, commit them and run again:\n{changed}")
@@ -78,6 +79,7 @@ def repeated(path, current):
 
 def checkout(root):
     """Name the commit and its built compiler, or the changes that make them unusable."""
+    IDENTITY["check_runtime_profile"]()
     changes = IDENTITY["git"](root, "status", "--porcelain").decode().splitlines()
     return {"commit": head(root),
             "uncommittedChanges": changes,

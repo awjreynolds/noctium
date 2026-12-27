@@ -17,6 +17,7 @@ import tempfile
 import time
 
 sys.dont_write_bytecode = True
+from cargo_target import check_runtime_profile
 from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
                               heavy_slots, remaining, tools)
 from live_inputs import LIVE_PIN, check_order
@@ -436,6 +437,7 @@ def main():
     parser = argparse.ArgumentParser(description="Refresh local evidence in dependency order")
     parser.add_argument("--plan", action="store_true", help="show decisions without writing or running checks")
     args = parser.parse_args()
+    check_runtime_profile()
     graph = json.loads(GRAPH.read_bytes())
     order = validate(graph, set(re.findall(r"^  (R[\w-]+)\)", DRIVER.read_text(), re.M)))
     helpers = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"

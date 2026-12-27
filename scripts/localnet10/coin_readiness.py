@@ -323,7 +323,7 @@ DRIVERS = (
     "scripts/localnet10/coins.mjs", "scripts/localnet10/bundle.mjs", "scripts/localnet10/coin-receipt.mjs",
     "scripts/localnet10/service-release.mjs", "scripts/localnet10/node-reasons.mjs",
     "scripts/localnet10/stack.mjs", "scripts/localnet10/coin_readiness.py",
-    "scripts/localnet10/coin-run.json",
+    "scripts/localnet10/coin-run.json", "scripts/cargo_target.py",
     "scripts/live_execution.py", "scripts/execution_identity.py", "scripts/compiler_identity.py",
     "scripts/zkir/bootstrap-native.mjs", "scripts/development_chain.py",
 )
