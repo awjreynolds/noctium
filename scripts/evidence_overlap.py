@@ -20,6 +20,7 @@ MODULE = re.compile(r"\b(?:proofs|tests|examples|Noctium)(?:\.\w+)*\.(\w+)")
 TOOL = re.compile(r"\b(proof|replay) ([\w-]+)")
 UNCHANGED = ("Noctium", "examples", "proofs", "profiles", "runtime/src", "runtime/examples")
 RECORD_PINS = "scripts/record-pins"
+RUST_PIN = re.compile(r'include_str!\("(?:\.\./)*scripts/record-pins/[\w.-]+"\)')
 LEDGER_SLOTS = 2
 UNMEASURED = 600
 
@@ -95,6 +96,8 @@ class Reads:
         if file not in self.uses:
             text = self.files[file]
             self.uses[file] = set(WORDS.findall(text)) & self.outputs.keys()
+            if file.endswith(".rs"):
+                text = RUST_PIN.sub("", text)
             if RECORD_PINS in text:
                 self.uses[file] |= self.pins
         return self.uses[file]

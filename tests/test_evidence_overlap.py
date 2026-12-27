@@ -332,6 +332,18 @@ class Order(unittest.TestCase):
                 if name != other and not plan.apart(name, other):
                     self.assertFalse(set(step["outputs"]) & set(graph[other]["outputs"]))
 
+    def test_rust_includes_only_block_the_named_pin_unless_another_read_is_dynamic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            graph = {"R1": node(overlap=["cargo"]),
+                     "R2": node(outputs=["scripts/record-pins/live-receipts.json"]),
+                     "R3": node(outputs=["scripts/record-pins/private-claim-manifest.sha256"])}
+            driver = 'include_str!("../../scripts/record-pins/private-claim-manifest.sha256")'
+            for extra, owners in (("", {"R3"}), ('format!("scripts/record-pins/{name}")', {"R2", "R3"})):
+                (root / "lib.rs").write_text(driver + "\n" + extra)
+                reads = overlap.Reads(root, graph, "", ["lib.rs"])
+                self.assertEqual(reads.owners("R1"), owners)
+
     def test_names_in_called_programs_count_as_reads(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
