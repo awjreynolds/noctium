@@ -1257,6 +1257,7 @@
     "review": true,
     "requires": [
       "CLAIM_AUTHORITY_DIR",
+      "CLAIM_AUTHORITY_SHA256",
       "CLAIM_CANDIDATE",
       "CLAIM_HELPER"
     ],

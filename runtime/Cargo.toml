@@ -87,6 +87,10 @@ name = "native_client"
 required-features = ["localnet"]
 
 [[example]]
+name = "claim_initialization"
+required-features = ["localnet"]
+
+[[example]]
 name = "audit_claim_deployment"
 required-features = ["localnet"]
 

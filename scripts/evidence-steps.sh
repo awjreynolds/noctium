@@ -358,11 +358,15 @@ case "$step" in
   R6-i3)
     proof check-literals ;;
   R9d-deployment)
-    require_input CLAIM_AUTHORITY_DIR CLAIM_CANDIDATE CLAIM_HELPER
-    printf '%s  %s\n' 1185afae8978f99944a108cf49d0c5837d367fd59f709a28baec479743b6eec0 "$helpers/batch19/private-claim-run.py" \
+    require_input CLAIM_AUTHORITY_DIR CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE CLAIM_HELPER
+    cargo +1.100.0 build --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features localnet --example claim_initialization
+    initializer="$CARGO_TARGET_DIR/debug/examples/claim_initialization"
+    python3 -B tests/check-claim-initialization.py "$initializer" "$CLAIM_CANDIDATE/artifacts/PrivateClaim.claim.impact.json"
+    printf '%s  %s\n' \
       7dd51aa6d0248da9d07126afaa335aa7df92bffc6d9d72c84c57651f253f8bd4 "$helpers/batch19/claim-ledger.py" \
       62d123a5a818d75b121bff3c804114691f5ab8701b139b82f2be8ed6032312c3 "$helpers/batch19/machine-paths.py" | shasum -a 256 --check
-    measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$helpers/batch19/private-claim-run.py" "$PWD" "$work/run" \
+    measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$P/run-private-claim.py" "$PWD" "$work/run" \
+      --helpers "$helpers/batch19" --initializer "$initializer" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
       --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --helper "$CLAIM_HELPER"
     cp "$work/run/records/private-claim-current.json" "$work/run/records/private-claim-restored.json" tests/
     cp "$work/run/audit/audit.json" "$work/run/execution/deployment.json" "$work/run/public/native-toolchain.json" "$work/run/public/specification.json" tests/deployment57-public/
