@@ -241,6 +241,9 @@ def execute(name, node, helpers, key, still_open, board):
         reviews = sorted((work / "review-pins").glob("*.diff"))
         for review in reviews:
             print(review.read_text(), flush=True)
+        proposal = work / "review-pins/proposed.patch"
+        if proposal.is_file():
+            print(f"REVIEW proposed pin changes {proposal}", flush=True)
         if result.returncode == 78 or reviews:
             pending.unlink(missing_ok=True)
         if reviews or result.returncode or not lines or lines[-1] != f"completed {name}".encode():

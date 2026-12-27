@@ -49,8 +49,34 @@ def review(name, old, new, *, before=None, after=None, sources=()):
     raise SystemExit(78)
 
 
+def propose(changes, catalog, root):
+    if not changes:
+        return
+    edits = {}
+    for holder, old, new in changes:
+        for name in (holder, catalog):
+            previous = edits.setdefault(name, {}).setdefault(old, new)
+            if previous != new:
+                raise ValueError(f"conflicting candidates for {name} {old}")
+    patch = []
+    for name, updates in sorted(edits.items()):
+        path = root / name
+        if not path.is_file():
+            continue
+        before = path.read_text()
+        after = re.sub(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])",
+                       lambda match: updates.get(match[0], match[0]), before)
+        patch.extend(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
+                                          "a/" + name, "b/" + name))
+    if patch:
+        path = Path(os.environ["NOCTIUM_PIN_REVIEW"]) / "proposed.patch"
+        path.write_text("".join(patch))
+        print(f"REVIEW proposed pin changes {path}", file=sys.stderr)
+
+
 def check_sources(step, rows, root=ROOT):
     failed = False
+    changes = []
     for owner, path, expected, holder in rows:
         if owner != step:
             continue
@@ -59,6 +85,9 @@ def check_sources(step, rows, root=ROOT):
         text = (root / holder).read_text()
         if actual == expected and expected in text:
             continue
+        if actual != expected and actual != "missing" and (expected in text or actual in text):
+            changes.extend((other, expected, actual) for _, subject, pin, other in rows
+                           if subject == path and pin == expected)
         try:
             if expected not in text:
                 review(holder, expected, actual if actual != expected and actual in text else "pin removed or changed",
@@ -70,10 +99,11 @@ def check_sources(step, rows, root=ROOT):
                 raise
             failed = True
     if failed:
+        propose(changes, "scripts/proofs/reviewed-inputs.json", root)
         raise SystemExit(78)
 
 
-def check_emission(directory, case, root=ROOT):
+def check_emission(directory, case, root=ROOT, changes=None):
     failed = False
     for name, pin in case["pins"].items():
         path = directory / name
@@ -83,6 +113,8 @@ def check_emission(directory, case, root=ROOT):
         changed = [h for h in pin["holders"] if old not in (root / h).read_text()]
         if actual == old and not changed:
             continue
+        if changes is not None and actual != old:
+            changes.extend((holder, old, actual) for holder in pin["holders"])
         try:
             before = None
             if base := os.environ.get("NOCTIUM_REVIEW_BASE"):
@@ -101,13 +133,15 @@ def check_emission(directory, case, root=ROOT):
 def emissions(work):
     cases = json.loads(Path(__file__).with_name("reviewed-emissions.json").read_bytes())
     failed = False
+    changes = []
     for name, case in cases.items():
         directory = work / name
         subprocess.run([".lake/build/bin/noctium", "compile", case["source"], "--target",
                         "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", *case["args"],
                         "--output", directory], cwd=ROOT, check=True)
-        failed |= check_emission(directory, case)
+        failed |= check_emission(directory, case, changes=changes)
     if failed:
+        propose(changes, "scripts/proofs/reviewed-emissions.json", ROOT)
         raise SystemExit(78)
 
 

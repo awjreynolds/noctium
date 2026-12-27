@@ -176,3 +176,31 @@ class ProofPins(unittest.TestCase):
         actual = hashlib.sha256(model.read_bytes()).hexdigest()
         self.assertIn("new " + actual, result.stderr)
         self.assertEqual(subprocess.run(cmd, env=env | {"BOUNDED_OPERATION_SHA256": actual}).returncode, 0)
+
+    def test_source_review_prepares_a_patch_without_applying_changes(self):
+        import os
+        import runpy
+        import subprocess
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        review = runpy.run_path(str(ROOT / "scripts/proofs/pin_review.py"))
+        subject = self.root / "proof.lean"
+        subject.write_bytes(b"new declaration")
+        old = review["digest"](b"old declaration")
+        holder = self.root / "checker.py"
+        holder.write_text(f'PIN = "{old}"\n')
+        catalog = self.root / "scripts/proofs/reviewed-inputs.json"
+        catalog.parent.mkdir(exist_ok=True)
+        rows = [["R6-i", subject.name, old, holder.name]]
+        catalog.write_text(json.dumps(rows) + "\n")
+        directory = self.root / "review"
+        with patch.dict(os.environ, NOCTIUM_PIN_REVIEW=str(directory)), redirect_stderr(StringIO()):
+            with self.assertRaises(SystemExit) as stop:
+                review["check_sources"]("R6-i", rows, self.root)
+        self.assertEqual(stop.exception.code, 78)
+        proposal = directory / "proposed.patch"
+        self.assertEqual(proposal.read_text().count(review["digest"](subject.read_bytes())), 2)
+        subprocess.run(["git", "apply", "--check", proposal], cwd=self.root, check=True)
+        self.assertIn(old, holder.read_text())
+        self.assertIn(old, catalog.read_text())
