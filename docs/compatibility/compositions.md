@@ -1,7 +1,5 @@
 # Composition inventory
 
-> Current qualification needs evidence from R7-a. See the [pending records](pending-evidence.json) before using the historical results.
-
 The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. Each unproved operation in the [IR](../../Noctium/IR.lean) inventory has one owner in `openProofs`.
 
 [EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The producer cites a whole-call proof for 42 counter bound rows. The `numbered-insertion` and `scalar-expressions` groups track the missing whole-call proofs for `numberedInsert` and `ult`, respectively.

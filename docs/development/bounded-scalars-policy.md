@@ -1,6 +1,6 @@
 # BoundedScalars policy replay
 
-> Current qualification needs evidence from R16-review, R6-a, R6-a4, R6-i3, R6-k. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R6-a, R6-a4, R6-i3. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 `BoundedScalars.apply` starts with a public `total` cell of zero. The public
 `expected` input and `total` range from 0 to 510, inclusive. The private

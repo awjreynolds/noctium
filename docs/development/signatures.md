@@ -1,6 +1,6 @@
 # Typed signature verification
 
-> Current qualification needs evidence from R4, R7-c. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.

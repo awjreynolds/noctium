@@ -1,6 +1,6 @@
 # PrivateClaim native state and public transcript proofs
 
-> Current qualification needs evidence from R6-a2, R6-a5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R6-a5. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 The actual `examples/PrivateClaim.lean` claim now has kernel-checked state preservation against an independent native stack machine. The security direction quantifies over arbitrary satisfying assignments for the actual 55-instruction call and arbitrary checked VM traces for the actual 21-operation plan. The VM does not invoke source `run`, compiler lowering, runtime `prepare`, or an assumed honest read provider.
 

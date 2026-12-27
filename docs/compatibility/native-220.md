@@ -1,6 +1,6 @@
 # Native acceptance for the fixed 220 capabilities
 
-> Current qualification needs evidence from R12, R12-list, R16-review, R1a, R2, R5, R6-a4. See the [pending records](pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R12, R12-list, R16-review, R5, R6-a4. See the [pending records](pending-evidence.json) before using the historical results.
 
 [Assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) · [Acceptance table](native-220.json) · [Wider release goals](GOAL.md)
 

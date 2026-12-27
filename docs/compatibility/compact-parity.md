@@ -1,6 +1,6 @@
 # Archived Compact parity plan
 
-> Current qualification needs evidence from R11, R7-c2. See the [pending records](pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R11. See the [pending records](pending-evidence.json) before using the historical results.
 
 This plan records the earlier pinned comparison strategy. Compact-only delivery work was retired on 2026-12-11. Its programme issue #1549 and work packages are closed as not planned. Do not use the workstreams or ticket-creation instructions below to create or claim implementation work. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) owns current priorities and release gates. On 2026-12-24 all work moved to Ledger 10 and ZKIR 4.0.0-rc.2. The current [Compact reference](GOAL.md#compact-reference) is Compact 0.38.0 with `--feature-ledger-10`, and Noctium follows it unless a stated reason says otherwise. The versions and counts below belong to the retired plan.
 

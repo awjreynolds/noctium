@@ -1,6 +1,6 @@
 # Opaque Map values
 
-> Current qualification needs evidence from R4, R6-h, R7-c2, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R4, R6-h, R9b. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.
