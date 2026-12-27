@@ -1,3 +1,5 @@
+import proofs.ConfidentialTokenBurnSoundness
+import proofs.ConfidentialTokenBurnFromExact
 import proofs.ConfidentialTokenApproveNative
 import proofs.ConfidentialTokenTransferNative
 import proofs.ConfidentialTokenRegisterNative
@@ -20,7 +22,13 @@ def checks : List (String × (ArtifactBytes.Bytes → ArtifactBytes.Bytes → _r
   (ConfidentialTokenTransferFrom.Native.transferFromEntry.name, ConfidentialTokenTransferFrom.Native.checked),
   (ConfidentialTokenMove.Native.moveEntry.name, ConfidentialTokenMove.Native.checked),
   (ConfidentialTokenClearMemos.Native.clearMemosEntry.name, ConfidentialTokenClearMemos.Native.checked),
-  (ConfidentialTokenBurn.burnEntry.name, ConfidentialTokenBurn.Native.checked),
-  (ConfidentialTokenBurnFrom.burnFromEntry.name, ConfidentialTokenBurnFrom.Native.checked)]
+  (ConfidentialTokenBurn.burnEntry.name, fun circuit plan =>
+    ConfidentialTokenBurn.Native.checked circuit plan &&
+    ConfidentialTokenBurn.CompleteWitness.check circuit &&
+    ConfidentialTokenBurn.ImpactBytes.check plan),
+  (ConfidentialTokenBurnFrom.burnFromEntry.name, fun circuit plan =>
+    ConfidentialTokenBurnFrom.Native.checked circuit plan &&
+    ConfidentialTokenBurnFrom.CurveCircuit.check circuit &&
+    ConfidentialTokenBurnFrom.ImpactBytes.check plan)]
 
 end OpenZeppelinPort.TokenArtifactReaders
