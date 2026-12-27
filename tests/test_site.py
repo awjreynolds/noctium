@@ -10,7 +10,7 @@ SITE = BUILD.__globals__
 class Site(unittest.TestCase):
     def test_guide(self):
         files = BUILD()
-        self.assertEqual(len(files), 17)
+        self.assertEqual(len(files), 18)
         self.assertIn("Only claims 1 and 5 get proofs", files["localnet.html"])
         self.assertIn("The node runs older development rules", files["status.html"])
         self.assertIn("NOT CHECKED", files["audit.html"])
@@ -20,7 +20,10 @@ class Site(unittest.TestCase):
         self.assertNotIn("trusted builder", files["README.html"])
         self.assertIn("undisclosed private", files["errors.html"])
         for name, html in files.items():
-            if name.endswith(".html"):
+            if name == "404.html":
+                self.assertIn('href="https://awjreynolds.github.io/noctium/"', html)
+                self.assertNotRegex(html, r"<script|<link|<img")
+            elif name.endswith(".html"):
                 self.assertIn("Research preview · Local net only · No audit", html)
                 self.assertNotRegex(html.replace(SITE["SOURCE"], ""), r"<script|https?://")
 

@@ -137,6 +137,8 @@ def validate(files, commands):
             if NOTICE not in html.split("<code>", 1)[0]:
                 raise ValueError(f"missing no-download notice before code on {name}")
         for href in re.findall('href="([^"]+)"', html):
+            if name == "404.html" and href == "https://awjreynolds.github.io/noctium/":
+                continue
             if href == SOURCE and name in ("index.html", "README.html"):
                 continue
             if href.startswith("/"):
@@ -170,6 +172,7 @@ def render():
         if name == "status":
             body += status_table(rows, selected)
         files[name + ".html"] = layout(name, body, claims_by_page[name])
+    files["404.html"] = (SITE / "404.html").read_text()
     validate(files, commands)
     return files
 

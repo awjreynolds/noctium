@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const site = new URL('../build/noctium-site/', import.meta.url)
+const pages = readdirSync(site).filter(name => name.endsWith('.html'))
+const server = createServer((request, response) => {
+  const path = new URL(request.url, 'http://127.0.0.1').pathname
+  const name = path === '/noctium/' ? 'index.html' : path.slice('/noctium/'.length)
+  const found = path.startsWith('/noctium/') && (pages.includes(name) || name === 'style.css')
+  response.writeHead(found ? 200 : 404, {
+    'Content-Type': found && name === 'style.css' ? 'text/css' : 'text/html; charset=utf-8'
+  })
+  response.end(readFileSync(new URL(found ? name : '404.html', site)))
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const hosted = new URL('http://127.0.0.1:' + server.address().port + '/noctium/')
 const shots = process.argv[2]
 if (shots) mkdirSync(shots, { recursive: true })
 const profile = mkdtempSync(join(tmpdir(), 'noctium-site-'))
@@ -75,13 +89,16 @@ try {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
   sessionId = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId
   await send('Page.bringToFront')
-  const pages = readdirSync(site).filter(name => name.endsWith('.html'))
+  const missing = new URL('old/guide/deep/missing.html', hosted)
+  assert.equal((await fetch(missing)).status, 404)
+  assert.equal((await fetch(hosted)).status, 200)
   assert.ok(pages.includes('index.html'))
-  for (const [width, height] of [[390, 844], [1440, 1000]]) {
+  for (const [base, width, height] of [[hosted, 390, 844], [hosted, 1440, 1000], [site, 1440, 1000]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
     let min = Infinity
     for (const name of pages) {
-      const url = new URL(name, site).href
+      const errorPage = name === '404.html'
+      const url = base === hosted && errorPage ? missing.href : new URL(name, base).href
       await send('Page.navigate', { url })
       for (let attempt = 0; attempt < 100; attempt++) {
         if (await evaluate('document.readyState === "complete" && location.href === ' + JSON.stringify(url))) break
@@ -89,11 +106,23 @@ try {
       }
       assert.equal(await evaluate('location.href'), url)
       const [size, ratio, scripts, headings, active] = await evaluate('(' + inspect + ')()')
+      assert.equal(await evaluate('getComputedStyle(document.documentElement).backgroundColor'), 'rgb(250, 250, 246)', name)
+      const links = await evaluate('Array.from(document.querySelectorAll("[href]"), a => [a.getAttribute("href"), a.href])')
+      for (const [href, resolved] of links) {
+        assert.equal(resolved, new URL(href, url).href)
+        if (href === 'https://github.com/awjreynolds/noctium') continue
+        if (errorPage && href === 'https://awjreynolds.github.io/noctium/') continue
+        assert.ok(resolved.startsWith(base.href), resolved)
+        const [path, fragment] = href.split('#')
+        const target = path || name
+        assert.ok(pages.includes(target) || target === 'style.css', resolved)
+        if (fragment) assert.ok(readFileSync(new URL(target, site), 'utf8').includes('id="' + fragment + '"'), resolved)
+      }
       assert.equal(size, width, name)
       assert.ok(ratio >= 4.5, name + ' contrast ' + ratio)
       min = Math.min(min, ratio)
-      assert.deepEqual([scripts, headings, active], [0, 1, 1], name)
-      if (shots) {
+      assert.deepEqual([scripts, headings, active], [0, 1, errorPage ? 0 : 1], name)
+      if (shots && base === hosted) {
         const { data } = await send('Page.captureScreenshot')
         writeFileSync(join(shots, width + '-' + name.replace('.html', '.png')), Buffer.from(data, 'base64'))
       }
@@ -103,9 +132,10 @@ try {
       await key('Enter', 13)
       assert.equal(await evaluate('document.activeElement.id'), 'main', name)
     }
-    console.log('PASS', width, pages.length, 'pages, no overflow or scripts, Tab/Enter skip, minimum contrast', min.toFixed(2))
+    console.log('PASS', base.href, width, pages.length, 'pages, no overflow or scripts, Tab/Enter skip, minimum contrast', min.toFixed(2))
   }
 } finally {
+  server.close()
   const exit = once(chrome, 'exit')
   sessionId = undefined
   await send('Browser.close').catch(() => chrome.kill())
