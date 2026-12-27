@@ -745,6 +745,15 @@ class Processes(unittest.TestCase):
             with self.assertRaisesRegex(ReplayError, message):
                 self.run_test(script)
 
+    def test_funded_child_only_receives_declared_settings(self):
+        script = """import json, os
+print(json.dumps({k: os.getenv(k) for k in ("NOCTIUM_X", "RAYON_NUM_THREADS", "NOCTIUM_RECIPE")}))
+print("test t ... ok")
+print("test result: ok. 1 passed")"""
+        with patch.dict(os.environ, NOCTIUM_X="stray", RAYON_NUM_THREADS="8"):
+            self.assertEqual(self.run_test(script, env={"NOCTIUM_RECIPE": "{cache}"}),
+                             {"NOCTIUM_X": None, "RAYON_NUM_THREADS": None, "NOCTIUM_RECIPE": "/c"})
+
     def test_a_test_makes_its_keys_from_the_given_parameters(self):
         script = ("import json, os;print(json.dumps({'found': os.environ['MIDNIGHT_PP']}));"
                   "print('test t ... ok');print('test result: ok. 1 passed')")

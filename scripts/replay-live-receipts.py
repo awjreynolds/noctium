@@ -305,9 +305,10 @@ def run_test(recipe, names, scratch, log):
     trace = log.with_suffix(".opened")
     trace.parent.mkdir(parents=True, exist_ok=True)
     trace.unlink(missing_ok=True)
+    inherited = {key: os.environ[key] for key in ("HOME", "PATH", "TMPDIR") if key in os.environ}
     result = funded_process(
         command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        env={**os.environ, "MIDNIGHT_PP": names["cache"], **environment(recipe, names), **replay["recording"](trace),
+        env={**inherited, "MIDNIGHT_PP": names["cache"], **environment(recipe, names), **replay["recording"](trace),
              "CARGO_MANIFEST_DIR": str(ROOT / "runtime")},
         text=True)
     log.parent.mkdir(parents=True, exist_ok=True)
