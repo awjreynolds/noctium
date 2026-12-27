@@ -346,8 +346,10 @@ case "$step" in
   R6-a)
     bash "$P/replay-foundation-source-profile.sh" source-v1 --bounded-completeness-output "$work/completeness" ;;
   R6-R6d-mint)
-    capture case proof replay-confidential-token-mint-case --full
-    proof check-funded-mint-evidence-join ;;
+    "$compiler" compile examples/openzeppelin/ConfidentialToken.lean --target "$target" --emit ledger --emit witness --output "$work/mint"
+    capture case proof replay-confidential-token-mint-case
+    proof replay-confidential-token-funded-public --include-dust | tee "$work/funded"
+    proof record-mint-replays --case "$work/case" --funded "$work/funded" --artifacts "$work/mint" ;;
   R6-d)
     bash "$P/replay-mint-pair-history.sh" --with-native ;;
   R6-f)
