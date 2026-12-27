@@ -74,6 +74,22 @@ def registrations(run):
     return records
 
 
+def record_names():
+    graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+    outputs = set(graph["R6-records"]["outputs"])
+    pins = {"scripts/record-pins/sdk-readbacks.json", "scripts/record-pins/sdk-registrations.json"}
+    paths = {spec["RUNTIME"] for spec in SPECS}
+    paths.update(COVERAGE[key]["REPLAY_RECEIPT"] for key in ("REGISTRATION", "PAIR_REGISTRATION"))
+    if len(paths) != 8 or outputs != paths | pins:
+        raise ValueError("unexpected SDK record outputs")
+    return {Path(path).name for path in paths}
+
+
+def check_records(records):
+    if records.keys() != record_names():
+        raise ValueError("unexpected SDK record inventory")
+
+
 def replace_all(contents):
     """Put every new file in place. Restore the old files if one of them fails."""
     before = {path: path.read_bytes() for path in contents}
@@ -96,13 +112,20 @@ def replace_all(contents):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("run", type=Path, help="the directory that the stopped replay named")
-    parser.add_argument("--stage", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stage", type=Path)
+    mode.add_argument("--first-pass", action="store_true")
     args = parser.parse_args()
     try:
         run = args.run.resolve()
         records = measured(run)
-        if args.stage:
+        if args.stage or args.first_pass:
             records.update(registrations(run))
+            check_records(records)
+            if args.first_pass:
+                for name in sorted(records):
+                    print(f"{name} waits for R6-records")
+                return
             args.stage.mkdir()
             for name, data in records.items():
                 (args.stage / name).write_bytes(data)

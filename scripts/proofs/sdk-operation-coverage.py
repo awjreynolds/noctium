@@ -701,9 +701,15 @@ def gate_subjects(index, reports):
     return subjects
 
 
-def review(directory, inventory=None, *, live=False):
+def review(directory, inventory=None, *, live=False, source_only=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
-    check_readbacks(directory, live=live)
+    if source_only:
+        require(inventory is not None and not live, "source review needs fresh compiler output")
+        runpy.run_path(str(HERE / "write-sdk-readbacks.py"))["check_records"](
+            {path.name: path for path in directory.glob("sdk-*.json")
+             if path.name.endswith(("-readback.json", "-registration-replay.json"))})
+    else:
+        check_readbacks(directory, live=live)
     if inventory is not None:
         # Re-read both manifests and their files. Never accept a second copy of
         # sdk-registry.json as evidence for the bytes still on disk.
@@ -745,6 +751,8 @@ def review(directory, inventory=None, *, live=False):
             rows.append(row)
     index = SDK["inventory"](rows, "operation", "SDK coverage")
     require(reports.keys() <= index.keys(), "missing reviewed SDK operation")
+    if source_only:
+        return {"sourceReviewOnly": True, "releaseApproved": False, "operations": sorted(reports)}
     identity = constructor_identity(index, target, directory)
     conformance = constructor_conformance(index, SDK["ROOT"])
     inspection = inspection_conformance(index, SDK["ROOT"])
@@ -1000,9 +1008,12 @@ def main():
     parser.add_argument("--scalar-registration", action="store_true",
                         help=argparse.SUPPRESS)
     parser.add_argument("--format", choices=("json", "markdown"), default="json")
+    parser.add_argument("--source-only", action="store_true")
     args = parser.parse_args()
+    if args.source_only and (args.policy != "sdk-development-v1" or args.format != "json"):
+        parser.error("source review requires the development policy and JSON")
     try:
-        result = review(args.directory, args.inventory)
+        result = review(args.directory, args.inventory, source_only=args.source_only)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     render = markdown if args.format == "markdown" else VERIFY["RENDER"]["render_json"]

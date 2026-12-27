@@ -462,6 +462,29 @@ class CollectingPass(unittest.TestCase):
             for producer in producers:
                 self.assertLess(index(producer), index(consumer), producer)
 
+    def test_only_record_comparisons_wait_for_the_signed_producer(self):
+        _, first, _, _ = self.replay("--first-pass")
+        _, ordinary, _, _ = self.replay()
+        for case in ("check-sdk-scalar-registration.py", "check-sdk-pair-registration.py"):
+            self.assertTrue(any(case in call and call.endswith(" --produce") for call in first))
+            self.assertTrue(any(case in call and not call.endswith(" --produce") for call in ordinary))
+        self.assertTrue(any("check-named-sdk-readbacks.py" in call and "--first-pass" in call for call in first))
+        self.assertTrue(any("check-named-sdk-readbacks.py" in call and "--first-pass" not in call for call in ordinary))
+        self.assertTrue(any("sdk-operation-coverage.py" in call and "--source-only" in call for call in first))
+        self.assertFalse(any("--source-only" in call for call in ordinary))
+        for case in ("tests/check-sdk-scalar-registration.py", "tests.test_sdk_pair_registration",
+                     "tests.test_sdk_scalar_readback", "tests/check-sdk-registration-coverage.py"):
+            self.assertFalse(any(case in call for call in first))
+            self.assertTrue(any(case in call for call in ordinary))
+
+    def test_unsigned_record_producer_and_failed_fresh_emission_stop(self):
+        for mode, failure in (("--produce-records", "scalar_review.py"),
+                              ("--first-pass", "check-sdk-inventory.sh")):
+            result, calls, _, made = self.replay(mode, fail=(failure,))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(made)
+            self.assertIn(failure, calls[-1])
+
     def test_record_production_waits_for_all_six_operations(self):
         result, calls, failed, made = self.replay("--produce-records", rendezvous=True)
         self.assertEqual((result.returncode, failed, made), (0, [], False), result.stderr)

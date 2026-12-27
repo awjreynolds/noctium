@@ -196,12 +196,14 @@ scalar() {
     > "$scratch/scalar-body/report.json"
   check python3 -B scripts/proofs/check-sdk-scalar-body.py "$scratch/scalar-body" "$exporter"
   mkdir "$scratch/scalar-registration"
-  if $produce; then
+  if $produce || $first_pass; then
     check python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter" --produce
   else
     check python3 -B scripts/proofs/check-sdk-scalar-registration.py "$scratch/scalar-registration" "$scratch/first" "$exporter"
   fi
-  check python3 -B tests/check-sdk-scalar-registration.py "$scratch/first"
+  if ! $first_pass && ! $produce; then
+    check python3 -B tests/check-sdk-scalar-registration.py "$scratch/first"
+  fi
   check python3 -B tests/check-sdk-scalar-registration-audit.py
   mkdir "$scratch/scalar-general"
   lean -DElab.async=false -DwarningAsError=true scripts/proofs/SDKScalarGeneral.lean \
@@ -405,12 +407,16 @@ pair_checks() {
     -o "$scratch/imports/proofs/SDKScalarPolicy.olean" proofs/SDKScalarPolicy.lean
   parallel_checks scalar_imports pair_imports constructor_imports
   parallel_checks scalar constructor_checks pair_checks
-  if ! $produce; then check python3 -B scripts/proofs/check-named-sdk-readbacks.py "$scratch/readbacks"; fi
-  check python3 -B -m unittest tests.test_sdk_scalar_readback tests.test_sdk_constructor_conformance \
-    tests.test_sdk_inspect_readback tests.test_sdk_pair_readback tests.test_sdk_caller_readback
+  if $first_pass; then
+    check python3 -B scripts/proofs/check-named-sdk-readbacks.py "$scratch/readbacks" --first-pass
+  elif ! $produce; then
+    check python3 -B scripts/proofs/check-named-sdk-readbacks.py "$scratch/readbacks"
+    check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_scalar_readback tests.test_sdk_constructor_conformance \
+      tests.test_sdk_inspect_readback tests.test_sdk_pair_readback tests.test_sdk_caller_readback
+  fi
   check python3 -B scripts/proofs/check-sdk-source-agreement.py "$scratch" "$exporter"
   mkdir "$scratch/pair-registration"
-  if $produce; then
+  if $produce || $first_pass; then
     check python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter" --produce
   else
     check python3 -B scripts/proofs/check-sdk-pair-registration.py "$scratch/pair-registration" "$scratch/first" "$exporter"
@@ -419,9 +425,13 @@ pair_checks() {
     python3 -B scripts/proofs/write-sdk-readbacks.py "$scratch" --stage "$1"
     exit 0
   fi
-  check python3 -B -m unittest tests.test_sdk_pair_registration
-  check python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
-  check python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
+  if $first_pass; then
+    check python3 -B scripts/proofs/write-sdk-readbacks.py "$scratch" --first-pass
+  else
+    check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_registration
+  fi
+  check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
+  check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"
@@ -462,7 +472,9 @@ cp "$scratch"/readbacks/sdk-*-readback.json "$scratch/scalar-report/"
 cp "$scratch/initializer-deployment/corpus.json" "$scratch/scalar-report/sdk-deployment-corpus.json"
 cp "$scratch/initializer-deployment/report.json" "$scratch/scalar-report/sdk-initializer-deployment.json"
 # Check the same compiler files again after all proofs and runtime tests, before publication.
-python3 -B scripts/proofs/sdk-operation-coverage.py "$scratch/scalar-report" \
+coverage=()
+if $first_pass; then coverage+=(--source-only); fi
+python3 -B scripts/proofs/sdk-operation-coverage.py "$scratch/scalar-report" "${coverage[@]}" \
   --inventory "$scratch" --policy sdk-development-v1 > /dev/null
 mkdir "$1"
 cp -R "$scratch/scalar-report/." "$1/"
@@ -471,14 +483,14 @@ if [[ $# == 1 ]]; then
 fi
 cp "$scratch/supplement/report.json" "$1/sdk-supplement.json"
 python3 -B sdk/typescript/test/check-scalar-profile-mutations.py "$1/proof-profile.json"
-env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
-env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-registration-coverage.py "$1"
 if [[ $# == 2 ]]; then
   complete=true
   python3 -B sdk/typescript/test/check-scalar-profile.py "$1" --first-pass
   echo "the first pass did not end with an error" >&2
   exit 1
 fi
+env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-operation-coverage.py "$1" "$scratch"
+env -u NOCTIUM_PIN_REVIEW python3 -B tests/check-sdk-registration-coverage.py "$1"
 cp "$NOCTIUM_SCALAR_STATEMENT_FIXTURE" "$1/sdk-scalar-statement.json"
 edition_args=("$1" "$scratch/first" "$NOCTIUM_SDK_BOUNDARY_REPORT" "$NOCTIUM_SCALAR_STATEMENT_FIXTURE")
 if [[ -n "${NOCTIUM_SCALAR_EDITION:-}" ]]; then
