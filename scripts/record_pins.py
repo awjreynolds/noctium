@@ -13,6 +13,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PINS = "scripts/record-pins"
 OWNERS = {
+    "sdk-deployment": ("docs/development/sdk-initializer-deployment.json",
+                    "docs/development/sdk-deployment-corpus.json",),
     "elaboration": ("docs/development/bounded-scalars-elaboration.json",
                     "docs/development/private-claim-elaboration.json",),
     "claim-fixtures": ("tests/fixtures/claim-manifests/abi.schema.json",

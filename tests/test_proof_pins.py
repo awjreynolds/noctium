@@ -41,3 +41,14 @@ class ProofPins(unittest.TestCase):
         path.write_bytes(path.read_bytes() + b" ")
         with self.assertRaisesRegex(ValueError, "unverified deployment"):
             claim_fixtures.write(self.root)
+
+    def test_sample_swap_during_corpus_replay(self):
+        import runpy
+        from unittest.mock import patch
+        producer = runpy.run_path(str(ROOT / "scripts/proofs/produce-sdk-deployment.py"))
+        corpus = producer["CORPUS"]
+        with patch.dict(corpus["SAMPLE"], report=lambda *args: {"checked": True}), \
+                patch.dict(corpus, report=lambda *args: {"sampleReportSha256": "0" * 64}):
+            with self.assertRaisesRegex(ValueError, "sample changed"):
+                producer["produce"](None, None, None, None, None, self.root)
+        self.assertFalse((self.root / "corpus.json").exists())

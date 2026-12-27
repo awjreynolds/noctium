@@ -240,6 +240,11 @@ case "$step" in
     proof diff-escrow-linked-policy "$1" ;;
   R6-c)
     bash "$P/replay-eligibility-escrow-composition.sh" --with-proofs ;;
+  R6-deployment)
+    bash "$P/build-sdk-initializer-finality.sh" "$work/deployment" "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --produce
+    cp "$work/deployment/initializer-deployment/report.json" "$1"
+    cp "$work/deployment/initializer-deployment/corpus.json" "$2"
+    record_pins write sdk-deployment ;;
   R6-i0)
     if ! python3 -B "$T/scalar_review.py"; then
       bash "$P/replay-sdk-scalar.sh" "$work/candidate" --first-pass || exit 78

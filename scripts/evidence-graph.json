@@ -957,10 +957,22 @@
     ],
     "compares": true
   },
+  "R6-deployment": {
+    "after": [
+      "R5"
+    ],
+    "outputs": [
+      "docs/development/sdk-initializer-deployment.json",
+      "docs/development/sdk-deployment-corpus.json",
+      "scripts/record-pins/sdk-deployment.json"
+    ],
+    "exclusive": true
+  },
   "R6-i0": {
     "after": [
       "R6-a0",
-      "R5"
+      "R5",
+      "R6-deployment"
     ],
     "outputs": [],
     "review": true,
@@ -984,9 +996,7 @@
       "docs/development/sdk-constructor-conformance.json",
       "docs/development/sdk-constructor-readback.json",
       "docs/development/sdk-constructor-source.json",
-      "docs/development/sdk-deployment-corpus.json",
       "docs/development/sdk-initializer-abi.json",
-      "docs/development/sdk-initializer-deployment.json",
       "docs/development/sdk-initializer-elaboration.json",
       "docs/development/sdk-initializer-inspection.json",
       "docs/development/sdk-inspect-abi.json",

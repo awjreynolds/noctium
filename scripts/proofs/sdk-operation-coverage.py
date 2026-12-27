@@ -324,8 +324,8 @@ def scalar_registration_trace(index, root):
                           "proposition": role["policyNormalizedProposition"]}]}
 
 
-DEPLOYMENT_REPORT = "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
-DEPLOYMENT_CORPUS = "d753cc066430dd051e13e5702411b66cb9339f02d5e9f062dd9e76cc9a750c52"
+DEPLOYMENT_REPORT = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-deployment")["sdk-initializer-deployment"]
+DEPLOYMENT_CORPUS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "record_pins.py"))["pins_of"]("sdk-deployment")["sdk-deployment-corpus"]
 
 
 def constructor_identity(index, target, directory):
