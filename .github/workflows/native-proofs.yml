@@ -447,6 +447,8 @@ jobs:
           use-mathlib-cache: false
           use-github-cache: false
       - name: Build and check the installed project tools
+        env:
+          NOCTIUM_MIN_FREE_GIB: '5'
         run: |
           cargo +1.100.0 fetch --locked --manifest-path runtime/Cargo.toml
           python3 -B scripts/proving_parameters.py --fetch build/verified-params

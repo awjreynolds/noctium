@@ -1,6 +1,6 @@
 # Local macOS arm64 build
 
-Use a clean worktree with the pinned Lean and Rust toolchains and the locked Cargo dependencies cached. For packaging, use Node 24, jq, Python 3 and a local ZKIR build manifest under `build/zkir`. Cache the pinned SRS degrees 9 and 12 and DUST spend files in `build/verified-params`. The builder reads both directories from `NOCTIUM_CHECKOUT` when set. From the checkout root, run
+Use a clean worktree with the pinned Lean and Rust toolchains and the locked Cargo dependencies cached. For packaging, use Node 24, jq, Python 3 and a local ZKIR build manifest under `build/zkir`. Cache the pinned SRS degrees 9 and 12 and DUST spend files in `build/verified-params`. The builder reads both directories from `NOCTIUM_CHECKOUT` when set. It stops below 60 GiB of free space. Set `NOCTIUM_MIN_FREE_GIB` for another limit. From the checkout root, run
 
 ```sh
 source scripts/noctium-dev-env.sh

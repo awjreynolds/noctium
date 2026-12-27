@@ -4,16 +4,18 @@ cd "$(dirname "$0")/../.."
 [[ $(uname -sm) == "Darwin arm64" ]] || { echo "Only macOS arm64 is packaged. Linux x86_64 is pending." >&2; exit 1; }
 out=build/noctium-macos-arm64
 [[ ! -e $out ]] || { echo "$out already exists" >&2; exit 1; }
+minimum=${NOCTIUM_MIN_FREE_GIB:-60}
+[[ $minimum =~ ^[1-9][0-9]{0,3}$ ]] || { echo "NOCTIUM_MIN_FREE_GIB must be a whole number of GiB" >&2; exit 1; }
 floor() {
-  df -k . | awk -v min="$1" 'NR == 2 { exit ($4 < min * 1048576) }' ||
-    { echo "Need $1 GiB free" >&2; exit 1; }
+  df -k . | awk -v min="$minimum" 'NR == 2 { exit ($4 < min * 1048576) }' ||
+    { echo "Need $minimum GiB free" >&2; exit 1; }
 }
-floor 60
+floor
 lake build noctium
-floor 60
+floor
 source scripts/cargo-target.sh "$PWD"
-CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
-floor 60
+CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
+floor
 mkdir -p build/install
 stage=$(mktemp -d build/install/stage.XXXXXXXX)
 trap 'rm -rf "$stage"' EXIT
