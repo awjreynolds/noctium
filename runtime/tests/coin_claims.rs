@@ -756,6 +756,15 @@ fn a_received_coin_joins_a_stored_coin() -> Result<()> {
     };
     *records = records.insert(key(b"merged"), cell(*merged));
     assert_eq!(slots(&joined.after.state), expected);
+    let merged_offer = offer(&joined, &coins, 3)?.context("missing merge offer")?;
+    assert_eq!(merged_offer.inputs.len(), 1);
+    assert_eq!(merged_offer.transient.len(), 1);
+    let transient = merged_offer.transient.iter_deref().next().unwrap();
+    assert_eq!(
+        transient.nullifier,
+        c.nullifier(&SenderEvidence::Contract(OWNER))
+    );
+    assert_eq!(transient.coin_com, c.commitment(&own()));
     let paid = settle(&joined, &coins, 3)?;
     assert!(paid.coin_coms_set.contains_key(&merged.commitment(&own())));
     Ok(())
