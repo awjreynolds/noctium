@@ -1134,6 +1134,7 @@
     "port": 39944,
     "requires": [
       "SDK_ARCHIVE",
+      "SDK_ARCHIVE_SHA256",
       "CHROME"
     ]
   },
@@ -1168,6 +1169,7 @@
     "port": 39944,
     "requires": [
       "SDK_ARCHIVE",
+      "SDK_ARCHIVE_SHA256",
       "CHROME"
     ],
     "review": true
@@ -1182,6 +1184,10 @@
       "docs/development/host-conformance/rust.json"
     ],
     "port": 39944,
+    "requires": [
+      "SDK_ARCHIVE",
+      "SDK_ARCHIVE_SHA256"
+    ],
     "review": true
   },
   "R6-i3": {
@@ -1415,10 +1421,12 @@
     ],
     "outputs": [],
     "requires": [
-      "SDK_ARCHIVE"
+      "SDK_ARCHIVE",
+      "SDK_ARCHIVE_SHA256"
     ],
     "products": [
-      "archive/web"
+      "archive/web",
+      "archive/node_modules/@noctium/sdk/web"
     ]
   },
   "R14": {
@@ -1437,6 +1445,7 @@
     "requires": [
       "CHROME",
       "SDK_ARCHIVE",
+      "SDK_ARCHIVE_SHA256",
       "RECOVERY_PROVIDER"
     ]
   },

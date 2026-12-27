@@ -70,6 +70,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--host", action="append", choices=LOCAL, help="run only this host")
     parser.add_argument("--skip", action="append", default=[], choices=LOCAL)
+    parser.add_argument("--archive", type=Path, help="require the fresh Node package to match this archive")
     args = parser.parse_args()
     hosts = [host for host in args.host or LOCAL if host not in args.skip]
     needed = [name for host in hosts for name in REPLAY["PARAMETERS"][host]]
@@ -85,7 +86,14 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sdk-hosts.", dir=scratch) as directory:
         work = Path(directory)
         target = REPLAY["private_target"](work)
-        extra = ["--archive", pack(work)] if "node" in hosts else []
+        extra = []
+        if "node" in hosts:
+            archive = pack(work)
+            if args.archive:
+                if REPLAY["DIGEST"](archive) != REPLAY["DIGEST"](args.archive):
+                    sys.exit("fresh Node SDK differs from the supplied archive")
+                archive = args.archive.resolve(strict=True)
+            extra = ["--archive", archive]
         for host in hosts:
             env = apple_toolchain(work, TARGET) if host == "swift-ios-simulator" else {}
             try:

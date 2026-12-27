@@ -562,6 +562,22 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual([command[command.index("--target") + 1] for command, _ in runs if "--target" in command],
                          [target, target])
 
+    def test_the_node_rebuild_must_match_the_supplied_archive(self):
+        hosts = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-hosts.py"))
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            reviewed, fresh = work / "reviewed", work / "fresh"
+            reviewed.write_bytes(b"reviewed")
+            fresh.write_bytes(b"other")
+            with mock.patch.dict(hosts["main"].__globals__, pack=lambda _: fresh, REPORTS=work), \
+                    mock.patch.dict(hosts["REPLAY"]["AUDIT"], parameters=lambda _: None,
+                                    verified_bundle=lambda: None), \
+                    mock.patch.dict(os.environ), \
+                    mock.patch.object(sys, "argv", ["hosts", "--host", "node", "--archive", str(reviewed)]), \
+                    mock.patch.dict(hosts["main"].__globals__, run=mock.Mock(side_effect=AssertionError("ran host"))), \
+                    self.assertRaisesRegex(SystemExit, "differs from the supplied archive"):
+                hosts["main"]()
+
     def test_the_command_for_all_hosts_checks_parameters_before_it_packs(self):
         hosts = runpy.run_path(str(ROOT / "scripts/proofs/replay-sdk-hosts.py"))
         pack = mock.Mock(side_effect=AssertionError("packed"))

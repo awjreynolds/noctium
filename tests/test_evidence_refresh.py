@@ -68,6 +68,20 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertIn('export NOCTIUM_REPLAY_ADDON="$work/noctium_node.node"', setup)
         self.assertIn('bash sdk/node/build.sh "$NOCTIUM_REPLAY_ADDON"', setup)
 
+    def test_every_sdk_consumer_checks_the_archive_before_use(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        shell = RUN["DRIVER"].read_text()
+        check = shell.split('case "$step" in')[1]
+        consumers = {"R8", "R9d-ScalarWitness", "R9d-Staged-upgrade", "R9d-Counters",
+                     "R9d-All", "R13a", "R13c", "R14"}
+        self.assertEqual(set(check.split(")")[0].strip().split("|")), consumers)
+        for name in consumers:
+            self.assertTrue({"SDK_ARCHIVE", "SDK_ARCHIVE_SHA256"} <= set(graph[name]["requires"]))
+        self.assertIn('"$SDK_ARCHIVE_SHA256" "$SDK_ARCHIVE" | shasum -a 256 --check', check)
+        self.assertIn('proof replay-sdk-hosts --host rust --host node --archive "$SDK_ARCHIVE"', shell)
+        self.assertIn("archive/node_modules/@noctium/sdk/web", graph["R13a"]["products"])
+        self.assertIn('cmp "$SDK_ARCHIVE" "$work/../R13a.current/archive/sdk.tgz"', shell)
+
     def test_all_retained_records_have_owners_and_an_exact_review(self):
         gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
         groups = json.loads(gate["KEEP"].read_bytes())
