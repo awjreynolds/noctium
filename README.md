@@ -5,7 +5,6 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 <p align="center">
   <a href="https://github.com/awjreynolds/noctium/issues/94">Assurance roadmap</a> ·
   <a href="docs/compatibility/comparison.md">Capability comparison</a> ·
-  <a href="#openzeppelin-benchmark">Benchmark</a> ·
   <a href="#try-the-compiler">Quick start</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="https://awjreynolds.github.io/noctium/clients/">SDK guide</a> ·
@@ -175,4 +174,4 @@ A [confidential-token milestone](docs/development/confidential-token.md) now com
 
 To contribute, start with [CONTRIBUTING.md](CONTRIBUTING.md) for clone, Codex or Claude Code setup, and your first ticket. The [public issue map](https://github.com/awjreynolds/noctium/issues/1) tracks project work. The [documentation index](docs/README.md) connects authoring, runtime integration, proof reproduction and capability research.
 
-[MIT license](LICENSE) · [Security reporting](SECURITY.md) · [Shareable project card](docs/README.md#benchmark-graphic)
+[MIT license](LICENSE) · [Security reporting](SECURITY.md)
