@@ -29,3 +29,7 @@
 - Keep six workers moving when six independent assignments are available. Give each worker a distinct scope and coordinate shared builds.
 - Choose each worker's model explicitly. Use Luna for routine checks, evidence collection and documentation. Use Sol for engineering, debugging and integration. Reserve Astra for difficult proofs or difficult reviews.
 - Start workers with a focused handoff when model selection requires a fresh context. Avoid inheriting Astra High by default. Reassess the model when an assignment ends or changes scope.
+
+## Shift left
+
+When a person, a review or a late check catches a mistake, fix it, then ask what could have caught it earlier. Add the earliest check that works: type, then lint rule, then test, then CI. Show that the check fails without the fix. Write an instruction only for what a check cannot decide, and delete it once a check covers it.
