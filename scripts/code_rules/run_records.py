@@ -12,7 +12,7 @@ import subprocess
 
 from code_rules.hits import Hit
 from code_rules.native_rows import RECIPES, RECORDS, TABLE, WITHDRAWALS, native_row_hits
-from code_rules.replay_withdrawals import TABLE as REPLAY_TABLE, mask_approved_replay_withdrawals
+from code_rules.replay_withdrawals import TABLE as REPLAY_TABLE, mask_approved_replay_withdrawals, reviewed_replays
 from code_rules.tools import output
 from code_rules.withdrawn_rows import host_split
 from code_rules.withdrawn_rows import load as load_withdrawals
@@ -330,7 +330,9 @@ def relabelled_hits(root: Path, base: str) -> Iterator[Hit]:
             after = json.loads((root / new).read_text())
             manifest = load_withdrawals(root)
             rows, findings = mask_approved_replay_withdrawals(
-                start, before["rows"], after["rows"], manifest)
+                start, before["rows"], after["rows"], manifest,
+                reviewed_replays(json.loads((root / TABLE).read_bytes())["rows"],
+                                 after.get("revision"), before.get("revision")))
             yield from findings
             normalized = {**after, "rows": rows}
             for place in relabelled(before, normalized):

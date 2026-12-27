@@ -31,6 +31,19 @@ class NativeScope(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "domain withdrawal"):
                 gate["check_withdrawals"](rows, replay)
 
+    def test_a_resolved_withdrawal_requires_a_fresh_review(self):
+        check = gate["check_withdrawals"]
+        row = {"id": "A", "status": "accepted",
+               "result": {"revision": "new", "acceptance": {"commit": "new"}}}
+        entry = {"baseResultSha256": "old"}
+        manifest = {"baseRevision": gate["WITHDRAWAL_BASE"], "rows": {},
+                    "domainWithdrawals": {}, "resolved": {"A": entry}}
+        with patch.dict(check.__globals__, load_withdrawals=lambda _: manifest):
+            check([row], {"revision": "new"})
+            for change in (dict(acceptance={}), dict(revision="old")):
+                with self.assertRaisesRegex(ValueError, "fresh reviewed result"):
+                    check([{**row, "result": row["result"] | change}], {"revision": "new"})
+
     def test_rows_without_current_results_are_open(self):
         replay = json.loads(gate["REPLAY"].read_bytes())
         rows = {row["id"]: row for row in table["rows"]}

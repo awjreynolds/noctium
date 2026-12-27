@@ -1150,8 +1150,9 @@ class NativeWithdrawals(unittest.TestCase):
         self.assertEqual(manifest["baseRevision"], "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b")
         self.assertEqual(manifest["acceptedBaseRevisions"],
                          ["b71952b888f4c54958cf90e662497869383a73ec"])
-        e0_rows = {key: row for key, row in manifest["rows"].items() if "baseRevision" not in row}
-        b719_rows = {key: row for key, row in manifest["rows"].items() if "baseRevision" in row}
+        original = manifest["rows"] | manifest.get("resolved", {})
+        e0_rows = {key: row for key, row in original.items() if "baseRevision" not in row}
+        b719_rows = {key: row for key, row in original.items() if "baseRevision" in row}
         self.assertEqual(len(e0_rows), 173)
         self.assertEqual({row["baseStatus"] for row in e0_rows.values()}, {"accepted"})
         self.assertEqual({row["withdrawnStatus"] for row in e0_rows.values()},
@@ -1181,11 +1182,20 @@ class NativeWithdrawals(unittest.TestCase):
     def test_host_split_preserves_the_old_result_and_replay(self):
         base = WITHDRAWALS.HOST_BASE
         rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
-        replay = json.loads((ROOT / "docs/compatibility/native-220-replay.json").read_bytes())["rows"]
+        report = json.loads((ROOT / "docs/compatibility/native-220-replay.json").read_bytes())
+        replay = report["rows"]
+        reviewed = REPLAY_WITHDRAWALS.reviewed_replays(rows, report["revision"], "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee")
         old = {}
         for row in rows:
             key = row["id"]
             if key not in WITHDRAWALS.HOST_SPLITS:
+                continue
+            if key in reviewed:
+                self.assertNotIn("blockedBy", replay[key])
+                self.assertNotIn("awaitsReader", replay[key])
+                if key != "C-STDLIB-SHIELDEDBURNADDRESS":
+                    self.assertIn("history", replay[key])
+                old[key] = replay[key].get("history", {})
                 continue
             paused = row.get("pausedHosts", {})
             files = {**row["result"]["files"], **paused.get("files", {})}
@@ -1198,10 +1208,20 @@ class NativeWithdrawals(unittest.TestCase):
         self.assertEqual(len(old), 8)
         manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}
         mask = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals
-        self.assertEqual(mask(base, old, replay, manifest)[1], [])
-        for key in old:
+        self.assertEqual(mask(base, old, replay, manifest, reviewed)[1], [])
+        for key in old.keys() - (reviewed & {"C-STDLIB-SHIELDEDBURNADDRESS"}):
             edited = {**replay, key: {**replay[key], "history": {"steps": -1}}}
-            self.assertEqual(len(mask(base, old, edited, manifest)[1]), 1)
+            self.assertEqual(len(mask(base, old, edited, manifest, reviewed)[1]), 1)
+
+    def test_a_replayed_host_keeps_its_history_and_needs_new_review(self):
+        key = "C-ADT-COUNTER-READ"
+        result = {"revision": "now", "acceptance": {"commit": "now"}}
+        rows = [{"id": key, "status": "accepted", "result": result}]
+        select = REPLAY_WITHDRAWALS.reviewed_replays
+        self.assertEqual(select(rows, "now", "now"), set())
+        self.assertEqual(select(rows, "now", "old"), {key})
+        result["acceptance"]["commit"] = "old"
+        self.assertEqual(select(rows, "now", "old"), set())
 
     def test_only_a_listed_unchanged_result_can_lose_credit(self):
         base = "a" * 40

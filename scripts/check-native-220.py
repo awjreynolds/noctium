@@ -240,6 +240,13 @@ def check_withdrawals(rows, replay):
     if manifest["baseRevision"] != WITHDRAWAL_BASE:
         raise ValueError(f"withdrawal manifest has wrong base {manifest['baseRevision']}")
     current = {row["id"]: row for row in rows}
+    for key, item in manifest.get("resolved", {}).items():
+        row = current[key]
+        result = row["result"]
+        if (row["status"] != "accepted" or result_digest(result) == item["baseResultSha256"]
+                or result["revision"] != replay["revision"]
+                or result.get("acceptance", {}).get("commit") != replay["revision"]):
+            raise ValueError(f"{key} resolved withdrawal needs a fresh reviewed result")
     for key, item in manifest["domainWithdrawals"].items():
         row = current[key]
         if row["status"] != "needs evidence" or result_digest(row) != item["publishedRowSha256"]:

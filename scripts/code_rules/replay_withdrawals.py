@@ -7,7 +7,15 @@ STALE_STATE = "stale, needs a new receipt"
 STALE_REASON = "no current result is bound to this source revision; replay and review the row"
 
 
-def mask_approved_replay_withdrawals(base, baseline, current, manifest):
+def reviewed_replays(rows, revision, previous):
+    if revision == previous or not revision:
+        return set()
+    return {row["id"] for row in rows if row["status"] == "accepted"
+            and row["result"].get("revision") == revision
+            and row["result"].get("acceptance", {}).get("commit") == revision}
+
+
+def mask_approved_replay_withdrawals(base, baseline, current, manifest, reviewed=()):
     found = []
     masked = dict(current)
     accepted = {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}
@@ -16,6 +24,10 @@ def mask_approved_replay_withdrawals(base, baseline, current, manifest):
     if base == HOST_BASE:
         for key in HOST_SPLITS:
             old = baseline.get(key)
+            if key in reviewed and key != "C-ARTIFACT-HOST":
+                if key != "C-STDLIB-SHIELDEDBURNADDRESS" and current.get(key, {}).get("history") != old:
+                    found.append(Hit("relabelled-record", TABLE, 1, f"{key}: changed host replay history"))
+                continue
             state = "paused" if key == "C-ARTIFACT-HOST" else "needs replay"
             expected = {"state": state, "steps": 0, "receipts": {}, "history": old}
             if key == "C-STDLIB-SHIELDEDBURNADDRESS" and old:

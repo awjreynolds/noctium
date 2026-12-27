@@ -17,7 +17,8 @@ def result_digest(result):
 
 def load(root):
     value = json.loads((root / MANIFEST).read_bytes())
-    if set(value) != {"version", "baseRevision", "acceptedBaseRevisions", "rows", "domainWithdrawals"} or value["version"] != 1:
+    fields = {"version", "baseRevision", "acceptedBaseRevisions", "rows", "domainWithdrawals"}
+    if set(value) - {"resolved"} != fields or value["version"] != 1:
         raise ValueError(f"{MANIFEST} has unexpected fields")
     if not re.fullmatch(r"[0-9a-f]{40}", value["baseRevision"]):
         raise ValueError(f"{MANIFEST} has no base revision")
@@ -28,7 +29,10 @@ def load(root):
         raise ValueError(f"{MANIFEST} has bad accepted base revisions")
     if not isinstance(value["rows"], dict):
         raise ValueError(f"{MANIFEST} has no row map")
-    for key, row in value["rows"].items():
+    resolved = value.get("resolved", {})
+    if not isinstance(resolved, dict) or resolved.keys() & value["rows"].keys():
+        raise ValueError(f"{MANIFEST} has conflicting withdrawals")
+    for key, row in (value["rows"] | resolved).items():
         required = {"baseStatus", "withdrawnStatus", "baseSubjectSha256", "baseResultSha256"}
         if set(row) not in (required, required | {"baseRevision"}):
             raise ValueError(f"{MANIFEST} has unexpected fields for {key}")

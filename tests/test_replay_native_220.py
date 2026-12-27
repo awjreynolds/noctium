@@ -242,6 +242,7 @@ class States(unittest.TestCase):
             open_row = dict(native[1], status="needs evidence")
             replay["clear_completed_withdrawals"]([accepted, open_row], "a" * 40, path)
             self.assertEqual(json.loads(path.read_text())["rows"], {"C-ADT-CELL-WRITE": {}})
+            self.assertEqual(json.loads(path.read_text())["resolved"], {"C-ADT-CELL-READ": {}})
 
     def test_a_rebind_with_a_failed_row_records_it_and_fails(self):
         rebind = replay["rebind"]

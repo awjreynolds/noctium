@@ -172,7 +172,9 @@ def clear_completed_withdrawals(rows, revision, path=None):
         if (row and row.get("status") == "accepted" and result.get("revision") == revision
                 and result.get("subjectSha256") == GATE["subject"](row)):
             group = "rows" if key in manifest["rows"] else "domainWithdrawals"
-            del manifest[group][key]
+            prior = manifest[group].pop(key)
+            if group == "rows":
+                manifest.setdefault("resolved", {})[key] = prior
             removed = True
     if removed:
         write_json(path, manifest)
@@ -1912,7 +1914,9 @@ def rebind(arguments):
         clear_completed_withdrawals(inventory.table["rows"], revision)
     if STATUS.is_file():
         for key, prior in json.loads(STATUS.read_bytes())["rows"].items():
-            if key in states and "history" in prior:
+            if key in states and states[key]["state"] == prior.get("state") == "paused":
+                states[key] = prior
+            elif key in states and "history" in prior:
                 states[key]["history"] = prior["history"]
     write_json(STATUS, {"version": 1, "revision": revision, "rows": states})
     print(json.dumps(Counter(s["state"] for s in states.values())))
