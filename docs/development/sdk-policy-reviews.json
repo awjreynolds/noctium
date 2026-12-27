@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "reviewedRevision": "6cacb8db9db8464038aae712b7ff6d1b76090746",
-  "review": "Six separate agent reviews at 22a96a09f of source, specification, admitted inputs, observer and proof scope. One further agent read the changes from there to the reviewed revision. No mismatch found within the recorded scopes.",
+  "reviewedRevision": "a4ffaf9884b2e68cd2e72205d135ad453645dd3c",
+  "review": "A second model session reviewed the six SDK development profiles, compiler inventory, source and native proof exports, assumptions and policy declarations for this revision.",
   "releaseApproved": false,
   "exclusions": "No release sign-off, processor equivalence, host qualification, journal durability, timing, proof metadata or settlement assurance.",
-  "registrySha256": "8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275",
+  "registrySha256": "be9a2ffdb8ce5c55ea22cc0a69bfccf1aed90e418c28c642a54e33475964afb0",
   "operations": {
     "TypedWitness.ScalarWitness.claim": {
-      "profileSha256": "8c87e498c8d8ed611d6a4b335cfe49260f0d7edfe6412195c612c292ce03dffa",
+      "profileSha256": "15ddc76cebd4cc8eba64fb25a3eca93774291c8b82ae4dabe9767098f24572d1",
       "policies": [
         "Noctium.SDKScalarVerification.policy",
         "Noctium.SDKScalarVerification.policy"
@@ -24,7 +24,7 @@
       "limits": "The full schedule sends the seed twice. Neither lookup truth nor a relationship between seed and result follows. A pending cache read stops the schedule after one, two or four calls. Lookup assertions run last."
     },
     "TypedWitness.PairWitness.claim": {
-      "profileSha256": "e78b45ef9072760780978e320eb45bde074a9a2afa9a6171512093ddb2754336",
+      "profileSha256": "8f99fd3ebcf481605165998e79839f9a3793dfaec7ec16217d48608a5854a83d",
       "policies": [
         "Noctium.SDKPairWitnessVerification.policy",
         "Noctium.SDKPairWitnessVerification.policy"
@@ -41,7 +41,7 @@
       "limits": "The host model assumes an authorized provider, typed replies, an empty journal and staging permission. A false reply flag prevents staging."
     },
     "TypedWitness.PairCallArguments.claim": {
-      "profileSha256": "2b1dde7dc6912ecf655548e8b8614839c028dfea0d5469c03de8b9ab1a1ba498",
+      "profileSha256": "dd3e2cc9b3eb0fcd187170cc6c62a3e404d84ceda05d0d4e7961403aa5535bba",
       "policies": [
         "Noctium.SDKPairArgumentsVerification.policy",
         "Noctium.SDKPairArgumentsVerification.policy"
@@ -57,7 +57,7 @@
       "limits": "Decoded soundness requires HeaderMatches. Completeness constructs the header. The policy assumes supplied reply fields."
     },
     "TypedWitness.PairCaller.forward": {
-      "profileSha256": "37ec347f2231177038058a2ab249daa99dc5576365634845f652862ca1d129e2",
+      "profileSha256": "156ddd38996e8f6b9b37e5666138d846456427d9bdca63680e2476e7075e228b",
       "policies": [
         "Noctium.SDKPairCallerVerification.Functional",
         "Noctium.SDKPairCallerVerification.Privacy"
@@ -73,7 +73,7 @@
       "limits": "Decoded transfer requires HashAgrees. Inspection gives no guarantee of foreign execution, hiding or binding."
     },
     "ConstructorPreflight.inspect": {
-      "profileSha256": "20f2f0e7c01b549812a67f5e49420202e42a134e208e60a6cf4a73fbb32aa44b",
+      "profileSha256": "30d23ced24605f742785b8a5b3e6296b4e02a2079735e1b279fc14b2e56f826e",
       "policies": [
         "Noctium.SDKConstructorInspectVerification.policy",
         "Noctium.SDKConstructorInspectVerification.policy"
@@ -89,7 +89,7 @@
       "limits": "Decoded rejection proves no agreement on error text. The observer gives no secrecy across different amounts and assumes the prior state."
     },
     "ConstructorPreflight.constructor": {
-      "profileSha256": "477f021564f6387ed20cf55662174b93e3f67ce28c3d0f4ace8dc49759aa51ea",
+      "profileSha256": "562b62cebc58122210732c49c7da10cc7222c084f9833bb163ffd0dc6163ea7c",
       "policies": [
         "Noctium.SDKInitializerVerification.Functional",
         "Noctium.SDKInitializerVerification.Privacy"
