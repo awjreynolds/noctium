@@ -27,8 +27,9 @@ VERIFIERS = {"registerWithKey": "c" * 64} | {
     RUNNER["FUNDED_OPERATION_ENTRYPOINTS"][index]: verifier
     for _, index, verifier in RUNNER["FUNDED_DEPLOYMENTS"]}
 IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
-SOURCE_LISTING = b"".join(f"{path}\t{'e' * 40}\0".encode() for path in sorted(IDENTITY["SOURCES"]))
-COMPILER = hashlib.sha256(SOURCE_LISTING).hexdigest()
+SOURCE_FILES = {("Noctium/Test.lean" if path == "Noctium" else path): "e" * 40 for path in IDENTITY["SOURCES"]}
+SOURCE_LISTING = b"".join(f"100644 blob {blob}\t{path}\0".encode() for path, blob in sorted(SOURCE_FILES.items()))
+COMPILER = IDENTITY["identity"](SOURCE_FILES, SOURCE_FILES, "proof")
 
 
 def copied_root(root: Path) -> Path:
