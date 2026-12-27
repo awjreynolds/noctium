@@ -141,7 +141,13 @@ class UnrunLeanTests(unittest.TestCase):
             for name in check.every(graph)
         }
         unmet = {name: names - {check.TOKEN_FIXTURE} for name, names in needs.items()}
-        self.assertEqual({name: names for name, names in unmet.items() if names}, {})
+        counter = "scripts/proofs/CounterArtifactReaders.lean"
+        self.assertEqual({name: names for name, names in unmet.items() if names},
+                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}})
+        self.assertEqual(
+            [line.strip() for line in (check.ROOT / counter).read_text().splitlines() if "IO.getEnv" in line],
+            ['if let some dir ← IO.getEnv "NOCTIUM_COUNTER_ARTIFACTS" then checkCounterArtifacts dir'],
+        )
         self.assertTrue(list((check.ROOT / check.EXERCISES).glob("*.lean")))
 
     def test_a_prepared_file_needs_a_job_that_still_compiles_it(self):
@@ -203,6 +209,30 @@ class UnrunLeanTests(unittest.TestCase):
         ]:
             with self.subTest(code=code, errors=errors):
                 self.assertIsNotNone(check.problem("tests/A.lean", code, output, errors))
+
+    def cell_warnings(self, *cells):
+        return "".join(
+            f"tests/ImplicitDefaults.lean:9:0: warning: contract 'ImplicitDefaults' reads cell '{cell}', "
+            "but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.\n"
+            for cell in cells
+        )
+
+    def test_missing_cell_warning(self):
+        source = "tests/ImplicitDefaults.lean"
+        self.assertIsNone(check.problem(source, 0, self.cell_warnings("amount", "enabled"), []))
+        self.assertIsNotNone(check.problem(source, 0, "", []))
+        self.assertIsNotNone(check.problem(source, 0, self.cell_warnings("amount"), []))
+
+    def test_extra_cell_warning(self):
+        output = self.cell_warnings("amount", "enabled", "enabled")
+        self.assertIsNotNone(check.problem("tests/ImplicitDefaults.lean", 0, output, []))
+        self.assertIsNotNone(check.problem("examples/ImplicitDefaults.lean", 0,
+                                           self.cell_warnings("amount", "enabled"), []))
+
+    def test_changed_cell_warning(self):
+        for cells in [("amount", "other"), ("enabled", "amount")]:
+            with self.subTest(cells=cells):
+                self.assertIsNotNone(check.problem("tests/ImplicitDefaults.lean", 0, self.cell_warnings(*cells), []))
 
     def test_a_warning_is_a_wrong_result(self):
         unused = "tests/A.lean:4:2: warning: This simp argument is unused:\n  foo\n"
