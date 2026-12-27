@@ -326,4 +326,27 @@ theorem umul_agrees (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
               outputMaximum, ImpactDecimal.parseCanonical, ScalarNormalization.scalarCast,
               Bind.bind, Except.toOption, guard] <;> simp_all
 
+/-- Unsigned order agrees with the typed evaluator, rejections included. -/
+theorem ult_agrees {m n : Nat} (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
+    (run : Runner) (env : EvalEnv) (left : Expr (.uint m)) (right : Expr (.uint n))
+    (leftRaw rightRaw : Json)
+    (leftAdmitted : ScalarExpression left) (rightAdmitted : ScalarExpression right)
+    (leftAgrees : run env leftRaw =
+      (left.eval ctx env).toOption.map (Value.pack (.uint m)))
+    (rightAgrees : run env rightRaw =
+      (right.eval ctx env).toOption.map (Value.pack (.uint n))) :
+    evaluateNode ctx run env (.binary .less leftRaw rightRaw) =
+      ((Expr.ult left right).eval ctx env).toOption.map (Value.pack .bool) := by
+  simp only [evaluateNode, leftAgrees, rightAgrees, Expr.eval]
+  cases leftEval : left.eval ctx env with
+  | error reason => rfl
+  | ok a =>
+    cases rightEval : right.eval ctx env with
+    | error reason => rfl
+    | ok b =>
+      have leftCanonical := uint_value_canonical ctx modulus m left leftAdmitted a leftEval
+      have rightCanonical := uint_value_canonical ctx modulus n right rightAdmitted b rightEval
+      change unsignedLess ctx.modulus (.uint m a) (.uint n b) = some (.bool (decide (a < b)))
+      simp [unsignedLess, guard, leftCanonical, rightCanonical]
+
 end Noctium.Verification.ImpactArithmeticAgreement

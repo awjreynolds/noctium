@@ -319,6 +319,18 @@ theorem eval_totalize_inactive {ty : Ty} {expression : Expr ty}
     simp only [Expr.validate] at valid
     obtain ⟨result, evaluated⟩ := valueIH types env fresh inactive covers valid
     exact ⟨result, by simpa only [GuardedExpression.totalize, Expr.eval] using evaluated⟩
+  | ult left right _ _ leftIH rightIH =>
+    intro types env fresh inactive covers valid
+    simp only [Impact.expressionNames, List.mem_append, not_or] at fresh covers
+    simp only [Expr.validate, native, Bool.not_true, Bool.false_eq_true, ite_false,
+      bind_unit] at valid
+    obtain ⟨first, leftEval⟩ := leftIH types env fresh.1 inactive
+      (covers.mono fun _ => List.mem_append_left _) valid.2.1
+    obtain ⟨second, rightEval⟩ := rightIH types env fresh.2 inactive
+      (covers.mono fun _ => List.mem_append_right _) valid.2.2
+    exact ⟨_, by
+      simp only [GuardedExpression.totalize, Expr.eval, leftEval, rightEval]
+      rfl⟩
   | eq left right scalarType _ _ leftIH rightIH =>
     intro types env fresh inactive covers valid
     simp only [Impact.expressionNames, List.mem_append, not_or] at fresh covers

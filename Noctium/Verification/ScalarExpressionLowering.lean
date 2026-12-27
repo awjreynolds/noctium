@@ -3,6 +3,7 @@ import Noctium.Verification.ScalarExpressionAssert
 import Noctium.Verification.ScalarExpressionBoolCast
 import Noctium.Verification.ScalarExpressionCopy
 import Noctium.Verification.ScalarExpressionEquality
+import Noctium.Verification.ScalarExpressionLessThan
 import Noctium.Verification.ScalarExpressionLet
 import Noctium.Verification.ScalarExpressionNativeTree
 import Noctium.Verification.ScalarExpressionPoseidon
@@ -51,6 +52,8 @@ theorem lowerExpr_complete (expression : Expr ty) (admitted : ScalarExpression e
     exact complete_copyValue value valueSupported valueComplete
   | disclose span value _ valueComplete =>
     exact complete_disclose span value valueComplete
+  | ult left right leftSupported rightSupported leftComplete rightComplete =>
+    exact complete_ult left right leftSupported rightSupported leftComplete rightComplete
   | eq left right scalarType leftSupported rightSupported leftComplete rightComplete =>
     exact complete_scalar_eq left right scalarType leftSupported rightSupported leftComplete rightComplete
   | select condition yes no scalarType conditionSupported yesSupported noSupported

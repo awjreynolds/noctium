@@ -200,6 +200,10 @@ theorem Blind.lowerExpr {expression : Expr ty} (admitted : ScalarExpression expr
     simp only [Zkir.lowerExpr]
     exact .bind left fun _ => .bind right fun _ => .bind (.binary _ _ _) fun _ =>
       .bind (.constrainUnsigned _ _) fun _ => .of_pure _
+  | ult _ _ _ _ left right =>
+    simp only [Zkir.lowerExpr]
+    exact .bind left fun _ => .bind right fun _ => .bind .fresh fun _ =>
+      .bind (.emit _ _) fun _ => .of_pure _
   | cast value sourceType targetType _ value =>
     cases targetType <;> simp only [Zkir.lowerExpr]
     · exact .bind value fun _ => .of_pure _

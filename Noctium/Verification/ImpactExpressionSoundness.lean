@@ -86,6 +86,19 @@ private theorem Encoded.disclosed {expression : Expr ty} {raw : Json}
   | single bindings => exact .single (.disclose bindings)
   | sequence nonempty bindings => exact .sequence nonempty (.disclose bindings)
 
+open Elab Tactic in
+local macro "expand_expression_json" : tactic => do
+  let node (name : Name) := mkCIdent (mkPrivateNameCore `Noctium.NativeExpression name)
+  let expression := node `Noctium.NativeExpression.nativeExpressionJson
+  let binary := node `Noctium.NativeExpression.binaryJson
+  `(tactic| simp [NativeExpression.toJson, $expression:ident, $binary:ident])
+
+private theorem toJson_ult {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n)) :
+    NativeExpression.toJson (Expr.ult left right) = Json.mkObj [
+      ("tag", toJson ("ult" : String)), ("left", NativeExpression.toJson left),
+      ("right", NativeExpression.toJson right)] := by
+  expand_expression_json
+
 private theorem encoded_toJson {expression : Expr ty} (supported : ScalarExpression expression) :
     Encoded expression (NativeExpression.toJson expression) := by
   induction supported with
@@ -136,6 +149,9 @@ private theorem encoded_toJson {expression : Expr ty} (supported : ScalarExpress
   | disclose span value _ ihValue =>
     rw [NativeExpression.toJson_disclose]
     exact ihValue.disclosed span
+  | ult left right _ _ ihLeft ihRight =>
+    rw [toJson_ult]
+    apply Encoded.plain (tag := "ult") (.ult rfl ihLeft.matched ihRight.matched) rfl <;> decide
   | eq left right scalarType _ _ ihLeft ihRight =>
     rw [NativeExpression.toJson_eq]
     apply Encoded.plain (tag := "eq")

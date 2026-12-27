@@ -68,6 +68,10 @@ def certify {ty : Ty} (expression : Expr ty) :
   | .disclose span value => do
       let valueSupported ← certify value
       pure ⟨ScalarExpression.disclose span value valueSupported.down⟩
+  | .ult left right => do
+      let leftSupported ← certify left
+      let rightSupported ← certify right
+      pure ⟨ScalarExpression.ult left right leftSupported.down rightSupported.down⟩
   | @Expr.eq ty left right => do
       let scalarType ← type? ty
       let leftSupported ← certify left
@@ -108,6 +112,7 @@ theorem certify_complete {expression : Expr ty} (supported : ScalarExpression ex
   | uadd _ _ _ _ left right
   | usub _ _ _ _ left right
   | umul _ _ _ _ left right
+  | ult _ _ _ _ left right
   | assertE _ _ _ _ left right
   | poseidon2 _ _ _ _ _ left right =>
     obtain ⟨_, left⟩ := left

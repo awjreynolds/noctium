@@ -35,6 +35,10 @@ def evaluateNode (ctx : EvalContext) (run : Runner) (env : EvalEnv) : Node → O
       let a ← run env left
       let b ← run env right
       equal ctx.modulus a b
+  | .binary .less left right => do
+      let a ← run env left
+      let b ← run env right
+      unsignedLess ctx.modulus a b
   | .binary op left right => do
       let a ← run env left
       let b ← run env right

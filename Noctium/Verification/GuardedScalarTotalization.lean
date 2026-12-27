@@ -226,6 +226,14 @@ theorem eval_totalize_active {ty : Ty} (expression : Expr ty)
     simp [Noctium.Backend.Impact.expressionNames] at noShadow
     simp [GuardedExpression.totalize, Expr.eval,
       ihValue env noShadow guardEval]
+  | ult left right leftSupported rightSupported ihLeft ihRight =>
+    intro env noShadow guardEval
+    simp only [Noctium.Backend.Impact.expressionNames] at noShadow
+    have childrenNo := not_mem_append_parts guardName
+      (Noctium.Backend.Impact.expressionNames left)
+      (Noctium.Backend.Impact.expressionNames right) noShadow
+    simp [GuardedExpression.totalize, Expr.eval,
+      ihLeft env childrenNo.1 guardEval, ihRight env childrenNo.2 guardEval]
   | eq left right scalarType leftSupported rightSupported ihLeft ihRight =>
     intro env noShadow guardEval
     simp only [Noctium.Backend.Impact.expressionNames] at noShadow

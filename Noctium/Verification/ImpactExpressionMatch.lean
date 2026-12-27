@@ -83,6 +83,12 @@ inductive Matches : {ty : Ty} → Expr ty → Json → Prop where
   | disclose {ty : Ty} {span : SourceSpan} {value : Expr ty} {raw : Json}
       (valueMatches : Matches value raw) :
       Matches (.disclose span value) raw
+  | ult {m n : Nat} {left : Expr (.uint m)} {right : Expr (.uint n)}
+      {raw leftJson rightJson : Json}
+      (decoded : ImpactExpressionNode.decode raw =
+        .ok (.binary .less leftJson rightJson))
+      (leftMatches : Matches left leftJson) (rightMatches : Matches right rightJson) :
+      Matches (.ult left right) raw
   | eq {ty : Ty} {left right : Expr ty} {raw leftJson rightJson : Json}
       (decoded : ImpactExpressionNode.decode raw =
         .ok (.binary .eq leftJson rightJson))

@@ -58,6 +58,10 @@ theorem eval_agree_of_names (ctx : EvalContext) (expression : Expr ty)
     simp only [Impact.expressionNames, List.mem_append] at agrees
     simp only [Expr.eval, ihFirst left right (fun used member => agrees used (.inl member)),
       ihSecond left right (fun used member => agrees used (.inr member))]
+  | ult first second firstScope secondScope ihFirst ihSecond =>
+    simp only [Impact.expressionNames, List.mem_append] at agrees
+    simp only [Expr.eval, ihFirst left right (fun used member => agrees used (.inl member)),
+      ihSecond left right (fun used member => agrees used (.inr member))]
   | cast value sourceType targetType valueScope ihValue =>
     simp only [Impact.expressionNames] at agrees
     simp only [Expr.eval, ihValue left right agrees]
