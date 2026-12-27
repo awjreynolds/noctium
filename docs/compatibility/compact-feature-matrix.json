@@ -2296,7 +2296,6 @@
       ],
       "observedEvidence": [
         "Noctium/Frontend.lean",
-        "docs/development/native-localnet.md",
         "tests/WitnessVisibility.lean",
         "tests/compact/witness-visibility.mjs",
         "runtime/tests/witness_visibility.rs"
@@ -2924,7 +2923,7 @@
       "layer": "artifact",
       "surface": "ZKIR and proof/key artifacts",
       "noctiumStatus": "subset",
-      "notes": "Native key generation and local ledger execution exist for private claim, bounded scalars and one checkpoint operation. The selected 3.2.1 profile carries exact native revision and rejects mixed profiles. The checkpoint comparison binds rebuilt source, IR, plan and verifier key to one accepted Ledger 9 call and rejects a different operation key, profile and public statement. A fresh NativeCaller.lookup bundle at revision 54e68efd binds source, IR, plan and installed verifier to a finalized call at block 59748. A changed circuit payload fails authentication. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
+      "notes": "The checkpoint fixture records native key generation and local ledger execution. The selected 3.2.1 profile carries exact native revision and rejects mixed profiles. The checkpoint comparison binds rebuilt source, IR, plan and verifier key to one accepted Ledger 9 call and rejects a different operation key, profile and public statement. A fresh NativeCaller.lookup bundle at revision 54e68efd binds source, IR, plan and installed verifier to a finalized call at block 59748. A changed circuit payload fails authentication. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
       "source": [
         "reference",
         "release",
@@ -2936,7 +2935,6 @@
         "PROVENANCE"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md",
         "scripts/zkir/bootstrap-native.mjs",
         "docs/development/checkpoint-artifact-comparison.md",
         "tests/compact/checkpoint-artifact.mjs",
@@ -3121,7 +3119,6 @@
         "LEDGER"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md",
         "docs/development/native-checkpoint-localnet-receipt.json",
         "docs/development/native-checkpoint-partial-localnet-receipt.json",
         "docs/development/checkpoint-transcript-comparison.md",
@@ -3405,7 +3402,6 @@
         "HOST"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md",
         "docs/development/k7-host-recovery-receipt.json",
         "scripts/localnet/check-host-recovery.py",
         "tests/indexer-sdk-state-fixture.json",
@@ -3421,7 +3417,7 @@
       "layer": "noctium-extension",
       "surface": "Domain-tagged two-input Poseidon primitive",
       "noctiumStatus": "subset",
-      "notes": "Native primitive and claim proved. No inference of equivalence to generic transientHash, Merkle leaf hashing or Compact serialization.",
+      "notes": "The IR defines the native primitive. No inference of equivalence to generic transientHash, Merkle leaf hashing or Compact serialization.",
       "source": [
         "stdlib",
         "natives"
@@ -3431,8 +3427,7 @@
         "ZK"
       ],
       "observedEvidence": [
-        "Noctium/IR.lean",
-        "docs/development/native-localnet.md"
+        "Noctium/IR.lean"
       ],
       "equivalence": "unverified",
       "compared": {"compact": "none", "noctium": "source", "ledgerTargets": []},
@@ -4082,7 +4077,6 @@
         "tests/compact/opaque-cells.mjs",
         "Noctium/IR.lean",
         "Noctium/Backend/Impact.lean",
-        "docs/development/native-localnet.md",
         "tests/ByteAlignedUInt128Cell.lean",
         "tests/compact/ByteAlignedUInt128Cell.compact",
         "tests/compact/byte-aligned-uint128-cell.mjs",
@@ -4242,7 +4236,6 @@
         "tests/compact/opaque-cells.mjs",
         "Noctium/IR.lean",
         "Noctium/Backend/Impact.lean",
-        "docs/development/native-localnet.md",
         "tests/ByteAlignedUInt128Cell.lean",
         "tests/compact/ByteAlignedUInt128Cell.compact",
         "tests/compact/byte-aligned-uint128-cell.mjs",
