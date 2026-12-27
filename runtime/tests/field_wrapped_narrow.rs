@@ -33,7 +33,7 @@ fn wrapped_field_sum_narrows_to_exclusive_eleven() -> Result<()> {
     );
     assert_eq!(
         artifacts::digest(PLAN),
-        "d35d826911e53e189a3e75775433c5fe00cc7656d821cff14892eff331ab33da"
+        "87d93106a1f294cf65ebc6007b14899047aedb21913beb03e6d2e38f1c86c533"
     );
     assert_eq!(
         artifacts::digest(RELATION),

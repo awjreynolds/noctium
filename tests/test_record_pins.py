@@ -81,6 +81,21 @@ class RecordPins(unittest.TestCase):
         self.run_main("write", "claim-recovery", "--program", "auditor", "a" * 64, "--program", "rustTests", "b" * 64)
         self.assertEqual(json.loads(self.pins("claim-recovery").read_text())["auditor"], "a" * 64)
 
+    def test_native_drivers_pin_the_committed_inputs(self):
+        tests = ROOT / "runtime/tests"
+        for name in ("curve25519_reduce_64", "curve25519_scalar_arithmetic",
+                     "field_wrapped_narrow", "field_zero_range_cast"):
+            with self.subTest(driver=name):
+                folder = tests / "fixtures" / name.replace("_", "-") / "321"
+                plan, = folder.glob("*.impact.json")
+                driver = (tests / f"{name}.rs").read_text()
+                self.assertIn(str(plan.relative_to(tests)), driver)
+                self.assertIn(hashlib.sha256(plan.read_bytes()).hexdigest(), driver)
+        source = (ROOT / "examples/BoundedScalars.lean").read_bytes()
+        for name in ("bounded_scalars_proof_binding", "bounded_scalars_cost"):
+            with self.subTest(driver=name):
+                self.assertIn(hashlib.sha256(source).hexdigest(), (tests / f"{name}.rs").read_text())
+
     def test_the_committed_records_match_their_pins(self):
         with redirect_stdout(io.StringIO()), patch("sys.argv", ["record_pins.py", "check", "all"]):
             PINS["main"]()
