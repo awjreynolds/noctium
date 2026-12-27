@@ -116,3 +116,15 @@ def add_unknown_field(directory: Path) -> None:
     """Add one field to each compiled ledger plan."""
     for path in directory.rglob("*.impact.json"):
         path.write_text(json.dumps(json.loads(path.read_text()) | {"unknownField": None}))
+
+
+def change_entrypoint(path: Path) -> None:
+    """Change the entrypoint without changing the serialization of any other field."""
+    text = path.read_text()
+    plan = json.loads(text)
+    name = plan["entrypoint"]
+    replacement = name + "_changed"
+    changed = text.replace(f'"entrypoint":"{name}"', f'"entrypoint":"{replacement}"', 1)
+    if json.loads(changed) != plan | {"entrypoint": replacement}:
+        raise ValueError(f"failed to change the entrypoint in {path}")
+    path.write_text(changed)
