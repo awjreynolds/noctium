@@ -3030,6 +3030,10 @@ where
       _root_.Bool.true
     | _ => _root_.Bool.false
 
+private def withContractAddresses (refs : List (String × Name)) (traces : List (String × LeafTrace)) :
+    List (String × LeafTrace) :=
+  refs.map (fun (name, _) => (name, .ofRole (.nominal .contractAddress))) ++ traces
+
 private def namedTraces (env : Bindings) (traces : List (String × LeafTrace)) : NamedTraces :=
   env.map fun (name, type, _) => (name, (traces.lookup name).getD .raw, some type)
 
@@ -3266,7 +3270,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
                 return ((), ← `(Noctium.Expr.bool Bool.true))).2
           | _ =>
             constraints := constraints.push (← `(Noctium.Expr.eq $value $value))
-        traces := (id.getId.toString, (← leafTrace (namedTraces env traces) source).1) :: traces
+        traces := (id.getId.toString, (← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) source).1) :: traces
         env := (id.getId.toString, t, value) :: env
         nominalEnv := bindCircuitNominal nominalEnv id.getId.toString sourceType.nominalUInt
         nominalEnumEnv := bindNominalEnum nominalEnumEnv id.getId.toString sourceType.nominalEnum
@@ -3286,7 +3290,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let tt ← tyTerm t
-        let (trace, _) ← leafTrace (namedTraces env traces) value
+        let (trace, _) ← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) value
         unless trace matches .raw do
           outputTraces := (id.getId.toString, trace) :: outputTraces
         let value ← authorizeCommitmentOutput value inputInfo publicInputInfo sourceNames
@@ -3460,6 +3464,9 @@ private structure EntryEffects where
   callerValues : List (TSyntax `term) := []
   ownAddresses : List (TSyntax `term) := []
 
+private def EntryEffects.addressTraces (state : EntryEffects) : List (String × LeafTrace) :=
+  withContractAddresses state.contractRefBindings state.traces
+
 private def elaborateLedgerFieldValues (state : EntryEffects) (payload : TSyntax `nlleaves)
     (fields : List (String × Ty)) (fieldTypes : List (String × CircuitSourceType) := []) :
     CommandElabM (TSyntax `term) := do
@@ -3588,7 +3595,7 @@ private def checkedMapValue (state : EntryEffects) (storage : TSyntax `ident)
 /-- The address type of an expression, or `none` for raw Bytes32. -/
 private def nominalBytes32Of (state : EntryEffects) (expression : TSyntax `nlexpr)
     (operation : String) : CommandElabM (Option NominalBytes32) := do
-  match (← leafTrace (namedTraces state.env state.traces) expression).1.role with
+  match (← leafTrace (namedTraces state.env state.addressTraces) expression).1.role with
   | .nominal type => pure (some type)
   | .raw => pure none
   | .undetermined => throwErrorAt expression
@@ -4869,7 +4876,7 @@ private def EntryEffects.takeCoin (state : EntryEffects) (name : TSyntax `ident)
       | throwErrorAt name "coin '{key}' is not in scope"
     pure value
   let [nonce, color, amount] := values | throwErrorAt name "invalid coin '{key}'"
-  let trace := fun field => (state.traces.lookup s!"{key}_{field}").getD .raw
+  let trace := fun field => (state.addressTraces.lookup s!"{key}_{field}").getD .raw
   let everyPath := condition.isNone || (conditionName.isSome && conditionName == binding.condition)
   pure (if everyPath then state.dropUnused key else state,
     {nonce, color, amount, nonceTrace := trace "nonce", colorTrace := trace "color",
@@ -5037,7 +5044,7 @@ private def elaborateReceiveCoin (state : EntryEffects) (span guard : TSyntax `t
     | `(nlledgervalue| $value:nlexpr) => offeredCoinFields state value pure
     | `(nlledgervalue| $payload:nlleaves) => pure ([], ← leafExpressions payload)
     | _ => throwErrorAt offered "expected an offered coin"
-  let coin ← plainCoinTerms (bindings ++ state.env) state.traces values offered
+  let coin ← plainCoinTerms (bindings ++ state.env) state.addressTraces values offered
   let state := {state with callerValues := bindings.map (·.2.2) ++ state.callerValues}
   let anyColor ← match accepted with
     | `(nlexpr| $name:ident) => do
@@ -5068,7 +5075,7 @@ private def elaborateSendCoin (state : EntryEffects) (span guard : TSyntax `term
   let whole := match amount with
     | `(nlexpr| $field:ident) => field.getId.toString == s!"{name.getId}_value"
     | _ => _root_.Bool.false
-  let (amountTrace, _) ← leafTrace (namedTraces state.env state.traces) amount
+  let (amountTrace, _) ← leafTrace (namedTraces state.env state.addressTraces) amount
   let amount ← checkedExpression state.env amount (.uint coinMaximum)
   let recipient ← coinRecipient state recipient
   let (state, coin) ← state.takeSpendable name
@@ -5118,7 +5125,7 @@ private def elaborateMintCoin (state : EntryEffects) (span guard : TSyntax `term
   let domainValue ← checkedExpression state.env domain (.bytes 32)
   let amountSource := amount
   let amount ← checkedExpression state.env amount (.uint (2 ^ 64 - 1))
-  let names := namedTraces state.env state.traces
+  let names := namedTraces state.env state.addressTraces
   let (nonceTrace, _) ← leafTrace names nonce
   let (amountTrace, _) ← leafTrace names amountSource
   let nonce ← checkedExpression state.env nonce (.bytes 32)
@@ -6080,7 +6087,7 @@ private def elaborateEntryEffect (schema : List (String × StateKind))
       $recipient:nlcoinrecipient) as $result:ident) =>
     elaborateMintCoin state span guard domain amount nonce (some recipient) result
   | `(nleffect| knownCoin($record:nlleaves) as $result:ident) =>
-    state.bindCoin result (← plainCoinTerms state.env state.traces (← leafExpressions record) record)
+    state.bindCoin result (← plainCoinTerms state.env state.addressTraces (← leafExpressions record) record)
       {owned := _root_.Bool.true} _root_.Bool.false
   | `(nleffect| $word:ident $coin:ident) =>
     unless word.getId == `discard do throwErrorAt word "unknown statement '{word.getId}'"
@@ -6104,7 +6111,7 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
     else do
       let (ty, value, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings source
       pure (ty, value, ordinal, none)
-  let (trace, _) ← leafTrace (namedTraces state.env state.traces) source
+  let (trace, _) ← leafTrace (namedTraces state.env state.addressTraces) source
   let bound := {state with
     env := (name, ty, value) :: state.env
     nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
@@ -6150,7 +6157,7 @@ private def bindLedgerIteration (state : EntryEffects) (id : Ident) (item : Nat 
       | throwErrorAt id "ledger loop requires a readable input field"
     let ordinal := (state.nominalUIntBindings.lookup field).join
     let nominal := (state.nominalFieldBindings.lookup field).join
-    let trace := (state.traces.lookup field).getD .raw
+    let trace := (state.addressTraces.lookup field).getD .raw
     return {state with
       env := (name, ty, term) :: state.env
       nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
@@ -6297,7 +6304,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
         let value ← checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
           (← `(nlexpr| $arg:ident)) ty state.nominalFieldBindings
         bindings := (param, ty.type, value) :: bindings
-        traces := (param, (state.traces.lookup arg.getId.toString).getD .raw) :: traces
+        traces := (param, (state.addressTraces.lookup arg.getId.toString).getD .raw) :: traces
       let after ← elaborateStatements schema parent (depth + 1) fn.body {state with
         env := bindings
         sequences := []
