@@ -381,7 +381,7 @@ class Bundles(unittest.TestCase):
                              "circuitSha256": CIRCUIT, "impactPlanSha256": PLAN}}
         with patch.dict(SCOPE, program_record=lambda _: {"path": "p"}):
             rows = {"C-ADT-COUNTER-INCREMENT": ["tip"]}
-            value = live["receipt"]({"test": "t", "rows": rows}, "0" * 40, SimpleNamespace(runtime=OTHER),
+            value = live["receipt"]({"test": "t", "rows": rows}, "0" * 40, SimpleNamespace(live_compiled=OTHER),
                                     artifacts, observed(CALL), {"transactionId": CALL})
         self.assertEqual(value["rows"], rows)
         emitted = {CIRCUIT: [source, "A.tip.zkir"], PLAN: [source, "A.tip.impact.json"]}
@@ -405,7 +405,7 @@ class Runs(unittest.TestCase):
 
     def attempt(self, report, seen, recorded=None, **changes):
         with tempfile.TemporaryDirectory() as folder:
-            runner = SimpleNamespace(scratch=folder, runtime=OTHER)
+            runner = SimpleNamespace(scratch=folder, live_compiled=OTHER)
             recipe = {"test": "t", "entries": {"tip": "s#e"}, "expect": {}, "prefix": "X",
                       **changes}
             content = json.dumps({"compiler": {"sourceDigest": PLAN}}).encode()
@@ -533,6 +533,41 @@ class Runs(unittest.TestCase):
         self.assertEqual(written[0]["report"]["network"], "preview")
 
 
+class RunInputs(unittest.TestCase):
+    def test_compiler_and_open_log_refuse_a_missing_read(self):
+        inputs = live["live_inputs"]
+        recipe = {"entries": {}}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for check in (lambda: inputs.check_compiled(root, {"a": recipe}, {"omitted"}),
+                          lambda: inputs.check_trace(root, recipe, {"omitted": OTHER}, root / "cache")):
+                with self.assertRaisesRegex(ValueError, "unlisted live inputs.*omitted"):
+                    check()
+
+    def test_compiled_and_read_files_follow_each_program(self):
+        inputs = live["live_inputs"]
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "runtime/tests").mkdir(parents=True)
+            (root / "tests").mkdir()
+            (root / "runtime/tests/a.rs").write_text(
+                'include_bytes!("../../compiled"); std::fs::read("../tests/read.json");')
+            (root / "runtime/tests/b.rs").write_text('std::fs::read("../tests/unread.json");')
+            for name in ("compiled", "tests/read.json", "tests/unread.json"):
+                (root / name).write_text("before")
+            recipe = {"program": "a", "entries": {}}
+
+            def runtime():
+                paths = inputs.run_files(root, recipe, {})
+                return {name: (root / name).read_bytes() for name in paths}
+            original = runtime()
+            for name in ("compiled", "tests/read.json", "tests/unread.json"):
+                with self.subTest(name=name):
+                    (root / name).write_text("after")
+                    self.assertEqual(original == runtime(), name == "tests/unread.json")
+                    (root / name).write_text("before")
+
+
 class Phases(unittest.TestCase):
     """`--prepare` builds without a node, and `--prepared` runs exactly what it built."""
 
@@ -554,7 +589,7 @@ class Phases(unittest.TestCase):
                         compiled_in=lambda: {"a"}, disposable_ledger=ledger,
                         program_record=lambda _: {"sha256": program},
                         repeat=lambda used, name, *rest: steps.append(name)
-                        or self.assertEqual(used.runtime, "runtime")), \
+                        or self.assertEqual(used.live_compiled, [compiled, str(ROOT / "a")])), \
                 redirect_stdout(io.StringIO()):
             live["run"](options, {name: {} for name in names})
         return steps
@@ -595,8 +630,8 @@ class Processes(unittest.TestCase):
             program.write_text(f"#!{sys.executable}\n{script}\n")
             program.chmod(0o700)
             with patch.dict(live["replay"], programs_for=lambda *_: {"--lib": {"path": str(program)}},
-                            exact_tests=lambda _, names: names):
-                return live["run_test"]({"test": "t", **recipe}, {"cache": "/c"}, folder,
+                            exact_tests=lambda _, names: names, recording=lambda _: {}, opened_files=lambda _: {}):
+                return live["run_test"]({"test": "t", "entries": {}, **recipe}, {"cache": "/c"}, folder,
                                         Path(folder) / "logs/t.log")
 
     def test_longer_or_missing_test_names_do_not_count(self):
@@ -726,7 +761,8 @@ class Processes(unittest.TestCase):
         tools = {**live["replay"], "Inventory": lambda: None, "Runner": lambda *_: BUILT,
                  "committed_revision": committed, "write_json": lambda *_: None}
         with patch.dict(SCOPE, replay=tools, clean_runtime=lambda: None, prepare=lambda *_: None,
-                        compiled_in=lambda: {KEY_RECEIPT, "runtime/src/lib.rs"}):
+                        compiled_in=lambda: {KEY_RECEIPT, "runtime/src/lib.rs"}), patch.object(
+                            live["live_inputs"], "check_compiled"):
             live["run"](SimpleNamespace(draft=False, prepare=True, prepared=False), {})
         self.assertEqual(asked, [set(RECIPES), set(RECIPES) - {KEY_RECEIPT}])
 

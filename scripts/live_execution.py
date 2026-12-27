@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from execution_identity import reusable_run
+from live_inputs import run_files
 
 BASE = {"abi", "source", "circuit", "plan", "metadata", "profile", "toolchain", "proverKey", "verifierKey"}
 WITNESS = {"witnessBinding", "witnessControl"}
@@ -162,7 +163,8 @@ def subject_for(name, recipe, built, cache, runner, live, ledger=FRESH_LEDGER):
     manifests = {label: item["manifestSha256"] for label, (_, item) in built.items()}
     return {
         "compiler": compiler, "runtimeBinary": live["program_record"](recipe)["sha256"],
-        "runtimeInputs": runner.runtime, "sourceClosure": replay["digest_files"](sources),
+        "runtimeInputs": replay["digest_files"](root / f for f in run_files(root, recipe, {})),
+        "sourceClosure": replay["digest_files"](sources),
         "test": digest(recipe["test"]), "recipe": recipe_digest(recipe, manifests),
         "driver": replay["digest_files"](root / f for f in drivers), "parameters": digest([parameters, other]),
         "profile": replay["digest_path"](root / replay["PROFILE"]), "nodeImage": digest([chain["NODE_IMAGE"], chain["RELAY_IMAGE"], chain["INDEXER_IMAGE"] if recipe.get("indexer") else None]),

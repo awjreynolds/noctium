@@ -270,9 +270,12 @@ def run_test(recipe, names, scratch, log):
     command = client_command(recipe, names, scratch) if "client" in recipe else \
         test_command(recipe)
     folder = ROOT if "client" in recipe else ROOT / "runtime"
+    trace = log.with_suffix(".opened")
+    trace.parent.mkdir(parents=True, exist_ok=True)
+    trace.unlink(missing_ok=True)
     result = subprocess.run(
         command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        env={**os.environ, "MIDNIGHT_PP": names["cache"], **environment(recipe, names),
+        env={**os.environ, "MIDNIGHT_PP": names["cache"], **environment(recipe, names), **replay["recording"](trace),
              "CARGO_MANIFEST_DIR": str(ROOT / "runtime")},
         text=True, check=False, timeout=1500)
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -285,6 +288,10 @@ def run_test(recipe, names, scratch, log):
         passed = sorted(passed_names) == sorted(chosen) and counts == [str(len(chosen))]
     if result.returncode or not passed:
         raise ReplayError(f"{test} failed; see {log}\n{result.stdout[-1500:]}")
+    try:
+        live_inputs.check_trace(ROOT, recipe, replay["opened_files"](trace), Path(names["cache"]))
+    except ValueError as error:
+        raise ReplayError(str(error)) from error
     reports = test_reports(result.stdout)
     if not reports:
         raise ReplayError(f"{test} printed no report; see {log}")
@@ -588,7 +595,7 @@ def receipt(recipe, revision, runner, artifacts, observed, report):
         "schemaVersion": 2, "source": sources,
         "sourceSha256": {name: replay["digest_path"](ROOT / name) for name in sources},
         "revision": revision,
-        "runtimeSources": {"sha256": runner.runtime, "note": RUNTIME_NOTE},
+        "runtimeSources": {"sha256": runner.live_compiled, "note": RUNTIME_NOTE},
         "program": program_record(recipe),
         "recordedOn": datetime.date.today().isoformat(), "test": recipe["test"],
         "target": PROFILE, "nodeImage": NODE_IMAGE,
@@ -732,6 +739,7 @@ def refresh_one(runner, name, recipe, arguments, unchanged):
 
 def prepare(runner, recipes):
     """Build every bundle and test program before a ledger starts."""
+    programs = {}
     for recipe in recipes.values():
         for label in recipe["entries"]:
             bundle(runner, recipe, label)
@@ -740,7 +748,9 @@ def prepare(runner, recipes):
             subprocess.run([replay["real_tool"]("cargo"), "+1.100.0", "build", *CLIENT],
                            cwd=ROOT, check=True, capture_output=True)
         else:
-            test_command(recipe)
+            executable = Path(test_command(recipe)[0])
+            live_inputs.require_listed(replay["compiled_files"](executable),
+                                       live_inputs.run_files(ROOT, recipe, programs))
 
 
 def compiled_in():
@@ -765,7 +775,7 @@ def write_prepared(runner, recipes, revision, included):
     """Record what `--prepare` built, for a later start with `--prepared`."""
     programs = {name: program_record(recipe) for name, recipe in recipes.items()}
     replay["write_json"](replay["STATE"] / "prepared.json", {
-        "revision": revision, "compiler": runner.compiler, "runtime": runner.runtime,
+        "revision": revision, "compiler": runner.compiler,
         "compiledIn": sorted(included), "compiledDigest": compiled_digest(included),
         "programs": programs})
 
@@ -774,7 +784,7 @@ def read_prepared(runner, recipes, revision):
     """Return the files that `--prepare` compiled in, if its programs and sources are current.
 
     A test also reads recorded runs, and an earlier part of the batch may have replaced one.
-    So only the compiled files must be unchanged, and the run keeps the digest of the build.
+    Only the compiled files must be unchanged.
     """
     replay["own_cargo_target"]()
     path = replay["STATE"] / "prepared.json"
@@ -790,7 +800,6 @@ def read_prepared(runner, recipes, revision):
     if other := [name for name, recipe in recipes.items()
                  if program_record(recipe) != built["programs"][name]]:
         raise ReplayError(f"another program replaced the prepared one of {other}")
-    runner.runtime = built["runtime"]
     return set(built["compiledIn"])
 
 
@@ -817,6 +826,9 @@ def run(arguments, recipes):
             clean_runtime()
             prepare(runner, recipes)
             included = compiled_in()
+        runner.live_compiled = compiled_digest(included)
+        if not arguments.draft:
+            live_inputs.check_compiled(ROOT, recipes, included)
         # But a receipt that a program compiles in changes that program. It must be committed
         # before the build, and this run records it last.
         results -= included
@@ -881,5 +893,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except ReplayError as error:
+    except (ReplayError, ValueError) as error:
         sys.exit(str(error))

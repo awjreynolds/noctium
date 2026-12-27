@@ -27,6 +27,8 @@ def program_files(root, target):
     for folder in folders:
         files.update(p for p in (runtime / folder).rglob("*") if p.is_file())
     found = {str(p.relative_to(root)) for p in files}
+    if target == "deployment_audit":
+        found.add("scripts/compiler_identity.py")
     for path in files:
         if path.suffix != ".rs":
             continue
@@ -77,3 +79,16 @@ def check_order(root, graph, order):
 
 def run_order(name):
     return (name != INDEXER_REFERENCE, name)
+
+
+def check_compiled(root, recipes, compiled):
+    programs = {}
+    listed = set().union(*(run_files(root, recipe, programs) for recipe in recipes.values()))
+    require_listed(compiled, listed)
+
+
+def check_trace(root, recipe, opened, cache):
+    listed = run_files(root, recipe, {})
+    parameters = cache.resolve()
+    require_listed((name for name in opened
+                    if not (root / name).resolve().is_relative_to(parameters)), listed)
