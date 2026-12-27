@@ -388,7 +388,15 @@ case "$step" in
     proof replay-confidential-token-full-bundles --output "$work/bundles"
     bash "$P/replay-inspect-payment-cost.sh"
     bash "$P/replay-mint-caller-native.sh"
-    proof check-named-sdk-readbacks "$work/../R8.current/report" ;;
+    proof check-named-sdk-readbacks "$work/../R8.current/report"
+    require_input NOCTIUM_PROOF_SERVER
+    [[ "$NOCTIUM_PROOF_SERVER" =~ ^http://127\.0\.0\.1:[0-9]+/?$ ]]
+    "$compiler" compile tests/HelperSource.lean --target "$target" --output "$work/helpers"
+    for name in helperDirect helperComposed; do
+      build/zkir/bin/zkir compile "$work/helpers/$name.zkir" "$work/helpers/$name.prover" "$work/helpers/$name.verifier"
+    done
+    measure '"identicalNativeRelations": true' node tests/helpers/qualify.mjs "$work/helpers" prove "$NOCTIUM_TYPED_WITNESS_BUNDLE/keys/entrypoint.verifier"
+    cp "$work/helpers/helper-prove-evidence.json" "$1" ;;
   R13a)
     mkdir "$work/archive"
     bash "$T/prepare-replay-build.sh" "$work/archive" "$SDK_ARCHIVE" ;;

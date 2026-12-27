@@ -82,6 +82,18 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertIn("archive/node_modules/@noctium/sdk/web", graph["R13a"]["products"])
         self.assertIn('cmp "$SDK_ARCHIVE" "$work/../R13a.current/archive/sdk.tgz"', shell)
 
+    def test_r13c_refreshes_both_helper_proofs_with_another_verifier(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        step = RUN["DRIVER"].read_text().split("  R13c)")[1].split(";;")[0]
+        self.assertIn("NOCTIUM_PROOF_SERVER", graph["R13c"]["requires"])
+        self.assertEqual(graph["R13c"]["outputs"], ["tests/helpers/helper-prove-evidence.json"])
+        ordered = ['require_input NOCTIUM_PROOF_SERVER', 'compile tests/HelperSource.lean',
+                   'for name in helperDirect helperComposed', 'build/zkir/bin/zkir compile',
+                   'node tests/helpers/qualify.mjs "$work/helpers" prove "$NOCTIUM_TYPED_WITNESS_BUNDLE/keys/entrypoint.verifier"',
+                   'cp "$work/helpers/helper-prove-evidence.json" "$1"']
+        positions = [step.index(item) for item in ordered]
+        self.assertEqual(positions, sorted(positions))
+
     def test_all_retained_records_have_owners_and_an_exact_review(self):
         gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
         groups = json.loads(gate["KEEP"].read_bytes())

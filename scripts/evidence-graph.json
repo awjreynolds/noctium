@@ -1411,7 +1411,8 @@
       "SDK_ARCHIVE_SHA256",
       "SDK_RUNTIME",
       "SDK_RUNTIME_SHA256",
-      "CHROME"
+      "CHROME",
+      "NOCTIUM_PROOF_SERVER"
     ],
     "measures": true
   },
