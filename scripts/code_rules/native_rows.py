@@ -9,16 +9,24 @@ import re
 
 from code_rules.hits import Hit
 from code_rules.tools import output
+from code_rules.withdrawn_rows import load as load_withdrawals
+from code_rules.withdrawn_rows import problems as withdrawal_problems
 from native_220_receipts import digest_content
 
 TABLE = "docs/compatibility/native-220.json"
 RECIPES = "docs/compatibility/native-220-recipes.json"
 RECORDS = {f"docs/compatibility/native-{name}.json"
            for name in ("observations", "collections", "language", "sums", "values")}
+WITHDRAWALS = "scripts/code_rules/withdrawn-rows.json"
 
 
 def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
     """A changed accepted row needs the reviewed wording, checks and inputs of its own run."""
+    manifest_path = root / WITHDRAWALS
+    withdrawals = load_withdrawals(root) if manifest_path.is_file() else {
+        "baseRevision": base, "acceptedBaseRevisions": [], "rows": {}
+    }
+
     @cache
     def read(revision, name):
         if revision is None:
@@ -28,6 +36,9 @@ def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
     @cache
     def rows(revision):
         return {row["id"]: row for row in read(revision, TABLE)["rows"]}
+
+    for reason in withdrawal_problems(base, rows(base), rows(None), withdrawals):
+        yield Hit("relabelled-record", TABLE, 1, reason)
 
     def subject(revision, key, record):
         row = rows(revision).get(key, {})
@@ -59,13 +70,16 @@ def native_row_hits(root: Path, base: str) -> Iterator[Hit]:
             return "missing result record"
         current = read(None, record)
         seen = current["observations"].get(key, {})
+        if (key in withdrawals["rows"] and row["status"] == withdrawals["rows"][key]["withdrawnStatus"]
+                and result == old):
+            return None
         if row == previous and subject(None, key, record) == subject(base, key, record) and (
                 seen == read(base, record)["observations"].get(key)):
             return None
         if seen.get("passed") is not (row["status"] == "accepted"):
             return "observation disagrees with status"
-        if row["status"] == "needs evidence" and result == old:
-            return None
+        if row["status"] == "needs evidence" and result == old and row["status"] != previous.get("status"):
+            return "credit loss has no withdrawal entry"
         revision = result.get("revision")
         if not revision or revision == old.get("revision") or revision != current.get("revision"):
             return "missing or stale run revision"

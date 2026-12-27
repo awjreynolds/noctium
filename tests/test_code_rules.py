@@ -23,6 +23,8 @@ CHECK = runpy.run_path(str(ROOT / "scripts/check-code-rules.py"))
 TOOLS = importlib.import_module("code_rules.tools")
 CARGO = importlib.import_module("code_rules.cargo")
 RUNS = importlib.import_module("code_rules.run_records")
+WITHDRAWALS = importlib.import_module("code_rules.withdrawn_rows")
+REPLAY_WITHDRAWALS = importlib.import_module("code_rules.replay_withdrawals")
 LEAN = importlib.import_module("code_rules.lean")
 SOURCES = importlib.import_module("code_rules.sources")
 SWITCH_OFF = "-".join(("ast-grep", "ignore"))
@@ -660,12 +662,22 @@ class ProjectChecks(unittest.TestCase):
 
     def report(self, versions: str, unrun: str, suites: str = "") -> list[tuple[str, str]]:
         with tempfile.TemporaryDirectory() as directory:
-            scripts = Path(directory) / "scripts"
+            root = Path(directory)
+            scripts = root / "scripts"
             scripts.mkdir()
             (scripts / "check-midnight-versions.py").write_text(versions)
             (scripts / "list-unrun-tests.py").write_text(unrun)
             (scripts / "check-runtime-suites.py").write_text(suites)
-            return [(hit.rule, hit.path) for hit in TOOLS.project_hits(Path(directory))]
+            manifest_path = ROOT / "scripts/code_rules/paused-workflow-gaps.json"
+            manifest = json.loads(manifest_path.read_bytes())
+            for name in [*manifest["files"], *(row["path"] for row in manifest["rustTests"])]:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            destination = root / "scripts/code_rules/paused-workflow-gaps.json"
+            destination.parent.mkdir(parents=True)
+            destination.write_bytes(manifest_path.read_bytes())
+            return [(hit.rule, hit.path) for hit in TOOLS.project_hits(root)]
 
     def test_reports_become_hits(self):
         versions = 'print("a/b.toml: zkir 9 is not a listed release")\nraise SystemExit(1)\n'
@@ -993,6 +1005,8 @@ class RunRecords(unittest.TestCase):
             git("commit", "-m", "changed base", "--", paths[0])
             (root / paths[0]).write_bytes(new)
             self.assertEqual(hits(), [paths[0]])
+
+
             git("commit", "-am", "reviewed files now on main")
             with contextlib.redirect_stdout(io.StringIO()) as messages:
                 self.assertEqual(hits(), [])
@@ -1115,6 +1129,181 @@ class RunRecords(unittest.TestCase):
                 list(RUNS.relabelled_hits(root, "gone"))
         names = ("edited", "new", "twin")
         self.assertEqual(hits, [(f"docs/development/{name}.json", "command") for name in names])
+
+
+class NativeWithdrawals(unittest.TestCase):
+    def test_withdrawal_list_names_the_exact_base_and_rows(self):
+        manifest = WITHDRAWALS.load(ROOT)
+        self.assertEqual(manifest["baseRevision"], "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b")
+        self.assertEqual(manifest["acceptedBaseRevisions"],
+                         ["b71952b888f4c54958cf90e662497869383a73ec"])
+        e0_rows = {key: row for key, row in manifest["rows"].items() if "baseRevision" not in row}
+        b719_rows = {key: row for key, row in manifest["rows"].items() if "baseRevision" in row}
+        self.assertEqual(len(e0_rows), 173)
+        self.assertEqual({row["baseStatus"] for row in e0_rows.values()}, {"accepted"})
+        self.assertEqual({row["withdrawnStatus"] for row in e0_rows.values()},
+                         {"needs evidence"})
+        self.assertEqual(set(b719_rows), {
+            "C-ARTIFACT-HOST", "C-STDLIB-CONTRACTADDRESS", "C-STDLIB-PUBLICADDRESS",
+            "C-STDLIB-SHIELDEDBURNADDRESS", "C-STDLIB-USERADDRESS",
+        })
+        self.assertEqual({row["baseRevision"] for row in b719_rows.values()},
+                         {"b71952b888f4c54958cf90e662497869383a73ec"})
+        self.assertEqual(
+            {(row["baseStatus"], row["withdrawnStatus"]) for row in b719_rows.values()},
+            {("accepted", "needs evidence"), ("needs evidence", "paused")},
+        )
+
+    def test_exact_historical_credit_losses_match_both_approved_bases(self):
+        manifest = WITHDRAWALS.load(ROOT)
+        current_rows = json.loads((ROOT / "docs/compatibility/native-220.json").read_bytes())["rows"]
+        current_rows = {row["id"]: row for row in current_rows}
+        for revision in (manifest["baseRevision"], *manifest["acceptedBaseRevisions"]):
+            raw = subprocess.check_output([
+                "git", "show", f"{revision}:docs/compatibility/native-220.json"
+            ], cwd=ROOT)
+            rows = json.loads(raw)["rows"]
+            baseline = {row["id"]: row for row in rows}
+            self.assertEqual(WITHDRAWALS.problems(revision, baseline, current_rows, manifest), [])
+
+    def test_only_a_listed_unchanged_result_can_lose_credit(self):
+        base = "a" * 40
+        result = {"subjectSha256": "b" * 64, "revision": "c" * 40}
+        old = {"status": "accepted", "result": result}
+        withdrawn = {"status": "needs evidence", "result": result}
+        entry = {
+            "baseStatus": "accepted",
+            "withdrawnStatus": "needs evidence",
+            "baseSubjectSha256": result["subjectSha256"],
+            "baseResultSha256": WITHDRAWALS.result_digest(result),
+        }
+        published = "b71952b888f4c54958cf90e662497869383a73ec"
+        manifest = {"baseRevision": base, "acceptedBaseRevisions": [published], "rows": {"A": entry}}
+        self.assertEqual(WITHDRAWALS.problems(base, {"A": old}, {"A": withdrawn}, manifest), [])
+
+        self.assertEqual(
+            WITHDRAWALS.problems(base, {"A": old}, {"A": withdrawn},
+                                 {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}),
+            ["A: credit loss has no withdrawal entry"],
+        )
+        changed = {"status": "needs evidence", "result": {**result, "negative": "changed"}}
+        self.assertIn("A: withdrawal requires its old result to stay unchanged",
+                      WITHDRAWALS.problems(base, {"A": old}, {"A": changed}, manifest))
+        gained = {"status": "accepted", "result": result}
+        self.assertEqual(
+            WITHDRAWALS.problems(base, {"A": withdrawn}, {"A": gained},
+                                 {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}),
+            ["A: status gains credit without a new result"],
+        )
+        new_result = {**result, "revision": "d" * 40}
+        rerun = {"status": "accepted", "result": new_result}
+        self.assertEqual(
+            WITHDRAWALS.problems(base, {"A": withdrawn}, {"A": rerun},
+                                 {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}),
+            [],
+        )
+        self.assertEqual(WITHDRAWALS.problems(published, {"A": old}, {"A": withdrawn}, manifest), [])
+        self.assertEqual(WITHDRAWALS.problems("e" * 40, {"A": old}, {"A": withdrawn}, manifest),
+                         [f"withdrawn rows require an approved base, found {'e' * 40}"])
+
+    def test_historical_entry_does_not_authorize_a_loss_on_another_base(self):
+        base = "a" * 40
+        other = "d" * 40
+        result = {"subjectSha256": "b" * 64, "revision": "c" * 40}
+        old = {"status": "accepted", "result": result}
+        withdrawn = {"status": "needs evidence", "result": result}
+        entry = {
+            "baseRevision": other,
+            "baseStatus": "accepted",
+            "withdrawnStatus": "needs evidence",
+            "baseSubjectSha256": result["subjectSha256"],
+            "baseResultSha256": WITHDRAWALS.result_digest(result),
+        }
+        manifest = {"baseRevision": base, "acceptedBaseRevisions": [other], "rows": {"A": entry}}
+        self.assertEqual(
+            WITHDRAWALS.problems(base, {"A": old}, {"A": withdrawn}, manifest),
+            ["A: credit loss has no withdrawal entry"],
+        )
+
+
+class ReplayWithdrawals(unittest.TestCase):
+    def test_default_withdrawal_changes_only_state_and_exact_stale_reason(self):
+        base = "a" * 40
+        old = {"state": "replayed on current source", "receipts": {"x": {"live": True}}}
+        current = {
+            **old,
+            "state": REPLAY_WITHDRAWALS.STALE_STATE,
+            "needs": [REPLAY_WITHDRAWALS.STALE_REASON],
+        }
+        entry = {
+            "baseStatus": "accepted",
+            "withdrawnStatus": "needs evidence",
+            "baseSubjectSha256": "b" * 64,
+            "baseResultSha256": "c" * 64,
+        }
+        manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {"A": entry}}
+        masked, hits = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals(
+            base, {"A": old}, {"A": current}, manifest)
+        self.assertEqual(masked, {"A": old})
+        self.assertEqual(hits, [])
+        for field, changed in (
+            ("needs", {**current, "needs": ["different reason"]}),
+            ("receipts", {**current, "receipts": {"x": {"live": False}}}),
+            ("history", {**current, "history": ["new fact"]}),
+            ("revision", {**current, "revision": "d" * 40}),
+        ):
+            with self.subTest(field=field):
+                masked, hits = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals(
+                    base, {"A": old}, {"A": changed}, manifest)
+                self.assertEqual(len(hits), 1)
+                self.assertIn(field, hits[0].text.split(" changed ", 1)[1].split(", "))
+                self.assertEqual(masked["A"], changed)
+
+    def test_historical_losses_lower_only_the_exact_replay_state(self):
+        base = "a" * 40
+        old = {"state": "replayed on current source", "steps": 4, "receipts": {"x": True}}
+        entry = {
+            "baseRevision": base,
+            "baseStatus": "accepted",
+            "withdrawnStatus": "needs evidence",
+            "baseSubjectSha256": "b" * 64,
+            "baseResultSha256": "c" * 64,
+        }
+        manifest = {"baseRevision": "d" * 40, "acceptedBaseRevisions": [base], "rows": {"A": entry}}
+        lowered = {**old, "state": "needs replay"}
+        masked, hits = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals(
+            base, {"A": old}, {"A": lowered}, manifest)
+        self.assertEqual(masked, {"A": old})
+        self.assertEqual(hits, [])
+        changed = {**lowered, "steps": 5}
+        masked, hits = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals(
+            base, {"A": old}, {"A": changed}, manifest)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("steps", hits[0].text.split(" changed ", 1)[1].split(", "))
+        self.assertEqual(masked["A"], changed)
+
+    def test_unlisted_rows_and_top_level_values_remain_visible(self):
+        base = "a" * 40
+        before = {"revision": "b" * 40, "rows": {"A": {"state": "accepted"},
+                                                    "B": {"receipts": {"x": True}}}}
+        current = {"revision": "b" * 40, "rows": {"A": {"state": "accepted"},
+                                                    "B": {"receipts": {"x": False}}}}
+        manifest = {"baseRevision": base, "acceptedBaseRevisions": [], "rows": {}}
+        masked, hits = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals(
+            base, before["rows"], current["rows"], manifest)
+        self.assertEqual(hits, [])
+        self.assertEqual(masked, current["rows"])
+        self.assertIn("rows.B.receipts.x", RUNS.relabelled(before, {**current, "rows": masked}))
+
+    def test_an_unapproved_future_base_does_not_add_a_withdrawal_error(self):
+        manifest = {"baseRevision": "a" * 40, "acceptedBaseRevisions": [], "rows": {}}
+        old = {"revision": "b" * 40, "rows": {"A": {"receipts": {"old": True}}}}
+        current = {"revision": "c" * 40, "rows": {"A": {"receipts": {"new": True}}}}
+        masked, hits = REPLAY_WITHDRAWALS.mask_approved_replay_withdrawals(
+            "d" * 40, old["rows"], current["rows"], manifest)
+        self.assertEqual(hits, [])
+        self.assertEqual(masked, current["rows"])
+        self.assertEqual(RUNS.relabelled(old, {**current, "rows": masked}), [])
 
 
 class KnownHits(unittest.TestCase):

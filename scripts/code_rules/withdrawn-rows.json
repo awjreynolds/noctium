@@ -368,6 +368,13 @@
       "baseSubjectSha256": "a8e44bbd80007bf8d011c4684f0960c92128779e386a32aa45afd4b2cc5630fc",
       "baseResultSha256": "dd5f89ed90d6e0e6c1d6f7f720ef71520c57c343d2951ba47db3ae29dff49887"
     },
+    "C-ARTIFACT-HOST": {
+      "baseRevision": "b71952b888f4c54958cf90e662497869383a73ec",
+      "baseStatus": "needs evidence",
+      "withdrawnStatus": "paused",
+      "baseSubjectSha256": "c12b51b7b57890a0680e7f925348536ad4ac62d6bd71b547d4ec39e4f4434764",
+      "baseResultSha256": "54cde7a45496495b267ca1561561b97f7fff2095c7444b21b81e7b0181feb58f"
+    },
     "C-ARTIFACT-MANIFEST": {
       "baseStatus": "accepted",
       "withdrawnStatus": "needs evidence",
@@ -577,6 +584,13 @@
       "withdrawnStatus": "needs evidence",
       "baseSubjectSha256": "2a4f289ad690fb36edb2c47ea20735ccd03a78a9fb36d9fe292aca286e88e829",
       "baseResultSha256": "e499d629a818f7a2cd7f975266ae2ac4c5a8ff0fa3c6fe9e8ab8d12ca8bdd3ff"
+    },
+    "C-STDLIB-CONTRACTADDRESS": {
+      "baseRevision": "b71952b888f4c54958cf90e662497869383a73ec",
+      "baseStatus": "accepted",
+      "withdrawnStatus": "needs evidence",
+      "baseSubjectSha256": "52f314ee398cc00556f09227cdb48afe90ad87ddefbce51b0a13239398eac7cc",
+      "baseResultSha256": "224ccc0bc73fbe3bebd56d8c3e97ff8744756035f8f9844ccfca5e642567360d"
     },
     "C-STDLIB-CREATEZSWAPOUTPUT": {
       "baseStatus": "accepted",
@@ -806,6 +820,13 @@
       "baseSubjectSha256": "9c0bcc415e92da58c1ab160620a7c62bf03f39445eeb5b03cd312902e361cf1b",
       "baseResultSha256": "e52451c1e4865a63d6d85cb1ee8f86b362793fc4d02abb81da83807d50848ead"
     },
+    "C-STDLIB-PUBLICADDRESS": {
+      "baseRevision": "b71952b888f4c54958cf90e662497869383a73ec",
+      "baseStatus": "accepted",
+      "withdrawnStatus": "needs evidence",
+      "baseSubjectSha256": "578bbf4b53f538a115593f80192dca8e7e767a7b34e28a95246fcae564e7eb88",
+      "baseResultSha256": "da3a8b2917a4f792d099e87a5766a4177e3b15b78706c797d556da7e0a0f9080"
+    },
     "C-STDLIB-RECEIVEUNSHIELDED": {
       "baseStatus": "accepted",
       "withdrawnStatus": "needs evidence",
@@ -926,6 +947,13 @@
       "baseSubjectSha256": "24e090cc97c0eb85e0d9b5432b03a101956cd06a9427316b56594f63b92fd26d",
       "baseResultSha256": "a2257d53e88162a49f95c6a970a4c8790dc39e05b64ae994ac05eaebd2e75792"
     },
+    "C-STDLIB-SHIELDEDBURNADDRESS": {
+      "baseRevision": "b71952b888f4c54958cf90e662497869383a73ec",
+      "baseStatus": "accepted",
+      "withdrawnStatus": "needs evidence",
+      "baseSubjectSha256": "30d1e352bf8772bc64a8d1b06c22dbff872438b1f2ee31f8d76003e49128ee47",
+      "baseResultSha256": "0320b009ad75c0b82b01f8367597f723d051bdf75298ced645851ba59104426a"
+    },
     "C-STDLIB-SHIELDEDCOININFO": {
       "baseStatus": "accepted",
       "withdrawnStatus": "needs evidence",
@@ -1033,6 +1061,13 @@
       "withdrawnStatus": "needs evidence",
       "baseSubjectSha256": "3532a9e3e10b77c0a2bba085373ccc35da489edd6ae76a5acfb3a4c734d85821",
       "baseResultSha256": "8bc47f86d0e52cdd5312977ac3dc18cd9a9bab7dffcf945ac8960a8a3a808d3b"
+    },
+    "C-STDLIB-USERADDRESS": {
+      "baseRevision": "b71952b888f4c54958cf90e662497869383a73ec",
+      "baseStatus": "accepted",
+      "withdrawnStatus": "needs evidence",
+      "baseSubjectSha256": "ffd5a9fb4f9293926c9a5c3b270e8256cc62ceb045ecc15fae065f40db609738",
+      "baseResultSha256": "74841d3437d874f118681f918467a8e9acfff35eea134cfa1b3fd208c2264036"
     },
     "C-STDLIB-ZSWAPCOINPUBLICKEY": {
       "baseStatus": "accepted",

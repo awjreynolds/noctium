@@ -29,8 +29,12 @@ def load(root):
     if not isinstance(value["rows"], dict):
         raise ValueError(f"{MANIFEST} has no row map")
     for key, row in value["rows"].items():
-        if set(row) != {"baseStatus", "withdrawnStatus", "baseSubjectSha256", "baseResultSha256"}:
+        required = {"baseStatus", "withdrawnStatus", "baseSubjectSha256", "baseResultSha256"}
+        if set(row) not in (required, required | {"baseRevision"}):
             raise ValueError(f"{MANIFEST} has unexpected fields for {key}")
+        if "baseRevision" in row and row["baseRevision"] not in {
+                value["baseRevision"], *accepted}:
+            raise ValueError(f"{MANIFEST} has an unapproved base for {key}")
         if row["baseStatus"] not in RANK or row["withdrawnStatus"] not in RANK:
             raise ValueError(f"{MANIFEST} has unknown status for {key}")
         if RANK[row["withdrawnStatus"]] >= RANK[row["baseStatus"]]:
@@ -47,6 +51,12 @@ def problems(base, baseline, current, manifest):
         return [f"withdrawn rows require an approved base, found {base}"]
     entries = manifest["rows"]
     for key, entry in entries.items():
+        entry_base = entry.get("baseRevision")
+        allowed_bases = {entry_base} if entry_base else {
+            manifest["baseRevision"], *manifest["acceptedBaseRevisions"]
+        }
+        if base not in allowed_bases:
+            continue
         old, row = baseline.get(key), current.get(key)
         if old is None or row is None:
             found.append(f"{key}: withdrawal names a missing row")
@@ -74,6 +84,8 @@ def problems(base, baseline, current, manifest):
         if unchanged and RANK.get(row.get("status"), -1) > RANK.get(old.get("status"), -1):
             found.append(f"{key}: status gains credit without a new result")
         if (unchanged and RANK.get(row.get("status"), -1) < RANK.get(old.get("status"), -1)
-                and key not in entries):
+                and (key not in entries or base not in (
+                    {entries[key]["baseRevision"]} if "baseRevision" in entries[key]
+                    else {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}))):
             found.append(f"{key}: credit loss has no withdrawal entry")
     return sorted(set(found))
