@@ -16,7 +16,7 @@ The published node 3.0.0-beta.1 and indexer 4.5.0-rc.0 are built from ledger 10.
 
 [Compact language and compiler](https://github.com/LFDT-Minokawa/compact/tree/d542da7d7b9ea109ecf73f44eca43e7bdeedcc56) · [Feature-level evidence and gaps](compact-feature-matrix.json) · [Noctium assurance scope](../designs/architecture.md#assurance-boundaries)
 
-### Missing in Noctium
+### Implementation and proof gaps
 
 The [feature register](compact-feature-matrix.json) tracks gaps by operation. The [frontend](../../Noctium/Frontend/Core.lean) accepts order comparisons, contract functions, assertion messages, local names, entrypoint loops and Counter bounds. [NumberedSet insertion](../../tests/NumberedMembers.lean) and [constructor Merkle inserts](../../tests/ConstructorMerkle.lean) have source fixtures. Syntax alone gives no proof of equivalence with Compact.
 

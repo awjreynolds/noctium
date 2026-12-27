@@ -37,9 +37,9 @@ Do not create delivery tickets whose result only expands Compact fixtures, repla
 
 ## Baseline
 
-Noctium has one target, Ledger 10 with ZKIR 4.0.0-rc.2. [The target profile](../guide/README.md#the-target-profile) is unqualified. On this target, deployments and calls on a local network, their proofs and the comparison of state bytes are open. The feature inventory compares with Compact 0.38.0, language 0.30.0, compiled for Ledger 10. [Midnight roadmap assessment](../research/midnight-roadmap.md)
+Noctium has one target, Ledger 10 with ZKIR 4.0.0-rc.2. [The target profile](../guide/README.md#the-target-profile) is unqualified. The individual runs below cover specific examples. General qualification of deployment, proofs and state comparisons stays open. The feature inventory compares with Compact 0.38.0, language 0.30.0, compiled for Ledger 10. [Midnight roadmap assessment](../research/midnight-roadmap.md)
 
-The [machine inventory](compact-feature-matrix.json) names the language and library features of Compact 0.38.0, with the evidence for Noctium. [What is missing in Noctium](comparison.md#missing-in-noctium) lists the gaps, the most important first. The [baseline report](../research/compact-equivalence-baseline.md) is the older research with Compact 0.36.1.
+The [machine inventory](compact-feature-matrix.json) names the language and library features of Compact 0.38.0, with the evidence for Noctium. [Implementation and proof gaps](comparison.md#implementation-and-proof-gaps) separates source features from proof coverage. The [baseline report](../research/compact-equivalence-baseline.md) is the older research with Compact 0.36.1.
 
 ### Compact reference
 
