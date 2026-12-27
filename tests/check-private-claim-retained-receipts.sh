@@ -7,6 +7,7 @@ if (( $# )); then
 fi
 cd "$(dirname "$0")/.."
 
+deployment_pin=$(python3 -B -c 'import runpy; print(runpy.run_path("scripts/record_pins.py")["claim_pins"]()["private-claim-current"])')
 batch_args=()
 join_claim_receipts() {
   local mode=$1
@@ -18,7 +19,7 @@ join_claim_receipts() {
     --proof-android-aar-sha256 e720e76c29650821ccd8d7c669edcd95aefda6f52ed6bd34450b060daf0018e5 \
     --proof-cpp-library-sha256 d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce \
     --deployment-evidence tests/private-claim-current.json \
-    --deployment-evidence-sha256 3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9
+    --deployment-evidence-sha256 "$deployment_pin"
 }
 
 compare_claim_receipts() {
@@ -50,9 +51,10 @@ compare_claim_receipts desktop rust-cpp \
   --binary-sha256 cppRuntime=d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce
 
 recovery_report=docs/development/private-claim-rust-recovery-2026-12-26.json
-recovery_pin=f244b37296cc33883d1d9a95b5c104d59adb25304520f98991ff08413db3408d
-recovery_auditor_pin=8ae5b31a679d9125cb3e3b7455583a0f79c2542d7958ba1e86f62490e9382874
-recovery_rust_binary=rustTests=66f413a3ce37aa0aee47d5bdf0fafd4ff2d50662ddefc43595450109cc6901a4
+pin() { python3 -B -c 'import runpy, sys; print(runpy.run_path("scripts/record_pins.py")["pins_of"]("claim-recovery")[sys.argv[1]])' "$1"; }
+recovery_pin=$(pin private-claim-rust-recovery-2026-12-26)
+recovery_auditor_pin=$(pin auditor)
+recovery_rust_binary=rustTests=$(pin rustTests)
 join_claim_receipts rust-recovery \
   --receipts "$recovery_report" --receipts-sha256 "$recovery_pin" \
   --auditor-sha256 "$recovery_auditor_pin" --binary-sha256 "$recovery_rust_binary"
@@ -70,10 +72,13 @@ compare_suffix() {
   batch_args+=(--recovery-report "$mode" "$path" "$pin" "$suffix_auditor" "$@")
 }
 
+other_auditor=$suffix_auditor
+suffix_auditor=$recovery_auditor_pin
 compare_suffix rust-recovery-suffix docs/development/private-claim-rust-recovery-suffix-2026-12-26.json \
-  d918e81a2e72994201cbcc5feba4ebd3c55efcb567a073d7cbe8e0de0058fd56 \
-  rustTests=66f413a3ce37aa0aee47d5bdf0fafd4ff2d50662ddefc43595450109cc6901a4
+  "$(pin private-claim-rust-recovery-suffix-2026-12-26)" \
+  "$recovery_rust_binary"
 
+suffix_auditor=$other_auditor
 compare_suffix cpp-recovery-suffix docs/development/private-claim-cpp-recovery-suffix-2026-12-26.json \
   a7830731d5a23f70d09fb3719eb2f3af984f3df9f1efb9d646eb7c19eb16ec18 \
   cppRuntime=d2edd21b90236f30ed8ea42d5f2aab086c75cb82341f578822e45fa6069f93ce \

@@ -30,6 +30,8 @@ Review steps recheck their inputs. Ledger steps recheck execution identity or ru
 
 R9c compares 24 circuits and plans and checks both payment legs, partial controls and refusals. R11 switches only the cited evidence paths after a verified v2 result. Earlier results stay in the history. Native rows require a separate reviewed replay for acceptance. A finalized call of a cited program gives no feature credit. The development node's own ledger version and the runtime target stay separate.
 
+A ledger step writes the digests of its own records to scripts/record-pins, in one file for each step. The step checks the new records first and writes records and digests together. Later checks read the digests from there. Digests of reviewed models, policies and upstream files stay in code and change only after a review.
+
 ## Review and completion
 
 R4 reruns the full Lean, Rust library, native client, project and guide checks after the first artifact builds. R5 needs an independent review of both emitted and retained SDK bindings against the built worker and graph digests. Check the SDK source pins and each registration trace before R6-i, the map fixture before R9d-Counters, and both policy candidates before R6-f. R6-j checks the reviewed proof pins. R11-pins needs the reviewed matrix digest after the feature update. A failed comparison stops its branch. Review the changed inputs, commit any approved pin changes locally and resume. A check which compares a retained file supplies no new evidence for changed bytes.

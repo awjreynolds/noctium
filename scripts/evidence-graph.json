@@ -856,7 +856,8 @@
       "R1"
     ],
     "outputs": [
-      "docs/development/ticket-pair-receipt.json"
+      "docs/development/ticket-pair-receipt.json",
+      "scripts/record-pins/ticket-pair.json"
     ],
     "port": 39944,
     "overlap": [
@@ -869,7 +870,8 @@
     ],
     "outputs": [
       "docs/development/bounded-scalars-funded-receipt.json",
-      "docs/development/eligibility-escrow-funded-receipt.json"
+      "docs/development/eligibility-escrow-funded-receipt.json",
+      "scripts/record-pins/bounded.json"
     ],
     "port": 39944,
     "overlap": [
@@ -912,7 +914,8 @@
       "R5"
     ],
     "outputs": [
-      "docs/development/sdk-layout-migration.json"
+      "docs/development/sdk-layout-migration.json",
+      "scripts/record-pins/layout-migration.json"
     ],
     "port": 39944,
     "overlap": [
@@ -1027,7 +1030,8 @@
     "outputs": [
       "docs/development/sdk-generated-inspection-finality.json",
       "docs/development/sdk-initializer-finality.json",
-      "docs/development/sdk-inspection-finality.json"
+      "docs/development/sdk-inspection-finality.json",
+      "scripts/record-pins/initializer.json"
     ],
     "port": 39944,
     "overlap": [
@@ -1046,7 +1050,8 @@
       "docs/development/sdk-pair-witness-audit.json",
       "docs/development/sdk-pair-witness-call.json",
       "docs/development/sdk-private-pair-finality.json",
-      "docs/development/sdk-private-pair-interruption.json"
+      "docs/development/sdk-private-pair-interruption.json",
+      "scripts/record-pins/pairs.json"
     ],
     "port": 39944,
     "overlap": [
@@ -1195,13 +1200,11 @@
       "tests/deployment57-public/native-toolchain.json",
       "tests/deployment57-public/specification.json",
       "tests/private-claim-current.json",
-      "tests/private-claim-restored.json"
+      "tests/private-claim-restored.json",
+      "scripts/record-pins/private-claim.json"
     ],
     "port": 39944,
     "review": true,
-    "review_inputs": [
-      "CLAIM_RUN"
-    ],
     "requires": [
       "CLAIM_AUTHORITY_DIR",
       "CLAIM_CANDIDATE",
@@ -1227,7 +1230,8 @@
       "docs/development/private-claim-rust-recovery-suffix-2026-12-26.json",
       "tests/fixtures/claim-manifests/abi.schema.json",
       "tests/fixtures/claim-manifests/deployment.json",
-      "tests/fixtures/claim-manifests/fixture.json"
+      "tests/fixtures/claim-manifests/fixture.json",
+      "scripts/record-pins/claim-recovery.json"
     ],
     "port": 39944,
     "review": true,
@@ -1271,7 +1275,8 @@
     ],
     "outputs": [
       "docs/development/confidential-token-mint-case.json",
-      "docs/development/mint-replays-2026-12-26.json"
+      "docs/development/mint-replays-2026-12-26.json",
+      "scripts/record-pins/mint-replays.json"
     ],
     "port": 29944,
     "overlap": [

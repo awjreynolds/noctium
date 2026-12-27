@@ -45,6 +45,7 @@ def main():
     except (OSError, ValueError, RuntimeError, TypeError, LookupError) as error:
         sys.exit(f"mint replays not recorded: {error}")
     JOIN["RECORD"].write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    JOIN["RECORD_PINS"]["save"]("mint-replays", pins)
     print(json.dumps({"recorded": JOIN["RECORD"].name, "pins": pins}, sort_keys=True))
 
 

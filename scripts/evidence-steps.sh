@@ -71,6 +71,7 @@ publish() {
   staged+=("$name")
 }
 staged=()
+record_pins() { python3 -B scripts/record_pins.py "$@"; }
 case "$step" in
   R1)
     lake build noctium
@@ -198,15 +199,16 @@ case "$step" in
     proof replay-ticket-pair --live "$work/ticket.json"
     grep -q 'liveLedgerRun' "$work/ticket.json"
     cp "$work/ticket.json" "$1"
-    record_sha256=$(shasum -a 256 "$work/ticket.json" | cut -c1-64)
-    proof replay-ticket-pair --check --record-sha256 "$record_sha256"
-    proof replay-ticket-pair --audit --record-sha256 "$record_sha256" ;;
+    record_pins write ticket-pair
+    proof replay-ticket-pair --check
+    proof replay-ticket-pair --audit ;;
   R9d-Bounded)
     measure 'bounded apply public audit passed' proof replay-bounded-scalars-finality
     measure 'NOCTIUM_GUARDED_FINALITY=' proof replay-guarded-witness-finality
     measure 'funded registry and vault independently audited' proof replay-eligibility-escrow-funded
     cp build/experiments/bounded-finality/receipt.json "$D/bounded-scalars-funded-receipt.json"
-    cp build/experiments/eligibility-funded/receipt.json "$D/eligibility-escrow-funded-receipt.json" ;;
+    cp build/experiments/eligibility-funded/receipt.json "$D/eligibility-escrow-funded-receipt.json"
+    record_pins write bounded ;;
   R9d-Confidential)
     proof replay-confidential-token-funded-public --include-dust --include-release | tee "$work/mint"
     for part in FUNDED DUST SETTLED_RELEASE; do grep -q "NOCTIUM_MINT_${part}_PUBLIC=" "$work/mint"; done ;;
@@ -220,7 +222,9 @@ case "$step" in
     bash "$P/build-layout-migration-bundles.sh" "$work/layout"
     capture report proof replay-layout-migration --live "$work/layout"
     measure 'checkedReceipts' node scripts/zkir/check-layout-migration.mjs "$work/report"
-    cp "$work/report" "$1" ;;
+    cp "$work/report" "$1"
+    record_pins write layout-migration
+    proof replay-layout-migration --check ;;
   R6-c2)
     require_input ESCROW_POLICY_SHA256
     capture policy proof check-escrow-linked-policy --candidate "$1" --candidate-sha256 "$ESCROW_POLICY_SHA256" --artifacts "$work/../R6-c1.current/escrow/artifacts"
@@ -238,10 +242,12 @@ case "$step" in
     export NOCTIUM_SDK_BOUNDARY_REPORT="$work/boundary.json"
     bash "$P/replay-sdk-scalar.sh" "$work/report" ;;
   R9d-Initializer)
+    pinned=initializer
     publish sdk-initializer-finality proof replay-sdk-initializer-finality
     publish sdk-inspection-finality proof replay-sdk-initializer-finality --inspect
     publish sdk-generated-inspection-finality proof replay-sdk-initializer-finality --generated ;;
   R9d-Pairs)
+    pinned=pairs
     mkdir -p "$work/full"
     cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --features localnet --example sdk_pair_witness_receipt_audit
     "$compiler" compile tests/WitnessSource.lean --target "$target" --emit ledger --emit witness --emit control --bindings typescript --output "$work/first"
@@ -314,22 +320,16 @@ case "$step" in
     proof check-literals ;;
   R9d-deployment)
     require_input CLAIM_AUTHORITY_DIR CLAIM_CANDIDATE CLAIM_HELPER
-    if [[ -n "${CLAIM_RUN:-}" ]]; then
-      proof check-claim-run-current "$CLAIM_RUN"
-      cp -R "$CLAIM_RUN" "$work/run"
-      python3 -B tests/check-private-claim-current.py --raw "$work/run"
-      python3 -B tests/check-private-claim-restored.py --raw "$work/run"
-    else
-      printf '%s  %s\n' 1185afae8978f99944a108cf49d0c5837d367fd59f709a28baec479743b6eec0 "$helpers/batch19/private-claim-run.py" \
-        7dd51aa6d0248da9d07126afaa335aa7df92bffc6d9d72c84c57651f253f8bd4 "$helpers/batch19/claim-ledger.py" \
-        62d123a5a818d75b121bff3c804114691f5ab8701b139b82f2be8ed6032312c3 "$helpers/batch19/machine-paths.py" | shasum -a 256 --check
-      measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$helpers/batch19/private-claim-run.py" "$PWD" "$work/run" \
-        --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --helper "$CLAIM_HELPER"
-      cp "$work/run/records/private-claim-current.json" "$work/run/records/private-claim-restored.json" tests/
-      cp "$work/run/audit/audit.json" "$work/run/execution/deployment.json" "$work/run/public/native-toolchain.json" "$work/run/public/specification.json" tests/deployment57-public/
-      echo "Read this run, commit its records with their pins, then set CLAIM_RUN=$work/run" >&2
-      exit 78
-    fi ;;
+    printf '%s  %s\n' 1185afae8978f99944a108cf49d0c5837d367fd59f709a28baec479743b6eec0 "$helpers/batch19/private-claim-run.py" \
+      7dd51aa6d0248da9d07126afaa335aa7df92bffc6d9d72c84c57651f253f8bd4 "$helpers/batch19/claim-ledger.py" \
+      62d123a5a818d75b121bff3c804114691f5ab8701b139b82f2be8ed6032312c3 "$helpers/batch19/machine-paths.py" | shasum -a 256 --check
+    measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$helpers/batch19/private-claim-run.py" "$PWD" "$work/run" \
+      --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --helper "$CLAIM_HELPER"
+    cp "$work/run/records/private-claim-current.json" "$work/run/records/private-claim-restored.json" tests/
+    cp "$work/run/audit/audit.json" "$work/run/execution/deployment.json" "$work/run/public/native-toolchain.json" "$work/run/public/specification.json" tests/deployment57-public/
+    proof record-claim-pins "$work/run"
+    python3 -B tests/check-private-claim-current.py --raw "$work/run"
+    python3 -B tests/check-private-claim-restored.py --raw "$work/run" ;;
   R9d-Private-claim)
     capture offline proof replay-private-claim-hosts --raw "$work/../R9d-deployment.current/run" --mode rust ;;
   R9d-receipts)
@@ -339,7 +339,8 @@ case "$step" in
     capture recovery proof replay-private-claim-receipts "${args[@]}"
     capture suffix proof replay-private-claim-receipts "${args[@]}" --verified-public-suffix
     cp "$work/recovery" "$1"
-    cp "$work/suffix" "$2" ;;
+    cp "$work/suffix" "$2"
+    record_pins write claim-recovery --program auditor "$CLAIM_AUDITOR_SHA256" --program rustTests "$CLAIM_RUST_SHA256" ;;
   R9d-claim)
     python3 -B tests/check-private-claim-current.py --raw "$work/../R9d-deployment.current/run"
     python3 -B tests/check-private-claim-restored.py --raw "$work/../R9d-deployment.current/run" ;;
@@ -430,4 +431,5 @@ esac
 for name in "${staged[@]+"${staged[@]}"}"; do
   cp "$work/$name.json" "$D/$name.json"
 done
+if [[ -n "${pinned:-}" ]]; then record_pins write "$pinned"; fi
 printf 'completed %s\n' "$step"

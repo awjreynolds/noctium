@@ -95,7 +95,7 @@ def check_audit(work: Path, pin: str) -> tuple[dict, bytes, list]:
 
 
 RECEIPT = ROOT / "docs/development/eligibility-escrow-funded-receipt.json"
-RECEIPT_SHA256 = "e81d5cdb85eab16326e11252759bfa848342e5cdc1e890786332566113662ca0"
+RECEIPT_SHA256 = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("bounded")["eligibility-escrow-funded-receipt"]
 
 
 def funded_reference(path: Path, registry: dict, vault: dict) -> tuple[str, dict]:

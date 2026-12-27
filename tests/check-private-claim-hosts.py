@@ -8,10 +8,11 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import runpy
 import sys
 
 HERE = Path(__file__).resolve().parent
-RECORD = "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9"
+RECORD = runpy.run_path(str(HERE.parent / "scripts/record_pins.py"))["claim_pins"]()["private-claim-current"]
 INPUTS = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 MODES = {"swift": ("swift",), "both": ("swift", "android"), "rust-cpp": ("rust", "cpp"),

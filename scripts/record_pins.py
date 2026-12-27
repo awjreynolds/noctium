@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Keep the digests of the records that one refresh step writes beside them, not in code.
+
+A step checks its new records first, then writes records and digests together. Later checks read them here.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+PINS = "scripts/record-pins"
+OWNERS = {
+    "ticket-pair": ("docs/development/ticket-pair-receipt.json",),
+    "layout-migration": ("docs/development/sdk-layout-migration.json",),
+    "bounded": ("docs/development/bounded-scalars-funded-receipt.json",
+                "docs/development/eligibility-escrow-funded-receipt.json"),
+    "initializer": ("docs/development/sdk-generated-inspection-finality.json",
+                    "docs/development/sdk-initializer-finality.json",
+                    "docs/development/sdk-inspection-finality.json"),
+    "pairs": ("docs/development/sdk-pair-callee-interruption.json",
+              "docs/development/sdk-pair-callee-recovery.json",
+              "docs/development/sdk-pair-finality.json",
+              "docs/development/sdk-pair-witness-audit.json",
+              "docs/development/sdk-pair-witness-call.json",
+              "docs/development/sdk-private-pair-finality.json",
+              "docs/development/sdk-private-pair-interruption.json"),
+    "claim-recovery": ("docs/development/private-claim-rust-recovery-2026-12-26.json",
+                       "docs/development/private-claim-rust-recovery-suffix-2026-12-26.json"),
+}
+CLAIM = frozenset("""
+private-claim-current private-claim-restored specification helper helperProvenance sourceProvenance
+archiveReport archive archiveBytes materialManifest keygenInvocation nativeManifest proverKey verifierKey
+initialState deployment audit restoredAudit reconstructedAudit runtimeSourceCommit runtimeSourceTree
+""".split())
+MINT = ("source", "nonfunded", "funded")
+PROGRAMS = {"claim-recovery": ("auditor", "rustTests")}
+
+
+def unique(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate field in record pins")
+    return dict(pairs)
+
+
+def load(owner, names, root=ROOT):
+    """Return the digests of one owner. Its file must name exactly these parts."""
+    pins = json.loads((root / PINS / f"{owner}.json").read_bytes(), object_pairs_hook=unique)
+    if type(pins) is not dict or set(pins) != set(names):
+        raise ValueError(f"record pins of {owner}: other names than expected")
+    for name, pin in pins.items():
+        if name == "archiveBytes":
+            valid = type(pin) is int and pin > 0
+        else:
+            size = 40 if name.startswith("runtimeSource") else 64
+            valid = type(pin) is str and re.fullmatch(f"[0-9a-f]{{{size}}}", pin)
+        if not valid:
+            raise ValueError(f"record pins of {owner}: {name} is not a digest")
+    return pins
+
+
+def claim_pins(root=ROOT):
+    return load("private-claim", CLAIM, root)
+
+
+def pins_of(owner, root=ROOT):
+    """Return the digests of the records of one step by file name without its suffix."""
+    names = (*OWNERS[owner], *PROGRAMS.get(owner, ()))
+    return {Path(name).stem: pin for name, pin in load(owner, names, root).items()}
+
+
+def save(owner, pins, root=ROOT, names=None):
+    path = root / PINS / f"{owner}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(pins, indent=2, sort_keys=True) + "\n")
+    load(owner, names or pins, root)
+
+
+def compilers(value):
+    """Return every compiler digest that a record names."""
+    if isinstance(value, dict):
+        own = {value["compilerDigest"]} if "compilerDigest" in value else set()
+        return own.union(*map(compilers, value.values()))
+    return set().union(*map(compilers, value)) if isinstance(value, list) else set()
+
+
+def digests(owner, root=ROOT):
+    """Return the digests of the records of one step, which may not name two compilers."""
+    found, named = {}, set()
+    for name in OWNERS[owner]:
+        data = (root / name).read_bytes()
+        found[name] = hashlib.sha256(data).hexdigest()
+        named |= compilers(json.loads(data, object_pairs_hook=unique))
+    if len(named) > 1:
+        raise ValueError(f"the records of {owner} name {len(named)} compilers, not one")
+    return found
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("write", "check"))
+    parser.add_argument("owner", choices=(*OWNERS, "all"))
+    parser.add_argument("--program", nargs=2, action="append", default=[], metavar=("NAME", "SHA256"),
+                        help="a program that the run of this step used")
+    args = parser.parse_args()
+    for owner in OWNERS if args.owner == "all" else (args.owner,):
+        found = digests(owner)
+        if args.command == "write":
+            if {name for name, _ in args.program} != set(PROGRAMS.get(owner, ())):
+                sys.exit(f"{owner} needs the digests of its programs: {', '.join(PROGRAMS.get(owner, ())) or 'none'}")
+            save(owner, found | dict(args.program))
+        recorded = pins_of(owner)
+        if changed := sorted(name for name, pin in found.items() if recorded[Path(name).stem] != pin):
+            sys.exit(f"these records differ from the pins of their step: {', '.join(changed)}")
+        print(f"record pins of {owner}: {len(found)} records match")
+
+
+if __name__ == "__main__":
+    main()

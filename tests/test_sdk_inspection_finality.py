@@ -48,7 +48,7 @@ class InspectionFinality(unittest.TestCase):
 
     def test_retained_inspections(self):
         raw = (ROOT / "docs/development/sdk-inspection-finality.json").read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), "b666c4c4c7615a0a95aa15dd7984c2d02372ca1611d1c97546246b04594db079")
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("initializer")["sdk-inspection-finality"])
         report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         self.assertEqual(len(CHECK["validate"](report, inspect=True)), 6)
         with self.assertRaisesRegex(ValueError, "unexpected initializer identity operation$"):
@@ -155,7 +155,7 @@ class GeneratedInspectionFinality(unittest.TestCase):
 
     def test_retained_generated_inspections(self):
         raw = (ROOT / "docs/development/sdk-generated-inspection-finality.json").read_bytes()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), "e31c8b070813616dc2ccaabc01cb7baaf64f3d23f545c9e85163827fb704b001")
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("initializer")["sdk-generated-inspection-finality"])
         report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         self.assertEqual(len(CHECK["validate"](report, generated=True)), 6)
         driver = ROOT / "sdk/typescript/test/generated/inspect-live.mjs"

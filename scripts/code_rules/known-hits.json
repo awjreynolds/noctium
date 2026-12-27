@@ -1183,7 +1183,7 @@
 "tests/WitnessDisclosure.lean": {"comment": 3},
 "tests/WitnessSemantics.lean": {"private-doc": 1},
 "tests/check-observer-export.py": {"comment": 5},
-"tests/check-private-claim-current.py": {"comment": 4},
+"tests/check-private-claim-current.py": {"comment": 3},
 "tests/check-private-claim-hosts.py": {"comment": 1},
 "tests/check-private-claim-reconstruction.py": {"comment": 1},
 "tests/check-private-claim-restored.py": {"comment": 2},

@@ -34,7 +34,7 @@ EXERCISE = ROOT / "tests/exercises/exercise.py"
 PROFILE = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 TOOLCHAIN = ROOT / "tests/fixtures/caller-artifact/native-zkir.json"
 RECORD = ROOT / "docs/development/ticket-pair-receipt.json"
-PIN = "55823ef623e395265425c02fb967c1fde25b3d837528ab54857bbd92722b5e15"
+PIN = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("ticket-pair")["ticket-pair-receipt"]
 CARGO_OPTIONS = ["--locked", "--offline", "--manifest-path", "runtime/Cargo.toml", "--features", "localnet"]
 CARGO_BUILD = ["cargo", "+1.100.0", "build", *CARGO_OPTIONS]
 CARGO = ["cargo", "+1.100.0", "test", *CARGO_OPTIONS, "--test", "ticket_pair"]
@@ -552,9 +552,9 @@ def check_record(content, pin):
     return report, {"liveLedgerRun": False, "recordSha256": pin, **validate(report)}
 
 
-def run_audit(work, pin=PIN):
+def run_audit(work):
     """Prove both certificates, then compare fresh files and keys with those of the record."""
-    recorded = check_record(RECORD.read_bytes(), pin)[0]["artifacts"]
+    recorded = check_record(RECORD.read_bytes(), PIN)[0]["artifacts"]
     cache = Path(os.environ.get("NOCTIUM_CHECKOUT", ROOT))
     program, identity = published_program(cache / "build/published/zkir-v4")
     env = environment(work, {}, cache)
@@ -574,18 +574,15 @@ def main():
     modes.add_argument("--live", type=Path, metavar="NEW_RECORD")
     modes.add_argument("--check", action="store_true")
     modes.add_argument("--audit", action="store_true")
-    parser.add_argument("--record-sha256", default=PIN,
-                        help="digest of a record that a live run has just made, before its pin is renewed")
     args = parser.parse_args()
     if args.check:
-        result = check_record(RECORD.read_bytes(), args.record_sha256)[1]
+        result = check_record(RECORD.read_bytes(), PIN)[1]
     else:
         scratch = ROOT / "build/experiments"
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=scratch, prefix="ticket-pair.") as directory:
             work = Path(directory)
-            result = run_live(work, args.live.resolve()) if args.live else run_audit(
-                work, args.record_sha256)
+            result = run_live(work, args.live.resolve()) if args.live else run_audit(work)
     print(json.dumps(result, sort_keys=True, indent=2))
 
 

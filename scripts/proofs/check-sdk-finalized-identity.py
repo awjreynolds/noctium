@@ -23,13 +23,14 @@ require, digest = BUILDER["require"], BUILDER["digest"]
 INIT_OP = "ConstructorPreflight.constructor"
 INSPECT_OP = "ConstructorPreflight.inspect"
 DEPLOYMENT_REPORT = "sdk-initializer-deployment.json"
+PINS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("initializer")
 FINALITY_REPORTS = {
     "sdk-initializer-finality.json":
-        ("ae97dcd8a293910eb891098fe7b1749bbdc2478067dc44a2f1b147816fc52cde", INIT_OP, False),
+        (PINS["sdk-initializer-finality"], INIT_OP, False),
     "sdk-inspection-finality.json":
-        ("b666c4c4c7615a0a95aa15dd7984c2d02372ca1611d1c97546246b04594db079", INSPECT_OP, False),
+        (PINS["sdk-inspection-finality"], INSPECT_OP, False),
     "sdk-generated-inspection-finality.json":
-        ("e31c8b070813616dc2ccaabc01cb7baaf64f3d23f545c9e85163827fb704b001", INSPECT_OP, True),
+        (PINS["sdk-generated-inspection-finality"], INSPECT_OP, True),
 }
 INSPECT_FILES = {
     "binding": f"bindings/typescript/{INSPECT_OP}.ts",

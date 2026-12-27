@@ -33,7 +33,7 @@ SOURCE_PINS = {
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]
 RECEIPT = ROOT / "docs/development/bounded-scalars-funded-receipt.json"
-RECEIPT_SHA256 = "b77211198d442fbde73f9338a5afcef2340c4f68c4ae4e885df32fa7801f8273"
+RECEIPT_SHA256 = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("bounded")["bounded-scalars-funded-receipt"]
 
 
 def funded_reference(identity: dict, path: Path = RECEIPT) -> tuple[dict, str]:

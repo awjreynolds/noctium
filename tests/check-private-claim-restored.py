@@ -12,18 +12,19 @@ read, require = CURRENT["read"], CURRENT["require"]
 encode, digest = CURRENT["encode"], CURRENT["digest"]
 CHECK_COMPILER = runpy.run_path(str(HERE.parent / "scripts/compiler_identity.py"))["check_compiler"]
 RESTORED = HERE / "private-claim-restored.json"
-ARCHIVE_REPORT_PIN = "29a98b276474f40d4a8c6fe68bd3ef26efd0f0af02476cd9b0e563bdde07472b"
+PINS = CURRENT["PINS"]
+ARCHIVE_REPORT_PIN = PINS["archiveReport"]
 HEADER = {
     "schemaVersion": 1,
     "recordKind": "private-claim-restored-development-audit",
     "operation": "PrivateClaim.claim",
     "releaseApproved": False,
     "compiledContractVerified": False,
-    "archiveBytes": 312729600,
-    "archiveSha256": "6a55b316120d48d0be2a027f920e9a5c64d208e7dccd5c14f01907722c982ce0",
+    "archiveBytes": PINS["archiveBytes"],
+    "archiveSha256": PINS["archive"],
     "previousAuditSha256": CURRENT["AUDIT_PIN"],
-    "auditSha256": "75c836577f5c950c895271fe896b008a309f37112735b5dc999cfeabc2ee6908",
-    "reconstructedAuditSha256": "4f6a1cffc1f7426b2cac5b30f5ec8ae0d3b58c3108cc610e238754d0a839247a",
+    "auditSha256": PINS["restoredAudit"],
+    "reconstructedAuditSha256": PINS["reconstructedAudit"],
 }
 
 

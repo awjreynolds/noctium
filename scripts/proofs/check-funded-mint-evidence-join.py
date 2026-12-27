@@ -9,9 +9,11 @@ import runpy
 
 HERE = Path(__file__).resolve().parent
 RECORD = HERE.parents[1] / "docs/development/mint-replays-2026-12-26.json"
-SOURCE_PIN = "1dabcd8c063cc4f047e662ae439cb69039cbc46fa4372c9c6ffecd8dbb6f6fd6"
-NONFUNDED_PIN = "cb62c2ec77ba0e7cfdd7c99a3f7c094ea8572af99f0c13081c40f13e2d7803c0"
-FUNDED_PIN = "c34107d69d1bba8cddf95c7f624bfe002d7bfe1612ab9aea35df70dd9d484b74"
+RECORD_PINS = runpy.run_path(str(HERE.parent / "record_pins.py"))
+PINS_OF_RECORD = RECORD_PINS["load"]("mint-replays", RECORD_PINS["MINT"])
+SOURCE_PIN = PINS_OF_RECORD["source"]
+NONFUNDED_PIN = PINS_OF_RECORD["nonfunded"]
+FUNDED_PIN = PINS_OF_RECORD["funded"]
 DUST = runpy.run_path(str(HERE / "check-funded-mint-dust.py"))
 CHECKER = runpy.run_path(str(HERE / "check-confidential-token-mint-case.py"))
 PROFILE = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"

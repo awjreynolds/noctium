@@ -28,7 +28,7 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 72)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 658)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 666)
         for name, step in graph.items():
             for parent in step["after"]:
                 self.assertLess(order.index(parent), order.index(name))
@@ -195,23 +195,25 @@ class EvidenceRefresh(unittest.TestCase):
         driver = RUN["DRIVER"].read_text()
         self.assertLess(driver.index('export NOCTIUM_ZKIR_BUILD_DIR="$PWD/build/zkir"'), driver.index('case "$step" in'))
 
-    def test_a_new_ledger_record_is_checked_by_its_own_digest(self):
-        for line in RUN["DRIVER"].read_text().splitlines():
-            if "proof replay-ticket-pair" in line and "--live" not in line:
-                self.assertIn('--record-sha256 "$record_sha256"', line)
-            if "proof audit-sdk-pair-witness" in line:
-                self.assertTrue(line.endswith("\\"))
-        self.assertIn('--call "$work/sdk-pair-witness-call.json"', RUN["DRIVER"].read_text())
+    def test_a_step_owns_the_pins_of_its_records(self):
+        pins = runpy.run_path(str(ROOT / "scripts/record_pins.py"))
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        owner = {output: step for step, node in graph.items() for output in node["outputs"]}
+        files = {str(path.relative_to(ROOT)) for path in (ROOT / pins["PINS"]).iterdir()}
+        self.assertEqual(files, {name for name in owner if name.startswith(pins["PINS"])})
+        for name, records in pins["OWNERS"].items():
+            step = owner[f"{pins['PINS']}/{name}.json"]
+            self.assertEqual({owner[record] for record in records}, {step})
+            self.assertRegex(RUN["DRIVER"].read_text(), rf"record_pins write {name}\b|    pinned={name}\n")
 
-    def test_a_new_claim_run_waits_for_review_and_a_reviewed_run_is_not_repeated(self):
-        step = RUN["DRIVER"].read_text().split("  R9d-deployment)\n")[1].split("  R9d-Private-claim)\n")[0]
-        reviewed, fresh = step.split("    else\n")
-        self.assertNotIn("private-claim-run.py", reviewed)
-        self.assertIn('proof check-claim-run-current "$CLAIM_RUN"', reviewed)
-        for checker in ("current", "restored"):
-            self.assertIn(f'check-private-claim-{checker}.py --raw "$work/run"', reviewed)
-        self.assertRegex(fresh, r"PRIVATE CLAIM RUN COMPLETE[\s\S]*\n      exit 78\n    fi ;;")
-        self.assertEqual(json.loads(RUN["GRAPH"].read_bytes())["R9d-deployment"]["review_inputs"], ["CLAIM_RUN"])
+    def test_a_step_compares_no_new_record_with_the_pin_of_the_last_run(self):
+        driver = RUN["DRIVER"].read_text()
+        for write, *checks in (("record_pins write ticket-pair", "replay-ticket-pair --check", "replay-ticket-pair --audit"),
+                               ("record_pins write layout-migration", "replay-layout-migration --check"),
+                               ("record-claim-pins", 'current.py --raw "$work/run"', 'restored.py --raw "$work/run"')):
+            for check in checks:
+                self.assertLess(driver.index(write), driver.index(check))
+        self.assertIn('--call "$work/sdk-pair-witness-call.json"', driver)
 
     def test_builder_decisions_keep_the_real_dependents_open(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())

@@ -15,6 +15,7 @@ from typing import Any
 
 FOUNDATION = runpy.run_path(str(Path(__file__).resolve().with_name("check-foundation-opcode-matrix.py")))
 ROOT = FOUNDATION["ROOT"]
+PINS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))
 MATRIX_PATH = FOUNDATION["MATRIX_PATH"]
 PROFILE_PATH = FOUNDATION["PROFILE_PATH"]
 PROFILE_SHA256 = FOUNDATION["PROFILE_SHA256"]
@@ -378,7 +379,7 @@ def validate_claim(matrix: dict[str, Any], root: Path = ROOT) -> None:
     require(set(claim["refs"]) == {CLAIM_PATH, CLAIM_CIRCUIT, CLAIM_HOSTS, "../development/private-claim-deployment-audit.md"},
             "claim_citation_mismatch")
     record = strict_object(evidence_file(root, CLAIM_PATH,
-        "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9", "claim_record"), "claim_record")
+        PINS["claim_pins"](root)["private-claim-current"], "claim_record"), "claim_record")
     hosts = strict_object(evidence_file(root, CLAIM_HOSTS,
         "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895", "claim_hosts"), "claim_hosts")
     state = hosts["stateReplay"]

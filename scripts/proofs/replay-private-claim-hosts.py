@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 AUDIT = runpy.run_path(str(ROOT / "tests/check-private-claim-current.py"))
 IDENTITY = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))
-RECORD = "3f3070f06006b5defc5e4df8f31637dcd29be68524b9fe492aae0ab39bf7dbd9"
+RECORD = AUDIT["PINS"]["private-claim-current"]
 SYNTHETIC = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20"
 LEDGER_PACKAGE = next(release for release in json.loads((ROOT / "midnight-releases.json").read_bytes())["releases"]
                       if release["name"] == "ledger")["npm"]["@midnightntwrk/ledger-v10"]
@@ -80,6 +80,9 @@ def generate(work, raw, fixture):
     tests.mkdir()
     for name in ("private-claim-current-state.mjs", "private-claim-current.json"):
         shutil.copyfile(ROOT / "tests" / name, tests / name)
+    pins = "scripts/record-pins/private-claim.json"
+    (work / "node" / pins).parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / pins, work / "node" / pins)
     lock = read(ROOT / "scripts/zkir/package-lock.json")
     packages = keep_ledger_package(lock["packages"])
     (tool / "package.json").write_text(json.dumps(packages[""]))

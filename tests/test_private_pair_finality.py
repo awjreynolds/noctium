@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+PINS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("pairs")
 DRIVER = runpy.run_path(str(ROOT / "scripts/proofs/replay-private-pair-finality.py"))
 OLD = runpy.run_path(str(ROOT / "tests/test_sdk_pair_finality.py"))
 SDK = DRIVER["SDK"]
@@ -335,9 +336,9 @@ class PrivatePairReplay(unittest.TestCase):
 class PrivatePairRetained(unittest.TestCase):
     INTERRUPTED = False
     PATH = ROOT / "docs/development/sdk-private-pair-finality.json"
-    PIN = "5e70aa90b3e9dd3780a64897a972f1ebef0d51ff852d9e12c51ebae2a63ade29"
+    PIN = PINS["sdk-private-pair-finality"]
     REFERENCE = ROOT / "docs/development/sdk-pair-callee-recovery.json"
-    REFERENCE_PIN = "1a657e6dbff7baccdcaaf482ca0feb3c61eb042e37b377f1f356d46d9bd4ebb6"
+    REFERENCE_PIN = PINS["sdk-pair-callee-recovery"]
 
     def setUp(self):
         self.raw = self.PATH.read_bytes()
@@ -420,7 +421,7 @@ class PrivatePairRetained(unittest.TestCase):
 
 class InterruptedPairRetained(PrivatePairRetained):
     PATH = ROOT / "docs/development/sdk-private-pair-interruption.json"
-    PIN = "edec538cb61a2b69826099ba6f0c8a26a8f0e2dee95d996e9d0ad32aa685ceb7"
+    PIN = PINS["sdk-private-pair-interruption"]
     INTERRUPTED = True
 
     def test_rejects_wrong_exit_and_checkpoint(self):

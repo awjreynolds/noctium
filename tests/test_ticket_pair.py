@@ -1,14 +1,9 @@
 """Offline checks for the retained ticket pair receipt."""
-from contextlib import redirect_stdout
 import copy
-import io
 import json
 from pathlib import Path
 import runpy
-import sys
-import tempfile
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 REPLAY = runpy.run_path(str(ROOT / "scripts/proofs/replay-ticket-pair.py"))
@@ -55,24 +50,6 @@ class TicketPairTests(unittest.TestCase):
     def test_record_pin(self):
         with self.assertRaisesRegex(ValueError, "record pin"):
             REPLAY["check_record"](RAW + b" ", REPLAY["PIN"])
-
-    def test_a_fresh_record_is_checked_against_the_digest_of_its_run(self):
-        fresh = json.dumps(ORIGINAL).encode()
-        digest = REPLAY["hashlib"].sha256(fresh).hexdigest()
-        with tempfile.TemporaryDirectory() as directory:
-            record = Path(directory) / "record.json"
-            record.write_bytes(fresh)
-            for arguments, reason in (([], "record pin"), (["--record-sha256", "0" * 64], "record pin"),
-                                      (["--record-sha256", digest], None)):
-                with self.subTest(arguments=arguments), patch.dict(REPLAY["main"].__globals__, RECORD=record), \
-                        patch.object(sys, "argv", ["replay-ticket-pair.py", "--check", *arguments]), \
-                        redirect_stdout(io.StringIO()) as output:
-                    if reason:
-                        with self.assertRaisesRegex(ValueError, reason):
-                            REPLAY["main"]()
-                    else:
-                        REPLAY["main"]()
-                        self.assertEqual(json.loads(output.getvalue())["recordSha256"], digest)
 
     def test_duplicate_key(self):
         raw = RAW.replace(b"{", b'{"steps": [],', 1)
