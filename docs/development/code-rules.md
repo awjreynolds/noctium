@@ -17,7 +17,7 @@ The ban covers Lean, Rust, TypeScript, JavaScript, Python, shell, Swift, Kotlin,
 The check stops when it meets a file that it cannot read. A code file must be UTF-8 text with one of the endings in `scripts/code_rules/sources.py`. The same file lists what no rule reads:
 
 - `.bin`, `.compact`, `.hex`, `.license`, `.lock`, `.md`, `.modulemap`, `.params`, `.patch`, `.pbxproj`, `.png`, `.sha256`, `.state`, `.svg`, `.txt`, `.verifier`, `.xcscheme` and `.zkir`
-- `.gitignore`, `CODEOWNERS`, `LICENSE` and `lean-toolchain`
+- `.gitattributes`, `.gitignore`, `CODEOWNERS`, `LICENSE` and `lean-toolchain`
 
 `.json` and `.toml` files count as data. Only the rules for records and for Cargo features read them. For another ending, write rules first. If it holds no code, add it to both lists.
 
@@ -35,6 +35,11 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | Rule | What it refuses | The harm |
 | --- | --- | --- |
 | `comment` | a comment, a string that stands alone, a second module text | it excuses a gap |
+| `partial-call-reset` | manually clearing only some of the six call effects | uncleared call effects can survive the reset |
+| `positioned-name` | using source positions in generated names | use a fresh binder instead |
+| `plan-input-codec` | decoding initial or deferred inputs outside `plan_input_value` | plan inputs can bypass the declared codec |
+| `stale-impact-plan` | an Impact plan without schema 2 and `circuit.sharedBindings` | stale plans can use an obsolete representation |
+| `finality-height` | a finalized head hash paired with another height | the record can identify the wrong finalized state |
 | `private-doc` | documentation on a private item or inside a function | it is a comment in another form |
 | `excuse` | "for now", "not yet", TODO and the like in documentation or a reason | the gap stays open |
 | `unproved` | `sorry`, `admit`, `axiom`, `native_decide`, `bv_decide`, no kernel check | a claim that nobody proved |
