@@ -21,9 +21,7 @@ The runtime
 rejects older plans and states without the codec marker before decoding.
 [Pinned Compact reference](../../tests/compact/opaque-bytes.mjs)
 
-The Compact comparisons and finalized receipts below that use OpaqueBytes
-were recorded under the earlier raw-byte codec. They are historical until
-their artifacts and native checks are regenerated for `suffix-01-v1`.
+The [opaque-cell receipt](opaque-cells-localnet-receipt.json) names a runtime revision with `suffix-01-v1`. Check the codec and target of each comparison separately.
 
 ### Other opaque values
 
