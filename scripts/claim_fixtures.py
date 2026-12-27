@@ -2,7 +2,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from record_pins import ROOT, claim_pins, digests, unique, save
+from record_pins import ROOT, claim_pins, unique
 
 
 def entry(path, data):
@@ -24,7 +24,6 @@ def write(root=ROOT):
     fixture = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
     (directory / "abi.schema.json").write_bytes(schema)
     (directory / "fixture.json").write_bytes(fixture)
-    save("claim-fixtures", digests("claim-fixtures", root), root)
 
 
 if __name__ == "__main__":

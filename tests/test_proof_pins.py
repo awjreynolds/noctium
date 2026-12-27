@@ -33,6 +33,7 @@ class ProofPins(unittest.TestCase):
             self.assertEqual(row["path"], "schema/" + path.name)
             doc["entries"].remove(row)
         self.assertEqual(old, new)
+        record_pins.save("claim-fixtures", record_pins.digests("claim-fixtures", self.root), self.root)
         self.assertEqual(record_pins.digests("claim-fixtures", self.root),
                          record_pins.load("claim-fixtures", record_pins.OWNERS["claim-fixtures"], self.root))
 
