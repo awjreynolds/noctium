@@ -7,7 +7,7 @@ export function supported(metadata, readArtifact) {
   if (contracts.length !== 1) throw Error("localnet expects one contract, found " + contracts.map(c => c.name).join(", "))
   const [{ name, entrypoints }] = contracts
   if (!entrypoints.length) throw Error("localnet " + name + ": expected at least one operation")
-  let matched = 0
+  const matched = new Set()
   const operations = entrypoints.map(entry => {
     const label = name + "." + entry.name
     const unsupported = reason => { throw Error("localnet unsupported " + label + ": " + reason) }
@@ -22,7 +22,7 @@ export function supported(metadata, readArtifact) {
     const witness = hostWitnessPlans.find(w => w.target === "entrypoint" && w.contract === name && w.entrypoint === entry.name)
     const files = [["plan", entry.nativePlanFile], ["circuit", entry.nativeCircuitFile]]
     if (witness) {
-      matched++
+      matched.add(witness)
       for (const provider of readArtifact(witness.controlFile).witnesses) {
         if (provider.operation !== "private_state.read.v1") unsupported("host witness " + provider.name)
         if (!scalar(provider.resultType)) unsupported("private state " + provider.privateKey)
@@ -31,7 +31,9 @@ export function supported(metadata, readArtifact) {
     }
     return { entry, label, files }
   })
-  if (hostWitnessPlans.length !== matched)
+  const circuits = new Set([...matched].map(w => w.circuit))
+  if (hostWitnessPlans.some(w => !matched.has(w) &&
+      !(w.target === "standalone" && typeof w.circuit === "string" && circuits.has(w.circuit))))
     throw Error("localnet unsupported " + name + ": unmatched host witness")
   return { name, operations }
 }

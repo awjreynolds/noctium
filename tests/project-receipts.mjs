@@ -81,7 +81,9 @@ console.log("PASS ordered attempts, recovery, exact ledger types, unchanged refu
 
 const entry = { name: "pay", nativePlanFile: "plan.json", nativeCircuitFile: "pay.zkir" }
 const metadata = { contracts: [{ name: "Credit", entrypoints: [entry, { name: "mint", nativePlanFile: "mint.json", nativeCircuitFile: "mint.zkir" }] }],
-  hostWitnessPlans: [{ target: "entrypoint", contract: "Credit", entrypoint: "mint", controlFile: "wallet.json", bindingFile: "binding.json" }] }
+  hostWitnessPlans: [{ target: "standalone", circuit: "mintInputs", controlFile: "standalone.json" },
+    { target: "entrypoint", circuit: "mintInputs", contract: "Credit", entrypoint: "mint",
+      controlFile: "wallet.json", bindingFile: "binding.json" }] }
 const fields = [{ name: "cash", kind: { cell: "Native" } }, { name: "paid", kind: { map: ["Native", "Bool"] } },
   { name: "other", kind: { map: ["UIntRange<256>", "Bytes<32>"] } },
   { name: "count", kind: { tree: { counter: true } } }, { name: "keys", kind: { tree: { set: "Native" } } }]
@@ -98,7 +100,9 @@ for (const kind of [{ tree: { list: "Native" } }, { tree: { set: { composite: {}
 assert.throws(() => inspect({ state: fields, constructor: { witness: {} } }), /constructor witness/)
 assert.throws(() => inspect({ state: fields }, "external.v1"), /Credit.mint: host witness source/)
 assert.throws(() => inspect({ state: fields }, undefined, "Payload"), /Credit.mint: private state wallet\/last/)
-assert.throws(() => supported({ ...metadata, hostWitnessPlans: [{ target: "standalone" }] }, () => ({ state: fields })), /unmatched host witness/)
+for (const extra of [{ target: "standalone", circuit: "other" }, { ...metadata.hostWitnessPlans[1] }])
+  assert.throws(() => supported({ ...metadata, hostWitnessPlans: [...metadata.hostWitnessPlans, extra] },
+    file => file === "wallet.json" ? { witnesses: [] } : { state: fields }), /unmatched host witness/)
 console.log("PASS operations, maps, sets, counters, private reads and named refusal of unsupported state and providers")
 
 for (const port of [0, 65536, "39944"]) await assert.rejects(availablePort(port), /invalid local port/)
