@@ -46,11 +46,11 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
     let relation_bytes = fs::read(directory.join("FixedBytesCodecPadding.normalize.zkir"))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "f0105dc82b9a4987078b84d839adc0adbc8227b25a026412990d20b7558243a6"
+        "0d1176ebde1d64cee32a206fe7f7ed739554c775dda51b48af265c73cb0f04ce"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),
-        "ad6f56b98ad93c471894f3b3b0f3941bd07e852573b81744c8b818ba83052243"
+        "390c20d22106d47094a41aa55710ca99dad11db6106b7b1b4d45888d801bc772"
     );
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let relation = IrSource::load(relation_bytes.as_slice())?;
