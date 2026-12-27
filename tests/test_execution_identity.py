@@ -15,6 +15,8 @@ class IdentityTests(unittest.TestCase):
         current = deepcopy(original)
         current["compiler"] = "c" * 64
         self.assertTrue(reusable_run(original, current, labels))
+        for incorrect in ({"mint"}, labels | {"extra"}, set()):
+            self.assertFalse(reusable_run(original, current, incorrect))
         for side in (original, current):
             for path in [(), ("bundles", "mint"), ("bundles", "burn")]:
                 group = side if not path else side["bundles"][path[1]]
