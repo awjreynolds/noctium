@@ -34,7 +34,7 @@ Expect `Verification report matches local evidence.` The check repeats compilati
 - **Changed values.** Read the number of changes tried and refused by the circuit across four accepted calls. The report lists operations without samples under `changedValues.notChecked` and prints `NOT CHECKED` for each. An empty list means every operation had a sample. The sample leaves other values untested.
 - **Local run.** The saved receipt lists one deployment and two calls from the six-claim sequence. Four other calls stopped locally. The report hashes the verifier and receipt. The check does not repeat deployment, derive the key or establish chain finality or deployment identity.
 
-Keep the report, project pins, brief, authority and saved evidence together.
+Include the files recording your tool versions and verifier replacement choice alongside the report, brief and saved evidence.
 
 Give the reviewer `review/TokenForReview.lean` from [page 4](checks.md) and the matching `build/token-guide/` directory including `noctium.json`. Include `lean-toolchain`, the [target](README.md#the-target-profile) and the [build commands](checks.md). For a fresh build, copy the review file to `Contract.lean` in a separate project and use an empty output directory.
 

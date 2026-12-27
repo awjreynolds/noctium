@@ -4,7 +4,7 @@ Suppose two faucets share one list of account numbers. A separate registry recor
 
 Read the registry first. Use `assert missing(...)` for a single absence check. Use `member ... as claimed` when you want a named Boolean. Both treat an existing zero balance as present.
 
-Then follow account 7 through the faucet. `Bytes32` stores the registry address as 32 bytes. `claimContractCall` requires a matching call there. `callCommitment` binds the method to its arguments and results. Here `[account]` supplies 7 and `[]` expects no return values. The opening is a fresh private number shared by both calls. `Native` means a number in Midnight’s arithmetic field.
+Then follow account 7 through the faucet. `Bytes32` stores the registry address as 32 bytes. `claimContractCall` requires a matching call there. `callCommitment` binds the method to its arguments and results. Here `[account]` supplies 7 and `[]` expects no return values. Use a new secret number for each pair of calls so both refer to the same commitment. This number is the opening. `Native` means a number in Midnight’s arithmetic field.
 
 Keep `Contract.lean` unchanged. Save this extension as `Registered.lean` beside it. Check the new file on its own.
 

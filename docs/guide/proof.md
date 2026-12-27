@@ -33,7 +33,7 @@ theorem allClaims {state total} (calls : Token.claim.history state total) :
 noctium check Contract.lean
 ```
 
-Look for `proof registered: payout` and a successful check. The registration message calls the proof provisional and requires an external model pin and export replay. The project report records `theoremRegistered: true` under `Token.claim`. Registration checks the theorem against the operation’s policy and checks its axiom dependencies. The report still needs separate evidence for privacy and deployment.
+Look for `proof registered: payout` and a successful check. The proof is provisional. A reviewer still needs to identify the exact external model and repeat the check on the exported proof. The project report records `theoremRegistered: true` under `Token.claim`. Registration checks the theorem against the operation’s policy and checks its axiom dependencies. The report still needs separate evidence for privacy and deployment.
 
 Read the first three lines as a rule for every successful source call, with any input order, evaluation context and starting state. The account comes from the input. The old and new reserves come from the cell. The published `amount` supplies `paid`. The two balance lookups must show a missing key before the call and the exact credit afterwards. The last line requires a positive payout within the old reserve and accounts for every token.
 
