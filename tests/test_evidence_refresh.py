@@ -185,6 +185,12 @@ class EvidenceRefresh(unittest.TestCase):
         for path in export["compiler_origins"]():
             self.assertIn(str(path.relative_to(ROOT)), graph["R2"]["outputs"])
 
+    def test_each_step_builds_the_examples_it_starts(self):
+        for step in re.split(r"^  (?=R[\w-]+\)$)", RUN["DRIVER"].read_text(), flags=re.M)[1:]:
+            for example in re.findall(r"debug/examples/(\w+)", step):
+                with self.subTest(step=step.splitlines()[0], example=example):
+                    self.assertRegex(step.split("debug/examples/")[0], rf"cargo .* --example {example}\n")
+
     def test_a_new_ledger_record_is_checked_by_its_own_digest(self):
         for line in RUN["DRIVER"].read_text().splitlines():
             if "proof replay-ticket-pair" in line and "--live" not in line:

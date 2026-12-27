@@ -242,6 +242,7 @@ case "$step" in
     publish sdk-generated-inspection-finality proof replay-sdk-initializer-finality --generated ;;
   R9d-Pairs)
     mkdir -p "$work/full"
+    cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --features localnet --example sdk_pair_witness_receipt_audit
     "$compiler" compile tests/WitnessSource.lean --target "$target" --emit ledger --emit witness --emit control --bindings typescript --output "$work/first"
     bash "$P/check-sdk-inventory.sh" "$work/full" "$work/first"
     registry="$work/full/sdk-registry.json"
