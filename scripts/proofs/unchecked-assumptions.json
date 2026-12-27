@@ -4,8 +4,6 @@
   "OpenZeppelinPort.ConfidentialTokenBurnFrom.Soundness.native_to_source: no checker shows that OpenZeppelinPort.ConfidentialTokenBurnFrom.Soundness.applyPlan accepts fresh compiler output"
  ],
  "needs evidence: no driver applies this reader to compiler output, or it reads something else": [
-  "Noctium.GuardedWitnessJournal.issuance_possible_iff: no checker shows that Noctium.Witness.HostCasCorrelation.canonicalHash accepts fresh compiler output",
-  "Noctium.GuardedWitnessJournal.issuance_possible_iff: no checker shows that Noctium.Witness.JournalLifecycle.Context.mayStage accepts fresh compiler output",
   "Noctium.SDKApprovalIdentity.asked_once: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
   "Noctium.SDKApprovalIdentity.cancelled_after: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
   "Noctium.SDKDeploymentReceipt.crossed_node_rejected: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
@@ -14,7 +12,6 @@
   "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.cold accepts fresh compiler output",
   "Noctium.SDKDeploymentReceipt.inclusion_fixed: no checker shows that Noctium.SDKDeploymentReceipt.Node.verified accepts fresh compiler output",
   "Noctium.ShippedOperations.counter_advance_exact: no checker shows that Noctium.Verification.ShippedCertificate.check accepts fresh compiler output",
-  "Noctium.Witness.JournalLifecycle.failure_drops_writes: no checker shows that Noctium.Witness.JournalLifecycle.Context.mayStage accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.checked_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
   "OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint: no checker shows that OpenZeppelinPort.ConfidentialTokenMintProcessorScalar.ScalarState.memory accepts fresh compiler output",
