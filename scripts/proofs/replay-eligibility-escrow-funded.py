@@ -108,7 +108,7 @@ def prepare(env, work):
     env["LEAN_PATH"] = str(work) + os.pathsep + base
     profile = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
     run("lake", "build", "noctium", env=env)
-    compiler = committed_compiler(ROOT, SOURCE.relative_to(ROOT), profile)
+    compiler = committed_compiler(ROOT, SOURCE.relative_to(ROOT), profile, proof=True)
     for role, (entry, k, circuit_pin, plan_pin) in RELATIONS.items():
         circuit = artifacts / (entry + ".zkir")
         plan = artifacts / (entry + ".impact.json")

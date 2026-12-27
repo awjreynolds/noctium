@@ -121,6 +121,17 @@ class ReceiptTests(unittest.TestCase):
         self.events = []
         self.fault = ""
 
+    def test_verified_statements_require_the_proof_digest(self):
+        tool = self.out / "build/zkir/bin/zkir"
+        tool.parent.mkdir(parents=True)
+        tool.touch(mode=0o700)
+        identify = mock.Mock(side_effect=ValueError("stop before assembly"))
+        with mock.patch.dict(GLOBALS, CACHE=self.out, prepare_parameters=mock.Mock(),
+                             run=mock.Mock(return_value=mock.Mock(stdout="lake-imports")),
+                             committed_compiler=identify), self.assertRaisesRegex(ValueError, "stop before assembly"):
+            REPLAY["prepare"]({"CARGO_TARGET_DIR": str(self.out)}, self.out)
+        identify.assert_called_once_with(ROOT, REPLAY["SOURCE"].relative_to(ROOT), mock.ANY, proof=True)
+
     def prepare(self, env, work):
         (work / "scratch.prover").write_bytes(b"generated")
         if self.fault == "prepare":
@@ -131,8 +142,10 @@ class ReceiptTests(unittest.TestCase):
             env[prefix + "_SHA256"] = pins["manifestSha256"]
             env[prefix + "_VERIFIER_SHA256"] = pins["verifierKeySha256"]
             env["NOCTIUM_ELIGIBILITY_COMPILER_REVISION"] = pins["compilerRevision"]
-        env["NOCTIUM_ELIGIBILITY_COMPILER_DIGEST"] = COMPILER_IDENTITY["bundled_compiler"](
-            ROOT, self.bundles)
+        manifests = {role: json.loads((path / "manifest.json").read_bytes()) for role, path in self.bundles.items()}
+        digest = COMPILER_IDENTITY["manifest_compiler"](manifests)
+        COMPILER_IDENTITY["check_compiler"]({"compilerDigest": digest}, COMPILER_IDENTITY["compiler_digest"](ROOT, "HEAD"))
+        env["NOCTIUM_ELIGIBILITY_COMPILER_DIGEST"] = digest
         return env
 
     def docker(self, *args):
@@ -273,7 +286,7 @@ class ReceiptTests(unittest.TestCase):
             (bundle / "manifest.json").write_text(json.dumps(manifest))
         funded = mock.Mock(side_effect=AssertionError("funded must not start"))
         with mock.patch.dict(GLOBALS, funded=funded):
-            with self.assertRaisesRegex(ValueError, "the bundles name compiler .* but commit .* has compiler"):
+            with self.assertRaisesRegex(ValueError, "another compiler digest than its bundles"):
                 self.replay()
         funded.assert_not_called()
         self.assertEqual(self.events, [])
