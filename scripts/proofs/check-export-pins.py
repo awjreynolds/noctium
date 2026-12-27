@@ -121,6 +121,12 @@ def changed(root, record):
     for name in record["filesWithoutExportPin"] + record["records"]:
         if not (root / name).is_file() or not DIGEST.search((root / name).read_text()):
             yield f"{name}: the file has no digest, remove it from the list"
+        elif name == "scripts/record-pins/private-claim-manifest.sha256":
+            pins = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["claim_pins"](root)
+            fixture = root / "tests/fixtures/claim-manifests/deployment.json"
+            if ((root / name).read_text() != pins["nativeManifest"] or not fixture.is_file()
+                    or hashlib.sha256(fixture.read_bytes()).hexdigest() != pins["nativeManifest"]):
+                yield f"{name}: the manifest differs from its reviewed digest"
         elif name == "tests/deployment57-public/deployment.json":
             pins = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["claim_pins"](root)
             if hashlib.sha256((root / name).read_bytes()).hexdigest() != pins["deployment"]:
