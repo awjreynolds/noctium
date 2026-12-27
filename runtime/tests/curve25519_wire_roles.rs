@@ -29,7 +29,7 @@ fn byte_result(bytes: &[u8]) -> Json {
 
 #[test]
 #[ignore = "requires fresh Curve25519WireRoles artifacts and pinned Compact output"]
-fn curve25519_wire_roles_reduce_at_each_modulus_and_bind_outputs() -> Result<()> {
+fn curve25519_wire_roles_refuse_at_each_modulus_and_bind_outputs() -> Result<()> {
     let directory = PathBuf::from(std::env::var("NOCTIUM_CURVE25519_WIRE_ROLES_DIR")?);
     let oracle: Json = serde_json::from_slice(&fs::read(std::env::var(
         "NOCTIUM_CURVE25519_WIRE_ROLES_COMPACT",
@@ -74,8 +74,6 @@ fn curve25519_wire_roles_reduce_at_each_modulus_and_bind_outputs() -> Result<()>
         assert_eq!(reference["baseBytes"], json!(expected_base));
         assert_eq!(reference["scalarBytes"], json!(expected_scalar));
 
-        // The circuit decoder reduces a 32-byte encoding. Direct typed host
-        // admission instead requires a canonical value for the selected role.
         assert_eq!(
             ForeignValue::from_bytes(base_type, &encoding).is_ok(),
             base_host_accepts
@@ -84,6 +82,21 @@ fn curve25519_wire_roles_reduce_at_each_modulus_and_bind_outputs() -> Result<()>
             ForeignValue::from_bytes(scalar_type, &encoding).is_ok(),
             scalar_host_accepts
         );
+        refused(
+            prepare(
+                &plan,
+                &byte_input(&input),
+                &state,
+                &ledger::structure::INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            ),
+            "helper assertion failed",
+        );
+        let canonical = &scalar_modulus - BigUint::from(index + 1);
+        let expected_base = serialized(&little_endian(&canonical));
+        let expected_scalar = serialized(&little_endian(&canonical));
+        let invalid = input;
+        let input = expected_base.clone();
         let execution = prepare(
             &plan,
             &byte_input(&input),
@@ -101,6 +114,12 @@ fn curve25519_wire_roles_reduce_at_each_modulus_and_bind_outputs() -> Result<()>
             byte_result(&expected_scalar)
         );
         assert_eq!(execution.after.state, state);
+        let mut preimage = execution.preimage.clone();
+        assert_eq!(preimage.private_transcript.len(), invalid.len());
+        for (slot, byte) in preimage.private_transcript.iter_mut().zip(invalid) {
+            *slot = transient_crypto::curve::Fr::from(u64::from(byte));
+        }
+        refused(preimage.check(&circuit), "Failed direct assertion");
         if name == "scalarModulusPlusOne" {
             let mut changed = plan.clone();
             let output = &mut changed.returns[0];

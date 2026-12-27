@@ -471,7 +471,6 @@
 "runtime/tests/curve25519_non_generator.rs": {"comment": 1},
 "runtime/tests/curve25519_projection.rs": {"comment": 1},
 "runtime/tests/curve25519_reduce_64.rs": {"comment": 1},
-"runtime/tests/curve25519_wire_roles.rs": {"comment": 2},
 "runtime/tests/curve25519_witness.rs": {"comment": 1},
 "runtime/tests/curve_group_parity.rs": {"comment": 5},
 "runtime/tests/deep_opaque_bytes_trailing_zero.rs": {"comment": 1},

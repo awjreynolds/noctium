@@ -52,7 +52,7 @@ fn nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs() -> Re
     let control_bytes = fs::read(directory.join(format!("{stem}.witness.control.json")))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "7e986b8ca880e64de5bc6de515811a77bf64bcf07c31349eab2230411c11d9ee"
+        "3e076cf3c45e1ac0ca329d7ec6e85a28912a7974a629663a38f676bc426f256e"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),

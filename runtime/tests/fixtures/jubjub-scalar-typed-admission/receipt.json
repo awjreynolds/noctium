@@ -28,7 +28,7 @@
   "selectedArtifact": {
     "directory": "build/experiments/2165-jubjub-scalar-typed-admission.XXXXXXXX",
     "impact": "JubjubGenericIdentity.scalarIdentity.impact.json",
-    "impactSha256": "c060ad7cd7eb5098ac47db6b27a804ca8b239b8481ca99ba18dcd0113d32c1a3",
+    "impactSha256": "a2803f9f9943c706653cb7b4978f1fec3b27f387df8cdbf6553b34d22a9f43e2",
     "zkir": "JubjubGenericIdentity.scalarIdentity.zkir",
     "zkirSha256": "c858f51e605909ef89eaac4e7fb027f5eb620bb06b949bb084d81afbe0b5d311"
   },

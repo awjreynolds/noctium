@@ -36,7 +36,7 @@ fn aligned_byte_concat_preserves_the_last_byte_and_binds_the_return() -> anyhow:
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
     assert_eq!(
         artifacts::digest(&plan_bytes),
-        "072d4fab078e864cb00ff9de6c6dfe0dd5fc59b7c800cd84e328f161a70e7be7"
+        "eedb3da3692d896807b3a8880dd78596bfd44f1885ae15d86629f12ba2b58350"
     );
     assert_eq!(
         artifacts::digest(&relation_bytes),

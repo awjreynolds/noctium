@@ -131,13 +131,13 @@ fn nested_unit_assertion_blocks_the_continuation_on_false() -> anyhow::Result<()
     let second_failure = run_host(true, true, false)?;
     assert_eq!(second_failure["status"], "failed");
     assert_eq!(second_failure["error"]["message"], "second gate denied");
-    let generic_failure = run_portable_fixture(
+    let gate_failure = run_portable_fixture(
         &directory,
         "NamedProofUnit.checkGate",
         BTreeMap::from([("allowed".into(), json!(false))]),
     )?;
-    assert_eq!(generic_failure["status"], "failed");
-    assert!(generic_failure["error"].get("message").is_none());
+    assert_eq!(gate_failure["status"], "failed");
+    assert_eq!(gate_failure["error"]["message"], "allowed must hold");
 
     let state = create_state(&plan, &BTreeMap::new())?;
     let prepare_for = |enabled, allowed, second_allowed| {
