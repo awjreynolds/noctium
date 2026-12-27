@@ -27,6 +27,10 @@ The starter tracks a shared price, initially 5. `PASS build` means Lean built th
 
 Read the three `PASS` lines in order. The unit test refuses an update based on a stale price. The property test tries 17 new prices. The “state machine” test carries the price through a change, a stale update and a retry. Expect `3 passed, 0 failed`, then `PASS compiled circuit replay (21 calls)`. Replay runs the recorded calls against compiled circuits. Both stages must pass. Neither generates a proof or runs a ledger.
 
+The “Changed values” block is part of a normal run. Some changes produce another valid call. Read the [counts and reasons](testing.md#values-that-a-dishonest-prover-changes) before treating a difference as a failure.
+
+The last three lines of the starter check the source API (`noctium_require_source_api`), the Midnight target (`noctium_require_target`) and the Lean version (`#guard`). Replacing the whole file drops those checks. For your own project, keep the three lines at the bottom of `Contract.lean`, after the last `end`.
+
 Open `Faucet` in your editor. Stay there for the rest of the guide. Leave the files created by Lake, Lean’s build tool, and `lean-toolchain` in the project. Each page replaces the whole named file unless instructed to append. Stop on unexpected errors. Page 5 includes one deliberate failure.
 
 1. [Spend from a reserve](first.md)

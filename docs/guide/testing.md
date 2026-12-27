@@ -2,6 +2,8 @@
 
 Replace `Tests.lean` with this file. The test interface reads the names and types from `Contract.lean`. Each call starts with the state returned by the previous step. Use synthetic private inputs. Each `UInt 8` input must lie between 0 and 255. A base of 300 fails before any contract rule runs. The local message reads `input base = 300 exceeds limit 255`, followed by `claim(account=7)`. Range errors print the invalid value even for a private input. Keep real secrets out of tests.
 
+In a test, write a `Bytes32` as a list of 32 numbers from 0 to 255. For example, `List.replicate 32 7` gives 32 copies of the byte 7.
+
 Each test must record at least one typed call or refusal. A test with only Lean assertions fails with `no typed calls recorded`. Here `==` compares values. In a contract use `eq(a, b)`.
 
 - `private def` names a helper local to this file. `Nat` means a whole number starting at zero. `claim 7 9 3` passes three arguments in order.
@@ -65,7 +67,7 @@ Check both balances and the reserve after a refusal. The retry for 8 catches a f
 
 The same command then takes up to four accepted calls of each operation. It changes private values, intermediate witness values, public inputs, ledger reads and the starting state, one or a few at a time. The compiled circuit must refuse each change, or give a result that `Contract.lean` allows. The real ledger code judges each changed public statement.
 
-The test output names each change that passes, with a count. Most lines are harmless.
+Read each count under the reason on the same line. For example, `amount (18, with others 30)` means 18 changes to `amount` alone and 30 changes to `amount` together with other values. A group change appears under each value involved. Don’t add those counts to get the number of trials.
 
 | Line | Meaning |
 | --- | --- |
