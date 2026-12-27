@@ -1604,7 +1604,7 @@ def require_bound_files(inventory, rows):
 
 
 def skip_completed(outcome, inputs, row):
-    return (not receipts.LIVE_RECIPES.keys() & set(row["evidence"])
+    return (not (receipts.LIVE_RECIPES.keys() | {receipts.COIN_RECORD}) & set(row["evidence"])
             and is_current(outcome, inputs) and outcome["ok"])
 
 

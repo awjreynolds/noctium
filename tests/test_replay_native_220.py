@@ -186,7 +186,7 @@ class States(unittest.TestCase):
         result = {"ok": True, "inputs": "current", "reads": {}}
         completed = replay["skip_completed"]
         self.assertTrue(completed(result, "current", {"evidence": []}))
-        for name in receipts.LIVE_RECIPES:
+        for name in (*receipts.LIVE_RECIPES, receipts.COIN_RECORD):
             self.assertFalse(completed(result, "current", {"evidence": [name]}), name)
 
     def test_a_row_is_stale_when_a_file_that_its_test_opened_changes(self):

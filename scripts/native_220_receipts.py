@@ -1,7 +1,9 @@
 """Compare artifact digests in cited receipts with output of the current compiler."""
 import hashlib
 import json
+import os
 import re
+import subprocess
 from pathlib import Path
 
 from midnight_targets import CURRENT
@@ -90,9 +92,13 @@ def check_execution(root, name, match, proof=None, runner=None):
         from localnet10.coin_citations import INPUTS, SOURCE, verified
         try:
             if runner is not None:
+                from localnet10.coin_readiness import checkout_inputs
                 proof = json.loads((root / INPUTS).read_bytes(), object_pairs_hook=live_execution.unique)
+                parameters = Path(os.environ.get("NOCTIUM_L10_PROOF_CACHE", root / "build/experiments/l10/params"))
+                if any(proof[key] != value for key, value in checkout_inputs(root, parameters).items()):
+                    raise ValueError("coin checkout inputs changed")
             verified(load(root, name), proof, compiler_digest(root, "HEAD", SOURCE))
-        except (AttributeError, KeyError, OSError, TypeError, ValueError):
+        except (AttributeError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
             return match | {"state": "missing or stale coin execution inputs"}
         return match | {"execution": proof}
     if name not in LIVE_RECIPES or match["state"] != "identical":

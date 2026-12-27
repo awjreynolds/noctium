@@ -51,6 +51,34 @@ class CoinReadinessTests(unittest.TestCase):
     def sealed_record(self):
         return readiness.seal(self.record, self.fresh_inputs())
 
+    def test_coin_readback_recomputes_the_sealed_driver(self):
+        import native_220_receipts as receipts
+        from localnet10.coin_citations import INPUTS
+
+        root = self.compiled.parent
+        parameters = root / "params"
+        parameters.mkdir()
+        (parameters / "srs").write_bytes(b"srs")
+        for name in (*readiness.DRIVERS, readiness.PROFILE, readiness.SOURCE, "runtime/Cargo.lock",
+                     "runtime/Cargo.toml", "midnight-releases.json", "lean-toolchain"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_bytes((ROOT / name).read_bytes())
+        self.enterContext(patch("subprocess.check_output", return_value="test version"))
+        with patch.dict(os.environ, NOCTIUM_L10_PROOF_CACHE=str(parameters)), patch.object(
+                receipts, "compiler_digest", return_value=self.record["compilerDigest"]):
+            current = self.fresh_inputs() | readiness.checkout_inputs(root, parameters)
+            for name, data in ((INPUTS, current), (readiness.RECORD, readiness.seal(self.record, current))):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(json.dumps(data))
+
+            def check():
+                return receipts.check_execution(root, readiness.RECORD, {"state": "identical"}, runner=object())
+
+            self.assertEqual(check()["execution"], current)
+            driver = root / "scripts/localnet10/coins.mjs"
+            driver.write_bytes(driver.read_bytes() + b" ")
+            self.assertEqual(check()["state"], "missing or stale coin execution inputs")
+
     def test_current_v2_receipt_has_required_coverage_and_valid_identity_if_present(self):
         readiness.validate_coverage(self.record)
         if "execution" in self.record:
