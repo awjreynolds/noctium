@@ -27,11 +27,16 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 69)
+        self.assertEqual(len(order), 72)
         self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 658)
         for name, step in graph.items():
             for parent in step["after"]:
                 self.assertLess(order.index(parent), order.index(name))
+        self.assertEqual(graph["R5"]["after"], ["R4"])
+        self.assertEqual(set(graph["R4"]["after"]), {"R1", "R1a", "R2", "R3"})
+        for name in ("scripts/check-lean.sh", "--features localnet --example native_client",
+                     "tests/project-dishonest.py", "tests/test_guide_examples.py"):
+            self.assertIn(name, shell.split("  R4)")[1].split("  R5)")[0])
         self.assertLess(order.index("R9b"), order.index("R9d-Standard"))
         self.assertLess(order.index("R12-list"), order.index("R12"))
         self.assertLess(order.index("R15"), order.index("R12"))
@@ -43,6 +48,41 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertEqual(graph["R9b"]["port"], 41944)
         self.assertFalse(set(graph) & {"R9d-Native", "R11a", "R7-c1"})
         subprocess.run(["bash", "-n", RUN["DRIVER"]], check=True)
+
+    def test_all_retained_records_have_owners_and_an_exact_review(self):
+        gate = runpy.run_path(str(ROOT / "scripts/review-evidence.py"))
+        groups = json.loads(gate["KEEP"].read_bytes())
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        owners = gate["assignments"](groups, graph)
+        self.assertEqual(len(owners), 1335)
+        self.assertEqual(len(groups["port"]), 652)
+        for name in ("R16-quick", "R16-review"):
+            self.assertEqual(graph[name]["after"], ["R13"])
+        self.assertIn("KEEP_REVIEW", graph["R16-review"]["review_inputs"])
+        self.assertIn("scripts/check-live-record-runs.py", RUN["DRIVER"].read_text())
+        self.assertIn("scripts/rehearse-quick.py", RUN["DRIVER"].read_text())
+        graph["R1"]["outputs"].pop()
+        with self.assertRaisesRegex(ValueError, "missing refresh owner"):
+            gate["assignments"](groups, graph)
+        expected = {"revision": "one", "records": {"a": ["input", "R16-review", "hash"]}}
+        review = dict(expected, reviewer="reader", decision="approved")
+        gate["verify"](expected, review)
+        for change in (dict(revision="two"), dict(records={}), dict(reviewer=" "), dict(decision="pending")):
+            with self.assertRaisesRegex(ValueError, "review must approve"):
+                gate["verify"](expected, review | change)
+
+    def test_quick_rehearsal_includes_each_workflow_command(self):
+        quick = runpy.run_path(str(ROOT / "scripts/rehearse-quick.py"))
+        steps = quick["quick_steps"](ROOT)
+        self.assertEqual(len(steps), 20)
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text().split("  review-workflow:")[0]
+        self.assertEqual(len(steps), workflow.count("        run:"))
+        for step in steps:
+            command = quick["offline"](step["run"])
+            self.assertNotIn("git fetch", command)
+            self.assertNotIn("pipx install", command)
+            self.assertNotIn("rustup toolchain install", command)
+            subprocess.run(["bash", "-n", "-c", command], check=True)
 
     def test_unknown_cycles_overlaps_and_paused_inputs(self):
         validate = RUN["validate"]

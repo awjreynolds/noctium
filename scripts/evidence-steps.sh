@@ -85,6 +85,21 @@ case "$step" in
   R3)
     "$compiler" compile examples/openzeppelin/ConfidentialToken.lean --target "$target" --emit ledger --emit witness --output "$work/mint"
     measure 'rejectedSubstitutions' proof check-confidential-token-mint --artifacts "$work/mint" ;;
+  R4)
+    measure 'Lean files checked, .* 0 wrong,' bash scripts/check-lean.sh
+    for options in "--lib" "--features localnet --lib" "--features localnet --example native_client"; do
+      read -ra flags <<< "$options"
+      measure 'test result: ok[.] [1-9][0-9]* passed; 0 failed' cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml "${flags[@]}"
+    done
+    cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-replay
+    bash tests/project-new.sh
+    bash tests/project-test.sh
+    python3 -B tests/project-native.py
+    python3 -B tests/project-authority.py
+    python3 -B tests/project-dishonest.py
+    node tests/project-report.ts
+    python3 -B tests/test_guide_examples.py
+    python3 -B tests/test_package_bindings.py ;;
   R5)
     cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --bin noctium-bundle
     node scripts/zkir/bootstrap-native.mjs build/zkir
@@ -392,6 +407,11 @@ case "$step" in
     python3 -B scripts/release/release_manifest.py compare "$work/release" "$RELEASE_SECOND_BUILD"
     cp "$work/release/manifest.json" "$work/release/builder.json" "$D/release-manifest/"
     python3 -B scripts/release/release_manifest.py check "$D/release-manifest/manifest.json" ;;
+  R16-review)
+    python3 -B scripts/review-evidence.py "$work" "${KEEP_REVIEW:-}" ;;
+  R16-quick)
+    python3 -B scripts/rehearse-quick.py "$work"
+    python3 -B scripts/check-live-record-runs.py ;;
   *) exit 2 ;;
 esac
 for name in "${staged[@]+"${staged[@]}"}"; do
