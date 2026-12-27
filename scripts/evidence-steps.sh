@@ -380,8 +380,7 @@ case "$step" in
     python3 -B scripts/check-zkir-overloads.py
     python3 -B scripts/check-native-220.py --record-register ;;
   R11-pins)
-    proof check-native-workload-evidence
-    proof check-foundation-opcode-matrix ;;
+    proof check-native-workload-evidence ;;
   R13c)
     require_input SDK_RUNTIME SDK_RUNTIME_SHA256 CHROME
     proof stage_scalar_fixture "$NOCTIUM_REPLAY_FIXTURE" "$work/k9"

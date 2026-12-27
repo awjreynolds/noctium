@@ -121,6 +121,9 @@ if (( strict_status > 1 )); then
 fi
 cmp "$scratch/source.json" "$scratch/strict.json"
 cmp "$scratch/source.txt" "$scratch/strict.txt"
+python3 -B scripts/proofs/check-foundation-opcode-matrix.py --foundation "$scratch/source.json" \
+  --private-claim-artifacts "$scratch/PrivateClaim-claim-artifacts" \
+  --bounded-scalars-artifacts "$scratch/BoundedScalars-apply-artifacts" > "$scratch/opcodes.json"
 
 # Reuse the checked source report and freshly emitted artifacts. The shared
 # BoundedScalars report also requires a separate pinned Lean operation replay.
