@@ -432,8 +432,10 @@ pair_checks() {
   fi
   if $first_pass; then
     check python3 -B scripts/proofs/write-sdk-readbacks.py "$scratch" --first-pass
+    echo "tests.test_sdk_registration_receipt.CommittedReceipt waits for R6-records"
   else
     check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_registration
+    check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_registration_receipt.CommittedReceipt
   fi
   if $first_pass || $records; then
     check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition.ComposedReceipt tests.test_sdk_pair_witness_call.PairWitnessCallTest tests.test_sdk_finality_roles tests.test_sdk_scalar_deployed_identity
@@ -442,7 +444,7 @@ pair_checks() {
   else
     check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_pair_finality tests.test_sdk_pair_composition tests.test_sdk_pair_witness_call tests.test_sdk_finality_roles tests.test_sdk_finalized_identity tests.test_sdk_scalar_deployed_identity
   fi
-  check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt tests.test_sdk_elaboration_roles
+  check env -u LEAN_PATH -u NOCTIUM_PIN_REVIEW python3 -B -m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt.RegistrationReceiptTest tests.test_sdk_elaboration_roles
   mkdir "$scratch/supplement"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryRead.lean > "$scratch/supplement/read.tsv"
   lean -DElab.async=false -DwarningAsError=true --run scripts/proofs/SDKRecoveryCallbacks.lean > "$scratch/supplement/callbacks.tsv"

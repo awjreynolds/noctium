@@ -4,7 +4,7 @@ import {
   pairConfig, pairHostContext, pairKey, pairNamespace, pairPlanSha256, pairSchema
 } from "./proof/pair-config.mjs"
 
-const manifestPin = "2562b14c40644decd62da0c2a306ca616703755cd092dc898cae50ad449e3743"
+const manifestPin = "026d5bca4da503a689518ca897c2e63cc007d60ffa0b71d50da2c78897d14c99"
 const pairOperation = "noctium.pair.v1"
 
 test("PairWitness config matches the authenticated funded fixture", () => {

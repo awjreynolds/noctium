@@ -14,7 +14,7 @@ import pair_builds
 from replay_pair_hosts import HERE, ROOT, PAIR, COUNTER, WEB, build, require
 
 AUDIT = PAIR["AUDIT"]
-MANIFEST = "8b325c5d29ff2c8f02f9f8b96ee77fabd0bda0e0723f6920452482a082108274"
+MANIFEST = "b3d86a823db85b9d52dfc76bb1140c41c5ebf707b44b3cd25f2ccb4656e327eb"
 BINDING = "TypedWitness.PairCallArguments.claim.ts"
 BINDING_SHA = "9be7c9b0814e74999ffa273b20bcf7ed798152252adb84d86cb30f55440c0791"
 DRIVERS = {"pair.ts": HERE / "proof/pair-result.ts", "pair-config.mjs": HERE / "proof/pair-config.mjs",

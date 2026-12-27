@@ -495,9 +495,14 @@ class CollectingPass(unittest.TestCase):
         retained = Counter([
             *registrations, *review, "tests/check-sdk-scalar-registration.py run/first",
             "-m unittest tests.test_sdk_pair_registration",
+            "-m unittest tests.test_sdk_registration_receipt.CommittedReceipt",
             "-m unittest tests.test_sdk_scalar_readback tests.test_sdk_constructor_conformance "
             "tests.test_sdk_inspect_readback tests.test_sdk_pair_readback tests.test_sdk_caller_readback",
         ])
+        for calls in (first, records, complete):
+            self.assertEqual(calls["-m unittest tests.test_sdk_source_agreement "
+                                   "tests.test_sdk_registration_receipt.RegistrationReceiptTest "
+                                   "tests.test_sdk_elaboration_roles"], 1)
         self.assertEqual(complete - first, retained + finality)
         self.assertEqual(first - complete, Counter([
             early, *(call + " --produce" for call in registrations),
