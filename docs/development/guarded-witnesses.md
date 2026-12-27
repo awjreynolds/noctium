@@ -36,9 +36,9 @@ The [focused Rust case](../../runtime/tests/guarded_witness.rs) drives both prov
 
 Existing straight-line schema-1 artifacts supply byte-comparison checks. These checks do not establish general lowering correctness, provider honesty or private-store persistence. The existing witness semantic model does not qualify the new guarded binding format.
 
-The earlier retained relation contains 48 instructions, seven static calls
-and five private witness fields. Its binding occupies 9,060 bytes. The
-retained tests still cover this version.
+The retained relation contains 47 instructions, seven static calls and five
+private witness fields. Its binding is 7,700 bytes. The retained Rust tests
+consume this fixture.
 
 ## Comparison reuse in the current compiler
 

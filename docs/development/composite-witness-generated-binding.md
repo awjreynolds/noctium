@@ -27,9 +27,6 @@ runtime=$(cd "$COMPACT_RUNTIME_0210" && pwd -P)
 "$COMPACTC_0361" --version | grep -F '0.36.1 '
 lake env lean --version | grep -F 'Lean (version 4.35.0,'
 rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '
-printf '%s  %s\n' \
-  '' \
-  "$runtime/dist/index.js" | shasum -a 256 -c
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/1922-composite-binding.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -58,16 +55,10 @@ shasum -a 256 \
 ```
 
 The generated contract and the runner resolve the same Compact Runtime module
-instance. The runner also asserts Runtime version 0.21.0. Compare the emitted
-SHA-256 values with the table below.
-
-Source SHA-256 at this change:
-
-
-Emitted artifact SHA-256, in the same order as the final `shasum` command:
-
-Artifact digests from this historical run are omitted.
-
+instance. The runner also asserts Runtime version 0.21.0. The historical emitted
+digest table is not retained, so the final `shasum` command prints hashes without
+verifying them against pinned expected values. The command block belongs to the
+historical checkout and its pinned compiler/runtime versions.
 
 Expected outputs: Compact prints `passed composite witness argument, disclosure,
 and malformed Boolean result checks`. The ordinary Cargo test target compiles
