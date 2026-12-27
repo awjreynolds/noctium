@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import runpy
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 REPLAY = runpy.run_path(str(ROOT / "scripts/proofs/replay-ticket-pair.py"))
@@ -50,6 +51,33 @@ class TicketPairTests(unittest.TestCase):
     def test_record_pin(self):
         with self.assertRaisesRegex(ValueError, "record pin"):
             REPLAY["check_record"](RAW + b" ", REPLAY["PIN"])
+
+    def test_a_live_record_must_agree_with_the_finalized_chain(self):
+        live = {"steps": [{"step": "sale", "transaction": "beef", "receipt": {
+            "height": 6, "blockHash": "6" * 64, "finalizedHeight": 7, "finalizedHash": "7" * 64, "extrinsicIndex": 0}},
+            {"step": "refused", "transaction": "dead", "ledgerReason": "reason"}]}
+        extrinsics = {6: ["0xaabeef"], 7: ["0xcc"]}
+
+        def rpc(_, method, params=()):
+            if method == "chain_getHeader":
+                return {"number": hex(max(extrinsics))}
+            if method == "chain_getBlock":
+                return {"block": {"extrinsics": extrinsics[int(params[0][2])]}}
+            return "0x" + str(params[0] if params else 7) * 64
+        with patch.dict(REPLAY["read_chain"].__globals__, rpc=rpc):
+            self.assertEqual(REPLAY["read_chain"]("node", copy.deepcopy(live), {"height": 5}), 7)
+            for field, value, reason in (("blockHash", "8" * 64, "canonical block"),
+                                         ("finalizedHash", "8" * 64, "canonical finalized head"),
+                                         ("finalizedHeight", 8, "canonical finalized head")):
+                changed_live = copy.deepcopy(live)
+                changed_live["steps"][0]["receipt"][field] = value
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, reason):
+                    REPLAY["read_chain"]("node", changed_live, {"height": 5})
+            for blocks, reason in (({6: ["0xaacafe"], 7: ["0xcc"]}, "finalized extrinsic"),
+                                   ({6: ["0xaabeef"], 7: ["0xdead"]}, "refused transaction was included")):
+                extrinsics.update(blocks)
+                with self.subTest(blocks=blocks), self.assertRaisesRegex(ValueError, reason):
+                    REPLAY["read_chain"]("node", copy.deepcopy(live), {"height": 5})
 
     def test_duplicate_key(self):
         raw = RAW.replace(b"{", b'{"steps": [],', 1)
