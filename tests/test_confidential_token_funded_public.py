@@ -190,9 +190,12 @@ class FundedPublicAdapterTest(unittest.TestCase):
             with mock.patch.dict(local_env.__globals__, ROOT=root, CACHE=cache, run=run):
                 with mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": target.name,
                                                   "CARGO_INCREMENTAL": "1"}, clear=True):
+                    with self.assertRaisesRegex(ValueError, "unset CARGO_INCREMENTAL"):
+                        local_env()
+                    os.environ["CARGO_INCREMENTAL"] = "0"
                     env = local_env()
                 self.assertEqual(env["CARGO_TARGET_DIR"], str(target))
-                self.assertEqual(env["CARGO_INCREMENTAL"], "1")
+                self.assertEqual(env["CARGO_INCREMENTAL"], "0")
                 self.assertEqual(env["CARGO_HOME"], str(cargo.parent.parent))
                 built = ADAPTER["build_bundle_tool"](env)
                 self.assertEqual(built, tool)
