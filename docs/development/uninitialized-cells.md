@@ -28,6 +28,7 @@ The following fixtures still read defaults, supplied test states or migrated val
 | DefaultInitialization | amount, flag |
 | DirectSet | pot |
 | ImplicitDefaults | amount, enabled |
+| InitializeOtherAfterRead | total |
 | Issue43EffectBlocks | left, right |
 | Issue66MixedState | untouched |
 | KnownColors | accepted |

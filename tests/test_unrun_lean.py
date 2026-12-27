@@ -210,6 +210,16 @@ class UnrunLeanTests(unittest.TestCase):
             with self.subTest(code=code, errors=errors):
                 self.assertIsNotNone(check.problem("tests/A.lean", code, output, errors))
 
+    def test_documented_cell_warnings_match_the_fixture_list(self):
+        guide = check.ROOT / "docs/development/uninitialized-cells.md"
+        table = guide.read_text().split("| Contract | Cells |")[1]
+        documented = [
+            (name.removesuffix(" (exercise starter)"), cell)
+            for name, cells in re.findall(r"^\| ([\w. ()]+) \| ([\w, ]+) \|$", table, re.MULTILINE)
+            for cell in cells.split(", ")
+        ]
+        self.assertCountEqual(documented, [pair for pairs in check.CELL_WARNINGS.values() for pair in pairs])
+
     def cell_warnings(self, *cells):
         return "".join(
             f"tests/ImplicitDefaults.lean:9:0: warning: contract 'ImplicitDefaults' reads cell '{cell}', "
