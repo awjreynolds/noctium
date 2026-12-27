@@ -19,6 +19,7 @@ import time
 sys.dont_write_bytecode = True
 from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
                               heavy_slots, remaining, tools)
+from live_inputs import check_order
 from paused_hosts import paused
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,7 +66,10 @@ def validate(graph, commands):
                     output in owned or paused(output) or not (ROOT / path).is_file()):
                 raise ValueError(f"{name}: unsafe, absent, paused or duplicate output {output}")
             owned.add(output)
-    return dependency_order(graph)
+    order = dependency_order(graph)
+    if "R9b" in graph:
+        check_order(ROOT, graph, order)
+    return order
 
 
 def open_checks(graph, order):

@@ -740,7 +740,8 @@
   },
   "R9b": {
     "after": [
-      "R5"
+      "R5",
+      "R7-c2"
     ],
     "outputs": [
       "docs/development/directed-disclosure-receipt.json",

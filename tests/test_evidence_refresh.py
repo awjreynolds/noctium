@@ -30,6 +30,23 @@ class EvidenceRefresh(unittest.TestCase):
                 found = subprocess.run(["grep", "-Eq", pattern], input=line, text=True)
                 self.assertEqual(found.returncode, code)
 
+    def test_indexer_reads_the_current_helper_receipt(self):
+        import live_inputs
+        recipes = json.loads((ROOT / "docs/compatibility/native-live-recipes.json").read_bytes())
+        name, = [key for key, value in recipes.items() if value.get("indexer")]
+        reference = live_inputs.INDEXER_REFERENCE
+        driver = (ROOT / "scripts/localnet/check-standard-helper-events-indexer.mjs").read_text()
+        self.assertIn(f"const reference = '{reference}'", driver)
+        self.assertIn(reference, live_inputs.run_files(ROOT, recipes[name], {}))
+        self.assertNotIn(reference, live_inputs.run_files(ROOT, recipes[reference], {}))
+        self.assertLess(live_inputs.run_order(reference), live_inputs.run_order(name))
+
+    def test_live_compiled_records_require_their_producer(self):
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        graph["R9b"]["after"].remove("R7-c2")
+        with self.assertRaisesRegex(ValueError, "R9b .* reads .* before R7-c"):
+            RUN["validate"](graph, graph.keys())
+
     def test_graph_drivers_and_coverage(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()

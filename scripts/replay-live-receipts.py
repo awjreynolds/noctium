@@ -25,6 +25,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 applied_labels = runpy.run_path(str(ROOT / "scripts/live_operations.py"))["applied_labels"]
 sys.path.insert(0, str(ROOT / "scripts"))
+import live_inputs
 import native_220_receipts as receipts  # noqa: E402  The script directory is not a package.
 
 live_execution = runpy.run_path(str(ROOT / "scripts/live_execution.py"))
@@ -826,12 +827,12 @@ def run(arguments, recipes):
         if getattr(arguments, "reuse", False):
             if arguments.draft:
                 raise ReplayError("draft receipts cannot establish reuse")
-            for name in sorted(recipes, key=lambda name: name in included):
+            for name in sorted(recipes, key=lambda name: (name in included, live_inputs.run_order(name))):
                 refresh_one(runner, name, recipes[name], arguments, unchanged)
             return failed
         indexer = any(recipe.get("indexer") for recipe in recipes.values())
         with disposable_ledger(arguments.port, indexer) as ledger:
-            for name in sorted(recipes, key=lambda name: name in included):
+            for name in sorted(recipes, key=lambda name: (name in included, live_inputs.run_order(name))):
                 started = time.monotonic()
                 try:
                     if arguments.draft:
