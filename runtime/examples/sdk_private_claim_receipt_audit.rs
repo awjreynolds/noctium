@@ -871,17 +871,16 @@ mod tests {
             env::var_os("NOCTIUM_PUBLIC_PRIVATE_CLAIM_RAW").expect("public audit directory"),
         );
         assert!(raw.is_absolute());
+        let pins: Value =
+            serde_json::from_str(include_str!("../../scripts/record-pins/private-claim.json"))
+                .unwrap();
         let mut bytes = Vec::new();
         File::open(raw.join("execution/deployment.json"))
             .unwrap()
-            .take(759_158)
+            .take(16 * 1024 * 1024)
             .read_to_end(&mut bytes)
             .unwrap();
-        assert_eq!(bytes.len(), 759_157);
-        assert_eq!(
-            digest(&bytes),
-            "5dfc48dfd406851f0992239ef18eb08c77e2ac791e070c9a552ebaaf00826400"
-        );
+        assert_eq!(digest(&bytes), pins["deployment"]);
         let archive: Value = serde_json::from_slice(&bytes).unwrap();
         let native_and_receipt = |role: &str, event: ContractEvent| {
             let entry = &archive[role];

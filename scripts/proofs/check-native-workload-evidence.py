@@ -53,7 +53,7 @@ COPY_CARGO_LOCK = compatibility_reference(ROOT / "runtime/Cargo.lock")
 HELPER_EVENT_ID = "E-NATIVE321-HELPER-EVENTS"
 HELPER_EVENT_OBLIGATION = "ZKIR-LEDGER-EVENTS"
 HELPER_EVENT_RECEIPT = compatibility_reference(ROOT / "tests/standard-helper-event-localnet-evidence.json")
-HELPER_EVENT_RECEIPT_SHA256 = "2054c9f451663800ffc35e15a9281e1e114c49da06d53bf2b42f025439a205d8"
+HELPER_EVENT_RECEIPT_SHA256 = PINS["pins_of"]("live-receipts")["standard-helper-event-localnet-evidence"]
 EVIDENCE_STAGES = {
     HELPER_EVENT_ID: {"keygen": True, "checker": True, "proof": True, "ledger": True},
     "E-NOCTIUM321-COPY": {"keygen": False, "checker": True, "proof": False, "ledger": False},

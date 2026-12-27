@@ -49,6 +49,7 @@ def main():
     try:
         pins = pins_of_run(parser.parse_args().run)
         PINS["save"]("private-claim", pins, names=PINS["CLAIM"])
+        (ROOT / PINS["PINS"] / "private-claim-manifest.sha256").write_text(pins["nativeManifest"])
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"no pins written for this claim run: {error}")
     print(f"record pins of private-claim: {len(pins)} values of this run")

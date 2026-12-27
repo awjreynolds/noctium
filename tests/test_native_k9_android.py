@@ -1,4 +1,5 @@
 """Offline controls for the PrivateClaim APK and public proof projection."""
+import runpy
 from hashlib import sha256
 import importlib.util
 import json
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("android", ROOT / "scripts/proofs/native_k9_android.py")
 ANDROID = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ANDROID)
-MANIFEST = "7096ae13c13bb3a98a49edc7c458b21ec86283a691321dd4a32c6f8d513327f5"
+MANIFEST = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["claim_pins"]()["nativeManifest"]
 ENV = dict(ADB="adb", ANDROID_EMULATOR="emulator", ANDROID_SDK_ROOT="/sdk")
 PUBLIC = dict(status="proved", proofVerified=True, operation="PrivateClaim.claim",
               profile="midnight-ledger-10-zkir-4.0.0-rc.2", k=9, manifestSha256=MANIFEST,

@@ -84,6 +84,10 @@ class RecordPins(unittest.TestCase):
     def test_the_committed_records_match_their_pins(self):
         with redirect_stdout(io.StringIO()), patch("sys.argv", ["record_pins.py", "check", "all"]):
             PINS["main"]()
+        manifest = (ROOT / PINS["PINS"] / "private-claim-manifest.sha256").read_text()
+        self.assertEqual(manifest, PINS["claim_pins"]()["nativeManifest"])
+        fixture = ROOT / "tests/fixtures/claim-manifests/deployment.json"
+        self.assertEqual(manifest, hashlib.sha256(fixture.read_bytes()).hexdigest())
 
     def test_claim_pins_come_from_the_files_of_the_run(self):
         run = self.root / "run"

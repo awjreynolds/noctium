@@ -810,7 +810,8 @@
       "tests/standard-event-catalog-localnet-evidence.json",
       "tests/standard-event-flag-branches-localnet-evidence.json",
       "tests/standard-helper-event-indexer-evidence.json",
-      "tests/standard-helper-event-localnet-evidence.json"
+      "tests/standard-helper-event-localnet-evidence.json",
+      "scripts/record-pins/live-receipts.json"
     ],
     "seconds": "5117 + 660..1380 prep",
     "port": 41944,
@@ -1149,7 +1150,8 @@
       "docs/development/sdk-staged-upgrade-proposal-installed.json",
       "docs/development/sdk-staged-upgrade-proposal.json",
       "docs/development/sdk-staged-upgrade-recovery.json",
-      "docs/development/sdk-staged-upgrade.json"
+      "docs/development/sdk-staged-upgrade.json",
+      "scripts/record-pins/staged-upgrade.json"
     ],
     "port": 39944,
     "requires": [
@@ -1164,7 +1166,8 @@
       "R8"
     ],
     "outputs": [
-      "docs/development/private-counter-finality.json"
+      "docs/development/private-counter-finality.json",
+      "scripts/record-pins/counters.json"
     ],
     "port": 39944,
     "requires": [
@@ -1209,7 +1212,9 @@
       "tests/deployment57-public/specification.json",
       "tests/private-claim-current.json",
       "tests/private-claim-restored.json",
-      "scripts/record-pins/private-claim.json"
+      "scripts/record-pins/private-claim.json",
+      "tests/fixtures/claim-manifests/deployment.json",
+      "scripts/record-pins/private-claim-manifest.sha256"
     ],
     "port": 39944,
     "review": true,
@@ -1237,7 +1242,6 @@
       "docs/development/private-claim-rust-recovery-2026-12-26.json",
       "docs/development/private-claim-rust-recovery-suffix-2026-12-26.json",
       "tests/fixtures/claim-manifests/abi.schema.json",
-      "tests/fixtures/claim-manifests/deployment.json",
       "tests/fixtures/claim-manifests/fixture.json",
       "scripts/record-pins/claim-recovery.json"
     ],

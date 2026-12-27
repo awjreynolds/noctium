@@ -187,7 +187,8 @@ case "$step" in
     live=(python3 -B scripts/replay-live-receipts.py --cache "$MIDNIGHT_PP")
     "${live[@]}" --prepare "$@"
     "${live[@]}" --prepared "$@" | tee "$work/live"
-    for path in "$@"; do grep -Fx "recorded $path" "$work/live"; done ;;
+    for path in "$@"; do grep -Fx "recorded $path" "$work/live"; done
+    record_pins write live-receipts ;;
   R9c)
     export NOCTIUM_COIN_INPUTS="$work/inputs.json"
     measure '^Wrote .*coin-claims-localnet-receipt-v2.json$' node scripts/localnet10/coins.mjs fresh ;;
@@ -300,6 +301,7 @@ case "$step" in
     export NOCTIUM_REPLAY_RUNTIME="$SDK_RUNTIME"
     export NOCTIUM_REPLAY_ADDON="$work/noctium_node.node"
     bash sdk/node/build.sh "$NOCTIUM_REPLAY_ADDON"
+    pinned="staged-upgrade"
     bash "$P/build-verifier-maintenance-bundles.sh" "$work/bundles"
     stage() {
       local name=$1 mode=$2
@@ -316,6 +318,7 @@ case "$step" in
     stage sdk-staged-upgrade-proposal-installed --live-node-proposal --sdk-archive "$SDK_ARCHIVE" --sdk-sha256 "$SDK_ARCHIVE_SHA256" ;;
   R9d-Counters)
     require_input CHROME
+    pinned=counters
     bash "$P/build-private-counter-bundle.sh" "$work/counter"
     bash "$P/build-private-counter-bundle.sh" "$work/map" --map
     capture counter.json proof replay-sdk-counter-finality --archive "$SDK_ARCHIVE"
@@ -334,6 +337,7 @@ case "$step" in
       --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --helper "$CLAIM_HELPER"
     cp "$work/run/records/private-claim-current.json" "$work/run/records/private-claim-restored.json" tests/
     cp "$work/run/audit/audit.json" "$work/run/execution/deployment.json" "$work/run/public/native-toolchain.json" "$work/run/public/specification.json" tests/deployment57-public/
+    cp "$work/run/material/native-bundle/manifest.json" tests/fixtures/claim-manifests/deployment.json
     proof record-claim-pins "$work/run"
     python3 -B tests/check-private-claim-current.py --raw "$work/run"
     python3 -B tests/check-private-claim-restored.py --raw "$work/run" ;;

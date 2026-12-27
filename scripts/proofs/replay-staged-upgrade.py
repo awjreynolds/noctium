@@ -15,6 +15,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+RECORD_PINS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("staged-upgrade")
 ARCHIVE = runpy.run_path(str(ROOT / "sdk/typescript/test/installed/archive.py"))
 COUNTER = runpy.run_path(str(HERE / "replay-private-counter-finality.py"))
 AUDIT = COUNTER["AUDIT"]
@@ -32,17 +33,17 @@ CARGO = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--manifest-path"
          "--features", "localnet", "--lib"]
 EVENTS = ("Deploy", "Call", "Maintain", "Call", "Maintain")
 PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal.json"
-PROPOSAL_PIN = "4c49782f3756526b335ecd900c30b7464316474bbd8b47debfcfd03bb5c6abdc"
+PROPOSAL_PIN = RECORD_PINS["sdk-staged-upgrade-proposal"]
 INSTALLED_PROPOSAL_RECORD = ROOT / "docs/development/sdk-staged-upgrade-proposal-installed.json"
-INSTALLED_PROPOSAL_PIN = "ecaa9346a05a807a4b8141bf7dcd18a409df9f1b373b4eed9650805066ba6924"
+INSTALLED_PROPOSAL_PIN = RECORD_PINS["sdk-staged-upgrade-proposal-installed"]
 INSTALLED_RECORD = ROOT / "docs/development/sdk-staged-upgrade-installed.json"
-INSTALLED_PIN = "518cadbfe0ff2fba0f262a25f05fe3c92a7c3a1366a35d2ed2d274a0e80b4876"
+INSTALLED_PIN = RECORD_PINS["sdk-staged-upgrade-installed"]
 NODE_RECORD = ROOT / "docs/development/sdk-staged-upgrade-node.json"
-NODE_PIN = "12e4e865fd991d6b7951cd673c5b8e19bcf5d484f4f5e4e078ab27a3b9e7539d"
+NODE_PIN = RECORD_PINS["sdk-staged-upgrade-node"]
 RECOVERY_RECORD = ROOT / "docs/development/sdk-staged-upgrade-recovery.json"
-RECOVERY_PIN = "03467ea243e6c9f6033752ac76cfd3bc2d36ffd8f3ec433aba4167ace9c070a7"
+RECOVERY_PIN = RECORD_PINS["sdk-staged-upgrade-recovery"]
 RECORD = ROOT / "docs/development/sdk-staged-upgrade.json"
-PIN = "a4b01fa7420ee0b8e7e9b36b4f2d8ff74583d0a55cf1a2ff95e9d7133c299f8c"
+PIN = RECORD_PINS["sdk-staged-upgrade"]
 
 
 PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"

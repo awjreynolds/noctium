@@ -37,7 +37,7 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 72)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 667)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 671)
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
             for parent in step["after"]:
@@ -259,7 +259,7 @@ class EvidenceRefresh(unittest.TestCase):
         for name, records in pins["OWNERS"].items():
             step = owner[f"{pins['PINS']}/{name}.json"]
             self.assertEqual({owner[record] for record in records}, {step})
-            self.assertRegex(RUN["DRIVER"].read_text(), rf"record_pins write {name}\b|    pinned={name}\n")
+            self.assertRegex(RUN["DRIVER"].read_text(), rf'record_pins write {name}\b|    pinned="?{name}"?\n')
 
     def test_a_step_compares_no_new_record_with_the_pin_of_the_last_run(self):
         driver = RUN["DRIVER"].read_text()

@@ -83,7 +83,7 @@ class PrivateCounterFinalityTest(unittest.TestCase):
     def test_retained_run(self):
         raw = REPORT_PATH.read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
-                         "3484f606743b8d3f89f25bf1a07dfa07feb72669dfaedf8b596b3853c8c1c0c9")
+                         runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("counters")["private-counter-finality"])
         retained = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
         manifest = "91909db66170fff53d23bfa1ec76124f20011a634f1f0bc28088407da13c10a6"
         self.assertEqual(CHECK["validate"](retained, manifest),
