@@ -143,27 +143,30 @@ def committed_compiler(root, *packed, proof=False):
     if changed:
         raise SystemExit(f"commit these bundle inputs first:\n{changed.rstrip()}")
     contracts = set()
-    if not proof:
-        for name in packed:
-            path = Path(root) / name
-            if path.suffix == ".lean":
-                contracts.add(str(path.relative_to(root)))
-            elif path.is_dir():
-                contracts.update(str(p.relative_to(root)) for p in path.rglob("*.lean"))
+    for name in packed:
+        path = Path(root) / name
+        if path.suffix == ".lean":
+            contracts.add(str(path.relative_to(root)))
+        elif path.is_dir():
+            contracts.update(str(p.relative_to(root)) for p in path.rglob("*.lean"))
     commit = git(root, "rev-parse", "HEAD").decode().strip()
+    modules = []
     if contracts:
         files = source_tree(root, commit)
         paths, options = emission_inputs(root, files, contracts)
         changed = git(root, "status", "--porcelain", "--", *sorted(paths)).decode()
         if changed:
             raise SystemExit(f"commit these bundle inputs first:\n{changed.rstrip()}")
+        modules = ["+" + path[:-5].replace("/", ".") for path in sorted(paths)
+                   if path.endswith(".lean") and (path.startswith("Noctium/") or path == "Noctium.lean")]
+    if contracts and not proof:
         digest = identity(files, paths, "emission", options)
     else:
         digest = compiler_digest(root, commit)
-    built = subprocess.run(["lake", "build", "--no-build", "noctium"], cwd=root,
+    built = subprocess.run(["lake", "build", "--no-build", "noctium", *modules], cwd=root,
                            capture_output=True, text=True)
     if built.returncode:
-        raise SystemExit("noctium is missing or older than its sources: run lake build noctium")
+        raise SystemExit("noctium is missing or older than its sources: run lake build noctium and the imported modules")
     return Compiler(digest, commit, Path(root) / HEADER)
 
 

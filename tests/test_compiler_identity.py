@@ -54,7 +54,7 @@ class CompilerIdentityTests(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def build(self):
-        subprocess.run(["lake", "build", "noctium"], cwd=self.root, check=True, capture_output=True)
+        subprocess.run(["lake", "build", "noctium", "+Noctium.Compiler"], cwd=self.root, check=True, capture_output=True)
 
     def identify(self):
         return IDENTITY["committed_compiler"](self.root, CONTRACT)
@@ -206,6 +206,18 @@ class CompilerIdentityTests(unittest.TestCase):
         self.commit()
         self.assertEqual(self.identify().digest, before.digest)
         self.assertEqual(self.identify().commit, self.git("rev-parse", "HEAD"))
+
+    def test_stale_contract_import_is_refused(self):
+        self.write(CONTRACT, "import Noctium.Unused\n")
+        self.commit()
+        subprocess.run(["lake", "build", "+Noctium.Unused"], cwd=self.root, check=True, capture_output=True)
+        self.identify()
+        self.write("Noctium/Unused.lean", "theorem updated : True := by trivial\n")
+        self.commit()
+        self.build()
+        for proof in (False, True):
+            with self.subTest(proof=proof), self.assertRaisesRegex(SystemExit, "older than its sources"):
+                IDENTITY["committed_compiler"](self.root, CONTRACT, proof=proof)
 
     def test_a_compiler_older_than_its_sources_is_refused(self):
         self.write("Noctium/Version.lean", 'def version := "two"\n')
