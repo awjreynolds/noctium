@@ -154,6 +154,19 @@ class States(unittest.TestCase):
             self.assertEqual(row["status"], "accepted" if bound else "needs evidence")
             self.assertEqual(row["result"] != old, bound)
 
+    def test_a_reader_replaces_an_older_outcome_with_its_review_and_resolution(self):
+        line = {"commit": "new", "reader": "a reader", "requiredWork": "shown by b"}
+        old = {"revision": "old", "files": {"lean-toolchain": "old"}, "positive": "p", "negative": "n",
+               "review": "earlier", "resolution": "earlier"}
+        for negative, text in (("n", ("earlier", "earlier")), ("m", ("Read by a reader.", "shown by b"))):
+            row = review(result=copy.deepcopy(old))
+            outcome = {"positive": "p", "negative": negative}
+            replay["bind_row"](row, {"state": receipts.REPLAYED}, "new", {}, line, outcome)
+            result = row["result"]
+            self.assertEqual((result["positive"], result["negative"]), ("p", negative))
+            self.assertEqual((result["review"], result["resolution"]), text)
+            self.assertEqual(result["acceptance"], line)
+
     def test_the_replay_lists_the_test_files_of_a_row(self):
         cited, unread = "runtime/tests/opaque_cells.rs", "runtime/tests/flat_record_cell.rs"
         row = review(evidence=[cited], result={

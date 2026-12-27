@@ -1820,11 +1820,12 @@ def reviewed_files(row):
     return list(dict.fromkeys([*kept, *named, PROFILE]))
 
 
-def bind_row(row, state, revision, reads, review=None):
+def bind_row(row, state, revision, reads, review=None, outcome=None):
     """Record current hashes for an accepted row. Any other row keeps its earlier result.
 
     `reads` maps each file that the tests of the row contain or opened to its digest.
-    `review` is the decision that accepts an open row.
+    `review` is the decision that accepts an open row. `outcome` is the recorded observation. When
+    it replaces an older outcome, the review and resolution of that older outcome go with it.
     """
     if state["state"] == "paused":
         return
@@ -1836,6 +1837,10 @@ def bind_row(row, state, revision, reads, review=None):
         row["result"]["testFiles"] = dict(sorted(reads.items()))
         if review:
             row["result"]["acceptance"] = review
+            texts = {field: outcome[field] for field in ("positive", "negative")}
+            if any(row["result"].get(field) != text for field, text in texts.items()):
+                row["result"] |= {**texts, "review": f"Read by {review['reader']}.",
+                                  "resolution": review["requiredWork"]}
 
 
 def bind_observations(inventory, states):
@@ -1907,7 +1912,8 @@ def rebind(arguments):
     for name, record in inventory.records.items():
         write_json(ROOT / name, record)
     for key, entry in inventory.rows.items():
-        bind_row(entry["row"], states[key], revision, outcomes[key]["reads"], reviews.get(key))
+        bind_row(entry["row"], states[key], revision, outcomes[key]["reads"], reviews.get(key),
+                 entry["observation"])
     write_json(TABLE, inventory.table)
     if "rows" in inventory.table:
         write_table_summary(inventory.table["rows"])
