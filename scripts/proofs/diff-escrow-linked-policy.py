@@ -10,7 +10,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 BASELINE = HERE.parents[1] / "docs/development/escrow-linked-policy-candidate.json"
-BASELINE_PIN = "8fa48ecb293cd580d293d75996abce3bbdae8bc6deb59febfaea520a5dc174ae"
+BASELINE_PIN = "ac5d81f0994bd9e40faee44970e5c2d875080cb7e29d70d0bfdacae1dd653659"
 OBSERVER_DIFF = runpy.run_path(str(HERE / "diff-observer-evidence.py"))
 ARTIFACT = runpy.run_path(str(HERE / "check-source-operation-artifacts.py"))
 read = OBSERVER_DIFF["read"]
