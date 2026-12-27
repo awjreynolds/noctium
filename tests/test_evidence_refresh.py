@@ -21,6 +21,15 @@ def node(*after, **options):
 
 
 class EvidenceRefresh(unittest.TestCase):
+    def test_a_replay_with_differences_never_counts_as_equal(self):
+        step = RUN["DRIVER"].read_text().split("  R1)")[1].split(";;")[0]
+        pattern = re.search(r"measure '([^']+)' replay committed", step)[1]
+        for differed, failed, code in ((0, 0, 0), (10, 0, 1), (0, 10, 1), (3, 0, 1)):
+            line = f"9 committed files compared, 1 exceptions checked by digest, {differed} differed, {failed} to correct\n"
+            with self.subTest(line=line):
+                found = subprocess.run(["grep", "-Eq", pattern], input=line, text=True)
+                self.assertEqual(found.returncode, code)
+
     def test_graph_drivers_and_coverage(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()

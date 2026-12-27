@@ -81,7 +81,7 @@ case "$step" in
   R1)
     lake build noctium
     replay committed --update
-    measure '0 differed, 0 to correct' replay committed ;;
+    measure ', 0 differed, 0 to correct' replay committed ;;
   R1a)
     replay bundles --update
     measure 'key bundles built, 0 differ' replay bundles ;;
