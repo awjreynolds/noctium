@@ -87,4 +87,4 @@ finally:
     extra.unlink()
 if checker["report"](registry, witness, constructor) != baseline:
     raise AssertionError("SDK operation registry did not reproduce")
-print("SDK registry passed for five entrypoints and one constructor, including ten mutations.")
+print("SDK registry passed for five entrypoints and five constructors, including ten mutations.")
