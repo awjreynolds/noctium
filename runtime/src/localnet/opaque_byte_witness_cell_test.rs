@@ -23,7 +23,7 @@ use transient_crypto::{curve::Fr, fab::AlignedValueExt, proofs::Zkir};
 const PROVIDER: &str = "OpaqueByteWitnessCell.readPrivateBytes";
 const OP: &str = "noctium.witness.OpaqueByteWitnessCell.readPrivateBytes.v1";
 const K: u8 = 9;
-const MANIFEST: &str = "34e4e1ad8cb08e722d5c476f66f28cfe928687197dbf2ad437b9ba5fd73003df";
+const MANIFEST: &str = "8f609299da46b540ca445e38b80c345882eab5e712a3b3a398b15654e43f4c59";
 
 fn opaque(bytes: &[u8]) -> Json {
     json!({"kind": "opaqueBytes", "values": bytes})
