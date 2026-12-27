@@ -10,14 +10,68 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import paused_hosts as policy
+from code_rules.paused_workflow_gaps import differences, load as load_paused_gaps
 
 RUNNER = runpy.run_path(str(ROOT / "scripts/run-native-checks.py"))
+SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
 REPLAY = RUNNER["replay"]
 REGISTRY = json.loads(policy.REGISTRY.read_bytes())
 COMPAT = ROOT / "docs/compatibility"
 
 
 class PausedHosts(unittest.TestCase):
+    def test_exact_paused_workflow_gap_list_rejects_extra_and_covered_names(self):
+        manifest = load_paused_gaps(ROOT)
+        files = set(manifest["files"])
+        rust_tests = {
+            f"{row['path']}::{row['suite']}::{row['name']}" for row in manifest["rustTests"]
+        }
+        self.assertEqual(len(files), 44)
+        self.assertEqual(len(rust_tests), 6)
+        self.assertEqual(differences("test file", files, files), [])
+        self.assertEqual(differences("Rust test", rust_tests, rust_tests), [])
+        self.assertEqual(
+            differences("test file", files, files | {"tests/test_unlisted_host.py"}),
+            ["paused test file is not listed: tests/test_unlisted_host.py"],
+        )
+        self.assertEqual(
+            differences("test file", files, files - {min(files)}),
+            [f"paused test file is listed but a workflow runs it: {min(files)}"],
+        )
+        self.assertEqual(
+            differences("Rust test", rust_tests, rust_tests | {"runtime/tests/extra.rs::extra::host_case"}),
+            ["paused Rust test is not listed: runtime/tests/extra.rs::extra::host_case"],
+        )
+        self.assertEqual(
+            differences("Rust test", rust_tests, rust_tests - {min(rust_tests)}),
+            [f"paused Rust test is listed but a workflow runs it: {min(rust_tests)}"],
+        )
+
+    def test_workflow_check_matches_current_paused_names(self):
+        manifest = load_paused_gaps(ROOT)
+        rows = manifest["rustTests"]
+        entries = {row["suite"]: {"group": "paused-hosts", "only": [row["name"]]}
+                   for row in rows}
+        tests = [(row["suite"], type("RustTest", (), {
+            "path": ROOT / row["path"], "name": row["name"]
+        })()) for row in rows]
+
+        class Coverage:
+            registry = {"groups": {"paused-hosts": {
+                "python": json.loads(policy.REGISTRY.read_bytes())["groups"]["paused-hosts"]["python"]
+            }}}
+
+            def unrun_tests(self):
+                return tests
+
+            def entries(self, suite):
+                return [entries[suite]]
+
+            def group_tests(self, suite, entry):
+                return entry["only"]
+
+        self.assertEqual(SUITES["paused_gap_problems"](Coverage(), ROOT), [])
+
     def test_claim_inventory_follows_the_runner(self):
         patterns = runpy.run_path(str(ROOT / "scripts/list-unrun-tests.py"))["named_patterns"]
         active = set(policy.claim_tests())

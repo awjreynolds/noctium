@@ -13,6 +13,7 @@ import sys
 
 from code_rules.hits import TEST_PATH, Hit, comment_hits, excuses
 from code_rules.lean import lean_hits
+from code_rules.paused_workflow_gaps import load as load_paused_gaps
 from code_rules.sources import PARSED, ToolError, generated_binding
 
 HERE = Path(__file__).resolve().parent
@@ -170,8 +171,14 @@ def project_hits(root: Path) -> Iterator[Hit]:
     for path, problem in VERSION_PROBLEM.findall(versions.stdout):
         yield Hit("unpublished-version", path, 1, problem)
     unrun = output([sys.executable, "-B", str(scripts / "list-unrun-tests.py")], root, (0,))
+    paused = load_paused_gaps(root)
+    paused_files = set(paused["files"])
+    paused_tests = {(row["path"], f"{row['suite']} {row['name']}")
+                    for row in paused["rustTests"]}
     for path in UNRUN_FILE.findall(unrun):
-        yield Hit("unrun-test-file", path, 1, "no workflow step reaches this test file")
+        if path not in paused_files:
+            yield Hit("unrun-test-file", path, 1, "no workflow step reaches this test file")
     suites = [sys.executable, "-B", str(scripts / "check-runtime-suites.py"), "--unrun"]
     for path, line, test in UNRUN_TEST.findall(output(suites, root, (0,))):
-        yield Hit("unrun-test", path, int(line), test)
+        if (path, test) not in paused_tests:
+            yield Hit("unrun-test", path, int(line), test)
