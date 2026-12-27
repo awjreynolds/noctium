@@ -42,6 +42,32 @@ noctium_contract MixedWidths where
   end
 end
 
+noctium_circuit pairInputs where
+  private first : UInt 32
+  private second : UInt 32
+end
+
+noctium_contract GuardedDifference where
+  cell difference : UInt 32
+  constructor(difference : UInt 32) where initialize difference := difference end
+  entry record uses pairInputs arguments [first, second] where
+    when disclose(second < first) write difference := disclose(sub(first, second))
+  end
+end
+
+noctium_circuit wideInputs where
+  private count : UInt 248
+end
+
+noctium_contract WidestOrder where
+  cell left : UInt 248
+  constructor(left : UInt 248) where initialize left := left end
+  entry take uses wideInputs arguments [count] where
+    read left as available
+    assert disclose(count < available), "insufficient quota"
+  end
+end
+
 private def emitted (state : List StateDecl) (call : Entrypoint) : String :=
   match Zkir.lowerEntrypoint state call .rangeAndAssertions with
   | .ok circuit => circuit.pretty ++ "\n"
@@ -57,8 +83,10 @@ private def verdicts (contract : Contract) (text : String) : List _root_.Bool :=
 private def circuit (contract : Contract) : String :=
   contract.entrypoints.headD {name := "", circuit := {name := ""}} |> emitted contract.state
 
-#guard [QuotaAtMost, QuotaBelow, MixedWidths].all fun contract =>
+#guard [QuotaAtMost, QuotaBelow, MixedWidths, WidestOrder].all fun contract =>
   verdicts contract (circuit contract) == [Bool.true, Bool.true]
+
+#guard verdicts GuardedDifference (circuit GuardedDifference) == [Bool.false, Bool.true]
 
 #guard verdicts QuotaAtMost (circuit QuotaBelow) == [Bool.false, Bool.false]
 #guard verdicts QuotaBelow (circuit QuotaAtMost) == [Bool.false, Bool.false]
@@ -76,6 +104,10 @@ private def refuses (contract : Contract) (original changed : String) : _root_.B
   ""
 #guard refuses QuotaAtMost "  {\"op\": \"assert\", \"cond\": \"%v1\"},\n" ""
 
+#guard refuses WidestOrder "\"bits\": 248,\n   \"b\"" "\"bits\": 247,\n   \"b\""
+#guard refuses GuardedDifference "\"b\": \"%input_first\",\n   \"a\": \"%input_second\""
+  "\"b\": \"%input_second\",\n   \"a\": \"%input_first\""
+
 private def modelContext : EvalContext := {
   modulus := Field.modulus
   poseidon2 := fun _ _ _ => .error "unused"
@@ -91,6 +123,18 @@ private def permits (contract : Contract) (count left : Nat) : _root_.Bool :=
 #guard [(1, 0), (43, 42), (4294967295, 4294967294)].all fun (count, left) =>
   !permits QuotaAtMost count left
 #guard permits QuotaBelow 41 42 && !permits QuotaBelow 42 42 && !permits QuotaBelow 0 0
+
+private def recorded (first second : Nat) : Option LedgerState :=
+  (GuardedDifference.entrypoints.head?.bind fun call =>
+    (call.run modelContext
+      [("first", .uint 4294967295 first), ("second", .uint 4294967295 second)]
+      {cells := [("difference", .uint 4294967295 7)]}).toOption).map (·.2)
+
+private def difference (value : Nat) : Option LedgerState :=
+  some {cells := [("difference", .uint 4294967295 value)]}
+
+#guard recorded 12 5 == difference 7 && recorded 12 4 == difference 8
+#guard recorded 5 5 == difference 7 && recorded 4 5 == difference 7
 
 theorem at_most_exact {call : Entrypoint} {text : String}
     (accepted : ShippedCertificate.check QuotaAtMost.state call (bytes text) = Bool.true) :
