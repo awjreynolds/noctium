@@ -13,6 +13,9 @@ that they import counts as checked, used or not. The run fails when a checker fa
 literal without a checker is not in unchecked-literals.json, and when that list names a literal
 that has a checker. A theorem that names wires is no literal: its proof fails when the definition
 that it speaks about changes. NOT_COMPILED lists the files whose matches are not compiler output.
+A cited theorem can also assume that a reader accepts the compiler output. The run fails when no
+checker that imports its module runs that reader, and when a checker accepts a compiled plan with
+an unknown field. unchecked-assumptions.json names the known cases and their reasons.
 The run does not see a literal in an example or in another command without a name, and it does not
 see a circuit that a theorem writes out itself.
 """
@@ -26,10 +29,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reader_assumptions as assumptions
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
@@ -118,6 +125,7 @@ REPLAYED = {
     "TokenCallNative": "replay-confidential-token-transfer.sh",
 }
 UNCHECKED = ROOT / "scripts/proofs/unchecked-literals.json"
+UNSUPPORTED = ROOT / "scripts/proofs/unchecked-assumptions.json"
 NOT_COMPILED = {
     "proofs/ConfidentialTokenMintActivityPrivacy.lean":
         "It names two wires of the layout in ConfidentialTokenMintLayout.",
@@ -208,11 +216,12 @@ def imported(graph: dict[str, dict[str, str]], sources: set[str]) -> set[str]:
     return reached({name: set(found.values()) for name, found in graph.items()}, sources)
 
 
-def compare_with_list(faults: list[str], listed: dict[str, list[str]]) -> list[str]:
+def compare_with_list(faults: list[str], listed: dict[str, list[str]],
+                      list_name: str = UNCHECKED.name) -> list[str]:
     """Return each fault that the list lacks and each list entry that is no longer a fault."""
     known = {entry for entries in listed.values() for entry in entries}
     return [fault for fault in faults if fault not in known] + [
-        f"{UNCHECKED.name} still lists: {entry}" for entry in sorted(known - set(faults))]
+        f"{list_name} still lists: {entry}" for entry in sorted(known - set(faults))]
 
 
 def coverage_faults(
@@ -230,6 +239,31 @@ def coverage_faults(
     replayed = imported(graph, {f"scripts/proofs/{name}.lean" for name in REPLAYED})
     faults = unchecked(indexes, readers, literals - replayed)
     return compare_with_list(faults, json.loads(UNCHECKED.read_text()))
+
+
+def assumption_faults(lean: list[str], graph: dict[str, dict[str, str]], cited: set[str],
+                      words: set[str], names: list[str], emitted: dict[str, Path],
+                      scratch: Path, workers: int) -> list[str]:
+    """Return each assumption about compiler output that no checker tests."""
+    modules = {name: f"scripts.proofs.{name}" for name in names}
+    readers = assumptions.driver_readers(lean, ROOT, list(modules.values()), workers)
+    checkers = [({source[:-5].replace("/", ".")
+                  for source in imported(graph, {f"scripts/proofs/{name}.lean"})},
+                 readers[module]) for name, module in modules.items()]
+    theorems = assumptions.cited_theorems(lean, ROOT, cited, words, scratch)
+    faults = assumptions.unsupported(theorems, checkers)
+    changed = {}
+    for name, path in emitted.items():
+        changed[name] = scratch / "unknown-field" / name
+        shutil.copytree(path, changed[name])
+        assumptions.add_unknown_field(changed[name])
+    plans = [name for name in names if CHECKERS[name]]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for name, code, _, _ in pool.map(lambda name: run_checker(
+                lean, name, [argument.format_map(changed) for argument in CHECKERS[name]]), plans):
+            if code == 0:
+                faults.append(f"{name}: accepts a compiled plan with an unknown field")
+    return compare_with_list(faults, json.loads(UNSUPPORTED.read_text()), UNSUPPORTED.name)
 
 
 def emit(name: str, scratch: Path) -> None:
@@ -273,6 +307,9 @@ def main() -> int:
                     and lean_files.TOKEN_FIXTURE in (ROOT / name).read_text()}
     literals = {name for name in graph if name.startswith("proofs/")
                 and literal_lines((ROOT / name).read_text())} - set(NOT_COMPILED)
+    words = assumptions.named_words(ROOT)
+    proofs = [name for name in graph if name.startswith("proofs/")]
+    cited = set() if args.checkers else assumptions.named_sources(ROOT, proofs, words)
     parent = ROOT / "build/experiments"
     parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=parent, prefix="literals.") as directory:
@@ -280,7 +317,7 @@ def main() -> int:
         lean = lean_files.lean_command(scratch)
         emitted = emit_for(names, scratch, args.jobs)
         os.environ[lean_files.TOKEN_FIXTURE] = str(emitted["token"])
-        jobs = lean_files.jobs_for(sorted(readers), graph)
+        jobs = lean_files.jobs_for(sorted(readers | cited), graph)
         failures = lean_files.compile_jobs(lean, jobs, {}, args.jobs, scratch)
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             running = [pool.submit(run_checker, lean, name,
@@ -294,9 +331,10 @@ def main() -> int:
         faults = []
         if not args.checkers:
             faults = coverage_faults(graph, jobs, readers, literals, scratch)
+            faults += assumption_faults(lean, graph, cited, words, names, emitted, scratch, args.jobs)
     print("\n".join(faults), file=sys.stderr)
     print(f"{len(names)} checkers, {failures} failed. {len(literals)} files with literals, "
-          f"{len(faults)} differences from {UNCHECKED.name}.")
+          f"{len(faults)} differences from {UNCHECKED.name} and {UNSUPPORTED.name}.")
     return 1 if failures or faults else 0
 
 

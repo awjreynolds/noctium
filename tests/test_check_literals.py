@@ -156,6 +156,8 @@ class Program(unittest.TestCase):
         self.codes = {}
         self.uncompiled = 0
         self.coverage = mock.Mock(return_value=[])
+        self.assumed = mock.Mock(return_value=[])
+        (self.root / "README.md").touch()
         lean_files = SimpleNamespace(
             TOKEN_FIXTURE="CASE_TOKEN", repository_files=lambda root: [],
             imports=lambda root, files: {}, lean_command=lambda scratch: ["lean"],
@@ -166,7 +168,7 @@ class Program(unittest.TestCase):
                 "load_lean_runner": lambda: lean_files,
                 "emit_for": lambda names, scratch, workers: {"token": scratch},
                 "run_checker": lambda lean, name, words: (name, self.codes.get(name, 0), "", 0.0),
-                "coverage_faults": self.coverage})):
+                "coverage_faults": self.coverage, "assumption_faults": self.assumed})):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -200,12 +202,19 @@ class Program(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("proofs/New.lean: no checker imports it", output)
 
+    def test_an_untested_assumption_fails_the_run(self):
+        self.assumed.return_value = ["Claim.sound: no checker shows that Json.decode accepts"]
+        code, output = self.run_program()
+        self.assertEqual(code, 1)
+        self.assertIn("Claim.sound: no checker shows that Json.decode accepts", output)
+
     def test_a_run_of_named_checkers_skips_the_coverage_check(self):
         self.coverage.return_value = ["proofs/New.lean: no checker imports it"]
         code, output = self.run_program("Second")
         self.assertEqual(code, 0)
         self.assertIn("1 checkers, 0 failed.", output)
         self.coverage.assert_not_called()
+        self.assumed.assert_not_called()
 
     def test_a_compiler_that_fails_stops_the_run(self):
         compiler = self.root / ".lake/build/bin/noctium"

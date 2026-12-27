@@ -160,6 +160,7 @@ jobs:
             tests/test_bounded_scalars_record.py \
             tests/test_check_lean_uint128_sequence.py \
             tests/test_check_literals.py \
+            tests/test_reader_assumptions.py \
             tests/test_circuit_loader.py \
             tests/test_compact_capability_register.py \
             tests/test_compact_regression_evidence.py \
