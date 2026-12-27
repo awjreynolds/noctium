@@ -20,6 +20,7 @@ REPLAY = ROOT / "docs/compatibility/native-220-replay.json"
 RECIPES = ROOT / "docs/compatibility/native-220-recipes.json"
 MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
 SOURCE = "00aaaa196402f7e2ac4be2c964837005f6f2d758"
+WITHDRAWAL_REPLAY = "4cac5a9a2ce1a6e9a1902846b63cc2e3f0c5e5ee"
 WITHDRAWAL_BASE = "e0b05ec3f14a6146d2fbb1123acf2f2bcc82ec7b"
 MATRIX_SHA = "cfbf4e441822569bbbd7fcedf0f370bab35940e7cc28607abc2351dc9608edbd"
 SCOPE_SHA = "c59e8f26b4d5cb114bcff595503863e9a3d0b55019448139ca402e3e81758562"
@@ -203,7 +204,8 @@ def check_replayed(row, state, revision):
     if holds != (row["status"] == "accepted"):
         raise ValueError(f"{key} status disagrees with its replay state {state['state']}")
     if row["status"] in ("needs evidence", "needs implementation", "blocked") and not (
-            state.get("needs") or state.get("blockedBy") or state.get("awaitsReader")):
+            state.get("needs") or state.get("blockedBy") or state.get("awaitsReader")
+            or state["state"] == "needs replay" and row.get("requiredWork", "").strip()):
         raise ValueError(f"{key} open row has no current reason")
     if not holds:
         return
@@ -216,6 +218,7 @@ def check_replayed(row, state, revision):
     for name, match in state["receipts"].items():
         check = json.loads(RECIPES.read_bytes())["receiptChecks"].get(name)
         found = receipts.compare(name, receipts.load(ROOT, name), match["matched"], check)
+        found = receipts.check_execution(ROOT, name, found, match.get("execution"))
         if found != match:
             raise ValueError(f"{key} replay misreports {name}")
         if not receipts.holds(found):
@@ -249,8 +252,11 @@ def check_withdrawals(rows, replay):
                 or result_digest(result) != entry["baseResultSha256"]):
             raise ValueError(f"{key} withdrawal requires its old result to stay unchanged")
         state = replay["rows"].get(key)
-        if not isinstance(state, dict) or state.get("state") != receipts.STALE:
-            raise ValueError(f"{key} withdrawal does not have a stale replay")
+        base_revision = entry.get("baseRevision", manifest["baseRevision"])
+        expected_state = ("paused" if entry["withdrawnStatus"] == "paused" else
+                          receipts.STALE if base_revision == WITHDRAWAL_BASE and replay.get("revision") == WITHDRAWAL_REPLAY else None)
+        if not isinstance(state, dict) or (expected_state and state.get("state") != expected_state):
+            raise ValueError(f"{key} withdrawal does not have its expected replay state")
 
 
 def validate(table, final=False):

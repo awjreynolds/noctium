@@ -8,7 +8,7 @@ BASE = {"abi", "source", "circuit", "plan", "metadata", "profile", "toolchain", 
 WITNESS = {"witnessBinding", "witnessControl"}
 MANIFEST = {"schemaVersion", "kind", "profile", "ledgerRevision", "zkirRevision", "compiler", "stages", "entries"}
 RECIPE = {"test", "roles", "entries", "expect", "rows", "env", "prefix", "program", "nest",
-          "client", "asserted", "partial", "with"}
+          "client", "asserted", "partial", "with", "compare", "indexer", "inputs"}
 
 
 def digest(value):
@@ -78,8 +78,23 @@ def decision(stored, subject, recipe, raw):
     return f"run reused, made on compiler {inputs['compiler']}; the present compiler emits the same bytes"
 
 
+def extra_inputs(recipe):
+    return bool({"compare", "indexer", "inputs"} & recipe.keys())
+
+
+def auxiliary_files(paths):
+    result = {}
+    for slot, path in paths.items():
+        source = Path(path)
+        files = [source] if source.is_file() else sorted(f for f in source.rglob("*") if f.is_file())
+        if not files or source.is_symlink() or any(f.is_symlink() for f in files):
+            raise ValueError("unbound auxiliary input")
+        result[slot] = {str(f.relative_to(source)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+    return result
+
+
 def recipe_digest(recipe, manifests):
-    pins = manifests if "client" in recipe or "{pin" in json.dumps(recipe) else {}
+    pins = manifests if "client" in recipe or "{pin" in json.dumps(recipe) or extra_inputs(recipe) else {}
     return digest([recipe, pins])
 
 
@@ -133,13 +148,21 @@ def subject_for(name, recipe, built, cache, runner, live):
     drivers = ["scripts/" + f for f in ("replay-live-receipts.py", "live_execution.py",
                "execution_identity.py", "native_220_receipts.py", "live_operations.py",
                "development_chain.py", "localnet/observe-contracts.mjs", "preview/package-lock.json")]
+    if "compare" in recipe:
+        comparator = recipe["compare"][0]
+        if comparator not in ("scripts/zkir/check-verifier-key-maintenance.mjs", "scripts/zkir/check-ir-maintenance.mjs"):
+            return None
+        drivers.extend([comparator, "scripts/zkir/package-lock.json"])
+    if recipe.get("indexer"):
+        drivers.append("scripts/localnet/check-standard-helper-events-indexer.mjs")
+    other = auxiliary_files(live["given_inputs"](runner, recipe))
     manifests = {label: item["manifestSha256"] for label, (_, item) in built.items()}
     return {
         "compiler": compiler, "runtimeBinary": live["program_record"](recipe)["sha256"],
         "runtimeInputs": runner.runtime, "sourceClosure": replay["digest_files"](sources),
         "test": digest(recipe["test"]), "recipe": recipe_digest(recipe, manifests),
-        "driver": replay["digest_files"](root / f for f in drivers), "parameters": digest(parameters),
-        "profile": replay["digest_path"](root / replay["PROFILE"]), "nodeImage": digest([chain["NODE_IMAGE"], chain["RELAY_IMAGE"]]),
+        "driver": replay["digest_files"](root / f for f in drivers), "parameters": digest([parameters, other]),
+        "profile": replay["digest_path"](root / replay["PROFILE"]), "nodeImage": digest([chain["NODE_IMAGE"], chain["RELAY_IMAGE"], chain["INDEXER_IMAGE"] if recipe.get("indexer") else None]),
         "genesis": chain["GENESIS"], "network": digest([chain["SPEC_VERSION"], chain["TRANSACTION_VERSION"]]),
         "buildOptions": digest(live["BUILD_OPTIONS"]), "tools": replay["digest_files"](
             root / f for f in ("lean-toolchain", "midnight-releases.json", "runtime/Cargo.lock")),

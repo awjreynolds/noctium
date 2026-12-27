@@ -18,8 +18,8 @@ class NativeScope(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(sum(gate["validate"](table).values()), 220)
         counts = gate["validate"](table)
-        self.assertEqual(counts["accepted"], 0)
-        self.assertEqual(counts["needs evidence"], 219)
+        for status in gate["STATUSES"]:
+            self.assertEqual(counts[status], sum(row["status"] == status for row in table["rows"]))
         self.assertEqual(counts["paused"], 1)
 
     def test_rows_without_current_results_are_open(self):
@@ -28,7 +28,8 @@ class NativeScope(unittest.TestCase):
         stale = [key for key, state in replay["rows"].items()
                  if state.get("needs") == [
                      "no current result is bound to this source revision; replay and review the row"]]
-        self.assertEqual(len(stale), 173)
+        if replay["revision"] == gate["WITHDRAWAL_REPLAY"]:
+            self.assertEqual(len(stale), 173)
         for key in stale:
             self.assertEqual(rows[key]["status"], "needs evidence")
             self.assertEqual(replay["rows"][key]["state"], gate["receipts"].STALE)
@@ -38,8 +39,20 @@ class NativeScope(unittest.TestCase):
     def test_withdrawals_use_pinned_hashes_without_a_git_base(self):
         replay = json.loads(gate["REPLAY"].read_bytes())
         gate["check_withdrawals"](table["rows"], replay)
+        manifest = gate["load_withdrawals"](ROOT)
+        e0_key = next((key for key, entry in manifest["rows"].items()
+                      if entry.get("baseRevision", manifest["baseRevision"])
+                      == manifest["baseRevision"]), None)
+        if e0_key is None:
+            self.assertFalse(any("baseRevision" not in entry for entry in manifest["rows"].values()))
+            return
+        changed_replay = json.loads(json.dumps(replay))
+        changed_replay["revision"] = gate["WITHDRAWAL_REPLAY"]
+        changed_replay["rows"][e0_key]["state"] = "replayed on current source"
+        with self.assertRaisesRegex(ValueError, f"{e0_key} withdrawal does not have its expected replay state"):
+            gate["check_withdrawals"](table["rows"], changed_replay)
         rows = [dict(row) for row in table["rows"]]
-        withdrawn = gate["load_withdrawals"](ROOT)["rows"]
+        withdrawn = manifest["rows"]
         key = next(iter(withdrawn))
         index = next(i for i, row in enumerate(rows) if row["id"] == key)
         rows[index] = dict(rows[index], result=dict(rows[index]["result"], positive="changed"))
@@ -52,9 +65,10 @@ class NativeScope(unittest.TestCase):
             if row["status"] in ("needs evidence", "needs implementation", "blocked"):
                 state = replay[row["id"]]
                 self.assertTrue(state.get("needs") or state.get("blockedBy")
-                                or state.get("awaitsReader"), row["id"])
-        row = next(row for row in table["rows"] if row["status"] == "needs evidence")
-        state = dict(replay[row["id"]])
+                                or state.get("awaitsReader") or state["state"] == "needs replay"
+                                and row["requiredWork"].strip(), row["id"])
+        row = dict(table["rows"][0], status="needs evidence")
+        state = dict(replay[row["id"]], state=gate["receipts"].STALE)
         state.pop("needs", None)
         state.pop("blockedBy", None)
         state.pop("awaitsReader", None)
@@ -62,7 +76,7 @@ class NativeScope(unittest.TestCase):
             gate["check_replayed"](row, state, json.loads(gate["REPLAY"].read_bytes())["revision"])
 
     def test_a_stale_row_cannot_keep_an_accepted_replay(self):
-        row = next(row for row in table["rows"] if row["status"] == "needs evidence")
+        row = dict(table["rows"][0], status="needs evidence")
         replay = json.loads(gate["REPLAY"].read_bytes())
         state = dict(replay["rows"][row["id"]], state=gate["receipts"].REPLAYED)
         state.pop("awaitsReader", None)

@@ -568,10 +568,7 @@
         "needs": [
           "fix the failing check: packaged_swift_snapshot_pages"
         ]
-      },
-      "needs": [
-        "Rebind the active Rust counter reads and reset fixtures, then review the separate paused Swift snapshot statement."
-      ]
+      }
     },
     "C-ADT-COUNTER-RESETTODEFAULT": {
       "state": "stale, needs a new receipt",
@@ -2623,10 +2620,7 @@
         "needs": [
           "fix the failing check: packaged_swift_snapshot_pages"
         ]
-      },
-      "needs": [
-        "Rebind native page order, cursor progress and malformed-node refusals, then review the separate paused Swift page statement."
-      ]
+      }
     },
     "C-ADT-LIST-LENGTH": {
       "state": "stale, needs a new receipt",
@@ -3248,10 +3242,7 @@
         "needs": [
           "fix the failing check: packaged_swift_snapshot_pages"
         ]
-      },
-      "needs": [
-        "Rebind native map ordering and terminal offsets, then review the separate paused Swift page statement."
-      ]
+      }
     },
     "C-ADT-MAP-LOOKUP": {
       "state": "stale, needs a new receipt",
@@ -5412,10 +5403,7 @@
         "state": "replayed on current source",
         "steps": 17,
         "receipts": {}
-      },
-      "needs": [
-        "Rebind current typed provider artifacts and review both nominal address arms."
-      ]
+      }
     },
     "C-STDLIB-CREATEZSWAPINPUT": {
       "state": "replayed on current source",
@@ -6343,10 +6331,7 @@
         "state": "replayed on current source",
         "steps": 18,
         "receipts": {}
-      },
-      "needs": [
-        "Rebind the retained provider oracle and review selected native return and retry behavior."
-      ]
+      }
     },
     "C-STDLIB-QUALIFIEDSHIELDEDCOININFO": {
       "state": "stale, needs a new receipt",
@@ -7607,10 +7592,7 @@
         "state": "replayed on current source",
         "steps": 18,
         "receipts": {}
-      },
-      "needs": [
-        "Rebind the retained provider oracle and review selected native return and retry behavior."
-      ]
+      }
     },
     "C-STDLIB-ZSWAPCOINPUBLICKEY": {
       "state": "stale, needs a new receipt",

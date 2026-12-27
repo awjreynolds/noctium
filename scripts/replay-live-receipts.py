@@ -675,7 +675,7 @@ def refresh_one(runner, name, recipe, arguments, unchanged):
     checked.unlink(missing_ok=True)
     path = ROOT / name
     unchanged()
-    if subject and checkpoint.is_file() and path.is_file():
+    if subject and not live_execution["extra_inputs"](recipe) and checkpoint.is_file() and path.is_file():
         try:
             stored = json.loads(checkpoint.read_bytes(), object_pairs_hook=live_execution["unique"])
             raw = path.read_bytes()

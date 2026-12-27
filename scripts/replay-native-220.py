@@ -1454,9 +1454,14 @@ class RowReplay:
     def receipts(self, key, emitted):
         cited = [name for name in self.inventory.rows[key]["row"]["evidence"]
                  if receipts.is_receipt(name)]
-        return {name: receipts.compare(name, receipts.load(ROOT, name), emitted,
-                                       self.inventory.recipes["receiptChecks"].get(name))
-                for name in cited}
+        results = {}
+        for name in cited:
+            match = receipts.compare(name, receipts.load(ROOT, name), emitted,
+                                     self.inventory.recipes["receiptChecks"].get(name))
+            if name in receipts.LIVE_RECIPES or name == receipts.COIN_RECORD:
+                match = receipts.check_execution(ROOT, name, match, runtime=self.runner.runtime)
+            results[name] = match
+        return results
 
 
 def step_reads(steps):
@@ -1512,7 +1517,20 @@ def row_inputs(inventory, key, shared):
     files = digest_files(ROOT / name for name in row_reads(inventory, key))
     fixtures = {n: [f.get("source"), f.get("emit"), sorted(f.get("artifacts", ()))]
                 for n, f in inventory.fixtures(key).items()}
-    return digest_json([shared, files, inventory.command(key), inventory.recipes_for(key),
+    bindings = {}
+    evidence = set(inventory.rows[key]["row"]["evidence"])
+    if receipts.COIN_RECORD in evidence:
+        from localnet10.coin_citations import INPUTS
+        bindings[receipts.COIN_RECORD] = receipts.digest_content(ROOT / INPUTS)
+    for name in evidence & receipts.LIVE_RECIPES.keys():
+        proof = ROOT / "build/evidence-refresh/checked" / receipts.live_execution.digest(name)
+        bindings[name] = receipts.digest_content(proof)
+        program = receipts.load(ROOT, name).get("program", {}).get("path")
+        if program:
+            binary = ROOT / "build/native-220/target" / program
+            if binary.resolve().is_relative_to((ROOT / "build/native-220/target").resolve()):
+                bindings[program] = receipts.digest_content(binary)
+    return digest_json([shared, files, bindings, inventory.command(key), inventory.recipes_for(key),
                         inventory.checks(key), fixtures, inventory.committed_recipes(key)])
 
 

@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 
 from midnight_targets import CURRENT
+from compiler_identity import compiler_digest
+import live_execution
 
 REPLAYED = "replayed on current source"
 IDENTICAL = "receipts match identical artifacts"
@@ -12,6 +14,7 @@ STALE = "stale, needs a new receipt"
 FAILED = "failed on current source"
 LIVE_RECIPES = json.loads((Path(__file__).resolve().parents[1] /
                            "docs/compatibility/native-live-recipes.json").read_bytes())
+COIN_RECORD = "docs/development/coin-claims-localnet-receipt-v2.json"
 LIVE_NAME = re.compile(r"localnet|funded")
 LIVE_KEY = re.compile(r"block_?hash|extrinsic|finali[sz]ed|deployment", re.I)
 ARTIFACT_KEY = re.compile(r"zkir|impact|plan|circuit", re.I)
@@ -80,6 +83,29 @@ def invalid_run(name, receipt, live):
     if partial != LIVE_RECIPES.get(name, {}).get("partial", 0):
         return "unexpected partial transaction count"
     return None
+
+
+def check_execution(root, name, match, proof=None, runtime=None):
+    if name == COIN_RECORD and match["state"] == "identical":
+        from localnet10.coin_citations import INPUTS, verified
+        try:
+            if runtime is not None:
+                proof = json.loads((root / INPUTS).read_bytes(), object_pairs_hook=live_execution.unique)
+            verified(load(root, name), proof, compiler_digest(root, "HEAD"))
+        except (AttributeError, KeyError, OSError, TypeError, ValueError):
+            return match | {"state": "missing or stale coin execution inputs"}
+        return match | {"execution": proof}
+    if name not in LIVE_RECIPES or match["state"] != "identical":
+        return match
+    recipe = LIVE_RECIPES[name]
+    compiler = compiler_digest(root, "HEAD")
+    if runtime is not None:
+        proof = live_execution.current_authorization(root, name, recipe, compiler, runtime)
+    else:
+        proof = live_execution.authorization(root, name, recipe, compiler, proof)
+    if proof is None:
+        return match | {"state": "missing or stale execution inputs"}
+    return match | {"execution": proof}
 
 
 def compare(name, receipt, emitted, check=None):
