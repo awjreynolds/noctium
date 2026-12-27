@@ -191,6 +191,10 @@ class EvidenceRefresh(unittest.TestCase):
                 with self.subTest(step=step.splitlines()[0], example=example):
                     self.assertRegex(step.split("debug/examples/")[0], rf"cargo .* --example {example}\n")
 
+    def test_the_guarded_bundle_gets_its_zkir_build(self):
+        driver = RUN["DRIVER"].read_text()
+        self.assertLess(driver.index('export NOCTIUM_ZKIR_BUILD_DIR="$PWD/build/zkir"'), driver.index('case "$step" in'))
+
     def test_a_new_ledger_record_is_checked_by_its_own_digest(self):
         for line in RUN["DRIVER"].read_text().splitlines():
             if "proof replay-ticket-pair" in line and "--live" not in line:
