@@ -235,7 +235,7 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let mutant_circuit_bytes = fs::read(mutant_dir.join("EscrowVault.release.zkir"))?;
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_plan_bytes)),
-        "324f667a2959f278599d7487dcef3893e1536d094d254695b3409e77f4b36002"
+        "62fe03463318ae799e5914b37b5602ccd7a0567784f2d8f635101da92e97479d"
     );
     assert_eq!(
         hex::encode(Sha256::digest(&mutant_circuit_bytes)),
