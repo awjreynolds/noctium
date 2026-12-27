@@ -1,10 +1,10 @@
 # Portable runtime and witness execution
 
-Status: implementation direction for the feature-equivalence goal. The native Rust probe passes the selected private-claim checks. General providers, private-state journals, proof/transaction execution through the ABI, mobile SDKs and portable WASM remain unqualified.
+Status: implementation direction for the feature-equivalence goal. The native Rust path passes selected private-claim checks. The bounded provider and private-journal lifecycle has Rust and C ABI implementations, and the Rust client has proof and transaction paths. General source witness coverage, production host storage, mobile qualification and portable WASM remain open.
 
 ## Required boundary
 
-The compiler remains Lean 4 and emits ZKIR and a versioned execution plan. Applications choose their host language. Neither witness execution nor native transaction construction requires a Node subprocess in the target architecture. The current JavaScript helpers remain a measured conformance reference until their native replacement passes equivalent checks.
+The compiler remains Lean 4 and emits ZKIR and a versioned execution plan. Applications choose their host language. The native Rust execution path runs without a Node subprocess for the checked source and transaction cases. JavaScript development helpers and conformance checks remain available for other paths.
 
 Three terms have distinct meanings:
 
@@ -12,7 +12,7 @@ Three terms have distinct meanings:
 - A witness provider obtains data or performs application work, such as reading wallet storage or requesting a signature. The host application owns its permissions and implementation language.
 - Circuit witness generation computes constrained intermediate values inside the selected proving backend. It is separate from application providers and from ledger transaction orchestration.
 
-The present JavaScript helper performs more than provider calls: it evaluates compiler expressions, builds native state operations, partitions transcripts, and assembles a call. Replacing only a callback would leave a JavaScript dependency in the execution path.
+Some JavaScript development helpers evaluate compiler expressions, build native state operations, partition transcripts and assemble calls. The native Rust path implements those stages for its checked cases. Replacing a single provider callback would leave JavaScript work in paths that still use those helpers.
 
 ## Shared execution core
 

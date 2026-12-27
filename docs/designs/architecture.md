@@ -20,14 +20,14 @@ This picture is the earlier project pitch: its ZKIR v3 label and its counts are 
 
 | Host | Interface |
 | --- | --- |
-| C and C++ | [C ABI](../development/native-client-abi.md) |
-| Swift for macOS and iOS | [Swift SDK](../development/swift-witness-sdk.md) |
-| Kotlin for Android | [Android SDK](../development/android-witness-sdk.md) |
+| C and C++ (paused) | [C ABI](../development/native-client-abi.md) |
+| Swift for macOS and iOS (paused) | [Swift SDK](../development/swift-witness-sdk.md) |
+| Kotlin for Android (paused) | [Android SDK](../development/android-witness-sdk.md) |
 | TypeScript and WASM in a browser | [Web SDK](../development/web-witness-sdk.md) |
 
-The C, Swift and Kotlin clients can complete a transaction only on the local development network, because an application cannot connect its own wallet, node or journal to them yet.
+The C, Swift and Kotlin host work is paused. The [desktop receipts](../development/private-claim-desktop-receipts-2026-12-26.json) and [mobile receipts](../development/private-claim-receipts-2026-12-26.json) record host calls on the Ledger 10 localnet. Applications still lack an interface to connect their own wallet, node or journal.
 
-Proofs, finalized calls and recovery through these hosts have not been repeated on Ledger 10 with ZKIR 4.0.0-rc.2. They are open.
+Those receipts include finalized calls and recovery runs. They qualify only the recorded artifacts and host cases. Broader host support and current-source evidence remain open.
 
 The application path needs no Node or Compact runtime. Independent Midnight libraries and the pinned native ZKIR toolchain supply proving and ledger interfaces. Optional JavaScript tools remain for development orchestration and selected conformance checks.
 
