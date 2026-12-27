@@ -1,4 +1,7 @@
+import re
 import runpy
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -10,29 +13,49 @@ SITE = BUILD.__globals__
 class Site(unittest.TestCase):
     def test_guide(self):
         files = BUILD()
-        self.assertEqual(len(files), 18)
-        self.assertIn("Only claims 1 and 5 get proofs", files["localnet.html"])
-        self.assertIn("The node runs older development rules", files["status.html"])
-        self.assertIn("NOT CHECKED", files["audit.html"])
-        self.assertIn("theorem allClaims", files["proof.html"])
-        self.assertIn("noctium_contract Token", files["index.html"])
+        text = {name: re.sub("<[^>]+>", "", html) for name, html in files.items() if name.endswith(".html")}
+        self.assertEqual(len(text), len(SITE["PAGES"]) + 1)
+        self.assertIn("Only claims 1 and 5 get proofs", text["localnet/index.html"])
+        self.assertIn("The node runs older development rules", text["localnet/index.html"])
+        self.assertIn("NOT CHECKED", text["audit/index.html"])
+        self.assertIn("theorem allClaims", text["proof/index.html"])
+        self.assertIn("noctium_circuit boundedRelation", text["index.html"])
         self.assertNotIn('class="sh"', files["index.html"])
-        self.assertNotIn("trusted builder", files["README.html"])
-        self.assertIn("undisclosed private", files["errors.html"])
-        for name, html in files.items():
+        self.assertNotIn("trusted builder", text["start/index.html"])
+        self.assertIn("undisclosed private", text["errors/index.html"])
+        for name, visible in text.items():
             if name == "404.html":
-                self.assertIn('href="https://awjreynolds.github.io/noctium/"', html)
-                self.assertNotRegex(html, r"<script|<link|<img")
-            elif name.endswith(".html"):
-                self.assertIn("Research preview · Local net only · No audit", html)
-                self.assertNotRegex(html.replace(SITE["SOURCE"], ""), r"<script|https?://")
+                self.assertIn('href="https://awjreynolds.github.io/noctium/"', files[name])
+                self.assertNotRegex(files[name], r"<script|<link|<img")
+            else:
+                self.assertIn("Research preview · Local net only · No audit", visible)
+                self.assertNotIn("http", files[name].replace(SITE["SOURCE"], ""))
+                if name != "index.html":
+                    self.assertIn(f"]({SITE['BASE']}{name[:-10]}index.md.txt)", files["llms.txt"])
 
-    def check_page_fault(self, fault, message):
+    def check_page_fault(self, fault, message, page="testing"):
         pages, commands = SITE["sources"]()
-        pages["testing"] += "\n\n" + fault
+        pages[page] += "\n\n" + fault
         with patch.dict(SITE, sources=lambda: (pages, commands)):
             with self.assertRaisesRegex(ValueError, message):
                 BUILD()
+
+    def check_file_fault(self, name, change, message):
+        original = SITE["assets"]()
+        with patch.dict(SITE, assets=lambda: {**original, name: change(original[name])}):
+            with self.assertRaisesRegex(ValueError, message):
+                BUILD()
+
+    def check_layout_fault(self, old, new, message):
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            shutil.copytree(SITE["SITE"], site)
+            layout = (site / "layout.html").read_text()
+            self.assertEqual(layout.count(old), 1)
+            (site / "layout.html").write_text(layout.replace(old, new))
+            with patch.dict(SITE, SITE=site):
+                with self.assertRaisesRegex(ValueError, message):
+                    BUILD()
 
     def test_unmapped_prose(self):
         self.check_page_fault("Noctium supports every ledger operation.", "claim without reviewed row")
@@ -70,23 +93,89 @@ class Site(unittest.TestCase):
 
     def test_install_notice_before_commands(self):
         pages, commands = SITE["sources"]()
-        pages["README"] = pages["README"].replace(SITE["NOTICE"], "") + "\n\n" + SITE["NOTICE"]
-        with patch.dict(SITE, sources=lambda: (pages, commands)):
-            with self.assertRaisesRegex(ValueError, "missing no-download notice before code on README"):
-                BUILD()
+        for name in ("start", "index"):
+            changed = {**pages, name: pages[name].replace(SITE["NOTICE"], "") + "\n\n" + SITE["NOTICE"]}
+            with self.subTest(name), patch.dict(SITE, sources=lambda changed=changed: (changed, commands)):
+                with self.assertRaisesRegex(ValueError, f"missing no-download notice before code on {name}"):
+                    BUILD()
 
     def test_home_claim(self):
-        pages, commands = SITE["sources"]()
-        pages["index"] += "\n\nNoctium supports every ledger operation."
-        with patch.dict(SITE, sources=lambda: (pages, commands)):
-            with self.assertRaisesRegex(ValueError, "claim without reviewed row on index.html"):
-                BUILD()
+        self.check_page_fault("<p>Noctium supports every ledger operation.</p>",
+                              "claim without reviewed row on index.html", "index")
 
     def test_dead_link(self):
-        self.check_page_fault("[Next](first.md#missing)", "dead link .*first.html#missing")
+        self.check_page_fault("[Next](first.md#missing)", "dead link .*first/#missing")
+        self.check_page_fault("[Next](absent.md)", "dead link .*absent.md")
+
+    def test_dead_source_link(self):
+        for href in ("../../examples/BoundedScalars.lean#missing", "../review/README.md#missing"):
+            self.check_page_fault(f"[Source]({href})", "dead source link .*missing")
+        for path in ("blob/main/examples/Absent.lean", "issues/1"):
+            self.check_page_fault(f"[Source]({SITE['SOURCE']}/{path})", "dead source link .*" + path)
 
     def test_banned_word(self):
         self.check_page_fault("This compiler is **audited**.", "banned wording .*audited")
+
+    def test_outdated_version(self):
+        for text in ("ZKIR 3.2.1", "Ledger 9", "Compact 0.36.1", "a512693f7eab0ebe29754322b93d6e1ead671c50"):
+            with self.subTest(text):
+                self.check_page_fault(f"Built for {text}.", "outdated version or pin on testing")
+
+    def test_paused_host(self):
+        for text in ("Use the Swift client.", "## Kotlin", "Link the C/C++ library."):
+            with self.subTest(text):
+                self.check_page_fault(text, "paused host shown as active on clients", "clients")
+
+    def test_audit_claim(self):
+        for text in ("Noctium audits your contract.", "We carefully audit each call.", "Noctium certifies it."):
+            with self.subTest(text):
+                self.check_page_fault(text, "audit claim on audit", "audit")
+
+    def test_published_address(self):
+        for page in SITE["OLD_PAGES"]:
+            self.assertIn(page, SITE["PAGES"])
+        original = SITE["assets"]()
+        del original["assets/mark.svg"]
+        with patch.dict(SITE, assets=lambda: original):
+            with self.assertRaisesRegex(ValueError, "missing published address: assets/mark.svg"):
+                BUILD()
+        kept = {key: value for key, value in SITE["PAGES"].items() if key != "clients"}
+        with patch.dict(SITE, PAGES=kept):
+            with self.assertRaisesRegex(ValueError, "missing published address: clients/index.html"):
+                BUILD()
+
+    def test_guide_page_left_out(self):
+        kept = {key: value for key, value in SITE["PAGES"].items() if key != "calls"}
+        with patch.dict(SITE, PAGES=kept):
+            with self.assertRaisesRegex(ValueError, "guide page without a site page: docs/guide/calls.md"):
+                BUILD()
+
+    def test_script_limits(self):
+        self.check_page_fault('<script src="https://example.org/a.js"></script>', "unexpected script|dead source",
+                              "index")
+        self.check_page_fault("<script>track()</script>", "unexpected script on index", "index")
+        self.check_page_fault('<p onclick="track()">Read</p>', "unexpected script on index", "index")
+        self.check_page_fault("<p hidden>Read this</p>", "text needs a script on index", "index")
+        self.check_layout_fault("<script defer", "<script", "missing site script")
+
+    def test_network_and_tracking(self):
+        for name, code in (("site.js", "fetch('count')"), ("site.js", "localStorage.visits = 1"),
+                           ("main.css", "@import 'fonts.css';"), ("main.css", "a{background:url(https://a.org/x)}")):
+            with self.subTest(code):
+                self.check_file_fault(f"assets/{name}", lambda text, code=code: text + code,
+                                      f"network or tracking code in assets/{name}")
+        self.check_file_fault("assets/main.css", lambda text: text + "a{background:url(gone.png)}",
+                              "missing asset in assets/main.css: gone.png")
+
+    def test_style_comment(self):
+        self.check_file_fault("assets/main.css", lambda text: text + "/* later */", "comment in assets/main.css")
+
+    def test_unreviewed_asset(self):
+        self.check_file_fault("assets/glass-n.jpg", lambda data: data + b"0", "unreviewed file: assets/glass-n.jpg")
+
+    def test_weight(self):
+        self.check_file_fault("assets/glass-n.jpg", lambda data: data * 3, "heavy home page")
+        self.check_page_fault("word " * 13000, "heavy page: testing/index.html")
 
 
 if __name__ == "__main__":

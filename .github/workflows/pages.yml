@@ -8,6 +8,9 @@ on:
       - 'site/**'
       - 'scripts/build-site.py'
       - 'docs/guide/**'
+      - 'docs/ROADMAP.md'
+      - 'examples/BoundedScalars.lean'
+      - 'LICENSE'
       - 'docs/compatibility/compact-feature-matrix.json'
       - 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json'
       - 'tests/guide-cases/*.md'
@@ -53,8 +56,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      pages: write # Create the Pages deployment.
-      id-token: write # Authenticate the deployment with GitHub OIDC.
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

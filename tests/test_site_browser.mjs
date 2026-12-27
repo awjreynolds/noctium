@@ -4,17 +4,23 @@ import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const site = new URL('../build/noctium-site/', import.meta.url)
-const pages = readdirSync(site).filter(name => name.endsWith('.html'))
+const published = readdirSync(site, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile())
+  .map(entry => relative(fileURLToPath(site), join(entry.parentPath, entry.name)))
+const pages = published.filter(name => name.endsWith('.html'))
+const types = {
+  css: 'text/css', html: 'text/html; charset=utf-8', jpg: 'image/jpeg', js: 'text/javascript',
+  lean: 'text/plain; charset=utf-8', svg: 'image/svg+xml', txt: 'text/plain; charset=utf-8', woff2: 'font/woff2'
+}
 const server = createServer((request, response) => {
   const path = new URL(request.url, 'http://127.0.0.1').pathname
-  const name = path === '/noctium/' ? 'index.html' : path.slice('/noctium/'.length)
-  const found = path.startsWith('/noctium/') && (pages.includes(name) || name === 'style.css')
-  response.writeHead(found ? 200 : 404, {
-    'Content-Type': found && name === 'style.css' ? 'text/css' : 'text/html; charset=utf-8'
-  })
+  const name = path.replace('/noctium/', '').replace(/(^|\/)$/, '$1index.html')
+  const found = path.startsWith('/noctium/') && published.includes(name)
+  response.writeHead(found ? 200 : 404, { 'Content-Type': types[found ? name.split('.').at(-1) : 'html'] })
   response.end(readFileSync(new URL(found ? name : '404.html', site)))
 })
 server.listen(0, '127.0.0.1')
@@ -33,11 +39,13 @@ let buffer = ''
 let id = 0
 let sessionId
 const pending = new Map()
+const requests = []
 chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
   const messages = (buffer + chunk).split('\0')
   buffer = messages.pop()
   for (const line of messages) {
     const reply = JSON.parse(line)
+    if (reply.method === 'Network.requestWillBeSent') requests.push(reply.params.request.url)
     pending.get(reply.id)?.(reply)
     pending.delete(reply.id)
   }
@@ -54,34 +62,163 @@ async function send(method, params = {}) {
   return reply.result
 }
 
-async function evaluate(expression) {
-  const value = await send('Runtime.evaluate', { expression, returnByValue: true })
+async function evaluate(expression, awaitPromise = false) {
+  const value = await send('Runtime.evaluate', { expression, awaitPromise, returnByValue: true })
   assert.equal(value.exceptionDetails, undefined, JSON.stringify(value.exceptionDetails))
   return value.result.value
 }
 
 function inspect() {
+  function parse(color) {
+    const [r, g, b, a = 1] = color.match(/[0-9.]+/g).map(Number)
+    return [r, g, b, a]
+  }
+  const over = ([r, g, b, a], base) => [r, g, b].map((v, i) => v * a + base[i] * (1 - a))
   function luminance(color) {
-    const rgb = color.match(/[0-9.]+/g).slice(0, 3).map(v => v / 255)
-    const [r, g, b] = rgb.map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+    const [r, g, b] = color.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
     return .2126 * r + .7152 * g + .0722 * b
+  }
+  function grounds(el) {
+    const style = getComputedStyle(el)
+    const own = parse(style.backgroundColor)
+    const below = own[3] === 1 || !el.parentElement ? [[0, 0, 0]] : grounds(el.parentElement)
+    const flat = below.map(base => over(own, base))
+    const stops = style.backgroundImage.match(/rgba?\([^)]+\)/g) ?? []
+    return [...flat, ...stops.flatMap(stop => flat.map(base => over(parse(stop), base)))]
   }
   let contrast = Infinity
   for (const el of document.body.querySelectorAll('*')) {
-    if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue
-    let parent = el
-    while (getComputedStyle(parent).backgroundColor === 'rgba(0, 0, 0, 0)') parent = parent.parentElement
-    const a = luminance(getComputedStyle(el).color)
-    const b = luminance(getComputedStyle(parent).backgroundColor)
-    contrast = Math.min(contrast, (Math.max(a, b) + .05) / (Math.min(a, b) + .05))
+    if (!el.checkVisibility() || ![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue
+    for (const ground of grounds(el)) {
+      const [a, b] = [luminance(over(parse(getComputedStyle(el).color), ground)), luminance(ground)]
+      contrast = Math.min(contrast, (Math.max(a, b) + .05) / (Math.min(a, b) + .05))
+    }
   }
-  return [document.documentElement.scrollWidth, contrast, document.scripts.length,
-    document.querySelectorAll('h1').length, document.querySelectorAll('nav [aria-current]').length]
+  const seen = selector => [...document.querySelectorAll(selector)].filter(el => el.checkVisibility()).length
+  return [document.documentElement.scrollWidth, contrast, document.scripts.length, seen('h1'),
+    seen('aside [aria-current], details[open] [aria-current]')]
 }
 
-async function key(key, code) {
+function unseen() {
+  return [...document.querySelectorAll('main :is(h1, h2, h3, p, li, td, pre), header nav a')]
+    .filter(el => !el.checkVisibility()).map(el => el.textContent.slice(0, 60))
+}
+
+async function key(key, code, modifiers = 0) {
   for (const type of ['rawKeyDown', 'keyUp'])
-    await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code })
+    await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, modifiers })
+}
+
+async function resize(width, height) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+}
+
+async function open(url) {
+  await send('Page.navigate', { url })
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (await evaluate('document.readyState === "complete" && location.href === ' + JSON.stringify(url))) return
+    await new Promise(resolve => setTimeout(resolve, 25))
+  }
+  assert.fail('did not load ' + url)
+}
+
+async function capture(name, full) {
+  const { data } = await send('Page.captureScreenshot', full ? { captureBeyondViewport: true, clip: full } : {})
+  writeFileSync(join(shots, name), Buffer.from(data, 'base64'))
+}
+
+async function checkFocus(name) {
+  const count = await evaluate(`[...document.querySelectorAll('a, button, input, summary')]
+    .filter(el => el.checkVisibility()).length`)
+  let last = ''
+  for (let step = 1; step < count; step++) {
+    await key('Tab', 9)
+    const [tag, outline, inside] = await evaluate(`(() => {
+      const el = document.activeElement, box = el.getBoundingClientRect()
+      return [el.outerHTML.slice(0, 90), getComputedStyle(el).outlineStyle,
+        box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth]
+    })()`)
+    if (tag.startsWith('<body')) break
+    assert.notEqual(outline, 'none', name + ' focus not shown on ' + tag)
+    assert.ok(inside, name + ' focus outside the screen on ' + tag)
+    last = tag
+  }
+  assert.match(last, /<a href=".*guarantees\/#C-/, name + ' Tab stopped before the end')
+}
+
+async function checkHome() {
+  for (const [width, height] of [[390, 844], [1440, 1000]]) {
+    await resize(width, height)
+    await open(hosted.href)
+    const low = await evaluate(`[...document.querySelectorAll('.intro h1, .intro p, .intro .actions a')]
+      .filter(el => el.getBoundingClientRect().bottom > innerHeight).map(el => el.textContent)`)
+    assert.deepEqual(low, [], 'below the first screen at ' + width)
+  }
+  const counts = Array(511).fill(0)
+  for (let a = 0; a < 256; a++) for (let b = 0; b < 256; b++) counts[a + b]++
+  const shown = await evaluate(`Array.from({ length: 511 }, (_, n) => {
+    const input = document.querySelector('#sum')
+    input.value = n
+    input.dispatchEvent(new Event('input'))
+    return ['#n', '#pairs', '#example'].map(id => document.querySelector(id).textContent)
+  })`)
+  for (const [n, [sum, pairs, example]] of shown.entries()) {
+    assert.equal(sum, String(n))
+    assert.equal(pairs, counts[n] === 1 ? '1 possible pair' : counts[n] + ' possible pairs')
+    const values = example.match(/\d+/g).map(Number)
+    assert.ok(values.every(value => value <= 255))
+    if (counts[n] === 1) assert.equal(2 * values[0], n)
+    else assert.deepEqual([values[0] + values[1], values[2] + values[3], values[0] !== values[2]], [n, n, true])
+  }
+  const panels = `['circuit', 'lemma'].map(id => document.getElementById(id).checkVisibility())`
+  assert.deepEqual(await evaluate(panels), [true, false])
+  await evaluate(`document.querySelector('[data-panel=lemma]').focus()`)
+  await key(' ', 32)
+  assert.deepEqual(await evaluate(panels), [false, true])
+  await evaluate(`document.querySelector('.copy').click()`)
+  await new Promise(resolve => setTimeout(resolve, 100))
+  assert.match(await evaluate(`document.querySelector('.copy').textContent`), /^(Copied|Selected)$/)
+  console.log('PASS first screen, 511 slider sums, code tabs and copy button')
+}
+
+async function checkSearch() {
+  await open(new URL('start/', hosted).href)
+  await key('k', 75, 2)
+  await evaluate(`new Promise(done => setTimeout(done, 300))`, true)
+  const find = async text => evaluate(`(() => {
+    const input = document.querySelector('#query')
+    input.value = ${JSON.stringify(text)}
+    input.dispatchEvent(new Event('input'))
+    return [...document.querySelectorAll('.results > :not([hidden])')].map(el => el.dataset.page ?? el.id)
+  })()`)
+  assert.equal(await evaluate('document.activeElement.id'), 'query')
+  assert.equal(await evaluate(`getComputedStyle(document.activeElement).outlineStyle`), 'solid')
+  assert.equal((await find('')).length, pages.length - 2)
+  assert.deepEqual(await find('omega'), ['proof'])
+  assert.deepEqual(await find('nosuchword'), ['empty'])
+  if (shots) await capture('search.png')
+  await key('Escape', 27)
+  assert.equal(await evaluate(`document.querySelector('dialog').open`), false)
+  await key('k', 75, 2)
+  await find('omega')
+  await key('Enter', 13)
+  await new Promise(resolve => setTimeout(resolve, 500))
+  assert.equal(await evaluate('location.href'), new URL('proof/', hosted).href)
+  console.log('PASS search by keyboard, no result, Escape and Enter')
+}
+
+async function checkWithoutScript() {
+  await send('Emulation.setScriptExecutionDisabled', { value: true })
+  for (const [width, height] of [[390, 844], [1440, 1000]]) {
+    await resize(width, height)
+    for (const name of pages) {
+      await open(new URL(name.replace(/index\.html$/, ''), hosted).href)
+      assert.deepEqual(await evaluate('(' + unseen + ')()'), [], name + ' hides text without scripts')
+      assert.equal(await evaluate(`[...document.querySelectorAll('button')].some(el => el.checkVisibility())`), false)
+    }
+  }
+  await send('Emulation.setScriptExecutionDisabled', { value: false })
+  console.log('PASS', pages.length, 'pages readable without scripts at both widths')
 }
 
 try {
@@ -89,51 +226,63 @@ try {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
   sessionId = (await send('Target.attachToTarget', { targetId, flatten: true })).sessionId
   await send('Page.bringToFront')
+  await send('Network.enable')
   const missing = new URL('old/guide/deep/missing.html', hosted)
   assert.equal((await fetch(missing)).status, 404)
   assert.equal((await fetch(hosted)).status, 200)
   assert.ok(pages.includes('index.html'))
   for (const [base, width, height] of [[hosted, 390, 844], [hosted, 1440, 1000], [site, 1440, 1000]]) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+    await resize(width, height)
     let min = Infinity
     for (const name of pages) {
       const errorPage = name === '404.html'
-      const url = base === hosted && errorPage ? missing.href : new URL(name, base).href
-      await send('Page.navigate', { url })
-      for (let attempt = 0; attempt < 100; attempt++) {
-        if (await evaluate('document.readyState === "complete" && location.href === ' + JSON.stringify(url))) break
-        await new Promise(resolve => setTimeout(resolve, 25))
-      }
-      assert.equal(await evaluate('location.href'), url)
+      const address = base === hosted ? name.replace(/index\.html$/, '') : name
+      const url = base === hosted && errorPage ? missing.href : new URL(address, base).href
+      await open(url)
       const [size, ratio, scripts, headings, active] = await evaluate('(' + inspect + ')()')
-      assert.equal(await evaluate('getComputedStyle(document.documentElement).backgroundColor'), 'rgb(250, 250, 246)', name)
+      assert.equal(await evaluate('getComputedStyle(document.' + (errorPage ? 'documentElement' : 'body') +
+        ').backgroundColor'), 'rgb(11, 11, 17)', name)
       const links = await evaluate('Array.from(document.querySelectorAll("[href]"), a => [a.getAttribute("href"), a.href])')
       for (const [href, resolved] of links) {
         assert.equal(resolved, new URL(href, url).href)
-        if (href === 'https://github.com/awjreynolds/noctium') continue
+        if (/^https:\/\/github\.com\/awjreynolds\/noctium(\/(blob|tree)\/main\/|$)/.test(href)) continue
         if (errorPage && href === 'https://awjreynolds.github.io/noctium/') continue
         assert.ok(resolved.startsWith(base.href), resolved)
-        const [path, fragment] = href.split('#')
-        const target = path || name
-        assert.ok(pages.includes(target) || target === 'style.css', resolved)
-        if (fragment) assert.ok(readFileSync(new URL(target, site), 'utf8').includes('id="' + fragment + '"'), resolved)
+        const { hash, pathname } = new URL(resolved)
+        const target = href.startsWith('#') ? name
+          : decodeURI(pathname.slice(base.pathname.length)).replace(/(^|\/)$/, '$1index.html')
+        assert.ok(published.includes(target), resolved)
+        if (hash) assert.ok(readFileSync(new URL(target, site), 'utf8').includes('id="' + hash.slice(1) + '"'), resolved)
       }
       assert.equal(size, width, name)
       assert.ok(ratio >= 4.5, name + ' contrast ' + ratio)
       min = Math.min(min, ratio)
-      assert.deepEqual([scripts, headings, active], [0, 1, errorPage ? 0 : 1], name)
+      const guide = !errorPage && name !== 'index.html' && width > 900
+      assert.deepEqual([scripts, headings, active], [errorPage ? 0 : 1, 1, guide ? 1 : 0], name)
       if (shots && base === hosted) {
-        const { data } = await send('Page.captureScreenshot')
-        writeFileSync(join(shots, width + '-' + name.replace('.html', '.png')), Buffer.from(data, 'base64'))
+        await capture(width + '-' + name.replace('/index.html', '').replace('.html', '') + '.png', {
+          x: 0, y: 0, width, height: await evaluate('document.documentElement.scrollHeight'), scale: 1
+        })
       }
       await key('Tab', 9)
       assert.equal(await evaluate('document.activeElement.className'), 'skip', name)
       assert.equal(await evaluate('getComputedStyle(document.activeElement).outlineStyle'), 'solid')
       await key('Enter', 13)
       assert.equal(await evaluate('document.activeElement.id'), 'main', name)
+      if (base === hosted && !errorPage) {
+        await open('about:blank')
+        await open(url)
+        await checkFocus(name)
+      }
     }
-    console.log('PASS', base.href, width, pages.length, 'pages, no overflow or scripts, Tab/Enter skip, minimum contrast', min.toFixed(2))
+    console.log('PASS', base.href, width, pages.length, 'pages, no overflow, Tab/Enter skip, focus shown, minimum contrast', min.toFixed(2))
   }
+  await checkHome()
+  await checkSearch()
+  await checkWithoutScript()
+  const outside = requests.filter(url => !url.startsWith(hosted.href) && !url.startsWith(site.href) && url !== 'about:blank')
+  assert.deepEqual(outside, [], 'request to another place')
+  console.log('PASS', requests.length, 'requests, none to another host')
 } finally {
   server.close()
   const exit = once(chrome, 'exit')

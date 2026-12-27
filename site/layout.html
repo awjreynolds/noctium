@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title><meta name="description" content="$description">
+<meta name="theme-color" content="#0b0b12"><meta property="og:title" content="$title">
+<link rel="icon" href="${root}assets/mark.svg"><link rel="stylesheet" href="${root}assets/main.css?v=$css">
+<script defer src="${root}assets/site.js?v=$js"></script></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap bar"><a class="brand" href="$root"><img width="36" height="36" src="${root}assets/mark.svg" alt="">Noctium</a><nav aria-label="Main">$nav</nav>
+<div class="tools"><button type="button" id="search" aria-label="Search guides" hidden>$glass<span>Search</span><kbd>⌘ K</kbd></button>
+<a class="git" aria-label="GitHub repository" href="$source">$github<span>GitHub</span>$external</a></div></div></header>
+<dialog aria-label="Find a guide" data-index="${root}assets/search.js?v=$index"><div><div class="query"><input type="search" id="query" placeholder="Search guides…" aria-label="Search guides"><button type="button" id="close" aria-label="Close search">Esc</button></div><div class="results">$results<p id="empty" role="status" hidden>No matching guide. Try “proof” or “balance”.</p></div></div></dialog>
+<main id="main" tabindex="-1">$body</main>
+<footer><div class="wrap foot"><a class="brand" href="$root"><img width="36" height="36" src="${root}assets/mark.svg" alt="">Noctium</a><span>Research preview · Local net only · No audit</span><a href="${root}agents/">For agents</a><a href="${root}llms.txt">llms.txt</a><a href="${root}LICENSE.txt">MIT license</a><a href="$source">GitHub $external</a><p class="rows">Capability rows · $rows</p></div></footer></body></html>
