@@ -94,6 +94,6 @@ The adapter's constructor binding remains the zero placeholder. The sample label
 
 ## Exact-byte integration
 
-The [privacy replay](../../tests/private-claim-privacy-evidence.json) checked the formal policy and native samples. Exact-byte build integration is still pending. The [historical artifact certificate](private-claim-artifact-certificates.md) and its [receipt](../../tests/private-claim-artifacts-evidence.json) cover a different build.
+The [privacy replay](../../tests/private-claim-privacy-evidence.json) checked the formal policy and native samples. This replay does not qualify exact-byte build integration.
 
 The [deployment audit](private-claim-deployment-audit.md) covers a separate check of key generation and deployment. The privacy replay makes no claim about deployed state or zero knowledge of proof bytes.

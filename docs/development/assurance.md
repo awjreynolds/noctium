@@ -55,12 +55,6 @@ The proof does not assume a particular Poseidon implementation, successful witne
 
 The native ZKIR lowerer applies the proven pass before relation and entrypoint lowering. The proof covers the pass's reference semantics. It does not prove the remaining ZKIR lowering correct.
 
-## Current differential evidence
-
-The [first native run](native-localnet.md) on Ledger 9 records finalized deployment and claim acceptance on the local net. This is finite execution evidence for an earlier target, not a compiler correspondence proof.
-
-The earlier [local contract receipts](localnet-receipts.json) describe a historical packaging experiment. That backend has been removed. Current acceptance must use the native route and its own exact source, key, transaction, and receipt evidence. Public-network qualification remains separate.
-
 ## Actual contract proofs and source auditing
 
 The [private-claim proof package](private-claim-proofs.md) imports the actual contract and proves its source eligibility equations, state transition, invariant preservation, framing and replay rejection. Its hash trace is an explicit oracle specification. It does not establish Poseidon secrecy, collision resistance or independently modeled tree membership. Six valid source mutations each fail the expected semantic proof clause.

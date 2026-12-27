@@ -26,7 +26,7 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Start an outside security or specification review | [Review pack](review/README.md), with scope, threat model, runbook, open questions and known gaps |
 | Review compilation and trust | [Layered guarantees](designs/architecture.md#assurance-boundaries), [source-to-artifact proof chain](#follow-the-proof-chain) |
 | Review scope and contribute | [Capability goal](compatibility/GOAL.md), [public issue map](https://github.com/awjreynolds/noctium/issues/1), [contributing](../CONTRIBUTING.md) |
-| Compare Noctium and Compact | [ZKIR 4 inventory and witness targets](compatibility/comparison.md), [OpenZeppelin benchmark](development/oz-compile-performance.md) |
+| Compare Noctium and Compact | [ZKIR 4 inventory and witness targets](compatibility/comparison.md) |
 | Follow the complex-contract POC | [OpenZeppelin token port and feature dependencies](development/openzeppelin-port.md) |
 
 ## Reproduce native evidence
@@ -38,13 +38,13 @@ The compiler has [one target](guide/README.md#the-target-profile), ZKIR 4.0.0-rc
 1. Build the [independent native ZKIR toolchain](development/native-toolchain.md).
 2. Prepare [retained public bundles](development/portable-artifacts.md) and an [isolated localnet](../scripts/localnet10/README.md).
 3. Use the [Rust client and its qualification test](development/native-client.md). The [JavaScript development harness](development/native-contract.md) is optional. Swift, Kotlin/Android and C/C++ hosts are [paused](development/paused-hosts.md).
-4. Compare the retained evidence for the [native claim](development/native-localnet.md), [bounded scalars](development/unsigned-localnet.md) and [earlier 3.2.1 profile](development/zkir-3.2.1-integrated.md).
+4. Compare the retained evidence for [bounded scalars](development/unsigned-localnet.md) and the [earlier 3.2.1 profile](development/zkir-3.2.1-integrated.md).
 
 Keep private invocation files separate from public artifacts. Receipt reports identify their tested program, compiler and target profile. A passing example does not qualify the full capability inventory.
 
 ## Follow the proof chain
 
-These layers establish different properties. A contract theorem describes the definitions and execution model in its statement. It establishes intended source behavior only when those definitions model the source, and says nothing about compiled output unless it states a preservation result. Preservation and artifact certificates connect source properties to the qualified native claim. Runtime ZK proofs serve the separate role of proving an invocation satisfies its bound circuit statement.
+These layers establish different properties. A contract theorem describes the definitions and execution model in its statement. It establishes intended source behavior only when those definitions model the source, and says nothing about compiled output unless it states a preservation result. Runtime ZK proofs establish that an invocation satisfies its bound circuit statement.
 
 | Boundary | Evidence and reproduction |
 | --- | --- |
@@ -53,9 +53,8 @@ These layers establish different properties. A contract theorem describes the de
 | Source relation to native constraints | [Arbitrary-witness soundness and source completeness](development/private-claim-lowering-proofs.md) |
 | Source transition to native VM and transcript | [State, framing, replay and public transcript preservation](development/private-claim-native-state-proofs.md) |
 | Source privacy to native observations | [Successful-run native privacy and its excluded observables](development/private-claim-native-privacy-proofs.md) |
-| Exact bytes and build provenance | [Qualified immutable builds and exact retained-byte certificates](development/private-claim-artifact-certificates.md), with functional/privacy composition |
-| Deployed claim identity | [Qualified source/key/deployment join](development/private-claim-deployment-audit.md), with public-only verification and explicit trusted-node assumptions |
-| Generic scalar lowering | [Qualified soundness and source completeness](research/generic-scalar-preservation.md), exact two-role checks and independent model pin |
+| Deployed claim identity | [Public-only audit of current source, native keys, initialized state and finalized operation](development/private-claim-deployment-audit.md), under explicit trusted-node assumptions |
+| Generic scalar lowering | [Soundness and source completeness](research/generic-scalar-preservation.md) under the stated typed-input and hash premises |
 | Broader compiler preservation | Open [assurance work](https://github.com/awjreynolds/noctium/issues/21), including frontend, other native primitives and general ledger preservation |
 
 The [November assurance report](development/assurance.md) records the proved pruning pass and the boundaries at that date. The [proof audit chain research](research/lean-proof-audit-chain.md) explains the required release chain. Claim-specific proofs do not establish correctness for every source program.
@@ -98,9 +97,5 @@ The [November assurance report](development/assurance.md) records the proved pru
 Older spike and packaging reports preserve historical evidence. Use the current native client and selected-profile guides for new integration work.
 
 The [Verity comparison](research/verity-lessons.md) records lessons for compiler proof structure, theorem scope and audit reporting, with immutable upstream sources.
-
-## Benchmark graphic
-
-The [OpenZeppelin benchmark graphic](assets/noctium-performance.png) shows compile times and circuit K and rows for 15 paired entrypoints, measured on 19 November 2026 with Compact 0.36.1 and ZKIR 3. They are not measured with the current versions yet. [Editable SVG](assets/noctium-performance.svg) · [Measurements](development/oz-compile-performance.md)
 
 The [earlier project pitch](assets/noctium-pitch.png) records the initial research preview. [Editable SVG](assets/noctium-pitch.svg) · [MIT license](../LICENSE)

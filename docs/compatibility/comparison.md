@@ -70,7 +70,7 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Swift / Apple | [paused](../development/paused-hosts.md) | n/a |
 | TypeScript / web | ✓ WASM witness execution and proving. [Web guide](../development/web-witness-sdk.md) | ✓ Generated JavaScript execution and TypeScript witness declarations. [Witness guide](https://docs.midnight.network/guides/private-state-witnesses) |
 
-Noctium's host-neutral witness plan serves these runtimes. The OpenZeppelin timing command emits that plan and generates zero SDK bindings. [Benchmark](../development/oz-compile-performance.md)
+Noctium's host-neutral witness plan serves these runtimes.
 
 ## Pinned ZKIR 4 instruction inventory
 
@@ -96,7 +96,7 @@ For Ledger 10, the lowering pass of Compact 0.38.0 writes ZKIR 4.0 and contains 
 
 The printer recognizes `not` and `reverse_bytes` without a constructor in the lowering pass. The compiler has no `and`, `or`, `xor`, `nth`, `reverse` and `load_constant`. These findings describe direct opcode emission. Source-level equivalence needs contracts that exercise the same behavior on both compilers.
 
-The OpenZeppelin ports are one workload. The benchmark pairs entrypoints by name and reports timings and circuit size. The ports use different interfaces and state paths. [OpenZeppelin benchmark and limitations](../development/oz-compile-performance.md)
+
 
 ## Pinned ZKIR 4 type inventory
 
