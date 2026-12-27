@@ -91,7 +91,7 @@ class SwiftK7(unittest.TestCase):
             ),
             (
                 self.success + (MARKER + self.raw).encode(),
-                r"too many values to unpack \(expected 1, got 2\)",
+                r"too many values to unpack \(expected 1(, got 2)?\)",
             ),
             (output('{"callbacks":[],' + self.raw[1:]), "invalid ScalarWitness finality evidence"),
         ):

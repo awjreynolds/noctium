@@ -1138,7 +1138,8 @@ class Commands(unittest.TestCase):
             runner = object.__new__(replay["Runner"])
             runner.scratch, runner.compiler, runner.runtime = root, "c", "r"
             runner.external = {"K7_SRS": str(root / "pinned"), "ZKIR_V4": "/zkir"}
-            with patch.dict(os.environ, NATIVE220_PARAMETERS="/of/an/earlier/run"):
+            with patch.dict(os.environ, NATIVE220_PARAMETERS="/of/an/earlier/run",
+                            NATIVE220_LAKE="/lake", NATIVE220_CARGO="/cargo"):
                 folder = Path(runner.shim_environment()["NATIVE220_PARAMETERS"])
             self.assertEqual({path.name: path.resolve() for path in folder.iterdir()},
                              {"bls_midnight_2p7": root / "pinned"})

@@ -141,7 +141,7 @@ class PrivateClaimHostTests(unittest.TestCase):
                     (rows(example), r"not enough values to unpack \(expected 1, got 0\)"),
                     (
                         rows(example, example, runtime),
-                        r"too many values to unpack \(expected 1, got 2\)",
+                        r"too many values to unpack \(expected 1(, got 2)?\)",
                     ),
                     (
                         rows(dict(example, executable=str(other)), runtime),
