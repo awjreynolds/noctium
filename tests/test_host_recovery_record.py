@@ -119,6 +119,7 @@ class HostRecovery(unittest.TestCase):
             "circuitSha256": sha256(b"circuit"), "impactSha256": sha256(b"plan"),
             "witnessControlSha256": sha256(b"control"),
             "sourceResult": "14", "privateValue": "14",
+            "approvalRequest": {"attemptId": "5" * 64, "contractAddress": sha256(b"rust")},
             "deployment": receipt("rust", "Deploy"), "receipt": receipt("rust", "Call")}
         self.browser = page_report(shared)
         self.raced, self.races = subprocess.CompletedProcess([], 0, ""), []
@@ -249,6 +250,22 @@ class HostRecovery(unittest.TestCase):
                 "transactions": change(observe(endpoint, after)["transactions"])}
             self.refuse("finalized rows for the deployment")
 
+    def test_an_approval_request_with_other_values_is_refused(self):
+        attempt, address = "5" * 64, sha256(b"rust")
+        for request, message in (
+                (None, "another Rust approval request"),
+                ({"contractAddress": address}, "another Rust approval request"),
+                ({"attemptId": attempt, "contractAddress": address, "intentSha256": attempt},
+                 "another Rust approval request"),
+                ({"attemptId": "5" * 40, "contractAddress": address},
+                 "no digest for the Rust approval request"),
+                ({"attemptId": address, "contractAddress": attempt},
+                 "another Rust approval contract"),
+                ({"attemptId": address, "contractAddress": address}, "one value for both")):
+            with self.subTest(request=request):
+                self.rust["approvalRequest"] = request
+                self.refuse(message)
+
     def test_an_altered_or_foreign_bundle_is_refused(self):
         (self.bundle / "circuit").write_bytes(b"altered")
         self.refuse("circuit differs from its manifest")
@@ -302,6 +319,9 @@ class HostRecovery(unittest.TestCase):
             key = path[-1]
             if path[:2] == ("rust", "exactState") and len(path) == 3:
                 return "another Rust exact state"
+            if path[:2] == ("rust", "approvalRequest") and len(path) == 3:
+                return ("another" if change == "absent" else "no digest for the") + \
+                    " Rust approval request"
             if change == "absent":
                 return f"no {key}"
             if key in ("browserWasmSha256", "providerSha256"):

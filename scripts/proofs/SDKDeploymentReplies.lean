@@ -1,3 +1,4 @@
+import proofs.SDKApprovalIdentity
 import proofs.SDKDeploymentReceipt
 import Noctium.EntryPointHash
 import Lean
@@ -74,6 +75,29 @@ def load (raw : Json) : Except String (List Pair × List Reply) := do
         (← (← states.getObjVal? host).getObjVal? name) event) :: replies
   return (pairs, replies)
 
+def approval (raw : Json) : Except String (String × String) := do
+  let rust ← raw.getObjVal? "rust"
+  let request ← rust.getObjVal? "approvalRequest"
+  unless (← request.getObj?).size == 2 do throw "the approval request has other fields"
+  let attempt ← request.getObjValAs? String "attemptId"
+  let address ← request.getObjValAs? String "contractAddress"
+  unless Noctium.SDKApprovalIdentity.digest attempt &&
+      Noctium.SDKApprovalIdentity.digest address do throw "the approval request has no digest"
+  let deployed ← (← rust.getObjVal? "deployment").getObjValAs? String "contractAddress"
+  unless address == deployed && attempt != address do
+    throw "the approval request names another contract"
+  return (attempt, address)
+
+def approve (attempt address : String) : Except String Unit := do
+  let subject : Noctium.SDKApprovalIdentity.Subject :=
+    ⟨"midnight-ledger-10-zkir-4.0.0-rc.2", attempt, address, "Call"⟩
+  let request : Noctium.SDKApprovalIdentity.Request :=
+    ⟨subject, 1, "1", "approval.sign.v1", "signer", 0⟩
+  let result := Noctium.SDKApprovalIdentity.run subject "prepare" [] request .clear (some false)
+    (some request)
+  unless decide (result = ⟨["1"], [.ask (Noctium.SDKApprovalIdentity.prompt request)]⟩) do
+    throw "the approval model did not ask once"
+
 def changes : List (Reply → Reply) := [
   fun r => {r with bytes := r.bytes + 1},
   fun r => {r with state := r.included.transaction},
@@ -87,6 +111,8 @@ def changes : List (Reply → Reply) := [
     {r.included.snapshot with height := r.included.snapshot.height + 1}}}]
 
 def check (raw : Json) : Except String Unit := do
+  let (attempt, address) ← approval raw
+  approve attempt address
   let (pairs, replies) ← load raw
   let [first, second] := pairs | throw "expected two hosts"
   for pair in pairs do
@@ -109,4 +135,4 @@ def main (args : List String) : IO Unit := do
     unless Noctium.EntryPointHash.sha256Hex bytes == (← IO.ofExcept (digest raw field)) do
       throw (IO.userError s!"the recorded run used another {operation}.{suffix}")
   IO.ofExcept (check raw)
-  IO.println "The node confirmed four transactions of the contract compiled now"
+  IO.println "The approval named the deployed contract. The node confirmed four transactions of the contract compiled now"

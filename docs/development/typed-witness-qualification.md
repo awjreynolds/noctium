@@ -226,7 +226,8 @@ python3 -B scripts/localnet/record-host-recovery.py \
 
 The command measures the digests of the bundle, parameters, WebAssembly module and
 provider. It finds the four transactions in their blocks and compares the four contract
-states with the node. A half that names another bundle, chain or circuit size is refused.
+states with the node. It also records the rows of the finalized events, and the attempt
+and contract address that the declined approval named. A half that names another bundle, chain or circuit size is refused.
 `scripts/localnet/check-host-recovery.py` then compares the two hosts, and the record is
 written only when it passes. It reads the circuit size from the verifier key and the state
 sizes and digests from [the state record](../../tests/fixtures/scalar-witness/states.json),

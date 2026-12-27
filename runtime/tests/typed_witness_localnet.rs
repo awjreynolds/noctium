@@ -167,10 +167,15 @@ impl Host<'_> {
         Ok(receipt)
     }
 
-    async fn decline_signing(&self, client: &mut WitnessClient, attempt: &str) -> Result<bool> {
+    async fn decline_signing(
+        &self,
+        client: &mut WitnessClient,
+        attempt: &str,
+        address: &str,
+    ) -> Result<Option<Json>> {
         let private = (self.private_value()?, self.private_revision()?);
         let mut snapshot = None;
-        let mut declined = false;
+        let mut declined = None;
         let mut status = client.command(Command::Prepare)?;
         for _ in 0..8 {
             let Some(request) = client.request()? else {
@@ -188,7 +193,8 @@ impl Host<'_> {
                         .await?,
                 ),
                 "approval.sign.v1" => {
-                    ensure!(!declined, "a declined approval was asked again");
+                    ensure!(declined.is_none(), "a declined approval was asked again");
+                    let subject = approval_subject(&request.metadata, attempt, address)?;
                     let sealed = self
                         .seal(
                             payload()?,
@@ -196,7 +202,7 @@ impl Host<'_> {
                             false,
                         )
                         .await?;
-                    declined = sealed.is_none();
+                    declined = sealed.is_none().then_some(subject);
                     sealed.map_or(Reply::Failure, Reply::Signed)
                 }
                 other => bail!("the client requested {other} without an approval"),
@@ -221,9 +227,9 @@ impl Host<'_> {
             (self.private_value()?, self.private_revision()?) == private,
             "a declined approval changed private state"
         );
-        Ok(declined
-            && status["status"] == "step_error"
-            && status["error"] == "noctium_client_Approval")
+        Ok(declined.filter(|_| {
+            status["status"] == "step_error" && status["error"] == "noctium_client_Approval"
+        }))
     }
 
     async fn commit_again(
@@ -799,6 +805,57 @@ enum Scenario {
     Pair,
 }
 
+fn approval_subject(metadata: &Json, attempt: &str, address: &str) -> Result<Json> {
+    let field = |name: &str, expected: &str| {
+        let value = metadata[name]
+            .as_str()
+            .with_context(|| format!("the approval request has no {name}"))?;
+        ensure!(
+            value.len() == 64
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+            "the approval request has a malformed {name}"
+        );
+        ensure!(
+            value == expected,
+            "the approval request names another {name}"
+        );
+        Ok(value.to_owned())
+    };
+    Ok(json!({
+        "attemptId": field("attemptId", attempt)?,
+        "contractAddress": field("contractAddress", address)?,
+    }))
+}
+
+#[test]
+fn approval_request_records_only_its_attempt_and_address() {
+    let (attempt, address) = ("a1".repeat(32), "b2".repeat(32));
+    let request = json!({
+        "attemptId": attempt, "contractAddress": address, "intentSha256": "c3".repeat(32),
+    });
+    assert_eq!(
+        approval_subject(&request, &attempt, &address).unwrap(),
+        json!({"attemptId": attempt, "contractAddress": address})
+    );
+    for (name, other) in [("attemptId", &address), ("contractAddress", &attempt)] {
+        for (value, reason) in [
+            (Json::Null, "has no"),
+            (json!("A1".repeat(32)), "has a malformed"),
+            (json!("a1".repeat(31)), "has a malformed"),
+            (json!(other), "names another"),
+        ] {
+            let mut changed = request.clone();
+            changed[name] = value;
+            refusal::refused(
+                approval_subject(&changed, &attempt, &address),
+                &format!("the approval request {reason} {name}"),
+            );
+        }
+    }
+}
+
 fn check_private_outcome(approval_denied: bool, private_commits: u64) -> Result<()> {
     ensure!(approval_denied, "expected noctium_client_Approval");
     ensure!(private_commits == 1, "expected exactly one private commit");
@@ -1027,7 +1084,10 @@ async fn run(scenario: Scenario) -> Result<Json> {
     let mut client = proved.start_call_client(&descriptor)?;
     let context = zeroize::Zeroizing::new(client.recovery_context()?.to_vec());
     let deployed = node.finalized_contract_state(target.contract_address())?;
-    let approval_denied = host.decline_signing(&mut client, &attempt).await?;
+    let approval = host
+        .decline_signing(&mut client, &attempt, target.contract_address())
+        .await?;
+    let approval_denied = approval.is_some();
     ensure!(
         node.finalized_contract_state(target.contract_address())?
             .bytes
@@ -1111,6 +1171,7 @@ async fn run(scenario: Scenario) -> Result<Json> {
         "sourceResult": "14",
         "privateValue": "14",
         "approvalDenied": approval_denied,
+        "approvalRequest": approval,
         "privateCommits": private_commits,
         "privateRevision": private_revision,
         "deployment": deployment_receipt,

@@ -1,6 +1,1 @@
-{
- "needs evidence: approval attempt and address digests come from the host, outside compiler output": [
-  "Noctium.SDKApprovalIdentity.asked_once: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output",
-  "Noctium.SDKApprovalIdentity.cancelled_after: no checker shows that Noctium.SDKApprovalIdentity.digest accepts fresh compiler output"
- ]
-}
+{}

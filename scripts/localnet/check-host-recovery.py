@@ -98,6 +98,17 @@ def check_node_rows(host, deployment, call, rows):
             same(f"{host} {name} finalized {field}", row[field], receipt[field])
 
 
+def check_approval(rust):
+    """The declined approval named its attempt and the deployed contract, and nothing else."""
+    request = rust["approvalRequest"]
+    fields = sorted(request) if type(request) is dict else request
+    same("Rust approval request", fields, ["attemptId", "contractAddress"])
+    digests("Rust approval request", request["attemptId"], request["contractAddress"])
+    if request["attemptId"] == request["contractAddress"]:
+        raise RecoveryError("the approval request names one value for both fields")
+    same("Rust approval contract", request["contractAddress"], rust["receipt"]["contractAddress"])
+
+
 def check_rust(rust, states):
     """Rust lost the acknowledgement, recovered its own transaction and committed it once."""
     recovery = rust["recovery"]
@@ -149,6 +160,7 @@ def compare(record, states):
     check_node_rows("Rust", rust["deployment"], rust["receipt"], record["nodeTransactions"]["rust"])
     check_node_rows("browser", localnet["deployment"], localnet["receipt"],
                     record["nodeTransactions"]["browser"])
+    check_approval(rust)
     check_rust(rust, states)
     check_browser(browser, localnet)
     same("private result", rust["sourceResult"], rust["privateValue"], str(browser["result"]))
