@@ -10,11 +10,12 @@ import traceback
 import unittest
 from unittest.mock import Mock, patch
 
-from tests.test_sdk_pair_finality import CHECK, ROOT, digest, sample, synthetic_config
+from tests.test_sdk_pair_finality import CHECK, FIXTURE, ROOT, digest, sample, synthetic_config
 
 
 class ComposedReceipt(unittest.TestCase):
     def setUp(self):
+        self.enterContext(FIXTURE["inventory"](CHECK["IDENTITY"]))
         self.report, self.source = sample()
         entries = self.report["deployments"]
         entries.pop(0)
