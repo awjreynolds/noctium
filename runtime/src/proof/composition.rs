@@ -319,7 +319,7 @@ impl<'a> PreparedComposition<'a> {
             call.material
                 .verifier
                 .verify(
-                    &call.parameters.verifier,
+                    call.parameters.verifier(),
                     proof,
                     call.statement.iter().copied(),
                 )

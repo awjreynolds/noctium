@@ -1,6 +1,7 @@
 //! Host-authorized native transaction submission and private-journal recovery.
 //! Node finality reports and durable storage are explicit host trust boundaries.
 pub(crate) use crate::sha256::canonical_hash;
+use crate::sha256::digest as hash;
 use crate::{
     Db,
     chain_parameters::price_calls_alike,
@@ -75,9 +76,6 @@ fn prepare_gate_error(error: Error, phase: &'static str) -> Error {
 #[cfg(not(all(test, feature = "localnet")))]
 fn prepare_gate_error(error: Error, _: &'static str) -> Error {
     error
-}
-fn hash(bytes: &[u8]) -> String {
-    hex::encode(Sha256::digest(bytes))
 }
 fn body<T: Serializable>(value: &T) -> Result<Vec<u8>> {
     let mut out = Vec::new();

@@ -2392,7 +2392,7 @@ impl PreparedProof {
         crate::profile::NAME
     }
     fn validate_parameters(&self, params: &TrustedParameters) -> Result<()> {
-        if params.k != self.k()
+        if params.k() != self.k()
             || self
                 .required_parameters_sha256
                 .as_deref()
@@ -2558,7 +2558,7 @@ impl PreparedProof {
         };
         self.material
             .verifier
-            .verify(&params.verifier, proof, self.statement.iter().copied())
+            .verify(params.verifier(), proof, self.statement.iter().copied())
             .map_err(|_| Error::InvalidProof)?;
         let mut proved = ProvedIntent::checked_encoding(
             intent,
@@ -3077,7 +3077,7 @@ fn verify_service_response(
         return Err(Error::InvalidResponse);
     };
     verifier
-        .verify(&params.verifier, &proof, statement.iter().copied())
+        .verify(params.verifier(), &proof, statement.iter().copied())
         .map_err(|_| Error::InvalidProof)?;
     Ok(proof)
 }

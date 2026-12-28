@@ -10,10 +10,10 @@ use transient_crypto::proofs::{ParamsProver, ParamsProverProvider, ParamsVerifie
 /// The host supplies trusted SRS identity independently of untrusted provider responses.
 /// A matching digest authenticates bytes, not their ceremony or provenance.
 pub struct TrustedParameters {
-    pub(crate) k: u8,
+    k: u8,
     sha256: String,
     prover: ParamsProver,
-    pub(crate) verifier: ParamsVerifier,
+    verifier: ParamsVerifier,
 }
 
 pub(crate) const fn parameter_bytes(k: u8) -> u64 {
@@ -68,6 +68,9 @@ impl TrustedParameters {
     }
     pub fn k(&self) -> u8 {
         self.k
+    }
+    pub(crate) fn verifier(&self) -> &ParamsVerifier {
+        &self.verifier
     }
     pub fn sha256(&self) -> &str {
         &self.sha256
