@@ -1,10 +1,10 @@
 Noctium/Frontend/Core.lean#entryCircuit
 Noctium/Frontend/Core.lean#elaborateCompositePathWrite
-Noctium/Backend/Impact.lean#Op.fields
-Noctium/Backend/Impact.lean#Op.fieldGroups
-Noctium/Backend/Impact.lean#pathWriteCompositeOps
-Noctium/Backend/Impact.lean#compositeWritePathOps
-Noctium/Backend/Impact.lean#appendEffect
+Noctium/Backend/Impact/FieldGroups.lean#Op.fields
+Noctium/Backend/Impact/FieldGroups.lean#Op.fieldGroups
+Noctium/Backend/Impact/AppendEffect.lean#pathWriteCompositeOps
+Noctium/Backend/Impact/AppendEffect.lean#compositeWritePathOps
+Noctium/Backend/Impact/AppendEffect.lean#appendEffect
 Noctium/Backend/Impact.lean#lowerWithEffectBoundaries
 Noctium/Backend/Impact.lean#lower
 Noctium/Backend/Impact.lean#nestPlan

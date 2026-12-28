@@ -11,6 +11,8 @@ suites = {}
 
 
 def fault(module, old, new, context=None, source=None):
+    if source and "/" not in source:
+        source = str(Path(module).with_name(source))
     return source or module, old, new, context
 
 
@@ -172,7 +174,7 @@ group("field", "Field", [
     (">=", ">", "if value «HERE» modulus then throw \"noncanonical Native field encoding\""),
     (">= modulus", ">= modulus - 1", "if value «HERE» then throw \"noncanonical Native field encoding\""),
 ])
-group("vmwire", "Backend/Impact", [
+group("vmwire", "Backend/Impact/FieldGroups", [
     ("modulus - 2", "modulus - 1", "| .field value => [.native 1, .native (Field.«HERE»), value]"),
     ("(.native 1) (.native 0)", "(.native 0) (.native 1)", ".select value «HERE»]\n  | .bytes32 value => [.native 1, .native 32,"),
     ("value 0, .bytesField value 1", "value 1, .bytesField value 0"),
@@ -183,38 +185,41 @@ group("vmwire", "Backend/Impact", [
     ("values.flatMap ledgerFieldTags ++ values.flatMap ledgerFieldPayloads", "values.flatMap ledgerFieldPayloads ++ values.flatMap ledgerFieldTags"),
     ("count + ledgerFieldAtomCount value", "count + 1"),
     ("++ values", "++ values.reverse", "[.native values.length] ++ List.replicate values.length (.native (Field.modulus - 2)) «HERE»"),
+], "ImpactVmGroups")
+group("vmvalues", "Backend/Impact/EvaluatedJson", [
     ("% 256", "% 255"),
     ("/ 256", "/ 255"),
     ("then []", "then [0]", "private def natBytes (n : Nat) : List Nat := if n == 0 «HERE» else go n (n.log2 / 8 + 1)"),
     ("values.toArray", "values.reverse.toArray", "pure (Lean.Json.arr #[Lean.Json.arr («HERE».map Lean.toJson)],\n        [bytesAlignmentJson length])"),
     ("length", "32", "[bytesAlignmentJson «HERE»])"),
 ], "ImpactVmGroups")
-group("vmops", "Backend/Impact", [
-    ("0x70 else 0x50", "0x50 else 0x70", "| .index slot pushPath => [.native (if pushPath then «HERE»)] ++"),
+group("vmops", "Backend/Impact/FieldGroups", [
+    ("0x70 else 0x50", "0x50 else 0x70", "| .index slot pushPath => [[.native (if pushPath then «HERE»)"),
     ("(slotKey slot).fields ++ key.fields", "key.fields ++ (slotKey slot).fields"),
-    ("0x11 else 0x10", "0x10 else 0x11", "| .push value storage => [.native (if storage then «HERE»), .native 1] ++ value.fields"),
-    ("0x0c", "0x0d", "| .popeq value => [.native «HERE»] ++ value.fields"),
-    ("0x90", "0xa0", "| .insert levels => [.native («HERE» + levels)]"),
+    ("0x11 else 0x10", "0x10 else 0x11", "| .push value storage => [[.native (if storage then «HERE»)"),
+    ("0x0c", "0x0d", "| .popeq value => [[.native «HERE»]"),
+    ("9", "10", "operandGroup «HERE» levels"),
     ("0x0f", "0x0e"),
-    ("keys.flatMap", "keys.reverse.flatMap", "[.native ((if pushPath then 0x70 else 0x50) + keys.length)] ++\n    (slotKey slot).fields ++ «HERE» Aligned.fields"),
-    ("+ keys.length", "+ keys.length + 1", "[.native ((if pushPath then 0x70 else 0x50) «HERE»)] ++"),
-    ("operations.flatMap", "operations.reverse.flatMap", "plan.«HERE» Op.fieldGroups"),
+    ("keys.flatMap", "keys.reverse.flatMap", "«HERE» Aligned.fields)\n\n"),
+    ("keys.length", "(keys.length + 1)", "then 7 else 5) «HERE»"),
+    ("operations.flatMap", "operations.reverse.flatMap", "plan.«HERE» Op.fieldGroups", "Plan"),
+    ("then 7 else 5", "then 5 else 7"),
 ], "ImpactVmGroups")
-group("vmguards", "Backend/Impact", [
-    ("some condition", "none", "let some read := result.reads[readIndex]? | throw \"guarded read did not append a read binding\"\n    let reads := result.reads.take readIndex ++ [{read with guard := «HERE»}]"),
-    ("some condition", "none", "activityGuards := priorGuards ++ List.replicate added («HERE»)}\n  | some condition, .readContractAddress .. | some condition, .readPath .. | some condition, .readCompositePath .. |"),
+group("vmguards", "Backend/Impact/GuardedEffects", [
+    ("some condition", "none", "guarded read did not append a read binding\"\n    let reads := result.reads.take readIndex ++ [{read with guard := «HERE»}]"),
+    ("some condition", "none", "activityGuards := priorGuards ++ List.replicate added («HERE»)}\n  | some condition, .readContractAddress .."),
     ("some condition", "none", "pure {result with activityGuards := priorGuards ++ List.replicate added («HERE»)}\n  | some condition, .requireContractCaller .. | some condition, .readCaller .. =>"),
     ("added none", "added (some (.bool false))"),
-    (".native 0", ".native 1", "| .native, some guard => some (.eq (.ref read.name) (.select guard (.ref read.name) («HERE»)))"),
-    ("read.guard", "none", "else read.components.map fun (name, ty) => {name, ty, guard := «HERE»}"),
-    ("count - index - 1", "index"),
-    ("nativeRead ty name", "nativeRead ty (if ty == .native then \"_noctium_\" ++ name else name)"),
+    (".native 0", ".native 1", "| .native, some guard => some (.eq (.ref read.name) (.select guard (.ref read.name) («HERE»)))", "Plan"),
+    ("read.guard", "none", "else read.components.map fun (name, ty) => {name, ty, guard := «HERE»}", "Plan"),
+    ("count - index - 1", "index", None, "Plan"),
+    ("nativeRead ty name", "nativeRead ty (if ty == .native then \"_noctium_\" ++ name else name)", None, "StoredValues"),
     ("priorGuards ++ List.replicate added (some condition)", "List.replicate added (some condition) ++ priorGuards", "pure {result with activityGuards := «HERE»}\n  | some condition, .requireContractCaller .. | some condition, .readCaller .. =>"),
-    ("native activity guard schedule", "effect guard metadata"),
-    ("read.components.isEmpty != read.schema.isNone", "false", "if «HERE» then\n        throw \"native composite read schema/component metadata mismatch\""),
-    ("uniqueNames (read.components.map Prod.fst)", "true", "unless «HERE» do\n          throw \"duplicate native composite read field binding\""),
+    ("native activity guard schedule", "effect guard metadata", None, "Validation"),
+    ("read.components.isEmpty != read.schema.isNone", "false", "if «HERE» then\n        throw", "Validation"),
+    ("uniqueNames (read.components.map Prod.fst)", "true", "unless «HERE» do\n          throw", "Validation"),
 ], "ImpactEffectBoundaries")
-group("vmgas", "Backend/Impact", [
+group("vmgas", "Backend/Impact/FieldGroups", [
     ("[.native 0x30], ", "", "[«HERE»indexPathFields slot false keys, [.native 0x04],\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
     ("false keys", "false []", "[[.native 0x30], indexPathFields slot «HERE», [.native 0x04],\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
     (", [.native 0x04]", "", "[[.native 0x30], indexPathFields slot false keys«HERE»,\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
@@ -222,7 +227,7 @@ group("vmgas", "Backend/Impact", [
     ("listIndexFields 2,", "", "[[.native 0x30], indexPathFields slot false keys, «HERE»"),
     ("[.native 0x30], indexPathFields slot false keys", "[.native 0x30] ++ indexPathFields slot false keys", "[«HERE», listIndexFields 2,"),
 ], "ImpactEffectBoundaries")
-group("vmroot", "Backend/Impact", [
+group("vmroot", "Backend/Impact/RootNesting", [
     ("then rootSegmentLength", "then 0"),
     ("slot < first", "slot ≤ first"),
     ("/ rootSegmentLength + 1", "/ rootSegmentLength"),
@@ -232,7 +237,7 @@ group("vmroot", "Backend/Impact", [
     ("rest.dropLast.map slotKey", "rest.map slotKey"),
     ("slotKey final", "slotKey first"),
     ("nested.map fun _ => guard", "[guard]"),
-    ("operations.flatten", "operations.reverse.flatten"),
+    ("operations.flatten", "operations.reverse.flatten", "operations := «HERE»"),
     (">", ">=", "if keys.length «HERE» maxNestedKeys then"),
     ("> maxNestedKeys", "> maxNestedKeys + 1"),
     (">", ">=", "if levels + depth «HERE» 15 then"),
@@ -268,7 +273,7 @@ group("zkbytes", "Backend/Zkir", [
     ("!=", "<", "if value.values.length «HERE» Noctium.bytesChunkCount length then"),
     ("index ≥", "index + 1 ≥", "if «HERE» Noctium.bytesChunkCount length then"),
 ], "Zkir")
-group("vmjson", "Backend/Impact", [
+group("vmjson", "Backend/Impact/EvaluatedJson", [
     ("slotValue :: keyValues", "keyValues ++ [slotValue]"),
     ("toJson pushPath", "toJson false", "(\"cached\", Lean.toJson false), (\"pushPath\", Lean.«HERE»),\n      (\"path\", Lean.Json.arr path.toArray)])])"),
     ("toJson false", "toJson true", "(\"cached\", Lean.«HERE»), (\"pushPath\", Lean.toJson pushPath),\n      (\"path\", Lean.Json.arr path.toArray)])])"),

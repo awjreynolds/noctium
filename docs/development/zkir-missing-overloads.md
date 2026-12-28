@@ -30,10 +30,10 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 | `Noctium/Authoring.lean` | Rendering near line 1059, the two traversals near lines 1190 and 1299, `lowerCurve` near line 3060 and the `CurveOp` term near line 3642 |
 | `Noctium/Helpers.lean` | `CurveOp`, `operationName`, `signature`, `expressionUsesName` near line 2965 and the lowering near line 3570 |
 | `Noctium/GuardedExpression.lean`, `Noctium/Disclosure.lean` | Structural cases that keep all operand origins |
-| `Noctium/Compiler.lean`, `Noctium/NativeExpression.lean`, `Noctium/Backend/Impact.lean` | JSON tags and expression names |
+| `Noctium/Compiler.lean`, `Noctium/NativeExpression.lean`, `Noctium/Backend/Impact/EvaluatedJson.lean` | JSON tags and expression names |
 | `Noctium/Backend/Zkir.lean` | `checkConstants` near line 91. In `lowerExpr`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
 | `Noctium/Backend/NativeMeaning.lean` | `normalize` cases with the new terms `mul_jubjub_scalar`, `add_jubjub_scalar` and `neg_jubjub_scalar` |
-| `Noctium/Backend/NativeProducer.lean` | Scalar branches in `mul`, `add` and `neg` with maximum `Jubjub.scalarOrder - 1` and result type `jubjubScalar`. Refuse a mixed Native, scalar or point operand. |
+| `Noctium/Backend/NativeProducer/Instruction.lean` | Scalar branches in `mul`, `add` and `neg` with maximum `Jubjub.scalarOrder - 1` and result type `jubjubScalar`. Refuse a mixed Native, scalar or point operand. |
 | `runtime/src/expression.rs`, `runtime/src/expression/evaluate.rs`, `runtime/src/control/operations.rs`, `runtime/src/control/operations/` | `Expr` variants with serde tags, `evaluate` cases and the control operation signatures |
 
 The separate term names matter. `ScalarTermMeaning.lean` reads `add`, `mul` and `neg` terms as Native arithmetic. A scalar operation under those names would get the wrong meaning.
@@ -70,7 +70,7 @@ This needs no compiler or proof edit. Optionally, give `Expr.validate` a message
 To emit the direct form instead, make these edits:
 
 - Admit both types in the `select` case of `Expr.validate`. `lowerExpr`, `Expr.eval` and the selection term already treat the arms as typed values.
-- In `cond_select` of `NativeProducer.lean`, admit matching scalar or point arms. The maximum of a scalar result is `Jubjub.scalarOrder - 1`.
+- In `cond_select` of `NativeProducer/Instruction.lean`, admit matching scalar or point arms. The maximum of a scalar result is `Jubjub.scalarOrder - 1`.
 - Replace the refused Jubjub cases of `case select` in `GenericStateExpressionScope.lean` with the argument used for Native values. `ReuseEvaluator.lean` already selects between values of the same type.
 - Leave `selectExpr` unchanged at first. A change there alters the relations and keys of existing helper circuits.
 

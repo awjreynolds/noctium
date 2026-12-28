@@ -1,4 +1,5 @@
 import Noctium.Backend.Impact
+import Noctium.Backend.Impact.EvaluatedJson
 import Noctium.Frontend
 
 open Noctium

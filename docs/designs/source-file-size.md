@@ -1,6 +1,6 @@
 # Size of a source file
 
-Measured on 28 December 2026 at `2f8b76694`. No product file is split yet. The guard exists: rule `oversized-file` in [the code rules](../development/code-rules.md#size-of-a-source-file).
+Measured on 28 December 2026 at `2f8b76694`. `Backend/Impact.lean` and `Backend/NativeProducer.lean` are divided since then. The guard exists: rule `oversized-file` in [the code rules](../development/code-rules.md#size-of-a-source-file).
 
 ## The limit: 50,000 bytes
 
@@ -39,7 +39,8 @@ Many small files that all reach into each other are no better than one large fil
 
 | File | Private names | Exposed: first plan → best found | Verdict |
 | --- | --- | --- | --- |
-| `Backend/Impact.lean`, 187 KB | 146 | 71 → **6**, no circle | Divide: 6 parts |
+| `Backend/Impact.lean`, 187 KB | 146 | 71 → **15**, no circle | Divided: 11 files, at most 8 names from one part |
+| `Backend/NativeProducer.lean`, 82 KB | 38 | 16 → **7**, no circle | Divided: 6 files, at most 5 names from one part |
 | `IR.lean`, 183 KB | 40 | 17 → 9 → **3**, no circle | Divided: 14 parts and the root, see [its page](../../Noctium/IR/README.md) |
 | `Modules.lean`, 110 KB | 79 | 22 → **32**, no circle | Divided: 10 internal parts and the root, see [its page](../../Noctium/Modules/README.md). More names, but each part has one concept |
 | `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | `Syntax` and `Commands` leave now (7 names). The rest by effect family, later |
@@ -77,11 +78,18 @@ flowchart LR
     IR.lean --> ConstructorValidation & EntrypointValidation
   end
   subgraph Impact
-    PlanChecks --> FieldGroups
-    PublicInputs --> PlanChecks
-    AppendEffect --> PlanChecks
+    Plan --> FieldGroups
+    Validation & RootNesting & PublicInputs & StoredValues & EvaluatedJson --> Plan
+    AppendEffect --> StoredValues
     GuardedEffects --> AppendEffect
-    Lowering --> GuardedEffects & PublicInputs
+    EffectBoundaries --> GuardedEffects
+    Impact.lean --> EffectBoundaries & PublicInputs & Validation & RootNesting
+  end
+  subgraph NativeProducer
+    Facts --> Fields
+    Instruction & InputSeeding --> Facts
+    OutputDefinitions --> Instruction
+    NativeProducer.lean --> InputSeeding & OutputDefinitions
   end
 ```
 
@@ -90,11 +98,20 @@ The picture leaves out an arrow when a longer path exists.
 | Part | Size | Private names it exposes | To change it, read |
 | --- | --- | --- | --- |
 | IR, 14 parts | 2 to 30 KB | `validateStateScalar`, `validateCellOrKeyScalar`, `Constructor.validate` | the part and the types it names |
-| Impact `FieldGroups` | 32 KB | `alignedByteChunkCount`, `alignedByteChunkWidth`, `ledgerFieldPayloads`, `nativeRead` | 32 KB |
-| Impact `PlanChecks` | 25 KB | `Plan.validateGuardConstraints`, `exceptBindOk` | 31 KB |
-| Impact `PublicInputs` · `AppendEffect` · `GuardedEffects` · `Lowering` | 14 · 46 · 41 · 28 KB | none | 20 · 52 · 41 · 35 KB |
+| Impact `FieldGroups` | 27 KB | `alignedByteChunkCount`, `alignedByteChunkWidth`, `ledgerFieldPayloads` | |
+| Impact `Plan` | 7 KB | `nativeRead`, `exceptBindOk` | |
+| Impact `Validation` · `RootNesting` | 11 · 13 KB | `Plan.validate_guardConstraints_success` · `Plan.nestRoot_checked` | |
+| Impact `StoredValues` | 9 KB | `refLedgerFieldExpr`, `nativeAligned`, `pushKey`, `storageWriteValue`, `storageReadValue`, `nativePathKeys`, `recordSchemaForFields`, `listHeadParts` | |
+| Impact `PublicInputs` · `AppendEffect` · `GuardedEffects` · `EffectBoundaries` · `EvaluatedJson` | 14 · 37 · 31 · 7 · 12 KB | none | |
+| `Impact.lean`, the whole entry | 18 KB | none | |
+| NativeProducer `Fields` | 3 KB | `fields`, `nativeType` | |
+| NativeProducer `Facts` | 6 KB | `isForeignType`, `byteLength?`, `requireNative`, `requireForeignValid`, `ensureGraphBudget` | |
+| NativeProducer `Instruction` · `InputSeeding` · `OutputDefinitions` | 38 · 12 · 11 KB | none | |
+| `NativeProducer.lean`, the whole relation | 12 KB | none | |
 
-"Read" is the part and the signatures of the names it uses. **Before, an agent loads 183 and 187 KB. After the first plan, on average 42 and 38 KB**, weighted by code. The 14 parts of `IR` are smaller than the 7 of that plan. For `Core.lean` the two clean ends bring the average only from 578 to 453 KB, which shows that moves are not enough there. These numbers do not cover a change of an exposed name: then all its users must be read.
+`AppendEffect`, `GuardedEffects` and `Instruction` each hold one definition of 19 to 28 KB and the helpers that only it uses. A cut between them would make 6 to 30 helpers public for a single user, so they stay together.
+
+"Read" is the part and the signatures of the names it uses. It is counted for `IR` only. **Before, an agent loads 183 KB. After the first plan, on average 42 KB**, weighted by code. The 14 parts of `IR` are smaller than the 7 of that plan. For `Core.lean` the two clean ends bring the average only from 578 to 453 KB, which shows that moves are not enough there. These numbers do not cover a change of an exposed name: then all its users must be read.
 
 The 3 names of `IR` get the prefix `Noctium.IR.`, because authors open `Noctium`. A name that loses `private` is part of the interface from then on and needs a reason in the commit.
 

@@ -1,4 +1,5 @@
 import RangeDedupPilot
+import Noctium.Backend.Impact.EvaluatedJson
 import Noctium.Frontend
 import Noctium.Verification.ArtifactBytes
 import Noctium.Verification.RangeDedupKernel

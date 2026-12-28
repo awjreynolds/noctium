@@ -116,7 +116,7 @@ def mutations(project, local):
         raise ValueError("accepted missing cleanup")
     witness_execution.write_text(saved)
     audit["check_text_pins"](project)
-    impact = project / "Noctium/Backend/Impact.lean"
+    impact = project / "Noctium/Backend/Impact/FieldGroups.lean"
     source = impact.read_text()
     impact.write_text(source.replace(".dup => [[.native 0x30]]", ".dup => [[.native 0x31]]"))
     (project / "lakefile.lean").write_bytes((root / "lakefile.lean").read_bytes())
@@ -124,7 +124,7 @@ def mutations(project, local):
         try:
             prepare(project / "changed")
         except ValueError as error:
-            if str(error) != "review changed imports or core sources: ['Noctium/Backend/Impact.lean']":
+            if str(error) != "review changed imports or core sources: ['Noctium/Backend/Impact/FieldGroups.lean']":
                 raise
             print("changed definition", error)
         else:

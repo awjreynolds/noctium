@@ -6,14 +6,7 @@ A number is the first line of a piece. The piece ends before the next number, wh
 
 **`Noctium/IR.lean`** → [14 parts](../../Noctium/IR/README.md) and **`Noctium/Modules.lean`** → [10 internal parts](../../Noctium/Modules/README.md). Done. The first plan of `IR` had 7 parts and exposed 9 names. The code allowed 3: the record-map lookups stay with the effect check, their only user, and the bind lemma with the entrypoint check. For `Modules` the script proposed 3 parts with 22 names, but they mixed concepts. The 10 parts share 32 names, at most 8 from one part, behind a namespace that the code rules guard.
 
-**`Noctium/Backend/Impact.lean`** → `Noctium/Backend/Impact/`
-
-- FieldGroups (operation and its fields): 21, 118, 1089. The names from 46 to 95 belong here
-- PlanChecks (reads, plan, nested root, checks): 14, 657, 672, 2631, 2700, 3283
-- PublicInputs: 2498, 2756, 2952
-- AppendEffect (state schemas, storage operations, one effect): 96, 668, 1068, 1099, 1111, 1668
-- GuardedEffects (activity and the loop over effects): 1537, 2056, 2836
-- Lowering (whole plan and its JSON): 16, 111, 1104, 2678, 3039, 3287
+`Noctium/Backend/Impact.lean` and `Noctium/Backend/NativeProducer.lean` are divided. [The page of the back end](../../Noctium/Backend/README.md#parts-of-impact) lists their parts.
 
 **`Noctium/Compiler.lean`** (step A0a, done by Night 205's printer move). A proposal for its files, in the namespace `Noctium.Compiler`:
 
@@ -59,7 +52,6 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | `Noctium/Verification/GenericStateCircuitParts.lean` | 93 | 1 (29) · 560 (42) · 1313 (22) | 13 |
 | `Noctium/Verification/GenericStateExpressionScope.lean` | 91 | 1 (3) · 85 (88) · 1480 (1) | 6 |
 | `Noctium/Verification/ReuseNarrow.lean` | 83 | 1 (43) · 896 (40) | 9 |
-| `Noctium/Backend/NativeProducer.lean` | 81 | 1 (6) · 143 (45) · 988 (31) | 16 |
 | `proofs/ConfidentialTokenNativeExpression.lean` | 73 | Next: arithmetic and curves, then Booleans and hashes | 12 |
 | `proofs/EffectCallEffects.lean` | 65 | Next: from "Changes" to the end (14) | 1 |
 | `Noctium/Helpers/Specialization.lean` | 78 | 1 (24) · 542 (42) · 1322 (12) | 12 |
@@ -82,7 +74,7 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | `tests/NominalUInt.lean` | 50 | 1 (43) | 0 |
 
 - `Noctium/Semantics.lean` waits for step S, the public interface. Divide it with S or after it.
-- `NativeProducer.lean`: `validateInstruction` (485 to 987) gets a file of its own before step B5. `RangeDedup.lean` divides by pass.
+- `RangeDedup.lean` divides by pass.
 - `GenericStateExpressionScope.lean` holds one theorem of 88 KB. Only a new proof makes it smaller.
 - The script does not read contract source. `ConfidentialToken.lean` and `NominalUInt.lean` divide by entry and by feature.
 
