@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import runpy
 import tempfile
@@ -34,6 +35,24 @@ class Comparison(unittest.TestCase):
                 "changed A.lean/same.zkir", "missing B.lean/same.zkir",
                 "extra stray.zkir", "FAIL 3 differences",
             ])
+
+    def test_every_artifact(self):
+        baseline = json.loads(script["BASELINE"].read_text())
+        self.assertEqual(len(baseline), 267)
+        self.assertEqual({name.split(".lean/")[0] + ".lean" for name in baseline}, set(script["SOURCES"]))
+        for name, digest in baseline.items():
+            missing = baseline.copy()
+            del missing[name]
+            for kind, actual in [
+                ("changed", {**baseline, name: ("0" if digest[0] != "0" else "1") + digest[1:]}),
+                ("missing", missing),
+                ("extra", {**baseline, name + ".extra": digest}),
+            ]:
+                with self.subTest(name=name, kind=kind):
+                    with self.assertRaises(SystemExit) as failure:
+                        compare(baseline, actual)
+                    path = name + ".extra" if kind == "extra" else name
+                    self.assertEqual(str(failure.exception), f"{kind} {path}\nFAIL 1 differences")
 
     def test_incomplete_baseline(self):
         with self.assertRaisesRegex(SystemExit, "expected 267 files, found 0"):
