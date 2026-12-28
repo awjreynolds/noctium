@@ -50,6 +50,14 @@ SUPPORT = {
         "68609eb7c755ae0109c70c168194a94bc9c9e16341f5615ed104af8c83e97455",
     "runtime/src/control/operations.rs":
         "47b58e343f94d08f4293f92eaa434acbdf05a335d25b407c9c0acacbbf9c09b3",
+    "runtime/src/control/plan/expressions.rs":
+        "41d16582ca6e0b400ef0b458bb1d94b1b63d50eb86b4f891057d76cc22462987",
+    "runtime/src/control/plan/loop_depth.rs":
+        "8911c487bb4ad3abffee62cf90634d280ab63e70f15bf1bc64c8daa3103f6a38",
+    "runtime/src/control/plan/statements.rs":
+        "4ab85a765ecad058448c097a03ee059e7642127d280f8a613fd0fc3160e9fe17",
+    "runtime/src/control/plan.rs":
+        "785b1f28013a165f748f646a43331538127df64c6b23891a5c1d4fb0c8214f5a",
     "runtime/src/control/response.rs":
         "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847",
     "runtime/src/control/syntax.rs":
@@ -60,6 +68,8 @@ SUPPORT = {
         "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e",
     "runtime/src/control/value_wire.rs":
         "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88",
+    "runtime/src/control/witness_artifacts.rs":
+        "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb",
     "runtime/src/aggregates.rs":
         "63b09b129ea8a8f2d8154c502de80a30588b8d7afb8cc48efe3d14eaac665a95",
     "scripts/proofs/SDKPairProviderControls.lean":
