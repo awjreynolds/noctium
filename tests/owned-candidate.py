@@ -1,10 +1,14 @@
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tempfile
 import time
+
+from test_guide_examples import PARAMETER_COMMANDS
 
 root = Path(__file__).resolve().parents[1]
 common = Path(subprocess.check_output(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -16,9 +20,10 @@ def page(name):
     return re.findall(r"^```([^\n]*)\n(.*?)^```$", (root / f"docs/guide/{name}.md").read_text(), re.M | re.S)
 
 
-def run(stage, cwd, script, *expected, reject=False):
+def run(stage, cwd, script, *expected, reject=False, network=False):
+    sandbox = policy.replace("(deny network*)", "") if network else policy
     start = time.monotonic()
-    result = subprocess.run(["/usr/bin/sandbox-exec", "-p", policy, "/bin/bash", "-euo", "pipefail", "-c", script],
+    result = subprocess.run(["/usr/bin/sandbox-exec", "-p", sandbox, "/bin/bash", "-euo", "pipefail", "-c", script],
                             env={"HOME": str(home), "TMPDIR": str(tmp) + "/", "PATH": f"{kit}/bin:/usr/bin:/bin"},
                             cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     elapsed = time.monotonic() - start
@@ -29,23 +34,7 @@ def run(stage, cwd, script, *expected, reject=False):
     print(result.stdout, flush=True)
 
 
-with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as folder:
-    work = Path(folder)
-    home, tmp, downloads = (work / name for name in ("home", "tmp", "downloads"))
-    kit = home / "noctium-macos-arm64"
-    for path in (home, tmp, downloads):
-        path.mkdir()
-    start = time.monotonic()
-    archive, = (root / "build/release").glob("*-rehearsal-macos-arm64.tar.xz")
-    subprocess.run(["cp", "-c", archive, downloads], check=True)
-    key = work / "TEST-key"
-    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "TEST", "-f", key], check=True)
-    (work / "signers").write_text('noctium-release namespaces="noctium-release" ' + key.with_suffix(".pub").read_text())
-    subprocess.run([root / "scripts/release/sign.sh", "--rehearsal", downloads, key], check=True)
-    key.unlink()
-    print(f"TEST signing {time.monotonic() - start:.2f}s {archive.stat().st_size} archive bytes", flush=True)
-    run("install", home, 'cd ../downloads\nbash install.sh --rehearsal install . ../signers "$HOME/noctium-macos-arm64"', "INSTALLED")
-    run("deny checkout", work, f'cat "{root}/lean-toolchain"', "Operation not permitted", reject=True)
+def walk(work, cache):
     faucet = work / "Faucet"
     run("create faucet", work, "noctium new Faucet", "Created Faucet")
     (faucet / "Contract.lean").write_text(page("checks")[0][1])
@@ -75,6 +64,12 @@ with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as fo
     compile_cost, create = prove.split("cp Tests.lean", 1)
     run("compile and cost", project, setup + compile_cost, "Mine.transfer rows=", "Mine.mint rows=")
     run("prove", project, setup + "cp Tests.lean" + create, "PASS offline proof Mine.transfer", "changed commitment rejected")
+    parameter = cache / "bls_midnight_2p13"
+    original = parameter.read_bytes()
+    parameter.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+    run("damaged cache", project, prove.splitlines()[-1], "digest mismatch for bls_midnight_2p13", reject=True)
+    parameter.write_bytes(original)
+    run("restored cache", project, check_cache, "Verified proving parameters")
     (project / "Brief.json").write_text(brief)
     create, verify = pack.split("cd ../OwnedReview\n")
     run("pack", project, create, *counts[2:], "localnetReceipt: missing")
@@ -86,3 +81,53 @@ with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as fo
     shutil.rmtree(project)
     print(f"removed original {time.monotonic() - start:.3f}s")
     run("check copy", review, verify, "Verification report matches local evidence.", *counts[2:])
+
+
+with tempfile.TemporaryDirectory(prefix="Owned-TEST-", dir="/private/tmp") as folder:
+    work = Path(folder)
+    home, tmp, downloads = (work / name for name in ("home", "tmp", "downloads"))
+    kit = home / "noctium-macos-arm64"
+    for path in (home, tmp, downloads):
+        path.mkdir()
+    start = time.monotonic()
+    archive, = (root / "build/release").glob("*-rehearsal-macos-arm64.tar.xz")
+    subprocess.run(["cp", "-c", archive, downloads], check=True)
+    key = work / "TEST-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "TEST", "-f", key], check=True)
+    (work / "signers").write_text('noctium-release namespaces="noctium-release" ' + key.with_suffix(".pub").read_text())
+    subprocess.run([root / "scripts/release/sign.sh", "--rehearsal", downloads, key], check=True)
+    key.unlink()
+    print(f"TEST signing {time.monotonic() - start:.2f}s {archive.stat().st_size} archive bytes", flush=True)
+    run("install", home, 'cd ../downloads\nbash install.sh --rehearsal install . ../signers "$HOME/noctium-macos-arm64"', "INSTALLED")
+    run("deny checkout", work, f'cat "{root}/lean-toolchain"', "Operation not permitted", reject=True)
+    if (kit / "params").exists():
+        raise RuntimeError("unexpected parameter directory")
+    pins = json.loads((kit / "profiles/pins.json").read_text())["parameters"]
+    if len(pins) != 6 or pins != json.loads((kit / "release.json").read_text())["parameters"]:
+        raise RuntimeError("expected six matching signed pins")
+    fetch, check_cache, offline_import = PARAMETER_COMMANDS
+    source = os.environ.get("NOCTIUM_PARAMETER_SOURCE")
+    for label in ("first", "offline"):
+        trial = work / label
+        home = trial / "home"
+        home.mkdir(parents=True)
+        (home / kit.name).symlink_to(kit)
+        cache = home / "Library/Caches/noctium/parameters"
+        run("empty cache", trial, "NOCTIUM_OFFLINE=1 " + fetch, "offline, missing dust/11/spend.bzkir", reject=True)
+        if source:
+            shutil.copytree(source, trial / "parameters")
+            run("offline import", trial, offline_import.replace("/path/to/parameters", "parameters"),
+                "Verified proving parameters")
+        else:
+            run("first fetch", trial, fetch, *(f"{name} ({pin['size']} bytes) from {pin['url']}"
+                                             for name, pin in pins.items()), network=True)
+        for name, pin in pins.items():
+            content = (cache / name).read_bytes()
+            if len(content) != pin["size"] or hashlib.sha256(content).hexdigest() != pin["sha256"]:
+                raise RuntimeError(f"wrong cache file {name}")
+        if label == "first" and (save := os.environ.get("NOCTIUM_SAVE_PARAMETERS")):
+            shutil.copytree(cache, save)
+        run("verified cache", trial, check_cache, "Verified proving parameters")
+        source = cache
+        walk(trial, cache)
+        print(f"PASS {label} installed walk", flush=True)

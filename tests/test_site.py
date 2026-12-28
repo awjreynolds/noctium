@@ -30,6 +30,10 @@ class Site(unittest.TestCase):
         start = pages["start"]
         self.assertLess(start.index("signature and digest checks"), start.index("bash install.sh"))
         self.assertIn('bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"', start)
+        for command in SITE["TEST"]["PARAMETER_COMMANDS"]:
+            self.assertIn(command, start)
+        self.assertIn("Midnight’s server sees your IP address and requested path", start)
+        self.assertIn("NOCTIUM_OFFLINE=1 noctium prove-one build/noctium", pages["owner"])
         self.assertIn('export PATH="$HOME/noctium-macos-arm64/bin:$PATH"', start)
 
     def test_guide(self):
