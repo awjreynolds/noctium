@@ -360,7 +360,8 @@
     "overlap": [
       "tree",
       "native-220",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R2": {
@@ -490,7 +491,9 @@
     "review_inputs": [
       "BOUNDED_POLICY_SHA256"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-a4": {
     "after": [
@@ -500,7 +503,8 @@
       "tests/bounded-scalars-audit-evidence.json"
     ],
     "overlap": [
-      "tree"
+      "tree",
+      "lake"
     ]
   },
   "R6-a3": {
@@ -517,7 +521,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-a1": {
@@ -534,7 +539,8 @@
       "BOUNDED_OPERATION_SHA256"
     ],
     "overlap": [
-      "tree"
+      "tree",
+      "lake"
     ]
   },
   "R6-a5": {
@@ -552,7 +558,9 @@
       "CLAIM_CANDIDATE",
       "CLAIM_SOURCE_REPORT"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-a2": {
@@ -564,7 +572,8 @@
       "tests/fixtures/private-claim-replay.json"
     ],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ],
     "compares": true
   },
@@ -577,7 +586,9 @@
       "docs/development/foundation-source-execution.json",
       "docs/development/foundation-supplement.json"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-c1": {
@@ -588,7 +599,9 @@
     "products": [
       "escrow/artifacts"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-d2": {
     "after": [
@@ -606,7 +619,9 @@
       "docs/development/mint-dust-evidence.json",
       "docs/development/mint-membership-evidence.json"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-g": {
@@ -618,7 +633,9 @@
     "review_inputs": [
       "MINT_MODEL_SHA256"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-h": {
     "after": [
@@ -626,7 +643,8 @@
     ],
     "outputs": [],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-k": {
@@ -635,7 +653,8 @@
     ],
     "outputs": [],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-processor": {
@@ -653,7 +672,9 @@
     "outputs": [
       "docs/compatibility/zkir-compositions.json"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R7-b": {
     "after": [
@@ -665,7 +686,8 @@
     "overlap": [
       "tree",
       "cargo",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R7-c": {
@@ -682,7 +704,8 @@
     "overlap": [
       "tree",
       "cargo",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R7-c2": {
@@ -726,7 +749,8 @@
     "overlap": [
       "tree",
       "cargo",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R9a": {
@@ -742,7 +766,8 @@
     ],
     "overlap": [
       "tree",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R9b": {
@@ -825,7 +850,8 @@
     "port": 41944,
     "overlap": [
       "tree",
-      "native-220"
+      "native-220",
+      "lake"
     ]
   },
   "R9c": {
@@ -842,7 +868,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9c-local": {
@@ -857,7 +884,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Ticket-pair": {
@@ -871,7 +899,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Bounded": {
@@ -886,7 +915,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Confidential": {
@@ -897,7 +927,8 @@
     "port": 29944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Standard": {
@@ -908,7 +939,9 @@
     "outputs": [
       "tests/standard-helper-event-delivery.json"
     ],
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R9d-Outcomes": {
     "after": [
@@ -918,7 +951,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Layout": {
@@ -932,7 +966,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-c2": {
@@ -947,7 +982,9 @@
     "review_inputs": [
       "ESCROW_POLICY_SHA256"
     ],
-    "overlap": [],
+    "overlap": [
+      "lake"
+    ],
     "compares": true
   },
   "R6-c": {
@@ -959,7 +996,8 @@
       "docs/development/escrow-linked-evidence.json"
     ],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ],
     "compares": true
   },
@@ -984,7 +1022,8 @@
     "review": true,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-records": {
@@ -1055,7 +1094,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Initializer": {
@@ -1071,7 +1111,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-Pairs": {
@@ -1092,7 +1133,8 @@
     "port": 39944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-i5": {
@@ -1103,7 +1145,8 @@
     ],
     "outputs": [],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R8-rebuild": {
@@ -1148,7 +1191,8 @@
     "review": true,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R8-write": {
@@ -1192,7 +1236,8 @@
     ],
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R9d-ScalarWitness": {
@@ -1340,7 +1385,9 @@
     ],
     "outputs": [],
     "light": true,
-    "overlap": []
+    "overlap": [
+      "lake"
+    ]
   },
   "R6-a": {
     "after": [
@@ -1374,7 +1421,8 @@
     "port": 29944,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R6-d": {
@@ -1386,7 +1434,8 @@
       "docs/development/mint-certified-evidence.json"
     ],
     "overlap": [
-      "cargo"
+      "cargo",
+      "lake"
     ],
     "compares": true
   },
@@ -1428,7 +1477,8 @@
     "review": true,
     "overlap": [
       "tree",
-      "cargo"
+      "cargo",
+      "lake"
     ]
   },
   "R10": {

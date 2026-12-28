@@ -298,6 +298,37 @@ class Blame(unittest.TestCase):
 
 
 class Order(unittest.TestCase):
+    def test_driver_reserves_transitive_build_and_ledger_writes(self):
+        import evidence_resources as resources
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        found = resources.inspect_graph(ROOT, graph, RUN["DRIVER"].read_text())
+        self.assertIn("tests/scalars/replay-bounded-scalars.sh", found["R6-i5"]["cargo"])
+        for name, node in graph.items():
+            if "port" in node:
+                bad = {k: v for k, v in node.items() if k != "port"}
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "port"):
+                    resources.check({**graph, name: bad}, found)
+            for tag in ("lake", "cargo", "native-220"):
+                if tag not in node.get("overlap", []):
+                    continue
+                if tag == "native-220" and name not in ("R9a", "R9b"):
+                    continue
+                bad = dict(node, overlap=[x for x in node["overlap"] if x != tag])
+                with self.subTest(name=name, tag=tag), self.assertRaisesRegex(ValueError, name + ":"):
+                    resources.check({**graph, name: bad}, found)
+
+    def test_indirect_writes_require_declarations(self):
+        import evidence_resources as resources
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "wrapper.py").write_text('import subprocess\nsubprocess.run(["bash", "inner.sh"])\n')
+            for command, message in (("cargo +1.100.0 test", "cargo"), ("lake build A", "Lake"),
+                                     ("lean -o x.olean A.lean", "Lake"), ("docker run image", "Docker")):
+                (root / "inner.sh").write_text(command)
+                found = resources.inventory(root, "  R3) proof wrapper ;;", ["wrapper.py", "inner.sh"])
+                with self.subTest(command=command), self.assertRaisesRegex(ValueError, message):
+                    resources.check({"R3": {"overlap": []}}, found)
+
     def test_the_longest_remaining_chain_starts_first(self):
         graph = {"R1": node(seconds="50"), "R2": node(seconds="10"), "R3": node("R2", seconds="5 + 60..70 tail")}
         self.assertEqual(overlap.remaining(graph, tuple(graph)), {"R1": 50, "R2": 85, "R3": 75})

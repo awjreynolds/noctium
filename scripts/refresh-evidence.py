@@ -22,6 +22,7 @@ from cargo_target import check_runtime_profile
 from evidence_overlap import (LEDGER_SLOTS, SANDBOX, SHARED, Board, Overlap, Quiet, Reads, fits,
                               heavy_slots, remaining, tools)
 from live_inputs import LIVE_PIN, check_order
+from evidence_resources import inspect_graph
 from paused_hosts import paused
 from record_pins import validate_producers, verify_products
 from proof_replay import OWNERS
@@ -57,7 +58,7 @@ def validate(graph, commands):
             raise ValueError(f"{name}: invalid dependency")
         if "not_run" in node and not str(node["not_run"]).strip():
             raise ValueError(f"{name}: a step that is not run needs a reason")
-        if set(node.get("overlap", ())) - {"tree", *SHARED} or (
+        if set(node.get("overlap", ())) - {"tree", "lake", *SHARED} or (
                 "overlap" in node and (node.get("exclusive") or node.get("measures"))):
             raise ValueError(f"{name}: invalid overlap")
         if "prepare" in node:
@@ -530,6 +531,7 @@ def main():
     check_runtime_profile()
     graph = json.loads(GRAPH.read_bytes())
     order = validate(graph, set(re.findall(r"^  (R[\w-]+)\)", DRIVER.read_text(), re.M)))
+    inspect_graph(ROOT, graph, DRIVER.read_text())
     helpers = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"
     if args.plan:
         os.environ["NOCTIUM_SDK_RESTART"] = restart_source()
