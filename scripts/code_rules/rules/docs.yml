@@ -9,14 +9,20 @@ rule:
       regex: '^/\*\*[^*/]'
   not:
     any:
-      - inside: {kind: enum_variant_list}
+      - inside:
+          kind: enum_variant_list
+          inside:
+            kind: enum_item
+            has: {kind: visibility_modifier, regex: "^pub$"}
       - inside:
           kind: declaration_list
-          inside: {kind: trait_item}
+          inside:
+            kind: trait_item
+            has: {kind: visibility_modifier, regex: "^pub$"}
       - precedes:
           stopBy: {not: {any: [{kind: line_comment}, {kind: attribute_item}]}}
           any:
-            - has: {kind: visibility_modifier}
+            - has: {kind: visibility_modifier, regex: "^pub$"}
             - kind: macro_definition
               follows:
                 stopBy: {not: {any: [{kind: line_comment}, {kind: attribute_item}]}}
