@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom};
@@ -433,7 +435,7 @@ fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Re
             .contains("insertDefault argument 1")
     );
     assert_eq!(oracle["rejected"]["originalStatePreserved"], true);
-    assert!(canonical_field(MODULUS).is_err());
+    exact::refused(canonical_field(MODULUS), "Native input out of range");
     let largest_field = canonical_field(&largest)?;
     assert_eq!(field_decimal(largest_field), largest);
     assert_ne!(largest_field, Fr::from(0u64));
