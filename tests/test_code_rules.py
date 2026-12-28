@@ -540,6 +540,67 @@ class Rules(unittest.TestCase):
             expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 2}}
             self.assertEqual(example_hits({"a.rs": source}), expected)
 
+    def test_listed_move_spends_its_removal_before_copies(self):
+        for first, second in (("b", "c"), ("c", "b")):
+            diff = "--- a/a\n+++ /dev/null\n@@ -1 +0,0 @@\n-/// A.\n"
+            for name in (first, second):
+                diff += f"diff --git a/{name} b/{name}\n+++ b/{name}\n@@ -0,0 +1 @@\n+/// A.\n"
+            self.assertEqual(list(CHECK["new_docs"](diff, {("b", 1)})), [("c", 1)])
+
+    def test_public_members_of_restricted_types(self):
+        for visibility in ("pub(crate)", "pub(super)", "pub"):
+            source = f"{visibility} struct A {{\n/// Field.\npub x: u8,\n}}\n"
+            source += "impl A {\n/// Method.\npub fn f() {}\n}\n"
+            source = "impl A {\n/// Earlier.\npub fn h() {}\n}\n" + source
+            source += "pub struct B;\nimpl B {\n/// Public.\npub fn g() {}\n}\n"
+            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 3}}
+            with self.subTest(visibility=visibility):
+                self.assertEqual(example_hits({"a.rs": source}), expected)
+
+    def test_doc_moves_in_git(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+
+            def write(name, text):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            write(CHECK["KNOWN"], "{}")
+            write(CHECK["CHECK"], "")
+            write(CHECK["LIST"], "Noctium/A.lean#a\n")
+            write("Noctium/A.lean", "/-- A. -/\ndef a := 1\n")
+            blocks = {"runtime/src/b.rs": "/**\nold\n*/\npub fn b() {}\n",
+                      "Noctium/B.lean": "/--\nold\n-/\ndef b := 2\n"}
+            for name, block in blocks.items():
+                write(name, block)
+            write("runtime/src/old name.rs", "/// Space.\npub fn f() {}\n")
+            git("init", "-b", "main")
+            git("add", ".")
+            git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "base")
+            git("mv", "runtime/src/old name.rs", "runtime/src/new name.rs")
+            with self.subTest(case="spaces"):
+                self.assertEqual(CHECK["raised"](root, "main"), [])
+            git("mv", "runtime/src/new name.rs", "runtime/src/old name.rs")
+            for name, block in blocks.items():
+                target = name.replace(".", "2.")
+                git("mv", name, target)
+                for body in ("old", "new", "old\nextra", ""):
+                    with self.subTest(name=name, body=body):
+                        write(target, block.replace("old", body))
+                        expected = [] if body == "old" else [f"{target}:1: unlisted core documentation"]
+                        self.assertEqual(CHECK["raised"](root, "main"), expected)
+                write(target, block)
+            write("runtime/src/café.rs", "++ b/other.rs\n/// New.\npub fn c() {}\n")
+            git("add", ".")
+            for prefix in ("false", "true"):
+                git("config", "diff.noprefix", prefix)
+                with self.subTest(prefix=prefix):
+                    self.assertEqual(CHECK["raised"](root, "main"),
+                                     ["runtime/src/café.rs:2: unlisted core documentation"])
+
     def test_moved_docs(self):
         for doc in ("/// A.", "/** A. */", "/-- A. -/"):
             for removed, added, dest, generated, expected in (

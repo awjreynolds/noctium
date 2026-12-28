@@ -57,7 +57,7 @@
     "docs/development/caller-artifact-comparison.md": "e7c9808cbd54cb01e51751295d8c325576f3b3a69aaad0e9e4903ac9b11b5717",
     "docs/development/checkpoint-artifact-comparison.md": "9230a8be057ed65034420860e77eed442414d1e482ec519ddd734b20a4cf2a7f",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "2e355c0ab40ac7115140ec57c77887fecea898fc6bd8991be8dc51f67df1241b",
+    "docs/development/code-rules.md": "8b130da70fc40f7f25666b466fc9967723447e5eecf9938fcff309643ea53b69",
     "docs/development/committed-returns.md": "633eac69ee45dda9cdd9bc8ea059d03e83d8af29e9a783eb0f5623032993448e",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "1771089bbfa8fb60324dfeb8fba1a2f4567a1facf91c9c7109f94c5f2a176b05",
@@ -2682,7 +2682,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review the restricted Rust visibility counts and the relocated native FFI hits.",
-      "digest": "b952f8ab5eff450518090ea8e64b934fed24dafe0ec569a8013e308e24aa61b7"
+      "digest": "a354680f16caf4a7f2e7cc9428a9efd10f6ffd582bfe99fab354bf6ed61d4651"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
