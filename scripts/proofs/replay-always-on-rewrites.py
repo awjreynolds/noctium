@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PAIRS = runpy.run_path(str(ROOT / "scripts/proofs/replay-rewrite-identities.py"))
 TOKEN, COST, run = PAIRS["TOKEN"], PAIRS["COST"], PAIRS["run"]
 require, sha256, measure = PAIRS["require"], PAIRS["sha256"], PAIRS["measure"]
-LOWERER = ROOT / "Noctium/Backend/Zkir.lean"
+LOWERER = "Noctium.Backend.Zkir"
 SOURCES = (PAIRS["PAYMENT"][0], PAIRS["PACKING"][0], TOKEN["SOURCE"])
 # Each of these operations has an accepted and a rejected native call below.
 OPERATIONS = (
@@ -39,6 +39,12 @@ MODES = ("rows", "points", "zeros", "leaves", "before")
 SRS = {**TOKEN["SRS"], **PAIRS["SRS"]}
 CONTINUED = re.compile(r"\s|termination_by|decreasing_by|where|deriving|\||\)|\]|--")
 THEOREM = re.compile(r"(@\[[^\]]*\] )?((private|protected) )?theorem ")
+IMPORT = re.compile(r"^import (\S+)\n", re.MULTILINE)
+REPEATED_IN_EACH_PART = re.compile(
+    r"^(?:namespace (?:Noctium\.Backend\.Zkir|Internal)|end (?:Noctium\.Backend\.Zkir|Internal)"
+    r"|open Lean|open Internal)\n",
+    re.MULTILINE,
+)
 
 # Each edit names the number of places it must match in the lowerer.
 SWITCHES = """structure Reuse where
@@ -55,11 +61,11 @@ def LowerState.findRow (state : LowerState) (key : ExpressionKey) : Option Strin
 def LowerState.findPoint (state : LowerState) (point : String) : Option (String × String) :=
   if state.reuse.points then state.pointCoordinates.find point else none
 """
-PACK_EVERY = """private def packEvery : List String → LowerM String
+PACK_EVERY = """def packEvery : List String → LowerM String
   | [] => pure "0x00"
   | byte :: rest => do binary "add" byte (← binary "mul" "0x0001" (← packEvery rest))
 
-private def packBytes (bytes : List String) : LowerM String := do
+def packBytes (bytes : List String) : LowerM String := do
   if !(← get).reuse.zeros then return ← packEvery bytes
 """
 POINTS = "  pointCoordinates : List (String × (String × String)) := []\n"
@@ -73,10 +79,10 @@ EDITS = (
         f"{SWITCHES}structure LowerState where\n  reuse : Reuse := {{}}\n",
         1,
     ),
-    (".expressions.lookup", ".findRow", 38),
+    (".expressions.lookup", ".findRow", 37),
     (".pointCoordinates.lookup", ".findPoint", 1),
     (POINTS, POINTS + FIND.replace(".find ", ".lookup "), 1),
-    ("private def packBytes (bytes : List String) : LowerM String :=\n", PACK_EVERY, 1),
+    ("def packBytes (bytes : List String) : LowerM String :=\n", PACK_EVERY, 1),
     (
         "  if !value.packed then\n    if",
         "  if !value.packed && (← get).reuse.leaves then\n    if",
@@ -125,8 +131,42 @@ def without_theorems(source: str) -> str:
     return "".join([*kept, *(block if keep else [])])
 
 
+def lowerer_parts() -> list[str]:
+    """Return the modules of the lowerer, each after the parts that it imports."""
+    ordered: list[str] = []
+
+    def visit(module: str) -> None:
+        for name in IMPORT.findall(module_path(module).read_text()):
+            if name.startswith(f"{LOWERER}.") and name not in ordered:
+                visit(name)
+        ordered.append(module)
+
+    visit(LOWERER)
+    folder = module_path(LOWERER).with_suffix("")
+    unused = {part.stem for part in folder.glob("*.lean")} - {
+        name.removeprefix(f"{LOWERER}.") for name in ordered
+    }
+    require(not unused, f"the lowerer does not import {sorted(unused)}")
+    return ordered
+
+
+def module_path(module: str) -> Path:
+    return ROOT / f"{module.replace('.', '/')}.lean"
+
+
+def joined_lowerer() -> str:
+    """Join the parts of the lowerer into the text of one module."""
+    texts = [module_path(module).read_text() for module in lowerer_parts()]
+    needed = dict.fromkeys(name for text in texts for name in IMPORT.findall(text))
+    imports = "".join(f"import {name}\n" for name in needed if not name.startswith(LOWERER))
+    bodies = [REPEATED_IN_EACH_PART.sub("", IMPORT.sub("", text)).replace("Internal.", "") for text in texts]
+    return (
+        f"{imports}\nnamespace {LOWERER}\n\nopen Lean\n\n{''.join(bodies)}\nend {LOWERER}\n"
+    )
+
+
 def baseline_source() -> str:
-    source = without_theorems(LOWERER.read_text())
+    source = without_theorems(joined_lowerer())
     for old, new, count in EDITS:
         found = source.count(old)
         require(found == count, f"the lowerer changed: expected {count} of {old!r}, found {found}")
@@ -255,7 +295,10 @@ def main() -> None:
         if args.keys:
             add_keys(root, binary, args.keys.resolve(), report)
     result = {
-        "lowererSha256": sha256(LOWERER.read_bytes()),
+        "lowererSha256": {
+            str(path.relative_to(ROOT)): sha256(path.read_bytes())
+            for path in map(module_path, lowerer_parts())
+        },
         "sourceSha256": {source: sha256((ROOT / source).read_bytes()) for source in SOURCES},
         "profileSha256": COST["PROFILE_PIN"],
         "tool": tool,

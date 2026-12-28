@@ -1,6 +1,8 @@
 import argparse
+import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -19,6 +21,12 @@ def group(prefix, module, cases, suite=None):
         key = f"{prefix}{i}"
         suites[key] = suite or ("MigrationDeclaration" if module == "Migration" else module)
         faults[key] = fault(module, *case)
+
+
+def divided(module, parts):
+    """Name the part of a divided module that holds each case."""
+    return [(old, new, context, f"{module}/{part}") for part, cases in parts
+            for old, new, context in ((*case, None)[:3] for case in cases)]
 
 
 group("privacy", "Disclosure", [
@@ -241,33 +249,9 @@ group("vmroot", "Backend/Impact", [
     ("> maxRootFields", "> maxRootFields + 1"),
     ("throw \"a root write does not start with its slot\"", "pure [[.insert 1]]"),
 ], "StateLayoutPaths")
-group("zkops", "Backend/Zkir", [
-    ("(\"a\", toJson a), (\"b\", toJson b)", "(\"a\", toJson b), (\"b\", toJson a)", "emit op [«HERE», (\"output\", toJson output)]"),
-    ("(op, [a, b]", "(\"\", [a, b]"),
-    ("[a, b]", "[a]"),
-    ("toJson yes", "toJson no", "emit \"cond_select\" [(\"bit\", toJson bit), (\"a\", «HERE»),"),
-    ("\"cond_select\"", "\"select\"", "emit «HERE» [(\"bit\", toJson bit), (\"a\", toJson yes),"),
-    ("domain, a, b", "domain, b, a", "emit \"transient_hash\" [(\"inputs\", toJson [fieldImmediate «HERE»]),"),
-    ("fieldImmediate domain, ", "", "let key : ExpressionKey := (\"transient_hash\", [«HERE»a, b], none)"),
-    (", a, b]", ", a]", "let key : ExpressionKey := (\"transient_hash\", [fieldImmediate domain«HERE», none)"),
-    ("fieldImmediate n", "fieldImmediate (n % 128)", "| .uint _ n => pure («HERE»)"),
-    ("fieldImmediate domain, ", "", "emit \"transient_hash\" [(\"inputs\", toJson [«HERE»a, b]),"),
-    ("toJson value", "toJson (\"0x01\" : String)", "emit \"assert\" [(\"cond\", «HERE»)]"),
-    ("toJson values", "toJson values.reverse", "emit \"impact\" [(\"guard\", toJson (← lowerExpr guard)), (\"inputs\", «HERE»)]"),
-    ("activityJson", "Json.null", "(\"guard\", «HERE»),\n            (\"type\", nativeType), (\"output\", toJson output)]\n          constrainType ty output"),
-    ("values.reverse", "values", "(scalarRead.name, {values := «HERE», packed := true}) :: state.byteAliases}"),
-], "Zkir")
-group("zkbytes", "Backend/Zkir", [
-    ("% 256", "% 255"),
-    ("/ 256", "/ 255"),
-    ("byte / 16", "byte % 16"),
-    (".reverse", "", "pure value.values«HERE»[index]!"),
-    ("length - 1 - index", "length - 1"),
-    ("* 31", "* 30", "packBytes ((value.values.drop ((Noctium.bytesChunkCount length - 1 - index) «HERE»)).take 31)"),
-    ("≥", ">", "if index «HERE» Noctium.bytesChunkCount length then"),
-    ("!=", "<", "if value.values.length «HERE» Noctium.bytesChunkCount length then"),
-    ("index ≥", "index + 1 ≥", "if «HERE» Noctium.bytesChunkCount length then"),
-], "Zkir")
+ZKIR = runpy.run_path(str(Path(__file__).with_name("zkir_mutation_cases.py")))
+group("zkops", "Backend/Zkir", divided("Backend/Zkir", ZKIR["OPERATIONS"]), "Zkir")
+group("zkbytes", "Backend/Zkir", divided("Backend/Zkir", ZKIR["BYTES"]), "Zkir")
 group("vmjson", "Backend/Impact", [
     ("slotValue :: keyValues", "keyValues ++ [slotValue]"),
     ("toJson pushPath", "toJson false", "(\"cached\", Lean.toJson false), (\"pushPath\", Lean.«HERE»),\n      (\"path\", Lean.Json.arr path.toArray)])])"),
@@ -701,6 +685,31 @@ def build_dependencies(source, base):
             raise RuntimeError(result.stdout + result.stderr)
 
 
+def dependents(module):
+    """List the parts of a divided module that need `module`, in import order.
+
+    Lean may inline a small function there, so an old object could hide a fault.
+    """
+    name = "Noctium." + module.replace("/", ".")
+    fronts = json.loads(Path("scripts/code_rules/internal-modules.json").read_text())
+    front = next((front for front in fronts if name == front or name.startswith(front + ".")), None)
+    if front is None:
+        return []
+    order = []
+
+    def reaches(part):
+        source = Path(part.replace(".", "/")).with_suffix(".lean").read_text()
+        imports = [found for found in re.findall(r"^import (Noctium[.\w]*)", source, re.M)
+                   if found == front or found.startswith(front + ".")]
+        needed = any([found == name or reaches(found) for found in imports])
+        if needed and part not in order:
+            order.append(part)
+        return needed
+
+    reaches(front)
+    return [Path(part.replace(".", "/")) for part in order]
+
+
 def check(test, directory="tests", frontend=False):
     path = f"{directory}/{test}.lean"
     executable = test in {"Field", "Zkir", "ImpactVmGroups", "Impact"}
@@ -790,6 +799,18 @@ def run(base, selected, work, original, fresh):
                 missed.append(key)
                 continue
             os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
+            for dependent in dependents(module):
+                target = root / dependent.with_suffix(".olean")
+                target.unlink()
+                rebuilt = lean("-o", target, dependent.with_suffix(".lean"))
+                if rebuilt.returncode:
+                    result = rebuilt
+                    break
+            if result.returncode:
+                print(key, "invalid", result.stdout + result.stderr, flush=True)
+                missed.append(key)
+                os.environ["LEAN_PATH"] = str(base)
+                continue
             try:
                 suite = suite_for[key]
                 before = check(suite, original, key in frontend_suites) if original else "-"

@@ -61,8 +61,7 @@ jobs:
         run: |
           rustup toolchain install 1.100.0 --profile minimal --no-self-update
           python3 -B tests/test_cargo_target.py
-          python3 -B tests/test_offline_cost.py
-          python3 -B tests/test_zkir_bootstrap_cache.py
+          python3 -B -m unittest tests/test_{offline_cost,always_on_rewrites,zkir_bootstrap_cache}.py
           python3 -B tests/test_native_tool.py
           python3 -B tests/test_proving_parameters.py
       - name: Check that every name a script reads from another script exists

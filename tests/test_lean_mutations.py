@@ -17,6 +17,21 @@ class LeanMutationTests(unittest.TestCase):
                 _, changed = mutate(*case)
                 self.assertNotEqual(source, changed)
 
+    def test_a_fault_in_a_part_rebuilds_what_depends_on_it(self):
+        front = Path("Noctium/Backend/Zkir")
+        found = catalog["dependents"]("Backend/Zkir/State")
+        self.assertEqual(found[-1], front)
+        self.assertEqual(
+            {*found, front / "Checks", front / "State"},
+            {front, *(part.with_suffix("") for part in front.glob("*.lean"))},
+        )
+        for part in found:
+            text = part.with_suffix(".lean").read_text()
+            for other in found[found.index(part):]:
+                self.assertNotIn(f"import {'.'.join(other.parts)}\n", text)
+        self.assertEqual(catalog["dependents"]("Backend/Zkir"), [])
+        self.assertEqual(catalog["dependents"]("Claim"), [])
+
     def test_context_selects_one_occurrence_after_lines_move(self):
         for prefix in ("", "\n\n"):
             with self.subTest(prefix=prefix), patch.object(
