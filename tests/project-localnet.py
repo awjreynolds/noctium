@@ -27,7 +27,6 @@ def configure(project, contract, tests=None):
     (project / "Contract.lean").write_text(contract)
     if tests is not None:
         (project / "Tests.lean").write_text(tests)
-    subprocess.run([CLI, "authority", project, "locked"], check=True)
 
 
 def run_case(work, name, contract, tests, operations, refusals):

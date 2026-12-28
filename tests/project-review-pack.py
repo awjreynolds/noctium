@@ -47,7 +47,6 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
     secret = "PRIVATE-PLANTED-166"
     brief = json.loads(block("audit", "json"))
     (project / "Brief.json").write_text(json.dumps({**brief, "wallet": secret}))
-    (project / "authority.txt").write_text("locked\n")
     (project / "keys").mkdir()
     for path in ["openings.json", "wallet", "Private.lean", "keys/Token.claim.prover", "keys/Other.verifier"]:
         (project / path).write_text(secret)
@@ -91,7 +90,7 @@ with tempfile.TemporaryDirectory(dir=scratch, prefix="review-") as folder:
         path.write_text(changed)
         run(*check, refusal="mismatch: report." + reason)
         path.write_bytes(prior)
-    for name in ["AUDIT.md", "keys/Token.refund.verifier", "More.lean"]:
+    for name in ["deployment.json", "AUDIT.md", "keys/Token.refund.verifier", "More.lean"]:
         (pack / name).write_text("added")
         run(*check, refusal="mismatch: report.packFiles." + name)
         (pack / name).unlink()

@@ -114,7 +114,7 @@ case "$step" in
     bash tests/project-new.sh
     bash tests/project-test.sh
     python3 -B tests/project-native.py
-    python3 -B tests/project-authority.py
+    node --test tests/project-session.mjs
     python3 -B tests/project-dishonest.py
     node tests/project-report.ts
     python3 -B tests/project-review-pack.py

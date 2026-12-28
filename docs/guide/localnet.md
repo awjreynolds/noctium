@@ -5,11 +5,10 @@ Use the installed tools from inside `Faucet`. Keep the last test named `six clai
 Start Docker Desktop with at least 3 GiB for the node and leave 2 GiB free on the temporary volume. Use a local Docker socket. The tool checks both pinned images before starting a container. If one is missing, run the exact `docker pull` command printed and retry. Prepare the [six proving files](README.md) before deployment or allow the first run to fetch missing files. Offline mode covers parameter downloads only. Docker and the local node still need their own connections. Leave `LEDGER_PORT` unset for a free loopback port.
 
 ```sh
-noctium authority . locked
 noctium localnet . --save-evidence
 ```
 
-Choose `locked` once. Nobody will be able to replace the verifier on this deployment. The command refuses a missing choice or a signer committee. For a repeat run, omit the authority command and `--save-evidence`. Each run creates a new chain.
+Disposable tests always lock the verifier. Each run creates a fresh chain. Omit `--save-evidence` on repeat runs.
 
 Localnet runs the last test in `Tests.lean`. Put one sequence starting at `deploy` there. Earlier tests often start from different deployments. Run `noctium test` for the whole suite. Use one contract. Supply constructor arguments and initial private values at `deploy`. Each call selects its own operation. The client checks scalar cells, maps with scalar keys and values, scalar sets and counters against the finalized ledger. A nested map named `history`, for example, stops the run before deployment with the contract, operation and field name. Leave the registry pair and external witness providers out of this run.
 
@@ -23,7 +22,7 @@ A local refusal prints the message that the test expects, for example `call 2 re
 
 Keep the address, heights, transaction IDs and public values from `localnet.txt` with `keys/Token.claim.verifier`. For several operations, look for one verifier per operation in `keys/`. Saving requires a fresh directory and transcript. The command removes its node, journal and proving key. The text alone proves no finality to a reviewer.
 
-To try another sequence, copy [the token contract](../../tests/LocalnetToken/Contract.lean) and [its tests](../../tests/LocalnetToken/Tests.lean) into a fresh project. Run the same two commands. Mint gives account 7 a balance of 100. Transfer moves 35 to account 8. The next transfer asks for 66 and prints `call 3 refused locally before submission, expected refusal: "insufficient balance"`. Call 4 uses an account without a balance and prints `"sender has no balance"`. Compare ledger steps 2, 3 and 4. All show balances of 65 and 35 and a supply of 100. The tests also check the private nonce stayed at 2.
+To try another sequence, copy [the token contract](../../tests/LocalnetToken/Contract.lean) and [its tests](../../tests/LocalnetToken/Tests.lean) into a fresh project. Run the same command. Mint gives account 7 a balance of 100. Transfer moves 35 to account 8. The next transfer asks for 66 and prints `call 3 refused locally before submission, expected refusal: "insufficient balance"`. Call 4 uses an account without a balance and prints `"sender has no balance"`. Compare ledger steps 2, 3 and 4. All show balances of 65 and 35 and a supply of 100. The tests also check the private nonce stayed at 2.
 
 For a set and counter, use the first [Vault example](../../tests/guide-cases/language.md) as `Contract.lean` and copy [its sequence](../../tests/guide-cases/VaultTests.lean.in) to `Tests.lean`. The constructor sets the limit to 20. Deposits of 12 and 4 leave one member in `seen`, two deposits and a total of 16. A deposit of 21 prints `"deposit exceeds the limit"`.
 

@@ -4,6 +4,11 @@ use crate::root_layout::split_root;
 use anyhow::ensure;
 use onchain_runtime::state::ChargedState;
 
+fn matches_staged_identity(state: &ContractState<Db>, expected: &ContractState<Db>) -> bool {
+    state.operations == expected.operations
+        && state.maintenance_authority == expected.maintenance_authority
+}
+
 impl WitnessContractInner {
     // Bootstrap installations allow a partial operation set. A staged deployment
     // starts complete and its first update replaces only the selected verifier.
@@ -15,8 +20,7 @@ impl WitnessContractInner {
             0 => false,
             1 => self.matches_staged_state(state, name, true),
             _ => {
-                state.balance == self.ready_state.balance
-                    && state.operations.size() == self.ready_state.operations.size()
+                state.operations.size() == self.ready_state.operations.size()
                     && (!state.maintenance_authority.committee.is_empty()
                         || state.operations == self.ready_state.operations)
                     && self.matches_staged_storage(state, name)
@@ -43,10 +47,7 @@ impl WitnessContractInner {
             expected.operations = self.ready_state.operations.clone();
             expected.maintenance_authority.counter = 1;
         }
-        if state.operations != expected.operations
-            || state.balance != expected.balance
-            || state.maintenance_authority != expected.maintenance_authority
-        {
+        if !matches_staged_identity(state, &expected) {
             return false;
         }
         self.matches_staged_storage(state, operation)
@@ -85,6 +86,37 @@ fn check_staged_storage(
     crate::constructor::check_sealed_state(plan, deployed, current)?;
     for (declaration, (before, after)) in plan.state.iter().zip(before.iter().zip(&after)) {
         let name = &declaration.name;
+        if let Some(schema) = declaration.kind.get("map") {
+            let [key, value] = schema.as_array().map(Vec::as_slice).unwrap_or_default() else {
+                anyhow::bail!("field {name} has an invalid map schema");
+            };
+            let key_type = crate::ledger_schema::paths::ledger_key_type(key)?;
+            let (Some(key), Some(value)) = (key.as_str(), value.as_str()) else {
+                anyhow::bail!("field {name} requires scalar map keys and values");
+            };
+            let value_type = crate::ScalarType::parse(value)?;
+            crate::value::validate_storage_scalar_type(&value_type)?;
+            let onchain_runtime::state::StateValue::Map(entries) = after else {
+                anyhow::bail!("field {name} is not a map");
+            };
+            for entry in entries.iter() {
+                let (stored_key, stored_value) = &*entry;
+                crate::value::encoding::decode_map_key(
+                    stored_key,
+                    key,
+                    &crate::value::encoding::stored_alignment(&key_type),
+                )?;
+                let onchain_runtime::state::StateValue::Cell(cell) = &**stored_value else {
+                    anyhow::bail!("field {name} has a non-scalar map value");
+                };
+                crate::value::encoding::decode_state_cell(
+                    cell,
+                    value,
+                    &crate::value::encoding::stored_alignment(&value_type),
+                )?;
+            }
+            continue;
+        }
         ensure!(
             before == after || declaration.kind.get("cell").is_some(),
             "field {name} is not a scalar cell and differs from the deployment"

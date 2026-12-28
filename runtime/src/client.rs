@@ -1017,6 +1017,32 @@ impl BoundTransaction {
     pub fn bytes(&self) -> &[u8] {
         &self.data.transaction
     }
+    #[cfg(feature = "localnet")]
+    pub(crate) fn check_deployment_authority(
+        &self,
+        expected: &onchain_runtime::state::ContractMaintenanceAuthority,
+    ) -> Result<()> {
+        let sealed: SealedTransaction =
+            tagged_deserialize(self.bytes()).map_err(|_| Error::InvalidTransaction)?;
+        let Transaction::Standard(signed) = sealed else {
+            return Err(Error::InvalidTransaction);
+        };
+        let intent = signed
+            .intents
+            .get(&CONTRACT_SEGMENT)
+            .ok_or(Error::InvalidTransaction)?;
+        let Some(ContractAction::Deploy(deploy)) = intent.actions.iter_deref().next() else {
+            return Err(Error::InvalidTransaction);
+        };
+        let authority = &deploy.initial_state.maintenance_authority;
+        require(
+            intent.actions.len() == 1
+                && authority == expected
+                && hex::encode(deploy.address().0.0) == self.contract_address()
+                && encode(&deploy.initial_state)? == self.expected_state(),
+            Error::Identity,
+        )
+    }
     pub fn dust_paid(&self) -> Result<u128> {
         let sealed: SealedTransaction =
             tagged_deserialize(self.bytes()).map_err(|_| Error::InvalidTransaction)?;
@@ -1448,6 +1474,22 @@ impl RecoveryRecord {
                 .map_err(|_| Error::Persistence)?;
         Ok(hash(&value))
     }
+    #[cfg(feature = "localnet")]
+    pub(crate) fn settlement_bound(&self) -> Result<usize> {
+        let checkpoint = self
+            .bound
+            .checkpoint
+            .as_ref()
+            .map(private_json_bytes)
+            .transpose()
+            .map_err(|_| Error::Persistence)?
+            .map_or(0, |bytes| bytes.len());
+        let receipt_and_phase_fields = 4096;
+        let size = self.private_bytes()?.len() + checkpoint + receipt_and_phase_fields;
+        require(size <= 32 * 1024 * 1024, Error::Persistence)?;
+        Ok(size)
+    }
+
     pub fn private_bytes(&self) -> Result<Zeroizing<Vec<u8>>> {
         let bytes = private_json_bytes(self).map_err(|_| Error::Persistence)?;
         require(bytes.len() <= 32 * 1024 * 1024, Error::Persistence)?;
@@ -2456,6 +2498,9 @@ pub(crate) mod tests {
 
     mod recorded_composition;
 
+    #[cfg(all(feature = "localnet", unix))]
+    mod project_session;
+
     #[cfg(feature = "localnet")]
     include!("client/shielded_offers.rs");
 
@@ -2683,11 +2728,14 @@ pub(crate) mod tests {
         }
     }
     fn synthetic_public_call_transaction() -> Vec<u8> {
+        synthetic_call_to(Default::default(), 8)
+    }
+    fn synthetic_call_to(address: ContractAddress, seed: u8) -> Vec<u8> {
         use ledger::structure::{ContractCall, ProofVersioned};
         use onchain_runtime::{state::EntryPointBuf, transcript::Transcript};
         use transient_crypto::{curve::Fr, proofs::Proof};
 
-        let mut rng = StdRng::from_seed([8; 32]);
+        let mut rng = StdRng::from_seed([seed; 32]);
         let transcript = || {
             Sp::new(Transcript {
                 gas: Default::default(),
@@ -2697,7 +2745,7 @@ pub(crate) mod tests {
             })
         };
         let call = ContractCall {
-            address: Default::default(),
+            address,
             entry_point: EntryPointBuf(b"claim".to_vec()),
             guaranteed_transcript: Some(transcript()),
             fallible_transcript: Some(transcript()),

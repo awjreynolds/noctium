@@ -1,5 +1,5 @@
 {
-  "sources": "f81213846f10abdd3f564ee6c133bcedac92e9cc199c9407995d2c2294dbfe83",
+  "sources": "24d243f95568cfbb4086ad63b696023b9e2945519743edda0427ea108a8094bb",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -182,7 +182,7 @@
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/development/zkir-missing-overloads.md": "9c7ca28c899de5dc842e72f6d7f1316ed257075ba4a4a03d27f11be298e846dc",
     "docs/guide/README.md": "41f1ee702ab5c10cceb3066b01d13c0504a6140176024e0e160898e619dd7aff",
-    "docs/guide/audit.md": "04e166391fe4fda117be09b0b213e3e47fbf0dd5ebd7284759dfa511fd54878a",
+    "docs/guide/audit.md": "8ccd3bfa3767ae23c5e156fd64667966bcaf0ad9b7d59662981b20b97f9ebc77",
     "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
     "docs/guide/cheat-sheet.md": "27873e1f64026f3db21209e82ebd2cc6b85603d9d12aa9ab6b53ea145fb65dd7",
     "docs/guide/checks.md": "ebaf5c803d80a4d9198ec367118c9a0c69dd3831aa0bea70fac65ab9b0c59a14",
@@ -190,7 +190,7 @@
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
     "docs/guide/limits.md": "230123a97b6d3b4f8db58de44a7718ff84c1d92409f29a71047d1747b09166b1",
-    "docs/guide/localnet.md": "3b8e2f447ff3c73ec581331f6220ad97ec720ed8ab278fce28c375de405d46f0",
+    "docs/guide/localnet.md": "83a7f50cf9c563f2967e9f1b658a72615051bf3e5d86ae1b34450beff524203e",
     "docs/guide/owner.md": "ad0e71a645ff514e4bd54463a68e8985d91f0def9836c0c8e29a91e3352caf2f",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
     "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
@@ -2551,7 +2551,7 @@
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "ae89ef86e24c7e15a04cc4c6e19dc0e313879600590b6b83136615da89f853bc"
+      "digest": "bf556c8da9f8c04eabe4283fc24059055d9fa2fe953b09e10af6d1b3b8c99b14"
     },
     {
       "record": "runtime/src/proof/ir_maintenance.rs",

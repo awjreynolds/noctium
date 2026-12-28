@@ -20,7 +20,18 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+#[path = "localnet_store/project_session.rs"]
+pub mod project_session;
+
+const MAX_ATTEMPTS: usize = 256;
 const MAX_FILE: usize = 128 * 1024 * 1024;
+
+fn byte_limit() -> usize {
+    #[cfg(all(test, unix))]
+    return project_session::BYTE_LIMIT.get();
+    #[cfg(not(all(test, unix)))]
+    MAX_FILE
+}
 /// Names of uncommitted state files. A name never depends on the process, so a restarted host
 /// that receives an old process number cannot collide with a file it left behind.
 const TEMPORARY_PREFIX: &str = "write-";
@@ -47,6 +58,8 @@ impl Drop for Namespace {
 }
 #[derive(Serialize, Deserialize)]
 struct State {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<project_session::Checked>,
     version: u32,
     attempts: BTreeMap<String, StoredAttempt>,
     namespaces: BTreeMap<String, Namespace>,
@@ -55,6 +68,7 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            project: None,
             version: 1,
             attempts: BTreeMap::new(),
             namespaces: BTreeMap::new(),
@@ -120,6 +134,8 @@ fn provision_directory(path: &Path) -> Result<(), HostFailure> {
 }
 
 pub struct DirectoryJournal {
+    project_writer: Option<File>,
+    checkpoint: Option<project_session::Record>,
     root: PathBuf,
     timeout: Duration,
 }
@@ -147,6 +163,8 @@ impl DirectoryJournal {
             return Err(HostFailure);
         }
         Ok(Self {
+            project_writer: None,
+            checkpoint: None,
             root: fs::canonicalize(root).map_err(|_| HostFailure)?,
             timeout,
         })
@@ -206,6 +224,17 @@ impl DirectoryJournal {
             }
             std::thread::sleep(Duration::from_millis(5));
         }
+        if write
+            && self.project_writer.is_none()
+            && self
+                .root
+                .join("project.lock")
+                .try_exists()
+                .map_err(|_| HostFailure)?
+        {
+            let guard = self.open_private(&self.root.join("project.lock"), false)?;
+            guard.try_lock_shared().map_err(|_| HostFailure)?;
+        }
         let path = self.root.join("state.json");
         let exists = match fs::symlink_metadata(&path) {
             Ok(_) => true,
@@ -234,10 +263,16 @@ impl DirectoryJournal {
         if state.version != 1 {
             return Err(HostFailure);
         }
+        if let Some(project) = &state.project {
+            project.verify()?;
+            if write && self.project_writer.is_none() {
+                return Err(HostFailure);
+            }
+        }
         let result = action(&mut state)?;
         if write {
             let bytes = private_json_bytes(&state).map_err(|_| HostFailure)?;
-            if bytes.len() > MAX_FILE {
+            if bytes.len() > byte_limit() {
                 return Err(HostFailure);
             }
             self.remove_stale_writes()?;
@@ -254,6 +289,8 @@ impl DirectoryJournal {
                 let _ = fs::remove_file(&temporary);
             }
             written?;
+            #[cfg(all(test, unix))]
+            project_session::after_write();
         }
         drop(lock);
         Ok(result)
@@ -330,6 +367,11 @@ impl JournalStore for DirectoryJournal {
         let id = record.identity();
         self.with_state(true, |state| {
             let previous = state.attempts.get(&id.attempt_id);
+            if previous.is_none()
+                && let Some(checkpoint) = &self.checkpoint
+            {
+                state.project = Some(project_session::Checked::new(checkpoint.clone())?);
+            }
             let revision = if let Some(old) = previous {
                 if old.revision == 0
                     || old.body != body
@@ -355,7 +397,7 @@ impl JournalStore for DirectoryJournal {
                 }
             } else {
                 if expected_revision.is_some()
-                    || state.attempts.len() >= 256
+                    || state.attempts.len() >= MAX_ATTEMPTS
                     || !matches!(record.phase(), Phase::Prepared | Phase::Cancelled)
                 {
                     return Err(HostFailure);
