@@ -3271,7 +3271,7 @@
       "record": "scripts/proofs/replay-layout-migration.py",
       "step": "R9d-Layout",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "6295ab567889dc2bca327523bb01354bc88f83a88c8cdd8fddfd97435e73ec5f"
+      "digest": "97a9c1b8f0057e730921374499413b21f9e0228c68151bf5c7e6ccebe75c84b7"
     },
     {
       "record": "scripts/proofs/replay-mint-processor-histories.sh",
@@ -3433,7 +3433,7 @@
       "record": "scripts/record-pins/compact-register.json",
       "step": "R11",
       "reason": "held source awaits reading",
-      "digest": "9f64d91b57552303027fa84b5a029377b12cf24bc1717def608cfa61c07c08f5"
+      "digest": "47186bedc2f61bd16aab2d4690be8c4104c57ae5b68508b26238102ff4515056"
     },
     {
       "record": "scripts/record-pins/counters.json",
