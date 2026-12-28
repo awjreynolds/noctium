@@ -19,7 +19,21 @@ private def outcome (groups : List (List Scalar)) : String := Id.run do
   let stack := m.stack.map fun (strong, v) => (if strong then "1" else "0") ++ render v
   return String.intercalate "/" stack ++ "#" ++ String.intercalate "/" (m.events.map render)
 
+private def compareSizes (path : String) : IO Unit := do
+  let lines ← IO.FS.lines path
+  unless lines.size = 547 do throw (IO.userError "wrong size corpus length")
+  for line in lines do
+    let [raw, size, dataSize, recordSize] := line.splitOn "\t" | throw (IO.userError "bad size case")
+    let some fields := (raw.splitOn ",").mapM (fun v => v.toNat?.map scalar)
+      | throw (IO.userError "bad size field")
+    let some (c, []) := takeCell fields | throw (IO.userError "bad size cell")
+    unless toString c.serializedSize == size do throw (IO.userError s!"cell size {line}")
+    unless toString c.logSize == dataSize do throw (IO.userError s!"log size {line}")
+    unless toString c.recordSize == recordSize do throw (IO.userError s!"record size {line}")
+  IO.println s!"Matched cell, log data and record sizes for {lines.size} cells"
+
 def main (args : List String) : IO Unit := do
+  if let ["--sizes", path] := args then return ← compareSizes path
   let [path] := args | throw (IO.userError "expected VM corpus")
   let mut differences := 0
   let mut accepted := 0

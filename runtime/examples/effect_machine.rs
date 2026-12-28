@@ -10,6 +10,7 @@ use onchain_runtime::{
     vm_value::{ValueStrength, VmValue},
 };
 use rand::{Rng, SeedableRng, rngs::StdRng};
+use serialize::Serializable;
 use storage::{arena::Sp, db::InMemoryDB};
 use transient_crypto::{curve::Fr, repr::FieldRepr};
 
@@ -148,7 +149,87 @@ fn emit(label: &str, ops: Vec<Instruction>) {
     println!("{label}\t{program}\t{result}");
 }
 
+fn sizes() {
+    let mut rng = StdRng::seed_from_u64(197);
+    let mut cases = vec![
+        cell(()),
+        cell(0u8),
+        cell(31u8),
+        cell(32u8),
+        cell(u64::MAX),
+        cell(field_value(Fr::from(42))),
+    ];
+    for n in [
+        0, 1, 2, 30, 31, 32, 33, 60, 61, 62, 63, 64, 65, 578, 950, 951, 952, 953, 954, 955, 956,
+        957, 958, 959, 960, 1024, 2048, 4095, 4096,
+    ] {
+        cases.push(bytes(n));
+    }
+    for _ in 0..256 {
+        let length = rng.gen_range(1..=1152);
+        let mut data = vec![0; length];
+        let used = rng.gen_range(0..=length);
+        rng.fill(&mut data[..used]);
+        cases.push(cell(AlignedValue {
+            value: Value(vec![ValueAtom::from(data.as_slice())]),
+            alignment: Alignment::singleton(AlignmentAtom::Bytes {
+                length: length as u32,
+            }),
+        }));
+        cases.push(cell((rng.r#gen::<u64>(), rng.r#gen::<u8>())));
+    }
+    for node in cases {
+        let Node::Cell(c) = &node else { unreachable!() };
+        let list = Sp::<_, InMemoryDB>::new(node.clone()).serialize_to_node_list();
+        let size = list.nodes.iter().map(|n| 32 + n.data.len()).sum::<usize>();
+        let wrapped = Sp::<_, InMemoryDB>::new(record(node.clone())).serialize_to_node_list();
+        let total = wrapped
+            .nodes
+            .iter()
+            .map(|n| 32 + n.data.len())
+            .sum::<usize>();
+        println!(
+            "{}\t{}\t{}\t{}",
+            fields(&**c),
+            Serializable::serialized_size(&**c),
+            size,
+            total
+        );
+    }
+}
+
+fn boundaries() {
+    emit("size-null", vec![push(Node::Null, false), Op::Size]);
+    emit("branch-empty", vec![Op::Branch { skip: 0 }]);
+    emit(
+        "branch-taken",
+        vec![push(cell(()), false), Op::Branch { skip: 1 }, Op::Pop],
+    );
+    emit(
+        "branch-zero",
+        vec![push(bytes(0), true), Op::Branch { skip: 1 }, Op::Pop],
+    );
+    for tag in [0u8, 1, 2, 3, 5, 9, 10, 11, 131, 139, 255] {
+        emit("new-tag", vec![push(cell(tag), true), Op::New]);
+    }
+    for (a, b) in [(60, 60), (60, 61), (61, 60), (61, 61), (80, 80)] {
+        emit(
+            "eq-bound",
+            vec![push(bytes(a), false), push(bytes(b), true), Op::Eq],
+        );
+    }
+    for n in [955, 956, 523881, 523882] {
+        emit("log-bound", vec![push(record(bytes(n)), false), Op::Log]);
+    }
+}
+
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("--sizes") => return sizes(),
+        Some("--boundaries") => return boundaries(),
+        None => (),
+        _ => panic!("unknown corpus"),
+    }
     limits();
     let mut rng = StdRng::seed_from_u64(197);
     for _ in 0..20000 {
