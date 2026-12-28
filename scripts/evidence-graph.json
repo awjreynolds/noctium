@@ -653,7 +653,9 @@
     "outputs": [
       "docs/compatibility/zkir-compositions.json"
     ],
-    "overlap": []
+    "overlap": [
+      "cargo"
+    ]
   },
   "R7-b": {
     "after": [

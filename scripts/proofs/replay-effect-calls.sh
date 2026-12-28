@@ -60,3 +60,7 @@ if [[ -n $kept_rows ]]; then
   cp "$scratch/rows.jsonl" "$kept_rows"
 fi
 python3 -B scripts/check-compositions.py --effect-calls "$scratch/rows.jsonl"
+cargo run --locked --manifest-path runtime/Cargo.toml --example effect_rows > "$scratch/zkir-cases"
+isolated_lean --run scripts/proofs/CompareEffectRows.lean "$scratch/zkir-cases"
+cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine > "$scratch/vm-cases"
+isolated_lean --run scripts/proofs/CompareEffectMachine.lean "$scratch/vm-cases"
