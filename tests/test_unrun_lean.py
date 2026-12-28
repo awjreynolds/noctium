@@ -142,8 +142,13 @@ class UnrunLeanTests(unittest.TestCase):
         }
         unmet = {name: names - {check.TOKEN_FIXTURE} for name, names in needs.items()}
         counter = "scripts/proofs/CounterArtifactReaders.lean"
+        grammar = "scripts/LanguageKinds.lean"
         self.assertEqual({name: names for name, names in unmet.items() if names},
-                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}})
+                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"}})
+        self.assertEqual(
+            [line.strip() for line in (check.ROOT / grammar).read_text().splitlines() if "IO.getEnv" in line],
+            ['if let some paths ← IO.getEnv "NOCTIUM_LANGUAGE_SOURCES" then'],
+        )
         self.assertEqual(
             [line.strip() for line in (check.ROOT / counter).read_text().splitlines() if "IO.getEnv" in line],
             ['if let some dir ← IO.getEnv "NOCTIUM_COUNTER_ARTIFACTS" then checkCounterArtifacts dir'],

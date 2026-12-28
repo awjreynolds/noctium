@@ -274,12 +274,13 @@ def library_modules(files: list[str]) -> list[str]:
     ]
 
 
-def lean_command(scratch: Path) -> list[str]:
+def lean_command(scratch: Path, modules: list[str] | None = None) -> list[str]:
     """Build the library and load the compiled compiler.
 
     Without the compiled library, Lean interprets the compiler and large circuits take minutes.
     """
-    modules = library_modules(repository_files(ROOT))
+    if modules is None:
+        modules = library_modules(repository_files(ROOT))
     build = ["lake", "build", "--wfail", "--log-level=warning", "Noctium:shared", *modules]
     subprocess.run(build, check=True)
 
@@ -344,6 +345,28 @@ def check(jobs: dict[tuple, set[tuple]], expected: dict[str, dict], workers: int
         lean = lean_command(scratch)
         emit_token([source for _, source in jobs], scratch)
         return compile_jobs(lean, jobs, expected, workers, scratch)
+
+
+def check_selected(sources: list[str]) -> int:
+    files = {name for name in repository_files(ROOT) if name.endswith(".lean")}
+    jobs = jobs_for(sources, imports(ROOT, files))
+    if missing := set(sources) - {source for _, source in jobs}:
+        raise ValueError(f"Missing Lean jobs: {sorted(missing)}")
+    inputs = [source for _, source in jobs]
+    modules = sorted({module for source in inputs for module in IMPORT.findall(Path(source).read_text())
+                      if module == "Noctium" or module.startswith("Noctium.")})
+    parent = ROOT / "build/experiments"
+    parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=parent, prefix="selected.") as directory:
+        scratch = Path(directory)
+        lean = lean_command(scratch, modules)
+        if any(TOKEN_FIXTURE in Path(source).read_text() for source in inputs):
+            subprocess.run(["lake", "build", "noctium"], check=True)
+            emit_token(inputs, scratch)
+        os.environ["LEAN_NUM_THREADS"] = "1"
+        failures = compile_jobs(lean, jobs, {}, 4, scratch)
+    print(f"{len(sources)} selected modules, {len(jobs)} files including imports, {failures} failures")
+    return failures
 
 
 def main() -> int:

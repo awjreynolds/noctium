@@ -80,10 +80,7 @@ def main():
     check(rows, result.stdout)
     print(f"Matched {len(rows)} parser kinds. Building {len(sources)} example modules.", flush=True)
     runner = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))
-    files = {name for name in runner["repository_files"](ROOT) if name.endswith(".lean")}
-    jobs = runner["jobs_for"](sources, runner["imports"](ROOT, files))
-    os.environ["LEAN_NUM_THREADS"] = "1"
-    if runner["check"](jobs, {}, 4):
+    if runner["check_selected"](sources):
         raise SystemExit("Language example compilation failed")
     print(f"Language reference passed: {len(rows)} rows, {len(sources)} modules.")
 
