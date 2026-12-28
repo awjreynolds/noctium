@@ -124,8 +124,8 @@ private def guardRefuses (contract : Contract) (count left : Nat) : _root_.Bool 
   | [call] =>
     match call.run modelContext [("count", .uint 4294967295 count)] (quota left) with
     | .error message => message == "state transition guard failed"
-    | .ok _ => false
-  | _ => false
+    | .ok _ => Bool.false
+  | _ => Bool.false
 
 #guard [(0, 0), (41, 42), (42, 42)].all fun (count, left) => permits QuotaAtMost count left
 #guard [(1, 0), (43, 42), (4294967295, 4294967294)].all fun (count, left) =>
