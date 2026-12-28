@@ -2157,6 +2157,30 @@
       "digest": "b8c1ae2843a013882e3e5687ff4ed8711addec8017cb5411297ac795737393f5"
     },
     {
+      "record": "runtime/src/control/operation_tests/bytes.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "ce142765d54b350b79dfefcb4ded5eb43b8366339fb8e5b836666848e25f9149"
+    },
+    {
+      "record": "runtime/src/control/operation_tests/curves.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "466c4783e9dd6006007e9602380ed3c95237f1ae348b8287d31d9613ba5bf192"
+    },
+    {
+      "record": "runtime/src/control/operation_tests/scalars.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "996d63ced65f789ee60e125a94751f9cab30196aa5c487bb23b5fcedee9cd8c5"
+    },
+    {
+      "record": "runtime/src/control/operation_tests.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "af6b3b843060683224fd28b2f1beea35868b1904ba1d2551f8b32e21634a149f"
+    },
+    {
       "record": "runtime/src/control/operations/bytes.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
@@ -2221,6 +2245,12 @@
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
       "digest": "592c0c981e7952fd94e137a91d9a735a52a359fc24ab0400f0b6d997cf0f440e"
+    },
+    {
+      "record": "runtime/src/control/test_support.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "1cf8d7c8b301fc1e64ac48e1d670e44d77ee235f3715633b5c8f8cf550fa7563"
     },
     {
       "record": "runtime/src/control/types.rs",

@@ -42,6 +42,14 @@ SUPPORT = {
         "fc4102d113db74d3d6f1f913506b73a6885fb92e6e37a476711a8d2ddcfb638a",
     "runtime/src/control/native.rs":
         "b8c1ae2843a013882e3e5687ff4ed8711addec8017cb5411297ac795737393f5",
+    "runtime/src/control/operation_tests/bytes.rs":
+        "ce142765d54b350b79dfefcb4ded5eb43b8366339fb8e5b836666848e25f9149",
+    "runtime/src/control/operation_tests/curves.rs":
+        "466c4783e9dd6006007e9602380ed3c95237f1ae348b8287d31d9613ba5bf192",
+    "runtime/src/control/operation_tests/scalars.rs":
+        "996d63ced65f789ee60e125a94751f9cab30196aa5c487bb23b5fcedee9cd8c5",
+    "runtime/src/control/operation_tests.rs":
+        "af6b3b843060683224fd28b2f1beea35868b1904ba1d2551f8b32e21634a149f",
     "runtime/src/control/operations/bytes.rs":
         "1b64e610b96e3371980be05f270c61969eb8e73cfa03b89c7124fbf11ef85591",
     "runtime/src/control/operations/curves.rs":
@@ -64,6 +72,8 @@ SUPPORT = {
         "67b2fa77cdfe960bf5236ea1088a77286abd2deecd04c8708b4c91fd993d44c8",
     "runtime/src/control/target.rs":
         "592c0c981e7952fd94e137a91d9a735a52a359fc24ab0400f0b6d997cf0f440e",
+    "runtime/src/control/test_support.rs":
+        "1cf8d7c8b301fc1e64ac48e1d670e44d77ee235f3715633b5c8f8cf550fa7563",
     "runtime/src/control/types.rs":
         "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e",
     "runtime/src/control/value_wire.rs":
