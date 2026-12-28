@@ -1,5 +1,5 @@
 //! The compiler's own record of which plan and circuit it emitted together.
-use crate::{CheckedCircuit, Plan, artifacts::digest, state_layout::StateLayout};
+use crate::{CheckedCircuit, Plan, sha256::digest, state_layout::StateLayout};
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -135,8 +135,8 @@ fn only_named<'a>(items: &'a Json, name: &str) -> Result<&'a Json> {
 #[cfg(test)]
 mod tests {
     use super::{CompilerRecord, METADATA_VERSION};
-    use crate::artifacts::digest;
     use crate::refusal::refused;
+    use crate::sha256::digest;
     use crate::state_layout::{self, StateLayout};
     use serde_json::{Value as Json, json};
 

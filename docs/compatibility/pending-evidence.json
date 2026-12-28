@@ -1,5 +1,5 @@
 {
-  "sources": "9b77e4a6f3b06c5eeb59155a7a2250cb6f2ad7eafa62f44adbd77b6d47ab3750",
+  "sources": "a0c2b573f0ccc4c3defa622560dfff4c2fadea6a3873d445e8f66676c302a64c",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -2065,7 +2065,7 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "9aeec83aafb7e42d0f99242eb953fa281bea1882f89b8926a2a88882b09737fd"
+      "digest": "c290c667e80cc349d4e7af3fc4869d0caebb8fa16db8e3be23f4b1b4bc8db5ea"
     },
     {
       "record": "runtime/src/assembly/composition_gas_tests.rs",
@@ -2551,7 +2551,7 @@
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "bf556c8da9f8c04eabe4283fc24059055d9fa2fe953b09e10af6d1b3b8c99b14"
+      "digest": "89dae04a3531aa6bae84205d6bc48bec81403f1acb77ee5f12153b04951ce44a"
     },
     {
       "record": "runtime/src/proof/ir_maintenance.rs",
@@ -3157,7 +3157,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "5c6cec8e5254ac3e72d3e1df50999537eb9be19bb82c11ebfff8506817225ce8"
+      "digest": "5a313cdef09c1e76b30bc153b7bfb9acddef7dbad41daeeb492d0677f4349c82"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

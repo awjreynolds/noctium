@@ -1,15 +1,19 @@
 //! Native proof service boundary. Public artifacts stay retained, private values have no Debug.
 //! This API proves frozen native call intents. It does not fund, sign, or submit transactions.
+pub(crate) use crate::proof_error::Result;
 use crate::{
     CheckedCircuit, Db, Plan,
     artifacts::{ContractBundleSet, Role, VerifiedBundle},
     assembly::NativeIntent,
-    circuit_keys::{
-        CircuitTooLarge, CircuitVerifier, KeyLayout, MAX_K, UnpackedSize, WrongProverKeySize,
-    },
+    circuit_keys::{CircuitVerifier, KeyLayout, UnpackedSize},
     client::{ChainIdentity, NetworkPolicy, Snapshot},
     unshielded_caller::{SnapshotUnshieldedSpendScope, check_snapshot_spend},
     zkir::IrSource,
+};
+pub use crate::{
+    proof_error::Error,
+    proof_parameters::TrustedParameters,
+    transaction_types::{ProvedNativeIntent, PublicProvedNativeIntent},
 };
 use base_crypto::cost_model::CostDuration;
 use futures::{Future, FutureExt, pin_mut, select_biased};
@@ -17,7 +21,7 @@ use ledger::structure::{
     ContractAction, ContractCall, Intent, LedgerParameters, LedgerState, ProofKind, ProofMarker,
     ProofPreimageVersioned, ProofVersioned, Signature, UtxoSpend,
 };
-use midnight_proofs::{poly::kzg::params::ParamsKZG, utils::SerdeFormat};
+use midnight_proofs::utils::SerdeFormat;
 use midnight_zk_stdlib::{KZG, MidnightPCS, MidnightPK, Relation, ZkStdLibArch};
 use onchain_runtime::context::BlockContext;
 use onchain_runtime::state::{
@@ -40,16 +44,14 @@ use std::{
     sync::Arc,
 };
 use transient_crypto::{
-    commitment::{Pedersen, PedersenRandomness},
+    commitment::Pedersen,
     curve::Fr,
     proofs::{
-        KeyLocation, ParamsProver, ParamsProverProvider, ParamsVerifier, Proof, ProofPreimage,
-        ProverKey, ProvingKeyMaterial, ProvingProvider, Resolver, VerifierKey, Zkir,
+        KeyLocation, ParamsProverProvider, Proof, ProofPreimage, ProverKey, ProvingKeyMaterial,
+        ProvingProvider, Resolver, VerifierKey, Zkir,
     },
 };
 
-pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness, Db>;
-pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
 mod ir_maintenance;
 mod layout_migration;
@@ -1745,62 +1747,6 @@ fn preparation_cursor(
         .map_err(|_| Error::InvalidPrivateInput)
 }
 
-/// Fixed diagnostics deliberately discard upstream value-bearing causes.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Error {
-    UnauthenticatedBundle,
-    InvalidArtifacts,
-    Limit,
-    /// Midnight cannot prove a circuit of this size. Split the entry.
-    CircuitTooLarge(CircuitTooLarge),
-    /// The prover key was not made for the circuit of this entry, or the file is damaged.
-    WrongProverKeySize(WrongProverKeySize),
-    InvalidPrivateInput,
-    InvalidIntent,
-    UnsupportedActivity,
-    InvalidParameters,
-    /// The bytes given as the chain's ledger parameters are empty or malformed.
-    InvalidChainParameters,
-    /// The chain changed its ledger parameters after this session began. Begin a new one.
-    ChainParametersChanged,
-    Service,
-    InvalidResponse,
-    InvalidProof,
-    BindingMismatch,
-    /// A key was made from another circuit or from other proof parameters.
-    KeyMismatch,
-    /// Call `check_keys` before a deployment or a verifier key change.
-    KeysNotChecked,
-    LayoutMismatch,
-    /// The host's own attempt can still settle or be committed. Finish it first.
-    UnresolvedAttempt,
-    /// The chain view is older than a state this host already admitted.
-    StaleState,
-    Cancelled,
-    Deadline,
-    Attachment,
-}
-impl Error {
-    /// Whether the input is refused because of its size and not because it is wrong.
-    pub fn is_limit(&self) -> bool {
-        matches!(self, Self::Limit | Self::CircuitTooLarge(_))
-    }
-}
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::CircuitTooLarge(refusal) => {
-                write!(f, "noctium_proof_CircuitTooLarge: {refusal}")
-            }
-            Self::WrongProverKeySize(refusal) => {
-                write!(f, "noctium_proof_WrongProverKeySize: {refusal}")
-            }
-            _ => write!(f, "noctium_proof_{self:?}"),
-        }
-    }
-}
-impl std::error::Error for Error {}
-pub(crate) type Result<T> = std::result::Result<T, Error>;
 fn decode<T: Deserializable + Tagged>(data: &[u8]) -> Result<T> {
     let mut reader = data;
     let value = tagged_deserialize(&mut reader).map_err(|_| Error::InvalidArtifacts)?;
@@ -1937,85 +1883,6 @@ fn checked_verifier(
     let verifier: VerifierKey = decode(bytes)?;
     verifier.init().map_err(|_| Error::InvalidArtifacts)?;
     Ok(verifier)
-}
-
-/// The host supplies trusted SRS identity independently of untrusted provider responses.
-/// A matching digest authenticates bytes, not their ceremony or provenance.
-pub struct TrustedParameters {
-    k: u8,
-    sha256: String,
-    prover: ParamsProver,
-    verifier: ParamsVerifier,
-}
-const fn parameter_bytes(k: u8) -> u64 {
-    let (degree, g1_arrays, g1_point, g2_points) = (4, 2, 96, 2 * 192);
-    degree + (1u64 << k) * g1_arrays * g1_point + g2_points
-}
-
-impl TrustedParameters {
-    /// The size of the largest public parameters, or half of the address space of a smaller host.
-    pub const MAX_BYTES: usize = {
-        let largest = parameter_bytes(MAX_K);
-        if largest > isize::MAX as u64 {
-            isize::MAX as usize
-        } else {
-            largest as usize
-        }
-    };
-
-    pub fn from_bytes(bytes: &[u8], k: u8, trusted_sha256: &str) -> Result<Self> {
-        if bytes.is_empty() || bytes.len() > Self::MAX_BYTES {
-            return Err(Error::Limit);
-        }
-        if !(1..=MAX_K).contains(&k)
-            || trusted_sha256.len() != 64
-            || !trusted_sha256
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-            || hex::encode(Sha256::digest(bytes)) != trusted_sha256
-        {
-            return Err(Error::InvalidParameters);
-        }
-        // Check before the upstream parser shifts or allocates from its header.
-        if bytes.len() as u64 != parameter_bytes(k) || bytes[..4] != u32::from(k).to_le_bytes() {
-            return Err(Error::InvalidParameters);
-        }
-        let mut reader = bytes;
-        let native = ParamsKZG::read(&mut reader, SerdeFormat::RawBytes)
-            .map_err(|_| Error::InvalidParameters)?;
-        if !reader.is_empty() {
-            return Err(Error::InvalidParameters);
-        }
-        let prover = ParamsProver(Arc::new(native));
-        // ParamsVerifier exposes only the unchecked reader. All points and the
-        // complete encoding have already passed the checked native parser above.
-        let verifier = ParamsVerifier::read(bytes).map_err(|_| Error::InvalidParameters)?;
-        Ok(Self {
-            k,
-            sha256: trusted_sha256.to_owned(),
-            prover,
-            verifier,
-        })
-    }
-    pub fn k(&self) -> u8 {
-        self.k
-    }
-    pub fn sha256(&self) -> &str {
-        &self.sha256
-    }
-}
-impl ParamsProverProvider for TrustedParameters {
-    async fn get_params(&self, k: u8) -> io::Result<ParamsProver> {
-        if k == self.k {
-            return Ok(self.prover.clone());
-        }
-        if k > self.k {
-            return Err(io::Error::other("noctium_parameter_degree_mismatch"));
-        }
-        let mut smaller = (*self.prover.0).clone();
-        smaller.downsize(k.into());
-        Ok(ParamsProver(Arc::new(smaller)))
-    }
 }
 
 fn key_error(error: crate::artifacts::BundleError) -> Error {
@@ -2529,7 +2396,7 @@ impl PreparedProof {
         crate::profile::NAME
     }
     fn validate_parameters(&self, params: &TrustedParameters) -> Result<()> {
-        if params.k != self.k()
+        if params.k() != self.k()
             || self
                 .required_parameters_sha256
                 .as_deref()
@@ -2695,7 +2562,7 @@ impl PreparedProof {
         };
         self.material
             .verifier
-            .verify(&params.verifier, proof, self.statement.iter().copied())
+            .verify(params.verifier(), proof, self.statement.iter().copied())
             .map_err(|_| Error::InvalidProof)?;
         let mut proved = ProvedIntent::checked_encoding(
             intent,
@@ -3214,7 +3081,7 @@ fn verify_service_response(
         return Err(Error::InvalidResponse);
     };
     verifier
-        .verify(&params.verifier, &proof, statement.iter().copied())
+        .verify(params.verifier(), &proof, statement.iter().copied())
         .map_err(|_| Error::InvalidProof)?;
     Ok(proof)
 }

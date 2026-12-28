@@ -1,5 +1,5 @@
 //! Exact recipient outputs derived from a proved custom unshielded mint.
-use crate::{Db, proof::ProvedNativeIntent};
+use crate::{Db, transaction_types::ProvedNativeIntent};
 use base_crypto::hash::HashOutput;
 use coin_structure::coin::{PublicAddress, TokenType};
 use ledger::structure::{ContractAction, UnshieldedOffer, UtxoOutput};

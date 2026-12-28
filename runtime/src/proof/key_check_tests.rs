@@ -1,7 +1,7 @@
 use super::{
     CompositionMaterial, CurrentStateContext, Error, LayoutMigration, MaintenanceRequest,
     PreparedProof, TrustedParameters, WitnessContractTarget, composition,
-    maintenance_proposal::KeyUpdate, parameter_bytes, refuse_oversized_request,
+    maintenance_proposal::KeyUpdate, refuse_oversized_request,
 };
 use crate::{
     CheckedCircuit, Db, Plan,
@@ -20,6 +20,7 @@ use crate::{
         tests::turn_with_the_work_slots,
     },
     profile,
+    proof_parameters::parameter_bytes,
 };
 use base_crypto::schnorr::SigningKey;
 use coin_structure::contract::ContractAddress;

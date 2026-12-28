@@ -17,7 +17,7 @@ function variants(source, name) {
   return names.map(line => line.slice(0, -1)).sort()
 }
 
-const client = read("runtime/src/client.rs")
+const client = read("runtime/src/client_error.rs")
 const nativeClient = read("runtime/src/native_client.rs")
 const errors = variants(client, "Error")
 const phases = variants(read("runtime/src/lifecycle.rs"), "Phase")

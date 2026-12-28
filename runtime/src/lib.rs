@@ -30,6 +30,7 @@ mod refusal;
 
 mod jubjub;
 mod scalars;
+mod sha256;
 pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
 
 pub mod foreign;
@@ -72,8 +73,12 @@ pub mod merkle;
 pub mod native_ffi;
 pub mod profile;
 pub mod proof;
+mod proof_error;
+mod proof_parameters;
 // Reply constructors live in explicitly selected native host adapters.
+mod chain_view;
 pub mod client;
+mod client_error;
 pub mod control;
 pub mod control_ffi;
 #[cfg(feature = "localnet")]
@@ -84,6 +89,7 @@ pub mod localnet;
 #[cfg(feature = "localnet")]
 pub mod localnet_ffi;
 mod transaction_shape;
+mod transaction_types;
 mod unshielded_caller;
 mod unshielded_mint;
 

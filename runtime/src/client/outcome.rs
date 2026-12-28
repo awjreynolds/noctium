@@ -1,7 +1,7 @@
 //! Outcomes of a submitted attempt that have no acceptable receipt, and the evidence for them.
 use super::{
-    BoundTransaction, CONTRACT_SEGMENT, ChainIdentity, Error, FinalizedReceipt, Observation,
-    PartialReceipt, ReceiptCheckReason, Result, canonical_hash, encode, require,
+    BoundTransaction, CONTRACT_SEGMENT, ChainIdentity, Error, FinalizedReceipt, Inclusion,
+    Observation, PartialReceipt, ReceiptCheckReason, Result, canonical_hash, encode, require,
 };
 use crate::{Db, funding::SealedTransaction};
 use ledger::structure::{ContractAction, ProofMarker, Signature, StandardTransaction, Transaction};
@@ -20,17 +20,6 @@ pub(crate) const BLOCK_TIME_ERROR: u32 = 30;
 pub(crate) const HOST_CLOCK_TOLERANCE: u64 = 60;
 /// No block time in seconds is this large before the year 5138. One in milliseconds is.
 const MAX_BLOCK_TIME: u64 = 100_000_000_000;
-
-/// A finalized block that holds a transaction, as the chain reported it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Inclusion {
-    pub chain: ChainIdentity,
-    pub block_hash: String,
-    pub height: u64,
-    pub finalized_hash: String,
-    pub finalized_height: u64,
-}
 
 /// A finalized range without the attempt. The reporter read every block after `after_height` up to
 /// the finalized block that this names. It decoded every transaction and found neither the exact
@@ -272,34 +261,5 @@ impl BoundTransaction {
             let intent = item.1.erase_proofs().erase_signatures();
             hex::encode(intent.intent_hash(CONTRACT_SEGMENT).0.0) == self.data.intent_id
         })
-    }
-
-    pub(super) fn check_inclusion(
-        &self,
-        inclusion: &Inclusion,
-    ) -> std::result::Result<(), ReceiptCheckReason> {
-        self.data
-            .policy
-            .check(&inclusion.chain)
-            .map_err(|error| match error {
-                Error::Policy => ReceiptCheckReason::ChainPolicy,
-                _ => ReceiptCheckReason::ChainIdentity,
-            })?;
-        if inclusion.height <= self.data.after_height
-            || inclusion.height > inclusion.finalized_height
-        {
-            return Err(ReceiptCheckReason::InclusionHeight);
-        }
-        // A transaction observed at the finalized height names the finalized block itself.
-        // When finality has advanced, inclusion and head hashes identify different blocks.
-        if (inclusion.height == inclusion.finalized_height)
-            != (inclusion.block_hash == inclusion.finalized_hash)
-        {
-            return Err(ReceiptCheckReason::FinalityIdentity);
-        }
-        if !canonical_hash(&inclusion.block_hash) || !canonical_hash(&inclusion.finalized_hash) {
-            return Err(ReceiptCheckReason::TransactionIdentity);
-        }
-        Ok(())
     }
 }

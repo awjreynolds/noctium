@@ -1,5 +1,5 @@
 //! Ledger parameters as the chain reports them. The gas of a call depends on them.
-use crate::proof::Error;
+use crate::proof_error::Error;
 pub use ledger::structure::LedgerParameters;
 
 /// Decode the exact tagged bytes of the chain's current ledger parameters.

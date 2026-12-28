@@ -1,8 +1,8 @@
 //! Public, selected-entrypoint bundles. Hashes establish integrity, not authenticity.
+pub use crate::sha256::digest;
 use onchain_runtime::state::{ContractState, EntryPointBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt, fs,
@@ -815,9 +815,6 @@ fn canonical(value: &impl Serialize) -> Result<Vec<u8>> {
 }
 pub fn manifest_bytes(manifest: &Manifest) -> Result<Vec<u8>> {
     canonical(manifest)
-}
-pub fn digest(bytes: &[u8]) -> String {
-    hex::encode(Sha256::digest(bytes))
 }
 
 fn normalize_toolchain(bytes: &[u8]) -> Result<Vec<u8>> {
