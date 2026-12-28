@@ -52,158 +52,84 @@ LEDGER_10_PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac
 CURRENT_FILE_SHA256 = {
     **{path: pin for path, pin in BASIS_FILE_SHA256.items() if path != BASIS_PROFILE},
     LEDGER_10_PROFILE: LEDGER_10_PROFILE_SHA256,
-    "scripts/proofs/replay-confidential-token-mint-case.py":
-        "92dfdb67714d65bd2544b6e2551029904e3764d38778abf826444b4eafa92a1d",
-    "scripts/proofs/native/dust_projection.rs":
-        "151fdbf8be6eac43d8a79f3d08e69ee384a477c16516c5e8f1d12bc1eeb83ae1",
-    "scripts/proofs/native/settled_release.rs":
-        "1ae4454ff98b01180a8c7063bb049c9cf5177841eaafe62305030cfa3c4e7cdf",
-    "scripts/proofs/native/receipts.rs":
-        "51c350e9ecc30e7b7e3eeb12fd7e62cf2d1b6d275e930ca777ffd3224c51b6a5",
-    "proofs/ConfidentialTokenReviewedSettlement.lean":
-        "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
-    "proofs/ConfidentialTokenClaimObservation.lean":
-        "2f4e715fabbfe9085a4a04ac09b7cf38fcc0ebac3d3e30822c610aa165e87670",
-    "proofs/ConfidentialTokenClaimBinding.lean":
-        "80fe611462bd33e12f4c8e2318dd5c2b88f3795fec6974ff58de3d483915c216",
-    "scripts/proofs/native/funded_fields.rs":
-        "594d96eca6367e10f37484abf5ccf71ca4ec41ee01d0163fe7e9fff24fbe3c72",
-    "scripts/proofs/native/linked.rs":
-        "eaaa025d521512a918422e41aaf29f80fdc0537d760786dca88441d1f20d344a",
-    "scripts/proofs/native/harness.patch":
-        "2b762b0b2e997b59e5c734a87922f6a3f0b7d8708215ea3009c9b5eea817d117",
-    "runtime/src/assembly.rs":
-        "32609cc2ae88385372d9fd48ff2b8014d52667b4ef1d5c24031fda4899c08a52",
-    "runtime/src/assembly/mint_parent_replay.rs":
-        "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
-    "runtime/src/composition_wire.rs":
-        "13b4351953fcf34e85faef62b9e99ee019aeb4f69d7f85ab6b9faf61c07f8ef8",
-    "proofs/ConfidentialTokenMintComposition.lean":
-        "c76c33144cee54b3961d7373fcfece0bea5a92644cac9cb2c74f7988c8392eb6",
-    "scripts/proofs/MintParentReplay.lean":
-        "a0dadce54d84bc45ed1eaa0ed142ff25f7954a3db6c5adea725c7b897e731b43",
-    "scripts/proofs/test-mint-parent-replay.py":
-        "59d57953c739fb593f6cd2d018f603a3a443e0007e28e6767708e8d293600862",
-    "scripts/proofs/replay-mint-caller-native.sh":
-        "837fcae9497f4c457dcfe57879fec00b2f34a88e4ffeba59532e917cc587ff96",
-    "proofs/ConfidentialTokenMintFailureFrame.lean":
-        "26d2d25ca7617f10bd020752c755d06d52c5c2e60d3116e2f42d793dc7d4cd7f",
-    "proofs/ConfidentialTokenMintFreshSupply.lean":
-        "a9b4c1ba89efd9c0598a8e63a29fdfad9470bea06e738eaf9576cf72382f87a3",
-    "scripts/proofs/ConfidentialTokenMintFreshSupply.lean":
-        "e8c1646dcc4b050ec29c692ab443244f4bf179eab6a5a61a537be51377f2f0ea",
-    "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean":
-        "cd32938fefef913d3158f5a6db70ce4818ead80730eed1e578c111f565c183f6",
-    "proofs/ConfidentialTokenMintNativeObservers.lean":
-        "5851193bdc0c6597cd9795be4547da54e0d1e19eeea73fbd80fbf265d8cccf9e",
-    "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean":
-        "a829b9d4bc41eba14b9b9a3e0db949f6a3d75c556b8be79e2da530acc2700ad6",
-    "proofs/ConfidentialTokenMintSuccessor.lean":
-        "2cfbc1ebf02c14923ce4fc5e642feb53d2fa747717de5a80bf87b677c793f643",
-    "scripts/proofs/ConfidentialTokenMintSuccessor.lean":
-        "ff580cb9cc1317ada89ff93fd5b0ca94d0ef0aeda79d0080ce56e7dacfcb37ba",
-    "scripts/proofs/check-owner-mint-fields.py":
-        "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
-    "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
-        "0bc014177b4718abe0ae4e07ef78125fb5e4ee367b54a4dd6ce7467df3f7a044",
-    "proofs/ConfidentialTokenClaimProcessor.lean":
-        "2ef7b8f6e80732df7afd48a6a4526bd7e2c53e3f869f25489f0b5562a7132e18",
-    "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
-        "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
-    "proofs/ConfidentialTokenMintProcessorCases.lean":
-        "e59750f5bd93761f8afc2d359b4414b1abd2e0b8d6938edc48334b8323c2c103",
-    "runtime/examples/mint_processor_oracle.rs":
-        "8585b61859486acfb2454832fe68100a24651fb3b163c0df124060bce3d17316",
-    "examples/openzeppelin/ConfidentialToken.lean":
-        "505da74751bf46c35cbb46c694b7f956fa691380201217639ec94637ab91b153",
-    "scripts/proofs/check-confidential-token-mint.py":
-        "541af135e41195f27d13375582a6937db9ef8b8de657d114b2aba736bf0de6f9",
-    "scripts/proofs/replay-confidential-token-mint.sh":
-        "0e8076bc5290e273faa6ccddea3cac7acbd15319b2af0cc479278a6cb6734307",
-    "scripts/proofs/run-native-assurance.py":
-        "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
-    "runtime/tests/confidential_token.rs":
-        "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1",
-    "proofs/ConfidentialTokenMintOperation.lean":
-        "b9a48dcb4605cde8c789a43b22eff580f36abe5b09f5f36c7fe67adc02778132",
-    "proofs/ConfidentialTokenMintSoundness.lean":
-        "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
-    "scripts/proofs/replay-mint-processor-histories.sh":
-        "2af6a68e50c6b1c913accebfa47efbf1387c43a62369a2f664afd29072e344ee",
-    "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
-        "78c6b2898cd156b8613d9c761163d0ce5f51bdb98aabd5d4adaa3daf0699bf80",
-    "proofs/ConfidentialTokenMintProcessorComparison.lean":
-        "3878b7353a6e63c637ddae97455707b410db6f7d4c92e47841fc1dc69edfdfc8",
-    "proofs/ConfidentialTokenMintProcessorReuse.lean":
-        "47856350eede8de00da4ca24211a93c38665099ce154ddf3b985bc78f0c3bf54",
-    "proofs/ConfidentialTokenMintProcessorChecks.lean":
-        "0014bd0817e1203b173da04027850cbc69784ca6e1e9c907501887a905504079",
-    "proofs/BoundedScalarsProcessorReuse.lean":
-        "7aabc31540640955856241fa1c7d3813aa962c0756bfbb63c1d6b7d223ec50d8",
-    "examples/BoundedScalars.lean":
-        "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
-    "Noctium/Backend/RangeDedup.lean":
-        "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17",
-    "Noctium/Verification/RangeDedup.lean":
-        "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8",
-    "Noctium/Verification/BoundedScalarsRelation.lean":
-        "2c4fa2ec1865a556b95a793bed85d9e3680f3cb09e0f41285403a8dfeaedbed2",
-    "scripts/proofs/mint-source-closure.sh":
-        "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5",
-    "scripts/proofs/ConfidentialTokenMintReplay.lean":
-        "623ce21de4d1c4eec5f83fb1630b8df545fac62732bbaaef81917cf489366168",
-    "scripts/proofs/native/history.rs":
-        "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06",
-    "proofs/ConfidentialTokenMintRustPoint.lean":
-        "78b48d9d3632bc381060a3f7c8f226b2caf9028ecdf4774b6eb9ffa765f0b291",
-    "proofs/ConfidentialTokenMintRustWrites.lean":
-        "e36a14a6305b06b6113dd2bf827fc2806ed5a0ff4a2a7666eeba8c39824e32e3",
-    "proofs/ConfidentialTokenMintTaggedMemory.lean":
-        "4da3566ba9c061e73d8f6cd3d60615a3d8817fc1e5793e333bcc7f5e99873ead",
-    "proofs/ConfidentialTokenMintRelation.lean":
-        "47b1b50f7ff6df50f31601286f1ca3afdf41507bc87380b837a637050557be1b",
-    "proofs/ConfidentialTokenMintWireStep.lean":
-        "5312fd2de4dd56f924e0383aeb6c202de19e7ff71fa528fb7120126dca9b04f4",
-    "proofs/ConfidentialTokenMintDecoderSSA.lean":
-        "b5e620bf2875ec138ad4c49bfabedb6b9159bfa7945c3139ea817fe2279ec58b",
-    "proofs/ConfidentialTokenMintDecoderWidths.lean":
-        "7a7a339921d460e2337993813c1712ba791c9d299c5b36aed05ec27139c1e33b",
-    "proofs/ConfidentialTokenMintRustImpactCompleteness.lean":
-        "40bf76735c4b729541e6da0a84d6c70418c27480c6e3c6dfd74fe6f8caeb798d",
-    "proofs/ConfidentialTokenMintByteBits.lean":
-        "1a641201d2e4f303253ee7ac9a83e108797cf1cddf280f2e0a3ba9ba5489eb10",
-    "proofs/ConfidentialTokenMintRustBits.lean":
-        "2f7fb26a352a82b45c99c9de23535936c43aad1ed17b23909821f34c782ab83f",
-    "proofs/ConfidentialTokenMintOracleStep.lean":
-        "38c4a8f66b3fc6b5800b59f12fca9d7c430a85eafe8c477be9302ec25837e771",
-    "proofs/ConfidentialTokenMintJubjubConversion.lean":
-        "d4a2113e721b7b418aefbd7d766cd12ed2a03871d29f108c5bb788733af9bb2f",
-    "proofs/ConfidentialTokenMintRustScalar.lean":
-        "5582d49c9f6b82a90960034efd130fe1e515dd2909bbc5390f0e700ed7ed2861",
-    "proofs/ConfidentialTokenMintVMValues.lean":
-        "51cc616fa0ec5c7e482ffc561beaad2189ee1bde1781fa3f4efadfdd23e4a489",
-    "proofs/ConfidentialTokenMintVMReverse.lean":
-        "5a7f590a4596f842ced11379c9231f796da7fa8d059ce57e171082ef2126aa37",
-    "proofs/ConfidentialTokenMintProcessorStatement.lean":
-        "fedd46ece985dceb45acf3f8e3c80078d5d7252262a0eb5316d1676ddf3b723c",
-    "proofs/ConfidentialTokenMintRustDigest.lean":
-        "4eda59920c8abfdff89b139f1c323137e593f06a06dc41da31a43671638c5b01",
-    "proofs/ConfidentialTokenMintBitProcessor.lean":
-        "960475b3d92bfe35e813e38d5dbf41b622b3ef130010191ff047d8a8d0d3a9c3",
-    "proofs/ConfidentialTokenMintInputCursors.lean":
-        "7b14b273c8f3375a5e6b3517c6ef75c01198dcc5fc8070cd37a20a188a2093b5",
-    "proofs/ConfidentialTokenMintPartialImpact.lean":
-        "f4b61d54edf603322aeb287adb6ac08001d8078befb3bdc8a7ddd38f90dc69b6",
-    "proofs/ConfidentialTokenMintProcessorReplay.lean":
-        "4802252eb71510f7e9e4f2a29d4e23e976355a47a54dfc8d72a6112d6ad2afb3",
-    "proofs/ConfidentialTokenMintCompilerImpact.lean":
-        "60e3f37838b2849e9a679fb58a2e32dcee82927e9cf375fee97b479e03c228f0",
-    "proofs/ConfidentialTokenMintComparison.lean":
-        "c8f520c9b89e063a15a6a134748ddde5a923514a701a298f98aeed6920946bec",
-    "scripts/proofs/replay-confidential-token-funded-public.py":
-        "727ed39938e313e325d818e782f6cd52501e25291e89bae3de17b53b745d38bf",
-    "proofs/ConfidentialTokenMintGuardCompleteness.lean":
-        "2f8159cea28d6b99165f31c945591041ed6a8270cb097dbd9aeda7e1c04ebb22",
+    "scripts/proofs/replay-confidential-token-mint-case.py": "92dfdb67714d65bd2544b6e2551029904e3764d38778abf826444b4eafa92a1d",
+    "scripts/proofs/native/dust_projection.rs": "151fdbf8be6eac43d8a79f3d08e69ee384a477c16516c5e8f1d12bc1eeb83ae1",
+    "scripts/proofs/native/settled_release.rs": "1ae4454ff98b01180a8c7063bb049c9cf5177841eaafe62305030cfa3c4e7cdf",
+    "scripts/proofs/native/receipts.rs": "51c350e9ecc30e7b7e3eeb12fd7e62cf2d1b6d275e930ca777ffd3224c51b6a5",
+    "proofs/ConfidentialTokenReviewedSettlement.lean": "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
+    "proofs/ConfidentialTokenClaimObservation.lean": "2f4e715fabbfe9085a4a04ac09b7cf38fcc0ebac3d3e30822c610aa165e87670",
+    "proofs/ConfidentialTokenClaimBinding.lean": "80fe611462bd33e12f4c8e2318dd5c2b88f3795fec6974ff58de3d483915c216",
+    "scripts/proofs/native/funded_fields.rs": "594d96eca6367e10f37484abf5ccf71ca4ec41ee01d0163fe7e9fff24fbe3c72",
+    "scripts/proofs/native/linked.rs": "eaaa025d521512a918422e41aaf29f80fdc0537d760786dca88441d1f20d344a",
+    "scripts/proofs/native/harness.patch": "2b762b0b2e997b59e5c734a87922f6a3f0b7d8708215ea3009c9b5eea817d117",
+    "runtime/src/assembly.rs": "32609cc2ae88385372d9fd48ff2b8014d52667b4ef1d5c24031fda4899c08a52",
+    "runtime/src/assembly/tests.rs": "e7e41a0a8fff9f0cea5a9019dd8742fb02db2b6688f42c2d76d0e67cc260e361",
+    "runtime/src/assembly/output.rs": "e12628cdfc6f5a555a14f5ac817b427486885d637a67a559c0d9436c6e75bffe",
+    "runtime/src/assembly/mint_parent_replay.rs": "f191497ddcd9697c035d517d9ac54f397c281d0456da161278081b827a3ff12e",
+    "runtime/src/composition_wire.rs": "13b4351953fcf34e85faef62b9e99ee019aeb4f69d7f85ab6b9faf61c07f8ef8",
+    "proofs/ConfidentialTokenMintComposition.lean": "c76c33144cee54b3961d7373fcfece0bea5a92644cac9cb2c74f7988c8392eb6",
+    "scripts/proofs/MintParentReplay.lean": "a0dadce54d84bc45ed1eaa0ed142ff25f7954a3db6c5adea725c7b897e731b43",
+    "scripts/proofs/test-mint-parent-replay.py": "59d57953c739fb593f6cd2d018f603a3a443e0007e28e6767708e8d293600862",
+    "scripts/proofs/replay-mint-caller-native.sh": "837fcae9497f4c457dcfe57879fec00b2f34a88e4ffeba59532e917cc587ff96",
+    "proofs/ConfidentialTokenMintFailureFrame.lean": "26d2d25ca7617f10bd020752c755d06d52c5c2e60d3116e2f42d793dc7d4cd7f",
+    "proofs/ConfidentialTokenMintFreshSupply.lean": "a9b4c1ba89efd9c0598a8e63a29fdfad9470bea06e738eaf9576cf72382f87a3",
+    "scripts/proofs/ConfidentialTokenMintFreshSupply.lean": "e8c1646dcc4b050ec29c692ab443244f4bf179eab6a5a61a537be51377f2f0ea",
+    "scripts/proofs/ConfidentialTokenMintLinkedSuccessor.lean": "cd32938fefef913d3158f5a6db70ce4818ead80730eed1e578c111f565c183f6",
+    "proofs/ConfidentialTokenMintNativeObservers.lean": "5851193bdc0c6597cd9795be4547da54e0d1e19eeea73fbd80fbf265d8cccf9e",
+    "scripts/proofs/ConfidentialTokenMintLinkedObservers.lean": "a829b9d4bc41eba14b9b9a3e0db949f6a3d75c556b8be79e2da530acc2700ad6",
+    "proofs/ConfidentialTokenMintSuccessor.lean": "2cfbc1ebf02c14923ce4fc5e642feb53d2fa747717de5a80bf87b677c793f643",
+    "scripts/proofs/ConfidentialTokenMintSuccessor.lean": "ff580cb9cc1317ada89ff93fd5b0ca94d0ef0aeda79d0080ce56e7dacfcb37ba",
+    "scripts/proofs/check-owner-mint-fields.py": "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
+    "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean": "0bc014177b4718abe0ae4e07ef78125fb5e4ee367b54a4dd6ce7467df3f7a044",
+    "proofs/ConfidentialTokenClaimProcessor.lean": "2ef7b8f6e80732df7afd48a6a4526bd7e2c53e3f869f25489f0b5562a7132e18",
+    "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean": "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
+    "proofs/ConfidentialTokenMintProcessorCases.lean": "e59750f5bd93761f8afc2d359b4414b1abd2e0b8d6938edc48334b8323c2c103",
+    "runtime/examples/mint_processor_oracle.rs": "8585b61859486acfb2454832fe68100a24651fb3b163c0df124060bce3d17316",
+    "examples/openzeppelin/ConfidentialToken.lean": "505da74751bf46c35cbb46c694b7f956fa691380201217639ec94637ab91b153",
+    "scripts/proofs/check-confidential-token-mint.py": "541af135e41195f27d13375582a6937db9ef8b8de657d114b2aba736bf0de6f9",
+    "scripts/proofs/replay-confidential-token-mint.sh": "0e8076bc5290e273faa6ccddea3cac7acbd15319b2af0cc479278a6cb6734307",
+    "scripts/proofs/run-native-assurance.py": "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
+    "runtime/tests/confidential_token.rs": "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1",
+    "proofs/ConfidentialTokenMintOperation.lean": "b9a48dcb4605cde8c789a43b22eff580f36abe5b09f5f36c7fe67adc02778132",
+    "proofs/ConfidentialTokenMintSoundness.lean": "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
+    "scripts/proofs/replay-mint-processor-histories.sh": "2af6a68e50c6b1c913accebfa47efbf1387c43a62369a2f664afd29072e344ee",
+    "scripts/proofs/ConfidentialTokenRewriteChecks.lean": "78c6b2898cd156b8613d9c761163d0ce5f51bdb98aabd5d4adaa3daf0699bf80",
+    "proofs/ConfidentialTokenMintProcessorComparison.lean": "3878b7353a6e63c637ddae97455707b410db6f7d4c92e47841fc1dc69edfdfc8",
+    "proofs/ConfidentialTokenMintProcessorReuse.lean": "47856350eede8de00da4ca24211a93c38665099ce154ddf3b985bc78f0c3bf54",
+    "proofs/ConfidentialTokenMintProcessorChecks.lean": "0014bd0817e1203b173da04027850cbc69784ca6e1e9c907501887a905504079",
+    "proofs/BoundedScalarsProcessorReuse.lean": "7aabc31540640955856241fa1c7d3813aa962c0756bfbb63c1d6b7d223ec50d8",
+    "examples/BoundedScalars.lean": "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
+    "Noctium/Backend/RangeDedup.lean": "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17",
+    "Noctium/Verification/RangeDedup.lean": "3a865b3a0d58b03b890a2f4be91af0453a20711886d6e2c8e5a4fb286b268eb8",
+    "Noctium/Verification/BoundedScalarsRelation.lean": "2c4fa2ec1865a556b95a793bed85d9e3680f3cb09e0f41285403a8dfeaedbed2",
+    "scripts/proofs/mint-source-closure.sh": "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5",
+    "scripts/proofs/ConfidentialTokenMintReplay.lean": "623ce21de4d1c4eec5f83fb1630b8df545fac62732bbaaef81917cf489366168",
+    "scripts/proofs/native/history.rs": "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06",
+    "proofs/ConfidentialTokenMintRustPoint.lean": "78b48d9d3632bc381060a3f7c8f226b2caf9028ecdf4774b6eb9ffa765f0b291",
+    "proofs/ConfidentialTokenMintRustWrites.lean": "e36a14a6305b06b6113dd2bf827fc2806ed5a0ff4a2a7666eeba8c39824e32e3",
+    "proofs/ConfidentialTokenMintTaggedMemory.lean": "4da3566ba9c061e73d8f6cd3d60615a3d8817fc1e5793e333bcc7f5e99873ead",
+    "proofs/ConfidentialTokenMintRelation.lean": "47b1b50f7ff6df50f31601286f1ca3afdf41507bc87380b837a637050557be1b",
+    "proofs/ConfidentialTokenMintWireStep.lean": "5312fd2de4dd56f924e0383aeb6c202de19e7ff71fa528fb7120126dca9b04f4",
+    "proofs/ConfidentialTokenMintDecoderSSA.lean": "b5e620bf2875ec138ad4c49bfabedb6b9159bfa7945c3139ea817fe2279ec58b",
+    "proofs/ConfidentialTokenMintDecoderWidths.lean": "7a7a339921d460e2337993813c1712ba791c9d299c5b36aed05ec27139c1e33b",
+    "proofs/ConfidentialTokenMintRustImpactCompleteness.lean": "40bf76735c4b729541e6da0a84d6c70418c27480c6e3c6dfd74fe6f8caeb798d",
+    "proofs/ConfidentialTokenMintByteBits.lean": "1a641201d2e4f303253ee7ac9a83e108797cf1cddf280f2e0a3ba9ba5489eb10",
+    "proofs/ConfidentialTokenMintRustBits.lean": "2f7fb26a352a82b45c99c9de23535936c43aad1ed17b23909821f34c782ab83f",
+    "proofs/ConfidentialTokenMintOracleStep.lean": "38c4a8f66b3fc6b5800b59f12fca9d7c430a85eafe8c477be9302ec25837e771",
+    "proofs/ConfidentialTokenMintJubjubConversion.lean": "d4a2113e721b7b418aefbd7d766cd12ed2a03871d29f108c5bb788733af9bb2f",
+    "proofs/ConfidentialTokenMintRustScalar.lean": "5582d49c9f6b82a90960034efd130fe1e515dd2909bbc5390f0e700ed7ed2861",
+    "proofs/ConfidentialTokenMintVMValues.lean": "51cc616fa0ec5c7e482ffc561beaad2189ee1bde1781fa3f4efadfdd23e4a489",
+    "proofs/ConfidentialTokenMintVMReverse.lean": "5a7f590a4596f842ced11379c9231f796da7fa8d059ce57e171082ef2126aa37",
+    "proofs/ConfidentialTokenMintProcessorStatement.lean": "fedd46ece985dceb45acf3f8e3c80078d5d7252262a0eb5316d1676ddf3b723c",
+    "proofs/ConfidentialTokenMintRustDigest.lean": "4eda59920c8abfdff89b139f1c323137e593f06a06dc41da31a43671638c5b01",
+    "proofs/ConfidentialTokenMintBitProcessor.lean": "960475b3d92bfe35e813e38d5dbf41b622b3ef130010191ff047d8a8d0d3a9c3",
+    "proofs/ConfidentialTokenMintInputCursors.lean": "7b14b273c8f3375a5e6b3517c6ef75c01198dcc5fc8070cd37a20a188a2093b5",
+    "proofs/ConfidentialTokenMintPartialImpact.lean": "f4b61d54edf603322aeb287adb6ac08001d8078befb3bdc8a7ddd38f90dc69b6",
+    "proofs/ConfidentialTokenMintProcessorReplay.lean": "4802252eb71510f7e9e4f2a29d4e23e976355a47a54dfc8d72a6112d6ad2afb3",
+    "proofs/ConfidentialTokenMintCompilerImpact.lean": "60e3f37838b2849e9a679fb58a2e32dcee82927e9cf375fee97b479e03c228f0",
+    "proofs/ConfidentialTokenMintComparison.lean": "c8f520c9b89e063a15a6a134748ddde5a923514a701a298f98aeed6920946bec",
+    "scripts/proofs/replay-confidential-token-funded-public.py": "727ed39938e313e325d818e782f6cd52501e25291e89bae3de17b53b745d38bf",
+    "proofs/ConfidentialTokenMintGuardCompleteness.lean": "2f8159cea28d6b99165f31c945591041ed6a8270cb097dbd9aeda7e1c04ebb22",
 }
 HISTORICAL_GUARD_REPAIR_SHA256 = (
     "50baffe8ca37b46cc567cb03bef6596050806d4166f9d91c3896b5ea30888233"

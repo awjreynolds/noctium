@@ -2068,6 +2068,18 @@
       "digest": "c290c667e80cc349d4e7af3fc4869d0caebb8fa16db8e3be23f4b1b4bc8db5ea"
     },
     {
+      "record": "runtime/src/assembly/output.rs",
+      "step": "R6-i",
+      "reason": "held source awaits reading",
+      "digest": "e12628cdfc6f5a555a14f5ac817b427486885d637a67a559c0d9436c6e75bffe"
+    },
+    {
+      "record": "runtime/src/assembly/tests.rs",
+      "step": "R6-i",
+      "reason": "held source awaits reading",
+      "digest": "e7e41a0a8fff9f0cea5a9019dd8742fb02db2b6688f42c2d76d0e67cc260e361"
+    },
+    {
       "record": "runtime/src/assembly/composition_gas_tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",

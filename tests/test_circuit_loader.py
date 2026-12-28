@@ -32,6 +32,7 @@ LOADS = {
     "runtime/src/proof/service.rs": (3, "a verified bundle, and the key material made from it"),
     "runtime/src/proof/tests.rs": (1, "circuit fixtures in unit tests"),
     "runtime/src/witness_execution/tests.rs": (1, "circuit fixtures in unit tests"),
+    "runtime/src/assembly/tests.rs": (3, "circuit fixtures in unit tests"),
     "runtime/src/bin/noctium-bundle.rs": (2, "only the size, from the bundle it just made"),
     "runtime/src/localnet/live_contract.rs": (2, "test code, from a verified bundle"),
     "runtime/examples/claim_deployment/mod.rs": (2, "only its size; the assembler checks it"),

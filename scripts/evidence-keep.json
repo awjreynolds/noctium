@@ -345,6 +345,8 @@
     "runtime/examples/sdk_private_claim_receipt_audit.rs",
     "runtime/examples/sdk_scalar_receipt_audit.rs",
     "runtime/src/assembly.rs",
+    "runtime/src/assembly/output.rs",
+    "runtime/src/assembly/tests.rs",
     "runtime/src/assembly/composition_gas_tests.rs",
     "runtime/src/control.rs",
     "runtime/src/control/assertion.rs",

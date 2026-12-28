@@ -191,7 +191,8 @@ roots = {
         "prepare_proof",
         "resume_typed",
     },
-    "assembly.rs": {"prepare_call_for_target", "assemble_verified"},
+    "assembly.rs": {"prepare_call_for_target"},
+    "output.rs": {"assemble_verified"},
     "artifacts.rs": {"load", "verify"},
 }
 for key in sorted(reached(functions, roots)):
