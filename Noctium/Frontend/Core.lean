@@ -13,6 +13,7 @@ import Noctium.Crypto.Signatures
 import Noctium.Types.Maybe
 import Noctium.Types.Either
 import Noctium.EntryPointHash
+import Noctium.Frontend.AsciiNames
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
 import Noctium.Wire
@@ -282,10 +283,6 @@ initialize witnessRegistry : SimplePersistentEnvExtension WitnessInfo (Array Wit
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
   }
-
-/-- Reuse checked witness compilations within this elaboration environment. -/
-initialize checkedWitnesses : EnvExtension (NameMap Witness.Compiled) ←
-  registerEnvExtension (pure {})
 
 initialize moduleSourceRegistry : SimplePersistentEnvExtension ModuleSourceInfo (Array ModuleSourceInfo) ←
   registerSimplePersistentEnvExtension {
@@ -2730,6 +2727,7 @@ private def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
 /-- Evaluate only the typed AST definitions constructed by these elaborators. -/
 private unsafe def checkGeneratedCircuit (name : Name) : CommandElabM Unit := do
   let value ← Evaluation.evalComplete Circuit ``Circuit name
+  checkAsciiCircuit value
   match Disclosure.circuit value with
   | .ok _ => pure ()
   | .error diagnostic => failDisclosure diagnostic
@@ -3077,6 +3075,7 @@ private def checkContractSyntax (source : Syntax) : CommandElabM Unit := do
 private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : CommandElabM Unit := do
   let run := do
     checkContractSyntax stx
+    checkAsciiNames stx
     body
   if (← readThe Lean.Elab.Command.Context).currRecDepth != 1 then return ← run
   let failed := failedDeclarations.getState (← getEnv)
@@ -7121,14 +7120,14 @@ private unsafe def constructorWitnessTerm (source : TSyntax `ident)
         declaration.nominalFieldParameters.lookup formal.name == actual.nominalField.map (·.name) &&
         actual.nominalEnum.isNone && actual.contractRef.isNone do
       throwErrorAt source "constructor witness requires matching public scalar parameters"
-  let compiled ← match Witness.compile program info.exportName circuitName.toString info.outputName with
-    | .ok compiled => pure compiled
+  let prepared ← match Witness.prepare program info.exportName circuitName.toString info.outputName with
+    | .ok prepared => pure prepared
     | .error diagnostic => throwErrorAt source diagnostic.message
-  let [result] := compiled.circuit.outputs
+  let [result] := prepared.circuit.outputs
     | throwErrorAt source "constructor witness must return one disclosed scalar"
   unless result.ty == ty do throwErrorAt source "constructor witness result type mismatch"
   `(some (Noctium.ConstructorWitness.mk $(stringTerm name) $(← tyTerm ty)
-    $(stringTerm compiled.plan.compress)))
+    $(stringTerm circuitName.toString) $(stringTerm prepared.plan.compress)))
 
 -- The caller is always absent at deployment. Resolve the four components
 -- locally so the deployer cannot supply them as constructor arguments.
@@ -9092,6 +9091,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
   | .ok _ => modifyEnv fun env => migrationRegistry.addEntry env name
 
 @[command_elab migrationCommand] def elabMigration : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_migration $name:ident where $slots:nlmigrationcell* end) => do
     let mut state : EntryEffects := {env := []}
@@ -9120,6 +9120,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
   | _ => throwUnsupportedSyntax
 
 @[command_elab interfaceCommand] def elabContractInterface : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_interface $name:ident where $entries:nlinterfaceentry* end) => do
     let interfaceName := (← getCurrNamespace) ++ name.getId
@@ -9215,6 +9216,7 @@ scoped syntax (name := helperCircuitCommand) "noctium_helper_circuit" ident
 open scoped Noctium
 
 @[command_elab helperCircuitCommand] unsafe def elabHelperCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_helper_circuit $name:ident from $source:ident entry $exportName:str) =>
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -9250,6 +9252,7 @@ scoped syntax (name := genericHelperCircuitCommand) "noctium_generic_circuit" id
 open scoped Noctium
 
 @[command_elab genericHelperCircuitCommand] unsafe def elabGenericHelperCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_generic_circuit $name:ident from $source:ident entry $exportName:str) => do
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -9311,13 +9314,14 @@ scoped syntax (name := controlPlanCommand) "noctium_control" ident
 open scoped Noctium
 
 @[command_elab controlPlanCommand] unsafe def elabControlPlan : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_control $name:ident from $source:ident entry $exportName:str) =>
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
     let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
     match Control.compile program exportName.getString with
     | .error diagnostic => throwErrorAt stx diagnostic.message
-    | .ok _ => pure ()
+    | .ok plan => checkAsciiCircuit {name := ""} [plan]
     let sourceTerm := mkCIdent sourceName
     elabCommand (← `(def $name : Lean.Json :=
       match Noctium.Control.compile $sourceTerm $exportName with
@@ -9336,7 +9340,7 @@ scoped syntax (name := genericWitnessCircuitCommand) "noctium_witness_circuit" i
 `describeOutputs` also names each output and its leaves. -/
 unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportName : String)
     (outputName : String := "") (observationArtifact? : Option String := none)
-    (describeOutputs : Helpers.Program → Witness.Compiled →
+    (describeOutputs : Helpers.Program → Witness.Prepared →
       CommandElabM (List (String × Ty × Name) × List (String × Name × List String) ×
         List LeafTrace.OutputName × List (String × NominalUIntType)) :=
       fun _ _ => pure ([], [], [], []))
@@ -9345,19 +9349,20 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     (nominalUIntInputs : List (String × NominalUIntType) := []) : CommandElabM Unit := do
     let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
     let fullName := (← getCurrNamespace) ++ name.getId
-    let compiled ← match Witness.compile program exportName fullName.toString outputName with
+    let prepared ← match Witness.prepare program exportName fullName.toString outputName with
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "typed witness compilation failed"
+    checkAsciiCircuit prepared.circuit [prepared.plan, prepared.binding]
     let (logicalOutputs, aggregateOutputs, outputNames, nominalUIntOutputs) ←
-      describeOutputs program compiled
-    let outputs := compiled.circuit.outputs.map fun value => (value.name, value.ty)
+      describeOutputs program prepared
+    let outputs := prepared.circuit.outputs.map fun value => (value.name, value.ty)
     let sourceTerm := mkCIdent sourceName
     let fullNameTerm := stringTerm fullName.toString
     let exportNameTerm := stringTerm exportName
     let outputNameTerm := stringTerm outputName
     let name : TSyntax `ident := ⟨name⟩
     if useCheckedCircuitValue then do
-      let circuitValue := Authoring.QuoteCircuit.circuitValueExpr compiled.circuit
+      let circuitValue := Authoring.QuoteCircuit.circuitValueExpr prepared.circuit
       let hints := ReducibilityHints.regular (getMaxHeight (← getEnv) circuitValue + 1)
       liftCoreM <| Lean.addAndCompile <| Declaration.defnDecl {
         name := fullName
@@ -9370,11 +9375,11 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       Lean.Elab.addDeclarationRangesFromSyntax fullName name.raw
     else do
       let circuitDefinition ← `(def $name : Noctium.Circuit :=
-        match Noctium.Witness.compile $sourceTerm $exportNameTerm $fullNameTerm $outputNameTerm with
+        match Noctium.Witness.prepare $sourceTerm $exportNameTerm $fullNameTerm $outputNameTerm with
         | .ok value => value.circuit
         | .error _ => {name := $fullNameTerm, inputs := [], outputs := [], constraints := []})
       elabCommand circuitDefinition
-    match Disclosure.circuit compiled.circuit with
+    match Disclosure.circuit prepared.circuit with
     | .ok _ => pure ()
     | .error diagnostic => failDisclosure diagnostic
     let some exported := program.exports.find? (·.name == exportName)
@@ -9388,8 +9393,8 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       pure (CallInputView.mk input.name fields)
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName,
-      inputs := compiled.circuit.inputs.map fun input => (input.name, input.ty),
-      publicInputs := (compiled.circuit.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty),
+      inputs := prepared.circuit.inputs.map fun input => (input.name, input.ty),
+      publicInputs := (prepared.circuit.inputs.filter (·.visibility == .public)).map fun input => (input.name, input.ty),
       outputs,
       nominalUIntInputs,
       nominalUIntOutputs,
@@ -9402,9 +9407,9 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       specializationArtifact?}
     modifyEnv fun env => witnessRegistry.addEntry env {
       circuitName := fullName, sourceName, exportName, outputName, observationArtifact?}
-    modifyEnv fun env => checkedWitnesses.modifyState env (·.insert fullName compiled)
 
 @[command_elab witnessCircuitCommand] unsafe def elabWitnessCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness_circuit $name:ident from $source:ident entry $exportName:str
       $[expose $exposure:ident]?) => do
@@ -9412,14 +9417,13 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       unless option.getId == `checkedCircuit do
         throwErrorAt option "expected 'checkedCircuit' after 'expose'"
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
-    -- Direct program declarations already have a checked circuit. Quote it once
-    -- so proofs reduce the same value without evaluating the host compiler.
     registerWitnessCircuit name sourceName exportName.getString
       (useCheckedCircuitValue := Bool.true)
   | _ => throwUnsupportedSyntax
 
 @[command_elab genericWitnessCircuitCommand] unsafe def elabGenericWitnessCircuit :
     CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness_circuit $name:ident from generic($source:ident) entry $exportName:str) => do
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -9519,8 +9523,8 @@ unsafe def rebuildModuleBuild (buildInfo : ModuleBuildInfo) : CommandElabM Modul
     | .error diagnostic => failDisclosure diagnostic
     let circuit ← match source.kind with
       | .witness => do
-        match Witness.compile program source.outputName source.outputName with
-        | .ok compiled => pure compiled.circuit
+        match Witness.prepare program source.outputName source.outputName with
+        | .ok prepared => pure prepared.circuit
         | .error diagnostic => failDisclosure diagnostic *> throwError "module witness compilation failed"
       | .circuit =>
         match Helpers.compile program source.outputName with
@@ -9603,7 +9607,7 @@ private def moduleCircuitBodyTerm (source : Modules.ModuleCircuitSource)
   let outputName := stringTerm source.outputName
   match source.kind with
   | .witness =>
-    `(match Noctium.Witness.compile $program $outputName $outputName with
+    `(match Noctium.Witness.prepare $program $outputName $outputName with
       | .ok value => value.circuit
       | .error _ => {name := $outputName, inputs := [], outputs := [], constraints := []})
   | .circuit =>
@@ -9635,6 +9639,7 @@ scoped syntax (name := moduleTypeCommand) "noctium_module_type" ident "from" ide
   "with" str "," str : command
 
 @[command_elab moduleTypeCommand] unsafe def elabModuleType : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_module_type $binding:ident from $requestSource:ident with $viewName:str, $memberName:str) => do
     let aliasName := (← getCurrNamespace) ++ binding.getId.eraseMacroScopes
@@ -9668,6 +9673,7 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
   "from" ident : command
 
 @[command_elab moduleContractCommand] unsafe def elabModuleContract : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_module_contract $name:ident from $requestSource:ident) => do
     let requestName ← liftCoreM <| resolveGlobalConstNoOverload requestSource
@@ -9711,8 +9717,6 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
           circuitName := Name.str .anonymous circuitInfo.source.outputName
           sourceName := circuitInfo.programName
           exportName := circuitInfo.source.outputName}
-    -- Use a closed term for the supported cell fragment. Keep witness and
-    -- other module declarations on the existing specialization path.
     let quoted := if builtModule.circuits.all (·.source.kind == .circuit) then
         Authoring.QuoteModule.contractValue? builtModule.contract
       else none

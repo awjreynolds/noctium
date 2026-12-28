@@ -1,0 +1,66 @@
+import Noctium.Compile.Witness
+
+open Noctium Noctium.Helpers
+
+private def ledger : List StateDecl := [{name := "balance", kind := .cell .native}]
+
+private def program : Program := {
+  ledger
+  witnesses := [{
+    name := "derive", operation := "noctium.derive.v1", capability := "derive"
+    parameters := [{name := "balance", type := .scalar .native}], result := .scalar .native}]
+  declarations := [{
+    id := ⟨0, 0⟩, name := "advance"
+    body := [
+      .readCell "balance" "before" .native,
+      .bind "delta" (.scalar .native) (.witnessCall "derive-one" "derive" [.ref "before"]),
+      .writeCell "balance" .native (.disclose {} (.ref "delta")),
+      .bind "last" (.scalar .native) (.witnessCall "derive-two" "derive" [.ref "delta"]),
+      .assert (.eq (.ref "last") (.native 1)),
+      .assert (.eq (.ref "last") (.native 1)),
+      .return none]}]
+  exports := [{name := "advance", target := ⟨0, 0⟩}]}
+
+private def calls (compiled : Witness.Compiled) : List (Option String × Option Nat × Bool) :=
+  match compiled.binding.getObjVal? "ledgerCalls" >>= Lean.Json.getArr? with
+  | .error _ => []
+  | .ok rows => rows.toList.map fun row =>
+    ((row.getObjValAs? String "ordinal").toOption, (row.getObjValAs? Nat "operationEnd").toOption,
+      (row.getObjVal? "read").toOption.any (· != .null))
+
+private def boundaries (entry : Entrypoint) : List (Option Nat) :=
+  match Backend.Impact.lowerWithEffectBoundaries ledger entry with
+  | .ok (_, ends) => [ends[0]?, ends[2]?]
+  | .error _ => []
+
+private def relation (rewrites : Backend.Zkir.Rewrites) (entry : Entrypoint) : Option Lean.Json :=
+  (Backend.Zkir.lowerEntrypoint ledger entry rewrites).toOption
+
+private def compiled (rewrites : Backend.Zkir.Rewrites) : Option (Entrypoint × Witness.Compiled) :=
+  match Witness.compileStateEntrypointWithWitness program "advance" ledger "Vault.advance" rewrites with
+  | .ok (entry, some witness) => some (entry, witness)
+  | _ => none
+
+#guard [.disabled, .rangeAndAssertions].all fun rewrites => match compiled rewrites with
+  | none => false
+  | some (entry, witness) =>
+    entry.circuit.name == "Vault.advance" && witness.circuit.name == "Vault.advance" &&
+    (calls witness).map (·.2.1) == boundaries entry &&
+    (calls witness).map (·.2.2) == [true, false] &&
+    (calls witness).map (·.1) == [some "0", some "2"] &&
+    (witness.binding.getObjVal? "nativeRelation").toOption == relation rewrites entry &&
+    (witness.plan.getObjValAs? String "binding").toOption == some (witness.binding.compress ++ "\n")
+#guard (compiled .disabled).map (·.2.binding) != (compiled .rangeAndAssertions).map (·.2.binding)
+
+private def prepared? : Option Witness.PreparedEntrypoint :=
+  (Witness.prepareLedger program "advance" ledger).toOption
+
+private def refusal (operations : Nat) (ends : List Nat) : Option String := do
+  match Witness.bindLedger (← prepared?) .null operations ends with
+  | .ok _ => none
+  | .error diagnostic => some diagnostic.message
+
+#guard refusal 2 [1, 1, 2] == none
+#guard refusal 2 [1, 1] == some "ledger callback operation boundary is absent"
+#guard refusal 2 [0, 0, 2] == some "ledger callback operation boundary is invalid"
+#guard refusal 2 [1, 1, 3] == some "ledger callback operation boundary is invalid"

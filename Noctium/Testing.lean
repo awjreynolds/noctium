@@ -1,4 +1,5 @@
 import Noctium.EntryPointHash
+import Noctium.Compile.Witness
 import Noctium.Frontend
 
 namespace Noctium.Testing

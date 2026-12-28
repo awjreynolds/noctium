@@ -1,6 +1,6 @@
+import Noctium.Compile.Witness
 import Noctium.Frontend
 import Noctium.Verification.HelperCertificate
-
 /-!
 Helper calls, loops and aggregates in one compiled contract. Each entrypoint is
 checked against the helper program it came from. The runs below execute both, and

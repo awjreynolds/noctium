@@ -1,5 +1,5 @@
+import Noctium.Compile.Witness
 import Noctium.Frontend
-
 open scoped Noctium
 
 private def readablePlanBody (plan : Lean.Json) : String := Id.run do

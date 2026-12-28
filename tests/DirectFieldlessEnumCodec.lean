@@ -1,6 +1,6 @@
+import Noctium.Compile.Witness
 import Noctium.Authoring
 import Noctium.Backend.Zkir
-
 open scoped Noctium
 open Noctium
 open Noctium.Helpers

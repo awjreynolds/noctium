@@ -1,8 +1,8 @@
+import Noctium.Backend.Zkir
 import Noctium.Frontend
 import Noctium.Backend.NativeMeaning
 import Noctium.Backend.NativeProducer
 import Noctium.Disclosure
-
 open scoped Noctium
 open Noctium
 

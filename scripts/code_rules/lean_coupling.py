@@ -25,7 +25,8 @@ EXCEPTIONS = "scripts/code_rules/import-exceptions.json"
 
 AREAS = {
     "Base": (
-        *("Noctium.ArtifactRole", "Noctium.EntryPointHash", "Noctium.Evaluation", "Noctium.Field"),
+        *("Noctium.ArtifactRole", "Noctium.AsciiNames", "Noctium.EntryPointHash"),
+        *("Noctium.Evaluation", "Noctium.Field"),
         *("Noctium.Foreign", "Noctium.Installation", "Noctium.Merkle", "Noctium.PlanFields"),
         *("Noctium.RustBinding", "Noctium.ScalarPolicy", "Noctium.StateLayout", "Noctium.Target"),
         "Noctium.TypeScriptBinding",
@@ -45,7 +46,7 @@ AREAS = {
     "Witness": ("Noctium.Witness",),
     "Authoring": ("Noctium.Authoring",),
     "Frontend": ("Noctium.Frontend",),
-    "Compiler": ("Noctium.Cli", "Noctium.Compiler", "Noctium.Testing"),
+    "Compiler": ("Noctium.Cli", "Noctium.Compile", "Noctium.Compiler", "Noctium.Testing"),
     "Verification": ("Noctium.Verification",),
 }
 AUDIT = "Noctium.Verification"
@@ -86,7 +87,7 @@ DIRECTIONS = (
     Direction(("IR",), ("Semantics",), "the IR does not know its evaluator"),
     Direction(
         ("IR", "Semantics", "Helpers", "Witness", "Frontend", "Authoring"),
-        ("Backend",),
+        ("Backend", "Compiler"),
         "what comes before the back end does not know it",
     ),
     Direction(("Frontend",), ("Authoring",), "the authoring forms build on the front end"),

@@ -1,5 +1,5 @@
 {
-  "sources": "40b8234a6df888d49b278c0ad106818374b2209fa02f9937bacd1dd2248dc125",
+  "sources": "4b1d5334e76767ba3b5776f573c5adabc6f6a76032f8c4a8b2a9acea85bef55b",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
@@ -57,7 +57,7 @@
     "docs/development/caller-artifact-comparison.md": "1bddcfc7777b8ca0bdb504a167807639a4cddff57cd16139088924466ff62d77",
     "docs/development/checkpoint-artifact-comparison.md": "a8950f47d70698a505c23143f430cfa54b961b1c338533c078514ae30c50e38b",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "9d34843a2b8777a2ed9b04e610ca7fdefb7ebcec939172d24605b8a686ad001b",
+    "docs/development/code-rules.md": "de7d6b30e99927e440ddc5cd63acdb617dab28fd7ecdacb7e4a226d50551640e",
     "docs/development/committed-returns.md": "e7b810e2b10017619651bd84195be929b496e06579f59b815d0a6dd0a20d0be5",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "3a83d22615a21fcad8abfea81b98865be6e3f725b4fcdde67c4d8a6cab531c8e",
@@ -806,7 +806,7 @@
     "tests/mixed-sequence-join-selected-arm-evidence.txt": "e3262aedf8cfc7efe00d4c29d7f8c42bd349d77d39f8dc2bbb21666c297bf88a",
     "tests/mutual-helper-recursion-diagnostics.json": "05e384afcb2b51a3ef3392e8fb34d02072e633b8850e6cacebb19cbe49c19754",
     "tests/narrow-byte-packing-evidence.json": "ca5d358694ae2fb5614f0d4d43df5c0d0db41656bd270e57cadd75985748888c",
-    "tests/operation-sequences/Sequences.lean": "d211442d597f062e6014fc9b216a13ec11ebdfb20430bc65d5f31da95b3c502c",
+    "tests/operation-sequences/Sequences.lean": "a39eba8a37ed257034165c366efd9ceb3f1771a81c703929eea6b282ccf3a94b",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "f22bd71dc9b302d1b8d07be41f661690e2291a936dcfab353e6afd26ea23c677",
     "tests/project-dishonest.json": "03cc893e558bf287f784cc9060fe0bb0a69d773f75c0f7026008fd46f3f48e43",
@@ -3265,7 +3265,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "204ff719dc677587677a0476778221ef9facad1f29487059c73ff6395d13d646"
+      "digest": "1005b6b3f6f144b3084438b06b0598c00d08ee4b062b8ae2d5e9027d91f80f39"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

@@ -504,7 +504,7 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("OneOwnerNestedRecordList", "nested named records require a root List or one-owner Bytes32 List"),
     ("NamedCompositeConstructor", "unknown constructor record pattern field '{key}'"),
     ("Initialization", "constructor witness result type mismatch", "throwErrorAt source \"«HERE»\"\n  unless exported.compositeInputs.isEmpty && exported.inputs.length == declaration.parameters.length do"),
-    ("Initialization", "constructor witness requires matching public scalar parameters", "throwErrorAt source \"«HERE»\"\n  let compiled ← match Witness.compile program info.exportName circuitName.toString info.outputName with"),
+    ("Initialization", "constructor witness requires matching public scalar parameters", "throwErrorAt source \"«HERE»\"\n  let prepared ← match Witness.prepare program info.exportName circuitName.toString info.outputName with"),
     ("ConstructorCaller", "duplicate constructor binding '{name}'"),
     ("ConstructorMerkle", "insertField requires a Native MerkleTree leaf", "throwErrorAt id \"«HERE»\""),
     ("ConstructorBytePattern", "byte constructor patterns require a fixed Bytes parameter", "| throwErrorAt parameter \"«HERE»\""),
