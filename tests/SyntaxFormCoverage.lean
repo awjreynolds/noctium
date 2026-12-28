@@ -185,32 +185,23 @@ private def walks : List Walk := [
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `expression
     default := "refused with a message"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssert(_,_)", "nlexprAssertThenAssertUnit_(_)",
-      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprDo_Return_End",
-      "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprWitness_(_)", "ordinaryTupleProjectionSyntax",
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
       "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `leafTrace
     default := "an undetermined leaf"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssertThenAssertUnit_(_)", "nlexprDo_Return_End",
-      "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprWitness_(_)", "solidityEquality"] },
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `hasPartialScalar
     default := "a total expression"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssert(_,_)", "nlexprAssertThenAssertUnit_(_)",
-      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprDo_Return_End",
-      "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprWitness_(_)", "nlexpr_",
-      "ordinaryTupleProjectionSyntax", "solidityEquality"] },
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Authoring, function := `lowerExpr
     default := "refused with a message"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])",
-      "nlexprCallCommitment(_,_,_,[_],[_])", "nlexprCallCommitment(_,_,_,_,[_],[_])",
-      "nlexprCopyValue(_)", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
-      "ordinaryTupleProjectionSyntax", "solidityEquality"] },
+      "infixSubtraction", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `circuitSourceExpression
     default := "handed to `expression`, or refused if it uses a nominal UInt"
     handled := .only [

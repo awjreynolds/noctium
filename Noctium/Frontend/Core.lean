@@ -16,6 +16,7 @@ import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
 import Noctium.Frontend.Core.Expression.Aggregates
 import Noctium.Frontend.Core.Expression.Bytes
+import Noctium.Frontend.Core.Expression.Control
 import Noctium.Frontend.Core.Expression.Curves
 import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
@@ -83,11 +84,6 @@ initialize circuitRegistry : SimplePersistentEnvExtension CircuitInfo (Array Cir
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
   }
-initialize contractRegistry : SimplePersistentEnvExtension Name (Array Name) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
 initialize migrationRegistry : SimplePersistentEnvExtension Name (Array Name) ←
   registerSimplePersistentEnvExtension {
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
@@ -143,18 +139,6 @@ private def sameCallInterfaceShape (expected actual : CallInterface) : _root_.Bo
     actual.argumentFields.map (fun (name, _) => actual.argumentNominalFields.lookup name) &&
   expected.resultFields.map (fun (name, _) => expected.resultNominalFields.lookup name) ==
     actual.resultFields.map (fun (name, _) => actual.resultNominalFields.lookup name)
-
-private structure InterfaceImplementation where
-  contract : Name
-  interface : Name
-  deriving Inhabited
-
-initialize interfaceImplementationRegistry : SimplePersistentEnvExtension
-    InterfaceImplementation (Array InterfaceImplementation) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
 
 initialize controlRegistry : SimplePersistentEnvExtension Name (Array Name) ←
   registerSimplePersistentEnvExtension {
@@ -743,77 +727,10 @@ private partial def stringListTerm : List (TSyntax `term) → CommandElabM (TSyn
     let tail ← stringListTerm rest
     `($value :: $tail)
 
-private def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
-  let fileMap ← getFileMap
-  let pos := fileMap.toPosition (stx.getPos?.getD 0)
-  let file ← getFileName
-  `({ file := $(stringTerm file), line := $(natTerm pos.line),
-      column := $(natTerm (pos.column + 1)) : Noctium.SourceSpan })
-
 private partial def syntaxIdentifiers : Syntax → List String
   | .ident _ _ name _ => [name.toString]
   | .node _ _ children => children.toList.flatMap syntaxIdentifiers
   | _ => []
-
-private def callExpressions (role : String) (ordered : List (String × Ty))
-    (groups : List (String × List (String × Ty)))
-    (values : Array (TSyntax `nlcallvalue)) (site : Syntax) :
-    CommandElabM (List (String × TSyntax `nlexpr × Ty)) := do
-  let mut views := groups
-  let grouped := views.flatMap fun (_, fields) => fields.map Prod.fst
-  let mut scalars := ordered.filter fun (name, _) => !grouped.contains name
-  let mut supplied := []
-  for result in values do
-    match result with
-    | `(nlcallvalue| $label:ident := fields($values,*)) =>
-      let labelName := label.getId.toString
-      let some fields := views.lookup labelName
-        | throwErrorAt label "unknown or repeated aggregate call {role} '{labelName}'"
-      if fields.length != values.getElems.size then
-        throwErrorAt result "callCommitment field count does not match aggregate {role} '{labelName}'"
-      supplied := supplied ++ ((fields.zip values.getElems.toList).map fun ((name, ty), expr) =>
-        (name, expr, ty))
-      views := views.filter (·.1 != labelName)
-    | `(nlcallvalue| $value:nlexpr) =>
-      let (name, ty) :: rest := scalars
-        | throwErrorAt site "callCommitment {role} count does not match the callee"
-      supplied := (name, value, ty) :: supplied
-      scalars := rest
-    | _ => throwErrorAt result "unsupported call value"
-  unless views.isEmpty && scalars.isEmpty do
-    throwErrorAt site "callCommitment {role} count does not match the callee"
-  ordered.mapM fun (name, _) => do
-    let some (value, ty) := supplied.lookup name
-      | throwErrorAt site "missing committed {role} field '{name}'"
-    pure (name, value, ty)
-
-private def commitmentHashWith (env : Bindings)
-    (expected : TSyntax `nlexpr → Ty → Option Name → Option NominalUIntType →
-      CommandElabM (TSyntax `term))
-    (interface : CallInterface) (opening : TSyntax `nlexpr)
-    (inputs outputs : Array (TSyntax `nlcallvalue)) (stx : TSyntax `nlexpr) :
-    CommandElabM (Ty × TSyntax `term) := do
-  unless interface.argumentNominalFields.isEmpty && interface.resultNominalFields.isEmpty do
-    throwErrorAt stx "nominal Field interface values are unsupported in callCommitment"
-  let arguments ← callExpressions "argument" interface.argumentFields interface.argumentViews inputs stx
-  let results ← callExpressions "result" interface.resultFields interface.resultViews outputs stx
-  let argumentPayload := arguments.map fun (name, value, ty) =>
-    (value, ty, interface.argumentContractRefs.lookup name,
-      interface.argumentNominalUInts.lookup name)
-  let resultPayload := results.map fun (name, value, ty) =>
-    (value, ty, interface.resultContractRefs.lookup name,
-      interface.resultNominalUInts.lookup name)
-  let payload := [(opening, Ty.native, none, none)] ++ argumentPayload ++ resultPayload
-  let values ← payload.mapM fun (part, ty, contractRef, nominalUInt) =>
-    return (← expected part ty contractRef nominalUInt, ty)
-  let rec bindFields (index : Nat) (fields : List (TSyntax `term)) :
-      List (TSyntax `term × Ty) → CommandElabM (Unit × TSyntax `term)
-    | [] => return ((), ← `(Noctium.Expr.transientHash (List.flatten [$(fields.toArray),*])))
-    | (value, ty) :: rest =>
-      bindExpression env s!"_noctium_call_{index}_0" ty value (fields ++ rest.map (·.1))
-        fun reference => do
-          bindFields (index + 1) (fields ++ [← `(Noctium.Expr.nativeCallFields $reference)]) rest
-  return (.native, (← bindFields 0 [] values).2)
 
 /-- A new partial scalar operation must execute even beneath a total wrapper.
 Mark every subtraction conservatively, including total native-field subtraction. -/
@@ -823,98 +740,19 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | some (.bytes form) => bytesMayFail hasPartialScalar form
   | some (.curve form) => curveMayFail hasPartialScalar form
   | some (.hash form) => hashMayFail hasPartialScalar form
-  | some (.aggregate _) => Bool.false
-  | none =>
-  match stx with
-  | `(nlexpr| assert($_:nlexpr, $_:str, $_:nlexpr)) => Bool.true
-  | `(nlexpr| let $_:ident := $value:nlexpr in $body:nlexpr) =>
-    hasPartialScalar value || hasPartialScalar body
-  | `(nlexpr| disclose($value)) => hasPartialScalar value
-  | `(nlexpr| copyValue($value)) => hasPartialScalar value
-  | `(nlexpr| callCommitment($_:ident, $_:str, $opening, [$inputs,*], [$outputs,*]))
-  | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $opening, [$inputs,*], [$outputs,*])) =>
-    let partialValue (value : TSyntax `nlcallvalue) :=
-      match value with
-      | `(nlcallvalue| $value:nlexpr) => hasPartialScalar value
-      | `(nlcallvalue| $_:ident := fields($values,*)) => values.getElems.any hasPartialScalar
-      | _ => Bool.true
-    hasPartialScalar opening || inputs.getElems.any partialValue || outputs.getElems.any partialValue
-  | _ => Bool.false
+  | some (.control form) => controlMayFail hasPartialScalar form
+  | some (.aggregate _) | none => Bool.false
 
 private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     CommandElabM (Ty × TSyntax `term) := do
-  if let some form := readForm stx then
-    return ← match form with
-      | .number form => lowerNumber (expression env) env stx form
-      | .bytes form => lowerBytes (expression env) stx form
-      | .curve form => lowerCurve (expression env) env stx form
-      | .hash form => lowerHash (expression env) stx form
-      | .aggregate form => lowerAggregate stx form
-  match stx with
-  | `(nlexpr| $id:ident) =>
-    match env.find? (fun p => p.1 == id.getId.toString) with
-    | some (_, ty, value) => pure (ty, value)
-    | none => throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
-    let (valueTy, value) ← expression env value
-    let sourceName := id.getId.toString
-    bindExpression env sourceName valueTy value [] fun reference =>
-      expression ((sourceName, valueTy, reference) :: env) body
-  | `(nlexpr| assert($condition, $_:str, $body)) => do
-    let condition ← expected env condition .bool
-    let (bodyTy, body) ← expression env body
-    pure (bodyTy, ← `(Noctium.Expr.assertE $condition $body))
-  | `(nlexpr| disclose($value)) =>
-    let (ty, value) ← expression env value
-    pure (ty, ← `(Noctium.Expr.disclose $(← spanTerm stx) $value))
-  | `(nlexpr| copyValue($value)) => do
-    let (ty, value) ← expression env value
-    pure (ty, ← `(Noctium.Expr.copyValue $value))
-  | `(nlexpr| callCommitment($callee:ident, $interface:ident, $entrypoint:str,
-      $opening, [$inputs,*], [$outputs,*])) => do
-    let contract ← liftCoreM <| resolveGlobalConstNoOverload callee
-    let interfaceName ← liftCoreM <| resolveGlobalConstNoOverload interface
-    let implementations := interfaceImplementationRegistry.getState (← getEnv)
-    unless implementations.any (fun item =>
-        item.contract == contract && item.interface == interfaceName) do
-      throwErrorAt interface s!"contract '{contract}' does not implement interface '{interfaceName}'"
-    let interfaces := callInterfaceRegistry.getState (← getEnv)
-    let some interface := interfaces.find? (fun item =>
-        item.contract == interfaceName && item.operation == entrypoint.getString)
-      | throwErrorAt entrypoint s!"interface '{interfaceName}' has no entry '{entrypoint.getString}'"
-    commitmentHash env interface opening inputs.getElems outputs.getElems stx
-  | `(nlexpr| callCommitment($callee:ident, $entrypoint:str, $opening, [$inputs,*], [$outputs,*])) => do
-    let contract ← liftCoreM <| resolveGlobalConstNoOverload callee
-    let envState ← getEnv
-    unless (contractRegistry.getState envState).contains contract do
-      throwErrorAt callee "callCommitment requires a declared callee contract"
-    let interfaces := callInterfaceRegistry.getState envState
-    let some interface := interfaces.find? (fun item =>
-        item.contract == contract && item.operation == entrypoint.getString)
-      | throwErrorAt entrypoint "callCommitment requires a declared callee entrypoint"
-    commitmentHash env interface opening inputs.getElems outputs.getElems stx
-  | _ =>
-    if stx.raw[0].isIdent && stx.raw[1].isToken "(" then
-      let name := stx.raw[0].getId.toString
-      let hint := if name.toLower.contains "hash" then
-          "\nhelp: For a hash of Bytes32 use persistentHash32(...)."
-        else ""
-      throwErrorAt stx.raw[0] s!"Unknown function '{name}'.{hint}"
-    throwErrorAt stx "unsupported Noctium expression"
-where
-  expected (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) := do
-    lowerAs (expression env) stx ty
-  commitmentHash (env : Bindings) (interface : CallInterface)
-      (opening : TSyntax `nlexpr) (inputs outputs : Array (TSyntax `nlcallvalue))
-      (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) :=
-    if !interface.argumentContractRefs.isEmpty || !interface.resultContractRefs.isEmpty then
-      throwErrorAt stx
-        "typed contract reference values require an interface-based claimContractCall"
-    else if !interface.argumentNominalUInts.isEmpty || !interface.resultNominalUInts.isEmpty then
-      throwErrorAt stx "nominal UInt interface values require a typed contract reference"
-    else
-      commitmentHashWith env (fun value ty _ _ => expected env value ty)
-        interface opening inputs outputs stx
+  match readForm stx with
+  | some (.number form) => lowerNumber (expression env) env stx form
+  | some (.bytes form) => lowerBytes (expression env) stx form
+  | some (.curve form) => lowerCurve (expression env) env stx form
+  | some (.hash form) => lowerHash (expression env) stx form
+  | some (.aggregate form) => lowerAggregate stx form
+  | some (.control form) => lowerControl expression env stx form
+  | none => throwErrorAt stx "unsupported Noctium expression"
 
 private def checkedExpression (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) :
     CommandElabM (TSyntax `term) := do
@@ -1540,37 +1378,18 @@ private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
       throwErrorAt payload "fresh commitment payload requires direct circuit inputs"
   withRef value `(nlexpr| disclose($commitment))
 
-private abbrev NamedTraces := List (String × LeafTrace × Option Ty)
-
 /-- Follow the bytes of an address through the forms that return or move them. A form that
-computes a new value is raw. A form this function does not list is undetermined, so a new form
-cannot lose an address type without an error. -/
+computes a new value is raw. Broken syntax is undetermined. -/
 private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexpr) :
     CommandElabM (LeafTrace × Option Ty) := do
-  if let some form := readForm expression then
-    return ← match form with
-      | .number form => numberTrace (leafTrace scope) form
-      | .bytes form => bytesTrace (leafTrace scope) form
-      | .curve form => curveTrace (leafTrace scope) form
-      | .hash form => pure (hashTrace form)
-      | .aggregate form => aggregateTrace form
-  match expression with
-  | `(nlexpr| $name:ident) => pure ((scope.lookup name.getId.toString).getD (.raw, none))
-  | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) =>
-    leafTrace ((name.getId.toString, ← leafTrace scope value) :: scope) body
-  | `(nlexpr| disclose($value)) | `(nlexpr| copyValue($value))
-  | `(nlexpr| assumeFreshOpening($value)) | `(nlexpr| assert($_:nlexpr, $_:str, $value)) =>
-    leafTrace scope value
-  | _ => pure (if computesNumber expression then .raw else .undetermined, none)
-where
-  computesNumber (expression : TSyntax `nlexpr) : _root_.Bool :=
-    match expression with
-    | `(nlexpr| tupleAt($_:ident, $_:num)) | `(nlexpr| assert($_:nlexpr, $_:str))
-    | `(nlexpr| callCommitment($_:str, $_:nlexpr, [$_,*], [$_,*]))
-    | `(nlexpr| callCommitment($_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*]))
-    | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*])) =>
-      _root_.Bool.true
-    | _ => _root_.Bool.false
+  match readForm expression with
+  | some (.number form) => numberTrace (leafTrace scope) form
+  | some (.bytes form) => bytesTrace (leafTrace scope) form
+  | some (.curve form) => curveTrace (leafTrace scope) form
+  | some (.hash form) => pure (hashTrace form)
+  | some (.aggregate form) => aggregateTrace form
+  | some (.control form) => controlTrace leafTrace scope form
+  | none => pure (.undetermined, none)
 
 private def withContractAddresses (refs : List (String × Name)) (traces : List (String × LeafTrace)) :
     List (String × LeafTrace) :=
@@ -3190,22 +3009,17 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     | _ => throwErrorAt storage (mapError schema storage "membership requires a declared state map")
   | _ => throwErrorAt path "unsupported Noctium state query"
 
-private partial def typedClaimOperation (value : TSyntax `nlexpr) : Option String :=
-  match value with
-  | `(nlexpr| callCommitment($_:ident, $operation:str, $_, [$_,*], [$_,*])) => some operation.getString
-  | `(nlexpr| callCommitment($_:ident, $_:ident, $operation:str, $_, [$_,*], [$_,*])) =>
-    some operation.getString
-  | `(nlexpr| disclose($inner)) => typedClaimOperation inner
+private partial def claimedCommitment (value : TSyntax `nlexpr) :
+    Option (CallCommitment (TSyntax `nlexpr) × TSyntax `nlexpr) :=
+  match readControl value with
+  | some (.commitment form) => some (form, value)
+  | some (.disclose value) => claimedCommitment value
   | _ => none
 
-private partial def typedClaimCall (value : TSyntax `nlexpr) :
-    Option (String × TSyntax `nlexpr × Array (TSyntax `nlcallvalue) ×
-      Array (TSyntax `nlcallvalue) × TSyntax `nlexpr) :=
-  match value with
-  | `(nlexpr| callCommitment($operation:str, $opening, [$inputs,*], [$outputs,*])) =>
-    some (operation.getString, opening, inputs.getElems, outputs.getElems, value)
-  | `(nlexpr| disclose($inner)) => typedClaimCall inner
-  | _ => none
+private def claimsByReference (value : TSyntax `nlexpr) : _root_.Bool :=
+  match claimedCommitment value with
+  | some ({callee := .reference, ..}, _) => Bool.true
+  | _ => Bool.false
 
 private partial def wrapClaimDisclosures (source : TSyntax `nlexpr)
     (value : TSyntax `term) : CommandElabM (TSyntax `term) := do
@@ -3722,25 +3536,26 @@ private def elaborateEffect (schema : List (String × StateKind))
       let targetInterface ← checkedContractRef state.contractRefBindings address
       let (operation, commitment) ← match targetInterface with
         | some interfaceName => do
-          let some (operation, opening, inputs, outputs, call) := typedClaimCall payload
+          let some (form@{callee := .reference, ..}, call) := claimedCommitment payload
             | throwErrorAt payload "typed contract references require callCommitment(\"operation\", opening, [arguments], [results])"
+          let operation := form.operation.getString
           let methods ← interfaceMethods interfaceName
           let some method := methods.find? (·.operation == operation)
             | throwErrorAt call s!"contract interface '{interfaceName}' has no entry '{operation}'"
           if method.argumentViews.isEmpty && method.resultViews.isEmpty && method.resultFields.length ≤ 1 then
             throwErrorAt payload "use call target.method(arguments) for a typed scalar call"
-          let (_, commitment) ← commitmentHashWith state.env
+          let (_, commitment) ← commitmentHash state.env
             (fun value ty contractRef nominalUInt =>
               checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
                 value {type := ty, contractRef, nominalUInt})
-            method opening inputs outputs call
+            method form call
           pure (operation, ← wrapClaimDisclosures payload commitment)
         | none => do
-          if (typedClaimCall payload).isSome then
+          if claimsByReference payload then
             throwErrorAt payload "interface callCommitment requires a typed contract reference"
-          let some operation := typedClaimOperation payload
+          let some (form, _) := claimedCommitment payload
             | throwErrorAt payload "two-argument claimContractCall requires callCommitment, optionally wrapped in disclose"
-          pure (operation, ← checkedExpression state.env payload .native)
+          pure (form.operation.getString, ← checkedExpression state.env payload .native)
       let address ← checkedExpression state.env address (.bytes 32)
       let digest ← natListTerm (EntryPointHash.hash operation)
       let term ← `(Noctium.Effect.claimContractCall $address (Noctium.Expr.bytes32Literal $digest) $commitment)
@@ -3750,7 +3565,7 @@ private def elaborateEffect (schema : List (String × StateKind))
       state := {state with rawClaim := _root_.Bool.true}
       if (← checkedContractRef state.contractRefBindings address).isSome then
         throwErrorAt address "typed contract references require the interface-based claimContractCall form"
-      if (typedClaimCall commitment).isSome then
+      if claimsByReference commitment then
         throwErrorAt commitment "interface callCommitment requires a typed contract reference"
       let address ← checkedExpression state.env address (.bytes 32)
       let entryPointHash ← checkedExpression state.env entryPointHash (.bytes 32)

@@ -419,6 +419,8 @@ instance : Nonempty LowerContext := ⟨{
   programName := "", callPrefix := "", env := []
   lower := fun _ _ _ => throwUnsupportedSyntax}⟩
 
+abbrev LowerScope := (callPrefix : String) → SurfaceEnv → LowerContext
+
 def lowerArms (context : LowerContext) (expected : Option ResultType)
     (yes no : TSyntax `nlexpr) : ExprM (Lowered × Lowered) := do
   let before ← get

@@ -28,6 +28,7 @@ def statusWire : Helpers.Wire.Codec :=
 def otherWire : Helpers.Wire.Codec :=
   {payload := .enumeration "FormCases.Other.Status", frameBytes := 2, composites}
 def flagsWire : Helpers.Wire.Codec := {payload := .vector 2 (.scalar .bool), frameBytes := 2}
+def noneWire : Helpers.Wire.Codec := {payload := .vector 0 (.scalar .native), frameBytes := 0}
 def eitherWire : Helpers.Wire.Codec := Helpers.Wire.either "FormCases.Either" pairWire flagsWire
 
 noctium_circuit peerInputs where
@@ -53,6 +54,9 @@ noctium_function helper(value : UInt 8) : UInt 8 where
   return value
 end
 noctium_witness lookup(value : Native) : Native
+noctium_witness accept(values : Payload noneWire) : Native
+noctium_witness level(score : FormCases.Score) : FormCases.Score
+noctium_witness ready(flags : Payload flagsWire, pair : Payload pairWire) : Bool
 
 structure Outcome where
   failed : _root_.Bool
@@ -161,7 +165,7 @@ private def authored (name : Ident) (inputs : Array (TSyntax `form_input))
   let statements := inputs ++ last
   caseRecord name (← `(noctium_witness_circuit $name:ident
       using $(mkIdent `pairWire), $(mkIdent `statusWire), $(mkIdent `otherWire),
-        $(mkIdent `flagsWire), $(mkIdent `eitherWire) with $(mkIdent `helper) where
+        $(mkIdent `flagsWire), $(mkIdent `eitherWire), $(mkIdent `noneWire) with $(mkIdent `helper) where
       $statements:noctium_witness_statement*
     end))
 

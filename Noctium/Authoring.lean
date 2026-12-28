@@ -1,6 +1,7 @@
 import Noctium.Frontend.Core
 import Noctium.Authoring.Expression.Aggregates
 import Noctium.Authoring.Expression.Bytes
+import Noctium.Authoring.Expression.Control
 import Noctium.Authoring.Expression.Curves
 import Noctium.Authoring.Expression.Hashes
 import Noctium.Authoring.Expression.Number
@@ -88,13 +89,6 @@ def ObservationMetadata.toJson (metadata : ObservationMetadata) : Json := Json.m
 
 initialize noctiumPrivateStateRegistry : SimplePersistentEnvExtension
     Noctium.Authoring.PrivateStateSchema (Array Noctium.Authoring.PrivateStateSchema) ←
-  registerSimplePersistentEnvExtension {
-    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
-    addEntryFn := Array.push
-  }
-
-initialize noctiumWitnessSignatureRegistry : SimplePersistentEnvExtension
-    Noctium.Helpers.WitnessSignature (Array Noctium.Helpers.WitnessSignature) ←
   registerSimplePersistentEnvExtension {
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
@@ -193,46 +187,6 @@ private def AuthoredOutput.bindingName (item : AuthoredOutput) : String :=
 private def AuthoredOutput.layoutType (item : AuthoredOutput) : Types.CompositeType :=
   item.value.layoutType
 
-private def unresolvedIterationParameter (surfaceName : String) : ExprM String := do
-  let reference ← freshIterationRef "iteration-parameter"
-  modify fun state => {state with
-    iterationParameters := state.iterationParameters ++
-      [{reference, surfaceName, views := []}]}
-  pure reference
-
--- The partial checker sees each typed binding. Zero-length callbacks are never materialized.
-private def iterationViewBindings (parameters : List IterationParameter)
-    (refs : List String) : List Statement :=
-  (parameters.filter fun parameter => refs.contains parameter.reference).flatMap fun parameter =>
-    parameter.views.map fun (viewName, viewType) =>
-      .bind viewName viewType (.ref parameter.reference)
-
-private def retainIterationScope (parameters : List IterationParameter) (refs : List String) :
-    List IterationParameter :=
-  parameters.filter fun parameter => !refs.contains parameter.reference
-
-private structure CallbackParameter where
-  surfaceName : String
-  reference : String
-  type : Option ResultType
-
-private def prepareCallbackParameters (parameters : List (TSyntax `ident))
-    (types : List (Option ResultType)) : ExprM (List CallbackParameter) := do
-  let mut bindings : List CallbackParameter := []
-  for (parameter, type) in parameters.zip types do
-    let surfaceName := parameter.getId.toString
-    match type with
-    | some type =>
-      bindings := bindings ++ [⟨surfaceName, surfaceName, some type⟩]
-    | none =>
-      let reference ← unresolvedIterationParameter surfaceName
-      bindings := bindings ++ [⟨surfaceName, reference, none⟩]
-  pure bindings
-
-private def callbackSurfaceEnv (bindings : List CallbackParameter) : SurfaceEnv :=
-  bindings.map fun binding =>
-    (binding.surfaceName, binding.type.getD .unit, .ref binding.reference, (none, none), [])
-
 private def stringTerm (value : String) : TSyntax `term := ⟨Syntax.mkStrLit value⟩
 private def natTerm (value : Nat) : TSyntax `term := ⟨Syntax.mkNumLit (toString value)⟩
 
@@ -244,13 +198,6 @@ private partial def quoteByteLeaves : List String → CommandElabM (TSyntax `ter
   | names => do
     let (left, right) := names.splitAt (names.length / 2)
     `(Noctium.Expr.concatBytes $(← quoteByteLeaves left) $(← quoteByteLeaves right))
-
-private def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
-  let fileMap ← getFileMap
-  let pos := fileMap.toPosition (stx.getPos?.getD 0)
-  let file ← getFileName
-  `({ file := $(stringTerm file), line := $(natTerm pos.line),
-      column := $(natTerm (pos.column + 1)) : Noctium.SourceSpan })
 
 private partial def authoredAssertionDiagnostics (stx : Syntax) : CommandElabM (List AuthoredAssertionDiagnostic) := do
   let message? := match stx with
@@ -275,12 +222,6 @@ private def quoteSpan (span : SourceSpan) : CommandElabM (TSyntax `term) := do
     line := $(natTerm span.line),
     column := $(natTerm span.column) : Noctium.SourceSpan }))
 
-private def nominalUIntByName (name : String) : CommandElabM NominalUIntType := do
-  let registry := noctiumNominalUIntTypeRegistry.getState (← getEnv)
-  match registry.find? (·.2.name == name) with
-  | some (_, declaration) => pure declaration
-  | none => throwError m!"unknown nominal UInt identity '{name}'"
-
 private def sourceScalarTypeName (source : CircuitSourceType) : String :=
   match source.nominalUInt with
   | some declaration => declaration.name
@@ -303,20 +244,8 @@ private def resultTypeTerm : ResultType → CommandElabM (TSyntax `term)
   | .scalar ty => do `(Noctium.Helpers.ResultType.scalar $(← tyTerm ty))
   | .composite type => do `(Noctium.Helpers.ResultType.composite $(← compositeTypeTerm type))
 
-private def validIdentity (stx : Syntax) (value : String) : CommandElabM _root_.Unit :=
-  unless Helpers.validWitnessIdentifier value do
-    throwErrorAt stx s!"generated witness identity is invalid or too long: {value}"
-
 private def generatedName (base : Name) (suffix : String) : Name :=
   base ++ Name.str .anonymous suffix
-
-private def resolvedSurfaceName (id : TSyntax `ident) : CommandElabM String := do
-  let current := ((← getCurrNamespace) ++ id.getId).toString
-  let registry := noctiumWitnessSignatureRegistry.getState (← getEnv)
-  if registry.any (·.name == current) then return current
-  let direct := id.getId.toString
-  if registry.any (·.name == direct) then return direct
-  throwErrorAt id s!"unknown Noctium witness '{id.getId}'"
 
 private def privateStateSchema (schema : Name) (stx : Syntax) : CommandElabM PrivateStateSchema := do
   let registry := noctiumPrivateStateRegistry.getState (← getEnv)
@@ -325,13 +254,6 @@ private def privateStateSchema (schema : Name) (stx : Syntax) : CommandElabM Pri
   match registry.find? (·.name == schema.toString) with
   | some value => pure value
   | none => throwErrorAt stx s!"unknown private-state schema '{schema}'"
-
-private def witnessSignature (function : TSyntax `ident) : CommandElabM WitnessSignature := do
-  let registry := noctiumWitnessSignatureRegistry.getState (← getEnv)
-  let name ← resolvedSurfaceName function
-  match registry.find? (·.name == name) with
-  | some signature => pure signature
-  | none => throwErrorAt function s!"unknown Noctium witness '{function.getId}'"
 
 private def splitSchemaField (fieldPath : TSyntax `ident) : CommandElabM (Name × String) := do
   match fieldPath.getId with
@@ -407,130 +329,6 @@ private def quoteField (field : PrivateStateField) : CommandElabM (TSyntax `term
   `(Noctium.Authoring.PrivateStateField.mk $(stringTerm field.name)
     $(stringTerm field.key) $(stringTerm field.capability) $signature $codec)
 
-private def isMapExpression (stx : TSyntax `nlexpr) : _root_.Bool :=
-  match stx with
-  | `(nlexpr| map([$_,*], fun $_:ident* => $_)) => _root_.Bool.true
-  | _ => _root_.Bool.false
-
-private def isConditionalExpression (stx : TSyntax `nlexpr) : _root_.Bool :=
-  match stx with
-  | `(nlexpr| ite($_condition, $_yes, $_no))
-  | `(nlexpr| if $_condition then $_yes else $_no) => _root_.Bool.true
-  | _ => _root_.Bool.false
-
-private def aliasAfterBinding (aliases : List String) (binder : String)
-    (source : TSyntax `nlexpr) : List String :=
-  let sourceAliases := (resultReferenceNames source).any aliases.contains
-  let aliases := aliases.filter (· != binder)
-  if sourceAliases then binder :: aliases else aliases
-
-private def callbackExpectedSourceIndices
-    (steps : Array (TSyntax `noctium_callback_step)) (result : TSyntax `nlexpr) : List Nat := Id.run do
-  let mut pending := resultReferenceNames result
-  let mut selected : List Nat := []
-  for (step, index) in steps.toList.zipIdx.reverse do
-    let some (some binder, source) := callbackStep step | continue
-    let name := binder.getId.toString
-    if pending.contains name then
-      selected := index :: selected
-      pending := ((pending.filter (· != name)) ++ resultReferenceNames source).eraseDups
-  return selected.eraseDups
-
-private def callbackResultReferenceNames
-    (steps : Array (TSyntax `noctium_callback_step)) (source : TSyntax `nlexpr) : List String := Id.run do
-  let mut pending := resultReferenceNames source
-  for step in steps.toList.reverse do
-    let some (some binder, value) := callbackStep step | continue
-    let name := binder.getId.toString
-    if pending.contains name then
-      pending := ((pending.filter (· != name)) ++ resultReferenceNames value).eraseDups
-  return pending
-
-private partial def containsIdentifierName (names : List String) (stx : Syntax) : _root_.Bool :=
-  (stx.isIdent && names.contains stx.getId.toString) ||
-    stx.getArgs.any (containsIdentifierName names)
-
-private def expressionReturnsAlias (aliases : List String)
-    (stx : TSyntax `nlexpr) : _root_.Bool :=
-  (resultReferenceNames stx).any aliases.contains
-
-private partial def needsExpectedResult (stx : TSyntax `nlexpr) : _root_.Bool :=
-  if isMapExpression stx || isConditionalExpression stx then _root_.Bool.true
-  else
-    match stx with
-    | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) =>
-      if expressionReturnsAlias [id.getId.toString] body then needsExpectedResult value
-      else needsExpectedResult body
-    | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) =>
-      needsExpectedResult result || (callbackExpectedSourceIndices steps result).any fun index =>
-        match steps[index]? with
-        | some step => (callbackStep step).any fun
-          | (some _, value) => needsExpectedResult value
-          | _ => _root_.Bool.false
-        | none => _root_.Bool.false
-    | _ => _root_.Bool.false
-
-/-- Collect typed vector witness arguments that consume a lexical name or one of
-its direct aliases. The walk respects lexical scopes and masks shadowed names. -/
-private partial def expectedVectorWitnessArgumentsIn (aliases : List String)
-    (stx : TSyntax `nlexpr) : CommandElabM (List ResultType) := do
-  if aliases.isEmpty then return []
-  match stx with
-  | `(nlexpr| witness $function:ident($arguments:nlexpr,*)) => do
-    let directArguments := (arguments.getElems.toList.zipIdx).filterMap fun (argument, index) =>
-      if expressionReturnsAlias aliases argument then some index else none
-    let mut found := []
-    if !directArguments.isEmpty then
-      let signature ← witnessSignature function
-      for index in directArguments do
-        if let some parameter := signature.parameters[index]? then
-          match parameter.type with
-          | .composite (.vector ..) => found := found ++ [parameter.type]
-          | _ => pure ()
-    for argument in arguments.getElems do
-      found := found ++ (← expectedVectorWitnessArgumentsIn aliases argument)
-    pure found
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
-    let inValue ← expectedVectorWitnessArgumentsIn aliases value
-    let bodyAliases := aliasAfterBinding aliases (id.getId.toString) value
-    pure (inValue ++ (← expectedVectorWitnessArgumentsIn bodyAliases body))
-  | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) => do
-    let mut found := []
-    let mut localAliases := aliases
-    for step in steps do
-      let some (binder, value) := callbackStep step | continue
-      found := found ++ (← expectedVectorWitnessArgumentsIn localAliases value)
-      if let some binder := binder then
-        localAliases := aliasAfterBinding localAliases (binder.getId.toString) value
-    found := found ++ (← expectedVectorWitnessArgumentsIn localAliases result)
-    pure found
-  | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) => do
-    let mut found := []
-    for sequence in sequences.getElems do
-      found := found ++ (← expectedVectorWitnessArgumentsIn aliases sequence)
-    let bodyAliases := aliases.filter fun name =>
-      !parameters.toList.any (·.getId.toString == name)
-    found := found ++ (← expectedVectorWitnessArgumentsIn bodyAliases body)
-    pure found
-  | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) => do
-    let mut found ← expectedVectorWitnessArgumentsIn aliases initial
-    for sequence in sequences.getElems do
-      found := found ++ (← expectedVectorWitnessArgumentsIn aliases sequence)
-    let bodyAliases := aliases.filter fun name =>
-      !parameters.toList.any (·.getId.toString == name)
-    found := found ++ (← expectedVectorWitnessArgumentsIn bodyAliases body)
-    pure found
-  | _ => do
-    let mut found := []
-    for child in stx.raw.getArgs do
-      let childExpr : TSyntax `nlexpr := ⟨child⟩
-      found := found ++ (← expectedVectorWitnessArgumentsIn aliases childExpr)
-    pure found
-
-private def expectedVectorWitnessArguments (name : String)
-    (stx : TSyntax `nlexpr) : CommandElabM (List ResultType) :=
-  expectedVectorWitnessArgumentsIn [name] stx
-
 private def expectedVectorFromFollowingStatements (name : String)
     (following : List (TSyntax `noctium_witness_statement)) : CommandElabM (Option ResultType) := do
   let mut contexts : List ResultType := []
@@ -539,44 +337,14 @@ private def expectedVectorFromFollowingStatements (name : String)
     if aliases.isEmpty then break
     match statement with
     | `(noctium_witness_statement| let $id:ident $[: $type:nltype]? := $source:nlexpr) => do
-      contexts := contexts ++ (← expectedVectorWitnessArgumentsIn aliases source)
+      contexts := contexts ++ (← expectedVectorWitnessArguments aliases source)
       aliases := aliasAfterBinding aliases (id.getId.toString) source
     | `(noctium_witness_statement| output $_:ident $[: $type:nltype]? := $source:nlexpr) =>
-      contexts := contexts ++ (← expectedVectorWitnessArgumentsIn aliases source)
+      contexts := contexts ++ (← expectedVectorWitnessArguments aliases source)
     | _ => pure ()
   match contexts.eraseDups with
   | [type] => pure (some type)
   | _ => pure none
-
--- An unknown map result remains local to a shape comparison. In particular,
--- a typed use of a shadowing binding supplies no evidence for the outer map.
-private partial def hasShapeEqualityUse (aliases : List String) (stx : TSyntax `nlexpr) :
-    _root_.Bool :=
-  if aliases.isEmpty then _root_.Bool.false
-  else match stx with
-  | `(nlexpr| eq($left, $right)) =>
-    expressionReturnsAlias aliases left || expressionReturnsAlias aliases right ||
-      hasShapeEqualityUse aliases left || hasShapeEqualityUse aliases right
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) =>
-    hasShapeEqualityUse aliases value ||
-      hasShapeEqualityUse (aliasAfterBinding aliases id.getId.toString value) body
-  | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) => Id.run do
-    let mut localAliases := aliases
-    for step in steps do
-      let some (binder, value) := callbackStep step | continue
-      if hasShapeEqualityUse localAliases value then return _root_.Bool.true
-      if let some id := binder then
-        localAliases := aliasAfterBinding localAliases id.getId.toString value
-    return hasShapeEqualityUse localAliases result
-  | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) =>
-    sequences.getElems.any (hasShapeEqualityUse aliases) ||
-      hasShapeEqualityUse
-        (aliases.filter fun name => !parameters.toList.any (·.getId.toString == name)) body
-  | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) =>
-    hasShapeEqualityUse aliases initial || sequences.getElems.any (hasShapeEqualityUse aliases) ||
-      hasShapeEqualityUse
-        (aliases.filter fun name => !parameters.toList.any (·.getId.toString == name)) body
-  | _ => stx.raw.getArgs.any fun child => hasShapeEqualityUse aliases ⟨child⟩
 
 private def hasFollowingShapeEqualityUse (name : String)
     (following : List (TSyntax `noctium_witness_statement)) : _root_.Bool := Id.run do
@@ -608,426 +376,22 @@ private def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
     | `(noctium_callback_step| assert $condition:nlexpr, $_:str) => some (Surface.sourceText condition)
     | _ => none) stx.raw
 
-private def coerceSourceType (stx : Syntax) (value : Lowered)
-    (target : CircuitSourceType) : CommandElabM Lowered := do
-  unless value.nominalField == target.nominalFieldName do
-    throwErrorAt stx "nominal Field values require an explicit cast and must match the target type"
-  unless value.nominalUInt == target.nominalUInt do
-    throwErrorAt stx "nominal UInt values require an explicit cast and must match the target type"
-  let coerced ← coerce stx {value with nominalUInt := none, nominalField := none} target.type
-  pure {coerced with nominalUInt := target.nominalUInt, nominalField := target.nominalFieldName}
-
--- Payload parameters have structural codecs with no nominal UInt leaf labels.
-private def checkPayloadArgument (site : Syntax) (value : Lowered) : ExprM Unit := do
-  unless value.nominalUIntFields.isEmpty do
-    throwErrorAt site "Payload arguments cannot erase nominal UInt fields"
-
--- Convert only references after staging all arguments in source order. Staging
--- one argument in isolation would move its effects ahead of earlier siblings.
-private def lowerCallArguments (site : Syntax) (callPrefix : String) (env : SurfaceEnv)
-    (values : List Lowered) (targets : List ResultType) (allowDirect : _root_.Bool := _root_.Bool.false) :
-    ExprM (List Statement × List Helpers.Term × List (String × ResultType)) := do
-  for value in values do
-    if let .composite _ := value.type then checkPayloadArgument site value
-  if allowDirect && (values.zip targets).all (fun (value, target) =>
-      value.before.isEmpty && value.type == target) then
-    return ([], values.map (·.term), [])
-  let span ← liftM (spanValue site)
-  let (before, references, staged) ← stageIterationValues callPrefix env span values
-  let arguments ← ((values.zip references).zip targets).mapM fun ((value, reference), target) => do
-    match value.type, target with
-    | .composite source, .composite target => coerceAggregateReference site reference source target
-    | _, _ => pure reference
-  pure (before, arguments, staged)
-
-private def freshReadableLet (id : Ident) : ExprM String := do
-  let ordinal := (← get).nextLet
-  modify fun state => {state with nextLet := ordinal + 1}
-  pure s!"__noctium_let_{ordinal}_{id.getId}"
-
 private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEnv)
     (stx : TSyntax `nlexpr) (expected : Option ResultType := none)
     (allowShapeOnly : _root_.Bool := _root_.Bool.false) : ExprM Lowered := do
   if let some type := expected then
     if let some value ← lowerExpectedIterationRef env type stx then
       return value
-  if let some form := Surface.readForm stx then
-    let context := lowerContext programName callPrefix env
-    return ← match form with
-      | .number form => lowerNumber context expected stx form
-      | .bytes form => lowerBytes context stx form
-      | .curve form => lowerCurve context stx form
-      | .hash form => lowerHash context stx form
-      | .aggregate form => lowerAggregate context stx form
-  match stx with
-  | `(nlexpr| $id:ident) =>
-    match env.find? (fun value => value.1 == id.getId.toString) with
-    | some (_, type, term, (nominalUInt, nominalField), nominalUIntFields) =>
-      if let .ref refName := term then
-        let state ← get
-        if state.shapeOnlyRefs.contains refName then
-          unless allowShapeOnly && expected.isNone do
-            throwErrorAt id "empty map has no element type. Use a typed result context at its definition"
-          return {type, term, shapeOnly := _root_.Bool.true}
-        match state.iterationParameters.find? (·.reference == refName) with
-        | some parameter =>
-          match parameter.views with
-          | [(viewName, viewType)] => pure {type := viewType, term := .ref viewName}
-          | [] => throwErrorAt id (unresolvedIterationDiagnostic parameter.surfaceName)
-          | _ => throwErrorAt id s!"empty tuple item '{parameter.surfaceName}' has multiple inferred types. Use a typed binding"
-        | none => pure {type, term, nominalUInt, nominalField, nominalUIntFields}
-      else pure {type, term, nominalUInt, nominalField, nominalUIntFields}
-    | none => throwErrorAt id s!"unknown readable witness value '{id.getId}'"
-  | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) => do
-    let sequenceSources := sequences.getElems.toList
-    if sequenceSources.isEmpty then throwErrorAt stx "map requires at least one sequence"
-    let mut values := []
-    for source in sequenceSources do
-      values := values ++ [← lowerExpr programName callPrefix env source]
-    let sourceSpan ← liftM (spanValue stx)
-    let (before, terms, staged) ← stageIterationValues callPrefix env sourceSpan values
-    let program ← iterationProgram stx programName (values.flatMap (·.signatures))
-    let helperEnv := iterationEnvironment env staged (← get).iterationParameters
-    let elementTypes ← match Iteration.sequenceElementTypesWithLimits {}
-        program 0 helperEnv sourceSpan terms with
-      | .ok elementTypes => pure elementTypes
-      | .error diagnostic => throwErrorAt stx diagnostic.message
-    let sourceLength := values.head?.bind fun value =>
-      match value.type with
-      | .composite (.vector length _) | .composite (.bytes length)
-      | .scalar (.bytes length) => some length
-      | .composite (.tuple elements) => some elements.length
-      | _ => none
-    let expectedElement := match expected, sourceLength with
-      | some (.composite (.vector length element)), some sourceLength =>
-        if length == sourceLength then some (Helpers.resultTypeOfComposite element) else none
-      | _, _ => none
-    let parameterNames := parameters.toList
-    unless parameterNames.length == terms.length do
-      throwErrorAt stx "map callback parameter count must match its sequence count"
-    unless (parameterNames.map (·.getId.toString) |>.eraseDups).length == parameterNames.length do
-      throwErrorAt stx "duplicate iteration callback parameter"
-    modify fun state => {state with
-      iterationProgram := some program
-      requiresOutputViews := _root_.Bool.true}
-    let bindings ← prepareCallbackParameters parameterNames elementTypes
-    let callbackEnv := callbackSurfaceEnv bindings ++ env
-    let lowerCallback := fun expectedType =>
-      lowerExpr programName (callPrefix ++ ".map") callbackEnv body expectedType
-    let (callback, shapeOnly) ←
-      if allowShapeOnly && expected.isNone && sourceLength == some 0 &&
-          elementTypes.any Option.isNone then do
-        let beforeCallback ← get
-        let commandState ← liftM (get : CommandElabM Command.State)
-        try
-          pure (← lowerCallback none, _root_.Bool.false)
-        catch error =>
-          unless ← liftM (isUnresolvedIterationDiagnostic beforeCallback error) do throw error
-          modify fun _ => beforeCallback
-          liftM (modifyThe Command.State (fun _ => commandState) : CommandElabM Unit)
-          -- Unit is only a checkable result stand-in for code with zero calls.
-          pure (← lowerCallback (some .unit), _root_.Bool.true)
-      else pure (← lowerCallback expectedElement, _root_.Bool.false)
-    let callbackState ← get
-    let localRefs := bindings.filterMap fun binding =>
-      if binding.type.isNone then some binding.reference else none
-    let localViews := iterationViewBindings callbackState.iterationParameters localRefs
-    let retainedParameters := retainIterationScope callbackState.iterationParameters localRefs
-    modify fun state => {state with iterationParameters := retainedParameters}
-    let helperEnv := iterationEnvironment env staged retainedParameters
-    let operatorParameters := bindings.map fun binding =>
-      {name := binding.reference, type := none}
-    let operator := Iteration.Operator.anonymous
-      operatorParameters none
-      (localViews ++ callback.before ++ [.return (some callback.term)])
-    let program ← iterationProgram stx programName
-      (values.flatMap (·.signatures) ++ callback.signatures)
-    let (compiledProgram, term) ←
-      match Iteration.mapWithLimits {} program 0 helperEnv sourceSpan terms operator
-          (if shapeOnly then some .unit else expectedElement) with
-      | .ok result => pure result
-      | .error diagnostic => throwErrorAt stx diagnostic.message
-    let type ← match Helpers.inferWithLimits {} compiledProgram 0 helperEnv sourceSpan term with
-      | .ok value => pure value.ty
-      | .error diagnostic => throwErrorAt stx diagnostic.message
-    modify fun state => {state with
-      iterationProgram := some compiledProgram
-      iterationWitnesses := compiledProgram.witnesses
-      requiresOutputViews := _root_.Bool.true}
-    pure {
-      type, term, before, shapeOnly
-      signatures := uniqueWitnesses (values.flatMap (·.signatures) ++ callback.signatures)
-      witnessNames := (values.flatMap (·.witnessNames) ++ callback.witnessNames).eraseDups
-      generatedValidity :=
-        (values.flatMap (·.generatedValidity) ++ callback.generatedValidity).eraseDups
-    }
-  | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) => do
-    let sequenceSources := sequences.getElems.toList
-    if sequenceSources.isEmpty then throwErrorAt stx "fold requires at least one sequence"
-    let initial ← lowerExpr programName callPrefix env initial
-    let mut values := [initial]
-    for source in sequenceSources do
-      values := values ++ [← lowerExpr programName callPrefix env source]
-    let sourceSpan ← liftM (spanValue stx)
-    let (before, terms, staged) ← stageIterationValues callPrefix env sourceSpan values
-    let program ← iterationProgram stx programName (values.flatMap (·.signatures))
-    let helperEnv := iterationEnvironment env staged (← get).iterationParameters
-    let elementTypes ← match Iteration.sequenceElementTypesWithLimits {}
-        program 0 helperEnv sourceSpan (terms.drop 1) with
-      | .ok elementTypes => pure elementTypes
-      | .error diagnostic => throwErrorAt stx diagnostic.message
-    let parameterNames := parameters.toList
-    unless parameterNames.length == elementTypes.length + 1 do
-      throwErrorAt stx "fold callback needs an accumulator and one parameter per sequence"
-    unless (parameterNames.map (·.getId.toString) |>.eraseDups).length == parameterNames.length do
-      throwErrorAt stx "duplicate iteration callback parameter"
-    modify fun state => {state with
-      iterationProgram := some program
-      requiresOutputViews := _root_.Bool.true}
-    let bindings ← prepareCallbackParameters parameterNames
-      (some initial.type :: elementTypes)
-    let callback ← lowerExpr programName (callPrefix ++ ".fold")
-      (callbackSurfaceEnv bindings ++ env) body
-    let callbackState ← get
-    let localRefs := bindings.filterMap fun binding =>
-      if binding.type.isNone then some binding.reference else none
-    let localViews := iterationViewBindings callbackState.iterationParameters localRefs
-    let retainedParameters := retainIterationScope callbackState.iterationParameters localRefs
-    modify fun state => {state with iterationParameters := retainedParameters}
-    let helperEnv := iterationEnvironment env staged retainedParameters
-    let operatorParameters := bindings.map fun binding =>
-      {name := binding.reference, type := none}
-    let operator := Iteration.Operator.anonymous
-      operatorParameters none
-      (localViews ++ callback.before ++ [.return (some callback.term)])
-    let program ← iterationProgram stx programName
-      (values.flatMap (·.signatures) ++ callback.signatures)
-    let (compiledProgram, term) ←
-      match Iteration.foldWithLimits {} program 0 helperEnv sourceSpan
-        terms.head! (terms.drop 1) operator with
-      | .ok result => pure result
-      | .error diagnostic => throwErrorAt stx diagnostic.message
-    let type ← match Helpers.inferWithLimits {} compiledProgram 0 helperEnv sourceSpan term with
-      | .ok value => pure value.ty
-      | .error diagnostic => throwErrorAt stx diagnostic.message
-    modify fun state => {state with
-      iterationProgram := some compiledProgram
-      iterationWitnesses := compiledProgram.witnesses
-      requiresOutputViews := _root_.Bool.true}
-    pure {
-      type, term, before
-      signatures := uniqueWitnesses (values.flatMap (·.signatures) ++ callback.signatures)
-      witnessNames := (values.flatMap (·.witnessNames) ++ callback.witnessNames).eraseDups
-      generatedValidity :=
-        (values.flatMap (·.generatedValidity) ++ callback.generatedValidity).eraseDups
-    }
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
-    let name := id.getId.toString
-    let contextualUses ← if needsExpectedResult value then
-      liftM <| expectedVectorWitnessArguments name body
-      else pure []
-    let valueExpected :=
-      if expected.isSome && expressionReturnsAlias [name] body then expected
-      else
-        match contextualUses.eraseDups with
-        | [type] => some type
-        | _ => none
-    let shapeUse := valueExpected.isNone &&
-      (needsExpectedResult value || !(← get).shapeOnlyRefs.isEmpty) &&
-      hasShapeEqualityUse [name] body
-    let value ← lowerExpr programName callPrefix env value valueExpected
-      (allowShapeOnly := shapeUse || (allowShapeOnly && expressionReturnsAlias [name] body))
-    let internalName ← freshReadableLet id
-    let ref := Noctium.Helpers.Term.ref internalName
-    if value.shapeOnly then
-      modify fun state => {state with shapeOnlyRefs := internalName :: state.shapeOnlyRefs}
-    let body ← lowerExpr programName callPrefix
-      ((id.getId.toString, value.type, ref,
-        (value.nominalUInt, value.nominalField), value.nominalUIntFields) :: env)
-      body expected allowShapeOnly
-    if value.shapeOnly then
-      modify fun state => {state with shapeOnlyRefs := state.shapeOnlyRefs.filter (· != internalName)}
-    pure
-      { body with
-        before := value.before ++ [.bind internalName value.type value.term] ++ body.before,
-        signatures := uniqueWitnesses (value.signatures ++ body.signatures),
-        witnessNames := (value.witnessNames ++ body.witnessNames).eraseDups,
-        generatedValidity := (value.generatedValidity ++ body.generatedValidity).eraseDups }
-  | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) => do
-    let expectedBinderIndices := if expected.isSome then
-      callbackExpectedSourceIndices steps result
-      else []
-    let stateBeforeSteps ← get
-    let mut siblingSourceTypes : List (Nat × ResultType) := []
-    if expected.isNone && !stateBeforeSteps.iterationParameters.isEmpty then
-      let callbackLocalNames := steps.toList.filterMap fun step =>
-        (callbackStep step).bind fun
-          | (some binder, _) => some binder.getId.toString
-          | _ => none
-      let armPairs := match result with
-        | `(nlexpr| ite($_condition, $yes, $no))
-        | `(nlexpr| if $_condition then $yes else $no) => [(yes, no)]
-        | _ => []
-      for (yesArm, noArm) in armPairs do
-        let unresolvedYes := hasUnresolvedIterationReferenceNames env stateBeforeSteps
-          (callbackResultReferenceNames steps yesArm)
-        let unresolvedNo := hasUnresolvedIterationReferenceNames env stateBeforeSteps
-          (callbackResultReferenceNames steps noArm)
-        let sibling? :=
-          if unresolvedYes && !unresolvedNo then some (yesArm, noArm)
-          else if unresolvedNo && !unresolvedYes then some (noArm, yesArm)
-          else none
-        if let some (unresolvedArm, sibling) := sibling? then
-          let siblingNamesInScope :=
-            !containsIdentifierName callbackLocalNames sibling.raw &&
-              (resultReferenceNames sibling).all fun name => env.any (·.1 == name)
-          if siblingNamesInScope then
-            if let some type ← probeIterationResultType
-                (lowerExpr programName callPrefix env sibling) stateBeforeSteps then
-              for index in callbackExpectedSourceIndices steps unresolvedArm do
-                siblingSourceTypes := siblingSourceTypes ++ [(index, type)]
-    let mut localEnv := env
-    let mut loweredSteps := []
-    for (step, index) in steps.toList.zipIdx do
-      let some (binder, source) := callbackStep step
-        | throwErrorAt step "invalid readable callback statement"
-      let span ← liftM (spanValue step)
-      match binder with
-      | some id =>
-        let sourceExpected := if expectedBinderIndices.contains index then expected else
-          (siblingSourceTypes.find? (·.1 == index)).map Prod.snd
-        let value ← lowerExpr programName callPrefix localEnv source sourceExpected
-        let name ← freshReadableLet id
-        localEnv := (id.getId.toString, value.type, .ref name,
-          (value.nominalUInt, value.nominalField), value.nominalUIntFields) :: localEnv
-        loweredSteps := {value with before := value.before ++
-          [.bind name value.type (.at span value.term)]} :: loweredSteps
-      | none =>
-        let `(noctium_callback_step| assert $_:nlexpr, $message:str) := step
-          | throwErrorAt step "expected callback assertion"
-        let allowAssertThen := (← get).allowAssertThen
-        modify fun state => {state with allowAssertThen := _root_.Bool.true}
-        let value ← lowerExpr programName callPrefix localEnv source
-        modify fun state => {state with allowAssertThen}
-        let value ← coerce source value .bool
-        loweredSteps := {value with before := value.before ++
-          [.assert (.at span value.term) (some message.getString)]} :: loweredSteps
-    let result ← lowerExpr programName callPrefix localEnv result expected
-    pure (mergeLowered result.type result.term (loweredSteps.reverse ++ [result]))
-  | `(nlexpr| assert($condition, $message:str, $body)) => do
-    unless (← get).allowAssertThen do
-      throwErrorAt stx "inline assertion is accepted only inside an explicit assert statement"
-    let condition ← lowerExpr programName callPrefix env condition
-    let condition ← coerce stx condition .bool
-    let body ← lowerExpr programName callPrefix env body expected
-    pure
-      { body with
-        before := condition.before ++ [.assert (.at (← spanValue stx) condition.term) (some message.getString)] ++ body.before,
-        signatures := uniqueWitnesses (condition.signatures ++ body.signatures),
-        witnessNames := (condition.witnessNames ++ body.witnessNames).eraseDups,
-        generatedValidity := (condition.generatedValidity ++ body.generatedValidity).eraseDups }
-  | `(nlexpr| assert($condition, $message:str)) => do
-    let condition ← lowerExpr programName callPrefix env condition
-    let condition ← coerce stx condition .bool
-    let span ← spanValue stx
-    pure
-      { type := .unit
-        term := .unit
-        before := condition.before ++ [.assert (.at span condition.term) (some message.getString)]
-        signatures := condition.signatures
-        witnessNames := condition.witnessNames
-        generatedValidity := condition.generatedValidity }
-  | `(nlexpr| disclose($value)) => do
-    let value ← lowerExpr programName callPrefix env value
-    pure {value with term := .disclose (← liftM (spanValue stx)) value.term}
-  | `(nlexpr| $function:ident($args:nlexpr,*)) => do
-    let values ← args.getElems.toList.mapM (lowerExpr programName callPrefix env)
-    let span ← liftM (spanValue stx)
-    let program ← iterationProgram stx programName (values.flatMap (·.signatures))
-    let signature ← match Helpers.resolveWithPartialTypes {} program 0 function.getId.toString
-        (values.map fun value => some value.type) span (convertSequences := _root_.Bool.true) with
-      | .ok signature => pure signature
-      | .error diagnostic => throwErrorAt function diagnostic.message
-    let (before, arguments, staged) ← lowerCallArguments stx callPrefix env values
-      (signature.parameters.map signature.parameterType)
-    let helperEnv := iterationEnvironment env staged (← get).iterationParameters
-    let term := Helpers.Term.call signature.name arguments
-    let type ← match Helpers.inferWithLimits {} program 0 helperEnv span term with
-      | .ok value => pure value.ty
-      | .error diagnostic => throwErrorAt function diagnostic.message
-    for (value, parameter) in values.zip signature.parameters do
-      unless value.nominalUInt == signature.nominalUIntParameters.lookup parameter.name do
-        throwErrorAt stx "nominal UInt helper arguments require the declared alias or an explicit cast"
-      unless value.nominalField == signature.nominalFieldParameters.lookup parameter.name do
-        throwErrorAt stx "nominal Field helper arguments require the declared alias or an explicit cast"
-    modify fun state => {state with iterationProgram := some program, requiresOutputViews := _root_.Bool.true}
-    pure {mergeLowered type term values with
-      before, nominalField := signature.nominalFieldResult
-      nominalUInt := signature.nominalUIntResult}
-  | `(nlexpr| witness $function:ident($args:nlexpr,*)) => do
-    let signature ← liftM (witnessSignature function)
-    let signatureName := signature.name
-    validIdentity function signatureName
-    unless signature.parameters.all (fun p => match p.type with
-      | .unit | .scalar _ | .composite _ => _root_.Bool.true) do
-      throwErrorAt function "witness callback parameters must use supported scalar or Payload types"
-    unless args.getElems.size == signature.parameters.length do
-      throwErrorAt stx s!"witness '{function.getId}' argument count does not match its declaration"
-    let mut loweredArgs := []
-    for (argument, parameter) in (args.getElems.toList.zip signature.parameters) do
-      let value ← match parameter.type with
-        | .scalar parameterTy => do
-          let nominalUInt ← match parameter.sourceNominal with
-            | none => pure none
-            | some name => some <$> nominalUIntByName name
-          let target := {
-            type := parameterTy,
-            nominalUInt,
-            nominalField := parameter.sourceNominalField.map NominalFieldType.mk}
-          let value ← match ← lowerExpectedIterationRef env (.scalar parameterTy) argument with
-            | some value =>
-              if nominalUInt.isSome then
-                throwErrorAt argument "nominal UInt helper arguments cannot infer callback element identity"
-              else if parameter.sourceNominalField.isSome then
-                throwErrorAt argument "nominal Field helper arguments cannot infer callback element identity"
-              else pure value
-            | none => lowerAs (lowerContext programName callPrefix env) argument parameterTy
-          coerceSourceType argument value target
-        | .composite parameterType => do
-          let value ← lowerExpr programName callPrefix env argument
-            (some (.composite parameterType))
-          let .composite source := value.type
-            | throwErrorAt argument "witness callback aggregate argument must use the declared Payload codec"
-          unless Helpers.sequenceSubtype source parameterType do
-            throwErrorAt argument "witness callback aggregate argument must use the declared Payload codec"
-          pure value
-        | .unit => do
-          let value ← lowerExpr programName callPrefix env argument
-          unless value.type == .unit do
-            throwErrorAt argument "witness callback argument type mismatch"
-          pure value
-      loweredArgs := loweredArgs ++ [value]
-    let (before, arguments, _) ← lowerCallArguments stx callPrefix env loweredArgs
-      (signature.parameters.map (·.type)) (allowDirect := _root_.Bool.true)
-    let callNo ← get
-    modify fun state => {state with nextCall := state.nextCall + 1}
-    let site := s!"{programName}.call.{callPrefix}.{callNo.nextCall}"
-    validIdentity stx site
-    let term := .witnessCall site signatureName arguments
-    let result := signature.result
-    let resultNominal ← match signature.resultNominal with
-      | none => pure none
-      | some name => some <$> nominalUIntByName name
-    pure
-      { mergeLowered result term loweredArgs with
-        before,
-        nominalUInt := resultNominal,
-        nominalField := signature.resultNominalField,
-        signatures := uniqueWitnesses (signature :: loweredArgs.flatMap (·.signatures)),
-        witnessNames := (signatureName :: loweredArgs.flatMap (·.witnessNames)).eraseDups,
-        generatedValidity := (loweredArgs.flatMap (·.generatedValidity) ++
-          [s!"typed witness reply: {signatureName}"]).eraseDups }
-  | _ => throwErrorAt stx "unsupported readable witness expression"
+  let scope := lowerContext programName
+  let context := scope callPrefix env
+  match Surface.readForm stx with
+  | some (.number form) => lowerNumber context expected stx form
+  | some (.bytes form) => lowerBytes context stx form
+  | some (.curve form) => lowerCurve context stx form
+  | some (.hash form) => lowerHash context stx form
+  | some (.aggregate form) => lowerAggregate context stx form
+  | some (.control form) => lowerControl scope context expected allowShapeOnly stx form
+  | none => throwErrorAt stx "unsupported readable witness expression"
 where
   lowerContext (programName callPrefix : String) (env : SurfaceEnv) : LowerContext := {
     programName, callPrefix, env

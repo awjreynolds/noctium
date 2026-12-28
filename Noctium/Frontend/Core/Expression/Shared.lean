@@ -77,6 +77,11 @@ structure CallInterface where
   resultViews : List (String × List (String × Ty))
   deriving Inhabited
 
+structure InterfaceImplementation where
+  contract : Name
+  interface : Name
+  deriving Inhabited
+
 end Noctium.Frontend.Core.Internal
 
 open Noctium.Frontend.Core.Internal
@@ -84,6 +89,19 @@ open Noctium.Frontend.Core.Internal
 namespace Noctium
 
 initialize callInterfaceRegistry : SimplePersistentEnvExtension CallInterface (Array CallInterface) ←
+  registerSimplePersistentEnvExtension {
+    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
+    addEntryFn := Array.push
+  }
+
+initialize contractRegistry : SimplePersistentEnvExtension Name (Array Name) ←
+  registerSimplePersistentEnvExtension {
+    addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
+    addEntryFn := Array.push
+  }
+
+initialize interfaceImplementationRegistry : SimplePersistentEnvExtension
+    InterfaceImplementation (Array InterfaceImplementation) ←
   registerSimplePersistentEnvExtension {
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
@@ -246,6 +264,13 @@ def natListTerm : List Nat → CommandElabM (TSyntax `term)
   | value :: rest => do
     let tail ← natListTerm rest
     `($(natTerm value) :: $tail)
+
+def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
+  let fileMap ← getFileMap
+  let pos := fileMap.toPosition (stx.getPos?.getD 0)
+  let file ← getFileName
+  `({ file := $(stringTerm file), line := $(natTerm pos.line),
+      column := $(natTerm (pos.column + 1)) : Noctium.SourceSpan })
 
 abbrev Bindings := List (String × Ty × TSyntax `term)
 
