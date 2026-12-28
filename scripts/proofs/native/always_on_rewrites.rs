@@ -26,7 +26,7 @@ fn always_on_rewrites_keep_both_verdicts() -> Result<()> {
             assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
             let mut changed = execution.preimage.clone();
             changed.private_transcript[0] = changed.private_transcript[0] + Fr::from(1u64);
-            let error = format!("{:?}", changed.check(&circuit).unwrap_err());
+            let error = format!("{:?}", changed.check(circuit.as_ir()).unwrap_err());
             let message = error.lines().next().unwrap_or_default().to_owned();
             println!("{mode} rejected: {operation}: {message}");
             errors.push(message);

@@ -84,7 +84,7 @@ fn transfer_rewrites_reject_at_the_kept_checks() -> anyhow::Result<()> {
         for (amount, expected, always) in cases {
             let mut changed = execution.preimage.clone();
             changed.private_transcript[0] = amount;
-            let error = format!("{:?}", changed.check(&circuit).unwrap_err());
+            let error = format!("{:?}", changed.check(circuit.as_ir()).unwrap_err());
             assert_eq!(
                 error.contains(expected),
                 checked || always,

@@ -593,7 +593,7 @@ fn actual_public_identity_join_rejects_refreshed_manifests_and_revision_mutants(
     )
     .unwrap();
     let k = noctium_runtime::load_circuit(compiled.file(Role::Circuit).unwrap())
-        .map(|circuit| transient_crypto::proofs::Zkir::k(&circuit))
+        .map(|circuit| transient_crypto::proofs::Zkir::k(circuit.as_ir()))
         .unwrap();
     let parameter_cache = setting("PARAMETER_CACHE");
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
