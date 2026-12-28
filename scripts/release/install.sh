@@ -32,6 +32,17 @@ downloads=$(cd "$2" && pwd -P)
 key=$(cd "$(dirname "$3")" && pwd -P)/$(basename "$3")
 [[ -f $key ]] || refuse "there is no public key file $key"
 
+key=$(/usr/bin/ruby --disable-gems -rpathname -e '
+  key, downloads = ARGV
+  resolved = File.realpath(key)
+  [key, resolved].each do |path|
+    Pathname.new(path).dirname.ascend do |parent|
+      exit 1 if File.identical?(parent, downloads)
+    end
+  end
+  print resolved
+' "$key" "$downloads") || refuse "public key must be outside the downloads"
+
 case "$(uname -sm)" in
 "Darwin arm64") platform=macos-arm64 ;;
 *) refuse "there is no Noctium release for $(uname -sm)" ;;
@@ -65,15 +76,18 @@ name=noctium-$version-$platform
 awk -v name="$name.tar.xz" 'NF == 2 && $2 == name' "$stage/list" >"$stage/row"
 [[ $(wc -l <"$stage/row") -eq 1 ]] || refuse "the signed list names no $name.tar.xz"
 [[ -f $downloads/$name.tar.xz ]] || refuse "$name.tar.xz is not in $downloads"
-(cd "$downloads" && /usr/bin/shasum -a 256 -c "$stage/row") ||
+archive=$stage/$name.tar.xz
+cp -c "$downloads/$name.tar.xz" "$archive" || cp "$downloads/$name.tar.xz" "$archive"
+(cd "$stage" && /usr/bin/shasum -a 256 -c "$stage/row") ||
   refuse "$name.tar.xz is changed or incomplete"
 
-[[ $(/usr/bin/xattr "$downloads/$name.tar.xz") != *com.apple.quarantine* ]] ||
+attributes=$(/usr/bin/xattr "$archive")
+[[ $attributes != *com.apple.quarantine* ]] ||
   refuse "a browser marked the archive, so macOS can stop its programs. The signature and digest" \
     "are good. Run: xattr -d com.apple.quarantine '$downloads/$name.tar.xz'"
 
 mkdir "$stage/unpacked"
-/usr/bin/tar -xJf "$downloads/$name.tar.xz" -C "$stage/unpacked"
+/usr/bin/tar -xJf "$archive" -C "$stage/unpacked"
 [[ $(ls -A "$stage/unpacked") == "$name" ]] || refuse "the archive holds more than $name"
 root=$stage/unpacked/$name
 cd "$root"
@@ -105,9 +119,17 @@ system=$(sw_vers -productVersion)
 answer=$(bin/noctium --version) || refuse "bin/noctium does not start"
 [[ $answer == "Noctium $(field compilerVersion) (Lean "* ]] || refuse "bin/noctium answers $answer"
 
-cd "$downloads"
+cd "$stage"
 if [[ $action == install ]]; then
-  mv "$root" "$destination"
+  /usr/bin/ruby --disable-gems -rfiddle/import -e '
+    module Darwin
+      extend Fiddle::Importer
+      dlload Fiddle.dlopen(nil)
+      extern "int renamex_np(const char*, const char*, unsigned int)"
+      RENAME_EXCL = 4
+    end
+    exit Darwin.renamex_np(*ARGV, Darwin::RENAME_EXCL).zero?
+  ' "$root" "$destination" || refuse "cannot install at $destination"
   echo "INSTALLED $answer in $destination"
   echo "Add it to your PATH: export PATH=\"$destination/bin:\$PATH\""
 else
