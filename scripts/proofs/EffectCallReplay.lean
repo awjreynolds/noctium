@@ -41,8 +41,43 @@ theorem pinned_in {decls : List StateDecl} {call : Entrypoint} {circuit : Artifa
   intro ctx hash effects strong items rest state slots env out modulus law address time
   exact decides_in checked modulus law hash ⟨_, _, _, _, rfl, address, time⟩
 
+/-- `Accepted` in terms of the rows as they were emitted: their constraints, the run of the
+instructions that they publish, and the transcripts. A test of the VM is not a premise. -/
+theorem pinned_emitted {decls : List StateDecl} {call : Entrypoint}
+    {circuit : ArtifactBytes.Bytes} {ctx : EvalContext} {hash : Hash} {state : LedgerState}
+    {slots : List Node} {out : Outcome} (checked : check decls call circuit = _root_.Bool.true)
+    (encoded : encodeState decls state = some slots) :
+    Accepted circuit ctx hash slots state.events out ↔
+      ctx.modulus = Field.modulus ∧ ∃ steps w, unsharedRows circuit = .ok steps ∧
+        (∀ step ∈ steps, OpenZeppelinPort.ConfidentialTokenNative.Holds ctx hash w step) ∧
+        out.streams.publicValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
+          (OpenZeppelinPort.ConfidentialTokenNative.inputNames .«public» steps) ∧
+        out.streams.privateValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
+          (OpenZeppelinPort.ConfidentialTokenNative.inputNames .«private» steps) ∧
+        execute (published w steps) (holding [] slots state.events) =
+          some ⟨[(_root_.Bool.true, .array out.state)], out.events, 0⟩ ∧
+        out.returned = (returnRow steps).map (·.read w.native) :=
+  accepted_emitted checked encoded
+
+open OpenZeppelinPort.ConfidentialTokenNative in
+def comparedTwice (ranges : List String) (guard : String) : List Step :=
+  ranges.map (fun name => instr (.bits (.reference name) 1)) ++
+  [instr (.lessThan (.reference "p") (.reference "q") 1 "less"),
+    instr (.testEq (.reference "less") (.immediate zero) "first"),
+    instr (.lessThan (.reference "p") (.reference "q") 1 "again"),
+    instr (.testEq (.reference "again") (.immediate zero) "second"),
+    instr (.select (.reference guard) (.immediate one) (.immediate zero) "result")]
+
+/-- Two equal comparisons share a guard only when rows hold both operands to the width. -/
+theorem sharing_needs_ranges :
+    shareGuards (comparedTwice ["p", "q"] "second") = comparedTwice ["p", "q"] "first" ∧
+    ∀ ranges ∈ [[], ["p"], ["q"]],
+      shareGuards (comparedTwice ranges "second") = comparedTwice ranges "second" := by
+  decide +kernel
+
 run_cmd do
-  for root in [``pinned, ``pinned_in, ``iff_source_in, ``effect_agrees, ``gather_agrees, ``call_ran,
+  for root in [``pinned, ``pinned_emitted, ``sharing_needs_ranges, ``accepted_emitted,
+      ``constraints_suffice_unshared, ``run_accepted, ``runs_iff, ``pinned_in, ``iff_source_in, ``effect_agrees, ``gather_agrees, ``call_ran,
       ``iff_source, ``decides, ``decides_in, ``constraints_suffice, ``constraints_suffice_in,
       ``check_applicable,
       ``transfer_owner_accepts, ``transfer_owner_refuses,

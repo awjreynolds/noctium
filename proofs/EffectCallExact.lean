@@ -304,6 +304,36 @@ theorem to_accepted_in (checked : checkIn decls call circuit = Bool.true)
     ⟨modulus, both.rows, both.tested, (same ▸ both.publicTape).symm, both.privateTape.symm⟩,
     both.moved, both.answer.symm⟩
 
+/-- A run of the source entrypoint with the arguments `env` has an outcome that the circuit
+accepts. The next state has an encoding; that is a result here and not a premise. -/
+theorem run_accepted_in (checked : checkIn decls call circuit = Bool.true)
+    (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
+    (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
+    (encoded : encodeState decls state = some xs) {outputs : EvalEnv} {next : LedgerState}
+    (ran : call.run ctx env state = .ok (outputs, next)) :
+    ∃ out, CalledWith decls call ctx state env out ∧ encodeState decls next = some out.state ∧
+      AcceptedIn circuit ctx hash below xs state.events out := by
+  obtain ⟨_, _, _, compiled, accounted, observed, _, _, names, _⟩ := checkIn_parts checked
+  obtain ⟨made, final, log, results, made_, seen, answered, rfl⟩ := (run_iff observed).mp ran
+  obtain ⟨_, shifted, _⟩ := observe_shift (opening call) seen
+  obtain ⟨_, _, declared, typed, constraints, produced⟩ := circuit_iff.mp made_
+  have inputs := (parts_inputs compiled accounted).1
+  have kinds := inputs_hosted inputs
+  obtain ⟨defined, supplied, carried⟩ := assign_supplies (ctx := ctx) compiled accounted
+    modulus (fun input inside => typed_offered (kinds input inside)
+      (typed input inside)) (start_known declared (input_names inputs)
+        (output_names (parts_outputs compiled) produced)) shifted
+  obtain ⟨_, _, _, _, _, ys, both⟩ := call_ran (ctx := ctx) (hash := hash)
+    (state := entering state) (xs := xs) compiled accounted modulus names defined declared
+    supplied encoded scene (.inr ⟨law, constraints, made, final, next, _, results, produced,
+      shifted, answered, carried⟩)
+  cases Except.ok.inj (produced.symm.trans both.outputs)
+  cases Except.ok.inj (shifted.symm.trans both.effects)
+  have called : CalledWith decls call ctx state env ⟨⟨_, _⟩, ys, _, _⟩ :=
+    ⟨made, final, results, next, log, ran, made_, seen, answered, rfl, both.encoded, rfl, rfl⟩
+  exact ⟨_, called, both.encoded,
+    to_accepted_in checked modulus law hash scene encoded ⟨env, called⟩⟩
+
 /-- A successful source call has an accepted native call. The witness is built from the
 call. No premise mentions it. -/
 theorem to_accepted (checked : check decls call circuit = Bool.true)
@@ -429,6 +459,40 @@ theorem constraints_suffice (checked : check decls call circuit = Bool.true)
     ∀ step ∈ steps, Tested w step :=
   let ⟨checked, scene⟩ := check_in checked
   constraints_suffice_in checked scene encoded decoded modulus rows ran
+
+/-- `constraints_suffice` for the rows as they were emitted, before guards are shared. No test of
+the VM is a premise. -/
+theorem constraints_suffice_unshared (checked : check decls call circuit = Bool.true)
+    (encoded : encodeState decls state = some xs) (decoded : unsharedRows circuit = .ok steps)
+    (modulus : ctx.modulus = Field.modulus) (rows : ∀ step ∈ steps, Holds ctx hash w step)
+    {m : Machine} (ran : launch w steps [] xs state.events = some m) :
+    ∀ step ∈ steps, Tested w step := by
+  obtain ⟨⟨_, shared⟩, tests, _, pub, _⟩ := shareGuards_rows (.inl rows)
+  refine tests.mp (constraints_suffice checked encoded ?_ modulus shared (m := m) ?_)
+  · rw [circuitRows, decoded]; rfl
+  · rw [launch, pub]; exact ran
+
+/-- For a checked circuit, `Accepted` asks for the constraints of the emitted rows, a run of the
+instructions that they publish and the two transcripts. It asks for nothing else. -/
+theorem accepted_emitted (checked : check decls call circuit = Bool.true)
+    (encoded : encodeState decls state = some xs) :
+    Accepted circuit ctx hash xs state.events out ↔
+      ctx.modulus = Field.modulus ∧ ∃ steps w, unsharedRows circuit = .ok steps ∧
+        (∀ step ∈ steps, Holds ctx hash w step) ∧
+        out.streams.publicValues = consumed w.native (inputNames .«public» steps) ∧
+        out.streams.privateValues = consumed w.native (inputNames .«private» steps) ∧
+        execute (published w steps) (holding [] xs state.events) =
+          some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
+        out.returned = (returnRow steps).map (·.read w.native) := by
+  rw [accepted_unshared]
+  constructor
+  · rintro ⟨steps, w, decoded, sat, ran, returned⟩
+    exact ⟨sat.modulus, steps, w, decoded, sat.constraints, sat.publicInputs, sat.privateInputs,
+      ran, returned⟩
+  · rintro ⟨modulus, steps, w, decoded, rows, shown, hidden, ran, returned⟩
+    exact ⟨steps, w, decoded, ⟨modulus, rows,
+      constraints_suffice_unshared checked encoded decoded modulus rows ran, shown, hidden⟩, ran,
+      returned⟩
 
 /-- An accepted native call has a successful source call. -/
 theorem to_called (checked : check decls call circuit = Bool.true)

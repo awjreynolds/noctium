@@ -33,14 +33,46 @@ theorem pinned {contract : Lean.Name} {ctor : Option Constructor} {decls : List 
         some ⟨[(_root_.Bool.true, .array out.state)], out.events, 0⟩ ∧
       testsSource call plan = _root_.Bool.true ∧
       describesSource contract ctor decls call plan = _root_.Bool.true :=
-  let ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen, follows, ran, asks,
-      describes⟩ := accepted_builds checked planned encoded native
+  let ⟨env, _, steps, w, plan, final, decoded, sat, planRead, called, seen, follows, ran, asks,
+    describes⟩ := accepted_builds checked planned encoded native
   ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen, follows.reads,
     follows.outputs, follows.program, follows.returns, follows.tests, follows.constraints, ran,
     asks, describes⟩
 
+/-- The claim for a caller who fixes the arguments and runs the source. That the next state encodes
+and that the circuit accepts are results. Weakening it stops this file. -/
+theorem pinned_run {contract : Lean.Name} {ctor : Option Constructor} {decls : List StateDecl}
+    {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes} {ctx : EvalContext}
+    {state next : LedgerState} {xs : List Node} {env outputs : EvalEnv}
+    (checked : check decls call circuit = _root_.Bool.true)
+    (planned : checkPlan contract ctor decls call circuit impact = _root_.Bool.true)
+    (modulus : ctx.modulus = Field.modulus)
+    (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx) (hash : Hash)
+    (encoded : encodeState decls state = some xs)
+    (order : env.map Prod.fst = call.circuit.inputs.map (·.name))
+    (ran : call.run ctx env state = .ok (outputs, next)) :
+    ∃ out, encodeState decls next = some out.state ∧ Passes call env out.streams ∧
+      CalledWith decls call ctx state env out ∧ Accepted circuit ctx hash xs state.events out ∧
+      BuildsWith contract ctor decls call circuit impact ctx hash state xs env out :=
+  let ⟨out, after, passes, native, builds⟩ :=
+    run_builds checked planned modulus law hash encoded order ran
+  let ⟨_, _, _, _, _, _, _, called, _⟩ := id builds
+  ⟨out, after, passes, called, native, builds⟩
+
+/-- A circuit accepts fixed canonical arguments exactly when the source runs. -/
+theorem pinned_runs {decls : List StateDecl} {call : Entrypoint} {circuit : ArtifactBytes.Bytes}
+    {ctx : EvalContext} {state : LedgerState} {xs : List Node} {env : EvalEnv}
+    (checked : check decls call circuit = _root_.Bool.true) (modulus : ctx.modulus = Field.modulus)
+    (law : OpenZeppelinPort.ConfidentialTokenNative.Coordinates ctx) (hash : Hash)
+    (encoded : encodeState decls state = some xs)
+    (offered : offers call.circuit.inputs env = _root_.Bool.true) :
+    (∃ outputs next, call.run ctx env state = .ok (outputs, next)) ↔
+      ∃ out, Passes call env out.streams ∧ Accepted circuit ctx hash xs state.events out :=
+  runs_iff checked modulus law hash encoded offered
+
 run_cmd do
-  for root in [``pinned, ``fits_sound, ``accepted_builds, ``called_builds] do
+  for root in [``pinned, ``pinned_run, ``pinned_runs, ``fits_sound, ``accepted_builds,
+      ``called_builds, ``run_builds] do
     for used in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"
@@ -177,16 +209,43 @@ private def faults (plan : Json) : Except String (List (Fault × String × Json)
       let test := Json.mkObj [("tag", "bool"), ("value", .bool value)]
       let copy := fields.insert "guards" (.arr (tests.set! i test))
       found := (.tested, s!"guards[{i}] := {value}", .obj copy) :: found
+  let added := tests.push (Json.mkObj [("tag", "bool"), ("value", .bool _root_.Bool.true)])
+  found := (.tested, "guards added := true", .obj (fields.insert "guards" (.arr added))) :: found
   return found.reverse.filter (·.2.2 != plan)
 
-private def onePerField (changed : List (Fault × String × Json)) : List (String × Json) :=
-  changed.foldl (init := []) fun found (fault, place, copy) =>
-    let field := String.ofList (place.toList.takeWhile (·.isAlpha))
-    if fault != .described || place == "top level" || place == field ++ " missing" ||
-      (found.lookup field).isSome then found else (field, copy) :: found
+private def topKey (fault : Fault) (place : String) : String :=
+  match fault with
+  | .taken => "reads"
+  | .tested => "guards"
+  | .returned => "returns"
+  | .described => if place == "top level" then "$added"
+    else String.ofList (place.toList.takeWhile (·.isAlpha))
+  | _ => "operations"
+
+private def fieldNames : Json → List String
+  | .obj fields => fields.toList.map (·.1)
+  | _ => []
+
+private def differing (plan copy : Json) : List String :=
+  (fieldNames plan ++ fieldNames copy).eraseDups.filter fun key =>
+    (plan.getObjVal? key).toOption != (copy.getObjVal? key).toOption
+
+private def byteSample (plan : Json) (changed : List (Fault × String × Json)) :
+    Except String (List (String × Json)) := do
+  let sorted := changed.map fun (fault, place, copy) => (topKey fault place, place, copy)
+  let wanted := ("$added", _root_.Bool.true) ::
+    (fieldNames plan).flatMap fun key => [(key, _root_.Bool.true), (key, _root_.Bool.false)]
+  let sample ← wanted.mapM fun (key, present) => do
+    let some (_, place, copy) := sorted.find? fun (field, _, copy) =>
+        field == key && (copy.getObjVal? key).toOption.isSome == present
+      | throw s!"no copy {if present then "changes" else "misses"} {key}"
+    unless differing plan copy == [key] do throw s!"{place} does not change {key} alone"
+    return (place, copy)
+  return sample ++ (sorted.filter fun (key, place, _) =>
+    key == "guards" && place.endsWith ":= true").map (·.2)
 
 private def replay (directory : System.FilePath) (file : String) (contract : Contract)
-    (operation : Operation) (needs : List String) (same : Nat) : IO String := do
+    (operation : Operation) (needs : List String) (same total : Nat) : IO String := do
   let circuit := (← IO.FS.readBinFile (directory / (file ++ ".zkir"))).data.toList
   let impact := (← IO.FS.readBinFile (directory / (file ++ ".impact.json"))).data.toList
   unless check contract.state operation.source circuit do
@@ -196,70 +255,73 @@ private def replay (directory : System.FilePath) (file : String) (contract : Con
   let some parts := compileParts steps operation.state operation.source
     | throw (IO.userError s!"{file}: the circuit does not fit the call")
   let written := writtenPlans name contract.constructor contract.state operation.source
-  let means (copy : Json) := match readPlan operation.source copy with
-    | .ok plan => agreesPlan steps operation.source parts.final plan &&
-      testsSource operation.source plan
-    | .error _ => _root_.Bool.false
+  let holds := checkParsed steps operation.source parts.final
   let plan ← IO.ofExcept (hostPlan operation.source impact)
   unless checkPlan name contract.constructor contract.state operation.source circuit impact do
     throw (IO.userError s!"{file}: the emitted plan does not fit")
   unless opened operation.source plan == needs do
     throw (IO.userError s!"{file}: the plan opens {opened operation.source plan}")
   let plan ← IO.ofExcept (ArtifactBytes.parseWithLimit (1024 * 1024) impact)
-  let admits (copy : Json) := written.contains copy && means copy
-  unless admits plan do throw (IO.userError s!"{file}: the parsed plan does not fit")
+  unless holds written plan do throw (IO.userError s!"{file}: the parsed plan does not fit")
   let changed ← IO.ofExcept (faults plan)
   let mut wrong := []
   let mut alike := 0
   for (fault, name, copy) in changed do
-    if admits copy then wrong := name :: wrong
-    if fault != .described && means copy then alike := alike + 1
+    if holds written copy then wrong := name :: wrong
+    if fault != .described && holds [copy] copy then alike := alike + 1
   unless wrong.isEmpty do
     throw (IO.userError
       s!"{file}: accepted {wrong.length} changes, such as {wrong.reverse.take 12}")
-  let fields := onePerField changed
-  for (field, copy) in fields do
+  let sample ← IO.ofExcept (byteSample plan changed)
+  for (place, copy) in sample do
     let bytes := (copy.compress ++ "\n").toUTF8.data.toList
     if checkPlan name contract.constructor contract.state operation.source circuit bytes then
-      throw (IO.userError s!"{file}: the check accepted another {field}")
-  unless alike == same do
-    throw (IO.userError s!"{file}: {alike} changes keep the meaning, expected {same}")
+      throw (IO.userError s!"{file}: the check accepted the bytes of {place}")
+  unless (alike, changed.length) == (same, total) do
+    throw (IO.userError s!"{file}: {alike} of {changed.length} changes keep the meaning, \
+      expected {same} of {total}")
   let count (fault : Fault) := (changed.filter (·.1 == fault)).length
   return s!"{file}: fits, opens {needs}; refused {count .order} orders, \
     {count .missing} missing, {count .repeated} repeated, {count .condition} conditions, \
     {count .operand} operands, {count .taken} reads, {count .tested} tests, \
     {count .returned} returns, {count .described} descriptions; \
-    {alike} mean the same for an accepted call, {fields.length} fields checked from bytes"
+    {alike} mean the same for an accepted call, {sample.length} checked from bytes"
 
 #eval show IO Unit from do
   let some directory ← IO.getEnv "EFFECT_CALL_ARTIFACTS"
     | throw (IO.userError "EFFECT_CALL_ARTIFACTS must name the artifact directory")
   let tasks ← [
-      ("EffectCallCases.transferOwner", EffectCallCases, transferOwner, ["next"], 0),
-      ("EffectCallCases.copyShare", EffectCallCases, copyShare, [], 12),
-      ("EffectCallCases.raiseLimit", EffectCallCases, raiseLimit, [], 0),
-      ("EffectCallCases.moveLimit", EffectCallCases, moveLimit, [], 4),
-      ("EffectCallLedger.spend", EffectCallLedger, spend, ["amount"], 0),
-      ("EffectCallLedger.vote", EffectCallLedger, vote, ["weight"], 8),
-      ("EffectCallLedger.enroll", EffectCallLedger, enroll, [], 1),
-      ("EffectCallLists.take", EffectCallLists, takeStep, [], 0),
-      ("EffectCallLists.clear", EffectCallLists, clearSteps, [], 0),
-      ("Issue43MapMembership.initOnce", Issue43MapMembership, initOnce, [], 0),
-      ("NativeSet.update", NativeSet, updateSets, [], 8),
-      ("NativeSet.inspect", NativeSet, inspectSets, ["bucket"], 1),
-      ("NestedMapSize.put", NestedMapSize, putFlag, [], 0),
-      ("NestedMapSize.dropKey", NestedMapSize, dropFlag, [], 0),
-      ("NestedMapSize.count", NestedMapSize, countFlags, [], 1),
-      ("EventAssertionRollback.pauseThenAssert", EventAssertionRollback, pauseThenAssert, [], 3),
-      ("StandardEvents.Token.logSpend", StandardEvents.Token, logSpend, ["nullifier"], 0),
-      ("NativeHelperBranches.update", NativeHelperBranches, update, ["enabled"], 2),
-      ("HelperLowering.Vault.transfer", HelperLowering.Vault, transfer, [], 21),
-      ("HelperLowering.Vault.settle", HelperLowering.Vault, settle, [], 310),
-      ("Mine.transfer", Mine, named Mine.state Mine.entrypoints "transfer", ["secret"], 6),
-      ("Mine.mint", Mine, named Mine.state Mine.entrypoints "mint", ["secret"], 17)].mapM
-    fun (file, contract, operation, needs, same) =>
-      IO.asTask (replay directory file contract operation needs same)
-  for task in tasks do IO.println (← IO.ofExcept task.get)
+      ("EffectCallCases.transferOwner", EffectCallCases, transferOwner, ["next"], 0, 502),
+      ("EffectCallCases.copyShare", EffectCallCases, copyShare, [], 12, 1128),
+      ("EffectCallCases.raiseLimit", EffectCallCases, raiseLimit, [], 0, 773),
+      ("EffectCallCases.moveLimit", EffectCallCases, moveLimit, [], 4, 654),
+      ("EffectCallLedger.spend", EffectCallLedger, spend, ["amount"], 0, 656),
+      ("EffectCallLedger.vote", EffectCallLedger, vote, ["weight"], 8, 813),
+      ("EffectCallLedger.enroll", EffectCallLedger, enroll, [], 1, 980),
+      ("EffectCallLists.take", EffectCallLists, takeStep, [], 0, 459),
+      ("EffectCallLists.clear", EffectCallLists, clearSteps, [], 0, 375),
+      ("Issue43MapMembership.initOnce", Issue43MapMembership, initOnce, [], 0, 641),
+      ("NativeSet.update", NativeSet, updateSets, [], 8, 2756),
+      ("NativeSet.inspect", NativeSet, inspectSets, ["bucket"], 1, 470),
+      ("NestedMapSize.put", NestedMapSize, putFlag, [], 0, 459),
+      ("NestedMapSize.dropKey", NestedMapSize, dropFlag, [], 0, 300),
+      ("NestedMapSize.count", NestedMapSize, countFlags, [], 1, 391),
+      ("EventAssertionRollback.pauseThenAssert", EventAssertionRollback,
+        pauseThenAssert, [], 3, 306),
+      ("StandardEvents.Token.logSpend", StandardEvents.Token, logSpend, ["nullifier"], 0, 257),
+      ("NativeHelperBranches.update", NativeHelperBranches, update, ["enabled"], 2, 561),
+      ("HelperLowering.Vault.transfer", HelperLowering.Vault, transfer, [], 21, 1338),
+      ("HelperLowering.Vault.settle", HelperLowering.Vault, settle, [], 310, 9356),
+      ("Mine.transfer", Mine, named Mine.state Mine.entrypoints "transfer", ["secret"], 6, 1488),
+      ("Mine.mint", Mine, named Mine.state Mine.entrypoints "mint", ["secret"], 17, 1677)].mapM
+    fun (file, contract, operation, needs, same, total) =>
+      IO.asTask (replay directory file contract operation needs same total)
+  let results := tasks.map (·.get)
+  for result in results do
+    match result with
+    | .ok line => IO.println line
+    | .error error => IO.println s!"{error}"
+  for result in results do discard (IO.ofExcept result)
   for (file, operation) in [("EffectCallRecords.file", fileReceipt),
       ("EffectCallRecords.reprice", reprice), ("EffectCallRecords.withdraw", withdraw),
       ("EffectCallRecords.store", storeReceipt), ("EffectCallLists.append", appendStep),

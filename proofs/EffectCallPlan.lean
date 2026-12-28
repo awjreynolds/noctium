@@ -865,36 +865,22 @@ def agreesPlan (steps : List Step) (call : Entrypoint) (final : Symbols) (plan :
       some (returnRow steps) &&
     plan.outputs.all (computed steps Γ) && plan.constraints.all (asserted steps Γ)
 
+/-- The part of `checkPlan` that follows the parsing of both files. `written` are the plans that
+the compiler writes for this call of the source. -/
+def checkParsed (steps : List Step) (call : Entrypoint) (final : Symbols) (written : List Json)
+    (file : Json) : _root_.Bool :=
+  match readPlan call file with
+  | .ok plan => written.any (plan.file == ·) && testsSource call plan &&
+      agreesPlan steps call final plan
+  | .error _ => Bool.false
+
 def checkPlan (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
     (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
-  match circuitRows circuit, hostPlan call impact with
-  | .ok steps, .ok plan => match compileParts steps decls call with
-    | some p => agreesPlan steps call p.final plan && testsSource call plan &&
-      describesSource contract ctor decls call plan
+  match circuitRows circuit, ArtifactBytes.parseWithLimit (1024 * 1024) impact with
+  | .ok steps, .ok file => match compileParts steps decls call with
+    | some p => checkParsed steps call p.final (writtenPlans contract ctor decls call) file
     | none => Bool.false
   | _, _ => Bool.false
-
-private theorem is_unique {rep : Rep} {ty : Ty} {v u : ty.Denote} (a : rep.Is ctx w ty v)
-    (b : rep.Is ctx w ty u) : v = u := by
-  cases rep with
-  | bytes hi lo =>
-    unfold Rep.Is at a b
-    split at a <;> try contradiction
-    rename_i same
-    cases same
-    exact digest_inj a.1 b.1 (a.2.1.symm.trans b.2.1) (a.2.2.symm.trans b.2.2)
-  | field wire =>
-    cases ty <;> try exact a.elim
-    · exact (show _ = v from a).symm.trans b
-    · have same : bit v = bit u := (show _ = bit v from a).symm.trans b
-      cases v <;> cases u <;> first | rfl | exact absurd same (by decide)
-    · exact a.1.symm.trans b.1
-  | exponent k =>
-    cases ty <;> try exact a.elim
-    exact (show _ = v from a).symm.trans b
-  | point k =>
-    cases ty <;> try exact a.elim
-    exact a.1.symm.trans b.1
 
 private theorem computed_sound (modulus : ctx.modulus = Field.modulus)
     (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {out : Returned}
@@ -908,7 +894,7 @@ private theorem computed_sound (modulus : ctx.modulus = Field.modulus)
   obtain ⟨v, first, is, _⟩ := locate_sound (hash := hash) modulus defined here bound (.inl rows)
   obtain ⟨u, second, is', _⟩ := locate_sound (hash := hash) modulus defined there bound (.inl rows)
   rw [of_decide_eq_true ok] at is
-  cases is_unique is is'
+  cases is.unique is'
   exact ⟨v, first, second⟩
 
 private theorem wires_sound (modulus : ctx.modulus = Field.modulus)
@@ -1131,14 +1117,13 @@ structure Follows (plan : HostPlan) (ctx : EvalContext) (host : EvalEnv)
   tests : ∀ test ∈ plan.tests, test.eval ctx host = .ok Bool.true
   constraints : ∀ test ∈ plan.constraints, test.eval ctx host = .ok Bool.true
 
-/-- The host follows this plan over the values of the source run, without the private inputs that
-the plan does not need. Its program is the one that the accepted circuit publishes, and it runs
-from the entering state to the next state of the source call. -/
-def Builds (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
-    (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes)
-    (ctx : EvalContext) (hash : Hash) (state : LedgerState) (xs : List Node) (out : Outcome) :
-    Prop :=
-  ∃ steps w plan env final, circuitRows circuit = .ok steps ∧
+/-- The host follows this plan over the values of the source run with the arguments `env`,
+without the private inputs that the plan does not need. Its program is the one that the accepted
+circuit publishes, and it runs from the entering state to the next state of the source call. -/
+def BuildsWith (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
+    (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes) (ctx : EvalContext) (hash : Hash)
+    (state : LedgerState) (xs : List Node) (env : EvalEnv) (out : Outcome) : Prop :=
+  ∃ steps w plan final, circuitRows circuit = .ok steps ∧
     Satisfies ctx hash steps w out.streams ∧ hostPlan call impact = .ok plan ∧
     CalledWith decls call ctx state env out ∧
     (∃ made next log, call.circuit.run ctx env = .ok made ∧
@@ -1148,6 +1133,13 @@ def Builds (contract : Lean.Name) (ctor : Option Constructor) (decls : List Stat
       some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
     testsSource call plan = Bool.true ∧
     describesSource contract ctor decls call plan = Bool.true
+
+/-- `BuildsWith` for some arguments in the declared order. -/
+def Builds (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
+    (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes) (ctx : EvalContext) (hash : Hash)
+    (state : LedgerState) (xs : List Node) (out : Outcome) : Prop :=
+  ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
+    BuildsWith contract ctor decls call circuit impact ctx hash state xs env out
 
 /-- An accepted circuit has a source call, and the host follows the plan for that call. -/
 theorem accepted_builds (checked : check decls call circuit = Bool.true)
@@ -1161,16 +1153,19 @@ theorem accepted_builds (checked : check decls call circuit = Bool.true)
   unfold checkPlan at planned
   rw [decoded] at planned
   split at planned <;> try contradiction
-  rename_i plan same read_
+  rename_i file same parsed
   cases same
-  rw [compiled] at planned
+  simp only [compiled, checkParsed] at planned
+  split at planned <;> try contradiction
+  rename_i plan read_
+  have read_ : hostPlan call impact = .ok plan := by rw [hostPlan, parsed]; exact read_
   simp only [agreesPlan, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at planned
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, outputs⟩, constraints⟩, asks⟩, describes⟩ :=
+  obtain ⟨⟨describes, asks⟩, ⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, outputs⟩, constraints⟩ :=
     planned
   have bound := bound_host (call := call) behind.bound fun name inside =>
     silent_sound sat.constraints (zeros name inside)
-  refine ⟨steps, w, plan, env, final, decoded, sat, read_, behind.called, behind.seen, ?_, ran,
-    asks, describes⟩
+  refine ⟨env, behind.order, steps, w, plan, final, decoded, sat, read_, behind.called,
+    behind.seen, ?_, ran, asks, describes⟩
   exact {
     reads := by rw [reads_sound sat.modulus sat.constraints bound reads, sat.publicInputs]
     outputs := fun made inside =>
@@ -1188,5 +1183,23 @@ theorem called_builds (checked : check decls call circuit = Bool.true)
     (encoded : encodeState decls state = some xs) (source : Called decls call ctx state out) :
     Builds contract ctor decls call circuit impact ctx hash state xs out :=
   accepted_builds checked planned encoded (to_accepted checked modulus law hash encoded source)
+
+/-- A run of the source entrypoint with fixed arguments, from a state that encodes. The next
+state encodes, the circuit accepts these arguments, and the host follows the plan over the values
+of this run. -/
+theorem run_builds (checked : check decls call circuit = Bool.true)
+    (planned : checkPlan contract ctor decls call circuit impact = Bool.true)
+    (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
+    (encoded : encodeState decls state = some xs) {outputs : EvalEnv} {next : LedgerState}
+    (order : env.map Prod.fst = call.circuit.inputs.map (·.name))
+    (ran : call.run ctx env state = .ok (outputs, next)) :
+    ∃ out, encodeState decls next = some out.state ∧ Passes call env out.streams ∧
+      Accepted circuit ctx hash xs state.events out ∧
+      BuildsWith contract ctor decls call circuit impact ctx hash state xs env out := by
+  obtain ⟨out, called, after, passes, native⟩ := run_accepted checked modulus law hash encoded ran
+  obtain ⟨other, names, builds⟩ := accepted_builds checked planned encoded native
+  obtain ⟨_, _, _, _, _, _, _, again, _⟩ := id builds
+  cases called_same checked modulus order names called again
+  exact ⟨out, after, passes, native, builds⟩
 
 end Noctium.EffectCall
