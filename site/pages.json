@@ -11,6 +11,7 @@
   "localnet": ["Local proofs", "Guide", "docs/guide/localnet.md", "SDK-INTEGRATION SDK-MAINTENANCE ARTIFACT-ZKIR ARTIFACT-LEDGER"],
   "audit": ["Review an operation", "Guide", "docs/guide/audit.md", "ARTIFACT-MANIFEST ARTIFACT-ZKIR ARTIFACT-LEDGER"],
   "language": ["Language and privacy", "Look up", "docs/guide/cheat-sheet.md", "LANG-ASSERT LANG-CAST ADT-MAP-INSERT PRIVATE-DISCLOSURE STATE-SEALED ADT-MAP-MEMBER ADT-MAP-LOOKUP"],
+  "cost": ["Circuit size and proving cost", "Look up", "site/pages/cost.md", "ARTIFACT-ZKIR ARTIFACT-LEDGER DIAGNOSTIC LANG-UINT"],
   "errors": ["Error messages", "Look up", "site/pages/errors.md", "DIAGNOSTIC PRIVATE-DISCLOSURE ADT-CELL-READ ADT-MAP-MEMBER ADT-MAP-LOOKUP LANG-CAST LANG-ASSERT STDLIB-PERSISTENTHASH"],
   "from-solidity": ["Coming from Solidity", "Look up", "docs/guide/from-solidity.md", "LANG-UINT ADT-CELL-WRITE"],
   "compact": ["Coming from Compact", "Look up", "docs/guide/from-compact.md", "LANG-UINT ADT-CELL-WRITE"],
