@@ -51,6 +51,9 @@ class Site(unittest.TestCase):
         self.assertNotIn('class="sh"', files["index.html"])
         self.assertNotIn("trusted builder", text["start/index.html"])
         self.assertIn("undisclosed private", text["errors/index.html"])
+        self.assertIn("member balances[to] as known", text["errors/index.html"])
+        self.assertIn("persistentHash32 expects Bytes32, found UInt 32.", text["errors/index.html"])
+        self.assertIn("leanprover.lean4", text["errors/index.html"])
         for name, visible in text.items():
             if name == "404.html":
                 self.assertIn('href="https://awjreynolds.github.io/noctium/"', files[name])

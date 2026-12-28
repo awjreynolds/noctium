@@ -110,11 +110,10 @@ def guide():
 def sources():
     documents, commands = guide()
     diagnostics = (ROOT / "tests/guide-cases/diagnostics.md").read_text()
-    sheet = documents["docs/guide/cheat-sheet.md"]
-    errors = ["# Error messages", sheet.split("\n\n")[-2], *(m[0] for m in list(FENCE.finditer(diagnostics))[:4])]
     pages = {}
     for name, (_, _, path, _) in PAGES.items():
-        pages[name] = documents.pop(path, None) or (ROOT / path).read_text() if path else "\n\n".join(errors)
+        pages[name] = documents.pop(path, None) or (ROOT / path).read_text()
+    pages["errors"] += "\n" + "\n\n".join(m[0] for m in list(FENCE.finditer(diagnostics))[:4])
     if documents:
         raise ValueError(f"guide page without a site page: {', '.join(documents)}")
     pages["index"] = home()
@@ -176,7 +175,7 @@ def headings(path):
 
 
 def relink(page, name):
-    here = (ROOT / (PAGES[name][2] or "docs/guide/cheat-sheet.md")).parent
+    here = (ROOT / PAGES[name][2]).parent
     slugs = {(ROOT / path).resolve(): slug for slug, (_, _, path, _) in PAGES.items() if path}
 
     def target(match):
