@@ -30,14 +30,15 @@ theorem yields_any {step : Except ε α} : Yields (fun _ => True) step := fun _ 
 
 theorem uint_narrow {maximum : Nat} (value : Expr (.uint maximum)) :
     Narrow (storedAligned (.uint maximum) (.cast .native value)) :=
-  fun _ _ _ modulus => uint_word modulus
+  ⟨fun _ _ _ modulus => uint_word modulus, nofun⟩
 
 theorem bit_narrow (value : Expr .bool) :
     Narrow (storedAligned .bool (.select value (.native 1) (.native 0))) :=
-  fun _ _ _ modulus evaluated =>
-    ⟨by decide, by decide, Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide)⟩
+  ⟨fun _ _ _ modulus evaluated =>
+    ⟨by decide, by decide, Nat.lt_of_le_of_lt (bit_word modulus evaluated) (by decide)⟩, nofun⟩
 
 theorem flag_narrow (value : Expr .bool) : Narrow (storedAligned .bool (.cast .native value)) := by
+  refine ⟨?_, nofun⟩
   intro ctx env word modulus evaluated
   refine ⟨by decide, by decide, ?_⟩
   rw [Expr.eval] at evaluated
@@ -177,7 +178,7 @@ private theorem path_config (state : List StateDecl) (name : String) (keys : Lis
   · exact yields_throw
 
 theorem slot_narrow {limit slot : Nat} (below : slot < limit) (small : limit ≤ 256) :
-    Narrow (slotKey slot) := slot_fits (Nat.lt_of_lt_of_le below small)
+    Narrow (slotKey slot) := slot_literal (Nat.lt_of_lt_of_le below small)
 
 private theorem split_narrow (keys : List Aligned) (narrow : ∀ key ∈ keys, Narrow key) :
     Yields (fun found : List Aligned × Aligned => (∀ key ∈ found.1, Narrow key) ∧ Narrow found.2) (do

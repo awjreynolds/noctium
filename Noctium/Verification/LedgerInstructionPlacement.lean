@@ -77,9 +77,13 @@ def records : Op → List (List LedgerFieldExpr)
   | .merkleTreeResetHistory .. | .merkleTreeIsFull .. | .merkleTreeReset .. | .historicMerkleTreeReset .. => []
 
 def Narrow : Aligned → Prop
-  | .sized width value => Fitting (.sized width value)
+  | .sized width value => Fitting (.sized width value) ∧
+      ∀ number, value = .native number → number < 256 ^ width
   | .field _ | .foreignKey .. | .bit _ | .bitExpr _ | .bytes32 _ | .bytes .. | .compress _
   | .compressString _ | .nativeFields _ | .counter _ => True
+
+theorem slot_literal {slot : Nat} (small : slot < 256) : Narrow (slotKey slot) :=
+  ⟨slot_fits small, fun _ same => Expr.native.inj same ▸ small⟩
 
 def Small : Aligned → Prop
   | .bytes length _ => length < 2 ^ 32
@@ -95,7 +99,7 @@ def Bounded (op : Op) : Prop :=
   (∀ value ∈ cells op, Small value) ∧ ∀ values ∈ records op, FittingRecord values
 
 private theorem fitting {value : Aligned} (narrow : Narrow value) (small : Small value) : Fitting value := by
-  cases value <;> first | exact narrow | exact small | trivial
+  cases value <;> first | exact narrow.1 | exact small | trivial
 
 theorem placed_of {op : Op} (positioned : Positioned 256 op) (bounded : Bounded op) : Placed op := by
   obtain ⟨slot, height, narrow⟩ := positioned

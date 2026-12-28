@@ -211,6 +211,81 @@ def Plan.nestRoot (total : Nat) (plan : Plan) : Except String Plan := do
   nested.checkOperands
   pure nested
 
+private theorem opened {first : Except String α} {next : α → Except String β} {result : β}
+    (same : (first >>= next) = .ok result) : ∃ value, first = .ok value ∧ next value = .ok result := by
+  cases first with
+  | error _ => cases same
+  | ok value => exact ⟨value, rfl, same⟩
+
+private theorem placed_all {total : Nat} {good : Op → Prop} {operations found : List Op}
+    (step : ∀ op ∈ operations, ∀ next, op.nestRoot total = .ok next → good next)
+    (same : operations.mapM (Op.nestRoot total) = .ok found) : ∀ op ∈ found, good op := by
+  induction operations generalizing found with
+  | nil => cases same; simp
+  | cons first operations ih =>
+    rw [List.mapM_cons] at same
+    obtain ⟨next, one, same⟩ := opened same
+    obtain ⟨rest, more, same⟩ := opened same
+    cases same
+    exact List.forall_mem_cons.mpr ⟨step first (by simp) next one,
+      ih (fun op member => step op (by simp [member])) more⟩
+
+private theorem joined {good : Op → Prop} {position write : List Op} {others : List (List Op)}
+    (first : ∀ op ∈ position, good op) (second : ∀ op ∈ write, good op)
+    (third : ∀ op ∈ others.flatten, good op) :
+    ∀ op ∈ (position :: write.map ([·]) ++ others).flatten, good op := by
+  intro op inside
+  simp only [List.cons_append, List.flatten_cons, List.flatten_append, List.mem_append] at inside
+  rcases inside with inside | inside | inside
+  · exact first op inside
+  · obtain ⟨_, member, inside⟩ := List.mem_flatten.mp inside
+    obtain ⟨value, written, rfl⟩ := List.mem_map.mp member
+    exact List.mem_singleton.mp inside ▸ second value written
+  · exact third op inside
+
+private theorem nestOperations_all {total : Nat} {good : Op → Prop} {operations : List Op}
+    {nested : List (List Op)} (ok : nestOperations total operations = .ok nested)
+    (step : ∀ op ∈ operations, ∀ next, op.nestRoot total = .ok next → good next)
+    (root : ∀ slot, .push (slotKey slot) ∈ operations →
+      ∀ position, nestedRootKey total slot = .ok position → ∀ op ∈ position, good op) :
+    ∀ op ∈ nested.flatten, good op := by
+  fun_induction nestOperations total operations generalizing nested with
+  | case1 => cases ok; simp
+  | case2 slot value rest ih =>
+    obtain ⟨position, one, ok⟩ := opened ok
+    obtain ⟨write, two, ok⟩ := opened ok
+    obtain ⟨others, more, ok⟩ := opened ok
+    cases ok
+    have second := placed_all (fun op member => step op (by simp at member ⊢; grind)) two
+    have third := ih more (fun op member => step op (by simp [member]))
+      (fun slot member => root slot (by simp [member]))
+    exact joined (root slot (by simp) position one) second third
+  | case3 slot tag rest ih =>
+    obtain ⟨position, one, ok⟩ := opened ok
+    obtain ⟨write, two, ok⟩ := opened ok
+    obtain ⟨others, more, ok⟩ := opened ok
+    cases ok
+    have second := placed_all (fun op member => step op (by simp at member ⊢; grind)) two
+    have third := ih more (fun op member => step op (by simp [member]))
+      (fun slot member => root slot (by simp [member]))
+    exact joined (root slot (by simp) position one) second third
+  | case4 slot change rest ih =>
+    obtain ⟨counter, two, ok⟩ := opened ok
+    obtain ⟨others, more, ok⟩ := opened ok
+    cases ok
+    have second := placed_all (fun op member => step op (by simp at member ⊢; grind)) two
+    have third := ih more (fun op member => step op (by simp [member]))
+      (fun slot member => root slot (by simp [member]))
+    exact joined (List.forall_mem_nil _) second third
+  | case5 => cases ok
+  | case6 op rest _ _ _ _ ih =>
+    obtain ⟨next, one, ok⟩ := opened ok
+    obtain ⟨others, more, ok⟩ := opened ok
+    cases ok
+    have third := ih more (fun op member => step op (by simp [member]))
+      (fun slot member => root slot (by simp [member]))
+    exact List.forall_mem_cons.mpr ⟨step op (by simp) next one, third⟩
+
 theorem Plan.nestRoot_checked {total : Nat} {plan nested : Plan}
     (ok : plan.nestRoot total = .ok nested) :
     plan.placeRoot total = .ok nested ∧ nested.checkOperands = .ok () := by
@@ -225,6 +300,26 @@ theorem Plan.nestRoot_checked {total : Nat} {plan nested : Plan}
       simp [h, v, bind, Except.bind, pure, Except.pure] at ok
       subst nested
       exact ⟨rfl, v⟩
+
+theorem Plan.nestRoot_all {total : Nat} {good : Op → Prop} {plan nested : Plan}
+    (ok : plan.nestRoot total = .ok nested) (large : rootSegmentLength < total)
+    (step : ∀ op ∈ plan.operations, ∀ next, op.nestRoot total = .ok next → good next)
+    (root : ∀ slot, .push (slotKey slot) ∈ plan.operations →
+      ∀ position, nestedRootKey total slot = .ok position → ∀ op ∈ position, good op) :
+    ∀ op ∈ nested.operations, good op := by
+  have placed := (Plan.nestRoot_checked ok).1
+  unfold Plan.placeRoot at placed
+  split at placed
+  · cases placed
+  · split at placed
+    · omega
+    · split at placed
+      · cases placed
+      · obtain ⟨operations, found, placed⟩ := opened placed
+        split at placed
+        · cases placed
+          exact nestOperations_all found step root
+        · cases placed
 
 theorem Plan.nestRoot_aligned {total : Nat} {plan nested : Plan}
     (ok : plan.nestRoot total = .ok nested) : nested.Aligned := by
