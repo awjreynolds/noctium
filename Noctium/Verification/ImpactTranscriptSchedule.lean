@@ -214,7 +214,8 @@ private theorem evaluateGroups_agrees (ctx : EvalContext)
 
 /-- The exact emitted scalar schedule agrees with the compiler field-group
 widths at every guarded ordinal, including rejection when a guard fails.
-Keyed operations rely on the supplied declared scalar key-width lookup. -/
+Keyed operations rely on the supplied declared scalar key-width lookup. The plan
+must pass `checkOperands`. -/
 theorem evaluate_nativePlanJson_agrees
     (profile : TargetProfile) (contractName : Name) (state : List StateDecl)
     (ctor : Option Constructor) (ep : Entrypoint) (plan : Impact.Plan)
