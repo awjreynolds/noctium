@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 
@@ -426,7 +426,7 @@ try {
   for (const name of selected.length ? selected : Object.keys(known)) {
     if (!Object.hasOwn(known, name)) throw Error("unknown case " + name)
     known[name]()
-    rmSync(project, { recursive: true, force: true })
+    for (const child of readdirSync(work)) rmSync(path(child), { recursive: true, force: true })
   }
 } finally {
   rmSync(work, { recursive: true, force: true })
