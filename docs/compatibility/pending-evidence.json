@@ -985,7 +985,7 @@
       "record": "docs/development/confidential-token-mint-policy-candidate.json",
       "step": "R6-f",
       "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
-      "digest": "37a9513987ad9ac99a189b95716c6b7aae72885df8b3e82af0131bc73bc2ff41"
+      "digest": "0493635c21cfa466ab8986f2978e2d2a64c3f1aa046df79dd4502b5d3b43245a"
     },
     {
       "record": "docs/development/confidential-token.md",

@@ -206,7 +206,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success",
         "kind": "universal",
         "propositionSha256": "b47a87d63f91848f156a83d43df9a6906699754e9fa252628aaf698d98110304",
-        "modelSha256": "cde00b2347233e58ad5c5a70d9ad4808fc500920e3ed60543eed7c991970acc2",
+        "modelSha256": "23d7dfa1e07e57b7fe4c9a7c99cc447eb72b14d1536ee93e3a7bdb7c78cbc28e",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -218,7 +218,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit",
         "kind": "universal",
         "propositionSha256": "d544ea87f99e3013760884602ce9916197ee31d2ab1997c1740c0f12c9463f60",
-        "modelSha256": "77224874a197eab4e62f197d9b3f15c9b0003ac098c43190f3d5e317d2d804a9",
+        "modelSha256": "11315cc1fb4265a6608af15cf944da70bfa580f3d73a444ceeff23288e7530d4",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -230,7 +230,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_history_success",
         "kind": "universal",
         "propositionSha256": "9902ddf68376c560e313ee3d95b26323f3a904e07c175f980e51f9f4eda086e0",
-        "modelSha256": "d9ebcdb899b291ff11cc94e624338714d0eab0afeb6e0230fade15945df1673e",
+        "modelSha256": "94066766571f7f5ab9a828c0a397be736e0a726a4d35cdb5c3f639425df66926",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -242,7 +242,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_supply_overflow",
         "kind": "universal",
         "propositionSha256": "7a761142a9f1f81dd8af7680911f08c3d13b8d47c265e764536e77f41dd0ccfe",
-        "modelSha256": "f81e8292fe2de5c3351271e4302cc9453dd09e708e2ba25c34871a59c5106c19",
+        "modelSha256": "1e2ba5b006fbd047f05c86b2b0b248499541d333c857c7fe180144589adcf5c4",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -254,7 +254,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintGuardCompleteness.mint_refuses_uninitialized",
         "kind": "universal",
         "propositionSha256": "a767346472443680f70e151b30a7086174fd24e41940051d31c446a72f0ea6aa",
-        "modelSha256": "cb509c7a358abbdaed4d63282bc3ff6341b02a7fffa8731524647e7f9345501d",
+        "modelSha256": "605d6efb3b796ce5560eb0d2513de154f6362b9d6f4ca7698c84eafc555d2824",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -266,7 +266,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintRunExamples.mint_recipient_credit_witness",
         "kind": "example",
         "propositionSha256": "bd0802c29784aa54fd204b09a644107f2c4ed74fa3dbd3133a0bc4297c1db209",
-        "modelSha256": "acc71b8c530491214e1d8d63be1db0bf11d0552f57ab04445d54ffd2040c4ffd",
+        "modelSha256": "204607cd8beb02a43bff6ebf9b45a9a889cdd015e2bc2a1695e86c7713a6723d",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -278,7 +278,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintObserver.mint_observation_eq_iff",
         "kind": "universal",
         "propositionSha256": "7e98d491583b872d87f9b075f81de91c47282b49c978234280ea63c169fa1c1a",
-        "modelSha256": "f00706ff7b323e8a48003305b0624b6a7bf13c1913ab9c23d459a855d4df4066",
+        "modelSha256": "491834fa2b92d94cafa04b6f955d32c896535c93070fb332ac6381e7b8d1bb84",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -290,7 +290,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintFailureRelease.two_run",
         "kind": "universal",
         "propositionSha256": "b34e40b8cd94765902431f80e2346a0531abad37bb1dd975393d20493f365c70",
-        "modelSha256": "7d7f87dbaf1664e626cfb16d8505bb4bbe93e4ba70c6b1efda7b06735ed2dd35",
+        "modelSha256": "c314d8191daa8d9b2373e536041105485a108ef345e7d4d4f0eeee563fa96ed7",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -302,7 +302,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintFailureRelease.private_value_decision_leak",
         "kind": "example",
         "propositionSha256": "0b93f4959e7bff28fa49c8a7dd3653393eb1eceec36a1b4ab97e8be6ec47c7d6",
-        "modelSha256": "134d78e9709770429cbd482c63b9b417fb4ddbd985e6482f652efae86f04e4a5",
+        "modelSha256": "61a2cc4458bf04f7d3f0ff8d2d49f8ad41500e4f0bb24ee78e79f8386213dec7",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -314,7 +314,7 @@
         "declaration": "OpenZeppelinPort.ConfidentialTokenMintFailureRelease.refusal_hides_reason",
         "kind": "example",
         "propositionSha256": "5c5e7ff85203d383b6524228935d49b1c046ba4ae204957748861eb378f0d1b4",
-        "modelSha256": "49ddbb4ae27a4df5a2898ba133071ae3fdfafa0c201974a6905b9f04b8c6a497",
+        "modelSha256": "6c6f463621a422aee6751893e6a8ccb1bc8f93416e4e62f29548f5e6111d8000",
         "axioms": [
           "propext",
           "Classical.choice",
@@ -343,9 +343,9 @@
     "proofs/ConfidentialTokenMintRun.lean": "d59d6cd4b12dc5ed950496895d0764973e62216896e4d577c9738dca8c9fb7e3",
     "proofs/ConfidentialTokenMintEffects.lean": "989fe65b8eaf2733acfd975bbbce790ecbe42ef53dd5d4c2a6796d919683ad9b",
     "proofs/ConfidentialTokenMintGuarded.lean": "4e87584923e9ce53c85a28c6cb1dca18e0bd83609294765077eea3702fafff78",
-    "proofs/ConfidentialTokenMintFrame.lean": "961e79de21658af58809e3ae432d8b68009ed19ac29574949d5b89c168eb8340",
+    "proofs/ConfidentialTokenMintFrame.lean": "3753d5dc360bf954f6cf416eb8e9dabb85b4310962a21281bb67f150d6162acd",
     "proofs/ConfidentialTokenMintInputs.lean": "9041b32cf4c4e2fcd3ff4279208904f8750c8d127ecb5816199c1d5ac000f8a6",
-    "proofs/ConfidentialTokenMintPending.lean": "565025c2c885f79289efa31e01d78b3983179e5233913b60129f35cc56b86964",
+    "proofs/ConfidentialTokenMintPending.lean": "a1be37fa5dba151397f3ce839b7d57f47643218868f8cfa717b1aea39057b0c2",
     "proofs/ConfidentialTokenMintAccountFrame.lean": "a4c7ab6b8e77cba433f043961501bddeaf7f4e4304f25b3830bc00a94fcc67d6",
     "proofs/ConfidentialTokenMintRunExamples.lean": "ffa6b6441bf9e3a0cc3f6655494fa194c901b467d3e6a5f91ce87a47783edbf8",
     "proofs/ConfidentialTokenMintObserver.lean": "c508a78176e7acd2d8c78b7bfa30d37f7a0a9de886082faf375c90ca24a428f2",
@@ -381,7 +381,7 @@
     "proofs/ConfidentialTokenMintSourceInputs.lean": "8b48719e1f683b8f54bc415a1a32bc1fea6da69225fa2c125ce567eba5256a9e",
     "proofs/ConfidentialTokenMintSourceConstraints.lean": "80f26def8d69f4343a39d092979e8bc641371cbee3d5d6dfaf5e6a9c1f131b52",
     "proofs/ConfidentialTokenMintHistory.lean": "06bf25fcb2fcf8c95ffa4979c496162ae0e5450dc558ef5513f8390818d3f1e9",
-    "proofs/ConfidentialTokenMintMemo.lean": "3b697b2ee3a5f5effca98aac7fe9b31998ea97ef93ccdec737bfbd2fae171412",
+    "proofs/ConfidentialTokenMintMemo.lean": "4532ef8d80245a225f4ba60a2f0b6e782a20d1281757a226cd5c9562df199493",
     "proofs/ConfidentialTokenMintRootEncoding.lean": "f55b43aa288a878acb540dd2144c4657d3448167d4f3069fe46790a9f1fac80c",
     "proofs/ConfidentialTokenMintCompleteness.lean": "e93a7721be3b330078dc58998e63d8eddb0fc18c27d404a74b347b960fbe388c",
     "proofs/ConfidentialTokenMintMemoRows.lean": "a9e5a9876c0bb3e553632ed03631c75291a465470897ec9b4b8f14afd7194a4a",
@@ -393,7 +393,7 @@
     "proofs/ConfidentialTokenMintOracles.lean": "38ec4f3e7b68e41d990df7743acd78089392396b1a3a4da5db088f9467585045",
     "proofs/ConfidentialTokenMintInstall.lean": "94283752cfd93fdb247daff4fc5b0cd87e9e38cf18c57f066cac9d4115ee6621",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean": "2f8159cea28d6b99165f31c945591041ed6a8270cb097dbd9aeda7e1c04ebb22",
-    "proofs/ConfidentialTokenMintPrefixConstruction.lean": "8d7300bc298461fe9b066bb1f43ccda9b03662cc40aaa2072af9b1ddd6ee5cea",
+    "proofs/ConfidentialTokenMintPrefixConstruction.lean": "21433869d6a827abedc8962325eaab50aae02cc11c6912ce52ee0f574e0b415d",
     "proofs/ConfidentialTokenMintSoundness.lean": "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
     "proofs/ConfidentialTokenMintLayout.lean": "f793afb536597c9ebbfadbd4357d15507eb251bc8f92b7ec9f3223ec6a81c0c5",
     "proofs/ConfidentialTokenMintMachineLaws.lean": "fb00419b19ab8deac0e83a94cf5e86cddbf93df68906380717c25111aa45ffdf"
