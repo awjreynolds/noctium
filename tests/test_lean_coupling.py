@@ -1,0 +1,289 @@
+"""Check that Lean imports follow the layers and that no new file reaches past private.
+
+uv run --project scripts/code_rules python -B tests/test_lean_coupling.py
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+CHECK = runpy.run_path(str(ROOT / "scripts/check-code-rules.py"))
+WRONG, STALE, UNPLACED = "wrong-import", "stale-import-exception", "unplaced-module"
+TEST_IMPORT, PRIVATE = "proof-imports-test", "private-reach"
+RULES = (WRONG, STALE, UNPLACED, TEST_IMPORT, PRIVATE)
+CORE, IMPACT = "Noctium/Frontend/Core.lean", "Noctium.Backend.Impact"
+OPENER = (
+    "import Lean\nopen Lean Elab Command\n"
+    'elab "open_deep " names:ident+ : command => do\n'
+    "  let _ := mkPrivateNameCore `Noctium.IR names[0]!.getId\n\n"
+    'elab "deep% " name:ident : term => do\n'
+    "  return mkConst (mkPrivateNameCore `Noctium.IR name.getId)\n\n"
+    'local macro "unfold_deep" : tactic => do\n'
+    "  let _ := mkPrivateNameCore `Noctium.IR `a\n"
+    "  `(tactic| simp)\n"
+)
+
+REFUSED = {
+    "library to outside": [
+        ("Noctium/IR.lean", "proofs.A"),
+        ("Noctium/Verification/A.lean", "tests.A"),
+        ("Noctium/Verification.lean", "scripts.A"),
+        ("Noctium.lean", "examples.A"),
+    ],
+    "back end": [
+        ("Noctium/Backend/Zkir.lean", target)
+        for target in (
+            *("Noctium", "Noctium.Helpers.Wire", "Noctium.Witness", "Noctium.Frontend"),
+            *("Noctium.Authoring.QuoteCircuit", "Noctium.Compiler", "Noctium.Cli"),
+        )
+    ],
+    "examples": [("examples/A.lean", "proofs.A"), ("examples/a/A.lean", "tests.A")],
+    "no proof in the compiler": [
+        ("Noctium/Backend/A.lean", "Noctium.Verification.A"),
+        ("Noctium/Verification.lean", "Noctium.Verification.A"),
+        ("Noctium/Compiler.lean", "Noctium.Verification.A"),
+        ("Noctium/Field.lean", "Noctium.Verification.A"),
+    ],
+    "library proofs": [
+        ("Noctium/Verification/A.lean", target)
+        for target in (
+            *("Noctium", "Noctium.Compiler", "Noctium.Cli", "Noctium.Testing"),
+            *("Noctium.Frontend", "Noctium.Authoring", "Noctium.Witness.Semantics"),
+        )
+    ],
+    "IR": [
+        ("Noctium/Types/A.lean", "Noctium.Semantics"),
+        ("Noctium/IR.lean", "Noctium.Passes"),
+    ],
+    "before the back end": [
+        (source, IMPACT)
+        for source in (
+            *("Noctium/IR.lean", "Noctium/Semantics.lean", "Noctium/Control.lean", CORE),
+            *("Noctium/Witness/Semantics.lean", "Noctium/Authoring.lean"),
+        )
+    ],
+    "front end": [(CORE, "Noctium.Authoring"), (CORE, "Noctium.Authoring.QuoteModule")],
+}
+ACCEPTED = [
+    ("Noctium/Frontend.lean", "Noctium.Authoring"),
+    ("Noctium.lean", "Noctium.Verification.A"),
+    ("Noctium/Verification/A.lean", "Noctium.Verification.B"),
+    ("Noctium/Verification/A.lean", IMPACT),
+    ("Noctium/Cli.lean", "Noctium.Verification"),
+    ("Noctium/Compiler.lean", IMPACT),
+    ("Noctium/Backend/A.lean", "Noctium.Semantics"),
+    ("Noctium/Authoring.lean", "Noctium.Frontend.Core"),
+    ("examples/A.lean", "Noctium"),
+    ("proofs/A.lean", "examples.A"),
+    ("tests/A.lean", "Noctium.Compiler"),
+]
+
+
+def git(root: Path, *words: str) -> None:
+    """Run Git with an identity that belongs to nobody."""
+    identity = ["-c", "user.name=a", "-c", "user.email=a@example.invalid"]
+    subprocess.run(["git", *identity, *words], cwd=root, check=True, capture_output=True)
+
+
+class LeanCoupling(unittest.TestCase):
+    """Each wrong import, stale exception and new route to a private name is refused."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.known = self.root / CHECK["KNOWN"]
+        self.known.parent.mkdir(parents=True)
+        self.known.write_text("{}")
+        shared = CHECK["report"].__globals__
+        self.addCleanup(shared.__setitem__, "ROOT", ROOT)
+        shared["ROOT"] = self.root
+
+    def write(self, name: str, text: str) -> None:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def excuse(self, exceptions: dict[str, list[str]]) -> None:
+        self.write(CHECK["EXCEPTIONS"], json.dumps(exceptions))
+
+    def hits(self, sources: dict[str, str]) -> list[tuple]:
+        for name, text in sources.items():
+            self.write(name, text)
+        found = CHECK["coupling_hits"](self.root, sorted(sources))
+        return [(hit.rule, hit.path, hit.line, hit.text) for hit in found]
+
+    def test_each_direction_refuses_its_imports(self):
+        for direction, pairs in REFUSED.items():
+            for source, target in pairs:
+                with self.subTest(direction, source=source, target=target):
+                    found = self.hits({source: f"import Lean\nimport {target}\n"})
+                    self.assertEqual([hit[:3] for hit in found], [(WRONG, source, 2)])
+                    self.assertIn(f"import {target}: ", found[0][3])
+
+    def test_imports_with_the_direction_pass(self):
+        for source, target in ACCEPTED:
+            with self.subTest(source=source, target=target):
+                self.assertEqual(self.hits({source: f"import {target}\n"}), [])
+
+    def test_the_header_is_read_as_lean_reads_it(self):
+        for text, line in (
+            (f"/- a -/ import Lean import {IMPACT}\n", 1),
+            (f"/-! a\nimport Lean -/\nimport Lean -- a\nimport\n  {IMPACT}\n", 5),
+            (f"module\nprelude\npublic meta import {IMPACT}\n", 3),
+            ("import «Noctium».Backend.«Impact»\n", 1),
+        ):
+            with self.subTest(text):
+                self.assertEqual(
+                    [hit[:3] for hit in self.hits({CORE: text})], [(WRONG, CORE, line)]
+                )
+        for text in (
+            f"-- import {IMPACT}\nimport Lean\n",
+            f'import Lean\ndef a := "\nimport {IMPACT}\n"\n',
+            f"import Lean\n/-\nimport {IMPACT}\n-/\n",
+            f"import {IMPACT}Tools\n".replace("Backend", "Helpers"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.hits({CORE: text}), [])
+
+    def test_an_exception_excuses_one_import_and_no_other(self):
+        self.excuse({CORE: [IMPACT]})
+        self.assertEqual(self.hits({CORE: f"import {IMPACT}\n"}), [])
+        found = self.hits({CORE: f"import {IMPACT}\nimport Noctium.Backend.Zkir\n"})
+        self.assertEqual([hit[:3] for hit in found], [(WRONG, CORE, 2)])
+        found = self.hits({CORE: "import Noctium.Backend.Zkir\n"})
+        self.assertEqual([hit[0] for hit in found], [WRONG, STALE])
+
+    def test_a_stale_exception_fails(self):
+        for exceptions in ({CORE: [IMPACT]}, {"Noctium/Gone.lean": [IMPACT]}, {CORE: ["Lean"]}):
+            with self.subTest(exceptions):
+                self.excuse(exceptions)
+                ((path, modules),) = exceptions.items()
+                self.assertEqual(
+                    self.hits({CORE: "import Lean\n"}),
+                    [(STALE, CHECK["EXCEPTIONS"], 1, f"{path} -> {modules[0]}")],
+                )
+
+    def test_a_module_without_an_area_fails(self):
+        for path in ("Noctium/New.lean", "Noctium/New/A.lean", "Noctium/IRTools.lean"):
+            with self.subTest(path):
+                self.assertEqual([hit[0] for hit in self.hits({path: ""})], [UNPLACED])
+
+    def test_a_proof_on_top_of_a_test_or_script_counts(self):
+        text = "import tests.A\nimport scripts.proofs.A\nimport proofs.B\n"
+        self.assertEqual(
+            self.hits({"proofs/A.lean": text}),
+            [
+                (TEST_IMPORT, "proofs/A.lean", 1, "import tests.A"),
+                (TEST_IMPORT, "proofs/A.lean", 2, "import scripts.proofs.A"),
+            ],
+        )
+
+    def test_a_new_route_to_a_private_name_counts(self):
+        for text in (
+            "def a := mkPrivateNameCore `Noctium.IR `a\n",
+            "def a (env : Lean.Environment) := Lean.mkPrivateName env `a\n",
+            "def a := names.find? (privateToUserName? · == some `a)\n",
+            "open_things in\n#eval openPrivate `Noctium.IR `Noctium #[]\n",
+            "def a := env.constants.toList\n",
+            "import all Noctium.IR\n",
+            "def a := _private.Noctium\n",
+        ):
+            with self.subTest(text):
+                self.assertEqual([hit[0] for hit in self.hits({"proofs/A.lean": text})], [PRIVATE])
+
+    def test_words_that_open_nothing_do_not_count(self):
+        for path, text in (
+            ("proofs/A.lean", '-- mkPrivateNameCore\ndef a := "mkPrivateNameCore"\n'),
+            ("proofs/A.lean", 'def a := s!"{privateToUserName b}"\n'),
+            ("proofs/A.lean", "theorem a_private : mkPrivateName' = constants := b\n"),
+            ("scripts/A.lean", "def a := env.constants.map₂\n"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.hits({path: text}), [])
+
+    def test_each_name_that_a_command_opens_counts_once(self):
+        user = (
+            "open_deep first second\n  third.inner\n\n"
+            "theorem a : deep% first = deep% first := by\n  exact deep%   «odd name»\n"
+            '-- open_deep hidden\nexample := "deep% hidden"\nexample := other.deep% hidden\n'
+        )
+        found = self.hits({"proofs/Opener.lean": OPENER, "proofs/User.lean": user})
+        self.assertEqual(
+            sorted(hit[2:] for hit in found if hit[1] == "proofs/User.lean"),
+            [
+                (1, "open_deep first"),
+                (1, "open_deep second"),
+                (1, "open_deep third.inner"),
+                (4, "deep% first"),
+                (5, "deep% «odd name»"),
+            ],
+        )
+
+    def test_a_local_command_counts_in_its_own_file_only(self):
+        use = "\ntheorem a : b := by\n  unfold_deep\n"
+        found = self.hits({"proofs/Opener.lean": OPENER + use, "proofs/User.lean": use})
+        self.assertEqual({hit[1] for hit in found}, {"proofs/Opener.lean"})
+        self.assertEqual([hit[3] for hit in found].count("unfold_deep"), 1)
+
+    def test_a_listed_file_that_grows_fails(self):
+        self.write("proofs/Opener.lean", OPENER)
+        for rule, text, more in (
+            (PRIVATE, "open_deep first\n", "open_deep second\n"),
+            (TEST_IMPORT, "import tests.A\n", "import tests.B\n"),
+        ):
+            known = {"proofs/Opener.lean": {PRIVATE: 3}, "proofs/A.lean": {rule: 1}}
+            for body, start in (
+                (text, None),
+                (text + more, f"proofs/A.lean: {rule} 2, known 1. "),
+                ("", f"proofs/A.lean: {rule} 0, known 1"),
+            ):
+                with self.subTest(rule, body=body):
+                    self.write("proofs/A.lean", body)
+                    self.known.write_text(json.dumps(known))
+                    files = ["proofs/A.lean", "proofs/Opener.lean"]
+                    lines = CHECK["report"](CHECK["source_hits"](self.root, files), False)
+                    self.assertEqual(lines[0][: len(start or "")] if lines else None, start)
+
+    def test_the_lists_may_not_grow_past_the_merge_base(self):
+        rules = "".join(f'    "{rule}": "a",\n' for rule in RULES)
+        self.write(CHECK["CHECK"], f"RULES = {{\n{rules}}}\n")
+        self.excuse({CORE: [IMPACT]})
+        before = {"proofs/A.lean": {PRIVATE: 4}, "proofs/B.lean": {PRIVATE: 2, TEST_IMPORT: 2}}
+        self.known.write_text(json.dumps(before))
+        git(self.root, "init", "-b", "main")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-m", "a")
+        self.assertEqual(CHECK["raised"](self.root, "main"), [])
+        self.known.write_text(
+            json.dumps({"proofs/A.lean": {PRIVATE: 1}, "proofs/B.lean": {PRIVATE: 3}})
+        )
+        self.assertEqual(
+            CHECK["raised"](self.root, "main"),
+            [f"proofs/B.lean: {PRIVATE} listed at 3, 2 at the merge base."],
+        )
+        self.known.write_text(json.dumps(before | {"proofs/C.lean": {TEST_IMPORT: 1}}))
+        self.assertIn(
+            f"{TEST_IMPORT} 3, 2 at the merge base", CHECK["raised"](self.root, "main")[0]
+        )
+        self.known.write_text(json.dumps(before))
+        self.excuse({CORE: ["Noctium.Backend.Zkir"]})
+        (line,) = CHECK["raised"](self.root, "main")
+        self.assertIn(f"{CORE} -> Noctium.Backend.Zkir is new since the merge base", line)
+
+    def test_no_wrong_import_is_a_known_hit(self):
+        listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
+        for rule in (WRONG, STALE, UNPLACED):
+            self.assertFalse([path for path, rules in listed.items() if rule in rules], rule)
+
+
+if __name__ == "__main__":
+    unittest.main()

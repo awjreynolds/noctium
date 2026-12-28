@@ -111,7 +111,7 @@ class SourceSize(unittest.TestCase):
             ({"a/part.rs": 60_000, "b.rs": 80_000}, []),
             (
                 {"a.rs": 60_000, "b.rs": 80_001},
-                ["b.rs: listed at 80,001 bytes, 80,000 at the merge base."],
+                [f"b.rs: {RULE} listed at 80001, 80000 at the merge base."],
             ),
         ):
             with self.subTest(known):

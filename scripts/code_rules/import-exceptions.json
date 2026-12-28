@@ -1,0 +1,12 @@
+{
+  "Noctium/Backend/LedgerReadOptimization.lean": ["Noctium.Verification.NativeRelationJson"],
+  "Noctium/Frontend/Core.lean": [
+    "Noctium.Authoring.QuoteCircuit",
+    "Noctium.Authoring.QuoteModule",
+    "Noctium.Backend.Impact"
+  ],
+  "Noctium/Types/ValueExpressions.lean": ["Noctium.Semantics"],
+  "Noctium/Verification/GenericStatePlan.lean": ["Noctium.Compiler"],
+  "Noctium/Verification/ImpactWireSoundness.lean": ["Noctium.Compiler"],
+  "Noctium/Witness.lean": ["Noctium.Backend.Zkir"]
+}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from pathlib import Path
 
 from code_rules.hits import Hit
@@ -21,14 +21,3 @@ def size_hits(root: Path, files: list[str]) -> Iterator[Hit]:
         size = path.stat().st_size
         if size > LIMIT:
             yield Hit(RULE, name, 1, f"{size:,} bytes, the limit is {LIMIT:,}", size)
-
-
-def grown_files(
-    before: Mapping[str, Mapping[str, int]], now: Mapping[str, Mapping[str, int]]
-) -> list[str]:
-    """Describe each file whose listed size rose since the merge base."""
-    return [
-        f"{path}: listed at {rules[RULE]:,} bytes, {before[path][RULE]:,} at the merge base."
-        for path, rules in sorted(now.items())
-        if RULE in rules and rules[RULE] > before.get(path, {}).get(RULE, rules[RULE])
-    ]

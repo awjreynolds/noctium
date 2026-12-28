@@ -65,6 +65,11 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
 | `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
+| `wrong-import` | a Lean import against [the layers](#layers-of-the-lean-code) that is no named exception | a change in one area reaches another that should not know it |
+| `stale-import-exception` | a named exception that no import needs | the same wrong import could come back unseen |
+| `unplaced-module` | a module of `Noctium/` without an area | no direction applies to it |
+| `proof-imports-test` | a file in `proofs/` that imports `tests` or `scripts`. The count is the number of such imports | a changed test breaks a proof |
+| `private-reach` | a Lean file that opens a private name of another module. The count is the number of names and routes | `private` protects nothing, and a renamed helper breaks a distant proof |
 | `unpublished-version` | what `check-midnight-versions.py` refuses | we name a version that does not exist |
 
 The command also runs `check-refusal-guards.py` and `check-bare-refusals.py`. They refuse vague Lean and Rust refusal tests. `check-runtime-suites.py` stays a separate check. It asks for a reason and an owner for each Rust test that no job runs, and `unrun-test` counts those tests. A job that a person starts counts as a job.
@@ -79,6 +84,38 @@ The limit is 50,000 bytes for every code file that the rules read. [The design](
 - When a split leaves one part over the limit, add that part to the list by hand with its size. The total must fall.
 
 Never shorten names or join lines to pass. Move one concept to its own file.
+
+## Layers of the Lean code
+
+The check reads the import lines of every Lean file. Each module of `Noctium/` belongs to one area. `AREAS` in `scripts/code_rules/lean_coupling.py` lists them. Give a new module an area there.
+
+| Importing files | Must not import |
+| --- | --- |
+| all of `Noctium/` | `proofs`, `tests`, `examples`, `scripts` |
+| Backend | Helpers, Witness, Frontend, Authoring, Compiler, `Noctium` |
+| `examples/` | `proofs`, `tests`, `scripts` |
+| all of `Noctium/` except `Noctium/Verification/` | `Noctium.Verification.*` |
+| `Noctium/Verification/` | Compiler, Frontend, Authoring, Witness, `Noctium` |
+| IR | Semantics |
+| IR, Semantics, Helpers, Witness, Frontend, Authoring | Backend |
+| Frontend, except the umbrella `Noctium/Frontend.lean` | Authoring |
+
+Compiler includes `Cli` and `Testing`. `Noctium/Verification.lean` is the audit API and no library proof.
+
+`scripts/code_rules/import-exceptions.json` names each import that may stay until its repair. Another import in the same file fails. When you repair one, take it out by hand, because a stale exception fails. With `--base`, a new exception fails.
+
+Two counts in the list of known hits may only shrink:
+
+- `proof-imports-test` counts the imports of `tests` and `scripts` under `proofs/`.
+- `private-reach` counts the private names that a file opens, each name once for each command. It also counts each place that builds a private name: `mkPrivateName`, `mkPrivateNameCore`, `privateToUserName?`, `openPrivate`, `import all`, `_private` and a search through `.constants`. The check finds the commands by their definition: an `elab`, `macro` or `syntax` whose body does one of these. So a new command counts from its first use.
+
+A listed file that grows fails, also with `--base` when another file shrank. When you divide a file, move its count by hand.
+
+List the names that a file opens:
+
+```sh
+uv run --project scripts/code_rules scripts/check-code-rules.py --show private-reach proofs/
+```
 
 ## Undefined names in JavaScript and TypeScript
 
@@ -152,8 +189,13 @@ Add a rule when a mistake can come back and a tool can see it. Name the harm it 
 uv run --project scripts/code_rules python -B tests/test_code_rules.py
 ```
 
+The directions and the two counts have their tests in `tests/test_lean_coupling.py`.
+
 ## What the rules cannot see
 
+- `wrong-import` reads direct imports. An IR file that imports a Helpers file reaches Semantics through it, and no direction refuses that.
+- `private-reach` does not count `reuse_free`, which copies private lowering helpers to public names. It does not see a command whose private name comes from a helper function other than `openPrivate`, but it counts that helper function.
+- With `--base`, a new file may enter these two counts by hand when another file shrinks as much. The reviewer sees the change.
 - The list counts hits per file. One comment that replaces another does not show.
 - Comments in Compact, TOML and Lake files that are not Lean are not read. Code inside a string of another program is not read, except in heredocs.
 - A public item can still carry a poor text. The word list finds only common excuses.
