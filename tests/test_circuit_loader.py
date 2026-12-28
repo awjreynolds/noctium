@@ -27,7 +27,7 @@ LOADS = {
     "runtime/src/artifacts.rs": (3, "its loader, a verified bundle, and the keys after the check"),
     "runtime/src/compiler_record.rs": (1, "compares both digests first"),
     "runtime/src/funding.rs": (1, "the dust circuit, after the comparison with its pinned digest"),
-    "runtime/src/native_ffi.rs": (1, "a verified bundle"),
+    "runtime/src/native_ffi/composition_owner.rs": (1, "a verified bundle"),
     "runtime/src/proof.rs": (4, "a verified bundle, and the key material made from it"),
     "runtime/src/bin/noctium-bundle.rs": (2, "only the size, from the bundle it just made"),
     "runtime/src/localnet/live_contract.rs": (2, "test code, from a verified bundle"),
