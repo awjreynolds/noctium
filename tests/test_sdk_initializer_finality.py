@@ -50,6 +50,7 @@ class InitializerFinality(unittest.TestCase):
         raw = path.read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), runpy.run_path(str(ROOT / "scripts/record_pins.py"))["pins_of"]("initializer")["sdk-initializer-finality"])
         report = json.loads(raw, object_pairs_hook=CHECK["AUDIT"]["unique"])
+        runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["initializer_inputs"](self, CHECK, "sdk-initializer-finality", report)
         self.assertEqual(len(CHECK["validate"](report)), 3)
 
     def test_a_record_without_a_compiler_is_refused(self):
