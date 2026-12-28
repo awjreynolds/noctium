@@ -1040,10 +1040,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     if let some value ← lowerExpectedIterationRef env type stx then
       return value
   if let some form := Surface.readNumber stx then
-    let context : LowerContext := {
-      programName, callPrefix, env
-      lower := fun source type shapes => lowerExpr programName callPrefix env source type shapes}
-    return ← lowerNumber context expected stx form
+    return ← lowerNumber (lowerContext programName callPrefix env) expected stx form
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun value => value.1 == id.getId.toString) with
@@ -1593,8 +1590,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let value ← lowerExpr programName callPrefix env value
     pure {value with term := .disclose (← liftM (spanValue stx)) value.term}
   | `(nlexpr| poseidon2($domain:num, $left, $right)) => do
-    let left ← lowerTyped programName callPrefix env left .native >>= (coerce stx · .native)
-    let right ← lowerTyped programName callPrefix env right .native >>= (coerce stx · .native)
+    let left ← lowerAs (lowerContext programName callPrefix env) left .native >>= (coerce stx · .native)
+    let right ← lowerAs (lowerContext programName callPrefix env) right .native >>= (coerce stx · .native)
     pure (mergeLowered (.scalar .native) (.poseidon2 domain.getNat left.term right.term) [left, right])
   | `(nlexpr| secp256k1Base($value:num)) =>
     lowerForeignFieldConstant stx (.base .secp256k1) value.getNat
@@ -1671,7 +1668,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| transientHashNativeVector([$values,*])) =>
     lowerBytesOperation programName callPrefix env stx .transientHashNativeVector values.getElems.toList
   | `(nlexpr| transientHashValue($source)) => do
-    let value ← lowerTyped programName callPrefix env source .native
+    let value ← lowerAs (lowerContext programName callPrefix env) source .native
     let (before, operands) ← match value.type with
       | .unit => do
         modify fun state => {state with requiresOutputViews := _root_.Bool.true}
@@ -2074,7 +2071,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
               else if parameter.sourceNominalField.isSome then
                 throwErrorAt argument "nominal Field helper arguments cannot infer callback element identity"
               else pure value
-            | none => lowerTyped programName callPrefix env argument parameterTy
+            | none => lowerAs (lowerContext programName callPrefix env) argument parameterTy
           coerceSourceType argument value target
         | .composite parameterType => do
           let value ← lowerExpr programName callPrefix env argument
@@ -2112,13 +2109,9 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
           [s!"typed witness reply: {signatureName}"]).eraseDups }
   | _ => throwErrorAt stx "unsupported readable witness expression"
 where
-  /-- Lower an operand of a known scalar type, so that a literal takes this type. -/
-  lowerTyped (programName callPrefix : String) (env : SurfaceEnv) (source : TSyntax `nlexpr)
-      (type : Ty) : ExprM Lowered := do
-    if let `(nlexpr| $number:num) := source then
-      if takesNumeral type then return ← numeralValue number type
-    lowerExpr programName callPrefix env source
-
+  lowerContext (programName callPrefix : String) (env : SurfaceEnv) : LowerContext := {
+    programName, callPrefix, env
+    lower := fun source type shapes => lowerExpr programName callPrefix env source type shapes}
   lowerByteDecoding (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
       (decode : Ty → Nat → Noctium.Helpers.BytesOp) (target : TSyntax `nltype)
       (value : TSyntax `nlexpr) : ExprM Lowered := do
@@ -2137,7 +2130,7 @@ where
     unless arguments.length == expected.length do
       throwErrorAt stx s!"{operation.operationName} argument count mismatch"
     let values ← (arguments.zip expected).mapM fun (argument, type) =>
-      lowerTyped programName callPrefix env argument type
+      lowerAs (lowerContext programName callPrefix env) argument type
     for (value, expectedType) in values.zip expected do
       if expectedType == .native then
         liftM (rejectNominalFieldErasure stx operation.operationName value)
@@ -2158,7 +2151,7 @@ where
     unless arguments.length == expected.length do
       throwErrorAt stx s!"{operation.operationName} argument count mismatch"
     let values ← (arguments.zip expected).mapM fun (argument, type) =>
-      lowerTyped programName callPrefix env argument type
+      lowerAs (lowerContext programName callPrefix env) argument type
     for (value, expectedType) in values.zip expected do
       if expectedType == .native then
         liftM (rejectNominalFieldErasure stx operation.operationName value)
@@ -2202,7 +2195,7 @@ where
     unless messages.length ≤ maxSchnorrMessageFields do
       throwErrorAt stx s!"jubjubSchnorrVerify message exceeds {maxSchnorrMessageFields} Native fields"
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
-      let value ← lowerTyped programName callPrefix env source expected
+      let value ← lowerAs (lowerContext programName callPrefix env) source expected
       unless value.type == .scalar expected do
         throwErrorAt source "Jubjub Schnorr signature argument type mismatch"
       let name ← freshIterationRef s!"schnorr-argument-{callPrefix}"
@@ -2235,7 +2228,7 @@ where
   lowerEd25519 (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
       (message r s key : TSyntax `nlexpr) : ExprM Lowered := do
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
-      let value ← lowerTyped programName callPrefix env source expected
+      let value ← lowerAs (lowerContext programName callPrefix env) source expected
       unless value.type == .scalar expected do
         throwErrorAt source "Ed25519 signature argument type mismatch"
       let name ← freshIterationRef s!"ed25519-argument-{callPrefix}"

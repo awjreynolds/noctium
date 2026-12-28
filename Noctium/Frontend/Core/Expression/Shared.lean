@@ -382,4 +382,12 @@ def numeralAs? (source : TSyntax `nlexpr) (type : Ty) : CommandElabM (Option (TS
   unless takesNumeral type do return none
   some <$> numeralTerm number type
 
+abbrev Lower := TSyntax `nlexpr → CommandElabM (Ty × TSyntax `term)
+
+def lowerAs (lower : Lower) (source : TSyntax `nlexpr) (type : Ty) :
+    CommandElabM (TSyntax `term) := do
+  if let some numeral ← numeralAs? source type then return numeral
+  let (found, value) ← lower source
+  coerceExpression source found type value
+
 end Noctium.Frontend.Core.Internal

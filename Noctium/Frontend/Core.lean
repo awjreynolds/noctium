@@ -1576,9 +1576,7 @@ where
     let .bytes length := type | throwErrorAt stx "byte decoding requires a Bytes expression"
     pure (length, value)
   expected (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) := do
-    if let some numeral ← numeralAs? stx ty then return numeral
-    let (found, value) ← expression env stx
-    coerceExpression stx found ty value
+    lowerAs (expression env) stx ty
   commitmentHash (env : Bindings) (interface : CallInterface)
       (opening : TSyntax `nlexpr) (inputs outputs : Array (TSyntax `nlcallvalue))
       (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) :=
@@ -1593,9 +1591,7 @@ where
 
 private def checkedExpression (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) :
     CommandElabM (TSyntax `term) := do
-  if let some numeral ← numeralAs? stx ty then return numeral
-  let (found, value) ← expression env stx
-  coerceExpression stx found ty value
+  lowerAs (expression env) stx ty
 
 private abbrev CircuitNominalEnv := List (String × Option NominalUIntType)
 

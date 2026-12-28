@@ -8,12 +8,6 @@ namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command Surface
 
 private abbrev Source := TSyntax `nlexpr
-private abbrev Lower := Source → CommandElabM (Ty × TSyntax `term)
-
-private def lowerAs (lower : Lower) (source : Source) (type : Ty) : CommandElabM (TSyntax `term) := do
-  if let some numeral ← numeralAs? source type then return numeral
-  let (found, value) ← lower source
-  coerceExpression source found type value
 
 private def lowerArithmetic (lower : Lower) (site : Source) (operation : ScalarPolicy.Binary)
     (left right : Source) : CommandElabM (Ty × TSyntax `term) := do
@@ -138,11 +132,11 @@ private def lowerConditional (lower : Lower) (env : Bindings) (site condition ye
     let safeNo ← `(Noctium.GuardedExpression.totalize $inactive $no)
     return (type, ← `(Noctium.Expr.select $conditionRef $safeYes $safeNo))
 
-def lowerNumber (lower : TSyntax `nlexpr → CommandElabM (Ty × TSyntax `term)) (env : Bindings)
+def lowerNumber (lower : Lower) (env : Bindings)
     (site : TSyntax `nlexpr) : Number (TSyntax `nlexpr) → CommandElabM (Ty × TSyntax `term)
   | .literal value => do
     let type := Ty.uint value.getNat
-    pure (type, ← numeralTerm value type)
+    pure (type, ← lowerAs lower site type)
   | .boolean value => do
     pure (.bool, ← if value then `(Noctium.Expr.bool Bool.true) else `(Noctium.Expr.bool Bool.false))
   | .uint value =>

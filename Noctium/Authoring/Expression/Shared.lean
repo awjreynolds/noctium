@@ -410,6 +410,10 @@ structure LowerContext where
   env : SurfaceEnv
   lower : TSyntax `nlexpr → Option ResultType → (allowShapeOnly : _root_.Bool) → ExprM Lowered
 
+instance : Nonempty LowerContext := ⟨{
+  programName := "", callPrefix := "", env := []
+  lower := fun _ _ _ => throwUnsupportedSyntax}⟩
+
 def lowerArms (context : LowerContext) (expected : Option ResultType)
     (yes no : TSyntax `nlexpr) : ExprM (Lowered × Lowered) := do
   let before ← get
@@ -423,5 +427,10 @@ def lowerArms (context : LowerContext) (expected : Option ResultType)
   let noExpected := expected.or (if unresolved no then some yesValue.type else none)
   let noValue ← context.lower no noExpected Bool.false
   pure (← besideType yes yesValue noValue.type, ← besideType no noValue yesValue.type)
+
+def lowerAs (context : LowerContext) (source : TSyntax `nlexpr) (type : Ty) : ExprM Lowered := do
+  if let `(nlexpr| $number:num) := source then
+    if takesNumeral type then return ← numeralValue number type
+  context.lower source none Bool.false
 
 end Noctium.Authoring.Internal

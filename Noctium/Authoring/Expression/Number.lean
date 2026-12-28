@@ -5,12 +5,6 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command Surface
 open Noctium.Helpers
 
-private def lowerAs (context : LowerContext) (source : TSyntax `nlexpr) (type : Ty) :
-    ExprM Lowered := do
-  if let `(nlexpr| $number:num) := source then
-    if takesNumeral type then return ← numeralValue number type
-  context.lower source none Bool.false
-
 private def scalarOperands (site : Syntax) (left right : Lowered) : ExprM (Ty × Ty) := do
   let .scalar leftType := left.type | throwErrorAt site "arithmetic does not accept Unit"
   let .scalar rightType := right.type | throwErrorAt site "arithmetic does not accept Unit"
