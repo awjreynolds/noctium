@@ -289,18 +289,19 @@ private theorem lookup_replayed (checked : ready = Bool.true)
     (erased : syntacticPreflight {} (Witness.eraseProgram TypedWitness.scalarProgram) = .ok ())
     (p : Provider) (x seed lookup : Fin 256)
     (cached : p cacheRequest = .value (value 1))
-    (found : p (lookupRequest seed) = .value (value lookup)) (bad : lookup ≠ x)
-    (report : ReplayReport)
-    (replay : replayInvocation {} 4096 ctx (refusal x seed lookupError (tape lookup seed))
-      (inputs x seed) = .ok report) :
-    report.matchesRecordedSource = Bool.true ∧ report.execution.result = .failure lookupError ∧
-    report.execution.cursor = 5 ∧ report.execution.tape = tape lookup seed ∧
-    report.execution.stagedState = [] ∧ report.execution.journal = [] := by
+    (found : p (lookupRequest seed) = .value (value lookup)) (bad : lookup ≠ x) :
+    let source := refusal x seed lookupError (tape lookup seed)
+    replayInvocation {} 4096 ctx source (inputs x seed) =
+      Internal.runReplay {} 4096 ctx source (inputs x seed) ∧
+    ∀ report, replayInvocation {} 4096 ctx source (inputs x seed) = .ok report →
+      report.execution.result = .failure lookupError ∧
+      report.execution.cursor = 5 ∧ report.execution.tape = tape lookup seed ∧
+      report.execution.stagedState = [] ∧ report.execution.journal = [] := by
   have failed := recordedFailure checked p x seed lookupError (tape lookup seed) []
     (lookupBody (preflight checked) p x seed lookup cached found bad)
   have admitted := (boundary_iff checked p x seed 1 lookup cached found).mpr rfl
-  exact recordInvocation_replayInvocation_matches _ _ _ _ _ _ _ _ _ _ _ _
-    (preflight checked) erased admitted failed replay
+  exact recordInvocation_replayInvocation_matches _ _ _ _ _ _ _ _ _ _ _
+    (preflight checked) erased admitted failed
 
 open SDKScalarReplay (callsOK)
 
@@ -343,9 +344,8 @@ private theorem failedTape (bindings : List WitnessCallBinding) (layout : callsO
       rfl
   · contradiction
 
-def replayFailure (reason : String) (events : List WitnessInvocation) (matchesSource : _root_.Bool) :
-    ReplayReport :=
-  ⟨⟨.failure reason, events.length, events, [], []⟩, [], matchesSource⟩
+def replayFailure (reason : String) (events : List WitnessInvocation) : ReplayReport :=
+  ⟨⟨.failure reason, events.length, events, [], []⟩, []⟩
 
 def exhausted := "typed witness replay exhausted its recorded invocation tape"
 
@@ -370,11 +370,11 @@ private theorem emptyReplay (x seed : Fin 256) :
 private theorem replayCases (a : NativeAdmission)
     (ha : admitNativeReplay {} TypedWitness.scalarProgram "scalar" = .ok a)
     (layout : callsOK a.host.calls = Bool.true) (x seed lookup : Fin 256) :
-    replayInvocation {} 4096 ctx (refusal x seed cacheError []) (inputs x seed) =
-      .ok (replayFailure exhausted [] Bool.false) ∧
-    ∃ report, replayInvocation {} 4096 ctx (refusal x seed lookupError (tape lookup seed)) (inputs x seed) =
+    Internal.runReplay {} 4096 ctx (refusal x seed cacheError []) (inputs x seed) =
+      .ok (replayFailure exhausted []) ∧
+    ∃ report, Internal.runReplay {} 4096 ctx (refusal x seed lookupError (tape lookup seed)) (inputs x seed) =
       .ok report ∧ report.completeInputs = [] := by
-  simp only [replayInvocation, refusal, recordFor, ha,
+  simp only [Internal.runReplay, refusal, recordFor, ha,
     show (ctx.modulus == Field.modulus) = Bool.true from rfl,
     show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
     rec% schemaOfAdmission a ha, rec% normalize, replay% identical,
@@ -403,20 +403,26 @@ private theorem gates_cases (gates : SDKScalarReplay.checked = Bool.true) :
       exact ⟨_, rfl, layout.1⟩
 
 /-- The source did not record the rejected reply. Erased evaluation
-exhausts its empty tape and returns a different failure with match false. -/
+exhausts its empty tape, so replay refuses the difference. -/
 theorem cache_replay (gates : SDKScalarReplay.checked = Bool.true)
     (p : Provider) (x seed cache : Fin 256) (bad : cache ≠ 1)
     (cached : p cacheRequest = .value (value cache)) :
     (do
       let inv ← record p x seed
-      replayInvocation {} 4096 ctx inv (inputs x seed)) =
-      .ok (replayFailure exhausted [] Bool.false) := by
+      Internal.runReplay {} 4096 ctx inv (inputs x seed)) =
+      .ok (replayFailure exhausted []) ∧
+    (do
+      let inv ← record p x seed
+      replayInvocation {} 4096 ctx inv (inputs x seed)) = .error differingReplay := by
   obtain ⟨ok, _, a, ha, layout⟩ := gates_cases gates
   rw [recordedFailure ok p x seed _ _ _ (cacheBody p x seed cache cached bad)]
-  exact (replayCases a ha layout x seed 0).1
+  have run := (replayCases a ha layout x seed 0).1
+  refine ⟨run, ?_⟩
+  change replayInvocation {} 4096 ctx (refusal x seed cacheError []) (inputs x seed) = _
+  rw [replayInvocation, run]
+  rfl
 
-/-- A failed assertion replays all five events and the same error with
-match true. Even a complete tape supplies no circuit inputs on failure. -/
+/-- A failed assertion replays all five events and the same error. Even a complete tape supplies no circuit inputs on failure. -/
 theorem lookup_replay (gates : SDKScalarReplay.checked = Bool.true)
     (p : Provider) (x seed lookup : Fin 256)
     (cached : p cacheRequest = .value (value 1))
@@ -424,15 +430,17 @@ theorem lookup_replay (gates : SDKScalarReplay.checked = Bool.true)
     (do
       let inv ← record p x seed
       replayInvocation {} 4096 ctx inv (inputs x seed)) =
-      .ok (replayFailure lookupError (tape lookup seed) Bool.true) := by
+      .ok (replayFailure lookupError (tape lookup seed)) := by
   obtain ⟨ready, erased, a, ha, layout⟩ := gates_cases gates
-  obtain ⟨report, replay, empty⟩ := (replayCases a ha layout x seed lookup).2
-  have same := lookup_replayed ready erased p x seed lookup cached found bad report replay
+  obtain ⟨report, run, empty⟩ := (replayCases a ha layout x seed lookup).2
+  obtain ⟨accepted, identify⟩ := lookup_replayed ready erased p x seed lookup cached found bad
+  have replay := accepted.trans run
+  have same := identify report replay
   rw [recordedFailure ready p x seed lookupError (tape lookup seed) []
     (lookupBody (preflight ready) p x seed lookup cached found bad)]
-  obtain ⟨⟨result, cursor, events, journal, staged⟩, values, success⟩ := report
+  obtain ⟨⟨result, cursor, events, journal, staged⟩, values⟩ := report
   dsimp only at empty same
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := same
   subst values
   exact replay
 

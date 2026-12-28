@@ -46,7 +46,7 @@ private def replay (x seed : Fin 256) : Except String Frame := do
   let some decoded := decode frame | throw "source tape failed ABI decoding"
   let layout := SDKScalarVerification.subject.entry.circuit.inputs.map fun i =>
     (i.name, i.ty, i.visibility)
-  unless report.matchesRecordedSource && report.execution.result == .success (value x) &&
+  unless report.execution.result == .success (value x) &&
       report.completeInputs.map (fun i => (i.name, i.type, i.visibility)) == layout &&
       report.completeInputs.map (·.value) == decoded.env.map (fun p => .scalar p.2) &&
       SDKScalarReconstruction.checkInputs (SDKScalarVerification.embed x)

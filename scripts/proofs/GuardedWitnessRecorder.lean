@@ -49,7 +49,7 @@ private def checkCase (control : Json) (choice : _root_.Bool) (x amount tail : S
     | none => ExecutionResult.failure "helper assertion failed"
   unless obs.result == expected do throw s!"source result mismatch: {repr obs.result}"
   let report ← replayInvocation {} 4096 ctx recorded inputs
-  unless report.matchesRecordedSource && report.execution.journal.isEmpty &&
+  unless report.execution.journal.isEmpty &&
       report.execution.result == expected do throw "erased replay mismatch"
   if completed.isNone && !report.completeInputs.isEmpty then throw "failed tape yielded inputs"
   if let some (_, fields) := completed then
@@ -69,7 +69,7 @@ private def checkCase (control : Json) (choice : _root_.Bool) (x amount tail : S
     let failed ← recordInvocation {} 4096 ctx guardedWitnessProgram "claim" inputs [] grants
       (fun req => if req.name == second.name then .failure "unavailable" else provider req)
     let prefixReport ← replayInvocation {} 4096 ctx failed inputs
-    unless prefixReport.matchesRecordedSource && prefixReport.execution.cursor == 2 &&
+    unless prefixReport.execution.cursor == 2 &&
         prefixReport.execution.result == .failure "unavailable" &&
         prefixReport.completeInputs.isEmpty do throw "terminal failure replay mismatch"
     let appended := {failed.observation with tape := failed.observation.tape ++ rest}
@@ -125,7 +125,7 @@ private def nested : Except String Unit := do
         native (if outer && inner then 11 else 0)]
       unless report.completeInputs.map (·.value) == expectedValues do
         throw "nested inactive slots mismatch"
-      unless report.matchesRecordedSource && report.execution.result == .success (native 7) &&
+      unless report.execution.result == .success (native 7) &&
           report.execution.tape.map (·.site) == expectedSites do throw "nested scope mismatch"
 
 def check (control : Json) : Except String Unit := do

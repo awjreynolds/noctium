@@ -143,16 +143,7 @@ private theorem recordInvocation_body (limits : Helpers.Limits) (fuel : Nat)
 
 #print axioms recordInvocation_body
 
-end Noctium.Witness.Semantics.Internal
-
-namespace Noctium.Witness.Semantics
-open Helpers Internal
-
-/-- Accepted record/replay invocations reproduce the exact source result and
-ordered tape cursor. Erased replay leaves the private store and journal framed.
-The source admission condition excludes only diagnosed host-boundary rejection.
-It asserts no equality with replay and does not assume the desired match flag. -/
-theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fuel : Nat)
+private theorem runReplay_matches (limits : Helpers.Limits) (fuel : Nat)
     (context : EvalContext) (program : Program) (entryName : String)
     (originalInputs suppliedInputs initialState : List (String × RuntimeValue))
     (grants : HostGrants) (provider : Provider)
@@ -161,9 +152,8 @@ theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fue
     (erasedPreflight : Helpers.syntacticPreflight {} (Noctium.Witness.eraseProgram program) = .ok ())
     (admitted : InvocationBoundaryAdmission limits fuel context program entryName originalInputs initialState grants provider)
     (recorded : recordInvocation limits fuel context program entryName originalInputs initialState grants provider = .ok invocation)
-    (replayed : replayInvocation limits fuel context invocation suppliedInputs = .ok report) :
-    report.matchesRecordedSource = true ∧
-      report.execution.result = invocation.observation.result ∧
+    (replayed : runReplay limits fuel context invocation suppliedInputs = .ok report) :
+    report.execution.result = invocation.observation.result ∧
       report.execution.cursor = invocation.observation.cursor ∧
       report.execution.tape = invocation.observation.tape ∧
       report.execution.stagedState = initialState ∧ report.execution.journal = [] := by
@@ -189,36 +179,91 @@ theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fue
     rw [entryEnvironment_eraseProgram, hEnvironment]
   subst invocation
   cases modulus : context.modulus == Field.modulus with
-  | false => simp [bind, Except.bind, replayInvocation, modulus] at replayed
+  | false => simp [bind, Except.bind, runReplay, modulus] at replayed
   | true =>
     by_cases bounded : fuel > limits.maxExecutionSteps
-    · simp [bind, Except.bind, replayInvocation, modulus, bounded] at replayed
+    · simp [bind, Except.bind, runReplay, modulus, bounded] at replayed
     · cases supplied : normalizeExternalInputs context admission.externalInputs suppliedInputs with
-      | error message => simp [bind, Except.bind, replayInvocation, modulus, bounded, hAdmission, supplied] at replayed
+      | error message => simp [bind, Except.bind, runReplay, modulus, bounded, hAdmission, supplied] at replayed
       | ok suppliedValues =>
         cases same : sameRuntimeBindings suppliedValues normalized with
-        | false => simp [bind, Except.bind, replayInvocation, modulus, bounded, hAdmission, supplied, same] at replayed
+        | false => simp [bind, Except.bind, runReplay, modulus, bounded, hAdmission, supplied, same] at replayed
         | true =>
           cases result with
           | error message =>
             cases callTape : replayTapeInputs program context normalized admission.host.calls finalState.tape false with
-            | error message => simp [bind, Except.bind, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
+            | error message => simp [bind, Except.bind, runReplay, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
             | ok fresh =>
-              simp [bind, Except.bind, pure, Except.pure, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
+              simp [bind, Except.bind, pure, Except.pure, runReplay, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
                 hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, tapeEq] at replayed
               cases replayed
               simp [executionObservation, sourceCursor, storeFrame, journalFrame]
           | ok value =>
             cases callTape : replayTapeInputs program context normalized admission.host.calls finalState.tape true with
-            | error message => simp [bind, Except.bind, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
+            | error message => simp [bind, Except.bind, runReplay, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
             | ok fresh =>
               cases completeMap : validateCompleteInputMap context admission normalized fresh with
-              | error message => simp [bind, Except.bind, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape, completeMap] at replayed
+              | error message => simp [bind, Except.bind, runReplay, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape, completeMap] at replayed
               | ok completeValues =>
-                simp [bind, Except.bind, pure, Except.pure, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
+                simp [bind, Except.bind, pure, Except.pure, runReplay, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
                   completeMap, hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, tapeEq] at replayed
                 cases replayed
                 simp [executionObservation, sourceCursor, storeFrame, journalFrame]
+
+end Noctium.Witness.Semantics.Internal
+
+namespace Noctium.Witness.Semantics
+open Helpers Internal
+
+theorem replayInvocation_ok (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
+    (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue))
+    (report : ReplayReport) :
+    replayInvocation limits fuel context invocation suppliedInputs = .ok report ↔
+      runReplay limits fuel context invocation suppliedInputs = .ok report ∧
+        sameExecution report.execution invocation.observation = true := by
+  unfold replayInvocation
+  cases runReplay limits fuel context invocation suppliedInputs with
+  | error message => simp [bind, Except.bind]
+  | ok found =>
+    cases same : sameExecution found.execution invocation.observation with
+    | false =>
+      simp only [bind, Except.bind, same, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_iff,
+        Except.ok.injEq, not_and]
+      rintro rfl
+      simp [same]
+    | true =>
+      simp only [bind, Except.bind, same, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
+      constructor
+      · rintro rfl
+        exact ⟨rfl, same⟩
+      · exact And.left
+
+theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fuel : Nat)
+    (context : EvalContext) (program : Program) (entryName : String)
+    (originalInputs suppliedInputs initialState : List (String × RuntimeValue))
+    (grants : HostGrants) (provider : Provider)
+    (invocation : RecordedInvocation)
+    (sourcePreflight : Helpers.syntacticPreflight {} program = .ok ())
+    (erasedPreflight : Helpers.syntacticPreflight {} (Noctium.Witness.eraseProgram program) = .ok ())
+    (admitted : InvocationBoundaryAdmission limits fuel context program entryName originalInputs initialState grants provider)
+    (recorded : recordInvocation limits fuel context program entryName originalInputs initialState grants provider = .ok invocation) :
+    replayInvocation limits fuel context invocation suppliedInputs =
+        runReplay limits fuel context invocation suppliedInputs ∧
+      ∀ report, replayInvocation limits fuel context invocation suppliedInputs = .ok report →
+        report.execution.result = invocation.observation.result ∧
+        report.execution.cursor = invocation.observation.cursor ∧
+        report.execution.tape = invocation.observation.tape ∧
+        report.execution.stagedState = initialState ∧ report.execution.journal = [] := by
+  have matching := fun report => runReplay_matches limits fuel context program entryName originalInputs
+    suppliedInputs initialState grants provider invocation report sourcePreflight erasedPreflight admitted recorded
+  constructor
+  · cases run : runReplay limits fuel context invocation suppliedInputs with
+    | error message => simp [replayInvocation, run, bind, Except.bind]
+    | ok report =>
+      obtain ⟨result, cursor, tape, _⟩ := matching report run
+      exact (replayInvocation_ok ..).mpr ⟨run, by simp [sameExecution, result, cursor, tape]⟩
+  · intro report replayed
+    exact matching report ((replayInvocation_ok ..).mp replayed).1
 
 #print axioms recordInvocation_replayInvocation_matches
 

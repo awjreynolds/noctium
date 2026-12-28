@@ -133,9 +133,9 @@ private theorem validateFailureTape (bindings : List WitnessCallBinding)
 private theorem replayExists (a : NativeAdmission)
     (ha : admitNativeReplay {} TypedWitness.scalarProgram "scalar" = .ok a)
     (layout : callsOK a.host.calls = Bool.true) (x seed : Fin 256) (reason : String) :
-    ∃ report, replayInvocation {} 4096 ctx (refusal x seed reason (failureTape seed reason))
+    ∃ report, Internal.runReplay {} 4096 ctx (refusal x seed reason (failureTape seed reason))
       (inputs x seed) = .ok report ∧ report.completeInputs = [] := by
-  simp only [replayInvocation, refusal, recordFor, ha,
+  simp only [Internal.runReplay, refusal, recordFor, ha,
     show (ctx.modulus == Field.modulus) = Bool.true from rfl,
     show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
     rec% schemaOfAdmission a ha, rec% normalize, replay% identical,
@@ -154,7 +154,7 @@ theorem lookup_failure (gates : SDKScalarReplay.checked = Bool.true)
     record p x seed = .ok (refusal x seed reason (failureTape seed reason)) ∧
     boundary p x seed ∧
     SDKScalarElaborationJoin.replay p x seed =
-      .ok (replayFailure reason (failureTape seed reason) Bool.true) := by
+      .ok (replayFailure reason (failureTape seed reason)) := by
   obtain ⟨ready, erased, a, ha, layout⟩ := refusal% gates_cases gates
   have preflight := refusal% preflight ready
   have body := claimFailure p x seed reason preflight cached failed
@@ -164,14 +164,16 @@ theorem lookup_failure (gates : SDKScalarReplay.checked = Bool.true)
     change (runFrom p 0 (inputs x seed) {path := caller}).2.boundaryRejections = []
     rw [body]
     rfl
-  obtain ⟨report, replayed, empty⟩ := replayExists a ha layout x seed reason
-  have same := recordInvocation_replayInvocation_matches _ _ _ _ _ _ _ _ _ _ _ _
-    preflight erased admitted recorded replayed
+  obtain ⟨report, run, empty⟩ := replayExists a ha layout x seed reason
+  obtain ⟨accepted, identify⟩ := recordInvocation_replayInvocation_matches _ _ _ _ _ (inputs x seed) _ _ _ _
+    _ preflight erased admitted recorded
+  have replayed := accepted.trans run
+  have same := identify report replayed
   refine ⟨recorded, admitted, ?_⟩
   rw [SDKScalarElaborationJoin.replay, recorded]
-  obtain ⟨⟨result, cursor, tape, journal, staged⟩, slots, matched⟩ := report
+  obtain ⟨⟨result, cursor, tape, journal, staged⟩, slots⟩ := report
   dsimp only at empty same
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := same
   subst slots
   exact replayed
 

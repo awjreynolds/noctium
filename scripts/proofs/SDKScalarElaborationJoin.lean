@@ -20,7 +20,6 @@ private def exercise (control : Json) (x seed cache lookup : Fin 256) : Except S
     else if req.name == "lookup" && req.arguments == [value seed] then .value (value lookup)
     else .failure "unexpected callback"
   let inv ← SDKScalarRefusal.record provider x seed
-  let report ← replay provider x seed
   let r := SDKScalarRefusal.answers x seed cache lookup
   let some outcome := SDKScalarControl.run control r | throw "missing control outcome"
   let good := cache == 1 && lookup == x
@@ -29,10 +28,12 @@ private def exercise (control : Json) (x seed cache lookup : Fin 256) : Except S
         inv.observation.journal == [("cache/last", value 1), ("cache/last", value x)] &&
         inv.observation.stagedState == [("cache/last", value x)] &&
         outcome == .completed (SDKScalarControlElaboration.calls r) [("cache/last", x)] x &&
-        frame? x seed report == some r.env do throw "source and replay frame disagree"
+        ((replay provider x seed).toOption.bind (frame? x seed)) == some r.env do throw "source and replay frame disagree"
   else
-    unless report.completeInputs.isEmpty && report.matchesRecordedSource == (cache == 1) &&
-        (frame? x seed report).isNone do throw "refusal published a frame or matched the wrong source"
+    match replay provider x seed with
+    | .ok report => unless cache == 1 && report.completeInputs.isEmpty && (frame? x seed report).isNone do
+        throw "refusal published a frame or matched the wrong source"
+    | .error message => unless cache != 1 && message == differingReplay do throw message
     let expected := if cache == 1 then SDKScalarControl.Outcome.failed (SDKScalarControlElaboration.calls r)
       else .waiting ((SDKScalarControlElaboration.calls r).take 1) SDKScalarControl.afterFirstStage "read-after-stage"
     unless outcome == expected do throw "crossed control refusal"
@@ -63,8 +64,7 @@ private def mutations : Except String Nat := do
       let some env := frame? 14 7 wrong | throw "well-typed changed reply failed the schema"
       if (subject.entry.run ctx env (ledger 17)).isOk then throw "quoted entry accepted a wrong reply"
     count := count + 1
-  for bad in [{report with matchesRecordedSource := Bool.false},
-      {report with execution := {report.execution with result := .failure "assertion"}},
+  for bad in [{report with execution := {report.execution with result := .failure "assertion"}},
       {report with execution := {report.execution with result := .success (value 13)}}] do
     if (frame? 14 7 bad).isSome then throw "released failed or crossed output"
     count := count + 1
@@ -84,5 +84,5 @@ def main (args : List String) : IO Unit := do
     for (cache, lookup) in [(1, x), (0, x), (1, x + 1)] do
       IO.ofExcept (exercise control x seed cache lookup)
   let count ← IO.ofExcept mutations
-  unless count == 48 do throw (IO.userError "incomplete frame mutations")
+  unless count == 47 do throw (IO.userError "incomplete frame mutations")
   IO.println s!"ScalarWitness production replay and quoted entry agreed on 12 successes and 24 refusals. Rejected {count} changes."

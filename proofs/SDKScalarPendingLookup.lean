@@ -203,20 +203,26 @@ private theorem claimExhausts (x seed : Fin 256)
 before receiving a lookup reply. The erased report has no inputs, staged
 state or journal. Its error differs from the host cancellation label. -/
 theorem interrupted_replay (gates : SDKScalarReplay.checked = Bool.true) (x seed : Fin 256) :
-    replayInvocation {} 4096 ctx (interrupted x seed) (inputs x seed) =
-      .ok (replayFailure exhausted acknowledged Bool.false) := by
+    Internal.runReplay {} 4096 ctx (interrupted x seed) (inputs x seed) =
+      .ok (replayFailure exhausted acknowledged) ∧
+    replayInvocation {} 4096 ctx (interrupted x seed) (inputs x seed) = .error differingReplay := by
   obtain ⟨ready, erasedPreflight, a, ha, layout⟩ := refusal% gates_cases gates
-  simp only [replayInvocation, interrupted, refusal, recordFor, ha,
-    show (ctx.modulus == Field.modulus) = Bool.true from rfl,
-    show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
-    rec% schemaOfAdmission a ha, rec% normalize, replay% identical,
-    incompleteInputs _ layout x seed, Internal.entrypoint_eraseProgram, Internal.entryEnvironment_eraseProgram,
-    rec% entered, rec% environment, Except.map, Bind.bind, Except.bind, Pure.pure, Except.pure,
-    ↓reduceIte]
-  simp only [show Internal.evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
-      erasedClaim.body {mode := .replay, tape := acknowledged, path := [claim.id]} =
-      (.error exhausted, replayState caller 2) from
-      claimExhausts x seed (refusal% preflight ready) erasedPreflight]
+  have run : Internal.runReplay {} 4096 ctx (interrupted x seed) (inputs x seed) =
+      .ok (replayFailure exhausted acknowledged) := by
+    simp only [Internal.runReplay, interrupted, refusal, recordFor, ha,
+      show (ctx.modulus == Field.modulus) = Bool.true from rfl,
+      show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
+      rec% schemaOfAdmission a ha, rec% normalize, replay% identical,
+      incompleteInputs _ layout x seed, Internal.entrypoint_eraseProgram, Internal.entryEnvironment_eraseProgram,
+      rec% entered, rec% environment, Except.map, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      ↓reduceIte]
+    simp only [show Internal.evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
+        erasedClaim.body {mode := .replay, tape := acknowledged, path := [claim.id]} =
+        (.error exhausted, replayState caller 2) from
+        claimExhausts x seed (refusal% preflight ready) erasedPreflight]
+    rfl
+  refine ⟨run, ?_⟩
+  rw [replayInvocation, run]
   rfl
 
 /-- A claimed successful source result cannot turn the same two cache
@@ -227,7 +233,7 @@ theorem premature_completion_rejected (gates : SDKScalarReplay.checked = Bool.tr
     replayInvocation {} 4096 ctx {inv with observation := {inv.observation with result := .success result}}
       (inputs x seed) = .error missingBindings := by
   obtain ⟨_, _, a, ha, layout⟩ := refusal% gates_cases gates
-  simp only [replayInvocation, interrupted, refusal, recordFor, ha,
+  simp only [replayInvocation, Internal.runReplay, interrupted, refusal, recordFor, ha,
     show (ctx.modulus == Field.modulus) = Bool.true from rfl,
     show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
     rec% schemaOfAdmission a ha, rec% normalize, replay% identical, completeInputsRejected _ layout x seed,
@@ -236,7 +242,7 @@ theorem premature_completion_rejected (gates : SDKScalarReplay.checked = Bool.tr
 theorem interrupted_no_frame (gates : SDKScalarReplay.checked = Bool.true) (x seed : Fin 256) :
     ((replayInvocation {} 4096 ctx (interrupted x seed) (inputs x seed)).toOption.bind
       (SDKScalarElaborationJoin.frame? x seed)) = none := by
-  rw [interrupted_replay gates]
+  rw [(interrupted_replay gates x seed).2]
   rfl
 
 end Noctium.SDKScalarPendingLookup

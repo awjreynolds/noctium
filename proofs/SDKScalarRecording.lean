@@ -464,12 +464,13 @@ theorem realizable (checked : ready = Bool.true) (x seed : Fin 256) :
 source run itself establishes absence of rejected host boundaries. -/
 theorem replayed (checked : ready = Bool.true)
     (erased : syntacticPreflight {} (Witness.eraseProgram TypedWitness.scalarProgram) = .ok ())
-    (x seed : Fin 256) (report : ReplayReport)
-    (replay : replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok report) :
-    report.matchesRecordedSource = Bool.true ∧
-    report.execution.result = .success (value x) ∧ report.execution.cursor = 5 ∧
-    report.execution.tape = tape x seed ∧ report.execution.stagedState = [] ∧
-    report.execution.journal = [] := by
+    (x seed : Fin 256) :
+    replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) =
+      Internal.runReplay {} 4096 ctx (recordFor x seed) (inputs x seed) ∧
+    ∀ report, replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok report →
+      report.execution.result = .success (value x) ∧ report.execution.cursor = 5 ∧
+      report.execution.tape = tape x seed ∧ report.execution.stagedState = [] ∧
+      report.execution.journal = [] := by
   have pre : syntacticPreflight {} TypedWitness.scalarProgram = .ok () := by
     cases he : syntacticPreflight {} TypedWitness.scalarProgram with
     | error e => simp [ready, he, Except.isOk, Except.toBool] at checked
@@ -487,7 +488,7 @@ theorem replayed (checked : ready = Bool.true)
       (inputs x seed) claim.body {path := caller}).2.boundaryRejections = []
     rw [bodyRun pre (oracle x) x seed rfl rfl]
     rfl
-  exact recordInvocation_replayInvocation_matches _ _ _ _ _ _ _ _ _ _ _ _
-    pre erased admitted (realizable checked x seed).1 replay
+  exact recordInvocation_replayInvocation_matches _ _ _ _ _ _ _ _ _ _ _
+    pre erased admitted (realizable checked x seed).1
 
 end Noctium.SDKScalarRecording

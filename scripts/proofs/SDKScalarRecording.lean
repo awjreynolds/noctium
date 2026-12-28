@@ -27,7 +27,7 @@ private def exercise (x seed : Fin 256) : Except String RecordedInvocation := do
       obs.journal == expected.journal && obs.stagedState == expected.stagedState do
     throw "recorded scalar execution disagrees with the theorem"
   let report ← replayInvocation {} 4096 ctx inv inv.originalInputs
-  unless report.matchesRecordedSource && report.execution.tape == obs.tape &&
+  unless report.execution.tape == obs.tape &&
       report.execution.result == obs.result && report.execution.cursor == obs.cursor &&
       report.execution.journal.isEmpty && report.execution.stagedState.isEmpty &&
       report.completeInputs.map (fun i => (i.name, i.value)) ==
@@ -51,9 +51,11 @@ private def rejectCrossed (inv : RecordedInvocation) : Except String Unit := do
       -- must refuse the recorded call when comparing its computed arguments.
       let changed := {e with arguments := [value 8]}
       let modified := {inv with observation := {obs with tape := obs.tape.set e.ordinal changed}}
-      let report ← replayInvocation {} 4096 ctx modified inv.originalInputs
+      let .error message := replayInvocation {} 4096 ctx modified inv.originalInputs
+        | throw "matched a crossed lookup argument"
+      unless message == differingReplay do throw s!"crossed lookup refused for another reason: {message}"
+      let report ← Internal.runReplay {} 4096 ctx modified inv.originalInputs
       let .failure _ := report.execution.result | throw "accepted a crossed lookup argument"
-      if report.matchesRecordedSource then throw "matched a crossed lookup argument"
       -- The original success binds all seven slots before erased evaluation
       -- checks the lookup argument. A complete input map alone proves no match.
       unless report.completeInputs.length == 7 && report.completeInputs == original.completeInputs do

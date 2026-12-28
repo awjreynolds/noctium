@@ -34,11 +34,14 @@ Both replay folders have the same files: `Relation` defines the simulation and i
 
 ## What the replay theorem needs
 
-[`recordInvocation_replayInvocation_matches`](RecordReplay.lean) says that result, cursor and tape agree. It assumes all of this:
+A replay that differs from its recording in result, cursor or tape is refused with `differingReplay`. So `replayInvocation` returns a report only for a match: [`replayInvocation_ok`](RecordReplay.lean).
+
+[`recordInvocation_replayInvocation_matches`](RecordReplay.lean) says that this comparison never refuses an admitted recording, and that a returned report has the recorded result, cursor and tape, the initial staged state and an empty journal. It assumes:
 
 - The program and its erased form pass `syntacticPreflight`.
 - `InvocationBoundaryAdmission`: the source run has an empty list of boundary rejections. A denied stage write, a failed stage cast and a refused provider callback are such rejections, so the theorem says nothing about those runs.
-- Recording and replay both return a report. A replay with other inputs is refused before.
+
+Other checks can still refuse, for example when the inputs are not those of the recording.
 
 For the evaluator alone, `FailureSim` in `FailedReplay/Relation.lean` needs the empty list before and after the run.
 

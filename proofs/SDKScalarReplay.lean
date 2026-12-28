@@ -131,9 +131,9 @@ private theorem admitted (a : NativeAdmission)
     (ha : admitNativeReplay {} TypedWitness.scalarProgram "scalar" = .ok a)
     (hc : callsOK a.host.calls = Bool.true) (hi : inputsOK a.host.circuit.inputs = Bool.true)
     (x seed : Fin 256) :
-    ∃ report, replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok report ∧
+    ∃ report, Internal.runReplay {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok report ∧
       report.completeInputs = slots x seed := by
-  simp only [replayInvocation, recordFor, ha,
+  simp only [Internal.runReplay, recordFor, ha,
     show (ctx.modulus == Field.modulus) = Bool.true from rfl,
     show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
     recording% schemaOfAdmission a ha, recording% normalize,
@@ -150,10 +150,10 @@ def checked : _root_.Bool :=
     | .ok a => callsOK a.host.calls && inputsOK a.host.circuit.inputs
 
 def expected (x seed : Fin 256) : ReplayReport :=
-  ⟨⟨.success (value x), 5, tape x seed, [], []⟩, slots x seed, Bool.true⟩
+  ⟨⟨.success (value x), 5, tape x seed, [], []⟩, slots x seed⟩
 
 /-- Construct a report via the real binder, then apply the recording
-simulation to identify its entire execution and match bit. -/
+simulation to identify its entire execution. -/
 theorem exact_replay (gates : checked = Bool.true) (x seed : Fin 256) :
     replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok (expected x seed) := by
   simp only [checked, Bool.and_eq_true] at gates
@@ -166,11 +166,13 @@ theorem exact_replay (gates : checked = Bool.true) (x seed : Fin 256) :
   | error e => simp [ha] at layout
   | ok a =>
     simp only [ha, Bool.and_eq_true] at layout
-    obtain ⟨report, result, frame⟩ := admitted a ha layout.1 layout.2 x seed
-    have matchReport := replayed ok preflight x seed report result
-    obtain ⟨⟨out, cursor, events, journal, staged⟩, values, success⟩ := report
+    obtain ⟨report, run, frame⟩ := admitted a ha layout.1 layout.2 x seed
+    obtain ⟨accepted, identify⟩ := replayed ok preflight x seed
+    have result := accepted.trans run
+    have matchReport := identify report result
+    obtain ⟨⟨out, cursor, events, journal, staged⟩, values⟩ := report
     dsimp only at frame matchReport
-    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := matchReport
+    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := matchReport
     subst values
     exact result
 

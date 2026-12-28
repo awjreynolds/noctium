@@ -21,7 +21,6 @@ private def byte? (slot : BoundInput) : Option (Fin 256) :=
 /-- Require the recorded result, ordered schema, external arguments and all
 seven canonical bytes. The quoted entry still checks the five replies. -/
 def frame? (x seed : Fin 256) (report : ReplayReport) : Option EvalEnv := do
-  guard report.matchesRecordedSource
   let .success (.scalar (.uint 255 result)) := report.execution.result | none
   guard (result == x.val)
   guard (report.completeInputs.map (fun i => (i.name, i.type, i.visibility)) ==
@@ -112,16 +111,16 @@ private theorem denied (r : Request) (old : Fin 256) (bad : ¬ r.valid) :
 
 include gates ok cached in
 /-- An invalid overlay read stops before any event. The first callback
-remains pending in control and the failed replay has no matching tape. -/
+remains pending in control and replay refuses the difference. -/
 theorem cache_refused (old : Fin 256) (bad : cache ≠ 1) :
     let r := answers x seed cache lookup
     SDKScalarControl.run control r =
       some (.waiting ((calls r).take 1) SDKScalarControl.afterFirstStage "read-after-stage") ∧
-    replay p x seed = .ok (replayFailure exhausted [] Bool.false) ∧
+    replay p x seed = .error differingReplay ∧
     evaluate p x seed old = none ∧
     ¬ ∃ out after, subject.entry.run ctx r.env (ledger old) = .ok (out, after) := by
-  have fail : replay p x seed = .ok (replayFailure exhausted [] Bool.false) :=
-    cache_replay gates p x seed cache bad cached
+  have fail : replay p x seed = .error differingReplay :=
+    (cache_replay gates p x seed cache bad cached).2
   refine ⟨(cache_refusal (ready_of_checked gates) control ok p x seed cache lookup bad cached).2.2.1,
     fail, ?_, denied _ old (fun valid => bad valid.1)⟩
   rw [evaluate, fail]
@@ -129,15 +128,15 @@ theorem cache_refused (old : Fin 256) (bad : cache ≠ 1) :
 
 include gates ok found in
 /-- With a matching cache, a bad lookup replays the assertion failure.
-The match bit is true. Neither the complete tape nor the match suffices. -/
+Neither the complete tape nor the agreement suffices. -/
 theorem lookup_refused (old : Fin 256) (overlay : p cacheRequest = .value (value 1))
     (bad : lookup ≠ x) :
     let r := answers x seed 1 lookup
     SDKScalarControl.run control r = some (.failed (calls r)) ∧
-    replay p x seed = .ok (replayFailure lookupError (tape lookup seed) Bool.true) ∧
+    replay p x seed = .ok (replayFailure lookupError (tape lookup seed)) ∧
     evaluate p x seed old = none ∧
     ¬ ∃ out after, subject.entry.run ctx r.env (ledger old) = .ok (out, after) := by
-  have fail : replay p x seed = .ok (replayFailure lookupError (tape lookup seed) Bool.true) :=
+  have fail : replay p x seed = .ok (replayFailure lookupError (tape lookup seed)) :=
     lookup_replay gates p x seed lookup overlay found bad
   refine ⟨(lookup_refusal (ready_of_checked gates) control ok p x seed lookup overlay found bad).2.2.1,
     fail, ?_, denied _ old (fun valid => bad valid.2.2.2.1)⟩

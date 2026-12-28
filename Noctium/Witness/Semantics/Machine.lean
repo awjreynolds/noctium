@@ -178,7 +178,6 @@ structure BoundInput where
 structure ReplayReport where
   execution : ExecutionObservation
   completeInputs : List BoundInput
-  matchesRecordedSource : Bool
   deriving Repr
 
 end Noctium.Witness.Semantics

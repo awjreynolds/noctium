@@ -8,7 +8,11 @@
       "proofs.SDKScalarRecording",
       "proofs.SDKScalarRefusal",
       "proofs.SDKScalarReplay",
-      "proofs.SDKScalarStagedRefusal"
+      "proofs.SDKScalarStagedRefusal",
+      "scripts.proofs.SDKScalarElaboration",
+      "scripts.proofs.SDKScalarPendingLookup",
+      "scripts.proofs.SDKScalarRecording",
+      "scripts.proofs.SDKScalarRefusal"
     ]
   }
 }

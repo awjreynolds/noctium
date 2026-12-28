@@ -162,8 +162,7 @@ def recordCachedClaim (provider : Provider) : Except String RecordedInvocation :
 def successfulReplay : Bool := Id.run do
   let .ok source := recordCachedClaim cacheLookupProvider | return false
   let .ok report := replayInvocation {} 4096 nativeContext source claimInputs | return false
-  return report.matchesRecordedSource &&
-    report.execution.result == .success (.scalar (.native 14)) &&
+  return report.execution.result == .success (.scalar (.native 14)) &&
     source.observation.cursor == 5 && source.observation.tape.length == 5 &&
     source.observation.journal.length == 2 && report.execution.journal.isEmpty &&
     report.completeInputs.length == 7 &&
@@ -188,8 +187,7 @@ def successfulReplayUsesOrderedCompleteInputs : Bool := Id.run do
 def providerFailureReplay : Bool := Id.run do
   let .ok source := recordCachedClaim failingLookupProvider | return false
   let .ok report := replayInvocation {} 4096 nativeContext source claimInputs | return false
-  return report.matchesRecordedSource &&
-    report.execution.result == .failure "lookup unavailable" &&
+  return report.execution.result == .failure "lookup unavailable" &&
     source.observation.cursor == 3 && report.execution.cursor == 3 &&
     report.execution.journal.isEmpty
 
@@ -198,8 +196,7 @@ def providerFailureReplay : Bool := Id.run do
 def assertionFailureReplay : Bool := Id.run do
   let .ok source := recordCachedClaim wrongLookupProvider | return false
   let .ok report := replayInvocation {} 4096 nativeContext source claimInputs | return false
-  return report.matchesRecordedSource &&
-    report.execution.result == .failure "helper assertion failed" &&
+  return report.execution.result == .failure "helper assertion failed" &&
     source.observation.cursor == 5 && report.execution.cursor == 5 &&
     source.observation.journal.length == 1 && report.execution.journal.isEmpty
 
@@ -223,15 +220,44 @@ def deniedStageWrite : Bool := Id.run do
 
 #guard deniedStageWrite
 
-def replayOfDeniedStageWriteDiffers : Bool := Id.run do
+def differingReplayRefused (source : RecordedInvocation) (inputs : List (String × RuntimeValue)) : Bool :=
+  match replayInvocation {} 4096 nativeContext source inputs with
+  | .error message => message == "replay differs from its recorded invocation"
+  | .ok _ => false
+
+def deniedStageWriteReplayRefused : Bool := Id.run do
   let grants := {claimGrants with stateWrites := []}
   let .ok source := recordInvocation {} 4096 nativeContext cachedClaim "claim"
     claimInputs claimInitialState grants cacheLookupProvider | return false
-  let .ok report := replayInvocation {} 4096 nativeContext source claimInputs | return false
-  return !report.matchesRecordedSource && report.execution.result ==
-    .failure "typed witness replay exhausted its recorded invocation tape"
+  return differingReplayRefused source claimInputs
 
-#guard replayOfDeniedStageWriteDiffers
+#guard deniedStageWriteReplayRefused
+
+#guard (recordCachedClaim cacheLookupProvider).toOption.any fun source =>
+  differingReplayRefused {source with observation := {source.observation with cursor := 4}} claimInputs
+#guard (recordCachedClaim cacheLookupProvider).toOption.any fun source =>
+  differingReplayRefused {source with observation := {source.observation with
+    result := .success (.scalar (.native 13))}} claimInputs
+
+def stageOnlyProgram : Program := {
+  declarations := [{
+    id := ⟨0, 0⟩, name := "keep", result := .scalar .native,
+    body := [.stage "private" "claim/value" (.scalar .native) (.native 9), .return (some (.native 5))]
+  }]
+  exports := [{name := "keep", target := ⟨0, 0⟩}]
+}
+
+def recordStageOnly (grants : HostGrants) : Except String RecordedInvocation :=
+  recordInvocation {} 4096 nativeContext stageOnlyProgram "keep" [] [] grants
+    fun _ => .failure "stage-only program has no witness calls"
+
+#guard (recordStageOnly {}).toOption.any fun source =>
+  source.observation.result == .failure "host private-state write capability was not granted" &&
+    differingReplayRefused source []
+#guard (recordStageOnly {stateWrites := [("private", "claim/value")]}).toOption.any fun source =>
+  source.observation.journal == [("claim/value", .scalar (.native 9))] &&
+    ((replayInvocation {} 4096 nativeContext source []).toOption.any fun report =>
+      report.execution.result == .success (.scalar (.native 5)) && report.execution.journal.isEmpty)
 
 def changedInputRejected : Bool := Id.run do
   let .ok source := recordCachedClaim cacheLookupProvider | return false
@@ -267,15 +293,15 @@ def changedBindings : List (String × (WitnessInvocation → WitnessInvocation))
   ("privateKey", fun event => {event with privateKey := some "other"}),
   ("resultType", fun event => {event with resultType := .scalar .bool})]
 
-#guard (replayWithChangedLookup id).toOption.any (·.matchesRecordedSource)
+#guard (replayWithChangedLookup id).toOption.any (·.execution.cursor == 5)
 #guard changedBindings.filterMap (fun (field, change) =>
   match replayWithChangedLookup change with
   | .error "witness tape does not match the compiler call binding" => none
   | _ => some field) == []
-#guard (replayWithChangedLookup fun event =>
-    {event with arguments := event.arguments.map fun _ => .scalar (.native 99)}).toOption.any fun report =>
-  !report.matchesRecordedSource && report.execution.result ==
-    .failure "native witness replay left unused invocation records"
+#guard match replayWithChangedLookup fun event =>
+    {event with arguments := event.arguments.map fun _ => .scalar (.native 99)} with
+  | .error message => message == "replay differs from its recorded invocation"
+  | .ok _ => false
 
 def pairType : Types.CompositeType := .structure "WitnessSemanticsTest.Pair"
 def pairProgram : Program := {
@@ -341,7 +367,7 @@ def pairReplay : Bool := Id.run do
   let .ok source ← recordInvocation {} 4096 nativeContext pairProgram "pair" pairInputs [] grants pairProvider
     | return false
   let .ok report ← replayInvocation {} 4096 nativeContext source pairInputs | return false
-  return report.matchesRecordedSource && report.completeInputs.length == 5 &&
+  return report.completeInputs.length == 5 &&
     source.observation.tape.length == 1 &&
     (source.observation.tape[0]?.map (·.arguments.length) == some 1)
 
@@ -363,7 +389,7 @@ private def aggregateEqualityReplay (leftType rightType : Types.CompositeType) (
   let .ok source ← recordInvocation {} 256 nativeContext program "equal" [] [] {}
       (fun _ => .failure "record comparison has no witnesses") | return false
   let .ok report ← replayInvocation {} 256 nativeContext source [] | return false
-  return report.matchesRecordedSource && report.execution.result == .success (.scalar (.bool expected))
+  return report.execution.result == .success (.scalar (.bool expected))
 
 #guard aggregateEqualityReplay pairType pairType [.uint 255 7, .bool true] [.uint 255 7, .bool true] true
 #guard aggregateEqualityReplay pairType pairType [.uint 255 7, .bool true] [.uint 255 8, .bool true] false
@@ -413,7 +439,7 @@ def unitWitnessReplay : Bool := Id.run do
   let .ok source ← recordInvocation {} 128 nativeContext unitWitnessProgram "unit" [] [] grants
       (fun _ => .value .unit) | return false
   let .ok report ← replayInvocation {} 128 nativeContext source [] | return false
-  return report.matchesRecordedSource && source.observation.tape.length == 1 &&
+  return source.observation.tape.length == 1 &&
     source.observation.cursor == 1 && source.observation.tape[0]?.map (·.site) == some "unit-site" &&
     source.observation.tape[0]?.map (·.reply) == some (.value .unit) &&
     report.completeInputs.isEmpty && report.execution.cursor == 1
@@ -454,7 +480,7 @@ def emptyNominalReplay : Bool := Id.run do
   let .ok source ← recordInvocation {} 128 nativeContext emptyProgram "empty" [] [] grants
       (fun _ => .value emptyAggregate) | return false
   let .ok report ← replayInvocation {} 128 nativeContext source [] | return false
-  return report.matchesRecordedSource && source.observation.tape.length == 1 &&
+  return source.observation.tape.length == 1 &&
     source.observation.tape[0]?.map (·.resultType) == some (.composite emptyType) &&
     source.observation.tape[0]?.map (·.reply) == some (.value emptyAggregate) &&
     report.completeInputs.isEmpty && report.execution.cursor == 1
@@ -475,7 +501,7 @@ def vectorIndexReplay : Bool := Id.run do
   let .ok source ← recordInvocation {} 256 nativeContext vectorIndexProgram "vector" [] [] {}
       (fun _ => .failure "vector program has no witness calls") | return false
   let .ok report ← replayInvocation {} 256 nativeContext source [] | return false
-  return report.matchesRecordedSource && report.execution.result == .success (.scalar (.uint 255 8))
+  return report.execution.result == .success (.scalar (.uint 255 8))
 
 #guard vectorIndexReplay
 

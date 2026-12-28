@@ -55,10 +55,15 @@ def recordInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalConte
     source := program, entryName, originalInputs, initialState, grants,
     observation := executionObservation result finalState}
 
-/-- Replay uses the stored source object, recompiles its exact erased program,
-validates actual compiler call bindings, and consumes the frozen tape. The
-provider callback is deliberately unreachable in replay mode. -/
-def replayInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
+end Noctium.Witness.Semantics
+
+namespace Noctium.Witness.Semantics.Internal
+open Helpers
+
+def sameExecution (left right : ExecutionObservation) : Bool :=
+  left.result == right.result && left.cursor == right.cursor && left.tape == right.tape
+
+def runReplay (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
     (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue)) :
     Except String ReplayReport := do
   unless context.modulus == Field.modulus do .error "execution context uses an unpinned field modulus"
@@ -94,10 +99,23 @@ def replayInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalConte
     if finalState.cursor == invocation.observation.tape.length then rawResult
     else .error "native witness replay left unused invocation records"
   let execution := executionObservation replayResult finalState
-  let matchesRecordedSource :=
-    execution.result == invocation.observation.result &&
-      execution.cursor == invocation.observation.cursor &&
-      execution.tape == invocation.observation.tape
-  pure {execution, completeInputs, matchesRecordedSource}
+  pure {execution, completeInputs}
+
+end Noctium.Witness.Semantics.Internal
+
+namespace Noctium.Witness.Semantics
+open Helpers Internal
+
+def differingReplay : String := "replay differs from its recorded invocation"
+
+/-- Replay uses the stored source object, recompiles its exact erased program,
+validates actual compiler call bindings, and consumes the frozen tape. The
+provider callback is deliberately unreachable in replay mode. -/
+def replayInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
+    (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue)) :
+    Except String ReplayReport := do
+  let report ← runReplay limits fuel context invocation suppliedInputs
+  unless sameExecution report.execution invocation.observation do .error differingReplay
+  pure report
 
 end Noctium.Witness.Semantics
