@@ -1,4 +1,5 @@
 import Noctium.Frontend.Core
+import Noctium.Frontend.Surface.SourceText
 import Noctium.Helpers.Wire
 import Noctium.Helpers.Iteration
 import Noctium.Types.Maybe
@@ -523,31 +524,6 @@ private def quoteField (field : PrivateStateField) : CommandElabM (TSyntax `term
   `(Noctium.Authoring.PrivateStateField.mk $(stringTerm field.name)
     $(stringTerm field.key) $(stringTerm field.capability) $signature $codec)
 
-private def unnamedForm : String := "<unsupported-expression>"
-
-private partial def renderType : TSyntax `nltype → String
-  | `(nltype| Native) => "Native"
-  | `(nltype| Bool) => "Bool"
-  | `(nltype| UInt $bits:num) => s!"UInt {bits.getNat}"
-  | `(nltype| UIntRange $exclusive:num) => s!"UIntRange {exclusive.getNat}"
-  | `(nltype| Bytes32) => "Bytes32"
-  | `(nltype| Bytes $length:num) => s!"Bytes {length.getNat}"
-  | `(nltype| OpaqueBytes) => "OpaqueBytes"
-  | `(nltype| OpaqueString) => "OpaqueString"
-  | `(nltype| JubjubScalar) => "JubjubScalar"
-  | `(nltype| JubjubPoint) => "JubjubPoint"
-  | `(nltype| Secp256k1Base) => "Secp256k1Base"
-  | `(nltype| Secp256k1Scalar) => "Secp256k1Scalar"
-  | `(nltype| Secp256k1Point) => "Secp256k1Point"
-  | `(nltype| Secp256r1Base) => "Secp256r1Base"
-  | `(nltype| Secp256r1Scalar) => "Secp256r1Scalar"
-  | `(nltype| Secp256r1Point) => "Secp256r1Point"
-  | `(nltype| Curve25519Base) => "Curve25519Base"
-  | `(nltype| Curve25519Scalar) => "Curve25519Scalar"
-  | `(nltype| Curve25519Point) => "Curve25519Point"
-  | `(nltype| $name:ident) => name.getId.toString
-  | _ => unnamedForm
-
 private def recordField (field : TSyntax `noctium_record_field) :
     Option (Option (TSyntax `ident) × TSyntax `nlexpr) :=
   match field with
@@ -816,200 +792,6 @@ private def hasFollowingShapeEqualityUse (name : String)
       aliases := aliasAfterBinding aliases id.getId.toString value
   return _root_.Bool.false
 
-private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
-  match stx with
-  | `(nlexpr| $id:ident) => id.getId.toString
-  | `(nlexpr| $n:num) => toString n.getNat
-  | `(nlexpr| true) => "true"
-  | `(nlexpr| false) => "false"
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) =>
-    s!"let {id.getId} := {renderExpr value} in {renderExpr body}"
-  | `(nlexpr| assert($condition, $_:str, $body)) =>
-    s!"assert({renderExpr condition}, {renderExpr body})"
-  | `(nlexpr| assert($condition, $message:str)) =>
-    s!"assert({renderExpr condition}, {message.getString})"
-  | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) =>
-    let lines := (steps.toList.filterMap callbackStep).map fun
-      | (some id, value) => s!"let {id.getId} := {renderExpr value}"
-      | (none, condition) => s!"assert {renderExpr condition}"
-    "do " ++ String.intercalate " " (lines ++ [s!"return {renderExpr result} end"])
-  | `(nlexpr| add($left, $right)) => s!"add({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| sub($left, $right)) => s!"sub({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| mul($left, $right)) => s!"mul({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| uint($n:num)) => s!"uint({n.getNat})"
-  | `(nlexpr| cast($ty:nltype, $value:nlexpr)) =>
-    s!"cast({renderType ty}, {renderExpr value})"
-  | `(nlexpr| cast(Payload $codec:ident, $value:nlexpr)) =>
-    s!"cast(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| disclose($value)) => s!"disclose({renderExpr value})"
-  | `(nlexpr| encode($codec:ident, $value)) => s!"encode({codec.getId}, {renderExpr value})"
-  | `(nlexpr| decode($codec:ident, $value)) => s!"decode({codec.getId}, {renderExpr value})"
-  | `(nlexpr| deserialize(Payload $codec:ident, $value)) =>
-    s!"deserialize(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| left(Payload $codec:ident, $value)) =>
-    s!"left(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| right(Payload $codec:ident, $value)) =>
-    s!"right(Payload {codec.getId}, {renderExpr value})"
-  | `(nlexpr| default(Payload $codec:ident)) => s!"default(Payload {codec.getId})"
-  | `(nlexpr| default($type:nltype)) => s!"default({renderType type})"
-  | `(nlexpr| record(Payload $codec:ident, { $fields,* })) =>
-    let rendered := (fields.getElems.toList.filterMap recordField).map fun
-      | (some name, value) => s!"{name.getId} := {renderExpr value}"
-      | (none, value) => ".." ++ renderExpr value
-    "record(Payload " ++ codec.getId.toString ++ ", {" ++ String.intercalate ", " rendered ++ "})"
-  | `(nlexpr| tuple($items,*)) | `(nlexpr| packBytes($items,*))
-  | `(nlexpr| vector($items,*)) | `(nlexpr| vector(Payload $_:ident, [$items,*])) =>
-    let rendered := (items.getElems.toList.filterMap tupleItem).map fun (spread, value) =>
-      (if spread then ".." else "") ++ renderExpr value
-    let arguments := String.intercalate ", " rendered
-    match stx with
-    | `(nlexpr| vector(Payload $codec:ident, [$_items,*])) =>
-      s!"vector(Payload {codec.getId}, [{arguments}])"
-    | _ =>
-      let name := if stx.raw.getKind == ``readablePackBytes then "packBytes"
-        else if stx.raw.getKind == ``readableVector then "vector" else "tuple"
-      name ++ "(" ++ arguments ++ ")"
-  | `(nlexpr| some($value)) => s!"some({renderExpr value})"
-  | `(nlexpr| none(Payload $codec:ident)) => s!"none(Payload {codec.getId})"
-  | `(nlexpr| none($type:nltype)) => s!"none({renderType type})"
-  | `(nlexpr| none($type:ident)) => s!"none({type.getId})"
-  | `(nlexpr| either($tag, $left, $right)) =>
-    s!"either({renderExpr tag}, {renderExpr left}, {renderExpr right})"
-  | `(nlexpr| field($value, $name:ident)) => s!"field({renderExpr value}, {name.getId})"
-  | `(nlexpr| elementAt($value, $index)) => s!"elementAt({renderExpr value}, {renderExpr index})"
-  | `(nlexpr| slice($value, $start:num, $stop:num)) =>
-    s!"slice({renderExpr value}, {start.getNat}, {stop.getNat})"
-  | `(nlexpr| enumTag($value)) => s!"enumTag({renderExpr value})"
-  | `(nlexpr| enumMember($codec:ident, $variantName:ident)) =>
-    s!"enumMember({codec.getId}, {variantName.getId})"
-  | `(nlexpr| $left:nlexpr $op:nlorder $right:nlexpr) =>
-    s!"{renderExpr left} {op.raw[0].getAtomVal} {renderExpr right}"
-  | `(nlexpr| eq($left, $right)) => s!"eq({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| boolAnd($left, $right)) => s!"boolAnd({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| boolOr($left, $right)) => s!"boolOr({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| andThen($left, $right)) => s!"andThen({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| orElse($left, $right)) => s!"orElse({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| boolNot($value)) => s!"boolNot({renderExpr value})"
-  | `(nlexpr| boolXor($left, $right)) => s!"boolXor({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| select($condition, $yes, $no)) =>
-    s!"select({renderExpr condition}, {renderExpr yes}, {renderExpr no})"
-  | `(nlexpr| ite($condition, $yes, $no))
-  | `(nlexpr| if $condition then $yes else $no) =>
-    s!"if {renderExpr condition} then {renderExpr yes} else {renderExpr no}"
-  | `(nlexpr| poseidon2($domain:num, $left, $right)) =>
-    s!"poseidon2({domain.getNat}, {renderExpr left}, {renderExpr right})"
-  | `(nlexpr| persistentHash32($value)) => s!"persistentHash32({renderExpr value})"
-  | `(nlexpr| sha256($value)) => s!"sha256({renderExpr value})"
-  | `(nlexpr| sha512($value)) => s!"sha512({renderExpr value})"
-  | `(nlexpr| keccak256($value)) => s!"keccak256({renderExpr value})"
-  | `(nlexpr| bytes32($literal:str)) => s!"bytes32({(toJson literal.getString).compress})"
-  | `(nlexpr| nativeToken()) => "nativeToken()"
-  | `(nlexpr| tokenType($domain, $contractAddress)) =>
-    s!"tokenType({renderExpr domain}, {renderExpr contractAddress})"
-  | `(nlexpr| bytes($length:num, $literal:str)) =>
-    s!"bytes({length.getNat}, {(toJson literal.getString).compress})"
-  | `(nlexpr| byteAt($value, $index:num)) =>
-    s!"byteAt({renderExpr value}, {index.getNat})"
-  | `(nlexpr| persistentHashVector32([$values,*])) =>
-    s!"persistentHashVector32([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| persistentHashFab($environment:ident, $type:ident, [$values,*])) =>
-    s!"persistentHashFab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| hashToCurveValue($value)) => s!"hashToCurveValue({renderExpr value})"
-  | `(nlexpr| hashToCurveFab($environment:ident, $type:ident, [$values,*])) =>
-    s!"hashToCurveFab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| sha512Fab($environment:ident, $type:ident, [$values,*])) =>
-    s!"sha512Fab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| keccak256Fab($environment:ident, $type:ident, [$values,*])) =>
-    s!"keccak256Fab({environment.getId}, {type.getId}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| persistentCommitFab($environment:ident, $type:ident, $opening, [$values,*])) =>
-    s!"persistentCommitFab({environment.getId}, {type.getId}, {renderExpr opening}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| transientCommitFab($environment:ident, $type:ident, $opening, [$values,*])) =>
-    s!"transientCommitFab({environment.getId}, {type.getId}, {renderExpr opening}, [{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| persistentHashNative($value)) => s!"persistentHashNative({renderExpr value})"
-  | `(nlexpr| persistentHashNativeVector([$values,*])) =>
-    s!"persistentHashNativeVector([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| transientHashNativeVector([$values,*])) =>
-    s!"transientHashNativeVector([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| transientHashValue($value)) => s!"transientHashValue({renderExpr value})"
-  | `(nlexpr| persistentHashPoint($point)) => s!"persistentHashPoint({renderExpr point})"
-  | `(nlexpr| reverseBytes32($value)) => s!"reverseBytes32({renderExpr value})"
-  | `(nlexpr| reverseBytes($value)) => s!"reverseBytes({renderExpr value})"
-  | `(nlexpr| sliceBytes($value, $start:num, $stop:num)) =>
-    s!"sliceBytes({renderExpr value}, {start.getNat}, {stop.getNat})"
-  | `(nlexpr| concatBytes($left, $right)) =>
-    s!"concatBytes({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| toBytes($value, $width:num)) =>
-    s!"toBytes({renderExpr value}, {width.getNat})"
-  | `(nlexpr| degradeToNative($value)) => s!"degradeToNative({renderExpr value})"
-  | `(nlexpr| upgradeFromNative($value)) => s!"upgradeFromNative({renderExpr value})"
-  | `(nlexpr| toBytes32($value)) => s!"toBytes32({renderExpr value})"
-  | `(nlexpr| serialize($value, $length:num)) =>
-    s!"serialize({renderExpr value}, {length.getNat})"
-  | `(nlexpr| deserialize($type:nltype, $value)) =>
-    s!"deserialize({renderType type}, {renderExpr value})"
-  | `(nlexpr| reduceToJubjubScalar($value)) => s!"reduceToJubjubScalar({renderExpr value})"
-  | `(nlexpr| jubjubScalarToNative($value)) => s!"jubjubScalarToNative({renderExpr value})"
-  | `(nlexpr| jubjubMulGenerator($value)) => s!"jubjubMulGenerator({renderExpr value})"
-  | `(nlexpr| jubjubMul($point, $scalar)) => s!"jubjubMul({renderExpr point}, {renderExpr scalar})"
-  | `(nlexpr| jubjubAdd($left, $right)) => s!"jubjubAdd({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| jubjubNeg($point)) => s!"jubjubNeg({renderExpr point})"
-  | `(nlexpr| jubjubX($point)) => s!"jubjubX({renderExpr point})"
-  | `(nlexpr| jubjubY($point)) => s!"jubjubY({renderExpr point})"
-  | `(nlexpr| jubjubFromCoordinates($x, $y)) =>
-    s!"jubjubFromCoordinates({renderExpr x}, {renderExpr y})"
-  | `(nlexpr| secp256k1Base($value:num)) => s!"secp256k1Base({value.getNat})"
-  | `(nlexpr| secp256k1Scalar($value:num)) => s!"secp256k1Scalar({value.getNat})"
-  | `(nlexpr| secp256k1Point($x:num, $y:num)) =>
-    s!"secp256k1Point({x.getNat}, {y.getNat})"
-  | `(nlexpr| secp256k1Identity()) => "secp256k1Identity()"
-  | `(nlexpr| secp256r1Base($value:num)) => s!"secp256r1Base({value.getNat})"
-  | `(nlexpr| secp256r1Scalar($value:num)) => s!"secp256r1Scalar({value.getNat})"
-  | `(nlexpr| secp256r1Point($x:num, $y:num)) =>
-    s!"secp256r1Point({x.getNat}, {y.getNat})"
-  | `(nlexpr| secp256r1Identity()) => "secp256r1Identity()"
-  | `(nlexpr| curve25519Base($value:num)) => s!"curve25519Base({value.getNat})"
-  | `(nlexpr| curve25519Scalar($value:num)) => s!"curve25519Scalar({value.getNat})"
-  | `(nlexpr| curve25519Point($x:num, $y:num)) =>
-    s!"curve25519Point({x.getNat}, {y.getNat})"
-  | `(nlexpr| curve25519Identity()) => "curve25519Identity()"
-  | `(nlexpr| hashToCurve([$values,*])) =>
-    s!"hashToCurve([{String.intercalate ", " (values.getElems.toList.map renderExpr)}])"
-  | `(nlexpr| foreignAdd($left, $right)) => s!"foreignAdd({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| foreignSub($left, $right)) => s!"foreignSub({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| foreignMul($left, $right)) => s!"foreignMul({renderExpr left}, {renderExpr right})"
-  | `(nlexpr| foreignNeg($value)) => s!"foreignNeg({renderExpr value})"
-  | `(nlexpr| foreignInv($value)) => s!"foreignInv({renderExpr value})"
-  | `(nlexpr| curveMul($point, $scalar)) =>
-    s!"curveMul({renderExpr point}, {renderExpr scalar})"
-  | `(nlexpr| curveMulGenerator($scalar)) => s!"curveMulGenerator({renderExpr scalar})"
-  | `(nlexpr| curveX($point)) => s!"curveX({renderExpr point})"
-  | `(nlexpr| curveY($point)) => s!"curveY({renderExpr point})"
-  | `(nlexpr| secp256k1EthereumAddress($key)) => s!"secp256k1EthereumAddress({renderExpr key})"
-  | `(nlexpr| secp256k1EcdsaVerify($digest, $r, $s, $key)) =>
-    s!"secp256k1EcdsaVerify({renderExpr digest}, {renderExpr r}, {renderExpr s}, {renderExpr key})"
-  | `(nlexpr| secp256r1EcdsaVerify($digest, $r, $s, $key)) =>
-    s!"secp256r1EcdsaVerify({renderExpr digest}, {renderExpr r}, {renderExpr s}, {renderExpr key})"
-  | `(nlexpr| jubjubSchnorrVerify([$messages,*], $announcement, $response, $key)) =>
-    s!"jubjubSchnorrVerify([{String.intercalate ", " (messages.getElems.toList.map renderExpr)}], {renderExpr announcement}, {renderExpr response}, {renderExpr key})"
-  | `(nlexpr| ed25519Verify($message, $r, $s, $key)) =>
-    s!"ed25519Verify({renderExpr message}, {renderExpr r}, {renderExpr s}, {renderExpr key})"
-  | `(nlexpr| curveFromCoordinates($x, $y)) =>
-    s!"curveFromCoordinates({renderExpr x}, {renderExpr y})"
-  | `(nlexpr| foreignToBytes($value)) => s!"foreignToBytes({renderExpr value})"
-  | `(nlexpr| fromBytes($type:nltype, $value)) =>
-    s!"fromBytes({renderType type}, {renderExpr value})"
-  | `(nlexpr| reduceBytes($type:nltype, $value)) =>
-    s!"reduceBytes({renderType type}, {renderExpr value})"
-  | `(nlexpr| $function:ident($args:nlexpr,*)) =>
-    s!"{function.getId}({String.intercalate ", " (args.getElems.toList.map renderExpr)})"
-  | `(nlexpr| witness $function:ident($args:nlexpr,*)) =>
-    s!"witness {function.getId}({String.intercalate ", " (args.getElems.toList.map renderExpr)})"
-  | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) =>
-    s!"map([{String.intercalate ", " (sequences.getElems.toList.map renderExpr)}], fun {String.intercalate " " (parameters.toList.map (·.getId.toString))} => {renderExpr body})"
-  | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) =>
-    s!"fold({renderExpr initial}, [{String.intercalate ", " (sequences.getElems.toList.map renderExpr)}], fun {String.intercalate " " (parameters.toList.map (·.getId.toString))} => {renderExpr body})"
-  | _ => unnamedForm
-
 private def collectReportTexts (extract : Syntax → Option String) (stx : Syntax) :
     List String := Id.run do
   let mut texts := #[]
@@ -1020,19 +802,15 @@ private def collectReportTexts (extract : Syntax → Option String) (stx : Synta
 
 private def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   collectReportTexts (fun
-    | `(nlexpr| disclose($value)) => some (renderExpr value)
+    | `(nlexpr| disclose($value)) => some (Surface.sourceText value)
     | _ => none) stx.raw
 
 private def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   collectReportTexts (fun
     | `(nlexpr| assert($condition, $_:str, $_))
     | `(nlexpr| assert($condition, $_:str))
-    | `(noctium_callback_step| assert $condition:nlexpr, $_:str) => some (renderExpr condition)
+    | `(noctium_callback_step| assert $condition:nlexpr, $_:str) => some (Surface.sourceText condition)
     | _ => none) stx.raw
-
-def disclosureReportError? (texts : List String) : Option String := do
-  let text ← texts.find? (·.contains unnamedForm)
-  return s!"the disclosure report has no name for a form in '{text}'"
 
 private def commonType := sourceScalarJoin "readable witness expression type mismatch"
 
@@ -2225,7 +2003,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let result := mergeLowered (.composite codec.payload)
       (.composite codec.payload [tag]) [source]
     pure {result with
-      generatedValidity := (s!"checked enum cast {renderExpr stx}") :: result.generatedValidity}
+      generatedValidity := (s!"checked enum cast {Surface.sourceText stx}") :: result.generatedValidity}
   | `(nlexpr| cast($target:nltype, $value:nlexpr)) => do
     let targetSource ← readSourceScalarType target
     let target := targetSource.type
@@ -2247,7 +2025,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       pure {result with
         nominalUInt := targetSource.nominalUInt,
         nominalField := targetSource.nominalFieldName,
-        generatedValidity := (s!"checked cast {renderExpr stx}") :: result.generatedValidity}
+        generatedValidity := (s!"checked cast {Surface.sourceText stx}") :: result.generatedValidity}
     | .scalar source => do
       if source.isJubjub || target.isJubjub then
         throwErrorAt stx "Jubjub values require an explicitly supported curve route"
@@ -2263,7 +2041,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         term := castTerm,
         nominalUInt := targetSource.nominalUInt,
         nominalField := targetSource.nominalFieldName,
-        generatedValidity := (s!"checked cast {renderExpr stx}") :: value.generatedValidity
+        generatedValidity := (s!"checked cast {Surface.sourceText stx}") :: value.generatedValidity
       }
     | _ => throwErrorAt stx "cannot cast Unit"
   | `(nlexpr| disclose($value)) => do
@@ -2718,7 +2496,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let encoded := if target == source then value.term else .cast target value.term
     let result := mergeLowered (.scalar resultType) (.bytes operation [encoded]) [value]
     pure {result with generatedValidity :=
-      (if target == source then [] else [s!"checked byte fit {renderExpr stx}"]) ++
+      (if target == source then [] else [s!"checked byte fit {Surface.sourceText stx}"]) ++
         result.generatedValidity |>.eraseDups}
   | `(nlexpr| deserialize($target:nltype, $value)) => do
     let sourceType ← readSourceScalarType target
@@ -2740,7 +2518,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     pure {result with
       nominalField := sourceType.nominalFieldName
       nominalUInt := sourceType.nominalUInt
-      generatedValidity := s!"checked wire decode {renderExpr stx}" :: result.generatedValidity}
+      generatedValidity := s!"checked wire decode {Surface.sourceText stx}" :: result.generatedValidity}
   | `(nlexpr| deserialize(Payload $target:ident, $value)) => do
     let (codec, helper) ← selectedCodec target
     let members ← checkedFieldlessEnumMembers target codec.payload
@@ -2757,12 +2535,12 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       (.call (helper ++ "Decode") [frame]) [value]
     modify fun state => {state with requiresOutputViews := _root_.Bool.true}
     pure {result with generatedValidity :=
-      (s!"checked fieldless enum decode ({members.length} variants): {renderExpr stx}") ::
+      (s!"checked fieldless enum decode ({members.length} variants): {Surface.sourceText stx}") ::
         result.generatedValidity}
   | `(nlexpr| fromBytes($target:nltype, $value)) => do
     let lowered ← lowerByteDecoding programName callPrefix env stx .fromBytes target value
     pure {lowered with generatedValidity :=
-      s!"checked byte decode {renderExpr stx}" :: lowered.generatedValidity |>.eraseDups}
+      s!"checked byte decode {Surface.sourceText stx}" :: lowered.generatedValidity |>.eraseDups}
   | `(nlexpr| reduceBytes($target:nltype, $value)) =>
     lowerByteDecoding programName callPrefix env stx .reduceBytes target value
   | `(nlexpr| encode($name:ident, $value)) => do
@@ -2777,7 +2555,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     unless value.type == .scalar (.bytes codec.frameBytes) do
       throwErrorAt stx s!"decode requires Bytes {codec.frameBytes} for codec '{name.getId}'"
     let result := mergeLowered (.composite codec.payload) (.call (helper ++ "Decode") [value.term]) [value]
-    pure {result with generatedValidity := s!"checked wire decode {renderExpr stx}" :: result.generatedValidity}
+    pure {result with generatedValidity := s!"checked wire decode {Surface.sourceText stx}" :: result.generatedValidity}
   | `(nlexpr| field($value, $name:ident)) =>
     lowerProjection stx (← lowerExpr programName callPrefix env value) (.field name.getId.toString)
   | `(nlexpr| elementAt($value, $index)) => do
@@ -2795,7 +2573,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       | .ok type => pure type
       | .error diagnostic => throwErrorAt stx diagnostic.message
     let result := mergeLowered type (.index value.term offset.term) [value, offset]
-    let result := {result with generatedValidity := s!"checked vector index {renderExpr index}" :: result.generatedValidity}
+    let result := {result with generatedValidity := s!"checked vector index {Surface.sourceText index}" :: result.generatedValidity}
     if offset.before.isEmpty then return result
     -- Evaluate the vector before bindings introduced by the index expression.
     let next := (← get).nextLet
@@ -2858,7 +2636,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       type := .scalar (.bytes 20)
       term := .bytes (.sliceBytes 32 12 32) [.bytes (.keccak256 64) [coordinates]]
       before := key.before ++ [.bind name key.type key.term, .assert (.at span nonIdentity)]
-      generatedValidity := s!"non-identity key for {renderExpr stx}" :: key.generatedValidity }
+      generatedValidity := s!"non-identity key for {Surface.sourceText stx}" :: key.generatedValidity }
   | `(nlexpr| secp256k1EcdsaVerify($digest, $r, $s, $key)) =>
     lowerEcdsa programName callPrefix env stx .secp256k1 digest r s key
   | `(nlexpr| secp256r1EcdsaVerify($digest, $r, $s, $key)) =>
@@ -3059,7 +2837,7 @@ where
       before := (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
-      generatedValidity := s!"non-identity key for {renderExpr stx}" ::
+      generatedValidity := s!"non-identity key for {Surface.sourceText stx}" ::
         result.generatedValidity }
 
   lowerJubjubSchnorr (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
@@ -3094,7 +2872,7 @@ where
       before := (staged.flatMap Prod.snd) ++ (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
-      generatedValidity := s!"non-identity Jubjub key for {renderExpr stx}" ::
+      generatedValidity := s!"non-identity Jubjub key for {Surface.sourceText stx}" ::
         result.generatedValidity }
 
   lowerEd25519 (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
@@ -3125,7 +2903,7 @@ where
       before := (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
-      generatedValidity := s!"non-identity Ed25519 key for {renderExpr stx}" ::
+      generatedValidity := s!"non-identity Ed25519 key for {Surface.sourceText stx}" ::
         result.generatedValidity }
 
   lowerForeignUnary (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
@@ -3972,7 +3750,7 @@ private partial def lowerReadableStatement (programName path : String)
       {exprState with allowAssertThen := _root_.Bool.true} source
     let value ← coerce source lowered .bool
     let observation := {body.observation with
-      authoredProves := (body.observation.authoredProves ++ [renderExpr source]).eraseDups}
+      authoredProves := (body.observation.authoredProves ++ [Surface.sourceText source]).eraseDups}
     let body := {body with observation}.observe value [source]
     let span ← spanValue statement
     let body := {body with statements := body.statements ++ value.before ++ [.assert (.at span value.term) (some message.getString)]}
@@ -4716,9 +4494,6 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
       generatedValidity := observation.generatedValidity ++ inherited.flatMap (·.generatedValidity)
       explicitReleases := observation.explicitReleases ++ inherited.flatMap (·.explicitReleases)
       authoredProves := observation.authoredProves ++ inherited.flatMap (·.authoredProves)}
-    if let some message := disclosureReportError? (observation.explicitReleases ++
-        observation.authoredProves ++ observation.generatedValidity) then
-      throwErrorAt name "{message}"
     if asFunction then
       if let .error diagnostic := Helpers.checkDeclaration program declaration then
         throwErrorAt name diagnostic.message

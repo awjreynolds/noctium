@@ -218,15 +218,6 @@ private def walks : List Walk := [
       "nlexprTuple(_)", "nlexprUint(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
       "nlexpr_", "nlexpr__1", "ordinaryTupleProjectionSyntax", "readableEitherLeft",
       "readablePackBytes", "readableSequenceSlice", "readableVector", "solidityEquality"] },
-  { category := `nlexpr, file := `Noctium.Authoring, function := `renderExpr
-    default := "an unnamed form in a message"
-    handled := .allBut [
-      "infixSubtraction", "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])",
-      "nlexprCallCommitment(_,_,_,[_],[_])", "nlexprCallCommitment(_,_,_,_,[_],[_])",
-      "nlexprCopyValue(_)", "nlexprInv(_)", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprShieldedBurnKey()",
-      "nlexprShieldedIndexedNonce(_,_)", "nlexprShieldedOutputNonce(_)",
-      "nlexprTransientHashFab(_,_,[_])", "ordinaryTupleProjectionSyntax", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Authoring, function := `lowerExpr
     default := "refused with a message"
     handled := .allBut [
