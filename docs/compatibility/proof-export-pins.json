@@ -217,6 +217,8 @@
   ],
   "records": [
     "scripts/record-pins/private-claim-manifest.sha256",
+    "scripts/record-pins/sdk-edition.json",
+    "scripts/record-pins/sdk-rebuild.json",
     "tests/bounded-scalars-audit-evidence.json",
     "tests/deployment57-public/deployment.json",
     "tests/private-claim-lowering-evidence.json",
@@ -249,7 +251,6 @@
     "scripts/proofs/check-sdk-rewrite-cost.py",
     "scripts/proofs/check-sdk-rewrite-modes.py",
     "scripts/proofs/check-sdk-scalar-deployed-identity.py",
-    "scripts/proofs/check-sdk-scalar-edition.py",
     "scripts/proofs/check-sdk-scalar-finality.py",
     "scripts/proofs/check-sdk-scalar-matrix.sh",
     "scripts/proofs/diff-escrow-linked-policy.py",
