@@ -754,7 +754,7 @@
 "scripts/check-unrun-lean.py": {"comment": 3},
 "scripts/check-zkir-overloads.py": {"comment": 2},
 "scripts/count-compact-comparisons.mjs": {"comment": 4},
-"scripts/lean-mutations.py": {"oversized-file": 59972},
+"scripts/lean-mutations.py": {"oversized-file": 55985},
 "scripts/localnet/check-indexer-sdk-state.mjs": {"comment": 4},
 "scripts/localnet/check-standard-helper-events-indexer.mjs": {"comment": 2},
 "scripts/localnet10/counter.mjs": {"comment": 1, "private-doc": 1},

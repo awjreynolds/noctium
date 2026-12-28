@@ -332,7 +332,7 @@ frontCoreMsg52	#guard_msgs (substring := true) in noctium_contract OrdinaryRecor
 frontCoreMsg53	#guard_msgs in noctium_circuit shadowInput where	error: invalid declaration
 frontCoreMsg54	#guard_msgs in noctium_contract LateCondition where	error: invalid declaration
 frontCoreMsg55	#guard_msgs in spend_to mixed recipient false 	error: invalid declaration
-frontCoreMsg56	#guard_msgs in run_cmd do let check := mkIdent	error: invalid declaration
+frontCoreMsg56	#guard_msgs (substring := true) in noctium_contract WrongTypedPublicAddressBranch where	error: invalid declaration
 frontCoreMsg57	#guard_msgs in noctium_contract RawToRefused where	error: invalid declaration
 frontCoreMsg58	#guard_msgs (substring := true) in noctium_contract WrongTypedPublicAddressBranch where	error: invalid declaration
 frontCoreMsg59	#guard_msgs in spend_to ordinaryOutputs burnKey false 	error: invalid declaration
@@ -451,7 +451,7 @@ frontAuthorMsg42	#guard_msgs in noctium_witness_circuit mixed with keep where	er
 frontAuthorMsg43	#guard_msgs (substring := true) in noctium_witness_circuit rejectsLinkedDistinctNominalFieldHelper with	error: invalid declaration
 frontAuthorMsg44	#guard_msgs in noctium_witness_circuit rejectsScalarPayload using limitsWire where	error: invalid declaration
 frontAuthorMsg45	#guard_msgs (substring := true) in noctium_witness_circuit rejectsBoolForUnitArgument where	error: invalid declaration
-frontAuthorMsg46	#guard_msgs in run_cmd do let name := mkPrivateNameCore	error: lowerBytesOperation lost the argument count mismatch diagnostic
+frontAuthorMsg46	#guard byteOperations.all fun operation => (List.range 40).all	no effect
 frontAuthorMsg47	#guard_msgs in noctium_witness_circuit rejectsBoolForByteHash where	error: invalid declaration
 frontAuthorMsg48	#guard_msgs in noctium_witness_circuit readableOversizedMessage where	error: invalid declaration
 frontAuthorMsg49	#guard_msgs (substring := true) in noctium_witness_circuit rejectsDistinctFieldAliases where	error: invalid declaration

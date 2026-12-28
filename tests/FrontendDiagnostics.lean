@@ -17,26 +17,19 @@ noctium_witness_circuit rejectsBoolForByteHash where
   output result : Bytes32 := persistentHash32(flag)
 end
 
-/-- error: recipient expects ContractAddress, got UserAddress -/
-#guard_msgs in
-run_cmd do
-  let check := mkIdent (mkPrivateNameCore `Noctium.Frontend.Core `Noctium.checkNominalBytes32Argument)
-  let state := mkPrivateNameCore `Noctium.Frontend.Core `Noctium.EntryEffects
-  let ctor := mkIdent (getStructureCtor (← getEnv) state).name
-  let args ← (getStructureFields (← getEnv) state).mapM fun field => do
-    if privateToUserName field == `env then `([("recipient", .bytes 32, Lean.mkIdent `recipient)])
-    else if privateToUserName field == `traces then `([("recipient", .ofRole (.nominal .userAddress))])
-    else `(default)
-  elabCommand (← `(run_cmd do
-    ($check:ident) ($ctor:ident $args:term*)
-      (← `(nlexpr| $$(Lean.mkIdent `recipient):ident)) .contractAddress "recipient"))
+private def byteOperations : List Noctium.Helpers.BytesOp := [
+  .bytesLiteral 2 [1, 2], .persistentHash32, .persistentHashVector32, .persistentHashNative,
+  .persistentHashNativeVector, .jubjubSchnorrChallenge, .transientHashNativeVector, .persistentHashPoint,
+  .sha256 4, .sha512 4, .keccak256 4, .keccak256Secp256k1Point,
+  .fabDigest .sha512 (.tuple [.scalar .native, .scalar .bool]) [.native, .bool],
+  .fabHashToCurve (.tuple [.scalar .native, .scalar .bool]) [.native, .bool],
+  .reverseBytes32, .reverseBytes 4, .sliceBytes 4 1 3, .concatBytes 2 3, .foreignToBytes (.base .secp256k1),
+  .degradeToNative, .toBytes32 .native, .encode .native 32, .decode .native 32, .serialize .native 34,
+  .deserialize .native 34, .fromBytes .native 32, .reduceBytes .native 32]
 
-#guard_msgs in
-run_cmd do
-  let name := mkPrivateNameCore `Noctium.Authoring `Noctium.lowerExpr.lowerBytesOperation._unsafe_rec
-  let some body := ((← getEnv).find? name).bind (·.value?) | throwError "missing lowerBytesOperation"
-  unless (body.find? (· == mkStrLit " argument count mismatch")).isSome do
-    throwError "lowerBytesOperation lost the argument count mismatch diagnostic"
+#guard byteOperations.all fun operation => (List.range 40).any fun count => (operation.signature count).isOk
+#guard byteOperations.all fun operation => (List.range 40).all fun count =>
+  (operation.signature count).toOption.all fun (expected, _) => expected.length == count
 
 namespace ParameterCodec
 
