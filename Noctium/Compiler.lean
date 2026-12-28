@@ -50,7 +50,7 @@ private def importedModuleCircuit (env : Environment) (name : Name) : _root_.Boo
   | _ => _root_.Bool.false
 
 private def importedWitnessCircuit (env : Environment) (name : Name) : _root_.Bool :=
-  (witnessRegistry.getState env).any (·.circuitName == name)
+  (witnessRegistry.getState env).any (·.declaration == name)
 
 private def moduleWitnessProgramFor (outputs : Array (Name × ModuleBuildOutput))
     (info : WitnessInfo) : Option Helpers.Program := do
@@ -71,8 +71,9 @@ private unsafe def sourceWitness (moduleOutputs : Array (Name × ModuleBuildOutp
   let program ← match moduleWitnessProgramFor moduleOutputs info with
     | some fresh => pure fresh
     | none => Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
-  let {circuitName, exportName, outputName, observationArtifact?, ..} := info
-  return {circuit := circuitName, program, exportName, outputName, observation? := observationArtifact?}
+  let {circuitName, declaration, exportName, outputName, observationArtifact?, ..} := info
+  return {circuit := circuitName, declaration, program, exportName, outputName,
+          observation? := observationArtifact?}
 
 private unsafe def sourceContracts (moduleOutputs : Array (Name × ModuleBuildOutput)) :
     CommandElabM (Array SourceContract) := do
@@ -94,7 +95,7 @@ private unsafe def sourceContracts (moduleOutputs : Array (Name × ModuleBuildOu
       let witnessInfo? := do
         let stored ← (← contract.constructor).witness
         (witnessRegistry.getState env).find? fun (info : WitnessInfo) =>
-          info.circuitName.toString == stored.circuit
+          info.declaration.toString == stored.circuit
       let constructorWitness? ← witnessInfo?.mapM (sourceWitness moduleOutputs)
       contracts := contracts.push {name, contract, entries, constructorWitness?}
   return contracts
@@ -130,7 +131,7 @@ private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOu
   let env ← getEnv
   let contracts ← sourceContracts moduleOutputs
   let circuits ← sourceCircuits moduleOutputs contracts
-  let witnesses ← ((witnessRegistry.getState env).filter (!env.isImportedConst ·.circuitName)).mapM
+  let witnesses ← ((witnessRegistry.getState env).filter (!env.isImportedConst ·.declaration)).mapM
     (sourceWitness moduleOutputs)
   let migrations ← ((migrationRegistry.getState env).filter (!env.isImportedConst ·)).mapM
     fun name => return (name, ← Evaluation.evalComplete Migration ``Migration name)
@@ -195,7 +196,11 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   let contracts := contracts ++ migrations.map fun (name, step) => (name, migrationUnit step)
   let emit := fun role => roles.isEmpty || roles.contains role
   let contracts := if emit .ledger then contracts else #[]
-  let entryCircuits := contracts.toList.flatMap fun (_, contract) => contract.entrypoints.map (·.circuit.name)
+  let env ← getEnv
+  let declared := fun (contract : Name) (ep : Entrypoint) =>
+    circuitDeclaration env contract ep.circuit.name
+  let entryCircuits := contracts.toList.flatMap fun (owner, contract) =>
+    contract.entrypoints.map (declared owner)
   -- Lower and validate the requested products before publishing files.
   let mut lowered : Array (ArtifactRole × String × String) := #[]
   let sourceEnv ← getEnv
@@ -224,8 +229,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       lowered := lowered.push (.specialization, artifactName name ++ ".specialization.json", (Lean.toJson artifact).pretty)
   for (item, compiled) in witnesses do
     let witnessPrefix := artifactName item.circuit
-    if emit .witness && (emit .standalone || entryCircuits.contains item.circuit.toString) then
-      standaloneWitnesses := standaloneWitnesses.push (item.circuit.toString, compiled)
+    if emit .witness && (emit .standalone || entryCircuits.contains item.declaration.toString) then
+      standaloneWitnesses := standaloneWitnesses.push (item.declaration.toString, compiled)
       if emit .standalone then
         lowered := lowered.push (.witness, witnessPrefix ++ ".witness.json", compiled.binding.compress)
         lowered := lowered.push (.witness, witnessPrefix ++ ".witness.control.json", compiled.plan.pretty)
@@ -241,7 +246,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   for (name, contract) in contracts do
     for ep in contract.entrypoints do
       let ep := Passes.pruneEntrypoint ep
-      if !(emit .witness) && witnesses.any (·.1.circuit.toString == ep.circuit.name) then
+      let declaration := declared name ep
+      if !(emit .witness) && witnesses.any (·.1.declaration.toString == declaration) then
         throwError "ledger entrypoint '{name}.{ep.name}' requires --emit witness"
       let (plan, json) ← if let some migration := migrationNamed name then
         match migration.lower shippedRewrites with
@@ -254,7 +260,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       requireKeyGeneration ep.circuit.span json
       lowered := lowered.push (.ledger, nativeCircuitFile name ep, json.pretty)
       let compiledWitness? ← if let some (_, compiled) :=
-          standaloneWitnesses.find? (fun (circuitName, _) => circuitName == ep.circuit.name) then
+          standaloneWitnesses.find? (·.1 == declaration) then
           pure (some compiled)
         else if let some owned := hosted.find? (fun candidate =>
             candidate.contract == name && candidate.entrypoint == ep.name) then do
@@ -282,7 +288,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
           ("target", toJson ("entrypoint" : String)), ("contract", toJson name.toString),
           ("entrypoint", toJson ep.name), ("nativeWitnessQualified", toJson Bool.false)])
       let info := circuitInfos.find? fun info =>
-        info.declName.toString == ep.circuit.name && info.witnessCallArguments?.isNone
+        info.declName.toString == declaration && info.witnessCallArguments?.isNone
       let inputViews := (info.map CircuitInfo.aggregateInputs).getD []
       let planJson ← match nativePlanJsonChecked profile name contract.state contract.constructor ep plan
           (emit .standalone) inputViews with
@@ -359,7 +365,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         | throwError "no digest for the circuit of entrypoint '{ep.name}'"
       let digestFields : List (String × Json) := [
         ("nativePlanSha256", toJson planDigest), ("nativeCircuitSha256", toJson circuitDigest)]
-      let checks := diagnostics ep.circuit.name.toName none ++ diagnostics name (some ep.name)
+      let checks := diagnostics (declared name ep).toName none ++ diagnostics name (some ep.name)
       pure (Json.mkObj (baseFields ++ diagnosticFields checks ++ digestFields ++ callInputFields ++
         callInputViewFields ++ returnFields ++ returnViewFields))
     let constructorFields ← match contract.constructor with

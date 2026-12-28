@@ -11,6 +11,7 @@ structure SourceEntry where
 
 structure SourceWitness where
   circuit : Name
+  declaration : Name := circuit
   program : Helpers.Program
   exportName : String
   outputName : String := ""
