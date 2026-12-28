@@ -71,7 +71,7 @@ fn run_staged_upgrade(restart: Option<(PathBuf, u64)>) -> anyhow::Result<()> {
             env::var("NOCTIUM_STAGED_UPGRADE_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,
         )?;
-        let circuit = crate::zkir::load_circuit(next.file(Role::Circuit)?)?;
+        let circuit = crate::load_circuit(next.file(Role::Circuit)?)?;
         let params = cache.parameters(circuit.k()).await?;
         let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
         let ttl = funded.node.sync()?.block.tblock.to_secs() + 1800;

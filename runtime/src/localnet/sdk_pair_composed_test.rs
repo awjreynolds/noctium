@@ -326,7 +326,7 @@ fn sdk_pair_dual_preflight() -> anyhow::Result<()> {
         .operation(PRIVATE_CALLER.entrypoint)
         .context("caller operation")?;
     ensure!(
-        crate::zkir::load_circuit(bundle.file(Role::Circuit)?)?.k() == 9,
+        crate::load_circuit(bundle.file(Role::Circuit)?)?.k() == 9,
         "private caller K"
     );
     check_private_caller_witness(bundle)
