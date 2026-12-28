@@ -43,7 +43,7 @@ jobs:
       - name: Compile every test and proof file, including those named only by local scripts
         run: |
           set -euo pipefail
-          lake build noctium Noctium.Backend.LedgerReadOptimization
+          lake build noctium Noctium.Verification.LedgerReadOptimization
           python3 -B tests/compiler-core/test_compare.py
           python3 -B tests/compiler-core/test_flow.py
           python3 -B scripts/compare-compiler.py
