@@ -7,7 +7,7 @@ const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf
 test("only deployment chooses replacement authority", () => {
   for (const file of ["Noctium/Cli.lean","scripts/project-report.ts","scripts/project-host.ts",
     "scripts/project-localnet.ts","docs/guide/localnet.md","docs/guide/audit.md","examples/README.md"]) {
-    assert.doesNotMatch(source(file), /noctium authority|authority\.txt|\bauthority\(project|command === "authority"/,file)
+    assert.doesNotMatch(source(file), /noctium authority|authority\.txt|\bauthority\(project|command === "authority"|"authority"\s*::/,file)
   }
   assert.throws(() => execFileSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {stdio:"pipe"}))
 })
