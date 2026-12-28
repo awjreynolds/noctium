@@ -189,7 +189,8 @@ def numberMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) :
   | .equal left right | .gate _ left right | .shortCircuit _ left right =>
     mayFail left || mayFail right
   | .negation value => mayFail value
-  | .select condition yes no | .conditional _ condition yes no =>
+  | .conditional .words _ _ _ => Bool.false
+  | .select condition yes no | .conditional .call condition yes no =>
     mayFail condition || mayFail yes || mayFail no
 
 def numberTrace (trace : TSyntax `nlexpr → CommandElabM (LeafTrace × Option Ty)) :
