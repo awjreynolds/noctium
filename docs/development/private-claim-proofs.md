@@ -48,23 +48,16 @@ The script builds the Lean library, compiles the actual example into a new tempo
 | Remove the absent-nullifier check | `effects_reject_recorded` |
 | Reverse the first path direction wiring | `source_constraints` |
 
-## Comparison optimization replay
+## Default artifact replay
 
 Run `bash scripts/proofs/replay-private-claim-comparison.sh` locally with
 the pinned ZKIR 4.0.0-rc.2 build directory as the optional argument. The
 default uses `build/zkir` in the shared checkout.
-The command audits the source, checks both emissions against the reviewed
-Foundation hashes and compares the two-call native traces. A synthetic
-first claim succeeds. The duplicate fails and the spent flag stays set.
-Removing the absence check in the baseline control admits a duplicate.
-
-The default and `--dedup-range-checks` modes produced identical manifest,
-Impact and ZKIR files. Both relations had 6,185 bytes, 55 instructions,
-five assertions and zero `less_than` operations. The pinned tool measured
-297 rows at K9 in each mode. This is an unchanged-output check with a
-fixed hash fixture and mock compilation. No proof timing, memory saving,
-general preservation theorem or ledger result follows from this replay.
-These results are from ZKIR 3.2.1. The replay is not repeated yet on ZKIR 4.0.0-rc.2.
+The command audits the source, checks the default emission against the
+reviewed Foundation hashes and sizes the checked relation. The native
+trace checks the first claim succeeds, the duplicate fails and the spent
+flag stays set. Removing the absence check admits a duplicate. The old
+size comparison used ZKIR 3.2.1 and provides no measurement for ZKIR 4.
 
 ## Specification
 

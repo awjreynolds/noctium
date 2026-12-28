@@ -334,31 +334,23 @@ finalized ledger execution and whole-compiler verification. See [#101](https://g
 for release qualification. A saved report records the run. Reproduce the
 checks from trusted source before relying on the result.
 
-## Certified comparison reuse
+## Default artifact certificate
 
-The [byte certificate](../../scripts/proofs/BoundedScalarsCost.lean) checks
-the default lowering and the opt-in comparison pass on the same source and
-profile. Repeated comparisons become copies. For the
-decoded programs, every assignment satisfies one exactly when the same
-assignment satisfies the other, with the same streams, groups and returns.
-The source soundness and completeness theorems retain the bounds above and
-the requirement for zero entering total.
+The [byte checker](../../scripts/proofs/BoundedScalarsCost.lean) checks
+the default plan and relation against the BoundedScalars identity certificate.
+Removing the sum assertion or writing the old total must fail.
+The [processor replay](mint-proof.md#default-emission-and-processor-execution)
+checks the raw and default instruction arrays.
 
-The [typed processor replay](mint-proof.md#comparison-reuse-and-processor-execution)
-compares all three lowerings. Run
-`scripts/proofs/replay-mint-processor-histories.sh` with the local K15
-parameter file in `NOCTIUM_MINT_PROOF_SRS` for the combined replay.
-
-The [replay](../../scripts/proofs/replay-bounded-scalars-cost.sh) generates a
-proof for each relation with its own key. Both proofs must bind the same ordered
-statement, both Impact plans must be equal, and each exchanged verifier key must be
-rejected. The native cases reject an incorrect total and a stale read. These results
-apply only to this operation. No sizes from ZKIR 4 are recorded here.
+The [replay](../../scripts/proofs/replay-bounded-scalars-cost.sh) checks a
+proof for 510 and rejects a changed public sum of 509 and a stale read.
+The exchanged-key claim is withdrawn because the compiler no longer
+emits the second relation.
 
 Set NOCTIUM_BOUNDED_SCALARS_PROOF_SRS to the official bls_midnight_2p9 file.
 Pass the [pinned native tool](native-toolchain.md) build directory containing
 bin/zkir and build-manifest.json. The local replay emits JSON with all byte
-digests, the sizes of both relations and the certificate name.
+digests, the size of the default relation and the certificate name.
 
 ```sh
 scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
@@ -366,24 +358,19 @@ scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
 
 ## Local proving-cost measurement
 
-The ignored [measurement harness](../../runtime/tests/bounded_scalars_cost.rs) times
-the default and `--dedup-range-checks` relations above. It pins the digests of the
-source, profile, compiler manifest, both relations, the Impact plan, the K9
-parameters and both verifier keys, and refuses other input bytes.
-
-The harness generates each relation's key pair once, outside the timed trials.
+The [measurement harness](../../runtime/tests/bounded_scalars_cost.rs) pins
+the source, profile, compiler manifest, default relation, Impact plan, K9
+parameters and verifier key. Key generation runs once outside the timed trials.
 It prepares the same zero-state call with `expected = 510` and `left = right = 255`,
 checks the witness and successor state, and rejects `expected = 509` and a stale
 total. Each trial is a fresh process that times only the native `prove` call, verifies
-its proof and rejects a changed public statement. One warmup pair precedes 20
-pairs in alternating order. The reported peak memory covers the whole process. The
-separate [proof-binding test](../../runtime/tests/bounded_scalars_proof_binding.rs) also
-rejects exchanged verifier keys.
+its proof and rejects a changed public statement. One warmup precedes 20
+measured trials. Peak memory covers the whole process.
 
 No measurement on ZKIR 4 is recorded in the repository.
 
 To reproduce the trial run, point `NOCTIUM_BOUNDED_SCALARS_COST_DIR` at a
-directory with `bs-baseline` and `bs-optimized` subdirectories containing the
+directory with a `bs-baseline` subdirectory containing the
 pinned ledger emission. Set `NOCTIUM_BOUNDED_SCALARS_PROOF_SRS` to the official
 `bls_midnight_2p9` file. Run the ignored case with Rust 1.100.0.
 

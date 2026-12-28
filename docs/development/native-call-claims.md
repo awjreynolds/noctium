@@ -154,18 +154,14 @@ The payment caller and callee emit byte-identical ZKIR and Impact plans to the
 direct-call version. Finalized calls need evidence on Ledger 10.
 
 The [stateful pair fixture](../../tests/ContractInterfaceComposition.lean)
-passed a grouped `UInt 8` and `Bool` through a named interface. The caller read
-the callee address from a ledger cell. One localnet transaction finalized both
-proofs and advanced both counters from zero to one. The native assembly step
-rejected a caller that expected amount `8` from a callee returning `7`.
-The [stateful pair receipt](named-interface-stateful-composition-receipt.json) uses ZKIR 4.0.0-rc.2 with `--emit ledger --emit witness`
-and `--dedup-range-checks`.
-[Stateful composition receipt](named-interface-stateful-composition-receipt.json)
+passes a grouped `UInt 8` and `Bool` through a named interface. The caller
+reads the callee address from a ledger cell. The [recorded settlement](named-interface-stateful-composition-receipt.json)
+used a separate compiler mode. Its finality claim is withdrawn for the
+default build pending a fresh settlement with the default artifacts.
+The native rows for the call, interface and kernel claim still need evidence.
 
 With Compact 0.38.0 and runtime 0.23.0, the grouped `readPair` comparator
-returned `[7n, true]` and stored `saved = 7n` in memory. This checks the grouped
-argument and return behavior. The Noctium receipt covers atomic state updates
-across two deployed contracts.
+returned `[7n, true]` and stored `saved = 7n` in memory.
 
 ### Route a call through a typed contract reference
 

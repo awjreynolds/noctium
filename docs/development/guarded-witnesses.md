@@ -42,22 +42,17 @@ The retained relation contains 47 instructions, seven static calls and five
 private witness fields. Its binding is 7,700 bytes. The retained Rust tests
 consume this fixture.
 
-## Comparison reuse in the current compiler
+## Check the default artifacts
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh` with the
 [published `zkir-v4` program](sdk-rewrite-measurements.md) available locally.
 An optional argument selects another path to that program.
 
-For `GuardedWitness.claim`, the default and `--dedup-range-checks` builds
-both emitted 47 instructions, eight assertions and zero `less_than`
-instructions. The option saved no rows on this operation.
-
 The [Lean checker](../../scripts/proofs/GuardedWitnessComparison.lean)
-reconstructs both emissions from the selected source and compares the
-ZKIR, Impact, witness binding and control bytes. The replay rejects a changed
-binding, a dropped assertion and a changed write, including when both inputs
-carry the same mutation. The native test exercises both provider branches,
-inactive transcript tampering and malformed guards against both fresh builds.
+reconstructs the default ZKIR, Impact, witness binding and control bytes
+from the selected source. The replay rejects a changed binding, a dropped
+assertion and a changed write. The native test exercises both provider
+branches, inactive transcript tampering and malformed guards.
 
 The same replay tests both branches with expected value 7. An amount of
 6 or 8 fails before staging. If the amount is 7, the tail provider sees
@@ -91,7 +86,7 @@ statement includes the expected value directly in its first Impact group.
 The proof assumes a fixed return commitment function and zero binding.
 No assumption about commitment injectivity is needed.
 
-For each fresh compiler mode the Rust replay compares all 144 ordered
+The Rust replay compares all 144 ordered
 pairs of 12 runs across both choices, expected values 0 and 7, and all
 three outcomes. The callback projections exclude return data, request
 IDs, reply contents and timing. The statement comparison excludes proof
@@ -223,7 +218,7 @@ durable storage or Rust implementation equivalence.
 ### Rust journal recovery
 
 The [guarded journal test](../../runtime/src/control/completed_invocation_tests/guarded_journal.rs)
-uses both fresh compiler modes and the completed-invocation handoff from
+uses the default emission and the completed-invocation handoff from
 proof preparation. Each branch runs with expected values 0 and 7. The
 test independently reconstructs the typed `guarded/last` write and
 its journal digest. Amount and tail failures leave no host runtime to

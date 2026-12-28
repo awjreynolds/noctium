@@ -11,7 +11,7 @@ The Compact 0.38.0 comparator and Noctium's native witness and relation checker 
 
 The compiler keeps mirrored conditional hashes compact in the symbolic checker and preserves the original instruction, input and depth budgets. The checker requires the same condition and exactly swapped arms. It also recognizes reconstruction from the low and high chunks of the same Bytes32 value. These changes preserve value comparisons and leave the original bounds in force.
 
-With the same selected artifacts and range deduplication, sharing 124 bindings reduces this Impact plan from 4,715,622 to 142,072 bytes. It fits the bundler's 2 MiB JSON limit. Expanding the schema 2 bindings reproduces the original plan expressions, and the ZKIR and witness files match byte for byte. The native authorization cases still pass. [Impact artifact sharing](https://github.com/awjreynolds/noctium/issues/203)
+CI compiles the default ledger and witness artifacts and rejects a protectedAction Impact plan larger than 2 MiB. The previous size reduction and byte equality figures required a separate build and have no current paired check. [Impact artifact sharing](https://github.com/awjreynolds/noctium/issues/203)
 
 Run the Compact oracle with the pinned compiler and runtime. Compile the Lean fixture, then point the focused native test at those artifacts.
 
@@ -19,7 +19,7 @@ Run the Compact oracle with the pinned compiler and runtime. Compile the Lean fi
 node tests/compact/shielded-role-gate.mjs "$compactc" "$compact_runtime"
 lake exe noctium compile examples/openzeppelin/ShieldedRoleGate.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-  --dedup-range-checks --emit ledger --emit witness --output build/experiments/role-gate
+  --emit ledger --emit witness --output build/experiments/role-gate
 NOCTIUM_SHIELDED_ROLE_GATE_DIR="$PWD/build/experiments/role-gate" \
-  cargo test --manifest-path runtime/Cargo.toml --locked --test shielded_role_gate -- --ignored
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --test shielded_role_gate -- --ignored
 ```

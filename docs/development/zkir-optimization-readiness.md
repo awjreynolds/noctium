@@ -10,10 +10,7 @@ theorem is marked not ready, even where ordinary builds already use it.
 ## Readiness by rewrite
 
 Ordinary builds run the range and assertion passes.
-`--dedup-range-checks` adds comparison reuse. Its name predates the current
-default. `--ledger-read-bound` turns all three passes off for every
-entrypoint in the build.
-[Mode selection](../../Noctium/Compiler.lean) · [Pass order](../../Noctium/Backend/Zkir.lean)
+[Compiler lowering](../../Noctium/Compiler.lean) · [Pass order](../../Noctium/Backend/Zkir.lean)
 
 The remaining rewrites happen during lowering. They have no switch, so the
 compiler cannot emit a current baseline without them.
@@ -23,8 +20,6 @@ compiler cannot emit a current baseline without them.
 | Drop a range check already covered by an equal or narrower one | Default | `RangeDedupKernel.parsed_range_run_preserves_kernel` | Both arrays decode as scalar instructions | Yes, scalar operations |
 | Same, for operations with curve and byte rows | Default | `lowerings_preserve` in [processor checks](../../proofs/ConfidentialTokenMintProcessorChecks.lean) | Accepted lowerings. Range, assertion and comparison rows pass the executable row checks | Yes, for modeled execution |
 | Drop a repeated assertion on the same wire | Default | `RangeDedup.removeDuplicateAssertions_preserves_decoded`, `lowerings_preserve` | As for the two range rows above | Yes, same scopes |
-| Replace a repeated comparison with a copy | Opt-in | `lowerEntrypoint_comparison_preserves_scalarCall_bytes`, `lowerings_preserve` | Accepted lowerings, scalar opcode profile, no foreign inputs, strict byte decoding | Yes, stays opt-in |
-| Drop range checks on certified ledger reads | Opt-in, one entrypoint | `emitted_equivalent` in [UInt128ReadBound](../../Noctium/Verification/UInt128ReadBound.lean) and [LedgerByteReadBounds](../../Noctium/Verification/LedgerByteReadBounds.lean) | The ledger authenticated a read atom of the certified width | Narrow. Source marks the path experimental |
 | Fold a literal zero in Native or UInt addition, and a select with equal arms | Always | `ScalarNormalization.normalize_sound`, `ScalarExpressionLowering.lowerExpr_complete` | Scalar expression admission | Yes, scalar operations |
 | Common subexpressions: add, multiply, equality, negation, not, select, transient hash | Always | `ScalarLowering.cached_add_meaning`, `cached_mul_meaning` and five `ScalarCache.cached_*_meaning` theorems. `lowerEntrypoint_scalarCall_sourceRequirements` covers accepted output | Cache trace invariant. Accepted lowering with the scalar opcode profile | Yes, scalar operations |
 | Common subexpressions: every cached key, including curve, byte, foreign-field and hash keys | Always | `circuit_reuse_shipped` and `entrypoint_reuse_shipped` in [ReuseShipped](../../Noctium/Verification/ReuseShipped.lean), over `circuit_reuse_exact` and `entrypoint_reuse_exact` in [ReuseCompiled](../../Noctium/Verification/ReuseCompiled.lean). `fingerprint_layout` in [ReuseFingerprint](../../Noctium/Verification/ReuseFingerprint.lean) | Accepted ordinary build. A value that passes a range check passes every wider one | Yes, for each reuse in the shipped program |
@@ -40,7 +35,7 @@ theorems named in the table.
 
 `lowerings_preserve` takes the row decoder as a parameter. Its checks cover
 only range, assertion and comparison rows. The token replay supplies the
-scalar decoder, which rejects curve and byte rows in both modes, so it checks
+scalar decoder, which rejects curve and byte rows in the raw and default arrays, so it checks
 the premises and does not execute a whole token operation.
 
 ### What the reuse theorems say
@@ -158,9 +153,7 @@ CLI has no such mode. The replay requires that each changed relation only
 loses range checks that an earlier check on the same wire already covers. It
 refuses any other changed, added or reordered instruction.
 
-It also requires the default and `--dedup-range-checks` builds to be byte-identical.
-Comparison reuse then changes no token relation and needs no new token artifacts
-or keys. `burn` and `transfer` must change, and each relation that changes must
+In the key check, `burn` and `transfer` must change, and each changed relation must
 have a new verifier key. Rows and K do not measure proving time. The replay does
 not generate token proofs or deploy these keys.
 
@@ -203,32 +196,24 @@ With `--native-only` in place of the program, the replay does not need it. It ch
 
 ## Private claim and guarded witness
 
-Each replay requires byte-identical relations from the default and
-`--dedup-range-checks` builds, so neither operation needs a new verifier key. The
-private claim replay must reject a second claim. The guarded witness replay must
-reject a changed inactive transcript.
+The default private claim replay must reject a second claim. The guarded
+witness replay must reject a changed inactive transcript.
 
 ```sh
 bash scripts/proofs/replay-private-claim-comparison.sh
 bash scripts/proofs/replay-guarded-witness-comparison.sh
 ```
 
-## Relations changed by comparison reuse
+## Default scalar and payment checks
 
-`BoundedScalars.apply` changes. The
-[policy record](bounded-scalars-policy.md#certified-comparison-reuse) describes its
-certificate, replay and rejected cases.
+The [scalar policy](bounded-scalars-policy.md#default-artifact-certificate)
+covers the default relation, its source certificate and negative controls.
 
-The payment comparison uses a canonical frame. Noctium refuses a frame with nonzero padding. Compact accepts it. Historical costs describe the recorded circuit.
-
-`inspectPayment` changes too. The [replay](../../scripts/proofs/replay-rewrite-identities.py)
-requires every repeated comparison to become a copy of the first result and every
-other instruction to stay the same. Both builds must share one Impact plan.
-
-Both relations must accept a payment of 300, the largest allowed amount, and
-reject the same call with the private amount changed to 301, at the assertion
-on the kept comparison. With the comparisons replaced by true, that assertion
-passes and only the return commitment rejects the call.
+The [payment replay](../../scripts/proofs/replay-rewrite-identities.py)
+checks a canonical frame for 300 and rejects a private amount of 301 at
+the comparison assertion. Replacing comparisons with true moves the
+rejection to the return commitment. The previous key and cost comparison
+required a second compiler output and no longer applies.
 
 ## Byte packing at the current revision
 

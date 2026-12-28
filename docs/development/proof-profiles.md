@@ -1262,11 +1262,10 @@ declarations. Both cell orders pass and all nine emitted files match.
 These source results leave the general specializer and native execution
 unproved. They add no roles to the Foundation or SDK profiles.
 
-### Rebuild and compiler mode comparisons
+### Rebuild and check the default emission
 
 The [clean build](sdk-clean-build.md) reconstructs the compiler from
 a pinned Git tree, compares all 27 SDK files and reruns the four
-ScalarWitness proofs. A separate [compiler comparison](sdk-rewrite-measurements.md)
-checks both production modes and rejects 30 truncated products across
-five entrypoints. The transport theorem relies on byte equality. The
-separate BoundedScalars control has different bytes and its own proof.
+ScalarWitness proofs. The [artifact replay](sdk-rewrite-measurements.md)
+checks five default entrypoints and rejects a truncated plan and relation
+for each.

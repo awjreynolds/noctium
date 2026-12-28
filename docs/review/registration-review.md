@@ -54,7 +54,7 @@ These declaration bodies match after removing the definition name and masking co
 | ScalarCircuit.scalarCircuitInputValidationStep and ScalarSourceFrame.sourceFrameInputValidationStep | 10 |
 | ScalarCircuit.scalarCircuitOutputValidationStep and ScalarSourceFrame.sourceFrameOutputValidationStep | 10 |
 
-Unused on this registration path differs from dead. Compiler.compileArtifacts selects ordinary lowering with no ledger-read option. LedgerReadBound.check (76 lines) belongs to the optional read optimization. The separate composition prover in proof/composition.rs (prove_locally, 18 lines) shares a name with the local single-call prover. Neither is a deletion candidate. Counting a matching name as reachable errs on the expensive side here.
+Compiler.compileArtifacts selects the default lowering. The separate composition prover in proof/composition.rs (prove_locally, 18 lines) shares a name with the local single-call prover. Counting a matching name as reachable overstates the registration path.
 
 ## Twenty repairs in review order
 

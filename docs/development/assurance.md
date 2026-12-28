@@ -10,9 +10,6 @@ theorems include:
 - [`lowerCircuit_satisfiable_iff`](../../Noctium/Verification/ScalarTranslation.lean)
   relates source success to satisfying assignments of the emitted relation, for
   scalar circuits that meet its admission and hash-agreement premises.
-- [`reuseComparisons_preserves_decoded`](../../Noctium/Verification/RangeDedup.lean)
-  shows that comparison reuse preserves satisfying assignments of decoded
-  scalar instructions, given earlier range checks.
 - [`entrypoint_reuse_shipped`](../../Noctium/Verification/ReuseShipped.lean) shows
   that each cached row reused in an ordinary build of a ledger call can be undone,
   one at a time, without changing what the shipped rows accept.
