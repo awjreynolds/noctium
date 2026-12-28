@@ -136,7 +136,7 @@ Two causes remain that no move removes. Neither needs a trait or a callback.
 
 ## Order
 
-1. Join this branch with Nights 191, 213 and 221. Write the list again with the names of the divided files. On a trial copy of 213 and 221 with the moves of this branch, 38 edges remain.
+1. Join this branch with Nights 191, 213 and 221. Write the list again with the names of the divided files. On a trial copy of 213 and 221 with the moves of this branch, 38 edges remain. Night 191 adds seven: `localnet::journal` holds `project_session`, which drives a client and a node and uses the journal. Move `project_session` out of `localnet::journal`, into `localnet`, so that the journal stays below it.
 2. Move the two size limits, `observed.rs` and the status codes.
 3. Change `root_cell_value`.
 4. Nights 222 and 223 divide `preparation/advance.rs`, `proof.rs` and the others by the tables above.
