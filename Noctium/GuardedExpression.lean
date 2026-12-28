@@ -1,6 +1,9 @@
+import Noctium.ExpressionNames
 import Noctium.IR
 
 namespace Noctium.GuardedExpression
+
+open Backend.Impact (expressionNames)
 
 def zeroValue : (ty : Ty) → Expr ty
   | .native => .native 0
@@ -197,5 +200,41 @@ decreasing_by
     | have _h := Noctium.sizeOfSigmaExprHeadLt _ _; omega
     | omega
 end
+
+def freshActivityName (names : List String) : String :=
+  let longest := names.foldl (fun length name => max length name.length) 0
+  "_noctium_activity_guard_" ++ String.ofList (List.replicate (longest + 1) 'x')
+
+private theorem foldl_name_length_bound (names : List String) (initial : Nat) :
+    let longest := names.foldl (fun length name => max length name.length) initial
+    initial ≤ longest ∧ ∀ name ∈ names, name.length ≤ longest := by
+  induction names generalizing initial with
+  | nil => simp
+  | cons head rest ih =>
+    obtain ⟨headBound, restBound⟩ := ih (max initial head.length)
+    simp only [List.foldl_cons, List.mem_cons]
+    refine ⟨Nat.le_trans (Nat.le_max_left _ _) headBound, ?_⟩
+    intro name member
+    rcases member with rfl | inRest
+    · exact Nat.le_trans (Nat.le_max_right _ _) headBound
+    · exact restBound name inRest
+
+theorem freshActivityName_not_mem (names : List String) :
+    freshActivityName names ∉ names := by
+  intro member
+  have bound := (foldl_name_length_bound names 0).2 _ member
+  simp only [freshActivityName, String.length_append, String.length_ofList,
+    List.length_replicate] at bound
+  omega
+
+def activityGuardWithin (parent condition : Expr .bool) : Expr .bool :=
+  let name := freshActivityName (expressionNames parent ++ expressionNames condition)
+  .letE name parent
+    (.select (.ref name) (totalize (.ref name) condition) (.bool false))
+
+def valueWithin (guard : Expr .bool) (value : Expr ty) : Expr ty :=
+  let name := freshActivityName (expressionNames guard ++ expressionNames value)
+  .letE name guard (.select (.ref name) (totalize (.ref name) value)
+    (zeroValue ty))
 
 end Noctium.GuardedExpression
