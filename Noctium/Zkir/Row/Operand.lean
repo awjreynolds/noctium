@@ -91,4 +91,28 @@ theorem Operand.read_text (x : Operand) : Operand.read x.text = .ok x := by
     rw [x.decoded] at h
     contradiction
 
+structure Immediate where
+  text : String
+  value : Int
+  decoded : parseOperand text = .ok (.immediate value)
+  deriving DecidableEq, Repr
+
+def Immediate.read (text : String) : Except String Immediate :=
+  match h : parseOperand text with
+  | .ok (.immediate value) => .ok ⟨text, value, h⟩
+  | .ok (.reference _) => .error "constant encoding requires an immediate"
+  | .error e => .error e
+
+theorem Immediate.read_text (x : Immediate) : Immediate.read x.text = .ok x := by
+  unfold Immediate.read
+  split
+  · rename_i value h
+    have eq := OperandValue.immediate.inj (Except.ok.inj (h.symm.trans x.decoded))
+    subst value
+    rfl
+  all_goals
+    rename_i _ h
+    rw [x.decoded] at h
+    cases h
+
 end Noctium.Zkir

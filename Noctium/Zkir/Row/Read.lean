@@ -13,6 +13,11 @@ private def natural : Json → Except String Nat
   | .num ⟨.ofNat n, 0⟩ => .ok n
   | _ => .error "expected a natural number"
 
+private def readU32 (j : Json) : Except String U32 := do
+  let n ← natural j
+  if h : n < 2 ^ 32 then return ⟨n, h⟩
+  throw "expected a 32-bit unsigned integer"
+
 private def readAtom (json : Json) : Except String Atom := do
   exactFields json ["tag", "value"]
   ensure ((← json.getObjValAs? String "tag") == "atom") "expected an alignment atom"
@@ -33,6 +38,14 @@ private def readGuard (j : Json) : Except String (Option Operand) :=
 private def readArray (f : Json → Except String α) (j : Json) : Except String (List α) := do
   (← j.getArr?).toList.mapM f
 
+private def readImmediate (j : Json) : Except String Immediate := do
+  Immediate.read (← j.getStr?)
+
+private def pair (xs : List α) : Except String (α × α) :=
+  match xs with
+  | [x, y] => .ok (x, y)
+  | _ => .error "expected two coordinates"
+
 private def readMany := readArray readOne
 private def readNames := readArray Json.getStr?
 private def readAlignment := readArray readAtom
@@ -41,7 +54,7 @@ def Row.read (json : Json) : Except String (Row Operand) := do
   let one := fun name => do readOne (← json.getObjVal? name)
   let many := fun name => do readMany (← json.getObjVal? name)
   let text := json.getObjValAs? String
-  let number := fun name => do natural (← json.getObjVal? name)
+  let number := fun name => do readU32 (← json.getObjVal? name)
   let names := fun name => do readNames (← json.getObjVal? name)
   let op ← text "op"
   let digest := fun kind => do
@@ -59,7 +72,7 @@ def Row.read (json : Json) : Except String (Row Operand) := do
   | "public_input" => input .publicLane
   | "private_input" => input .privateLane
   | "load_constant" => exact json ["type", "encoding", "output"]
-                       return .constant (← text "type") (← many "encoding") (← text "output")
+                       return .constant (← text "type") (← readArray readImmediate (← json.getObjVal? "encoding")) (← text "output")
   | "copy" => exact json ["val", "output"]; return .copy (← one "val") (← text "output")
   | "add" => exact json ["a", "b", "output"]; return .add (← one "a") (← one "b") (← text "output")
   | "mul" => exact json ["a", "b", "output"]; return .mul (← one "a") (← one "b") (← text "output")
@@ -90,9 +103,9 @@ def Row.read (json : Json) : Except String (Row Operand) := do
   | "bytes_into_natives" => exact json ["bytes", "outputs"]
                             return .bytesIntoNatives (← one "bytes") (← names "outputs")
   | "into_coordinates" => exact json ["point", "outputs"]
-                          return .intoCoordinates (← one "point") (← names "outputs")
+                          return .intoCoordinates (← one "point") (← pair (← names "outputs"))
   | "from_coordinates" => exact json ["inputs", "output"]
-                          return .fromCoordinates (← many "inputs") (← text "output")
+                          return .fromCoordinates (← pair (← many "inputs")) (← text "output")
   | "bytes_from_natives" => exact json ["inputs", "len", "output"]
                             return .bytesFromNatives (← many "inputs") (← number "len") (← text "output")
   | "to_bytes" => exact json ["input", "output"]; return .toBytes (← one "input") (← text "output")
@@ -129,6 +142,19 @@ private theorem readArray_print [ToJson β] (f : Json → Except String α) (g :
 private theorem one_ok (x : Operand) : readOne (toJson x.text) = .ok x :=
   Operand.read_text x
 
+private theorem u32_ok (n : U32) : readU32 (toJson n.val) = .ok n := by
+  change (if h : n.val < 2 ^ 32 then Except.ok (ε := String) (⟨n.val, h⟩ : U32)
+    else .error "expected a 32-bit unsigned integer") = _
+  rw [dite_eq_left n.isLt]
+
+private theorem immediate_ok (x : Immediate) : readImmediate (toJson x.text) = .ok x := by
+  have text : (toJson x.text).getStr? = .ok x.text := rfl
+  simp only [readImmediate, text, Bind.bind, Except.bind, Immediate.read_text]
+
+private theorem encoding_ok (xs : List Immediate) :
+    readArray readImmediate (toJson (xs.map Immediate.text)) = .ok xs :=
+  readArray_print readImmediate Immediate.text immediate_ok xs
+
 private theorem many_ok (xs : List Operand) :
     readMany (toJson (xs.map Operand.text)) = .ok xs :=
   readArray_print readOne Operand.text one_ok xs
@@ -156,7 +182,7 @@ theorem Row.read_print (row : Row Operand) : Row.read (row.print Operand.text) =
     cases lane <;>
       change (do return Row.input _ (← readGuard (guard.elim .null (toJson ∘ Operand.text))) type dst) = _
   case' constant type encoding dst =>
-    change (do return Row.constant type (← readMany (toJson (encoding.map Operand.text))) dst) = _
+    change (do return Row.constant type (← readArray readImmediate (toJson (encoding.map Immediate.text))) dst) = _
   case' copy a dst =>
     change (do return Row.copy (← readOne (toJson a.text)) dst) = _
   case' add a b dst =>
@@ -172,7 +198,7 @@ theorem Row.read_print (row : Row Operand) : Row.read (row.print Operand.text) =
   case' testEq a b dst =>
     change (do return Row.testEq (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
   case' lessThan a b bits dst =>
-    change (do return Row.lessThan (← readOne (toJson a.text)) (← readOne (toJson b.text)) bits dst) = _
+    change (do return Row.lessThan (← readOne (toJson a.text)) (← readOne (toJson b.text)) (← readU32 (toJson bits.val)) dst) = _
   case' select bit a b dst =>
     change (do return Row.select (← readOne (toJson bit.text)) (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
   case' gate kind inputs dst =>
@@ -183,7 +209,7 @@ theorem Row.read_print (row : Row Operand) : Row.read (row.print Operand.text) =
   case' equal a b =>
     change (do return Row.equal (← readOne (toJson a.text)) (← readOne (toJson b.text))) = _
   case' bits a width =>
-    change (do return Row.bits (← readOne (toJson a.text)) width) = _
+    change (do return Row.bits (← readOne (toJson a.text)) (← readU32 (toJson width.val))) = _
   case' boolean a =>
     change (do return Row.boolean (← readOne (toJson a.text))) = _
   case' transientHash inputs dst =>
@@ -198,11 +224,11 @@ theorem Row.read_print (row : Row Operand) : Row.read (row.print Operand.text) =
   case' bytesIntoNatives a dsts =>
     change (do return Row.bytesIntoNatives (← readOne (toJson a.text)) (← readNames (toJson dsts))) = _
   case' intoCoordinates a dsts =>
-    change (do return Row.intoCoordinates (← readOne (toJson a.text)) (← readNames (toJson dsts))) = _
+    change (do return Row.intoCoordinates (← readOne (toJson a.text)) (← pair (← readNames (toJson [dsts.1, dsts.2])))) = _
   case' fromCoordinates inputs dst =>
-    change (do return Row.fromCoordinates (← readMany (toJson (inputs.map Operand.text))) dst) = _
+    change (do return Row.fromCoordinates (← pair (← readMany (toJson ([inputs.1, inputs.2].map Operand.text)))) dst) = _
   case' bytesFromNatives inputs length dst =>
-    change (do return Row.bytesFromNatives (← readMany (toJson (inputs.map Operand.text))) length dst) = _
+    change (do return Row.bytesFromNatives (← readMany (toJson (inputs.map Operand.text))) (← readU32 (toJson length.val)) dst) = _
   case' toBytes a dst =>
     change (do return Row.toBytes (← readOne (toJson a.text)) dst) = _
   case' fromBytes a type dst =>
@@ -210,9 +236,9 @@ theorem Row.read_print (row : Row Operand) : Row.read (row.print Operand.text) =
   case' reverse a dst =>
     change (do return Row.reverse (← readOne (toJson a.text)) dst) = _
   case' slice a start length dst =>
-    change (do return Row.slice (← readOne (toJson a.text)) start length dst) = _
+    change (do return Row.slice (← readOne (toJson a.text)) (← readU32 (toJson start.val)) (← readU32 (toJson length.val)) dst) = _
   case' nth a index dst =>
-    change (do return Row.nth (← readOne (toJson a.text)) index dst) = _
+    change (do return Row.nth (← readOne (toJson a.text)) (← readU32 (toJson index.val)) dst) = _
   case' concat inputs dst =>
     change (do return Row.concat (← readMany (toJson (inputs.map Operand.text))) dst) = _
   case' scalarFromNative a dst =>
@@ -225,6 +251,6 @@ theorem Row.read_print (row : Row Operand) : Row.read (row.print Operand.text) =
     change (do return Row.impact (← readOne (toJson guard.text)) (← readMany (toJson (inputs.map Operand.text)))) = _
   case' output values =>
     change (do return Row.output (← readMany (toJson (values.map Operand.text)))) = _
-  all_goals simp only [one_ok, many_ok, names_ok, alignment_ok, guard_ok, Bind.bind, Except.bind, Pure.pure, Except.pure]
+  all_goals simp only [u32_ok, encoding_ok, one_ok, many_ok, names_ok, alignment_ok, guard_ok, Bind.bind, Except.bind, Pure.pure, Except.pure] <;> rfl
 
 end Noctium.Zkir
