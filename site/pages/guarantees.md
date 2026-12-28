@@ -4,7 +4,7 @@ Noctium is a research preview. Each result covers one operation of one contract.
 
 ## Current evidence
 
-0 of 220 rows in the [native register](../../docs/compatibility/native-220.md) have current evidence. The next step is to refresh the evidence for 219 open rows. One row is paused.
+The [native register](../../docs/compatibility/native-220.md) lists $accepted of 220 rows with current evidence. One row is paused.
 
 ## Source and compiled behaviour
 

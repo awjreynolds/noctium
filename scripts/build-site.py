@@ -82,10 +82,10 @@ def lean(source):
     return '<pre class="lean"><code>' + TOKENS.sub(highlight, escape(source.strip())) + "</code></pre>"
 
 
-def home():
+def home(counts):
     circuit = (ROOT / "examples/BoundedScalars.lean").read_text().split("noctium_contract")[0]
     return Template((SITE / "home.html").read_text()).substitute(
-        ICONS, source=SOURCE, circuit=lean(circuit), lemma=lean((SITE / "FirstProof.lean").read_text()))
+        ICONS, accepted=counts["accepted"], source=SOURCE, circuit=lean(circuit), lemma=lean((SITE / "FirstProof.lean").read_text()))
 
 
 def guide():
@@ -117,8 +117,30 @@ def sources():
         pages[name] = documents.pop(path, None) or (ROOT / path).read_text() if path else "\n\n".join(errors)
     if documents:
         raise ValueError(f"guide page without a site page: {', '.join(documents)}")
-    pages["index"] = home()
+    counts = native_counts()
+    pages["index"] = home(counts)
+    pages["guarantees"] = Template(pages["guarantees"]).substitute(counts)
     return pages, commands
+
+
+def qualified_counts(rows, waiting):
+    statuses = [row["status"] for row in rows]
+    if (len(rows) != 220 or len({row["id"] for row in rows}) != 220 or statuses.count("paused") != 1
+            or set(statuses) - {"accepted", "needs evidence", "needs implementation", "blocked", "paused"}):
+        raise ValueError("review native evidence counts on home and guarantees")
+    if "accepted" in statuses:
+        PENDING["require_current"](waiting, ["docs/compatibility/native-220.json"], "native register")
+    PENDING["check_credit"](waiting, rows, [])
+    return {"accepted": statuses.count("accepted"), "open": len(rows) - statuses.count("accepted") - 1, "paused": 1}
+
+
+PENDING = runpy.run_path(str(ROOT / "scripts/pending_evidence.py"))
+
+
+def native_counts():
+    doc = PENDING["read"](ROOT / PENDING["LIST"])
+    native = PENDING["read"](ROOT / "docs/compatibility/native-220.json")
+    return qualified_counts(native["rows"], PENDING["pending"](doc["pending"]))
 
 
 def register():
@@ -130,10 +152,6 @@ def register():
     rows = {row["id"]: row for row in matrix["features"]}
     if len(rows) != len(matrix["features"]):
         raise ValueError("duplicate capability")
-    native = json.loads((ROOT / "docs/compatibility/native-220.json").read_text())["rows"]
-    statuses = [row["status"] for row in native]
-    if len(native) != 220 or statuses.count("needs evidence") != 219 or statuses.count("paused") != 1:
-        raise ValueError("review native evidence counts on home and guarantees")
     return rows
 
 
@@ -241,6 +259,9 @@ def layout(name, body, ids, versions):
 
 def check_wording(name, html):
     visible = unescape(re.sub("<[^>]+>", "", html))
+    if name in ("index.html", "guarantees/index.html"):
+        count = native_counts()["accepted"]
+        visible = visible.replace(f"The native register lists {count} of 220 rows with current evidence.", "", 1)
     if re.search(r"\b177\b", visible):
         raise ValueError(f"stale evidence count on {name}")
     if match := BANNED.search(visible):
@@ -392,6 +413,8 @@ def digests(files):
 
 
 def build():
+    if (SITE / "native-counts.json").read_bytes() != (json.dumps(native_counts(), indent=2, sort_keys=True) + "\n").encode():
+        raise ValueError("site counts differ from qualified rows")
     files = render()
     reviewed = json.loads((SITE / "reviewed.json").read_text())
     for name, digest in digests(files).items():

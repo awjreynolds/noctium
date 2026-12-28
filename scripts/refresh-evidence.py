@@ -67,6 +67,8 @@ def validate(graph, commands):
             if (not owner or node["prepare"] != [path] or path not in graph[owner]["outputs"]
                     or name not in graph[owner]["after"]):
                 raise ValueError(f"{name}: unapproved preparation")
+        if name == "R16-site" and node["outputs"] != ["site/native-counts.json", "site/reviewed.json"]:
+            raise ValueError("unexpected site output")
         for output in node["outputs"]:
             path = Path(output)
             if (path.is_absolute() or ".." in path.parts or str(path) != output or
@@ -255,6 +257,9 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
     if name in ("R8-rebuild", "R8-write"):
         scalar = runpy.run_path(str(ROOT / "scripts/review_scalar_records.py"))
         scalar["verify_result"](name, work, start_head, allowed)
+    if name == "R16-site":
+        from review_site_counts import verify_result as verify_site
+        verify_site(work, start_head, allowed)
     if name == "R16-pending":
         from reconcile_pending import verify_result
         verify_result(work, board.writer_passes, board.head)

@@ -50,7 +50,7 @@ def missing_readers(root):
 
 def records(root):
     graph = read(root / GRAPH)
-    owners = {path: step for step, item in graph.items() for path in item["outputs"] if step != "R16-pending"}
+    owners = {path: step for step, item in graph.items() for path in item["outputs"] if step != "R16-pending" and path not in ("site/native-counts.json", "site/reviewed.json")}
     owners.update(dict.fromkeys(graph.get("R12", {}).get("prepare", []), "R12"))
     for role, names in read(root / KEEP).items():
         if role != "local only":

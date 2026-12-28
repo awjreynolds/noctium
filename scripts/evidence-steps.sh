@@ -494,6 +494,9 @@ case "$step" in
     python3 -B scripts/release/release_manifest.py check "$D/release-manifest/manifest.json" ;;
   R16-pending)
     python3 -B scripts/reconcile_pending.py "$work" ;;
+  R16-site)
+    python3 -B scripts/check-native-220.py
+    python3 -B scripts/review_site_counts.py "$work" ;;
   R16-review)
     python3 -B scripts/review-evidence.py "$work" "${KEEP_REVIEW:-}" ;;
   R16-quick)

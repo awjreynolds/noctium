@@ -273,8 +273,8 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 76)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 730)
+        self.assertEqual(len(order), 77)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 732)
         self.assertEqual(graph["R11"]["prepare"], ["docs/compatibility/native-220.json"])
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
@@ -386,7 +386,9 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertEqual(graph["R16-pending"]["after"], ["R13", "R12"])
         self.assertEqual(graph["R16-pending"]["outputs"][0], "docs/compatibility/pending-evidence.json")
         for name in ("R16-quick", "R16-review"):
-            self.assertEqual(graph[name]["after"], ["R16-pending"])
+            self.assertEqual(graph[name]["after"], ["R16-site"])
+        self.assertEqual(graph["R16-site"]["after"], ["R16-pending"])
+        self.assertEqual(graph["R16-site"]["outputs"], ["site/native-counts.json", "site/reviewed.json"])
         self.assertIn("KEEP_REVIEW", graph["R16-review"]["review_inputs"])
         self.assertIn("scripts/check-live-record-runs.py", RUN["DRIVER"].read_text())
         self.assertIn("scripts/rehearse-quick.py", RUN["DRIVER"].read_text())
@@ -563,7 +565,7 @@ class EvidenceRefresh(unittest.TestCase):
         waiting = RUN["open_checks"](graph, RUN["validate"](graph, set(graph)))
         self.assertEqual({k: v for k, v in waiting.items() if v}, {
             "R12-list": ["R10"], "R15": ["R10"], "R12": ["R10"], "R13": ["R10"],
-            "R16-pending": ["R10", "R13"], "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
+            "R16-pending": ["R10", "R13"], "R16-site": ["R10", "R13"], "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
 
     def test_an_earlier_refresh_has_a_different_checkpoint_key(self):
         with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="first"):

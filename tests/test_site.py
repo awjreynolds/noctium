@@ -19,6 +19,39 @@ class Site(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(reviewed[name], SITE["fingerprint"]((root / name).read_bytes()))
 
+    def test_counts_refuse_any_pending_accepted_evidence(self):
+        rows = [{"id": str(i), "status": "needs evidence"} for i in range(220)]
+        rows[0]["status"] = "paused"
+        rows[1].update(status="accepted", evidence=["citation"], result={"record": "receipt"})
+        self.assertEqual(SITE["qualified_counts"](rows, {}), {"accepted": 1, "paused": 1, "open": 218})
+        for path in ("citation", "receipt", "docs/compatibility/native-220.json", "docs/compatibility/native-220-replay.json"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "needs evidence from R12"):
+                SITE["qualified_counts"](rows, {path: {"step": "R12"}})
+        rows[1]["id"] = rows[0]["id"]
+        with self.assertRaisesRegex(ValueError, "review native evidence counts"):
+            SITE["qualified_counts"](rows, {})
+
+    def test_recorded_counts_must_match_the_register(self):
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            shutil.copytree(SITE["SITE"], site)
+            counts = SITE["native_counts"]()
+            (site / "native-counts.json").write_text(json.dumps({**counts, "accepted": counts["accepted"] + 1},
+                                                               indent=2, sort_keys=True) + "\n")
+            with patch.dict(SITE, SITE=site), self.assertRaisesRegex(ValueError, "site counts differ"):
+                BUILD()
+
+    def test_177_only_in_the_reviewed_current_sentence(self):
+        with patch.dict(SITE, native_counts=lambda: {"accepted": 177, "open": 42, "paused": 1}):
+            pages = SITE["render"]()
+            for name in ("index.html", "guarantees/index.html"):
+                page = pages[name]
+                self.assertIn("177 of 220", page)
+                for target, bad in ((name, page.replace("177 of 220", "177 of 2200 unrelated items")),
+                                    (name, page + page), (name, page + " 177 rows."), ("guide/index.html", page)):
+                    with self.subTest(name=name, target=target), self.assertRaisesRegex(ValueError, "stale evidence count"):
+                        SITE["check_wording"](target, bad)
+
     def test_guide(self):
         files = BUILD()
         text = {name: re.sub("<[^>]+>", "", html) for name, html in files.items() if name.endswith(".html")}
@@ -32,8 +65,9 @@ class Site(unittest.TestCase):
         self.assertIn("expected refusal:", text["localnet/index.html"])
         self.assertIn("noctium_circuit boundedRelation", text["index.html"])
         for name in ("index.html", "guarantees/index.html"):
-            self.assertIn("0 of 220", text[name])
-            self.assertIn("refresh", text[name])
+            self.assertIn(f"{SITE['native_counts']()['accepted']} of 220", text[name])
+            self.assertIn("The native register lists ", text[name])
+            self.assertIn("of 220 rows with current evidence.", text[name])
         self.assertNotIn("Capability rows", text["index.html"])
         for key in SITE["claims"]("index", SITE["register"]()):
             self.assertNotIn(key, text["index.html"])

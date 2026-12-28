@@ -1657,9 +1657,21 @@
     "exclusive": true,
     "review": true
   },
-  "R16-review": {
+  "R16-site": {
     "after": [
       "R16-pending"
+    ],
+    "outputs": [
+      "site/native-counts.json",
+      "site/reviewed.json"
+    ],
+    "light": true,
+    "exclusive": true,
+    "review": true
+  },
+  "R16-review": {
+    "after": [
+      "R16-site"
     ],
     "outputs": [],
     "review": true,
@@ -1670,7 +1682,7 @@
   },
   "R16-quick": {
     "after": [
-      "R16-pending"
+      "R16-site"
     ],
     "outputs": [],
     "exclusive": true,
