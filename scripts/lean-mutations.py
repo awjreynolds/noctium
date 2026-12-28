@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -687,6 +688,7 @@ def mutate(module, old, new, context=None):
 
 
 MIN_FREE_GIB = 60
+OVERLAY = runpy.run_path(str(Path(__file__).with_name("lean_mutation_overlay.py")))
 
 
 def lean(*args, cwd=None):
@@ -736,6 +738,19 @@ def load_secondary(path):
 
 
 secondary = load_secondary(Path(__file__).with_name("lean-mutation-secondary.tsv"))
+
+
+def load_library(path):
+    library = {}
+    for row in path.read_text().splitlines():
+        key, module, anchor, reason = row.split("\t")
+        if key not in faults or key in library or not re.match(r"(?:private )?theorem \S+$", anchor) or not reason:
+            raise ValueError(f"invalid library detector: {row}")
+        library[key] = (Path(module), (anchor, reason))
+    return library
+
+
+library = load_library(Path(__file__).with_name("lean-mutation-library.tsv"))
 proof_checks = {
     "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
     "order4": ("theorem migrate_exact", "'change' tactic failed, pattern"),
@@ -851,6 +866,27 @@ def caught(key, detector, evidence):
     return key not in proof_checks or evidence not in ("pass", "-")
 
 
+def library_stop(key, failed):
+    if not failed:
+        raise RuntimeError(f"{library[key][0]} accepts the fault")
+    module, result = failed
+    path = str(module.with_suffix(".lean"))
+    recorded, (anchor, reason) = library.get(key, (None, (None, None)))
+    output = f"{module} stops the fault\n{result.stdout + result.stderr}"
+    if module != recorded or result.returncode != 1 or result.stderr:
+        raise RuntimeError(output)
+    source = Path(path).read_text()
+    errors = diagnostics(result, path)
+    for number, _ in errors:
+        above = source.splitlines()[:number]
+        owner = next((text for text in reversed(above) if text and not text[0].isspace()), "")
+        if not owner.startswith(anchor + " "):
+            raise RuntimeError(output)
+    if not errors or not errors[0][1].startswith(reason):
+        raise RuntimeError(output)
+    return f"{path}:{location(source, anchor)} {anchor} ({reason})".replace("|", "∣")
+
+
 def run(base, selected, work, original, fresh):
     os.environ["LEAN_PATH"] = str(base)
     suite_for = suites | frontend_suites
@@ -876,25 +912,37 @@ def run(base, selected, work, original, fresh):
         line, mutated = mutate(module, old, new, context)
         with tempfile.TemporaryDirectory(dir=work) as directory:
             root = Path(directory).resolve()
-            path = Path("Noctium", module + ".lean")
-            (root / path.parent).mkdir(parents=True)
-            (root / path).write_text(mutated)
-            target = root / path.with_suffix(".olean")
-            for parent in path.parents:
-                if parent == Path("."):
-                    break
-                for item in (base / parent).iterdir():
-                    link = root / parent / item.name
-                    if link != target and not link.exists():
-                        link.symlink_to(item)
-            result = lean("-R", root, "-o", target, root / path)
+            changed = Path("Noctium", module)
+            suite = suite_for[key]
+            tests_of_fault = [Path(f"tests/{suite}.lean")]
+            if original:
+                tests_of_fault.append(Path(original, f"{suite}.lean"))
+            if key in compare_order:
+                tests_of_fault.append(Path(f"proofs/{proof}.lean"))
+            needing = OVERLAY["between"](changed, tests_of_fault)
+            OVERLAY["overlay"](base, root, {changed, *needing})
+            source = root / changed.with_suffix(".lean")
+            source.write_text(mutated)
+            result = lean("-R", root, "-o", root / changed.with_suffix(".olean"), source)
             if result.returncode:
                 print(key, "invalid", result.stdout + result.stderr, flush=True)
                 missed.append(key)
                 continue
             os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
+            failed = OVERLAY["rebuild"](needing, lambda needed: lean(
+                "--json", "-o", root / needed.with_suffix(".olean"), needed.with_suffix(".lean")))
+            change = f"{old!r} -> {new!r}".replace("|", "∣")
+            if failed or key in library:
+                os.environ["LEAN_PATH"] = str(base)
+                try:
+                    detector = library_stop(key, failed)
+                except (ValueError, RuntimeError) as error:
+                    print(key, "unexpected library result", error, flush=True)
+                    missed.append(key)
+                    continue
+                print(f"{key} | {module}:{line} | {change} | - | {detector} | -", flush=True)
+                continue
             try:
-                suite = suite_for[key]
                 before = check(suite, original, checks[key], secondary[key]) if original else "-"
                 detector = check(suite, expected=checks[key], permitted=secondary[key])
                 evidence = check(proof, "proofs", proof_checks[key]) if key in compare_order else "-"
@@ -904,7 +952,6 @@ def run(base, selected, work, original, fresh):
                 break
             finally:
                 os.environ["LEAN_PATH"] = str(base)
-            change = f"{old!r} -> {new!r}".replace("|", "∣")
             print(f"{key} | {module}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
             if not caught(key, detector, evidence):
                 missed.append(key)
@@ -931,17 +978,17 @@ if __name__ == "__main__":
             parser.error("--field-smoke runs alone")
         args.names = ["field1"]
         MIN_FREE_GIB = 1
-    for key, case in faults.items():
-        try:
-            mutate(*case)
-        except ValueError as error:
-            parser.error(f"{key}: {error}")
     selected = []
     for name in args.names:
         matches = [key for key in faults if key == name or key.rstrip("0123456789") == name]
         if not matches:
             parser.error(name)
         selected.extend(matches)
+    for key in selected or faults:
+        try:
+            mutate(*faults[key])
+        except ValueError as error:
+            parser.error(f"{key}: {error}")
     work = Path("build/experiments")
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as cache:

@@ -17,7 +17,7 @@ DATA = (".json", ".toml")
 NOT_READ = (
     *(".bin", ".compact", ".css", ".hex", ".jpg", ".license", ".lock", ".md", ".modulemap"),
     *(".params", ".patch", ".pbxproj", ".png", ".sha256", ".state", ".svg", ".txt", ".verifier"),
-    *(".woff2", ".xcscheme", ".zkir"),
+    *(".tsv", ".woff2", ".xcscheme", ".zkir"),
 )
 NAMES_NOT_READ = {".gitattributes", ".gitignore", "CODEOWNERS", "LICENSE", "lean-toolchain"}
 SWITCH_OFF = re.compile(r"^.*ast-grep[-]ignore.*$", re.MULTILINE)

@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/lean-mutations.py"
 catalog = runpy.run_path(str(SCRIPT))
 mutate = catalog["mutate"]
+overlay = catalog["OVERLAY"]
 
 
 class LeanMutationTests(unittest.TestCase):
@@ -60,6 +61,211 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                         self.assertIn("Uncaught or invalid: field1", output)
                     else:
                         self.assertIn("field1 | Field:", output)
+
+    def compile(self, root, library, module):
+        source = root / module.with_suffix(".lean")
+        target = library / module.with_suffix(".olean")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        environment = os.environ | {"LEAN_PATH": str(library)}
+        return subprocess.run(["lean", "-R", root, "-o", target, source], env=environment,
+                              capture_output=True, text=True)
+
+    def contents(self, folder):
+        return {path.relative_to(folder): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+    def test_a_copied_value_is_rebuilt_across_module_folders(self):
+        row, state, front = map(Path, ("Noctium/Row/Print", "Noctium/Backend/State", "Noctium/Front"))
+        texts = {
+            row: '@[inline] def name := "cond_select"\n',
+            state: "import Noctium.Row.Print\n@[noinline] def written := name\n",
+            front: "import Noctium.Backend.State\n@[noinline] def shown := written\n",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root, base, work = (Path(directory).resolve() / name for name in ("source", "base", "work"))
+            (root / "tests").mkdir(parents=True)
+            for module, text in texts.items():
+                (root / module.parent).mkdir(parents=True, exist_ok=True)
+                (root / module.with_suffix(".lean")).write_text(text)
+                result = self.compile(root, base, module)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            suite = root / "tests/Suite.lean"
+            suite.write_text('import Noctium.Front\n#guard shown == "cond_select"\n')
+            before = self.contents(base)
+            with patch.dict(overlay["between"].__globals__,
+                            imports=lambda path, read=overlay["imports"]: read(root / path)):
+                needing = overlay["between"](row, [suite])
+            self.assertEqual(needing, {state: [], front: [state]})
+            for rebuilt, status in (({}, 0), (needing, 1)):
+                library = work / str(status)
+                overlay["overlay"](base, library, {row, *rebuilt})
+                (root / row.with_suffix(".lean")).write_text(texts[row].replace("cond_select", "select"))
+                self.assertEqual(self.compile(root, library, row).returncode, 0)
+                self.assertIsNone(overlay["rebuild"](rebuilt, lambda module: self.compile(root, library, module)))
+                checked = self.compile(root, library, Path("tests/Suite"))
+                self.assertEqual(checked.returncode, status, checked.stdout + checked.stderr)
+            self.assertEqual(self.contents(base), before)
+
+    def test_every_module_between_a_fault_and_its_suite_is_rebuilt_in_order(self):
+        suites = catalog["suites"] | catalog["frontend_suites"]
+        pairs = sorted({(case[0], suites[key]) for key, case in catalog["faults"].items()})
+        modules = [path.with_suffix("") for path in Path("Noctium").rglob("*.lean")]
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory, "base")
+            for module in modules:
+                target = base / module.with_suffix(".olean")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("base")
+            for number, (module, suite) in enumerate(pairs):
+                with self.subTest(module=module, suite=suite):
+                    self.rebuild_all(base, Path(directory, str(number)), Path("Noctium", module), suite, modules)
+            self.assertEqual({path.read_text() for path in base.rglob("*.olean")}, {"base"})
+
+    def rebuild_all(self, base, root, changed, suite, modules):
+        needing = overlay["between"](changed, [Path(f"tests/{suite}.lean")])
+        overlay["overlay"](base, root, {changed, *needing})
+        built = [changed]
+
+        def compile_module(needed):
+            for found in overlay["imports"](needed.with_suffix(".lean")):
+                self.assertTrue(found in built or found not in needing)
+            built.append(needed)
+            target = root / needed.with_suffix(".olean")
+            self.assertFalse(target.exists() or target.parent.is_symlink())
+            target.write_text("rebuilt")
+            return subprocess.CompletedProcess([], 0)
+
+        with patch.dict(overlay["rebuild"].__globals__, JOBS=1):
+            self.assertIsNone(overlay["rebuild"](needing, compile_module))
+        self.assertEqual({*built}, {changed, *needing})
+        for module in {*modules} - {changed}:
+            target = root / module.with_suffix(".olean")
+            self.assertEqual(target.resolve().is_relative_to(root.resolve()), module in needing)
+            self.assertTrue(target.exists())
+
+    def test_a_rebuild_reports_the_module_that_fails(self):
+        first, second, third = map(Path, ("First", "Second", "Third"))
+        compiled = []
+
+        def compile_module(module):
+            compiled.append(module)
+            return subprocess.CompletedProcess([], int(module == second), "", "refused")
+
+        failed, result = overlay["rebuild"]({first: [], second: [first], third: [second]}, compile_module)
+        self.assertEqual((failed, result.stderr, compiled), (second, "refused", [first, second]))
+
+    def test_a_fault_stops_or_reaches_its_suite_after_the_rebuild(self):
+        changed = Path("Noctium/Disclosure")
+        needing = {*overlay["between"](changed, [Path("tests/Disclosure.lean")])}
+        self.assertGreater(len(needing), 1)
+        last = Path("Noctium/Backend/Zkir")
+        self.assertIn(last, needing)
+        for refused in (False, True):
+            events = []
+
+            def compiler(*args):
+                module = Path(args[-1]).with_suffix("")
+                events.append(changed if module.is_absolute() else module)
+                Path(args[args.index("-o") + 1]).write_text("rebuilt")
+                return subprocess.CompletedProcess([], int(refused and module == last), "", "refused")
+
+            def check(*args, **kwargs):
+                events.append("suite")
+                return "caught" if "expected" in kwargs else "pass"
+
+            run = catalog["run"]
+            with self.subTest(refused=refused), tempfile.TemporaryDirectory() as directory, patch.dict(
+                os.environ
+            ), patch("builtins.print"), patch.dict(run.__globals__, lean=compiler, check=check):
+                base = Path(directory, "base")
+                for module in needing | {changed}:
+                    (base / module.parent).mkdir(parents=True, exist_ok=True)
+                    (base / module.with_suffix(".olean")).write_text("base")
+                if refused:
+                    with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: privacy1"):
+                        run(base, ["privacy1"], directory, None, False)
+                else:
+                    run(base, ["privacy1"], directory, None, False)
+                self.assertEqual({path.read_text() for path in base.rglob("*.olean")}, {"base"})
+            self.assertEqual(events[:2], ["suite", changed])
+            self.assertEqual(events.count("suite"), 2 if refused else 3)
+            if not refused:
+                self.assertEqual({*events[2:-2]}, needing)
+
+    def test_a_library_stop_needs_its_recorded_theorem_and_reason(self):
+        stop = catalog["library_stop"]
+        key, (module, (anchor, reason)) = "bounds1", catalog["library"]["bounds1"]
+        path = str(module.with_suffix(".lean"))
+        line = catalog["location"](Path(path).read_text(), anchor)
+
+        def result(*errors, status=1, stderr=""):
+            text = "\n".join(json.dumps({"severity": "error", "fileName": path, "pos": {"line": number},
+                                         "data": message}) for number, message in errors)
+            return subprocess.CompletedProcess([], status, text, stderr)
+
+        self.assertIn(anchor, stop(key, (module, result((line + 1, reason), (line + 2, "another reason")))))
+        stopped = f"{module} stops the fault"
+        for name, failed, refusal in (
+            (key, None, f"{module} accepts the fault"),
+            (key, (module, result()), stopped),
+            (key, (module, result((line + 1, "timeout"))), stopped),
+            (key, (module, result((line + 1, reason), (1, reason))), stopped),
+            (key, (module, result((line + 1, reason), status=134)), stopped),
+            (key, (module, result((line + 1, reason), stderr="crash")), stopped),
+            (key, (Path("Noctium/Compiler"), result((line + 1, reason))), "Noctium/Compiler stops"),
+            ("bounds5", (module, result((line + 1, reason))), stopped),
+        ):
+            with self.subTest(name=name, failed=failed), self.assertRaisesRegex(RuntimeError, refusal):
+                stop(name, failed)
+
+    def test_a_recorded_library_stop_that_no_longer_happens_fails_the_run(self):
+        def compiler(*args):
+            Path(args[args.index("-o") + 1]).write_text("rebuilt")
+            return subprocess.CompletedProcess([], 0)
+
+        def check(*args, **kwargs):
+            return "caught" if "expected" in kwargs else "pass"
+
+        run = catalog["run"]
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ), patch(
+            "builtins.print"
+        ), patch.dict(run.__globals__, lean=compiler, check=check):
+            (Path(directory) / "base").mkdir()
+            with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: bounds1"):
+                run(Path(directory, "base"), ["bounds1"], directory, None, False)
+
+    def test_every_recorded_library_stop_lies_before_its_suite(self):
+        suites = catalog["suites"] | catalog["frontend_suites"]
+        for key, (module, (anchor, _)) in catalog["library"].items():
+            with self.subTest(key=key):
+                changed = Path("Noctium", catalog["faults"][key][0])
+                self.assertIn(module, overlay["between"](changed, [Path(f"tests/{suites[key]}.lean")]))
+                catalog["location"](module.with_suffix(".lean").read_text(), anchor)
+
+    def test_a_suite_that_does_not_import_the_changed_module_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "tests/Field.lean does not import Noctium/Claim"):
+            overlay["between"](Path("Noctium/Claim"), [Path("tests/Field.lean")])
+
+    def test_only_the_selected_faults_are_checked_first(self):
+        full = """
+import runpy, shutil, sys
+usage = shutil.disk_usage(".")
+shutil.disk_usage = lambda path: usage._replace(free=0)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree("Noctium", root / "Noctium")
+            (root / "tests").mkdir()
+            shutil.copy("tests/Field.lean", root / "tests")
+            (root / "Noctium/Claim.lean").write_text("")
+            for names, message in ((["field1"], "less than 60 GiB free"), ([], "missing mutation target"),
+                                   (["claim1"], "missing mutation target")):
+                with self.subTest(names=names):
+                    result = subprocess.run([sys.executable, "-B", "-c", full, SCRIPT, *names],
+                                            cwd=root, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
 
     def test_each_fault_names_one_check(self):
         suites = catalog["suites"] | catalog["frontend_suites"]
