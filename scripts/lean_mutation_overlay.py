@@ -4,7 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 import re
 
-IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?(Noctium(?:\.\w+)*)", re.M)
+IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?((?:Noctium|contracts)(?:\.\w+)*)", re.M)
 JOBS = 4
 
 

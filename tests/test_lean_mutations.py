@@ -147,6 +147,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual(target.resolve().is_relative_to(root.resolve()), module in needing)
             self.assertTrue(target.exists())
 
+    def test_a_contract_between_a_fault_and_its_suite_is_rebuilt(self):
+        needing = overlay["between"](Path("Noctium/Helpers"), [Path("tests/HelperLoweringPure.lean")])
+        self.assertIn(Path("contracts/HelperLoweringPure"), needing)
+
     def test_a_rebuild_reports_the_module_that_fails(self):
         first, second, third = map(Path, ("First", "Second", "Third"))
         compiled = []
@@ -180,16 +184,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             run = catalog["run"]
             with self.subTest(refused=refused), tempfile.TemporaryDirectory() as directory, patch.dict(
                 os.environ
-            ), patch("builtins.print"), patch.dict(run.__globals__, lean=compiler, check=check):
+            ), patch("builtins.print"), patch.dict(run.__globals__, lean=compiler, check=check, build_dependencies=Mock()):
                 base = Path(directory, "base")
                 for module in needing | {changed}:
                     (base / module.parent).mkdir(parents=True, exist_ok=True)
                     (base / module.with_suffix(".olean")).write_text("base")
                 if refused:
                     with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: privacy1"):
-                        run(base, ["privacy1"], directory, None, False)
+                        run(base, ["privacy1"], directory, None)
                 else:
-                    run(base, ["privacy1"], directory, None, False)
+                    run(base, ["privacy1"], directory, None)
                 self.assertEqual({path.read_text() for path in base.rglob("*.olean")}, {"base"})
             self.assertEqual(events[:2], ["suite", changed])
             self.assertEqual(events.count("suite"), 2 if refused else 3)
@@ -235,10 +239,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         run = catalog["run"]
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ), patch(
             "builtins.print"
-        ), patch.dict(run.__globals__, lean=compiler, check=check):
+        ), patch.dict(run.__globals__, lean=compiler, check=check, build_dependencies=Mock()):
             (Path(directory) / "base").mkdir()
             with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: bounds1"):
-                run(Path(directory, "base"), ["bounds1"], directory, None, False)
+                run(Path(directory, "base"), ["bounds1"], directory, None)
 
     def test_every_recorded_library_stop_lies_before_its_suite(self):
         suites = catalog["suites"] | catalog["frontend_suites"]
@@ -350,12 +354,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         compiler = Mock(return_value=subprocess.CompletedProcess([], 0))
         check = Mock(side_effect=["pass", RuntimeError("unexpected guard"), "pass", "pass"])
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ), patch("builtins.print"), patch.dict(
-            run.__globals__, lean=compiler, check=check
+            run.__globals__, lean=compiler, check=check, build_dependencies=Mock()
         ):
             base = Path(work) / "lib"
             (base / "Noctium").mkdir(parents=True)
             with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: field1"):
-                run(base, ["field1", "field2"], work, None, False)
+                run(base, ["field1", "field2"], work, None)
             compiler.assert_called_once()
             self.assertEqual(check.call_count, 3)
             self.assertEqual(check.call_args.kwargs, {})

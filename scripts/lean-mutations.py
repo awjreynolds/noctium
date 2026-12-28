@@ -621,7 +621,7 @@ def lean(*args, cwd=None):
 
 
 def build_dependencies(source, base):
-    for module in re.findall(r"^import (Noctium[.\w]*)", source.read_text(), re.M):
+    for module in re.findall(r"^import ((?:Noctium|contracts)[.\w]*)", source.read_text(), re.M):
         path = Path(module.replace(".", "/"))
         target = base / path.with_suffix(".olean")
         if target.exists():
@@ -681,15 +681,14 @@ def caught(key, detector, evidence):
     return key not in proof_checks or evidence not in ("pass", "-")
 
 
-def run(base, selected, work, original, fresh):
+def run(base, selected, work, original):
     os.environ["LEAN_PATH"] = str(base)
     suite_for = suites | frontend_suites
     tests = sorted({suite_for[key] for key in selected})
     proof = PROOF
     compare_order = proof_checks.keys() & set(selected)
-    if fresh:
-        for test in tests:
-            build_dependencies(Path(f"tests/{test}.lean"), base)
+    for test in tests:
+        build_dependencies(Path(f"tests/{test}.lean"), base)
     if compare_order:
         require_proof(proof, "control")
     for test in tests:
@@ -764,7 +763,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run from the repository root via heavy.py, one named compiler fault at a time")
     parser.add_argument("--original", help="compare unmodified tests with identical suite layout, assignments and check names")
     parser.add_argument("--field-smoke", action="store_true", help="run only field1 in isolation with a 1 GiB reserve")
-    parser.add_argument("--lib", help="matching compiled dependencies, default build from source in isolation")
+    parser.add_argument("--lib", help="matching compiled dependencies, which gain what a test needs and they lack, default build from source in isolation")
     parser.add_argument("names", nargs="*", help="fault names or groups, default all")
     args = parser.parse_args()
     if args.field_smoke:
@@ -787,4 +786,4 @@ if __name__ == "__main__":
     work.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=work) as cache:
         base = Path(args.lib or cache).resolve()
-        run(base, selected or list(faults), work, args.original, not args.lib)
+        run(base, selected or list(faults), work, args.original)
