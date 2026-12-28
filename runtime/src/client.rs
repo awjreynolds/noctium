@@ -1013,6 +1013,30 @@ impl BoundTransaction {
     pub fn bytes(&self) -> &[u8] {
         &self.data.transaction
     }
+    #[cfg(feature = "localnet")]
+    pub(crate) fn locked_deployment(&self) -> Result<()> {
+        let sealed: SealedTransaction =
+            tagged_deserialize(self.bytes()).map_err(|_| Error::InvalidTransaction)?;
+        let Transaction::Standard(signed) = sealed else {
+            return Err(Error::InvalidTransaction);
+        };
+        let intent = signed
+            .intents
+            .get(&CONTRACT_SEGMENT)
+            .ok_or(Error::InvalidTransaction)?;
+        let Some(ContractAction::Deploy(deploy)) = intent.actions.iter_deref().next() else {
+            return Err(Error::InvalidTransaction);
+        };
+        let authority = &deploy.initial_state.maintenance_authority;
+        require(
+            intent.actions.len() == 1
+                && authority.committee.is_empty()
+                && authority.threshold == 1
+                && hex::encode(deploy.address().0.0) == self.contract_address()
+                && encode(&deploy.initial_state)? == self.expected_state(),
+            Error::Identity,
+        )
+    }
     pub fn dust_paid(&self) -> Result<u128> {
         let sealed: SealedTransaction =
             tagged_deserialize(self.bytes()).map_err(|_| Error::InvalidTransaction)?;
@@ -2449,6 +2473,9 @@ pub(crate) mod tests {
 
     mod recorded_composition;
 
+    #[cfg(all(feature = "localnet", unix))]
+    mod project_session;
+
     #[cfg(feature = "localnet")]
     include!("client/shielded_offers.rs");
 
@@ -2676,6 +2703,9 @@ pub(crate) mod tests {
         }
     }
     fn synthetic_public_call_transaction() -> Vec<u8> {
+        synthetic_call_to(Default::default())
+    }
+    fn synthetic_call_to(address: ContractAddress) -> Vec<u8> {
         use ledger::structure::{ContractCall, ProofVersioned};
         use onchain_runtime::{state::EntryPointBuf, transcript::Transcript};
         use transient_crypto::{curve::Fr, proofs::Proof};
@@ -2690,7 +2720,7 @@ pub(crate) mod tests {
             })
         };
         let call = ContractCall {
-            address: Default::default(),
+            address,
             entry_point: EntryPointBuf(b"claim".to_vec()),
             guaranteed_transcript: Some(transcript()),
             fallible_transcript: Some(transcript()),

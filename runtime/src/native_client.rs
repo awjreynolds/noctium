@@ -564,7 +564,7 @@ pub(crate) fn restore_test_runtime(
     restored_runtime(context, attempt)
 }
 
-fn restored_runtime(
+pub(crate) fn restored_runtime(
     context: &[u8],
     attempt: &SubmissionAttempt,
 ) -> Result<host::Runtime, client::Error> {

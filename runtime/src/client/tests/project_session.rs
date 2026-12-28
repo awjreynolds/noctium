@@ -1,0 +1,481 @@
+use super::*;
+use crate::localnet::journal::{
+    DirectoryJournal,
+    project_session::{self as session, Command, Deployment, Network, ProjectAdapter, Quote, View},
+};
+use std::{
+    fs, os::unix::process::ExitStatusExt, path::PathBuf, process::Command as Process,
+    time::Duration,
+};
+
+const DEPLOY: &[&str] = &["deploy", "--authority", "locked"];
+const CALL: &[&str] = &["call", "claim"];
+const READ: &[&str] = &["read"];
+const RESET: &str = "Local network or finalized history changed. Refusing this deployment.";
+const PENDING: &str = "Unsettled attempt. Run read to observe the original transaction.";
+
+struct Project(PathBuf);
+impl Project {
+    fn new() -> Self {
+        let path =
+            std::env::temp_dir().join(format!("noctium-session-{:032x}", rand::random::<u128>()));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+    fn run(&self, args: &[&str], chain: &Fixture) -> session::Result<View> {
+        block_on(session::run(
+            &self.0,
+            &self.0.join("journal"),
+            &"d".repeat(64),
+            args,
+            chain,
+        ))
+    }
+    fn journal(&self) -> DirectoryJournal {
+        DirectoryJournal::new(&self.0.join("journal"), Duration::from_secs(1)).unwrap()
+    }
+    fn child(&self, action: &str) -> Process {
+        let mut command = Process::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "client::tests::project_session::child_process",
+                "--nocapture",
+            ])
+            .env("NOCTIUM_SESSION_TEST", action)
+            .current_dir(&self.0);
+        command
+    }
+}
+impl Drop for Project {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+struct Fixture {
+    inner: FakeChain,
+    network: Network,
+    approvals: Cell<usize>,
+    preparations: Cell<usize>,
+    approve: bool,
+    altered: Cell<Option<u64>>,
+    height: Cell<u64>,
+    wait: bool,
+    wrong_address: bool,
+    unlocked: bool,
+}
+impl Fixture {
+    fn new() -> Self {
+        let inner = FakeChain::new();
+        let network = Network::default();
+        inner.identity.borrow_mut().genesis = network.genesis.clone();
+        Self {
+            inner,
+            network,
+            approvals: Cell::new(0),
+            preparations: Cell::new(0),
+            approve: true,
+            altered: Cell::new(None),
+            height: Cell::new(20),
+            wait: false,
+            wrong_address: false,
+            unlocked: false,
+        }
+    }
+    fn hash(&self, height: u64) -> String {
+        format!("{height:064x}")
+    }
+}
+impl ChainAdapter for Fixture {
+    async fn snapshot(&self) -> std::result::Result<Snapshot, HostFailure> {
+        let mut snapshot = self.inner.snapshot().await?;
+        snapshot.height = self.height.get();
+        snapshot.finalized_hash = self.hash(snapshot.height);
+        Ok(snapshot)
+    }
+    async fn submit(&self, tx: &BoundTransaction) -> std::result::Result<Submission, HostFailure> {
+        assert!(self.approvals.get() > self.inner.sent.borrow().len());
+        self.inner.submit(tx).await
+    }
+    async fn observe(
+        &self,
+        tx: &BoundTransaction,
+    ) -> std::result::Result<Observation, HostFailure> {
+        let mut result = self.inner.observe(tx).await?;
+        if let Observation::Finalized(receipt) = &mut result {
+            receipt.chain = self.inner.identity.borrow().clone();
+            receipt.height = tx.after_height() + 1;
+            receipt.finalized_height = receipt.height + 1;
+            receipt.block_hash = self.hash(receipt.height);
+            receipt.finalized_hash = self.hash(receipt.finalized_height);
+            self.height.set(receipt.finalized_height);
+        }
+        Ok(result)
+    }
+}
+impl ProjectAdapter for Fixture {
+    fn network(&self) -> session::Result<Network> {
+        Ok(self.network.clone())
+    }
+    fn finalized_hash(&self, height: u64) -> session::Result<String> {
+        if height > self.height.get() {
+            return Err("Missing history");
+        }
+        Ok(if self.altered.get() == Some(height) {
+            "f".repeat(64)
+        } else {
+            self.hash(height)
+        })
+    }
+    fn public_state(&self, _: &Deployment) -> session::Result<Vec<u8>> {
+        Ok(vec![self.height.get() as u8])
+    }
+    fn prepare(
+        &self,
+        command: &Command,
+        _: &str,
+        deployment: Option<&Deployment>,
+        journal: session::PrivateState<'_>,
+    ) -> session::Result<(SubmissionAttempt, host::Runtime)> {
+        self.preparations.set(self.preparations.get() + 1);
+        let (mut tx, name, value) = if let Command::Call(_) = command {
+            let address = if self.wrong_address {
+                Default::default()
+            } else {
+                ContractAddress(HashOutput(
+                    hex::decode(&deployment.unwrap().address)
+                        .unwrap()
+                        .try_into()
+                        .unwrap(),
+                ))
+            };
+            let bytes = synthetic_call_to(address);
+            (
+                PublicTransactionReference::from_bytes(
+                    policy(),
+                    &bytes,
+                    self.height.get(),
+                    &[1, 2, 3],
+                )
+                .unwrap()
+                .bound_view(),
+                'b',
+                "12",
+            )
+        } else {
+            let mut state = ContractState::<Db>::default();
+            state.maintenance_authority.threshold = if self.unlocked { 0 } else { 1 };
+            let bytes = encode(&state).unwrap();
+            let mut tx = bound_deployment(ContractDeploy {
+                initial_state: state,
+                nonce: HashOutput([3; 32]),
+            });
+            tx.data.expected_state = bytes;
+            (tx, 'a', "11")
+        };
+        tx.data.policy.genesis = self.network.genesis.clone();
+        let mut runtime = runtime_at(
+            name,
+            tx.contract_address(),
+            value,
+            &journal.revision("test").unwrap(),
+        );
+        let attempt =
+            SubmissionAttempt::new(tx, &name.to_string().repeat(64), &mut runtime).unwrap();
+        Ok((attempt, runtime))
+    }
+    fn approve(&self, quote: Quote<'_>) -> bool {
+        assert_eq!(quote.account, "dev-genesis");
+        assert_eq!(quote.authority, "locked");
+        assert!(canonical_hash(quote.transaction));
+        assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
+        self.approvals.set(self.approvals.get() + 1);
+        if self.wait {
+            fs::write("ready", []).unwrap();
+            for _ in 0..500 {
+                if std::path::Path::new("release").exists() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("parent failed to release writer");
+        }
+        self.approve
+    }
+}
+
+#[test]
+fn commands_and_network_file_are_closed() {
+    let p = Project::new();
+    for (verb, command) in [
+        ("start", Command::Start),
+        ("stop", Command::Stop),
+        ("status", Command::Status),
+    ] {
+        assert_eq!(Command::parse(&["node", verb]).unwrap(), command);
+    }
+    assert_eq!(
+        Command::parse(&[
+            "deploy",
+            "--account",
+            "dev-genesis",
+            "--network",
+            "local",
+            "--authority",
+            "locked"
+        ])
+        .unwrap(),
+        Command::DeployLocked
+    );
+    for args in [
+        &[][..],
+        &["deploy"],
+        &["deploy", "--authority", "committee"],
+        &["call"],
+        &["call", "../x"],
+        &["read", "--account", "dev-genesis"],
+        &["call", "x", "--account", "owner"],
+        &["read", "--network", "local", "--network", "local"],
+        &["deploy", "--authority", "locked", "--authority", "locked"],
+        &["node", "reset"],
+        &["call", "x", "--seed", "sensitive"],
+    ] {
+        assert!(!Command::parse(args).unwrap_err().contains("sensitive"));
+    }
+    assert_eq!(
+        Command::parse(&[
+            "call",
+            "x",
+            "--account",
+            "dev-genesis",
+            "--network",
+            "other"
+        ])
+        .unwrap_err(),
+        "Only local is enabled."
+    );
+    let file = p.0.join("noctium.json");
+    let config = serde_json::json!({"networks":{"local":Network::default()}});
+    fs::write(&file, config.to_string()).unwrap();
+    assert!(Network::load(&p.0).unwrap() == Network::default());
+    for key in ["genesis", "rpc", "ledger", "zkir", "seed"] {
+        let mut invalid = config.clone();
+        invalid["networks"]["local"][key] = "sensitive".into();
+        fs::write(&file, invalid.to_string()).unwrap();
+        let chain = Fixture::new();
+        assert!(!p.run(DEPLOY, &chain).err().unwrap().contains("sensitive"));
+        assert_eq!(chain.preparations.get(), 0);
+    }
+    let local = &config["networks"]["local"];
+    for text in [
+        format!(r#"{{"networks":{{"local":{local},"local":{local}}}}}"#),
+        format!(r#"{{"secret":1,"networks":{{"local":{local}}}}}"#),
+        "{".into(),
+    ] {
+        assert!(Network::parse(text.as_bytes()).is_err());
+    }
+    assert_eq!(
+        Network::parse(br#"{"networks":{"other":{}}}"#).err(),
+        Some("Only local is enabled.")
+    );
+}
+
+#[test]
+fn network_before_preparation_and_approval_before_dispatch() {
+    let p = Project::new();
+    for change in 0..8 {
+        let mut chain = Fixture::new();
+        match change {
+            0 => chain.network.ledger.clear(),
+            1 => chain.network.zkir.clear(),
+            2 => chain.network.rpc.push_str("/other"),
+            3 => chain.inner.identity.borrow_mut().genesis = "f".repeat(64),
+            4 => chain.inner.identity.borrow_mut().spec_version += 1,
+            5 => chain.inner.identity.borrow_mut().transaction_version += 1,
+            6 => chain.inner.identity.borrow_mut().network_id.clear(),
+            _ => chain.inner.identity.borrow_mut().profile.clear(),
+        }
+        assert_eq!(p.run(DEPLOY, &chain).err(), Some(RESET));
+        assert_eq!(chain.preparations.get(), 0);
+    }
+    let mut chain = Fixture::new();
+    chain.unlocked = true;
+    assert_eq!(
+        p.run(DEPLOY, &chain).err(),
+        Some("Deployment identity mismatch.")
+    );
+    assert_eq!(chain.approvals.get(), 0);
+    chain.unlocked = false;
+    chain.approve = false;
+    assert_eq!(p.run(DEPLOY, &chain).err(), Some("Dispatch refused."));
+    assert_eq!(chain.inner.sent.borrow().len(), 0);
+    assert_eq!(p.journal().revision("test").unwrap(), "r0");
+}
+
+#[test]
+fn restart_reset_and_deployment_identity() {
+    let p = Project::new();
+    let mut chain = Fixture::new();
+    for args in [CALL, READ] {
+        assert_eq!(p.run(args, &chain).err(), Some("No deployment."));
+    }
+    let deployed = p.run(DEPLOY, &chain).unwrap().deployment;
+    assert_eq!(p.run(DEPLOY, &chain).err(), Some("Already deployed."));
+    assert_eq!(
+        block_on(session::run(
+            &p.0,
+            &p.0.join("journal"),
+            &"e".repeat(64),
+            READ,
+            &chain
+        ))
+        .err(),
+        Some("Deployment identity mismatch.")
+    );
+    chain.wrong_address = true;
+    assert_eq!(
+        p.run(CALL, &chain).err(),
+        Some("Deployment identity mismatch.")
+    );
+    chain.wrong_address = false;
+    assert_eq!(
+        p.run(&["call", "wrong"], &chain).err(),
+        Some("Deployment identity mismatch.")
+    );
+    assert_eq!(p.run(CALL, &chain).unwrap().public_state, [24]);
+    assert_eq!(p.journal().revision("test").unwrap(), "r2");
+    assert_eq!(
+        p.journal()
+            .private_value("test", "claims/used")
+            .unwrap()
+            .unwrap()["value"],
+        "12"
+    );
+    let restart = Fixture::new();
+    assert_eq!(p.run(READ, &restart).err(), Some(RESET));
+    restart.height.set(24);
+    assert_eq!(
+        p.run(READ, &restart).unwrap().deployment.transaction,
+        deployed.transaction
+    );
+    for height in [21, 23] {
+        restart.altered.set(Some(height));
+        for args in [READ, CALL, DEPLOY] {
+            assert_eq!(p.run(args, &restart).err(), Some(RESET));
+        }
+    }
+    restart.altered.set(None);
+    restart.inner.identity.borrow_mut().genesis = "a".repeat(64);
+    assert_eq!(p.run(READ, &restart).err(), Some(RESET));
+    assert_eq!(restart.preparations.get(), 0);
+    let path = p.0.join("journal/state.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    saved["project"]["record"]["authority"] = "unlocked".into();
+    fs::write(path, saved.to_string()).unwrap();
+    assert_eq!(
+        p.run(READ, &chain).err(),
+        Some("Project journal unavailable or inconsistent.")
+    );
+}
+
+#[test]
+fn unanswered_call_blocks_writers_until_read_settles_once() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
+    chain.inner.unaccepted.set(Some(|| Observation::Pending));
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
+    for args in [CALL, DEPLOY, READ] {
+        assert_eq!(p.run(args, &chain).err(), Some(PENDING));
+    }
+    assert_eq!(chain.preparations.get(), 2);
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    chain.inner.unaccepted.set(None);
+    for _ in 0..2 {
+        p.run(READ, &chain).unwrap();
+    }
+    assert_eq!(chain.inner.sent.borrow().len(), 2);
+    assert_eq!(p.journal().revision("test").unwrap(), "r2");
+}
+
+#[test]
+fn child_process() {
+    let Ok(action) = std::env::var("NOCTIUM_SESSION_TEST") else {
+        return;
+    };
+    let mut chain = Fixture::new();
+    let (kind, n) = action.split_once(':').unwrap();
+    let args = if kind == "call" {
+        chain.height.set(22);
+        CALL
+    } else {
+        DEPLOY
+    };
+    chain.wait = kind == "hold";
+    session::KILL_AFTER.set(n.parse().unwrap());
+    let root = std::env::current_dir().unwrap();
+    block_on(session::run(
+        &root,
+        &root.join("journal"),
+        &"d".repeat(64),
+        args,
+        &chain,
+    ))
+    .unwrap();
+}
+
+#[test]
+fn two_processes_share_one_project_writer() {
+    let p = Project::new();
+    let mut writer = p.child("hold:0").spawn().unwrap();
+    for _ in 0..500 {
+        if p.0.join("ready").exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(p.0.join("ready").exists());
+    let chain = Fixture::new();
+    assert_eq!(p.run(DEPLOY, &chain).err(), Some("Project writer busy."));
+    assert_eq!(chain.preparations.get(), 0);
+    fs::write(p.0.join("release"), []).unwrap();
+    assert!(writer.wait().unwrap().success());
+    chain.height.set(22);
+    p.run(READ, &chain).unwrap();
+}
+
+#[test]
+fn kill_after_each_sync_then_recover_without_dispatch() {
+    for kind in ["deploy", "call"] {
+        for n in 1..=9 {
+            let p = Project::new();
+            let chain = Fixture::new();
+            if kind == "call" {
+                p.run(DEPLOY, &chain).unwrap();
+            }
+            let status = p.child(&format!("{kind}:{n}")).output().unwrap().status;
+            if n == 9 {
+                assert!(status.success());
+            } else {
+                assert_eq!(status.signal(), Some(libc::SIGKILL), "{kind} {n}");
+            }
+            let prior = usize::from(kind == "call");
+            chain.height.set(if kind == "call" { 24 } else { 22 });
+            if n == 1 {
+                assert_eq!(
+                    p.run(READ, &chain).err(),
+                    Some("Attempt cancelled or rejected.")
+                );
+            } else {
+                p.run(READ, &chain).unwrap();
+                p.run(READ, &chain).unwrap();
+            }
+            assert_eq!(
+                p.journal().revision("test").unwrap(),
+                format!("r{}", prior + usize::from(n > 1))
+            );
+            assert_eq!(chain.inner.sent.borrow().len(), prior);
+        }
+    }
+}
