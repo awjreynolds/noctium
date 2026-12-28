@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 
-import { coverage, difference, stagePack } from "../scripts/project-report.ts"
+import { coverage, difference, replayCounts, stagePack, suiteCommand } from "../scripts/project-report.ts"
 
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
@@ -102,7 +102,7 @@ theorem registered : PrivacyObligation policy := by
   assert.match(log, /Proofs.claim depends on premise/)
   const data = read("first.json")
   assert.match(readFileSync(path("first.json"), "utf8").split("\n")[0], /Recomputed.*not an audit/)
-  assert.match(data.warning, /run during compilation/)
+  assert.match(data.warning, /^The project's own Lean files and imported packages run during compilation/)
   assert.deepEqual(data.contractBrief, brief)
   assert.deepEqual(data.theoremAxioms["Proofs.claim"], ["premise"])
   for (const pkg of ["lean", "noctium"]) {
@@ -241,47 +241,63 @@ function native() {
   cpSync("examples/SharedPrice", project, { recursive: true })
   writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace('    assert eq(current, seen), "stale price"', ""))
   output("failed.json", "suite did not pass")
-  const failed = read("failed.json")
-  assert.deepEqual(failed.suite.tests.map((t: { result: string }) => t.result), ["fail", "pass", "fail"])
-  assert.equal(failed.suite.replay, "not run")
-  assert.deepEqual(failed.operations[op].compiled, { accepted: 0, refused: 0 })
-  check("failed.json", "suite did not pass")
-  failed.suite.tests.pop()
-  save("dropped.json", failed)
-  check("dropped.json", "mismatch: report.suite.tests")
-  console.log("PASS refused removed failure")
+  assert.ok(!existsSync(path("failed.json")))
+  console.log("PASS failed suite ends the report without a file")
   rmSync(project, { recursive: true })
   cpSync("examples/DoubleBooking", project, { recursive: true })
-  output("bookings.json", "suite did not pass")
-  const bookings = read("bookings.json")
-  assert.deepEqual(bookings.changedValues, { checked: {}, notChecked: ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"] })
-  const row = bookings.suite.tests[1]
-  assert.equal(row.result, "fail")
-  assert.equal(row.counterexampleReplay, "pass")
-  for (const op of ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"])
-    assert.deepEqual(bookings.operations[op].compiled, { accepted: 1, refused: 0 })
-  const limits = { seed: 42, runs: 12, depth: 8 }
-  assert.deepEqual(row.sequence, { ...limits, attemptedRuns: 6, accepted: 14, refused: 31,
-    failure: "one reservation", shortSequence: ["bookAlice(confirm=true)", "bookBob(confirm=true)"] })
-  assert.match(check("bookings.json", "suite did not pass"), /Verification report matches/)
-  for (const key of Object.keys(row.sequence)) {
-    const altered = structuredClone(bookings)
-    const sequence = altered.suite.tests[1].sequence
-    const value = sequence[key]
-    sequence[key] = Array.isArray(value) ? value.reverse() : typeof value === "number" ? value + 1 : "another invariant"
-    save("altered.json", altered)
-    check("altered.json", "mismatch: report.suite.tests[1].sequence." + key)
-  }
+  const bookings = output("bookings.json", "suite did not pass")
+  assert.ok(!existsSync(path("bookings.json")))
+  assert.ok(bookings.includes("shortened to 2 calls: bookAlice(confirm=true) -> bookBob(confirm=true)"))
   writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace("    write bob := true",
     '    read alice as taken\n    assert eq(taken, false), "already booked"\n    write bob := true'))
   output("fixed.json")
   const suite = read("fixed.json").suite
   assert.equal(suite.calls, 10)
   assert.equal(suite.replay, "pass")
-  assert.deepEqual(suite.tests[1].sequence, { ...limits, attemptedRuns: 12, accepted: 30, refused: 66,
+  assert.deepEqual(suite.tests[1].sequence, { seed: 42, runs: 12, depth: 8, attemptedRuns: 12, accepted: 30, refused: 66,
     failure: null, shortSequence: [] })
   check("fixed.json")
+  for (const key of Object.keys(suite.tests[1].sequence)) {
+    const altered = read("fixed.json")
+    const { sequence } = altered.suite.tests[1]
+    const value = sequence[key]
+    sequence[key] = Array.isArray(value) ? ["mint()"] : typeof value === "number" ? value + 1 : "another invariant"
+    save("altered.json", altered)
+    check("altered.json", "mismatch: report.suite.tests[1].sequence." + key)
+  }
   console.log("PASS shortened counterexample, changed records and repaired campaign")
+}
+
+function separation() {
+  const calls = [{ operation: "pay", refused: false }, { operation: "pay", refused: true }, { operation: "mint", refused: true }]
+  assert.deepEqual(replayCounts(calls, "pay"), { accepted: 1, refused: 1 })
+  assert.deepEqual(replayCounts(calls, "burn"), { accepted: 0, refused: 0 })
+  assert.doesNotMatch(suiteCommand("calls.json"), /noctium-replay|Testing\.run/)
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  const tests = readFileSync(file("Tests.lean"), "utf8")
+  const seen = path("seen.txt")
+  writeFileSync(file("Tests.lean"), tests + `
+#eval show IO Unit from do
+  let some path := (← IO.getEnv "LEAN_PATH") | throw (IO.userError "missing search path")
+  let files ← (System.FilePath.mk (path.splitOn ":").head!).readDir
+  IO.FS.writeFile ${JSON.stringify(seen)} (String.intercalate "\\n" (files.toList.map (·.fileName)))
+`)
+  output("separate.json")
+  const names = readFileSync(seen, "utf8").split("\n")
+  assert.ok(names.includes("Contract.olean"))
+  assert.deepEqual(names.filter(name => name.includes("replay")), [])
+  assert.equal(read("separate.json").suite.calls, 21)
+  writeFileSync(file("Tests.lean"), tests.slice(0, tests.indexOf("def tests")) + "def tests : List Test := []\n")
+  output("none.json", "empty test suite")
+  assert.ok(!existsSync(path("none.json")))
+  writeFileSync(file("Tests.lean"), tests + '\n#eval (throw (IO.userError "planted suite error") : IO Unit)\n')
+  output("error.json", "planted suite error")
+  assert.ok(!existsSync(path("error.json")))
+  writeFileSync(file("Tests.lean"), tests + `
+#eval IO.FS.writeFile ${JSON.stringify(file("Contract.lean"))} "changed"
+`)
+  output("source.json", "source changed during the report: Contract.lean")
+  console.log("PASS replay outside the project process, empty suite, suite error and changed source refused")
 }
 
 function reviewInputs() {
@@ -316,6 +332,8 @@ try {
     rmSync(project, { recursive: true })
   }
   if (!process.argv.includes("--lean-only") && !process.argv.includes("--pack-only")) {
+    separation()
+    rmSync(project, { recursive: true })
     selectedReplay()
     rmSync(project, { recursive: true })
     native()

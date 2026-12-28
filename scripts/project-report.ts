@@ -1,18 +1,23 @@
 import { createHash } from "node:crypto"
-import { execFileSync } from "node:child_process"
-import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
 import { finalizedRows } from "./project-receipts.mjs"
 import { authority, cli, declaration, lean as leanCmd, library, release, releaseDigest, root, runnerPath, scratch, scripts } from "./project-host.ts"
 const missing = "missing"
 const summary = "Verification report. Recomputed local source, front executable and artifact hashes, theorem dependencies and available tests. This is not an audit or approval. Source proofs cover neither emitted circuits nor ledger execution."
-const warning = "Imported Lean packages run during compilation and can change the contract or tests."
+const warning = "The project's own Lean files and imported packages run during compilation with your user rights. " +
+  "They choose the contract, the calls and the source test results. Replay counts come from a separate check of those calls. " +
+  "Theorem facts come from the compiled modules without a fresh kernel check. This command does not contain untrusted code. Read the sources first."
 const digest = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex")
 function fail(message: string): never { throw new Error(message) }
 
 function read(file: string) {
-  const text = readFileSync(file, "utf8")
+  return exact(readFileSync(file, "utf8"), file)
+}
+
+function exact(text: string, file: string) {
   const data = JSON.parse(text, (_: string, value: unknown, context?: { source: string }) => {
     if (typeof value === "number" && (!Number.isSafeInteger(value) || !/^-?\d+$/.test(context?.source ?? "")))
       fail("expected an exact integer in " + file)
@@ -55,8 +60,15 @@ function receipt(file: string) {
   return { sha256: digest(file), ...finalizedRows(readFileSync(file, "utf8")) }
 }
 
-const run = (cmd: string, args: string[], env = process.env, input?: string) =>
-  execFileSync(cmd, args, { env, input, encoding: "utf8", stdio: "pipe", maxBuffer: 64 << 20 }).trim()
+function execute(cmd: string, args: string[], env = process.env, input?: string) {
+  const { error, status, signal, stdout, stderr } = spawnSync(cmd, args, { env, input, encoding: "utf8", maxBuffer: 64 << 20 })
+  if (error) throw error
+  if (status !== 0) fail([basename(cmd) + " failed with " + (signal ?? "exit " + status), stdout.trim(), stderr.trim()]
+    .filter(Boolean).join("\n"))
+  return { stdout, stderr }
+}
+
+const run = (cmd: string, args: string[], env = process.env, input?: string) => execute(cmd, args, env, input).stdout.trim()
 
 function checkCompiler(imports: Set<string>) {
   if (release) return
@@ -74,30 +86,26 @@ export function coverage({ accepted, refused }: { accepted: number, refused: num
   return accepted + refused === 0 ? "NOT TESTED" : "replayed"
 }
 
-function inspect(project: string, work: string) {
-  const artifacts = join(work, "compiled")
-  const results = join(work, "results.json")
-  const deps = JSON.parse(run(leanCmd, ["--run", join(scripts, "ProjectImports.lean"), project]))
-  if (!Object.hasOwn(deps, "Contract")) fail("missing source Contract.lean")
-  if (Object.keys(deps).some(name => name === "Noctium" || name.startsWith("Noctium.")))
-    fail("project shadows a Noctium module")
-  const runner = join(work, "noctium-replay")
-  if (Object.hasOwn(deps, "Tests")) {
-    if (!existsSync(runnerPath)) fail("missing noctium-replay, " + (release ? "reinstall the matching Noctium release" :
-      "build with cargo build --manifest-path runtime/Cargo.toml --locked --bin noctium-replay"))
-    copyFileSync(runnerPath, runner)
+type Files = Map<string, Buffer | string>
+type Counts = { accepted: number, refused: number }
+type Call = { operation: string, refused: boolean }
+type Sample = { calls: number, tried: number, refused: number }
+
+function snapshot(directory: string) {
+  const files: Files = new Map()
+  for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name)
+    if (entry.isFile()) files.set(relative(directory, path), readFileSync(path))
+    else if (!entry.isDirectory()) fail("expected regular artifact " + relative(directory, path))
   }
-  const replayRunnerSha256 = existsSync(runner) ? digest(runner) : missing
-  const search = library()
+  return files
+}
+
+function compileModules(project: string, work: string, deps: Record<string, string[]>, search: string) {
   const env = { ...process.env, LEAN_PATH: work + delimiter + search, NOCTIUM_USE_LEAN_PATH: "1" }
-  run(leanCmd, ["--root=" + scripts, "-o", join(work, "ProjectAxioms.olean"), join(scripts, "ProjectAxioms.lean")], env)
   const source: Record<string, string> = Object.create(null)
-  const axioms: Record<string, string[]> = Object.create(null)
-  const entries = new Map()
-  const registered = new Map<string, Set<string>>()
-  const rules = new Map<string, Map<string, string>>()
-  const imports = new Set<string>()
   const visiting = new Set<string>()
+  let artifacts: Files = new Map()
   function build(name: string) {
     const local = name.replaceAll(".", sep)
     const file = local + ".lean"
@@ -107,90 +115,174 @@ function inspect(project: string, work: string) {
     for (const dep of deps[name]) build(dep)
     const path = join(project, file)
     source[file] = digest(path)
-    const output = join(work, local + ".json")
+    const output = join(work, local + ".olean")
     mkdirSync(dirname(output), { recursive: true })
-    if (name === "Contract") run(cli, ["compile", path, "--output", artifacts], env)
-    const quote = JSON.stringify
-    let code = "import Noctium.Compiler import ProjectAxioms " + readFileSync(path, "utf8") +
-      "\nrun_cmd Noctium.writeProjectAxioms " + quote(output) + "\n"
-    if (name === "Tests") code += `
-#eval do
-  try
-    Noctium.Testing.run tests ${quote(artifacts)} ${quote(runner)} (some ${quote(results)})
-  catch e =>
-    unless ← System.FilePath.pathExists ${quote(results)} do throw e
-`
-    const args = ["--root=" + project, "-D", "Elab.async=false", "--stdin", path]
-    if (name !== "Tests") args.push("-o", join(work, local + ".olean"))
-    run(leanCmd, args, env, code)
-    const data = read(output)
-    for (const row of data.axioms) axioms[name + "." + row.theorem] = row.axioms.sort()
-    for (const mod of data.imports) imports.add(mod)
-    for (const { operation, functional, proof, policy, description } of data.registered) {
-      if (!registered.has(operation)) registered.set(operation, new Set())
-      if (!description.trim()) fail("missing rule description for " + proof)
-      if (!rules.has(operation)) rules.set(operation, new Map())
-      rules.get(operation)!.set((functional ? "functional " : "privacy ") + proof + " for " + policy, description)
-      if (functional) registered.get(operation)!.add(proof + " for " + policy)
+    if (name === "Contract") {
+      const compiled = join(work, "compiled")
+      run(cli, ["compile", path, "--output", compiled], env)
+      artifacts = snapshot(compiled)
     }
-    if (name === "Contract") for (const { name, ...row } of data.operations) {
-      if (entries.has(name)) fail("duplicate operation " + name)
-      entries.set(name, row)
-    }
+    run(leanCmd, ["--root=" + project, "-D", "Elab.async=false", "-o", output, path], env)
   }
   build("Contract")
   for (const name of Object.keys(deps).sort()) if (name !== "Tests") build(name)
   build("Tests")
+  return { source, artifacts }
+}
+
+export const suiteCommand = (output: string) => `import Tests
+import Noctium.Testing
+#eval show IO Unit from do
+  if tests.isEmpty then throw (IO.userError "empty test suite")
+  let mut rows := #[]
+  let mut calls := #[]
+  for test in tests do
+    let label := test.kind ++ " " ++ test.name
+    match test.check.run calls with
+    | .error reason => throw (IO.userError ("suite did not pass, " ++ label ++ ": " ++ reason))
+    | .ok (_, next) =>
+      unless next.size > calls.size do throw (IO.userError ("suite did not pass, " ++ label ++ ": no typed calls recorded"))
+      calls := next
+      let mut row := Lean.Json.mkObj [("kind", .str test.kind), ("name", .str test.name), ("result", .str "pass")]
+      if let some sequence := test.sequenceResult then row := row.setObjVal! "sequence" (Lean.toJson sequence)
+      rows := rows.push row
+  IO.FS.writeFile ${JSON.stringify(output)} (Lean.Json.mkObj [("tests", .arr rows),
+    ("calls", .arr (Noctium.Testing.withChanges calls))]).compress
+`
+
+function sourceTests(work: string, search: string): { tests: object[], calls: Call[] } {
+  const output = join(work, "calls.json")
+  run(leanCmd, ["-D", "Elab.async=false", "--stdin", "source tests"],
+    { ...process.env, LEAN_PATH: work + delimiter + search }, suiteCommand(output))
+  return JSON.parse(readFileSync(output, "utf8"))
+}
+
+function moduleFacts(modules: string[], work: string, search: string) {
+  const lines = run(leanCmd, ["--run", join(scripts, "ProjectAxioms.lean"), work, ...modules],
+    { ...process.env, LEAN_PATH: search }).split("\n")
+  if (lines.length !== 2) fail("expected two rows of module facts")
+  const [proved, read] = lines.map(line => exact(line, "module facts"))
+  return modules.map(name => ({ name, ...proved[name], ...read[name] }))
+}
+
+export function replayCounts(calls: Call[], operation: string): Counts {
+  const selected = calls.filter(call => call.operation === operation)
+  const refused = selected.filter(call => call.refused).length
+  return { accepted: selected.length - refused, refused }
+}
+
+function replay(artifacts: Files, calls: Call[], runnerSha256: string): Record<string, Sample> {
+  const directory = mkdtempSync(join(scratch, "replay-"))
+  try {
+    const runner = join(directory, "noctium-replay")
+    copyFileSync(runnerPath, runner)
+    if (digest(runner) !== runnerSha256) fail("replay runner changed")
+    const compiled = join(directory, "compiled")
+    writePack(compiled, artifacts)
+    run(runner, ["check-replay", compiled])
+    const { stdout, stderr } = execute(runner, ["replay", compiled, "--summary"], process.env, JSON.stringify(calls))
+    if (!stdout.startsWith("PASS compiled circuit replay (" + calls.length + " calls)."))
+      fail("replay call total differs from the suite")
+    return exact(stderr, "replay summary")
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+function inspect(project: string, work: string) {
+  const deps = JSON.parse(run(leanCmd, ["--run", join(scripts, "ProjectImports.lean"), project]))
+  if (!Object.hasOwn(deps, "Contract")) fail("missing source Contract.lean")
+  if (Object.keys(deps).some(name => name === "Noctium" || name.startsWith("Noctium.")))
+    fail("project shadows a Noctium module")
+  const tested = Object.hasOwn(deps, "Tests")
+  if (tested && !existsSync(runnerPath)) fail("missing noctium-replay, " + (release ? "reinstall the matching Noctium release" :
+    "build with cargo build --manifest-path runtime/Cargo.toml --locked --bin noctium-replay"))
+  const frontExecutableSha256 = digest(cli)
+  const replayRunnerSha256 = tested ? digest(runnerPath) : missing
+  const search = library()
+  const { source, artifacts } = compileModules(project, work, deps, search)
+  const { tests, calls } = tested ? sourceTests(work, search) : { tests: [], calls: [] }
+  const facts = moduleFacts(Object.keys(source).map(file => file.slice(0, -5).replaceAll(sep, ".")), work, search)
+  for (const [file, sha256] of Object.entries(source))
+    if (digest(join(project, file)) !== sha256) fail("source changed during the report: " + file)
+  if (digest(cli) !== frontExecutableSha256) fail("front executable changed during the report")
+  const checked = tested ? replay(artifacts, calls, replayRunnerSha256) : {}
+  const imports = new Set<string>(facts.flatMap(row => row.imports))
   checkCompiler(imports)
-  const result = Object.hasOwn(deps, "Tests") ? read(results) : undefined
-  const { compiled, changedValues: checked = {}, ...tests } = result ?? {}
-  const suite = result ? tests : missing
-  const metadata = read(join(artifacts, "noctium.json"))
-  const operations: Record<string, {
-    sourceRules: string[], verifierKeySha256: string, coverage: string,
-    policyDescriptions: Record<string, string>, compiled: { accepted: number, refused: number }
-  }> = Object.create(null)
+  const axioms: Record<string, string[]> = Object.create(null)
+  for (const { name, axioms: rows } of facts) for (const row of rows) axioms[name + "." + row.theorem] = row.axioms.sort()
+  const { target, operations } = operationRows(project, artifacts, facts, calls)
+  const suite = tested ? { tests, replay: "pass", calls: calls.length } : missing
+  return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256,
+    target, operations: Object.keys(operations).length ? operations : missing,
+    suite, changedValues: changedValues(operations, checked, calls.length), theoremAxioms: Object.keys(axioms).length ? axioms : missing }
+}
+
+function registeredRules(facts) {
+  const registered = new Map<string, Set<string>>()
+  const rules = new Map<string, Map<string, string>>()
+  for (const { operation, functional, proof, policy, description } of facts.flatMap(row => row.registered)) {
+    if (!description.trim()) fail("missing rule description for " + proof)
+    if (!registered.has(operation)) registered.set(operation, new Set())
+    if (!rules.has(operation)) rules.set(operation, new Map())
+    rules.get(operation)!.set((functional ? "functional " : "privacy ") + proof + " for " + policy, description)
+    if (functional) registered.get(operation)!.add(proof + " for " + policy)
+  }
+  return { registered, rules }
+}
+
+type Operations = Record<string, {
+  sourceRules: string[], verifierKeySha256: string, coverage: string,
+  policyDescriptions: Record<string, string>, compiled: Counts
+}>
+
+function operationRows(project: string, artifacts: Files, facts, calls: Call[]) {
+  const entries = new Map()
+  for (const { name, ...row } of facts.find(row => row.name === "Contract").operations) {
+    if (entries.has(name)) fail("duplicate operation " + name)
+    entries.set(name, row)
+  }
+  const { registered, rules } = registeredRules(facts)
+  const metadata = exact(String(artifacts.get("noctium.json")), "noctium.json")
+  const operations: Operations = Object.create(null)
   for (const contract of metadata.contracts) for (const entry of contract.entrypoints) {
     const name = contract.name + "." + entry.name
     if (!entries.has(name)) fail("unknown or repeated operation " + name)
     const key = join(project, "keys", name + ".verifier")
-    const counts = result ? compiled[name] : { accepted: 0, refused: 0 }
-    if (!counts) fail("missing replay counts for " + name)
+    const counts = replayCounts(calls, entry.name)
     const row = { ...entries.get(name), compiled: counts, theoremRegistered: registered.has(name),
       coverage: coverage(counts, name),
       policyDescriptions: Object.fromEntries(rules.get(name) ?? []),
       sourceRules: [...(registered.get(name) ?? [])].sort(),
       verifierKeySha256: existsSync(key) ? digest(key) : missing }
     for (const kind of ["Plan", "Circuit"]) {
-      const file = entry["native" + kind + "File"]
-      if (basename(file) !== file) fail(name + " invalid filename")
-      const actual = digest(join(artifacts, file))
+      const bytes = artifacts.get(entry["native" + kind + "File"])
+      if (!bytes) fail(name + " invalid filename")
+      const actual = createHash("sha256").update(bytes).digest("hex")
       if (actual !== entry["native" + kind + "Sha256"]) fail(name + " " + kind + " digest")
       row[kind.toLowerCase() + "Sha256"] = actual
     }
     operations[name] = row
     entries.delete(name)
   }
-  if (suite.replay === "pass" && Object.values(operations).reduce((sum, row) =>
-    sum + row.compiled.accepted + row.compiled.refused, 0) !== suite.calls)
-    fail("operation counts differ from replay call total")
   if (entries.size) fail("unlisted operation " + entries.keys().next().value)
-  if (replayRunnerSha256 !== missing && digest(runner) !== replayRunnerSha256) fail("replay runner changed")
+  return { target: metadata.targetProfile, operations }
+}
+
+function changedValues(operations: Operations, checked: Record<string, Sample>, calls: number) {
+  const total = Object.values(operations).reduce((sum, { compiled }) => sum + compiled.accepted + compiled.refused, 0)
+  if (total !== calls) fail("operation counts differ from replay call total")
   const notChecked = Object.keys(operations).filter(name => !Object.hasOwn(checked, name))
-  for (const name of Object.keys(checked)) {
-    const sample = checked[name]
+  for (const [name, sample] of Object.entries(checked)) {
     const accepted = operations[name]?.compiled.accepted
-    if (suite.replay !== "pass" || !accepted || !Number.isSafeInteger(sample.calls) ||
+    if (!accepted || !Number.isSafeInteger(sample.calls) ||
       sample.calls < 1 || sample.calls > Math.min(4, accepted) || !Number.isSafeInteger(sample.tried) ||
       !Number.isSafeInteger(sample.refused) || sample.tried < 1 || sample.refused < 0 || sample.refused > sample.tried)
       fail("invalid changed-value counts for " + name)
   }
-  if (suite.replay === "pass" && notChecked.some(name => operations[name].compiled.accepted))
+  if (notChecked.some(name => operations[name].compiled.accepted))
     fail("missing changed-value checks for accepted operation")
-  const changedValues = { checked, notChecked }
-  return { source, replayRunnerSha256, packages: packages(imports, deps, search), frontExecutableSha256: digest(cli),
-    target: metadata.targetProfile, operations: Object.keys(operations).length ? operations : missing,
-    suite, changedValues, theoremAxioms: Object.keys(axioms).length ? axioms : missing }
+  return { checked, notChecked }
 }
 
 type Dependency = { name: string, type: string, rev?: string, dir: string, subDir?: string }
@@ -266,7 +358,7 @@ function publicFile(project: string, name: string) {
 
 export function stagePack(project: string, work: string, sources: string[]) {
   const stage = join(work, "Review")
-  const files = new Map<string, Buffer | string>()
+  const files: Files = new Map()
   if (release) {
     run(cli, ["new", stage])
     for (const name of ["lean-toolchain", "lakefile.toml", "lake-manifest.json"])
@@ -297,7 +389,7 @@ export function stagePack(project: string, work: string, sources: string[]) {
   return { stage, files }
 }
 
-function writePack(path: string, files: Map<string, Buffer | string>) {
+function writePack(path: string, files: Files) {
   mkdirSync(path, { mode: 0o700 })
   try {
     for (const [name, contents] of files) {
@@ -345,7 +437,7 @@ function main([project, action, file, ...rest]: string[]) {
       leanVersion: run(leanCmd, ["--version"]),
       repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
         "From the same built checkout, run noctium report <project> --check <report.json>",
-      assumptions: "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Imported metadata is trusted. Key derivation, deployment identity and finality are unchecked.",
+      assumptions: "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Compiled modules are trusted. Key derivation, deployment identity and finality are unchecked.",
       maintenanceAuthority, contractBrief, ...evidence,
       localnetReceipt: receipt(join(project, "localnet.txt")) }
     console.log(summary)
@@ -373,12 +465,13 @@ function main([project, action, file, ...rest]: string[]) {
     console.log("frontExecutableSha256: executable bytes only, build provenance unchecked")
     let incomplete = false
     if (report.theoremAxioms !== missing) {
-      console.log("theoremAxioms: imported metadata trusted, theorem scope unchecked")
+      console.log("theoremAxioms: compiled modules trusted, theorem scope unchecked")
       for (const [name, axioms] of Object.entries(report.theoremAxioms)) {
         if (axioms.length) console.log(name + " depends on " + axioms.join(", "))
         if (axioms.includes("sorryAx")) incomplete = true
       }
     }
+    if (report.suite !== missing) console.log("source tests: " + report.suite.tests.length + " passed as reported by the project")
     if (report.localnetReceipt !== missing)
       console.log("localnetReceipt: saved deployment and " + (1 + report.localnetReceipt.additionalCalls.length) +
         " call(s), finality and deployment identity unchecked")
@@ -392,7 +485,6 @@ function main([project, action, file, ...rest]: string[]) {
       console.log("Verification report matches local evidence.")
     }
     if (incomplete) fail("incomplete theorem depends on sorryAx")
-    if (report.suite !== missing && report.suite.replay !== "pass") fail("suite did not pass, replay: " + report.suite.replay)
     if (pack) {
       if (report.suite === missing) fail("missing test suite")
       writePack(file, pack.files)
