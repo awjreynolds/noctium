@@ -373,7 +373,7 @@ class NewcomerMessages(unittest.TestCase):
     def test_offline_replay_and_circuit_size_have_distinct_limits(self):
         guide = (ROOT / "docs/guide/testing.md").read_text()
         self.assertIn("Offline replay uses the published default ledger parameters", guide)
-        self.assertIn("`noctium cost` reports circuit size in rows and `k`", guide)
+        self.assertIn("`cost` subcommand reports circuit size in rows and `k`", guide)
         self.assertNotIn("replay and cost checks before a local deployment use those defaults", guide)
 
     def test_unguarded_subtraction(self):
