@@ -26,4 +26,18 @@ To try another sequence, copy [the token contract](../../tests/LocalnetToken/Con
 
 For a set and counter, use the first [Vault example](../../tests/guide-cases/language.md) as `Contract.lean` and copy [its sequence](../../tests/guide-cases/VaultTests.lean.in) to `Tests.lean`. The constructor sets the limit to 20. Deposits of 12 and 4 leave one member in `seen`, two deposits and a total of 16. A deposit of 21 prints `"deposit exceeds the limit"`.
 
+## Keep one deployment
+
+The run above removes its chain. To keep a chain and a deployment between commands, run these from the project directory:
+
+```sh
+noctium node start
+printf '%s\n' '{"cap_":"100","Wallet_nonce":"0"}' | noctium deploy --authority locked 3<&0 </dev/tty
+printf '%s\n' '{"recipient":"7","amount":"100","sequence":"1"}' | noctium call mint 3<&0 </dev/tty
+noctium read
+noctium node stop
+```
+
+The inputs belong to [the token contract](../../tests/LocalnetToken/Contract.lean). The pipe carries them on descriptor 3 and leaves the terminal free for your approval. Each deployment and call shows its DUST cost and waits for `yes`. The node keeps its chain in a Docker volume, so the deployment is still there after the next `noctium node start`. If a command stops before it finishes, run `noctium read`. It settles the sent transaction and never sends it again. One node serves all projects on the machine. The [design](../designs/persistent-local.md) states what the session directory holds.
+
 [Next, hand over the contract](audit.md)

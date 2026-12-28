@@ -119,11 +119,11 @@ The loopback proof service verifies each proof with the verifier key that it get
 
 ```sh
 mkdir -p "$OUT/keys"
-MIDNIGHT_PP=/private/tmp/noctium-proof-params \
+MIDNIGHT_PP="$PWD/build/verified-params" \
   zkir-v4 compile \
   "$OUT/genericAddSmall.zkir" \
   "$OUT/keys/genericAddSmall.prover" "$OUT/keys/genericAddSmall.verifier"
-MIDNIGHT_PP=/private/tmp/noctium-proof-params \
+MIDNIGHT_PP="$PWD/build/verified-params" \
   zkir-v4 compile \
   "$OUT/genericAddWide.zkir" \
   "$OUT/keys/genericAddWide.prover" "$OUT/keys/genericAddWide.verifier"

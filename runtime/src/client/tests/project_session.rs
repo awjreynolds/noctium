@@ -175,7 +175,7 @@ impl ProjectAdapter for Fixture {
     fn public_state(&self, _: &Deployment) -> session::Result<Vec<u8>> {
         Ok(vec![self.height.get() as u8])
     }
-    fn prepare(
+    async fn prepare(
         &self,
         command: &Command,
         _: &str,

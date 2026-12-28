@@ -20,8 +20,12 @@ use std::{
 };
 use zeroize::Zeroizing;
 
+#[path = "localnet_store/live_project.rs"]
+pub mod live_project;
 #[path = "localnet_store/project_session.rs"]
 pub mod project_session;
+#[path = "localnet_store/retained_bundles.rs"]
+mod retained_bundles;
 
 const MAX_ATTEMPTS: usize = 256;
 const MAX_FILE: usize = 128 * 1024 * 1024;

@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use transient_crypto::proofs::ProofPreimage;
 
 pub struct Execution {
-    failed_assertion: Option<String>,
+    pub(crate) failed_assertion: Option<String>,
     shielded_actions: Vec<ShieldedAction>,
     pub program: Program,
     /// Exact source schedule returned by the checked native Impact groups.

@@ -9,9 +9,19 @@ pub(super) struct DevelopmentRuntime {
     pub(super) code: String,
     pub(super) metadata: String,
 }
+static RELEASES: LazyLock<Json> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../midnight-releases.json"))
+        .expect("the release list is JSON")
+});
+pub(super) fn ledger_release() -> Option<String> {
+    let ledger = RELEASES["releases"]
+        .as_array()?
+        .iter()
+        .find(|release| release["name"] == "ledger")?;
+    ledger["version"].as_str().map(str::to_owned)
+}
 pub(super) static DEVELOPMENT_RUNTIME: LazyLock<DevelopmentRuntime> = LazyLock::new(|| {
-    let list: Json = serde_json::from_str(include_str!("../../../midnight-releases.json"))
-        .expect("the release list is JSON");
+    let list = &*RELEASES;
     let node = list["releases"]
         .as_array()
         .and_then(|releases| releases.iter().find(|release| release["name"] == "node"))

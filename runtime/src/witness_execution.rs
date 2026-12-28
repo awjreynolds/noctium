@@ -2,9 +2,12 @@
 //!
 //! A `WitnessExecution` owns one authenticated source invocation and its frozen deployment
 //! target. `prepare_proof` keeps that invocation available until every proof-side check passes,
-//! then moves its private Runtime into `WitnessProof`. The Runtime never leaves an opaque
-//! proof/client owner as a detached value.
+//! then moves its private Runtime into `WitnessProof`. Outside this crate the Runtime never
+//! leaves an opaque proof/client owner as a detached value.
 
+#[cfg(feature = "localnet")]
+mod project_call;
+mod restored_deployment;
 use crate::{
     artifacts::{Role, VerifiedBundle},
     client,
@@ -667,21 +670,6 @@ impl WitnessExecution {
 }
 
 impl WitnessContractTarget {
-    /// Restore the retained deployment identity from its SDK60 journal after a host restart.
-    pub async fn restore_deployment_from_journal(
-        self,
-        store: &impl client::JournalStore,
-        deployment_attempt_id: &str,
-        ttl: u64,
-        rng: &mut (impl Rng + CryptoRng),
-    ) -> Result<Self> {
-        let attempt = client::SubmissionAttempt::recover(store, deployment_attempt_id)
-            .await
-            .map_err(Error::Client)?;
-        self.restore_deployment(&attempt, ttl, rng)
-            .map_err(Error::Proof)
-    }
-
     /// Rebind a trusted durable attempt to authenticated artifacts, then reobserve finality and CAS.
     pub async fn recover_client(
         &self,

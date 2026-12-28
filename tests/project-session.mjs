@@ -1,7 +1,11 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { spawnSync } from "node:child_process"
+import { openProject, sessionDirectory } from "../sdk/node/project.mjs"
+import { nodeDigest, nodeStatus } from "../scripts/project-local-node.mjs"
+mkdirSync("build/experiments", { recursive: true })
 const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf8")
 
 test("only deployment chooses replacement authority", () => {
@@ -11,7 +15,7 @@ test("only deployment chooses replacement authority", () => {
   }
   const result = spawnSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {encoding:"utf8"})
   assert.equal(result.status, 1)
-  assert.match(result.stderr, /expected localnet or report/)
+  assert.match(result.stderr, /expected localnet, report, node, deploy, call or read/)
 })
 
 test("smoke inputs go through a pipe with an independent prompt", () => {
@@ -101,8 +105,6 @@ test("local host and node Ledger builds match their own release pins", () => {
 
 test("a local deployment cannot mask changes to the portable record", async () => {
   const { recordedDeployment } = await import("../scripts/project-report.ts")
-  const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs")
-  mkdirSync("build/experiments", {recursive:true})
   const project = mkdtempSync("build/experiments/report-copy-")
   const pin = "a".repeat(64)
   const local = {address:pin, revisions:[{source:pin, bundle:pin, transaction:pin,
@@ -117,4 +119,78 @@ test("a local deployment cannot mask changes to the portable record", async () =
       assert.throws(() => recordedDeployment(project,true,local), /Deployment copy differs from local journal/, path)
     }
   } finally { rmSync(project,{recursive:true,force:true}) }
+})
+
+function scriptedClient(body) {
+  const folder = mkdtempSync(join(process.cwd(), "build/experiments/client-"))
+  const client = join(folder, "client")
+  writeFileSync(client, "#!" + process.execPath + "\nconst lines=require('node:readline').createInterface({input:process.stdin})[Symbol.asyncIterator]();" +
+    "const next=async()=>(await lines.next()).value;const say=row=>console.log(JSON.stringify(row));(async()=>{" + body + ";process.stdin.destroy()})()", { mode: 0o755 })
+  return { folder, open: () => openProject({ project: folder, client, parameters: folder }) }
+}
+
+test("the SDK sends inputs on a pipe and returns the approved view", async () => {
+  const { folder, open } = scriptedClient("const request=JSON.parse(await next());say({quote:{transaction:'t'}});" +
+    "say({view:{request,answer:await next(),words:process.argv.slice(2)}})")
+  try {
+    for (const inputs of [{ amount: "1" }, '{"amount":"1"}', Buffer.from('{"amount":"1"}')]) {
+      const seen = []
+      const { request, answer, words } = await open().call("mint", { inputs, approve: async quote => { seen.push(quote); return true } })
+      assert.deepEqual([request.arguments, request.inputs, answer, words], [["call", "mint"], '{"amount":"1"}', "approve", ["--project"]])
+      assert.equal(request.session, sessionDirectory(folder))
+      assert.deepEqual(seen, [{ transaction: "t" }])
+    }
+    const { request } = await open().deploy({ authority: "1 dev-owner", archive: true, bundles: [], approve: () => true })
+    assert.deepEqual(request.arguments, ["deploy", "--new", "--authority", "1", "dev-owner"])
+  } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("the SDK sends nothing without an exact approval", async () => {
+  const { folder, open } = scriptedClient("await next();say({quote:{}});say({refusal:'answer '+(await next()??'none')})")
+  try {
+    for (const answer of [false, undefined, "yes", 1])
+      await assert.rejects(open().call("mint", { approve: () => answer }), /^Error: answer refuse$/)
+    await assert.rejects(open().call("mint", { approve: () => { throw Error("no terminal") } }), /^Error: no terminal$/)
+    await assert.rejects(open().call("mint", {}), /^TypeError: approve must be a function$/)
+    await assert.rejects(open().deploy({ authority: "locked", bundles: [] }), /^TypeError: approve must be a function$/)
+  } finally { rmSync(folder, { recursive: true }) }
+})
+
+test("the SDK reports a killed, silent, absent or confused client", async () => {
+  const cases = [["process.kill(process.pid,'SIGKILL');await next()", /stopped without a result\. Run read/],
+    ["await next()", /stopped without a result\. Run read/],
+    ["await next();say({refusal:'No deployment.'})", /^Error: No deployment\.$/],
+    ["await next();say({view:{},refusal:'x'})", /Unknown message/], ["await next();say({other:1})", /Unknown message/]]
+  for (const [body, expected] of cases) {
+    const { folder, open } = scriptedClient(body)
+    try { await assert.rejects(open().read(), expected) } finally { rmSync(folder, { recursive: true }) }
+  }
+  const absent = openProject({ project: process.cwd(), client: "/absent/client", parameters: "/" })
+  await assert.rejects(absent.read(), /ENOENT/)
+  assert.throws(() => openProject({ project: ".", client: "/x", parameters: "/" }), /absolute paths/)
+})
+
+const pins = { node: "node@sha256:1", relay: "relay@sha256:2", policy: { genesis: "a".repeat(64), specVersion: 3, transactionVersion: 4 } }
+function supervised(change = {}) {
+  const chain = { running: true, genesis: "0x" + pins.policy.genesis, specVersion: 3, transactionVersion: 4, number: "0x7", ...change }
+  const found = { Config: { Labels: { "org.noctium.local": nodeDigest(chain.pins ?? pins) } }, State: { Running: chain.running } }
+  if (chain.foreign) found.Config.Labels = {}
+  const docker = () => {
+    if (chain.absent) throw Object.assign(Error(), { stderr: "Error: No such container: x" })
+    if (chain.down) throw Object.assign(Error(), { stderr: "Cannot connect to the Docker daemon" })
+    return JSON.stringify([found])
+  }
+  const answers = { chain_getBlockHash: chain.genesis, state_getRuntimeVersion: chain, chain_getFinalizedHead: "0x1", chain_getHeader: chain }
+  return nodeStatus(pins, docker, async (_, method) => { if (chain.silent) throw Error("refused"); return answers[method] })
+}
+
+test("node status names each state from its own container, pins and chain", async () => {
+  assert.deepEqual(await supervised(), { state: "ready", height: 7 })
+  for (const [change, state] of [[{ absent: true }, "stopped"], [{ running: false }, "stopped"],
+    [{ silent: true }, "starting"], [{ genesis: null }, "starting"], [{ number: "0x0" }, "starting"],
+    [{ genesis: "0xother" }, "incompatible"], [{ specVersion: 9 }, "incompatible"], [{ transactionVersion: 9 }, "incompatible"],
+    [{ pins: { ...pins, node: "node@sha256:9" } }, "incompatible"], [{ pins: { ...pins, relay: "relay@sha256:9" } }, "incompatible"]])
+    assert.equal((await supervised(change)).state, state, JSON.stringify(change))
+  await assert.rejects(supervised({ foreign: true }), /does not belong to Noctium/)
+  await assert.rejects(supervised({ down: true }), /Docker does not answer/)
 })

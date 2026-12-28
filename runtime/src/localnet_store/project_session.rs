@@ -134,6 +134,27 @@ impl PrivateState<'_> {
     pub fn value(&self, namespace: &str, key: &str) -> Result<Option<Json>> {
         self.0.private_value(namespace, key).map_err(|_| STORE)
     }
+    pub(super) async fn attempt(&self, id: &str) -> Result<SubmissionAttempt> {
+        SubmissionAttempt::recover(self.0, id)
+            .await
+            .map_err(|_| STORE)
+    }
+}
+
+pub(super) fn recorded_bundle(directory: &Path) -> Result<Option<String>> {
+    DirectoryJournal::new(directory, Duration::from_secs(1))
+        .and_then(|store| {
+            store.with_state(false, |state| {
+                let deployment = state
+                    .project
+                    .as_ref()
+                    .and_then(|saved| saved.record.deployment.as_ref());
+                Ok(deployment
+                    .and_then(|deployment| deployment.revisions.last())
+                    .map(|revision| revision.bundle.clone()))
+            })
+        })
+        .map_err(|_| STORE)
 }
 
 pub struct Quote<'a> {
@@ -158,7 +179,11 @@ pub trait ProjectAdapter: ChainAdapter {
     fn runtime_hashes(&self) -> Result<(String, String)>;
     fn finalized_hash(&self, height: u64) -> Result<String>;
     fn public_state(&self, deployment: &Deployment) -> Result<Vec<u8>>;
-    fn prepare(
+    #[expect(
+        async_fn_in_trait,
+        reason = "one command awaits its adapter on the calling thread"
+    )]
+    async fn prepare(
         &self,
         command: &Command,
         bundle: &str,
@@ -611,6 +636,7 @@ pub async fn run<'a>(
                 record.deployment.as_ref(),
                 PrivateState(&store),
             )
+            .await
             .map_err(|error| match error {
                 PreparationFailure::Assertion(message) => message,
                 PreparationFailure::Internal => "Preparation refused.",

@@ -4,8 +4,24 @@ import { statfsSync } from "node:fs"
 import { createServer } from "node:net"
 import { setTimeout as delay } from "node:timers/promises"
 
-function docker(...args) {
+export function docker(...args) {
   return execFileSync("docker", args, { encoding: "utf8", timeout: 40000, stdio: "pipe" }).trim()
+}
+
+const restrict = ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
+
+export function nodeArguments(image, network, name, basePath, limits, ...extra) {
+  return ["create", "--pull", "never", "--network", network, "--name", name, ...extra,
+    ...restrict, ...limits, "--pids-limit=512", "--env", "CFG_PRESET=dev", image,
+    "--dev", "--force-authoring", "--base-path", basePath, "--no-telemetry", "--reserved-only",
+    "--state-pruning", "archive", "--blocks-pruning", "archive", "--rpc-external", "--rpc-cors", "all"]
+}
+
+export function relayArguments(image, network, name, target, port, ...extra) {
+  const forward = "const net=require('net');net.createServer(s=>{const t=net.connect(9944,'" + target +
+    "');s.pipe(t);t.pipe(s);s.on('error',()=>t.destroy());t.on('error',()=>s.destroy());}).listen(9944,'0.0.0.0');"
+  return ["create", "--pull", "never", "--network", network, "--read-only", "--name", name, ...extra,
+    ...restrict, "-p", "127.0.0.1:" + port + ":9944", "--entrypoint", "node", image, "-e", forward]
 }
 
 export function checkDisk({ bavail, bsize }) {
@@ -45,14 +61,18 @@ export async function preflight(work, pins) {
   return availablePort(process.env.LEDGER_PORT === undefined ? undefined : Number(process.env.LEDGER_PORT))
 }
 
+export async function rpc(endpoint, method, params) {
+  const response = await fetch(endpoint, { method: "POST", signal: AbortSignal.timeout(3000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })
+  return (await response.json()).result
+}
+
 async function ready(endpoint, genesis) {
   for (let i = 0; i < 60; i++) {
     let block
     try {
-      const response = await fetch(endpoint, { method: "POST", signal: AbortSignal.timeout(3000),
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "chain_getBlockHash", params: [0] }) })
-      block = (await response.json()).result
+      block = await rpc(endpoint, "chain_getBlockHash", [0])
     } catch (error) {
       if (i === 59) throw Error("disposable node unavailable after 60 attempts", { cause: error })
     }
@@ -71,20 +91,13 @@ export async function disposable(pins, port, run) {
     cleanup.unshift([...remove, id])
     return id
   }
-  const restrict = ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
   try {
     create(["network", "rm"], "network", "create", "--internal", name)
     const bridge = create(["network", "rm"], "network", "create", "--driver", "bridge", name + "-bridge")
-    const node = create(["rm", "-f", "-v"], "create", "--pull", "never", "--network", name, "--name", name,
-      ...restrict, "--cpus=2", "--memory=3g", "--pids-limit=512", "--env", "CFG_PRESET=dev", pins.node,
-      "--dev", "--force-authoring", "--base-path", "/tmp/noctium-dev", "--no-telemetry", "--reserved-only",
-      "--state-pruning", "archive", "--blocks-pruning", "archive", "--rpc-external", "--rpc-cors", "all")
+    const node = create(["rm", "-f", "-v"], ...nodeArguments(pins.node, name, name, "/tmp/noctium-dev", ["--cpus=2", "--memory=3g"]))
     docker("start", node)
     cleanup.unshift(["stop", "--time", "10", node])
-    const forward = "const net=require('net');net.createServer(s=>{const t=net.connect(9944,'" + name +
-      "');s.pipe(t);t.pipe(s);s.on('error',()=>t.destroy());t.on('error',()=>s.destroy());}).listen(9944,'0.0.0.0');"
-    const relay = create(["rm", "-f", "-v"], "create", "--pull", "never", "--network", bridge, "--read-only",
-      "--name", name + "-relay", ...restrict, "-p", "127.0.0.1:" + port + ":9944", "--entrypoint", "node", pins.relay, "-e", forward)
+    const relay = create(["rm", "-f", "-v"], ...relayArguments(pins.relay, bridge, name + "-relay", name, port))
     docker("start", relay)
     docker("network", "connect", name, relay)
     const endpoint = "http://127.0.0.1:" + port

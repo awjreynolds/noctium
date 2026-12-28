@@ -22,6 +22,22 @@ impl ProofCache {
             },
         })
     }
+    pub(super) fn missing_dust(&self) -> Option<std::path::PathBuf> {
+        let names = ledger::dust::DUST_EXPECTED_FILES.iter();
+        self.absent(names.map(|(name, _, _)| (*name).to_owned()))
+    }
+    pub(super) fn missing_parameters(&self, degrees: &[u8]) -> Option<std::path::PathBuf> {
+        self.absent(
+            degrees
+                .iter()
+                .map(|k| base_crypto::data_provider::MidnightDataProvider::name_k(*k)),
+        )
+    }
+    fn absent(&self, names: impl Iterator<Item = String>) -> Option<std::path::PathBuf> {
+        names
+            .map(|name| self.provider.dir.join(name))
+            .find(|path| !path.is_file())
+    }
     async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
         let file = self
             .provider
