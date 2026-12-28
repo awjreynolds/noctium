@@ -1,5 +1,5 @@
 {
-  "sources": "5540cdb89c9371916a2258e47163a92fd8f5262f5ba09004bac121765da9325f",
+  "sources": "7204ae4c580e35321c80632457f89650d1e1a2bc38ff6921f20889b3b157f301",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -191,7 +191,7 @@
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
     "docs/guide/limits.md": "45177309e1e028e82b26852db7ecdfad77f40f7c1be79c0b37c983df431b4840",
     "docs/guide/localnet.md": "3b8e2f447ff3c73ec581331f6220ad97ec720ed8ab278fce28c375de405d46f0",
-    "docs/guide/owner.md": "4caa5129702049f428e2201043ce4ba1e0a886baf109863f8ce77604d9f7fdd9",
+    "docs/guide/owner.md": "ad0e71a645ff514e4bd54463a68e8985d91f0def9836c0c8e29a91e3352caf2f",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
     "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
     "docs/guide/state.md": "a8f2d7753a6dc02e503753fa44339e946e6fd4b8a153d3b66b15ca19f2b33992",
@@ -220,7 +220,7 @@
     "docs/research/verity-lessons.md": "61fca429450500875c50dc0bd4d10432cd3dede586805ebc51fc6bd9eb7e37da",
     "docs/research/zkir-v3-full-coverage.md": "9655a65798bace100a57ff7ad521983d7db700a29d2b334d924cebc1753fb33c",
     "docs/review/README.md": "c7433630f6cea456559fff0ccc593e2b6da6858257509125b6b168ba06e78913",
-    "docs/review/core-promises.txt": "a695183a3d041bba7a769d5b39a0814f4f1de711c0d78161454f58338825cd5c",
+    "docs/review/core-promises.txt": "c6876d4baa392750d0c6f2db7a3293b0ab83b8bfcbb931d16ba6dfd1a4409378",
     "docs/review/evidence-index.md": "8399cdc6634b6d35cec9b4a740cb778eb3c53cefac4873c017a8a22fcb24e6e6",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
     "docs/review/reading-path.md": "fd4d84ff12de1e8a98c1efdc2a94acddf06d760e7fb32a5b0e1389c1b79ba9f7",
@@ -670,7 +670,6 @@
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.impact.json": "069663dcdd68b2c9b47cee1603fc88dafb1848a406a8d9ff1af591049b03598b",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir": "f7dffa6a55ca57d36beb482db0a0406c7cc7dd9b397c109a3077b4166c854d20",
     "runtime/tests/sealed_nested_bytes40_localnet.rs": "a3ffbf5fb40eef12eaed8cf712f6ede266434d92aa3ea7100f187bc2b22b799f",
-    "runtime/tests/secp256r1_scalar_snapshot_path_abi.rs": "3ef8c1c63196c805a51dafb6da39614b2a96b9b1fedaf6cb4c4829637a59ba2f",
     "scripts/Brief.json": "567987bde23cb45481d0f49de4dc6bc6264b4782ed4f715ed3e48d9c2c821013",
     "scripts/bare-refusals-python.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
     "scripts/code_rules/reviewed-records.json": "5d45a0cac1ba98122c011ccbb933b3a3b0d89d5c358e480b090dec3c0e6fca43",
@@ -2010,7 +2009,7 @@
       "record": "docs/review/registration-review.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "bfbcb59c04f3b824545125704889f19664d2cbbedeff916d6b1579290fa1807b"
+      "digest": "df9838c7533888517da2581d4e04fdfa6a368ec17c8440a19a6283961ffbb4b7"
     },
     {
       "record": "proofs/PrivateClaimVerification.model.sha256",
@@ -2563,6 +2562,12 @@
       "step": "R6-i",
       "reason": "held source awaits reading",
       "digest": "dcdb907878be95836358c6f1973f509908c4cb2517123a5905803e7969ffe08c"
+    },
+    {
+      "record": "runtime/tests/secp256r1_scalar_snapshot_path_abi.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "d1a9bc631a46fe1b3ea23de9797e8a9a6101be31ec87810163be48803ba2be40"
     },
     {
       "record": "runtime/tests/secp_projections.rs",

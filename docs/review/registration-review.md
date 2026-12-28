@@ -2,7 +2,7 @@
 
 > Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
-The [reading path](reading-path.md) follows registerWithKey. The 25 [named promises](core-promises.txt) cover 3,300 declaration lines. A reviewer following only those functions would miss the wallet, expression encoders, checking models and target selection. Budget 75,192 lines for the broader implementation review, plus the models for any proof used as evidence. This is a screening estimate for one path through a multi-operation compiler. It is neither an exact call graph nor a bound on all trusted dependencies.
+The [reading path](reading-path.md) follows registerWithKey. The 25 [named promises](core-promises.txt) cover 3,129 declaration lines. A reviewer following only those functions would miss the wallet, expression encoders, checking models and target selection. Budget 74,471 lines for the broader implementation review, plus the models for any proof used as evidence. This is a screening estimate for one path through a multi-operation compiler. It is neither an exact call graph nor a bound on all trusted dependencies.
 
 ## Where a mistake survives
 

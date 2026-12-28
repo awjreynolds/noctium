@@ -150,7 +150,7 @@ Proved for the source contract, for every accepted call after a deployment:
 Not proved:
 
 - That the compiled circuit follows these rules. The circuit proof is not joined yet, so only tests connect the two.
-- That nobody finds a second secret with the same hash, or that the owner keeps the secret safe.
+- That nobody finds a second secret with the same hash, or that the owner keeps the secret private.
 - That Midnight’s prover and ledger work as expected, or that a deployed contract uses these files.
 
 The same command plants eight faults in copies of the contract, such as an open mint and a reversed transfer. Each fails the proof, even after the expected list of operations is changed to match the fault.
