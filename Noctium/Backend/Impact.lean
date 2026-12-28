@@ -253,9 +253,15 @@ private def shieldedClaimFieldGroups (effectSlot : Nat) (digest : Expr (.bytes 3
     [.native 0x10, .native 0x13, .native 0], [.native 0x32], [.native 0x32], [.native 0x18],
     [.native 0x60, .native (Field.modulus - 1)], [.native 0xa2], [.native 0x40]]
 
+def operandGroup (family : Fin 16) (operand : Nat) (payload : List Scalar := []) : List Scalar :=
+  if fits : operand < 16 then
+    let low : Fin 16 := ⟨operand, fits⟩
+    .native (16 * family.val + low.val) :: payload
+  else []
+
 private def indexPathFields (slot : Nat) (pushPath : Bool) (keys : List Aligned) : List Scalar :=
-  [.native ((if pushPath then 0x70 else 0x50) + keys.length)] ++
-    (slotKey slot).fields ++ keys.flatMap Aligned.fields
+  operandGroup (if pushPath then 7 else 5) keys.length
+    ((slotKey slot).fields ++ keys.flatMap Aligned.fields)
 
 private def pushAlignedFields (value : Aligned) : List Scalar :=
   [.native 0x10, .native 1] ++ value.fields
@@ -277,7 +283,7 @@ private def numberedInsertGroups (slot : Nat) (keys : List Aligned) (key : Align
       [.native 0x0e, .native 1], [.native 0xa1]] else []
   [indexPathFields slot true keys, [.native 0x30], listIndexFields 1, pushAlignedFields key,
     [.native 0x18], [.native 0x12, .native write.length]] ++ write ++
-    [[.native (0xa1 + keys.length)]]
+    [operandGroup 10 (keys.length + 1)]
 
 private def counterBoundFieldGroups (slot : Nat) (keys : List Aligned) (bound : CounterBound)
     (threshold : Expr (.uint (2 ^ 64 - 1))) : List (List Scalar) :=
@@ -286,7 +292,7 @@ private def counterBoundFieldGroups (slot : Nat) (keys : List Aligned) (bound : 
     | .lowerTo => [[.native 0x31], [.native 0x31]]
   [indexPathFields slot true keys, [.native 0x11, .native 1] ++ (Aligned.counter threshold).fields] ++
     copies ++ [[.native 0x01], [.native 0x12, .native 1], [.native 0x40], [.native 0x0b],
-      [.native (0x90 + keys.length + 1)]]
+      operandGroup 9 (keys.length + 1)]
 
 private def counterLessThanFieldGroups (slot : Nat) (keys : List Aligned)
     (threshold : Expr (.uint (2 ^ 64 - 1))) (destination : String) : List (List Scalar) :=
@@ -329,7 +335,7 @@ private def recordHistoricRootFieldGroups (keys : List Aligned) : List (List Sca
   , [.native 0x0a]
   , [.native 0x11, .native 0]
   , [.native 0x91]
-  , [.native (0xa2 + keys.length)]
+  , operandGroup 10 (keys.length + 2)
   ]
 
 private def merkleTreeInsertHashFieldGroups (slot : Nat) (hash : Expr (.bytes 32))
@@ -344,7 +350,7 @@ private def merkleTreeInsertHashFieldGroups (slot : Nat) (hash : Expr (.bytes 32
   , merkleTreeIndexFields 1 true
   , [.native 0x0e, .native 1]
   ] ++ (if historic then [[.native 0xa1]] ++ recordHistoricRootFieldGroups keys
-    else [[.native (0xa2 + keys.length)]])
+    else [operandGroup 10 (keys.length + 2)])
 
 private def merkleTreeInsertHashIndexFieldGroups (slot : Nat)
     (hash : Expr (.bytes 32)) (index : Expr (.uint (2 ^ 64 - 1)))
@@ -366,7 +372,7 @@ private def merkleTreeInsertHashIndexFieldGroups (slot : Nat)
   , [.native 0x40]
   , [.native 0x0b]
   , [.native 0x91]
-  ] ++ (if historic then recordHistoricRootFieldGroups keys else [[.native (0xa1 + keys.length)]])
+  ] ++ (if historic then recordHistoricRootFieldGroups keys else [operandGroup 10 (keys.length + 1)])
 
 private def blankMerkleTreeFields (depth : Nat) (historic : Bool)
     (emptyHistory : Bool := false) : List Scalar :=
@@ -395,7 +401,7 @@ private def merkleTreeResetAtFieldGroups (slot depth : Nat) (historic : Bool)
     [ indexPathFields slot true (keys.take (keys.length - 1))
     , [.native 0x10, .native 1] ++ finalKey.fields
     , blankMerkleTreeFields depth historic emptyHistory
-    , [.native (0x91 + keys.length)]
+    , operandGroup 9 (keys.length + 1)
     ]
 
 private def merkleTreeResetHistoryFieldGroups (slot : Nat) (keys : List Aligned := []) :
@@ -407,7 +413,7 @@ private def merkleTreeResetHistoryFieldGroups (slot : Nat) (keys : List Aligned 
   , merkleTreeIndexFields 0 false
   , [.native 0x0a]
   , [.native 0x11, .native 0]
-  , [.native (0xa3 + keys.length)]
+  , operandGroup 10 (keys.length + 3)
   ]
 
 private def requireContractCallerFieldGroups (address : Expr (.bytes 32)) : List (List Scalar) :=
@@ -480,7 +486,7 @@ private def pushBalanceAmount (value : Expr (.uint balanceMaximum)) : List Scala
 
 private def balanceFieldGroupsForToken (destination : String) (token : List Scalar)
     (query : BalanceQuery) : List (List Scalar) :=
-  let load depth := [[.native (0x30 + depth)], listIndexFields 5,
+  let load depth := [operandGroup 3 depth, listIndexFields 5,
     [.native 0x30], [.native 0x10, .native 1] ++ token,
     [.native 0x18], [.native 0x12, .native 3], [.native 0x0b],
     pushBalanceAmount (.uint balanceMaximum 0), [.native 0x13, .native 1], [.native 0x50] ++ token]
@@ -532,9 +538,8 @@ def Op.fieldGroups : Op → List (List Scalar)
       (slotKey slot).fields]
   | .mapIndex slot key => [[.native 0x51] ++
       (slotKey slot).fields ++ key.fields]
-  | .indexRecordPath slot _ values keys => [[.native (0x51 + keys.length)] ++
-      (slotKey slot).fields ++ keys.flatMap Aligned.fields ++
-      ledgerFieldSequence values]
+  | .indexRecordPath slot _ values keys => [operandGroup 5 (keys.length + 1)
+      ((slotKey slot).fields ++ keys.flatMap Aligned.fields ++ ledgerFieldSequence values)]
   | .indexPath slot pushPath keys => [indexPathFields slot pushPath keys]
   | .push value storage => [[.native (if storage then 0x11 else 0x10), .native 1] ++ value.fields]
   | .newMap => [[.native 0x05]]
@@ -544,7 +549,7 @@ def Op.fieldGroups : Op → List (List Scalar)
         ledgerFieldSequence values]
   | .popeqFields _ values => [[.native 0x0c] ++ ledgerFieldSequence values]
   | .member => [[.native 0x18]]
-  | .insert levels => [[.native (0x90 + levels)]]
+  | .insert levels => [operandGroup 9 levels]
   | .addImmediate amount => [[.native 0x0e, .cast .native amount]]
   | .subImmediate amount => [[.native 0x0f, .cast .native amount]]
   | .checkpoint => [[.native 0xff]]
@@ -602,11 +607,11 @@ def Op.fieldGroups : Op → List (List Scalar)
       [indexPathFields slot true keys, [.native 0x30], listIndexFields 2,
         [.native 0x0e, .native 1], listRecordNodePushFields values, [.native 0x40],
         listU8CellPushFields 2, [.native 0x40], [.native 0x91], [.native 0x40],
-        listU8CellPushFields 1, [.native 0x40], [.native (0x90 + keys.length + 2)]]
+        listU8CellPushFields 1, [.native 0x40], operandGroup 9 (keys.length + 2)]
   | .listPopFront slot keys =>
       [indexPathFields slot true keys, [.native 0x30], listIndexFields 0,
         [.native 0x03], [.native 0x12, .native 1], listIndexFields 1,
-        [.native (0x90 + keys.length + 1)]]
+        operandGroup 9 (keys.length + 1)]
   | .listReset slot [] =>
       [[.native 0x10, .native 1] ++ (slotKey slot).fields,
         emptyListPushFields, [.native 0x91]]
@@ -617,7 +622,7 @@ def Op.fieldGroups : Op → List (List Scalar)
         let parents := keys.take (keys.length - 1)
         [indexPathFields slot true parents,
           [.native 0x10, .native 1] ++ finalKey.fields,
-          emptyListPushFields, [.native (0x90 + keys.length + 1)]]
+          emptyListPushFields, operandGroup 9 (keys.length + 1)]
   | .mapRemove slot keys =>
       match keys.getLast? with
       | none => []
@@ -625,12 +630,12 @@ def Op.fieldGroups : Op → List (List Scalar)
         let parents := keys.take (keys.length - 1)
         [indexPathFields slot true parents,
           [.native 0x10, .native 1] ++ finalKey.fields,
-          [.native 0x19], [.native (0x90 + keys.length)]]
+          [.native 0x19], operandGroup 9 keys.length]
   | .mapRemoveRecord slot _ keys values =>
       [ indexPathFields slot true keys
       , [.native 0x10, .native 1] ++ ledgerFieldSequence values
       , [.native 0x19]
-      , [.native (0x91 + keys.length)]
+      , operandGroup 9 (keys.length + 1)
       ]
   | .claimContractCall address entryPointHash commitment =>
       claimContractCallFieldGroups address entryPointHash commitment
@@ -941,9 +946,7 @@ private theorem expandGuards_length (operations : List (List Op)) (guards : List
       simp [expandGuards] at step ⊢
       exact step
 
-/-- The operations that the ledger runs. A plan names each field by its declaration,
-and its JSON keeps that form for the hosts. The circuit binds the nested paths. -/
-def Plan.nestRoot (total : Nat) (plan : Plan) : Except String Plan :=
+private def Plan.placeRoot (total : Nat) (plan : Plan) : Except String Plan :=
   if ¬plan.Aligned then .error "native activity guard schedule length mismatch"
   else if total ≤ rootSegmentLength then pure plan
   else if total > maxRootFields then
@@ -956,9 +959,42 @@ def Plan.nestRoot (total : Nat) (plan : Plan) : Except String Plan :=
       pure {plan with operations := operations.flatten, activityGuards}
     else throw "nested operation schedule length mismatch"
 
+def Plan.checkOperands (plan : Plan) : Except String Unit :=
+  if plan.fieldGroups.all (fun group => !group.isEmpty) then .ok ()
+  else .error s!"storage path at instruction {plan.fieldGroups.findIdx List.isEmpty} exceeds the native operand limit of 15"
+
+theorem Plan.groups_nonempty {plan : Plan} (valid : plan.checkOperands = .ok ()) :
+    ∀ group ∈ plan.fieldGroups, group ≠ [] := by
+  unfold Plan.checkOperands at valid
+  split at valid
+  · rename_i all
+    simpa using List.all_eq_true.mp all
+  · cases valid
+
+def Plan.nestRoot (total : Nat) (plan : Plan) : Except String Plan := do
+  let nested ← plan.placeRoot total
+  nested.checkOperands
+  pure nested
+
+private theorem Plan.nestRoot_checked {total : Nat} {plan nested : Plan}
+    (ok : plan.nestRoot total = .ok nested) :
+    plan.placeRoot total = .ok nested ∧ nested.checkOperands = .ok () := by
+  unfold Plan.nestRoot at ok
+  cases h : plan.placeRoot total with
+  | error => simp [h, bind, Except.bind] at ok
+  | ok placed =>
+    cases v : placed.checkOperands with
+    | error => simp [h, v, bind, Except.bind] at ok
+    | ok result =>
+      cases result
+      simp [h, v, bind, Except.bind, pure, Except.pure] at ok
+      subst nested
+      exact ⟨rfl, v⟩
+
 theorem Plan.nestRoot_aligned {total : Nat} {plan nested : Plan}
     (ok : plan.nestRoot total = .ok nested) : nested.Aligned := by
-  unfold Plan.nestRoot at ok
+  have ok := (Plan.nestRoot_checked ok).1
+  unfold Plan.placeRoot at ok
   split at ok
   · cases ok
   rename_i valid
@@ -984,9 +1020,9 @@ theorem Plan.nestRoot_aligned {total : Nat} {plan nested : Plan}
         (count.trans (aligned.resolve_left empty).symm)
 
 theorem Plan.nestRoot_flat {total : Nat} (small : total ≤ rootSegmentLength) (plan : Plan)
-    (aligned : plan.Aligned) : plan.nestRoot total = .ok plan := by
-  simp only [Plan.nestRoot, aligned, not_true_eq_false, ite_false, small, ite_true]
-  rfl
+    (aligned : plan.Aligned) (checked : plan.checkOperands = .ok ()) :
+    plan.nestRoot total = .ok plan := by
+  simp [Plan.nestRoot, Plan.placeRoot, aligned, small, bind, Except.bind, pure, Except.pure, checked]
 
 def jubjubScalarProjectionName (input : String) : String :=
   s!"_noctium_jubjub_scalar_{input}"
@@ -1042,8 +1078,7 @@ private def Plan.validateGuardConstraints (plan : Plan) (entry : Entrypoint)
     |>.mapError (·.message)
 
 private def Plan.validateActivitySchedule (plan : Plan) : Except String Unit :=
-  if plan.activityGuards.isEmpty ||
-      plan.activityGuards.length == plan.operations.length then
+  if plan.Aligned then
     .ok ()
   else
     .error "native activity guard schedule length mismatch"
@@ -1104,6 +1139,7 @@ def Plan.validateWithCapabilities (plan : Plan) (entry : Entrypoint) (caps : Cap
   for field in plan.fields do field.validate caps env
   plan.validateGuardConstraintsWithCapabilities entry env caps
   plan.validateAfterGuardsWithCapabilities env caps
+  plan.checkOperands
 
 def Plan.validate (plan : Plan) (entry : Entrypoint) : Except String Unit :=
   do
@@ -1112,6 +1148,7 @@ def Plan.validate (plan : Plan) (entry : Entrypoint) : Except String Unit :=
     for field in plan.fields do field.validate expressionCapabilities env
     plan.validateGuardConstraints entry env
     plan.validateAfterGuards env
+    plan.checkOperands
 
 private def nativeValue : (ty : Ty) → Expr ty → Except String Scalar
   | .native, value => pure value
@@ -2771,9 +2808,7 @@ private theorem Plan.validateAfterGuards_activity_success (plan : Plan) (env : T
   simp only [exceptBindOk] at valid
   obtain ⟨_, scheduleAccepted, guardResult, guardsAccepted, _⟩ := valid
   cases guardResult
-  have schedule :
-      (plan.activityGuards.isEmpty ||
-        plan.activityGuards.length == plan.operations.length) = true := by
+  have schedule : plan.Aligned := by
     unfold Plan.validateActivitySchedule at scheduleAccepted
     split at scheduleAccepted
     · assumption
@@ -2781,7 +2816,7 @@ private theorem Plan.validateAfterGuards_activity_success (plan : Plan) (env : T
   have guardsValid := forIn_validate_success plan.activityGuards
     (validateActivityGuard env) guardsAccepted
   constructor
-  · exact (Bool.or_eq_true_iff.mp schedule).imp id beq_iff_eq.mp
+  · exact schedule
   · intro guard inside
     simpa [validateActivityGuard] using guardsValid (some guard) inside
 
@@ -2797,9 +2832,16 @@ theorem Plan.validate_activity_success (plan : Plan) (entry : Entrypoint)
   simp only [exceptBindOk] at valid
   obtain ⟨_, _, valid⟩ := valid
   obtain ⟨_, _, valid⟩ := valid
-  obtain ⟨_, _, afterAccepted⟩ := valid
+  obtain ⟨_, _, _, afterAccepted, _⟩ := valid
   exact Plan.validateAfterGuards_activity_success plan (plan.typeEnvironment entry)
     afterAccepted
+
+theorem Plan.validate_operands {plan : Plan} {entry : Entrypoint}
+    (valid : plan.validate entry = .ok ()) : plan.checkOperands = .ok () := by
+  unfold Plan.validate at valid
+  simp only [exceptBindOk] at valid
+  obtain ⟨_, _, _, _, _, _, _, _, checked⟩ := valid
+  exact checked
 
 private theorem folded_plan_projection {α β : Type} (items : List α) (initial : Plan)
     (step : Plan → α → Plan) (projection : Plan → β)
@@ -3359,14 +3401,26 @@ theorem lowerLedgerWithCapabilities_ok (caps : Capabilities) (state : List State
 
 /-- A plan with at most fifteen root fields is the sequence that the ledger runs. -/
 theorem nestPlan_flat {state : List StateDecl} (small : state.length ≤ rootSegmentLength)
-    (entry : Entrypoint) (plan : Plan) (aligned : plan.Aligned) :
+    (entry : Entrypoint) (plan : Plan) (aligned : plan.Aligned)
+    (checked : plan.checkOperands = .ok ()) :
     nestPlan state entry plan = .ok plan := by
-  rw [nestPlan, Plan.nestRoot_flat small plan aligned]
+  rw [nestPlan, Plan.nestRoot_flat small plan aligned checked]
   rfl
 
 theorem lower_aligned {state : List StateDecl} {entry : Entrypoint} {plan : Plan}
     (ok : lower state entry = .ok plan) : plan.Aligned :=
   (plan.validate_activity_success entry (lower_validated state entry plan ok)).1
+
+theorem lowerLedger_operands {state : List StateDecl} {entry : Entrypoint} {nested : Plan}
+    (ok : lowerLedger state entry = .ok nested) : nested.checkOperands = .ok () := by
+  obtain ⟨plan, _, accepted⟩ := (lowerLedger_ok _ _ _).mp ok
+  unfold nestPlan at accepted
+  cases h : plan.nestRoot state.length with
+  | error => simp [h, Except.mapError] at accepted
+  | ok result =>
+    rw [h] at accepted
+    cases accepted
+    exact (Plan.nestRoot_checked h).2
 
 theorem lowerLedger_aligned {state : List StateDecl} {entry : Entrypoint} {nested : Plan}
     (ok : lowerLedger state entry = .ok nested) : nested.Aligned := by
@@ -3384,7 +3438,9 @@ theorem lowerLedger_flat {state : List StateDecl} (small : state.length ≤ root
   unfold lowerLedger
   cases h : lower state entry with
   | error _ => rfl
-  | ok plan => exact nestPlan_flat small entry plan (lower_aligned h)
+  | ok plan =>
+    exact nestPlan_flat small entry plan (lower_aligned h)
+      (Plan.validate_operands (lower_validated state entry plan h))
 
 private def fieldAlignmentJson : Lean.Json :=
   Lean.Json.mkObj [("tag", Lean.toJson ("field" : String))]
@@ -3555,6 +3611,7 @@ def Op.toJson (ctx : EvalContext) (env : EvalEnv) : Op → Except String Lean.Js
   | .emitEvent .. => throw "emitEvent uses its dedicated native-plan operation JSON"
 
 def Plan.toJson (ctx : EvalContext) (env : EvalEnv) (plan : Plan) : Except String Lean.Json := do
+  plan.checkOperands
   pure (Lean.Json.arr (← plan.operations.mapM (Op.toJson ctx env)).toArray)
 
 end Noctium.Backend.Impact

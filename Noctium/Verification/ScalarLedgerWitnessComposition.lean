@@ -35,7 +35,7 @@ theorem completes_scalar_ledger_suffix (ctx : EvalContext) (hash : Hash)
     (guardsValid : ∀ guard ∈ plan.guards,
       guard.validate Capabilities.crypto (plan.typeEnvironment entry) = .ok ())
     (guardsTrue : ∀ guard ∈ plan.guards, guard.eval ctx (baseValues ++ readValues) = .ok true)
-    (aligned : plan.Aligned) (activity : plan.activityGuards.all Option.isNone = true)
+    (aligned : plan.Aligned) (checked : plan.checkOperands = .ok ()) (activity : plan.activityGuards.all Option.isNone = true)
     (fieldsValid : ∀ operation ∈ plan.operations, ∀ fields ∈ operation.fieldGroups,
       ∀ field ∈ fields, field.validate Capabilities.crypto (plan.typeEnvironment entry) = .ok ())
     (fieldsEvaluated : ∀ operation ∈ plan.operations, ∀ fields ∈ operation.fieldGroups,
@@ -88,7 +88,7 @@ theorem completes_scalar_ledger_suffix (ctx : EvalContext) (hash : Hash)
     exact admission.operationFields indexed indexedMember fields group field fieldMember
   obtain ⟨ops, opAgreement⟩ := lowerLedgerOperations_complete_unGuarded ctx hash implementation inputs
     normalAliases (baseValues ++ readValues) entry plan sourceAliases guards.witness afterGuards
-    guards.meaning guardAgreement aligned activity fieldsAdmitted fieldsValid fieldsEvaluated opsBudget
+    guards.meaning guardAgreement aligned checked activity fieldsAdmitted fieldsValid fieldsEvaluated opsBudget
   obtain ⟨returns⟩ := completes_entrypoint_returns ctx hash implementation entry (baseValues ++ readValues)
     inputs (plan.typeEnvironment entry) normalAliases admission.returns returnsValid returnsEvaluated
     ops.witness afterOperations ops.meaning sourceAliases opAgreement returnBudget

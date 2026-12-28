@@ -26,13 +26,14 @@ theorem guardsAligned (state : List StateDecl) (ep : Entrypoint) (nested : Plan)
     (ok : lowerLedger state ep = .ok nested) :
     nested.activityGuards = [] ∨ nested.activityGuards.length = nested.operations.length := {{proof}}
 
-theorem instructionOrder (plan : Plan) :
+theorem instructionOrder (state : List StateDecl) (ep : Entrypoint) (plan : Plan)
+    (lowered : lowerLedger state ep = .ok plan) :
     plan.fieldGroups.map List.head? =
       (plan.operations.flatMap instructionOpcodes).map (fun n => some (Expr.native n)) := {{proof}}
 
-theorem oversizedInsert (ctx : EvalContext) (env : EvalEnv) (large : 256 < ctx.modulus) :
-    ∃ group ∈ (Op.insert 112).fieldGroups,
-      ∃ n : Nat, group.mapM (fun field => field.eval ctx env) = .ok [n] ∧ 255 < n := {{proof}}
+theorem pausedLog (payload : Expr (.bytes EventKind.paused.payloadSize)) :
+    (Op.emitEvent .paused payload).fieldGroups.drop 1 = [[.native 0x09]] ∧
+    decodeLog [0x09] = some [] := {{proof}}
 
 end Noctium.Backend.Impact
 
@@ -76,11 +77,14 @@ theorem bindPublicGuardedBody (guard : Expr .bool) (values : List String) :
 
 theorem ledgerOperationsBody (plan : Impact.Plan) :
     lowerLedgerOperations plan =
-      if plan.Aligned then do
-        for (op, index) in plan.operations.zipIdx do
-          let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
-          for fields in op.fieldGroups do
-            bindPublicGuarded guard (← fields.mapM lowerExpr)
+      if plan.Aligned then
+        match plan.checkOperands with
+        | .error message => emit "noctium_invalid_lowering" [("message", toJson message)]
+        | .ok () => do
+            for (op, index) in plan.operations.zipIdx do
+              let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
+              for fields in op.fieldGroups do
+                bindPublicGuarded guard (← fields.mapM lowerExpr)
       else emit "noctium_invalid_lowering" [("message", toJson "native activity guard schedule length mismatch")] := {{proof}}
 
 theorem entrypointBodyStages (ep : Entrypoint) (plan : Impact.Plan) :

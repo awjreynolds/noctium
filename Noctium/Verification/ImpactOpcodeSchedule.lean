@@ -3,16 +3,16 @@ import Noctium.Backend.Impact
 namespace Noctium.Backend.Impact
 
 private def rootHistory (n : Nat) : List Nat :=
-  [0x70, 0x32, 0x50, 0x0a, 0x11, 0x91, 0xa2 + n]
+  [0x70, 0x32, 0x50, 0x0a, 0x11, 0x91, 0xa0 + (n + 2)]
 
 private def insertHash (n : Nat) (history indexed : Bool) : List Nat :=
   if indexed then
     [0x70 + n, 0x70, 0x10, 0x11, 0x92, 0x70, 0x10, 0x0e, 0x31, 0x31,
       0x01, 0x12, 0x0b, 0x13, 0x40, 0x0b, 0x91] ++
-      if history then rootHistory n else [0xa1 + n]
+      if history then rootHistory n else [0xa0 + (n + 1)]
   else
     [0x70 + n, 0x70, 0x32, 0x50, 0x11, 0x91, 0xa1, 0x70, 0x0e] ++
-      if history then 0xa1 :: rootHistory n else [0xa2 + n]
+      if history then 0xa1 :: rootHistory n else [0xa0 + (n + 2)]
 
 private def checkRoot (n : Nat) (history : Bool) : List Nat :=
   if history then [0x30, 0x50 + n, 0x50, 0x10, 0x18, 0x0d]
@@ -25,7 +25,7 @@ def instructionOpcodes : Op → List Nat
   | .dup => [0x30]
   | .index _ path => [if path then 0x70 else 0x50]
   | .mapIndex .. => [0x51]
-  | .indexRecordPath _ _ _ keys => [0x51 + keys.length]
+  | .indexRecordPath _ _ _ keys => [0x50 + (keys.length + 1)]
   | .indexPath _ path keys => [(if path then 0x70 else 0x50) + keys.length]
   | .push _ storage | .pushFields _ _ storage => [if storage then 0x11 else 0x10]
   | .newMap => [0x05]
@@ -40,7 +40,7 @@ def instructionOpcodes : Op → List Nat
   | .mapIsEmpty _ keys _ => [0x30, 0x50 + keys.length, 0x04, 0x10, 0x02, 0x0d]
   | .numberedInsert _ keys _ advance =>
     [0x70 + keys.length, 0x30, 0x50, 0x10, 0x18, 0x12, 0x70, 0x10, 0x33, 0x50, 0x91, 0xa1] ++
-      (if advance then [0x70, 0x0e, 0xa1] else []) ++ [0xa1 + keys.length]
+      (if advance then [0x70, 0x0e, 0xa1] else []) ++ [0xa0 + (keys.length + 1)]
   | .counterBound _ keys bound _ =>
     [0x70 + keys.length, 0x11] ++
       (match bound with | .raiseTo => [0x30, 0x32] | .lowerTo => [0x31, 0x31]) ++
@@ -59,17 +59,17 @@ def instructionOpcodes : Op → List Nat
   | .merkleTreeInsertHashIndexAt _ _ history keys _ _ => insertHash keys.length history true
   | .merkleTreeReset .. | .historicMerkleTreeReset .. | .listReset _ [] => [0x10, 0x11, 0x91]
   | .merkleTreeResetAt _ _ _ keys _ =>
-    if keys.isEmpty then [] else [0x70 + (keys.take (keys.length - 1)).length, 0x10, 0x11, 0x91 + keys.length]
+    if keys.isEmpty then [] else [0x70 + (keys.take (keys.length - 1)).length, 0x10, 0x11, 0x90 + (keys.length + 1)]
   | .listReset _ keys => [0x70 + (keys.take (keys.length - 1)).length, 0x10, 0x11, 0x90 + keys.length + 1]
   | .merkleTreeResetHistory .. => [0x70, 0x10, 0x11, 0x32, 0x50, 0x0a, 0x11, 0xa3]
   | .merkleTreeResetHistoryAt _ _ keys =>
-    [0x70 + keys.length, 0x10, 0x11, 0x32, 0x50, 0x0a, 0x11, 0xa3 + keys.length]
+    [0x70 + keys.length, 0x10, 0x11, 0x32, 0x50, 0x0a, 0x11, 0xa0 + (keys.length + 3)]
   | .listPushFront _ keys _ _ => [0x70 + keys.length, 0x30, 0x50, 0x0e, 0x11, 0x40,
       0x10, 0x40, 0x91, 0x40, 0x10, 0x40, 0x90 + keys.length + 2]
   | .listPopFront _ keys => [0x70 + keys.length, 0x30, 0x50, 0x03, 0x12, 0x50, 0x90 + keys.length + 1]
   | .mapRemove _ keys =>
     if keys.isEmpty then [] else [0x70 + (keys.take (keys.length - 1)).length, 0x10, 0x19, 0x90 + keys.length]
-  | .mapRemoveRecord _ _ keys _ => [0x70 + keys.length, 0x10, 0x19, 0x91 + keys.length]
+  | .mapRemoveRecord _ _ keys _ => [0x70 + keys.length, 0x10, 0x19, 0x90 + (keys.length + 1)]
   | .claimContractCall .. => [0x40, 0x80, 0x30, 0x04, 0x10, 0x17, 0x10, 0xa2, 0x40]
   | .claimShielded .. | .shielded .. =>
     [0x40, 0x80, 0x10, 0x10, 0x32, 0x32, 0x18, 0x60, 0xa2, 0x40]
@@ -84,5 +84,9 @@ def instructionOpcodes : Op → List Nat
   | .blockTimeCompare _ before _ =>
     if before then [0x32, 0x50, 0x10, 0x01, 0x0c] else [0x10, 0x33, 0x50, 0x01, 0x0c]
   | .emitEvent .. => [0x10, 0x09]
+
+def decodeLog : List Nat → Option (List Nat)
+  | 0x09 :: rest => some rest
+  | _ => none
 
 end Noctium.Backend.Impact

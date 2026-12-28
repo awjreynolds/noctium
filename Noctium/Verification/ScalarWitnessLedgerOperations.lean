@@ -396,7 +396,7 @@ private theorem lowerLedgerOperations_aliasComplete_unGuarded (ctx : EvalContext
     (normalAliases : Backend.Native.AliasEnvironment) (values : EvalEnv)
     (types : TypeEnv) (sourceAliases : AliasAgreement hash inputs normalAliases values)
     (plan : Impact.Plan)
-    (aligned : plan.Aligned) (allNone : plan.activityGuards.all Option.isNone = true)
+    (aligned : plan.Aligned) (checked : plan.checkOperands = .ok ()) (allNone : plan.activityGuards.all Option.isNone = true)
     (admitted : ∀ operation ∈ plan.operations, ∀ fields ∈ operation.fieldGroups,
       ∀ field ∈ fields, ScalarExpression field)
     (validated : ∀ operation ∈ plan.operations, ∀ fields ∈ operation.fieldGroups,
@@ -428,7 +428,7 @@ private theorem lowerLedgerOperations_aliasComplete_unGuarded (ctx : EvalContext
           for fields in item.1.fieldGroups do
             Zkir.bindPublicGuarded guard (← fields.mapM Zkir.lowerExpr)
           pure (ForInStep.yield ())) := by
-    simp only [Zkir.lowerLedgerOperations, ite_eq_left aligned]
+    simp only [Zkir.lowerLedgerOperations, ite_eq_left aligned, checked]
     rfl
   rw [exactStage]
   have bodyEq : (fun (item : Impact.Op × Nat) (_ : Unit) => do
@@ -456,7 +456,7 @@ theorem lowerLedgerOperations_complete_unGuarded (ctx : EvalContext) (hash : Has
     (witness : Assignment) (state : Zkir.LowerState)
     (meaning : LowerStateMeaning hash witness state)
     (lowerAliases : LowerAliasAgreement hash inputs witness normalAliases state.aliases values)
-    (aligned : plan.Aligned) (allNone : plan.activityGuards.all Option.isNone = true)
+    (aligned : plan.Aligned) (checked : plan.checkOperands = .ok ()) (allNone : plan.activityGuards.all Option.isNone = true)
     (admitted : ∀ operation ∈ plan.operations, ∀ fields ∈ operation.fieldGroups,
       ∀ field ∈ fields, ScalarExpression field)
     (validated : ∀ operation ∈ plan.operations, ∀ fields ∈ operation.fieldGroups,
@@ -471,7 +471,7 @@ theorem lowerLedgerOperations_complete_unGuarded (ctx : EvalContext) (hash : Has
       LowerAliasAgreement hash inputs extension.witness normalAliases
         ((Zkir.lowerLedgerOperations plan).run state).2.aliases values := by
   exact (lowerLedgerOperations_aliasComplete_unGuarded ctx hash implementation inputs normalAliases
-    values (plan.typeEnvironment entry) sourceAliases plan aligned allNone admitted validated evaluated)
+    values (plan.typeEnvironment entry) sourceAliases plan aligned checked allNone admitted validated evaluated)
     witness state meaning lowerAliases budget
 
 end Noctium.Verification.ScalarWitnessConstruction

@@ -5740,13 +5740,16 @@ theorem lowerLedgerReads_preservesOutputCapacityFrame (entry : Entrypoint)
   intro _
   exact pure_preservesOutputCapacityFrame _
 
-/-- Reject a mismatched schedule or bind each opcode group under its operation guard. -/
+/-- Reject an invalid operand or mismatched schedule, or bind each opcode group under its operation guard. -/
 def lowerLedgerOperations (plan : Impact.Plan) : LowerM Unit :=
-  if plan.Aligned then do
-    for (operation, index) in plan.operations.zipIdx do
-      let guard := ((plan.activityGuards[index]?).getD none).getD (.bool true)
-      for fields in operation.fieldGroups do
-        bindPublicGuarded guard (← fields.mapM lowerExpr)
+  if plan.Aligned then
+    match plan.checkOperands with
+    | .error message => rejectLowering message
+    | .ok () => do
+        for (operation, index) in plan.operations.zipIdx do
+          let guard := ((plan.activityGuards[index]?).getD none).getD (.bool true)
+          for fields in operation.fieldGroups do
+            bindPublicGuarded guard (← fields.mapM lowerExpr)
   else rejectLowering "native activity guard schedule length mismatch"
 
 theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
@@ -5758,6 +5761,8 @@ theorem lowerLedgerOperations_preservesOutputCapacityFrame (plan : Impact.Plan)
   unfold lowerLedgerOperations
   split
   case isFalse => exact emit_preservesOutputCapacityFrame _ _
+  split
+  · exact emit_preservesOutputCapacityFrame _ _
   apply forIn_preservesOutputCapacityFrame_of_mem
   intro operationIndex member _
   obtain ⟨operation, index⟩ := operationIndex

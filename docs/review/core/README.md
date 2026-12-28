@@ -1,6 +1,6 @@
 # Core promise checks
 
-The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus three general properties (`guardsAligned`, `acceptedSchedule`, `instructionOrder`) and one counterexample (`oversizedInsert`). The 19 Lean statements comprise 6 properties, 9 body copies and 4 single cases. Python checks the nine text pins separately. No kernel checks those pins.
+The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus three general properties (`guardsAligned`, `acceptedSchedule`, `instructionOrder`) and one event case (`pausedLog`). The 19 Lean statements comprise 6 properties, 9 body copies and 4 single cases. Python checks the nine text pins separately. No kernel checks those pins.
 
 Run `python3 scripts/proofs/check-core-promises.py` from a trusted checkout on Linux with bubblewrap. The command checks the source pins, builds a temporary project and invokes `lake comparator --paranoid`. The [challenge](Challenge.lean.in) is an input to review separately from the [solution](Solution.lean). The runner fills each `{{proof}}` in the challenge template with `by sorry` for CoreChallenge.lean. The runner copies the solution verbatim. No solution imports the challenge.
 
@@ -10,7 +10,9 @@ For trusted local diagnostics on macOS, append `--local --definitions .lake/core
 
 The original macOS run at f3b9b3b7a passed all six kernels for 15 Lean statements. Nine additional equalities compared lists of strings. Those equalities have left both Lean files.
 
-The [opcode schedule](../../../Noctium/Verification/ImpactOpcodeSchedule.lean) lists expected instruction heads for each operation independently of fieldGroups. Reviewers must check this pinned table. Equality of the lists of heads checks group count, order and literal opcodes. It leaves payload lengths and contents unchecked, including whether a decoder consumes each entire group. The unrestricted decoder claim fails for raw operations. `oversizedInsert` shows a raw insert at depth 112 evaluates to a singleton above 255 when the modulus exceeds 256. The [replay decoder](../../../runtime/src/bin/noctium-replay/statement.rs) reads a byte. This example makes no claim about reachability through validated lowering.
+The [opcode schedule](../../../Noctium/Verification/ImpactOpcodeSchedule.lean) lists expected instruction heads for each operation independently of fieldGroups. Reviewers must check this pinned table. Equality of the lists of heads checks group count, order and literal opcodes. It leaves payload lengths and contents unchecked, including whether a decoder consumes each entire group. The checked constructor accepts operands from 0 through 15. An index counts keys after the first slot. The group for an invalid operand is empty, which logical validation, nesting and ZKIR binding reject.
+
+Full decoding also requires opcode coverage. The [replay decoder](../../../runtime/src/bin/noctium-replay/statement.rs) omits Log (0x09), Branch (0x12), Jmp (0x13), Concat (0x16) and 0x17. The Paused case in [StandardEvents](../../../examples/StandardEvents.lean) emits a push and Log. `pausedLog` checks the final group and the independent Log decoder on the singleton byte. This leaves the push payload and other instruction decoders outside the proof.
 
 ## Coverage in inventory order
 
@@ -20,7 +22,7 @@ The middle column quotes the [24 promises](../core-promises.txt). A text pin com
 | --- | --- | --- |
 | elaborateCompositePathWrite | Append a typed record write or reject a path outside a named record. | elaborateCompositePathWriteText selects record checks and term construction. |
 | Op.fields | Encode the transcript fields of one operation in ledger order. | fieldsBody flattens the groups. Order depends on fieldGroups. |
-| Op.fieldGroups | Return one transcript field group per native opcode in execution order. | checkpointGroup covers checkpoint 0xff. instructionOrder proves one group per scheduled opcode in order across the plan. Only group heads are compared. |
+| Op.fieldGroups | Return one transcript field group per native opcode in execution order. | checkpointGroup covers checkpoint 0xff. instructionOrder proves one group per scheduled opcode in order after successful lowerLedger. Only group heads are compared. |
 | pathWriteCompositeOps | Produce a keyed record insertion or reject an empty path or a depth above fifteen. | pathWriteCompositeOpsText selects split, depth and insertion. |
 | compositeWritePathOps | Return record write operations or reject a mismatched record type or field type sequence. | compositeWritePathOpsText selects type checks and the call. |
 | appendEffect | Extend the plan for one effect or return a lowering error. | appendCheckpoint covers only checkpoint. |
@@ -28,7 +30,7 @@ The middle column quotes the [24 promises](../core-promises.txt). A text pin com
 | lower | Return the validated logical plan for an entry or its diagnostic. | lowerBody checks projection only. A separate theorem, lower_validated, proves validation. |
 | nestPlan | Place logical operations in the contract root or report a layout error. | nestPlanBody copies the call and error location. guardsAligned proves an empty schedule or one slot per nested operation after successful ledger lowering. No guard identity claim. |
 | bindPublicGuarded | Emit an impact row with the given guard expression and ordered input wires. | bindPublicGuardedBody copies guard lowering and ordered inputs. |
-| lowerLedgerOperations | Reject a mismatched schedule or bind each opcode group under its operation guard. | ledgerOperationsBody copies the schedule check and group loop. Empty schedules and explicit absent guards mean true. |
+| lowerLedgerOperations | Reject an invalid operand or mismatched schedule, or bind each opcode group under its operation guard. | ledgerOperationsBody copies the schedule and operand checks and the group loop. Empty schedules and explicit absent guards mean true. |
 | lowerEntrypointBody | Emit the entry constraints and ledger transcript followed by the public return row. | entrypointBodyStages copies the lowering stages. |
 | lowerPrunedEntrypoint | Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. | prunedEntrypointBody assumes a pruned entry and copies the pipeline through producer validation. |
 | validateProduced | Return the original program only if the producer accepts the supplied expectation. | acceptedOriginal proves both directions of the success equivalence. |

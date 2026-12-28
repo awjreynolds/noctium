@@ -3578,7 +3578,7 @@ private def lowerListPath (schema : List (String × StateKind)) (state : EntryEf
       Types.CompositeType × List (String × Ty)) := do
   let (storage, sourceKeys) ← sourcePathParts path
   unless sourceKeys.length ≤ 13 do
-    throwErrorAt path "List paths support at most 13 map keys"
+    throwErrorAt path "List paths support at most 13 map keys in '{storage.getId}'"
   let treeSchema ← treeStateSchema schema storage
   let (keys, value) ← lowerMapPath state storage treeSchema sourceKeys
   let .«list» environment type := value
@@ -4147,7 +4147,7 @@ private def collectionResetTerm (path : TSyntax `nlpath) (storage : TSyntax `ide
   match value with
   | .counter => `(Noctium.Effect.counterReset $name $keys)
   | .«list» .. =>
-    unless keyCount ≤ 13 do throwErrorAt path "List paths support at most 13 map keys"
+    unless keyCount ≤ 13 do throwErrorAt path "List paths support at most 13 map keys in '{storage.getId}'"
     `(Noctium.Effect.listReset $name $keys)
   | .map .. | .set _ | .recordSet .. | .recordMapKey .. | .recordMapComposite .. =>
     `(Noctium.Effect.emptyMapPath $name $keys)
@@ -4559,12 +4559,12 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
   | "length" => elaborateListLength schema path destination depth state
   | "isEmpty" => do
     unless sourceKeys.length < 16 do
-      throwErrorAt path "map or set emptiness path exceeds the native index limit"
+      throwErrorAt path "map or set emptiness path exceeds the native index limit of 15 keys in '{storage.getId}'"
     let valueType ← statePathSchema schema storage
     let (keys, selected) ← lowerMapPath state storage valueType sourceKeys
     if let .«list» .. := selected then
       unless sourceKeys.length ≤ 13 do
-        throwErrorAt path "List paths support at most 13 map keys"
+        throwErrorAt path "List paths support at most 13 map keys in '{storage.getId}'"
       ensureFresh state.env destination
       let (updated, isZero) ← listLengthIsZero storage (← pathKeysTerm keys)
         "noctiumListEmptyLength" state
@@ -4584,7 +4584,7 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     bindReadName updated destination.getId.toString readName .bool
   | "size" => do
     unless sourceKeys.length < 16 do
-      throwErrorAt path "map or set size path exceeds the native index limit"
+      throwErrorAt path "map or set size path exceeds the native index limit of 15 keys in '{storage.getId}'"
     let valueType ← statePathSchema schema storage
     let (keys, selected) ← lowerMapPath state storage valueType sourceKeys
     unless selected.isCollection do
@@ -8668,7 +8668,10 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
               pure (valueSchema, valueTerm)
           match LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType parentTypes.length with
           | .ok _ => pure ()
-          | .error message => throwErrorAt state message
+          | .error message =>
+            if parentTypes.length > 13 then
+              throwErrorAt state "{message} for '{id.getId}' (limit 13 parent keys)"
+            throwErrorAt state message
           let valueSchema := parentTypes.reverse.foldl
             (fun value keyType => LedgerValueType.map keyType value) recordValueSchema
           let mut valueTerm := recordValueTerm

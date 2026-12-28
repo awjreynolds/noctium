@@ -147,3 +147,53 @@ private def nestedError (ops : List Impact.Op) : Option String :=
 #guard nestedError [.insert 1] == some "a root write does not start with its slot"
 
 end StateLayoutPaths
+
+namespace StateLayoutPaths
+
+private def acceptsPath (op : Impact.Op) : _root_.Bool :=
+  let plan : Impact.Plan := {operations := [op]}
+  (plan.nestRoot 1).isOk
+
+private def pathKeys (n : Nat) := List.replicate n (Impact.slotKey 3)
+
+#guard acceptsPath (.insert 15)
+#guard !(acceptsPath (.insert 16))
+#guard acceptsPath (.indexPath 0 Bool.true (pathKeys 15))
+#guard !(acceptsPath (.indexPath 0 Bool.true (pathKeys 16)))
+#guard acceptsPath (.indexRecordPath 0 .null [] (pathKeys 14))
+#guard !(acceptsPath (.indexRecordPath 0 .null [] (pathKeys 15)))
+#guard acceptsPath (.listPushFront 0 (pathKeys 13) .null [])
+#guard !(acceptsPath (.listPushFront 0 (pathKeys 14) .null []))
+#guard acceptsPath (.merkleTreeResetHistoryAt 0 4 (pathKeys 12))
+#guard !(acceptsPath (.merkleTreeResetHistoryAt 0 4 (pathKeys 13)))
+#guard (Impact.Op.insert 16).fields.isEmpty
+#guard (Impact.Op.indexPath 0 Bool.false (pathKeys 16)).fields.isEmpty
+
+private def atLimit (op : List Impact.Aligned → Impact.Op) (limit : Nat) : _root_.Bool :=
+  acceptsPath (op (pathKeys limit)) && !(acceptsPath (op (pathKeys (limit + 1))))
+
+#guard atLimit (fun keys => .numberedInsert 0 keys (Impact.slotKey 1) Bool.true) 14
+#guard atLimit (fun keys => .counterBound 0 keys .raiseTo (.ref "threshold")) 14
+#guard atLimit (fun keys => .merkleTreeInsertHashAt 0 4 Bool.true keys (.ref "hash")) 13
+#guard atLimit (fun keys => .merkleTreeInsertHashAt 0 4 Bool.false keys (.ref "hash")) 13
+#guard atLimit (fun keys => .merkleTreeInsertHashIndexAt 0 4 Bool.false keys (.ref "hash") (.ref "index")) 14
+#guard atLimit (fun keys => .merkleTreeResetAt 0 4 Bool.false keys Bool.false) 14
+#guard atLimit (.listPopFront 0) 14
+#guard atLimit (.listReset 0) 14
+#guard atLimit (.mapRemove 0) 15
+#guard atLimit (fun keys => .mapRemoveRecord 0 .null keys []) 14
+#guard atLimit (fun keys => .mapSize 0 keys (.ref "count")) 15
+#guard (Impact.operandGroup 3 16).isEmpty
+#guard (Impact.operandGroup 4 16).isEmpty
+#guard literals (Impact.operandGroup 3 15) == [0x3f]
+#guard literals (Impact.operandGroup 4 15) == [0x4f]
+
+private def checkedInsert (levels : Nat) : Except String Lean.Json := do
+  let some ep := ConstantKey.entrypoints.head? | throw "missing entrypoint"
+  Compiler.nativePlanJsonChecked .current ``ConstantKey ConstantKey.state none ep
+    {operations := [.insert levels]}
+
+#guard (checkedInsert 15).isOk
+#guard !(checkedInsert 16).isOk
+
+end StateLayoutPaths

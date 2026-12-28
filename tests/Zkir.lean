@@ -139,3 +139,8 @@ private def rejectsBinding (plan : Backend.Impact.Plan) : Bool :=
 #guard rejectsBinding longSchedule
 #guard emitted (lowerLedgerOperations {operations := [.dup]})
   r#"[{"op":"impact","guard":"0x01","inputs":["0x30"]}]"#
+
+#guard emitted (lowerLedgerOperations {operations := [.insert 15]})
+  r#"[{"op":"impact","guard":"0x01","inputs":["0x9f"]}]"#
+#guard emitted (lowerLedgerOperations {operations := [.insert 16]})
+  r#"[{"op":"noctium_invalid_lowering","message":"storage path at instruction 0 exceeds the native operand limit of 15"}]"#

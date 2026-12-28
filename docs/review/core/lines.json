@@ -40,7 +40,8 @@
       "8": "| some value => discard (constructorJsonChecked value)",
       "12": "let encoded ← stateJsonChecked declaration",
       "15": "discard (returnViewsJsonChecked ep.returnViews)",
-      "16": "pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)"
+      "16": "plan.checkOperands",
+      "17": "pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)"
     }
   },
   "compileArtifactsText": {

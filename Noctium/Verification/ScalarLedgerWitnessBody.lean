@@ -119,7 +119,8 @@ theorem completes_scalar_ledger_body (ctx : EvalContext) (hash : Hash)
     outputFrame.1 (outputs ++ values) readValues aliasWitness afterAliases aliasMeaning aliasInputs
     aliasAgreement sourceWithReads planAdmission frames suffixReadAliases readsPlain readsSeeded readIdentifiers
     (lower_plan_guard_members_validated declarations entry plan planAccepted) guardsTrue
-    (Impact.lower_aligned planAccepted) activity
+    (Impact.lower_aligned planAccepted)
+        (Impact.Plan.validate_operands (Impact.lower_validated _ _ _ planAccepted)) activity
     (lower_operation_group_members_validated declarations entry plan planAccepted) fieldsEvaluated
     returnsValid returnsEvaluated finalBudget
   exact ⟨completed.witness,

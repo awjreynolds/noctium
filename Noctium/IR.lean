@@ -634,7 +634,7 @@ def LedgerValueType.merkleTreePathConfig (schema : LedgerValueType)
 
 def LedgerValueType.counterPath (schema : LedgerValueType) (keys : List PathKey) :
     Except String Unit := do
-  if keys.length > 14 then throw "counter path exceeds the native insertion depth"
+  if keys.length > 14 then throw "counter path exceeds the native insertion depth (limit 14 keys)"
   if keys.isEmpty then
     unless schema == .counter do throw "counter operation requires a Counter value"
   else
@@ -655,7 +655,7 @@ def LedgerValueType.isCollection : LedgerValueType → Bool
 def LedgerValueType.entryParent (schema : LedgerValueType) (keys : List PathKey) :
     Except String LedgerValueType := do
   let some key := keys.getLast? | throw "map or set operation requires a key"
-  if keys.length > 14 then throw "map or set path exceeds the native insertion depth"
+  if keys.length > 14 then throw "map or set path exceeds the native insertion depth (limit 14 keys)"
   let parent ← schema.resolvePath (keys.take (keys.length - 1))
   let some expected := parent.collectionKey? | throw "entry path must select a map or set"
   unless key.ty == expected do throw "map or set key type mismatch"
@@ -966,7 +966,7 @@ def LedgerValueType.listElementFields (environment : Types.CompositeEnv)
 
 def LedgerValueType.listPath (schema : LedgerValueType) (keys : List PathKey) :
     Except String (Types.CompositeEnv × Types.CompositeType × List (String × Ty)) := do
-  if keys.length > 13 then throw "list path exceeds the native insertion depth"
+  if keys.length > 13 then throw "list path exceeds the native insertion depth (limit 13 keys)"
   let .list environment type ← schema.resolvePath keys
     | throw "list operation path must select a List value"
   let fields ← LedgerValueType.listElementFields environment type
@@ -1015,7 +1015,7 @@ def StateKind.isDefaultEmptyRoot : StateKind → Bool
 
 def StateKind.validateCollectionPath (kind : StateKind) (keys : List PathKey) :
     Except String Unit := do
-  if keys.length >= 16 then throw "collection path exceeds the native index limit"
+  if keys.length >= 16 then throw "collection path exceeds the native index limit of 15 keys"
   let some schema := kind.pathSchema | throw "path must select a Map or Set"
   let selected ← schema.resolvePath keys
   unless selected.isCollection do
@@ -1982,7 +1982,7 @@ private def resolveTreeState (decls : List StateDecl) (state : String)
   let some decl := decls.find? (·.name == state) | throw s!"unknown tree state '{state}'"
   let .tree schema := decl.kind | throw s!"state '{state}' is not a recursive map"
   if keys.isEmpty then throw "nested map path must contain at least one key"
-  if keys.length > 14 then throw "nested map path exceeds the native insertion depth"
+  if keys.length > 14 then throw s!"nested map path exceeds the native insertion depth for '{state}' (limit 14 keys)"
   schema.resolvePath keys
 
 private def resolveRecordSetFields (decls : List StateDecl) (state : String)
@@ -1991,7 +1991,7 @@ private def resolveRecordSetFields (decls : List StateDecl) (state : String)
     | throw s!"unknown record Set '{state}'"
   let .tree schema := declaration.kind
     | throw s!"state '{state}' is not a recursive map"
-  if keys.length > 13 then throw "record Set path exceeds the native insertion depth"
+  if keys.length > 13 then throw s!"record Set path exceeds the native insertion depth for '{state}' (limit 13 keys)"
   let selected ← if keys.isEmpty then pure schema else schema.resolvePath keys
   let .recordSet environment type := selected
     | throw s!"path does not select a typed record Set in '{state}'"
@@ -2006,7 +2006,7 @@ private def resolveRecordMapSchema (decls : List StateDecl) (state : String)
     | throw s!"unknown record-key Map '{state}'"
   let .tree schema := declaration.kind
     | throw s!"state '{state}' is not a recursive map"
-  if parentKeys.length > 13 then throw "record Map parent path exceeds the native insertion depth"
+  if parentKeys.length > 13 then throw s!"record Map parent path exceeds the native insertion depth for '{state}' (limit 13 keys)"
   schema.resolvePath parentKeys
 
 private def resolveRecordMap (decls : List StateDecl) (state : String)
@@ -2055,20 +2055,20 @@ private def resolveMerkleTreePath (decls : List StateDecl) (state : String)
     (keys : List PathKey) : Except String (Nat × Bool) := do
   let some decl := decls.find? (·.name == state) | throw s!"unknown MerkleTree state '{state}'"
   let .tree schema := decl.kind | throw s!"state '{state}' is not a recursive tree"
-  schema.merkleTreePathConfig keys
+  (schema.merkleTreePathConfig keys).mapError fun reason => s!"storage path '{state}': {reason}"
 
 private def resolveListState (decls : List StateDecl) (state : String)
     (keys : List PathKey) :
     Except String (Types.CompositeEnv × Types.CompositeType × List (String × Ty)) := do
   let some decl := decls.find? (·.name == state) | throw s!"unknown list state '{state}'"
   let .tree schema := decl.kind | throw s!"state '{state}' is not a recursive tree"
-  schema.listPath keys
+  (schema.listPath keys).mapError fun reason => s!"storage path '{state}': {reason}"
 
 private def validateCounterEffect (decls : List StateDecl) (state : String)
     (keys : List PathKey) : Except String Unit := do
   let some decl := decls.find? (·.name == state) | throw s!"unknown tree state '{state}'"
   let .tree schema := decl.kind | throw s!"state '{state}' is not a recursive tree"
-  schema.counterPath keys
+  (schema.counterPath keys).mapError fun reason => s!"storage path '{state}': {reason}"
 
 def uniqueNames (names : List String) : Bool := names.eraseDups.length == names.length
 
@@ -2988,7 +2988,7 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
       throw s!"memberPath requires a tree state; use readMember for the map '{state}'"
     let some schema := decl.kind.pathSchema
       | throw s!"state '{state}' is not a map or set"
-    discard (schema.entryParent keys)
+    discard ((schema.entryParent keys).mapError fun reason => s!"storage path '{state}': {reason}")
     pure [(destination, .bool)]
   | .memberRecordSet state destination keys values => do
     if !caps.stateMaps then throw "target lacks state maps"
@@ -3006,14 +3006,14 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     for key in keys do key.validate caps env
     let some decl := decls.find? (·.name == state)
       | throw s!"unknown map or set state '{state}'"
-    decl.kind.validateCollectionPath keys
+    (decl.kind.validateCollectionPath keys).mapError fun reason => s!"storage path '{state}': {reason}"
     pure [(destination, .bool)]
   | .mapSize state destination keys => do
     if !caps.stateMaps then throw "target lacks state maps"
     for key in keys do key.validate caps env
     let some decl := decls.find? (·.name == state)
       | throw s!"unknown map or set state '{state}'"
-    decl.kind.validateCollectionPath keys
+    (decl.kind.validateCollectionPath keys).mapError fun reason => s!"storage path '{state}': {reason}"
     pure [(destination, .uint (2 ^ 64 - 1))]
   | .counterRead state destination keys => do
     if !caps.stateMaps then throw "target lacks state maps"
@@ -3236,7 +3236,7 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     for key in keys do key.validate caps env
     let some decl := decls.find? (·.name == state)
       | throw s!"unknown map or set state '{state}'"
-    decl.kind.validateCollectionPath keys
+    (decl.kind.validateCollectionPath keys).mapError fun reason => s!"storage path '{state}': {reason}"
     pure []
   | .setInsert state keys => do
     if !caps.stateMaps then throw "target lacks state maps"
@@ -3245,7 +3245,7 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
       | throw s!"unknown set state '{state}'"
     let some schema := decl.kind.pathSchema
       | throw s!"state '{state}' is not a set"
-    let .set _ ← schema.entryParent keys
+    let .set _ ← (schema.entryParent keys).mapError fun reason => s!"storage path '{state}': {reason}"
       | throw "set insertion path must select a Set"
     pure []
   | .setInsertRecord state keys values | .removeRecordSet state keys values => do
@@ -3266,7 +3266,7 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
       | throw s!"unknown map or set state '{state}'"
     let some schema := decl.kind.pathSchema
       | throw s!"state '{state}' is not a map or set"
-    schema.removalPath keys
+    (schema.removalPath keys).mapError fun reason => s!"storage path '{state}': {reason}"
     pure []
 
 /-- Run source write gating before guard and operand validation. -/

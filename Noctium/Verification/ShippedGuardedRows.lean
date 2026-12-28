@@ -451,7 +451,7 @@ rows are all transcript rows. -/
 theorem Continues.lowerLedgerOperations {ctx : EvalContext} {types : TypeEnv}
     (implementation : HashAgreement ctx hash)
     (sourceAliases : AliasAgreement hash inputs normalAliases values) {plan : Impact.Plan}
-    (aligned : plan.Aligned)
+    (aligned : plan.Aligned) (checked : plan.checkOperands = .ok ())
     (fields : ∀ operation ∈ plan.operations, ∀ group ∈ operation.fieldGroups, ∀ field ∈ group,
       ScalarExpression field ∧ field.validate Capabilities.crypto types = .ok () ∧
         ∃ value, field.eval ctx values = .ok value)
@@ -459,7 +459,7 @@ theorem Continues.lowerLedgerOperations {ctx : EvalContext} {types : TypeEnv}
       guard.validate Capabilities.crypto types = .ok () ∧
       ∃ active, guard.eval ctx values = .ok active) :
     Continues hash inputs normalAliases values (Zkir.lowerLedgerOperations plan) := by
-  rw [Zkir.lowerLedgerOperations, ite_eq_left aligned]
+  rw [Zkir.lowerLedgerOperations, ite_eq_left aligned, checked]
   refine .forIn (fun item listed _ => .bind (.forIn (fun group inside _ => ?_) ()) fun _ =>
     .of_pure _) ()
   refine .bind (.mapM fun field present => ?_) fun operands =>
@@ -645,7 +645,8 @@ theorem guarded_body_complete (ctx : EvalContext) (hash : Hash)
       .bind (.lowerConstraints implementation sourceAliases planAdmission.planGuards
         (lower_plan_guard_members_validated declarations ep plan planAccepted) assertions) fun _ =>
       .bind (.lowerLedgerOperations (types := plan.typeEnvironment ep) implementation
-        sourceAliases (Impact.lower_aligned planAccepted) ?_ ?_) fun _ =>
+        sourceAliases (Impact.lower_aligned planAccepted)
+        (Impact.Plan.validate_operands (Impact.lower_validated _ _ _ planAccepted)) ?_ ?_) fun _ =>
         .returns implementation sourceAliases frames.returns planAdmission.returns returnsValid
           returnsEvaluated
     · obtain ⟨plain, identifier, ⟨value, scalarType, canonical, binding⟩, guards, defaults⟩ :=

@@ -28,37 +28,67 @@ theorem guardsAligned (state : List StateDecl) (ep : Entrypoint) (nested : Plan)
     nested.activityGuards = [] ∨ nested.activityGuards.length = nested.operations.length := by
   exact (lowerLedger_aligned ok).imp List.isEmpty_iff.mp id
 
-private theorem operationOrder (op : Op) :
-    op.fieldGroups.map List.head? = (instructionOpcodes op).map (fun n => some (Expr.native n)) := by
-  cases op <;> try rfl
-  case numberedInsert advance => cases advance <;> rfl
-  case counterBound bound _ => cases bound <;> rfl
-  case merkleTreeCheckRootAt history _ _ _ => cases history <;> rfl
-  case merkleTreeInsertHashAt history _ _ => cases history <;> rfl
-  case merkleTreeInsertHashIndexAt history _ _ _ => cases history <;> rfl
-  case merkleTreeResetAt keys _ => cases keys <;> rfl
-  case listReset keys => cases keys <;> rfl
-  case mapRemove keys => cases keys <;> rfl
-  case readTokenBalance query =>
-    cases query with
-    | exact => rfl
-    | compare less _ => cases less <;> rfl
-  case blockTimeCompare before _ => cases before <;> rfl
+private inductive Scheduled : List (List Scalar) → List Nat → Prop where
+  | nil : Scheduled [] []
+  | literal {n payload groups codes} : Scheduled groups codes →
+      Scheduled ((.native n :: payload) :: groups) (n :: codes)
+  | operand {family operand payload groups codes} : Scheduled groups codes →
+      Scheduled (operandGroup family operand payload :: groups)
+        ((16 * family.val + operand) :: codes)
 
-theorem instructionOrder (plan : Plan) :
+private theorem Scheduled.order {groups codes} (scheduled : Scheduled groups codes)
+    (valid : ∀ group ∈ groups, group ≠ []) :
+    groups.map List.head? = codes.map (fun n => some (Expr.native n)) := by
+  induction scheduled with
+  | nil => rfl
+  | literal tail ih =>
+    exact congrArg (List.cons _) (ih fun group inside => valid group (List.mem_cons_of_mem _ inside))
+  | @operand family operand payload groups codes tail ih =>
+    have nonempty := valid _ List.mem_cons_self
+    have rest := ih fun group inside => valid group (List.mem_cons_of_mem _ inside)
+    simp only [List.map_cons, rest]
+    unfold operandGroup at nonempty ⊢
+    split
+    · rfl
+    · simp_all
+
+private theorem operationOrder (op : Op) : Scheduled op.fieldGroups (instructionOpcodes op) := by
+  cases op
+  case' indexPath path _ => cases path
+  case' numberedInsert advance => cases advance
+  case' counterBound bound _ => cases bound
+  case' merkleTreeCheckRootAt history _ _ _ => cases history
+  case' merkleTreeInsertHashAt history _ _ => cases history
+  case' merkleTreeInsertHashIndexAt history _ _ _ => cases history
+  case' merkleTreeResetAt keys _ => cases keys
+  case' listReset keys => cases keys
+  case' mapRemove keys => cases keys
+  case' readTokenBalance query =>
+    cases query
+    case' compare less _ => cases less
+  case' blockTimeCompare before _ => cases before
+  all_goals
+    repeat' first | exact .nil | apply Scheduled.literal | apply Scheduled.operand
+
+theorem instructionOrder (state : List StateDecl) (ep : Entrypoint) (plan : Plan)
+    (lowered : lowerLedger state ep = .ok plan) :
     plan.fieldGroups.map List.head? =
       (plan.operations.flatMap instructionOpcodes).map (fun n => some (Expr.native n)) := by
-  unfold Plan.fieldGroups
+  have nonempty := Plan.groups_nonempty (lowerLedger_operands lowered)
+  unfold Plan.fieldGroups at nonempty ⊢
+  revert nonempty
   induction plan.operations with
-  | nil => rfl
-  | cons op rest ih => simp only [List.flatMap_cons, List.map_append, operationOrder, ih]
+  | nil => exact fun _ => rfl
+  | cons op rest ih =>
+    intro nonempty
+    simp only [List.flatMap_cons, List.map_append] at nonempty ⊢
+    rw [(operationOrder op).order (fun g h => nonempty g (List.mem_append_left _ h)),
+      ih (fun g h => nonempty g (List.mem_append_right _ h))]
 
-theorem oversizedInsert (ctx : EvalContext) (env : EvalEnv) (large : 256 < ctx.modulus) :
-    ∃ group ∈ (Op.insert 112).fieldGroups,
-      ∃ n : Nat, group.mapM (fun field => field.eval ctx env) = .ok [n] ∧ 255 < n := by
-  refine ⟨[.native 256], by exact List.mem_cons_self, 256, ?_, by decide⟩
-  simp [Expr.eval, large]
-  rfl
+theorem pausedLog (payload : Expr (.bytes EventKind.paused.payloadSize)) :
+    (Op.emitEvent .paused payload).fieldGroups.drop 1 = [[.native 0x09]] ∧
+    decodeLog [0x09] = some [] := by
+  exact ⟨rfl, rfl⟩
 
 end Noctium.Backend.Impact
 
@@ -104,11 +134,14 @@ theorem bindPublicGuardedBody (guard : Expr .bool) (values : List String) :
 
 theorem ledgerOperationsBody (plan : Impact.Plan) :
     lowerLedgerOperations plan =
-      if plan.Aligned then do
-        for (op, index) in plan.operations.zipIdx do
-          let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
-          for fields in op.fieldGroups do
-            bindPublicGuarded guard (← fields.mapM lowerExpr)
+      if plan.Aligned then
+        match plan.checkOperands with
+        | .error message => emit "noctium_invalid_lowering" [("message", toJson message)]
+        | .ok () => do
+            for (op, index) in plan.operations.zipIdx do
+              let guard := ((plan.activityGuards[index]?).getD none).getD (.bool Bool.true)
+              for fields in op.fieldGroups do
+                bindPublicGuarded guard (← fields.mapM lowerExpr)
       else emit "noctium_invalid_lowering" [("message", toJson "native activity guard schedule length mismatch")] := rfl
 
 theorem entrypointBodyStages (ep : Entrypoint) (plan : Impact.Plan) :

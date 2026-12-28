@@ -63,7 +63,7 @@ private theorem operation_fields_valid_of_groups (types : TypeEnv)
   exact validated operation.fields groupMember field member
 
 private theorem operation_field_admitted_of_validated (types : TypeEnv)
-    (operation : Impact.Op)
+    (operation : Impact.Op) (nonempty : operation.fields ≠ [])
     (valid : ∀ field ∈ operation.fields,
       field.validate Capabilities.crypto types = .ok ()) :
     GenericStateOps.FieldAdmitted operation := by
@@ -79,11 +79,10 @@ private theorem operation_field_admitted_of_validated (types : TypeEnv)
       simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields]
     exact native_validation_bound types slot (valid (.native slot) slotMember)
   | insert levels =>
-    have opcodeMember : (Expr.native (0x90 + levels) : Impact.Scalar) ∈
-        (Impact.Op.insert levels).fields := by
-      simp [Impact.Op.fields, Impact.Op.fieldGroups]
-    exact native_validation_bound types (0x90 + levels)
-      (valid (.native (0x90 + levels)) opcodeMember)
+    show levels < 16
+    apply Classical.byContradiction
+    intro invalid
+    exact nonempty (by simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.operandGroup, invalid])
   | _ => simp [GenericStateOps.FieldAdmitted]
 
 private theorem evalFields_member (ctx : EvalContext) (env : EvalEnv)
@@ -145,7 +144,10 @@ private theorem suffix_group_fields_evaluate (ctx : EvalContext) (env : EvalEnv)
   subst group
   have fieldsValid := operation_fields_valid_of_groups types operation operationSupported
     (fun group groupMember => validated operation nextMember group groupMember)
-  have fieldAdmitted := operation_field_admitted_of_validated types operation fieldsValid
+  have nonempty : operation.fields ≠ [] := by
+    intro empty
+    simp [empty] at fieldMember
+  have fieldAdmitted := operation_field_admitted_of_validated types operation nonempty fieldsValid
   obtain ⟨native, nativeEval⟩ := evaluated operation member
   exact eval_fields_of_evalOp ctx env operation native modulus fieldAdmitted nativeEval
     field fieldMember
