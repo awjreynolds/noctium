@@ -2855,7 +2855,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "634895d37d2c5152e8282c7202fe11843b1118d4fe292cf3341800e624333d00"
+      "digest": "b46173576e34b7d6aed88db6262e79ba5b05451703252d4e57c558120307374d"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
