@@ -2,7 +2,11 @@
 
 Start with [EffectCallExact.lean](EffectCallExact.lean): it holds the [main theorem](../docs/compiler.md#the-main-theorem).
 
-`lake build` does not check these files. Each script below compiles the files that it needs, and most first make the circuits that the proofs read. Proofs may import the library, `examples/` and `tests/`. The compiler imports none of them.
+Run `lake build Proofs` at the repository root for every proof and its imports. Plain `lake build` skips these files. For one theorem, run `lake script run proof proofs.PrivateClaim` or run `lake script run proof proofs.EffectCallExact`. The [runner](../scripts/check-unrun-lean.py) writes fresh modules and preserves relative source positions.
+
+For readers of `NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR`, the target emits fresh ledger and witness files for [ConfidentialToken](../examples/openzeppelin/ConfidentialToken.lean). The [registration tests](../tests/Verification.lean#L75) expect warnings for two unfinished proofs.
+
+Keep running the scripts below for artifact and axiom checks. Proofs import the library, `examples/` and `tests/`. The compiler imports no proofs.
 
 | Subject | Files | One theorem | Its script |
 | --- | --- | --- | --- |

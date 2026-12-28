@@ -127,6 +127,17 @@ class UnrunLeanTests(unittest.TestCase):
         files = ["Noctium.lean", "Noctium/A.lean", "Noctium/Deep/B.lean", "Noctium/notes.md"]
         self.assertEqual(check.library_modules(files), ["Noctium.A", "Noctium.Deep.B"])
 
+    def test_selected_sources_must_each_have_a_compile_job(self):
+        files = {"tests/First.lean": "", "tests/Second.lean": "import tests.First\n",
+                 "proofs/Last.lean": ""}
+        _, graph = self.unrun(files)
+        jobs = check.jobs_for(list(files), graph)
+        for job in jobs:
+            with self.subTest(missing=job), mock.patch.object(check, "ROOT", self.root), \
+                    mock.patch.object(check, "jobs_for", return_value={k: v for k, v in jobs.items() if k != job}):
+                with self.assertRaisesRegex(ValueError, job[1]):
+                    check.check_selected(list(files))
+
     def test_all_selects_named_files_but_not_prepared_ones(self):
         compiled = {"tests/A.lean", "proofs/B.lean", "examples/C.lean", "scripts/proofs/D.lean",
                     "sdk/web/tests/E.lean"}
@@ -142,8 +153,13 @@ class UnrunLeanTests(unittest.TestCase):
         }
         unmet = {name: names - {check.TOKEN_FIXTURE} for name, names in needs.items()}
         counter = "scripts/proofs/CounterArtifactReaders.lean"
+        grammar = "scripts/LanguageKinds.lean"
         self.assertEqual({name: names for name, names in unmet.items() if names},
-                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}})
+                         {counter: {"NOCTIUM_COUNTER_ARTIFACTS"}, grammar: {"NOCTIUM_LANGUAGE_SOURCES"}})
+        self.assertEqual(
+            [line.strip() for line in (check.ROOT / grammar).read_text().splitlines() if "IO.getEnv" in line],
+            ['if let some paths ← IO.getEnv "NOCTIUM_LANGUAGE_SOURCES" then'],
+        )
         self.assertEqual(
             [line.strip() for line in (check.ROOT / counter).read_text().splitlines() if "IO.getEnv" in line],
             ['if let some dir ← IO.getEnv "NOCTIUM_COUNTER_ARTIFACTS" then checkCounterArtifacts dir'],

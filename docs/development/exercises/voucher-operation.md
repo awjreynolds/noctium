@@ -18,7 +18,7 @@ Complete the circuit and the entrypoint `redeem` so that:
   `remaining` fails;
 - nothing else changes, and the call returns no output.
 
-The code must stay private. The [language page](../../guide/cheat-sheet.md) covers
+The code must stay private. The [language page](../../language.md) covers
 constraints, guards and unsigned arithmetic.
 
 ## 2. Try it
