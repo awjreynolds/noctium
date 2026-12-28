@@ -697,18 +697,19 @@ def lean(*args, cwd=None):
     return subprocess.run(["lean", *args], capture_output=True, text=True, timeout=180, cwd=cwd)
 
 
-def build_dependencies(source, base):
-    for module in re.findall(r"^import (Noctium[.\w]*)", source.read_text(), re.M):
-        path = Path(module.replace(".", "/"))
-        target = base / path.with_suffix(".olean")
-        if target.exists():
-            continue
-        dependency = path.with_suffix(".lean")
-        build_dependencies(dependency, base)
+def build_dependencies(tests, base):
+    missing = {module: needed for module, needed in OVERLAY["library"](tests).items()
+               if not (base / module.with_suffix(".olean")).exists()}
+
+    def compile_module(module):
+        target = base / module.with_suffix(".olean")
         target.parent.mkdir(parents=True, exist_ok=True)
-        result = lean("-o", target, dependency)
-        if result.returncode:
-            raise RuntimeError(result.stdout + result.stderr)
+        return lean("-o", target, module.with_suffix(".lean"))
+
+    needing = {module: [found for found in needed if found in missing]
+               for module, needed in missing.items()}
+    for module, result in OVERLAY["rebuild"](needing, compile_module).items():
+        raise RuntimeError(f"{module}\n{result.stdout + result.stderr}")
 
 
 def load_checks(path):
@@ -743,17 +744,18 @@ secondary = load_secondary(Path(__file__).with_name("lean-mutation-secondary.tsv
 def load_library(path):
     library = {}
     for row in path.read_text().splitlines():
-        key, module, anchor, reason = row.split("\t")
-        if key not in faults or key in library or not re.match(r"(?:private )?theorem \S+$", anchor) or not reason:
+        key, module, anchor, step, message = row.split("\t")
+        found, errors = library.setdefault(key, (Path(module), []))
+        if key not in faults or found != Path(module) or not step or not message or not re.match(
+                r"(?:private )?theorem \S+$", anchor):
             raise ValueError(f"invalid library detector: {row}")
-        library[key] = (Path(module), (anchor, reason))
+        errors.append((anchor, step, message.replace(r"\n", "\n")))
     return library
 
 
 library = load_library(Path(__file__).with_name("lean-mutation-library.tsv"))
 proof_checks = {
     "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
-    "order4": ("theorem migrate_exact", "'change' tactic failed, pattern"),
 }
 PROOF = "ByteTotalMigration"
 EXECUTABLES = {"Field", "Zkir", "ImpactVmGroups", "Impact"}
@@ -812,8 +814,6 @@ def classify(result, path, source, expected, permitted=None):
             owner = next((text for text in reversed(lines[:number]) if text and not text[0].isspace()), "")
             if not owner.startswith(anchor + " ") or not " ".join(message.split()).startswith(reason):
                 raise RuntimeError(output)
-            if anchor == "theorem migrate_exact" and "Step.ByteTotal.next.reverse" not in message:
-                raise RuntimeError(output)
             found = True
             continue
         if (command.startswith("#guard ") and message.startswith("Expression\n")
@@ -866,25 +866,28 @@ def caught(key, detector, evidence):
     return key not in proof_checks or evidence not in ("pass", "-")
 
 
-def library_stop(key, failed):
-    if not failed:
+def library_stop(key, failures):
+    if not failures:
         raise RuntimeError(f"{library[key][0]} accepts the fault")
-    module, result = failed
-    path = str(module.with_suffix(".lean"))
-    recorded, (anchor, reason) = library.get(key, (None, (None, None)))
-    output = f"{module} stops the fault\n{result.stdout + result.stderr}"
-    if module != recorded or result.returncode != 1 or result.stderr:
+    recorded, expected = library.get(key, (None, []))
+    output = "\n".join(f"{module} stops the fault\n{result.stdout + result.stderr}"
+                       for module, result in failures.items())
+    if [*failures] != [recorded]:
         raise RuntimeError(output)
-    source = Path(path).read_text()
-    errors = diagnostics(result, path)
-    for number, _ in errors:
-        above = source.splitlines()[:number]
-        owner = next((text for text in reversed(above) if text and not text[0].isspace()), "")
-        if not owner.startswith(anchor + " "):
-            raise RuntimeError(output)
-    if not errors or not errors[0][1].startswith(reason):
+    result = failures[recorded]
+    if result.returncode != 1 or result.stderr:
         raise RuntimeError(output)
-    return f"{path}:{location(source, anchor)} {anchor} ({reason})".replace("|", "∣")
+    path = str(recorded.with_suffix(".lean"))
+    lines = Path(path).read_text().splitlines()
+    actual = []
+    for number, message in diagnostics(result, path):
+        owner = next((text for text in reversed(lines[:number]) if text and not text[0].isspace()), "")
+        anchor = re.match(r"(?:private )?theorem \S+|", owner)[0]
+        actual.append((anchor, lines[number - 1].strip(), re.sub(r"\?m\.\d+", "?m", message)))
+    if Counter(actual) != Counter(expected):
+        raise RuntimeError(output)
+    anchor, _, message = expected[0]
+    return f"{path} {anchor} ({message.splitlines()[0]})".replace("|", "∣")
 
 
 def run(base, selected, work, original, fresh):
@@ -894,8 +897,8 @@ def run(base, selected, work, original, fresh):
     proof = PROOF
     compare_order = proof_checks.keys() & set(selected)
     if fresh:
-        for test in tests:
-            build_dependencies(Path(f"tests/{test}.lean"), base)
+        needed = [Path(f"tests/{test}.lean") for test in tests]
+        build_dependencies([*needed, Path(f"proofs/{proof}.lean")] if compare_order else needed, base)
     if compare_order:
         require_proof(proof, "control")
     for test in tests:

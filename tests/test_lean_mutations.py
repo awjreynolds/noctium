@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 import runpy
@@ -5,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -74,36 +76,77 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         return {path.relative_to(folder): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
 
     def test_a_copied_value_is_rebuilt_across_module_folders(self):
-        row, state, front = map(Path, ("Noctium/Row/Print", "Noctium/Backend/State", "Noctium/Front"))
+        row, state = Path("Noctium/Row/Print"), Path("Noctium/Backend/State")
         texts = {
             row: '@[inline] def name := "cond_select"\n',
-            state: "import Noctium.Row.Print\n@[noinline] def written := name\n",
-            front: "import Noctium.Backend.State\n@[noinline] def shown := written\n",
+            state: "import  Noctium.Row.Print\n@[noinline] def written := name\n",
         }
-        with tempfile.TemporaryDirectory() as directory:
-            root, base, work = (Path(directory).resolve() / name for name in ("source", "base", "work"))
-            (root / "tests").mkdir(parents=True)
+        header = "import Noctium.Row.Print\nimport  Noctium.Backend.State\n"
+        with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
+            root, base = Path(directory).resolve(), Path(directory).resolve() / "base"
+            shutil.copy(SCRIPT.parents[1] / "lean-toolchain", root)
+            (root / "tests").mkdir()
             for module, text in texts.items():
                 (root / module.parent).mkdir(parents=True, exist_ok=True)
                 (root / module.with_suffix(".lean")).write_text(text)
                 result = self.compile(root, base, module)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            suite = root / "tests/Suite.lean"
-            suite.write_text('import Noctium.Front\n#guard shown == "cond_select"\n')
+            old, new = Path("tests/Old.lean"), Path("tests/New.lean")
+            old.write_text(header + '#guard written == "cond_select"\n')
+            new.write_text(header + '#guard written == "select"\n')
             before = self.contents(base)
-            with patch.dict(overlay["between"].__globals__,
-                            imports=lambda path, read=overlay["imports"]: read(root / path)):
-                needing = overlay["between"](row, [suite])
-            self.assertEqual(needing, {state: [], front: [state]})
-            for rebuilt, status in (({}, 0), (needing, 1)):
-                library = work / str(status)
+            needing = overlay["between"](row, [old])
+            self.assertEqual(needing, {state: []})
+            (root / row.with_suffix(".lean")).write_text(texts[row].replace("cond_select", "select"))
+            for rebuilt, accepted, refused in (({}, old, new), (needing, new, old)):
+                library = root / accepted.stem
                 overlay["overlay"](base, library, {row, *rebuilt})
-                (root / row.with_suffix(".lean")).write_text(texts[row].replace("cond_select", "select"))
                 self.assertEqual(self.compile(root, library, row).returncode, 0)
-                self.assertIsNone(overlay["rebuild"](rebuilt, lambda module: self.compile(root, library, module)))
-                checked = self.compile(root, library, Path("tests/Suite"))
-                self.assertEqual(checked.returncode, status, checked.stdout + checked.stderr)
+                self.assertEqual(overlay["rebuild"](
+                    rebuilt, lambda module: self.compile(root, library, module)), {})
+                result = self.compile(root, library, accepted.with_suffix(""))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                result = self.compile(root, library, refused.with_suffix(""))
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout.count("error:"), 1, result.stdout)
+                self.assertIn("did not evaluate to `true`", result.stdout)
             self.assertEqual(self.contents(base), before)
+
+    def test_every_header_that_lean_reads_is_followed(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
+            Path("Noctium").mkdir()
+            Path("Noctium/Row.lean").write_text("")
+            suite = Path("Suite.lean")
+            for header in ("import Noctium.Row", "import  Noctium.Row", "import Noctium.Row -- why",
+                           "/- first -/ import Lean import Noctium.Row", "import\n  Noctium.Row",
+                           "import «Noctium».Row"):
+                with self.subTest(header=header):
+                    suite.write_text(header + "\n")
+                    self.assertEqual([*overlay["library"]([suite])], [Path("Noctium/Row")])
+            for header, refusal in (("import Noctium.Lost", "Noctium/Lost, which is no module"),
+                                    ("import Support", "Support, which is no module"),
+                                    ("import\tNoctium.Row", "a tab after import"),
+                                    ("import (", "expected")):
+                with self.subTest(header=header), self.assertRaisesRegex(ValueError, refusal):
+                    suite.write_text(header + "\n")
+                    overlay["library"]([suite])
+
+    def test_a_fresh_base_uses_the_same_reader(self):
+        built = []
+
+        def compiler(*args):
+            built.append(Path(args[-1]))
+            return subprocess.CompletedProcess([], 0)
+
+        with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory), patch.dict(
+            catalog["build_dependencies"].__globals__, lean=compiler
+        ):
+            Path("Noctium").mkdir()
+            Path("Noctium/Row.lean").write_text("")
+            Path("Noctium/State.lean").write_text("import  Noctium.Row\n")
+            Path("Suite.lean").write_text("import  Noctium.State\n")
+            catalog["build_dependencies"]([Path("Suite.lean")], Path("base"))
+        self.assertEqual(built, [Path("Noctium/Row.lean"), Path("Noctium/State.lean")])
 
     def test_every_module_between_a_fault_and_its_suite_is_rebuilt_in_order(self):
         suites = catalog["suites"] | catalog["frontend_suites"]
@@ -122,11 +165,17 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
     def rebuild_all(self, base, root, changed, suite, modules):
         needing = overlay["between"](changed, [Path(f"tests/{suite}.lean")])
+        for module, needed in needing.items():
+            source = module.with_suffix(".lean")
+            direct = overlay["imports"]([source])[source]
+            self.assertEqual(needed, [found for found in direct if found in needing])
+            self.assertTrue(needed or changed in direct)
         overlay["overlay"](base, root, {changed, *needing})
         built = [changed]
 
         def compile_module(needed):
-            for found in overlay["imports"](needed.with_suffix(".lean")):
+            source = needed.with_suffix(".lean")
+            for found in overlay["imports"]([source])[source]:
                 self.assertTrue(found in built or found not in needing)
             built.append(needed)
             target = root / needed.with_suffix(".olean")
@@ -135,23 +184,41 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             return subprocess.CompletedProcess([], 0)
 
         with patch.dict(overlay["rebuild"].__globals__, JOBS=1):
-            self.assertIsNone(overlay["rebuild"](needing, compile_module))
+            self.assertEqual(overlay["rebuild"](needing, compile_module), {})
         self.assertEqual({*built}, {changed, *needing})
         for module in {*modules} - {changed}:
             target = root / module.with_suffix(".olean")
             self.assertEqual(target.resolve().is_relative_to(root.resolve()), module in needing)
             self.assertTrue(target.exists())
 
-    def test_a_rebuild_reports_the_module_that_fails(self):
-        first, second, third = map(Path, ("First", "Second", "Third"))
-        compiled = []
+    def test_a_rebuild_reports_every_failure_in_either_order(self):
+        proof, crash, later, other = map(Path, ("Proof", "Crash", "Later", "Other"))
+        needing = {proof: [], crash: [], later: [proof], other: [crash]}
+        status = {proof: 1, crash: 139, later: 0, other: 0}
+        for first, second in ((proof, crash), (crash, proof)):
+            with self.subTest(first=first):
+                ended = {module: threading.Event() for module in needing}
+                compiled = []
 
-        def compile_module(module):
-            compiled.append(module)
-            return subprocess.CompletedProcess([], int(module == second), "", "refused")
+                def compile_module(module):
+                    compiled.append(module)
+                    if module == second:
+                        self.assertTrue(ended[first].wait(10))
+                    ended[module].set()
+                    return subprocess.CompletedProcess([], status[module], "", "")
 
-        failed, result = overlay["rebuild"]({first: [], second: [first], third: [second]}, compile_module)
-        self.assertEqual((failed, result.stderr, compiled), (second, "refused", [first, second]))
+                failures = overlay["rebuild"](needing, compile_module)
+                self.assertEqual([*failures], [proof, crash])
+                self.assertEqual({*compiled}, {proof, crash})
+
+    def test_a_failure_does_not_hide_a_module_that_starts_later(self):
+        proof, first, crash = map(Path, ("Proof", "First", "Crash"))
+        for jobs in (1, 2):
+            with self.subTest(jobs=jobs), patch.dict(overlay["rebuild"].__globals__, JOBS=jobs):
+                failures = overlay["rebuild"](
+                    {proof: [], first: [], crash: [first]},
+                    lambda module: subprocess.CompletedProcess([], {proof: 1, crash: 139}.get(module, 0)))
+                self.assertEqual([*failures], [proof, crash])
 
     def test_a_fault_stops_or_reaches_its_suite_after_the_rebuild(self):
         changed = Path("Noctium/Disclosure")
@@ -191,31 +258,79 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             if not refused:
                 self.assertEqual({*events[2:-2]}, needing)
 
-    def test_a_library_stop_needs_its_recorded_theorem_and_reason(self):
-        stop = catalog["library_stop"]
-        key, (module, (anchor, reason)) = "bounds1", catalog["library"]["bounds1"]
-        path = str(module.with_suffix(".lean"))
-        line = catalog["location"](Path(path).read_text(), anchor)
+    def library_result(self, key, *extra, status=1, stderr="", change=lambda number, step, text: (number, text)):
+        module, errors = catalog["library"][key]
+        lines = module.with_suffix(".lean").read_text().splitlines()
+        rows = []
+        for anchor, step, message in errors:
+            start = next(number for number, line in enumerate(lines) if line.startswith(anchor + " "))
+            number = next(number for number in range(start, len(lines)) if lines[number].strip() == step) + 1
+            rows.append(change(number, step, message.replace("?m", "?m.7")))
+        text = "\n".join(json.dumps({"severity": "error", "fileName": str(module.with_suffix(".lean")),
+                                     "pos": {"line": number}, "data": message}) for number, message in [*rows, *extra])
+        return module, subprocess.CompletedProcess([], status, text, stderr)
 
-        def result(*errors, status=1, stderr=""):
-            text = "\n".join(json.dumps({"severity": "error", "fileName": path, "pos": {"line": number},
-                                         "data": message}) for number, message in errors)
-            return subprocess.CompletedProcess([], status, text, stderr)
+    def test_each_library_stop_needs_its_exact_errors(self):
+        stop, table = catalog["library_stop"], catalog["library"]
+        self.assertEqual(len(table), 8)
+        for key, (module, errors) in table.items():
+            source = module.with_suffix(".lean").read_text().splitlines()
+            head = next(number for number, line in enumerate(source, 1) if line.startswith(errors[0][0] + " "))
+            unrelated = (head, "unknown identifier")
+            goal = {"⊢": "⊢ True ∧", "\n  True\n": "\n  False\n", "migration.next": "migration.prior",
+                    "width ≤ written": "written ≤ width",
+                    "≤ number": "< number"}
 
-        self.assertIn(anchor, stop(key, (module, result((line + 1, reason), (line + 2, "another reason")))))
-        stopped = f"{module} stops the fault"
-        for name, failed, refusal in (
-            (key, None, f"{module} accepts the fault"),
-            (key, (module, result()), stopped),
-            (key, (module, result((line + 1, "timeout"))), stopped),
-            (key, (module, result((line + 1, reason), (1, reason))), stopped),
-            (key, (module, result((line + 1, reason), status=134)), stopped),
-            (key, (module, result((line + 1, reason), stderr="crash")), stopped),
-            (key, (Path("Noctium/Compiler"), result((line + 1, reason))), "Noctium/Compiler stops"),
-            ("bounds5", (module, result((line + 1, reason))), stopped),
-        ):
-            with self.subTest(name=name, failed=failed), self.assertRaisesRegex(RuntimeError, refusal):
-                stop(name, failed)
+            def swap(number, step, text):
+                old = next(old for old in goal if old in text)
+                return number, text.replace(old, goal[old], 1)
+
+            others = [other for other in table if table[other][1] != errors]
+            self.assertEqual(len(others), len(table) - 1)
+            refused = {
+                "moved": self.library_result(key, change=lambda number, step, text: (number + 1, text)),
+                "on a parameter": self.library_result(key, change=lambda number, step, text: (head + 1, text)),
+                "another goal": self.library_result(key, change=swap),
+                "only the first line": self.library_result(
+                    key, change=lambda number, step, text: (number, text.splitlines()[0])),
+                "one more error": self.library_result(key, unrelated),
+                "crash": self.library_result(key, status=139),
+                "stderr": self.library_result(key, stderr="warning"),
+                "no error": (module, subprocess.CompletedProcess([], 1, "", "")),
+                "another module": (Path("Noctium/Compiler"), self.library_result(key)[1]),
+                **{f"the errors of {other}": self.library_result(other) for other in others},
+            }
+            with self.subTest(key=key):
+                self.assertIn(errors[0][0], stop(key, dict([self.library_result(key)])))
+                with self.assertRaisesRegex(RuntimeError, "accepts the fault"):
+                    stop(key, {})
+            for name, failure in refused.items():
+                with self.subTest(key=key, name=name), self.assertRaisesRegex(RuntimeError, "stops the fault"):
+                    stop(key, dict([failure]))
+            for crash in (Path("Noctium/Frontend/Core"), Path("Noctium/Backend/Migration")):
+                failures = dict([self.library_result(key), (crash, subprocess.CompletedProcess([], 139, "", ""))])
+                with self.subTest(key=key, crash=crash), self.assertRaisesRegex(RuntimeError, "stops the fault"):
+                    stop(key, failures)
+        with self.assertRaisesRegex(RuntimeError, "stops the fault"):
+            stop("bounds5", dict([self.library_result("bounds1")]))
+
+    def test_a_listed_stop_is_credited_without_its_suite(self):
+        module, stopped = self.library_result("order4")
+        lines = []
+
+        def compiler(*args):
+            Path(args[args.index("-o") + 1]).write_text("rebuilt")
+            return stopped if Path(args[-1]) == module.with_suffix(".lean") else subprocess.CompletedProcess([], 0)
+
+        check = Mock(return_value="pass")
+        run = catalog["run"]
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ), patch(
+            "builtins.print", lambda *text, **_: lines.append(" ".join(map(str, text)))
+        ), patch.dict(run.__globals__, lean=compiler, check=check):
+            (Path(directory) / "base").mkdir()
+            run(Path(directory, "base"), ["order4"], directory, None, False)
+        self.assertEqual([call.kwargs for call in check.call_args_list], [{}, {}])
+        self.assertEqual(sum(line.startswith("order4 | Migration:") and "run_twice_fails" in line for line in lines), 1)
 
     def test_a_recorded_library_stop_that_no_longer_happens_fails_the_run(self):
         def compiler(*args):
@@ -235,11 +350,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
     def test_every_recorded_library_stop_lies_before_its_suite(self):
         suites = catalog["suites"] | catalog["frontend_suites"]
-        for key, (module, (anchor, _)) in catalog["library"].items():
+        for key, (module, errors) in catalog["library"].items():
             with self.subTest(key=key):
                 changed = Path("Noctium", catalog["faults"][key][0])
                 self.assertIn(module, overlay["between"](changed, [Path(f"tests/{suites[key]}.lean")]))
-                catalog["location"](module.with_suffix(".lean").read_text(), anchor)
+                for anchor, _, _ in errors:
+                    catalog["location"](module.with_suffix(".lean").read_text(), anchor)
 
     def test_a_suite_that_does_not_import_the_changed_module_is_refused(self):
         with self.assertRaisesRegex(ValueError, "tests/Field.lean does not import Noctium/Claim"):
@@ -255,7 +371,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            shutil.copytree("Noctium", root / "Noctium")
+            (root / "Noctium").mkdir()
+            for item in Path("Noctium").iterdir():
+                if item.name != "Claim.lean":
+                    (root / "Noctium" / item.name).symlink_to(item.resolve())
             (root / "tests").mkdir()
             shutil.copy("tests/Field.lean", root / "tests")
             (root / "Noctium/Claim.lean").write_text("")
@@ -341,12 +460,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual(check.call_args.kwargs, {})
 
     def test_order_requires_both_checks(self):
-        for key in ("order3", "order4"):
-            with self.subTest(key=key):
-                self.assertTrue(catalog["caught"](key, "guard", "proof"))
-                self.assertFalse(catalog["caught"](key, "pass", "proof"))
-                self.assertFalse(catalog["caught"](key, "guard", "pass"))
-                self.assertFalse(catalog["caught"](key, "guard", "-"))
+        self.assertTrue(catalog["caught"]("order3", "guard", "proof"))
+        self.assertFalse(catalog["caught"]("order3", "pass", "proof"))
+        self.assertFalse(catalog["caught"]("order3", "guard", "pass"))
+        self.assertFalse(catalog["caught"]("order3", "guard", "-"))
 
     def test_proof_requires_the_named_theorem_and_reason(self):
         source = "theorem entrypoint_effects : A := by\n  rfl\ntheorem impact_operations : B := by\n  rfl"
