@@ -8,9 +8,9 @@ Steps A and B are those of `compiler-core-plan.md` on `codex/night-200`. Everyth
 | --- | --- | --- | --- | --- |
 | 1 | A0: comparison script, missing fixtures | 203 | join | `tests/`, `scripts/` |
 | 2 | Import check. Plan printer, guard builders and Quote files move | 205 | join | `Compiler` 1229–1447, `Impact` 1537–1667, `GuardedExpression`, `Core` imports |
-| 3 | Reserved names, no silent default | 206 | join | `Impact` 3074–3093, `IR` 2517–2531 |
+| 3 | Reserved names, no silent default | 206 | join | `Impact` 3074–3093, `IR` 2517–2531, `Compiler` 815–833 |
 | 4 | Rust series: `control` after 180, `client` and `proof` after 191, `lib`, `localnet` and `native_ffi` at once | 2 workers | join | `runtime/src` |
-| 5 | **A0a**: OperationJson and StateJson leave `Compiler`, PlanJson with 205's printer | 202 | 1, 2 | `Compiler` 18–1089, 1220–1447 |
+| 5 | **A0a**: OperationJson and StateJson leave `Compiler`, PlanJson with 205's printer | 202 | 1, 2, 3 | `Compiler` 18–1089, 1220–1447 |
 | 6 | **Divide `IR`, then `Impact`** | 202 | 1, 2, 3 and Night 199 | `IR`, `Impact` |
 | 7 | **Clean ends** of `Core`, `Helpers`, `Witness/Semantics` | 202 | 1, 2, 180, 189 | those three |
 | 8 | B1: row type, printer, reader. The operand reader moves below the gate | 204 | 1 | `Row`, `NativeRelationJson` |
