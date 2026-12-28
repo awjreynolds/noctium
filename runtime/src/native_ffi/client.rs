@@ -37,7 +37,7 @@ fn check_approval_digest(expected: Option<&str>, supplied: &Json) -> Result<(), 
 }
 
 pub(super) fn client_revoke(r: &mut Registry, owner: u64) {
-    r.requests.retain(|_, q| q.owner != owner);
+    r.revoke_requests(owner);
     r.replies.retain(|_, q| q.owner != owner);
     r.revoke_private(owner);
 }
@@ -117,7 +117,7 @@ impl ClientCall {
 }
 
 fn service_request(r: &Registry, token: u64) -> Result<ServiceRequest, i32> {
-    let q = r.requests.get(&token).ok_or(INVALID_HANDLE)?;
+    let q = r.request(token).ok_or(INVALID_HANDLE)?;
     let current = r
         .client(q.owner)
         .and_then(Option::as_ref)
@@ -452,11 +452,11 @@ unsafe fn client_request(client: u64, out_request: *mut u64, out_reply: Option<*
                 unsafe { out.write(token) }
                 return Ok(());
             }
-            if r.requests.len() >= MAX_SERVICES {
+            if r.request_count() >= MAX_SERVICES {
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            r.requests.insert(
+            r.insert_request(
                 token,
                 ServiceRequest {
                     owner: client,
@@ -605,7 +605,7 @@ pub extern "C" fn noctium_client_service_free(token: u64) -> i32 {
                     return Err(INVALID_HANDLE);
                 }
             }
-            if r.requests.remove(&token).is_none() && r.replies.remove(&token).is_none() {
+            if r.remove_request(token).is_none() && r.replies.remove(&token).is_none() {
                 return Err(INVALID_HANDLE);
             }
             Ok(())
