@@ -176,7 +176,7 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 76)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 680)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 729)
         self.assertEqual(graph["R11"]["prepare"], ["docs/compatibility/native-220.json"])
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
@@ -285,8 +285,8 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertEqual(len(owners), 1336)
         self.assertEqual(owners["docs/guide/owner.md"], "R16-review")
         self.assertEqual(len(groups["port"]), 652)
-        self.assertEqual(graph["R16-pending"]["after"], ["R13"])
-        self.assertEqual(graph["R16-pending"]["outputs"], ["docs/compatibility/pending-evidence.json"])
+        self.assertEqual(graph["R16-pending"]["after"], ["R13", "R12"])
+        self.assertEqual(graph["R16-pending"]["outputs"][0], "docs/compatibility/pending-evidence.json")
         for name in ("R16-quick", "R16-review"):
             self.assertEqual(graph[name]["after"], ["R16-pending"])
         self.assertIn("KEEP_REVIEW", graph["R16-review"]["review_inputs"])

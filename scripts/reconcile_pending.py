@@ -1,6 +1,7 @@
 import difflib
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import subprocess
@@ -47,6 +48,57 @@ def writer_snapshot(work, expected):
     return raw
 
 
+def committed(revision, path):
+    return subprocess.check_output(["git", "show", revision + ":" + path], cwd=ROOT)
+
+
+def replace_notice(page, before, old, waiting):
+    text = before.decode()
+    marker = evidence.page_notice(ROOT, page, old, text)
+    expected = evidence.page_notice(ROOT, page, waiting, text)
+    markers = [line for line in text.splitlines() if line.startswith("> Current qualification needs evidence")]
+    if not marker and not expected and not markers:
+        return before
+    if not marker or markers != [marker]:
+        raise ValueError(f"missing restart notice: {page}")
+    return "".join(expected + line[len(marker):] if line.rstrip("\r\n") == marker else line
+                   for line in text.splitlines(keepends=True)).encode()
+
+
+def notices(graph, doc, table, writers, revision, restart):
+    pages = graph["R16-pending"]["outputs"][1:]
+    if (graph["R16-pending"]["outputs"][0] != evidence.LIST or len(pages) > 50
+            or not set(pages) <= set(evidence.read(ROOT / evidence.KEEP)["page"])):
+        raise ValueError("unexpected notice inventory")
+    old, waiting = (evidence.pending(item["pending"]) for item in (doc, table))
+    before, after = {}, {}
+    for page in pages:
+        original = committed(restart, page)
+        prior = old[page]["digest"] if page in old else doc["reviewed"][page]
+        if evidence.digest(original) != prior:
+            raise ValueError(f"wrong restart page: {page}")
+        before[page] = committed(revision, page)
+        prepared = writers.get("R12", {}).get("prepared", {}).get(page)
+        if prepared is not None:
+            if page != "docs/compatibility/native-220.md" or evidence.digest(before[page]) != prepared:
+                raise ValueError(f"wrong prepared summary: {page}")
+            summary = (rb"The table currently lists [0-9]+ accepted rows?, [0-9]+ open rows? "
+                       rb"and [0-9]+ paused rows?\.")
+            old_text, old_count = re.subn(summary, b"<native counts>", original)
+            new_text, new_count = re.subn(summary, b"<native counts>", before[page])
+            if old_count != 2 or new_count != 2 or old_text != new_text:
+                raise ValueError("R12 changed text outside its two counts")
+        elif before[page] != original:
+            raise ValueError(f"page changed since restart: {page}")
+        after[page] = replace_notice(page, before[page], old, waiting)
+        pin = evidence.digest(after[page])
+        if page in waiting:
+            waiting[page]["digest"] = pin
+        else:
+            table["reviewed"][page] = pin
+    return before, after
+
+
 def candidate(work, expected, previous):
     graph, owners = evidence.records(ROOT)
     snapshot = writer_snapshot(work, expected)
@@ -74,13 +126,19 @@ def candidate(work, expected, previous):
     prepared = {p for result in writers.values() for p in result["prepared"]}
     hashes = {p: evidence.digest((ROOT / p).read_bytes()) for p, owner in owners.items()
               if owner in writers or p in prepared}
+    revision = REFRESH["git"]("rev-parse", "HEAD")
+    restart = os.environ["NOCTIUM_SDK_RESTART"].split(":")[0]
+    if committed(restart, evidence.LIST) != previous:
+        raise ValueError("inventory differs from restart")
     table = reconcile(doc, owners, hashes, writers)
-    evidence.check_table(ROOT, table)
+    before, after = notices(graph, doc, table, writers, revision, restart)
+    evidence.check_table(ROOT, table, proposed=after)
     raw = (json.dumps(table, ensure_ascii=False, indent=2) + "\n").encode()
-    request = dict(revision=REFRESH["git"]("rev-parse", "HEAD"), session=os.environ["NOCTIUM_REFRESH_SESSION"],
+    request = dict(revision=revision, restart=restart, notices={p: evidence.digest(b) for p, b in after.items()},
+                   session=os.environ["NOCTIUM_REFRESH_SESSION"],
                    run=work.name, previous=evidence.digest(previous), table=evidence.digest(raw),
                    writers=expected)
-    return raw, request
+    return raw, request, before, after
 
 
 def verify(request, approval):
@@ -93,9 +151,10 @@ def verify(request, approval):
 def verify_result(work, passes, head):
     expected = evidence.digest((json.dumps(passes, indent=2) + "\n").encode())
     previous = subprocess.check_output(["git", "show", head + ":" + evidence.LIST], cwd=ROOT)
-    raw, request = candidate(work, expected, previous)
+    raw, request, before, after = candidate(work, expected, previous)
     verify(request, evidence.read(work / "approval.json"))
-    if request["revision"] != head or (ROOT / evidence.LIST).read_bytes() != raw:
+    if (request["revision"] != head or (ROOT / evidence.LIST).read_bytes() != raw
+            or any((ROOT / page).is_symlink() or (ROOT / page).read_bytes() != data for page, data in after.items())):
         raise ValueError("approved inventory changed before commit")
 
 
@@ -103,14 +162,15 @@ def main(work):
     target = ROOT / evidence.LIST
     expected = os.environ["NOCTIUM_PENDING_WRITERS"]
     previous = target.read_bytes()
-    raw, request = candidate(work, expected, previous)
+    raw, request, before, after = candidate(work, expected, previous)
     review = work / "review-pins"
     review.mkdir(exist_ok=True)
     (review / "table.json").write_bytes(raw)
     (review / "writers.json").write_bytes(writer_snapshot(work, expected))
-    (review / "proposed.patch").write_text("".join(difflib.unified_diff(
-        previous.decode().splitlines(True), raw.decode().splitlines(True),
-        "a/" + evidence.LIST, "b/" + evidence.LIST)))
+    changes = {evidence.LIST: (previous, raw), **{page: (before[page], after[page]) for page in before}}
+    (review / "proposed.patch").write_text("".join(
+        line for path, (old, new) in changes.items() for line in difflib.unified_diff(
+            old.decode().splitlines(True), new.decode().splitlines(True), "a/" + path, "b/" + path)))
     REFRESH["save"](review / "request.json", request)
     print("REVIEW pending inventory", request["table"], flush=True)
     approval = work / "approval.json"
@@ -123,11 +183,14 @@ def main(work):
     if time.monotonic() >= deadline:
         return 78
     verify(request, evidence.read(approval))
-    if candidate(work, expected, target.read_bytes()) != (raw, request):
+    if (candidate(work, expected, target.read_bytes()) != (raw, request, before, after)
+            or any((ROOT / p).is_symlink() or (ROOT / p).read_bytes() != b for p, b in before.items())):
         raise ValueError("inventory inputs changed during review")
-    temporary = work / "approved-table.json"
-    temporary.write_bytes(raw)
-    temporary.replace(target)
+    for path, (old, new) in changes.items():
+        if old != new:
+            temporary = work / "approved-update"
+            temporary.write_bytes(new)
+            temporary.replace(ROOT / path)
     evidence.check(ROOT)
     return 0
 

@@ -60,10 +60,13 @@ def validate(graph, commands):
         if set(node.get("overlap", ())) - {"tree", *SHARED} or (
                 "overlap" in node and (node.get("exclusive") or node.get("measures"))):
             raise ValueError(f"{name}: invalid overlap")
-        if "prepare" in node and (name != "R11" or node["prepare"] != ["docs/compatibility/native-220.json"]
-                                  or not set(node["prepare"]) <= set(graph["R12"]["outputs"])
-                                  or "R11" not in graph["R12"]["after"]):
-            raise ValueError(f"{name}: unapproved preparation")
+        if "prepare" in node:
+            allowed = {"R11": ("R12", "docs/compatibility/native-220.json"),
+                       "R12": ("R16-pending", "docs/compatibility/native-220.md")}
+            owner, path = allowed.get(name, (None, None))
+            if (not owner or node["prepare"] != [path] or path not in graph[owner]["outputs"]
+                    or name not in graph[owner]["after"]):
+                raise ValueError(f"{name}: unapproved preparation")
         for output in node["outputs"]:
             path = Path(output)
             if (path.is_absolute() or ".." in path.parts or str(path) != output or

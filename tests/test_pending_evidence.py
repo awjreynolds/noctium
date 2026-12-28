@@ -161,7 +161,7 @@ class Reconciliation(unittest.TestCase):
             request = dict(revision="head", table=evidence.digest(target.read_bytes()))
             approval = dict(request, reviewer="reader", decision="approved")
             with patch.object(self.writer, "ROOT", root), patch.object(self.writer.subprocess, "check_output", return_value=b"{}"), \
-                    patch.object(self.writer, "candidate", return_value=(target.read_bytes(), request)), \
+                    patch.object(self.writer, "candidate", return_value=(target.read_bytes(), request, {}, {})), \
                     patch.object(evidence, "read", return_value=approval):
                 self.writer.verify_result(root, {}, "head")
                 with self.assertRaisesRegex(ValueError, "approved inventory changed before commit"):
@@ -170,9 +170,81 @@ class Reconciliation(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "approved inventory changed before commit"):
                     self.writer.verify_result(root, {}, "head")
 
+    def test_only_the_notice_line_changes_and_holds_survive(self):
+        page = "page.md"
+        first = evidence.notice(page, {"R5", "R8"})
+        old = {"a": {"step": "R5"}, "b": {"step": "R8"}}
+        remaining = {"b": old["b"]}
+        body = b"# Heading\r\n\r\n"
+        end = b"\r\n\r\n[one](a) and [two](b)\r\n"
+        raw = body + first.encode() + end
+        expected = body + evidence.notice(page, {"R8"}).encode() + end
+        self.assertEqual(self.writer.replace_notice(page, raw, old, remaining), expected)
+        self.assertEqual(self.writer.replace_notice(page, raw, old, {}), body + end)
+        self.assertEqual(self.writer.replace_notice(page, body + end, {}, {}), body + end)
+        for invalid in (first.encode(), b"> Current qualification needs evidence from R5."):
+            with self.assertRaisesRegex(ValueError, "restart notice"):
+                self.writer.replace_notice(page, body + invalid + end, {}, {})
+        for broken in (raw + raw, raw.replace(b"R5", b"R1"), body + end, raw + b"> Current qualification needs evidence.\n"):
+            with self.assertRaisesRegex(ValueError, "missing restart notice"):
+                self.writer.replace_notice(page, broken, old, remaining)
+
+    def test_an_unrelated_change_since_restart_refuses_the_page(self):
+        from unittest.mock import patch
+        page = "page.md"
+        graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
+        original = (evidence.notice(page, {"R5"}) + "\n[run](a)\n").encode()
+        doc = {"pending": [{"record": "a", "digest": "1" * 64, "step": "R5", "reason": "held"}],
+               "reviewed": {page: evidence.digest(original)}}
+        with patch.object(evidence, "read", return_value={"page": [page]}), \
+                patch.object(self.writer, "committed", side_effect=[original, original + b"extra\n"]):
+            with self.assertRaisesRegex(ValueError, "page changed since restart"):
+                self.writer.notices(graph, doc, doc, {}, "current", "restart")
+
+    def test_interrupted_native_preparation_requires_a_separately_reviewed_baseline(self):
+        from unittest.mock import patch
+        page = "docs/compatibility/native-220.md"
+        graph = {"R16-pending": {"outputs": [evidence.LIST, page]}}
+        summary = (evidence.notice(page, {"R12"}) + "\nThe table currently lists 0 accepted rows, "
+                   "219 open rows and 1 paused row.\n").encode()
+        held = dict(record=page, digest="1" * 64, step="R12", reason="held source awaits reading")
+        doc = {"pending": [held], "reviewed": {}}
+        with patch.object(evidence, "read", return_value={"page": [page]}), \
+                patch.object(self.writer, "committed", return_value=summary):
+            with self.assertRaisesRegex(ValueError, "wrong restart page"):
+                self.writer.notices(graph, doc, doc, {}, "next", "next")
+            baseline = {"pending": [dict(held, digest=evidence.digest(summary))], "reviewed": {}}
+            _, after = self.writer.notices(graph, baseline, baseline, {}, "next", "next")
+            self.assertEqual(after[page], summary)
+            self.assertEqual(baseline["pending"][0]["reason"], held["reason"])
+
+    def test_page_substitution_is_refused_after_child_exit(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = root / evidence.LIST
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"{}\n")
+            request = dict(revision="head", table=evidence.digest(target.read_bytes()))
+            page = root / "page.md"
+            page.write_bytes(b"approved\n")
+            result = target.read_bytes(), request, {}, {page.name: page.read_bytes()}
+            approval = dict(request, reviewer="reader", decision="approved")
+            with patch.object(self.writer, "ROOT", root), patch.object(self.writer.subprocess, "check_output", return_value=b"{}"), \
+                    patch.object(self.writer, "candidate", return_value=result), patch.object(evidence, "read", return_value=approval):
+                self.writer.verify_result(root, {}, "head")
+                page.write_bytes(b"changed\n")
+                with self.assertRaisesRegex(ValueError, "approved inventory changed before commit"):
+                    self.writer.verify_result(root, {}, "head")
+
     def test_inventory_never_hashes_itself(self):
         graph, owners = evidence.records(ROOT)
-        self.assertEqual(graph["R16-pending"]["outputs"], [evidence.LIST])
+        outputs = graph["R16-pending"]["outputs"]
+        self.assertEqual(outputs[0], evidence.LIST)
+        self.assertEqual(len(set(outputs[1:])), 50)
+        self.assertLessEqual(set(outputs[1:]), set(evidence.read(ROOT / evidence.KEEP)["page"]))
+        self.assertEqual(graph["R12"]["prepare"], ["docs/compatibility/native-220.md"])
+        self.assertEqual(owners["docs/compatibility/native-220.md"], "R12")
         self.assertNotIn(evidence.LIST, owners)
 
 

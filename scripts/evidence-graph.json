@@ -1556,13 +1556,15 @@
       "docs/compatibility/native-observations.json",
       "docs/compatibility/native-sums.json",
       "docs/compatibility/native-values.json",
-      "docs/compatibility/native-220.md",
       "scripts/code_rules/withdrawn-rows.json"
     ],
     "seconds": "2100 readbacks",
     "review": true,
     "requires": [
       "NATIVE_REVIEWS"
+    ],
+    "prepare": [
+      "docs/compatibility/native-220.md"
     ]
   },
   "R13": {
@@ -1591,10 +1593,61 @@
   },
   "R16-pending": {
     "after": [
-      "R13"
+      "R13",
+      "R12"
     ],
     "outputs": [
-      "docs/compatibility/pending-evidence.json"
+      "docs/compatibility/pending-evidence.json",
+      "docs/compatibility/GOAL.md",
+      "docs/compatibility/compact-regression-evidence.md",
+      "docs/compatibility/comparison.md",
+      "docs/compatibility/native-220.md",
+      "docs/development/bounded-scalars-cold-proof-replay.md",
+      "docs/development/bounded-scalars-finality.md",
+      "docs/development/bounded-scalars-policy.md",
+      "docs/development/bounded-scalars-proof-binding.md",
+      "docs/development/caller-artifact-comparison.md",
+      "docs/development/checkpoint-artifact-comparison.md",
+      "docs/development/composite-types.md",
+      "docs/development/confidential-token.md",
+      "docs/development/constructors.md",
+      "docs/development/direct-impact.md",
+      "docs/development/directed-disclosure.md",
+      "docs/development/eligibility-escrow-funded-audit.md",
+      "docs/development/eligibility-escrow.md",
+      "docs/development/layout-migration.md",
+      "docs/development/mint-caller-native-boundary.md",
+      "docs/development/mint-proof.md",
+      "docs/development/modules.md",
+      "docs/development/native-call-claims.md",
+      "docs/development/native-client.md",
+      "docs/development/native-contract.md",
+      "docs/development/native-counter.md",
+      "docs/development/native-k7-audit.md",
+      "docs/development/native-lists.md",
+      "docs/development/native-map-remove.md",
+      "docs/development/native-map-reset.md",
+      "docs/development/observer-policy.md",
+      "docs/development/opaque-byte-map.md",
+      "docs/development/private-claim-artifact-certificates.md",
+      "docs/development/private-claim-deployment-audit.md",
+      "docs/development/private-claim-hosts.md",
+      "docs/development/private-claim-ledger-review.md",
+      "docs/development/private-claim-lowering-proofs.md",
+      "docs/development/private-claim-native-privacy-proofs.md",
+      "docs/development/private-claim-native-state-proofs.md",
+      "docs/development/private-claim-receipt-replay.md",
+      "docs/development/proof-profiles.md",
+      "docs/development/second-authority-rotation.md",
+      "docs/development/standard-events.md",
+      "docs/development/structured-cells.md",
+      "docs/development/ticket-pair-evidence.md",
+      "docs/development/typed-witness-qualification.md",
+      "docs/development/typed-witnesses.md",
+      "docs/development/typescript-sdk-replay.md",
+      "docs/research/zkir-v3-full-coverage.md",
+      "docs/review/evidence-index.md",
+      "docs/review/runbook.md"
     ],
     "light": true,
     "exclusive": true,
