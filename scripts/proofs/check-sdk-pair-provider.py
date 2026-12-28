@@ -66,6 +66,8 @@ SUPPORT = {
         "785b1f28013a165f748f646a43331538127df64c6b23891a5c1d4fb0c8214f5a",
     "runtime/src/control/response.rs":
         "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847",
+    "runtime/src/control/session/advance.rs":
+        "575cf8cde48a077459b1230bf09add47776f8881b02006c0ea3ade9447a872aa",
     "runtime/src/control/session/completed_invocation_tests/guarded_journal.rs":
         "df763e31ee47e72c7ee96b7bba75dc13ca4df99a4bc6eb7bf7eb3d187dee3caf",
     "runtime/src/control/session/completed_invocation_tests.rs":
@@ -74,16 +76,20 @@ SUPPORT = {
         "e28f3e49ff88cd1f871e34e7f394c620318e262e79f11e9b499a518d467bc786",
     "runtime/src/control/session/constant_flow.rs":
         "caa15817ed4895cb1597ce3e8573ef4643de0a46f8ae25d70dba878168be66c6",
+    "runtime/src/control/session/exchange.rs":
+        "068cf90169cd38cbac63e0954af98f85b9ceaa5603b662d4e9baaf5c8a650f06",
     "runtime/src/control/session/native_inputs.rs":
         "3aac5b47fc5d4fab1029ab2b9fb83b0181ec2809ebec57dcaf8a7dffa37be09f",
     "runtime/src/control/session/start.rs":
         "917f749c0b6209d4d1425a7b2ae024abac0e88da2a5ac6498bffde0e7233631a",
+    "runtime/src/control/session/step.rs":
+        "5eb9c3792c9e057ee37b9f69618d6c0cd0e769f31987adf29a43190cc3fd870c",
     "runtime/src/control/session/task.rs":
         "8e46b0df34a657f436b0d72baa1493db5460ad2eb548c907cfcfe5120625e2e5",
     "runtime/src/control/session/tracked.rs":
         "1c73e52d1dfd2fa39a19f22c5df3b520fd574b578f3762ffdda95081137c8213",
     "runtime/src/control/session.rs":
-        "cab27df0969d1b83fd946be4cc986be59c8c3c29f23c2149a55110b5e0747084",
+        "d1e7da0e1c5222569939206530b06c8f313ae63eda199fb6607063e6daf591c7",
     "runtime/src/control/syntax.rs":
         "67b2fa77cdfe960bf5236ea1088a77286abd2deecd04c8708b4c91fd993d44c8",
     "runtime/src/control/target.rs":

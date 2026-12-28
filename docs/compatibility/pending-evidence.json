@@ -2229,6 +2229,12 @@
       "digest": "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847"
     },
     {
+      "record": "runtime/src/control/session/advance.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "575cf8cde48a077459b1230bf09add47776f8881b02006c0ea3ade9447a872aa"
+    },
+    {
       "record": "runtime/src/control/session/completed_invocation_tests/guarded_journal.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
@@ -2253,6 +2259,12 @@
       "digest": "caa15817ed4895cb1597ce3e8573ef4643de0a46f8ae25d70dba878168be66c6"
     },
     {
+      "record": "runtime/src/control/session/exchange.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "068cf90169cd38cbac63e0954af98f85b9ceaa5603b662d4e9baaf5c8a650f06"
+    },
+    {
       "record": "runtime/src/control/session/native_inputs.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
@@ -2263,6 +2275,12 @@
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
       "digest": "917f749c0b6209d4d1425a7b2ae024abac0e88da2a5ac6498bffde0e7233631a"
+    },
+    {
+      "record": "runtime/src/control/session/step.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "5eb9c3792c9e057ee37b9f69618d6c0cd0e769f31987adf29a43190cc3fd870c"
     },
     {
       "record": "runtime/src/control/session/task.rs",
@@ -2280,7 +2298,7 @@
       "record": "runtime/src/control/session.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "cab27df0969d1b83fd946be4cc986be59c8c3c29f23c2149a55110b5e0747084"
+      "digest": "d1e7da0e1c5222569939206530b06c8f313ae63eda199fb6607063e6daf591c7"
     },
     {
       "record": "runtime/src/control/syntax.rs",
