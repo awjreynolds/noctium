@@ -1,6 +1,6 @@
 # Noctium PrivateClaim deployment audit
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 This audit joins the selected PrivateClaim source certificate to native key generation and a particular finalized deployment. Its guarantee is `PrivateClaimDeploymentIdentity/v1`, for the ZKIR 4.0.0-rc.2 profile and the existing `successfulClaimPublicTranscriptV1` observer. The node applies ledger 10.1.0.0-rc.0; our runtime uses 10.1.0.0-rc.2. The result is a qualified identity statement under the recorded native, toolchain, SRS and trusted-node assumptions.
 

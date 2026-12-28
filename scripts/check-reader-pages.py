@@ -29,7 +29,38 @@ CAPABILITIES = "docs/compatibility/native-220.json"
 LIBRARY_LIST = "tests/PublishedTheorems.lean"
 CALL_LIST = "scripts/proofs/EffectCallReplay.lean"
 TOKEN_SCRIPT = "scripts/proofs/replay-confidential-token-transfer.sh"
-REPLAYS = {"scripts/proofs/replay-effect-calls.sh": CALL_LIST, TOKEN_SCRIPT: TOKEN_SCRIPT}
+RECORDED_COMPARISON = "docs/development/private-claim-lowering-proofs.md"
+CALL_SCRIPT = "bash scripts/proofs/replay-effect-calls.sh"
+LIBRARY_COMMANDS = (
+    "lake build Noctium.Verification.ShippedCertificate",
+    f"lake env lean {LIBRARY_LIST}",
+)
+TOKEN_THEOREM = "OpenZeppelinPort.ConfidentialTokenNative.iff_source"
+SCALAR_THEOREM = "Noctium.Verification.ShippedCertificate.checked_bytes_accepted_iff"
+AXIOM_LISTS = {
+    "Noctium.EffectCall.iff_source": (CALL_LIST, "iff_source"),
+    "Noctium.EffectCall.iff_source_in": (CALL_LIST, "iff_source_in"),
+    "Noctium.HelperCalls.bytes_follow_helper": (CALL_LIST, "HelperCalls.bytes_follow_helper"),
+    TOKEN_THEOREM: (TOKEN_SCRIPT, "ConfidentialTokenNative.iff_source"),
+    SCALAR_THEOREM: (LIBRARY_LIST, SCALAR_THEOREM),
+    "Noctium.Passes.pruneEntrypoint_run": (LIBRARY_LIST, "Noctium.Passes.pruneEntrypoint_run"),
+}
+SECTIONS = (
+    ("Noctium.EffectCall.iff_source", (CALL_SCRIPT,)),
+    ("Noctium.HelperCalls.bytes_follow_helper", (CALL_SCRIPT,)),
+    (TOKEN_THEOREM, (f"bash {TOKEN_SCRIPT}",)),
+    (SCALAR_THEOREM, ("bash scripts/proofs/replay-shipped-operations.sh", *LIBRARY_COMMANDS)),
+    ("Noctium.Passes.pruneEntrypoint_run", LIBRARY_COMMANDS),
+)
+SCALAR_PREMISES = {"CanonicalInputs", "AdmittedState", "HashAgreement"}
+SCALAR_OUTCOME = (
+    "Both sides have the same next state and the same returned values. "
+    "Unlike the first theorem, it does not compare events or the transcript."
+)
+ABSOLUTE = re.compile(
+    r"\b(?:nobody|no ?one|never|cannot|impossible|inputs do not share|no two)\b", re.IGNORECASE
+)
+ATTACK = "too much work for any real attacker, under Midnight's assumptions"
 RULES = "proofs/ConfidentialTokenNativeExpression.lean"
 WITHOUT_RULE = {
     "`<`": "ult",
@@ -38,7 +69,8 @@ WITHOUT_RULE = {
     "`boolOr`": "boolOr",
     "`boolXor`": "boolXor",
 }
-OPEN_INDEXES = {"docs", "examples"}
+LONG_PAGES = {"docs", "examples"}
+PARTS = "## What is in this directory\n"
 INDEX_LINES = 25
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 NAMED = re.compile(r"\[`([\w.]+)`\]\(([^)#\s]+\.lean)\)")
@@ -46,6 +78,21 @@ BLOCK = re.compile(r"^```lean\n(.*?)\n```$", re.MULTILINE | re.DOTALL)
 LEAN_FILE = re.compile(r"\]\(([^)#\s]+\.lean)\)")
 KIND = r"^(theorem|def|structure|inductive|abbrev) {}(?![\w.])"
 SVG = "{http://www.w3.org/2000/svg}"
+
+
+@cache
+def lean_text(path):
+    return path.read_text()
+
+
+def lean(root, file):
+    """Read a source of the library or the proofs once, by its real place."""
+    return lean_text((root / file).resolve())
+
+
+@cache
+def proof_imports(path):
+    return re.findall(r"^import proofs\.(\w+)", lean_text(path), re.MULTILINE)
 
 
 def linked(page, target):
@@ -57,19 +104,14 @@ def qualified(source, name):
     return ".".join([*spaces, name])
 
 
-def listed(text, name):
-    return any(
-        name == found or name.endswith("." + found) for found in re.findall(r"``([\w.]+)", text)
-    )
-
-
 def unlisted(root, file, name):
     """Name the list that must check the axioms of a theorem and leaves it out."""
-    full = qualified((root / file).read_text(), name)
-    if file.startswith("Noctium/"):
-        return [] if listed((root / LIBRARY_LIST).read_text(), full) else [LIBRARY_LIST]
-    found = any(listed((root / name).read_text(), full) for name in REPLAYS.values())
-    return [] if found else ["every replay script"]
+    full = qualified(lean(root, file), name)
+    if full not in AXIOM_LISTS:
+        return ["the table of axiom lists"]
+    place, spelled = AXIOM_LISTS[full]
+    text = (root / place).read_text()
+    return [] if re.search(rf"``{re.escape(spelled)}(?![\w.])", text) else [place]
 
 
 def declaration_errors(root, page):
@@ -77,7 +119,7 @@ def declaration_errors(root, page):
     errors, places = [], {}
     for name, target in NAMED.findall(text):
         file = linked(page, target)
-        found = re.search(KIND.format(re.escape(name)), (root / file).read_text(), re.MULTILINE)
+        found = re.search(KIND.format(re.escape(name)), lean(root, file), re.MULTILINE)
         if not found:
             errors.append(f"{page}: {file} does not declare {name}")
         elif found[1] == "theorem":
@@ -93,7 +135,7 @@ def declaration_errors(root, page):
             else [linked(page, target) for target in LEAN_FILE.findall(text)]
         )
         wanted = f"\n{block} :=" if name else f"\n{block}\n"
-        if not any(wanted in "\n" + (root / file).read_text() for file in files):
+        if not any(wanted in "\n" + lean(root, file) for file in files):
             errors.append(
                 f"{page}: this Lean text differs from its source: {block.splitlines()[0]}"
             )
@@ -143,7 +185,7 @@ def compiler_errors(root):
 
 
 def without_rule(root):
-    rules = (root / RULES).read_text()
+    rules = lean(root, RULES)
     return {
         spelled
         for spelled, form in WITHOUT_RULE.items()
@@ -152,16 +194,31 @@ def without_rule(root):
 
 
 def replayed(root):
+    """Count the entrypoints of the loop that runs `check` and of the one that runs `checkIn`."""
     replay = (root / CALL_LIST).read_text()
     entries = re.search(r"from do\n  let some directory(.*?)\n  for name in ", replay, re.DOTALL)
-    return len(re.findall(r'\("[A-Z][\w.]+\.\w+",', entries[1]))
+    loops = re.split(r"^  for \(file, operation\) in ", entries[1], flags=re.MULTILINE)[1:]
+    count = {}
+    for loop in loops:
+        call = re.search(
+            r'replay directory \(file \+\+ "\.zkir"\) operation( checkIn)?$', loop, re.MULTILINE
+        )
+        kind = "weaker" if call[1] else "main"
+        count[kind] = count.get(kind, 0) + len(re.findall(r'\("[A-Z][\w.]+\.\w+",', loop))
+    return count
 
 
 def check_status_errors(root, page):
     text = (root / page).read_text()
     errors = []
-    if re.findall(r"on (\d+) entrypoints", text) != [str(replayed(root))]:
-        errors.append(f"{page}: the replay checks {replayed(root)} entrypoints")
+    count = replayed(root)
+    numbers = re.findall(r"on (\d+) entrypoints", text)
+    if numbers != [str(count["main"])] or count["weaker"] != 2 or " two more" not in text:
+        errors.append(f"{page}: the replay runs the check on {count}")
+    if re.findall(r"^theorem (\w+)", "\n".join(BLOCK.findall(text)), re.MULTILINE) != [
+        "iff_source"
+    ]:
+        errors.append(f"{page}: give the statement of iff_source once")
     users = compiler_users((root / "Noctium").resolve())
     if users or "The compiler does not run this check today." not in text:
         errors.append(f"{page}: say whether the compiler runs the check {users}")
@@ -208,7 +265,10 @@ def trust_errors(root):
     cargo = (root / "runtime/Cargo.toml").read_text()
     read = {
         "ledger": re.search(r"rs at ([0-9a-f]{7}):", (root / MACHINE).read_text())[1],
-        "zkir": json.loads((root / TARGET).read_text())["nativeSource"]["revision"][:7],
+        "zkir": re.search(
+            r"compared the model with ZKIR [\w.-]+, revision `([0-9a-f]{7})",
+            (root / RECORDED_COMPARISON).read_text(),
+        )[1],
     }
     errors = []
     for name, commit in read.items():
@@ -218,10 +278,12 @@ def trust_errors(root):
             errors.append(f"{TRUST}: {name} model {commit}, build {built} {tag}")
         if set(re.findall(rf'midnight-{name}", tag = "([^"]+)"', cargo)) != {tag}:
             errors.append(f"{TRUST}: runtime/Cargo.toml does not use only {tag}")
-    if ("The two ledger commits differ." in text) != (
-        read["ledger"] != releases["ledger"]["commit"][:7]
+    for name, sentence in (
+        ("ledger", "The two ledger commits differ."),
+        ("zkir", "The two ZKIR commits differ."),
     ):
-        errors.append(f"{TRUST}: say whether the two ledger commits differ")
+        if (sentence in text) != (read[name] != releases[name]["commit"][:7]):
+            errors.append(f"{TRUST}: say whether the two {name} commits differ")
     lean = (root / "lean-toolchain").read_text().strip().rpartition(":v")[2]
     if f"| Lean's kernel, {lean} |" not in text:
         errors.append(f"{TRUST}: the build uses Lean {lean}")
@@ -235,35 +297,113 @@ def trust_errors(root):
     return errors
 
 
-def theorem_errors(root):
-    """Require a workflow command for each theorem, from the script that checks its axioms."""
-    sections = re.split(r"^## (?=\d)", (root / THEOREMS).read_text(), flags=re.MULTILINE)[1:]
-    workflows = "".join((root / name).read_text() for name in WORKFLOWS)
+def workflow_steps(root):
+    """The command lines of the workflows, without names, settings and comments."""
+    text = "\n".join((root / name).read_text() for name in WORKFLOWS)
+    single = re.findall(r"^ +(?:- )?run: ([^|\n].*)$", text, re.MULTILINE)
+    blocks = re.findall(r"^( +)(?:- )?run: \|\n((?:\1 +.*\n|\n)+)", text, re.MULTILINE)
+    return [*single, *(line.strip() for _, block in blocks for line in block.splitlines())]
+
+
+def section_errors(root, section, theorem, commands, steps):
+    title = f"{THEOREMS}: {section.splitlines()[0]}"
+    name, target = NAMED.search(section).groups()
+    source = lean(root, linked(THEOREMS, target))
+    blocks = BLOCK.findall(section)
     errors = []
-    for section in sections:
-        title = section.splitlines()[0]
-        name, target = NAMED.search(section).groups()
-        file = linked(THEOREMS, target)
-        full = qualified((root / file).read_text(), name)
-        commands = "\n".join(re.findall(r"^```sh\n(.*?)\n```$", section, re.MULTILINE | re.DOTALL))
-        used = (
-            [LIBRARY_LIST]
-            if file.startswith("Noctium/")
-            else [
-                script
-                for script, list_ in REPLAYS.items()
-                if listed((root / list_).read_text(), full)
-            ]
-        )
-        if not any(script in commands for script in used):
-            errors.append(f"{THEOREMS}: {title}: the command must run {used}")
-        errors += [
-            f"{THEOREMS}: {title}: no workflow runs {word}"
-            for word in commands.split()
-            if "/" in word and word not in workflows
-        ]
-    if len(sections) != 5:
-        errors.append(f"{THEOREMS}: five theorems, not {len(sections)}")
+    if qualified(source, name) != theorem:
+        errors.append(f"{title}: the theorem must be {theorem}")
+    if (
+        len(blocks) != 1
+        or not re.match(rf"theorem {re.escape(name)}\b", blocks[0])
+        or f"\n{blocks[0]} :=" not in source
+    ):
+        errors.append(f"{title}: one statement, as in {target}")
+    shown = re.findall(r"^```sh\n(.*?)\n```$", section, re.MULTILINE | re.DOTALL)
+    if [line for block in shown for line in block.splitlines()] != list(commands):
+        errors.append(f"{title}: the commands must be {commands}")
+    return errors + [
+        f"{title}: no workflow step runs {line}" for line in commands if line not in steps
+    ]
+
+
+def scalar_errors(section):
+    errors = []
+    says = re.search(r"\*\*Says\*\*: ([^\n]+)", section)[1]
+    if not says.endswith(SCALAR_OUTCOME) or re.search(
+        r"event|transcript|outcome", says.removesuffix(SCALAR_OUTCOME)
+    ):
+        errors.append(f"{THEOREMS}: scalar state: the outcome is the next state and the values")
+    assumes = section.partition("**Assumes**")[2]
+    if {name for name, _ in NAMED.findall(assumes)} != SCALAR_PREMISES:
+        errors.append(f"{THEOREMS}: scalar state: link the premises {sorted(SCALAR_PREMISES)}")
+    if "starts with no events, mints or coin claims" not in assumes:
+        errors.append(f"{THEOREMS}: scalar state: name the limits of the first state")
+    return errors
+
+
+def theorem_errors(root):
+    """Bind each section to one theorem, its statement and the workflow steps that check it."""
+    text = (root / THEOREMS).read_text()
+    sections = re.split(r"^## (?=\d)", text, flags=re.MULTILINE)[1:]
+    if len(sections) != len(SECTIONS):
+        return [f"{THEOREMS}: five theorems, not {len(sections)}"]
+    steps = workflow_steps(root)
+    errors = scalar_errors(sections[3])
+    for section, (theorem, commands) in zip(sections, SECTIONS):
+        errors += section_errors(root, section, theorem, commands, steps)
+    job = (root / WORKFLOWS[0]).read_text().partition("\n  assurance:\n")[2]
+    if "scripts/proofs/" in job.partition(LIBRARY_COMMANDS[0])[0]:
+        errors.append(f"{THEOREMS}: a replay runs before the library commands")
+    return errors
+
+
+def assumption_errors(root):
+    """Refuse an absolute claim about the proof system or the hashes."""
+    errors = []
+    for subject in ("Midnight's proof system", "Hash and curve functions"):
+        row = re.search(rf"^\| {subject}.*$", (root / TRUST).read_text(), re.MULTILINE)
+        if not row or ABSOLUTE.search(row[0]) or ATTACK not in row[0]:
+            errors.append(f"{TRUST}: {subject}: state the limit as work for an attacker")
+    return errors
+
+
+@cache
+def import_closure(proofs, names):
+    pending, found = list(names), set()
+    while pending:
+        name = pending.pop()
+        path = proofs / f"{name}.lean"
+        if name not in found and path.is_file():
+            found.add(name)
+            pending += proof_imports(path.resolve())
+    return {f"proofs/{name}.lean" for name in found}
+
+
+def reached(root, start):
+    """Proof files that a script names, with the proof files that those import."""
+    names = re.findall(r"\bproofs[/.](\w+)", (root / start).read_text())
+    return import_closure(root / "proofs", tuple(sorted(set(names))))
+
+
+def proof_index_errors(root):
+    """Require a declared theorem in each row, from a file that the row's script compiles."""
+    page = "proofs/README.md"
+    errors = []
+    for row in re.findall(r"^\| (?!Subject|---).*$", (root / page).read_text(), re.MULTILINE):
+        subject = row.split("|")[1].strip()
+        theorem = NAMED.search(row)
+        script = re.search(r"\]\(([^)]+\.sh)\)", row)
+        if not theorem or not script:
+            errors.append(f"{page}: {subject}: name a theorem and its script")
+            continue
+        file = linked(page, theorem[2])
+        kind = re.search(KIND.format(re.escape(theorem[1])), lean(root, file), re.MULTILINE)
+        if not kind or kind[1] != "theorem":
+            errors.append(f"{page}: {file} has no theorem {theorem[1]}")
+        start = linked(page, script[1])
+        if not (root / start).is_file() or file not in reached(root, start):
+            errors.append(f"{page}: {subject}: the script does not compile {file}")
     return errors
 
 
@@ -274,7 +414,7 @@ def contribution_errors(root):
     errors = [
         f"{CONTRIBUTE}: step {number}: {file} has no {EXAMPLE_OPERATION}"
         for number, file in steps
-        if number != "8" and EXAMPLE_OPERATION not in (root / file).read_text()
+        if number != "8" and EXAMPLE_OPERATION not in lean(root, file)
     ]
     if [number for number, _ in steps] != list("12345678"):
         errors.append(f"{CONTRIBUTE}: eight numbered steps for an operation")
@@ -287,6 +427,8 @@ def contribution_errors(root):
 def index_errors(folder, text, children, folders):
     """Require each part of a directory by name, or a file by a pattern with letters in it."""
     page = f"{folder}/README.md"
+    if folder in LONG_PAGES:
+        text = text.partition(PARTS)[2].partition("\n## ")[0]
     links = re.findall(r"\[`([^`]+)`\]\([^)]+\)", text)
     plain = re.findall(r"`([^`\n]+)`", re.sub(r"\[`?[^\]]+`?\]\([^)]+\)", "", text))
     names = {
@@ -315,7 +457,7 @@ def index_errors(folder, text, children, folders):
         for child in sorted(set(children) - named)
         if child not in ("README.md", ".gitignore")
     ]
-    if len(text.splitlines()) > INDEX_LINES:
+    if folder not in LONG_PAGES and len(text.splitlines()) > INDEX_LINES:
         errors.append(f"{page}: more than {INDEX_LINES} lines")
     return errors
 
@@ -338,7 +480,7 @@ def all_index_errors(root, names):
         page = root / folder / "README.md"
         if not page.is_file():
             errors.append(f"{folder}: no README.md")
-        elif folder not in OPEN_INDEXES:
+        else:
             errors += index_errors(
                 folder, page.read_text(), children, {f"{name}/" for name in parts}
             )
@@ -347,7 +489,7 @@ def all_index_errors(root, names):
 
 def axiom_policy_errors(root):
     errors = []
-    for name in (LIBRARY_LIST, *REPLAYS.values()):
+    for name in (LIBRARY_LIST, CALL_LIST, TOKEN_SCRIPT):
         allowed = re.findall(r"unless \[([^\]]+)\]\.contains", (root / name).read_text())
         if not allowed or any(set(re.findall(r"``([\w.]+)", item)) != AXIOMS for item in allowed):
             errors.append(f"{name}: the allowed axioms differ from the pages")
@@ -362,6 +504,8 @@ def errors(root=ROOT):
         *version_errors(root),
         *trust_errors(root),
         *theorem_errors(root),
+        *assumption_errors(root),
+        *proof_index_errors(root),
         *contribution_errors(root),
         *compiler_errors(root),
         *axiom_policy_errors(root),

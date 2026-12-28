@@ -1,6 +1,6 @@
 # Noctium and Compact capabilities
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](pending-evidence.json) names each one.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](pending-evidence.json) names each one.
 
 This page compares Noctium with Compact 0.38.0, language 0.30, in its Ledger 10 mode (`--feature-ledger-10`). Noctium targets Ledger 10 with ZKIR 4.0.0-rc.2. Recorded runs cover individual examples. Current evidence requires a check against the build under review. Scope varies by operation, type and execution path. [Pinned releases and evidence](compact-feature-matrix.json) · [Parity workstreams and acceptance](compact-parity.md)
 

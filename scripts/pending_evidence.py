@@ -131,6 +131,7 @@ def notice(page):
     link = os.path.relpath(LIST, os.path.dirname(page))
     return (f"{NOTICE} Ledger {target['ledger']} with ZKIR {target['zkir']}. They were recorded with an "
             f"earlier compiler build or an earlier Midnight version, or still need a review. "
+            f"The version of a result is known only where the page names it. "
             f"The [open list]({link}) names each one.")
 
 

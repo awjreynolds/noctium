@@ -2,7 +2,7 @@
 
 Noctium is a compiler, written in Lean 4, for smart contracts on Midnight.
 
-You write a contract in Lean. Noctium turns it into two files for Midnight: a circuit (ZKIR) and a ledger plan (Impact). You can prove rules about the contract in the same project.
+You write a contract in Lean. For each ledger entrypoint, Noctium writes two files for Midnight: a circuit (ZKIR) and a ledger plan (Impact). You can prove rules about the contract in the same project.
 
 This is a research preview. It targets Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2 and runs on local networks only. Nobody outside the project has reviewed it.
 
@@ -23,7 +23,7 @@ theorem iff_source (checked : check decls call circuit = Bool.true)
     Accepted circuit ctx hash xs state.events out ↔ Called decls call ctx state out
 ```
 
-The circuit accepts exactly the calls that the typed contract accepts, whatever values a prover chooses. "Accepts" refers to our Lean model of ZKIR and the ledger, not to Midnight's code. The compiler does not run this check today. A [script](docs/compiler.md#run-the-check) runs it on 33 entrypoints. [Terms and assumptions](docs/compiler.md#the-main-theorem)
+The circuit accepts exactly the calls that the typed contract accepts, whatever values a prover chooses. "Accepts" refers to our Lean model of ZKIR and the ledger, not to Midnight's code. The compiler does not run this check today. A [script](docs/compiler.md#run-the-check) runs it on 31 entrypoints, and a weaker form on two more. [Terms and assumptions](docs/compiler.md#the-main-theorem)
 
 ## One example
 

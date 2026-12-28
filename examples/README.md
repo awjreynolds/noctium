@@ -203,6 +203,17 @@ In the report, `runs` gives the requested count and `attemptedRuns` includes
 the failing run. Look under `suite.tests` for the seed, counts, failed
 invariant, shortened public calls and separate counterexample replay outcome.
 
+## What is in this directory
+
+- `BoundedScalars.lean`, `Disclosure.lean`, `StandardEvents.lean`: one feature each
+- `SharedPrice/`, `Token/`, `Owned/`, `DoubleBooking/`: projects with tests
+- `NoctiumPrivateClaim.lean`, `PrivateClaim.lean`: a private claim, for teaching and as pinned by its proofs
+- `PrivateStateCounter.lean`: private state in a wallet
+- `EligibilityEscrow.lean`, `EligibilityEscrowComposition.lean`: a payment under a condition
+- `DirectedDisclosure.lean`, `DirectedDisclosureProof.lean`: disclosure to one reader, with its proof
+- `AggregateSerialization.lean`, `ScalarSerialization.lean`, `ScalarCellTranscript.lean`: how values become bytes and ledger data
+- `openzeppelin/`, `midnight/`: contracts after OpenZeppelin and Midnight
+
 ## Read another example
 
 | Example | What to look for |

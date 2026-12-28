@@ -11,6 +11,11 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/check-reader-pages.py"))
 TRACKED = CHECK["tracked"](ROOT)
+INDEX = "proofs/README.md"
+PROOF_SCRIPTS = {
+    CHECK["linked"](INDEX, target)
+    for target in re.findall(r"\]\(([^)]+\.sh)\)", (ROOT / INDEX).read_text())
+}
 README, COMPILER, PICTURE = CHECK["README"], CHECK["COMPILER"], CHECK["PICTURE"]
 
 
@@ -19,11 +24,16 @@ class ReaderPages(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name).resolve()
-        for folder in ("Noctium", "proofs", "examples"):
+        for folder in ("Noctium", "examples"):
             (self.root / folder).symlink_to(ROOT / folder)
+        (self.root / "proofs").mkdir()
+        for path in (ROOT / "proofs").glob("*.lean"):
+            (self.root / "proofs" / path.name).symlink_to(path)
         for name in {
             *CHECK["PAGES"],
             PICTURE,
+            INDEX,
+            *PROOF_SCRIPTS,
             CHECK["LIBRARY_LIST"],
             CHECK["CAPABILITIES"],
             CHECK["GLOSSARY"],
@@ -34,7 +44,9 @@ class ReaderPages(unittest.TestCase):
             "runtime/Cargo.toml",
             "runtime/src/lib.rs",
             CHECK["CONTRIBUTE"],
-            *CHECK["REPLAYS"].values(),
+            CHECK["RECORDED_COMPARISON"],
+            CHECK["CALL_LIST"],
+            CHECK["TOKEN_SCRIPT"],
         }:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             if not (self.root / name).exists():
@@ -103,7 +115,7 @@ class ReaderPages(unittest.TestCase):
     def test_every_axiom(self):
         for axiom in CHECK["AXIOMS"]:
             self.refuse_each(COMPILER, rf"axioms[^\n]*(`{re.escape(axiom)}`)", "", "axioms")
-            for name in {CHECK["LIBRARY_LIST"], *CHECK["REPLAYS"].values()}:
+            for name in {CHECK["LIBRARY_LIST"], CHECK["CALL_LIST"], CHECK["TOKEN_SCRIPT"]}:
                 self.refuse_each(
                     name,
                     rf"unless \[[^\]]*``({re.escape(axiom)})[^\]]*\]\.contains",
@@ -125,12 +137,25 @@ class ReaderPages(unittest.TestCase):
 
     def test_the_number_of_replayed_entrypoints(self):
         for page in (README, COMPILER):
-            self.refuse_each(page, r"on (\d+) entrypoints", "34", "replay checks 33")
+            self.refuse_each(page, r"on (\d+) entrypoints", "33", "runs the check on .*'main': 31")
+            self.refuse_each(page, r"( two more)", " three more", "'weaker': 2")
         self.refuse_each(
             CHECK["CALL_LIST"],
             r'^( +\("NativeSet\.update", updateSets\), )',
             "",
-            "replay checks 32",
+            "'main': 30",
+        )
+        self.refuse_each(
+            CHECK["CALL_LIST"],
+            r'^( +\("NativeContractAddress\.identify", identify\))',
+            "",
+            "'weaker': 1",
+        )
+        self.refuse_each(
+            CHECK["CALL_LIST"],
+            r"^    replay directory [^\n]* operation( checkIn)$",
+            "",
+            "'main': 33",
         )
 
     def test_every_fact_of_the_readme(self):
@@ -173,8 +198,11 @@ class ReaderPages(unittest.TestCase):
         self.refuse_each(COMPILER, r"has no rule for ()", "`boolAnd`, ", "no rule for")
 
     def with_changed_folder(self, folder, name, text):
-        (self.root / folder).unlink()
-        shutil.copytree(ROOT / folder, self.root / folder)
+        if (self.root / folder).is_symlink():
+            (self.root / folder).unlink()
+            shutil.copytree(ROOT / folder, self.root / folder)
+        else:
+            (self.root / name).unlink()
         (self.root / name).write_text(text)
         return "\n".join(CHECK["errors"](self.root))
 
@@ -219,7 +247,19 @@ class ReaderPages(unittest.TestCase):
         self.refuse_each(
             releases, r'"name": "node",[^}]*?"ledger": "([^"]+)"', "9", "local node uses"
         )
-        self.refuse_each(CHECK["TARGET"], r'"revision": "([^"]+)"', "0" * 40, "zkir model")
+        comparison = r"compared the model with ZKIR [\w.-]+, revision `(\w{40})`"
+        for name, changed in (
+            (CHECK["RECORDED_COMPARISON"], comparison),
+            (releases, r'"name": "zkir",[^}]*?"commit": "([^"]+)"'),
+        ):
+            self.refuse_each(name, changed, "0" * 40, "whether the two zkir commits differ")
+        self.refuse_each(
+            releases,
+            r'"name": "ledger",[^}]*?"commit": "([^"]+)"',
+            "a2b3012" + "8" * 33,
+            "whether the two ledger commits differ",
+        )
+        self.refuse_each(trust, r"(The two ledger commits)", "The two ZKIR commits", "zkir commits")
         self.refuse_each(
             "runtime/Cargo.toml", r'^ledger = .*tag = "([^"]+)"', "other", "does not use only"
         )
@@ -232,11 +272,106 @@ class ReaderPages(unittest.TestCase):
 
     def test_every_theorem_section(self):
         page = CHECK["THEOREMS"]
+        text = (self.root / page).read_text()
         self.refuse_each(page, r"(^## \d\. [^§]*?)(?=^## )", "", "five theorems")
-        self.refuse_each(page, r"^```sh\n([^`]*?)\n```$", "lake build", "the command must run")
+        blocks = [match.span() for match in re.finditer(r"^```lean\n.*?^```\n", text, re.M | re.S)]
+        links = [
+            match.span()
+            for match in re.finditer(r"(?<=\n\n)\[`\w+`\]\([^)]+\)(?=\n\n```lean)", text)
+        ]
+        self.assertEqual((len(blocks), len(links)), (5, 5))
+        for number, (start, end) in enumerate(blocks):
+            self.assertRegex(
+                "\n".join(self.refused(page, text[:start] + text[end:])), "one statement"
+            )
+            for other, (first, last) in enumerate(blocks):
+                if other != number:
+                    changed = text[:start] + text[first:last] + text[end:]
+                    self.assertRegex("\n".join(self.refused(page, changed)), "one statement")
+        for number, (start, end) in enumerate(links):
+            for other, (first, last) in enumerate(links):
+                if other != number:
+                    changed = text[:start] + text[first:last] + text[end:]
+                    self.assertRegex("\n".join(self.refused(page, changed)), "theorem must be")
+
+    def test_every_theorem_command(self):
+        page = CHECK["THEOREMS"]
+        command = r"^((?:bash|lake) [^\n]+)$"
+        self.assertEqual(len(re.findall(command, (self.root / page).read_text(), re.M)), 8)
+        for new in ("", "echo done", "lake build", CHECK["CALL_SCRIPT"] + " -h"):
+            self.refuse_each(page, command, new, "commands must be")
+        for _, commands in CHECK["SECTIONS"]:
+            for line in commands:
+                name = next(
+                    name for name in CHECK["WORKFLOWS"] if line in (ROOT / name).read_text()
+                )
+                for new in (f"echo {line}", f"# {line}"):
+                    self.refuse_each(
+                        name, rf"^ +(?:run: )?({re.escape(line)})$", new, "no workflow step"
+                    )
+
+    def test_the_library_commands_run_before_any_replay(self):
+        text = (self.root / CHECK["WORKFLOWS"][0]).read_text()
+        step = "      - name: Check the published library theorems"
+        start = text.index(step)
+        end = text.index("      - name:", start + len(step))
+        moved = text[:start] + text[end:]
+        place = moved.index("      - name:", moved.index("bash scripts/proofs/replay-shipped"))
+        found = self.refused(CHECK["WORKFLOWS"][0], moved[:place] + text[start:end] + moved[place:])
+        self.assertIn("docs/proofs.md: a replay runs before the library commands", found)
+
+    def test_the_scope_of_the_scalar_theorem(self):
+        page = CHECK["THEOREMS"]
         self.refuse_each(
-            page, r"^```sh\n()", "bash scripts/absent.sh\n", "no workflow runs scripts/absent.sh"
+            page,
+            r"(Unlike the first theorem, it does not compare events or the transcript\.)",
+            "",
+            "the outcome is",
         )
+        self.refuse_each(
+            page,
+            r"\*\*Says\*\*: (the circuit accepts a call exactly when)",
+            "with the same events, the circuit accepts a call exactly when",
+            "the outcome is",
+        )
+        for name in CHECK["SCALAR_PREMISES"]:
+            self.refuse_each(page, rf"^(- \[`{name}`\][^\n]*\n)", "", "link the premises")
+        self.refuse_each(
+            page, r"(starts with no events, mints or coin claims)", "is valid", "first state"
+        )
+
+    def test_no_absolute_claim_about_midnight(self):
+        page = CHECK["TRUST"]
+        for subject in ("Midnight's proof system", "Hash and curve functions"):
+            row = rf"^\| {subject}[^|]*\| ([^|]+) \|"
+            self.refuse_each(
+                page, row, "Nobody can make a proof for a false statement.", "state the limit"
+            )
+            self.refuse_each(
+                page, row, "Two different inputs do not share a hash.", "state the limit"
+            )
+            self.refuse_each(page, rf"^(\| {subject}.*\n)", "", "state the limit")
+
+    def test_every_theorem_of_the_proof_index(self):
+        text = (self.root / INDEX).read_text()
+        rows = re.findall(r"^\| (?!Subject|---).*$", text, re.M)
+        self.assertEqual(len(rows), 10)
+        self.refuse_each(
+            INDEX, r"^\| .*\| (\[`\w+`\]\([^)]+\)) \|", "", "name a theorem and its script"
+        )
+        self.refuse_each(INDEX, r"^\| .*\[`(\w+)`\]\(", "absent_name", "has no theorem")
+        self.refuse_each(
+            INDEX, r"^\| .*\]\((\w+\.lean)\)", "ByteTotalMigration.lean", "has no theorem"
+        )
+        self.refuse_each(
+            INDEX, r"^\| .*\]\(([^)]+\.sh)\)", "../lean-toolchain.sh", "does not compile"
+        )
+        whole = {
+            CHECK["linked"](INDEX, re.search(r"\]\(([^)]+\.sh)\)", row)[1]): row for row in rows
+        }
+        for script in whole:
+            found = self.refused(script, "set -e\n")
+            self.assertRegex("\n".join(found), "the script does not compile")
 
     def test_every_step_of_the_contribution_guide(self):
         page = CHECK["CONTRIBUTE"]
@@ -262,17 +397,21 @@ class ReaderPages(unittest.TestCase):
 
     def indexed_folders(self):
         folders = {name.partition("/")[0] for name in TRACKED if "/" in name}
-        return sorted(name for name in folders - CHECK["OPEN_INDEXES"] if name[0] != ".")
+        return sorted(name for name in folders if name[0] != ".")
 
     def test_every_entry_of_every_directory_readme(self):
         self.assertEqual(self.index("sdk"), "")
         for folder in self.indexed_folders():
             text = (ROOT / folder / "README.md").read_text()
             parts = {name.split("/")[1] for name in TRACKED if name.startswith(folder + "/")}
+            first, end = 0, len(text)
+            if folder in CHECK["LONG_PAGES"]:
+                first = text.index(CHECK["PARTS"])
+                end = text.index("\n## ", first)
             entries = [
                 match
                 for match in re.finditer(r"`([^`\n ]+)`", text)
-                if match[1].strip("/") in parts or "*" in match[1]
+                if first <= match.start() < end and match[1].strip("/") in parts or "*" in match[1]
             ]
             self.assertTrue(entries)
             for match in entries:
@@ -291,6 +430,11 @@ class ReaderPages(unittest.TestCase):
                         ),
                     )
 
+    def with_catch_all(self, folder, text):
+        if folder in CHECK["LONG_PAGES"]:
+            return text.replace(CHECK["PARTS"], CHECK["PARTS"] + "\n- `*`\n")
+        return text + "\n- `*`\n"
+
     def test_a_new_part_a_catch_all_and_a_long_readme(self):
         for folder in self.indexed_folders():
             text = (ROOT / folder / "README.md").read_text()
@@ -299,8 +443,11 @@ class ReaderPages(unittest.TestCase):
                     f"{folder}/README.md: new/ is not listed",
                     self.index(folder, extra=[f"{folder}/new/file"]),
                 )
-                self.assertIn("* matches every file", self.index(folder, text + "\n- `*`\n"))
-                self.assertIn("more than 25 lines", self.index(folder, text + "\n" * 25))
+                self.assertIn(
+                    "* matches every file", self.index(folder, self.with_catch_all(folder, text))
+                )
+                if folder not in CHECK["LONG_PAGES"]:
+                    self.assertIn("more than 25 lines", self.index(folder, text + "\n" * 25))
         self.assertIn(
             "proofs/README.md: NewTopic.lean is not listed",
             self.index("proofs", extra=["proofs/NewTopic.lean"]),

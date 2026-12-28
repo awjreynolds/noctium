@@ -96,14 +96,19 @@ theorem checked_bytes_accepted_iff
               returned = returnedValues sourceEntry result)
 ```
 
-**Says**: as the first theorem, for a smaller class, with a different check.
+**Says**: the circuit accepts a call exactly when the typed contract succeeds. Both sides have the same next state and the same returned values. Unlike the first theorem, it does not compare events or the transcript.
 
-**Scope**: contracts that hold only numbers and Booleans in plain cells and maps, with at most 15 ledger fields.
+**Scope**: entrypoints and circuit files that pass this theorem's own [`check`](../Noctium/Verification/ShippedCertificate.lean). It accepts only contracts that hold numbers and Booleans in plain cells and maps, with at most 15 ledger fields.
 
-**Assumes**: that the contract and the circuit use the same hash function, inputs in their normal form, and a state that has a ledger encoding.
+**Assumes**:
+
+- [`CanonicalInputs`](../Noctium/Verification/ScalarCircuit.lean): every input is present once, in its normal form.
+- [`AdmittedState`](../Noctium/Verification/GenericStateEncoding.lean): the state fits the declarations, and the call starts with no events, mints or coin claims.
+- [`HashAgreement`](../Noctium/Verification/NativeRelation.lean): the field is Midnight's, and the contract's Poseidon hash always succeeds with the value that the circuit uses.
 
 ```sh
 bash scripts/proofs/replay-shipped-operations.sh
+lake build Noctium.Verification.ShippedCertificate
 lake env lean tests/PublishedTheorems.lean
 ```
 
@@ -124,6 +129,7 @@ theorem pruneEntrypoint_run (ctx : EvalContext) (env : EvalEnv)
 **Assumes**: nothing.
 
 ```sh
+lake build Noctium.Verification.ShippedCertificate
 lake env lean tests/PublishedTheorems.lean
 ```
 

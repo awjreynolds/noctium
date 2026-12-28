@@ -1,6 +1,6 @@
 # How the compiler works
 
-Noctium turns a contract written in Lean into two files for Midnight: a circuit (ZKIR) and a ledger plan (Impact). No proof covers the whole lowering. Instead, a separate check compares the finished circuit with the contract. A theorem says what it means when that check passes.
+Noctium compiles a contract written in Lean. For each ledger entrypoint it writes two files for Midnight: a circuit (ZKIR) and a ledger plan (Impact). No proof covers the whole lowering. Instead, a separate check compares the finished circuit with the contract. A theorem says what it means when that check passes.
 
 The compiler does not run this check today. A script runs it.
 
@@ -56,7 +56,7 @@ The theorem leaves out the contract text, the plan file, gas, size limits, key g
 bash scripts/proofs/replay-effect-calls.sh
 ```
 
-The script compiles its test contracts and runs the check on 33 entrypoints. Two of them read the block time or the contract address. They pass a weaker check, with its own theorem [`iff_source_in`](../proofs/EffectCallExact.lean).
+The script compiles its test contracts and runs the check on 31 entrypoints. The check refuses two more, because they read the block time or the contract address. Those two pass a weaker form of the check, with its own theorem [`iff_source_in`](../proofs/EffectCallExact.lean).
 
 The script also makes changed copies of each circuit: a row removed, a value replaced, two rows exchanged. The check must refuse every copy. The script also refuses a proof with an axiom outside the three above. The CI job for it is started by hand.
 

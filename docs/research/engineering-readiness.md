@@ -1,6 +1,6 @@
 # Noctium engineering readiness
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Baseline `272c1ebd4bb5bfd93f63189b220217b6398e6de7`, 28 November 2026. The [measurement record](engineering-readiness.json) gives sample sizes, commands and limitations. Source locations below refer to the baseline revision. Median successful wall time was 30m 15s across 21 main runs and 30m 46s across 11 PR runs. One started cancellation consumed 40m 11s of runner time. The [capability goal](../compatibility/GOAL.md) and [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) still define product and release scope.
 

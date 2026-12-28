@@ -1,6 +1,6 @@
 # Compact feature-equivalence baseline
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Research checked on 2026-11-16. The public support matrix was checked again on 2026-11-23. Noctium compiles Lean to ZKIR and native Midnight ledger artifacts. The host-neutral witness runtime is a separate implementation track.
 

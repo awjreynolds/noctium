@@ -1,10 +1,22 @@
 # Noctium documentation
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](compatibility/pending-evidence.json) names each one.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](compatibility/pending-evidence.json) names each one.
 
 Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [token guide](guide/README.md). To see the design, read [how the compiler works](compiler.md). To assess the guarantees, read [the main theorems](proofs.md) and [what you have to trust](trust.md).
 
 [Proof-first roadmap](ROADMAP.md) · [Linux SDK results](development/typescript-sdk-replay.md#linux-qualification-results) · [Transaction recovery](development/big-bang-11-handoff.md) · [Contract upgrades](development/big-bang-12-handoff.md) · [Replay the mint proof](development/mint-proof.md)
+
+## What is in this directory
+
+- `compiler.md`, `proofs.md`, `trust.md`: the design, the main theorems and what they leave open
+- `guide/`: how to write a contract
+- `development/`: one page per feature, host or evidence run
+- `compatibility/`: what Midnight and Compact offer, and what Noctium covers
+- `designs/`: design decisions
+- `review/`: the pack for an outside reviewer
+- `research/`: earlier studies
+- `agents/`: how coding agents work here
+- `ROADMAP.md`, `assets/`: next goals, and pictures
 
 ## Choose a path
 

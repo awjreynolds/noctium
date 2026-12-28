@@ -1,6 +1,6 @@
 # Composition inventory
 
-> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](pending-evidence.json) names each one.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The version of a result is known only where the page names it. The [open list](pending-evidence.json) names each one.
 
 The inventory cites 23 theorems whose reader assumptions still need checks against current compiler output. A `proved` label describes a theorem under its premises. It gives no proof for the current emitted contract until those checks pass.
 

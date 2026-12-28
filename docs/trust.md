@@ -29,8 +29,8 @@ The ledger model leaves out gas, the stack limit, and the size limits of cells a
 
 | You trust | For what | What supports it |
 | --- | --- | --- |
-| Midnight's proof system and its public parameters | Nobody can make a proof for a false statement. | Midnight's own work |
-| Hash and curve functions | They behave as each theorem assumes. Two different inputs do not share a hash. | Midnight's own work. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. |
+| Midnight's proof system and its public parameters | Making a proof for a false statement is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work |
+| Hash and curve functions | They behave as each theorem assumes. Different inputs with the same hash exist, but finding them is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. |
 | The ledger and its nodes | They run the rules and report the true state. | Runs on a local network. The local node uses ledger 10.1.0.0-rc.0, not the target version. |
 | The [Rust host](../runtime/README.md) | It reads the two files correctly, makes the proof and keeps private values private. | Tests |
 | The build tools and packages | They arrive unchanged. | Pinned versions and digests |
