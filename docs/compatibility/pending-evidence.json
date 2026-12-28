@@ -919,7 +919,7 @@
       "record": "docs/compatibility/proof-export-pins.json",
       "step": "R6-j",
       "reason": "held source awaits reading",
-      "digest": "07c6c3d334a7e3291144bae15766de666813480494c7610b2f429df3dd1935ff"
+      "digest": "7588ce1face191821842bdb999c953548fedcf3653cbe6dfcc33a40699c8aed2"
     },
     {
       "record": "docs/compatibility/runtime-suites.json",
@@ -985,7 +985,7 @@
       "record": "docs/development/confidential-token-mint-policy-candidate.json",
       "step": "R6-f",
       "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
-      "digest": "37a9513987ad9ac99a189b95716c6b7aae72885df8b3e82af0131bc73bc2ff41"
+      "digest": "0493635c21cfa466ab8986f2978e2d2a64c3f1aa046df79dd4502b5d3b43245a"
     },
     {
       "record": "docs/development/confidential-token.md",
@@ -2695,7 +2695,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review the oversized files, private name access, proof imports and retired comparison checks before crediting this list.",
-      "digest": "674e296978cd719f4ee366eb8132954af0f2733043bcafd61a32c61ef27b34d3"
+      "digest": "a8dc19326bd4bf0b7843b34b5774ca2e7351d3e74b9276cac5a7553497303aeb"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -2851,7 +2851,7 @@
       "record": "scripts/proofs/check-native-workload-evidence.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "2952d29b544ae9bb0ecca81be0a06bd157d2613bd22b25562faefd84c85ff252"
+      "digest": "3168fc24024ee3ac6f4c39cbb7ffc019a28a86888018113ef0400e2775207489"
     },
     {
       "record": "scripts/proofs/check-observer-export.py",
@@ -3271,7 +3271,7 @@
       "record": "scripts/proofs/replay-layout-migration.py",
       "step": "R9d-Layout",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "6295ab567889dc2bca327523bb01354bc88f83a88c8cdd8fddfd97435e73ec5f"
+      "digest": "97a9c1b8f0057e730921374499413b21f9e0228c68151bf5c7e6ccebe75c84b7"
     },
     {
       "record": "scripts/proofs/replay-mint-processor-histories.sh",
@@ -3433,7 +3433,7 @@
       "record": "scripts/record-pins/compact-register.json",
       "step": "R11",
       "reason": "held source awaits reading",
-      "digest": "9f64d91b57552303027fa84b5a029377b12cf24bc1717def608cfa61c07c08f5"
+      "digest": "47186bedc2f61bd16aab2d4690be8c4104c57ae5b68508b26238102ff4515056"
     },
     {
       "record": "scripts/record-pins/counters.json",
@@ -3630,7 +3630,7 @@
     {
       "record": "sdk/typescript/test/replay_corpus.py",
       "step": "R5",
-      "reason": "held source awaits reading",
+      "reason": "held source awaits reading\nreplay_corpus.REPLAY_BROWSER_ADAPTER: pinned 361b10ea10e3bd5d45a5ffc1bc2f4c3e01f4052512fe422c6a23541d33c56253, built 26a7970f81ea8a2e3419462d17e59016a7bdcde9ef2984f7941e267b6a8a8d90",
       "digest": "d67841b502c1b8555cfa7d6a4ecbc07384c0ed5b4099bb44f5e0a0fb3c21425b"
     },
     {
@@ -3642,7 +3642,7 @@
     {
       "record": "sdk/typescript/test/replay_graph.py",
       "step": "R5",
-      "reason": "held source awaits reading",
+      "reason": "held source awaits reading\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/TypedWitness.ScalarWitness.claim.js]: pinned c63099110f0e4f37d2332e614e78fe02f0b0db08542e72baeefda6a8da298eba, built de9a96ef6d23d38765f227217793cfbd8d926f877bca53c82174cd949216a949\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/app.js]: pinned 35c12335cf1f81e66879720c42bf24ecab5f88e52ef2fef3be5a90fccb3db2e2, built bcda730c56f1e6e78d94311c90cb135f9051912f0d309c2d608421902f11dc02\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-3SF46U7I.js]: pinned nothing, built 9555753e3b2f91d1a9af9c08de10ced60bcedca70ca9db7cc889fc31ff09694b\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-7LFVUU4M.js]: pinned e73b2aaeddc3912f0964fb8adfc4de63f0f054c2095d56e5a2fbac4f5f40b517, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-L7RLMDWD.js]: pinned e5db04a756df090ff819174d7012efc0ce3b2f5896e9a265d4c923c04c76f4d2, built nothing\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/chunk-LG3GBGAL.js]: pinned nothing, built c1bdeff25f087891ba85d2f9afb4705f0cc8bcccf8b434ceb5a3475aa55cb26c\nreplay_graph.LIVE_GRAPH_OUTPUTS[web/recover.js]: pinned e3c305f5e3c4d8f2e3d1a925ba778755e350cb304d480e22cd009a435ec90baf, built c4bb819163508d08d68b263230e49043dd34b0cf5d98dd93f3b161c64fa8c9de\nreplay_graph.LIVE_GRAPH_SDK[typescript/dist/binding.js]: pinned 3c8117b5964e356275f03e3e345d8f4686e9600587e847eec2f43b2a05712c49, built 43d57a36d6f8419c0e6eebf83c2cfe44856c991c2c752b774717bb1a058f2c17",
       "digest": "7d1f09238051d309e52857e30a812498bbd4a8434f37f03278ca7e8ce20dcc17"
     },
     {
@@ -3895,13 +3895,13 @@
       "record": "tests/proof-corpus/corpus.json",
       "step": "R6-f",
       "reason": "The escrow source differs from the policy candidate. Renew the funded receipt and escrow candidate before replaying the operation sequences.",
-      "digest": "e1308cb09205458800a7bd1d273bb2951d5d1fbc8e965d787aedb2a9da1f461f"
+      "digest": "04af3a7608758898599e5326ee2f8b5693eef5f6813362a07f5e4e1b0ec49deb"
     },
     {
       "record": "tests/proof-corpus/corpus.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "ef9626c879c62c317ef3cc294c3c8f1cdc8ea3a84f7ea8bdee55f7b9b99446af"
+      "digest": "03de23fece10fa315e7f45a0d4ec34682de7ea4f2e3a2ed6a1669dac7224c77a"
     },
     {
       "record": "tests/standard-event-catalog-localnet-evidence.json",
@@ -3967,7 +3967,7 @@
       "record": "tests/test_private_pair_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "76e9c32a223744c0615ac546894b3da2fd15be1df2e8feea3d79b292581a7ca9"
+      "digest": "b58f66c0f49ed177d86f68e8999b77d3c75bc5556282f8e57987cf4231af0d8d"
     },
     {
       "record": "tests/test_proof_profile_v1.py",
@@ -3979,13 +3979,13 @@
       "record": "tests/test_sdk_initializer_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "32fc9e9763944bb14be99553a83e159ae373be5e4504ec7dd70f9cc3878ca056"
+      "digest": "c9b147cbe8cdee249ff130e1f48959236facaad8bdc97db968f364b6a4dcaf04"
     },
     {
       "record": "tests/test_sdk_inspection_finality.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "0d439c78e8fb05f2b4a563b15e86655769130793f952ffbce80b8b3e604177e1"
+      "digest": "b6005f5233db10daa85530118dc177c1b15e27a3c5f724a3b6930489c08b5196"
     },
     {
       "record": "tests/test_sdk_module_quotation_rebuild.py",
@@ -3997,7 +3997,7 @@
       "record": "tests/test_sdk_pair_host_evidence.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "1937a18227fd80dfe699093bbd6272b4a27b15c4edcc87f28552b2b40353452c"
+      "digest": "e369f19d82a113c7c88d799e7cd63747b2586a6820a37a4b4bb841fd3047eb97"
     }
   ]
 }

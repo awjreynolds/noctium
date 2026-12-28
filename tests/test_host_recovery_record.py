@@ -402,11 +402,18 @@ class HostRecovery(unittest.TestCase):
         with self.assertRaisesRegex(recovery["RecoveryError"], "submitted Rust transaction"):
             recovery["check"](changed, RECORDED)
 
-    def test_the_recorded_ledger_10_run_is_accepted_and_alterations_are_refused(self):
+    def test_ledger_10_recovery_requires_node_transactions_and_refuses_alterations(self):
         value = json.loads(recovery["RECORD"].read_bytes())
         self.assertEqual(recovery["PROFILE"], "midnight-ledger-10-zkir-4.0.0-rc.2")
         self.assertEqual(value["rust"]["profile"], recovery["PROFILE"])
-        recovery["check"](value)
+        historical = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["historical_receipt"]
+        previous = historical(recovery["RECORD"].stem)
+        if previous is not None and "nodeTransactions" not in previous:
+            self.assertEqual(value, previous)
+            with self.assertRaisesRegex(recovery["RecoveryError"], "^the record has no nodeTransactions$"):
+                recovery["check"](value)
+        else:
+            recovery["check"](value)
 
         foreign = copy.deepcopy(value)
         foreign_profile = "midnight-ledger-9-zkir-3.2.1"

@@ -361,6 +361,13 @@ class PrivatePairRetained(unittest.TestCase):
                 "installedVerifierSha256": "2fadaa8a4ba26405c4e27c0150472050edaf4387329df24a0b9309dff5d50af4",
             },
         )
+        saved = runpy.run_path(str(ROOT / "tests/pending_inputs.py"))["historical_receipt"](self.PATH.stem)
+        if saved and saved["registrySha256"] != SDK["registry_pin"]:
+            with self.assertRaisesRegex(ValueError, "wrong pair deployment network or profile"):
+                self.check_public_record(self.report)
+            self.enterContext(patch.dict(SDK, registry_pin=saved["registrySha256"]))
+            caller = saved["deployments"][1]
+            self.deployments = self.deployments[0], {key: caller[key] for key in self.deployments[1]}
         self.check_public_record(self.report)
 
     def check_public_record(self, report):

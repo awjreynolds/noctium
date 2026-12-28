@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CORPUS = HERE / "corpus.json"
 # Changing a statement, a pin or a negative case means reviewing and updating this digest.
-CORPUS_SHA256 = "e1308cb09205458800a7bd1d273bb2951d5d1fbc8e965d787aedb2a9da1f461f"
+CORPUS_SHA256 = "04af3a7608758898599e5326ee2f8b5693eef5f6813362a07f5e4e1b0ec49deb"
 AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 NEGATIVE_KINDS = {
     "weakened-conclusion",

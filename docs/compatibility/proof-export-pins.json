@@ -272,6 +272,7 @@
     "scripts/proofs/replay-guarded-witness-comparison.sh",
     "scripts/proofs/replay-helper-lowering.sh",
     "scripts/proofs/replay-journal-lifecycle.sh",
+    "scripts/proofs/replay-layout-migration.py",
     "scripts/proofs/replay-mint-processor-histories.sh",
     "scripts/proofs/replay-private-claim-hosts.py",
     "scripts/proofs/replay-private-counter-finality.py",
