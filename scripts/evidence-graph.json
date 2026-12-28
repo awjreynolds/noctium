@@ -673,6 +673,7 @@
       "docs/compatibility/zkir-compositions.json"
     ],
     "overlap": [
+      "cargo",
       "lake"
     ]
   },

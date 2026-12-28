@@ -48,6 +48,19 @@ def applicable (decls : List StateDecl) (inputs : List Input) : _root_.Bool :=
   (encodeState decls (initial decls)).isSome &&
     inputs.all fun i => (encodeValue i.ty (Value.pack i.ty (defaultDenote i.ty))).isSome
 
+def checkCellLimit (name op : String) (size limit : Nat) : Except String Unit := do
+  unless size ≤ limit do
+    throw s!"{name}: {op} needs up to {size} bytes, limit {limit}"
+
+def checkSizesAt (eqBytes logBytes : Nat) (call : Entrypoint) : Except String Unit := do
+  for effect in call.effects do
+    match effect with
+    | .mapIsEmpty .. => checkCellLimit call.name "eq" (maxCellSize 8) eqBytes
+    | .emitEvent kind _ => checkCellLimit call.name "log" (maxLogSize kind.payloadSize) logBytes
+    | _ => pure ()
+
+def checkSizes : Entrypoint → Except String Unit := checkSizesAt eqLimit logLimit
+
 /-- Every requirement of `check` except that the call leaves the query context alone. -/
 def checkIn (decls : List StateDecl) (call : Entrypoint) (circuit : ArtifactBytes.Bytes) :
     _root_.Bool :=
@@ -55,7 +68,7 @@ def checkIn (decls : List StateDecl) (call : Entrypoint) (circuit : ArtifactByte
   | .ok steps => match compileParts steps decls call with
     | some p => accounts steps call p && observable call && validates call &&
       uniqueNames (call.circuit.inputs.map (·.name)) && (decls.map (·.name)).Nodup &&
-      applicable decls call.circuit.inputs
+      applicable decls call.circuit.inputs && (checkSizes call).toOption.isSome
     | none => Bool.false
   | .error _ => Bool.false
 
@@ -94,6 +107,28 @@ def AcceptedIn (circuit : ArtifactBytes.Bytes) (ctx : EvalContext) (hash : Hash)
     execute (published w steps) (holding below xs prior) =
       some ⟨(Bool.true, .array out.state) :: below, out.events, 0⟩ ∧
     out.returned = (returnRow steps).map (·.read w.native)
+
+theorem accepted_unshared {bytes : ArtifactBytes.Bytes} {ctx : EvalContext} {hash : Hash}
+    {xs : List Node} {prior : List (EventKind × List Nat)} {out : Outcome} :
+    Accepted bytes ctx hash xs prior out ↔
+      ∃ steps w, unsharedRows bytes = .ok steps ∧ Satisfies ctx hash steps w out.streams ∧
+        execute (published w steps) (holding [] xs prior) =
+          some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
+        out.returned = (returnRow steps).map (·.read w.native) := by
+  unfold Accepted circuitRows
+  cases decoded : unsharedRows bytes with
+  | error _ => simp [Except.map]
+  | ok steps =>
+    simp only [Except.map, Except.ok.injEq]
+    constructor
+    · rintro ⟨_, w, rfl, sat, ran, returned⟩
+      obtain ⟨original, _, pub, ret⟩ := shareGuards_exact (.inr sat)
+      rw [pub] at ran
+      rw [ret] at returned
+      exact ⟨_, w, rfl, original, ran, returned⟩
+    · rintro ⟨_, w, rfl, sat, ran, returned⟩
+      obtain ⟨_, shared, pub, ret⟩ := shareGuards_exact (.inl sat)
+      exact ⟨_, w, rfl, shared, by rw [pub]; exact ran, by rw [ret]; exact returned⟩
 
 /-- The source call with the arguments `env` succeeds and has this outcome. It mentions
 neither a witness nor a decoded circuit. -/
@@ -164,7 +199,7 @@ theorem checkIn_parts (checked : checkIn decls call circuit = Bool.true) : ∃ s
   split at checked <;> try contradiction
   rename_i p compiled
   simp only [Bool.and_eq_true, decide_eq_true_eq] at checked
-  obtain ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩ := checked
+  obtain ⟨⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩, _⟩ := checked
   exact ⟨steps, p, decoded, compiled, a, b, c, d, e, f⟩
 
 theorem check_in (checked : check decls call circuit = Bool.true) :

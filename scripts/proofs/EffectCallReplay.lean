@@ -65,6 +65,35 @@ run_cmd do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"
 
+run_cmd do
+  for (op, accepted, refused, limit) in
+      [("eq", maxCellSize 60, maxCellSize 61, eqLimit),
+       ("log", maxLogSize 955, maxLogSize 956, logLimit)] do
+    unless (checkCellLimit "boundary" op accepted limit).isOk do
+      throwError "refused the {op} boundary"
+    let .error reason := checkCellLimit "boundary" op refused limit
+      | throwError "accepted oversized {op}"
+    unless reason == s!"boundary: {op} needs up to {refused} bytes, limit {limit}" do
+      throwError "wrong size refusal: {reason}"
+
+run_cmd do
+  let count : Effect := .mapIsEmpty "members" "empty" []
+  let event : Effect := .emitEvent .shieldedSpend (.ref "nullifier")
+  for (bad, good, op, size, eqBytes, logBytes) in
+      [(count, event, "eq", 10, 9, logLimit), (event, count, "log", 101, eqLimit, 100)] do
+    let effects := [good, good, good]
+    for i in [:effects.length] do
+      let name := s!"call{i}"
+      let checkList := fun xs => checkSizesAt eqBytes logBytes
+        { name, circuit := { name }, effects := xs }
+      let changed := effects.set i bad
+      unless (checkList (changed.eraseIdx i)).isOk do
+        throwError "refused after removing {op} at {i}"
+      for xs in [changed, effects.insertIdx i bad] do
+        let .error reason := checkList xs | throwError "missed {op} at {i}"
+        unless reason == s!"{name}: {op} needs up to {size} bytes, limit {size - 1}" do
+          throwError "wrong named refusal: {reason}"
+
 private def withRows (json : Json) (rows : Array Json) : Except String ArtifactBytes.Bytes := do
   let changed := Json.obj ((← json.getObj?).insert "instructions" (.arr rows))
   pure (changed.pretty ++ "\n").toUTF8.data.toList
@@ -190,6 +219,7 @@ private def bitInputsOnly : List String := ["EventAssertionRollback.pauseThenAss
 private def replay (directory : System.FilePath) (file : String) (operation : Operation)
     (check := EffectCall.check) : IO Unit := do
   let bytes := (← IO.FS.readBinFile (directory / file)).data.toList
+  IO.ofExcept (checkSizes operation.source)
   let admits := check operation.state operation.source
   unless admits bytes do throw (IO.userError s!"{file}: the emitted bytes failed the check")
   let json ← IO.ofExcept (ArtifactBytes.parse bytes)
