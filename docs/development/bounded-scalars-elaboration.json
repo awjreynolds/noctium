@@ -1,5 +1,5 @@
 {
-  "commit": "492e82da92486b15f90282cab7e672bf15c9096a",
+  "commit": "bb91db3a93ace7452662aba188ed3295567860e1",
   "operation": "BoundedScalars.apply",
   "proofDeclarations": [
     "Noctium.BoundedScalarsElaboration.exact_declaration",
