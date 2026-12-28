@@ -144,7 +144,7 @@ pub(crate) fn validate_tree_schema(
     )
 }
 
-pub(crate) fn validate_record_cell(plan: &Plan, slot: u32, operation_schema: &Json) -> Result<()> {
+pub(super) fn validate_record_cell(plan: &Plan, slot: u32, operation_schema: &Json) -> Result<()> {
     let schema = tree_schema_at_path(plan, slot, 0)?;
     let record = schema
         .as_object()

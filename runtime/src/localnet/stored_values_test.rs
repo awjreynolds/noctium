@@ -1,5 +1,8 @@
 use super::*;
-use crate::{Plan, collection_ffi::root_cell_value, root_entries, root_layout::split_root};
+use crate::{
+    Plan, collection_ffi::root_cell_value, ledger_schema::key_codec::root_entries,
+    root_layout::split_root,
+};
 use anyhow::{Context, anyhow};
 use base_crypto::fab::AlignedValue;
 use onchain_runtime::state::{ChargedState, StateValue};

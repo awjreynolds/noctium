@@ -9,7 +9,7 @@ use super::super::types::{Type, parse_type};
 use super::task::Task;
 use super::tracked::Tracked;
 use super::{Phase, SecretInputs, Session};
-use crate::{host, input_value};
+use crate::{host, value::input_value};
 use anyhow::{Result, anyhow, ensure};
 use serde_json::Value as Json;
 use sha2::{Digest, Sha256};

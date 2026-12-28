@@ -1,6 +1,6 @@
 use super::limits::{MAX_BYTES, MAX_NODES};
 use super::operations::{WireOperation, evaluate_operation, scalar_wire_operation, wire_width};
-use crate::{ScalarType, Value, input_value, scalars};
+use crate::{ScalarType, Value, scalars, value::input_value};
 use anyhow::{Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::Value as Json;

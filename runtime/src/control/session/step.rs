@@ -297,7 +297,7 @@ impl Session {
                     bail!("order comparison requires UInt operands")
                 };
                 self.values.push(Tracked::scalar(
-                    crate::unsigned_less_than(left, right)?,
+                    crate::expression::evaluate::unsigned_less_than(left, right)?,
                     taint,
                 ));
             }

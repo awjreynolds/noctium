@@ -30,7 +30,7 @@ pub(crate) fn list_index(index: u8) -> Op<ResultModeVerify, Db> {
     }
 }
 
-pub(crate) fn merkle_tree_index(index: u8, push_path: bool) -> Op<ResultModeVerify, Db> {
+pub(super) fn merkle_tree_index(index: u8, push_path: bool) -> Op<ResultModeVerify, Db> {
     Op::Idx {
         cached: false,
         push_path,
@@ -44,7 +44,7 @@ pub(crate) fn merkle_tree_index(index: u8, push_path: bool) -> Op<ResultModeVeri
     }
 }
 
-pub(crate) fn append_historic_merkle_root(program: &mut Program) -> Result<()> {
+pub(super) fn append_historic_merkle_root(program: &mut Program) -> Result<()> {
     program.extend([
         merkle_tree_index(2, true),
         Op::Dup { n: 2 },
@@ -70,7 +70,7 @@ pub(crate) fn push_native_state(
             .map_err(|_| anyhow!("invalid native state value for Push"))?,
     })
 }
-pub(crate) fn append_unshielded_spend_claim(
+pub(super) fn append_unshielded_spend_claim(
     program: &mut Program,
     token: TokenType,
     amount: u128,
@@ -122,7 +122,7 @@ pub(crate) fn append_token_accumulation(
     ]);
     Ok(Op::Swap { n: 0 })
 }
-pub(crate) fn aligned_ledger_key(
+pub(super) fn aligned_ledger_key(
     expression: &Expr,
     ty: &ScalarType,
     env: &Environment,
@@ -136,7 +136,7 @@ pub(crate) fn aligned_ledger_key(
     aligned(&key, stored_alignment(ty).as_ref())
 }
 
-pub(crate) fn native_index(
+pub(super) fn native_index(
     plan: &Plan,
     slot: u32,
     keys: &[PathPart],
@@ -159,7 +159,7 @@ pub(crate) fn native_index(
 }
 
 /// The keys from the root Array to a declared field, then its map keys.
-pub(crate) fn state_path(
+pub(super) fn state_path(
     plan: &Plan,
     slot: u32,
     keys: &[AlignedValue],
@@ -213,7 +213,7 @@ pub(crate) fn push_last_key(
     Ok(())
 }
 
-pub(crate) fn advance_native_state_prefix(
+pub(super) fn advance_native_state_prefix(
     context: &mut QueryContext<Db>,
     program: &[Op<ResultModeVerify, Db>],
     materialized: &mut usize,
@@ -238,7 +238,7 @@ pub(crate) fn advance_native_state_prefix(
 /// Gather the native VM's actual Bool result for a Member opcode. The gather
 /// query replays only the current ordered prefix against the state after prior
 /// writes, then appends a read to expose Member's result.
-pub(crate) fn native_member_result(
+pub(super) fn native_member_result(
     context: &QueryContext<Db>,
     program: &[Op<ResultModeVerify, Db>],
     cost: &onchain_runtime::cost_model::CostModel,
@@ -277,7 +277,7 @@ pub(crate) fn native_member_result(
         bail!("native Member returned a noncanonical Bool")
     }
 }
-pub(crate) fn append_caller_read(
+pub(super) fn append_caller_read(
     program: &mut Program,
     caller: Option<PublicAddress>,
 ) -> Result<Op<ResultModeVerify, Db>> {
@@ -317,7 +317,7 @@ fn push_amount(value: u128) -> Result<Op<ResultModeVerify, Db>> {
     push_native_state(StateValue::Cell(Sp::new(value.into())), false)
 }
 
-pub(crate) fn append_balance_read(
+pub(super) fn append_balance_read(
     program: &mut Program,
     token: TokenType,
     comparison: Option<(bool, u128)>,

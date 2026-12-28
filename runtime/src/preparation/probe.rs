@@ -8,7 +8,7 @@ use anyhow::{Result, bail, ensure};
 use base_crypto::fab::AlignedValue;
 use std::collections::BTreeMap;
 
-pub(crate) fn probe_expression(
+pub(super) fn probe_expression(
     expression: &Expr,
     plan: &Plan,
     env: &Environment,
@@ -48,7 +48,7 @@ fn probe_paths<'a>(
     )
 }
 
-pub(crate) fn probe_instruction(
+pub(super) fn probe_instruction(
     instruction: &Instruction,
     plan: &Plan,
     env: &Environment,
@@ -268,7 +268,7 @@ pub(crate) fn probe_instruction(
         | Instruction::Insert { .. } => Ok(None),
     }
 }
-pub(crate) fn validate_guarded_shape(operation: &Instruction) -> Result<()> {
+pub(super) fn validate_guarded_shape(operation: &Instruction) -> Result<()> {
     ensure!(
         matches!(
             operation,

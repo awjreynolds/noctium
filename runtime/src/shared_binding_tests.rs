@@ -1,7 +1,9 @@
+use crate::environment::{
+    parse_input_environment, refresh_circuit_outputs, validate_environment_schema,
+};
 use crate::refusal::refused;
 use crate::{
-    Circuit, Environment, Plan, Value, canonical_field, environment, field_decimal,
-    parse_input_environment, profile, refresh_circuit_outputs, validate_environment_schema,
+    Circuit, Environment, Plan, Value, canonical_field, environment, field_decimal, profile,
 };
 use serde_json::Value as Json;
 use serde_json::json;

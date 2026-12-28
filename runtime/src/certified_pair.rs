@@ -159,7 +159,7 @@ impl CertifiedPair<'_> {
             ..self.caller
         }
         .state(Side::Caller)?;
-        let entries = crate::root_entries(self.caller.plan);
+        let entries = crate::ledger_schema::key_codec::root_entries(self.caller.plan);
         let fields = |state: &ChargedState<Db>| split_root(state.get_ref(), entries).ok();
         if let (Some(found), Some(expected)) = (fields(&caller.data), fields(&expected))
             && found[index] != expected[index]

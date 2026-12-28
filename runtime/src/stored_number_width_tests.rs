@@ -1,8 +1,9 @@
+use crate::ledger_schema::record_values::{aligned_record_value, decode_record_value};
+use crate::ledger_schema::records::checked_typed_record_schema;
+use crate::ledger_schema::writes::validate_root_cell_write;
 use crate::refusal::{refused, refused_in};
-use crate::{
-    Plan, Value, aligned, aligned_number, aligned_record_value, checked_typed_record_schema,
-    decode_record_value, validate_root_cell_write,
-};
+use crate::value::encoding::{aligned, aligned_number};
+use crate::{Plan, Value};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use base_crypto::hash::HashOutput;
 use coin_structure::coin::{Info as ShieldedCoinInfo, Nonce, ShieldedTokenType};

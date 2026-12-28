@@ -12,7 +12,7 @@ use serde_json::Value as Json;
 use std::collections::{BTreeMap, BTreeSet};
 use transient_crypto::fab::AlignedValueExt;
 
-pub(crate) fn bind_record_values(
+pub(super) fn bind_record_values(
     read: &Read,
     schema: &CheckedRecordSchema,
     values: &[Value],
@@ -63,7 +63,7 @@ pub(crate) fn bind_record_values(
     }
     Ok(produced)
 }
-pub(crate) fn record_component_names(
+pub(super) fn record_component_names(
     read: &Read,
     expressions: &[Expr],
     schema: &Json,
@@ -104,7 +104,7 @@ pub(crate) fn record_component_names(
     Ok(())
 }
 
-pub(crate) fn validate_byte_read_projections(read: &Read, ty: &ScalarType) -> Result<()> {
+pub(super) fn validate_byte_read_projections(read: &Read, ty: &ScalarType) -> Result<()> {
     let length = ty
         .bytes_length()
         .ok_or_else(|| anyhow!("byte read requires a byte scalar"))?;
@@ -152,7 +152,7 @@ fn validate_jubjub_point_read_projections(read: &Read) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn bind_list_scalar_read(
+pub(super) fn bind_list_scalar_read(
     read: &Read,
     expression: &Expr,
     ty_name: &str,
@@ -236,7 +236,7 @@ pub struct PreparationRead {
     /// Only bindings declared by this read and currently produced by native preparation.
     pub values: BTreeMap<String, Value>,
 }
-pub(crate) fn consume_contract_caller_reads(
+pub(super) fn consume_contract_caller_reads(
     plan: &Plan,
     index: &mut usize,
     guard: Option<&Expr>,
@@ -261,7 +261,7 @@ pub(crate) fn consume_contract_caller_reads(
     Ok(())
 }
 
-pub(crate) fn bind_caller_reads(
+pub(super) fn bind_caller_reads(
     plan: &Plan,
     index: &mut usize,
     guard: Option<&Expr>,
@@ -313,7 +313,7 @@ pub(crate) fn bind_caller_reads(
         values,
     })
 }
-pub(crate) fn bind_contract_address(
+pub(super) fn bind_contract_address(
     read: Option<&Read>,
     guard: Option<&Expr>,
     destination: &str,
@@ -342,7 +342,7 @@ pub(crate) fn bind_contract_address(
     ))
 }
 
-pub(crate) fn read_event(
+pub(super) fn read_event(
     read: &Read,
     active: bool,
     env: &Environment,
@@ -382,7 +382,7 @@ pub(crate) fn read_event(
     }
 }
 
-pub(crate) fn bind_context_scalar(
+pub(super) fn bind_context_scalar(
     read: Option<&Read>,
     guard: Option<&Expr>,
     destination: &str,

@@ -294,7 +294,7 @@ fn nested_root_cell_aggregate_fields(
     Ok(record_fields)
 }
 
-pub(crate) fn checked_record_schema(json: &Json) -> Result<CheckedRecordSchema> {
+pub(super) fn checked_record_schema(json: &Json) -> Result<CheckedRecordSchema> {
     checked_record_schema_fields(json, RecordScope::Legacy)
 }
 
@@ -452,7 +452,7 @@ fn checked_record_schema_fields(json: &Json, scope: RecordScope) -> Result<Check
         aggregate: None,
     })
 }
-pub(crate) fn is_record_schema(schema: &Json) -> bool {
+pub(super) fn is_record_schema(schema: &Json) -> bool {
     schema.get("schemaVersion").is_some()
         || schema
             .as_object()

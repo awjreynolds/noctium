@@ -1,7 +1,8 @@
+use crate::ledger_schema::key_codec::validate_opaque_bytes_state;
 use crate::refusal::refused;
+use crate::value::encoding::aligned_opaque_bytes;
 use crate::{
-    Db, Plan, PreparationCursor, Value, aligned_opaque_bytes, construct_state, create_state,
-    field_value, profile, validate_opaque_bytes_state,
+    Db, Plan, PreparationCursor, Value, construct_state, create_state, field_value, profile,
 };
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;

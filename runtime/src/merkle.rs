@@ -2,7 +2,8 @@
 use crate::{
     Db, StateDecl, Value,
     aggregates::Schema,
-    ledger_key_type, native_ffi,
+    ledger_schema::paths::ledger_key_type,
+    native_ffi,
     root_layout::{MAX_FIELDS, split_root},
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -307,11 +308,16 @@ fn typed_schema_path<'a>(
             "ledger path key type mismatch"
         );
         aligned_keys.push(if key_type == crate::ScalarType::OpaqueBytes {
-            crate::aligned_opaque_bytes(&crate::binary_key_value(key.clone())?)?
+            crate::value::encoding::aligned_opaque_bytes(&crate::value::binary_key_value(
+                key.clone(),
+            )?)?
         } else if key_type.bytes_length().is_some() {
-            crate::aligned_bytes(key)?
+            crate::value::encoding::aligned_bytes(key)?
         } else {
-            crate::aligned(key, crate::stored_alignment(&key_type).as_ref())?
+            crate::value::encoding::aligned(
+                key,
+                crate::value::encoding::stored_alignment(&key_type).as_ref(),
+            )?
         });
         schema = &parts[1];
     }
@@ -324,19 +330,19 @@ fn state_node_at_path(
     slot: usize,
     aligned_keys: &[AlignedValue],
 ) -> Result<Sp<StateValue<Db>>> {
-    let stored_opaque_bytes = crate::stored_opaque_bytes(declarations);
+    let stored_opaque_bytes = crate::ledger_schema::key_codec::stored_opaque_bytes(declarations);
     let entries = declarations.len() + usize::from(stored_opaque_bytes);
     let root = split_root(state.get_ref(), entries).context("contract state schema mismatch")?;
     if stored_opaque_bytes {
-        crate::validate_opaque_bytes_state(
+        crate::ledger_schema::key_codec::validate_opaque_bytes_state(
             Some(
                 if declarations
                     .iter()
-                    .any(|d| crate::binary_key_schema(&d.kind))
+                    .any(|d| crate::ledger_schema::key_codec::binary_key_schema(&d.kind))
                 {
-                    crate::BINARY_KEY_CODEC
+                    crate::ledger_schema::key_codec::BINARY_KEY_CODEC
                 } else {
-                    crate::OPAQUE_BYTES_CODEC
+                    crate::ledger_schema::key_codec::OPAQUE_BYTES_CODEC
                 },
             ),
             true,
@@ -434,7 +440,7 @@ fn merkle_tree_parts(
         bail!("MerkleTree state is missing its insertion count")
     };
     let Value::UInt { number, .. } =
-        crate::decode_state_cell(count, "UIntRange<18446744073709551616>", "u64")?
+        crate::value::encoding::decode_state_cell(count, "UIntRange<18446744073709551616>", "u64")?
     else {
         bail!("MerkleTree count must be UInt64")
     };
@@ -528,7 +534,7 @@ fn merkle_root_from_hash(digest: HashOutput, entries: &[MerklePathEntry]) -> Fr 
 
 /// Hash a checked curve value with the ledger's native FAB leaf representation.
 pub fn merkle_curve_leaf_hash(value: &Value) -> Result<[u8; 32]> {
-    merkle_fab_leaf_hash(crate::aligned_curve(value)?)
+    merkle_fab_leaf_hash(crate::value::encoding::aligned_curve(value)?)
 }
 
 /// Hash a nonopaque FAB value, including a record containing curve atoms.

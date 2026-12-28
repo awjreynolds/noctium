@@ -96,7 +96,9 @@ impl Abstractor<'_> {
                 }
             }
             ExprKind::Ult(a, b) => match (self.expression(a, env)?, self.expression(b, env)?) {
-                (Some(Some(a)), Some(Some(b))) => Some(Some(crate::unsigned_less_than(&a, &b)?)),
+                (Some(Some(a)), Some(Some(b))) => Some(Some(
+                    crate::expression::evaluate::unsigned_less_than(&a, &b)?,
+                )),
                 _ => None,
             },
             ExprKind::Eq(ty, a, b) => {

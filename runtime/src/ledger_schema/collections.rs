@@ -27,7 +27,7 @@ fn ordinary_record_set_schema_at_path<'a>(
         .ok_or_else(|| anyhow!("selected Set is not an ordinary record Set"))
 }
 
-pub(crate) fn indexed_record_collection_schema<'a>(
+pub(super) fn indexed_record_collection_schema<'a>(
     plan: &'a Plan,
     slot: u32,
     keys: &[PathPart],
@@ -42,7 +42,7 @@ pub(crate) fn indexed_record_collection_schema<'a>(
     Ok(record_collection_key_schema(plan, slot))
 }
 
-pub(crate) fn ordinary_record_map_parts_at_path<'a>(
+pub(super) fn ordinary_record_map_parts_at_path<'a>(
     plan: &'a Plan,
     slot: u32,
     keys: &[PathPart],
@@ -55,7 +55,7 @@ pub(crate) fn ordinary_record_map_parts_at_path<'a>(
         .map(Vec::as_slice))
 }
 
-pub(crate) fn ordinary_record_map_schema_at_path<'a>(
+pub(super) fn ordinary_record_map_schema_at_path<'a>(
     plan: &'a Plan,
     slot: u32,
     keys: &[PathPart],

@@ -55,7 +55,8 @@ pub(crate) fn validate_witness_artifacts(
         "selected Impact plan source input mismatch"
     );
     ensure!(
-        crate::call_input_names(binding)? == crate::call_input_names(impact_plan)?,
+        crate::call_inputs::call_input_names(binding)?
+            == crate::call_inputs::call_input_names(impact_plan)?,
         "selected Impact plan call input order mismatch"
     );
     let actual_ledger_inputs: &[Json] = match binding.get("ledgerInputs") {

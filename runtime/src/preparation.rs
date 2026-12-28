@@ -1,7 +1,7 @@
-mod finish;
 mod advance;
+mod finish;
 pub(crate) mod ops;
-pub(crate) mod probe;
+mod probe;
 pub(crate) mod reads;
 
 use crate::call_inputs::validate_call_input_header_json;

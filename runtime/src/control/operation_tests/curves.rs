@@ -101,7 +101,7 @@ fn schnorr_challenge_reserves_exactly_two_affine_points() {
     let challenge = |count| super::bytes_operation("jubjubSchnorrChallenge", count);
     crate::refusal::refused(challenge(1), "invalid Jubjub Schnorr challenge arity");
     assert!(challenge(2).is_ok());
-    let bound = crate::MAX_SCHNORR_MESSAGE_FIELDS;
+    let bound = crate::expression::evaluate::MAX_SCHNORR_MESSAGE_FIELDS;
     refused(
         challenge(bound + 3),
         "invalid Jubjub Schnorr challenge arity",
@@ -110,12 +110,18 @@ fn schnorr_challenge_reserves_exactly_two_affine_points() {
         panic!("expected a single transient hash");
     };
     assert_eq!(values.len(), bound + 4);
-    assert!(crate::valid_transient_hash_size(&values));
+    assert!(crate::expression::evaluate::valid_transient_hash_size(
+        &values
+    ));
     values.swap(1, 3);
-    assert!(!crate::valid_transient_hash_size(&values));
+    assert!(!crate::expression::evaluate::valid_transient_hash_size(
+        &values
+    ));
     values.swap(1, 3);
     values.push(values[4].clone());
-    assert!(!crate::valid_transient_hash_size(&values));
+    assert!(!crate::expression::evaluate::valid_transient_hash_size(
+        &values
+    ));
 }
 
 #[test]

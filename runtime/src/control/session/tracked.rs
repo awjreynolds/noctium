@@ -5,7 +5,7 @@ use super::super::budget::{
 use super::super::limits::MAX_BYTES;
 use super::super::types::{Type, parse_type};
 use super::constant_flow::{Constants, Known, known_cast};
-use crate::{Value, input_value, witness};
+use crate::{Value, value::input_value, witness};
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;

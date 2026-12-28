@@ -2,9 +2,10 @@
 use crate::{
     Db, Expr, Plan, ScalarType, StateDecl, Value,
     aggregates::Schema,
-    create_state, evaluate, input_value,
+    create_state, evaluate,
     root_layout::{MAX_FIELDS, SEGMENT, join_root, split_root},
     scalars,
+    value::input_value,
 };
 use anyhow::{Result, anyhow, bail, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom};
@@ -120,7 +121,7 @@ pub(crate) fn cell_type(decl: &StateDecl) -> Result<&str> {
 
 pub(crate) fn scalar_zero(ty: &str) -> Result<Json> {
     let ty = ScalarType::parse(ty)?;
-    crate::validate_storage_scalar_type(&ty)?;
+    crate::value::validate_storage_scalar_type(&ty)?;
     Ok(match ty {
         ScalarType::Native | ScalarType::UInt(_) => json!("0"),
         ScalarType::Bool => json!(false),
@@ -165,7 +166,7 @@ fn default_value(decl: &StateDecl) -> Result<Json> {
             return scalar_zero(ty);
         }
         if let Some(record) = schema.get("composite") {
-            return crate::default_record_value(record);
+            return crate::ledger_schema::record_values::default_record_value(record);
         }
     }
     // create_state validates collection schemas and requires these defaults to be empty.
@@ -180,7 +181,7 @@ fn flat_map_types(decl: &StateDecl) -> Result<Option<(ScalarType, ScalarType)>> 
         return Ok(None);
     };
     ensure!(types.len() == 2, "unsupported constructor Map schema");
-    let key = crate::ledger_key_type(&types[0])?;
+    let key = crate::ledger_schema::paths::ledger_key_type(&types[0])?;
     let value = ScalarType::parse(
         types[1]
             .as_str()
@@ -205,7 +206,7 @@ fn root_scalar_set_type(decl: &StateDecl) -> Result<Option<ScalarType>> {
             && tree.as_object().is_some_and(|fields| fields.len() == 1),
         "constructor Set insert requires a root Set"
     );
-    Ok(Some(crate::ledger_key_type(key)?))
+    Ok(Some(crate::ledger_schema::paths::ledger_key_type(key)?))
 }
 
 type ConstructorMap = HashMap<AlignedValue, StateValue<Db>, Db>;
@@ -221,7 +222,7 @@ fn merkle_slot(plan: &Plan, name: &str) -> Result<(usize, u8, bool)> {
         .enumerate()
         .find(|(_, decl)| decl.name == name)
         .ok_or_else(|| anyhow!("unknown constructor MerkleTree"))?;
-    let (depth, historic) = crate::checked_merkle_tree_schema(&decl.kind)?;
+    let (depth, historic) = crate::ledger_schema::trees::checked_merkle_tree_schema(&decl.kind)?;
     Ok((slot, depth, historic))
 }
 
@@ -277,7 +278,7 @@ fn flat_scalar_list_type(decl: &StateDecl) -> Result<Option<ScalarType>> {
         .get("scalar")
         .and_then(Json::as_str)
         .ok_or_else(|| anyhow!("constructor List requires a scalar element"))?;
-    let ty = crate::validate_tree_scalar_type(ty)?;
+    let ty = crate::ledger_schema::trees::validate_tree_scalar_type(ty)?;
     ensure!(
         ty != ScalarType::OpaqueString,
         "OpaqueString is not supported in constructor Lists"
@@ -351,7 +352,10 @@ fn apply_map_inserts(
         *map = map.insert(key, StateValue::Cell(Sp::new(value)));
     }
 
-    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
+    let mut slots = split_root(
+        state.get_ref(),
+        crate::ledger_schema::key_codec::root_entries(plan),
+    )?;
     for (slot, map) in maps {
         slots[slot] = StateValue::Map(map);
     }
@@ -394,8 +398,8 @@ fn nested_scalar_map_slot(plan: &Plan, name: &str) -> Result<usize> {
         .filter(|map| map.len() == 2)
         .ok_or_else(|| anyhow!("constructor nested Map schema mismatch"))?;
     ensure!(
-        crate::ledger_key_type(&outer[0])? == ScalarType::Bytes32
-            && crate::ledger_key_type(&inner[0])? == ScalarType::Native
+        crate::ledger_schema::paths::ledger_key_type(&outer[0])? == ScalarType::Bytes32
+            && crate::ledger_schema::paths::ledger_key_type(&inner[0])? == ScalarType::Native
             && inner[1].get("scalar").and_then(Json::as_str) == Some("Native"),
         "constructor nested Map schema mismatch"
     );
@@ -412,11 +416,17 @@ fn constructor_nested_key(
         value.scalar_type() == expected,
         "constructor nested Map key type mismatch"
     );
-    crate::validate_ledger_key_value(&expected, &value)?;
-    crate::aligned(&value, crate::stored_alignment(&expected).as_ref())
+    crate::ledger_schema::paths::validate_ledger_key_value(&expected, &value)?;
+    crate::value::encoding::aligned(
+        &value,
+        crate::value::encoding::stored_alignment(&expected).as_ref(),
+    )
 }
 
-fn record_cell_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRecordSchema)> {
+fn record_cell_slot(
+    plan: &Plan,
+    name: &str,
+) -> Result<(usize, crate::ledger_schema::records::CheckedRecordSchema)> {
     let (slot, declaration) = plan
         .state
         .iter()
@@ -441,10 +451,16 @@ fn record_cell_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRec
     let schema = tree.get("composite").ok_or_else(|| {
         anyhow!("constructor record Cell initializer requires a root record Cell")
     })?;
-    Ok((slot, crate::checked_root_cell_record_schema(schema)?))
+    Ok((
+        slot,
+        crate::ledger_schema::records::checked_root_cell_record_schema(schema)?,
+    ))
 }
 
-fn record_map_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRecordSchema)> {
+fn record_map_slot(
+    plan: &Plan,
+    name: &str,
+) -> Result<(usize, crate::ledger_schema::records::CheckedRecordSchema)> {
     let (slot, declaration) = plan
         .state
         .iter()
@@ -474,7 +490,7 @@ fn record_map_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedReco
             anyhow!("constructor record Map insert requires a root Bytes32 Map of records")
         })?;
     ensure!(
-        crate::ledger_key_type(&map[0])? == ScalarType::Bytes32,
+        crate::ledger_schema::paths::ledger_key_type(&map[0])? == ScalarType::Bytes32,
         "constructor record Map key must be Bytes32"
     );
     let record = map[1]
@@ -482,18 +498,25 @@ fn record_map_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedReco
         .filter(|value| value.len() == 1)
         .and_then(|value| value.get("composite"))
         .ok_or_else(|| anyhow!("constructor record Map value must be a record"))?;
-    Ok((slot, crate::checked_typed_record_schema(record)?))
+    Ok((
+        slot,
+        crate::ledger_schema::records::checked_typed_record_schema(record)?,
+    ))
 }
 
 enum RecordKeyMapValueSchema {
     Scalar(ScalarType),
-    Record(crate::CheckedRecordSchema),
+    Record(crate::ledger_schema::records::CheckedRecordSchema),
 }
 
 fn record_key_map_slot(
     plan: &Plan,
     name: &str,
-) -> Result<(usize, crate::CheckedRecordSchema, RecordKeyMapValueSchema)> {
+) -> Result<(
+    usize,
+    crate::ledger_schema::records::CheckedRecordSchema,
+    RecordKeyMapValueSchema,
+)> {
     let (slot, declaration) = plan
         .state
         .iter()
@@ -530,18 +553,23 @@ fn record_key_map_slot(
     let value_schema = if let Some(value_type) = value.get("scalar").and_then(Json::as_str) {
         RecordKeyMapValueSchema::Scalar(ScalarType::parse(value_type)?)
     } else if let Some(record) = value.get("composite") {
-        RecordKeyMapValueSchema::Record(crate::checked_typed_record_schema(record)?)
+        RecordKeyMapValueSchema::Record(crate::ledger_schema::records::checked_typed_record_schema(
+            record,
+        )?)
     } else {
         bail!("constructor record-key Map value must be scalar or record")
     };
     Ok((
         slot,
-        crate::checked_typed_record_schema(key_schema)?,
+        crate::ledger_schema::records::checked_typed_record_schema(key_schema)?,
         value_schema,
     ))
 }
 
-fn record_list_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRecordSchema)> {
+fn record_list_slot(
+    plan: &Plan,
+    name: &str,
+) -> Result<(usize, crate::ledger_schema::records::CheckedRecordSchema)> {
     let (slot, declaration) = plan
         .state
         .iter()
@@ -569,18 +597,28 @@ fn record_list_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRec
     let schema = list
         .get("composite")
         .ok_or_else(|| anyhow!("constructor record List push requires a root record List"))?;
-    Ok((slot, crate::checked_list_record_schema(schema)?))
+    Ok((
+        slot,
+        crate::ledger_schema::records::checked_list_record_schema(schema)?,
+    ))
 }
 
-fn record_set_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRecordSchema)> {
+fn record_set_slot(
+    plan: &Plan,
+    name: &str,
+) -> Result<(usize, crate::ledger_schema::records::CheckedRecordSchema)> {
     let slot = plan
         .state
         .iter()
         .position(|declaration| declaration.name == name)
         .ok_or_else(|| anyhow!("unknown constructor record Set state"))?;
-    let schema = crate::ordinary_record_set_schema(plan, u32::try_from(slot)?)
-        .ok_or_else(|| anyhow!("constructor record insert requires a root record Set"))?;
-    Ok((slot, crate::checked_typed_record_schema(schema)?))
+    let schema =
+        crate::ledger_schema::collections::ordinary_record_set_schema(plan, u32::try_from(slot)?)
+            .ok_or_else(|| anyhow!("constructor record insert requires a root record Set"))?;
+    Ok((
+        slot,
+        crate::ledger_schema::records::checked_typed_record_schema(schema)?,
+    ))
 }
 
 fn evaluate_map_insert(
@@ -596,7 +634,7 @@ fn evaluate_map_insert(
         key_value.scalar_type() == key_type,
         "constructor Map key type mismatch"
     );
-    crate::validate_ledger_key_value(&key_type, &key_value)?;
+    crate::ledger_schema::paths::validate_ledger_key_value(&key_type, &key_value)?;
     let value = evaluate(value, environment)?;
     ensure!(
         value.scalar_type() == value_type,
@@ -605,8 +643,11 @@ fn evaluate_map_insert(
     value.validate()?;
     Ok((
         slot,
-        crate::aligned(&key_value, crate::stored_alignment(&key_type).as_ref())?,
-        crate::aligned_storage_cell(&value)?,
+        crate::value::encoding::aligned(
+            &key_value,
+            crate::value::encoding::stored_alignment(&key_type).as_ref(),
+        )?,
+        crate::value::encoding::aligned_storage_cell(&value)?,
     ))
 }
 
@@ -778,10 +819,10 @@ impl ConstructorStep {
             let StateValue::Cell(value) = cell else {
                 bail!("constructor lookup expected a cell")
             };
-            crate::decode_state_cell(
+            crate::value::encoding::decode_state_cell(
                 value,
-                &crate::record_type_name(ty)?,
-                &crate::stored_alignment(ty),
+                &crate::value::record_type_name(ty)?,
+                &crate::value::encoding::stored_alignment(ty),
             )
         };
         let (name, result) = match self {
@@ -864,7 +905,10 @@ fn apply_ordered_actions(
     if actions.is_empty() {
         return Ok(state);
     }
-    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
+    let mut slots = split_root(
+        state.get_ref(),
+        crate::ledger_schema::key_codec::root_entries(plan),
+    )?;
     let mut bindings = environment.clone();
     for action in actions {
         let environment = &bindings;
@@ -877,7 +921,7 @@ fn apply_ordered_actions(
             ConstructorAction::MerkleInsert { state, hash, index } => {
                 let (slot, depth, historic) = merkle_slot(plan, state)?;
                 let (tree, count, history) =
-                    crate::merkle_tree_parts(&slots[slot], depth, historic)?;
+                    crate::native_state::merkle_tree_parts(&slots[slot], depth, historic)?;
                 let position = match index {
                     None => count,
                     Some(expr) => {
@@ -977,7 +1021,7 @@ fn apply_ordered_actions(
                     "constructor nested Map value type mismatch"
                 );
                 value.validate()?;
-                let value = crate::aligned_storage_cell(&value)?;
+                let value = crate::value::encoding::aligned_storage_cell(&value)?;
                 let Some(StateValue::Map(owners)) = slots.get(slot) else {
                     bail!("constructor nested Map state requires map storage")
                 };
@@ -1028,7 +1072,7 @@ fn apply_ordered_actions(
                     "UIntRange<18446744073709551616>",
                     &json!(counter.to_string()),
                 )?;
-                let value = crate::aligned_storage_cell(&value)?;
+                let value = crate::value::encoding::aligned_storage_cell(&value)?;
                 let cell_slot = constructor_counter_cell_slot(plan, cell_name)?;
                 slots[cell_slot] = StateValue::Cell(Sp::new(value));
             }
@@ -1037,8 +1081,13 @@ fn apply_ordered_actions(
                 fields,
             } => {
                 let (slot, schema) = record_cell_slot(plan, cell_name)?;
-                let values = crate::record_values_from_expressions(&schema, fields, environment)?;
-                let value = crate::aligned_record_value(&schema, &values)?;
+                let values = crate::ledger_schema::record_values::record_values_from_expressions(
+                    &schema,
+                    fields,
+                    environment,
+                )?;
+                let value =
+                    crate::ledger_schema::record_values::aligned_record_value(&schema, &values)?;
                 slots[slot] = StateValue::Cell(Sp::new(value));
             }
             ConstructorAction::InsertRecordKeyMap {
@@ -1056,8 +1105,15 @@ fn apply_ordered_actions(
                 }
                 let (slot, schema, value_schema) = record_key_map_slot(plan, map_name)?;
                 let key_values =
-                    crate::record_values_from_expressions(&schema, fields, environment)?;
-                let key = crate::aligned_record_value(&schema, &key_values)?;
+                    crate::ledger_schema::record_values::record_values_from_expressions(
+                        &schema,
+                        fields,
+                        environment,
+                    )?;
+                let key = crate::ledger_schema::record_values::aligned_record_value(
+                    &schema,
+                    &key_values,
+                )?;
                 let value = match (value, value_schema) {
                     (
                         RecordKeyMapValue::Scalar {
@@ -1076,18 +1132,22 @@ fn apply_ordered_actions(
                             "constructor record-key Map value type mismatch"
                         );
                         value.validate()?;
-                        crate::aligned_storage_cell(&value)?
+                        crate::value::encoding::aligned_storage_cell(&value)?
                     }
                     (
                         RecordKeyMapValue::Record { fields },
                         RecordKeyMapValueSchema::Record(value_schema),
                     ) => {
-                        let values = crate::record_values_from_expressions(
+                        let values =
+                            crate::ledger_schema::record_values::record_values_from_expressions(
+                                &value_schema,
+                                fields,
+                                environment,
+                            )?;
+                        crate::ledger_schema::record_values::aligned_record_value(
                             &value_schema,
-                            fields,
-                            environment,
-                        )?;
-                        crate::aligned_record_value(&value_schema, &values)?
+                            &values,
+                        )?
                     }
                     _ => bail!("constructor record-key Map value shape mismatch"),
                 };
@@ -1107,8 +1167,13 @@ fn apply_ordered_actions(
                     continue;
                 }
                 let (slot, schema) = record_list_slot(plan, list_name)?;
-                let values = crate::record_values_from_expressions(&schema, fields, environment)?;
-                let head = crate::aligned_record_value(&schema, &values)?;
+                let values = crate::ledger_schema::record_values::record_values_from_expressions(
+                    &schema,
+                    fields,
+                    environment,
+                )?;
+                let head =
+                    crate::ledger_schema::record_values::aligned_record_value(&schema, &values)?;
                 push_list_head(&mut slots, slot, head)?;
             }
             ConstructorAction::InsertRecordSet {
@@ -1124,8 +1189,13 @@ fn apply_ordered_actions(
                     continue;
                 }
                 let (slot, schema) = record_set_slot(plan, set_name)?;
-                let values = crate::record_values_from_expressions(&schema, fields, environment)?;
-                let key = crate::aligned_record_value(&schema, &values)?;
+                let values = crate::ledger_schema::record_values::record_values_from_expressions(
+                    &schema,
+                    fields,
+                    environment,
+                )?;
+                let key =
+                    crate::ledger_schema::record_values::aligned_record_value(&schema, &values)?;
                 let Some(StateValue::Map(set)) = slots.get(slot) else {
                     bail!("constructor record Set requires map storage");
                 };
@@ -1150,10 +1220,18 @@ fn apply_ordered_actions(
                     key_value.scalar_type() == ScalarType::Bytes32,
                     "constructor record Map key type mismatch"
                 );
-                crate::validate_ledger_key_value(&ScalarType::Bytes32, &key_value)?;
-                let key = crate::aligned(&key_value, "bytes32")?;
-                let values = crate::record_values_from_expressions(&schema, fields, environment)?;
-                let value = crate::aligned_record_value(&schema, &values)?;
+                crate::ledger_schema::paths::validate_ledger_key_value(
+                    &ScalarType::Bytes32,
+                    &key_value,
+                )?;
+                let key = crate::value::encoding::aligned(&key_value, "bytes32")?;
+                let values = crate::ledger_schema::record_values::record_values_from_expressions(
+                    &schema,
+                    fields,
+                    environment,
+                )?;
+                let value =
+                    crate::ledger_schema::record_values::aligned_record_value(&schema, &values)?;
                 let Some(StateValue::Map(map)) = slots.get(slot) else {
                     bail!("constructor record Map state requires map storage")
                 };
@@ -1171,13 +1249,16 @@ fn apply_ordered_actions(
                     key_value.scalar_type() == key_type,
                     "constructor Map key type mismatch"
                 );
-                crate::validate_ledger_key_value(&key_type, &key_value)?;
-                let key = crate::aligned(&key_value, crate::stored_alignment(&key_type).as_ref())?;
+                crate::ledger_schema::paths::validate_ledger_key_value(&key_type, &key_value)?;
+                let key = crate::value::encoding::aligned(
+                    &key_value,
+                    crate::value::encoding::stored_alignment(&key_type).as_ref(),
+                )?;
                 let Some(StateValue::Map(entries)) = slots.get(map_slot) else {
                     bail!("constructor Map state requires map storage")
                 };
                 let member = entries.get(&key).is_some();
-                let value = crate::aligned_storage_cell(&Value::Bool(member))?;
+                let value = crate::value::encoding::aligned_storage_cell(&Value::Bool(member))?;
                 let cell_slot = plan
                     .state
                     .iter()
@@ -1194,7 +1275,8 @@ fn constructor_counter_value(value: &StateValue<Db>) -> Result<u64> {
     let StateValue::Cell(value) = value else {
         bail!("constructor Counter state requires cell storage")
     };
-    let value = crate::decode_state_cell(value, "UIntRange<18446744073709551616>", "u64")?;
+    let value =
+        crate::value::encoding::decode_state_cell(value, "UIntRange<18446744073709551616>", "u64")?;
     let Value::UInt { number, .. } = value else {
         bail!("constructor Counter state requires a UInt64 counter")
     };
@@ -1224,8 +1306,11 @@ fn constructor_list_length(value: &StateValue<Db>) -> Result<u64> {
     let Some(StateValue::Cell(length)) = node.get(2) else {
         bail!("invalid constructor List length cell")
     };
-    let Value::UInt { number, .. } =
-        crate::decode_state_cell(length, "UIntRange<18446744073709551616>", "u64")?
+    let Value::UInt { number, .. } = crate::value::encoding::decode_state_cell(
+        length,
+        "UIntRange<18446744073709551616>",
+        "u64",
+    )?
     else {
         bail!("invalid constructor List length")
     };
@@ -1290,13 +1375,19 @@ fn apply_set_inserts(
             key_value.scalar_type() == key_type,
             "constructor Set key type mismatch"
         );
-        crate::validate_ledger_key_value(&key_type, &key_value)?;
-        let key = crate::aligned(&key_value, crate::stored_alignment(&key_type).as_ref())?;
+        crate::ledger_schema::paths::validate_ledger_key_value(&key_type, &key_value)?;
+        let key = crate::value::encoding::aligned(
+            &key_value,
+            crate::value::encoding::stored_alignment(&key_type).as_ref(),
+        )?;
         let set = sets.entry(slot).or_insert_with(HashMap::new);
         *set = set.insert(key, StateValue::Null);
     }
 
-    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
+    let mut slots = split_root(
+        state.get_ref(),
+        crate::ledger_schema::key_codec::root_entries(plan),
+    )?;
     for (slot, set) in sets {
         slots[slot] = StateValue::Map(set);
     }
@@ -1312,7 +1403,10 @@ fn apply_list_pushes(
     if pushes.is_empty() {
         return Ok(state);
     }
-    let mut slots = split_root(state.get_ref(), crate::root_entries(plan))?;
+    let mut slots = split_root(
+        state.get_ref(),
+        crate::ledger_schema::key_codec::root_entries(plan),
+    )?;
     for push in pushes {
         let (slot, declaration) = plan
             .state
@@ -1331,7 +1425,7 @@ fn apply_list_pushes(
             "constructor List value type mismatch"
         );
         value.validate()?;
-        let head = crate::aligned_storage_cell(&value)?;
+        let head = crate::value::encoding::aligned_storage_cell(&value)?;
         push_list_head(&mut slots, slot, head)?;
     }
     Ok(ChargedState::new(join_root(slots)))
@@ -1351,7 +1445,7 @@ pub(crate) fn initialize(
     arguments: &BTreeMap<String, Json>,
     host: Option<ConstructorHost<'_>>,
 ) -> Result<(ChargedState<Db>, Option<crate::control::Session>)> {
-    crate::validate_opaque_bytes_codec(plan)?;
+    crate::ledger_schema::key_codec::validate_opaque_bytes_codec(plan)?;
     let implicit = Constructor::default();
     let constructor = plan.constructor.as_ref().unwrap_or(&implicit);
     ensure!(
@@ -1359,7 +1453,8 @@ pub(crate) fn initialize(
         "contract state has too many fields"
     );
     ensure!(
-        !crate::stored_opaque_bytes(&plan.state) || plan.state.len() < SEGMENT,
+        !crate::ledger_schema::key_codec::stored_opaque_bytes(&plan.state)
+            || plan.state.len() < SEGMENT,
         "opaque byte state exceeds native root limit"
     );
     ensure!(
@@ -1491,9 +1586,10 @@ pub(crate) fn initialize(
             }
             _ => {
                 let scalar = input_value(&parameter.ty, value)?;
-                let scalar = if plan.opaque_bytes_codec.as_deref() == Some(crate::BINARY_KEY_CODEC)
+                let scalar = if plan.opaque_bytes_codec.as_deref()
+                    == Some(crate::ledger_schema::key_codec::BINARY_KEY_CODEC)
                 {
-                    crate::binary_key_value(scalar)?
+                    crate::value::binary_key_value(scalar)?
                 } else {
                     scalar
                 };
@@ -1615,8 +1711,14 @@ pub(crate) fn check_sealed_state(
     if !plan.state.iter().any(|decl| decl.sealed) {
         return Ok(());
     }
-    let before = split_root(before.get_ref(), crate::root_entries(plan))?;
-    let after = split_root(after.get_ref(), crate::root_entries(plan))?;
+    let before = split_root(
+        before.get_ref(),
+        crate::ledger_schema::key_codec::root_entries(plan),
+    )?;
+    let after = split_root(
+        after.get_ref(),
+        crate::ledger_schema::key_codec::root_entries(plan),
+    )?;
     for (slot, declaration) in plan.state.iter().enumerate() {
         if declaration.sealed {
             ensure!(
@@ -1724,7 +1826,7 @@ mod bounded_byte_defaults {
         let actions = [insert(Some("high")), insert(Some("low")), insert(None)];
         let full = apply_ordered_actions(&plan, &actions, &env, state.clone())?;
         let slots = split_root(full.get_ref(), 1)?;
-        let (_, count, roots) = crate::merkle_tree_parts(&slots[0], 3, true)?;
+        let (_, count, roots) = crate::native_state::merkle_tree_parts(&slots[0], 3, true)?;
         assert_eq!(count, 8);
         assert_eq!(roots.unwrap().iter().count(), 4);
         crate::refusal::refused(
@@ -1802,7 +1904,7 @@ mod bounded_byte_defaults {
                     );
                 }
             }
-            let inactive = crate::inactive_read_value(&ty);
+            let inactive = crate::value::inactive_read_value(&ty);
             if length == 1024 {
                 assert!(matches!(inactive, Ok(Value::Bytes(bytes)) if bytes.len() == length));
             } else {

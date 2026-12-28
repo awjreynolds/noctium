@@ -596,8 +596,8 @@ fn curve_from_tree(tree: &JsonTree, raw: usize, ty: &crate::ScalarType) -> Resul
         }
         _ => bail!("unsupported aggregate curve type"),
     };
-    let value = crate::input_value(&curve_source_name(ty)?, &value)?;
-    let fields = crate::typed_scalar_fields(&value)?;
+    let value = crate::value::input_value(&curve_source_name(ty)?, &value)?;
+    let fields = crate::value::encoding::typed_scalar_fields(&value)?;
     ensure!(
         fields.len() == curve_width(ty)?,
         "aggregate curve encoding width mismatch"
@@ -609,7 +609,7 @@ fn curve_from_tree(tree: &JsonTree, raw: usize, ty: &crate::ScalarType) -> Resul
 }
 /// A Field takes 32 bytes in a leaf preimage.
 fn curve_merkle_widths(ty: &crate::ScalarType) -> Result<Vec<usize>> {
-    let widths = crate::curve_field_widths(ty)?;
+    let widths = crate::value::encoding::curve_field_widths(ty)?;
     Ok(widths
         .into_iter()
         .map(|width| width.unwrap_or(32))
@@ -1368,7 +1368,7 @@ impl Schema {
                         };
                         ensure!(*expected == ty, "aggregate opaque scalar type mismatch");
                         let value = tree.value_json(raw)?;
-                        let value = crate::input_value(token, &value)?;
+                        let value = crate::value::input_value(token, &value)?;
                         opaque.insert(leaves.len(), value.public_json());
                         leaves.push(BigUint::from(0u8));
                     }
@@ -1839,8 +1839,8 @@ impl Schema {
                     curve_source_name(&ty)? == spec.type_name,
                     "aggregate curve source type mismatch"
                 );
-                let value = crate::input_value(&spec.type_name, leaf)?;
-                let fields = crate::typed_scalar_fields(&value)?;
+                let value = crate::value::input_value(&spec.type_name, leaf)?;
+                let fields = crate::value::encoding::typed_scalar_fields(&value)?;
                 ensure!(
                     fields.len() == spec.physical_width,
                     "aggregate curve encoding width mismatch"
@@ -1856,7 +1856,7 @@ impl Schema {
                     "non-curve source leaf width mismatch"
                 );
                 if matches!(spec.type_name.as_str(), "OpaqueBytes" | "OpaqueString") {
-                    let value = crate::input_value(&spec.type_name, leaf)?;
+                    let value = crate::value::input_value(&spec.type_name, leaf)?;
                     expanded.push(value.public_json());
                 } else {
                     expanded.push(leaf.clone());
@@ -2028,7 +2028,7 @@ impl Schema {
             let parsed = crate::ScalarType::parse(&ty)?;
             match parsed {
                 crate::ScalarType::OpaqueBytes | crate::ScalarType::OpaqueString => {
-                    let typed = crate::input_value(&ty, value)?;
+                    let typed = crate::value::input_value(&ty, value)?;
                     opaque.insert(index, typed.public_json());
                     numeric.push(BigUint::from(0u8));
                 }
@@ -2596,7 +2596,7 @@ impl Schema {
                             .iter()
                             .map(|number| crate::canonical_field(&number.to_str_radix(10)))
                             .collect::<Result<Vec<_>>>()?;
-                        let value = crate::decode_typed_scalar(ty, &fields)?;
+                        let value = crate::value::encoding::decode_typed_scalar(ty, &fields)?;
                         cursor = end;
                         output.extend_from_slice(&serde_json::to_vec(&value.public_json())?);
                     }

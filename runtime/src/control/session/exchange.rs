@@ -9,7 +9,7 @@ use super::super::types::{Type, parse_type};
 use super::tracked::{Tracked, tracked_from_json};
 use super::{Phase, Session, TypedInvocation, WitnessRecord, WitnessValue};
 use crate::host::private_json::wipe_json;
-use crate::input_value;
+use crate::value::input_value;
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::{Value as Json, json};
 

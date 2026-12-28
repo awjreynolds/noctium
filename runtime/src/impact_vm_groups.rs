@@ -1,4 +1,17 @@
-use super::*;
+use crate::native_state::{empty_native_list, merkle_tree_default_state};
+use crate::preparation::ops::{
+    append_token_accumulation, list_index, path_index, push_last_key, push_native_state,
+};
+use crate::value::encoding::{aligned_bytes, aligned_fields};
+use crate::{ShieldedClaimKind, Value, field_decimal, field_value, shielded};
+use anyhow::Result;
+use base_crypto::fab::AlignedValue;
+use base_crypto::hash::HashOutput;
+use onchain_runtime::ops::Op;
+use onchain_runtime::state::StateValue;
+use storage::arena::Sp;
+use transient_crypto::curve::Fr;
+use transient_crypto::repr::FieldRepr;
 
 #[test]
 fn lean_groups_match_the_pinned_vm_words_and_sizes() -> Result<()> {

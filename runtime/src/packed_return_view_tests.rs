@@ -1,9 +1,8 @@
 use crate::aggregates::Schema;
 use crate::refusal::refused;
-use crate::{
-    ReturnView, Value, aligned_call_returns, aligned_opaque_bytes, aligned_opaque_string,
-    canonical_field, reconstruct_return_views, validate_return_views_specs,
-};
+use crate::return_views::{reconstruct_return_views, validate_return_views_specs};
+use crate::value::encoding::{aligned_call_returns, aligned_opaque_bytes, aligned_opaque_string};
+use crate::{ReturnView, Value, canonical_field};
 use num_bigint::BigUint;
 use serde_json::Value as Json;
 use serde_json::json;

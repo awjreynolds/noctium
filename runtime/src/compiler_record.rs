@@ -23,7 +23,8 @@ pub struct CompilerRecord {
     pub assertion_diagnostics: Vec<AssertionDiagnostic>,
 }
 
-pub(crate) use crate::plan::diagnostics::{AssertionDiagnostic, AssertionSpan};
+use crate::plan::diagnostics::AssertionDiagnostic;
+pub(crate) use crate::plan::diagnostics::AssertionSpan;
 
 impl AssertionDiagnostic {
     pub(crate) fn describe(&self) -> String {

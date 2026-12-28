@@ -966,7 +966,8 @@ const NATIVE_PLAN_FIELDS: &[&str] = &[
 fn validate_plan_profile(plan: &Value) -> Result<()> {
     if let Some(codec) = plan.get("opaqueBytesCodec") {
         require(
-            codec == crate::OPAQUE_BYTES_CODEC || codec == crate::BINARY_KEY_CODEC,
+            codec == crate::ledger_schema::key_codec::OPAQUE_BYTES_CODEC
+                || codec == crate::ledger_schema::key_codec::BINARY_KEY_CODEC,
             "plan_mismatch",
             "unsupported opaque byte codec",
         )?;
@@ -1162,13 +1163,13 @@ fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         )?;
     }
     validate_plan_profile(&plan)?;
-    crate::validate_return_views_json(&plan).map_err(|_| {
+    crate::return_views::validate_return_views_json(&plan).map_err(|_| {
         error(
             "plan_mismatch",
             "invalid composite call return schema or field mapping",
         )
     })?;
-    crate::validate_call_inputs_json(&plan, &circuit).map_err(|_| {
+    crate::call_inputs::validate_call_inputs_json(&plan, &circuit).map_err(|_| {
         error(
             "plan_mismatch",
             "native call inputs do not match the selected circuit header",

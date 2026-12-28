@@ -1,5 +1,5 @@
 use super::super::descriptor::{field, list, text};
-use crate::{ScalarType, input_value};
+use crate::{ScalarType, value::input_value};
 use anyhow::{Result, anyhow, bail};
 use serde_json::Value as Json;
 #[cfg(test)]

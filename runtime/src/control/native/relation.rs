@@ -81,9 +81,9 @@ pub(super) fn validate_relation_inputs(
                 visibility: visibility.clone(),
             })
             .collect();
-        crate::call_input_header(&inputs, call_inputs)?
+        crate::call_inputs::call_input_header(&inputs, call_inputs)?
     };
-    crate::validate_call_input_header_json(&header, relation)?;
+    crate::call_inputs::validate_call_input_header_json(&header, relation)?;
     ensure!(
         header.iter().all(|(name, _)| {
             name.strip_prefix("%input_")
@@ -107,7 +107,7 @@ pub(super) fn validate_relation_inputs(
         );
         if call_inputs.contains(name) {
             if let Some(length) = scalar.bytes_length() {
-                byte_constraints.extend(crate::call_byte_input_fields(name, length));
+                byte_constraints.extend(crate::call_inputs::call_byte_input_fields(name, length));
             }
             continue;
         }

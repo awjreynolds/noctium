@@ -231,7 +231,7 @@ fn scalar_storage_type_at_path(plan: &Plan, slot: u32, depth: usize) -> Result<S
     validate_storage_scalar_type(&ty)?;
     Ok(ty)
 }
-pub(crate) const MAX_OPAQUE_STRING_MAP_DEPTH: usize = 3;
+pub(super) const MAX_OPAQUE_STRING_MAP_DEPTH: usize = 3;
 
 pub(crate) fn validate_scalar_storage_type(
     plan: &Plan,
@@ -307,7 +307,7 @@ pub(crate) fn map_path_key_types(plan: &Plan, slot: u32, count: usize) -> Result
         .ok_or_else(|| anyhow!("invalid map key schema"))?;
     Ok(vec![ledger_key_type(&parts[0])?])
 }
-pub(crate) fn tree_schema_at_path(plan: &Plan, slot: u32, depth: usize) -> Result<&Json> {
+pub(super) fn tree_schema_at_path(plan: &Plan, slot: u32, depth: usize) -> Result<&Json> {
     let mut schema = plan
         .state
         .get(slot as usize)

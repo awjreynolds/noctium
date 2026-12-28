@@ -6,7 +6,7 @@ use super::{
     *,
 };
 use crate::plan::continuation::Field;
-pub(crate) use crate::plan::continuation::Site;
+use crate::plan::continuation::Site;
 use crate::{
     PreparationStep, Value,
     client::Snapshot,

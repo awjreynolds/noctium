@@ -1,7 +1,8 @@
 //! Explicit host capabilities and private journals. No ambient I/O or durable storage.
 use crate::{
-    ScalarType, input_value,
+    ScalarType,
     lifecycle::{Effect, Event, Lifecycle, Phase},
+    value::input_value,
     witness::{Registry, WitnessSignature},
 };
 use private_json::{Private, Wipe, json_length, private_json_bytes, wipe_json};
