@@ -1,0 +1,23 @@
+# What you cannot do yet
+
+A token transfer, a vault limit or a registry lookup needs no special workaround for unsigned comparisons, stored enums or local variables. The limits below matter when your contract relies on another proof, another contract or an application outside the circuit.
+
+## Count votes from a separate proof
+
+Suppose a vote contract accepts a tally only after checking a proof from a separate counting circuit. Compact offers proof verification and accumulation in experimental Ledger 10 mode. Noctium has a [standalone lowering test](../../tests/InnerProofs.lean). You cannot request this check from a contract entry. Passing the tally as a public input gives no evidence of the count. For a small fixed ballot, check the votes in the entry itself. Each extra vote adds circuit work.
+
+## Use a payment receipt
+
+A typed call such as `let moved := call target.move(disclose(amount))` accepts scalar arguments and returns one scalar. Omit the binding for a call with no result. The application still has to include both calls in one transaction.
+
+For a receipt containing an amount and an approval flag, the short form stops at the grouped result. The [paired example](../../tests/OrderedInterfaceCalls.lean) supplies both expected fields and a fresh opening, then binds them with `callCommitment` and `claimContractCall`. Use the same fields when deciding whether to release funds. This adds three inputs for each receipt. The [local guide runner](localnet.md) handles one contract at a time.
+
+## Exchange bytes with an application
+
+Compact runtime 0.23.0 [encodes 300 as four bytes](../../tests/compact/application-interface.mjs), `00 00 2c 01`, for a 16-bit unsigned value in format 0.0. Noctium has circuit serialization, but no standalone TypeScript SDK pair for this format. Pass typed values to the circuit or maintain a separate encoder and test both directions. Noctium rejects nonzero padding even where Compact accepts those bytes.
+
+## Edit and debug source
+
+Noctium reports the file and line for [failed test assertions](testing.md) with source locations. You do not get Compact’s generated JavaScript source map, source formatter or version updater. Budget time for manual edits when syntax changes.
+
+This comparison uses [Compact 0.38.0, language 0.30.0](../compatibility/compact-source-inventory.md), with `--feature-ledger-10`. The linked inventory identifies the grammar, ledger reference and library source. These examples describe available forms. See the [comparison](../compatibility/comparison.md) for proof and network evidence.

@@ -14,6 +14,7 @@
   "errors": ["Error messages", "Look up", "site/pages/errors.md", "DIAGNOSTIC PRIVATE-DISCLOSURE ADT-CELL-READ ADT-MAP-MEMBER ADT-MAP-LOOKUP LANG-CAST LANG-ASSERT STDLIB-PERSISTENTHASH"],
   "from-solidity": ["Coming from Solidity", "Look up", "docs/guide/from-solidity.md", "LANG-UINT ADT-CELL-WRITE"],
   "compact": ["Coming from Compact", "Look up", "docs/guide/from-compact.md", "LANG-UINT ADT-CELL-WRITE"],
+  "limits": ["What you cannot do yet", "Look up", "docs/guide/limits.md", "LANG-ORDER STATE-ENUM LANG-LEDGER-LOCAL CONTRACT-CALL-EXPRESSION CONTRACT-CALL STDLIB-SERIALIZE STDLIB-DESERIALIZE TOOL-SOURCE-MAP"],
   "examples": ["Contract examples", "Look up", "site/pages/examples.md", "LANG-UINT ADT-MAP-INSERT LANG-ASSERT PRIVATE-DISCLOSURE PRIVATE-STATE PRIVATE-WITNESS"],
   "clients": ["Applications", "Look up", "site/pages/clients.md", "SDK-INTEGRATION SDK-MAINTENANCE"],
   "guarantees": ["Guarantees and limits", "Project", "site/pages/guarantees.md", "PRIVATE-DISCLOSURE LANG-ASSERT ARTIFACT-ZKIR ARTIFACT-LEDGER SDK-INTEGRATION"],

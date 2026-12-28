@@ -47,4 +47,4 @@ Open `Faucet` in your editor. The owner example uses a second project and then r
 8. [Deploy on a disposable node](localnet.md)
 9. [Hand over for review](audit.md)
 
-Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) nearby.
+Keep the [cheat sheet](cheat-sheet.md) or [Compact comparison](from-compact.md) nearby. Before choosing a contract design, check [what you cannot do yet](limits.md).

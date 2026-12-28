@@ -172,6 +172,7 @@ class TokenGuide(unittest.TestCase):
         "cheat-sheet": [],
         "from-solidity": [],
         "from-compact": [],
+        "limits": [],
     }
 
     def test_owned_sources(self):
