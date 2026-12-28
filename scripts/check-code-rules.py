@@ -24,6 +24,7 @@ from code_rules.lean import all_file_hits
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
+from code_rules.source_size import RULE as OVERSIZED, grown_files, size_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
 from code_rules.tools import output, project_hits, ruff_hits, shell_hits, syntax_hits
 
@@ -65,6 +66,7 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
+    OVERSIZED: "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
 }
 Counts = dict[str, dict[str, int]]
 
@@ -85,6 +87,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     refuse_unread(root, files)
     found = list(all_file_hits(root, ending(".lean", ".lean.in")))
     found += switched_off_hits(root, files)
+    found += size_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
@@ -202,9 +205,11 @@ def raised(root: Path, base: str) -> list[str]:
     if not output(["git", "ls-tree", "--name-only", start, "--", KNOWN], root, (0,)):
         print(f"NOT COMPARED: the merge base {start[:9]} has no {KNOWN}. The totals start here.")
         return []
-    before = listed(output(["git", "show", f"{start}:{KNOWN}"], root, (0,)))
+    base_list = output(["git", "show", f"{start}:{KNOWN}"], root, (0,))
+    before = listed(base_list)
     old_check = output(["git", "show", f"{start}:{CHECK}"], root, (0,))
-    now = listed((root / KNOWN).read_text())
+    now_list = (root / KNOWN).read_text()
+    now = listed(now_list)
     if not (root / LIST).exists():
         problems = []
     else:
@@ -216,6 +221,7 @@ def raised(root: Path, base: str) -> list[str]:
             limit = recorded.get(path, {}).get("count", 0)
             if entry["count"] > limit:
                 problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
+    problems += grown_files(json.loads(base_list), json.loads(now_list))
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)

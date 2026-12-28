@@ -491,7 +491,7 @@ ACCEPTED = {
     "docs/platform.json": '{"network": "localnet", "platform": "iOS 27.0 simulator arm64"}',
     "docs/offline.json": '{"live": false, "scope": "Ledger 8 simulator only"}',
 }
-OTHER_RULES = {"relabelled-record", "unrun-test", "unrun-test-file", "unpublished-version"}
+OTHER_RULES = {"oversized-file", "relabelled-record", "unrun-test", "unrun-test-file", "unpublished-version"}
 
 
 def example_hits(sources: dict[str, str]) -> dict:
