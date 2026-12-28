@@ -452,7 +452,8 @@ class EvidenceRefresh(unittest.TestCase):
                     raise subprocess.CalledProcessError(1, command)
                 return original(command, **options)
 
-            with patch.object(subprocess, "run", refuse), self.assertRaises(subprocess.CalledProcessError):
+            with patch.object(subprocess, "run", refuse), self.assertRaisesRegex(
+                    subprocess.CalledProcessError, r"scripts/native_preflight\.py.*exit status 1"):
                 RUN["main"]()
 
     def test_plan_has_no_side_effects(self):

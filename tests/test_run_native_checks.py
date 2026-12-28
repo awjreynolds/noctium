@@ -2,6 +2,7 @@
 import argparse
 import io
 import json
+import os
 from contextlib import redirect_stdout
 from pathlib import Path
 import runpy
@@ -27,6 +28,13 @@ def inventory(tests, targets=None, **locations):
 
 
 class NativePreflight(unittest.TestCase):
+    def test_preflight_keeps_a_separate_checkout_target(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, CARGO_TARGET_DIR="other"):
+            with patch.object(runpy, "run_path", side_effect=RuntimeError("before native checks")), \
+                    self.assertRaisesRegex(RuntimeError, "before native checks"):
+                preflight.run(Path(folder), set())
+            self.assertEqual(Path(os.environ["CARGO_TARGET_DIR"]), ROOT / "runtime/target/native-preflight")
+
     def test_source_and_program_select_only_their_dependencies(self):
         rows = runner["replay"]["Inventory"]()
         for change in ("tests/BooleanGates.lean", "runtime/tests/native_boolean_gates.rs"):

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from cargo_target import check_runtime_profile
+from cargo_target import check_runtime_profile, use_checkout_target
 from code_rules.tools import syntax_hits
 from code_rules.sources import ToolError
 import live_inputs
@@ -143,8 +143,9 @@ def replace_stale(replay, stale):
 
 
 def run(root, changes):
+    target = use_checkout_target(ROOT, {}) / "native-preflight"
     os.environ.update(NATIVE220_ROOT=str(root), NATIVE220_STATE=str(root / "build/native-220"),
-                      CARGO_TARGET_DIR=str(ROOT / "runtime/target/native-preflight"), CARGO_NET_OFFLINE="true")
+                      CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE="true")
     native = runpy.run_path(str(ROOT / "scripts/run-native-checks.py"))
     replay = native["replay"]
     try:
