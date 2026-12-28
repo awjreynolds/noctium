@@ -9,9 +9,11 @@ The runtime has 144 modules without tests. A module may use its own layer and th
 | State | Edges on a cycle |
 | --- | --- |
 | Known before, by a check that missed several forms of import | 67 |
-| Same code, corrected check | 121 |
+| Same code, corrected check: 66 of the 67, and 55 that it missed | 121 |
 | After the moves of this branch | 62 |
 | After the seven edges of the next section | 23, each inside one folder or between two host interfaces |
+
+One of the 67 was no edge on a cycle: `localnet::shielded_call -> funding`. It imports only `CONTRACT_SEGMENT`, which `funding` passes on from `primitives`.
 
 No public name and no C ABI item changed or has to change. Each moved item keeps its old path through `pub use`.
 
@@ -45,12 +47,21 @@ Without them 32 more edges leave the cycle, without any other change. `localnet.
 | `merkle -> native_ffi` | Constant in the wrong place: `MAX_BYTES` | The same move |
 | `client -> localnet` | Type in the wrong place: `ObservedInclusion` | Move `localnet/observed.rs` to layer 2. It needs only `Snapshot` and `FinalizedReceipt`, which are there now. Its two fields need `pub(crate)` |
 | `proof -> localnet` | The same file: `ObservedInclusion`, `ObservedSnapshot` | The same move |
-| `proof -> client` | Two concepts in one module: `proof` builds proofs, and also restores a target from a saved `SubmissionAttempt` | Night 223 puts `restore_deployment`, `recovery_binding` and `recovered_binding` in `proof/restore.rs`. That file belongs to layer 8, above `client`. Nothing in layer 7 may use it. The methods stay on `WitnessContractTarget` |
-| `proof::staged_calls -> collection_ffi` | Helper in the wrong place, with the wrong error type: `root_cell_value` returns a C status | Needs a changed function, see below |
+| `proof -> client` | Two concepts in one module: `proof` builds proofs, and also restores a target from a saved `SubmissionAttempt` | Four methods move to `proof/restore.rs`, see below |
+| `proof::staged_calls -> collection_ffi` | Helper in the wrong place, with the wrong error type: `root_cell_value` returns a C status | Two functions move and change their error type, see below |
+
+### The restore methods
+
+`proof/restore.rs` belongs to layer 8, above `client`. It holds four methods in two blocks:
+
+- `impl WitnessContractTarget`: `restore_deployment`, `recovery_binding` and `recovered_binding`. The last one needs `pub(super)`, because `proof::layout_migration` calls it.
+- `impl SubmissionAttempt`: `committed_contract_state`, from `client.rs`. It calls `recovery_binding`. If it stays in `client`, the edge `client -> proof::restore` closes a new cycle.
+
+`check_observed_inclusion` stays in `client`. Nothing in layer 7 or in `client` may use `proof/restore.rs`. The callers in `native_client`, `witness_execution`, `localnet` and the examples do not change.
 
 ## Done on this branch
 
-One commit for each row. Every line outside imports is equal before and after, apart from visibility.
+One commit for each row. Every line outside imports is equal before and after, apart from visibility. Two small changes followed: `TrustedParameters` gives its verifier through a method and keeps both fields private, and `client` uses `digest` in place of its own equal `hash`.
 
 ### SHA-256 helpers to `sha256`: 121 to 117
 
@@ -119,15 +130,20 @@ These 32 point down or sideways and are right as they are.
 | `native_ffi -> native_ffi::typed_call`, `native_ffi::typed_call -> native_ffi` | Two concepts in one module: the registry and the calls | Done by Night 213. The registry has its own file there |
 | `localnet -> localnet::shielded_call`, `localnet::shielded_call -> localnet` | Two concepts in one module: error, proof cache and node | Done by Night 221. Each has its own file there |
 | `preparation -> preparation::advance`, `preparation::advance -> preparation`, `preparation -> preparation::finish`, `preparation::finish -> preparation` | Two concepts in one module: the state of the cursor and the driver that steps it | Night 222 puts the state in its own file. `advance` and `finish` use that file, and only the driver uses them |
-| `proof -> proof::composition`, `proof::composition -> proof` | Two concepts in one module: the call to the prover, and `prepare_relay_destination_composition` | Night 223: the last one goes to `proof/state_composition.rs`, above `composition` |
-| `proof -> proof::ir_maintenance`, `proof::ir_maintenance -> proof`, `proof -> proof::maintenance_proposal`, `proof::maintenance_proposal -> proof`, `proof::ir_maintenance -> proof::maintenance_proposal` | Two concepts in one module: the target of a contract, and its maintenance and recovery | Night 223: `proof/maintenance.rs` and `proof/restore.rs` stand above both children. `proof/contract_target.rs` uses neither. The last edge is right |
-| `proof -> proof::staged_calls`, `proof::staged_calls -> proof` | Two concepts in one module: three checks of the stored state are used by the target, and the calls use the target | Night 223: put `matches_staged_state`, `matches_staged_storage`, `admits_maintenance_successor` and `check_staged_storage` beside `WitnessContractInner` |
+| `proof -> proof::composition`, `proof::composition -> proof` | Two concepts in one module: the call to the prover, and `prepare_relay_destination_composition` | Night 223: that function goes to `proof/state_composition.rs`, above `composition` |
+| `proof -> proof::maintenance_proposal`, `proof::maintenance_proposal -> proof`, `proof::ir_maintenance -> proof::maintenance_proposal` | Two concepts in one module: the target of a contract, and its maintenance | Night 223: `proof/maintenance.rs` stands above `maintenance_proposal`. It gets `prepare_installation`, `draft_installation`, `prepare_authority_rotation`, `prepare_verifier_key_replacement`, `draft_verifier_key_replacement`, `maintenance_context_matches` and `signed_authority_rotation` from `proof.rs`. It also gets `propose_maintenance` from `maintenance_proposal.rs`, which calls both drafts. Left there, it closes a new cycle. `maintenance_proposal` and `maintenance_binding` stay. The last edge is right |
+| `proof -> proof::ir_maintenance`, `proof::ir_maintenance -> proof` | `recoverable_operations`, used only by `recovery_binding` | Leaves with `proof/restore.rs` |
+| `proof -> proof::staged_calls`, `proof::staged_calls -> proof` | Three checks of the stored state, used only by the restore and maintenance methods | Leaves when both have moved. The checks stay in `staged_calls` |
 
 ## Edges that need a changed interface
 
 Two causes remain that no move removes. Neither needs a trait or a callback.
 
-1. **`root_cell_value` in `collection_ffi`.** Used by `proof::staged_calls` and `proof::layout_migration`. It decodes one stored cell, which is work of layer 3, and answers with `INVALID_ARGUMENT`. Recommendation: move it to `ledger_schema::record_values`, let it return `anyhow::Result<Json>`, and turn a refusal into `INVALID_ARGUMENT` at its one call in `collection_ffi`. The users in `proof` only ask whether it failed. The C ABI stays equal. Pin with the present tests of stored values and one refusal for each kind of cell.
+1. **`root_cell_value` and `record_values_json` in `collection_ffi`.** `proof::staged_calls` and `proof::layout_migration` use the first. It decodes one stored cell, which is work of layer 3, and answers with `INVALID_ARGUMENT`. For a composite cell it calls `record_values_json`, so the two move together. If only the first moves, `ledger_schema::record_values` and `collection_ffi` use each other.
+   - Move both to `ledger_schema::record_values` as `pub(crate)`. Both return `anyhow::Result<Json>`.
+   - In `collection_ffi`, turn a refusal into `INVALID_ARGUMENT` at each call: one of `root_cell_value` and three of `record_values_json`.
+   - The JSON stays equal. `proof::layout_migration` puts it in the inputs of the next call. `proof::staged_calls` only asks whether the function failed.
+   - `pinned_cell_get_decodes_scalar_record_u128_and_opaque_values` in `runtime/tests/collection_reads.rs` pins the JSON of a composite cell through the C ABI. Run it before and after, together with the tests of `collection_reads` and `proof::layout_migration`. Add one refusal for each kind of cell.
 2. **`control_ffi` and `native_ffi`.** Each has its own table of handles and reads the other's. Recommendation: leave both functions, and after the join keep the direction by file: `control_ffi` uses `native_ffi/witness_target.rs`, `native_ffi/session.rs` uses `control_ffi`, and `witness_target` never uses `session`. One common registry would be simpler to follow, but it changes locks and handle numbers for no gain in layers.
 
 ## Edges that point up without a cycle
@@ -136,13 +152,28 @@ Two causes remain that no move removes. Neither needs a trait or a callback.
 
 ## Order
 
-1. Join this branch with Nights 191, 213 and 221. Write the list again with the names of the divided files. On a trial copy of 213 and 221 with the moves of this branch, 38 edges remain. Night 191 adds seven: `localnet::journal` holds `project_session`, which drives a client and a node and uses the journal. Move `project_session` out of `localnet::journal`, into `localnet`, so that the journal stays below it.
-2. Move the two size limits, `observed.rs` and the status codes.
-3. Change `root_cell_value`.
-4. Nights 222 and 223 divide `preparation/advance.rs`, `proof.rs` and the others by the tables above.
+Each count is from a trial on a copy of the joined branches 213, 221 and 224, with the moves in this order. No step made a new edge on a cycle.
 
-After step 4 the list is empty, and the check can refuse every cycle without a list. Then a second check can compare each edge with the layers on this page.
+| Step | Edges left |
+| --- | --- |
+| Join. Write the list again with the names of the divided files | 38 |
+| Two size limits and `observed.rs` | 38 |
+| Status codes | 36 |
+| `root_cell_value` and `record_values_json` | 15 |
+| `proof/restore.rs` with its four methods | 10 |
+| `proof/state_composition.rs` | 8 |
+| `proof/maintenance.rs` with `propose_maintenance` | 4 |
+| `Execution`, `PreparationStep` and `PreparationCursor` in `preparation/cursor.rs`, by Night 222 | 0 |
+
+The size limits and `observed.rs` stood on no cycle after the join. They move because they point up. The trial compared source text and was not compiled. Night 191 adds seven edges: `localnet::journal` holds `project_session`, which drives a client and a node and uses the journal. Move `project_session` out of `localnet::journal`, into `localnet`, so that the journal stays below it.
+
+When the list is empty, the check can refuse every cycle without a list. Then a second check can compare each edge with the layers on this page.
 
 ## What the check does not see
 
-It reads source text and not types. It misses a call of a method that has the same name as a method of another type, when the method stands outside the file of its type. It counts a name from a glob import when any word in the file is equal to it. So it can name one edge too many, and rarely one too few. It leaves tests out.
+It reads source text and not types.
+
+- A call names no file. The check decides the type of a receiver when it is `self`, a path or a parameter with a plain type. For any other call it reports a possible use of each method that stands outside the file of its type, that the caller can see and that takes as many arguments. So it can name an edge too many.
+- It does not report a call of a method that stands in the file of its type, when the caller never names that type.
+- A name from a glob import counts when any word in the file is equal to it.
+- Methods of traits and calls inside macros of other crates are not followed. Tests are left out.
