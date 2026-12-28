@@ -1,10 +1,10 @@
 # Noctium Orchestrator
 
-The maintainer coordinates [PR review](pr-verifier-fixer.md) and keeps [Implementers](implementer.md) supplied with ready issues. Complete the [startup checkup](../../CONTRIBUTING.md#startup-checkup) before starting this role.
+The maintainer coordinates [PR review](pr-verifier-fixer.md) and keeps [Implementers](implementer.md) supplied with ready issues. Complete the [startup checkup](setup.md#startup-checkup) before starting this role.
 
 ## Goal and loop
 
-Open the trusted checkout within the approved scope. Choose GPT-6.2 Sol High or an available planning model. Follow [Start the goal and loop](../../CONTRIBUTING.md#start-the-goal-and-loop) with this objective. Add a roadmap issue link to focus the pass.
+Open the trusted checkout within the approved scope. Choose GPT-6.2 Sol High or an available planning model. Follow [Start the goal and loop](setup.md#start-the-goal-and-loop) with this objective. Add a roadmap issue link to focus the pass.
 
 ```text
 Review the Noctium backlog.

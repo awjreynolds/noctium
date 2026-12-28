@@ -21,6 +21,8 @@ RELEASES = "midnight-releases.json"
 WORKFLOWS = (".github/workflows/ci.yml", ".github/workflows/foundation-source-evidence.yml")
 PAGES = (README, COMPILER, TRUST, THEOREMS)
 README_WORDS = 600
+CONTRIBUTE = "CONTRIBUTING.md"
+EXAMPLE_OPERATION = "counterLessThan"
 GLOSSARY = "GLOSSARY.md"
 TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 CAPABILITIES = "docs/compatibility/native-220.json"
@@ -29,8 +31,13 @@ CALL_LIST = "scripts/proofs/EffectCallReplay.lean"
 TOKEN_SCRIPT = "scripts/proofs/replay-confidential-token-transfer.sh"
 REPLAYS = {"scripts/proofs/replay-effect-calls.sh": CALL_LIST, TOKEN_SCRIPT: TOKEN_SCRIPT}
 RULES = "proofs/ConfidentialTokenNativeExpression.lean"
-WITHOUT_RULE = {"`<`": "ult", "`<=`": "ult", "`boolNot`": "boolXor", "`boolOr`": "boolOr",
-                "`boolXor`": "boolXor"}
+WITHOUT_RULE = {
+    "`<`": "ult",
+    "`<=`": "ult",
+    "`boolNot`": "boolXor",
+    "`boolOr`": "boolOr",
+    "`boolXor`": "boolXor",
+}
 OPEN_INDEXES = {"docs", "examples"}
 INDEX_LINES = 25
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
@@ -51,8 +58,9 @@ def qualified(source, name):
 
 
 def listed(text, name):
-    return any(name == found or name.endswith("." + found)
-               for found in re.findall(r"``([\w.]+)", text))
+    return any(
+        name == found or name.endswith("." + found) for found in re.findall(r"``([\w.]+)", text)
+    )
 
 
 def unlisted(root, file, name):
@@ -74,15 +82,21 @@ def declaration_errors(root, page):
             errors.append(f"{page}: {file} does not declare {name}")
         elif found[1] == "theorem":
             places.setdefault(name, []).append(file)
-            errors += [f"{page}: {name} is missing from {place}"
-                       for place in unlisted(root, file, name)]
+            errors += [
+                f"{page}: {name} is missing from {place}" for place in unlisted(root, file, name)
+            ]
     for block in BLOCK.findall(text):
         name = re.match(r"theorem (\w+)\b", block)
-        files = places.get(name[1], []) if name else [
-            linked(page, target) for target in LEAN_FILE.findall(text)]
+        files = (
+            places.get(name[1], [])
+            if name
+            else [linked(page, target) for target in LEAN_FILE.findall(text)]
+        )
         wanted = f"\n{block} :=" if name else f"\n{block}\n"
         if not any(wanted in "\n" + (root / file).read_text() for file in files):
-            errors.append(f"{page}: this Lean text differs from its source: {block.splitlines()[0]}")
+            errors.append(
+                f"{page}: this Lean text differs from its source: {block.splitlines()[0]}"
+            )
     return errors
 
 
@@ -96,8 +110,10 @@ def drawn_stages(picture):
     for group in ElementTree.fromstring(picture).iter(SVG + "g"):
         name, status = (item.text for item in group.iter(SVG + "text"))
         number = group.get("data-stage")
-        if (name, status) != (("" if not number.isdigit() else number + ". ") + group.get("data-name"),
-                              group.get("data-status")):
+        if (name, status) != (
+            ("" if not number.isdigit() else number + ". ") + group.get("data-name"),
+            group.get("data-status"),
+        ):
             raise ValueError(f"{PICTURE}: the text of stage {number} differs from its data")
         found.append((name, status))
     return found
@@ -105,8 +121,11 @@ def drawn_stages(picture):
 
 @cache
 def compiler_users(library):
-    return [path.relative_to(library.parent).as_posix() for path in sorted(library.rglob("*.lean"))
-            if "EffectCall" in path.read_text()]
+    return [
+        path.relative_to(library.parent).as_posix()
+        for path in sorted(library.rglob("*.lean"))
+        if "EffectCall" in path.read_text()
+    ]
 
 
 def compiler_errors(root):
@@ -125,8 +144,11 @@ def compiler_errors(root):
 
 def without_rule(root):
     rules = (root / RULES).read_text()
-    return {spelled for spelled, form in WITHOUT_RULE.items()
-            if not re.search(rf"\| _, \.{form}\b", rules)}
+    return {
+        spelled
+        for spelled, form in WITHOUT_RULE.items()
+        if not re.search(rf"\| _, \.{form}\b", rules)
+    }
 
 
 def replayed(root):
@@ -157,7 +179,9 @@ def readme_errors(root):
     if (order in text) != ({"`<`", "`<=`"} <= without_rule(root)):
         errors.append(f"{README}: say whether the check covers `<` and `<=`")
     rows = [row["status"] for row in json.loads((root / CAPABILITIES).read_text())["rows"]]
-    if re.findall(r"(\d+) of \[(\d+) listed", text) != [(str(rows.count("accepted")), str(len(rows)))]:
+    if re.findall(r"(\d+) of \[(\d+) listed", text) != [
+        (str(rows.count("accepted")), str(len(rows)))
+    ]:
         errors.append(f"{README}: {rows.count('accepted')} of {len(rows)} rows are accepted")
     return errors
 
@@ -178,10 +202,14 @@ def version_errors(root):
 def trust_errors(root):
     """Compare each model's commit with the build pin and require the page to name a difference."""
     text = (root / TRUST).read_text()
-    releases = {item["name"]: item for item in json.loads((root / RELEASES).read_text())["releases"]}
+    releases = {
+        item["name"]: item for item in json.loads((root / RELEASES).read_text())["releases"]
+    }
     cargo = (root / "runtime/Cargo.toml").read_text()
-    read = {"ledger": re.search(r"rs at ([0-9a-f]{7}):", (root / MACHINE).read_text())[1],
-            "zkir": json.loads((root / TARGET).read_text())["nativeSource"]["revision"][:7]}
+    read = {
+        "ledger": re.search(r"rs at ([0-9a-f]{7}):", (root / MACHINE).read_text())[1],
+        "zkir": json.loads((root / TARGET).read_text())["nativeSource"]["revision"][:7],
+    }
     errors = []
     for name, commit in read.items():
         built, tag = releases[name]["commit"][:7], releases[name]["tag"]
@@ -190,7 +218,9 @@ def trust_errors(root):
             errors.append(f"{TRUST}: {name} model {commit}, build {built} {tag}")
         if set(re.findall(rf'midnight-{name}", tag = "([^"]+)"', cargo)) != {tag}:
             errors.append(f"{TRUST}: runtime/Cargo.toml does not use only {tag}")
-    if ("The two ledger commits differ." in text) != (read["ledger"] != releases["ledger"]["commit"][:7]):
+    if ("The two ledger commits differ." in text) != (
+        read["ledger"] != releases["ledger"]["commit"][:7]
+    ):
         errors.append(f"{TRUST}: say whether the two ledger commits differ")
     lean = (root / "lean-toolchain").read_text().strip().rpartition(":v")[2]
     if f"| Lean's kernel, {lean} |" not in text:
@@ -216,14 +246,41 @@ def theorem_errors(root):
         file = linked(THEOREMS, target)
         full = qualified((root / file).read_text(), name)
         commands = "\n".join(re.findall(r"^```sh\n(.*?)\n```$", section, re.MULTILINE | re.DOTALL))
-        used = [LIBRARY_LIST] if file.startswith("Noctium/") else [
-            script for script, list_ in REPLAYS.items() if listed((root / list_).read_text(), full)]
+        used = (
+            [LIBRARY_LIST]
+            if file.startswith("Noctium/")
+            else [
+                script
+                for script, list_ in REPLAYS.items()
+                if listed((root / list_).read_text(), full)
+            ]
+        )
         if not any(script in commands for script in used):
             errors.append(f"{THEOREMS}: {title}: the command must run {used}")
-        errors += [f"{THEOREMS}: {title}: no workflow runs {word}" for word in commands.split()
-                   if "/" in word and word not in workflows]
+        errors += [
+            f"{THEOREMS}: {title}: no workflow runs {word}"
+            for word in commands.split()
+            if "/" in word and word not in workflows
+        ]
     if len(sections) != 5:
         errors.append(f"{THEOREMS}: five theorems, not {len(sections)}")
+    return errors
+
+
+def contribution_errors(root):
+    """Require the example operation in each file that a step sends the reader to."""
+    text = (root / CONTRIBUTE).read_text()
+    steps = re.findall(r"^\| (\d) \| \[[^\]]+\]\(([^)]+)\) \|", text, re.MULTILINE)
+    errors = [
+        f"{CONTRIBUTE}: step {number}: {file} has no {EXAMPLE_OPERATION}"
+        for number, file in steps
+        if number != "8" and EXAMPLE_OPERATION not in (root / file).read_text()
+    ]
+    if [number for number, _ in steps] != list("12345678"):
+        errors.append(f"{CONTRIBUTE}: eight numbered steps for an operation")
+    order = re.findall(r"^## (.+)$", text, re.MULTILINE)
+    if order[:5] != ["Build", "Test", "Development checks", "Add an operation", "Send a change"]:
+        errors.append(f"{CONTRIBUTE}: a person's steps come first")
     return errors
 
 
@@ -232,23 +289,41 @@ def index_errors(folder, text, children, folders):
     page = f"{folder}/README.md"
     links = re.findall(r"\[`([^`]+)`\]\([^)]+\)", text)
     plain = re.findall(r"`([^`\n]+)`", re.sub(r"\[`?[^\]]+`?\]\([^)]+\)", "", text))
-    names = {name for name in [*links, *plain]
-             if " " not in name and re.fullmatch(r"\*|[\w*.-]+/|[\w*-][\w*.-]*[.*][\w*.-]*", name)}
-    errors = [f"{page}: {name} is no part of {folder}" for name in sorted(names)
-              if not (fnmatch.filter(children, name) or name in folders)]
-    errors += [f"{page}: {name} matches every file" for name in sorted(names)
-               if "*" in name and not re.search(r"\w", name)]
-    named = {child for name in names for child in fnmatch.filter(children, name)
-             if not child.endswith("/") or child == name}
-    errors += [f"{page}: {child} is not listed" for child in sorted(set(children) - named)
-               if child not in ("README.md", ".gitignore")]
+    names = {
+        name
+        for name in [*links, *plain]
+        if " " not in name and re.fullmatch(r"\*|[\w*.-]+/|[\w*-][\w*.-]*[.*][\w*.-]*", name)
+    }
+    errors = [
+        f"{page}: {name} is no part of {folder}"
+        for name in sorted(names)
+        if not (fnmatch.filter(children, name) or name in folders)
+    ]
+    errors += [
+        f"{page}: {name} matches every file"
+        for name in sorted(names)
+        if "*" in name and not re.search(r"\w", name)
+    ]
+    named = {
+        child
+        for name in names
+        for child in fnmatch.filter(children, name)
+        if not child.endswith("/") or child == name
+    }
+    errors += [
+        f"{page}: {child} is not listed"
+        for child in sorted(set(children) - named)
+        if child not in ("README.md", ".gitignore")
+    ]
     if len(text.splitlines()) > INDEX_LINES:
         errors.append(f"{page}: more than {INDEX_LINES} lines")
     return errors
 
 
 def tracked(root):
-    listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True)
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True
+    )
     return [name for name in listed.stdout.split("\0") if name]
 
 
@@ -264,7 +339,9 @@ def all_index_errors(root, names):
         if not page.is_file():
             errors.append(f"{folder}: no README.md")
         elif folder not in OPEN_INDEXES:
-            errors += index_errors(folder, page.read_text(), children, {f"{name}/" for name in parts})
+            errors += index_errors(
+                folder, page.read_text(), children, {f"{name}/" for name in parts}
+            )
     return errors
 
 
@@ -278,10 +355,17 @@ def axiom_policy_errors(root):
 
 
 def errors(root=ROOT):
-    return [*(error for page in PAGES for error in declaration_errors(root, page)),
-            *(error for page in (README, COMPILER) for error in check_status_errors(root, page)),
-            *readme_errors(root), *version_errors(root), *trust_errors(root),
-            *theorem_errors(root), *compiler_errors(root), *axiom_policy_errors(root)]
+    return [
+        *(error for page in PAGES for error in declaration_errors(root, page)),
+        *(error for page in (README, COMPILER) for error in check_status_errors(root, page)),
+        *readme_errors(root),
+        *version_errors(root),
+        *trust_errors(root),
+        *theorem_errors(root),
+        *contribution_errors(root),
+        *compiler_errors(root),
+        *axiom_policy_errors(root),
+    ]
 
 
 def main():

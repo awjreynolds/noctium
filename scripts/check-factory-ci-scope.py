@@ -25,6 +25,7 @@ FACTORY_MARKDOWN = frozenset({
     "docs/agents/issue-tracker.md",
     "docs/agents/pr-verifier-fixer.md",
     "docs/agents/security-review.md",
+    "docs/agents/setup.md",
     "docs/agents/versions.md",
 })
 SHA = re.compile(r"[0-9a-fA-F]{40}\Z")
