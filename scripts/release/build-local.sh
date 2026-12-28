@@ -30,7 +30,7 @@ python3 -B scripts/project_pins.py > "$stage/profiles/pins.json"
 cache=${NOCTIUM_CHECKOUT:-$PWD}/build
 jq 'del(.binary)' "$cache/zkir/build-manifest.json" > "$stage/profiles/native-zkir.json"
 mkdir -p "$stage/params/dust/11"
-for file in bls_midnight_2p{9,12} dust/11/spend.{bzkir,prover,verifier}; do
+for file in bls_midnight_2p{9,12,13} dust/11/spend.{bzkir,prover,verifier}; do
   pin=$(jq -r --arg file "$file" '.parameters[$file].sha256' "$stage/profiles/pins.json")
   printf '%s  %s\n' "$pin" "$cache/verified-params/$file" | /usr/bin/shasum -a 256 -c --quiet -
   cp -c "$cache/verified-params/$file" "$stage/params/$file"
