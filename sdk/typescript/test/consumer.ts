@@ -48,3 +48,12 @@ const approval: ApprovalRequest = {
 }
 // @ts-expect-error only a sealed transaction has a transaction ID
 approval.transactionId
+
+import { integer, record, valueWire } from "../src/index.js"
+declare const runtime: {contractValueWire(request: string): string}
+const amount = valueWire(runtime, record({amount: integer(65536n)}).field("amount"), 4)
+const decoded: bigint = amount.deserialize(amount.serialize(300n))
+// @ts-expect-error a generated integer requires bigint
+amount.serialize(300)
+// @ts-expect-error raw bytes have no schema
+amount.deserialize(new Uint8Array(4))
