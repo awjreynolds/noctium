@@ -4,6 +4,8 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { delimiter, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 
+import { coverage, difference, stagePack } from "../scripts/project-report.ts"
+
 const cli = resolve(".lake/build/bin/noctium")
 const scratch = resolve("build/experiments")
 mkdirSync(scratch, { recursive: true })
@@ -160,6 +162,9 @@ function selectedReplay() {
   assert.deepEqual(data.operations["DoubleBooking.bookAlice"].compiled, { accepted: 0, refused: 0 })
   assert.deepEqual(data.operations["DoubleBooking.bookBob"].compiled, { accepted: 0, refused: 1 })
   assert.ok(log.includes("DoubleBooking.bookAlice compiled replay: 0 accepted, 0 refused"))
+  assert.ok(log.includes("DoubleBooking.bookAlice compiled replay: NOT TESTED"))
+  assert.equal(data.operations["DoubleBooking.bookAlice"].coverage, "NOT TESTED")
+  assert.equal(data.operations["DoubleBooking.bookBob"].coverage, "replayed")
   assert.ok(log.includes("DoubleBooking.bookBob compiled replay: 0 accepted, 1 refused"))
   assert.deepEqual(data.changedValues, { checked: {}, notChecked: ["DoubleBooking.bookAlice", "DoubleBooking.bookBob"] })
   for (const name of data.changedValues.notChecked) assert.ok(log.includes(name + " changed values: NOT CHECKED"))
@@ -279,10 +284,38 @@ function native() {
   console.log("PASS shortened counterexample, changed records and repaired campaign")
 }
 
+function reviewInputs() {
+  mkdirSync(project)
+  const secret = "planted-private-value"
+  const receipt = "Deploy finalized height=1 transactionId=" + "1".repeat(64) +
+    "\nCall finalized height=2 transactionId=" + "2".repeat(64) + "\n"
+  writeFileSync(file("localnet.txt"), receipt + 'ledger step 1 {"opening":"' + secret + '"}\n')
+  const brief = JSON.parse(readFileSync("examples/SharedPrice/Brief.json", "utf8"))
+  save("Price/Brief.json", { ...brief, wallet: secret })
+  writeFileSync(file("Contract.lean"), "import Noctium.Frontend\n")
+  writeFileSync(file("Tests.lean"), "import Contract\n")
+  writeFileSync(file("Private.lean"), secret)
+  const sources = ["Contract.lean", "Tests.lean"]
+  const { files } = stagePack(project, work, sources)
+  assert.deepEqual([...files.keys()], [...sources, "Brief.json", "localnet.txt"])
+  assert.deepEqual(JSON.parse(String(files.get("Brief.json"))), brief)
+  assert.equal(files.get("localnet.txt"), receipt)
+  assert.throws(() => stagePack(project, work, ["../Price/Private.lean"]), /invalid public Lean source/)
+  assert.equal(coverage({ accepted: 0, refused: 0 }, "unused"), "NOT TESTED")
+  assert.equal(coverage({ accepted: 0, refused: 1 }, "called"), "replayed")
+  assert.throws(() => coverage({ accepted: -1, refused: 1 }, "invalid"), /invalid replay counts/)
+  assert.equal(difference({ compiled: { accepted: 0 } }, { compiled: { accepted: 1 } }), "report.compiled.accepted")
+  console.log("PASS public file selection, receipt filtering, brief fields, zero calls and changed count")
+}
+
 try {
-  local()
+  reviewInputs()
   rmSync(project, { recursive: true })
-  if (!process.argv.includes("--lean-only")) {
+  if (!process.argv.includes("--pack-only")) {
+    local()
+    rmSync(project, { recursive: true })
+  }
+  if (!process.argv.includes("--lean-only") && !process.argv.includes("--pack-only")) {
     selectedReplay()
     rmSync(project, { recursive: true })
     native()

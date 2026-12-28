@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, existsSync, lstatSync, realpathSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path"
 
 import { finalizedRows } from "./project-receipts.mjs"
@@ -32,10 +32,20 @@ function read(file: string) {
   return data
 }
 
+function briefFields() {
+  return Object.keys(read(join(root, release ? "template/Brief.json" : "scripts/Brief.json")))
+}
+
 function brief(project: string) {
   const data = read(join(project, "Brief.json"))
-  for (const key of Object.keys(read(join(root, release ? "template/Brief.json" : "scripts/Brief.json")))) {
+  for (const key of briefFields()) {
     if (typeof data?.[key] !== "string" || !data[key].trim()) fail("unfilled Brief.json field " + key)
+  }
+  if (Object.hasOwn(data, "ruleDescriptions")) {
+    const rules = data.ruleDescriptions
+    if (!rules || typeof rules !== "object" || Array.isArray(rules) ||
+        Object.values(rules).some(text => typeof text !== "string" || !text.trim()))
+      fail("expected plain sentences in Brief.json ruleDescriptions")
   }
   return data
 }
@@ -58,6 +68,12 @@ function checkCompiler(imports: Set<string>) {
   }
 }
 
+export function coverage({ accepted, refused }: { accepted: number, refused: number }, name: string) {
+  if (![accepted, refused].every(n => Number.isSafeInteger(n) && n >= 0))
+    fail("invalid replay counts for " + name)
+  return accepted + refused === 0 ? "NOT TESTED" : "replayed"
+}
+
 function inspect(project: string, work: string) {
   const artifacts = join(work, "compiled")
   const results = join(work, "results.json")
@@ -66,7 +82,11 @@ function inspect(project: string, work: string) {
   if (Object.keys(deps).some(name => name === "Noctium" || name.startsWith("Noctium.")))
     fail("project shadows a Noctium module")
   const runner = join(work, "noctium-replay")
-  if (Object.hasOwn(deps, "Tests")) copyFileSync(runnerPath, runner)
+  if (Object.hasOwn(deps, "Tests")) {
+    if (!existsSync(runnerPath)) fail("missing noctium-replay, " + (release ? "reinstall the matching Noctium release" :
+      "build with cargo build --manifest-path runtime/Cargo.toml --locked --bin noctium-replay"))
+    copyFileSync(runnerPath, runner)
+  }
   const replayRunnerSha256 = existsSync(runner) ? digest(runner) : missing
   const search = library()
   const env = { ...process.env, LEAN_PATH: work + delimiter + search, NOCTIUM_USE_LEAN_PATH: "1" }
@@ -75,6 +95,7 @@ function inspect(project: string, work: string) {
   const axioms: Record<string, string[]> = Object.create(null)
   const entries = new Map()
   const registered = new Map<string, Set<string>>()
+  const rules = new Map<string, Map<string, string>>()
   const imports = new Set<string>()
   const visiting = new Set<string>()
   function build(name: string) {
@@ -105,8 +126,11 @@ function inspect(project: string, work: string) {
     const data = read(output)
     for (const row of data.axioms) axioms[name + "." + row.theorem] = row.axioms.sort()
     for (const mod of data.imports) imports.add(mod)
-    for (const { operation, functional, proof, policy } of data.registered) {
+    for (const { operation, functional, proof, policy, description } of data.registered) {
       if (!registered.has(operation)) registered.set(operation, new Set())
+      if (!description.trim()) fail("missing rule description for " + proof)
+      if (!rules.has(operation)) rules.set(operation, new Map())
+      rules.get(operation)!.set((functional ? "functional " : "privacy ") + proof + " for " + policy, description)
       if (functional) registered.get(operation)!.add(proof + " for " + policy)
     }
     if (name === "Contract") for (const { name, ...row } of data.operations) {
@@ -122,7 +146,10 @@ function inspect(project: string, work: string) {
   const { compiled, changedValues: checked = {}, ...tests } = result ?? {}
   const suite = result ? tests : missing
   const metadata = read(join(artifacts, "noctium.json"))
-  const operations: Record<string, { sourceRules: string[], verifierKeySha256: string, compiled: { accepted: number, refused: number } }> = Object.create(null)
+  const operations: Record<string, {
+    sourceRules: string[], verifierKeySha256: string, coverage: string,
+    policyDescriptions: Record<string, string>, compiled: { accepted: number, refused: number }
+  }> = Object.create(null)
   for (const contract of metadata.contracts) for (const entry of contract.entrypoints) {
     const name = contract.name + "." + entry.name
     if (!entries.has(name)) fail("unknown or repeated operation " + name)
@@ -130,6 +157,8 @@ function inspect(project: string, work: string) {
     const counts = result ? compiled[name] : { accepted: 0, refused: 0 }
     if (!counts) fail("missing replay counts for " + name)
     const row = { ...entries.get(name), compiled: counts, theoremRegistered: registered.has(name),
+      coverage: coverage(counts, name),
+      policyDescriptions: Object.fromEntries(rules.get(name) ?? []),
       sourceRules: [...(registered.get(name) ?? [])].sort(),
       verifierKeySha256: existsSync(key) ? digest(key) : missing }
     for (const kind of ["Plan", "Circuit"]) {
@@ -142,6 +171,9 @@ function inspect(project: string, work: string) {
     operations[name] = row
     entries.delete(name)
   }
+  if (suite.replay === "pass" && Object.values(operations).reduce((sum, row) =>
+    sum + row.compiled.accepted + row.compiled.refused, 0) !== suite.calls)
+    fail("operation counts differ from replay call total")
   if (entries.size) fail("unlisted operation " + entries.keys().next().value)
   if (replayRunnerSha256 !== missing && digest(runner) !== replayRunnerSha256) fail("replay runner changed")
   const notChecked = Object.keys(operations).filter(name => !Object.hasOwn(checked, name))
@@ -213,7 +245,7 @@ function packages(imports: Set<string>, local: object, search: string) {
   }]))
 }
 
-function difference(a: unknown, b: unknown, path = "report"): string | undefined {
+export function difference(a: unknown, b: unknown, path = "report"): string | undefined {
   if (Object.is(a, b)) return
   if (!a || !b || typeof a !== "object" || typeof b !== "object" ||
       Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && Array.isArray(b) && a.length !== b.length)) return path
@@ -225,26 +257,110 @@ function difference(a: unknown, b: unknown, path = "report"): string | undefined
   }
 }
 
+function publicFile(project: string, name: string) {
+  const path = join(project, name)
+  if (realpathSync(path) !== join(realpathSync(project), name) || !lstatSync(path).isFile())
+    fail("expected regular public file " + name)
+  return readFileSync(path)
+}
+
+export function stagePack(project: string, work: string, sources: string[]) {
+  const stage = join(work, "Review")
+  const files = new Map<string, Buffer | string>()
+  if (release) {
+    run(cli, ["new", stage])
+    for (const name of ["lean-toolchain", "lakefile.toml", "lake-manifest.json"])
+      files.set(name, publicFile(stage, name))
+    rmSync(stage, { recursive: true })
+  }
+  for (const name of sources) {
+    if (!/^(?:[A-Za-z_][A-Za-z0-9_']*\/)*[A-Za-z_][A-Za-z0-9_']*\.lean$/.test(name) || files.has(name))
+      fail("invalid public Lean source " + name)
+    files.set(name, publicFile(project, name))
+  }
+  publicFile(project, "Brief.json")
+  const data = brief(project)
+  const fields = briefFields()
+  if (Object.hasOwn(data, "ruleDescriptions")) fields.push("ruleDescriptions")
+  files.set("Brief.json", JSON.stringify(Object.fromEntries(fields.map(key => [key, data[key]])), null, 2) + "\n")
+  if (existsSync(join(project, "authority.txt"))) {
+    publicFile(project, "authority.txt")
+    declaration(project)
+    files.set("authority.txt", readFileSync(join(project, "authority.txt"), "utf8").trim() + "\n")
+  }
+  if (existsSync(join(project, "localnet.txt"))) {
+    const { Deploy, Call, additionalCalls } = finalizedRows(publicFile(project, "localnet.txt").toString())
+    files.set("localnet.txt", [Deploy, Call, ...additionalCalls].map(({ height, transactionId }, i) =>
+      (i ? "Call" : "Deploy") + " finalized height=" + height + " transactionId=" + transactionId + "\n").join(""))
+  }
+  writePack(stage, files)
+  return { stage, files }
+}
+
+function writePack(path: string, files: Map<string, Buffer | string>) {
+  mkdirSync(path, { mode: 0o700 })
+  try {
+    for (const [name, contents] of files) {
+      mkdirSync(dirname(join(path, name)), { recursive: true })
+      writeFileSync(join(path, name), contents, { flag: "wx" })
+    }
+  } catch (error) {
+    rmSync(path, { recursive: true, force: true })
+    throw error
+  }
+}
+
 function main([project, action, file, ...rest]: string[]) {
-  const usage = "Usage: noctium report <project> (--output <new-file> | --check <file>)"
+  const usage = "Usage: noctium report <project> (--output <new-file> | --check <file> | --pack <new-directory> --public Contract.lean Tests.lean [other.lean ...])"
   if (project === "--help" || project === "-h") return console.log(usage)
-  if (!project || !file || !["--output", "--check"].includes(action) || rest.length) fail(usage)
+  const packing = action === "--pack"
+  if (!project || !file || (packing ? rest.shift() !== "--public" || !rest.includes("Contract.lean") ||
+      !rest.includes("Tests.lean") : !["--output", "--check"].includes(action) || rest.length)) fail(usage)
   project = resolve(project)
-  const contractBrief = brief(project)
   mkdirSync(scratch, { recursive: true })
   const work = mkdtempSync(join(scratch, "report-"))
   try {
+    const original = project
+    const pack = packing ? stagePack(original, work, rest) : undefined
+    if (pack) project = pack.stage
+    const contractBrief = brief(project)
     const evidence = inspect(project, work)
+    for (const theorem of Object.keys(contractBrief.ruleDescriptions ?? {}))
+      if (evidence.theoremAxioms === missing || !Object.hasOwn(evidence.theoremAxioms, theorem))
+        fail("Brief.json ruleDescriptions names unknown theorem " + theorem)
+    if (pack) {
+      for (const name of rest) if (!Object.hasOwn(evidence.source, name)) fail("unused public source " + name)
+      if (evidence.operations !== missing) for (const [name, row] of Object.entries(evidence.operations)) {
+        if (!/^[A-Za-z0-9_.']+$/.test(name)) fail("invalid verifier name " + name)
+        const key = "keys/" + name + ".verifier"
+        if (existsSync(join(original, key))) {
+          const bytes = publicFile(original, key)
+          pack.files.set(key, bytes)
+          row.verifierKeySha256 = createHash("sha256").update(bytes).digest("hex")
+        }
+      }
+    }
     const maintenanceAuthority = declaration(project)
-    const report = { summary, warning, schema: 2, maintenanceAuthority, contractBrief, ...evidence,
+    const report = { summary, warning, schema: 3,
+      leanVersion: run(leanCmd, ["--version"]),
+      repeat: release ? "From the project directory with the same installed release, run noctium report . --check report.json" :
+        "From the same built checkout, run noctium report <project> --check <report.json>",
+      assumptions: "Review policy descriptions against Lean source. Registration is provisional pending independent model pin and export replay. Imported metadata is trusted. Key derivation, deployment identity and finality are unchecked.",
+      maintenanceAuthority, contractBrief, ...evidence,
       localnetReceipt: receipt(join(project, "localnet.txt")) }
     console.log(summary)
     console.log(warning)
+    console.log(report.assumptions)
+    for (const [theorem, sentence] of Object.entries(contractBrief.ruleDescriptions ?? {}))
+      console.log(theorem + " author description: " + sentence)
     console.log(maintenanceAuthority.choice, maintenanceAuthority.cost, maintenanceAuthority.status)
     for (const field of ["suite", "theoremAxioms", "localnetReceipt", "operations"] as const)
       if (report[field] === missing) console.log(field + ": missing")
     if (report.operations !== missing) for (const [name, row] of Object.entries(report.operations)) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
+      for (const [rule, sentence] of Object.entries(row.policyDescriptions))
+        console.log(name + " policy description " + rule + ": " + sentence)
+      if (row.coverage === "NOT TESTED") console.log(name + " compiled replay: NOT TESTED")
       console.log(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
       console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused + " refused")
     }
@@ -266,9 +382,10 @@ function main([project, action, file, ...rest]: string[]) {
     if (report.localnetReceipt !== missing)
       console.log("localnetReceipt: saved deployment and " + (1 + report.localnetReceipt.additionalCalls.length) +
         " call(s), finality and deployment identity unchecked")
-    if (action === "--output") {
+    if (action === "--output" || pack) {
       const text = JSON.stringify(report, null, 2).replace(/^\{\n  /, "{ ")
-      writeFileSync(file, text + "\n", { flag: "wx" })
+      if (pack) pack.files.set("report.json", text + "\n")
+      else writeFileSync(file, text + "\n", { flag: "wx" })
     } else {
       const changed = difference(report, read(file))
       if (changed) fail("mismatch: " + changed)
@@ -276,12 +393,17 @@ function main([project, action, file, ...rest]: string[]) {
     }
     if (incomplete) fail("incomplete theorem depends on sorryAx")
     if (report.suite !== missing && report.suite.replay !== "pass") fail("suite did not pass, replay: " + report.suite.replay)
+    if (pack) {
+      if (report.suite === missing) fail("missing test suite")
+      writePack(file, pack.files)
+      console.log("Review public sources and brief before sharing. " + report.repeat)
+    }
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
 }
 
-try {
+if (import.meta.main) try {
   const [command, project, ...args] = process.argv.slice(2)
   if (command === "authority") authority(project, args)
   else if (command === "localnet") {

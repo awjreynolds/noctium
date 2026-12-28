@@ -55,6 +55,7 @@ unsafe def writeProjectAxioms (path : String) : Elab.Command.CommandElabM Unit :
         registered := registered.push (Json.mkObj [
           ("operation", toJson s!"{name}.{ep.name}"),
           ("functional", toJson (r.role == .functional)),
+          ("description", toJson (if r.role == .functional then policy.functionalGuarantee else policy.privacyGuarantee)),
           ("proof", toJson r.proof.toString), ("policy", toJson r.policy.toString)])
   let report := Json.mkObj [("axioms", Json.arr rows), ("operations", Json.arr operations),
     ("registered", toJson registered), ("imports", toJson (env.header.moduleNames.map Name.toString))]
