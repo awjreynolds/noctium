@@ -2644,6 +2644,18 @@
       "digest": "faad82ba88d87ca75fc752adca7e80fa4e91ea11b6c3d55c8e0b53755e703d51"
     },
     {
+      "record": "runtime/src/witness_execution/contract_client.rs",
+      "step": "R4",
+      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "digest": "a68d1bb4e34a6ab8c9878ba9cbeb8f252e9b1b5720c8c44514bc9a107eaf4e35"
+    },
+    {
+      "record": "runtime/src/witness_execution/tests.rs",
+      "step": "R4",
+      "reason": "The retained reference needs a new comparison with the current inputs.",
+      "digest": "9a9eadf91018688ec0e658886987696310c2bf17de6536f551a3ac5733a4dcc9"
+    },
+    {
       "record": "runtime/src/witness_execution/named_result_tests.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
