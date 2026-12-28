@@ -17,7 +17,7 @@ cp -cR "${NOCTIUM_PARAMETER_SOURCE:-${common%/.git}/build/verified-params}" "$tm
 cd "$tmp/downloads"
 isolated() {
   /usr/bin/env -i HOME="$tmp/home" TMPDIR="$tmp/tmp/" PATH="$tmp/home/noctium-macos-arm64/bin:/usr/bin:/bin" \
-    /usr/bin/sandbox-exec -p "$policy" "$@"
+    /usr/bin/sandbox-exec -p "$policy" "$@" 2>&1 | cat
 }
 reject() {
   local expected=$1
