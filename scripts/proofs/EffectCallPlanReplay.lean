@@ -9,10 +9,11 @@ namespace Noctium.EffectCallPlanReplay
 open Lean Verification NativeRelation NativeRelationJson EffectCall EffectCalls BooleanCalls
 
 /-- The general claim, with its parts spelled out. Weakening it stops this file. -/
-theorem pinned {decls : List StateDecl} {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
-    {ctx : EvalContext} {hash : Hash} {state : LedgerState} {xs : List Node} {out : Outcome}
+theorem pinned {contract : Lean.Name} {ctor : Option Constructor} {decls : List StateDecl}
+    {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes} {ctx : EvalContext} {hash : Hash}
+    {state : LedgerState} {xs : List Node} {out : Outcome}
     (checked : check decls call circuit = _root_.Bool.true)
-    (planned : checkPlan decls call circuit impact = _root_.Bool.true)
+    (planned : checkPlan contract ctor decls call circuit impact = _root_.Bool.true)
     (encoded : encodeState decls state = some xs)
     (native : Accepted circuit ctx hash xs state.events out) :
     ∃ steps w plan env final, circuitRows circuit = .ok steps ∧
@@ -21,17 +22,21 @@ theorem pinned {decls : List StateDecl} {call : Entrypoint} {circuit impact : Ar
       (∃ made next log, call.circuit.run ctx env = .ok made ∧
         observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)) ∧
       readTape ctx (view call plan final) plan.reads = some out.streams.publicValues ∧
-      (∀ test ∈ plan.tests, test.eval ctx (view call plan final) = .ok _root_.Bool.true) ∧
+      (∀ made ∈ plan.outputs, ∃ v, made.value.2.eval ctx (view call plan final) = .ok v ∧
+        (Expr.ref (ty := made.value.1) made.name).eval ctx (view call plan final) = .ok v) ∧
       program ctx (view call plan final) plan.items = some (published w steps) ∧
       returnTape ctx (view call plan final) plan.returns = some out.returned ∧
-      plan.returns.map (·.name) = call.returns.map (·.name) ∧
-      testsSource call plan = _root_.Bool.true ∧
+      (∀ test ∈ plan.tests, test.eval ctx (view call plan final) = .ok _root_.Bool.true) ∧
+      (∀ test ∈ plan.constraints, test.eval ctx (view call plan final) = .ok _root_.Bool.true) ∧
       execute (published w steps) (holding [] xs state.events) =
-        some ⟨[(_root_.Bool.true, .array out.state)], out.events, 0⟩ :=
-  let ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen, follows, ran⟩ :=
-    accepted_builds checked planned encoded native
-  ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen,
-    follows.reads, follows.tests, follows.program, follows.returns, follows.names, follows.source, ran⟩
+        some ⟨[(_root_.Bool.true, .array out.state)], out.events, 0⟩ ∧
+      testsSource call plan = _root_.Bool.true ∧
+      describesSource contract ctor decls call plan = _root_.Bool.true :=
+  let ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen, follows, ran, asks,
+      describes⟩ := accepted_builds checked planned encoded native
+  ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen, follows.reads,
+    follows.outputs, follows.program, follows.returns, follows.tests, follows.constraints, ran,
+    asks, describes⟩
 
 run_cmd do
   for root in [``pinned, ``fits_sound, ``accepted_builds, ``called_builds] do
@@ -39,38 +44,28 @@ run_cmd do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains used do
         throwError "unapproved axiom {used} in {root}"
 
-private partial def mentions (name : String) : Json → _root_.Bool
-  | .arr values => values.any (mentions name)
-  | .obj fields => (fields.get? "name") == some (.str name) ||
-      fields.toList.any fun (_, value) => mentions name value
-  | _ => _root_.Bool.false
-
-private def unused (json : Json) : _root_.Bool :=
-  match json.getObjValAs? String "tag", json.getObjValAs? String "name", json.getObjVal? "body" with
-  | .ok "let", .ok name, .ok body => !mentions name body
-  | _, _, _ => _root_.Bool.false
-
-private def renamed (json : Json) : List (String × String) :=
-  let name (value : Json) (tag : String) := do
-    guard ((value.getObjValAs? String "tag").toOption == some tag)
-    (value.getObjValAs? String "name").toOption
-  ((do return [(← name json "let", ← name (← (json.getObjVal? "value").toOption) "reference")]) :
-    Option _).getD []
-
-private partial def leaves (names : List String) (json : Json)
-    (same : List (String × String) := []) : List Json :=
+private partial def leaves (names : List String) (json : Json) : List Json :=
   match json with
   | .arr values => (List.range values.size).flatMap fun i =>
-      (leaves names values[i]! same).map fun other => .arr (values.set! i other)
+      (leaves names values[i]!).map fun other => .arr (values.set! i other)
   | .obj fields => fields.toList.flatMap fun (key, value) =>
       let put (other : Json) := Json.obj (fields.insert key other)
-      if key == "value" && unused json then [] else
       match key, value with
-      | "tag", _ | "op", _ | "type", _ | "maximum", _ => []
+      | "tag", .str name =>
+        if fields.contains "left" then (["eq", "ult", "add", "mul", "sub", "boolAnd", "boolOr",
+          "boolXor"].filter (· != name)).map (put ∘ .str) else [put (.str "constant"),
+          put (.str "disclose")].filter (· != json)
+      | "op", .str name => (["dup", "member", "new", "push", "popeq", "mapRemove", "mapSize",
+          "mapIsEmpty", "listLength", "listPopFront", "listReset", "addImmediate",
+          "subImmediate"].filter (· != name)).map (put ∘ .str)
+      | "type", .str name => (["Native", "Bool", "Bytes<32>", "UIntRange<7>",
+          "UIntRange<256>"].filter (· != name)).map (put ∘ .str)
+      | "maximum", .str text => match text.toNat? with
+        | some n => [put (.str (toString (n + 1)))]
+        | none => []
       | "name", .str name =>
         if (json.getObjValAs? String "tag").toOption == some "reference" then
-          (names.filter fun other => other != name && same.lookup name != some other).map
-            (put ∘ .str) else []
+          (names.filter (· != name)).map (put ∘ .str) else []
       | "alignment", .str name =>
         (["field", "bit", "bytes32", "u64", "bytes:1", "bytes:4"].filter (· != name)).map
           (put ∘ .str)
@@ -82,8 +77,28 @@ private partial def leaves (names : List String) (json : Json)
       | "value", .str text => match text.toNat? with
         | some n => [put (.str (toString (n + 1)))]
         | none => []
-      | _, _ => (leaves names value (renamed json ++ same)).map put
+      | _, _ => (leaves names value).map put
   | _ => []
+
+private partial def anywhere (path : String) : Json → List (String × Json)
+  | .null => [(path, .bool _root_.Bool.false)]
+  | .bool b => [(path, .bool !b)]
+  | .num n => [(path, .num ⟨n.mantissa + 1, n.exponent⟩)]
+  | .str text => [(path, .str (text ++ "x")), (path, .str "")].filter (·.2 != .str text)
+  | .arr values => (path ++ "+", .arr (values.push (.str "x"))) ::
+      (List.range values.size).flatMap fun i =>
+        let here := s!"{path}[{i}]"
+        [(s!"{here} missing", .arr (values.eraseIdx! i)),
+          (s!"{here} repeated", .arr (values.insertIdx! i values[i]!))] ++
+        (if i + 1 < values.size && values[i + 1]! != values[i]! then
+          [(s!"{here} exchanged", .arr ((values.set! i values[i + 1]!).set! (i + 1) values[i]!))]
+          else []) ++
+        (anywhere here values[i]!).map fun (place, other) => (place, .arr (values.set! i other))
+  | .obj fields => (path ++ "+", .obj (fields.insert "$added" .null)) ::
+      fields.toList.flatMap fun (key, value) =>
+        (s!"{path}.{key} missing", .obj (fields.erase key)) ::
+        (anywhere s!"{path}.{key}" value).map fun (place, other) =>
+          (place, .obj (fields.insert key other))
 
 private def opName (row : Json) : String :=
   match row.getObjVal? "operation" with
@@ -91,19 +106,13 @@ private def opName (row : Json) : String :=
   | .error _ => (row.getObjValAs? String "op").toOption.getD ""
 
 private inductive Fault where
-  | order | missing | repeated | condition | operand | taken | tested | returned
+  | order | missing | repeated | condition | operand | taken | tested | returned | described
   deriving BEq, Repr
 
-private def meaning (condition : Json) : Json :=
-  match condition.getObjValAs? String "tag", condition.getObjVal? "body" with
-  | .ok "lets", .ok body => body
-  | _, _ => condition
-
-private def faults (exchange : _root_.Bool) (plan : Json) : Except String (List (Fault × String × Json)) := do
+private def faults (plan : Json) : Except String (List (Fault × String × Json)) := do
   let rows ← arrayField plan "operations"
   let reads ← arrayField plan "reads"
-  let declared ← reads.toList.mapM fun row => row.getObjValAs? String "name"
-  let names := if exchange then declared else []
+  let names ← reads.toList.mapM fun row => row.getObjValAs? String "name"
   let conditions := (rows.toList.filterMap fun row => (row.getObjVal? "guard").toOption).eraseDups
   let mut found := []
   let withRows (changed : Array Json) := plan.setObjVal! "operations" (.arr changed)
@@ -118,7 +127,7 @@ private def faults (exchange : _root_.Bool) (plan : Json) : Except String (List 
     match row.getObjVal? "guard", row.getObjVal? "operation" with
     | .ok guard, .ok inner =>
       found := (.condition, name, withRows (rows.set! i inner)) :: found
-      for other in leaves names guard ++ conditions.filter (meaning · != meaning guard) do
+      for other in leaves names guard ++ conditions.filter (· != guard) do
         found := (.condition, name, withRows (rows.set! i (row.setObjVal! "guard" other))) :: found
       for other in leaves names inner do
         found := (.operand, name, withRows (rows.set! i (row.setObjVal! "operation" other))) ::
@@ -145,71 +154,106 @@ private def faults (exchange : _root_.Bool) (plan : Json) : Except String (List 
           copies := (rows.set! i rows[i + 1]!).set! (i + 1) row :: copies
         for copy in copies do
           found := (fault, s!"{key} {i}", plan.setObjVal! key (.arr copy)) :: found
-  return found.reverse
+  let .obj fields := plan | throw "a plan is an object"
+  found := (.described, "top level", .obj (fields.insert "$added" .null)) :: found
+  for (key, value) in fields.toList do
+    found := (.described, s!"{key} missing", .obj (fields.erase key)) :: found
+    unless key == "operations" || key == "guards" || key == "reads" do
+      for (place, other) in anywhere key value do
+        found := (.described, place, .obj (fields.insert key other)) :: found
+  for (key, field) in [("reads", "name"), ("reads", "projections"), ("reads", "type")] do
+    let rows ← arrayField plan key
+    for i in List.range rows.size do
+      if let .obj row := rows[i]! then
+        if let some value := row.get? field then
+          for (place, other) in (s!"{key}[{i}].{field} missing", .obj (row.erase field)) ::
+              (anywhere s!"{key}[{i}].{field}" value).map fun (place, other) =>
+                (place, Json.obj (row.insert field other)) do
+            found := (.taken, place, .obj (fields.insert key (.arr (rows.set! i other)))) :: found
+  let tests ← arrayField plan "guards"
+  for i in List.range tests.size do
+    for value in [_root_.Bool.true, _root_.Bool.false] do
+      let test := Json.mkObj [("tag", "bool"), ("value", .bool value)]
+      let copy := fields.insert "guards" (.arr (tests.set! i test))
+      found := (.tested, s!"guards[{i}] := {value}", .obj copy) :: found
+  return found.reverse.filter (·.2.2 != plan)
 
-private def replay (directory : System.FilePath) (file : String) (operation : Operation)
-    (needs : List String) (exchange := _root_.Bool.true) : IO Unit := do
+private def replay (directory : System.FilePath) (file : String) (contract : Contract)
+    (operation : Operation) (needs : List String) (same : Nat) : IO String := do
   let circuit := (← IO.FS.readBinFile (directory / (file ++ ".zkir"))).data.toList
   let impact := (← IO.FS.readBinFile (directory / (file ++ ".impact.json"))).data.toList
+  let name := (file.splitOn ".").dropLast.foldl Lean.Name.str .anonymous
   let steps ← IO.ofExcept (circuitRows circuit)
   let some parts := compileParts steps operation.state operation.source
     | throw (IO.userError s!"{file}: the circuit does not fit the call")
-  let admits (copy : Json) := match readPlan operation.source copy with
-    | .ok plan => agreesPlan steps operation.source parts.final plan
+  let written := writtenPlans name contract.constructor contract.state operation.source
+  let means (copy : Json) := match readPlan operation.source copy with
+    | .ok plan => agreesPlan steps operation.source parts.final plan &&
+      testsSource operation.source plan
     | .error _ => _root_.Bool.false
   let plan ← IO.ofExcept (hostPlan operation.source impact)
-  unless checkPlan operation.state operation.source circuit impact do throw (IO.userError s!"{file}: the emitted plan does not fit")
+  unless checkPlan name contract.constructor contract.state operation.source circuit impact do
+    throw (IO.userError s!"{file}: the emitted plan does not fit")
   unless opened operation.source plan == needs do
     throw (IO.userError s!"{file}: the plan opens {opened operation.source plan}")
   let plan ← IO.ofExcept (ArtifactBytes.parseWithLimit (1024 * 1024) impact)
+  let admits (copy : Json) := written.contains copy && means copy
   unless admits plan do throw (IO.userError s!"{file}: the parsed plan does not fit")
-  let changed ← IO.ofExcept (faults exchange plan)
+  let changed ← IO.ofExcept (faults plan)
   let mut wrong := []
-  for (_, name, copy) in changed do
+  let mut alike := 0
+  for (fault, name, copy) in changed do
     if admits copy then wrong := name :: wrong
-  unless wrong.isEmpty do throw (IO.userError s!"{file}: accepted changes in {wrong}")
+    if fault != .described && means copy then alike := alike + 1
+  unless wrong.isEmpty do
+    throw (IO.userError
+      s!"{file}: accepted {wrong.length} changes, such as {wrong.reverse.take 12}")
+  unless alike == same do
+    throw (IO.userError s!"{file}: {alike} changes keep the meaning, expected {same}")
   let count (fault : Fault) := (changed.filter (·.1 == fault)).length
-  IO.println s!"{file}: fits, opens {needs}; refused {count .order} orders, \
+  return s!"{file}: fits, opens {needs}; refused {count .order} orders, \
     {count .missing} missing, {count .repeated} repeated, {count .condition} conditions, \
     {count .operand} operands, {count .taken} reads, {count .tested} tests, \
-    {count .returned} returns"
+    {count .returned} returns, {count .described} descriptions; \
+    {alike} mean the same for an accepted call"
 
 #eval show IO Unit from do
   let some directory ← IO.getEnv "EFFECT_CALL_ARTIFACTS"
     | throw (IO.userError "EFFECT_CALL_ARTIFACTS must name the artifact directory")
-  for (file, operation, needs) in [
-      ("EffectCallCases.transferOwner", transferOwner, ["next"]),
-      ("EffectCallCases.copyShare", copyShare, []),
-      ("EffectCallCases.raiseLimit", raiseLimit, []),
-      ("EffectCallCases.moveLimit", moveLimit, []),
-      ("EffectCallLedger.spend", spend, ["amount"]),
-      ("EffectCallLedger.vote", vote, ["weight"]),
-      ("EffectCallLedger.enroll", enroll, []),
-      ("EffectCallLists.take", takeStep, []),
-      ("EffectCallLists.clear", clearSteps, []),
-      ("Issue43MapMembership.initOnce", initOnce, []),
-      ("NativeSet.update", updateSets, []),
-      ("NativeSet.inspect", inspectSets, ["bucket"]),
-      ("NestedMapSize.put", putFlag, []),
-      ("NestedMapSize.dropKey", dropFlag, []),
-      ("NestedMapSize.count", countFlags, []),
-      ("EventAssertionRollback.pauseThenAssert", pauseThenAssert, []),
-      ("StandardEvents.Token.logSpend", logSpend, ["nullifier"])] do
-    replay directory file operation needs
-  for (file, operation, needs) in [("NativeHelperBranches.update", update, ["enabled"]),
-      ("HelperLowering.Vault.transfer", transfer, [])] do
-    replay directory file operation needs (exchange := _root_.Bool.false)
+  let tasks ← [
+      ("EffectCallCases.transferOwner", EffectCallCases, transferOwner, ["next"], 0),
+      ("EffectCallCases.copyShare", EffectCallCases, copyShare, [], 12),
+      ("EffectCallCases.raiseLimit", EffectCallCases, raiseLimit, [], 0),
+      ("EffectCallCases.moveLimit", EffectCallCases, moveLimit, [], 4),
+      ("EffectCallLedger.spend", EffectCallLedger, spend, ["amount"], 0),
+      ("EffectCallLedger.vote", EffectCallLedger, vote, ["weight"], 8),
+      ("EffectCallLedger.enroll", EffectCallLedger, enroll, [], 1),
+      ("EffectCallLists.take", EffectCallLists, takeStep, [], 0),
+      ("EffectCallLists.clear", EffectCallLists, clearSteps, [], 0),
+      ("Issue43MapMembership.initOnce", Issue43MapMembership, initOnce, [], 0),
+      ("NativeSet.update", NativeSet, updateSets, [], 8),
+      ("NativeSet.inspect", NativeSet, inspectSets, ["bucket"], 1),
+      ("NestedMapSize.put", NestedMapSize, putFlag, [], 0),
+      ("NestedMapSize.dropKey", NestedMapSize, dropFlag, [], 0),
+      ("NestedMapSize.count", NestedMapSize, countFlags, [], 1),
+      ("EventAssertionRollback.pauseThenAssert", EventAssertionRollback, pauseThenAssert, [], 3),
+      ("StandardEvents.Token.logSpend", StandardEvents.Token, logSpend, ["nullifier"], 0),
+      ("NativeHelperBranches.update", NativeHelperBranches, update, ["enabled"], 2),
+      ("HelperLowering.Vault.transfer", HelperLowering.Vault, transfer, [], 21),
+      ("HelperLowering.Vault.settle", HelperLowering.Vault, settle, [], 310)].mapM
+    fun (file, contract, operation, needs, same) =>
+      IO.asTask (replay directory file contract operation needs same)
+  for task in tasks do IO.println (← IO.ofExcept task.get)
   for (file, operation) in [("EffectCallRecords.file", fileReceipt),
       ("EffectCallRecords.reprice", reprice), ("EffectCallRecords.withdraw", withdraw),
       ("EffectCallRecords.store", storeReceipt), ("EffectCallLists.append", appendStep),
       ("EffectCallReads.review", reviewReceipts), ("EffectCallReads.search", searchArchive),
-      ("EffectCallReads.peek", peekSteps), ("EffectCallReads.audit", auditReserve),
-      ("HelperLowering.Vault.settle", settle)] do
+      ("EffectCallReads.peek", peekSteps), ("EffectCallReads.audit", auditReserve)] do
     let impact := (← IO.FS.readBinFile (directory / (file ++ ".impact.json"))).data.toList
     match hostPlan operation.source impact with
-    | .error message => unless ["unsupported operation", "unsupported type", "unsupported plan field"].contains message do
+    | .error message => unless ["unsupported operation", "unsupported type"].contains message do
         throw (IO.userError s!"{file}: another refusal, {message}")
     | .ok _ => throw (IO.userError s!"{file}: a plan with records was read")
-  IO.println "10 plans with records are not read"
+  IO.println "9 plans with records are not read"
 
 end Noctium.EffectCallPlanReplay

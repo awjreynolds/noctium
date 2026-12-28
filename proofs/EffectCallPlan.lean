@@ -1,3 +1,4 @@
+import Noctium.Compiler
 import proofs.EffectCallDecides
 
 /-! The plan file of one call, and its meaning. Each operand of the file is read back as a typed
@@ -46,11 +47,15 @@ def bindings (operand : Types → Json → Except String (Sigma Expr)) (types : 
     let inner ← bindings operand ((name, value.1) :: types) body rest
     return ⟨inner.1, .letE name value.2 inner.2⟩
 
-def readExpr : Nat → Types → Json → Except String (Sigma Expr)
+def readExpr (common : List (String × Json) := []) :
+    Nat → Types → Json → Except String (Sigma Expr)
   | 0, _, _ => throw "operand is nested too deeply"
   | fuel + 1, types, raw => do
-    let here := readExpr fuel types
+    let here := readExpr common fuel types
     match ← stringField raw "tag" with
+    | "sharedLets" =>
+      exactFields raw ["tag", "body"]
+      bindings (readExpr common fuel) types (← raw.getObjVal? "body") common
     | "bytes32Literal" =>
       exactFields raw ["tag", "values"]
       return ⟨_, .bytes32Literal (← (← arrayField raw "values").toList.mapM Json.getNat?)⟩
@@ -108,7 +113,7 @@ def readExpr : Nat → Types → Json → Except String (Sigma Expr)
         ensure ((← decimal maximum) = a.1 * b.1) "wrong bound of a product"
         return ⟨_, .umul a.2 b.2⟩
       | .cast target value => return ⟨_, .cast (← typeNamed target) (← here value).2⟩
-      | .bind rows body => bindings (readExpr fuel) types body rows
+      | .bind rows body => bindings (readExpr common fuel) types body rows
       | .assertThen condition body =>
         return ⟨_, .assertE (← typed .bool (← here condition)) (← here body).2⟩
       | .select condition yes no =>
@@ -128,7 +133,7 @@ def small (raw : Json) (name : String) (limit : Nat) : Except String Nat := do
   return n
 
 def readAligned (types : Types) (raw : Json) : Except String Backend.Impact.Aligned := do
-  let e ← readExpr fuel types (← raw.getObjVal? "expression")
+  let e ← readExpr [] fuel types (← raw.getObjVal? "expression")
   match ← stringField raw "alignment" with
   | "field" => return .field (← typed .native e)
   | "bit" => return .bitExpr (← typed .bool e)
@@ -152,11 +157,11 @@ def readAmount (types : Types) (raw : Json) : Except String (Expr (.uint (2 ^ 32
   | .ok n =>
     ensure (n < 2 ^ 32) "amount exceeds 32 bits"
     return .uint _ n
-  | .error _ => typed _ (← readExpr fuel types amount)
+  | .error _ => typed _ (← readExpr [] fuel types amount)
 
 def readCount (types : Types) (raw : Json) (name : String) :
     Except String (Expr (.uint (2 ^ 64 - 1))) := do
-  typed _ (← readExpr fuel types (← raw.getObjVal? name))
+  typed _ (← readExpr [] fuel types (← raw.getObjVal? name))
 
 def eventKinds : List EventKind :=
   [.shieldedSpend, .shieldedReceive, .shieldedMint, .shieldedBurn, .unshieldedSpend,
@@ -230,14 +235,14 @@ def readBare (types : Types) (raw : Json) : Except String Backend.Impact.Op := d
     let tag ← naturalField raw "tag"
     match eventKinds.find? (·.tag = tag) with
     | some kind =>
-      return .emitEvent kind (← typed _ (← readExpr fuel types (← raw.getObjVal? "payload")))
+      return .emitEvent kind (← typed _ (← readExpr [] fuel types (← raw.getObjVal? "payload")))
     | none => throw "unknown event"
   | _ => throw "unsupported operation"
 
 def readItem (types : Types) (raw : Json) : Except String Item := do
   if (← stringField raw "op") = "guarded" then
     exactFields raw ["op", "guard", "operation"]
-    return ⟨some (← typed .bool (← readExpr fuel types (← raw.getObjVal? "guard"))),
+    return ⟨some (← typed .bool (← readExpr [] fuel types (← raw.getObjVal? "guard"))),
       ← readBare types (← raw.getObjVal? "operation")⟩
   return ⟨none, ← readBare types raw⟩
 
@@ -251,14 +256,17 @@ structure Returned where
   name : String
   value : Sigma Expr
 
-/-- What the host does for a call: it takes the declared values, tests the conditions, runs the
-operations and evaluates the returns. -/
+/-- The parts of a plan. A host takes the declared values, evaluates the outputs of the circuit,
+builds the operations and evaluates the returns. The tests and the constraints name the assertions
+of the source. -/
 structure HostPlan where
   reads : List Taken
   tests : List (Expr .bool)
-  written : List Json
   items : List Item
   returns : List Returned
+  outputs : List Returned
+  constraints : List (Expr .bool)
+  file : Json
 
 def nameAndType (raw : Json) : Except String (String × Ty) := do
   return (← stringField raw "name", ← typeNamed (← stringField raw "type"))
@@ -272,31 +280,46 @@ def projections (name : String) : Json :=
   .arr #[part 0 "UIntRange<256>",
     part 1 ("UIntRange<" ++ toString (2 ^ 248) ++ ">")]
 
-def readDeclared (types : Types) (raw : Json) : Except String Taken := do
+/-- Read one declared value. The host needs the parts of a Bytes32 value from the ledger. A public
+argument has none. -/
+def readDeclared (argument : _root_.Bool) (types : Types) (raw : Json) : Except String Taken := do
   let (name, ty) ← nameAndType raw
-  let known := ["guard", "projections"].filter fun key => (optional raw key).isSome
-  exactFields raw (["name", "type"] ++ known)
-  if let some parts := optional raw "projections" then
-    ensure (ty = .bytes 32 && parts == projections name) "wrong parts of a declared value"
+  let parted := !argument && ty = .bytes 32
+  exactFields raw (["name", "type"] ++ (if parted then ["projections"] else []) ++
+    if (optional raw "guard").isSome then ["guard"] else [])
+  if parted then
+    ensure ((← raw.getObjVal? "projections") == projections name) "wrong parts of a declared value"
   match optional raw "guard" with
   | none => return ⟨name, ty, none⟩
-  | some guard => return ⟨name, ty, some (← typed .bool (← readExpr fuel types guard))⟩
+  | some guard => return ⟨name, ty, some (← typed .bool (← readExpr [] fuel types guard))⟩
 
 def readReturned (types : Types) (raw : Json) : Except String Returned := do
   exactFields raw ["name", "type", "visibility", "expression"]
   let (name, ty) ← nameAndType raw
   ensure ((← stringField raw "visibility") = "public") "a return is public"
-  return ⟨name, ⟨ty, ← typed ty (← readExpr fuel types (← raw.getObjVal? "expression"))⟩⟩
+  return ⟨name, ⟨ty, ← typed ty (← readExpr [] fuel types (← raw.getObjVal? "expression"))⟩⟩
+
+/-- The bindings that the outputs and the constraints share. -/
+def commonBindings (circuit : Json) : Except String (List (String × Json)) := do
+  match ← ImpactExpressionNode.decode (.mkObj [("tag", "lets"),
+      ("bindings", ← circuit.getObjVal? "sharedBindings"), ("body", .null)]) with
+  | .bind rows _ => return rows
+  | _ => throw "malformed shared bindings"
+
+def readOutput (common : List (String × Json)) (types : Types) (raw : Json) :
+    Except String Returned := do
+  let (name, ty) ← nameAndType raw
+  let value ← bindings (readExpr common fuel) types (← raw.getObjVal? "expression") common
+  return ⟨name, ⟨ty, ← typed ty value⟩⟩
 
 def privateInputs (call : Entrypoint) : List Input :=
   call.circuit.inputs.filter (·.visibility = .«private»)
 
 /-- Read a plan for this call. A plan may also name the circuit's outputs and its private inputs.
-A plan with calls to other contracts, hosted inputs, composite returns or an earlier state is
-refused. -/
+A plan with calls to other contracts, hosted inputs or an earlier state is refused. -/
 def readPlan (call : Entrypoint) (raw : Json) : Except String HostPlan := do
   ensure (PlanFields.listed raw) "unlisted plan field"
-  for name in ["continuations", "callInputs", "returnViews", "priorState", "opaqueBytesCodec"] do
+  for name in ["continuations", "callInputs", "priorState", "opaqueBytesCodec"] do
     ensure (optional raw name).isNone "unsupported plan field"
   ensure ((← stringField raw "entrypoint") = call.name) "plan of another entrypoint"
   let declared := (← arrayField raw "reads").toList
@@ -306,13 +329,19 @@ def readPlan (call : Entrypoint) (raw : Json) : Except String HostPlan := do
   let returns ← match optional raw "returns" with
     | none => pure []
     | some rows => (← rows.getArr?).toList.mapM (readReturned types)
+  let circuit ← raw.getObjVal? "circuit"
+  let common ← commonBindings circuit
+  let arguments := (call.circuit.inputs.filter (·.visibility = .«public»)).length
   return {
-    reads := ← declared.mapM (readDeclared types)
+    reads := ← declared.zipIdx.mapM fun (row, i) => readDeclared (i < arguments) types row
     tests := ← (← arrayField raw "guards").toList.mapM fun test => do
-      typed .bool (← readExpr fuel types test)
-    written := (← arrayField raw "guards").toList
+      typed .bool (← readExpr [] fuel types test)
     items := ← (← arrayField raw "operations").toList.mapM (readItem types)
-    returns := returns }
+    returns := returns
+    outputs := ← (← arrayField circuit "outputs").toList.mapM (readOutput common types)
+    constraints := ← (← arrayField circuit "constraints").toList.mapM fun test => do
+      typed .bool (← readExpr common fuel types test)
+    file := raw }
 
 def hostPlan (call : Entrypoint) (bytes : ArtifactBytes.Bytes) : Except String HostPlan :=
   (ArtifactBytes.parseWithLimit (1024 * 1024) bytes).bind (readPlan call)
@@ -754,7 +783,9 @@ def HostPlan.names (plan : HostPlan) : List String :=
     plan.tests.flatMap expressionNames ++
     plan.items.flatMap (fun item => (item.guard.map expressionNames).getD [] ++
       item.op.fieldGroups.flatten.flatMap expressionNames) ++
-    plan.returns.flatMap fun out => expressionNames out.value.2
+    plan.returns.flatMap (fun out => expressionNames out.value.2) ++
+    plan.outputs.flatMap (fun out => expressionNames out.value.2) ++
+    plan.constraints.flatMap expressionNames
 
 /-- The private inputs that the host needs for this plan. -/
 def opened (call : Entrypoint) (plan : HostPlan) : List String :=
@@ -779,8 +810,8 @@ def hostSymbols (call : Entrypoint) (plan : HostPlan) (Γ : Symbols) : Symbols :
   plan.absent.map (fun name => (name, (.bool, .field (absentWire name)))) ++
     Γ.filter fun row => visible call plan row.1
 
-/-- The assertions of the source in the form of the plan, after `count` public values. A condition
-of a conditional assertion has another form, so its place is open. -/
+/-- The assertions of the source in the form of the plan, after `count` public values. The compiler
+gives a conditional assertion another form, so its place is open here. -/
 def required : Nat → List Conditional → List (Option Json)
   | _, [] => []
   | count, (.require condition, guard) :: rest =>
@@ -791,14 +822,39 @@ def required : Nat → List Conditional → List (Option Json)
       required (count + 1) rest
   | count, (effect, _) :: rest => required (count + reads effect) rest
 
-/-- The plan tests the assertions of the source, in their order and without another test. -/
+/-- The plan names the assertions of the source in their order and without another test. -/
 def testsSource (call : Entrypoint) (plan : HostPlan) : _root_.Bool :=
   let expected := required (opening call) (conditional call)
-  plan.written.length = expected.length &&
-    (plan.written.zip expected).all fun (test, assertion) => assertion.all (· == test)
+  match arrayField plan.file "guards" with
+  | .ok written => written.size = expected.length &&
+      (written.toList.zip expected).all fun (test, assertion) => assertion.all (· == test)
+  | .error _ => Bool.false
 
-/-- The plan takes the transcript values of the circuit in their order, tests only conditions that
-the circuit asserts, has one instruction for each Impact row and returns the returned wires. -/
+/-- The plans that the compiler writes for this call of the source. A plan names the standalone
+circuit file only when the build writes one. -/
+def writtenPlans (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
+    (call : Entrypoint) : List Json :=
+  let call := Passes.pruneEntrypoint call
+  match Backend.Impact.lower decls call with
+  | .ok lowered => [Bool.true, Bool.false].map fun standalone =>
+      Compiler.nativePlanJson TargetProfile.current contract decls ctor call lowered standalone
+  | .error _ => []
+
+/-- The file is a plan that the compiler writes for this call of the source, in every field. -/
+def describesSource (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
+    (call : Entrypoint) (plan : HostPlan) : _root_.Bool :=
+  (writtenPlans contract ctor decls call).any (plan.file == ·)
+
+/-- The output expression and the output name have the same wires. -/
+def computed (steps : List Step) (Γ : Symbols) (out : Returned) : _root_.Bool :=
+  match locate steps fuel Γ out.value.2,
+      locate steps fuel Γ (Expr.ref (ty := out.value.1) out.name) with
+  | some value, some known => value.rep = known.rep
+  | _, _ => Bool.false
+
+/-- The plan takes the transcript values of the circuit in their order, has one instruction for
+each Impact row and returns the returned wires. Its outputs are the outputs of the circuit. The
+circuit asserts each test and each constraint. -/
 def agreesPlan (steps : List Step) (call : Entrypoint) (final : Symbols) (plan : HostPlan) :
     _root_.Bool :=
   let Γ := hostSymbols call plan final
@@ -807,15 +863,53 @@ def agreesPlan (steps : List Step) (call : Entrypoint) (final : Symbols) (plan :
     plan.tests.all (asserted steps Γ) && fits steps Γ plan.items (steps.filterMap impactRow) &&
     (plan.returns.mapM fun (out : Returned) => valueWires steps Γ out.value.2).map List.flatten =
       some (returnRow steps) &&
-    plan.returns.map (·.name) = call.returns.map (·.name) && testsSource call plan
+    plan.outputs.all (computed steps Γ) && plan.constraints.all (asserted steps Γ)
 
-def checkPlan (decls : List StateDecl) (call : Entrypoint)
-    (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
+def checkPlan (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
+    (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
   match circuitRows circuit, hostPlan call impact with
   | .ok steps, .ok plan => match compileParts steps decls call with
-    | some p => agreesPlan steps call p.final plan
+    | some p => agreesPlan steps call p.final plan && testsSource call plan &&
+      describesSource contract ctor decls call plan
     | none => Bool.false
   | _, _ => Bool.false
+
+private theorem is_unique {rep : Rep} {ty : Ty} {v u : ty.Denote} (a : rep.Is ctx w ty v)
+    (b : rep.Is ctx w ty u) : v = u := by
+  cases rep with
+  | bytes hi lo =>
+    unfold Rep.Is at a b
+    split at a <;> try contradiction
+    rename_i same
+    cases same
+    exact digest_inj a.1 b.1 (a.2.1.symm.trans b.2.1) (a.2.2.symm.trans b.2.2)
+  | field wire =>
+    cases ty <;> try exact a.elim
+    · exact (show _ = v from a).symm.trans b
+    · have same : bit v = bit u := (show _ = bit v from a).symm.trans b
+      cases v <;> cases u <;> first | rfl | exact absurd same (by decide)
+    · exact a.1.symm.trans b.1
+  | exponent k =>
+    cases ty <;> try exact a.elim
+    exact (show _ = v from a).symm.trans b
+  | point k =>
+    cases ty <;> try exact a.elim
+    exact a.1.symm.trans b.1
+
+private theorem computed_sound (modulus : ctx.modulus = Field.modulus)
+    (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {out : Returned}
+    (ok : computed steps Γ out = Bool.true) : ∃ v, out.value.2.eval ctx env = .ok v ∧
+      (Expr.ref (ty := out.value.1) out.name).eval ctx env = .ok v := by
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (rows step inside)
+  unfold computed at ok
+  split at ok <;> try contradiction
+  rename_i value known here there
+  obtain ⟨v, first, is, _⟩ := locate_sound (hash := hash) modulus defined here bound (.inl rows)
+  obtain ⟨u, second, is', _⟩ := locate_sound (hash := hash) modulus defined there bound (.inl rows)
+  rw [of_decide_eq_true ok] at is
+  cases is_unique is is'
+  exact ⟨v, first, second⟩
 
 private theorem wires_sound (modulus : ctx.modulus = Field.modulus)
     (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {ty : Ty}
@@ -1020,26 +1114,28 @@ private theorem bound_host {call : Entrypoint} {plan : HostPlan} (bound : Bound 
     · cases found
       exact ⟨Bool.false, rfl, here⟩
 
-variable {decls : List StateDecl} {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
+variable {contract : Lean.Name} {ctor : Option Constructor} {decls : List StateDecl} {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
   {state : LedgerState} {xs : List Node} {out : Outcome}
 
-/-- What the host gets from a plan over its values: it tests the assertions of the source and each
-one holds, the declared reads are
-the public transcript, the operations are the program that the circuit publishes, and the returns
-are the returned fields under the declared names. -/
-structure Follows (call : Entrypoint) (plan : HostPlan) (ctx : EvalContext) (host : EvalEnv)
+/-- What a host gets from the parts of a plan over its values. The declared reads are the public
+transcript. Each output expression has the value of that output. The operations are the program
+that the circuit publishes. The returns are the returned fields. Each test and each constraint of
+the plan holds. -/
+structure Follows (plan : HostPlan) (ctx : EvalContext) (host : EvalEnv)
     (groups : List (List Scalar)) (out : Outcome) : Prop where
   reads : readTape ctx host plan.reads = some out.streams.publicValues
-  tests : ∀ test ∈ plan.tests, test.eval ctx host = .ok Bool.true
+  outputs : ∀ made ∈ plan.outputs, ∃ v, made.value.2.eval ctx host = .ok v ∧
+    (Expr.ref (ty := made.value.1) made.name).eval ctx host = .ok v
   program : program ctx host plan.items = some groups
   returns : returnTape ctx host plan.returns = some out.returned
-  names : plan.returns.map (·.name) = call.returns.map (·.name)
-  source : testsSource call plan = Bool.true
+  tests : ∀ test ∈ plan.tests, test.eval ctx host = .ok Bool.true
+  constraints : ∀ test ∈ plan.constraints, test.eval ctx host = .ok Bool.true
 
 /-- The host follows this plan over the values of the source run, without the private inputs that
 the plan does not need. Its program is the one that the accepted circuit publishes, and it runs
 from the entering state to the next state of the source call. -/
-def Builds (decls : List StateDecl) (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes)
+def Builds (contract : Lean.Name) (ctor : Option Constructor) (decls : List StateDecl)
+    (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes)
     (ctx : EvalContext) (hash : Hash) (state : LedgerState) (xs : List Node) (out : Outcome) :
     Prop :=
   ∃ steps w plan env final, circuitRows circuit = .ok steps ∧
@@ -1047,16 +1143,18 @@ def Builds (decls : List StateDecl) (call : Entrypoint) (circuit impact : Artifa
     CalledWith decls call ctx state env out ∧
     (∃ made next log, call.circuit.run ctx env = .ok made ∧
       observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)) ∧
-    Follows call plan ctx (view call plan final) (published w steps) out ∧
+    Follows plan ctx (view call plan final) (published w steps) out ∧
     execute (published w steps) (holding [] xs state.events) =
-      some ⟨[(Bool.true, .array out.state)], out.events, 0⟩
+      some ⟨[(Bool.true, .array out.state)], out.events, 0⟩ ∧
+    testsSource call plan = Bool.true ∧
+    describesSource contract ctor decls call plan = Bool.true
 
 /-- An accepted circuit has a source call, and the host follows the plan for that call. -/
 theorem accepted_builds (checked : check decls call circuit = Bool.true)
-    (planned : checkPlan decls call circuit impact = Bool.true)
+    (planned : checkPlan contract ctor decls call circuit impact = Bool.true)
     (encoded : encodeState decls state = some xs)
     (native : Accepted circuit ctx hash xs state.events out) :
-    Builds decls call circuit impact ctx hash state xs out := by
+    Builds contract ctor decls call circuit impact ctx hash state xs out := by
   obtain ⟨checked, scene⟩ := check_in checked
   obtain ⟨steps, w, p, env, final, decoded, compiled, sat, ran, answer, behind⟩ :=
     to_behind_in checked scene encoded native
@@ -1067,24 +1165,28 @@ theorem accepted_builds (checked : check decls call circuit = Bool.true)
   cases same
   rw [compiled] at planned
   simp only [agreesPlan, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at planned
-  obtain ⟨⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, names⟩, asks⟩ := planned
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, outputs⟩, constraints⟩, asks⟩, describes⟩ :=
+    planned
   have bound := bound_host (call := call) behind.bound fun name inside =>
     silent_sound sat.constraints (zeros name inside)
-  refine ⟨steps, w, plan, env, final, decoded, sat, read_, behind.called, behind.seen, ?_, ran⟩
+  refine ⟨steps, w, plan, env, final, decoded, sat, read_, behind.called, behind.seen, ?_, ran,
+    asks, describes⟩
   exact {
     reads := by rw [reads_sound sat.modulus sat.constraints bound reads, sat.publicInputs]
-    tests := fun test inside => asserted_sound sat.modulus sat.constraints bound (tests test inside)
+    outputs := fun made inside =>
+      computed_sound sat.modulus sat.constraints bound (outputs made inside)
     program := fits_sound sat.modulus sat.constraints bound rows
     returns := by rw [returned_sound sat.modulus sat.constraints bound returns, answer]
-    names := names
-    source := asks }
+    tests := fun test inside => asserted_sound sat.modulus sat.constraints bound (tests test inside)
+    constraints := fun test inside =>
+      asserted_sound sat.modulus sat.constraints bound (constraints test inside) }
 
 /-- A successful source call has an accepted circuit, and the host follows its plan. -/
 theorem called_builds (checked : check decls call circuit = Bool.true)
-    (planned : checkPlan decls call circuit impact = Bool.true)
+    (planned : checkPlan contract ctor decls call circuit impact = Bool.true)
     (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
     (encoded : encodeState decls state = some xs) (source : Called decls call ctx state out) :
-    Builds decls call circuit impact ctx hash state xs out :=
+    Builds contract ctor decls call circuit impact ctx hash state xs out :=
   accepted_builds checked planned encoded (to_accepted checked modulus law hash encoded source)
 
 end Noctium.EffectCall

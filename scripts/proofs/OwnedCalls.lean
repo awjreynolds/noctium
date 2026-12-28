@@ -9,10 +9,10 @@ variable {circuit impact : ArtifactBytes.Bytes} {ctx : EvalContext} {hash : Hash
   {state : LedgerState} {xs : List Node} {out : Outcome} {book : Book} {issued : Nat}
 
 theorem transfer_bytes (checked : check Mine.state transfer circuit = Bool.true)
-    (planned : checkPlan Mine.state transfer circuit impact = Bool.true)
+    (planned : checkPlan `Mine Mine.constructor Mine.state transfer circuit impact = Bool.true)
     (sound : Sound state book issued) (encoded : encodeState Mine.state state = some xs)
     (native : Accepted circuit ctx hash xs state.events out) :
-    Builds Mine.state transfer circuit impact ctx hash state xs out ∧
+    Builds `Mine Mine.constructor Mine.state transfer circuit impact ctx hash state xs out ∧
     ∃ env next a b n book', CalledWith Mine.state transfer ctx state env out ∧
       encodeState Mine.state next = some out.state ∧ sender.eval ctx env = .ok a ∧
       receiver.eval ctx env = .ok b ∧ amount.eval ctx env = .ok n ∧ a ≠ b ∧
@@ -26,10 +26,10 @@ theorem transfer_bytes (checked : check Mine.state transfer circuit = Bool.true)
   exact ⟨env, next, a, b, n, book', called, after, moves⟩
 
 theorem mint_bytes (checked : check Mine.state mint circuit = Bool.true)
-    (planned : checkPlan Mine.state mint circuit impact = Bool.true)
+    (planned : checkPlan `Mine Mine.constructor Mine.state mint circuit impact = Bool.true)
     (sound : Sound state book issued) (encoded : encodeState Mine.state state = some xs)
     (native : Accepted circuit ctx hash xs state.events out) :
-    Builds Mine.state mint circuit impact ctx hash state xs out ∧
+    Builds `Mine Mine.constructor Mine.state mint circuit impact ctx hash state xs out ∧
     ∃ env next s owner n book', CalledWith Mine.state mint ctx state env out ∧
       encodeState Mine.state next = some out.state ∧ secret.eval ctx env = .ok s ∧
       ctx.persistentHash32 s = .ok owner ∧
