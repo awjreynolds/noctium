@@ -1,4 +1,4 @@
-import Noctium.Zkir.Constraint
+import Noctium.Zkir.Meaning
 import Noctium.Zkir.Row.Read
 
 open Noctium.Zkir
@@ -108,8 +108,8 @@ private def refused (reason : String) (row : Row String) : Bool :=
 
 private def immediate (text : String) : List Immediate := (Immediate.read text).toOption.toList
 
-#guard (resolved (.constant "Bool" (immediate "0x00") "%d")).isSome
-#guard (resolved (.constant "Bool" (immediate "0x01") "%d")).isSome
+#guard ["0x00", "0x01"].all fun value =>
+  (resolved (.constant "Bool" (immediate value) "%d")).map (·.2) == some ["bool"]
 #guard ["0x02", "-0x01"].all fun value =>
   refused "a Bool constant is zero or one" (.constant "Bool" (immediate value) "%d")
 #guard [[], immediate "0x01" ++ immediate "0x01"].all fun encoding =>
@@ -144,6 +144,19 @@ private def one : Arg := .immediate Noctium.Verification.NativeRelation.one
   some [.lessThan field (.immediate (Noctium.Verification.NativeRelation.scalar 5)) 8 "%d"]
 #guard meaning (.bytesIntoNatives "%digest" ["%lo", "%hi"]) =
   some [.bytesIntoNatives "%digest" "%lo" "%hi"]
+#guard meaning (.intoCoordinates "%point" ("%x", "%y")) = some [.intoCoordinates "%point" "%x" "%y"]
+#guard meaning (.fromCoordinates ("%field", "0x01") "%d") = some [.fromCoordinates field one "%d"]
+#guard meaning (.neg "%point" "%d") = some [.pointNeg "%point" "%d"]
+#guard meaning (.testEq "%point" "%point" "%d") = some [.pointTest "%point" "%point" "%d"]
+#guard meaning (.pointMul "%point" "%exponent" "%d") = some [.pointMul "%point" "%exponent" "%d"]
+#guard meaning (.select "%field" "0x01" "0x00" "%d") = some [.select field one zero "%d"]
+#guard meaning (.select "%field" "%bool" "%bool" "%d") = some [.select field boolean boolean "%d"]
+#guard meaning (.mul "%field" "0x01" "%d") = some [.mul field one "%d"]
+#guard meaning (.equal "%field" "0x01") = some [.equal field one]
+#guard meaning (.impact "0x01" ["%field", "0x00"]) = some [.impact one [field, zero]]
+#guard meaning (.digest .persistent [.bytes 32, .field] ["%field", "0x00", "0x01"] "%d") =
+  some [.persistentHash [.bytes32, .field] [field, zero, one] "%d"]
+#guard meaning (.output ["%field", "0x01"]) = some [.output [field, one]]
 
 private def circuit (arity : Nat) (rows : List (Row String)) : String :=
   match rows.mapM (fun row => Row.read (row.print id)) |>.bind (resolveRows arity []) with
@@ -159,3 +172,52 @@ private def circuit (arity : Nat) (rows : List (Row String)) : String :=
 #guard circuit 0 [.output [], .assert "0x01"] == "invalid return row"
 #guard circuit 0 [.assert "%later", .input .publicLane none native "%later", .output []] ==
   "wrong or unknown wire '%later'"
+
+section Meaning
+
+open Noctium Noctium.Verification.NativeRelation
+
+private def upTo (n : Nat) : List Nat := (List.range n).map (· + 1)
+private def limb (bytes : List Nat) : Scalar :=
+  scalar (bytes.reverse.foldl (fun sum byte => sum * 256 + byte) 0)
+
+#guard preimage [.bytes32] [scalar 32, limb (upTo 31)] = some (upTo 32)
+#guard preimage [.field] [limb (upTo 31)] = some (upTo 31 ++ [0])
+#guard preimage [.field, .bytes32] [scalar 9, scalar 255, scalar 7] =
+  some (9 :: List.replicate 31 0 ++ 7 :: List.replicate 30 0 ++ [255])
+#guard preimage [.bytes32] [scalar 256, scalar 0] = none
+#guard preimage [.bytes32] [scalar 0, scalar (2 ^ 248)] = none
+#guard preimage [.bytes32] [scalar 0] = none
+#guard preimage [] [scalar 0] = none
+
+example : ValidDigest (List.replicate 32 255) := by unfold ValidDigest; decide
+example : ¬ValidDigest (List.replicate 31 255) := by unfold ValidDigest; decide
+example : ¬ValidDigest (List.replicate 32 256) := by unfold ValidDigest; decide
+
+private def context (valid : _root_.Bool) : EvalContext where
+  modulus := Field.modulus
+  poseidon2 := fun _ _ _ => .error "unused"
+  jubjub := { pointValid := fun _ => if valid then .ok () else .error "outside the curve" }
+
+example : ValidPoint (context true) (0, 1) := ⟨by decide, by decide, rfl⟩
+example : ¬ValidPoint (context false) (0, 1) := fun valid => nomatch valid.2.2
+example : ¬ValidPoint (context true) (Field.modulus, 1) := fun valid => absurd valid.1 (by decide)
+example : ¬ValidPoint (context true) (0, Field.modulus) :=
+  fun valid => absurd valid.2.1 (by decide)
+
+private def two : Arg := .immediate (scalar 2)
+private def witness : Witness :=
+  ⟨fun _ => scalar 2, fun _ => (0, 0), fun _ => ⟨0, by decide⟩, fun _ => []⟩
+
+example : (Constraint.lessThan one one 1 "%d").Tested witness := by unfold Constraint.Tested; decide
+example : ¬(Constraint.lessThan two one 1 "%d").Tested witness := by
+  unfold Constraint.Tested; decide
+example : ¬(Constraint.lessThan one two 1 "%d").Tested witness := by
+  unfold Constraint.Tested; decide
+example : (Constraint.assert one).Tested witness := by unfold Constraint.Tested; decide
+example : ¬(Constraint.assert two).Tested witness := by unfold Constraint.Tested; decide
+example : ¬(Constraint.input .«public» (some "%g") "%d").Tested witness := by
+  unfold Constraint.Tested; decide
+example : (Constraint.input .«public» none "%d").Tested witness := trivial
+
+end Meaning

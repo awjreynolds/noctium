@@ -1,8 +1,8 @@
-import proofs.EffectCallRows
-import proofs.ConfidentialTokenMintAssignment
+import Noctium.Zkir.Meaning
+import Noctium.Zkir.Row.Read
 
-open Noctium Noctium.Verification.NativeRelation OpenZeppelinPort OpenZeppelinPort.ConfidentialTokenNative
-open Zkir (Constraint Witness littleEndian ValidPoint)
+open Noctium Noctium.Verification.NativeRelation
+open Zkir (Constraint Witness littleEndian ValidPoint ValidDigest)
 open Zkir.Constraint (Holds Tested)
 
 private instance {α : Type} [DecidableEq α] (r : Except String α) (a : α) :
@@ -15,6 +15,19 @@ private instance {α : Type} [DecidableEq α] (r : Except String α) (a : α) :
 private instance (ctx : EvalContext) (p : Nat × Nat) : Decidable (ValidPoint ctx p) := by
   unfold ValidPoint
   infer_instance
+
+private instance (bytes : List Nat) : Decidable (ValidDigest bytes) := by
+  unfold ValidDigest
+  infer_instance
+
+private instance (packed : Option (List Nat)) (ctx : EvalContext) (digest : List Nat) :
+    Decidable (∃ bytes, packed = some bytes ∧
+      ctx.persistentHash32 bytes = .ok digest ∧ ValidDigest digest) := by
+  cases packed with
+  | none => exact isFalse (by rintro ⟨_, eq, _⟩; contradiction)
+  | some found =>
+    exact if h : ctx.persistentHash32 found = .ok digest ∧ ValidDigest digest then
+      isTrue ⟨found, rfl, h⟩ else isFalse (by rintro ⟨_, eq, valid⟩; cases eq; exact h valid)
 
 private instance (ctx : EvalContext) (w : Witness) (s : Constraint) :
     Decidable (Holds ctx (fun _ => zero) w s) := by
