@@ -2,7 +2,41 @@
   "schemaVersion": 2,
   "part": "source",
   "operation": "TypedWitness.ScalarWitness.claim",
-  "state": "not signed",
+  "state": "signed",
   "releaseApproved": false,
-  "reason": "SDKScalarImpact.lean changed after the source review. The current proof profile and its controls await a fresh reading."
+  "reviewer": {
+    "kind": "agent",
+    "name": "Codex Night 141 R6-i0-source6 independent reader",
+    "model": "gpt-6.3-astra"
+  },
+  "scope": "Development replay of ScalarWitness.claim at index 0. I reviewed the source policy, successful caller observations and both directions of the decoded operation against the pinned fixture.",
+  "findings": [
+    "For the field modulus and one UInt8 total, the seed and five replies range independently over bytes. Success requires and follows from cache replies of 1 for $helper3, $helper6 and $helper12 and expected for $helper9 and $helper15. Result and total equal expected.",
+    "With equal context, initial ledger and public expected, two successes agree on outputs and final ledger without a release. Changing the second lookup from 14 to 13 exposes failure for expected 14.",
+    "The matched empty constructor, single total cell and five ordered Impact operations bind the supplied and proposed operands to expected under the checked relation. The converse constructs acceptance from source success.",
+    "I reconstructed the exact operation bytes from the registry, compiler artifacts and bundle. The binding, plan, controls and circuit identify the scalar claim. The other three entrypoints lie outside this review."
+  ],
+  "limits": "I relied on the recorded kernel replay with propext, Classical.choice and Quot.sound, the Lean JSON reader and decoded instruction semantics. I did not rebuild exports. No claim covers failed-call privacy, provider traffic, timing, private storage, processor equivalence, deployment, recovery or settlement.",
+  "reviewedRevision": "54996d12742b8109fa8235e3e2193b38afe597d8",
+  "entrypointIndex": 0,
+  "modelSha256": {
+    "functional": "c75beb4af6d144cc0a140ec421d7d860d136da087212febfbac892899d048193",
+    "native-completeness": "7c5bebde736b8bd3f83eff5f8f54d3384c5b352162a127ebedbc9db046969978",
+    "native-soundness": "7c5bebde736b8bd3f83eff5f8f54d3384c5b352162a127ebedbc9db046969978",
+    "privacy": "c75beb4af6d144cc0a140ec421d7d860d136da087212febfbac892899d048193"
+  },
+  "operationProfileSha256": "f1427f2e104a08768fa2a3101e1a74bbaf22377a28fbb1a79cc86cd99fd8b37e",
+  "policy": "Noctium.SDKScalarVerification.policy",
+  "proofProfileSha256": "15ddc76cebd4cc8eba64fb25a3eca93774291c8b82ae4dabe9767098f24572d1",
+  "sourceSha256": {
+    "proofs/SDKScalarBridge.lean": "c34d5ed39fdb46cf078fc97f1d7499a25b65b0ecb5fb77b6e1ad277e717c6eac",
+    "proofs/SDKScalarImpact.lean": "9e0e933dd0fe55dd3c95bcde623e57c7b72cdccdec354eed662368c8d20aa814",
+    "proofs/SDKScalarObserver.lean": "9fc2123250d01ce8de654559ef05181fb3a2f6c3ee1c90d2f311a277961fbba1",
+    "proofs/SDKScalarOperation.lean": "7af3d88f2376edc9daab53c94337d5f37c8caa4a39c7ad29bf8213ddff31720b",
+    "proofs/SDKScalarPolicy.lean": "367e2c26dc3869be7449d068a4cba59559094ef09ba77cc9696076e2cc0abfa2",
+    "proofs/SDKScalarRelation.lean": "7664b3c4bd0bc104dcfdf6568a06e04230983ccdd7b95dcb556370959ed06434",
+    "proofs/SDKScalarSource.lean": "3a3cc6b8cb6dc71f08e59ee6aab41383679d777f97a55f7aba6dd009799153c9",
+    "proofs/SDKScalarVerification.lean": "e76ae46b149606c6076e8c07c2bed1bbbf65768fa08f289c7b8c0f6aec7792c9",
+    "tests/WitnessSource.lean": "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad"
+  }
 }

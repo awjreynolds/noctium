@@ -28,7 +28,7 @@ RUNS = {
 }
 PAUSED_RUNS = {run for run, name in RUNS.items() if paused(name)}
 PINS = {
-    "source": "db054a01f54477d25668948798db576f7b74173ffb441cd7d00cfbb13b160d97",
+    "source": "8086b5b9563ee37e92d51dcd2d6e74c8439d0b8571a109dd46f6dacc515c4adb",
     "run": "f1b4494fdb216a4667a80732413af3cff9c2b9360b302bee7c5c43c2c226a240",
 }
 COMMON = {"schemaVersion", "part", "operation", "state", "releaseApproved"}
