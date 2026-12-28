@@ -1,10 +1,12 @@
 import runpy
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/lean-mutations.py"
+sys.path.insert(0, str(SCRIPT.parent))
 catalog = runpy.run_path(str(SCRIPT))
 mutate = catalog["mutate"]
 

@@ -1,4 +1,4 @@
-import Noctium.Helpers
+import Noctium.Helpers.Program
 
 namespace Noctium
 

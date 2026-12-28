@@ -1,4 +1,4 @@
-import Noctium.Helpers
+import Noctium.Helpers.ProgramAnalysis
 import Noctium.ComponentDisclosure
 import Noctium.Types.ValueSchema
 import Lean

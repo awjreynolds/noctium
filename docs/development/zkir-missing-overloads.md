@@ -28,7 +28,7 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 | `Noctium/Semantics.lean` | `Expr.eval` cases that reduce modulo `Jubjub.scalarOrder`. The negation of zero is zero. |
 | `Noctium/Frontend/Core.lean` | Syntax near line 409, the operand scan near line 1375 and `expression` near line 1948 |
 | `Noctium/Authoring.lean` | Rendering near line 1059, the two traversals near lines 1190 and 1299, `lowerCurve` near line 3060 and the `CurveOp` term near line 3642 |
-| `Noctium/Helpers.lean` | `CurveOp`, `operationName`, `signature`, `expressionUsesName` near line 2965 and the lowering near line 3570 |
+| `Noctium/Helpers/` | `CurveOp`, `operationName` and `signature` in `Program.lean`, `expressionUsesName` in `LoweredValues.lean`, `lowerTermCore` in `TermLowering.lean` |
 | `Noctium/GuardedExpression.lean`, `Noctium/Disclosure.lean` | Structural cases that keep all operand origins |
 | `Noctium/Compiler.lean`, `Noctium/NativeExpression.lean`, `Noctium/Backend/Impact.lean` | JSON tags and expression names |
 | `Noctium/Backend/Zkir.lean` | `checkConstants` near line 91. In `lowerExpr`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
@@ -57,7 +57,7 @@ Tests:
 
 ## Selection of Jubjub values
 
-Readable helper bodies already select both types. `selectExpr` in `Noctium/Helpers.lean` selects the coordinates of a point or the Native encoding of a scalar and rebuilds the value. Only a direct `select` in a circuit body is refused, by `Expr.validate` in `Noctium/IR.lean`. No test in the overload table executes the helper form.
+Readable helper bodies already select both types. `selectExpr` in `Noctium/Helpers/LoweredValues.lean` selects the coordinates of a point or the Native encoding of a scalar and rebuilds the value. Only a direct `select` in a circuit body is refused, by `Expr.validate` in `Noctium/IR.lean`. No test in the overload table executes the helper form.
 
 To accept the replacement:
 

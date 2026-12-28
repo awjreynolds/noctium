@@ -1,1 +1,3 @@
-{}
+{
+  "Noctium/Helpers.lean": ["Noctium/Helpers/TermLowering.lean"]
+}

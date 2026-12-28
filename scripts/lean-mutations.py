@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from helper_mutations import CASES
+
 faults = {}
 suites = {}
 
@@ -288,13 +290,6 @@ def frontend_group(prefix, module, suite, cases):
         frontend_suites[f"{prefix}{i}"] = suite
 
 
-frontend_group("frontNames", "Helpers", "Helpers", [
-    ("declaration.name == name", "true", "declaration.id.scope == scope && «HERE» &&"),
-    ("declaration.id.scope == scope", "true"),
-    ("arguments.length == declaration.parameters.length", "true", "declaration.id.scope == scope && declaration.name == name &&\n    «HERE» &&"),
-    ("subtype actual target", "true"),
-    ("resolveWithLimits {} program", "resolveWithLimits {} {program with scopes := program.scopes.map fun s => {s with values := []}}"),
-])
 frontend_group("frontState", "Frontend/Core", "Frontend", [
     ("startsWith \"sealed\" state", "_root_.Bool.false"),
     ("if isSealed", "if _root_.Bool.false"),
@@ -365,12 +360,6 @@ frontend_group("frontInitialize", "Frontend/Core", "Initialization", [
 ])
 
 
-frontend_group("frontSeals", "Helpers", "Initialization", [
-    ("write && state.sealed", "false", "if «HERE» then fail span s!\"sealed state '{name}' cannot be written\"\n  | _ => fail span s!\"state '{name}' is not a scalar cell\""),
-])
-frontend_group("frontMapSeal", "Helpers", "SealedMapConstructor", [
-    ("write && state.sealed", "false", "fail span s!\"ledger map '{name}' type mismatch\"\n  if «HERE» then fail span s!\"sealed state '{name}' cannot be written\""),
-])
 frontend_group("frontCheckpoint", "Frontend/Core", "CoinRefusals", [
     ("(state.coins.lookup name.getId.toString).any (·.beforeCheckpoint)", "_root_.Bool.false"),
     ("coin.beforeCheckpoint || coin.created", "coin.beforeCheckpoint"),
@@ -603,27 +592,6 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("ReadableRecordConstruction", "packBytes element requires an unsigned type within UInt8", "throwErrorAt site \"«HERE»\"\n    pure (1, .bytes (.encode (.uint maximum) 1) [item.term])"),
     ("CompositeWitnessArguments", "witness callback aggregate argument must use the declared Payload codec", "throwErrorAt argument \"«HERE»\"\n          pure value"),
 ])
-frontend_messages("frontHelperMsg", "Helpers", [
-    ("Helpers", "requested {name} exceeds hard policy"),
-    ("ReadableBindPatterns", "unknown aggregate struct field '{name}'"),
-    ("Helpers", "ambiguous helper overload '{name}'"),
-    ("Helpers", "no compatible helper overload '{name}'", "return s!\"«HERE»\""),
-    ("Helpers", "no compatible helper overload '{name}' for ({supplied}); declared candidates: {declared}"),
-    ("Helpers", "helper lexical scope cycle", "| 0, _, _ => fail span \"«HERE»\""),
-    ("Helpers", "helper '{name}' is hidden by a value binding", "if group.values.contains name then fail span s!\"«HERE»\""),
-    ("Initialization", "sealed state '{name}' cannot be written", "if write && state.sealed then fail span s!\"«HERE»\"\n  | _ => fail span s!\"state '{name}' is not a scalar cell\""),
-    ("CoinRefusals", "state '{name}' is not a scalar cell"),
-    ("CoinRefusals", "ledger map '{name}' type mismatch"),
-    ("SealedMapConstructor", "sealed state '{name}' cannot be written", "fail span s!\"ledger map '{name}' type mismatch\"\n  if write && state.sealed then fail span s!\"«HERE»\""),
-    ("Helpers", "helper return type mismatch"),
-    ("Helpers", "helper fall-through returns unit, incompatible with declared result"),
-    ("Helpers", "declared-pure helper '{declaration.name}' has transitive effects", "if impureCallers.contains declaration.id then\n      fail declaration.span s!\"«HERE»\""),
-    ("Helpers", "reachable recursive helper call cycle"),
-    ("Helpers", "duplicate helper declaration identity"),
-    ("Helpers", "duplicate monomorphic helper entrypoint name"),
-    ("Helpers", "helper entrypoint input signature mismatch", "fail entry.span \"«HERE»\"\n    unless scalarInputs.isEmpty && aggregateInputs.isEmpty do"),
-    ("Helpers", "native helper capability unavailable: {repr effect}"),
-])
 
 
 frontend_messages("frontOpeningMsg", "Frontend/Core", [
@@ -647,22 +615,15 @@ frontend_messages("frontStateMsg", "Frontend/Core", [
 ])
 
 
-frontend_messages("frontDirectMsg", "Helpers", [
-    ("StaticAssertionRanges", "helper resource limit exceeded: {kind}"),
-    ("FiniteRangeWitness", "return cannot escape a finite range body"),
-    ("FiniteRangeWitness", "unknown helper value '{name}'"),
-    ("StructuredTypedCells", "ledger cell '{name}' type mismatch"),
-    ("HelperLoweringPure", "duplicate helper value '{name}'"),
-    ("StaticAssertionRanges", "native helper capability unavailable: witness-dependent guarded control (CF-02)"),
-    ("HostedLedgerWitness", "native ledger helper capability unavailable: {repr effect}"),
-    ("Initialization", "constructor helper must return Unit"),
-    ("Helpers", "helper assertion failed", "unless condition.number == 1 do liftM (fail declaration.span \"«HERE»\")"),
-    ("StaticAssertionRanges", "helper assertion failed", "liftM (fail declaration.span \"«HERE»\")\n          | _ => liftM (fail declaration.span \"unprepared finite range reached helper trace\")"),
-])
 frontend_messages("frontConstructorMsg", "Frontend/Core", [
     ("OrderedConstructorCounterRead", "counter snapshot requires a UInt64 Cell"),
     ("SealedRootSetConstructor", "constructor collection action limit exceeded", "throwErrorAt initializer \"«HERE»\"\n      let destination := stateName.getId.toString\n      match schema.find? (·.1 == destination) with\n      | some (_, .tree (.set keyTy)) => do"),
 ])
+
+
+for key, suite, module, old, new, *site in CASES:
+    faults[key] = fault(module, old, "invalid declaration" if new is None else new, *site)
+    frontend_suites[key] = suite
 
 
 def mutate(module, old, new, context=None):

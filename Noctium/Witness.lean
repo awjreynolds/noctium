@@ -1,4 +1,5 @@
 import Noctium.Control
+import Noctium.Helpers
 import Noctium.Witness.Ledger
 import Noctium.Backend.Zkir
 import Noctium.NativeExpression

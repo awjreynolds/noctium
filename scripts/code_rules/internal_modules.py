@@ -16,20 +16,29 @@ RULE = "internal-reach"
 STALE = "stale-internal-user"
 LISTED = "scripts/code_rules/internal-modules.json"
 NAMES = re.compile(rf"(?<![{REST}.]){NAME}")
+DECLARED = re.compile(
+    rf"(?<![{REST}.])(?:(?P<space>namespace)|abbrev|axiom|class|def|inductive|instance|opaque"
+    rf"|structure|theorem)\s+(?P<name>{NAME})"
+)
 EXPORT = re.compile(rf"(?<![{REST}.])export\s+(?P<names>{NAME}\s*\((?:\s*{NAME})*\s*\))")
 
 
 @dataclass(frozen=True)
 class Folder:
-    """A folder of internal modules, the namespace that they share, and its other users."""
+    """A folder of modules, the namespace that they share, its other users and its public modules."""
 
     module: str
     namespace: str
     users: frozenset[str]
+    public: frozenset[str]
 
     def holds(self, module: str) -> bool:
-        """Say whether a module is one of the internal modules."""
+        """Say whether a module stands in the folder."""
         return module.startswith(f"{self.module}.")
+
+    def hides(self, module: str) -> bool:
+        """Say whether only the folder and its users may import a module."""
+        return self.holds(module) and module not in self.public
 
     def admits(self, module: str) -> bool:
         """Say whether a module may use the internal modules."""
@@ -41,11 +50,14 @@ def folders(root: Path) -> list[Folder]:
     path = root / LISTED
     found = []
     for module, entry in (json.loads(path.read_text()) if path.is_file() else {}).items():
-        if set(entry) != {"namespace", "users"} or not entry["namespace"].endswith(".Internal"):
+        if set(entry) - {"public"} != {"namespace", "users"} or not entry["namespace"].endswith(
+            ".Internal"
+        ):
             raise ToolError(
                 f"{LISTED}: {module} needs users and a namespace that ends in .Internal"
             )
-        found.append(Folder(module, entry["namespace"], frozenset(entry["users"])))
+        lists = (frozenset(entry["users"]), frozenset(entry.get("public", ())))
+        found.append(Folder(module, entry["namespace"], *lists))
     return found
 
 
@@ -56,6 +68,15 @@ def internal_names(code: str) -> Iterator[tuple[int, str]]:
         if "Internal" in parts:
             before = parts[: parts.index("Internal")]
             yield found.start(), "".join(f"{part}." for part in before if part != "_root_")
+
+
+def declares_internal(code: str) -> int:
+    """Return the line of the first declaration in a namespace Internal, or 0."""
+    for found in DECLARED.finditer(code):
+        parts = [part.strip("«»") for part in re.findall(PART, found["name"])]
+        if "Internal" in (parts if found["space"] else parts[:-1]):
+            return code.count("\n", 0, found.start("name")) + 1
+    return 0
 
 
 def names_folder(prefix: str, folder: Folder) -> bool:
@@ -78,7 +99,7 @@ def internal_hits(root: Path, files: list[str]) -> Iterator[Hit]:
         module = module_name(name)
         for line, target in reached[name]:
             for folder in listed:
-                if folder.holds(target):
+                if folder.hides(target):
                     used.add((folder.module, module))
                     if not folder.admits(module):
                         yield Hit(RULE, name, line, f"import {target}")
@@ -94,6 +115,12 @@ def internal_hits(root: Path, files: list[str]) -> Iterator[Hit]:
     for folder in listed:
         if f"{folder.module.replace('.', '/')}.lean" not in codes:
             yield Hit(STALE, LISTED, 1, f"{folder.module} is no module")
+        for module in sorted(folder.public):
+            path = f"{module.replace('.', '/')}.lean"
+            if not folder.holds(module) or path not in codes:
+                yield Hit(STALE, LISTED, 1, f"{module} is no module of {folder.module}")
+            elif line := declares_internal(codes[path]):
+                yield Hit(RULE, path, line, "a public module declares an internal name")
         for user in sorted(folder.users):
             if (folder.module, user) not in used:
                 yield Hit(STALE, LISTED, 1, f"{user} uses nothing internal of {folder.module}")

@@ -1,6 +1,5 @@
+import Noctium.Helpers
 import Noctium.Helpers.Specialization
-import Noctium.IR
-import Lean
 
 namespace Noctium.Modules
 

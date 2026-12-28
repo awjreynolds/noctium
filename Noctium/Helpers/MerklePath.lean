@@ -1,4 +1,3 @@
-import Noctium.Helpers
 import Noctium.Helpers.Wire
 import Noctium.Types.MerklePath
 
