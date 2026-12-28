@@ -1,6 +1,7 @@
 use super::*;
 use crate::{bundles::Fixture, client::tests::prepared_deployment_fixture};
 use rand::{SeedableRng, rngs::StdRng};
+use serde_json::json;
 
 const TTL: u64 = 2_000_000_000;
 
@@ -69,8 +70,9 @@ fn ledger_assertions_get_their_messages_only_when_the_counts_agree() {
             "stateLayout": crate::state_layout::supported_json(), "assertionDiagnostics": messages
         }))
         .unwrap();
-        let mut plan: Plan = serde_json::from_value(plan.clone()).unwrap();
-        name_ledger_assertions(&mut plan, &record);
+        let source = plan.to_string().into_bytes();
+        let mut plan: Plan = serde_json::from_slice(&source).unwrap();
+        name_ledger_assertions(&mut plan, &source, &record).unwrap();
         let named = plan.circuit.diagnostics.into_iter();
         named.map(|(_, row)| row.message).collect::<Vec<_>>()
     };

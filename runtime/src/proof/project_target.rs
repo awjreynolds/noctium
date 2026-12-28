@@ -118,11 +118,17 @@ impl WitnessContractTarget {
 }
 
 #[cfg(feature = "localnet")]
-fn name_ledger_assertions(plan: &mut Plan, record: &CompilerRecord) {
-    let messages = &record.assertion_diagnostics;
-    if plan.circuit.diagnostics.is_empty() && plan.guards.len() == messages.len() {
-        plan.circuit.diagnostics = plan.guards.iter().cloned().zip(messages.clone()).collect();
+fn name_ledger_assertions(plan: &mut Plan, source: &[u8], record: &CompilerRecord) -> Option<()> {
+    #[derive(serde::Deserialize)]
+    struct Assertions {
+        guards: Vec<crate::Expr>,
     }
+    let messages = &record.assertion_diagnostics;
+    let Assertions { guards } = serde_json::from_slice(source).ok()?;
+    if plan.circuit.diagnostics.is_empty() && guards.len() == messages.len() {
+        plan.circuit.diagnostics = guards.into_iter().zip(messages.clone()).collect();
+    }
+    Some(())
 }
 
 #[cfg(feature = "localnet")]
@@ -147,7 +153,7 @@ impl ContractOperationTarget {
             )
             .ok()?;
         if bundle.file(Role::WitnessControl).is_ok() {
-            name_ledger_assertions(&mut plan, &record);
+            name_ledger_assertions(&mut plan, bundle.file(Role::Plan).ok()?, &record)?;
         }
         let address = parse_contract_address(self.contract_address()).ok()?;
         let mut context = QueryContext::new(current.state.data.clone(), address);
