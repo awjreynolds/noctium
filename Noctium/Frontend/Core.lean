@@ -8211,12 +8211,11 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
   let valueTerm ← `(Noctium.LedgerValueType.recordSet $environmentTerm $typeTerm)
   return some (valueSchema, valueTerm, sourceFields)
 
-/-- Use the same resolved circuit for the source checks and the emitted entry.
-Registry insertion order does not reflect namespace shadowing. -/
 private def checkEntryName (names : List Name) (id : Ident) : CommandElabM Unit := do
   if names.contains id.getId then
     throwErrorAt id s!"Entry '{id.getId}' is already declared.\nhelp: Give each entry a unique name and update its callers."
 
+/-- Source checks and the emitted entry use the same resolved circuit. -/
 private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
   let name ← try liftCoreM <| resolveGlobalConstNoOverload circuit
     catch _ => throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
