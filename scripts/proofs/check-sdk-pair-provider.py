@@ -103,6 +103,7 @@ SUPPORT = {
     "runtime/src/control/witness_artifacts.rs":
         "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb",
     "runtime/src/aggregates/json.rs": "47f7a58e5927e87544e08f89dc5ccc4da0779af065a1acda833b71b7145f6fa6",
+    "runtime/src/aggregates/layout.rs": "d19f7566f309be1c678da07bb92e255a8e2776a1ac0dcd5640730b1bcf5d853a",
     "runtime/src/aggregates/limits.rs": "372d0ec004daf4048369bee46710abce7c8415bb0d7c1f3f09f2df774bd3e99c",
     "runtime/src/aggregates/tests.rs": "6fa1e7ddaa51ee7e133b9419ae4cde185974b8f5f25c81c77faa081b917db15a",
     "runtime/src/wipe.rs": "e3c266a73c26d9b960c84fc7b35ee7ffd82873e83d261f3dde5b2dab168a47ad",
