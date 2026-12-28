@@ -9,7 +9,7 @@ private def alignmentTag : Option Nat → Scalar
   | some width => .native width
   | none => .native (Field.modulus - 2)
 
-private def recordTags : LedgerFieldExpr → List Scalar
+def recordTags : LedgerFieldExpr → List Scalar
   | .mk (.bytes 0) value => [.letE "_noctium_empty_bytes" value (.native 0)]
   | .mk (.bytes length) _ => [.native length]
   | .mk .opaqueBytes _ => [.native (Field.modulus - 1)]
@@ -18,7 +18,7 @@ private def recordTags : LedgerFieldExpr → List Scalar
   | .mk (.foreign kind) _ => kind.fieldWidths.map alignmentTag
   | .mk ty _ => [alignmentTag ty.storedWidth]
 
-private def recordFields (values : List LedgerFieldExpr) : List Scalar :=
+def recordFields (values : List LedgerFieldExpr) : List Scalar :=
   if values.all (fun value => value.ty == .native) then
     let payload := values.flatMap ledgerFieldPayloads
     [.native payload.length] ++ List.replicate payload.length (.native (Field.modulus - 2)) ++ payload
@@ -280,6 +280,10 @@ theorem aligned_reads (modulus : ctx.modulus = Field.modulus) (value : Aligned)
 def FittingRecord (values : List LedgerFieldExpr) : Prop :=
   (∀ value ∈ values, Sized value) ∧ atoms values < 2 ^ 32
 
+theorem atoms_count (values : List LedgerFieldExpr) :
+    values.foldl (fun count value => count + ledgerFieldAtomCount value) 0 = atoms values :=
+  (count_atoms values 0).trans (Nat.zero_add _)
+
 theorem record_fits {values : List LedgerFieldExpr}
     (sized : ∀ value ∈ values, (match value with
       | .mk (.bytes length) _ => decide (length < 2 ^ 32)
@@ -290,10 +294,7 @@ theorem record_fits {values : List LedgerFieldExpr}
   · have small := sized value inside
     obtain ⟨ty, value⟩ := value
     cases ty <;> first | trivial | exact (of_decide_eq_true small : _ < 2 ^ 32)
-  · have same := count_atoms values 0
-    rw [Nat.zero_add] at same
-    rw [same] at count
-    exact count
+  · exact atoms_count values ▸ count
 
 def recordSequence (values : List LedgerFieldExpr) : List Scalar :=
   ((Op.popeqFields .null values).fieldGroups.headD []).tail

@@ -31,14 +31,14 @@ private def recoded (words : Words) : List Words :=
 private def changes (words : Words) : List Words :=
   words :: replaced words ++ removed words ++ inserted words ++ shortened words ++ recoded words
 
-private def Cell.projected (cell : Cell) : Bool := cell.any (·.alignment == .compress)
+private def Cell.projected (cell : Cell Nat) : Bool := cell.any (·.alignment == .compress)
 
-private def State.projected : State → Bool
+private def State.projected : State Nat → Bool
   | .cell value | .nullEntry value => Cell.projected value
   | .array items => items.attach.any fun ⟨item, _⟩ => State.projected item
   | .null | .emptyMap | .blankTree _ => false
 
-private def Instruction.projected : Instruction → Bool
+private def Instruction.projected : Instruction Nat → Bool
   | .popeq _ value => Cell.projected value
   | .push _ value => State.projected value
   | .idx _ _ path => path.any fun
@@ -46,14 +46,14 @@ private def Instruction.projected : Instruction → Bool
     | .stack => false
   | _ => false
 
-private def Cell.text (cell : Cell) : String :=
-  let tag (atom : Atom) := match atom.alignment with
+private def Cell.text (cell : Cell Nat) : String :=
+  let tag (atom : Atom Nat) := match atom.alignment with
     | .bytes length => toString length
     | .field => "field"
     | .compress => "compress"
   s!"({",".intercalate (cell.map tag)}|{",".intercalate (cell.flatMap (·.words.map toString))})"
 
-private def State.text : State → String
+private def State.text : State Nat → String
   | .null => "null"
   | .cell value => s!"cell{Cell.text value}"
   | .emptyMap => "map"
@@ -61,11 +61,11 @@ private def State.text : State → String
   | .blankTree height => s!"tree {height}"
   | .array items => s!"[{",".intercalate (items.attach.map fun ⟨item, _⟩ => State.text item)}]"
 
-private def Key.text : Key → String
+private def Key.text : Key Nat → String
   | .stack => "stack"
   | .value value => Cell.text value
 
-private def Instruction.text : Instruction → String
+private def Instruction.text : Instruction Nat → String
   | .lt => "lt"
   | .eq => "eq"
   | .type => "type"

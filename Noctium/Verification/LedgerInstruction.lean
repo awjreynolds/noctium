@@ -8,28 +8,28 @@ inductive Alignment where
   | field
   deriving Repr, DecidableEq
 
-structure Atom where
+structure Atom (α : Type) where
   alignment : Alignment
-  words : List Nat
+  words : List α
   deriving Repr, DecidableEq
 
-abbrev Cell := List Atom
+abbrev Cell (α : Type) := List (Atom α)
 
-inductive State where
+inductive State (α : Type) where
   | null
-  | cell (value : Cell)
+  | cell (value : Cell α)
   | emptyMap
-  | nullEntry (key : Cell)
+  | nullEntry (key : Cell α)
   | blankTree (height : Nat)
-  | array (items : List State)
+  | array (items : List (State α))
   deriving Repr
 
-inductive Key where
+inductive Key (α : Type) where
   | stack
-  | value (value : Cell)
+  | value (value : Cell α)
   deriving Repr
 
-inductive Instruction where
+inductive Instruction (α : Type) where
   | lt
   | eq
   | type
@@ -41,10 +41,10 @@ inductive Instruction where
   | log
   | root
   | pop
-  | popeq (cached : Bool) (result : Cell)
-  | addi (immediate : Nat)
-  | subi (immediate : Nat)
-  | push (storage : Bool) (value : State)
+  | popeq (cached : Bool) (result : Cell α)
+  | addi (immediate : α)
+  | subi (immediate : α)
+  | push (storage : Bool) (value : State α)
   | branch (skip : Nat)
   | jmp (skip : Nat)
   | add
@@ -54,7 +54,7 @@ inductive Instruction where
   | rem (cached : Bool)
   | dup (depth : Nat)
   | swap (depth : Nat)
-  | idx (cached pushPath : Bool) (path : List Key)
+  | idx (cached pushPath : Bool) (path : List (Key α))
   | ins (cached : Bool) (levels : Nat)
   | checkpoint
   deriving Repr
@@ -96,20 +96,20 @@ def Alignment.wordCount : Alignment → Nat
   | .field | .compress => 1
   | .bytes length => (length + 30) / 31
 
-def atom (alignment : Alignment) : Read Atom := fun input =>
+def atom (alignment : Alignment) : Read (Atom Nat) := fun input =>
   if input.length < alignment.wordCount then none
   else (each word alignment.wordBounds input).map fun (words, rest) => (⟨alignment, words⟩, rest)
 
-def cell : Read Cell := fun input => do
+def cell : Read (Cell Nat) := fun input => do
   let (count, input) ← word (2 ^ 32) input
   let (alignments, input) ← many alignment count input
   each atom alignments input
 
-def key : Read Key := fun input =>
+def key : Read (Key Nat) := fun input =>
   if input.head? = some (Field.modulus - 1) then some (.stack, input.tail)
   else (cell input).map fun (value, rest) => (.value value, rest)
 
-def state : Nat → Read State
+def state : Nat → Read (State Nat)
   | 0, _ => none
   | nesting + 1, input => do
     let (tag, input) ← word (2 ^ 32) input
@@ -127,8 +127,8 @@ def state : Nat → Read State
     | 4, height => if 2 ≤ height ∧ height ≤ 32 then pure (.blankTree height, input) else none
     | _, _ => none
 
-def operands (opcode : Nat) (input : List Nat) : Option (Instruction × List Nat) :=
-  let immediate (build : Nat → Instruction) :=
+def operands (opcode : Nat) (input : List Nat) : Option (Instruction Nat × List Nat) :=
+  let immediate (build : Nat → Instruction Nat) :=
     (word (2 ^ 32) input).map fun (value, rest) => (build value, rest)
   let low := opcode % 16
   match opcode / 16, low with
@@ -169,11 +169,11 @@ def operands (opcode : Nat) (input : List Nat) : Option (Instruction × List Nat
   | 15, 15 => some (.checkpoint, input)
   | _, _ => none
 
-def instruction : Read Instruction := fun input => do
+def instruction : Read (Instruction Nat) := fun input => do
   let (opcode, input) ← word 256 input
   operands opcode input
 
-def group (words : List Nat) : Option Instruction :=
+def group (words : List Nat) : Option (Instruction Nat) :=
   match instruction words with
   | some (instruction, []) => some instruction
   | _ => none

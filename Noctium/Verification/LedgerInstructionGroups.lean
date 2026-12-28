@@ -31,7 +31,7 @@ theorem literals_read (modulus : ctx.modulus = Field.modulus) (codes : List Nat)
   rw [evaluates_literals modulus evaluated]
   exact known
 
-private theorem cell_starts {words : List Nat} {value : Cell} (reads : Reads cell words value) :
+private theorem cell_starts {words : List Nat} {value : Cell Nat} (reads : Reads cell words value) :
     ∃ count rest, words = count :: rest ∧ count < 2 ^ 32 := by
   cases words with
   | nil =>
@@ -44,7 +44,7 @@ private theorem cell_starts {words : List Nat} {value : Cell} (reads : Reads cel
     · exact small
     · simp [cell, word, small] at found
 
-theorem key_of_cell {words : List Nat} {value : Cell} (reads : Reads cell words value) :
+theorem key_of_cell {words : List Nat} {value : Cell Nat} (reads : Reads cell words value) :
     Reads key words (.value value) := by
   obtain ⟨count, rest, rfl, small⟩ := cell_starts reads
   intro tail
@@ -69,7 +69,7 @@ theorem push_reads (modulus : ctx.modulus = Field.modulus) (storage : Bool) {fie
   cases storage <;> simp [instruction, word, operands, state, reads tail]
 
 theorem immediate_reads (modulus : ctx.modulus = Field.modulus) {opcode : Nat}
-    (build : Nat → Instruction) (known : opcode < 256)
+    (build : Nat → Instruction Nat) (known : opcode < 256)
     (step : ∀ input, operands opcode input = (word (2 ^ 32) input).map fun (value, rest) => (build value, rest))
     (amount : Expr (.uint (2 ^ 32 - 1))) :
     ReadsAs ctx env instruction [.native opcode, .cast .native amount] := by
