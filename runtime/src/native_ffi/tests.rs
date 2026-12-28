@@ -6,7 +6,7 @@ use super::client::{
     noctium_client_start, noctium_client_start_from_witness, service_reply,
 };
 #[cfg(feature = "localnet")]
-use super::decode_bootstrap_verifier;
+use super::contract_target::decode_bootstrap_verifier;
 use super::registry::{REGISTRY, Registry, Work, registry};
 use super::session::{noctium_native_cancel, noctium_native_free, proof_result};
 use super::slots::{Phase, Session};
