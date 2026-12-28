@@ -30,7 +30,7 @@ emit examples/openzeppelin/ConfidentialToken.lean token
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallDecides \
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.ConfidentialTokenMintAssignment proofs.EffectCallDecides \
   examples.StandardEvents examples.Owned.Contract >&2
 
 mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
@@ -62,12 +62,12 @@ if [[ -n $kept_rows ]]; then
 fi
 python3 -B scripts/check-compositions.py --effect-calls "$scratch/rows.jsonl"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_rows > "$scratch/zkir-cases"
-[[ $(wc -l < "$scratch/zkir-cases") -eq 2048 ]]
+[[ $(wc -l < "$scratch/zkir-cases") -eq 2200 ]]
 isolated_lean --run scripts/proofs/CompareEffectRows.lean "$scratch/zkir-cases"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -- --sizes > "$scratch/vm-sizes"
 isolated_lean --run scripts/proofs/CompareEffectMachine.lean --sizes "$scratch/vm-sizes"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine -- --boundaries > "$scratch/vm-bounds"
-[[ $(wc -l < "$scratch/vm-bounds") -eq 24 ]]
+[[ $(wc -l < "$scratch/vm-bounds") -eq 386 ]]
 isolated_lean --run scripts/proofs/CompareEffectMachine.lean "$scratch/vm-bounds"
 cargo run --locked --manifest-path runtime/Cargo.toml --example effect_machine > "$scratch/vm-cases"
 [[ $(wc -l < "$scratch/vm-cases") -eq 360006 ]]
