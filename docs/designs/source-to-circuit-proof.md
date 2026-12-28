@@ -1,8 +1,8 @@
 # From source to circuit in one proof
 
-Assessment of 28 December 2026 at `3791729fb`. It changes no code. Theorem statements were read in the source. The proofs were not rebuilt.
+Assessment of 28 December 2026 at `3791729fb`. Theorem statements were read in the source. The proofs were not rebuilt.
 
-**Answer.** The middle of the chain exists. For a contract that passes one executable check, a general theorem already runs in both directions from the typed program to the circuit bytes. An ordinary token does not pass that check yet, because it has no rule for `<=` or for `boolNot`. Both ends stay open: the text to the typed program, and Midnight's own code. We estimate 14 nights for a stated class of contracts and about 8 more for the stronger ends.
+**Answer.** The middle of the chain exists. For a contract that passes one executable check, a general theorem already runs in both directions from the typed program to the circuit bytes. An ordinary token does not pass that check yet, because it has no rule for `<=` or for `boolNot`. Both ends stay open: the text to the typed program, and Midnight's own code. We estimate 13 nights for a stated class of contracts and about 8 more for the stronger ends.
 
 ## 1. The chain today
 
@@ -43,18 +43,18 @@ The [contract](../../examples/Owned/Contract.lean#L35) has three assertions, two
 
 | Link | State for exactly this contract |
 | --- | --- |
-| Text to typed program | **Partly.** [`transferShape`](../../examples/Owned/Proof.lean#L95) proves by `rfl` that the name, effects, conditions and empty circuit outputs equal a list a person can read. It does not pin the inputs, circuit constraints, returns or state declarations. |
-| Accepted call checks the spender | **Proved** for `Entrypoint.run`: [`transferAuthorized`](../../examples/Owned/Proof.lean#L105). |
-| Accepted call keeps the total | **Not joined.** [`transferConserves`](../../examples/Owned/Proof.lean#L223) is about a separate relation, `Writes`. It takes as premises that the reads match the book and that the accounts differ. No theorem derives `Writes` or those premises from `transfer.run`. |
+| Text to typed program | **Partly.** [`transferShape`](../../examples/Owned/Proof.lean#L95), [`transferInputs`](../../examples/Owned/Proof.lean#L261) and [`stateShape`](../../examples/Owned/Proof.lean#L271) prove by `rfl` that the effects, conditions, inputs, returns, circuit constraints and state equal lists a person can read. |
+| Accepted call checks the spender | **Proved** for `Entrypoint.run`: [`transferAuthorized`](../../examples/Owned/Proof.lean#L127). |
+| Accepted call keeps the total | **Proved** for `Entrypoint.run`: [`transferSound`](../../examples/Owned/Proof.lean#L582). The entering state must satisfy `Sound`. [`alwaysBalanced`](../../examples/Owned/Proof.lean#L685) shows that a deployment and every accepted call give such a state. |
 | Typed program to ZKIR | **Missing.** The scalar family refuses Bytes32 keys and `persistentHash32`. The whole-call check has no rule for two expressions, below. |
 | Impact instructions in the circuit | **Missing for the same reason**, although each effect kind has a rule. |
 | Plan file | **Missing.** Neither plan theorem fits. |
 | Bytes | Follows from the whole-call check once that passes. |
-| Native semantics, constructor, history | **Assumed or open.** Tests replay example calls through the compiled circuit. |
+| Native semantics | **Assumed.** Tests replay example calls through the compiled circuit. |
 
 The two expressions are `amount <= held`, which is `eq(ult(held, amount), false)`, and `boolNot(...)`, which is `boolXor(..., true)`. [`locate`](../../proofs/ConfidentialTokenNativeExpression.lean#L120) ends in a case that returns `none` for both, and `none` makes the check refuse the call. This follows from the definitions. We did not run it. `mint` has the same gap through its overflow assertion.
 
-So today no theorem relates any Owned circuit to its source. The gap is two missing rules plus one join, not a missing method.
+So today no theorem relates any Owned circuit to its source. The gap is two missing rules, not a missing method.
 
 ## 3. The smallest order of work
 
@@ -66,11 +66,11 @@ So today no theorem relates any Owned circuit to its source. The gap is two miss
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Compare the instruction model with Ledger 10 rc.2 | Read each instruction at the pinned commit. Run random programs in the model and the VM. | None | None. This is evidence, not proof. | 2 | An instruction changed. The machine then needs repair first. |
 | 2 | Rules for `ult`, `boolXor`, `boolOr` and the `not` row | New cases in `locate`, its soundness proof and `scalarExpr` | None | A `less_than` row fixes its result only for operands within its width. The proof must find that width in both directions, also under a false condition. | 2 | The check cannot find a shared range row. |
-| 3 | Owned from bytes to conservation | None | An instance of `iff_source`, a proof that `run = ok` gives `Writes` and its premises, and the missing pins | Eight effects with two conditions become one statement about the book | 2 | Unfolding is slow or fragile. |
+| 3 | Owned from bytes to conservation. The source half is done. | None | An instance of `iff_source`, joined to `transferSound` and `mintSound` | The state encoding of the check matches `Sound` | 1 | The check refuses another part of the call. |
 | 4 | `umul`, Poseidon, hashes under a condition | As step 2, with `HashAgreement` as a new premise | None | Products near the field size do not wrap | 2 | A hash under a false condition needs another lowering. |
 | 5 | Put the check in the compiler | Move about 22,000 lines from `proofs/` to the library, free of token fixtures. Prove that `compileChecked = ok bytes` implies `iff_source`. | None. It runs in each build. | None hard | 3 | The check is slow on large calls. Its time was not measured. |
 | 6 | Plan file for the general machine | Port `planBytes`, `agrees` and `plan_run` from the token family | None | Two evaluators agree on host terms | 3 | Plans have forms outside the token set. |
-| | **Typed program to both files, class C** | | | | **14** | |
+| | **Typed program to both files, class C** | | | | **13** | |
 | 7 | Source text to typed program | An independent interpreter of the class C syntax | Compare with the elaborated contract by `rfl` | Name scope, implicit widths and the placement of conditions | 5 | It copies the elaborator's mistakes, or `rfl` is too slow. |
 | 8 | Kernel result for one file | None | Evaluate the check in the kernel | None. It is computation. | 3 | Time or memory. Compiled Lean then stays trusted. |
 
@@ -80,7 +80,7 @@ Steps 1 and 2 can run in parallel. After step 3 one real token has a full statem
 
 **What to leave out.** A theorem that the check accepts everything the lowerer emits. It needs an invariant for the whole caching lowerer and a proof that the parser inverts the JSON printer. We guess 15 nights or more. It would rule out a wrong refusal and add no safety.
 
-The nights are estimates. None of the steps was tried.
+The nights are estimates. Only the source half of step 3 was tried.
 
 ## 4. What the result would let us say
 

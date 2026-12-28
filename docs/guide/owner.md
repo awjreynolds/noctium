@@ -138,9 +138,11 @@ Look for six passing tests and `PASS compiled circuit replay (13 calls)`. Mint a
 
 From a repository checkout with Noctium built, run `bash tests/owned.sh` to check the example and repeat the missing-check experiment.
 
-The [Lean proof](../../examples/Owned/Proof.lean) checks the order of the contract’s reads, assertions and writes. `transferAuthorized` proves every accepted source transfer passed the hash comparison. Remove the line containing `"wrong spender"` from the example and the wrong-spender test reports an accepted call. Lean also rejects `transferShape`, which the authorization proof needs. Restore the line before continuing.
+The [Lean proof](../../examples/Owned/Proof.lean) checks the order of the contract’s reads, assertions and writes, and its inputs, returns and state. `transferAuthorized` proves every accepted source transfer passed the hash comparison. Remove the line containing `"wrong spender"` from the example and the wrong-spender test reports an accepted call. Lean also rejects `transferShape`, which the authorization proof needs. Restore the line before continuing.
 
-`mintConserves` and `transferConserves` start with one row per account and supply equal to the sum of balances. Given the matching reads and successful evaluation of the write expressions, mint increases both totals by the same amount. Transfer between distinct accounts preserves the sum. The proof uses the source evaluator’s map update function. It assumes the read values match the map and does not prove the full sequence from deployment, the compiled circuit or a ledger transaction.
+`Sound` says that the ledger holds one row per account and that the balances add up to the supply. `deploymentSound` proves that a successful deployment starts that way, with no accounts and no supply. `transferSound` and `mintSound` prove that every accepted call keeps it. A transfer leaves the supply unchanged. A mint raises it by the requested amount. `alwaysBalanced` joins them for any sequence of accepted calls after a deployment.
+
+These theorems describe the source evaluator. They do not cover the compiled circuit or a ledger transaction. The same command plants four faults in copies of the contract: a credit without a debit, a credit to the wrong account, no self-transfer check and a stale supply. Each fails the proof, even after the expected list of operations is changed to match the fault.
 
 ## Repeat with the installed tools
 
