@@ -5,7 +5,8 @@ source_dir=$(cd "$1" && pwd -P)
 if [[ $# == 2 ]]; then src=$(cd "$2" && pwd -P); fi
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
-export MACOSX_DEPLOYMENT_TARGET=$(< relink/macos-target)
+MACOSX_DEPLOYMENT_TARGET=$(< relink/macos-target)
+export MACOSX_DEPLOYMENT_TARGET
 work=$(mktemp -d "$root/.relink.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 unset LEAN_PATH LEAN_SYSROOT CFLAGS CXXFLAGS LDFLAGS
