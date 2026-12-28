@@ -1,0 +1,18 @@
+{"version": {"minor": 0, "major": 4},
+ "outputs": [],
+ "instructions":
+ [{"op": "impact",
+   "inputs": ["0x10", "0x01", "0x01", "0x01", "0x01"],
+   "guard": "0x00"},
+  {"op": "impact",
+   "inputs":
+   ["0x11",
+    "0x01",
+    "0x01",
+    "0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73",
+    "0x15"],
+   "guard": "0x00"},
+  {"op": "impact", "inputs": ["0x91"], "guard": "0x00"},
+  {"vals": [], "op": "output"}],
+ "inputs": [],
+ "do_communications_commitment": true}
