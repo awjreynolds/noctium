@@ -1378,7 +1378,7 @@ fn assemble_with_keys(
             format!("zkir/{}.zkir", plan.entrypoint),
             inputs.circuit.to_vec(),
         ),
-        (format!("zkir/{}.bzkir", plan.entrypoint), bytes(&circuit)?),
+        (format!("zkir/{}.bzkir", plan.entrypoint), bytes(circuit.as_ir())?),
         ("initial-state.bin".into(), initial_bytes),
         ("predicted-state.bin".into(), predicted_bytes),
         ("deploy-intent.bin".into(), deploy_bytes),
@@ -1416,7 +1416,7 @@ pub fn check_submitted_files(
 ) -> Result<()> {
     let entrypoint = &plan.entrypoint;
     ensure!(
-        read(&format!("zkir/{entrypoint}.bzkir"))? == bytes(circuit)?,
+        read(&format!("zkir/{entrypoint}.bzkir"))? == bytes(circuit.as_ir())?,
         "binary circuit differs from the checked circuit"
     );
     let keys = CircuitKeys::derive(entrypoint, circuit, parameters)?;
