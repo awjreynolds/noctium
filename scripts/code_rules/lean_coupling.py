@@ -40,7 +40,7 @@ AREAS = {
         *("Noctium.Crypto", "Noctium.Helpers", "Noctium.Midnight", "Noctium.Modules"),
         "Noctium.ShieldedBurn",
     ),
-    "Backend": ("Noctium.Backend",),
+    "Backend": ("Noctium.Backend", "Noctium.Zkir.Row"),
     "Witness": ("Noctium.Witness",),
     "Authoring": ("Noctium.Authoring",),
     "Frontend": ("Noctium.Frontend",),

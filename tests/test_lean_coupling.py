@@ -46,6 +46,10 @@ REFUSED = {
             *("Noctium.Authoring.QuoteCircuit", "Noctium.Compiler", "Noctium.Cli"),
         )
     ],
+    "row reader": [
+        ("Noctium/Zkir/Row/Read.lean", "Noctium.Frontend"),
+        ("Noctium/IR.lean", "Noctium.Zkir.Row.Type"),
+    ],
     "examples": [("examples/A.lean", "proofs.A"), ("examples/a/A.lean", "tests.A")],
     "no proof in the compiler": [
         ("Noctium/Backend/A.lean", "Noctium.Verification.A"),
