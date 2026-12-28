@@ -355,6 +355,7 @@
     "runtime/src/localnet/error.rs",
     "runtime/src/localnet/headers.rs",
     "runtime/src/localnet/image.rs",
+    "runtime/src/localnet/inclusion.rs",
     "runtime/src/localnet/metadata.rs",
     "runtime/src/localnet/node.rs",
     "runtime/src/localnet/observed.rs",

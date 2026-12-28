@@ -12,18 +12,19 @@ mod outcome_live_tests {
 }
 
 use super::{
-    CarriedIntent, DevelopmentFunding, ExplicitSeal, IntentSearch, ScannedBlock, applied_copy,
+    DevelopmentFunding, ExplicitSeal,
     codec::{hash_text, hex_bytes, native_decode},
     error::{Error, Result},
-    exact_copies,
     headers::{check_observed_head, validate_finalized_tip, validate_parent},
     image::DEVELOPMENT_GENESIS,
+    inclusion::{
+        CarriedIntent, IntentSearch, ScannedBlock, applied_copy, exact_copies, settle_scan,
+    },
     journal,
     metadata::{midnight_events, took_effect, variant},
     node::{Node, ReplayCache},
     proof_cache::ProofCache,
     replay::{FinalizedContractLog, PartialReplay, ReplayTransaction, cache_matches},
-    settle_scan,
 };
 use crate::{
     Db,

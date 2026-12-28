@@ -1,5 +1,5 @@
 {
-  "sources": "74b24f2e351ec95ae6cc8654cc0c72fe2c4904413743ff5b273f61c2e30ded08",
+  "sources": "c9824e449607900143634f4a3c4c4c1f74dc3d832e39a2fcfb9be3bfaf42f788",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2081,7 +2081,7 @@
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "7279e1383da814a119e3d51d21941b07d36b84e41d467edb23d880f2df9639c3"
+      "digest": "5fc16c4b8995d3c56e1130099b1145fcc189cea6912ad48c2313ef0c7b03480c"
     },
     {
       "record": "runtime/src/localnet/codec.rs",
@@ -2112,6 +2112,12 @@
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
       "digest": "84a8b8612df3aa126925555750d94dc070aeaf7ea6a8fd5c7c8264d7d6d1f757"
+    },
+    {
+      "record": "runtime/src/localnet/inclusion.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "9264f456c0c6f05cc1f21b591017a1821a01b47381f47cb327ab0b62c4841378"
     },
     {
       "record": "runtime/src/localnet/metadata.rs",
@@ -2153,7 +2159,7 @@
       "record": "runtime/src/localnet/tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "e5d2c92aaa2327a7fa5cfec0e0887b65fa7fa18e9f1af50fbc8677dd330407a0"
+      "digest": "fa9ae4b79bcd4272fab228ae0f9615980bba5bfcb60ddbba1c520475c8c01841"
     },
     {
       "record": "runtime/src/localnet/tests/block_time.rs",
@@ -2831,7 +2837,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "83e990f0ac08aad98f1a6119077a459ee9bcabcb47900674581ba677daa87e2e"
+      "digest": "564840d1d1eecc9591347d6585b64c57d8cfc1ebe75f6a128711bdaf3228e7fb"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
