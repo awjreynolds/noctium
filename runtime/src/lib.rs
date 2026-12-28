@@ -87,6 +87,7 @@ pub mod localnet;
 #[cfg(feature = "localnet")]
 pub mod localnet_ffi;
 mod transaction_shape;
+mod transaction_types;
 mod unshielded_caller;
 mod unshielded_mint;
 

@@ -23,12 +23,10 @@
   "localnet",
   "native_ffi",
   "proof",
-  "unshielded_caller",
-  "unshielded_mint"
+  "unshielded_caller"
  ],
  "client::outcome": [
-  "client",
-  "funding"
+  "client"
  ],
  "collection_ffi": [
   "abi_guard",
@@ -44,18 +42,14 @@
  ],
  "funding": [
   "client",
-  "proof",
-  "unshielded_caller",
-  "unshielded_mint"
+  "unshielded_caller"
  ],
  "localnet": [
   "client",
   "client::outcome",
   "funding",
   "localnet::shielded_call",
-  "proof",
   "unshielded_caller",
-  "unshielded_mint",
   "witness_execution"
  ],
  "localnet::journal": [
@@ -70,10 +64,8 @@
   "native_ffi"
  ],
  "native_client": [
-  "assembly",
   "client",
   "client::outcome",
-  "funding",
   "proof"
  ],
  "native_ffi": [
@@ -111,7 +103,6 @@
  "proof": [
   "assembly",
   "client",
-  "funding",
   "localnet",
   "native_ffi",
   "proof::composition",
@@ -126,12 +117,10 @@
   "proof"
  ],
  "proof::ir_maintenance": [
-  "assembly",
   "proof",
   "proof::maintenance_proposal"
  ],
  "proof::maintenance_proposal": [
-  "assembly",
   "proof"
  ],
  "proof::staged_calls": [
@@ -139,17 +128,11 @@
   "proof"
  ],
  "unshielded_caller": [
-  "client",
-  "proof"
- ],
- "unshielded_mint": [
-  "proof"
+  "client"
  ],
  "witness_execution": [
-  "assembly",
   "client",
   "client::outcome",
-  "funding",
   "native_client",
   "proof",
   "proof::ir_maintenance",

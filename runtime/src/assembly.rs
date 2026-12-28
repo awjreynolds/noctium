@@ -11,6 +11,7 @@ use crate::artifacts::{Role, VerifiedBundle};
 use crate::circuit_keys::{CircuitKeys, CircuitVerifier};
 #[cfg(test)]
 use crate::create_state;
+pub use crate::transaction_types::NativeIntent;
 use crate::{
     Config, Db, Execution, LEDGER_REVISION, Plan, PreparationCursor, ZKIR_REVISION, field_value,
     preparation::finish_preparation,
@@ -25,8 +26,8 @@ use coin_structure::contract::ContractAddress;
 use ledger::{
     construct::{ContractCallPrototype, PreTranscript},
     structure::{
-        ContractAction, ContractCall, ContractDeploy, Intent, LedgerParameters, ProofKind,
-        ProofPreimageMarker, ProofPreimageVersioned, Signature, StandardTransaction,
+        ContractAction, ContractCall, ContractDeploy, LedgerParameters, ProofKind,
+        ProofPreimageVersioned, StandardTransaction,
     },
 };
 use onchain_runtime::{
@@ -48,12 +49,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use transient_crypto::{
-    commitment::PedersenRandomness,
     curve::Fr,
     proofs::{KeyLocation, ParamsProverProvider, ProofPreimage, VerifierKey, Zkir},
 };
-
-pub type NativeIntent = Intent<Signature, ProofPreimageMarker, PedersenRandomness, Db>;
 
 #[derive(Clone, Copy)]
 enum Caller<'a> {

@@ -10,7 +10,11 @@ use crate::{
     unshielded_caller::{SnapshotUnshieldedSpendScope, check_snapshot_spend},
     zkir::IrSource,
 };
-pub use crate::{proof_error::Error, proof_parameters::TrustedParameters};
+pub use crate::{
+    proof_error::Error,
+    proof_parameters::TrustedParameters,
+    transaction_types::{ProvedNativeIntent, PublicProvedNativeIntent},
+};
 use base_crypto::cost_model::CostDuration;
 use futures::{Future, FutureExt, pin_mut, select_biased};
 use ledger::structure::{
@@ -40,7 +44,7 @@ use std::{
     sync::Arc,
 };
 use transient_crypto::{
-    commitment::{Pedersen, PedersenRandomness},
+    commitment::Pedersen,
     curve::Fr,
     proofs::{
         KeyLocation, ParamsProverProvider, Proof, ProofPreimage, ProverKey, ProvingKeyMaterial,
@@ -48,8 +52,6 @@ use transient_crypto::{
     },
 };
 
-pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness, Db>;
-pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
 mod ir_maintenance;
 mod layout_migration;

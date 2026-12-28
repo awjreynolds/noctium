@@ -1,5 +1,5 @@
 //! Snapshot-bound validation for the coin that proves an unshielded caller.
-use crate::{Db, client::Snapshot, proof::ProvedNativeIntent};
+use crate::{Db, client::Snapshot, transaction_types::ProvedNativeIntent};
 use coin_structure::coin::UserAddress;
 use ledger::structure::{ContractAction, Signature, UnshieldedOffer, Utxo, UtxoOutput, UtxoSpend};
 
