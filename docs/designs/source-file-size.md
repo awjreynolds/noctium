@@ -60,7 +60,7 @@ A script checked that the parts cover every line, that Lean parts have no import
 
 ## Build time
 
-Today a change in `Core.lean` compiles all 9,766 lines on one core. After the split only the changed part and its importers compile, and parts without a common path compile side by side.
+Today a change in `Core.lean` compiles all 9,766 lines as one unit. After the split only the changed part and its importers compile, and parts without a common path compile side by side.
 
 The gain has a limit: the longest chain of imports, measured in bytes, is 52 % of `Impact`, 64 % of `Core`, 69 % of `Witness/Semantics`, 77 % of `Zkir`, 80 % of `Helpers`, 84 % of `Authoring` and 89 % of `IR`. Each part also pays the cost of loading its imports. So expect a real gain for `Core`, `Impact` and `Witness/Semantics`, and almost none for `IR`: that split serves the reader. Files below still rebuild when a type in `IR` changes. Import only the needed parts later, as a separate change.
 
