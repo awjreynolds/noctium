@@ -1,6 +1,6 @@
 # Fixed byte values
 
-> Current qualification needs evidence from R4, R7-c2. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R16-review, R4, R7-c2. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Use `Bytes n` for a byte string with a compile-time length. The packed public
 ABI accepts widths from 0 through 4,096, using at most 133 fields at 31 bytes

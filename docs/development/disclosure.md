@@ -1,6 +1,6 @@
 # Disclosure policy
 
-> Current qualification needs evidence from R11. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Current qualification needs evidence from R11, R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
 
 Results here that name Ledger 9 or ZKIR 3.2 come from
 [an earlier target](../guide/README.md#the-target-profile). The commands use the current one.

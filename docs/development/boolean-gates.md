@@ -1,5 +1,7 @@
 # Typed Boolean gates
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 `boolAnd(left, right)`, `boolOr(left, right)` and `boolXor(left, right)` take two `Bool` expressions and evaluate both operands. `andThen(left, right)` evaluates the right operand only when the left operand is true. `orElse(left, right)` evaluates the right operand only when the left operand is false.
 
 ```lean

@@ -1,5 +1,7 @@
 # Ordered Native transient hashing
 
+> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+
 `transientHashNativeVector([values...])` hashes an ordered list of zero through 1024 Native fields with the pinned ZKIR `transient_hash` instruction. It adds no domain, alignment, type or length operands. The native algorithm itself binds the vector length.
 
 ```lean

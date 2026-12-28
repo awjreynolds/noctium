@@ -1,5 +1,5 @@
 {
-  "sources": "2c6c2d6f84ca2772d191e7569a0a14c0fa2286a472d76cf7b59a84ffdc992a3f",
+  "sources": "bcad516cf84a10d8753bcef63e5bca43d6d9dbb5c8918507456ce6cbe5f18f52",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -30,7 +30,7 @@
     "docs/compatibility/native-live-recipes.json": "92e0dfb51cc68d0f74a648afb7cfad9282dc3f23e34da7f4e0c00216bcd58cb4",
     "docs/compatibility/native-local-recipes.json": "8615daf318b405a88649a338950ffef8a99a29af76dd771c2d64f2327fec9da8",
     "docs/compatibility/sdk-pair-builds.json": "0ed26a0138d3cb46e02e2761d7bcabd7daa8075dc8b9ef10d46931efd566abe2",
-    "docs/compatibility/zkir-overloads.md": "933d132d086f94a854f24cc3974aec3129c3c84bb09f5e84b4ba93af307e5771",
+    "docs/compatibility/zkir-overloads.md": "cadf65c7696509e703325d2e33cf86bc25c1a2cc11a4b04e1f4425e7916f1f8a",
     "docs/designs/architecture.md": "c2046504f01448ce9c34a3834de9c5d809cc4f7338fbe7e58f62d9272310f88e",
     "docs/designs/code-map.md": "6fced2e17e978319483f1660e5e28114d5bab03846e1d53915019d6bff69257c",
     "docs/designs/decisions.md": "8dd0c429555fafe02df3915eb5f8d8c7856016df2580d9ff1f831cf981d92b05",
@@ -47,12 +47,12 @@
     "docs/development/big-bang-13-handoff.md": "f3813dfa5ff29575172d61d0be1dc73887a9ce3d9f1425f9e96bf3a1fd395106",
     "docs/development/big-bang-14-handoff.md": "b1dd5a234022af37491e66ce7d980bd0438213e54253f600f2cadcf38202f86d",
     "docs/development/big-bang-16-handoff.md": "9a97da14358618e7d78b769790de996f6a1ff2c0c237c36e3c8a4aeb3ea3e160",
-    "docs/development/boolean-gates.md": "aa918e692d6eac8411dd32e541ad5aaca0f8066b9b6812152f3cec753124ee11",
+    "docs/development/boolean-gates.md": "ba4961cc102472504f65528e86e184d22fcd023629f4fc235f7a1dc1ce4f6725",
     "docs/development/bounded-scalars-cold-proof-replay.md": "71ae946e1d61421602d5e7263c681a45a2fda5a2dc5dd6c972165a2ac45e826b",
     "docs/development/bounded-scalars-completeness.md": "054a0222c5388171f91ec0525e93d6ea1f6a36cbf22d417531879865caa3d48d",
     "docs/development/bounded-scalars-finality.md": "5defe2d289bbfcaf5fe6c5cd0a98b200992a81bfebf0e3642f8e854d5a363cad",
     "docs/development/bounded-scalars-proof-binding.md": "64943628403187a8234fbe3cedfd49966029069ec9527ccbc104a3db38f95e64",
-    "docs/development/byte-hashes.md": "4dd2cbd58dfc61286077c2212d765cc68d16e97f1b768a750c037cc7d616092c",
+    "docs/development/byte-hashes.md": "4c6a5a776b0f72aef04814fa31d060d983288cdfc2269f73587760e60da7c4bf",
     "docs/development/bytes32-witness-output.md": "37724a94371689da5a82e19c91df84036f3d9856f85a61886ca8f5310ff87625",
     "docs/development/caller-artifact-comparison.md": "e7c9808cbd54cb01e51751295d8c325576f3b3a69aaad0e9e4903ac9b11b5717",
     "docs/development/checkpoint-artifact-comparison.md": "9230a8be057ed65034420860e77eed442414d1e482ec519ddd734b20a4cf2a7f",
@@ -67,11 +67,11 @@
     "docs/development/constructors.md": "fcd4f9309b0bcc308cbedca341db693d39aa485593cadbac0e3a3b21f2018f0c",
     "docs/development/curve-group-parity.md": "a8fbb1a953ef1eeb228bbd0b3438952568915a56801237f221dbf801c50817cc",
     "docs/development/curve25519-scalar-arithmetic.md": "d072a42bc8fc8e6def20515a8bb8501a89ba4aa5d740d1b65b0ec14fa79ec58c",
-    "docs/development/curve25519.md": "b235d9fcd4a39ef582d569ade2ea4937b019e4655963791a30bec682a0d88716",
+    "docs/development/curve25519.md": "348324b40b61a7d270f1c4aa1986e6f1b6649e4c87499d2b18ec3bbd6262a64e",
     "docs/development/device-qualification.md": "df1d22ca518866700c23a4b2766167340a497cce386e38d72dead196d1918cd1",
     "docs/development/direct-impact.md": "b1daebd6d4e57841eb59d0a75b29822a64c389db8d6346cdb825eb94c27a23cf",
     "docs/development/directed-disclosure.md": "bcc37e26d3abceddff775e4f5fcdbb6f6d960228545ba5a58a8d8430177203e3",
-    "docs/development/disclosure.md": "a9932dd77c0fe3ad4cd7294bfa3f267fb13468d7a45a5a07b0795a2dd208c6db",
+    "docs/development/disclosure.md": "121cb6b6759b8209cc2ab150d6d3ee62f01beb64394ee59a729e0e6712e650e6",
     "docs/development/eligibility-escrow-authoring.md": "3d26d916b9c37288860405ef46ecbb975250b0a66abc40ae479ff86c9a783c59",
     "docs/development/eligibility-escrow-funded-audit.md": "fff7eae9e4a183ac518d299bb7c91892a3e9c36335626220413f8e5cdd52dd8d",
     "docs/development/exercises/README.md": "ea1551c56a6e93f75e9eb014b7a00839d3d9ef8aa7025decaa978ac7c0dc89a4",
@@ -81,7 +81,7 @@
     "docs/development/exercises/voucher-operation.md": "b8bcc769c67c19dcf12cd92dafa39e8dac2b02b055455e1dd14b74f21285e7dc",
     "docs/development/field-wrapped-narrow.md": "0b574fe7fc61623ed7e9c94601f10c02013e55e27fbf558bc202567504ee8f61",
     "docs/development/field-zero-range-cast.md": "945727862716f56381a6845cadb0d078e04c4c46eef0214cc596dc8716a64cd0",
-    "docs/development/fixed-bytes.md": "b1d07382dfdc6482ecf9231765fcad9746f40ae9af58dc71d33c7172c03786f3",
+    "docs/development/fixed-bytes.md": "dc49dc744b5697179bfd6cc0380c0882b15f2231a3c98257b988fdcfce01fb6b",
     "docs/development/foreign-operations.md": "fd983ea08b5ee9f4d179a0f3d9180416851c57c2385ec16b8d805300c0e28545",
     "docs/development/foreign-storage.md": "e2c71c7a30dd1ab5a36ffd7da3ce0ff706a837c8814a2f0a07cee16cc83222f8",
     "docs/development/foreign-transport.md": "b97d9f1790edc18adca2d8d0f8675999c20e719158a5b6e1cb7bcce9b875ed9b",
@@ -128,7 +128,7 @@
     "docs/development/native-toolchain.md": "463616d46eaa44fcb4286ed56f2e0242a6bdff0dafd633b7d2491b797534afd8",
     "docs/development/native-unsigned-scalars.md": "57784a0108e534fd5ef48472caf3d47b8a069f5527bdc73b8eed2d52ed073db3",
     "docs/development/observer-policy.md": "efedc2b65570365d368813d26313656948a65c79d9e602c4cbdcf4d672a060c2",
-    "docs/development/opaque-byte-map.md": "d7e6370f82ce7db3c1c2394b74c037424e707c1e81fc1a2cc5cd157d8985f450",
+    "docs/development/opaque-byte-map.md": "fb1f9f32673180157d9cf9176be02e72f4147f19097d1a68cb9e6dfeebea5248",
     "docs/development/opaque-cell-snapshot-abi.md": "3e8bf705f3f32c506a165f79df6a6df242b64d25cf9f63b0ee3077025910a7bf",
     "docs/development/opaque-list-head-snapshot-abi.md": "d2083823b306a74ddde6e2c00276698c9283ed00124d0efd55b7818adc2475ef",
     "docs/development/opaque-string-snapshot-utf8.md": "2944bd21619aa6118472290ddacdf209b07cc0d34b79e6470305df20892017e1",
@@ -164,7 +164,7 @@
     "docs/development/second-authority-rotation.md": "8de4e268dc317b32d93fb95c0a06a34e6706b3e4852a324e7607c5c0137b03a8",
     "docs/development/sequential-state.md": "1a35f4048c190cd4a1bf00461c7f2e024bfb2193a8e588fd6e91f0eb5b91614e",
     "docs/development/shielded-coins.md": "94fd404ba8b5101f75fe13b33410e0d2bc80769291441f28034687592846c5e5",
-    "docs/development/signatures.md": "4768047944e44d544891201d03ff4dd4b22d72c5ae90e7880ae97528a8f7df93",
+    "docs/development/signatures.md": "18edbc807ef3ac13e212c7859bac73821caf03e3139623b3425b24256de6bb88",
     "docs/development/source-api-versions.md": "3a62c5674cc1edf241c4d82ff920d5f51be62c12118925646b200bcbed3c9907",
     "docs/development/staged-verifier-upgrade.md": "d113d8f1b5a3071859e8379e7d7389c1eb9c42e5a7c3295a6ec0d0bee683c56e",
     "docs/development/standard-events.md": "4082d9cb1c3b722d9beab45d19483b535331aedc318ac837d47bfc54bd3e4ed7",
@@ -172,7 +172,7 @@
     "docs/development/structured-cells.md": "6a0ffa40281a3213d78f3eb8b37c1e187503eaeeec1395fe2f8e5f7ceab19411",
     "docs/development/structured-control.md": "376fbfd39be46bdd3b7261b15aa5dd68cb09e7285840da81b4ed532340460a02",
     "docs/development/ticket-pair-evidence.md": "6f3066c7a2baa8ede6bc149863ae92ae7acf8f4d02369acff7418348dd25f3e9",
-    "docs/development/transient-hash.md": "e2a1a1539a42a4fae7cf0bea2b5884662ac9db6cc4f838633c032d9f75d4d039",
+    "docs/development/transient-hash.md": "6f78e8ee678cd87cf2c0d366c952c9b1d5d8b13627f4dd83ae30855857832257",
     "docs/development/typed-witness-qualification.md": "d59bd7ceb86c0389dcef7a466fa9d7b3b4e4e26584ccacea8926c39eb28b2278",
     "docs/development/typed-witnesses.md": "6bb7fb58d2be8d0961ce4a79a07461034f89dcdba6e7aa819789f1378fadeae8",
     "docs/development/typescript-sdk-replay.md": "2ffc23f5ce514fbf6763178987c23d076e5bf7bf4fb0e218c62116f4a83a0d61",
@@ -199,7 +199,7 @@
     "docs/research/compact-equivalence-baseline.md": "770896c7a9b72efed7445b0d0de70c6e239b38c275e532a5ce82ec5313dd14d1",
     "docs/research/contract-interface-width.md": "f02cc060f21c0313b2fda3db06d5f9ddba5f3b0557a5a4a3c0e1edbd2e499815",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
-    "docs/research/engineering-readiness.md": "545d3b93aa7801099657a60d355dd4a210df06191e3d8dce267087072f2ca217",
+    "docs/research/engineering-readiness.md": "56243837a9457a5d91d82ea575afa02f245883f252bbd1b28fe379f637e3a85f",
     "docs/research/generic-scalar-preservation.md": "f3c821b3fdaafd9ac5943612564d52ff458bec269259cea4ef6fcff66795df42",
     "docs/research/generic-state-preservation.md": "38ee3f9a77ac571ebd9c0b1653d1b845c8b3bfca77010dfa6ddf2d518371ce24",
     "docs/research/human-readable-privacy-authoring.md": "7b93cd6a2e1178e4578f91a27b236908168bc9bfd1f78b57519018cf77acba0e",
@@ -217,13 +217,13 @@
     "docs/research/portable-witness-comparison.md": "fbfb641ca287187c478dcc16c72260fa9f042b6910a1a6cdb2218f5a6ab9882b",
     "docs/research/source-functions-control-flow.md": "1670f6c7937de77903e67bf4c4ff5b93068deb17cb10f5dcbee96e90d762097e",
     "docs/research/verity-lessons.md": "61fca429450500875c50dc0bd4d10432cd3dede586805ebc51fc6bd9eb7e37da",
-    "docs/research/zkir-v3-full-coverage.md": "345b2563b6efa6bffabefff932622d4fa9139bc0f0d534eac1899ab7aa62f519",
+    "docs/research/zkir-v3-full-coverage.md": "9655a65798bace100a57ff7ad521983d7db700a29d2b334d924cebc1753fb33c",
     "docs/review/README.md": "c7433630f6cea456559fff0ccc593e2b6da6858257509125b6b168ba06e78913",
     "docs/review/core-promises.txt": "a695183a3d041bba7a769d5b39a0814f4f1de711c0d78161454f58338825cd5c",
     "docs/review/evidence-index.md": "8399cdc6634b6d35cec9b4a740cb778eb3c53cefac4873c017a8a22fcb24e6e6",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
     "docs/review/reading-path.md": "fd4d84ff12de1e8a98c1efdc2a94acddf06d760e7fb32a5b0e1389c1b79ba9f7",
-    "docs/review/runbook.md": "c836a04887bc89f1c0ee52042d9f4cf67343f7069b5d04785ed6dfa1b67c98ce",
+    "docs/review/runbook.md": "721ccf52d04dd06cd10a796524b0a5b43bbbed076b5f38a28c83424adeb1550e",
     "docs/review/scope.md": "b2f7750004db823ccf3d4c192c07e988443158736c33c0c1d7b17471022c264f",
     "docs/review/specification-questions.md": "99edfa9c28482d5376b1420e9130f657bade974ef4f327f5b173faf126a65092",
     "docs/review/threat-model.md": "c54d6ad7c3503f36889146d402ad2c95b865f2bfe2fa7919f0f0e129dca96298",
@@ -236,39 +236,18 @@
     "proofs/JournalLifecycle.lean": "abf4aaeafb6e97cdf54c987ac6aa5c7d0dab31efc101e73c099c23de76c38e5d",
     "proofs/SDKDeploymentReceipt.lean": "965d1f69b4298729fad5f841479e34be0745cc506f1106659e3dc41b2ffd66b8",
     "runtime/Cargo.lock": "1c337dabf75c0de8e47739b9f3cc9ba373d1c49eff43d765aca9e4de9f8465c6",
-    "runtime/examples/claim_deployment/mod.rs": "1f85b93883b54f65dfdb6f5771ba2aadc9884863efd052a14f9f922265ab249d",
-    "runtime/examples/confidential_token_localnet.rs": "bb98cd5439f7dca4228591057ecd0dd2855d94d4dbb38c7cc64c61698b27e10f",
     "runtime/examples/pair_audit/mod.rs": "906876974e3a6765146803f934dd0fafd7e66febe045dbd68308bd23ea053ddf",
     "runtime/examples/qualify_helper_parameters.rs": "04e560e465ac583965cf1451eacdedb2a2e03510d04daa02aa5b4d505ed8eae2",
     "runtime/examples/sdk_pair_witness_receipt_audit.rs": "d0aa1910e2d87aad195338e675dff1d04653e99e2ad577f43a3a9f93890431cf",
     "runtime/examples/sdk_scalar_receipt_audit.rs": "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
-    "runtime/src/assembly/composition_gas_tests.rs": "b5857fedd613a7e8a23219a5f73dcc0c98164e73cbc73c3946de897d94edf62d",
     "runtime/src/host.rs": "18705f85e072b1bc2aada6b135a552c86a4714903eb9d25e778207b469791163",
     "runtime/src/lifecycle.rs": "7a3f020ba351559458479fad148df9879f8667bb3080a05cf22f9dc897166ce2",
-    "runtime/src/localnet.rs": "24bee32abcc23b7596975b381fcd9af3db1556859910f38e892b0033c3da65eb",
     "runtime/src/localnet/aggregate_state_test.rs": "839a1a3f8afb81356e1c5e16828204f60b362367058dc6d0b1a7d277c8aade5e",
     "runtime/src/localnet/staged_upgrade_node.rs": "5f7b7511e20353a1a985e2e47e685d3a82df1759453d3a692267538392dc3f21",
     "runtime/src/localnet_ffi.rs": "05917e9d7ab42a6af8b22681d0adb32aebe2ca19758cdf2d8f1c9ccb1eee3e37",
-    "runtime/src/proof/ir_maintenance.rs": "aa230a364de42435a0ed521e40bdca740792842301a9a87c63986fe9cdbc9ec3",
     "runtime/src/proof/ir_maintenance/tests/sequence.rs": "75b041e456939eb9621c5841be13d06d62fbf590750dc8850a83eca7592ebe65",
     "runtime/src/proof/ir_maintenance/tests/sequence/layouts.rs": "304ad3c361a98b7c2b4c01f52724a007535a5ec64f9a93bb29789d7be8973106",
     "runtime/src/proof/layout_migration/tests.rs": "8196278f2312f3c2c7e72c9db00c8e90ebd1c0775aee8464a9a2c09921df0b3e",
-    "runtime/tests/boolean_parity.rs": "636e83825a3599ba713a76dd7cdd98ccb020e0099781af563564ed4f920f8346",
-    "runtime/tests/bounded_fab_hash_commit.rs": "4a703811439a8a961ba6578c9ab5242ab5f2ea8940b23c2c059fa5dfaae133f5",
-    "runtime/tests/byte_hashes.rs": "f1f2d067bb2b668b55a3bea3a42c13dc8684d767a76713d8fe6c71a2ba8075d5",
-    "runtime/tests/common/scalar_matrix_prover.rs": "6668b3f23592f3ae2b96d1ad508e3700c979dbc9ece87dfeee351cffd8667232",
-    "runtime/tests/confidential_token.rs": "6f00be5976632c3d1fd8eb84053c6c5bc85b7f688574bd1fb214c7fcce5112a1",
-    "runtime/tests/curve25519_reduce_64.rs": "60ea9b56d6c98889c680d9e5e530ad7ff5fd9c35f24b89a30a6b7449721958e1",
-    "runtime/tests/curve25519_scalar_arithmetic.rs": "cf2f1841bd7f69ea56819bc82c9cc3c11f19ece07ceb2ac6a55a7a497dc995f2",
-    "runtime/tests/curve_group_parity.rs": "90065cad808947f2c992ea5d849c1d819ceceaef07ac1002e8b3cfd826d29b07",
-    "runtime/tests/disclosure_verification.rs": "380b7c97067d354a3e9d3c4745344413afb01c5e62cfce1093588994f5b4fed7",
-    "runtime/tests/ed25519_maximum_message.rs": "458047eef9f3b34dcd864634d2397b3b778635e3ec39bf4f6623106af34a1e3d",
-    "runtime/tests/ed25519_one_byte.rs": "e68dd3c51a59f0b4ec4bf3f70568a8673d4ce0eef0b091bb802247935c09f59e",
-    "runtime/tests/eligibility_escrow_funded.rs": "014ef6531afffe0f846cbfd7168dae6f94698085c7e5f3c5e61ac3f97d563788",
-    "runtime/tests/ethereum_address_zero_prefix.rs": "2dde0ab89110ee55ec3e9e9184c033d47ed3a5a0996a69fb72e370aae9b8af9a",
-    "runtime/tests/field_wrapped_narrow.rs": "cb19570360f6d4dd26ff509afaa859195f3de52ca0586b693e93b3f3a63874d0",
-    "runtime/tests/field_zero_range_cast.rs": "84b5fa12b1ec94b992d59a4b11a56877f8b61f7e525a59a727ed5390fd4006bd",
-    "runtime/tests/fixed_byte_record_read_bound.rs": "09e6e2e29a5b2daa5f83134a584c0bd60e62ff4fce62f4dc32170cb39030f265",
     "runtime/tests/fixtures/aggregates/README.md": "20fcf2d91ba598338d9f301c00fc0f710c8054a43c6c8bb9084aedfa965f44f8",
     "runtime/tests/fixtures/aggregates/leaves.json": "01cc977baa786b3b96451c776cf30e51fb8273ad29aac83317012b4c6f831e27",
     "runtime/tests/fixtures/aggregates/schema.json": "a8cb8362f96bb44df87a15efcb9b46a346abacd98358efdbce4d37ddab4edcdf",
@@ -689,38 +668,8 @@
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir": "810c33b281364162cdf9ad344590bb71ad2fe982de0e43ede364651c558928a5",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.impact.json": "069663dcdd68b2c9b47cee1603fc88dafb1848a406a8d9ff1af591049b03598b",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir": "f7dffa6a55ca57d36beb482db0a0406c7cc7dd9b397c109a3077b4166c854d20",
-    "runtime/tests/flat_fab_tuple.rs": "caefec1c966934a0f4e4d59d2a8dd33676687ecbad35590a6b182c139f258b5b",
-    "runtime/tests/foreign_field_neg_inv.rs": "aec411a3fae4d26dff96c3aa33313393b7aa08094bc441ebd9ca1e54235d771b",
-    "runtime/tests/hash_preimages.rs": "b883bb6e77a794a7b95b11d29bd7406e4d3521239020eba698297ff3407f5b47",
-    "runtime/tests/jubjub_coordinate_admission.rs": "75b9e4d54cacb118465c0a46867000a1bb0ea4b39a05219118b9074edf505c18",
-    "runtime/tests/maximum_uint_multiply_bit.rs": "36555c039d80c8466bed420d864ef2f2b5beea11e936b0ee44456e2470dfc3d5",
-    "runtime/tests/mixed_fab_commitments.rs": "1a6a8dedc9c4033c88d15642595b65a26651276b1520e22ab9b9d4199373e77f",
-    "runtime/tests/native_boolean_gates.rs": "208ecf2d6d8ef9d86380416242dd48906773fd694d31648617ff25f5fbef220a",
-    "runtime/tests/native_byte_packing.rs": "8509015d56bdcae8af0fa8a0f99bb9f500b6947c521be01aaf4710c2dbf9ba34",
-    "runtime/tests/native_byte_reverse.rs": "e4f650a928dc01100d816def74e38777bb134aeda7cfbf0b98abc1d3a11c1fc0",
-    "runtime/tests/native_composition.rs": "2143a7a362ff2a96b61ed4dc1f81450e66f2d85ea2f96ecace3df236e7c0123e",
-    "runtime/tests/native_field_arithmetic.rs": "a7bf807ef859584e23d20e2799d8a4e671d8dfe2928993cc36525db440eb17a3",
-    "runtime/tests/native_proof_smoke.rs": "0e5bc38efb640a2cc3ae201fc04e849749029ba6ba2c1636991ee6339e33da97",
-    "runtime/tests/native_shielded_mint_recipient.rs": "63cb8df40be2927ed3aeb7365631c7e433acc515a439d071aea0f0f2af3f19c6",
-    "runtime/tests/native_shielded_mint_totals.rs": "16846bb67a3e8996f71cbbaee58acd9b39b61e29e525f6227efb493d8eb11977",
-    "runtime/tests/native_tagged_accumulation.rs": "21f19c575159aa240d112960692c19a71617259ded491719743e65f0bb93370c",
-    "runtime/tests/native_token_colors.rs": "21f51ebe6e31a37e889920cbe7fb7f458f872cffeb7ecbdfd0e626a8d288c857",
-    "runtime/tests/nominal_field_scalar_map.rs": "add8d1d24ebf52f26c6f6511d386e6107a10f41cdfd1e849286b7257e90a5261",
-    "runtime/tests/opaque_maybe.rs": "3588eb4cc76a93a8fa0880b858c72b2ce9aac3619a8a5e4595eba91400315bb8",
-    "runtime/tests/p256_wire_roles.rs": "ba57b0c3f46280a75744b1e2edfb7910566fbcb94c94d146cf433a3b0ec3c16c",
-    "runtime/tests/persistent_hash.rs": "ef359593f8d33c29e2d008e3bbe6ae8a3743c95e0632f868782454f8c546e6ab",
-    "runtime/tests/pure_helpers.rs": "db3f220623825131959d71e5b23725b53d8a282d0243b8b3e3a2d8c9af97cf9e",
-    "runtime/tests/record_merkle_leaves.rs": "1fba17c25a2992797c9bb91c0376106e422fa56fb1a6a0638512dbd975058ea1",
-    "runtime/tests/sdk_inspect_matrix.rs": "802722ce3f5771c81adc0b715651d00fd04031ce4ff2438ea66f734a629c1854",
     "runtime/tests/sealed_nested_bytes40_localnet.rs": "a3ffbf5fb40eef12eaed8cf712f6ede266434d92aa3ea7100f187bc2b22b799f",
     "runtime/tests/secp256r1_scalar_snapshot_path_abi.rs": "3ef8c1c63196c805a51dafb6da39614b2a96b9b1fedaf6cb4c4829637a59ba2f",
-    "runtime/tests/sha512_fab.rs": "60671263a63d68d1969709ff950449dfcf8697feccf9e0521c4880d210c4efdb",
-    "runtime/tests/shielded_role_gate.rs": "08bf85c64d652e17fc3e0c2fea5d3de17a6d03a17a446398fd0a78e78dfd6190",
-    "runtime/tests/shielded_send_result.rs": "96b09103b15f0e05087fd5db18baf54e630ae4a11e907563837e5a2810f9c347",
-    "runtime/tests/signature_helpers.rs": "83d4ee2b3ace82af541d13abc98883c9b1f1cbb0af52d36f06f4c9c6f533f976",
-    "runtime/tests/skipped_reads.rs": "79d3aa9f75b19b6aaa9046f6c225b237f32225c0292a1157ac5f1d6c182a7027",
-    "runtime/tests/typed_point_keccak.rs": "e73e9cc7491b0b01fce49577e8d4fdaf91e456955bc37137a6b724248ccc4319",
-    "runtime/tests/zkir_constraint_proofs.rs": "c2f3680a24595374aa8e6be5c2671b77476f28430c2c4aae2da9a6212f0da7b5",
     "scripts/Brief.json": "567987bde23cb45481d0f49de4dc6bc6264b4782ed4f715ed3e48d9c2c821013",
     "scripts/bare-refusals-python.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
     "scripts/code_rules/reviewed-records.json": "5d45a0cac1ba98122c011ccbb933b3a3b0d89d5c358e480b090dec3c0e6fca43",
@@ -749,10 +698,6 @@
     "scripts/proofs/check-private-claim-deployment.py": "773c89558a3f6b2620ab1828cd92a02de328201e240d1630d0cb20fa51ef0e99",
     "scripts/proofs/check-private-claim-sequence.py": "04478f260cc77589dcaa9dbd4a85456ca5901bf349a8756e24789c3894086fbd",
     "scripts/proofs/diff-escrow-linked-policy.py": "9b2cece5de8b6d1f423c2faf2c7412b1c8ac4177e21f4af19131b5b88d007311",
-    "scripts/proofs/native/burn_from_proof.rs": "839d485373a624cf01adeb7c304b025971c2e1a228c5d91e07c6274b445b7ada",
-    "scripts/proofs/native/history.rs": "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06",
-    "scripts/proofs/native/linked.rs": "eaaa025d521512a918422e41aaf29f80fdc0537d760786dca88441d1f20d344a",
-    "scripts/proofs/native/mint.rs": "23875960238d81201b5908a08562a12bbfdcdb57e7f1b4a37de131900e5debf9",
     "scripts/proofs/private-claim-host-conformance.py": "349d45f159e41ccb057d59b15a4bb3960c38064f7a0224d3c72a5f36acc82310",
     "scripts/proofs/private_claim_handoff.py": "42aa544b546e58a1a13eca087ec859d80bc617d418f51dde3706f54245e441aa",
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
@@ -2079,6 +2024,18 @@
       "digest": "3973fcc4c935380a25ebc77ff8ade673bbe14d803c71f9217bac1a1c4e7f86e7"
     },
     {
+      "record": "runtime/examples/claim_deployment/mod.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "d4e4e17ad237f31698434c863b96b3bd54f2a55480a0510a670ee112980b8b65"
+    },
+    {
+      "record": "runtime/examples/confidential_token_localnet.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "1ebe925bb7bf2db60e5544b949b0db19ac7e978e549ac35f434f6a018c4cf8ce"
+    },
+    {
       "record": "runtime/examples/sdk_pair_result_receipt_audit.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
@@ -2106,31 +2063,49 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "32609cc2ae88385372d9fd48ff2b8014d52667b4ef1d5c24031fda4899c08a52"
+      "digest": "00c0992f76e589db3a4c6c44ab7afcca1e0b1bec52894d267eb220541b8871d2"
+    },
+    {
+      "record": "runtime/src/assembly/composition_gas_tests.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e675d39546745c3683d6587cfc222f6b62163d47059d8416d46a51db2b525b2e"
     },
     {
       "record": "runtime/src/control.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "0773406b7efd9451a5bd20ce0c1463073c8bc352a1f670f1d01207fb44d435ae"
+      "digest": "9711373135cf516a1bb5a599df2107a0ff176795763c299b4f1e90b7a07ca487"
+    },
+    {
+      "record": "runtime/src/localnet.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "5f4f20732b95d1259d01be834d36d8ee7bc4939a42f5e00125c28cb817e2a591"
     },
     {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "5fcee01291faf7f5840f832bbc73dc1cd77dc39a6eb54a47558bb1166ac0c6f1"
+      "digest": "f37c17768a5547aed1e8beee26e744c5f663e7137c98e4191d138eca3085e251"
     },
     {
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "1ff9abe439370022aa94f357a07d6bae87b4dd101b6a5b06f721185590cd3e15"
+      "digest": "9900f40bc5b5a659c414b2f50a0215faee7e312d4a97eff91d68ec5af243c714"
+    },
+    {
+      "record": "runtime/src/proof/ir_maintenance.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "024727447ed935aee116fcc080de5baa3834deddb59cb71a83e87e210d0c1727"
     },
     {
       "record": "runtime/src/witness_execution.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "68072d9b62c5aa49c8cb072d64c844c27ade6ecfcdae0327e3087e20d0c004ff"
+      "digest": "c3d7df2a234c9a1002830533446197c9192def579f919f3897dd0adf772089f6"
     },
     {
       "record": "runtime/src/witness_execution/named_result_tests.rs",
@@ -2142,175 +2117,403 @@
       "record": "runtime/tests/aggregate_serialization.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "6345888dfca2372a81ee2c52af668bfdeb8afb86b1ab428bf72cf56a6ccdfab4"
+      "digest": "104f07eccb1188e11ab7a330c0ff42c527d2e32b52c8bb8d6b46727b5e41a3ff"
     },
     {
       "record": "runtime/tests/aligned_byte_concat.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "1aaa339197373ea5f2644f588e6a19c2abba4649a0659630b002f446ce3e4d25"
+      "digest": "e84448c04df502a43140f55de873ba66dae5637072ef1ddef740b224eca23c45"
+    },
+    {
+      "record": "runtime/tests/boolean_parity.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "8e984a6001747d9340b917858fa741e67a5534285081acfd8c69a0e72423b05b"
+    },
+    {
+      "record": "runtime/tests/bounded_fab_hash_commit.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "dcc6c6800c7c90a07e7eaa8c1fdd0fb90f067c440a405009826c9c4168d48545"
     },
     {
       "record": "runtime/tests/bounded_scalars_cost.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "beaa28e5d91eea8a4b63ffd88641c423f59a3f190e8f4093aaa302cc50186389"
+      "digest": "0413b5eef0f6d3ab6392c92dd6fa769449ce3651ab45ab808f7161ae8a6362b2"
     },
     {
       "record": "runtime/tests/bounded_scalars_finality.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "17862085fff1a98c270cf994ee983dc7ffc9e889e596bd56749c829e8765b166"
+      "digest": "0d2fe79fea6eca7671753e93d776a58b1037eb3a63654ad1adc09de1d182afaa"
     },
     {
       "record": "runtime/tests/bounded_scalars_proof_binding.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "fa773101112779d194c45a9e96cbb06d368735686011927c5f845bb63d98a922"
+      "digest": "52408391f3bcbd22c5ab37aab735dec09dce90ff4120c937072884b92eff9ab0"
+    },
+    {
+      "record": "runtime/tests/byte_hashes.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "fbbaff088253fa41ab524d3e143818f0c1c255e0a60af2ddf33e7b5f08b71d5e"
     },
     {
       "record": "runtime/tests/checked_enum_casts.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "25c6ca30aae1e0c87aedfbfb85e2e146584459adf6147966d1e05b5eee1bf7ce"
+      "digest": "82a3e6bb65e66014b2b8d1f9be79b22827be2c1aec28b2cbad7e39c39e755788"
     },
     {
       "record": "runtime/tests/common/pair_matrix_prover.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "9283f3cbf322132fb95981fdf409aa61be839369884fd4e7e72da56fbf8edca1"
+      "digest": "e738ee3c3fb993b9b0f7735a346aadf09d00b6ccbeea23438f00067ee145fc61"
+    },
+    {
+      "record": "runtime/tests/common/scalar_matrix_prover.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "a56c586c2ac5442a2061962f7423fbd79f9fc88b4fb195a3bc3155227fe3e7cf"
+    },
+    {
+      "record": "runtime/tests/confidential_token.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "b9cd416b4192ee5d11725733154397e81e4a63f223e313334adc41717b994e88"
     },
     {
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "66071f344c8b094caa81255dd29b08ee14229d4ce1cf756fea6b1454459b1704"
+      "digest": "2c4b32b1b6ad0bfc8f4db511b22c2dcb861f005a010bf35a527fc00155056866"
+    },
+    {
+      "record": "runtime/tests/curve25519_reduce_64.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "97147287e6edea25a6bb1173d6f1cb830f472ddbda5737556c01e29ad1e2cc22"
+    },
+    {
+      "record": "runtime/tests/curve25519_scalar_arithmetic.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "77862ab57c7bec0635ae3445ced69230bd1c7f1ba880891469eae551c27c4a92"
     },
     {
       "record": "runtime/tests/curve_fab_hashes.rs",
       "step": "R7-c2",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "5c54274c3ae262b9fe2fea8a6fe37b6cf83381571d34afd47f0d0fa722aa6678"
+      "digest": "f3b871649ada6d40366fb6cd1ccf710daf7374ee19a02efd68962ff0f7a3d41d"
+    },
+    {
+      "record": "runtime/tests/curve_group_parity.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e1f55d76a77b7b0f89279406573405f650d4bf1802cfdb055c203d96db8205c4"
     },
     {
       "record": "runtime/tests/derived_crypto.rs",
       "step": "R7-c2",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "b03727636ac851819407537e8218fd127a03b117859a1aef7faf3e2e21f41cac"
+      "digest": "aed1431193f6a92adbc09044bc81f410026401fc9010f24a2c1b32e0f43d4ef2"
+    },
+    {
+      "record": "runtime/tests/disclosure_verification.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "6a992f908db2a61f17074040e1fc1e88daaf37f052241ba487382cdb677ac727"
+    },
+    {
+      "record": "runtime/tests/ed25519_maximum_message.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "c8944e2143104c88c25f7c7b9196aa853fe8c76ac559c8263fe54e8ba2227b41"
+    },
+    {
+      "record": "runtime/tests/ed25519_one_byte.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "3cf0bcfb25dd17e7f11d43255ffb19e41888f6bcaac79169a09f7bfbbabf2567"
     },
     {
       "record": "runtime/tests/eligibility_escrow_composition.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "bfd72a2640037f8f8a2274480d865b574c1eb1d717622a3bf6ac4e515482d006"
+      "digest": "a8e8be5c94e93615d676a1c0a69c5e45f48d28c881867004a9b02914ed885dbf"
+    },
+    {
+      "record": "runtime/tests/eligibility_escrow_funded.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "c350e19213543ececdea4a55ecbda9c053978467d75c93d78b3936fc099008ba"
     },
     {
       "record": "runtime/tests/eligibility_escrow_proof.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "9fc054ea8f92f56969e618a36d08768d6968996ac10261121b5daa7a59aeda27"
+      "digest": "bc4ee9e87246170206c7c31c002854afd9d4fd205aadcfe610722d597eb1ea9d"
     },
     {
       "record": "runtime/tests/eligibility_escrow_proof_pair.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "b6a9d81fb312892dde879db5d0df5b02c7b186d3398fd32c5e1c0dc8ea099d5d"
+      "digest": "165c8306fc68854616d0dccb5d1209a5c9dbee681f274853e8f6f543729e5a34"
+    },
+    {
+      "record": "runtime/tests/ethereum_address_zero_prefix.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "5a6ca609f9b4991db93d3e41f1755eae9baebdd0035fbbcfb7c52a72a91df475"
     },
     {
       "record": "runtime/tests/field_keccak.rs",
       "step": "R7-c2",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "62e4ca214d7be80d877e9cee4185f5c5003e6aecd0034e16c28bd63f9e39efb6"
+      "digest": "9f0ea8460ffed891c89251cc2b851ab6e252733f77e2af3ac600323c93b6e58f"
+    },
+    {
+      "record": "runtime/tests/field_wrapped_narrow.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "79b19cee7a6c2aaaeb09cd85fbe94196610e754170b0bf3c89d454f3e01f7e01"
+    },
+    {
+      "record": "runtime/tests/field_zero_range_cast.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "540a1577b9cbd9b4eb24d2b580425c79c7c2b86c06c32ea999566045dfb52eff"
+    },
+    {
+      "record": "runtime/tests/fixed_byte_record_read_bound.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "4d9949f00d88f69b022b85f29a37f7314236129f0a2909b754283a67559585ef"
     },
     {
       "record": "runtime/tests/fixed_bytes_codec_padding.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "7004dcb000eb19143a5ade1575687534fb73cd45060a1964904fda7d00e2fa4f"
+      "digest": "2f7976977d32311a003b7651e205902b8d9238ce52f0daa95adc6bc0673b80cc"
+    },
+    {
+      "record": "runtime/tests/flat_fab_tuple.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e95b093ea636b9e3a64cf34eb6f3a2ee7042ed029dba3dd259ed933f60d84d3f"
+    },
+    {
+      "record": "runtime/tests/foreign_field_neg_inv.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "0dc81ddd502d36041ae6f741fdfc855716bf6fcb7c5e60c8b4d65c9f62887fbb"
     },
     {
       "record": "runtime/tests/guarded_witness.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "71fec8a45c9d96ae35d78821090e84dc95ff6e85ce8c9e567f0b4b801dad34c1"
+      "digest": "19bfbb78f8555355673df16631b2e2baae7f42e056920c18f8d0afee0d8eea04"
+    },
+    {
+      "record": "runtime/tests/hash_preimages.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e7ba9ece8989a78655bf62a017581f7fdd03c839469ba65d63e54bae355859da"
     },
     {
       "record": "runtime/tests/historic_merkle_capacity_32.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "21b39e1d7457d087473b458193dd37266952f5fdd0097a4846e0c1a192fcb1f7"
+      "digest": "2750f4740583240402a510b4728396f75fdae3701d46595a8ad6a6cf75733ee1"
     },
     {
       "record": "runtime/tests/indexed_shielded_nonce.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "92a32802ef09ed17646e781e4b7ccb34f84070d79643e3088495310b04c865a2"
+      "digest": "52812434ce8cee27579d92260b904ef99ca7ff7b44afe9c1483abde7c841f0d2"
+    },
+    {
+      "record": "runtime/tests/jubjub_coordinate_admission.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "52257c22e16240ad461191157941603157b371215aac2d34cdeb8a6fe648f889"
     },
     {
       "record": "runtime/tests/jubjub_group_parity.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "a2e1a85537074f25fd09109fcfba47a6fb2d003d011913c2b55a2243fec51da2"
+      "digest": "07a26554399a13ab1ddfac58fff8e3cc263e1b67e08a47f995f7b32580e648e3"
+    },
+    {
+      "record": "runtime/tests/maximum_uint_multiply_bit.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "70895d7ed10b8017ec91de5ca2a066e65f473b7a975e3148d7534a9ef6b0f595"
     },
     {
       "record": "runtime/tests/merkle_capacity_32.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "a93892c76490aca7e36980774614905b75bf85a3c033128778420cd7bb01addc"
+      "digest": "eab27c4c688c40d313bcb0be8eacbfdbf0977232acde73447df32e6eac46f9e2"
     },
     {
       "record": "runtime/tests/merkle_path_types.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "e893c698488800766ee703d23bf0d39b8b049446d0643b01d306ef36e6da87cb"
+      "digest": "2e2023e96acc9bff14fec554de17ef1388cf8c809d8348e0ddc112211f99c898"
+    },
+    {
+      "record": "runtime/tests/mixed_fab_commitments.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "6987c4419816ce4f57e81ec3e5c53a3bced0733e9da6c6a3355eaabc6dfb4ddf"
     },
     {
       "record": "runtime/tests/mixed_fab_persistent_hash.rs",
       "step": "R7-c2",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "aabff7c0030c2519c78f1d3d419af3fa320c5b9932b50075ac2689c96347fac1"
+      "digest": "1056eb0a9e2f8d5e6efddcfd16816c0da9a1a4af4d26b888b12376a4e16c4fa6"
     },
     {
       "record": "runtime/tests/named_enum_members.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "22f79d5372cd40077b579076798511e69a3629bb4922cb1aa1f39d64c24062c3"
+      "digest": "715b2447dfecbf3e1e8e3d05590afc72045ec688bcf7457ddc9a5c999d9a9688"
+    },
+    {
+      "record": "runtime/tests/native_boolean_gates.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "0d1000d8b2acaa7b2d625713a52af7e2d29db3c6406617416293db59a3927e1b"
+    },
+    {
+      "record": "runtime/tests/native_byte_packing.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "2cb510c0741a1952a0f12b1397152b82bc9fbfd4ddf15a062f6d730cf158f822"
+    },
+    {
+      "record": "runtime/tests/native_byte_reverse.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "6dd6c4a897e06b29a52c0dca7e2aeabd95af3160564bc28d39d6a4798510a6bd"
+    },
+    {
+      "record": "runtime/tests/native_composition.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "65300eb7339b07731cd958f30224036e9d2aa213ba08fc49a1fc4ebd70caedf4"
+    },
+    {
+      "record": "runtime/tests/native_field_arithmetic.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e3a26498d48b2311fcedb379962397703f742c86b4ca1a5fb162ce46ab85c702"
+    },
+    {
+      "record": "runtime/tests/native_proof_smoke.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "19931b9d0f459beb81041cf0184d2a3c56049e89b548697c7f1f707cfaf374fb"
+    },
+    {
+      "record": "runtime/tests/native_shielded_mint_recipient.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e1eeb1db5f3f68cfc7e3edce40382ab79f2bbde1c6a5dfb646097df7ea1032db"
+    },
+    {
+      "record": "runtime/tests/native_shielded_mint_totals.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "644f74afd3eeabe3ba752290bdd2f0ac782111edf0514dfbe9605b72307ba804"
+    },
+    {
+      "record": "runtime/tests/native_tagged_accumulation.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "3aff72a56b86658d13539b0eed0d6c865fbc1b2e83a493406da616d599256ebd"
     },
     {
       "record": "runtime/tests/native_token_balance.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "684df3bc17e0836ae08c2e650c55947f998393fa986385ba378e57d053600152"
+      "digest": "e0927488a7129890beb759bba6d1bea5c2f73d0373b1b0e6440aedc3775ab0ad"
+    },
+    {
+      "record": "runtime/tests/native_token_colors.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "9494a14dfd6fbc36c5026fb2b8098e652a0284840fa019dfca19e02e3ca79ab9"
     },
     {
       "record": "runtime/tests/nested_opaque_map.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "d55a3445ad873996fce2fca4b045913bde43fd1476b52a151b6ac79ad96e1500"
+      "digest": "69a014e25d083839f6cf226677863f2016b1dc8e908da47c5a031428b5f99416"
+    },
+    {
+      "record": "runtime/tests/nominal_field_scalar_map.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "b906341e9fcfe2543ff2dde10e604cb0c16e05946368e20f88eb11a7b7297b38"
     },
     {
       "record": "runtime/tests/nonbinary_uint_conditional.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "7b2139101d97cfadfd49840d793fbe07d0df62a8aaede1a760fe3e423bb9348b"
+      "digest": "11a5b9e91e45d54866a481bba28539a5365beb6c56a381e0b5aca2488c3d95e2"
     },
     {
       "record": "runtime/tests/opaque_byte_witness_cell.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "d39363cfbcf1559434df80bf1289b46572ecc8d2690451645cd3605122bcd488"
+      "digest": "65039800a26e2e05483dd4f28d3b7ba749ebc96bce9d79b365b7b0263ab374af"
+    },
+    {
+      "record": "runtime/tests/opaque_maybe.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "97ca522c928fb42619dd97f3e52a5976f8308dfbd9d3bf5ab11ae2d2b75163b7"
+    },
+    {
+      "record": "runtime/tests/p256_wire_roles.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "1824cb2a54271c23ff7a67fa1540ae1cc956180316322f367a645a9fcff87edc"
+    },
+    {
+      "record": "runtime/tests/persistent_hash.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "cb1ddd786a02e0c273dcc121b37e3385cb6b92ccb8deaebb7cbfa7134263d619"
+    },
+    {
+      "record": "runtime/tests/pure_helpers.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "c5a22d381f0ca6975494fbe2e6a41d1f63af62c78fb43d31edf5665f3298e7fc"
     },
     {
       "record": "runtime/tests/readable_iteration.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "9553bf113f0378908e9ffe2dabad75a05b0ec7d0316a1553f1d0f0715121c4d4"
+      "digest": "499a2824e247c85ae64aec28189fcaf9b02b7c5873abbb1de6bae0a43465cf45"
+    },
+    {
+      "record": "runtime/tests/record_merkle_leaves.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "f6be8474f3a338de26548c2893582cb35ddfb29599f3baad49653a83fea8c4d5"
     },
     {
       "record": "runtime/tests/sdk_caller_matrix.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "271e3aac053a47600286a46d287493ab92100f371e1ac3f490e2e41f20053065"
+      "digest": "a21c189a680c0ba4ac9ef290a85cc3df6c78ed153a5d3ea37b9f844adec5a614"
     },
     {
       "record": "runtime/tests/sdk_constructor_abi.rs",
@@ -2328,7 +2531,7 @@
       "record": "runtime/tests/sdk_initializer_finality/call.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "28af3806bc48f26e8ac24d23bbf1ae8317d67f42b0339bcbdb7606bee5a85f62"
+      "digest": "498efd279b2961563b13ff493362309ee9b35d4520aa1e95b729fede3df2e39a"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/channel.rs",
@@ -2343,28 +2546,70 @@
       "digest": "efd22f7ed6ac1d2e5588d3a34fb01fd7fbeb37a2615690b5e97387ad2ba3b1f6"
     },
     {
+      "record": "runtime/tests/sdk_inspect_matrix.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "d4220402d921858b332c93c40a53a95ccebf4292d9ebbd4be8bcbe945561a89e"
+    },
+    {
       "record": "runtime/tests/sdk_inspect_readback.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "a66f1c1f1c0078d0884611240163e3ffc2ec5e47ece105a2ca006a56207d8902"
+      "digest": "73fc7a00e42ceb839f6e766a09b6e122b55065621bb34a4db3e02428eef15e72"
     },
     {
       "record": "runtime/tests/sdk_scalar_key.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050"
+      "digest": "8b9812ee4f2d7a22d87601ffae461c432d0feb6af9dcdc9e3b9051d6bb59a2c8"
     },
     {
       "record": "runtime/tests/secp_projections.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "32b4185f83328e3f6f45bf760044e0f8db15c41c9364c7fc7ab07b54d4d27c7e"
+      "digest": "72e9830c9b6858d75223dffbdbf41522b0486535e3b570c87a5f2e4372d21bc1"
+    },
+    {
+      "record": "runtime/tests/sha512_fab.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "7dcab068356ee9a58868afbdd0cea99433b5acf4dea935e377e4e7a3f0c8cdde"
     },
     {
       "record": "runtime/tests/shielded_burn_address.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "9513976fafe81ab8aa45e70779a91569c6ce95ac08323d4b7d9f02c569e8284a"
+      "digest": "6b3980e939c63f499934d2479d2b9dd8e66e5d22558282f718e4bac9f10c8351"
+    },
+    {
+      "record": "runtime/tests/shielded_role_gate.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "95e8bba761888a539e9ab7344cf3de16d00557a1c06340b56a039c6797f39dfa"
+    },
+    {
+      "record": "runtime/tests/shielded_send_result.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "db98618c5d2c9025f2ef902cd39334bef737c58eb74d94b2451ddbef64872da4"
+    },
+    {
+      "record": "runtime/tests/signature_helpers.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "f778e7e3f99914031cc3dbd7b065ea4f9fa15f7d9cfadcd990ef4afa5498dd2a"
+    },
+    {
+      "record": "runtime/tests/skipped_reads.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e58d926ff98c719ee8bd0c204fb426a3b17afecaaaa5be913cd6c188cf3990ad"
+    },
+    {
+      "record": "runtime/tests/typed_point_keccak.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "4e41c1d5251c0114510033cb44be569b5a566c21dbadf59c54f12f5852c511a8"
     },
     {
       "record": "runtime/tests/typed_witness_localnet.rs",
@@ -2394,13 +2639,19 @@
       "record": "runtime/tests/witness_checker.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "fea6648c5b9ed1263d91303d8cf0f6eec859b90f468e6317e25004c864c58610"
+      "digest": "0568548c10f9dc62a727b250cc470ea07206997bc3e1ba1d2f30da7e4f79c3f3"
     },
     {
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "23332cda920edac39c7460a38446dcac24649d662dc4ecaa08ccc6b9332147e1"
+      "digest": "fd3e8bb60bf1ab1024fcd2d87ca816f7c1ca3220e9891c74e49547e381c1d190"
+    },
+    {
+      "record": "runtime/tests/zkir_constraint_proofs.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "988b5d2e7ad98a17f855820dd06e2fc1dfae8d1f1ebcdfdf72328a87700c05ab"
     },
     {
       "record": "runtime/web/tests/staged-target.mjs",
@@ -2418,7 +2669,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "f77bc6e2c693d7819bea5bd2dcf47e9f4fb779bd57900e08ec01bb09e224fd73"
+      "digest": "2484d99d7f25398a76858fc34d5a4f8db9408bf130755ae92a59fd1136aa3b82"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -2430,7 +2681,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "a78ee8b66de6191773c5447eb61bf5e31987d038e137fc4e3d16b32d17494205"
+      "digest": "8f9b775254c58cfa9da594691bce8c67472d4f86f9ec0678e1b109aa06301a22"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -2901,16 +3152,40 @@
       "digest": "02fdedfad163cb1f754734b3e7e2908768e8baca5760f7b0d67e038a2df3fe2d"
     },
     {
+      "record": "scripts/proofs/native/burn_from_proof.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "f76f29a0615d6b03bf48aacf185d64455558b2495c1380196b62718e644241b5"
+    },
+    {
       "record": "scripts/proofs/native/harness.patch",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "2b762b0b2e997b59e5c734a87922f6a3f0b7d8708215ea3009c9b5eea817d117"
+      "digest": "1efd62d7911851ff3ea0e14b7d3ed5fb8b7bf2d41a293988cf7f6074ef732df5"
+    },
+    {
+      "record": "scripts/proofs/native/history.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "4cde5b21e9d9a15da1bf56a9033dfd63f024fd865862de2084c43fe62adaec50"
+    },
+    {
+      "record": "scripts/proofs/native/linked.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "97791de7cf56a444dc9147f6c315482fdf59af5cf90b53e73743def9e80e1cc1"
+    },
+    {
+      "record": "scripts/proofs/native/mint.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "b2a5a73a02567e94fee661446d7f7ec0368b60196ba95ed2006ae796896e252b"
     },
     {
       "record": "scripts/proofs/native/mint_seed_owners.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "e3885a25da8b703e71708f0ba17db4ca3a6344bccc4ca4c6d84f5c6a293ebce7"
+      "digest": "d28d887b46d446135b95df79791f41b9422896488fdf6463e2ec0ab6f2283c5f"
     },
     {
       "record": "scripts/proofs/native_k9_android.py",
