@@ -29,14 +29,57 @@ Steps A, W, S and B are those of `compiler-core-plan.md` on `codex/night-200`, c
 - **Side by side:** rows 1, 2 and 4, then 5, 6, 7 and 8. Row 11 is the long one, about 6 nights by the plan's estimate. Rows 9, 12 and 13 can run beside it.
 - **Rows 6 and 7 both touch `Core.lean`** in different places: row 6 takes lines before 842 and after 9226. Merge row 6 first, it is a move.
 - **Row 12 stands between S and B2**, because all three edit the same proofs. `Compiler.lean` names `effectGuards` once, so row 12 does not wait for A.
-- **`Zkir` waits until just before B3.** Step 5 and Night 199 still use its names, and the decision in row 15 can remove 37 of the files that open them.
+- **`Zkir` waits until just before B3.** Step 5 and Night 199 still use its names, and the decision in row 15 settles what happens to the 37 files that open them.
 - **Row 18:** Adam decided for the surface tree. So nobody divides the middle of `Core` and `Authoring` before Night 208's design.
 - **Three renewals of evidence**, because each Lean change alters the compiler digest: after rows 11 and 12 together, after row 14, after row 17.
 
 **Every division commit:** one old file, only moves, visibility and imports. Theorem names stay. The script of A0 shows byte-identical files. Library, proofs and tests build with the same axiom report. The size list goes down. A part that is still over the limit is named in `divided-files.json`. A branch that made a listed file larger writes its new size by hand in the join commit.
 
-## Does anything need the `Reuse` proofs?
+## How `open_lowering` goes
 
-No proof and no compiler module does. The family has 54 files with 21,186 lines. Outside it, one library file (`HelperSource`) imports only the macro file, and 11 tests import theorems. Two proof scripts, `ci.yml`, a Rust test and [assurance.md](../development/assurance.md) cite it. It shows that the row cache of the lowering changes nothing. The whole-call check makes that unnecessary, but only for contracts of class C.
+[`open_lowering`](../../Noctium/Verification/ReuseAccess.lean) builds private names from the fixed module name `Noctium.Backend.Zkir`, so it breaks when that file is divided. By Night 200's count, 34 library files open 72 names with it. Three tests use it too. All 37 belong to the `Reuse` family.
 
-*Recommendation:* keep it until step 5 is merged and the check covers the shipped contracts. Then delete it with its claims, before `Zkir` is divided. Deleting it earlier removes a proved statement with nothing in its place. If Adam keeps it, the division costs about one night more, and its files import the internal parts.
+**An import rule alone is not enough.** Lean passes imports on: whoever imports `Zkir` also sees the public names of every module below it. So the helpers also need a namespace of their own, and the rule must watch that name. The row 16 commit does this:
+
+1. The helpers that lose `private` move to the namespace `Noctium.Backend.Zkir.Internal`. Names that are public today do not change.
+2. In the 37 files, `open_lowering a b` becomes `open Noctium.Backend.Zkir.Internal (a b)`. The list of names stays, so each file still says what it uses.
+3. The macro `open_lowering` is deleted. Its helper `openPrivate` stays while `HelperSource` and `HelperTarget` use it.
+4. Night 205's check gets one rule with two parts. Only `Backend/Zkir.lean`, the parts themselves and the named `Reuse` files may import `Noctium.Backend.Zkir.*`, and only they may write `Zkir.Internal`. The list may only shrink.
+
+Tests for the rule: a new file that imports a part, a new file that writes the namespace, and a listed file that no longer uses it must each fail. *Risk:* `ReuseLowering` lists the cases of `lowerOpaqueBytes.mutual_induct` by number. The mutual block must move whole and in its present order. Not tried in Lean.
+
+Lean's module system (`module`, `public import`) could hide the parts for real. No file uses it today, so that is a separate change.
+
+## What depends on the `Reuse` proofs
+
+A finding, not a recommendation. The family is 54 library files (21,186 lines) and 10 tests (1,428 lines). I searched for its module names, for file paths and for its 1,156 public names in every tracked text file.
+
+| Kind | Depends on it? |
+| --- | --- |
+| Capability rows, `native-220`, compositions | No row cites it |
+| Core promises, review pack, registered theorems, axiom lists | No |
+| Certificates, whole-call check, compiler modules | No |
+| Library proofs outside the family | Two use only the macro helper in `ReuseAccess` (35 lines): `HelperSource`, and `HelperTarget` through it |
+| Tests outside the family | One: `tests/UIntOrder.lean` runs the emitted order comparisons in the evaluator of `ReuseEvaluator` |
+| Pages | Three name its files: [assurance.md](../development/assurance.md) (4 theorems, and one open point), [zkir-optimization-readiness.md](../development/zkir-optimization-readiness.md) (a whole section), [zkir-missing-overloads.md](../development/zkir-missing-overloads.md) (work notes). `big-bang-14-handoff.md` states its result without a file name |
+| Scripts and CI | `check-reuse-theorems.sh` and `replay-reuse-evaluator.sh`, each a step in `ci.yml`. `check-module-lists.py`, `test_compositions.py` and `test_receipt_selection.py` name them |
+| Rust | `runtime/tests/reuse_evaluator.rs` and its entry in `runtime-suites.json` |
+| Old record | `tests/deployment57-public/deployment.json` lists the hashes of the 54 files at that time. It describes an old commit and stays |
+
+So claims and test evidence depend on it, but no other proof does.
+
+**What deletion would lose**
+
+1. *The only theorem about the row cache.* The default lowering reuses a row when it needs the same value again. `entrypoint_unshared` says that the shipped rows accept the same inputs, and show the same transcript and returned values, as a build without reuse. It covers every accepted ledger call that passes a scope check, for an evaluator that meets two laws. The whole-call check needs no such theorem, but covers class C only. Outside class C nothing would replace it.
+2. *Facts about bytes.* Every byte leaf of a validated expression is below 256, and packed bytes keep their value and length.
+3. *A comparison with Midnight's executor.* 2,000 generated programs run in a Lean evaluator of 29 row operations and in the pinned executor, and must agree row by row. This part does not need the reuse theorems: the evaluator is about 280 of the 491 lines of `ReuseEvaluator.lean`, on the value types of `ReuseSemantics.lean` (276 lines). It could be kept, and `UIntOrder` with it.
+4. *An answer to issue #97*, which lists common subexpressions and byte packing among its deliverables.
+
+**What deletion would not lose or gain.** No emitted byte changes. The 104 names that cross between the parts of `Zkir` stay, because the lowering itself needs them.
+
+| | Keep and divide around it | Delete, but keep the evaluator |
+| --- | --- | --- |
+| Work at row 16 | 37 files change their `open` line, a list of 37 exceptions | No exceptions. Move about 560 lines, repair the pages, scripts and tests above |
+| Later | Each step of B3 to B6 repairs these proofs. Night 200 sees 10 files that could leave this route and 24 that must stay | Nothing |
+| Library | 21,186 lines stay | About 20,600 lines go |
+| Other routes to private names | `open_composite` (20 names), `open_source` and `open_native_meaning` stay | They go too: only this family uses them |
