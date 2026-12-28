@@ -1,6 +1,6 @@
-use super::Session;
 use super::plan::Plan;
 use super::response::TypedResponse;
+use super::session::Session;
 use super::target::AuthenticatedNativeTarget;
 use crate::host;
 use serde_json::{Value as Json, json};

@@ -20,8 +20,6 @@ SUPPORT = {
         "e967b773e72079148a878f40a5815abf29827aaa52e8865c39d32a21434e6c2b",
     "runtime/src/control/budget.rs":
         "7d033377da31fe9486ab26426394d24a3aa8c1b79bc97e95d62f3ca6ca853c60",
-    "runtime/src/control/completed_invocation_tests/guarded_journal.rs":
-        "df763e31ee47e72c7ee96b7bba75dc13ca4df99a4bc6eb7bf7eb3d187dee3caf",
     "runtime/src/control/descriptor.rs":
         "3a19ad14a3119733073766c9ddf8269a06e1d845e65ad7cefc7329518c545487",
     "runtime/src/control/limits.rs":
@@ -45,7 +43,7 @@ SUPPORT = {
     "runtime/src/control/operation_tests/bytes.rs":
         "ce142765d54b350b79dfefcb4ded5eb43b8366339fb8e5b836666848e25f9149",
     "runtime/src/control/operation_tests/curves.rs":
-        "466c4783e9dd6006007e9602380ed3c95237f1ae348b8287d31d9613ba5bf192",
+        "b42453f06b02d9dbf4d802ccac1172de549bd1341c564bedac77d3eeedf34044",
     "runtime/src/control/operation_tests/scalars.rs":
         "996d63ced65f789ee60e125a94751f9cab30196aa5c487bb23b5fcedee9cd8c5",
     "runtime/src/control/operation_tests.rs":
@@ -68,12 +66,18 @@ SUPPORT = {
         "785b1f28013a165f748f646a43331538127df64c6b23891a5c1d4fb0c8214f5a",
     "runtime/src/control/response.rs":
         "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847",
+    "runtime/src/control/session/completed_invocation_tests/guarded_journal.rs":
+        "df763e31ee47e72c7ee96b7bba75dc13ca4df99a4bc6eb7bf7eb3d187dee3caf",
+    "runtime/src/control/session/completed_invocation_tests.rs":
+        "3c646a93038f356a6c55236b1a3c9b8a424783b90cbc3db42cd15b1022bfaab1",
+    "runtime/src/control/session.rs":
+        "5e597488a25900a92a21f2f7cd07398789602ecf3abbd3ff36e27b8250c1f223",
     "runtime/src/control/syntax.rs":
         "67b2fa77cdfe960bf5236ea1088a77286abd2deecd04c8708b4c91fd993d44c8",
     "runtime/src/control/target.rs":
         "592c0c981e7952fd94e137a91d9a735a52a359fc24ab0400f0b6d997cf0f440e",
     "runtime/src/control/test_support.rs":
-        "1cf8d7c8b301fc1e64ac48e1d670e44d77ee235f3715633b5c8f8cf550fa7563",
+        "c1214ae60bef971636a66ba0866bd7d9da6e65865646ea089e8663020c59d6b1",
     "runtime/src/control/types.rs":
         "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e",
     "runtime/src/control/value_wire.rs":

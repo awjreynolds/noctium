@@ -1,5 +1,5 @@
-use super::super::Session;
 use super::super::plan::Plan;
+use super::super::session::Session;
 use super::super::test_support::{host_plan, run_host_plan, source_context};
 use crate::refusal::refused;
 use serde_json::{Value as Json, json};
