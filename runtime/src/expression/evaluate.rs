@@ -851,3 +851,25 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
     result.validate()?;
     Ok(result)
 }
+
+#[test]
+fn subtraction_records_value_and_first_missing_operand() {
+    let difference = Expr::Sub {
+        left: Box::new(Expr::Reference {
+            name: "first".into(),
+        }),
+        right: Box::new(Expr::Reference {
+            name: "second".into(),
+        }),
+    };
+    let mut env = Environment::new();
+    for (key, value) in [("first", "9"), ("second", "4")] {
+        let error = evaluate(&difference, &env).unwrap_err();
+        assert_eq!(format!("{error:#}"), format!("unbound reference '{key}'"));
+        env.insert(key.into(), Value::Native(canonical_field(value).unwrap()));
+    }
+    assert_eq!(
+        evaluate(&difference, &env).unwrap().public_json(),
+        serde_json::json!("5")
+    );
+}

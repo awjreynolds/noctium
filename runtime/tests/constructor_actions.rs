@@ -171,3 +171,131 @@ fn ordered_constructor_actions_reject_invalid_combinations_and_targets() {
             .contains("too many constructor collection actions")
     );
 }
+
+#[test]
+fn constructor_split_characterization_actions_preserve_effect_order_and_refusals() {
+    let mut ordered = plan(
+        json!({"tag": "bool", "value": true}),
+        json!({"tag": "constant", "value": "19"}),
+        json!({"tag": "constant", "value": "41"}),
+    );
+    ordered.constructor.as_mut().unwrap().actions.insert(
+        1,
+        ConstructorAction::MapInsert {
+            state: "seeded".into(),
+            key: Expr::Constant { value: "19".into() },
+            value: Expr::Constant { value: "42".into() },
+            guard: None,
+        },
+    );
+    let state = construct_state(&ordered, &BTreeMap::new()).unwrap();
+    assert_eq!(map_and_presence(&state), (1, true));
+    let StateValue::Array(root) = state.get_ref() else {
+        panic!("expected root state array")
+    };
+    let StateValue::Map(entries) = root.get(0).expect("seeded Map") else {
+        panic!("expected seeded Map")
+    };
+    let StateValue::Cell(value) = &*entries
+        .get(&field_value(Fr::from(19u64)))
+        .expect("inserted Map value")
+    else {
+        panic!("expected inserted scalar value")
+    };
+    assert_eq!(&**value, &field_value(Fr::from(42u64)));
+
+    let mut first_runtime_failure = plan(
+        json!({"tag": "bool", "value": true}),
+        json!({"tag": "bool", "value": true}),
+        json!({"tag": "constant", "value": "41"}),
+    );
+    first_runtime_failure
+        .constructor
+        .as_mut()
+        .unwrap()
+        .actions
+        .push(ConstructorAction::MapInsert {
+            state: "seeded".into(),
+            key: Expr::Constant { value: "19".into() },
+            value: Expr::Reference {
+                name: "missingValue".into(),
+            },
+            guard: None,
+        });
+    let error = construct_state(&first_runtime_failure, &BTreeMap::new()).unwrap_err();
+    assert_eq!(error.to_string(), "constructor Map key type mismatch");
+
+    let mut preflight_failure = first_runtime_failure;
+    preflight_failure
+        .constructor
+        .as_mut()
+        .unwrap()
+        .actions
+        .push(ConstructorAction::MapInsert {
+            state: "missing".into(),
+            key: Expr::Constant { value: "19".into() },
+            value: Expr::Constant { value: "41".into() },
+            guard: Some(Expr::Bool { value: false }),
+        });
+    let error = construct_state(&preflight_failure, &BTreeMap::new()).unwrap_err();
+    assert_eq!(error.to_string(), "unknown constructor Map state");
+
+    let disabled = plan(
+        json!({"tag": "bool", "value": false}),
+        json!({"tag": "reference", "name": "missingKey"}),
+        json!({"tag": "reference", "name": "missingValue"}),
+    );
+    let state = construct_state(&disabled, &BTreeMap::new()).unwrap();
+    assert_eq!(map_and_presence(&state), (0, false));
+}
+
+fn constructor_split_initialization_plan() -> Plan {
+    serde_json::from_value(json!({
+        "schemaVersion": 2,
+        "entrypoint": "inspect",
+        "circuit": {"sharedBindings": [], "inputs": [], "outputs": []},
+        "state": [{"kind": {"cell": "Native"}, "name": "amount", "sealed": true}],
+        "operations": [],
+        "reads": [],
+        "constructor": {
+            "parameters": [{"name": "amountInput", "type": "Native"}],
+            "initializers": [{
+                "state": "amount",
+                "type": "Native",
+                "value": {
+                    "kind": "scalarExpression",
+                    "expression": {"tag": "reference", "name": "amountInput"}
+                }
+            }]
+        }
+    }))
+    .expect("valid constructor initialization plan")
+}
+
+#[test]
+fn constructor_split_characterization_initialization_preserves_values_and_errors() {
+    let plan = constructor_split_initialization_plan();
+    let arguments = BTreeMap::from([("amountInput".into(), json!("17"))]);
+    let state = construct_state(&plan, &arguments).unwrap();
+    let StateValue::Array(root) = state.get_ref() else {
+        panic!("expected root state array")
+    };
+    let StateValue::Cell(amount) = root.get(0).expect("amount cell") else {
+        panic!("expected Native cell")
+    };
+    assert_eq!(&**amount, &field_value(Fr::from(17u64)));
+
+    let error = construct_state(&plan, &BTreeMap::new()).unwrap_err();
+    assert_eq!(error.to_string(), "missing constructor argument");
+    let extra = BTreeMap::from([
+        ("amountInput".into(), json!("17")),
+        ("extra".into(), json!("18")),
+    ]);
+    let error = construct_state(&plan, &extra).unwrap_err();
+    assert_eq!(error.to_string(), "constructor argument schema mismatch");
+
+    let mut bad_type = plan;
+    bad_type.constructor.as_mut().unwrap().initializers[0].ty = "Bool".into();
+    let error = construct_state(&bad_type, &arguments).unwrap_err();
+    assert_eq!(error.to_string(), "constructor initializer type mismatch");
+}

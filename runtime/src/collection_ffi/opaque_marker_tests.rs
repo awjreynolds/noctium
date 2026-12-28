@@ -373,3 +373,53 @@ fn input_only_codec_marker_matches_shared_ordinary_state() {
     ordinary_json["opaqueBytesCodec"] = json!("suffix-01-v1");
     assert_eq!(admit(&ordinary_json).err(), Some(INVALID_ARGUMENT));
 }
+
+#[test]
+fn page_rejections_clear_output_before_reading_snapshot() {
+    for (offset, limit, expected) in [
+        (MAX_OFFSET + 1, 0, LIMIT),
+        (0, MAX_PAGE_SIZE + 1, LIMIT),
+        (0, 0, INVALID_ARGUMENT),
+        (0, 1, INVALID_ARGUMENT),
+    ] {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion":1, "planSha256":"0".repeat(64), "stateSha256":"0".repeat(64),
+            "name":"flags", "keys":[], "offset":offset, "limit":limit,
+        }))
+        .unwrap();
+        let mut token = 123;
+        let status = unsafe {
+            noctium_ledger_collection_page(
+                request.as_ptr(),
+                request.len(),
+                std::ptr::null(),
+                0,
+                std::ptr::null(),
+                0,
+                &mut token,
+            )
+        };
+        assert_eq!((status, token), (expected, 0));
+    }
+}
+
+#[test]
+fn initial_state_checks_schema_before_decoding_opaque_inputs() {
+    let plan: Plan = serde_json::from_value(plan_json()).unwrap();
+    let mut inputs = BTreeMap::new();
+    for (key, reason) in [
+        ("other", "initial state schema mismatch"),
+        ("bytes", "missing initial state cell"),
+    ] {
+        let error = crate::create_state(&plan, &inputs).unwrap_err();
+        assert_eq!(error.to_string(), reason);
+        inputs.insert(key.into(), json!({"kind":"opaqueBytes","values":[7,8]}));
+    }
+    inputs.remove("other");
+    assert!(crate::create_state(&plan, &inputs).is_ok());
+    inputs.get_mut("bytes").unwrap()["kind"] = json!("bytes");
+    assert_eq!(
+        crate::create_state(&plan, &inputs).unwrap_err().to_string(),
+        "invalid opaque byte object"
+    );
+}

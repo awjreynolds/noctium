@@ -1064,3 +1064,52 @@ fn settlement_space_is_reserved_before_sending() {
     assert!(chain.inner.sent.borrow().is_empty());
     p.run(READ, &chain).unwrap();
 }
+
+#[test]
+fn project_session_characterizes_errors_and_effect_order() {
+    let project = Project::new();
+    let mut chain = Fixture::new();
+
+    assert_eq!(
+        project.run(&["node", "start"], &chain).err(),
+        Some("Node management requires the local supervisor.")
+    );
+    assert_eq!(chain.preparations.get(), 0);
+    assert_eq!(chain.approvals.get(), 0);
+    assert!(chain.inner.sent.borrow().is_empty());
+    assert!(!project.0.join("journal").exists());
+
+    let deployed = project.run(DEPLOY, &chain).unwrap();
+    assert_eq!(deployed.public_state, [22]);
+    assert_eq!(chain.preparations.get(), 1);
+    assert_eq!(chain.approvals.get(), 1);
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+    assert_eq!(project.journal().revision("test").unwrap(), "r1");
+
+    chain.wrong_address = true;
+    assert_eq!(
+        project.run(CALL, &chain).err(),
+        Some("Deployment identity mismatch.")
+    );
+    assert_eq!(chain.preparations.get(), 2);
+    assert_eq!(chain.approvals.get(), 1);
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+    assert_eq!(project.journal().revision("test").unwrap(), "r1");
+
+    chain.wrong_address = false;
+    assert_eq!(
+        project.run(&["call", "denied"], &chain).err(),
+        Some("insufficient quota")
+    );
+    assert_eq!(chain.preparations.get(), 2);
+    assert_eq!(chain.approvals.get(), 1);
+    assert_eq!(chain.inner.sent.borrow().len(), 1);
+    assert_eq!(project.journal().revision("test").unwrap(), "r1");
+
+    let called = project.run(CALL, &chain).unwrap();
+    assert_eq!(called.public_state, [24]);
+    assert_eq!(chain.preparations.get(), 3);
+    assert_eq!(chain.approvals.get(), 2);
+    assert_eq!(chain.inner.sent.borrow().len(), 2);
+    assert_eq!(project.journal().revision("test").unwrap(), "r2");
+}

@@ -663,3 +663,25 @@ fn strict_deserialize_control_frames() -> anyhow::Result<()> {
     assert!(accepted.is_empty(), "{accepted:?}");
     Ok(())
 }
+
+#[test]
+fn byte_operations_pin_argument_order_and_rejections() {
+    let operation = bytes_operation("concatBytes:2:1", 2).unwrap();
+    let bytes = evaluate_operation(
+        operation,
+        vec![Value::Bytes(vec![4, 5]), Value::Bytes(vec![3])],
+    )
+    .unwrap();
+    assert_eq!(bytes, Value::Bytes(vec![4, 5, 3]));
+    for (operation, count, reason) in [
+        ("concatBytes:2:1", 1, "concatBytes argument count"),
+        ("sliceBytes:2:1:3", 1, "sliceBytes bounds"),
+        ("sha256:4", 2, "sha256 argument count"),
+        ("persistentHashVector32", 0, "control byte hash vector size"),
+    ] {
+        assert_eq!(
+            bytes_operation(operation, count).err().unwrap().to_string(),
+            reason
+        );
+    }
+}
