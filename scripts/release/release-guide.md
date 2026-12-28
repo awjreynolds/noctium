@@ -27,7 +27,7 @@ Expect `Good "noctium-release" signature` with the published fingerprint, then `
 
 ```sh
 bash install.sh verify . /path/to/noctium-release.pub
-bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium"
+bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"
 ```
 
 Both unpack the archive beside the destination, so keep 5 GB free. They refuse:
@@ -56,7 +56,7 @@ Use a clean checkout with elan, rustup with Rust 1.100.0, Node 24 from nodejs.or
 scripts/release/release.sh
 ```
 
-The command fetches the locked crates and the pinned parameters, builds Midnight's key tool if its record is absent, runs [the local build](local-install.md) and writes `build/release/noctium-VERSION-macos-arm64.tar.xz`. The version comes from `lakefile.lean`. The packing refuses:
+The command fetches the locked crates and the pinned parameters, builds Midnight's key tool if its record is absent, runs [the local build](local-install.md) and writes `build/release/noctium-VERSION-macos-arm64.tar.xz`. The owner sets the release identity in `scripts/release/owner.json`. The compiler keeps its own version. The packing refuses:
 
 - changes that no commit holds, and a script, template or profile that differs from the commit
 - a missing part, or a program for another processor
@@ -64,9 +64,24 @@ The command fetches the locked crates and the pinned parameters, builds Midnight
 - a parameter without its pinned digest
 - a component without a licence text
 
-It also refuses the parameters until Midnight's terms for them are in a file. Pass that file with `--parameter-terms FILE`. Its text goes into the notices.
+A public build requires five owner decisions in [owner.json](owner.json). Leave each field null until the owner decides.
 
-To practise with a folder that has problems, run `python3 -B scripts/release/archive.py pack FOLDER OUTPUT --rehearsal`. The archive then has `rehearsal` in its name and its problems in `release.json`. The other scripts refuse it unless you pass `--rehearsal` first.
+| Field | Value |
+| --- | --- |
+| releaseName | Display name in the release record. The command and file prefix stay `noctium`. |
+| releaseVersion | Archive version in the form X.Y.Z |
+| parameterTerms | Approved redistribution text for the notices |
+| signerFingerprint | Public SHA256 fingerprint from `ssh-keygen -lf`. Keep the private key off the builder. |
+| notarization | Owner’s statement of Apple notarization status. Recording a decision performs no notarization. |
+
+For a local test with no publication, run both commands from a clean checkout.
+
+```sh
+scripts/release/release.sh --rehearsal
+scripts/release/check-candidate.sh
+```
+
+A rehearsal uses the compiler version by default and adds `-rehearsal`. Only the missing parameter terms qualify for an exception. The check generates temporary TEST keys, checks the signature and digests, tries five refusals and installs in a sandbox without network or checkout access. The starter runs before and after a broken rule. The bundled runner proves one price update and rejects a changed commitment. The check deletes its temporary folder and TEST keys on exit. Never distribute a rehearsal.
 
 Run `scripts/release/check-local.sh` on the folder before you sign. Then compare with a second machine: `CONTENTS.sha256` must be the same there. Compare that file and not the archive, because another version of the compressor can write other bytes for the same content.
 

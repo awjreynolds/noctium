@@ -26,7 +26,7 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 
 The [Linux checks](docs/development/typescript-sdk-replay.md#linux-qualification-results) covered the claim on four fresh Ledger 9 development ledgers per run. The upgrade used a separate development ledger on macOS. The Linux checks still need evidence on Ledger 10. Noctium remains a research preview.
 
-Follow the [token guide](docs/guide/README.md) with the [local macOS arm64 build](scripts/release/local-install.md). Run `noctium new Faucet` to create a starter project and `noctium test Faucet` to check the starter before writing the token contract.
+The signed archive for Apple silicon Macs and its public key are unpublished. The [token guide](docs/guide/README.md) starts with the planned [signature checks and installer](scripts/release/release-guide.md#check-a-release-that-you-downloaded). Run `noctium new Faucet` to create a starter project and `noctium test Faucet` to check the starter before writing the token contract.
 
 The [roadmap](docs/ROADMAP.md) describes the closed trial, research preview and proof goals.
 
@@ -66,7 +66,7 @@ A private circuit input supplies a witness value for one call. Persisted private
 
 **Research preview.** The private-claim example has source correctness, native preservation and scoped privacy proofs. These are claim-specific guarantees. Native state examples include guarded effects, nested maps, records and Bytes32 SHA-256 account hashes. The historical selected claim has deployed verifier binding. Generic scalar lowering has soundness and source-completeness proofs. Frontend, broader circuit and ledger preservation remain open. See [what is proved and what is trusted](docs/designs/architecture.md#assurance-boundaries).
 
-## Try the compiler
+## Build the compiler from source for development
 
 Install [elan](https://github.com/leanprover/elan#installation) and Git. Elan selects the repository's pinned Lean **4.35.0** toolchain. Run:
 

@@ -27,8 +27,11 @@ reject() {
   fi
   echo "PASS refused $expected"
 }
-list=(noctium-*.sha256)
-archive=(noctium-*.tar.xz)
+lists=(noctium-*.sha256)
+archives=(noctium-*.tar.xz)
+[[ ${#lists[@]} == 1 && ${#archives[@]} == 1 ]]
+list=${lists[0]}
+archive=${archives[0]}
 key=$tmp/TEST-key.signers
 dest=$tmp/home/noctium-macos-arm64
 isolated ssh-keygen -Y verify -f "$key" -I noctium-release -n noctium-release -s "$list.sig" <"$list"

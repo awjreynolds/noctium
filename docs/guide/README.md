@@ -10,9 +10,13 @@ Noctium lets you write those rules in a Lean file. You’ll build a faucet with 
 
 This release targets Midnight’s local development network only. The ledger version is 10.1.0.0-rc.2. The proof circuit format (ZKIR) is 4.0.0-rc.2. You need no wallet or node to finish the code.
 
-There is no public download yet. Read the [first contract](first.md) and the [Noctium source](https://github.com/awjreynolds/noctium).
+## Install on an Apple silicon Mac
 
-The commands below assume you already have the complete Apple silicon Mac build at `$HOME/noctium-macos-arm64`. The local checksums have no signature. Lean runs project code during builds. Start in an empty directory.
+There is no public download yet. The archive, installer, signature and signing key are unpublished. For now, read the [first contract](first.md) or browse the [Noctium source](https://github.com/awjreynolds/noctium).
+
+After publication, follow the [signature and digest checks](../../scripts/release/release-guide.md#check-a-release-that-you-downloaded) before running the installer. Get the public key independently. From the download folder, run `bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"`. The installer requires a new destination. Keep the whole folder together, including the replay program and proving parameters.
+
+Lean runs project code during builds. Start in an empty working directory.
 
 ```sh
 export PATH="$HOME/noctium-macos-arm64/bin:$PATH"
