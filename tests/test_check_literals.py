@@ -230,8 +230,9 @@ class Program(unittest.TestCase):
             self.assertEqual(self.run_program("--before-host-recovery")[0], 1)
             error = io.StringIO()
             with mock.patch.object(sys, "argv", ["check-literals.py", "--before-host-recovery", name]), redirect_stderr(error):
-                with self.assertRaisesRegex(SystemExit, "^2$"):
+                with self.assertRaises(SystemExit) as stopped:
                     CHECK["main"]()
+            self.assertEqual(stopped.exception.code, 2)
             self.assertIn("the pre-recovery pass requires the full checker inventory", error.getvalue())
 
     def test_it_passes_when_every_checker_passes_and_nothing_is_uncovered(self):
