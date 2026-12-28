@@ -19,6 +19,16 @@ class Site(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(reviewed[name], SITE["fingerprint"]((root / name).read_bytes()))
 
+    def test_signed_install_path(self):
+        pages, _ = SITE["sources"]()
+        for page in ("index", "start"):
+            self.assertIn("signed archive", pages[page].lower())
+            self.assertIn(SITE["NOTICE"], pages[page])
+        start = pages["start"]
+        self.assertLess(start.index("signature and digest checks"), start.index("bash install.sh"))
+        self.assertIn('bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"', start)
+        self.assertIn('export PATH="$HOME/noctium-macos-arm64/bin:$PATH"', start)
+
     def test_guide(self):
         files = BUILD()
         text = {name: re.sub("<[^>]+>", "", html) for name, html in files.items() if name.endswith(".html")}

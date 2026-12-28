@@ -1,5 +1,5 @@
 {
-  "sources": "a13e5800416f0a13a093350c4f279bdd36857e2b006c21bc444fbda3499e2454",
+  "sources": "b6b954b30bb499dce3021be02ca58440ff2e764297212d7506cb1a30ea399731",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -181,7 +181,7 @@
     "docs/development/web-witness-sdk.md": "2d6345c5e7c4790b732b8df9a062f9cbe316aeecaeb61c241a3c0bfad521ea45",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
     "docs/development/zkir-missing-overloads.md": "a6719b49c07c26d9925945af2326285480fa35243acc0f95fa35c87dfb6f0193",
-    "docs/guide/README.md": "a9594445a3158aef68993cefe49f758f46db58f426af042f1c9767c3c9b8f130",
+    "docs/guide/README.md": "721c6eef9ee9232f59e4237f00698a2f2d204a8137c385b0ae29920e035628f2",
     "docs/guide/audit.md": "8bc5143cf45e04e9354a7754bd447170e346e3f79ba55269fb12d41a95ac4e5a",
     "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
     "docs/guide/cheat-sheet.md": "27873e1f64026f3db21209e82ebd2cc6b85603d9d12aa9ab6b53ea145fb65dd7",
@@ -194,7 +194,7 @@
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
     "docs/guide/proof.md": "d2eef5401b1daea59b1f4a63462248e659d6bb0643cc17f2b6382cfb8b1377a2",
     "docs/guide/state.md": "a8f2d7753a6dc02e503753fa44339e946e6fd4b8a153d3b66b15ca19f2b33992",
-    "docs/guide/testing.md": "aed8452031c6770c3762da1a0c9c9b2515fcfeaf8002ca89293c4b0879e2d936",
+    "docs/guide/testing.md": "c7fc0a4e66d85f78bcc73d8bab1a78bdf1b662046d50d515331a3f07751f7a86",
     "docs/research/claim-primitives.md": "5c716dc1aec9fb1a2344f7c29c211da6cd0f072308e73b491c86b49c178b9135",
     "docs/research/compact-equivalence-baseline.md": "770896c7a9b72efed7445b0d0de70c6e239b38c275e532a5ce82ec5313dd14d1",
     "docs/research/contract-interface-width.md": "f02cc060f21c0313b2fda3db06d5f9ddba5f3b0557a5a4a3c0e1edbd2e499815",
@@ -851,7 +851,7 @@
       "record": ".github/workflows/native-proofs.yml",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "6598a126d8f738471f7deaa8d9471b88af76fa66a28c89a9bb28115a4ff076d9"
+      "digest": "7c4e4f4a40e4fca1dcbfbc64a94bc13ce564d99a2df79f433e59c3a20ae29751"
     },
     {
       "record": "Noctium/Foreign.lean",
