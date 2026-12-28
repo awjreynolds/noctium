@@ -26,15 +26,6 @@ pub struct CompilerRecord {
 use crate::plan::diagnostics::AssertionDiagnostic;
 pub(crate) use crate::plan::diagnostics::AssertionSpan;
 
-impl AssertionDiagnostic {
-    pub(crate) fn describe(&self) -> String {
-        format!(
-            "{}:{}:{}: {}",
-            self.span.file, self.span.line, self.span.column, self.message
-        )
-    }
-}
-
 impl CompilerRecord {
     /// Select the record of one entrypoint from the bytes of `noctium.json`.
     pub fn from_metadata(metadata: &[u8], contract: &str, entrypoint: &str) -> Result<Self> {
