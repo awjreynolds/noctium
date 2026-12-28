@@ -52,6 +52,7 @@ SUPPORT = {
     "runtime/src/plan/continuation.rs": "289327e74eeb017fc9ce4bef3e5e3caf9fe9cda5a5fcc4ab68964743ab2f8499",
     "runtime/src/plan/diagnostics.rs": "4157e5d007bde7417633c54a5b11e1207cff61c7aada65076b54cfd663fe434c",
     "runtime/src/primitives.rs": "ade4f7f598901c69f96c5ef13e5fb77e04ccf3e4bd45fda0f05aae873c75e78a",
+    "runtime/src/private_config.rs": "aa21bdce9a33a31d7b16421b515b6bc9928a0a6b1d9c46f52cddbad09dba6367",
     "runtime/src/private_config_tests.rs": "61fe953ee8bf8b10942965d95dd6d86403d7c1ad4aa6a46bcb68bd606ff2fbfe",
     "runtime/src/shared_binding_tests.rs": "c406ccaec4db14aa37c10c48e89e3fffbcfc9511c82915b17290e513c312667a",
     "runtime/src/shielded_claim_tests.rs": "9897f704f896cd3d4f9661eb28e39d02768a2c6f5d8f32bfc4918aba2b87f0b7",

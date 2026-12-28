@@ -209,7 +209,7 @@ fn preview_call_activity<P: ProofKind<Db>>(
 struct DeploymentArguments {
     #[serde(
         rename = "state",
-        deserialize_with = "crate::deserialize_unique_config_map"
+        deserialize_with = "crate::private_config::deserialize_unique_config_map"
     )]
     arguments: BTreeMap<String, Json>,
 }

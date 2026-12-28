@@ -52,6 +52,7 @@ SUPPLEMENT = (
     "runtime/src/plan/continuation.rs",
     "runtime/src/plan/diagnostics.rs",
     "runtime/src/primitives.rs",
+    "runtime/src/private_config.rs",
     "runtime/src/private_config_tests.rs",
     "runtime/src/shared_binding_tests.rs",
     "runtime/src/shielded_claim_tests.rs",
