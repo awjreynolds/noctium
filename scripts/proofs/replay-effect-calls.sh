@@ -42,6 +42,11 @@ for module in "${contracts[@]}" proofs/EffectCalls proofs/HelperCalls proofs/Boo
   isolated_lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/oleans/$module.olean" "$module.lean" >&2
 done
+isolated_lean -D warningAsError=true --root=examples/Owned -o "$scratch/oleans/Contract.olean" \
+  examples/Owned/Contract.lean >&2
+isolated_lean -D warningAsError=true -o "$scratch/oleans/Proof.olean" \
+  examples/Owned/Proof.lean >&2
+isolated_lean -D warningAsError=true scripts/proofs/OwnedCalls.lean
 # No rewrite option appears here, so the files are what a user gets.
 for module in "${contracts[@]}" examples/StandardEvents; do
   emit "$module.lean" "$(basename "$module")"

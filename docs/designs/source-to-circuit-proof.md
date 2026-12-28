@@ -2,7 +2,7 @@
 
 Assessment of 28 December 2026 at `3791729fb`. Theorem statements were read in the source. The proofs were not rebuilt.
 
-**Answer.** The middle of the chain exists. For a contract that passes one executable check, a general theorem already runs in both directions from the typed program to the circuit bytes. An ordinary token does not pass that check yet, because it has no rule for `<=` or for `boolNot`. Both ends stay open: the text to the typed program, and Midnight's own code. We estimate 11 nights for a stated class of contracts and about 8 more for the stronger ends.
+**Answer.** The middle of the chain exists. For a contract that passes one executable check, a general theorem already runs in both directions from the typed program to the circuit bytes. An ordinary token does not pass that check yet, because it has no rule for `<=` or for `boolNot`. Both ends stay open: the text to the typed program, and Midnight's own code. We estimate 10 nights for a stated class of contracts and about 8 more for the stronger ends.
 
 ## 1. The chain today
 
@@ -17,9 +17,9 @@ Two proof families cover the middle, and their gaps differ.
 | Pruning | [`pruneEntrypoint_run`](../../Noctium/Passes.lean#L127), an equality | Every entrypoint | Nothing |
 | Other passes | [Range](../../Noctium/Verification/RangeDedupKernel.lean#L176) and [assertion](../../Noctium/Verification/RangeDedup.lean#L601) theorems on decoded rows. [`entrypoint_unshared`](../../Noctium/Verification/ReuseApartLedger.lean#L898) for reuse. | Rows that decode. Reuse needs a scope check and two evaluator laws. | No proof that every build meets the premises. The whole-call check reads the final rows, so it needs none of them. |
 | Typed program to ZKIR | [`accepted_entrypoint_run_sound`](../../Noctium/Verification/GenericStateAcceptedSoundness.lean#L30) and [`..._complete`](../../Noctium/Verification/GenericStateConverseCompleteness.lean#L299), rewrites off. For default files, [`checked_bytes_accepted_iff`](../../Noctium/Verification/ShippedGuardedCertificate.lean#L225). | Scalar cells and maps, at most 15 fields | The completeness theorem needs an entrypoint without conditions and returns. |
-| Same, whole call | [`iff_source`](../../proofs/EffectCallExact.lean#L419), [`decides`](../../proofs/EffectCallDecides.lean#L189) | [The listed effects](../compatibility/compositions.md#state-effects) with Native, Bool, UInt and Bytes32 | No theorem says that the check accepts what the compiler emits. |
+| Same, whole call | [`iff_source`](../../proofs/EffectCallExact.lean#L420), [`decides`](../../proofs/EffectCallDecides.lean#L189) | [The listed effects](../compatibility/compositions.md#state-effects) with Native, Bool, UInt and Bytes32 | No theorem says that the check accepts what the compiler emits. |
 | Typed program to Impact, in the circuit | [`effect_agrees`](../../proofs/EffectCallAgree.lean#L935), used by `iff_source` | Same effects. The rows carry the instruction fields that the ledger must run. | Nothing inside the class |
-| Typed program to Impact, plan file | [`iff_source`](../../proofs/ConfidentialTokenNativeExact.lean#L413) for token calls. [`fromBytes_nativePlanJson_agrees`](../../Noctium/Verification/ImpactPlanStatementAgreement.lean#L192) for scalar plans. | A ledger that encodes to 12 slots, or scalar plans that pass a match. [`accepted_builds`](../../proofs/EffectCallPlan.lean#L695) for the general family. | [Parts of the plan](../compatibility/compositions.md#plan-file) outside its operations |
+| Typed program to Impact, plan file | [`iff_source`](../../proofs/ConfidentialTokenNativeExact.lean#L413) for token calls. [`fromBytes_nativePlanJson_agrees`](../../Noctium/Verification/ImpactPlanStatementAgreement.lean#L192) for scalar plans. | A ledger that encodes to 12 slots, or scalar plans that pass a match. [`accepted_builds`](../../proofs/EffectCallPlan.lean#L1055) for the general family. | The state layout and constructor [in the plan](../compatibility/compositions.md#plan-file) |
 | Serialization | The checks parse the exact bytes with [`parseWithLimit`](../../Noctium/Verification/ArtifactBytes.lean#L135). No printer theorem is needed. | Files up to 256 KiB in the whole-call check | Rust reads the same tree and builds the right ledger program from the plan. |
 | Native semantics | None. See the assumptions. | | [`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) and finite runs |
 
@@ -70,8 +70,8 @@ So today no theorem relates any Owned circuit to its source. The gap is two miss
 | 3 | Owned from bytes to conservation. The source half is done. | None | An instance of `iff_source`, joined to `transferSound` and `mintSound` | The state encoding of the check matches `Sound` | 1 | The check refuses another part of the call. |
 | 4 | `umul`, Poseidon, hashes under a condition | As step 2, with `HashAgreement` as a new premise | None | Products near the field size do not wrap | 2 | A hash under a false condition needs another lowering. |
 | 5 | Put the check in the compiler | Move about 22,000 lines from `proofs/` to the library, free of token fixtures. Prove that `compileChecked = ok bytes` implies `iff_source`. | None. It runs in each build. | None hard | 3 | The check is slow on large calls. Its time was not measured. |
-| 6 | Plan file for the general machine. Done for the operations. | Cover the host conditions, declared reads and returns | None | The host condition of an assertion evaluates to true | 1 | A condition uses a private input that no rule covers. |
-| | **Typed program to both files, class C** | | | | **11** | |
+| 6 | Plan file for the general machine. Done for class C. | `accepted_builds` | None | Declared reads equal the public transcript | 0 | |
+| | **Typed program to both files, class C** | | | | **10** | |
 | 7 | Source text to typed program | An independent interpreter of the class C syntax | Compare with the elaborated contract by `rfl` | Name scope, implicit widths and the placement of conditions | 5 | It copies the elaborator's mistakes, or `rfl` is too slow. |
 | 8 | Kernel result for one file | None | Evaluate the check in the kernel | None. It is computation. | 3 | Time or memory. Compiled Lean then stays trusted. |
 
@@ -81,7 +81,7 @@ Steps 1 and 2 can run in parallel. After step 3 one real token has a full statem
 
 **What to leave out.** A theorem that the check accepts everything the lowerer emits. It needs an invariant for the whole caching lowerer and a proof that the parser inverts the JSON printer. We guess 15 nights or more. It would rule out a wrong refusal and add no safety.
 
-The nights are estimates. Only the source half of step 3 and the operations of step 6 were tried.
+The nights are estimates. Step 6 and the source half of step 3 are done. The others were not tried.
 
 ## 4. What the result would let us say
 

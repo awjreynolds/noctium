@@ -99,16 +99,20 @@ The statement covers the decoded circuit and a Lean model of the ledger instruct
 
 ### Plan file
 
-[`accepted_builds`](../../proofs/EffectCallPlan.lean#L695) covers the plan file (`*.impact.json`) of a call that passes `check` and `checkPlan`. When the circuit accepts, the plan gives exactly the ledger instructions that the circuit publishes, and they run from the entering state to the next state of the source call. [`called_builds`](../../proofs/EffectCallPlan.lean#L713) says the same for every successful source call. The program of a plan is defined as the instruction fields of its operations, evaluated by the source evaluator. The values are those of the source run, without the private inputs that the plan does not name.
+[`accepted_builds`](../../proofs/EffectCallPlan.lean#L1055) covers the plan file (`*.impact.json`) of a call that passes `check` and `checkPlan`. [`called_builds`](../../proofs/EffectCallPlan.lean#L1083) says the same for every successful source call. When the circuit accepts, a host that [follows the plan](../../proofs/EffectCallPlan.lean#L1030) gets this:
 
-`checkPlan` reads the scalar operations: index, push, read check, membership, insertion, removal, map size and emptiness, counters, List length, pop and reset, and events. It refuses records, coins, Merkle trees, context reads, calls to other contracts and hosted inputs. These parts of a plan are not covered:
+- Its operations are exactly the ledger instructions that the circuit publishes. They run from the entering state to the next state of the source call.
+- Its declared reads, in order and under their conditions, are the public transcript.
+- It tests the assertions of the source, in order. Each one holds.
+- Its returns are the returned fields, under the declared names.
 
-- The conditions that the host tests before it builds the program (`guards`).
-- The order and the conditions of the declared reads, and the declared returns.
-- The state layout, the contract name and the constructor.
-- That the Rust host reads and evaluates the plan as this definition says.
+The host evaluates the plan with the source evaluator. Its values are those of the source run. Private inputs that the plan does not name are left out. An assertion of an absent key uses the value false.
 
-[The replay](../../scripts/proofs/EffectCallPlanReplay.lean) checks 20 emitted plans. It refuses each copy with an exchanged, missing or repeated operation, a changed condition, or a changed operand.
+A test under a condition is checked to hold, but it is not compared with the assertion in the source. `checkPlan` reads the scalar operations: index, push, read check, membership, insertion, removal, map size and emptiness, counters, List length, pop and reset, and events. It refuses records, coins, Merkle trees, context reads, calls to other contracts and hosted inputs. The state layout, the contract name and the constructor in the plan are not covered. No theorem says that the Rust host follows the plan as this definition says.
+
+[The replay](../../scripts/proofs/EffectCallPlanReplay.lean) checks 19 emitted plans. It refuses each copy with an exchanged, missing or repeated part, a changed condition or a changed operand, in all four parts of the plan. It also requires the refusal of 10 plans with records.
+
+[Two theorems](../../scripts/proofs/OwnedCalls.lean) join this to the [Owned token](../guide/owner.md). They have the two checks as premises. The emitted Owned circuits do not pass `check` yet, so these theorems do not apply to them.
 
 [Twenty-six emitted entrypoints](../../proofs/EffectCalls.lean) instantiate the theorem with accepted and refused calls. A second [producer](../../tests/EffectCallInventory.lean) runs the check on every admitted effect and stored expression row. This replay checks both. No theorem shows that the check accepts everything the compiler emits. Acceptance is shown only for the 33 replayed entrypoints and for the inventory rows that cite these claims. For 33 emitted entrypoints, those twenty-six among them, it also requires the check to refuse each changed copy of the circuit. The [changes](../../scripts/proofs/EffectCallReplay.lean) are one removed row, one replaced entry of a row's `inputs` or `vals`, one removed wire guard, one changed operand of a Boolean row, one changed operand or width of a comparison, two different adjacent Impact rows exchanged, or one inserted row that the VM can refuse. The removals skip rows that change nothing: range checks on literals, assertions of the constant one, and repeats of an asserted comparison. Operands in other fields are not changed. An inserted row uses an input wider than one bit where the entrypoint has one. `pauseThenAssert` has none, so its inserted rows use only literals:
 
