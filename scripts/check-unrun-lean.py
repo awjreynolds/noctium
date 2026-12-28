@@ -50,6 +50,8 @@ PREPARED = {
         "native-proofs:native-row-checks", "scripts/proofs/replay-ticket-pair.py"),
     "scripts/proofs/EffectCallReplay.lean": (
         "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
+    "scripts/proofs/EffectCallPlanReplay.lean": (
+        "ci:assurance", "scripts/proofs/replay-effect-calls.sh"),
     "scripts/proofs/HelperLowering.lean": (
         "ci:assurance", "scripts/proofs/replay-helper-lowering.sh"),
     "scripts/proofs/ShippedOperations.lean": (

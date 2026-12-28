@@ -11,8 +11,6 @@ open OpenZeppelinPort.ConfidentialTokenNative
 open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
 open Lean (Json)
 
-/-! ### Reading an operand -/
-
 abbrev Types := List (String × Ty)
 
 def typed (ty : Ty) (e : Sigma Expr) : Except String (Expr ty) :=
@@ -115,8 +113,6 @@ def readExpr : Nat → Types → Json → Except String (Sigma Expr)
       | .poseidon2 domain left right =>
         return ⟨_, .poseidon2 (← decimal domain) (← typed .native (← here left))
           (← typed .native (← here right))⟩
-
-/-! ### Reading an operation -/
 
 structure Item where
   guard : Option (Expr .bool)
@@ -263,8 +259,6 @@ def readPlan (call : Entrypoint) (raw : Json) : Except String (List Item) := do
 def planItems (call : Entrypoint) (bytes : ArtifactBytes.Bytes) : Except String (List Item) :=
   (ArtifactBytes.parseWithLimit (1024 * 1024) bytes).bind (readPlan call)
 
-/-! ### The program of a plan -/
-
 def groupValue (ctx : EvalContext) (env : EvalEnv) (group : List (Expr .native)) :
     Option (List Scalar) :=
   group.mapM fun e => (e.eval ctx env).toOption.map scalar
@@ -284,8 +278,6 @@ def Item.program (ctx : EvalContext) (env : EvalEnv) (item : Item) :
 def program (ctx : EvalContext) (env : EvalEnv) (items : List Item) :
     Option (List (List Scalar)) :=
   (items.mapM (Item.program ctx env)).map List.flatten
-
-/-! ### The check -/
 
 /-- The wire of one instruction field. A Bool is published as zero or one. -/
 def partOf (steps : List Step) (Γ : Symbols) : Expr .native → Option Part
@@ -466,7 +458,6 @@ private theorem empty_value {ty : Ty} {e : Expr ty} (none_ : ty = .bytes 0)
   cases none_
   exact ⟨[], by simp [Expr.eval, Pure.pure, Except.pure]⟩
 
-/-- One limb of a located value is one of its two wires. -/
 private theorem limb_sound (modulus : ctx.modulus = Field.modulus)
     (rows : ∀ step ∈ steps, Holds ctx hash w step) {value : Expr (.bytes 32)} {v : List Nat}
     {hi lo a : Operand} {index : Nat} (known : value.eval ctx env = .ok v)
@@ -629,8 +620,6 @@ theorem fits_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨parts, ran, flat⟩ := Option.map_eq_some_iff.mp next
     rw [ran, eq, ← flat]
     rfl
-
-/-! ### The plan of a checked call -/
 
 /-- The names in the operands and conditions of a plan. -/
 def names (items : List Item) : List String := items.flatMap fun item =>

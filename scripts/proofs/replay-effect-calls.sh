@@ -30,7 +30,7 @@ emit examples/openzeppelin/ConfidentialToken.lean token
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/token"
 export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 # shellcheck source=scripts/proofs/mint-source-closure.sh
-source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallDecides \
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallPlan \
   examples.StandardEvents >&2
 
 mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
@@ -45,10 +45,13 @@ done
 # No rewrite option appears here, so the files are what a user gets.
 for module in "${contracts[@]}" examples/StandardEvents; do
   emit "$module.lean" "$(basename "$module")"
-  find "$scratch/$(basename "$module")" -name '*.zkir' -exec cp {} "$scratch/artifacts/" \;
+  find "$scratch/$(basename "$module")" \( -name '*.zkir' -o -name '*.impact.json' \) \
+    -exec cp {} "$scratch/artifacts/" \;
 done
-EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
-  -D warningAsError=true scripts/proofs/EffectCallReplay.lean
+for replay in EffectCallReplay EffectCallPlanReplay; do
+  EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
+    -D warningAsError=true "scripts/proofs/$replay.lean"
+done
 
 # Judge every admitted effect row of the composition inventory with the same check.
 isolated_lean -D Elab.async=false -D warningAsError=true \
