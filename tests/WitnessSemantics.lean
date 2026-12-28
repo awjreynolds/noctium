@@ -232,6 +232,41 @@ def changedInputRejected : Bool := Id.run do
 
 #guard changedInputRejected
 
+def incompleteInputRejected : Bool :=
+  match recordInvocation {} 4096 nativeContext cachedClaim "claim" (claimInputs.take 1)
+      claimInitialState claimGrants cacheLookupProvider with
+  | .error message => message == "original circuit input map is incomplete"
+  | .ok _ => false
+
+#guard incompleteInputRejected
+
+def replayWithChangedLookup (change : WitnessInvocation → WitnessInvocation) :
+    Except String ReplayReport := do
+  let source ← recordCachedClaim cacheLookupProvider
+  let tape := source.observation.tape.map fun event => if event.name == "lookup" then change event else event
+  replayInvocation {} 4096 nativeContext
+    {source with observation := {source.observation with tape}} claimInputs
+
+def changedBindings : List (String × (WitnessInvocation → WitnessInvocation)) := [
+  ("ordinal", fun event => {event with ordinal := 7}),
+  ("site", fun event => {event with site := event.site ++ "x"}),
+  ("name", fun event => {event with name := event.name ++ "x"}),
+  ("path", fun event => {event with path := event.path.drop 1}),
+  ("operation", fun event => {event with operation := event.operation ++ "x"}),
+  ("capability", fun event => {event with capability := event.capability ++ "x"}),
+  ("privateKey", fun event => {event with privateKey := some "other"}),
+  ("resultType", fun event => {event with resultType := .scalar .bool})]
+
+#guard (replayWithChangedLookup id).toOption.any (·.matchesRecordedSource)
+#guard changedBindings.filterMap (fun (field, change) =>
+  match replayWithChangedLookup change with
+  | .error "witness tape does not match the compiler call binding" => none
+  | _ => some field) == []
+#guard (replayWithChangedLookup fun event =>
+    {event with arguments := event.arguments.map fun _ => .scalar (.native 99)}).toOption.any fun report =>
+  !report.matchesRecordedSource && report.execution.result ==
+    .failure "native witness replay left unused invocation records"
+
 def pairType : Types.CompositeType := .structure "WitnessSemanticsTest.Pair"
 def pairProgram : Program := {
   composites := {structures := [{id := "WitnessSemanticsTest.Pair", fields := [
