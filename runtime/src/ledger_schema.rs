@@ -1,3 +1,4 @@
+pub(crate) mod operations;
 pub(crate) mod writes;
 pub(crate) mod collections;
 pub(crate) mod trees;
