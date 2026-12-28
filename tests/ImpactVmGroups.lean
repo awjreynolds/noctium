@@ -1,3 +1,4 @@
+import Lean
 import Noctium.Backend.Impact
 
 open Noctium Noctium.Backend.Impact
@@ -16,13 +17,23 @@ private def operations : List Op :=
    .mapIsEmpty 5 [] "empty", .merkleTreeIsFull 6 20 "full",
    .mapRemove 7 [.sized 1 (.native 8)], .listPopFront 8 [],
    .mintShielded (.bytesLiteral 32 (List.range 32)) (.uint (2^64-1) (2^64-1)),
-   .mintUnshielded (.bytesLiteral 32 (List.range 32)) (.uint (2^64-1) 1)]
+   .mintUnshielded (.bytesLiteral 32 (List.range 32)) (.uint (2^64-1) 1),
+   .emitEvent .paused (.bytesLiteral 0 []),
+   .merkleTreeCheckRoot 9 20 (.native 11) "matches",
+   .readCaller ⟨"present", "isContract", "contract", "user"⟩,
+   .claimContractCall (.bytesLiteral 32 (List.range 32))
+     (.bytesLiteral 32 ((List.range 32).map (· + 32))) (.native 13)]
+
+private def readResults : EvalEnv :=
+  [("empty", .bool true), ("full", .bool false), ("matches", .bool true),
+    ("present", .bool true), ("isContract", .bool true),
+    ("contract", .bytes 32 (List.range 32)), ("user", .bytes 32 (List.replicate 32 0))]
 
 def main : IO Unit := do
   let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "hash"}
   let groups := operations.flatMap Op.fieldGroups
   let result := groups.mapM fun group => group.mapM fun value => do
-    pure (toString (← value.eval ctx [("empty", .bool true), ("full", .bool false)]))
+    pure (toString (← value.eval ctx readResults))
   match result with
   | .ok values => IO.println (Lean.toJson values).compress
   | .error message => throw (IO.userError message)
@@ -74,3 +85,73 @@ private def encoded (value : Aligned) : Option Lean.Json :=
   let plan : Plan := {operations := [.checkpoint, .listReset 1 [], .mapRemove 7 [], .dup]}
   (plan.fields.mapM fun (field : Scalar) => field.eval ctx []).toOption ==
     some [0xff, 0x10, 1, 1, 1, 1, 0x11, 51, 0, 0, 1, 1, 8, 0, 0x91, 0x30]
+
+namespace WritableOpcodes
+
+open Lean Meta
+
+private def opcodeFamily (word : Nat) : Nat :=
+  if 0x30 ≤ word ∧ word < 0xff then word / 16 * 16 else word
+
+private partial def branches (term : Lean.Expr) : MetaM (Array Lean.Expr) := do
+  match term.headBeta with
+  | .mdata _ body => branches body
+  | .letE _ _ value body _ => branches (body.instantiate1 value)
+  | term =>
+    if term.isAppOfArity ``ite 5 then
+      return (← branches term.appFn!.appArg!) ++ (← branches term.appArg!)
+    if let some split ← matchMatcherApp? term then
+      let mut found := #[]
+      for alternative in split.alts, binders in split.altNumParams do
+        let mut body := alternative
+        for _ in [0:binders] do body := body.bindingBody!.instantiate1 (mkConst `bound)
+        found := found ++ (← branches (mkAppN body split.remaining))
+      return found
+    let .const name levels := term.getAppFn | return #[term]
+    unless (`Noctium.Backend.Impact).isPrefixOf (privateToUserName name) do return #[term]
+    let some value := (← getConstInfo name).value? | return #[term]
+    branches ((value.instantiateLevelParams (← getConstInfo name).levelParams levels).beta
+      term.getAppArgs)
+
+private partial def leastWord (term : Lean.Expr) : MetaM (Array Nat) := do
+  (← branches term).flatMapM fun term => do
+    if let some word := term.rawNatLit? then return #[word]
+    if term.isAppOfArity ``OfNat.ofNat 3 then return ← leastWord term.appFn!.appArg!
+    if term.isAppOfArity ``HAdd.hAdd 6 then return ← leastWord term.appFn!.appArg!
+    throwError "unread opcode {term}"
+
+private partial def firstWords (group : Lean.Expr) : MetaM (Array Nat) := do
+  (← branches group).flatMapM fun group => do
+    if group.isAppOfArity ``HAppend.hAppend 6 then return ← firstWords group.appFn!.appArg!
+    unless group.isAppOfArity ``List.cons 3 do throwError "unread opcode group {group}"
+    (← branches group.appFn!.appArg!).flatMapM fun word => do
+      unless word.isAppOfArity ``Noctium.Expr.native 1 do throwError "unread opcode word {word}"
+      leastWord word.appArg!
+
+private partial def groupWords (groups : Lean.Expr) : MetaM (Array Nat) := do
+  (← branches groups).flatMapM fun groups => do
+    if groups.isAppOfArity ``List.nil 1 then return #[]
+    if groups.isAppOfArity ``List.cons 3 then
+      return (← firstWords groups.appFn!.appArg!) ++ (← groupWords groups.appArg!)
+    if groups.isAppOfArity ``HAppend.hAppend 6 then
+      return (← groupWords groups.appFn!.appArg!) ++ (← groupWords groups.appArg!)
+    throwError "unread opcode groups {groups}"
+
+private def ordered (words : Array Nat) : List Nat :=
+  ((words.map opcodeFamily).toList.eraseDups).mergeSort
+
+private def compared : List Nat :=
+  ordered ((operations.flatMap Op.fieldGroups).filterMap fun
+    | .native word :: _ => some word
+    | _ => none).toArray
+
+run_meta do
+  let encoder := (← getConstInfo ``Op.fieldGroups).value!
+  let writable := ordered (← groupWords encoder.bindingBody!)
+  unless writable == compared do
+    throwError "the fixture lacks the opcodes {writable.filter (!compared.contains ·)}, \
+      and the encoder does not write {compared.filter (!writable.contains ·)}"
+  let families := compared.length
+  unless families == 31 do throwError "{families} opcode families, expected 31"
+
+end WritableOpcodes
