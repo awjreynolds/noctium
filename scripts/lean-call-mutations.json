@@ -22,16 +22,16 @@
     ["members == method.argumentFields", "_root_.Bool.true"],
     ["method.argumentNominalUInts.isEmpty", "_root_.Bool.true"],
     ["method.argumentFields.any (·.1 == name)", "_root_.Bool.true"],
-    ["supplied.any (·.1 == name)", "_root_.Bool.false"],
-    ["member.contains '.'", "_root_.Bool.false"]
+    ["supplied.any (·.1 == name)", "supplied.any (·.1 == name) && name.isEmpty"],
+    ["member.contains '.'", "member.contains '?'"]
   ]},
   {"prefix": "frontCallRecord", "module": "Frontend/Core", "suite": "GroupedCallArguments", "changes": [
     ["actual.argumentMembers == expected.argumentFields.map Prod.fst", "_root_.Bool.true"],
-    ["argumentGroup := $argumentGroup,", ""],
+    ["argumentGroup := $argumentGroup,", "argumentGroup := $(if argumentGroup.raw.isMissing then argumentGroup else resultGroup),"],
     ["method.argumentFields.zip sources", "method.argumentFields.zip sources.reverse"]
   ]},
   {"prefix": "planCallRecord", "module": "Backend/PlanJson", "suite": "GroupedCallArguments", "changes": [
-    ["!name.isEmpty", "Bool.true", "site.argumentGroup.all fun name => «HERE»"],
+    ["!name.isEmpty", "name != \"?\"", "site.argumentGroup.all fun name => «HERE»"],
     ["!site.arguments.isEmpty", "Bool.true"],
     ["uniqueNames (site.arguments.map (·.name))", "Bool.true"],
     ["Json.mkObj values", "toJson (values.map Prod.snd)", "if site.argumentGroup.isSome then «HERE»"]
