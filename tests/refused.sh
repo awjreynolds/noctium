@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+crash_reports="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/crash-reports.txt"
+
 refused() {
   local output=$1 errors=$2 status=0
   shift 2
@@ -8,7 +10,7 @@ refused() {
   else
     "$@" >"$output" 2>"$errors" || status=$?
   fi
-  if [[ $status == 1 ]] && ! grep -Fq 'Lean stopped with exit code' "$output" "$errors"; then
+  if [[ $status == 1 ]] && ! grep -Eqf "$crash_reports" "$output" "$errors"; then
     return 0
   fi
   cat "$output" "$errors" >&2

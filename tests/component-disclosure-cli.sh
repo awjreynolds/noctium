@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
@@ -25,20 +26,14 @@ assert.equal(relation.instructions.filter(instruction => instruction.op === 'pri
 assert.equal(relation.instructions.at(-1).op, 'output');
 JS
 
-if lake exe noctium compile tests/component-disclosure/unauthorized.lean --output "$scratch/unauthorized" > "$scratch/reject.log" 2>&1; then
-  cat "$scratch/reject.log" >&2
-  echo 'unauthorized component disclosure compiled' >&2
-  exit 1
-fi
+refused "$scratch/reject.log" "$scratch/reject.log" \
+  lake exe noctium compile tests/component-disclosure/unauthorized.lean --output "$scratch/unauthorized"
 grep -F "private parameter 'payload.balance'" "$scratch/reject.log" >/dev/null
 test ! -e "$scratch/unauthorized"
 
-if lake exe noctium compile tests/component-disclosure/unauthorized-private-state.lean \
-    --output "$scratch/private-state" > "$scratch/private-state-reject.log" 2>&1; then
-  cat "$scratch/private-state-reject.log" >&2
-  echo 'undisclosed private-state aggregate compiled' >&2
-  exit 1
-fi
+refused "$scratch/private-state-reject.log" "$scratch/private-state-reject.log" \
+  lake exe noctium compile tests/component-disclosure/unauthorized-private-state.lean \
+  --output "$scratch/private-state"
 grep -F "private-state read 'account.balance'" "$scratch/private-state-reject.log" >/dev/null
 test ! -e "$scratch/private-state"
 echo 'Component disclosure source compilation checks passed'

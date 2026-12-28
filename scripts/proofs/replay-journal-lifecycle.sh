@@ -34,7 +34,7 @@ for old, new in [
     (b"accept conflict DropJournal Conflicted", b"accept conflict DropJournal Committed"),
 ]:
     changed = traces.replace(old, new, 1)
-    if changed == traces or not subprocess.run(command, input=changed, capture_output=True).returncode:
+    if changed == traces or subprocess.run(command, input=changed, capture_output=True).returncode != 1:
         raise SystemExit("Missing or ineffective lifecycle negative control")
 print("Rejected changed retry, CAS issuance, crossed attempt and conflict projections.")
 PY

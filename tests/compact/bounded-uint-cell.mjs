@@ -5,6 +5,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { refused } from '../refused.mjs';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
@@ -93,7 +94,7 @@ try {
     { encoding: 'utf8' });
   assert.ifError(rejectCompact.error);
   const compactDiagnostic = rejectCompact.stderr + rejectCompact.stdout;
-  assert.ok(rejectCompact.status > 0, compactDiagnostic);
+  assert.equal(rejectCompact.status, 255, compactDiagnostic);
   assert.match(compactDiagnostic, /^Exception: NarrowedBoundedUintCell\.compact line 8 char 9:\s+expected right-hand side of = to have type Uint<0\.\.510> but received Uint<0\.\.511>\s*$/);
   assert.equal(existsSync(rejectCompactPath), false);
 
@@ -106,7 +107,7 @@ try {
     '--emit', 'ledger', '--output', rejectLeanPath], { cwd: root, encoding: 'utf8' });
   assert.ifError(rejectLean.error);
   const leanDiagnostic = rejectLean.stdout + rejectLean.stderr;
-  assert.equal(rejectLean.status, 1, leanDiagnostic);
+  refused(rejectLean, narrowLean);
   assert.ok(leanDiagnostic.includes(
     narrowLean + ':17:19: error: Noctium expression type mismatch; use an explicit narrowing cast',
   ), leanDiagnostic);

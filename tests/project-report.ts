@@ -21,7 +21,7 @@ function invoke(args: string[], reason?: string) {
   const log = result.stdout + result.stderr
   assert.doesNotMatch(log, /secure|verified|audited/i)
   if (reason) {
-    assert.equal(result.status, 1, log)
+    refused(result, args.join(" "))
     assert.ok(log.includes(reason), reason + " expected in " + log)
   } else assert.equal(result.status, 0, log)
   return log
@@ -67,6 +67,7 @@ function local() {
   writeFileSync(file("Contract.lean"), source)
   writeFileSync(file("Proofs.lean"), `import Contract
 import Noctium.Verification
+import { refused } from "./refused.mjs"
 open Noctium Noctium.Verification
 axiom premise : True
 theorem claim : True := premise

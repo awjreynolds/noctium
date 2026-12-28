@@ -1,7 +1,9 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -13,6 +15,19 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/check-unrun-lean.py"
 SPEC = importlib.util.spec_from_file_location("check_unrun_lean", SCRIPT)
 check = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(check)
+ROOT = check.ROOT
+CRASHES = [
+    "noctium: error: Lean stopped with exit code 139 in 'A.lean'.",
+    "noctium: error: tests failed in A/Tests.lean (Lean exit 139)",
+    "noctium: error: tests failed in A/Tests.lean (Lean exit 2)",
+    "lean failed with SIGSEGV",
+    "noctium failed with exit 139",
+]
+REFUSALS = [
+    "noctium: error: tests failed in A/Tests.lean (Lean exit 1)",
+    "noctium failed with exit 1",
+    "tsc failed with exit 2",
+]
 
 WORKFLOW = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
 
@@ -116,6 +131,95 @@ class UnrunLeanTests(unittest.TestCase):
         self.assertEqual(graph["tests/modules/User.lean"], {"Library": library})
         self.assertIn(("Library", library), check.jobs_for(sources, graph))
 
+    LEGAL = (
+        "module\n\n"
+        "import  examples.TwoSpaces\n"
+        "public meta import   tests.PublicMeta\n"
+        "  meta import all Indented -- why\n"
+        "import/- why -/examples.«Quoted-name»\n"
+        "import\n  proofs.NextLine\n"
+        "public import  Noctium.Core\n"
+        "import   Noctium.Deep.B\n"
+        "import Lean\n\n"
+        "/-\nimport examples.InComment\n-/\n"
+    )
+
+    def test_each_legal_import_is_followed(self):
+        local = {
+            "examples.TwoSpaces": "examples/TwoSpaces.lean",
+            "tests.PublicMeta": "tests/PublicMeta.lean",
+            "Indented": "tests/Indented.lean",
+            "examples.Quoted-name": "examples/Quoted-name.lean",
+            "proofs.NextLine": "proofs/NextLine.lean",
+        }
+        files = dict.fromkeys([*local.values(), "examples/InComment.lean"], "")
+        _, graph = self.unrun({"tests/User.lean": self.LEGAL, **files})
+        self.assertEqual(graph["tests/User.lean"], local)
+        jobs = check.jobs_for(["tests/User.lean"], graph)
+        self.assertEqual(jobs[("tests.User", "tests/User.lean")], set(local.items()))
+        self.assertEqual(set(jobs), {("tests.User", "tests/User.lean"), *local.items()})
+        with mock.patch.object(check, "ROOT", self.root):
+            modules = check.imported_modules({source for _, source in jobs})
+        self.assertEqual(modules, ["Noctium.Core", "Noctium.Deep.B"])
+
+    def test_an_import_that_lean_does_not_read_is_refused(self):
+        for text, reason in [
+            ("import examples.Tab\t\n", "tabs are not allowed"),
+            ("public import examples.NoModule\n", "cannot use 'public'"),
+            ("import 5\n", "expected identifier"),
+        ]:
+            with self.subTest(text=text), self.assertRaisesRegex(
+                    ValueError, rf"tests/Bad\.lean:1:\d+: .*{reason}"):
+                self.unrun({"tests/Bad.lean": text})
+
+    def test_an_incomplete_answer_of_lean_is_refused(self):
+        (self.root / "A.lean").write_text("")
+        answer = '{"errors": [], "result": {"imports": []}}'
+        for commands, reason in [
+            (f"echo '{{\"imports\": [{answer}]}}'\nexit 0\n", None),
+            (f"echo '{{\"imports\": [{answer}]}}'\nkill -SEGV $$\n", "exit code -11"),
+            ("echo '{\"imports\": []}'\nexit 0\n", "answered for 0 of 1 files"),
+        ]:
+            self.lean_that(commands)
+            path = os.pathsep.join([str(self.root), os.environ["PATH"]])
+            with self.subTest(reason=reason), mock.patch.dict(os.environ, {"PATH": path}):
+                if reason is None:
+                    self.assertEqual(check.read_imports(self.root, ["A.lean"]), {"A.lean": ()})
+                    continue
+                with self.assertRaisesRegex(ValueError, reason):
+                    check.read_imports(self.root, ["A.lean"])
+
+    def test_an_import_that_a_tab_hides_from_the_reader_fails_in_lean(self):
+        for text in ("import\texamples.Tab\n", "import \texamples.Tab\n"):
+            with self.subTest(text=text), mock.patch.dict(os.environ, {"LEAN_PATH": ""}):
+                (self.root / "Tab.lean").write_text(text)
+                source = str(self.root / "Tab.lean")
+                run = subprocess.run(["lean", source], cwd=ROOT, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT, text=True)
+                self.assertIn("tabs are not allowed", run.stdout)
+                self.assertIsNotNone(check.problem(source, run.returncode, run.stdout, []))
+
+    def test_a_missing_local_module_stops_the_run_before_it_starts(self):
+        source = "tests/SweepMissingImport.lean"
+        (ROOT / source).write_text("import  examples.NotHere\n")
+        self.addCleanup((ROOT / source).unlink)
+        with self.assertRaisesRegex(SystemExit, f"{source} imports examples.NotHere"):
+            self.main(source)
+
+    def test_the_code_rules_read_the_same_imports_as_lean(self):
+        files = [name for name in check.repository_files(ROOT) if name.endswith(".lean")]
+        read = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))["read"]
+        with mock.patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
+            from code_rules.lean_coupling import imports
+        ours = {name: [module for _, module in imports(name, (ROOT / name).read_text())
+                       if module != "Init"] for name in files}
+        lean = {name: list(modules) for name, modules in read(ROOT, files).items()}
+        self.assertEqual({name: (ours[name], lean[name]) for name in files
+                          if ours[name] != lean[name]}, {})
+        (self.root / "User.lean").write_text(self.LEGAL)
+        self.assertEqual([module for _, module in imports("User.lean", self.LEGAL)],
+                         list(read(self.root, ["User.lean"])["User.lean"]))
+
     def test_project_libraries_are_local(self):
         libraries = set()
         for parent in ("tests/ReplayPrivate", "tests/ReplayCollections", "examples/Token"):
@@ -151,22 +255,14 @@ class UnrunLeanTests(unittest.TestCase):
         )
         self.assertTrue(list((check.ROOT / check.EXERCISES).glob("*.lean")))
 
-    def unresolved(self, graph, root):
-        libraries = ("Noctium", "Lean", "LeanExport", "Std", "Init", "Lake")
-        return {
-            (name, module)
-            for name in check.every(graph)
-            for module in check.IMPORT.findall((root / name).read_text())
-            if module not in graph[name] and module.split(".")[0] not in libraries
-        }
-
     def test_the_sweep_finds_every_import_of_a_file_it_compiles_alone(self):
         files = check.repository_files(check.ROOT)
         graph = check.imports(check.ROOT, {name for name in files if name.endswith(".lean")})
-        self.assertEqual(self.unresolved(graph, check.ROOT), set())
+        self.assertEqual(check.unresolved(check.ROOT, graph, check.every(graph)), [])
         _, graph = self.unrun({"tests/exercises/New.lean": "import LooseQuota\n",
                                "tests/exercises/start/LooseQuota.lean": ""})
-        self.assertEqual(self.unresolved(graph, self.root), {("tests/exercises/New.lean", "LooseQuota")})
+        self.assertEqual(check.unresolved(self.root, graph, set(graph)), [
+            "tests/exercises/New.lean imports LooseQuota, which is no file here"])
 
     def test_a_prepared_file_needs_a_job_that_still_compiles_it(self):
         workflow = "jobs:\n  lean:\n    steps:\n      - run: %s\n"
@@ -284,20 +380,48 @@ class UnrunLeanTests(unittest.TestCase):
                     self.assertIn("why\n", errors)
                     self.assertIn(f"expected a refusal with exit code 1, got {status}:", errors)
 
-    def test_the_shell_helper_sees_a_crash_that_noctium_reports(self):
-        line = "noctium: error: Lean stopped with exit code 139 in 'A.lean'."
-        for stream in ("", " >&2"):
-            for apart in (False, True):
-                with self.subTest(stream=stream, apart=apart):
-                    report = f'echo why\necho "{line}"{stream}\nexit 1\n'
-                    self.assertEqual(self.refused(report, apart)[:2], (1, ""))
+    def python_helper(self, code, out, errors):
+        refused = runpy.run_path(str(ROOT / "tests/refused.py"))["refused"]
+        return refused(subprocess.CompletedProcess([], code, out, errors))
 
-    def test_noctium_still_reports_a_crash_with_the_words_the_runners_look_for(self):
-        source = (check.ROOT / "Noctium/Cli.lean").read_text()
-        for runner in ("tests/refused.sh", "tests/cost-limits.py"):
-            with self.subTest(runner=runner):
-                self.assertIn("Lean stopped with exit code", (check.ROOT / runner).read_text())
+    def javascript_helper(self, code, out, errors):
+        run = {"status": code if code >= 0 else None, "stdout": out, "stderr": errors}
+        program = ("const { refused } = await import(process.argv[1]);"
+                   "try { refused(JSON.parse(process.argv[2]), 'why') }"
+                   " catch (error) { if (error.code !== 'ERR_ASSERTION') throw error;"
+                   " process.exit(1) }")
+        done = subprocess.run(["node", "--input-type=module", "-e", program,
+                               str(ROOT / "tests/refused.mjs"), json.dumps(run)],
+                              capture_output=True, text=True)
+        self.assertEqual(done.stderr, "")
+        return done.returncode == 0
+
+    def shell_helper(self, code, out, errors):
+        for name, text in (("out-text", out), ("err-text", errors)):
+            (self.root / name).write_text(text)
+        end = f"exit {code}" if code >= 0 else f"kill -{-code} $$"
+        return self.refused(f"cat out-text\ncat err-text >&2\n{end}\n", True)[0] == 0
+
+    def test_each_helper_sees_a_crash_that_noctium_reports(self):
+        for helper in (self.shell_helper, self.python_helper, self.javascript_helper):
+            for code in (0, 2, 139, -11):
+                with self.subTest(helper=helper.__name__, code=code):
+                    self.assertFalse(helper(code, "why\n", ""))
+            for line in ["", *REFUSALS]:
+                with self.subTest(helper=helper.__name__, line=line):
+                    self.assertTrue(helper(1, "why\n", line + "\n"))
+                    self.assertTrue(helper(1, "why\n" + line + "\n", ""))
+            for line in CRASHES:
+                with self.subTest(helper=helper.__name__, line=line):
+                    self.assertFalse(helper(1, "why\n", line + "\n"))
+                    self.assertFalse(helper(1, "why\n" + line + "\n", ""))
+
+    def test_our_programs_still_report_a_crash_in_words_that_the_helpers_know(self):
+        source = (ROOT / "Noctium/Cli.lean").read_text()
         self.assertIn("Lean stopped with exit code {result.exitCode}", source)
+        self.assertIn("(Lean exit {result.exitCode})", source)
+        report = (ROOT / "scripts/project-report.ts").read_text()
+        self.assertIn('" failed with " + (signal ?? "exit " + status)', report)
 
     def main(self, *arguments):
         with (mock.patch.object(check, "check", return_value=0) as called,

@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { refused } from '../refused.mjs';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
@@ -87,8 +88,8 @@ try {
     writeFileSync(join(root, leanFile), item.lean);
     const compactRejected = run(compactc, ['--feature-ledger-10', '--skip-zk', compactFile, compactRejectedOut]);
     const nativeRejected = run('lake', nativeArgs(leanFile, nativeRejectedOut));
-    assert.notEqual(compactRejected.status, 0);
-    assert.equal(nativeRejected.status, 1);
+    assert.equal(compactRejected.status, 255);
+    refused({ ...nativeRejected, stdout: nativeRejected.output, stderr: '' }, item.name);
     assert.equal(existsSync(join(root, compactRejectedOut, 'contract/index.js')), false);
     assert.equal(existsSync(join(root, nativeRejectedOut, 'MutualHelperRecursion.run.zkir')), false);
     const expected = baseline.diagnostics[index];

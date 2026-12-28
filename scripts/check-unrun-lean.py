@@ -38,6 +38,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
+read_imports = runpy.run_path(str(ROOT / "scripts/lean_imports.py"))["read"]
 EXPECTED = Path("tests/lean-expected-failures.json")
 CHECKED = ("tests/", "proofs/", "examples/", "scripts/", "sdk/")
 NOT_RUNNERS = {"scripts/check-unrun-lean.py"}
@@ -115,7 +116,7 @@ CELL_WARNINGS = {
 }
 SOURCE = re.compile(r"[\w./-]+\.lean\b")
 MODULE = re.compile(r"(?<![\w./])(?:tests|proofs|examples|scripts)(?:\.\w+)+")
-IMPORT = re.compile(r"^(?:public )?import ([\w.]+)", re.MULTILINE)
+LIBRARIES = {"Noctium", "Lean", "LeanExport", "Std", "Init", "Lake"}
 COMMENT = re.compile(r"^\s*(?:#|//).*$", re.MULTILINE)
 ERROR = re.compile(r"^\S+:\d+:\d+: error(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
 WARNING = re.compile(r"^\S+:\d+:\d+: warning(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
@@ -138,9 +139,9 @@ def imports(root: Path, lean: set[str]) -> dict[str, dict[str, str]]:
     were the root.
     """
     found = {}
-    for source in lean:
+    for source, modules in read_imports(root, sorted(lean)).items():
         local = {}
-        for module in IMPORT.findall((root / source).read_text()):
+        for module in modules:
             path = module.replace(".", "/") + ".lean"
             for candidate in (path, "tests/" + path, str(Path(source).parent / path)):
                 if candidate in lean and not candidate.startswith("Noctium"):
@@ -148,6 +149,16 @@ def imports(root: Path, lean: set[str]) -> dict[str, dict[str, str]]:
                     break
         found[source] = local
     return found
+
+
+def unresolved(root: Path, graph: dict[str, dict[str, str]], sources: set[str]) -> list[str]:
+    """Name each import that is no library and no file here, which an old module file would hide."""
+    return [
+        f"{source} imports {module}, which is no file here"
+        for source, modules in read_imports(root, sorted(sources)).items()
+        for module in modules
+        if module not in graph[source] and module.split(".")[0] not in LIBRARIES
+    ]
 
 
 def runners(root: Path) -> list[str]:
@@ -293,7 +304,7 @@ def library_modules(files: list[str]) -> list[str]:
 
 def imported_modules(sources: set[str]) -> list[str]:
     """Name the library modules that these files import."""
-    found = {name for source in sources for name in IMPORT.findall((ROOT / source).read_text())}
+    found = {name for names in read_imports(ROOT, sorted(sources)).values() for name in names}
     return sorted(name for name in found if name.split(".")[0] == "Noctium")
 
 
@@ -394,9 +405,12 @@ def main() -> int:
         return 0
     started = time.monotonic()
     jobs = jobs_for(sources, graph)
+    compiled = {source for _, source in jobs}
+    if missing := unresolved(ROOT, graph, compiled):
+        raise SystemExit("\n".join(missing))
     modules = library_modules(files)
     if args.files:
-        modules = imported_modules({source for _, source in jobs})
+        modules = imported_modules(compiled)
     failures = check(jobs, expected, args.jobs, modules)
     print(
         f"{len(sources)} Lean files checked, {len(set(expected) & set(sources))} expected to fail, "

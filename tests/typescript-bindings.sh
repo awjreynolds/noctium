@@ -157,9 +157,8 @@ if "$native"; then
   node dist/inspect-native.mjs
 fi
 cp renamed/bindings/typescript/*.ts src/
-if check --module NodeNext --noEmit > stale.log; then
-  echo "stale caller accepted" >&2
-  exit 1
-fi
+stale_status=0
+check --module NodeNext --noEmit > stale.log || stale_status=$?
+[[ $stale_status == 1 || $stale_status == 2 ]]
 grep -Fq 'allowCall' stale.log
 echo 'Generated binding checks passed, including stale caller rejection.'

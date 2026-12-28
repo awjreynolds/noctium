@@ -1,6 +1,28 @@
-"""Wrong and right ways to test a refusal, with the hits of the code rules."""
+"""Tests that prove nothing and right ones beside them, with the hits of the code rules."""
 
 REFUSALS = {
+    "runtime/tests/name.rs": (
+        "#[test]\nfn a_finalized_call() { FakeChain::new(); }\n"
+        '#[test]\n#[ignore = "b"]\nfn it_runs_on_localnet() { LedgerState::new("local"); }\n'
+        "#[tokio::test]\nasync fn a_node_answers() { serve(chain); }\n"
+        "#[test]\nfn the_ledger_refuses() { FakeChain::new(); }\n",
+        {"ledger-name": 4},
+    ),
+    "runtime/tests/outcome.rs": (
+        "fn a() {\n    if let Ok(b) = c() { assert!(d(b).is_err()); }\n"
+        "    if let Err(b) = c() { refused_in(b); }\n    match c() {\n        Err(_) => {}\n"
+        "        Ok(b) => assert_eq!(b, 1),\n    }\n"
+        "    match c() { Ok(b) => { refused(b); } Err(..) => (), }\n}\n",
+        {"either-outcome": 4},
+    ),
+    "sdk/skip.test.mjs": (
+        "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\n",
+        {"skipped-test": 3},
+    ),
+    "sdk/skip.test.ts": (
+        "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\ndescribe.todo('g')\n",
+        {"skipped-test": 4},
+    ),
     "sdk/refuse.test.mjs": (
         "assert.throws(() => a())\nawait assert.rejects(b)\nassert.throws(c, TypeError, 'd')\n"
         "assert.throws(c, 'd')\nassert.rejects(c, `d ${e}`)\nassert.rejects(c, 'd' + e)\n"

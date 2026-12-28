@@ -103,7 +103,7 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
              "--validate-profile", "--private-claim-ledger-sha256", ""],
             capture_output=True, text=True,
         )
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("profile validation cannot replace", result.stderr)
 
     def test_rejects_output_alias_of_input_before_replay(self):
@@ -119,7 +119,7 @@ class PrivateClaimLedgerDependencyTests(unittest.TestCase):
                  "--private-claim-ledger-sha256", PIN],
                 capture_output=True, text=True,
             )
-            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.returncode, 1)
             self.assertIn("input record cannot be the report output", result.stderr)
             self.assertEqual(path.read_bytes(), PATH.read_bytes())
 

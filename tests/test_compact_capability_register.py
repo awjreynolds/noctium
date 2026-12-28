@@ -62,7 +62,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
                         feature[fault] = "verified" if fault == "equivalence" else "Both paths accept nonzero padding."
                     self.write_matrix(matrix)
                     result = self.run_checker(self.matrix_path)
-                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.returncode, 1)
                     self.assertIn("nonzero padding", result.stdout + result.stderr)
 
     def test_contract_features_keep_their_source_cases(self):
@@ -135,7 +135,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("baseline pin mismatch: featureToolchain", result.stdout + result.stderr)
 
     def test_duplicate_case_id_is_rejected(self):
@@ -145,7 +145,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(f"duplicate case ID: {case_id}", result.stdout + result.stderr)
 
     def test_missing_observed_evidence_file_is_rejected(self):
@@ -157,7 +157,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(f"missing evidence file for {case['id']}: {reference}",
                       result.stdout + result.stderr)
 
@@ -173,7 +173,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(
             f"missing case evidence for {case['id']}: ZK",
             result.stdout + result.stderr,
@@ -186,7 +186,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(
             f"case status contradicts oracle outcome for {case['id']}",
             result.stdout + result.stderr,
@@ -201,7 +201,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.write_matrix(matrix)
 
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(
             "upstream-open case under verified row: LIST-HEAD-SECP256K1-SCALAR",
             result.stdout + result.stderr,
@@ -214,7 +214,7 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
             row[key] = value(row[key]) if callable(value) else value
         self.write_matrix(matrix)
         result = self.run_checker(self.matrix_path)
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(message, result.stderr)
 
     def test_old_targets_fail_for_distinct_reasons_on_features_and_cited_programs(self):

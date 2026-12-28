@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { refused } from '../refused.mjs';
 
 const [compactc, runtimePath, noctium] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
@@ -39,7 +40,7 @@ try {
     writeFileSync(narrowerSource, sourceText.replace(type, `Uint<0..${rejectedBound}>`));
     const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', narrowerSource, join(scratch, operation)],
       { encoding: 'utf8' });
-    assert.notEqual(rejected.status, 0, `Uint<0..${rejectedBound}> must reject the Uint<8> ${operation}`);
+    assert.equal(rejected.status, 255, `Uint<0..${rejectedBound}> must reject the Uint<8> ${operation}`);
     assert.ok((rejected.stderr + rejected.stdout).includes(`actual return type ${type}`),
       rejected.stderr || rejected.stdout);
   }
@@ -56,7 +57,7 @@ try {
   const narrowedHelperCompile = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', narrowedHelperSource,
     narrowedHelperOutput], { encoding: 'utf8' });
   const narrowedHelperDiagnostic = narrowedHelperCompile.stderr + narrowedHelperCompile.stdout;
-  assert.ok(narrowedHelperCompile.status > 0,
+  assert.equal(narrowedHelperCompile.status, 255,
     'Uint<0..510> helper parameter must reject the Uint<0..511> addition argument');
   assert.equal(existsSync(join(narrowedHelperOutput, 'contract/index.js')), false);
   assert.match(narrowedHelperDiagnostic,
@@ -68,7 +69,7 @@ try {
   ]) {
     const rejected = spawnSync(compactc, ['--feature-ledger-10', '--skip-zk', join(root, 'tests/compact', fixture),
       join(scratch, fixture.replace(/\.compact$/, ''))], { encoding: 'utf8' });
-    assert.notEqual(rejected.status, 0, `${fixture} must be rejected`);
+    assert.equal(rejected.status, 255, `${fixture} must be rejected`);
     assert.match(rejected.stderr + rejected.stdout, diagnostic);
   }
 
@@ -135,7 +136,7 @@ try {
         '--target', 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json',
         '--emit', 'ledger', '--output', leanOutput], { cwd: root, encoding: 'utf8' });
       assert.ifError(compile.error);
-      assert.equal(compile.status, 1, compile.stderr || compile.stdout);
+      refused(compile, leanSource);
       assert.equal(existsSync(leanOutput), false);
       return compile.stdout + compile.stderr;
     };

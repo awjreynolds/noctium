@@ -8,6 +8,7 @@ import importlib
 import io
 import json
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -22,7 +23,7 @@ CARGO = importlib.import_module("code_rules.cargo")
 RUNS = importlib.import_module("code_rules.run_records")
 WITHDRAWALS = importlib.import_module("code_rules.withdrawn_rows")
 REPLAY_WITHDRAWALS = importlib.import_module("code_rules.replay_withdrawals")
-REFUSALS = importlib.import_module("refusal_rule_examples").REFUSALS
+REFUSALS = runpy.run_path(str(ROOT / "tests/refusal_rule_examples.py"))["REFUSALS"]
 NATIVE_ROWS = importlib.import_module("code_rules.native_rows")
 LEAN = importlib.import_module("code_rules.lean")
 SOURCES = importlib.import_module("code_rules.sources")
@@ -36,6 +37,8 @@ def pin(text: str) -> str:
     """Write a script that pins the digest of a text."""
     return f'REPORT = "{hashlib.sha256(text.encode()).hexdigest()}"\n'
 
+
+RUNS_LEAN = re.compile(r"(?<!\.)\b(?:lake|lean|noctium)\b")
 
 REFUSED = {
     **REFUSALS,
@@ -122,20 +125,6 @@ REFUSED = {
         {"finality-height": 1},
     ),
     "runtime/src/comment.rs": ("// why\n/* a */\nfn a() {} //// b\n", {"comment": 3}),
-    "runtime/tests/outcome.rs": (
-        "fn a() {\n    if let Ok(b) = c() { assert!(d(b).is_err()); }\n"
-        "    if let Err(b) = c() { refused_in(b); }\n    match c() {\n        Err(_) => {}\n"
-        "        Ok(b) => assert_eq!(b, 1),\n    }\n"
-        "    match c() { Ok(b) => { refused(b); } Err(..) => (), }\n}\n",
-        {"either-outcome": 4},
-    ),
-    "runtime/tests/name.rs": (
-        "#[test]\nfn a_finalized_call() { FakeChain::new(); }\n"
-        '#[test]\n#[ignore = "b"]\nfn it_runs_on_localnet() { LedgerState::new("local"); }\n'
-        "#[tokio::test]\nasync fn a_node_answers() { serve(chain); }\n"
-        "#[test]\nfn the_ledger_refuses() { FakeChain::new(); }\n",
-        {"ledger-name": 4},
-    ),
     "scripts/features.sh": (
         "#!/bin/sh\ncargo build --features gone,lost\ncargo build --features=gone\n"
         "features=gone\necho $features\n",
@@ -259,14 +248,6 @@ REFUSED = {
     ),
     "sdk/b.mjs": ("export function a() {\n  /** B. */\n  return 1\n}\n", {"private-doc": 1}),
     "sdk/c.mjs": ("import {createCircuitContext} from 'runtime'\n", {"stand-in": 1}),
-    "sdk/skip.test.mjs": (
-        "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\n",
-        {"skipped-test": 3},
-    ),
-    "sdk/skip.test.ts": (
-        "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\ndescribe.todo('g')\n",
-        {"skipped-test": 4},
-    ),
     "scripts/a.py": (
         '#!/usr/bin/env python3\n"""A."""\n# why\na = 1  # noqa: F401\n'
         'b = 2  # type: ignore\n"""c"""\n',
@@ -552,6 +533,18 @@ class Rules(unittest.TestCase):
         for name, (_, expected) in REFUSED.items():
             with self.subTest(name):
                 self.assertEqual(found.get(name, {}), expected)
+
+    def test_no_runner_of_lean_takes_a_crash_for_a_refusal(self):
+        known = json.loads((ROOT / "scripts/code_rules/known-hits.json").read_text())
+        excused = [path for path, rules in known.items() if "crash-as-refusal" in rules]
+        self.assertTrue(excused)
+        self.assertEqual([path for path in excused
+                          if RUNS_LEAN.search((ROOT / path).read_text())], [])
+
+    def test_the_tests_load_from_the_root_of_the_repository(self):
+        command = [sys.executable, "-B", "-c", "import tests.test_code_rules"]
+        run = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual((run.returncode, run.stderr), (0, ""))
 
     def test_good_examples_are_accepted(self):
         self.assertEqual(example_hits(ACCEPTED), {})

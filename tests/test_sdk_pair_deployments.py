@@ -80,7 +80,7 @@ class PairDeployments(unittest.TestCase):
             self.assertNotEqual((copy / key).read_bytes(), right_key)
             (copy / key).write_bytes(right_key)
             result = subprocess.run([self.cli, "verify", copy, left["manifestSha256"]], capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.returncode, 1)
             self.assertIn(b"digest_mismatch", result.stdout + result.stderr)
 
 

@@ -4,6 +4,8 @@ import runpy
 import subprocess
 from tempfile import TemporaryDirectory
 
+from refused import refused
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / ".lake/build/bin/noctium"
 TARGET = runpy.run_path(str(ROOT / "scripts/cargo_target.py"))["use_checkout_target"](ROOT)
@@ -20,7 +22,7 @@ def check(*args, calls=None, refusal=None):
     if refusal is None:
         assert result.returncode == 0, output
     else:
-        assert result.returncode == 1 and refusal in output, output
+        assert refused(result) and refusal in output, output
     return output
 
 

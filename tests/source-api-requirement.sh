@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -34,10 +35,8 @@ cmp "$scratch/supported/$relation" "$scratch/unspecified/$relation"
 } > "$scratch/Independent.lean"
 "$cli" check "$scratch/Independent.lean" --target "$selected"
 sed 's/midnight-ledger-10-zkir-4.0.0-rc.2/unknown-profile/' "$scratch/Independent.lean" > "$scratch/Unknown.lean"
-if "$cli" check "$scratch/Unknown.lean" --target "$selected" > "$scratch/target-rejected" 2>&1; then
-  echo 'matching source API requirement bypassed the native target requirement' >&2
-  exit 1
-fi
+refused "$scratch/target-rejected" "$scratch/target-rejected" \
+  "$cli" check "$scratch/Unknown.lean" --target "$selected"
 grep -F "unknown Noctium source target requirement 'unknown-profile'" \
   "$scratch/target-rejected" > /dev/null
 
@@ -45,20 +44,15 @@ for operation in check compile; do
   args=()
   if [[ "$operation" == compile ]]; then args+=(--output "$scratch/rejected"); fi
   sed 's/0.1.0/0.2.0/' "$source" > "$scratch/Incompatible.lean"
-  if "$cli" "$operation" "$scratch/Incompatible.lean" "${args[@]}" \
-      > "$scratch/$operation-rejected" 2>&1; then
-    echo "incompatible source API requirement passed $operation" >&2
-    exit 1
-  fi
+  refused "$scratch/$operation-rejected" "$scratch/$operation-rejected" \
+    "$cli" "$operation" "$scratch/Incompatible.lean" "${args[@]}"
   grep -F "requires source API" "$scratch/$operation-rejected" > /dev/null
 done
 test ! -e "$scratch/rejected"
 
 sed 's/0.1.0/not-a-version/' "$source" > "$scratch/Malformed.lean"
-if "$cli" check "$scratch/Malformed.lean" > "$scratch/malformed" 2>&1; then
-  echo 'malformed source API requirement passed check' >&2
-  exit 1
-fi
+refused "$scratch/malformed" "$scratch/malformed" \
+  "$cli" check "$scratch/Malformed.lean"
 grep -F 'invalid Noctium source API requirement' "$scratch/malformed" > /dev/null
 
 mkdir -p "$scratch/imports"
@@ -83,18 +77,13 @@ noctium_circuit importedSourceApiMismatch where
   output result : Native := 7
 end
 LEAN
-if env LEAN_PATH="$lean_path" "$cli" check "$scratch/Imported.lean" \
-    > "$scratch/imported-mismatch" 2>&1; then
-  echo 'incompatible source API requirement passed check' >&2
-  exit 1
-fi
+refused "$scratch/imported-mismatch" "$scratch/imported-mismatch" \
+  env LEAN_PATH="$lean_path" "$cli" check "$scratch/Imported.lean"
 grep -F "Noctium module 'Pinned' requires source API '>=0.2.0'" \
   "$scratch/imported-mismatch" > /dev/null
-if env LEAN_PATH="$lean_path" "$cli" compile "$scratch/Imported.lean" \
-    --output "$scratch/imported-rejected" > "$scratch/imported-compile-mismatch" 2>&1; then
-  echo 'incompatible imported source API requirement passed compile' >&2
-  exit 1
-fi
+refused "$scratch/imported-compile-mismatch" "$scratch/imported-compile-mismatch" \
+  env LEAN_PATH="$lean_path" "$cli" compile "$scratch/Imported.lean" \
+  --output "$scratch/imported-rejected"
 grep -F "Noctium module 'Pinned' requires source API '>=0.2.0'" \
   "$scratch/imported-compile-mismatch" > /dev/null
 test ! -e "$scratch/imported-rejected"

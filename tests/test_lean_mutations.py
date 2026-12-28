@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -52,6 +53,16 @@ class LeanMutationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "invalid mutation context"):
                     mutate("Example", "x", "y", context)
 
+    def free_space(self, free):
+        usage = SimpleNamespace(free=free)
+        return patch.dict(catalog["lean"].__globals__,
+                          {"shutil": SimpleNamespace(disk_usage=lambda _: usage)})
+
+    def test_a_full_disk_stops_the_run_before_lean_starts(self):
+        with (self.free_space(59 * 2**30), patch.dict(os.environ, {"PATH": ""}),
+              self.assertRaisesRegex(RuntimeError, "less than 60 GiB free")):
+            catalog["lean"]("tests/Claim.lean")
+
     def test_a_crash_is_no_detected_fault(self):
         error = "tests/Claim.lean:1:0: error: Expression"
         with tempfile.TemporaryDirectory() as directory:
@@ -60,7 +71,8 @@ class LeanMutationTests(unittest.TestCase):
             for end, code in [("exit 1", 1), ("kill -SEGV $$", -11), ("exit 139", 139)]:
                 program.write_text(f"#!/bin/bash\necho '{error}'\n{end}\n")
                 program.chmod(0o755)
-                with self.subTest(end=end), patch.dict(os.environ, {"PATH": path}):
+                with (self.subTest(end=end), self.free_space(60 * 2**30),
+                      patch.dict(os.environ, {"PATH": path})):
                     if code == 1:
                         self.assertEqual(catalog["check"]("Claim"), error)
                         continue

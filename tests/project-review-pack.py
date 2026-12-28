@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from refused import refused
+
 root = Path(__file__).resolve().parents[1]
 installed = len(sys.argv) == 2
 cli = Path(sys.argv[1]).resolve() if installed else root / ".lake/build/bin/noctium"
@@ -28,7 +30,7 @@ def run(*args, refusal=None):
     result = subprocess.run(command, cwd=home if installed else root, env=env, capture_output=True, text=True)
     log = result.stdout + result.stderr
     if refusal:
-        assert result.returncode == 1 and refusal in log, (refusal, log)
+        assert refused(result) and refusal in log, (refusal, log)
         print("PASS refused", refusal, flush=True)
     else:
         assert result.returncode == 0, log

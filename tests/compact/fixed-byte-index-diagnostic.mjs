@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { refused } from '../refused.mjs';
 
 const [compactc, runtimePath, noctium] = process.argv.slice(2);
 assert.ok(compactc && runtimePath && noctium,
@@ -49,7 +50,8 @@ function compile(kind, label, source) {
 
 function reject(kind, label, source, expectedLine) {
   const result = compile(kind, label, source);
-  assert.ok(result.status > 0, `${kind} ${label} unexpectedly accepted index 3`);
+  if (kind === 'compact') assert.equal(result.status, 255, `${kind} ${label} did not refuse index 3`);
+  else refused(result, `${kind} ${label} did not refuse index 3`);
   assert.equal(existsSync(result.output), false, `${kind} ${label} published output`);
   const diagnostic = result.stdout + result.stderr;
   const span = kind === 'compact'
