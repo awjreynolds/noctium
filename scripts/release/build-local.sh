@@ -11,7 +11,7 @@ floor() {
     { echo "Need $minimum GiB free" >&2; exit 1; }
 }
 floor
-lake build noctium Noctium.Verification.Payout
+lake build noctium +Noctium Noctium.Verification.Payout
 floor
 source scripts/cargo-target.sh "$PWD"
 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline --features localnet --bin noctium-replay --bin noctium-bundle --example native_client
@@ -36,13 +36,27 @@ cp LICENSE "$stage/"
 cp -cR "$(lean --print-prefix)" "$stage/toolchain"
 cp lake-manifest.json lean-toolchain "$stage/noctium/"
 printf 'name = "noctium"\nversion = "0.1.0"\n' > "$stage/noctium/lakefile.toml"
-jq -r '(.importArts | keys[]), (.name | select(. == "Noctium.Verification.Payout"))' \
-  .lake/build/ir/{NoctiumMain,Noctium,Noctium/Verification/Payout}.setup.json | LC_ALL=C sort -u | while read -r module; do
-  path=${module//.//}.olean
-  mkdir -p "$lib/$(dirname "$path")"
-  cp -c ".lake/build/lib/lean/$path" "$lib/$path"
-done
-cp -c .lake/build/lib/lean/Noctium.olean "$lib/"
+modules() {
+  LEAN_PATH="$PWD/.lake/build/lib/lean" lean --stdin <<LEAN
+import Lean
+$1
+run_cmd do
+  for name in (← Lean.getEnv).header.moduleNames do
+    if name == \`Noctium || name.toString.startsWith "Noctium." then
+      IO.println (name.toString.replace "." "/")
+LEAN
+}
+modules "import Noctium
+import Noctium.Cli
+import Noctium.Testing
+import Noctium.Verification.Payout" > build/install/library
+modules "import Noctium.Cli" > build/install/front
+grep -Fxq Noctium/Installation build/install/front
+grep -Fxq Noctium/Verification/Payout build/install/library
+while IFS= read -r module; do
+  mkdir -p "$lib/$(dirname "$module")"
+  cp -c ".lake/build/lib/lean/$module.olean" "$lib/$module.olean"
+done < build/install/library
 bash scripts/release/gmp.sh "$stage"
 mv "$stage" "$out"
 du -sh "$out" "$out"/{bin,noctium,toolchain}

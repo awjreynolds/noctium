@@ -25,10 +25,9 @@ tar -xf "$kit/gmp-6.3.0.tar.xz" -C "$work"
 cp "$work/gmp-6.3.0"/{COPYINGv3,COPYING.LESSERv3} "$kit/"
 cp scripts/release/{relink.sh,RELINK.md,InstalledMain.lean.in} "$kit/"
 objects=()
-while IFS= read -r path; do
-  [[ $path != */NoctiumMain.c.o.export ]] || continue
-  objects+=(".lake/build/ir/${path#*/.lake/build/ir/}")
-done < <(sed -n 's/^"\(.*\.c\.o\.export\)"$/\1/p' .lake/build/bin/noctium.rsp)
+while IFS= read -r module; do
+  objects+=(".lake/build/ir/$module.c.o.export")
+done < build/install/front
 (( ${#objects[@]} > 0 ))
 "$stage/toolchain/bin/llvm-ar" rcs "$kit/libNoctium.a" "${objects[@]}"
 rm "$stage/toolchain/bin/"{lean4lean,con-leche}
