@@ -1,5 +1,5 @@
 {
-  "sources": "2ab16616441dc8487de6a2e591f62bf67eb214269b3d3aa646e25430a52f0009",
+  "sources": "bb01c9dff3d93ac23ec06029cd11da17c7c74d9ef3b6844c400e70267290a1f5",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -17,7 +17,7 @@
     "docs/compatibility/compact-parity.md": "634e035b48012a67377d005d4107a127e106e99ade91db2bbaaa5d4ced9e8b8c",
     "docs/compatibility/compact-regression-evidence-v1.json": "aaecab7bdb08626226eb711ad918067564930bb2b8c9754420e4b760992a3f36",
     "docs/compatibility/compact-regression-evidence.md": "36e1b0a14a917a0dab7454ca5b93c3a5be0417830d0e7c1493204de6dae9eb8c",
-    "docs/compatibility/compact-runs.json": "c4d58c9ed10bb8194569a3f1335ea4551203cae67d50dd0f1ad3d5aa9e2489e1",
+    "docs/compatibility/compact-runs.json": "92e755d54b36eba8008077cbf405c026e6552a4839a1925b2739950db62ac22d",
     "docs/compatibility/compact-source-inventory.json": "385b7a6b3718aa1a2fbb685afb5aec57536e0cc6b1d445bdd7b9091fb1afeaf8",
     "docs/compatibility/compact-source-inventory.md": "b3ba1102343b273350219a0b09afd1007176a9dbf1032e29b4a6fb7e91ffa2c5",
     "docs/compatibility/comparison.md": "e8da6cd71007ceff8e9b07bf845019d0543c6866c34cbf25fe089dfff2a0126f",
@@ -60,7 +60,7 @@
     "docs/development/caller-artifact-comparison.md": "e7c9808cbd54cb01e51751295d8c325576f3b3a69aaad0e9e4903ac9b11b5717",
     "docs/development/checkpoint-artifact-comparison.md": "9230a8be057ed65034420860e77eed442414d1e482ec519ddd734b20a4cf2a7f",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "ef67e05c62f9831347243682f597e8e65e153e8ebc36dc78055159968d07628d",
+    "docs/development/code-rules.md": "2e355c0ab40ac7115140ec57c77887fecea898fc6bd8991be8dc51f67df1241b",
     "docs/development/committed-returns.md": "633eac69ee45dda9cdd9bc8ea059d03e83d8af29e9a783eb0f5623032993448e",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "1771089bbfa8fb60324dfeb8fba1a2f4567a1facf91c9c7109f94c5f2a176b05",
@@ -744,7 +744,7 @@
     "scripts/Brief.json": "567987bde23cb45481d0f49de4dc6bc6264b4782ed4f715ed3e48d9c2c821013",
     "scripts/bare-refusals-lean.json": "710867b9dde46f2fbb753c076d8001a35d057fc40b15ee1167533cf050098874",
     "scripts/bare-refusals-python.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
-    "scripts/code_rules/reviewed-records.json": "443be76475f549c72fb3bfa9b1b4785cb2741ba1aaaddeddb5201703ab408fdf",
+    "scripts/code_rules/reviewed-records.json": "5d45a0cac1ba98122c011ccbb933b3a3b0d89d5c358e480b090dec3c0e6fca43",
     "scripts/code_rules/uv.lock": "3478c893e06a388617ff58f1cc5906ceb8f2f88bbedda4d1198cbbd2d6145f39",
     "scripts/compact-reference/package-lock.json": "ef94ca95dccfb37cd1da3cd6ebf1c10fce4127413c004cbd31a6630274b7374a",
     "scripts/compact-reference/package.json": "608339133ea1d01b7494ecf43a8e2f81f4ce71efe9a52a5845d6b3a439cea536",
@@ -890,7 +890,7 @@
     "tests/lean-expected-failures.json": "96585a8fd488dbfaa0cba65c5b979892f420bfd458e9bbce33856ddd8be48e1d",
     "tests/mixed-sequence-join-selected-arm-evidence.txt": "e3262aedf8cfc7efe00d4c29d7f8c42bd349d77d39f8dc2bbb21666c297bf88a",
     "tests/mutual-helper-recursion-diagnostics.json": "05e384afcb2b51a3ef3392e8fb34d02072e633b8850e6cacebb19cbe49c19754",
-    "tests/narrow-byte-packing-evidence.json": "4be23aa91d238dc931256ccb3948c89dfc9676994054fbd90337f477e5d5ce95",
+    "tests/narrow-byte-packing-evidence.json": "ca5d358694ae2fb5614f0d4d43df5c0d0db41656bd270e57cadd75985748888c",
     "tests/operation-sequences/Sequences.lean": "d211442d597f062e6014fc9b216a13ec11ebdfb20430bc65d5f31da95b3c502c",
     "tests/operation-sequences/sequences.json": "ec2cf5954caaaae256f6aa2ad8c697813aed615f03f40f0024ea41d5910f9b3d",
     "tests/operation-sequences/sequences.py": "f22bd71dc9b302d1b8d07be41f661690e2291a936dcfab353e6afd26ea23c677",
@@ -901,7 +901,7 @@
     "tests/standard-event-catalog-compact.json": "0d73060c14d32c05dc5b9d6d8238885c3fb483cc2e6e0e0c48ca62d96ff90beb",
     "tests/standard-event-flag-branches-compact.json": "b984111c32d6ff25fc0709b2e3d00f0edfe4fc62e68292aced2b8b74fc008057",
     "tests/strict-deserialize.json": "421f29a013503db7ff89e436dd2b42c32ac8195ccec432404c9052f28a14ebda",
-    "tests/test_escrow_linked_evidence.py": "5b94871c22f0ce9881720d5525b108cf07d705d1fdc1bde6da8f1ea6e6a844f8",
+    "tests/test_escrow_linked_evidence.py": "e89204df146a1d5564abd9148b01a0bbae011c766f79846db32f092170c12394",
     "tests/test_funded_mint_settled_release.py": "ed6a9ab2583c92b404ad5282d18d6b9fd4b01ebe61c9a0ab837ae5fa763838ca",
     "tests/test_list_source_pin_consumers.py": "517cb67eebbbecbf10e85b59ff3ab157d7082a149d993ffd6ee5a21196711464",
     "tests/test_private_claim_evidence_join.py": "c7724b883bdc82e10c5de429a8c2c554d25477df77e8678021291a88fd79fc23",
@@ -910,11 +910,11 @@
     "tests/test_private_claim_receipt_retention.py": "be19dbe0b28ea46cad8d75406cf0c2e63479e1d8f1baf772fbf23c5034288882",
     "tests/test_proof_profile_v1.py": "30b5040f14b0c50e00d674f6f03ad888ad0f33c8da485e64e3bb19f9c94ec37a",
     "tests/test_sdk_module_quotation_rebuild.py": "9463b5bfc366baaac020afcc19aa3809f5393ddfc4ef4568205b2e18fe0d0594",
-    "tests/two-byte-uint-codec-evidence.json": "8c2e322a81e5f2e97b0927708acbd7e748cda885eb964f0c8d92ddaf74bff4e7",
+    "tests/two-byte-uint-codec-evidence.json": "b22041d37f7352ba36a4b7962579daa9a220fa5ee9b2eec033d4f1b54da41569",
     "tests/unshielded-full-width-send-cases.json": "1aa02bf023dbcea1efdbd84a5c7af19cf8336bf5c541140ffb8c2ca91f111090",
     "tests/unshielded-send-zero-compact.json": "2468bd3b77973d43f38cfa4be9a47073fdd8a786b70ca2d197c8642022e21988",
-    "tests/utf8-byte-literals-evidence.json": "bb31a5e6b2b7c283171ac7f25c6a65f1ca43be351002d09722aebaa1af058d6e",
-    "tests/zero-only-uint-codec-evidence.json": "1d8f8161f7c3e94d1f4b96e3c4061df095eeeb99f9948035f4935b1e5e4124a5",
+    "tests/utf8-byte-literals-evidence.json": "6e1c3c0d8db2c4127ecf21bd67928936888e52609ba5dd62c83ee7427db90020",
+    "tests/zero-only-uint-codec-evidence.json": "25807ae2f20b45e0195a5cbf3037782edcd8ab09c308ab1202d1c97e58114c7a",
     "tests/zkir321/boolean-cases.json": "570cf6414fffa3605a74274927f5763825f1d79452ddf763e04eadd4e679bbed",
     "tests/zkir321/boolean-deserialization-contract.zkir": "2ba6b7019d33f01e6c11d0324b02f1a7323933877e4819ec24786636117b5b56",
     "tests/zkir321/jubjub-intermediate.zkir": "9e50f74f17453a6b897f39ca0ddb5b335fc87e9edb737cce28ba22bc3b154b11"
@@ -1026,19 +1026,19 @@
       "record": "docs/development/bounded-scalars-elaboration.json",
       "step": "R6-a1",
       "reason": "No completed run of R6-a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "7827ad44ec1a9528aac463ddbb8091b3988f79347da20d950b85e047f07e969e"
+      "digest": "ad47d229c2d23e1ba00576616f5171deee7731a346167d41d53aa5daeae4c69d"
     },
     {
       "record": "docs/development/bounded-scalars-funded-receipt.json",
       "step": "R9d-Bounded",
       "reason": "No completed run of R9d-Bounded on the current compiler and runtime. Retained for comparison only.",
-      "digest": "5b737546797b99b548eaa42b7000b1a2572e019ad54e0958547d3964e070222d"
+      "digest": "a4484906b856e90d46be0b295efce1e2fef4b935a4ca990cd37aeb436df66456"
     },
     {
       "record": "docs/development/coin-claims-localnet-receipt-v2.json",
       "step": "R9c",
       "reason": "No completed run of R9c on the current compiler and runtime. Retained for comparison only.",
-      "digest": "e659bd19ad9db73a1353ff7699b4f515efb63986e35b6b6b22b50c8484f88a5e"
+      "digest": "eaad7563d76df2d930b0890935c218a60378de3e8879bf3d137d13005d70ce12"
     },
     {
       "record": "docs/development/confidential-token-mint-case.json",
@@ -1056,7 +1056,7 @@
       "record": "docs/development/deep-opaque-bytes-list-c-pages-receipt.json",
       "step": "R9a",
       "reason": "No completed run of R9a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "a707dd6225f2dca588d0faa6db7955688112fb397edb01484020a3d90b893010"
+      "digest": "a83d155353cf125499ce364e95a406748fbc57a9a3286ac1950920b6da1344a7"
     },
     {
       "record": "docs/development/directed-disclosure-receipt.json",
@@ -1068,7 +1068,7 @@
       "record": "docs/development/eligibility-escrow-funded-receipt.json",
       "step": "R9d-Bounded",
       "reason": "No completed run of R9d-Bounded on the current compiler and runtime. Retained for comparison only.",
-      "digest": "b36e4efad33ce33a11ad833d10287f5f21fdd5b4c917f0a265d4b908f84cc6cb"
+      "digest": "25a94e48f0dd13f4d2ee15b4a09fb423b6a1e837b5db80136f9d1619f11f653c"
     },
     {
       "record": "docs/development/escrow-atomic-pair-evidence-candidate.json",
@@ -1206,7 +1206,7 @@
       "record": "docs/development/mint-replays-2026-12-26.json",
       "step": "R6-R6d-mint",
       "reason": "No completed run of R6-R6d-mint on the current compiler and runtime. Retained for comparison only.",
-      "digest": "20adb792b2c90cbcd4b249c0d3c469ce98429363fe1310b98e6d841c78d205ec"
+      "digest": "8a781c9e202551736b222a53b8cfe212601320859ee1a98a817d7b862033439c"
     },
     {
       "record": "docs/development/mixed-record-cell-reset-localnet-receipt.json",
@@ -1362,7 +1362,7 @@
       "record": "docs/development/nested-fixed-byte-record-map-lookup-abi-receipt.json",
       "step": "R9a",
       "reason": "No completed run of R9a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "f097e259922eefa975315cdbcd3285d929a461b429a818f1dd93b00ff37e7c4e"
+      "digest": "9749553bc60892296b3dce041fb6bfbf475d1b3810b0855599a3859666a1c16b"
     },
     {
       "record": "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json",
@@ -1392,7 +1392,7 @@
       "record": "docs/development/nested-opaque-map-c-lookup-receipt.json",
       "step": "R9a",
       "reason": "No completed run of R9a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "d8539f4d9025b5a8fd2502d84307dc3d65fd2c96db49cf7b567686d7459d6ea0"
+      "digest": "765373ab8ee0efb2dfeba3d83b1ac3affcc29bb257860a8e70646b0360857bf8"
     },
     {
       "record": "docs/development/nested-record-map-localnet-receipt.json",
@@ -1434,7 +1434,7 @@
       "record": "docs/development/private-claim-elaboration.json",
       "step": "R6-a1",
       "reason": "No completed run of R6-a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "66b682573b9946a3fcc1e9b30112ec0364180a275e0bc6b9b916c076bd9ba852"
+      "digest": "c058b80fdf8aec1e409bb50a0acce7b3d98441d4aab36bc487bc7e21bb29ed5c"
     },
     {
       "record": "docs/development/private-claim-ledger-review-2026-12-18.json",
@@ -1560,7 +1560,7 @@
       "record": "docs/development/sdk-deployment-corpus.json",
       "step": "R6-deployment",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
-      "digest": "d753cc066430dd051e13e5702411b66cb9339f02d5e9f062dd9e76cc9a750c52"
+      "digest": "4197d381a3f4ac0a20cb5006d60b18648e567a9e8ee17dbdc6eb0f3920f789e2"
     },
     {
       "record": "docs/development/sdk-generated-inspection-finality.json",
@@ -1578,7 +1578,7 @@
       "record": "docs/development/sdk-initializer-deployment.json",
       "step": "R6-deployment",
       "reason": "No completed run of R6-i on the current compiler and runtime. Retained for comparison only.",
-      "digest": "f6ce43f4f4a5802675808ce8eae457e443615ca097deda4dadfa7d52cda50618"
+      "digest": "5f02ce2fb9e2fa46055ba3acd71e8691664150a84697abe691158f2952eb10a7"
     },
     {
       "record": "docs/development/sdk-initializer-elaboration.json",
@@ -1698,7 +1698,7 @@
       "record": "docs/development/sdk-pair-registration.json",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "ecfd8c8b70bdc6a955cad1caf90083c60ab49c8f3bdc78da2bf104632efcae6d"
+      "digest": "9513a8e453799a6d24d1c9ca84c2c59b881967b1e57eb8bf42fa9016b551e852"
     },
     {
       "record": "docs/development/sdk-pair-source.json",
@@ -1824,7 +1824,7 @@
       "record": "docs/development/sdk-scalar-policy-review.json",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "db054a01f54477d25668948798db576f7b74173ffb441cd7d00cfbb13b160d97"
+      "digest": "8086b5b9563ee37e92d51dcd2d6e74c8439d0b8571a109dd46f6dacc515c4adb"
     },
     {
       "record": "docs/development/sdk-scalar-readback.json",
@@ -1842,7 +1842,7 @@
       "record": "docs/development/sdk-scalar-registration.json",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "adb06f922f6fe91bb087db45266edde77ab34a86f01ca34bbda2fb724b71e05b"
+      "digest": "43b14c561b29ee1d6d485a2156a18ae312d705783619ba21f6f28f40ea254c28"
     },
     {
       "record": "docs/development/sdk-scalar-run-review.json",
@@ -1968,7 +1968,7 @@
       "record": "docs/development/transitive-language-version-receipt.json",
       "step": "R9a",
       "reason": "No completed run of R9a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "f87309240987fe1586dddf9e58cc8617174a96b4b74a3d9fc642f5d8a9093703"
+      "digest": "a415de7675ef566ba1c383ec1dfeac2262c6040b8b9c9c86c424033d44760830"
     },
     {
       "record": "docs/development/two-parent-record-map-funded-localnet-receipt.json",
@@ -2034,7 +2034,7 @@
       "record": "runtime/src/control.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "af41bbc3754eb0069f3acb0ecefba6184712e733f79e3da248d6d1bbd4ee7139"
+      "digest": "0773406b7efd9451a5bd20ce0c1463073c8bc352a1f670f1d01207fb44d435ae"
     },
     {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
@@ -2292,7 +2292,7 @@
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "c5b0f354d2b82741ae90190580dc524ce8f090e47c4baa3f5ed2d02f2b965503"
+      "digest": "508221f8ad02259ba68d5e48d1553e8ac4b0900f0bbb0393fb137336311e8b9d"
     },
     {
       "record": "runtime/tests/witness_checker.rs",
@@ -2448,7 +2448,7 @@
       "record": "scripts/proofs/check-mint-certified-evidence.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "82bf9cfbb443aaf34f73929cf253e58464caebbfc4bcc4920a61bc37b283ea7e"
+      "digest": "c57c1e64982efbb43303407242d5ed8bd6392e45cbfe2c325b0917fd571d7b8b"
     },
     {
       "record": "scripts/proofs/check-mint-committed-release-evidence.py",
@@ -2640,7 +2640,7 @@
       "record": "scripts/proofs/check-sdk-pair-provider.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "7221b3157a87dd0db3656c71f7d68a06da0095e3a1d49d70915de961389b4121"
+      "digest": "d3da98ece1238c2b086d081c0bbeb33fc205b9d963c25091c86eb256f873edf1"
     },
     {
       "record": "scripts/proofs/check-sdk-pair-readback.py",
@@ -2652,7 +2652,7 @@
       "record": "scripts/proofs/check-sdk-pair-registration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "d0cfdd6b33b1b749d660fdbfedb940bb6071f2cf28d7ace42adf75685d4f5355"
+      "digest": "0cbab45c40d516fabf087669b9f4544948295bb265824c4ee2dc4f3e6871ddbf"
     },
     {
       "record": "scripts/proofs/check-sdk-pair.py",
@@ -2736,7 +2736,7 @@
       "record": "scripts/proofs/check-sdk-scalar-registration.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "06a2c963668e72f722fa9d97dfca7b63c75060848bad847f2ae981cece7a7a49"
+      "digest": "b0c3013641f11faddba5cbb7575ef4b3ed9a0a4bae9f017ad6a8d20459b05956"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-source-reconstruction.py",
@@ -2934,7 +2934,7 @@
       "record": "scripts/proofs/replay-ticket-pair.py",
       "step": "R9d-Ticket-pair",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "30ec7b3a37da9f6a826e12d9d9e2f3a41853b92dbfaf8e486cb68d2ed0ce469d"
+      "digest": "6284ca748fb9910be1a0dd1f3394bed23364111b998d69d6fb58c8cbc0d3ee6d"
     },
     {
       "record": "scripts/proofs/replay-token-rewrite-cost.py",
@@ -3000,7 +3000,7 @@
       "record": "scripts/record-pins/bounded.json",
       "step": "R9d-Bounded",
       "reason": "No completed run of R9d-Bounded on the current compiler and runtime. Retained for comparison only.",
-      "digest": "b86fe5ea6b14f7988cffda6cf4f9d6b6eaca9ed996f70677caf5d7f47129b7c9"
+      "digest": "6e521cee23cea70044af87903111993dcc9b322cad4588f7e3fbb4914920c113"
     },
     {
       "record": "scripts/record-pins/claim-fixtures.json",
@@ -3030,7 +3030,7 @@
       "record": "scripts/record-pins/elaboration.json",
       "step": "R6-a1",
       "reason": "No completed run of R6-a1 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "16cd4029563cd01409012980015e18aa4c4694b4d68bb5bb09cad0f33b268e50"
+      "digest": "ac643234a0ff42007e05b9fd90f835e5023cfafb769b47b1926f224cd1e33b28"
     },
     {
       "record": "scripts/record-pins/initializer.json",
@@ -3054,7 +3054,7 @@
       "record": "scripts/record-pins/mint-replays.json",
       "step": "R6-R6d-mint",
       "reason": "No completed run of R6-R6d-mint on the current compiler and runtime. Retained for comparison only.",
-      "digest": "cd4fa0cffa1b8c4575b1e5749fb2edff2bcc5cba381ddae14d1c0844b75bd771"
+      "digest": "f7f552caa2ff926eacbbc1e0d98ed29a72de00e0e5fd36594b262ebc06bb085f"
     },
     {
       "record": "scripts/record-pins/pairs.json",
@@ -3078,7 +3078,7 @@
       "record": "scripts/record-pins/sdk-deployment.json",
       "step": "R6-deployment",
       "reason": "No completed run of R6-deployment on the current compiler and runtime. Retained for comparison only.",
-      "digest": "b16e322331b9bef76e40565af33e16e7bbed249fdc826684d880fd65df852774"
+      "digest": "173a8b05399e7c3cbef24b84d190365a74d3e538e745ba6caaf76cf1ab0879a4"
     },
     {
       "record": "scripts/record-pins/sdk-readbacks.json",
@@ -3150,13 +3150,13 @@
       "record": "sdk/typescript/test/pair-config.test.mjs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "3575be71a154c2e2956843cbcbfce35e1170922e58eaf546b98da33cb655e190"
+      "digest": "65ed2c6499144b8b8c76e2d5b2f3987a8ff2aeb79bc6a47f972d1059dfc05265"
     },
     {
       "record": "sdk/typescript/test/pair-processor-matrix.mjs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "59a77add6225d6c36181a287ffc9499ee2bc220c1107dd03e52c3d02795ca47f"
+      "digest": "c0741fd52b6db6a06618e9db22d496618beae082ff91b6c8beeeaaec9be14e84"
     },
     {
       "record": "sdk/typescript/test/prepare-qualification.py",
@@ -3204,7 +3204,7 @@
       "record": "sdk/typescript/test/replay_evidence.py",
       "step": "R5",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "758b5eb59eb3b147ab8fae01bc35ad6a1f0f3e0ad1a234b122fb8572259f83e7"
+      "digest": "c9f89c98d5927156dcb4f4878ec7a602df8a182b1695a71a7d612cab716471cc"
     },
     {
       "record": "sdk/typescript/test/replay_graph.py",
@@ -3222,7 +3222,7 @@
       "record": "sdk/typescript/test/replay_pair_results.py",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "135835e18371a89c23a70c4273e1b780d0f97732e7214b358ec9bb7b2cdc56f7"
+      "digest": "4ee74d823857b45b8c795e784b353e9849d55146b454182eb7883d5dafce9b09"
     },
     {
       "record": "sdk/typescript/test/replay_qualification.py",
@@ -3240,7 +3240,7 @@
       "record": "sdk/typescript/test/scalar_review.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "c649f1854886da5b13196b1dafdd5020eb2aaff92ed9ac1df35800939592e29e"
+      "digest": "cfb88b7070b917e7b584608c2c8a8e7ed504dc9aebfc247cff85166d1ae4acb1"
     },
     {
       "record": "sdk/web/tests/fresh-localnet.json",
@@ -3258,7 +3258,7 @@
       "record": "tests/bounded-scalars-audit-evidence.json",
       "step": "R6-a4",
       "reason": "No completed run of R6-a4 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "f55b17f0950f777e3868bc8d13fef42dbaae8c7df67b915be5eabb47eb32fafd"
+      "digest": "022f462487f327be0b742a06c7ff9dc75f6213fbfeb5e416080a68a9db10cc95"
     },
     {
       "record": "tests/check-private-claim-current.py",
@@ -3318,7 +3318,7 @@
       "record": "tests/event-assertion-rollback-evidence.json",
       "step": "R9a",
       "reason": "No completed run of R9a on the current compiler and runtime. Retained for comparison only.",
-      "digest": "2282936a38a46f7a7cbeb5d6794a70fbee109c87e905dc5a5aedd5da22af80c4"
+      "digest": "04534f0376ad99538b8022e1ffa93f3ad42abf8318b799da240201966e2b974b"
     },
     {
       "record": "tests/fixtures/caller-artifact/finalized-receipt.json",
@@ -3444,13 +3444,13 @@
       "record": "tests/private-claim-lowering-evidence.json",
       "step": "R6-a3",
       "reason": "No completed run of R6-a3 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "4b4cecf58d18f1703c8c7d06eba1b7c8066a9eda1ca8b77e11e2a5c8f28f472c"
+      "digest": "67fb030c389851cba7cc97575d4600aabda399567eba7af94d15119e0ad483ef"
     },
     {
       "record": "tests/private-claim-privacy-evidence.json",
       "step": "R6-a3",
       "reason": "No completed run of R6-a3 on the current compiler and runtime. Retained for comparison only.",
-      "digest": "a061ad9700f01674de75d652e37287e33a9019da284d08ac9e99647038d04cc9"
+      "digest": "1b18d1248b38209f5feb3529214e23f14beb549b620e6e1f802598731fcb1dbc"
     },
     {
       "record": "tests/private-claim-restored.json",
