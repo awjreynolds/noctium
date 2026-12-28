@@ -52,7 +52,8 @@ jobs:
         run: |
           pipx install uv==0.14.0
           uv run --project scripts/code_rules python -B -m unittest \
-            tests/test_code_rules.py tests/test_source_size.py tests/test_lean_coupling.py
+            tests/test_code_rules.py tests/test_source_size.py tests/test_lean_coupling.py \
+            tests/test_internal_modules.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             set -- --base 'HEAD^1'
           fi

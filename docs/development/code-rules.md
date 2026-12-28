@@ -64,6 +64,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `formatted-output` | a Rust module path points to a generated binding | cargo fmt rewrites the compiler output. Use `include!` instead |
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
+| `internal-reach`, `stale-internal-user` | an import of an internal module, or a name in an `Internal` namespace, outside its folder and the users in `scripts/code_rules/internal-modules.json`. An entry that nobody needs | many small files that all reach into each other are no better than one large file |
 | `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
 | `wrong-import` | a Lean import against [the layers](#layers-of-the-lean-code) that is no named exception | a change in one area reaches another that should not know it |
 | `stale-import-exception` | a named exception that no import needs | the same wrong import could come back unseen |
@@ -116,6 +117,19 @@ List the names that a file opens:
 ```sh
 uv run --project scripts/code_rules scripts/check-code-rules.py --show private-reach proofs/
 ```
+
+### Internal names of a divided module
+
+An import rule alone does not hide a helper, because Lean passes imports on: a file that imports `Noctium.Backend.Zkir` also sees the public names of every module below it. So the parts of a divided module put their shared helpers in the namespace `Internal` of that module, such as `Noctium.Backend.Zkir.Internal`. `scripts/code_rules/internal-modules.json` lists the module, its namespace and its other users. `Noctium.Backend.Zkir` is listed now, before it is divided.
+
+`internal-reach` refuses, outside the module, its folder and the listed users:
+
+- an import of a module in the folder
+- a name with the part `Internal`, also in `open` and after `open Noctium.Backend.Zkir`
+
+It also refuses an `Internal` namespace that is not listed, and `export` of internal names everywhere, because that makes them public. A user that needs nothing internal fails as `stale-internal-user`. The first division may name its users. With `--base`, that list may only shrink afterwards.
+
+The check reads names. It does not see an internal function that a public definition, a macro or a `simp` set passes on. When two modules are divided, it does not see `open` of one of them followed by a bare `Internal.name` inside the folder of the other.
 
 ## Undefined names in JavaScript and TypeScript
 

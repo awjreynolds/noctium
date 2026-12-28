@@ -20,6 +20,7 @@ import sys
 from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
 from code_rules.hits import Hit
+from code_rules.internal_modules import LISTED as INTERNAL, internal_hits, widened
 from code_rules.lean import all_file_hits
 from code_rules.lean_coupling import EXCEPTIONS, added_exceptions, coupling_hits, raised_counts
 from code_rules.promises import LIST, new_docs, promises
@@ -74,6 +75,8 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
+    "internal-reach": "Only its folder and the listed users may use an internal module.",
+    "stale-internal-user": "Take the entry out of scripts/code_rules/internal-modules.json.",
     "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
     **COUPLING,
 }
@@ -98,6 +101,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found += switched_off_hits(root, files)
     found += size_hits(root, files)
     found += coupling_hits(root, files)
+    found += internal_hits(root, files)
     found += syntax_hits(root, files)
     if LIST in files or root == ROOT and (root / "AGENTS.md").exists():
         try:
@@ -242,6 +246,15 @@ def raised(root: Path, base: str) -> list[str]:
         allowed = output(["git", "show", f"{start}:{EXCEPTIONS}"], root, (0,))
         problems += added_exceptions(allowed, (root / EXCEPTIONS).read_text())
         problems += raised_counts(json.loads(base_list), json.loads(now_list), divided_files(root))
+    if output(["git", "ls-tree", "--name-only", start, "--", INTERNAL], root, (0,)):
+        listed_users = json.loads(output(["git", "show", f"{start}:{INTERNAL}"], root, (0,)))
+        divided = {
+            module
+            for module in listed_users
+            if output(["git", "ls-tree", start, "--", module.replace(".", "/") + "/"], root, (0,))
+        }
+        current = json.loads((root / INTERNAL).read_text()) if (root / INTERNAL).is_file() else {}
+        problems += widened(listed_users, current, divided)
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)
