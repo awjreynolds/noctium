@@ -13,8 +13,8 @@ Byte indices start at zero. String lengths count UTF-8 bytes. A FAB operation ta
 | [`reverseBytes(packed)`](../../tests/ReadableRecordConstruction.lean#L234) | Reverse a byte sequence. Non-byte operands fail. | No | <!-- nlexpr nlexprReverseBytes(_) -->
 | [`sliceBytes(me, 0, 31)`](../../tests/AddressTypeForms.lean#L48) | Take bytes from start up to but excluding stop. Bounds must fit. | No | <!-- nlexpr nlexprSliceBytes(_,_,_) -->
 | [`concatBytes(key, color)`](../../tests/LanguageExamples.lean#L78) | Join byte strings in order. The result must fit the byte limit. | No | <!-- nlexpr nlexprConcatBytes(_,_) -->
-| [`bytes32("")`](../../examples/openzeppelin/ConfidentialToken.lean#L58) | Zero-pad UTF-8 text to 32 bytes. Longer encodings fail. | No | <!-- nlexpr nlexprBytes32(_) -->
-| [`toBytes32(field)`](../../tests/NativeByteReverse.lean#L15) | Encode Native or a Jubjub value in 32 bytes. Other types fail. | Rule | <!-- nlexpr nlexprToBytes32(_) -->
+| [`bytes32("")`](../../examples/openzeppelin/ConfidentialToken.lean#L58) | Zero-pad UTF-8 text to 32 bytes. Longer encodings fail. | Rule | <!-- nlexpr nlexprBytes32(_) -->
+| [`toBytes32(field)`](../../tests/NativeByteReverse.lean#L15) | Encode Native or a Jubjub value in 32 bytes. Other types fail. The check requires a Native wire reference. | Rule | <!-- nlexpr nlexprToBytes32(_) -->
 | [`fromBytes(Curve25519Base, baseBytes)`](../../tests/Curve25519.lean#L38) | Decode canonical bytes. Invalid encodings fail. | No | <!-- nlexpr nlexprFromBytes(_,_) -->
 | [`reduceBytes(Secp256k1Base, raw)`](../../tests/ForeignOperations.lean#L54) | Reduce bytes into the destination field. Requires a reducing decoder. | No | <!-- nlexpr nlexprReduceBytes(_,_) -->
 | [`serialize(me, 34)`](../../tests/AddressTypeForms.lean#L28) | Encode in a fixed frame. The frame must fit the type. | No | <!-- nlexpr nlexprSerialize(_,_) -->

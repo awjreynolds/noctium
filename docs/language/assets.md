@@ -8,8 +8,8 @@ Token colours and nonces occupy 32 bytes. Mint amounts use UInt 64. Balance oper
 
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
-| [`nativeToken()`](../../tests/ContractRefAddress.lean#L126) | Return the native token identifier. No arguments. | No | <!-- nlexpr nlexprNativeToken() -->
-| [`tokenType(domain, own)`](../../tests/ShieldedMintRecipient.lean#L19) | Derive a token identifier from domain and contract. Both need 32 bytes. | No | <!-- nlexpr nlexprTokenType(_,_) -->
+| [`nativeToken()`](../../tests/ContractRefAddress.lean#L126) | Return the native token identifier. No arguments. Expands to the zero Bytes32 literal. | After | <!-- nlexpr nlexprNativeToken() -->
+| [`tokenType(domain, own)`](../../tests/ShieldedMintRecipient.lean#L19) | Derive a token identifier from domain and contract. Both need 32 bytes. Expands to a vector hash. | After | <!-- nlexpr nlexprTokenType(_,_) -->
 | [`publicAddressContract(copyValue(me))`](../../tests/AddressTypeForms.lean#L31) | Tag a contract recipient. A user address fails. | No | <!-- nlexpr nlexprPublicAddressContract(_) -->
 | [`publicAddressUser(let y := userId in y)`](../../tests/AddressTypeForms.lean#L32) | Tag a user recipient. A contract address fails. | No | <!-- nlexpr nlexprPublicAddressUser(_) -->
 | [`shieldedOutputNonce(nonce)`](../../tests/LanguageExamples.lean#L15) | Derive the output nonce. Requires 32 bytes. | No | <!-- nlexpr nlexprShieldedOutputNonce(_) -->
@@ -47,9 +47,27 @@ Token colours and nonces occupy 32 bytes. Mint amounts use UInt 64. Balance oper
 | [`checkpoint`](../../tests/NativeCheckpointPartial.lean#L14) | Separate call phases. Outstanding coins need a recorded disposition. | No | <!-- nlupdate nlupdateCheckpoint -->
 | [`nullifier := current`](../../tests/EffectCallCases.lean#L42) | Name an event value. Field names must be distinct. | After | <!-- nleventfield nleventfield_:=_ -->
 | [`emitEvent(Paused)`](../../tests/GuardedPauseEvents.lean#L11) | Emit an empty event. The event name must be valid. | Rule | <!-- nlupdate nlupdateEmitEvent(_) -->
-| [`emitEvent(ShieldedSpend, nullifier := current)`](../../tests/EffectCallCases.lean#L42) | Emit named event fields. Invalid payload types fail. | Rule | <!-- nlupdate nlupdateEmitEvent(_,_) -->
+| [`emitEvent(ShieldedSpend, nullifier := current)`](../../tests/EffectCallCases.lean#L42) | Emit named fields. Missing or mistyped fields fail. The check covers only ShieldedSpend here. Above the ledger size limit the ledger writes no event. | Rule | <!-- nlupdate nlupdateEmitEvent(_,_) -->
 | [`checkpoint`](../../tests/NativeCheckpointPartial.lean#L14) | Apply a ledger update. Its arguments must type-check. | After | <!-- nleffect nleffect_ -->
 | [`when enabled mintShielded(account, mintAmount)`](../../tests/SourceFormCoverage.lean#L83) | Apply an update only under a Boolean guard. The update must type-check. | After | <!-- nleffect nleffectWhen__ -->
+
+## Event fields
+
+Supply each named field once. A false flag still needs its corresponding field. For example, `emitEvent(Misc)` fails without `name` and `payload`. See [all eleven events](../../examples/StandardEvents.lean#L48).
+
+| Event | Required fields | Check |
+| --- | --- | --- |
+| ShieldedSpend | nullifier Bytes 32 | Rule |
+| ShieldedReceive | commitment Bytes 32, hasCiphertext Bool, ciphertext Bytes 512, hasContractAddress Bool, contractAddress Bytes 32 | No |
+| ShieldedMint | commitment Bytes 32, domainSep Bytes 32, hasAmount Bool, amount UInt 128 | No |
+| ShieldedBurn | nullifier Bytes 32, hasAmount Bool, amount UInt 128 | No |
+| UnshieldedSpend | isUser Bool, userKey Bytes 32, contractAddress Bytes 32, domainSep Bytes 32, tokenType Bytes 32, amount UInt 128 | No |
+| UnshieldedReceive | isUser Bool, userKey Bytes 32, contractAddress Bytes 32, domainSep Bytes 32, tokenType Bytes 32, amount UInt 128 | No |
+| UnshieldedMint | domainSep Bytes 32, tokenType Bytes 32, amount UInt 128 | No |
+| UnshieldedBurn | isUser Bool, userKey Bytes 32, contractAddress Bytes 32, tokenType Bytes 32, amount UInt 128 | No |
+| Paused | None | Rule |
+| Unpaused | None | Rule |
+| Misc | name Bytes 32, payload Bytes 256 | No |
 
 ## Shielded coins
 
@@ -57,7 +75,8 @@ Token colours and nonces occupy 32 bytes. Mint amounts use UInt 64. Balance oper
 | --- | --- | --- |
 | [`desk`](../../tests/ContractRefAddress.lean#L102) | Supply a recipient directly. Its address type must fit. | No | <!-- nlcoinrecipient nlcoinrecipient_ -->
 | [`contractOrUser(true, desk)`](../../tests/ContractRefAddress.lean#L115) | Select a contract or user recipient. The tag must be Boolean. | No | <!-- nlcoinrecipient nlcoinrecipientContractOrUser(_,_) -->
-| [`receiveCoin(offered, anyColor) as coin`](../../tests/StateLayoutCollections.lean#L66) | Receive a shielded coin. Its colour must match. | No | <!-- nleffect nleffectReceiveCoin(_,_)As_ -->
+| [`receiveCoin(disclose(offered), anyColor) as coin`](../../tests/Coins.lean#L90) | Unrestricted. Accept any colour without a filter. A binding named anyColor conflicts. | No | <!-- nleffect nleffectReceiveCoin(_,_)As_ -->
+| [`receiveCoin(disclose(offered), nativeToken()) as coin`](../../tests/Coins.lean#L83) | Restricted. Require the native colour here. Use a constant, state colour or contract token. A caller-chosen expected colour fails. | No | <!-- nleffect nleffectReceiveCoin(_,_)As_@restricted -->
 | [`sendCoin(coin, desk, coin_value) as (sent, change)`](../../tests/ContractRefAddress.lean#L102) | Spend a coin and bind payment and change. Reusing a spent coin fails. | No | <!-- nleffect nleffectSendCoin(_,_,_)As(_,_) -->
 | [`mergeCoins(a, b) as merged`](../../tests/Coins.lean#L132) | Combine two coins. Colours must agree. | No | <!-- nleffect nleffectMergeCoins(_,_)As_ -->
 | [`mintCoin(disclose(domain), disclose(amount), disclose(nonce)) as coin`](../../tests/Coins.lean#L258) | Mint a coin with a domain, amount and nonce. The amount must fit. | No | <!-- nleffect nleffectMintCoin(_,_,_)As_ -->

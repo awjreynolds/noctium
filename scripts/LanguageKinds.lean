@@ -5,6 +5,15 @@ open scoped Noctium
 
 namespace LanguageReference
 
+def kindName (k : Name) : String :=
+  if k.getPrefix == `Noctium then k.getString! else k.toString
+
+def eventField (field : String × Noctium.EventFieldType) : String :=
+  field.1 ++ " " ++ match field.2 with
+    | .flag => "Bool"
+    | .amount => "UInt 128"
+    | .bytes n => s!"Bytes {n}"
+
 def grammar (env : Environment) : List (Name × Name) :=
   (Parser.parserExtension.getState env).categories.foldl (fun acc cat spec =>
     spec.kinds.foldl (fun rows kind _ =>
@@ -29,14 +38,29 @@ def examples (env : Environment) (kinds : List (Name × Name)) (file : String) :
         if (`Noctium).isPrefixOf node.getKind then
           let line := (input.fileMap.toPosition span.start).line
           let piece := String.Pos.Raw.extract src span.start span.stop
-          IO.println ("example " ++ (toJson [file, toString line, node.getKind.getString!, piece]).compress)
+          IO.println ("example " ++ (toJson [file, toString line, kindName node.getKind, piece]).compress)
 
 set_option maxHeartbeats 0 in
 run_cmd do
   let env ← getEnv
   let kinds := grammar env
   for (cat, k) in kinds do
-    IO.println ("kind " ++ (toJson [cat.toString, k.getString!]).compress)
+    IO.println ("kind " ++ (toJson [cat.toString, kindName k]).compress)
+  let events : List (String × Noctium.EventKind) :=
+    [("ShieldedSpend", .shieldedSpend),
+     ("ShieldedReceive", .shieldedReceive),
+     ("ShieldedMint", .shieldedMint),
+     ("ShieldedBurn", .shieldedBurn),
+     ("UnshieldedSpend", .unshieldedSpend),
+     ("UnshieldedReceive", .unshieldedReceive),
+     ("UnshieldedMint", .unshieldedMint),
+     ("UnshieldedBurn", .unshieldedBurn),
+     ("Paused", .paused),
+     ("Unpaused", .unpaused),
+     ("Misc", .misc)]
+  for (name, event) in events do
+    let fields := String.intercalate ", " (event.fields.map eventField)
+    IO.println ("event " ++ (toJson [name, fields, toString event.payloadSize]).compress)
   if let some paths ← IO.getEnv "NOCTIUM_LANGUAGE_SOURCES" then
     for file in paths.splitOn "\n" do
       unless file.isEmpty do examples env kinds file

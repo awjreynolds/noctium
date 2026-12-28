@@ -17,7 +17,7 @@ Prefix an action with when and a Boolean expression. A false guard skips the act
 | [`when enabled read rootScores[fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L89) | If enabled, read by record key. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_[_]As_ -->
 | [`when enabled read groupScores[owner][fields(eq(owner, owner), 1)] as value`](../../tests/SourceFormCoverage.lean#L92) | If enabled, read by outer and record keys. Missing entries fail. | Rule | <!-- nleffect nleffectWhen_Read_[_][_]As_ -->
 | [`when enabled counterLessThan visits against later as value`](../../tests/SourceFormCoverage.lean#L128) | If enabled, compare a counter with an exclusive limit. Requires a counter path. | Rule | <!-- nleffect nleffectWhen_CounterLessThan_Against_As_ -->
-| [`when enabled size scores as value`](../../tests/SourceFormCoverage.lean#L131) | Read size, isEmpty, length, head or isFull under a guard. Wrong containers fail. | Rule | <!-- nleffect nleffectWhen___As_ -->
+| [`when enabled size scores as value`](../../tests/SourceFormCoverage.lean#L131) | Read size, isEmpty, length or head under a guard. Wrong containers fail. [isFull](effects.md#reads-and-tests) requires a Merkle tree and has no rule. | Rule | <!-- nleffect nleffectWhen___As_ -->
 
 ## Changes
 

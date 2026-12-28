@@ -33,6 +33,8 @@ A label describes a form, not a certificate for the linked module. For example, 
 
 ## Check the examples
 
-Run `python3 scripts/check-language.py` from the repository root. The test reads Lean's active parser categories, matches each row to a syntax node in the linked declaration and builds the compiler with Lake and checks each linked module in a fresh directory. The test checks syntax and elaboration. A reviewer checks the explanations and coverage labels.
+Run `python3 scripts/check-language.py` from the repository root. The test reads Lean's active parser categories and matches each row to a syntax node. It checks the event table against `EventKind.fields` and builds the linked modules in a fresh directory.
+
+The [label check](../scripts/language_coverage.py) maps syntax to checker rules and frontend expansions. [Lean cases](../tests/LanguageCoverage.lean) exercise literals, hashes, byte conversions and storage shapes. These tests do not certify a whole example call. Review the mapping and prose when changing the compiler.
 
 Run `lake env lean scripts/LanguageKinds.lean` after building `Noctium.Frontend` to list the parser kinds. See [checking the proofs](../proofs/README.md) for the separate proof commands.

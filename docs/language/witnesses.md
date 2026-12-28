@@ -6,10 +6,21 @@ A witness declaration fixes the callback signature. A witness circuit calls the 
 
 ## Declarations
 
+A witness circuit accepts three optional clauses before `where`. Keep this order.
+
+1. `using` names the wire codecs for payloads. Separate names with commas. Duplicate codecs fail.
+2. `with` brings helper libraries into scope. Ambiguous calls fail.
+3. `expose checkedCircuit` quotes the checked circuit value. Other option names fail.
+
+A source function accepts only `with` after the result type. For a [program entry](contracts.md#programs-and-modules), put `expose checkedCircuit` after the entry name.
+
 | Syntax and example | Meaning and refusal | Check |
 | --- | --- | --- |
 | [`noctium_witness_circuit empty where public enabled : Bool end`](../../tests/ScalarOutputGroup.lean#L30) | Define a witness circuit. Referenced libraries and schemas must resolve. | After | <!-- command noctiumAuthoredWitnessCircuitCommand -->
+| [`noctium_witness_circuit discloseBytes expose checkedCircuit where public caseId : UInt 8 let payload := witness readPrivateBytes(caseId) output disclosedBytes : OpaqueBytes := disclose(payload) end`](../../tests/OpaqueByteWitnessCell.lean#L9) | Quote the checked circuit. Only checkedCircuit follows expose. | After | <!-- command noctiumAuthoredWitnessCircuitCommand@expose -->
+| [`noctium_witness_circuit fixedByteMerklePathInputs using pathWire with rootProgram where let proofPath := witness readPath() output root := disclose(merklePathRootTypedLeaf(proofPath)) end`](../../tests/FixedByteMerklePath.lean#L24) | Resolve the path codec and link the helper program. Both names must exist. | After | <!-- command noctiumAuthoredWitnessCircuitCommand@using-with -->
 | [`noctium_function keep(x : Amount) : Amount where return x end`](../../tests/SourceFunctions.lean#L144) | Define a function with a typed result. The returned expression must fit. | After | <!-- command sourceFunctionCommand -->
+| [`noctium_function reversed(x : UInt 8, y : UInt 16) : Bool with smaller where return boolNot(smaller(x, y)) end`](../../tests/SourceFunctions.lean#L177) | Bind smaller as a helper. An unresolved library fails. | After | <!-- command sourceFunctionCommand@with -->
 | [`Bool`](../../tests/NamedProofUnit.lean#L19) | Accept a typed witness input. Unknown types fail. | After | <!-- noctium_witness_input_type noctium_witness_input_type_ -->
 | [`Payload flags`](../../tests/TypedSumControls.lean#L39) | Use a named payload codec. The codec must resolve. | After | <!-- noctium_witness_input_type noctium_witness_input_typePayload_ -->
 | [`cell last : Native`](../../tests/ReadableFiniteRange.lean#L6) | Declare a wallet cell. Its type or codec must resolve. | No | <!-- noctium_private_field noctium_private_fieldCell_:_ -->
