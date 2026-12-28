@@ -1,6 +1,6 @@
 # Local macOS arm64 build
 
-Use a clean worktree with the pinned Lean and Rust toolchains and the locked Cargo dependencies cached. For packaging, use Node 24, jq, Python 3 and a local ZKIR build manifest under `build/zkir`. The builder reads the manifest from `NOCTIUM_CHECKOUT` when set. It stops below 60 GiB of free space. Set `NOCTIUM_MIN_FREE_GIB` for another limit. From the checkout root, run
+Use a clean worktree with the pinned Lean and Rust toolchains and the locked Cargo dependencies cached. For packaging, use Node 24, jq, Python 3 and a local ZKIR build manifest under `build/zkir`. The builder needs Xcode command line tools and make. It downloads the pinned GNU MP 6.3.0 and Lean 4.35.0 source archives over HTTPS. For an offline build, set `NOCTIUM_RELEASE_SOURCES` to a directory containing `gmp-6.3.0.tar.xz` and `lean.tar.gz` from [the pinned sources](gmp.sh). Both paths verify SHA-256. The builder reads the manifest from `NOCTIUM_CHECKOUT` when set. It stops below 60 GiB of free space. Set `NOCTIUM_MIN_FREE_GIB` for another limit. From the checkout root, run
 
 ```sh
 source scripts/noctium-dev-env.sh
@@ -35,7 +35,7 @@ Only run trusted Lean projects. The local build uses checksums for consistency a
 
 ## Prepare the Owned sequence
 
-Run `python3 -B tests/owned-candidate.py` after the rehearsal build to install a fresh TEST copy, exercise the [Owned guide](../../docs/guide/owner.md) offline and check the review pack after removing the original. The test uses the public example keys and denies network and checkout access to the installed commands. It starts no node.
+Run `python3 -B tests/owned-candidate.py` after the rehearsal build to install a fresh TEST copy, exercise the [Owned guide](../../docs/guide/owner.md) offline and check the review pack after removing the original. The test uses public example keys and two empty caches. Only the first explicit fetch has network access. The second walk imports the first cache offline. Set `NOCTIUM_PARAMETER_SOURCE` to an existing cache for two offline imports. Both walks deny checkout access. It starts no node.
 
 For a separate local run, put the matching installation on PATH. Start in the repository root. Choose a new directory. The first command creates a project, runs seven tests with 16 replay calls and locks circuit replacement. Stop here to prepare without Docker.
 

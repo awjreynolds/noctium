@@ -43,34 +43,6 @@ jq -r '(.importArts | keys[]), (.name | select(. == "Noctium.Verification.Payout
   cp -c ".lake/build/lib/lean/$path" "$lib/$path"
 done
 cp -c .lake/build/lib/lean/Noctium.olean "$lib/"
-(
-  cd "$stage"
-  find LICENSE libexec template profiles noctium scripts toolchain -type f -print0 |
-    LC_ALL=C sort -z | xargs -0 /usr/bin/shasum -a 256 > SHA256SUMS
-)
-digest=$(/usr/bin/shasum -a 256 "$stage/SHA256SUMS" | cut -d' ' -f1)
-cat > build/install/InstalledMain.lean <<LEAN
-import Noctium.Cli
-
-def main (args : List String) : IO UInt32 := do
-  try
-    let i ← Noctium.Installation.load "$digest"
-    if args.head? == some "parameters" || args.head? == some "prove-one" then
-      let child ← IO.Process.spawn {
-        cmd := (i.root / "libexec/node").toString
-        args := #[(i.root / "scripts/project-parameters.ts").toString] ++ args.toArray
-      }
-      child.wait
-    else
-      if args == ["--help"] then
-        IO.println "noctium parameters fetch | check | import DIR\nnoctium prove-one DIR (set NOCTIUM_OFFLINE=1 to forbid downloads)"
-      Noctium.Cli.run args (some i)
-  catch e =>
-    IO.eprintln s!"noctium: {e}"
-    return 1
-LEAN
-lake build noctiumInstalled
-cp .lake/build/bin/noctiumInstalled "$stage/bin/noctium"
-(cd "$stage" && /usr/bin/shasum -a 256 bin/noctium > FRONT.sha256)
+bash scripts/release/gmp.sh "$stage"
 mv "$stage" "$out"
 du -sh "$out" "$out"/{bin,noctium,toolchain}
