@@ -557,7 +557,10 @@ fn inspect_once(
         inspect(initial, false)?,
         inspect(&execution.after.state, true)?,
     ] {
-        refused(rejected.preimage.check(circuit), "Failed direct assertion");
+        refused(
+            rejected.preimage.check(circuit.as_ir()),
+            "Failed direct assertion",
+        );
         refused(
             check(&rejected, circuit),
             "native circuit assertion or preimage check failed",

@@ -329,7 +329,7 @@ fn emitted_pair_claim_proves_and_verifies_the_bound_statement() -> anyhow::Resul
         execution.preimage.private_transcript[slot] = Fr::from(changed);
         refusal::refused_in(
             slot,
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             "Failed direct assertion",
         );
         refusal::refused(
@@ -498,7 +498,7 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
             result.is_ok(),
         ));
         refusal::refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             if slot == 0 {
                 "is not 8-bit"
             } else {
@@ -517,7 +517,7 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
         result.is_ok(),
     ));
     refusal::refused(
-        execution.preimage.check(&circuit),
+        execution.preimage.check(circuit.as_ir()),
         "Failed direct assertion",
     );
     refusal::refused(result, "native circuit assertion or preimage check failed");
@@ -533,7 +533,7 @@ fn emitted_scalar_claim_proves_and_verifies_the_bound_statement() -> anyhow::Res
             result.is_ok(),
         ));
         refusal::refused(
-            execution.preimage.check(&circuit),
+            execution.preimage.check(circuit.as_ir()),
             &format!("Public transcript input mismatch for input {slot};"),
         );
         refusal::refused(result, "native circuit assertion or preimage check failed");

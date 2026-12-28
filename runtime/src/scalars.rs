@@ -456,11 +456,25 @@ fn shared_field_boundaries() {
     assert_eq!(cases.len(), 5);
     for row in cases {
         let text = row["text"].as_str().unwrap();
-        assert_eq!(row["decimal"], decimal(text).is_ok(), "{text}");
-        let value = canonical_field(text);
-        assert_eq!(row["field"], value.is_ok(), "{text}");
-        if let Ok(n) = value {
-            assert_eq!(crate::field_decimal(n), text);
+        let canonical = row["decimal"].as_bool().unwrap();
+        if canonical {
+            assert_eq!(decimal(text).unwrap().to_string(), text);
+        } else {
+            crate::refusal::refused_in(
+                text,
+                decimal(text),
+                "expected canonical unsigned decimal string",
+            );
+        }
+        if row["field"].as_bool().unwrap() {
+            assert_eq!(crate::field_decimal(canonical_field(text).unwrap()), text);
+        } else {
+            let reason = if canonical {
+                "Native input out of range"
+            } else {
+                "Native input must be a canonical decimal string"
+            };
+            crate::refusal::refused_in(text, canonical_field(text), reason);
         }
     }
 }

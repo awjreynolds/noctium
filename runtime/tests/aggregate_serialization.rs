@@ -8,14 +8,13 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    CheckedCircuit, load_circuit,
-    MODULUS, Plan,
+    CheckedCircuit, MODULUS, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
-    prepare,
+    load_circuit, prepare,
     proof::TrustedParameters,
     zkir::IrSource,
 };
@@ -567,7 +566,10 @@ fn decoded_fields_drive_approval_without_returning_the_record() -> Result<()> {
         );
         let before = result.preimage.private_transcript[offset];
         result.preimage.private_transcript[offset] = Fr::from(u64::from(value));
-        refused(result.preimage.check(circuit.as_ir()), "Failed direct assertion");
+        refused(
+            result.preimage.check(circuit.as_ir()),
+            "Failed direct assertion",
+        );
         result.preimage.private_transcript[offset] = before;
     }
     result.preimage.private_transcript[7] = Fr::from(43u64);

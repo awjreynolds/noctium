@@ -11,9 +11,8 @@ use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    CheckedCircuit, load_circuit,
-    Db, Execution, Plan, artifacts::digest, check, create_state, prepare, proof::TrustedParameters,
-    zkir::IrSource,
+    CheckedCircuit, Db, Execution, Plan, artifacts::digest, check, create_state, load_circuit,
+    prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use rand::rngs::OsRng;
@@ -111,9 +110,15 @@ fn execution(plan: &Plan, circuit: &CheckedCircuit) -> (Execution, Vec<Fr>) {
         [510u64, 0].map(Fr::from)
     );
     let rejected = prepared(plan, &initial, 509);
-    refused(rejected.preimage.check(circuit.as_ir()), "Failed direct assertion");
+    refused(
+        rejected.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     let stale = prepared(plan, &accepted.after.state, 510);
-    refused(stale.preimage.check(circuit.as_ir()), "Failed direct assertion");
+    refused(
+        stale.preimage.check(circuit.as_ir()),
+        "Failed direct assertion",
+    );
     let accepted_statement = statement(&accepted);
     let rejected_statement = statement(&rejected);
     assert_eq!(accepted_statement[..2], rejected_statement[..2]);

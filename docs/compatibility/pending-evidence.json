@@ -1,5 +1,5 @@
 {
-  "sources": "bcad516cf84a10d8753bcef63e5bca43d6d9dbb5c8918507456ce6cbe5f18f52",
+  "sources": "a13e5800416f0a13a093350c4f279bdd36857e2b006c21bc444fbda3499e2454",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2117,7 +2117,7 @@
       "record": "runtime/tests/aggregate_serialization.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "104f07eccb1188e11ab7a330c0ff42c527d2e32b52c8bb8d6b46727b5e41a3ff"
+      "digest": "44c39f7615d7cc5c94ff9603d97a71e2731bf25abe714086baaa2d513a14131c"
     },
     {
       "record": "runtime/tests/aligned_byte_concat.rs",
@@ -2141,7 +2141,7 @@
       "record": "runtime/tests/bounded_scalars_cost.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "0413b5eef0f6d3ab6392c92dd6fa769449ce3651ab45ab808f7161ae8a6362b2"
+      "digest": "852b6aa6e783a81b5f1fc1c3ab2ab3a0f125328a2d41de3bfa5281265919e7c5"
     },
     {
       "record": "runtime/tests/bounded_scalars_finality.rs",
@@ -2189,7 +2189,7 @@
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "2c4b32b1b6ad0bfc8f4db511b22c2dcb861f005a010bf35a527fc00155056866"
+      "digest": "e28b389fda2b94f548488747a5e0a5a21c3f15ca589da2e6f40aa13b0e6a9a85"
     },
     {
       "record": "runtime/tests/curve25519_reduce_64.rs",
@@ -2639,7 +2639,7 @@
       "record": "runtime/tests/witness_checker.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "0568548c10f9dc62a727b250cc470ea07206997bc3e1ba1d2f30da7e4f79c3f3"
+      "digest": "dd3ed1ab4cc957be4c1044b395fcba8245a01d71b912711c8df8757f94fc2c3c"
     },
     {
       "record": "runtime/tests/witness_control.rs",
