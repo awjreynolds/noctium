@@ -114,6 +114,7 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
                 | "listPushFront"
                 | "listPopFront"
                 | "listReset"
+                | "emitEvent"
         ) {
             limits.insert(format!("operation {op}"));
         }
@@ -141,6 +142,19 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
         limits.insert("constructor witness".into());
     }
     limits
+}
+
+#[test]
+fn replay_accepts_direct_and_guarded_events_but_reports_unknown_steps() {
+    let plan = serde_json::json!({"operations":[
+        {"op":"emitEvent"},
+        {"op":"guarded","operation":{"op":"emitEvent"}},
+        {"op":"guarded","operation":{"op":"unknown"}}
+    ]});
+    assert_eq!(
+        replay_limits(&plan),
+        BTreeSet::from(["operation unknown".into()])
+    );
 }
 
 #[test]

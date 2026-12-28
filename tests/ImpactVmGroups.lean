@@ -29,14 +29,20 @@ private def readResults : EvalEnv :=
     ("present", .bool true), ("isContract", .bool true),
     ("contract", .bytes 32 (List.range 32)), ("user", .bytes 32 (List.replicate 32 0))]
 
-def main : IO Unit := do
+private def encodedGroups : Except String String := do
   let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "hash"}
   let groups := operations.flatMap Op.fieldGroups
   let result := groups.mapM fun group => group.mapM fun value => do
     pure (toString (← value.eval ctx readResults))
-  match result with
-  | .ok values => IO.println (Lean.toJson values).compress
-  | .error message => throw (IO.userError message)
+  pure (Lean.toJson (← result)).compress
+
+def main : IO Unit := do
+  IO.println (← IO.ofExcept encodedGroups)
+
+run_meta do
+  let expected := include_str "../runtime/tests/fixtures/impact-vm-groups.json"
+  unless encodedGroups.toOption == some expected.trimAscii.toString do
+    throwError "replay fixture differs from the groups written by Op.fieldGroups"
 
 private def evaluatedGroups (ops : List Op) : Option (List (List Nat)) :=
   let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "hash"}
@@ -108,6 +114,7 @@ private partial def branches (term : Lean.Expr) : MetaM (Array Lean.Expr) := do
         found := found ++ (← branches (mkAppN body split.remaining))
       return found
     let .const name levels := term.getAppFn | return #[term]
+    if name == ``operandGroup then return #[term]
     unless (`Noctium.Backend.Impact).isPrefixOf (privateToUserName name) do return #[term]
     let some value := (← getConstInfo name).value? | return #[term]
     branches ((value.instantiateLevelParams (← getConstInfo name).levelParams levels).beta
@@ -141,11 +148,17 @@ private def opcodes (term : Lean.Expr) : MetaM (Array Nat) := do
     | .fixed word => pure word
     | .withOperand word => do
       unless 0x30 ≤ word ∧ word < 0xff do throwError "opcode {word} takes no operand: {term}"
-      pure word
+      throwError "unchecked opcode operand: {term}"
 
 private partial def firstWords (group : Lean.Expr) : MetaM (Array Nat) := do
   (← branches group).flatMapM fun group => do
     if group.isAppOfArity ``HAppend.hAppend 6 then return ← firstWords group.appFn!.appArg!
+    if group.isAppOfArity ``operandGroup 3 then
+      return ← (← words group.getAppArgs[0]!).mapM fun
+        | .fixed family => do
+          unless 3 ≤ family ∧ family ≤ 10 do throwError "invalid operand family {family}"
+          pure (16 * family)
+        | .withOperand _ => throwError "unread opcode family {group}"
     unless group.isAppOfArity ``List.cons 3 do throwError "unread opcode group {group}"
     (← branches group.appFn!.appArg!).flatMapM fun word => do
       unless word.isAppOfArity ``Noctium.Expr.native 1 do throwError "unread opcode word {word}"
@@ -184,9 +197,20 @@ run_meta do
   let families := compared.length
   unless families == 31 do throwError "{families} opcode families, expected 31"
 
+example (family : Fin 16) (n : Nat) (payload : List Scalar) :
+    operandGroup family n payload =
+      if n < 16 then .native (16 * family.val + n) :: payload else [] := by
+  unfold operandGroup
+  split <;> simp_all
+
+private def pushCollision : List (List Scalar) := [operandGroup 1 11]
+private def carriedOpcode (keys : List Aligned) : List (List Scalar) :=
+  [[.native (0xaf + keys.length)]]
+private def newFamily : List (List Scalar) := [[.native 0xb0]]
+private def highFamily (n : Nat) : List (List Scalar) := [operandGroup 11 n]
 private def shiftedSize : List (List Scalar) := [[.native (0x04 + 3)]]
 private def indexed (keys : List Aligned) : List (List Scalar) :=
-  [[.native ((if keys.isEmpty then 0x70 else 0x50) + keys.length + 1)]]
+  [operandGroup (if keys.isEmpty then 7 else 5) (keys.length + 1)]
 private def sizeWithOperand (keys : List Aligned) : List (List Scalar) :=
   [[.native (0x04 + keys.length)]]
 private def doubled (keys : List Aligned) : List (List Scalar) :=
@@ -197,6 +221,17 @@ private def refusal (encoder : Name) : MetaM String := do
   catch problem => return (← problem.toMessageData.toString)
 
 run_meta do
+  unless (← refusal ``pushCollision).startsWith "invalid operand family 1" do
+    throwError "operandGroup 1 11 hid opcode 0x1b behind Push"
+
+run_meta do
+  unless (← refusal ``carriedOpcode).startsWith "unchecked opcode operand" do
+    throwError "0xaf + keys.length hid opcode 0xb0 behind Ins"
+
+run_meta do
+  unless (← refusal ``highFamily).startsWith "invalid operand family 11" do
+    throwError "an operand above the Ins families was accepted"
+  unless (← missing ``newFamily) == [0xb0] do throwError "a new operand family was not reported"
   unless (← missing ``shiftedSize) == [7] do throwError "a shifted opcode was not reported"
   unless (← writable ``indexed) == [0x50, 0x70] do throwError "an indexed opcode was not read"
   unless (← refusal ``sizeWithOperand).startsWith "opcode 4 takes no operand" do
