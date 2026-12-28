@@ -5,7 +5,7 @@ import Noctium.Authoring.Expression.Control
 import Noctium.Authoring.Expression.Curves
 import Noctium.Authoring.Expression.Hashes
 import Noctium.Authoring.Expression.Number
-import Noctium.Frontend.Surface.Form
+import Noctium.Frontend.Surface.Tree
 import Noctium.Helpers.Wire
 import Noctium.Helpers.Iteration
 import Noctium.Types.Maybe
@@ -337,10 +337,10 @@ private def expectedVectorFromFollowingStatements (name : String)
     if aliases.isEmpty then break
     match statement with
     | `(noctium_witness_statement| let $id:ident $[: $type:nltype]? := $source:nlexpr) => do
-      contexts := contexts ++ (← expectedVectorWitnessArguments aliases source)
-      aliases := aliasAfterBinding aliases (id.getId.toString) source
+      contexts := contexts ++ (← expectedVectorWitnessArguments aliases (Surface.readTree source))
+      aliases := aliasAfterBinding aliases (id.getId.toString) (Surface.readTree source)
     | `(noctium_witness_statement| output $_:ident $[: $type:nltype]? := $source:nlexpr) =>
-      contexts := contexts ++ (← expectedVectorWitnessArguments aliases source)
+      contexts := contexts ++ (← expectedVectorWitnessArguments aliases (Surface.readTree source))
     | _ => pure ()
   match contexts.eraseDups with
   | [type] => pure (some type)
@@ -351,9 +351,9 @@ private def hasFollowingShapeEqualityUse (name : String)
   let mut aliases := [name]
   for statement in following do
     if aliases.isEmpty then break
-    if hasShapeEqualityUse aliases ⟨statement.raw⟩ then return _root_.Bool.true
+    if hasShapeEqualityUse aliases (Surface.readTree ⟨statement.raw⟩) then return _root_.Bool.true
     if let `(noctium_witness_statement| let $id:ident $[: $_:nltype]? := $value:nlexpr) := statement then
-      aliases := aliasAfterBinding aliases id.getId.toString value
+      aliases := aliasAfterBinding aliases id.getId.toString (Surface.readTree value)
   return _root_.Bool.false
 
 private def collectReportTexts (extract : Syntax → Option String) (stx : Syntax) :
@@ -377,21 +377,21 @@ private def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
     | _ => none) stx.raw
 
 private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEnv)
-    (stx : TSyntax `nlexpr) (expected : Option ResultType := none)
+    (stx : Surface.Tree) (expected : Option ResultType := none)
     (allowShapeOnly : _root_.Bool := _root_.Bool.false) : ExprM Lowered := do
   if let some type := expected then
     if let some value ← lowerExpectedIterationRef env type stx then
       return value
   let scope := lowerContext programName
   let context := scope callPrefix env
-  match Surface.readForm stx with
-  | some (.number form) => lowerNumber context expected stx form
-  | some (.bytes form) => lowerBytes context stx form
-  | some (.curve form) => lowerCurve context stx form
-  | some (.hash form) => lowerHash context stx form
-  | some (.aggregate form) => lowerAggregate context stx form
-  | some (.control form) => lowerControl scope context expected allowShapeOnly stx form
-  | none => throwErrorAt stx "unsupported readable witness expression"
+  match stx.form with
+  | .number form => lowerNumber context expected stx form
+  | .bytes form => lowerBytes context stx form
+  | .curve form => lowerCurve context stx form
+  | .hash form => lowerHash context stx form
+  | .aggregate form => lowerAggregate context stx form
+  | .control form => lowerControl scope context expected allowShapeOnly stx form
+  | .unknown => throwErrorAt stx "unsupported readable witness expression"
 where
   lowerContext (programName callPrefix : String) (env : SurfaceEnv) : LowerContext := {
     programName, callPrefix, env
@@ -819,15 +819,15 @@ private def ReadableBody.lower (body : ReadableBody) (programName path : String)
   let action : ExprM Lowered := do
     match expected with
     | some type =>
-      match ← lowerExpectedIterationRef body.env type source with
+      match ← lowerExpectedIterationRef body.env type (Surface.readTree source) with
       | some value => pure value
       | none => do
-        let lowered ← lowerExpr programName ("s" ++ path) body.env source (some type)
+        let lowered ← lowerExpr programName ("s" ++ path) body.env (Surface.readTree source) (some type)
         if let (.composite actual, .composite target) := (lowered.type, type) then
           if Helpers.sequenceSubtype actual target then
             return ← coerceAggregate ("s" ++ path) body.env source lowered target
         pure lowered
-    | none => lowerExpr programName ("s" ++ path) body.env source (allowShapeOnly := allowShapeOnly)
+    | none => lowerExpr programName ("s" ++ path) body.env (Surface.readTree source) (allowShapeOnly := allowShapeOnly)
   let (value, state) ← action.run
     {exprState with
       composites := body.composites
@@ -1061,14 +1061,14 @@ private partial def lowerReadableStatement (programName path : String)
     let annotation ← match type with
       | some annotation => some <$> readSourceScalarType annotation
       | none => pure none
-    let laterVectorContext ← if annotation.isNone && needsExpectedResult source then
+    let laterVectorContext ← if annotation.isNone && needsExpectedResult (Surface.readTree source) then
       expectedVectorFromFollowingStatements valueName (following ())
       else pure none
     let expected := match annotation with
       | some annotation => some (ResultType.scalar annotation.type)
       | none => laterVectorContext
     let shapeUse := expected.isNone &&
-      (needsExpectedResult source || !body.shapeOnlyRefs.isEmpty) &&
+      (needsExpectedResult (Surface.readTree source) || !body.shapeOnlyRefs.isEmpty) &&
       hasFollowingShapeEqualityUse valueName (following ())
     let (lowered, body) ← body.lower programName path exprState source
       expected (allowShapeOnly := shapeUse)

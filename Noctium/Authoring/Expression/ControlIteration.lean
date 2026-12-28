@@ -4,7 +4,7 @@ namespace Noctium.Authoring.Internal
 open Lean Elab Command
 open Noctium.Helpers
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 def unresolvedIterationParameter (surfaceName : String) : ExprM String := do
   let reference ← freshIterationRef "iteration-parameter"

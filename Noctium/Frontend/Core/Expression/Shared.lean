@@ -1,5 +1,5 @@
 import Lean.Data.EditDistance
-import Noctium.Frontend.Syntax
+import Noctium.Frontend.Surface.Tree
 import Noctium.Helpers
 import Noctium.IR
 import Noctium.Modules
@@ -317,14 +317,14 @@ def numeralTypeBeside (value : Nat) : Ty → Ty
   | .uint maximum => .uint (max value maximum)
   | _ => .uint value
 
-def sourceScalarJoin (mismatch : String) (stx : TSyntax `nlexpr)
+def sourceScalarJoin (mismatch : String) (stx : Surface.Tree)
     (left right : Ty) : CommandElabM Ty := do
   match left, right with
   | .native, .uint _ | .uint _, .native =>
-    match stx with
-    | `(nlexpr| eq($_, $_)) =>
+    match stx.form with
+    | .number (.equal _ _) =>
       throwErrorAt stx "mixed Field and UInt equality requires an explicit Field cast"
-    | `(nlexpr| ite($_, $_, $_)) =>
+    | .number (.conditional .call _ _ _) =>
       throwErrorAt stx "mixed Field and UInt conditional arms require an explicit Field cast"
     | _ => pure ()
   | _, _ => pure ()
@@ -384,7 +384,7 @@ def coerceExpression (stx : Syntax) (found target : Ty) (value : TSyntax `term) 
       | _ => s!"Supply a {diagnosticType target} expression here."
     throwErrorAt stx s!"Noctium expression type mismatch. Expected {diagnosticType target}, found {diagnosticType found}.\nhelp: {help}"
 
-private def commonType (stx : TSyntax `nlexpr) (left right : Ty) : CommandElabM Ty :=
+private def commonType (stx : Surface.Tree) (left right : Ty) : CommandElabM Ty :=
   sourceScalarJoin s!"Noctium expression type mismatch. Cannot combine {diagnosticType left} and {diagnosticType right}." stx left right
 
 def numeralTerm (site : TSyntax `num) (type : Ty) : CommandElabM (TSyntax `term) := do
@@ -393,13 +393,13 @@ def numeralTerm (site : TSyntax `num) (type : Ty) : CommandElabM (TSyntax `term)
   | .uint maximum => `(Noctium.Expr.uint $(natTerm maximum) $(natTerm value))
   | _ => `(Noctium.Expr.native $(natTerm value))
 
-def besideType (source : TSyntax `nlexpr) (operand : Ty × TSyntax `term) (other : Ty) :
+def besideType (source : Surface.Tree) (operand : Ty × TSyntax `term) (other : Ty) :
     CommandElabM (Ty × TSyntax `term) := do
-  let `(nlexpr| $number:num) := source | return operand
+  let some number := source.numeral? | return operand
   let type := numeralTypeBeside number.getNat other
   pure (type, ← numeralTerm number type)
 
-def joinOperands (stx left right : TSyntax `nlexpr)
+def joinOperands (stx left right : Surface.Tree)
     (leftOperand rightOperand : Ty × TSyntax `term) :
     CommandElabM (Ty × TSyntax `term × TSyntax `term) := do
   let (leftType, leftTerm) ← besideType left leftOperand rightOperand.1
@@ -408,14 +408,14 @@ def joinOperands (stx left right : TSyntax `nlexpr)
   pure (type, ← coerceExpression stx leftType type leftTerm,
     ← coerceExpression stx rightType type rightTerm)
 
-def numeralAs? (source : TSyntax `nlexpr) (type : Ty) : CommandElabM (Option (TSyntax `term)) := do
-  let `(nlexpr| $number:num) := source | return none
+def numeralAs? (source : Surface.Tree) (type : Ty) : CommandElabM (Option (TSyntax `term)) := do
+  let some number := source.numeral? | return none
   unless takesNumeral type do return none
   some <$> numeralTerm number type
 
-abbrev Lower := TSyntax `nlexpr → CommandElabM (Ty × TSyntax `term)
+abbrev Lower := Surface.Tree → CommandElabM (Ty × TSyntax `term)
 
-def lowerAs (lower : Lower) (source : TSyntax `nlexpr) (type : Ty) :
+def lowerAs (lower : Lower) (source : Surface.Tree) (type : Ty) :
     CommandElabM (TSyntax `term) := do
   if let some numeral ← numeralAs? source type then return numeral
   let (found, value) ← lower source

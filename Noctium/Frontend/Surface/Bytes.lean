@@ -29,23 +29,23 @@ inductive ByteForm (α : Type)
   | serialize (value : α) (length : TSyntax `num)
   | decode (decoder : Decoder) (target : TSyntax `nltype) (value : α)
 
-def readBytes (source : TSyntax `nlexpr) : Option (ByteForm (TSyntax `nlexpr)) :=
+def readBytes (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (ByteForm α) :=
   match source with
   | `(nlexpr| bytes32($text:str)) => some (.digestLiteral text)
   | `(nlexpr| bytes($length:num, $text:str)) => some (.literal length text)
-  | `(nlexpr| byteAt($value, $index:num)) => some (.byte value index)
-  | `(nlexpr| reverseBytes32($value)) => some (.reverse .digest value)
-  | `(nlexpr| reverseBytes($value)) => some (.reverse .string value)
-  | `(nlexpr| sliceBytes($value, $start:num, $stop:num)) => some (.slice value start stop)
-  | `(nlexpr| concatBytes($left, $right)) => some (.concat left right)
-  | `(nlexpr| toBytes32($value)) => some (.convert .fromScalar value)
-  | `(nlexpr| upgradeFromNative($value)) => some (.convert .fromNative value)
-  | `(nlexpr| degradeToNative($value)) => some (.convert .toNative value)
-  | `(nlexpr| toBytes($value, $length:num)) => some (.encode value length)
-  | `(nlexpr| serialize($value, $length:num)) => some (.serialize value length)
-  | `(nlexpr| deserialize($target:nltype, $value)) => some (.decode .wire target value)
-  | `(nlexpr| fromBytes($target:nltype, $value)) => some (.decode .canonical target value)
-  | `(nlexpr| reduceBytes($target:nltype, $value)) => some (.decode .reducing target value)
+  | `(nlexpr| byteAt($value, $index:num)) => some (.byte (read value) index)
+  | `(nlexpr| reverseBytes32($value)) => some (.reverse .digest (read value))
+  | `(nlexpr| reverseBytes($value)) => some (.reverse .string (read value))
+  | `(nlexpr| sliceBytes($value, $start:num, $stop:num)) => some (.slice (read value) start stop)
+  | `(nlexpr| concatBytes($left, $right)) => some (.concat (read left) (read right))
+  | `(nlexpr| toBytes32($value)) => some (.convert .fromScalar (read value))
+  | `(nlexpr| upgradeFromNative($value)) => some (.convert .fromNative (read value))
+  | `(nlexpr| degradeToNative($value)) => some (.convert .toNative (read value))
+  | `(nlexpr| toBytes($value, $length:num)) => some (.encode (read value) length)
+  | `(nlexpr| serialize($value, $length:num)) => some (.serialize (read value) length)
+  | `(nlexpr| deserialize($target:nltype, $value)) => some (.decode .wire target (read value))
+  | `(nlexpr| fromBytes($target:nltype, $value)) => some (.decode .canonical target (read value))
+  | `(nlexpr| reduceBytes($target:nltype, $value)) => some (.decode .reducing target (read value))
   | _ => none
 
 end Noctium.Surface

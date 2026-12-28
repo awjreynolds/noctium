@@ -36,7 +36,7 @@ private def nominalArithmetic? (site : Syntax) (operation : ScalarPolicy.Binary)
     generatedValidity := (result.generatedValidity ++ checks).eraseDups}
 
 private def lowerArithmetic (context : LowerContext) (site : Syntax)
-    (operation : ScalarPolicy.Binary) (leftSource rightSource : TSyntax `nlexpr) :
+    (operation : ScalarPolicy.Binary) (leftSource rightSource : Tree) :
     ExprM Lowered := do
   let leftValue ← context.lower leftSource none Bool.false
   let rightValue ← context.lower rightSource none Bool.false
@@ -62,8 +62,8 @@ private def lowerArithmetic (context : LowerContext) (site : Syntax)
     | _, _, _ => []
   pure {value with generatedValidity := (value.generatedValidity ++ checks).eraseDups}
 
-private def lowerCast (context : LowerContext) (site : TSyntax `nlexpr)
-    (target : TSyntax `nltype) (source : TSyntax `nlexpr) : ExprM Lowered := do
+private def lowerCast (context : LowerContext) (site : Tree)
+    (target : TSyntax `nltype) (source : Tree) : ExprM Lowered := do
   let target ← readSourceScalarType target
   let value ← lowerAs context source target.type
   let converted := fun (term : Helpers.Term) => match target.nominalFieldName with
@@ -90,7 +90,7 @@ private def lowerCast (context : LowerContext) (site : TSyntax `nlexpr)
     generatedValidity := s!"checked cast {sourceText site}" :: result.generatedValidity}
 
 private def lowerOrder (context : LowerContext) (site : Syntax) (comparison : TSyntax `nlorder)
-    (left right : TSyntax `nlexpr) : ExprM Lowered := do
+    (left right : Tree) : ExprM Lowered := do
   let left ← context.lower left none Bool.false
   let right ← context.lower right none Bool.false
   let (.scalar (.uint _), .scalar (.uint _)) := (left.type, right.type)
@@ -106,7 +106,7 @@ private def lowerOrder (context : LowerContext) (site : Syntax) (comparison : TS
   pure (mergeLowered (.scalar .bool) result [left, right])
 
 private def lowerGate (context : LowerContext) (site : Syntax) (gate : Gate)
-    (left right : TSyntax `nlexpr) : ExprM Lowered := do
+    (left right : Tree) : ExprM Lowered := do
   let left ← context.lower left none Bool.false
   let right ← context.lower right none Bool.false
   let (name, term) := match gate with
@@ -118,7 +118,7 @@ private def lowerGate (context : LowerContext) (site : Syntax) (gate : Gate)
   pure (mergeLowered (.scalar .bool) term [left, right])
 
 private def lowerShortCircuit (context : LowerContext) (site : Syntax)
-    (operation : ShortCircuit) (left right : TSyntax `nlexpr) : ExprM Lowered := do
+    (operation : ShortCircuit) (left right : Tree) : ExprM Lowered := do
   let leftValue ← context.lower left none Bool.false
   let rightValue ← context.lower right none Bool.false
   unless leftValue.type == .scalar .bool && rightValue.type == .scalar .bool do
@@ -131,7 +131,7 @@ private def lowerShortCircuit (context : LowerContext) (site : Syntax)
   pure {mergeLowered (.scalar .bool) term [leftValue, rightValue] with before := leftValue.before}
 
 def lowerNumber (context : LowerContext) (expected : Option ResultType)
-    (site : TSyntax `nlexpr) : Number (TSyntax `nlexpr) → ExprM Lowered
+    (site : Tree) : Number Tree → ExprM Lowered
   | .literal value => match expected with
     | some (.scalar .native) => numeralValue value .native
     | some (.scalar (.uint maximum)) => numeralValue value (.uint maximum)
@@ -154,6 +154,7 @@ def lowerNumber (context : LowerContext) (expected : Option ResultType)
     pure (mergeLowered (.scalar .bool) (.boolXor value.term (.bool Bool.true)) [value])
   | .shortCircuit operation left right => lowerShortCircuit context site operation left right
   | .select condition yes no => lowerSelect context site condition yes no
+  | .foreignOperator .. => throwErrorAt site "unsupported readable witness expression"
   | .conditional _ condition yes no => lowerConditional context expected site condition yes no
 
 end Noctium.Authoring.Internal

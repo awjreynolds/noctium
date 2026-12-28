@@ -6,7 +6,7 @@ import Noctium.Frontend.Surface.Curves
 namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command Surface
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 private abbrev Checked := Ty × TSyntax `term
 
 private def lowerJubjubUnary (lower : Lower) (operation : JubjubUnary) (value : Source) :
@@ -161,8 +161,8 @@ private def lowerEd25519 (lower : Lower) (site message r s key : Source) :
   let key ← lowerAs lower key (.foreign (.point .curve25519))
   pure (.bool, ← `(Noctium.Crypto.ed25519Verify $message $r $s $key))
 
-def lowerCurve (lower : Lower) (env : Bindings) (site : TSyntax `nlexpr) :
-    Curve (TSyntax `nlexpr) → CommandElabM (Ty × TSyntax `term)
+def lowerCurve (lower : Lower) (env : Bindings) (site : Tree) :
+    Curve Tree → CommandElabM (Ty × TSyntax `term)
   | .jubjubUnary operation value => lowerJubjubUnary lower operation value
   | .jubjubBinary operation left right => lowerJubjubBinary lower operation left right
   | .hashToCurve values => do
@@ -196,16 +196,16 @@ def lowerCurve (lower : Lower) (env : Bindings) (site : TSyntax `nlexpr) :
     let key ← lowerAs lower key (.foreign (.point .secp256k1))
     pure (.bytes 20, ← `(Noctium.Crypto.secp256k1EthereumAddress $key))
 
-def curveMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) :
-    Curve (TSyntax `nlexpr) → _root_.Bool
+def curveMayFail (mayFail : Tree → _root_.Bool) :
+    Curve Tree → _root_.Bool
   | .jubjubUnary _ value => mayFail value
   | .jubjubBinary .mul left right | .jubjubBinary .add left right => mayFail left || mayFail right
   | .fieldConstant .. | .pointConstant .. | .identity _ => Bool.false
   | .jubjubBinary .fromCoordinates _ _ | .hashToCurve _ | .unary .. | .binary .. | .toBytes _
   | .ecdsa .. | .schnorr .. | .ed25519 .. | .ethereumAddress _ => Bool.true
 
-def curveTrace (trace : TSyntax `nlexpr → CommandElabM (LeafTrace × Option Ty)) :
-    Curve (TSyntax `nlexpr) → CommandElabM (LeafTrace × Option Ty)
+def curveTrace (trace : Tree → CommandElabM (LeafTrace × Option Ty)) :
+    Curve Tree → CommandElabM (LeafTrace × Option Ty)
   | .jubjubUnary .. | .jubjubBinary .. | .hashToCurve _ | .fieldConstant .. | .pointConstant ..
   | .identity _ | .unary .. | .binary .. | .ecdsa .. | .schnorr .. | .ed25519 .. =>
     pure (.raw, none)

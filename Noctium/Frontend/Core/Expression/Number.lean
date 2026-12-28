@@ -7,7 +7,7 @@ import Noctium.GuardedExpression
 namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command Surface
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 
 private def lowerArithmetic (lower : Lower) (site : Source) (operation : ScalarPolicy.Binary)
     (left right : Source) : CommandElabM (Ty × TSyntax `term) := do
@@ -133,7 +133,7 @@ private def lowerConditional (lower : Lower) (env : Bindings) (site condition ye
     return (type, ← `(Noctium.Expr.select $conditionRef $safeYes $safeNo))
 
 def lowerNumber (lower : Lower) (env : Bindings)
-    (site : TSyntax `nlexpr) : Number (TSyntax `nlexpr) → CommandElabM (Ty × TSyntax `term)
+    (site : Tree) : Number Tree → CommandElabM (Ty × TSyntax `term)
   | .literal value => do
     let type := Ty.uint value.getNat
     pure (type, ← lowerAs lower site type)
@@ -173,22 +173,22 @@ def lowerNumber (lower : Lower) (env : Bindings)
     let (type, yes, no) ← joinOperands site yes no (← lower yes) (← lower no)
     pure (type, ← `(Noctium.Expr.select $condition $yes $no))
   | .conditional .call condition yes no => lowerConditional lower env site condition yes no
-  | .conditional .words _ _ _ => throwErrorAt site "unsupported Noctium expression"
+  | .conditional .words _ _ _ | .foreignOperator .. => throwErrorAt site "unsupported Noctium expression"
 
-def numberMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) :
-    Number (TSyntax `nlexpr) → _root_.Bool
+def numberMayFail (mayFail : Tree → _root_.Bool) :
+    Number Tree → _root_.Bool
   | .literal _ | .boolean _ | .uint _ => Bool.false
   | .cast .. | .inverse _ | .arithmetic .sub _ _ => Bool.true
   | .arithmetic .add left right | .arithmetic .mul left right | .order _ left right
   | .equal left right | .gate _ left right | .shortCircuit _ left right =>
     mayFail left || mayFail right
   | .negation value => mayFail value
-  | .conditional .words _ _ _ => Bool.false
+  | .conditional .words _ _ _ | .foreignOperator .. => Bool.false
   | .select condition yes no | .conditional .call condition yes no =>
     mayFail condition || mayFail yes || mayFail no
 
-def numberTrace (trace : TSyntax `nlexpr → CommandElabM (LeafTrace × Option Ty)) :
-    Number (TSyntax `nlexpr) → CommandElabM (LeafTrace × Option Ty)
+def numberTrace (trace : Tree → CommandElabM (LeafTrace × Option Ty)) :
+    Number Tree → CommandElabM (LeafTrace × Option Ty)
   | .literal _ | .boolean _ | .uint _ | .arithmetic .. | .inverse _ | .order .. | .equal ..
   | .gate .. | .negation _ | .shortCircuit .. => pure (.raw, none)
   | .cast target value => do
@@ -199,6 +199,6 @@ def numberTrace (trace : TSyntax `nlexpr → CommandElabM (LeafTrace × Option T
     let (yes, yesType) ← trace yes
     let (no, noType) ← trace no
     pure (yes.join no, yesType <|> noType)
-  | .conditional .words _ _ _ => pure (.undetermined, none)
+  | .conditional .words _ _ _ | .foreignOperator .. => pure (.undetermined, none)
 
 end Noctium.Frontend.Core.Internal

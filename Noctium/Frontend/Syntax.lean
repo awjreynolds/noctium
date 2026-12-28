@@ -202,34 +202,4 @@ scoped syntax "enumTag(" nlexpr ")" : nlexpr
 scoped syntax "enumMember(" ident "," ident ")" : nlexpr
 scoped syntax notFollowedBy(&"assertThen" <|> &"assertUnit") ident "(" nlexpr,* ")" : nlexpr
 
-def recordField (field : TSyntax `noctium_record_field) :
-    Option (Option (TSyntax `ident) × TSyntax `nlexpr) :=
-  match field with
-  | `(noctium_record_field| $name:ident := $source:nlexpr) => some (some name, source)
-  | `(noctium_record_field| ..$source:nlexpr) => some (none, source)
-  | _ => none
-
-def tupleItem (item : TSyntax `noctium_tuple_item) :
-    Option (_root_.Bool × TSyntax `nlexpr) :=
-  match item with
-  | `(noctium_tuple_item| ..$source:nlexpr) => some (_root_.Bool.true, source)
-  | `(noctium_tuple_item| $source:nlexpr) => some (_root_.Bool.false, source)
-  | _ => none
-
-inductive CallbackStep (α : Type)
-  | bind (site : TSyntax `noctium_callback_step) (name : Ident) (value : α)
-  | require (site : TSyntax `noctium_callback_step) (condition : α) (message : TSyntax `str)
-
-def CallbackStep.parts : CallbackStep α → Option Ident × α
-  | .bind _ name value => (some name, value)
-  | .require _ condition _ => (none, condition)
-
-def callbackStep (site : TSyntax `noctium_callback_step) :
-    Option (CallbackStep (TSyntax `nlexpr)) :=
-  match site with
-  | `(noctium_callback_step| let $name:ident := $value:nlexpr) => some (.bind site name value)
-  | `(noctium_callback_step| assert $condition:nlexpr, $message:str) =>
-    some (.require site condition message)
-  | _ => none
-
 end Noctium

@@ -496,13 +496,13 @@ ACCEPTED = {
     "docs/offline.json": '{"live": false, "scope": "Ledger 8 simulator only"}',
 }
 OTHER_RULES = {
-    *("family-import", "internal-reach", "stale-internal-user", "oversized-file"),
+    *("family-import", "syntax-walk", "internal-reach", "stale-internal-user", "oversized-file"),
     "relabelled-record", "unrun-test", "unrun-test-file", "unpublished-version",
 }
 
 
 def example_hits(sources: dict[str, str]) -> dict:
-    """Write the sources and count what the check finds."""
+    """Write the sources, count the hits."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
         for name, text in sources.items():

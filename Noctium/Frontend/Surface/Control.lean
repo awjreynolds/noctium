@@ -3,6 +3,14 @@ import Noctium.Frontend.Syntax
 namespace Noctium.Surface
 open Lean
 
+inductive CallbackStep (α : Type)
+  | bind (site : TSyntax `noctium_callback_step) (name : Ident) (value : α)
+  | require (site : TSyntax `noctium_callback_step) (condition : α) (message : TSyntax `str)
+
+def CallbackStep.parts : CallbackStep α → Option Ident × α
+  | .bind _ name value => (some name, value)
+  | .require _ condition _ => (none, condition)
+
 inductive CallValue (α : Type)
   | single (value : α)
   | fields (site : TSyntax `nlcallvalue) (label : Ident) (values : List α)
@@ -19,6 +27,10 @@ structure CallCommitment (α : Type) where
   inputs : List (CallValue α)
   outputs : List (CallValue α)
 
+inductive PublicAddressKind
+  | contract
+  | user
+
 inductive Control (α : Type)
   | name (name : Ident)
   | binding (name : Ident) (value body : α)
@@ -34,50 +46,65 @@ inductive Control (α : Type)
   | call (function : Ident) (arguments : List α)
   | witness (function : Ident) (arguments : List α)
   | commitment (form : CallCommitment α)
+  | publicAddress (kind : PublicAddressKind) (value : α)
 
-private def callValues (values : Array (TSyntax `nlcallvalue)) :
-    Option (List (CallValue (TSyntax `nlexpr))) :=
+private def callbackSteps (read : TSyntax `nlexpr → α)
+    (steps : Array (TSyntax `noctium_callback_step)) : Option (List (CallbackStep α)) :=
+  steps.toList.mapM fun (site : TSyntax `noctium_callback_step) =>
+    match site with
+    | `(noctium_callback_step| let $name:ident := $value:nlexpr) =>
+      some (.bind site name (read value))
+    | `(noctium_callback_step| assert $condition:nlexpr, $message:str) =>
+      some (.require site (read condition) message)
+    | _ => none
+
+private def callValues (read : TSyntax `nlexpr → α) (values : Array (TSyntax `nlcallvalue)) :
+    Option (List (CallValue α)) :=
   values.toList.mapM fun (site : TSyntax `nlcallvalue) =>
     match site with
     | `(nlcallvalue| $label:ident := fields($values,*)) =>
-      some (.fields site label values.getElems.toList)
-    | `(nlcallvalue| $value:nlexpr) => some (.single value)
+      some (.fields site label (values.getElems.toList.map read))
+    | `(nlcallvalue| $value:nlexpr) => some (.single (read value))
     | _ => none
 
-private def commitment (callee : Callee) (operation : TSyntax `str) (opening : TSyntax `nlexpr)
-    (inputs outputs : Array (TSyntax `nlcallvalue)) : Option (Control (TSyntax `nlexpr)) := do
-  let inputs ← callValues inputs
-  let outputs ← callValues outputs
+private def commitment (read : TSyntax `nlexpr → α) (callee : Callee) (operation : TSyntax `str)
+    (opening : α) (inputs outputs : Array (TSyntax `nlcallvalue)) : Option (Control α) := do
+  let inputs ← callValues read inputs
+  let outputs ← callValues read outputs
   pure (.commitment {callee, operation, opening, inputs, outputs})
 
-def readControl (source : TSyntax `nlexpr) : Option (Control (TSyntax `nlexpr)) :=
+def readControl (read : TSyntax `nlexpr → α) (source : TSyntax `nlexpr) : Option (Control α) :=
   match source with
   | `(nlexpr| $name:ident) => some (.name name)
-  | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) => some (.binding name value body)
+  | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) =>
+    some (.binding name (read value) (read body))
   | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) =>
-    (Control.block · result) <$> steps.toList.mapM callbackStep
+    (Control.block · (read result)) <$> callbackSteps read steps
   | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) =>
-    some (.map sequences.getElems.toList parameters.toList body)
+    some (.map (sequences.getElems.toList.map read) parameters.toList (read body))
   | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) =>
-    some (.fold initial sequences.getElems.toList parameters.toList body)
-  | `(nlexpr| assert($condition, $message:str, $body)) => some (.assertThen condition message body)
-  | `(nlexpr| assert($condition, $message:str)) => some (.assertUnit condition message)
-  | `(nlexpr| disclose($value)) => some (.disclose value)
-  | `(nlexpr| copyValue($value)) => some (.copyValue value)
-  | `(nlexpr| assumeFreshOpening($value)) => some (.assumeFreshOpening value)
+    some (.fold (read initial) (sequences.getElems.toList.map read) parameters.toList (read body))
+  | `(nlexpr| assert($condition, $message:str, $body)) =>
+    some (.assertThen (read condition) message (read body))
+  | `(nlexpr| assert($condition, $message:str)) => some (.assertUnit (read condition) message)
+  | `(nlexpr| disclose($value)) => some (.disclose (read value))
+  | `(nlexpr| copyValue($value)) => some (.copyValue (read value))
+  | `(nlexpr| assumeFreshOpening($value)) => some (.assumeFreshOpening (read value))
   | `(nlexpr| tupleAt($tuple:ident, $index:num)) => some (.tupleAt tuple index)
   | `(nlexpr| $function:ident($arguments:nlexpr,*)) =>
-    some (.call function arguments.getElems.toList)
+    some (.call function (arguments.getElems.toList.map read))
   | `(nlexpr| witness $function:ident($arguments:nlexpr,*)) =>
-    some (.witness function arguments.getElems.toList)
+    some (.witness function (arguments.getElems.toList.map read))
   | `(nlexpr| callCommitment($operation:str, $opening, [$inputs,*], [$outputs,*])) =>
-    commitment .reference operation opening inputs.getElems outputs.getElems
+    commitment read .reference operation (read opening) inputs.getElems outputs.getElems
   | `(nlexpr| callCommitment($contract:ident, $operation:str, $opening, [$inputs,*],
       [$outputs,*])) =>
-    commitment (.contract contract) operation opening inputs.getElems outputs.getElems
+    commitment read (.contract contract) operation (read opening) inputs.getElems outputs.getElems
   | `(nlexpr| callCommitment($contract:ident, $interface:ident, $operation:str, $opening,
       [$inputs,*], [$outputs,*])) =>
-    commitment (.interface contract interface) operation opening inputs.getElems outputs.getElems
+    commitment read (.interface contract interface) operation (read opening) inputs.getElems outputs.getElems
+  | `(nlexpr| publicAddressContract($value)) => some (.publicAddress .contract (read value))
+  | `(nlexpr| publicAddressUser($value)) => some (.publicAddress .user (read value))
   | _ => none
 
 end Noctium.Surface

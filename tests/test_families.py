@@ -18,19 +18,19 @@ SURFACE = "Noctium.Frontend.Surface"
 CORE = "Noctium.Frontend.Core.Expression"
 AUTHORING = "Noctium.Authoring.Expression"
 CLEAN = {
-    f"{SURFACE}.Form": [f"{SURFACE}.Number", f"{SURFACE}.Bytes"],
+    f"{SURFACE}.Tree": [f"{SURFACE}.Number", f"{SURFACE}.Bytes"],
     f"{SURFACE}.Number": ["Noctium.Frontend.Syntax"],
     f"{SURFACE}.Bytes": ["Noctium.Frontend.Syntax"],
     f"{SURFACE}.SourceText": ["Noctium.Frontend.Syntax"],
-    f"{CORE}.Shared": ["Noctium.Frontend.Syntax"],
+    f"{CORE}.Shared": [f"{SURFACE}.Tree"],
     f"{CORE}.Number": [f"{CORE}.Shared", f"{SURFACE}.Number"],
     f"{CORE}.Bytes": [f"{CORE}.Shared", f"{SURFACE}.Bytes"],
     f"{AUTHORING}.Shared": ["Noctium.Frontend.Core"],
     f"{AUTHORING}.NumberJoin": [f"{AUTHORING}.Shared", f"{SURFACE}.Number"],
     f"{AUTHORING}.Number": [f"{AUTHORING}.NumberJoin", f"{SURFACE}.SourceText"],
     f"{AUTHORING}.Bytes": [f"{AUTHORING}.Shared", f"{SURFACE}.Bytes"],
-    "Noctium.Authoring": [f"{SURFACE}.Form", f"{AUTHORING}.Number", f"{AUTHORING}.Bytes"],
-    "Noctium.Frontend.Core": [f"{SURFACE}.Form", f"{CORE}.Number", f"{CORE}.Bytes"],
+    "Noctium.Authoring": [f"{SURFACE}.Tree", f"{AUTHORING}.Number", f"{AUTHORING}.Bytes"],
+    "Noctium.Frontend.Core": [f"{SURFACE}.Tree", f"{CORE}.Number", f"{CORE}.Bytes"],
 }
 
 
@@ -52,7 +52,7 @@ class Families(unittest.TestCase):
 
     def test_every_import_between_families_is_refused(self):
         for module in CLEAN:
-            if module.rpartition(".")[0] not in (SURFACE, CORE, AUTHORING) or module.endswith("Form"):
+            if module.rpartition(".")[0] not in (SURFACE, CORE, AUTHORING) or module.endswith("Tree"):
                 continue
             own = next((name for name in ("Number", "Bytes") if f".{name}" in module), None)
             for folder in (SURFACE, CORE, AUTHORING):
@@ -86,7 +86,7 @@ class Families(unittest.TestCase):
     def test_a_longer_family_name_is_a_family_of_its_own(self):
         longer = {
             **CLEAN,
-            f"{SURFACE}.Form": [*CLEAN[f"{SURFACE}.Form"], f"{SURFACE}.NumberTheory"],
+            f"{SURFACE}.Tree": [*CLEAN[f"{SURFACE}.Tree"], f"{SURFACE}.NumberTheory"],
             f"{SURFACE}.NumberTheory": ["Noctium.Frontend.Syntax"],
             f"{CORE}.NumberTheory": [f"{SURFACE}.NumberTheory"],
         }
@@ -96,9 +96,22 @@ class Families(unittest.TestCase):
         found = self.found({**longer, f"{CORE}.Number": [f"{CORE}.NumberTheory"]})
         self.assertEqual([text for _, _, text in found], [f"import {CORE}.NumberTheory"])
 
-    def test_the_common_form_is_refused_in_a_family(self):
-        found = self.found({**CLEAN, f"{CORE}.Bytes": [f"{SURFACE}.Form"]})
-        self.assertEqual([text for _, _, text in found], [f"import {SURFACE}.Form"])
+    def test_the_tree_is_refused_in_a_family(self):
+        found = self.found({**CLEAN, f"{CORE}.Bytes": [f"{SURFACE}.Tree"]})
+        self.assertEqual([text for _, _, text in found], [f"import {SURFACE}.Tree"])
+
+    def test_a_pattern_over_expressions_belongs_in_a_reader(self):
+        lines = ["  | `(nlexpr| add($left, $right)) => left", "  let `(nlexpr| $n:num) := x | none",
+                 "  | `(nlexpr| one($a))", "  | `(nlexpr| two($a)) | `(nlexpr| three($a)) => a",
+                 "  let made ← `(nlexpr| add($left, $right))", "  | `(nltype| Native) => none"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("Noctium/Frontend/Core.lean", "Noctium/Frontend/Surface/Number.lean"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("\n".join(lines))
+            files = ["Noctium/Frontend/Core.lean", "Noctium/Frontend/Surface/Number.lean"]
+            found = [(hit.path, hit.line) for hit in CHECK["walk_hits"](root, files)]
+        self.assertEqual(found, [("Noctium/Frontend/Core.lean", line) for line in (1, 2, 3, 4, 4)])
 
     def test_a_file_without_a_family_is_refused(self):
         found = self.found({**CLEAN, f"{CORE}.Helpers": []})

@@ -20,7 +20,7 @@ import Noctium.Frontend.Core.Expression.Control
 import Noctium.Frontend.Core.Expression.Curves
 import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
-import Noctium.Frontend.Surface.Form
+import Noctium.Frontend.Surface.Tree
 import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn
@@ -734,30 +734,30 @@ private partial def syntaxIdentifiers : Syntax → List String
 
 /-- A new partial scalar operation must execute even beneath a total wrapper.
 Mark every subtraction conservatively, including total native-field subtraction. -/
-private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
-  match readForm stx with
-  | some (.number form) => numberMayFail hasPartialScalar form
-  | some (.bytes form) => bytesMayFail hasPartialScalar form
-  | some (.curve form) => curveMayFail hasPartialScalar form
-  | some (.hash form) => hashMayFail hasPartialScalar form
-  | some (.control form) => controlMayFail hasPartialScalar form
-  | some (.aggregate form) => aggregateMayFail form
-  | none => Bool.false
+private partial def hasPartialScalar (stx : Tree) : _root_.Bool :=
+  match stx.form with
+  | .number form => numberMayFail hasPartialScalar form
+  | .bytes form => bytesMayFail hasPartialScalar form
+  | .curve form => curveMayFail hasPartialScalar form
+  | .hash form => hashMayFail hasPartialScalar form
+  | .control form => controlMayFail hasPartialScalar form
+  | .aggregate form => aggregateMayFail form
+  | .unknown => Bool.false
 
-private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
+private partial def expression (env : Bindings) (stx : Tree) :
     CommandElabM (Ty × TSyntax `term) := do
-  match readForm stx with
-  | some (.number form) => lowerNumber (expression env) env stx form
-  | some (.bytes form) => lowerBytes (expression env) stx form
-  | some (.curve form) => lowerCurve (expression env) env stx form
-  | some (.hash form) => lowerHash (expression env) stx form
-  | some (.aggregate form) => lowerAggregate stx form
-  | some (.control form) => lowerControl expression env stx form
-  | none => throwErrorAt stx "unsupported Noctium expression"
+  match stx.form with
+  | .number form => lowerNumber (expression env) env stx form
+  | .bytes form => lowerBytes (expression env) stx form
+  | .curve form => lowerCurve (expression env) env stx form
+  | .hash form => lowerHash (expression env) stx form
+  | .aggregate form => lowerAggregate stx form
+  | .control form => lowerControl expression env stx form
+  | .unknown => throwErrorAt stx "unsupported Noctium expression"
 
 private def checkedExpression (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) :
     CommandElabM (TSyntax `term) := do
-  lowerAs (expression env) stx ty
+  lowerAs (expression env) (readTree stx) ty
 
 private abbrev CircuitNominalEnv := List (String × Option NominalUIntType)
 
@@ -774,12 +774,12 @@ private def bindNominalEnum (env : List (String × Option NominalEnumType)) (nam
   (name, nominalEnum) :: env.filter (·.1 != name)
 
 private partial def nominalEnumForSourceExpression
-    (env : List (String × Option NominalEnumType)) (stx : TSyntax `nlexpr) :
+    (env : List (String × Option NominalEnumType)) (stx : Tree) :
     Option NominalEnumType :=
-  match stx with
-  | `(nlexpr| disclose($value:nlexpr))
-  | `(nlexpr| copyValue($value:nlexpr)) => nominalEnumForSourceExpression env value
-  | `(nlexpr| $name:ident) => (env.lookup name.getId.toString).join
+  match stx.form with
+  | .control (.disclose value)
+  | .control (.copyValue value) => nominalEnumForSourceExpression env value
+  | .control (.name name) => (env.lookup name.getId.toString).join
   | _ => none
 
 private partial def hasCircuitNominalReference (env : CircuitNominalEnv) (stx : Syntax) : _root_.Bool :=
@@ -802,11 +802,11 @@ private def requireNumericOperand (source : Syntax) (ordinal : Option NominalUIn
 /-- Keep nominal identities while checking low-level circuits. Expr erases source
 identity, so every conversion through this boundary must be explicit. -/
 private partial def circuitSourceExpression (env : Bindings) (nominalEnv : CircuitNominalEnv)
-    (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term × Option NominalUIntType) := do
-  match stx with
-  | `(nlexpr| cast($target:nltype, $value:nlexpr)) => do
+    (stx : Tree) : CommandElabM (Ty × TSyntax `term × Option NominalUIntType) := do
+  match stx.form with
+  | .number (.cast target value) => do
     let target ← readCircuitSourceType target
-    if let `(nlexpr| $n:num) := value then
+    if let some n := value.numeral? then
       if takesNumeral target.type then
         return (target.type, ← numeralTerm n target.type, target.nominalUInt)
     let (source, value, _) ← circuitSourceExpression env nominalEnv value
@@ -821,22 +821,22 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
     pure (target.type,
       ← `(Noctium.Expr.cast $(← tyTerm target.type) $value), target.nominalUInt)
   | _ =>
-    if !hasCircuitNominalReference nominalEnv stx.raw then
+    if !hasCircuitNominalReference nominalEnv stx.source.raw then
       let (type, value) ← expression env stx
       return (type, value, none)
-    match stx with
-    | `(nlexpr| $id:ident) => do
+    match stx.form with
+    | .control (.name id) => do
       let some (_, type, value) := env.find? (fun binding => binding.1 == id.getId.toString)
         | throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
       let nominalUInt := (nominalEnv.lookup id.getId.toString).join
       return (type, value, nominalUInt)
-    | `(nlexpr| default($target:nltype)) => do
+    | .aggregate (.defaultScalar target) => do
       let some name := nominalUIntTypeIdentifier target
         | throwErrorAt stx "nominal UInt values require an explicit cast before this operation"
       let nominal ← resolveNominalUIntType name.getId name
       let type := Ty.uint nominal.maximum
       pure (type, ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm type)), some nominal)
-    | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
+    | .control (.binding id value body) => do
       let (valueType, valueTerm, valueNominal) ← circuitSourceExpression env nominalEnv value
       let sourceName := id.getId.toString
       let bodyNominals := bindCircuitNominal nominalEnv sourceName valueNominal
@@ -846,43 +846,39 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
           let (type, term, nominal) ← circuitSourceExpression bodyEnv bodyNominals body
           return ((type, nominal), term)
       pure (bodyType, term, bodyNominal)
-    | `(nlexpr| disclose($value)) => do
+    | .control (.disclose value) => do
       let (type, value, nominalUInt) ← circuitSourceExpression env nominalEnv value
       pure (type, ← `(Noctium.Expr.disclose $(← spanTerm stx) $value), nominalUInt)
-    | `(nlexpr| copyValue($value)) => do
+    | .control (.copyValue value) => do
       let (type, value, nominalUInt) ← circuitSourceExpression env nominalEnv value
       pure (type, ← `(Noctium.Expr.copyValue $value), nominalUInt)
-    | `(nlexpr| serialize($sourceValue, $length:num)) => do
+    | .bytes (.serialize sourceValue length) => do
       let (source, value, _) ← circuitSourceExpression env nominalEnv sourceValue
       pure (.bytes length.getNat,
         ← scalarSerializeTerm length source value length.getNat, none)
-    | `(nlexpr| deserialize($targetType:nltype, $sourceValue)) => do
+    | .bytes (.decode .wire targetType sourceValue) => do
       let target ← readCircuitSourceType targetType
       let (source, value, _) ← circuitSourceExpression env nominalEnv sourceValue
       pure (target.type,
         ← scalarDeserializeTerm targetType target.type source value,
         target.nominalUInt)
-    | `(nlexpr| assert($condition, $_:str, $body)) => do
+    | .control (.assertThen condition _ body) => do
       let (conditionType, conditionTerm, conditionNominal) ←
         circuitSourceExpression env nominalEnv condition
       unless conditionType == .bool && conditionNominal.isNone do
         throwErrorAt condition "assert condition requires Bool"
       let (bodyType, bodyTerm, bodyNominal) ← circuitSourceExpression env nominalEnv body
       pure (bodyType, ← `(Noctium.Expr.assertE $conditionTerm $bodyTerm), bodyNominal)
-    | `(nlexpr| add($left, $right)) =>
-      circuitSourceArithmetic env nominalEnv stx .add left right
-    | `(nlexpr| sub($left, $right)) =>
-      circuitSourceArithmetic env nominalEnv stx .sub left right
-    | `(nlexpr| mul($left, $right)) =>
-      circuitSourceArithmetic env nominalEnv stx .mul left right
-    | `(nlexpr| $left:nlexpr $op:nlorder $right:nlexpr) => do
+    | .number (.arithmetic operation left right) =>
+      circuitSourceArithmetic env nominalEnv stx operation left right
+    | .number (.order op left right) => do
       let (ta, a, na) ← circuitSourceExpression env nominalEnv left
       let (tb, b, nb) ← circuitSourceExpression env nominalEnv right
       requireNumericOperand stx na
       requireNumericOperand stx nb
       unless na == nb do throwErrorAt stx "order comparison requires matching nominal UInt operands"
       pure (.bool, ← orderExpression op ta tb a b, none)
-    | `(nlexpr| eq($left, $right)) => do
+    | .number (.equal left right) => do
       let (leftType, leftTerm, leftNominal) ← circuitSourceExpression env nominalEnv left
       let (rightType, rightTerm, rightNominal) ← circuitSourceExpression env nominalEnv right
       unless leftNominal == rightNominal do
@@ -895,7 +891,7 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
         let (_, leftTerm, rightTerm) ← joinOperands stx left right (leftType, leftTerm)
           (rightType, rightTerm)
         pure (.bool, ← `(Noctium.Expr.eq $leftTerm $rightTerm), none)
-    | `(nlexpr| select($condition, $yes, $no)) => do
+    | .number (.select condition yes no) => do
       let (conditionType, conditionTerm, conditionNominal) ←
         circuitSourceExpression env nominalEnv condition
       unless conditionType == .bool && conditionNominal.isNone do
@@ -906,10 +902,26 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
         throwErrorAt stx "select branches require the same nominal UInt type"
       let (type, yesTerm, noTerm) ← joinOperands stx yes no (yesType, yesTerm) (noType, noTerm)
       pure (type, ← `(Noctium.Expr.select $conditionTerm $yesTerm $noTerm), yesNominal)
-    | _ => throwErrorAt stx "nominal UInt values require an explicit cast before this operation"
+    | .number (.literal _) | .number (.boolean _) | .number (.uint _) | .number (.inverse _)
+    | .number (.cast ..) | .number (.gate ..) | .number (.negation _)
+    | .number (.shortCircuit ..) | .number (.conditional ..) | .number (.foreignOperator ..)
+    | .bytes (.digestLiteral _) | .bytes (.literal ..) | .bytes (.byte ..)
+    | .bytes (.reverse ..) | .bytes (.slice ..) | .bytes (.concat ..) | .bytes (.convert ..)
+    | .bytes (.encode ..) | .bytes (.decode .canonical ..) | .bytes (.decode .reducing ..)
+    | .aggregate (.branch ..) | .aggregate (.either ..) | .aggregate (.present _)
+    | .aggregate (.absentScalar _) | .aggregate (.absentNamed _) | .aggregate (.absentPayload _)
+    | .aggregate (.defaultPayload _) | .aggregate (.record ..) | .aggregate (.sequence ..)
+    | .aggregate (.payloadVector ..) | .aggregate (.slice ..) | .aggregate (.field ..)
+    | .aggregate (.element ..) | .aggregate (.enumTag _) | .aggregate (.enumMember ..)
+    | .aggregate (.enumCast ..) | .aggregate (.enumDecode ..) | .aggregate (.codec ..)
+    | .control (.block ..) | .control (.map ..) | .control (.fold ..)
+    | .control (.assertUnit ..) | .control (.assumeFreshOpening _) | .control (.tupleAt ..)
+    | .control (.call ..) | .control (.witness ..) | .control (.commitment _)
+    | .control (.publicAddress ..) | .curve _ | .hash _ | .unknown =>
+      throwErrorAt stx "nominal UInt values require an explicit cast before this operation"
 where
-  circuitSourceArithmetic (env : Bindings) (nominalEnv : CircuitNominalEnv) (stx : TSyntax `nlexpr)
-      (operation : ScalarPolicy.Binary) (left right : TSyntax `nlexpr) :
+  circuitSourceArithmetic (env : Bindings) (nominalEnv : CircuitNominalEnv) (stx : Tree)
+      (operation : ScalarPolicy.Binary) (left right : Tree) :
       CommandElabM (Ty × TSyntax `term × Option NominalUIntType) := do
     let (leftType, leftTerm, leftNominal) ← circuitSourceExpression env nominalEnv left
     let (rightType, rightTerm, rightNominal) ← circuitSourceExpression env nominalEnv right
@@ -940,7 +952,7 @@ private def checkedCircuitSourceExpression (env : Bindings) (nominalEnv : Circui
     (stx : TSyntax `nlexpr) (target : CircuitSourceType) : CommandElabM (TSyntax `term) := do
   if target.nominalUInt.isNone && !hasCircuitNominalReference nominalEnv stx.raw then
     return ← checkedExpression env stx target.type
-  let (found, value, nominalUInt) ← circuitSourceExpression env nominalEnv stx
+  let (found, value, nominalUInt) ← circuitSourceExpression env nominalEnv (readTree stx)
   unless nominalUInt == target.nominalUInt do
     if (← enumForOrdinal nominalUInt).isSome || (← enumForOrdinal target.nominalUInt).isSome then
       throwErrorAt stx "enum values must match the declared enum type. Use an explicit cast to store an ordinal"
@@ -958,19 +970,19 @@ private partial def hasCircuitNominalFieldReference (env : List (String × Optio
 /-- Ordinary circuits keep nominal Field aliases in this source-only side channel.
 The generated expression and ABI both remain Native. -/
 private partial def circuitFieldExpression (env : Bindings) (nominalEnv : CircuitNominalEnv)
-    (fieldEnv : List (String × Option NominalFieldType)) (stx : TSyntax `nlexpr) :
+    (fieldEnv : List (String × Option NominalFieldType)) (stx : Tree) :
     CommandElabM (Ty × TSyntax `term × Option NominalFieldType) := do
-  match stx with
-  | `(nlexpr| cast($target:nltype, $value:nlexpr)) => do
+  match stx.form with
+  | .number (.cast target value) => do
     let target ← readCircuitSourceType target _root_.Bool.true
-    if let `(nlexpr| $n:num) := value then
+    if let some n := value.numeral? then
       if target.type == .native then
         return (.native, ← numeralTerm n .native, target.nominalField)
     let (source, value, _) ← circuitFieldExpression env nominalEnv fieldEnv value
     unless source == .native && target.type == .native do
       throwErrorAt stx "nominal Field casts require Native representation"
     pure (.native, ← `(Noctium.Expr.cast Noctium.Ty.native $value), target.nominalField)
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
+  | .control (.binding id value body) => do
     let (valueType, valueTerm, valueField) ← circuitFieldExpression env nominalEnv fieldEnv value
     let sourceName := id.getId.toString
     let bodyFields := (sourceName, valueField) :: fieldEnv.filter (·.1 != sourceName)
@@ -980,36 +992,32 @@ private partial def circuitFieldExpression (env : Bindings) (nominalEnv : Circui
         let (type, term, field) ← circuitFieldExpression bodyEnv nominalEnv bodyFields body
         return ((type, field), term)
     pure (bodyType, term, bodyField)
-  | `(nlexpr| disclose($value)) => do
+  | .control (.disclose value) => do
     let (type, term, nominalField) ← circuitFieldExpression env nominalEnv fieldEnv value
     pure (type, ← `(Noctium.Expr.disclose $(← spanTerm stx) $term), nominalField)
-  | `(nlexpr| copyValue($value)) => do
+  | .control (.copyValue value) => do
     let (type, term, nominalField) ← circuitFieldExpression env nominalEnv fieldEnv value
     pure (type, ← `(Noctium.Expr.copyValue $term), nominalField)
-  | `(nlexpr| serialize($sourceValue, $length:num)) => do
+  | .bytes (.serialize sourceValue length) => do
     let (source, value, _) ← circuitFieldExpression env nominalEnv fieldEnv sourceValue
     pure (.bytes length.getNat,
       ← scalarSerializeTerm length source value length.getNat, none)
-  | `(nlexpr| deserialize($targetType:nltype, $sourceValue)) => do
+  | .bytes (.decode .wire targetType sourceValue) => do
     let target ← readCircuitSourceType targetType _root_.Bool.true
     let (source, value, _) ← circuitFieldExpression env nominalEnv fieldEnv sourceValue
     pure (target.type,
       ← scalarDeserializeTerm targetType target.type source value,
       target.nominalField)
-  | `(nlexpr| $id:ident) => do
+  | .control (.name id) => do
     let some (_, type, value) := env.find? (fun binding => binding.1 == id.getId.toString)
       | throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
     pure (type, value, (fieldEnv.lookup id.getId.toString).join)
-  | `(nlexpr| add($left, $right)) | `(nlexpr| sub($left, $right)) | `(nlexpr| mul($left, $right)) => do
+  | .number (.arithmetic operation left right) => do
     let (leftType, leftTerm, leftField) ← circuitFieldExpression env nominalEnv fieldEnv left
     let (rightType, rightTerm, rightField) ← circuitFieldExpression env nominalEnv fieldEnv right
     if leftField.isSome || rightField.isSome then
       unless leftField == rightField && leftType == .native && rightType == .native do
         throwErrorAt stx "nominal Field arithmetic requires matching nominal operands"
-      let operation ← match stx with
-        | `(nlexpr| add($_, $_)) => pure ScalarPolicy.Binary.add
-        | `(nlexpr| sub($_, $_)) => pure ScalarPolicy.Binary.sub
-        | _ => pure ScalarPolicy.Binary.mul
       let type ← match ScalarPolicy.infer operation leftType.scalarKind rightType.scalarKind with
         | .ok .native => pure .native
         | .ok _ => throwErrorAt stx "nominal Field arithmetic requires Native operands"
@@ -1022,7 +1030,7 @@ private partial def circuitFieldExpression (env : Bindings) (nominalEnv : Circui
     else
       let (type, term, _) ← circuitSourceExpression env nominalEnv stx
       pure (type, term, none)
-  | `(nlexpr| eq($left, $right)) => do
+  | .number (.equal left right) => do
     let (leftType, leftTerm, leftField) ← circuitFieldExpression env nominalEnv fieldEnv left
     let (rightType, rightTerm, rightField) ← circuitFieldExpression env nominalEnv fieldEnv right
     if leftField.isSome || rightField.isSome then
@@ -1032,7 +1040,7 @@ private partial def circuitFieldExpression (env : Bindings) (nominalEnv : Circui
     else
       let (type, term, _) ← circuitSourceExpression env nominalEnv stx
       pure (type, term, none)
-  | `(nlexpr| select($condition, $yes, $no)) => do
+  | .number (.select condition yes no) => do
     let (conditionType, conditionTerm, conditionField) ← circuitFieldExpression env nominalEnv fieldEnv condition
     unless conditionType == .bool && conditionField.isNone do throwErrorAt condition "select condition requires Bool"
     let (yesType, yesTerm, yesField) ← circuitFieldExpression env nominalEnv fieldEnv yes
@@ -1046,8 +1054,23 @@ private partial def circuitFieldExpression (env : Bindings) (nominalEnv : Circui
     else
       let (type, term, _) ← circuitSourceExpression env nominalEnv stx
       pure (type, term, none)
-  | _ =>
-    if !hasCircuitNominalFieldReference fieldEnv stx.raw then
+  | .number (.literal _) | .number (.boolean _) | .number (.uint _) | .number (.inverse _)
+  | .number (.order ..) | .number (.gate ..) | .number (.negation _)
+  | .number (.shortCircuit ..) | .number (.conditional ..) | .number (.foreignOperator ..)
+  | .bytes (.digestLiteral _) | .bytes (.literal ..) | .bytes (.byte ..) | .bytes (.reverse ..)
+  | .bytes (.slice ..) | .bytes (.concat ..) | .bytes (.convert ..) | .bytes (.encode ..)
+  | .bytes (.decode .canonical ..) | .bytes (.decode .reducing ..) | .aggregate (.branch ..)
+  | .aggregate (.either ..) | .aggregate (.present _) | .aggregate (.absentScalar _)
+  | .aggregate (.absentNamed _) | .aggregate (.absentPayload _) | .aggregate (.defaultScalar _)
+  | .aggregate (.defaultPayload _) | .aggregate (.record ..) | .aggregate (.sequence ..)
+  | .aggregate (.payloadVector ..) | .aggregate (.slice ..) | .aggregate (.field ..)
+  | .aggregate (.element ..) | .aggregate (.enumTag _) | .aggregate (.enumMember ..)
+  | .aggregate (.enumCast ..) | .aggregate (.enumDecode ..) | .aggregate (.codec ..)
+  | .control (.block ..) | .control (.map ..) | .control (.fold ..) | .control (.assertThen ..)
+  | .control (.assertUnit ..) | .control (.assumeFreshOpening _) | .control (.tupleAt ..)
+  | .control (.call ..) | .control (.witness ..) | .control (.commitment _)
+  | .control (.publicAddress ..) | .curve _ | .hash _ | .unknown =>
+    if !hasCircuitNominalFieldReference fieldEnv stx.source.raw then
       let (type, value, _) ← circuitSourceExpression env nominalEnv stx
       return (type, value, none)
     throwErrorAt stx "nominal Field values require an explicit cast before this operation"
@@ -1058,7 +1081,7 @@ private def checkedCircuitFieldExpression (env : Bindings)
     (target : CircuitSourceType) : CommandElabM (TSyntax `term) := do
   if target.nominalField.isNone && !hasCircuitNominalFieldReference fieldEnv stx.raw then
     return ← checkedExpression env stx target.type
-  let (found, value, nominalField) ← circuitFieldExpression env nominalEnv fieldEnv stx
+  let (found, value, nominalField) ← circuitFieldExpression env nominalEnv fieldEnv (readTree stx)
   unless nominalField == target.nominalField do
     throwErrorAt stx "nominal Field values require an explicit cast and must match the target type"
   coerceExpression stx found target.type value
@@ -1071,13 +1094,13 @@ private def bindContractRef (bindings : List (String × Name)) (name : String)
   | some interface => (name, interface) :: rest
 
 private partial def checkedContractRef (bindings : List (String × Name))
-    (expression : TSyntax `nlexpr) : CommandElabM (Option Name) := do
+    (expression : Tree) : CommandElabM (Option Name) := do
   if bindings.isEmpty then return none
-  match expression with
-  | `(nlexpr| $name:ident) => pure (bindings.lookup name.getId.toString)
-  | `(nlexpr| disclose($value)) | `(nlexpr| copyValue($value)) =>
+  match expression.form with
+  | .control (.name name) => pure (bindings.lookup name.getId.toString)
+  | .control (.disclose value) | .control (.copyValue value) =>
     checkedContractRef bindings value
-  | `(nlexpr| select($condition, $yes, $no)) => do
+  | .number (.select condition yes no) => do
     if (← checkedContractRef bindings condition).isSome then
       throwErrorAt condition "a contract reference cannot be a selection condition"
     let yesInterface ← checkedContractRef bindings yes
@@ -1085,11 +1108,11 @@ private partial def checkedContractRef (bindings : List (String × Name))
     unless yesInterface == noInterface do
       throwErrorAt expression "selected contract references must use the same interface"
     pure yesInterface
-  | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) => do
+  | .control (.binding name value body) => do
     let interface ← checkedContractRef bindings value
     checkedContractRef (bindContractRef bindings name.getId.toString interface) body
   | _ =>
-    if (syntaxIdentifiers expression.raw).any (fun name => (bindings.lookup name).isSome) then
+    if (syntaxIdentifiers expression.source.raw).any (fun name => (bindings.lookup name).isSome) then
       throwErrorAt expression "unsupported operation on a typed contract reference"
     pure none
 
@@ -1097,7 +1120,7 @@ private def checkedSourceValue (env : Bindings) (nominalEnv : CircuitNominalEnv)
     (contractRefs : List (String × Name)) (value : TSyntax `nlexpr)
     (target : CircuitSourceType)
     (nominalFields : List (String × Option NominalFieldType) := []) : CommandElabM (TSyntax `term) := do
-  unless (← checkedContractRef contractRefs value) == target.contractRef do
+  unless (← checkedContractRef contractRefs (readTree value)) == target.contractRef do
     throwErrorAt value "contract reference must match the declared interface"
   if target.nominalField.isSome || hasCircuitNominalFieldReference nominalFields value.raw then
     checkedCircuitFieldExpression env nominalEnv nominalFields value target
@@ -1381,16 +1404,16 @@ private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
 
 /-- Follow the bytes of an address through the forms that return or move them. A form that
 computes a new value is raw. Broken syntax is undetermined. -/
-private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexpr) :
+private partial def leafTrace (scope : NamedTraces) (expression : Tree) :
     CommandElabM (LeafTrace × Option Ty) := do
-  match readForm expression with
-  | some (.number form) => numberTrace (leafTrace scope) form
-  | some (.bytes form) => bytesTrace (leafTrace scope) form
-  | some (.curve form) => curveTrace (leafTrace scope) form
-  | some (.hash form) => pure (hashTrace form)
-  | some (.aggregate form) => aggregateTrace form
-  | some (.control form) => controlTrace leafTrace scope form
-  | none => pure (.undetermined, none)
+  match expression.form with
+  | .number form => numberTrace (leafTrace scope) form
+  | .bytes form => bytesTrace (leafTrace scope) form
+  | .curve form => curveTrace (leafTrace scope) form
+  | .hash form => pure (hashTrace form)
+  | .aggregate form => aggregateTrace form
+  | .control form => controlTrace leafTrace scope form
+  | .unknown => pure (.undetermined, none)
 
 private def withContractAddresses (refs : List (String × Name)) (traces : List (String × LeafTrace)) :
     List (String × LeafTrace) :=
@@ -1614,9 +1637,9 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         let t := sourceType.type
         let value ← resolveCircuitTupleProjections tupleInputs source
         if let some nominalEnum := sourceType.nominalEnum then
-          unless nominalEnumForSourceExpression nominalEnumEnv value == some nominalEnum do
+          unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
-        let retain := (match t with | .uint _ => Bool.true | _ => Bool.false) || hasPartialScalar value
+        let retain := (match t with | .uint _ => Bool.true | _ => Bool.false) || hasPartialScalar (readTree value)
         let value ← if sourceType.nominalField.isSome ||
             hasCircuitNominalFieldReference nominalFieldEnv value.raw then
           checkedCircuitFieldExpression env nominalEnv nominalFieldEnv value sourceType
@@ -1632,7 +1655,7 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
                 return ((), ← `(Noctium.Expr.bool Bool.true))).2
           | _ =>
             constraints := constraints.push (← `(Noctium.Expr.eq $value $value))
-        traces := (id.getId.toString, (← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) source).1) :: traces
+        traces := (id.getId.toString, (← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) (readTree source)).1) :: traces
         env := (id.getId.toString, t, value) :: env
         nominalEnv := bindCircuitNominal nominalEnv id.getId.toString sourceType.nominalUInt
         nominalEnumEnv := bindNominalEnum nominalEnumEnv id.getId.toString sourceType.nominalEnum
@@ -1652,13 +1675,13 @@ private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : Com
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let tt ← tyTerm t
-        let (trace, _) ← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) value
+        let (trace, _) ← leafTrace (namedTraces env (withContractAddresses contractRefEnv traces)) (readTree value)
         unless trace matches .raw do
           outputTraces := (id.getId.toString, trace) :: outputTraces
         let value ← authorizeCommitmentOutput value inputInfo publicInputInfo sourceNames
         let value ← resolveCircuitTupleProjections tupleInputs value
         if let some nominalEnum := sourceType.nominalEnum then
-          unless nominalEnumForSourceExpression nominalEnumEnv value == some nominalEnum do
+          unless nominalEnumForSourceExpression nominalEnumEnv (readTree value) == some nominalEnum do
             throwErrorAt value "fieldless enum values must retain their declared type identity"
         let value ← if sourceType.nominalField.isSome ||
             hasCircuitNominalFieldReference nominalFieldEnv value.raw then
@@ -1957,7 +1980,7 @@ private def checkedMapValue (state : EntryEffects) (storage : TSyntax `ident)
 /-- The address type of an expression, or `none` for raw Bytes32. -/
 private def nominalBytes32Of (state : EntryEffects) (expression : TSyntax `nlexpr)
     (operation : String) : CommandElabM (Option NominalBytes32) := do
-  match (← leafTrace (namedTraces state.env state.addressTraces) expression).1.role with
+  match (← leafTrace (namedTraces state.env state.addressTraces) (readTree expression)).1.role with
   | .nominal type => pure (some type)
   | .raw => pure none
   | .undetermined => throwErrorAt expression
@@ -2093,7 +2116,7 @@ private def merkleLeafValues (state : EntryEffects) (ty : MerkleLeafType)
     | .enumeration enumeration => do
       let `(nlledgervalue| $value:nlexpr) := payload
         | throwErrorAt payload "fieldless enum MerkleTree leaf expects one enum value"
-      let (_, _, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings value
+      let (_, _, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings (readTree value)
       let some actual ← enumForOrdinal ordinal
         | throwErrorAt value "MerkleTree enum leaf type mismatch"
       unless actual == enumeration do
@@ -3010,14 +3033,14 @@ private def elaborateNamedPathRead (schema : List (String × StateKind))
     | _ => throwErrorAt storage (mapError schema storage "membership requires a declared state map")
   | _ => throwErrorAt path "unsupported Noctium state query"
 
-private partial def claimedCommitment (value : TSyntax `nlexpr) :
-    Option (CallCommitment (TSyntax `nlexpr) × TSyntax `nlexpr) :=
-  match readControl value with
-  | some (.commitment form) => some (form, value)
-  | some (.disclose value) => claimedCommitment value
+private partial def claimedCommitment (value : Tree) :
+    Option (CallCommitment Tree × Tree) :=
+  match value.form with
+  | .control (.commitment form) => some (form, value)
+  | .control (.disclose value) => claimedCommitment value
   | _ => none
 
-private def claimsByReference (value : TSyntax `nlexpr) : _root_.Bool :=
+private def claimsByReference (value : Tree) : _root_.Bool :=
   match claimedCommitment value with
   | some ({callee := .reference, ..}, _) => Bool.true
   | _ => Bool.false
@@ -3381,7 +3404,7 @@ private def plainCoinTerms (env : Bindings) (traces : List (String × LeafTrace)
     CommandElabM ShieldedCoinTerms := do
   let [nonce, color, value] := values
     | throwErrorAt source "a coin record has three fields: nonce, color and value"
-  let trace := fun value => return (← leafTrace (namedTraces env traces) value).1
+  let trace := fun value => return (← leafTrace (namedTraces env traces) (readTree value)).1
   pure {
     nonce := ← checkedExpression env nonce (.bytes 32)
     color := ← checkedExpression env color (.bytes 32)
@@ -3434,7 +3457,7 @@ private def elaborateSendCoin (state : EntryEffects) (span guard : TSyntax `term
   let whole := match amount with
     | `(nlexpr| $field:ident) => field.getId.toString == s!"{name.getId}_value"
     | _ => _root_.Bool.false
-  let (amountTrace, _) ← leafTrace (namedTraces state.env state.addressTraces) amount
+  let (amountTrace, _) ← leafTrace (namedTraces state.env state.addressTraces) (readTree amount)
   let amount ← checkedExpression state.env amount (.uint coinMaximum)
   let recipient ← coinRecipient state recipient
   let (state, coin) ← state.takeSpendable name
@@ -3485,8 +3508,8 @@ private def elaborateMintCoin (state : EntryEffects) (span guard : TSyntax `term
   let amountSource := amount
   let amount ← checkedExpression state.env amount (.uint (2 ^ 64 - 1))
   let names := namedTraces state.env state.addressTraces
-  let (nonceTrace, _) ← leafTrace names nonce
-  let (amountTrace, _) ← leafTrace names amountSource
+  let (nonceTrace, _) ← leafTrace names (readTree nonce)
+  let (amountTrace, _) ← leafTrace names (readTree amountSource)
   let nonce ← checkedExpression state.env nonce (.bytes 32)
   let recipient ← recipient.mapM fun source => do
     let recipient ← coinRecipient state source
@@ -3534,10 +3557,10 @@ private def elaborateEffect (schema : List (String × StateKind))
     | `(nlupdate| claimContractCall($address:nlexpr, $payload:nlexpr)) => do
       unless state.sites.isEmpty do throwErrorAt update "cannot mix raw claims and typed calls"
       state := {state with rawClaim := _root_.Bool.true}
-      let targetInterface ← checkedContractRef state.contractRefBindings address
+      let targetInterface ← checkedContractRef state.contractRefBindings (readTree address)
       let (operation, commitment) ← match targetInterface with
         | some interfaceName => do
-          let some (form@{callee := .reference, ..}, call) := claimedCommitment payload
+          let some (form@{callee := .reference, ..}, call) := claimedCommitment (readTree payload)
             | throwErrorAt payload "typed contract references require callCommitment(\"operation\", opening, [arguments], [results])"
           let operation := form.operation.getString
           let methods ← interfaceMethods interfaceName
@@ -3548,13 +3571,13 @@ private def elaborateEffect (schema : List (String × StateKind))
           let (_, commitment) ← commitmentHash state.env
             (fun value ty contractRef nominalUInt =>
               checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
-                value {type := ty, contractRef, nominalUInt})
+                value.source {type := ty, contractRef, nominalUInt})
             method form call
           pure (operation, ← wrapClaimDisclosures payload commitment)
         | none => do
-          if claimsByReference payload then
+          if claimsByReference (readTree payload) then
             throwErrorAt payload "interface callCommitment requires a typed contract reference"
-          let some (form, _) := claimedCommitment payload
+          let some (form, _) := claimedCommitment (readTree payload)
             | throwErrorAt payload "two-argument claimContractCall requires callCommitment, optionally wrapped in disclose"
           pure (form.operation.getString, ← checkedExpression state.env payload .native)
       let address ← checkedExpression state.env address (.bytes 32)
@@ -3564,9 +3587,9 @@ private def elaborateEffect (schema : List (String × StateKind))
     | `(nlupdate| claimContractCall($address:nlexpr, $entryPointHash:nlexpr, $commitment:nlexpr)) => do
       unless state.sites.isEmpty do throwErrorAt update "cannot mix raw claims and typed calls"
       state := {state with rawClaim := _root_.Bool.true}
-      if (← checkedContractRef state.contractRefBindings address).isSome then
+      if (← checkedContractRef state.contractRefBindings (readTree address)).isSome then
         throwErrorAt address "typed contract references require the interface-based claimContractCall form"
-      if claimsByReference commitment then
+      if claimsByReference (readTree commitment) then
         throwErrorAt commitment "interface callCommitment requires a typed contract reference"
       let address ← checkedExpression state.env address (.bytes 32)
       let entryPointHash ← checkedExpression state.env entryPointHash (.bytes 32)
@@ -4462,23 +4485,23 @@ private def bindLedgerLocal (state : EntryEffects) (parent : Option (TSyntax `te
     (id : Ident) (source : TSyntax `nlexpr) : CommandElabM EntryEffects := do
   ensureFresh state.env id
   let name := id.getId.toString
-  let interface ← checkedContractRef state.contractRefBindings source
+  let interface ← checkedContractRef state.contractRefBindings (readTree source)
   let (ty, value, ordinal, field) ←
     if hasCircuitNominalFieldReference state.nominalFieldBindings source.raw then do
       let (ty, value, field) ← circuitFieldExpression state.env state.nominalUIntBindings
-        state.nominalFieldBindings source
+        state.nominalFieldBindings (readTree source)
       pure (ty, value, none, field)
     else do
-      let (ty, value, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings source
+      let (ty, value, ordinal) ← circuitSourceExpression state.env state.nominalUIntBindings (readTree source)
       pure (ty, value, ordinal, none)
-  let (trace, _) ← leafTrace (namedTraces state.env state.addressTraces) source
+  let (trace, _) ← leafTrace (namedTraces state.env state.addressTraces) (readTree source)
   let bound := {state with
     env := (name, ty, value) :: state.env
     nominalUIntBindings := bindCircuitNominal state.nominalUIntBindings name ordinal
     nominalFieldBindings := (name, field) :: state.nominalFieldBindings
     traces := (name, trace) :: state.traces
     contractRefBindings := bindContractRef state.contractRefBindings name interface}
-  unless hasPartialScalar source do return bound
+  unless hasPartialScalar (readTree source) do return bound
   let guard ← match parent with
     | none => `(none)
     | some condition => `(some $condition)
@@ -4650,7 +4673,7 @@ private partial def elaborateStatements (schema : List (String × StateKind))
       unless word.getId == `call do throwErrorAt word "expected call"
       state ← elaborateCall state parent statement none path args.getElems
     | `(nlstatement| let $id:ident := $value:nlexpr) =>
-      if state.constructing && hasPartialScalar value then
+      if state.constructing && hasPartialScalar (readTree value) then
         throwErrorAt value "a constructor local requires a total expression"
       state ← bindLedgerLocal state parent id value
       state := {state with diagnostics := state.diagnostics ++ (← sourceAssertions value.raw).toArray}

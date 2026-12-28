@@ -90,7 +90,7 @@ end
 #guard_msgs in
 run_cmd do
   let site ← `(nlexpr| select(true, uint(6), uint(9)))
-  discard <| sourceScalarJoin "invalid scalar join" site (.uint 6) (.uint (ScalarPolicy.maxUint + 1))
+  discard <| sourceScalarJoin "invalid scalar join" (Surface.readTree site) (.uint 6) (.uint (ScalarPolicy.maxUint + 1))
 
 -- A bare numeral compared with UInt still has to fit the unsigned domain.
 /--

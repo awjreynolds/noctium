@@ -7,7 +7,7 @@ import Noctium.Wire
 namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command Surface
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 private abbrev Checked := Ty × TSyntax `term
 
 private def bytesListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
@@ -27,7 +27,7 @@ private def nativeOperand (lower : Lower) (source : Source) : CommandElabM Check
   lower source
 
 private def typedLeaf (lower : Lower) (source : Source) : CommandElabM (TSyntax `term) := do
-  if let `(nlexpr| $number:num) := source then
+  if let some number := source.numeral? then
     throwErrorAt source
       s!"a literal here needs its leaf type, for example cast(Native, {number.getNat})"
   let (type, value) ← lower source
@@ -165,8 +165,8 @@ private def lowerTransientValue (lower : Lower) (source : Source) : CommandElabM
     else `(Noctium.Expr.cast Noctium.Ty.native $value)
   pure (.native, ← `(Noctium.Expr.transientHash [$value]))
 
-def lowerHash (lower : Lower) (site : TSyntax `nlexpr) :
-    Hash (TSyntax `nlexpr) → CommandElabM (Ty × TSyntax `term)
+def lowerHash (lower : Lower) (site : Tree) :
+    Hash Tree → CommandElabM (Ty × TSyntax `term)
   | .poseidon2 domain left right => do
     let left ← lowerAs lower left .native
     let right ← lowerAs lower right .native
@@ -185,8 +185,8 @@ def lowerHash (lower : Lower) (site : TSyntax `nlexpr) :
     lowerTyped lower site algorithm environment type values
   | .commit commitment environment type opening values =>
     lowerCommit lower site commitment (environment, type) opening values
-  | .nativeToken => do lower (← nativeTokenSource)
-  | .tokenType domain address => do lower (← tokenTypeSource domain address)
+  | .nativeToken => do lower (readTree (← nativeTokenSource))
+  | .tokenType domain address => do lower (readTree (← tokenTypeSource domain.source address.source))
   | .outputNonce value => do
     let value ← lowerAs lower value (.bytes 32)
     pure (.bytes 32, ← `(Noctium.Wire.shieldedOutputNonce $value))
@@ -196,7 +196,7 @@ def lowerHash (lower : Lower) (site : TSyntax `nlexpr) :
     pure (.bytes 32, ← `(Noctium.Wire.shieldedIndexedNonce $index $nonce))
   | .burnKey => do pure (.bytes 32, ← `(Noctium.shieldedBurnAddress.recipient))
 
-def hashMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) : Hash (TSyntax `nlexpr) → _root_.Bool
+def hashMayFail (mayFail : Tree → _root_.Bool) : Hash Tree → _root_.Bool
   | .digest _ value | .persistentNative value | .persistentPoint value | .transientValue value
   | .outputNonce value => mayFail value
   | .poseidon2 _ left right | .tokenType left right | .indexedNonce left right =>
@@ -205,7 +205,7 @@ def hashMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) : Hash (TSyntax `nle
   | .commit _ _ _ opening values => mayFail opening || values.any mayFail
   | .valueToCurve _ | .nativeToken | .burnKey => Bool.false
 
-def hashTrace : Hash (TSyntax `nlexpr) → LeafTrace × Option Ty
+def hashTrace : Hash Tree → LeafTrace × Option Ty
   | .digest .sha512 _ | .typed .sha512 .. => (.raw, some (.bytes 64))
   | .digest .persistent _ | .digest .sha256 _ | .digest .keccak256 _
   | .vector .persistentBytes _ | .vector .persistentNative _ | .persistentNative _

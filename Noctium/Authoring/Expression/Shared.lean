@@ -79,22 +79,21 @@ def readSourceScalarType (stx : TSyntax `nltype) : CommandElabM CircuitSourceTyp
   readCircuitSourceType stx (allowNominalField := _root_.Bool.true)
 
 private partial def resultReferenceNamesIn (aliases : List (String × List String))
-    (stx : TSyntax `nlexpr) : List String :=
-  match stx with
-  | `(nlexpr| $id:ident) =>
+    (stx : Surface.Tree) : List String :=
+  match stx.form with
+  | .control (.name id) =>
     (aliases.find? (·.1 == id.getId.toString)).map Prod.snd |>.getD [id.getId.toString]
-  | `(nlexpr| ite($_condition, $yes, $no))
-  | `(nlexpr| if $_condition then $yes else $no) =>
+  | .number (.conditional _ _ yes no) =>
     (resultReferenceNamesIn aliases yes ++ resultReferenceNamesIn aliases no).eraseDups
-  | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) =>
+  | .control (.binding id value body) =>
     let name := id.getId.toString
     let valueNames := resultReferenceNamesIn aliases value
     let bodyAliases := (name, valueNames) :: aliases.filter (·.1 != name)
     resultReferenceNamesIn bodyAliases body
-  | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) => Id.run do
+  | .control (.block steps result) => Id.run do
     let mut localAliases := aliases
     for step in steps do
-      let some (binder, value) := (callbackStep step).map (·.parts) | continue
+      let (binder, value) := step.parts
       if let some binder := binder then
         let name := binder.getId.toString
         let valueNames := resultReferenceNamesIn localAliases value
@@ -102,7 +101,7 @@ private partial def resultReferenceNamesIn (aliases : List (String × List Strin
     return resultReferenceNamesIn localAliases result
   | _ => []
 
-def resultReferenceNames (stx : TSyntax `nlexpr) : List String :=
+def resultReferenceNames (stx : Surface.Tree) : List String :=
   (resultReferenceNamesIn [] stx).eraseDups
 
 def unresolvedIterationDiagnostic (surfaceName : String) : String :=
@@ -117,7 +116,7 @@ def hasUnresolvedIterationReferenceNames (env : SurfaceEnv)
     | _ => _root_.Bool.false
 
 private def hasUnresolvedIterationResultReference (env : SurfaceEnv)
-    (state : AuthoringExprState) (stx : TSyntax `nlexpr) : _root_.Bool :=
+    (state : AuthoringExprState) (stx : Surface.Tree) : _root_.Bool :=
   hasUnresolvedIterationReferenceNames env state (resultReferenceNames stx)
 
 def isUnresolvedIterationDiagnostic (state : AuthoringExprState)
@@ -127,8 +126,8 @@ def isUnresolvedIterationDiagnostic (state : AuthoringExprState)
     message == unresolvedIterationDiagnostic parameter.surfaceName
 
 def lowerExpectedIterationRef (env : SurfaceEnv) (expected : ResultType)
-    (stx : TSyntax `nlexpr) : ExprM (Option Lowered) := do
-  let `(nlexpr| $id:ident) := stx | return none
+    (stx : Surface.Tree) : ExprM (Option Lowered) := do
+  let .control (.name id) := stx.form | return none
   let some (_, _, .ref refName, _, _) := env.find? (fun value => value.1 == id.getId.toString)
     | return none
   let state ← get
@@ -169,9 +168,9 @@ def numeralValue (site : TSyntax `num) (type : Ty) : CommandElabM Lowered := do
     | .uint maximum => .uint maximum value
     | _ => .native value}
 
-def besideType (source : TSyntax `nlexpr) (operand : Lowered) (other : ResultType) :
+def besideType (source : Surface.Tree) (operand : Lowered) (other : ResultType) :
     CommandElabM Lowered := do
-  let `(nlexpr| $number:num) := source | return operand
+  let some number := source.numeral? | return operand
   let .scalar other := other | return operand
   numeralValue number (numeralTypeBeside number.getNat other)
 
@@ -189,7 +188,7 @@ def coerce (stx : Syntax) (value : Lowered) (target : Ty) : CommandElabM Lowered
   | .uint _, .native => pure {value with type := .scalar .native, term := .cast .native value.term}
   | _, _ => throwErrorAt stx "readable witness expression type mismatch"
 
-def joinScalars (site leftSource rightSource : TSyntax `nlexpr) (left right : Lowered) :
+def joinScalars (site leftSource rightSource : Surface.Tree) (left right : Lowered) :
     CommandElabM (Ty × Lowered × Lowered) := do
   let leftBeside ← besideType leftSource left right.type
   let rightBeside ← besideType rightSource right left.type
@@ -373,34 +372,33 @@ private partial def aggregateTypeName (type : Types.CompositeType) : ExprM Strin
     | [("is_some", _), ("value", payload)] => pure s!"Maybe({← aggregateTypeName payload})"
     | _ => pure id
 
-private partial def mismatchedLiterals (source : TSyntax `nlexpr)
+private partial def mismatchedLiterals (source : Surface.Tree)
     (own other : Types.CompositeType) : ExprM (List (TSyntax `num × String)) := do
   let elements : Types.CompositeType → List Types.CompositeType
     | .tuple items => items
     | .vector length element => List.replicate length element
     | _ => []
-  match source with
-  | `(nlexpr| $number:num) =>
+  match source.form with
+  | .number (.literal number) =>
     match own, other with
     | .scalar (.uint _), .scalar .native => pure [(number, "Native")]
     | .scalar (.uint left), .scalar (.uint right) =>
       if left == right then pure [] else
         pure [(number, s!"UInt {max 1 (max left right).log2.succ}")]
     | _, _ => pure []
-  | `(nlexpr| disclose($value)) => mismatchedLiterals value own other
-  | `(nlexpr| some($value)) =>
+  | .control (.disclose value) => mismatchedLiterals value own other
+  | .aggregate (.present value) =>
     match ← recordFieldTypes own, ← recordFieldTypes other with
     | [_, own], [_, other] => mismatchedLiterals value own other
     | _, _ => pure []
-  | `(nlexpr| tuple($items,*)) | `(nlexpr| vector($items,*)) => do
-    let sources := items.getElems.toList.filterMap tupleItem
-    if sources.any (·.1) then return []
-    ((sources.zip (elements own)).zip (elements other)).flatMapM
-      fun (((_, source), own), other) => mismatchedLiterals source own other
+  | .aggregate (.sequence .tuple items) | .aggregate (.sequence .vector items) => do
+    if items.any (·.spread) then return []
+    ((items.zip (elements own)).zip (elements other)).flatMapM
+      fun ((item, own), other) => mismatchedLiterals item.value own other
   | _ => pure []
 
 def refuseTypes (site : Syntax) (message : String)
-    (left right : TSyntax `nlexpr × Types.CompositeType) : ExprM α := do
+    (left right : Surface.Tree × Types.CompositeType) : ExprM α := do
   let literals := (← mismatchedLiterals left.1 left.2 right.2) ++
     (← mismatchedLiterals right.1 right.2 left.2)
   let some (number, type) := literals.find? (·.2 == "Native") <|> literals.head?
@@ -413,7 +411,7 @@ structure LowerContext where
   programName : String
   callPrefix : String
   env : SurfaceEnv
-  lower : TSyntax `nlexpr → Option ResultType → (allowShapeOnly : _root_.Bool) → ExprM Lowered
+  lower : Surface.Tree → Option ResultType → (allowShapeOnly : _root_.Bool) → ExprM Lowered
 
 instance : Nonempty LowerContext := ⟨{
   programName := "", callPrefix := "", env := []
@@ -422,7 +420,7 @@ instance : Nonempty LowerContext := ⟨{
 abbrev LowerScope := (callPrefix : String) → SurfaceEnv → LowerContext
 
 def lowerArms (context : LowerContext) (expected : Option ResultType)
-    (yes no : TSyntax `nlexpr) : ExprM (Lowered × Lowered) := do
+    (yes no : Surface.Tree) : ExprM (Lowered × Lowered) := do
   let before ← get
   let unresolved := fun source => expected.isNone && !before.iterationParameters.isEmpty &&
     hasUnresolvedIterationResultReference context.env before source
@@ -435,8 +433,8 @@ def lowerArms (context : LowerContext) (expected : Option ResultType)
   let noValue ← context.lower no noExpected Bool.false
   pure (← besideType yes yesValue noValue.type, ← besideType no noValue yesValue.type)
 
-def lowerAs (context : LowerContext) (source : TSyntax `nlexpr) (type : Ty) : ExprM Lowered := do
-  if let `(nlexpr| $number:num) := source then
+def lowerAs (context : LowerContext) (source : Surface.Tree) (type : Ty) : ExprM Lowered := do
+  if let some number := source.numeral? then
     if takesNumeral type then return ← numeralValue number type
   context.lower source none Bool.false
 
@@ -456,7 +454,7 @@ def sliceBytes (site : Syntax) (value : Lowered) (width start stop : Nat) : Expr
   pure {value with type, term}
 
 def lowerBytesOperation (context : LowerContext) (site : Syntax) (operation : BytesOp)
-    (arguments : List (TSyntax `nlexpr)) : ExprM Lowered := do
+    (arguments : List Surface.Tree) : ExprM Lowered := do
   let (expected, _) ← match operation.signature arguments.length with
     | .ok signature => pure signature
     | .error message => throwErrorAt site message

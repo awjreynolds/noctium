@@ -5,7 +5,7 @@ import Noctium.Frontend.Surface.Control
 namespace Noctium.Frontend.Core.Internal
 open Lean Elab Command Surface
 
-private abbrev Source := TSyntax `nlexpr
+private abbrev Source := Surface.Tree
 private abbrev Checked := Ty × TSyntax `term
 
 private def fieldValues (role : String) (site : Syntax) (fields : List (String × Ty))
@@ -136,7 +136,7 @@ def lowerControl (lowerIn : Bindings → Lower) (env : Bindings) (site : Source)
       else ""
     throwErrorAt function s!"Unknown function '{name}'.{hint}"
   | .block .. | .map .. | .fold .. | .assertUnit .. | .assumeFreshOpening _ | .tupleAt ..
-  | .witness .. => throwErrorAt site "unsupported Noctium expression"
+  | .witness .. | .publicAddress .. => throwErrorAt site "unsupported Noctium expression"
 
 def controlMayFail (mayFail : Source → _root_.Bool) : Control Source → _root_.Bool
   | .assertThen .. => Bool.true
@@ -149,7 +149,8 @@ def controlMayFail (mayFail : Source → _root_.Bool) : Control Source → _root
       | .fields _ _ values => values.any mayFail
     mayFail opening || inputs.any anyMayFail || outputs.any anyMayFail
   | .commitment {callee := .reference, ..} | .name _ | .block .. | .map .. | .fold ..
-  | .assertUnit .. | .assumeFreshOpening _ | .tupleAt .. | .call .. | .witness .. => Bool.false
+  | .assertUnit .. | .assumeFreshOpening _ | .tupleAt .. | .call .. | .witness ..
+  | .publicAddress .. => Bool.false
 
 abbrev NamedTraces := List (String × LeafTrace × Option Ty)
 
@@ -160,6 +161,7 @@ def controlTrace (trace : NamedTraces → Source → CommandElabM (LeafTrace × 
   | .disclose value | .copyValue value | .assumeFreshOpening value | .assertThen _ _ value =>
     trace scope value
   | .tupleAt .. | .assertUnit .. | .commitment _ => pure (.raw, none)
-  | .block .. | .map .. | .fold .. | .call .. | .witness .. => pure (.undetermined, none)
+  | .block .. | .map .. | .fold .. | .call .. | .witness .. | .publicAddress .. =>
+    pure (.undetermined, none)
 
 end Noctium.Frontend.Core.Internal

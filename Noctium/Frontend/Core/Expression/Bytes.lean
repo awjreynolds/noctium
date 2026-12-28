@@ -31,7 +31,7 @@ def scalarDeserializeTerm (site : Syntax) (type source : Ty)
   `(Noctium.Wire.ScalarCodec.deserialize $(← wireCodecTerm type) $value)
 
 private def bytesOf (lower : Lower) (site : Syntax) (message : String)
-    (value : TSyntax `nlexpr) : CommandElabM (Nat × TSyntax `term) := do
+    (value : Tree) : CommandElabM (Nat × TSyntax `term) := do
   let (type, value) ← lower value
   let .bytes length := type | throwErrorAt site message
   pure (length, value)
@@ -48,7 +48,7 @@ private def lowerLiteral (site : Syntax) (length : Nat) (text : TSyntax `str) :
   let values ← natListTerm (bytes ++ List.replicate (length - bytes.length) 0)
   pure (.bytes length, ← `(Noctium.Expr.bytesLiteral $(quote length) $values))
 
-private def lowerByte (lower : Lower) (site : Syntax) (value : TSyntax `nlexpr)
+private def lowerByte (lower : Lower) (site : Syntax) (value : Tree)
     (index : TSyntax `num) : CommandElabM (Ty × TSyntax `term) := do
   let (length, value) ← bytesOf lower site "byteAt requires a Bytes expression" value
   unless length ≤ Noctium.maxBytesLength do
@@ -57,7 +57,7 @@ private def lowerByte (lower : Lower) (site : Syntax) (value : TSyntax `nlexpr)
     throwErrorAt index s!"byte index must be less than the byte string length {length}"
   pure (.uint 255, ← `(Noctium.Expr.bytesAt $value $(quote index.getNat)))
 
-private def lowerSlice (lower : Lower) (site : Syntax) (value : TSyntax `nlexpr)
+private def lowerSlice (lower : Lower) (site : Syntax) (value : Tree)
     (start stop : Nat) : CommandElabM (Ty × TSyntax `term) := do
   let (length, value) ← bytesOf lower site "sliceBytes requires a Bytes expression" value
   unless start ≤ stop && stop ≤ length do
@@ -65,7 +65,7 @@ private def lowerSlice (lower : Lower) (site : Syntax) (value : TSyntax `nlexpr)
   pure (.bytes (stop - start),
     ← `(Noctium.Expr.sliceBytes $value $(quote start) $(quote stop)))
 
-private def lowerConcat (lower : Lower) (site : Syntax) (left right : TSyntax `nlexpr) :
+private def lowerConcat (lower : Lower) (site : Syntax) (left right : Tree) :
     CommandElabM (Ty × TSyntax `term) := do
   let (leftType, left) ← lower left
   let (rightType, right) ← lower right
@@ -78,7 +78,7 @@ private def lowerConcat (lower : Lower) (site : Syntax) (left right : TSyntax `n
   pure (.bytes length, ← `(Noctium.Expr.concatBytes $left $right))
 
 private def lowerConversion (lower : Lower) (site : Syntax) (conversion : ByteConversion)
-    (value : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) := do
+    (value : Tree) : CommandElabM (Ty × TSyntax `term) := do
   match conversion with
   | .fromScalar =>
     let (source, value) ← lower value
@@ -94,7 +94,7 @@ private def lowerConversion (lower : Lower) (site : Syntax) (conversion : ByteCo
       throwErrorAt site "degradeToNative requires a Bytes32 expression"
     pure (.native, ← `(Noctium.Expr.bytesField $value 1))
 
-private def lowerEncode (lower : Lower) (site : Syntax) (value : TSyntax `nlexpr)
+private def lowerEncode (lower : Lower) (site : Syntax) (value : Tree)
     (length : Nat) : CommandElabM (Ty × TSyntax `term) := do
   let (source, value) ← lower value
   let target ← match Wire.numericBytesTarget source length with
@@ -106,7 +106,7 @@ private def lowerEncode (lower : Lower) (site : Syntax) (value : TSyntax `nlexpr
     $(quote length) (by decide)))
 
 private def lowerDecode (lower : Lower) (site : Syntax) (decoder : Decoder)
-    (targetSource : TSyntax `nltype) (value : TSyntax `nlexpr) :
+    (targetSource : TSyntax `nltype) (value : Tree) :
     CommandElabM (Ty × TSyntax `term) := do
   let target ← readTy targetSource
   let bytes := bytesOf lower site "byte decoding requires a Bytes expression" value
@@ -125,8 +125,8 @@ private def lowerDecode (lower : Lower) (site : Syntax) (decoder : Decoder)
     pure (target, ← `(Noctium.Wire.decodeWith
       (Noctium.Wire.reducingDecoder $(← tyTerm target) $(quote length)) (by decide) $value))
 
-def lowerBytes (lower : Lower) (site : TSyntax `nlexpr) :
-    ByteForm (TSyntax `nlexpr) → CommandElabM (Ty × TSyntax `term)
+def lowerBytes (lower : Lower) (site : Tree) :
+    ByteForm Tree → CommandElabM (Ty × TSyntax `term)
   | .digestLiteral text => do
     let bytes := text.getString.toUTF8.data.toList.map UInt8.toNat
     if bytes.length > 32 then throwErrorAt site "Bytes32 string literal exceeds 32 UTF-8 bytes"
@@ -148,8 +148,8 @@ def lowerBytes (lower : Lower) (site : TSyntax `nlexpr) :
     pure (.bytes length.getNat, ← scalarSerializeTerm length type value length.getNat)
   | .decode decoder target value => lowerDecode lower site decoder target value
 
-def bytesMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) :
-    ByteForm (TSyntax `nlexpr) → _root_.Bool
+def bytesMayFail (mayFail : Tree → _root_.Bool) :
+    ByteForm Tree → _root_.Bool
   | .digestLiteral _ | .literal .. => Bool.false
   | .slice .. | .decode .wire .. | .decode .canonical .. => Bool.true
   | .byte value _ | .reverse _ value | .convert _ value | .serialize value _
@@ -182,8 +182,8 @@ private def decodeTrace (decoder : Decoder) (target : Ty) : Traced → Traced
     (.ofBytesOp operation [trace], some target)
   | _ => (.undetermined, some target)
 
-def bytesTrace (trace : TSyntax `nlexpr → CommandElabM (LeafTrace × Option Ty)) :
-    ByteForm (TSyntax `nlexpr) → CommandElabM (LeafTrace × Option Ty)
+def bytesTrace (trace : Tree → CommandElabM (LeafTrace × Option Ty)) :
+    ByteForm Tree → CommandElabM (LeafTrace × Option Ty)
   | .digestLiteral _ => pure (.raw, some (.bytes 32))
   | .literal length _ => pure (.raw, some (.bytes length.getNat))
   | .byte value index => do
