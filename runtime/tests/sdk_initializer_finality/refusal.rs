@@ -14,6 +14,10 @@ pub(super) enum InspectRefusal {
     AlreadySpent,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Exercise each refusal with the original deployment and request inputs"
+)]
 pub(super) fn check_refusal(
     node: &Node,
     address: ContractAddress,

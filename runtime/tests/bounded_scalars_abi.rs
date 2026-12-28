@@ -41,10 +41,9 @@ fn assert_total(state: &ChargedState<Db>, expected: u64) {
 
 #[test]
 fn bounded_scalars_private_config_rejects_duplicate_fields() {
-    let decoded = parse_private_config(
-        br#"{"state":{},"inputs":{"right":"3","left":"2","expected":"5"}}"#,
-    )
-    .expect("distinct configuration keys may appear in any order");
+    let decoded =
+        parse_private_config(br#"{"state":{},"inputs":{"right":"3","left":"2","expected":"5"}}"#)
+            .expect("distinct configuration keys may appear in any order");
     assert_eq!(
         decoded.inputs,
         BTreeMap::from([
@@ -256,7 +255,8 @@ fn bounded_scalars_raw_abi_matches_lean_projection() {
     let raw_path =
         env::var_os("NOCTIUM_BOUNDED_SCALARS_RAW_ABI").expect("missing Lean raw ABI fixture path");
     let raw_cases = fs::read(raw_path).expect("read Lean raw ABI fixture");
-    let cases: Vec<RawCase> = serde_json::from_slice(&raw_cases).expect("invalid Lean raw ABI fixture");
+    let cases: Vec<RawCase> =
+        serde_json::from_slice(&raw_cases).expect("invalid Lean raw ABI fixture");
     let mut counts = [0; 5];
     let mut accepted_zero = false;
     let mut accepted_maximum = false;

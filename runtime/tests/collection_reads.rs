@@ -48,8 +48,10 @@ impl Snapshot {
     }
 
     fn from_plan_bytes(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut state_bytes = Vec::new();
         tagged_serialize(&contract, &mut state_bytes).unwrap();
         Self {
@@ -2936,8 +2938,8 @@ fn pinned_cell_get_rejects_bad_alignment_pins_keys_and_collections() {
         ("stateSha256", artifacts::digest(&scalar.state)),
     ] {
         let mut request = valid_request.clone();
-        request[field] = json!(if digest.starts_with('0') {
-            format!("1{}", &digest[1..])
+        request[field] = json!(if let Some(rest) = digest.strip_prefix('0') {
+            format!("1{rest}")
         } else {
             format!("0{}", &digest[1..])
         });

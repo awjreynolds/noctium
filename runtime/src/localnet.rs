@@ -480,9 +480,10 @@ fn field<'a>(value: &'a ScaleValue<u32>, name: &str) -> Option<&'a ScaleValue<u3
         _ => return None,
     };
     if let Composite::Named(values) = fields
-        && let Some((_, value)) = values.iter().find(|(key, _)| key == name) {
-            return Some(value);
-        }
+        && let Some((_, value)) = values.iter().find(|(key, _)| key == name)
+    {
+        return Some(value);
+    }
     if fields.len() == 1 {
         field(fields.values().next()?, name)
     } else {
@@ -1443,7 +1444,7 @@ impl Node {
         }
         let rows = self.rpc.batch(&queries)?;
         let mut blocks = Vec::new();
-        for (hash, rows) in hashes.into_iter().zip(rows.chunks_exact(3)) {
+        for (hash, rows) in hashes.into_iter().zip(rows.as_chunks::<3>().0) {
             let same_runtime = hash_text(&rows[2])? == self.runtime_code;
             blocks.push(check(same_runtime, Error::Metadata).map(|()| ScannedBlock {
                 hash,
@@ -1600,10 +1601,10 @@ impl Node {
             return Ok(CarriedIntent::No);
         }
         if took_effect(events, index)? {
-            Ok(CarriedIntent::Applied(OutcomeEvidence::Merged {
+            Ok(CarriedIntent::Applied(Box::new(OutcomeEvidence::Merged {
                 transaction: hex::encode(native),
                 inclusion: inclusion.clone(),
-            }))
+            })))
         } else {
             Ok(CarriedIntent::NotApplied)
         }
@@ -1621,7 +1622,7 @@ struct ScannedBlock {
 enum CarriedIntent {
     No,
     NotApplied,
-    Applied(OutcomeEvidence),
+    Applied(Box<OutcomeEvidence>),
 }
 
 /// The search for the contract intent in transactions other than an applied exact copy.
@@ -1638,7 +1639,7 @@ impl IntentSearch {
         match next {
             Ok(CarriedIntent::No) => {}
             Ok(CarriedIntent::NotApplied) => self.not_applied = true,
-            Ok(CarriedIntent::Applied(evidence)) => self.merged = Some(evidence),
+            Ok(CarriedIntent::Applied(evidence)) => self.merged = Some(*evidence),
             Err(error) => {
                 self.failure.get_or_insert(error);
             }
@@ -3453,7 +3454,7 @@ mod tests {
             profile: crate::profile::NAME.into(),
         };
         let applied = || {
-            Ok(CarriedIntent::Applied(OutcomeEvidence::Merged {
+            Ok(CarriedIntent::Applied(Box::new(OutcomeEvidence::Merged {
                 transaction: String::new(),
                 inclusion: Inclusion {
                     chain: chain(),
@@ -3462,7 +3463,7 @@ mod tests {
                     finalized_hash: "3".repeat(64),
                     finalized_height: 22,
                 },
-            }))
+            })))
         };
         let absence = || Absence {
             chain: chain(),
@@ -4014,8 +4015,7 @@ mod tests {
         use crate::{
             artifacts,
             client::{
-                ChainAdapter, ContractEvent, Error as ClientError, Submission,
-                SubmissionAttempt,
+                ChainAdapter, ContractEvent, Error as ClientError, Submission, SubmissionAttempt,
             },
             proof::{LocalProver, PreparedProof},
         };

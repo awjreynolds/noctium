@@ -62,7 +62,7 @@ struct Fixture {
     relation: CheckedCircuit,
 }
 
-fn fixture(directory: &PathBuf, stem: &str) -> Result<Fixture> {
+fn fixture(directory: &std::path::Path, stem: &str) -> Result<Fixture> {
     let read = |suffix: &str| directory.join(format!("{stem}.{suffix}"));
     let control: Json = serde_json::from_reader(fs::File::open(read("witness.control.json"))?)?;
     let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
@@ -103,7 +103,10 @@ fn check_case(fixture: &Fixture, value: Json) -> Result<()> {
 #[test]
 #[ignore = "requires fresh ShieldedCoinInfo output in NOCTIUM_COIN_ABI_DIR"]
 fn a_coin_record_keeps_its_shape_and_bounds() -> Result<()> {
-    let echo = fixture(&PathBuf::from(std::env::var("NOCTIUM_COIN_ABI_DIR")?), ECHO)?;
+    let echo = fixture(
+        &PathBuf::from(std::env::var("NOCTIUM_COIN_ABI_DIR")?),
+        ECHO,
+    )?;
     assert_eq!(echo.plan.return_views.len(), 1);
     assert_eq!(echo.plan.return_views[0].name, "echoed");
     assert_eq!(echo.plan.circuit.inputs.len(), 65);

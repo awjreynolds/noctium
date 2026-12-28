@@ -13,7 +13,7 @@ const GENERATOR_X: &str =
 const GENERATOR_Y: &str =
     "39385640392217313770878525135509063452020585410343666726093009378539878503883";
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("JubjubListMaybe.{entry}");
     Ok((
         serde_json::from_reader(fs::File::open(

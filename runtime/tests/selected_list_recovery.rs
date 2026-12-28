@@ -19,7 +19,7 @@ fn artifacts() -> PathBuf {
     )
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> (Plan, CheckedCircuit) {
+fn fixture(directory: &std::path::Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("SelectedListRecovery.{entry}");
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
@@ -78,8 +78,10 @@ fn bytes128(value: &[u8]) -> AlignedValue {
 }
 
 fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes

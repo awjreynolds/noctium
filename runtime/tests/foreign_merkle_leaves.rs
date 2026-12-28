@@ -127,8 +127,10 @@ fn foreign_curve_merkle_appends_match_compact_nonzero_leaf_vectors() {
         assert_eq!(field_decimal(path.root()), vector["root"].as_str().unwrap());
     }
 
-    let mut contract = ContractState::<Db>::default();
-    contract.data = appended.clone();
+    let contract = ContractState::<Db> {
+        data: appended.clone(),
+        ..Default::default()
+    };
     let mut tagged_state = Vec::new();
     tagged_serialize(&contract, &mut tagged_state).unwrap();
     let source = PathBuf::from(env::var_os("NOCTIUM_FOREIGN_MERKLE_DIR").unwrap());

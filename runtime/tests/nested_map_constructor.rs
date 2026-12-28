@@ -15,7 +15,7 @@ fn bytes32(byte: u8) -> Json {
     json!({"kind":"bytes", "values":vec![byte; 32]})
 }
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedMapConstructor.{entry}");
     Ok((
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,

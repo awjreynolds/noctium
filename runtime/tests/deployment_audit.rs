@@ -457,7 +457,8 @@ fn refuse_changed_material(
         refusals.add(case, qualify(&deployed.spec, &changed), reason);
     }
     let zeros = || "0".repeat(64);
-    let changes: [(&str, fn(&mut Specification, String), &str); 5] = [
+    type Change = (&'static str, fn(&mut Specification, String), &'static str);
+    let changes: [Change; 5] = [
         (
             "other proof parameters",
             |spec, zeros| spec.srs_sha256 = zeros,

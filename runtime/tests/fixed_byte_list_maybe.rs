@@ -22,8 +22,10 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use storage::arena::Sp;
 
 fn tagged_snapshot(state: &ChargedState<Db>) -> Result<Vec<u8>> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot)?;
     Ok(snapshot)

@@ -30,8 +30,10 @@ struct Snapshot {
 
 impl Snapshot {
     fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut bytes = Vec::new();
         tagged_serialize(&contract, &mut bytes).expect("tagged snapshot serialization");
         let decoded: ContractState<Db> =

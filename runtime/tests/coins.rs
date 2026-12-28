@@ -988,7 +988,8 @@ fn a_coin_below_thirteen_parents_changes_only_its_path() -> Result<()> {
         let entry = |(coin, key): (&Info, u8)| (key.into(), cell(AlignedValue::from(*coin)));
         StateValue::Map(coins.iter().zip([15, path[13]]).map(entry).collect())
     };
-    let collections: [(&str, &str, &dyn Fn(&[Info]) -> StateValue<Db>); 3] = [
+    type Collection<'a> = (&'a str, &'a str, &'a dyn Fn(&[Info]) -> StateValue<Db>);
+    let collections: [Collection<'_>; 3] = [
         ("DeepestCoins.intoMap", MEMBERSHIP, &map),
         ("DeepestCoins.intoList", NO_PARENT, &list),
         ("DeepestCoins.intoSet", TRANSCRIPT, &members),

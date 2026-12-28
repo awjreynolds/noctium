@@ -270,16 +270,16 @@ impl Value {
     pub fn cast(&self, target: &ScalarType) -> Result<Self> {
         self.validate()?;
         target.validate()?;
-        let opaque = match self {
+        let opaque = matches!(
+            self,
             Self::Bytes(_)
-            | Self::OpaqueBytes(_)
-            | Self::BinaryKey(_)
-            | Self::OpaqueString(_)
-            | Self::JubjubScalar(_)
-            | Self::JubjubPoint(_) => true,
-            Self::Foreign(_) => true,
-            _ => false,
-        };
+                | Self::OpaqueBytes(_)
+                | Self::BinaryKey(_)
+                | Self::OpaqueString(_)
+                | Self::JubjubScalar(_)
+                | Self::JubjubPoint(_)
+                | Self::Foreign(_)
+        );
         if opaque {
             ensure!(
                 *target == self.scalar_type(),

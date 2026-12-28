@@ -139,7 +139,7 @@ fn assert_maybe(
     );
 }
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ForeignListMaybe.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,

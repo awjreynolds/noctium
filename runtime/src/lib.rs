@@ -4055,28 +4055,24 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                         let (previous, _) = unguarded_operation(previous);
                         if let Instruction::IndexPath { slot, keys, .. } = previous
                             && !keys.is_empty()
-                                && ordinary_record_map_schema_at_path(plan, *slot, keys, true)?
-                                    == Some(schema)
+                            && ordinary_record_map_schema_at_path(plan, *slot, keys, true)?
+                                == Some(schema)
+                            && let Some((Instruction::Push { storage: true, .. }, value_guard)) =
+                                plan.operations.get(index + 1).map(unguarded_operation)
                             {
-                                if let Some((
-                                    Instruction::Push { storage: true, .. },
-                                    value_guard,
-                                )) = plan.operations.get(index + 1).map(unguarded_operation)
-                                {
-                                    let (insert, insert_guard) = plan
-                                        .operations
-                                        .get(index + 2)
-                                        .map(unguarded_operation)
-                                        .ok_or_else(|| {
-                                            anyhow!("nested record Map write has no insertion")
-                                        })?;
-                                    ensure!(
-                                        value_guard == guard
-                                            && insert_guard == guard
-                                            && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
-                                        "nested record Map insertion depth or guard differs from its indexed path"
-                                    );
-                                }
+                                let (insert, insert_guard) = plan
+                                    .operations
+                                    .get(index + 2)
+                                    .map(unguarded_operation)
+                                    .ok_or_else(|| {
+                                        anyhow!("nested record Map write has no insertion")
+                                    })?;
+                                ensure!(
+                                    value_guard == guard
+                                        && insert_guard == guard
+                                        && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
+                                    "nested record Map insertion depth or guard differs from its indexed path"
+                                );
                             }
                     }
                 } else {
@@ -4490,11 +4486,10 @@ fn typed_scalar_schema_token(schema: &Json) -> Option<&str> {
 }
 
 fn is_typed_scalar(ty: &ScalarType) -> bool {
-    match ty {
-        ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        ScalarType::Foreign(_) => true,
-        _ => false,
-    }
+    matches!(
+        ty,
+        ScalarType::JubjubScalar | ScalarType::JubjubPoint | ScalarType::Foreign(_)
+    )
 }
 
 fn typed_scalar_field_count(ty: &ScalarType) -> Result<usize> {
@@ -5058,7 +5053,10 @@ fn validate_circuit_input_byte_scope(input: &Input) -> Result<()> {
 }
 
 fn validate_environment_schema(plan: &Plan) -> Result<()> {
-    ensure!(plan.continuations.is_empty(), "typed call requires continuation preparation");
+    ensure!(
+        plan.continuations.is_empty(),
+        "typed call requires continuation preparation"
+    );
     validate_opaque_bytes_codec(plan)?;
     ensure!(plan.schema_version == 2, "unsupported plan schema");
     ensure!(
@@ -5943,11 +5941,10 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
             ScalarType::Foreign(_) => decode_typed_scalar(&parsed, &fields)?,
         }
     };
-    let typed_scalar = match &parsed {
-        ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        ScalarType::Foreign(_) => true,
-        _ => false,
-    };
+    let typed_scalar = matches!(
+        &parsed,
+        ScalarType::JubjubScalar | ScalarType::JubjubPoint | ScalarType::Foreign(_)
+    );
     let encoded = if parsed == ScalarType::OpaqueBytes {
         aligned_opaque_bytes(&decoded)?
     } else if parsed == ScalarType::OpaqueString {
@@ -6972,7 +6969,8 @@ mod packed_return_view_tests {
                     ),
                     ("result_value".into(), value.clone()),
                 ];
-                let reconstructed = reconstruct_return_views(std::slice::from_ref(&view), &values).unwrap();
+                let reconstructed =
+                    reconstruct_return_views(std::slice::from_ref(&view), &values).unwrap();
                 assert_eq!(
                     reconstructed[0].1,
                     json!({"kind":"tuple", "items":[
@@ -8151,9 +8149,10 @@ impl PreparationCursor {
                 &self.env,
                 &self.deferred_outputs,
                 self.previous_index.as_ref(),
-            )? {
-                return Ok(PreparationStep::PendingInputs(vec![input]));
-            }
+            )?
+        {
+            return Ok(PreparationStep::PendingInputs(vec![input]));
+        }
         self.execute_next()
     }
 }
@@ -8785,60 +8784,60 @@ impl PreparationCursor {
                 };
                 let mut produced = Vec::new();
                 if let Some(name) = read_reference
-                    && !env.contains_key(name) {
-                        let member_read = member_result_pending
-                            && read.ty == "Bool"
-                            && alignment == "bit"
-                            && name == &read.name;
-                        if has_written {
-                            advance_native_state_prefix(
-                                prefix_context,
-                                program,
-                                &mut materialized_prefix,
-                                mutation_boundary,
-                                cost,
-                            )?;
-                        }
-                        let read_context = if has_written {
-                            &prefix_context
-                        } else {
-                            &context
-                        };
-                        let value = if member_read {
-                            Value::Bool(native_member_result(
-                                read_context,
-                                &program[materialized_prefix..],
-                                cost,
-                            )?)
-                        } else {
-                            let (slot, keys) = previous_index
-                                .as_ref()
-                                .ok_or_else(|| anyhow!("unsupported state-read shape"))?;
-                            if alignment == "u64" {
-                                ensure!(
-                                    counter_schema(plan, *slot, keys.len())?,
-                                    "counter read path schema mismatch"
-                                );
-                            }
-                            if read_type.bytes_length().is_some() {
-                                validate_byte_read_projections(read, &read_type)?;
-                            }
-                            if (keys.len() == 1
-                                && ordinary_record_map_schema(plan, *slot).is_some())
-                                || is_typed_scalar(&read_type)
-                                || read_type.bytes_length().is_some()
-                                || matches!(
-                                    read_type,
-                                    ScalarType::OpaqueBytes | ScalarType::OpaqueString
-                                )
-                            {
-                                validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
-                            }
-                            read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
-                        };
-                        env.insert(name.clone(), value);
-                        produced.push(name.clone());
+                    && !env.contains_key(name)
+                {
+                    let member_read = member_result_pending
+                        && read.ty == "Bool"
+                        && alignment == "bit"
+                        && name == &read.name;
+                    if has_written {
+                        advance_native_state_prefix(
+                            prefix_context,
+                            program,
+                            &mut materialized_prefix,
+                            mutation_boundary,
+                            cost,
+                        )?;
                     }
+                    let read_context = if has_written {
+                        &prefix_context
+                    } else {
+                        &context
+                    };
+                    let value = if member_read {
+                        Value::Bool(native_member_result(
+                            read_context,
+                            &program[materialized_prefix..],
+                            cost,
+                        )?)
+                    } else {
+                        let (slot, keys) = previous_index
+                            .as_ref()
+                            .ok_or_else(|| anyhow!("unsupported state-read shape"))?;
+                        if alignment == "u64" {
+                            ensure!(
+                                counter_schema(plan, *slot, keys.len())?,
+                                "counter read path schema mismatch"
+                            );
+                        }
+                        if read_type.bytes_length().is_some() {
+                            validate_byte_read_projections(read, &read_type)?;
+                        }
+                        if (keys.len() == 1 && ordinary_record_map_schema(plan, *slot).is_some())
+                            || is_typed_scalar(&read_type)
+                            || read_type.bytes_length().is_some()
+                            || matches!(
+                                read_type,
+                                ScalarType::OpaqueBytes | ScalarType::OpaqueString
+                            )
+                        {
+                            validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
+                        }
+                        read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
+                    };
+                    env.insert(name.clone(), value);
+                    produced.push(name.clone());
+                }
                 let value = evaluate(expression, env)?;
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
@@ -8972,11 +8971,7 @@ impl PreparationCursor {
                 );
                 let (length, _) = native_list_value(
                     plan,
-                    if has_written {
-                        prefix_context
-                    } else {
-                        context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     schema,
@@ -9107,11 +9102,7 @@ impl PreparationCursor {
                 let (index, values) = native_index(plan, *slot, keys, false, env)?;
                 let tree_state = read_state_value(
                     plan,
-                    if has_written {
-                        prefix_context
-                    } else {
-                        context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                 )?;
@@ -9210,11 +9201,7 @@ impl PreparationCursor {
                 let (root_index, values) = native_index(plan, *slot, keys, true, env)?;
                 let tree_state = read_state_value(
                     plan,
-                    if has_written {
-                        prefix_context
-                    } else {
-                        context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                 )?;
@@ -9350,11 +9337,7 @@ impl PreparationCursor {
                 );
                 let (_, head) = native_list_value(
                     plan,
-                    if has_written {
-                        prefix_context
-                    } else {
-                        context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     list_element_schema_at_path(plan, *slot, keys.len())?,
@@ -9402,11 +9385,7 @@ impl PreparationCursor {
                 let (index, values) = native_index(plan, *slot, keys, true, env)?;
                 native_list_value(
                     plan,
-                    if has_written {
-                        prefix_context
-                    } else {
-                        context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     list_element_schema_at_path(plan, *slot, keys.len())?,
@@ -9464,11 +9443,7 @@ impl PreparationCursor {
                 let (index, values) = native_index(plan, *slot, keys, true, env)?;
                 native_list_value(
                     plan,
-                    if has_written {
-                        prefix_context
-                    } else {
-                        context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     schema,
@@ -9914,11 +9889,7 @@ impl PreparationCursor {
                 let bound = aligned(&evaluate(threshold, env)?, "u64")?;
                 read_state_cell(
                     plan,
-                    if has_written {
-                        prefix_context
-                    } else {
-                        context
-                    },
+                    if has_written { prefix_context } else { context },
                     *slot,
                     &values,
                     "UIntRange<18446744073709551616>",

@@ -125,7 +125,7 @@ fn typed_secp256k1_identity_and_generator_match_fresh_relation() {
     let identity_preimage = format!(
         "{}{}",
         "2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff".repeat(2),
-        format!("01{}", "00".repeat(31)),
+        format_args!("01{}", "00".repeat(31)),
     );
     for (point_bytes, expected_preimage, expected_digest) in [
         (

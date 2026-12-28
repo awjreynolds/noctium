@@ -513,6 +513,10 @@ fn run_source(
     bail!("private record source exceeded the request bound")
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Pass each transcript input separately for single-field mutations"
+)]
 fn reject_changed_native_transcript(
     parameters: &LedgerParameters,
     control: &Json,

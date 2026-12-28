@@ -103,7 +103,7 @@ struct Codec {
 }
 
 impl Codec {
-    fn load(root: &PathBuf, entry: &str) -> Result<Self> {
+    fn load(root: &std::path::Path, entry: &str) -> Result<Self> {
         let name = format!("SerializationConformance.Codec.{entry}");
         let plan = fs::read(root.join(format!("{name}.impact.json"))).context(name.clone())?;
         Ok(Self {

@@ -154,8 +154,10 @@ fn deployment(
     entry: &str,
     bundle: &VerifiedBundle,
 ) -> Result<ContractDeploy<Db>> {
-    let mut state = ContractState::<Db>::default();
-    state.data = data;
+    let mut state = ContractState::<Db> {
+        data,
+        ..Default::default()
+    };
     let verifier = bundle.check_keys(&noctium_runtime::circuit_keys::local_parameters()?)?;
     let entry = EntryPointBuf(entry.as_bytes().to_vec());
     state.operations = state.operations.insert(entry, verifier.operation());
@@ -257,6 +259,10 @@ fn check_owner_snapshot_digest(
     Ok(())
 }
 
+#[expect(
+    clippy::result_large_err,
+    reason = "Match the exact upstream transcript rejection in the test"
+)]
 async fn owner_worker(role: &str) -> Result<()> {
     let root = env::var("NOCTIUM_ELIGIBILITY_BUNDLES")?;
     let material = material(Path::new(&root), role)?;

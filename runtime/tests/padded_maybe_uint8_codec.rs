@@ -26,7 +26,7 @@ fn maybe(is_some: bool, value: u8) -> Json {
     ]})
 }
 
-fn load(root: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn load(root: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let name = format!("PaddedMaybeUInt8Codec.Codec.{entry}");
     let plan = serde_json::from_slice(&fs::read(root.join(format!("{name}.impact.json")))?)?;
     let circuit = load_circuit(fs::File::open(root.join(format!("{name}.zkir")))?)?;

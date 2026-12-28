@@ -103,7 +103,9 @@ fn persistent_hash_vector32(values: &[[u8; 32]]) -> [u8; 32] {
     hash.try_into().expect("persistent hash is Bytes32")
 }
 
-fn role_values() -> ([u8; 32], [u8; 32], [u8; 32], [u8; 32], [u8; 32]) {
+type RoleValues = ([u8; 32], [u8; 32], [u8; 32], [u8; 32], [u8; 32]);
+
+fn role_values() -> RoleValues {
     let (salt, secret, role) = (bytes32(0xa0), bytes32(0x20), bytes32(0x60));
     let domain = |value: &str| {
         assert!(value.len() <= 32);

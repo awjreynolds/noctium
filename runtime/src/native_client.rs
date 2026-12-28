@@ -175,6 +175,10 @@ pub(crate) enum RequestData {
     },
     Cas(RecoveryRecord),
 }
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Pass the owned snapshot directly between the host adapter and its single pending request"
+)]
 pub(crate) enum ServiceReply {
     Snapshot(Snapshot),
     Funded(UnsealedTransaction),
@@ -1379,9 +1383,10 @@ impl Driver {
     pub fn poll(&mut self) -> Result<(), client::Error> {
         for _ in 0..3 {
             if self.cancel_prepare
-                && let Some(q) = self.request() {
-                    self.complete(q.id, ServiceReply::Failure)?;
-                }
+                && let Some(q) = self.request()
+            {
+                self.complete(q.id, ServiceReply::Failure)?;
+            }
             let Some(task) = self.task.as_mut() else {
                 break;
             };
@@ -1405,14 +1410,15 @@ impl Driver {
                             continue;
                         }
                         if let Some(runtime) = state.runtime.as_mut()
-                            && runtime.cancel().is_err() {
-                                self.last =
-                                    json!({"status":"step_error","error":"noctium_client_State"});
-                                self.state = Some(state);
-                                self.task = None;
-                                self.mode = None;
-                                break;
-                            }
+                            && runtime.cancel().is_err()
+                        {
+                            self.last =
+                                json!({"status":"step_error","error":"noctium_client_State"});
+                            self.state = Some(state);
+                            self.task = None;
+                            self.mode = None;
+                            break;
+                        }
                         state.cancelled = true;
                         self.last = json!({"status":"cancelled","phase":"Cancelled"});
                     } else {
@@ -2226,13 +2232,15 @@ pub(crate) mod tests {
         let mut rng = StdRng::seed_from_u64(23);
         let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
         let successor = base_crypto::schnorr::SigningKey::sample(&mut rng);
-        let mut state = ContractState::<crate::Db>::default();
-        state.maintenance_authority = ContractMaintenanceAuthority {
-            committee: vec![ContractMaintenanceVerifyingKey::Schnorr(
-                signer.verifying_key(),
-            )],
-            threshold: 1,
-            counter: 0,
+        let mut state = ContractState::<crate::Db> {
+            maintenance_authority: ContractMaintenanceAuthority {
+                committee: vec![ContractMaintenanceVerifyingKey::Schnorr(
+                    signer.verifying_key(),
+                )],
+                threshold: 1,
+                counter: 0,
+            },
+            ..Default::default()
         };
         let address = ContractDeploy::new(&mut rng, state.clone()).address();
         state.maintenance_authority.committee = vec![ContractMaintenanceVerifyingKey::Schnorr(

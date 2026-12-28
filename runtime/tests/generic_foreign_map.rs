@@ -66,6 +66,10 @@ fn read_inputs(key: Json) -> BTreeMap<String, Json> {
     BTreeMap::from([("key".into(), key)])
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Exercise independent map operations and key and value types"
+)]
 fn check_map(
     directory: &Path,
     insert_entry: &str,

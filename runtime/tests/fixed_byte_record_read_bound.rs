@@ -49,7 +49,7 @@ fn aligned_profile(label: &[u8], digest: &[u8]) -> AlignedValue {
     AlignedValue::concat(&[aligned_bytes(label), aligned_bytes(digest)])
 }
 
-fn operation(directory: &PathBuf, name: &str) -> Result<(Plan, CheckedCircuit)> {
+fn operation(directory: &std::path::Path, name: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedRecordKeyByteValues.{name}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;

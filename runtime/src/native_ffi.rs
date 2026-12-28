@@ -1294,6 +1294,7 @@ thread_local! {
 }
 
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+#[doc = "# Safety\nA non-null output must be writable for capacity bytes and must not overlap the reason text."]
 pub unsafe extern "C" fn noctium_native_bundle_reason(out: *mut u8, capacity: usize) -> usize {
     let code = BUNDLE_REASON.get().as_bytes();
     if out.is_null() || capacity < code.len() {

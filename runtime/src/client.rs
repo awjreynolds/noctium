@@ -252,6 +252,10 @@ pub struct PartialReceipt {
     pub segments: BTreeMap<u16, bool>,
     pub entrypoint: Vec<u8>,
 }
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Keep the public payload types unchanged for callers matching replies by value"
+)]
 pub enum ObservedReceipt<T = FinalizedReceipt> {
     Full(T),
     Partial(PartialReceipt),
@@ -567,7 +571,7 @@ enum ContractFunding<'a> {
     /// Like `Offerless`, for a call whose origin must still describe the chain.
     ProvedCall(CallOrigin<'a>),
     #[cfg(feature = "localnet")]
-    Shielded(ShieldedFunding),
+    Shielded(Box<ShieldedFunding>),
     UnshieldedCaller(CallOrigin<'a>),
     UnshieldedMint(CallOrigin<'a>),
     #[cfg(all(test, feature = "localnet"))]
@@ -695,7 +699,7 @@ impl BoundTransaction {
         funding: &impl FundingAdapter,
         signer: &impl SigningAdapter,
     ) -> Result<Self> {
-        let offer = ContractFunding::Shielded(shielded);
+        let offer = ContractFunding::Shielded(Box::new(shielded));
         Self::prepare_inner(contract, policy, chain, funding, signer, offer).await
     }
 
@@ -735,7 +739,7 @@ impl BoundTransaction {
         };
         let proved_from = |address: &_, proved: &[u8]| {
             let current = snapshot.state.contract.get(address);
-            let current = current.map(|state| encode(state)).transpose()?;
+            let current = current.map(encode).transpose()?;
             require(current.as_deref() == Some(proved), Error::StaleState)
         };
         match &offer {
@@ -2897,9 +2901,10 @@ pub(crate) mod tests {
             }
             let mut bodies = self.bodies.borrow_mut();
             if let Some(old) = bodies.get(&record.identity.attempt_id)
-                && old != &digest {
-                    return Err(HostFailure);
-                }
+                && old != &digest
+            {
+                return Err(HostFailure);
+            }
             bodies.insert(record.identity.attempt_id.clone(), digest);
             let unchanged =
                 self.hashes.borrow().get(&record.identity.attempt_id) == Some(&record_sha256);
@@ -4461,7 +4466,8 @@ pub(crate) mod tests {
                 .await
                 .unwrap();
             let submitted = store.saved.borrow().clone();
-            let landed: [(fn() -> Observation, &str); 3] = [
+            type Landed = (fn() -> Observation, &'static str);
+            let landed: [Landed; 3] = [
                 (|| Observation::Superseded, "noctium_client_StateSuperseded"),
                 (|| Observation::FailedInPart, "noctium_client_FailedInPart"),
                 (|| Observation::Merged, "noctium_client_IncludedElsewhere"),

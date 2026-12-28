@@ -80,11 +80,7 @@ fn typed_map_keys_match_the_emitted_circuit() -> Result<()> {
                 let StateValue::Map(groups) = root.get(slot).context("missing group map")? else {
                     anyhow::bail!("expected group map")
                 };
-                assert_eq!(
-                    groups.size(),
-                    index + 1,
-                    "binary parent keys collided"
-                );
+                assert_eq!(groups.size(), index + 1, "binary parent keys collided");
             }
             if entry == "flat" || entry == "mixed" {
                 assert_eq!(call.after.state.get_ref(), empty.get_ref());

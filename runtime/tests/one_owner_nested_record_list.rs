@@ -15,7 +15,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 use transient_crypto::fab::AlignedValueExt;
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("OneOwnerNestedRecordList.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,

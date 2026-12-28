@@ -21,7 +21,12 @@ fn tuple(second_maximum: &str, second: u16) -> Json {
     ]})
 }
 
-fn compare(directory: &PathBuf, entrypoint: &str, second: u16, attempt: usize) -> Result<()> {
+fn compare(
+    directory: &std::path::Path,
+    entrypoint: &str,
+    second: u16,
+    attempt: usize,
+) -> Result<()> {
     let stem = format!("CrossedTupleUIntEquality.{entrypoint}");
     let control: Json = serde_json::from_slice(&fs::read(
         directory.join(format!("{stem}.witness.control.json")),

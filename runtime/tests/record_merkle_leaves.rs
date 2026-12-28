@@ -262,8 +262,10 @@ fn c_append_snapshot_path(
     let directory = PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
     let plan =
         std::fs::read(directory.join("NativeNestedRecordMerkleLeaves.append.impact.json")).unwrap();
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot).unwrap();
     let request = serde_json::to_vec(&json!({
@@ -453,8 +455,10 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
     let source = PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
     let plan =
         std::fs::read(source.join("NativeNestedRecordMerkleLeaves.append.impact.json")).unwrap();
-    let mut contract = ContractState::<Db>::default();
-    contract.data = appended.clone();
+    let contract = ContractState::<Db> {
+        data: appended.clone(),
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot).unwrap();
     export_or_compare(

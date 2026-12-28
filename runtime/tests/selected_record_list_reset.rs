@@ -22,7 +22,7 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use storage::arena::Sp;
 use transient_crypto::curve::Fr;
 
-fn fixture(directory: &PathBuf, entrypoint: &str) -> Result<(Plan, CheckedCircuit)> {
+fn fixture(directory: &std::path::Path, entrypoint: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("SelectedRecordListReset.{entrypoint}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,
@@ -64,8 +64,10 @@ fn run(operation: &(Plan, CheckedCircuit), state: &ChargedState<Db>) -> Result<E
 }
 
 fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes

@@ -43,7 +43,7 @@ fn compact_oracle() -> Json {
     oracle
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> (Plan, CheckedCircuit) {
+fn fixture(directory: &std::path::Path, entry: &str) -> (Plan, CheckedCircuit) {
     let stem = format!("NestedOpaqueLists.{entry}");
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
@@ -164,8 +164,10 @@ struct DeepListSnapshot {
 
 impl DeepListSnapshot {
     fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state;
+        let contract = ContractState::<Db> {
+            data: state,
+            ..Default::default()
+        };
         let mut snapshot = Vec::new();
         tagged_serialize(&contract, &mut snapshot).expect("tagged two-parent List snapshot");
         Self {

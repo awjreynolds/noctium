@@ -7,7 +7,7 @@ use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit, Json)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit, Json)> {
     let stem = format!("TwoByteUintCodec.{entry}");
     let plan_bytes = fs::read(directory.join(format!("{stem}.impact.json")))?;
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;

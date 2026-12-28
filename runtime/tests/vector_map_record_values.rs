@@ -85,8 +85,10 @@ fn assert_receipts(state: &ChargedState<Db>, plan: &Plan, expected: &[([u64; 2],
 }
 
 fn snapshot_bytes(state: &ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state.clone();
+    let contract = ContractState::<Db> {
+        data: state.clone(),
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes

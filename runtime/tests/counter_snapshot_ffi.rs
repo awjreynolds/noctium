@@ -37,8 +37,10 @@ impl Snapshot {
             "state": [{"name":"count", "kind":kind}],
         }))
         .unwrap();
-        let mut contract = ContractState::<Db>::default();
-        contract.data = ChargedState::new(StateValue::Array(vec![state].into()));
+        let contract = ContractState::<Db> {
+            data: ChargedState::new(StateValue::Array(vec![state].into())),
+            ..Default::default()
+        };
         let mut state_bytes = Vec::new();
         tagged_serialize(&contract, &mut state_bytes).unwrap();
         Self {
@@ -201,8 +203,10 @@ fn source_inputs(plan: &Plan) -> BTreeMap<String, Value> {
 }
 
 fn tagged(state: ChargedState<Db>) -> Vec<u8> {
-    let mut contract = ContractState::<Db>::default();
-    contract.data = state;
+    let contract = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
     bytes

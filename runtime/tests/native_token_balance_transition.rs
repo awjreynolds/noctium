@@ -34,6 +34,10 @@ fn context(
     result
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Vary the shielded and unshielded balances independently"
+)]
 fn prepare(
     plan: &Plan,
     state: &ChargedState<Db>,

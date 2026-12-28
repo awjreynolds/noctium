@@ -72,9 +72,7 @@ pub fn read(path: &Path, limit: usize) -> Result<Zeroizing<Vec<u8>>> {
     Ok(bytes)
 }
 fn path(value: &Option<PathBuf>) -> Result<&Path> {
-    value
-        .as_deref()
-        .ok_or_else(|| anyhow!("missing_host_path"))
+    value.as_deref().ok_or_else(|| anyhow!("missing_host_path"))
 }
 fn make_runtime(id: &str, address: &str, base: &str) -> Result<host::Runtime> {
     let ns = format!("deployment-audit-{}", &address[..16]);

@@ -53,9 +53,11 @@ fn expected_limbs(payload: &[u8]) -> Vec<Fr> {
     let full_length = payload.len() - first_width;
     limbs.extend(
         payload[..full_length]
-            .as_chunks::<31>().0.iter()
+            .as_chunks::<31>()
+            .0
+            .iter()
             .rev()
-            .map(little_endian_limb),
+            .map(|chunk| little_endian_limb(chunk)),
     );
     limbs
 }

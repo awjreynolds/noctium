@@ -30,7 +30,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use storage::arena::Sp;
 use transient_crypto::{curve::Fr, proofs::KeyLocation};
 
-fn load(root: &PathBuf, stem: &str) -> Result<(Plan, CheckedCircuit)> {
+fn load(root: &std::path::Path, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let plan = serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
     let relation = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))
@@ -309,8 +309,10 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     // Direct intent import bypasses host offer assembly. Partition each real
     // execution using its supplied context and bind both stale commitments.
     let mut snapshot = LedgerState::<Db>::new("local");
-    let mut deployed = ContractState::default();
-    deployed.data = seed.clone();
+    let deployed = ContractState {
+        data: seed.clone(),
+        ..Default::default()
+    };
     snapshot.contract = snapshot.contract.insert(callee_address, deployed);
     // Keep every checked offer and commitment fixed, changing only the
     // snapshot's initial total. Both draft construction and import must replay.

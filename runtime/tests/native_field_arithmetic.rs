@@ -33,7 +33,10 @@ fn inputs(left: &str, right: &str) -> BTreeMap<String, Json> {
     BTreeMap::from([("left".into(), json!(left)), ("right".into(), json!(right))])
 }
 
-fn mixed_artifacts(directory: &PathBuf, entrypoint: &str) -> Result<(Plan, CheckedCircuit)> {
+fn mixed_artifacts(
+    directory: &std::path::Path,
+    entrypoint: &str,
+) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("MixedFieldArithmetic.{entrypoint}");
     let plan: Plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;

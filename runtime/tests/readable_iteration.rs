@@ -287,11 +287,9 @@ impl EmptyMapFixture {
     }
 }
 
-fn run_case(
-    fixture: &Fixture,
-    offset: &str,
-    attempt_number: usize,
-) -> anyhow::Result<(Session, Json, Vec<(String, String)>)> {
+type CaseResult = (Session, Json, Vec<(String, String)>);
+
+fn run_case(fixture: &Fixture, offset: &str, attempt_number: usize) -> anyhow::Result<CaseResult> {
     let attempt_id = format!("{attempt_number:064x}");
     let mut session = fixture.session(&attempt_id)?;
     let callbacks = [

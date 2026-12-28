@@ -185,7 +185,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             circuit: CheckedCircuit,
             k: u8,
             pin: &str,
-            directory: &PathBuf,
+            directory: &std::path::Path,
         ) -> anyhow::Result<Self> {
             assert_eq!(circuit.k(), k);
             let bytes = fs::read(directory.join(format!("bls_midnight_2p{k}")))?;

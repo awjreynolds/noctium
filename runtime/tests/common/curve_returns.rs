@@ -1,5 +1,4 @@
-#[path = "refusal.rs"]
-mod refusal;
+use crate::refusal;
 use noctium_runtime::{CheckedCircuit, Db, Execution, Plan, check, prepare};
 use refusal::refused_in;
 use serde_json::Value;

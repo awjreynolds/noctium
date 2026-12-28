@@ -66,13 +66,14 @@ impl InvocationTarget {
 type Type = witness::Type;
 
 fn supported_ledger_read_type(ty: &ScalarType) -> bool {
-    match ty {
-        ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_) | ScalarType::JubjubScalar => {
-            true
-        }
-        ScalarType::Foreign(_) => true,
-        _ => false,
-    }
+    matches!(
+        ty,
+        ScalarType::Native
+            | ScalarType::Bool
+            | ScalarType::UInt(_)
+            | ScalarType::JubjubScalar
+            | ScalarType::Foreign(_)
+    )
 }
 
 fn supported_ledger_field_type(ty: &ScalarType) -> bool {
@@ -3248,6 +3249,10 @@ fn evaluate_native_guard(
     crate::evaluate(&expression, &environment)?.boolean()
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Check each supplied invocation field against its independent binding"
+)]
 fn validate_native_binding(
     binding: &Json,
     plan_name: &str,
@@ -4634,6 +4639,10 @@ fn expected_ledger_inputs(impact_plan: &Json) -> Result<Vec<Json>> {
     Ok(expected)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Check each supplied invocation field against its independent binding"
+)]
 pub(crate) fn validate_witness_artifacts(
     control_plan: &Json,
     binding_bytes: &[u8],
@@ -5887,6 +5896,10 @@ impl Session {
         self.validate_public_witness_artifacts(control_plan, binding_bytes, actual_relation)?;
         self.completed_native_inputs(actual_relation)
     }
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Check each supplied invocation field against its independent binding"
+    )]
     pub(crate) fn take_completed_invocation(
         &mut self,
         context_id: u64,

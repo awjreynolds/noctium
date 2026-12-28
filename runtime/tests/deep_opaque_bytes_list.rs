@@ -100,8 +100,10 @@ struct CPageSnapshot {
 
 impl CPageSnapshot {
     fn new(plan: Vec<u8>, state: &ChargedState<Db>) -> Self {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state.clone();
+        let contract = ContractState::<Db> {
+            data: state.clone(),
+            ..Default::default()
+        };
         let mut bytes = Vec::new();
         tagged_serialize(&contract, &mut bytes).expect("tagged native snapshot");
         Self { plan, state: bytes }

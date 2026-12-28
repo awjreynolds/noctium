@@ -245,8 +245,7 @@ fn private_caller_and_callee_stage_and_assemble_linked_calls() -> Result<()> {
             &mut OsRng,
         );
         if amount == "6" {
-            let error = intent
-                .expect_err("different call arguments must break the link");
+            let error = intent.expect_err("different call arguments must break the link");
             assert!(
                 error
                     .to_string()

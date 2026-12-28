@@ -15,7 +15,7 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn load(directory: &PathBuf, stem: &str) -> (Plan, CheckedCircuit) {
+fn load(directory: &std::path::Path, stem: &str) -> (Plan, CheckedCircuit) {
     let plan =
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json"))).unwrap())
             .unwrap();

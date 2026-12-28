@@ -24,8 +24,8 @@ fn constructor_caller_is_absent_and_later_calls_read_their_context() -> anyhow::
     let mut args = BTreeMap::from([("address".into(), address(0x44))]);
     let state = construct_state(&plan, &args)?;
     args.insert("present".into(), json!(true));
-    let error = construct_state(&plan, &args)
-        .expect_err("caller presence is not a deployment input");
+    let error =
+        construct_state(&plan, &args).expect_err("caller presence is not a deployment input");
     assert!(
         error
             .to_string()

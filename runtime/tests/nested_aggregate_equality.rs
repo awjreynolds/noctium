@@ -18,6 +18,10 @@ fn native(value: &str) -> Json {
     json!({"kind":"native", "value":value})
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Vary each nested leaf independently in the equality cases"
+)]
 fn sample(
     head: &str,
     octets: [u8; 2],

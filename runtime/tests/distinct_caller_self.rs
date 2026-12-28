@@ -16,7 +16,7 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
-fn load(root: &PathBuf, stem: &str) -> Result<(Plan, CheckedCircuit)> {
+fn load(root: &std::path::Path, stem: &str) -> Result<(Plan, CheckedCircuit)> {
     let plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
     let relation = load_circuit(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
     Ok((plan, relation))

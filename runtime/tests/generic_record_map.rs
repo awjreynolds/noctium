@@ -13,12 +13,12 @@ fn artifacts() -> PathBuf {
         .expect("NOCTIUM_GENERIC_RECORD_MAP_DIR")
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     contract_fixture(directory, "GenericRecordMap", entry)
 }
 
 fn contract_fixture(
-    directory: &PathBuf,
+    directory: &std::path::Path,
     contract: &str,
     entry: &str,
 ) -> Result<(Plan, CheckedCircuit)> {

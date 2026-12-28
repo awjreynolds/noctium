@@ -23,7 +23,7 @@ fn maybe_fields(present: bool, value: Json) -> Json {
     ])
 }
 
-fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn load(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ForeignScalarListMaybe.{entry}");
     Ok((
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?,

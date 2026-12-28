@@ -140,8 +140,10 @@ fn constructor_preflight_uses_seed_and_rejects_bad_argument() {
         .as_slice(),
     );
 
-    let mut initial_contract = ContractState::<Db>::default();
-    initial_contract.data = initial;
+    let initial_contract = ContractState::<Db> {
+        data: initial,
+        ..Default::default()
+    };
     let mut predicted_contract = initial_contract.clone();
     predicted_contract.data = execution.after.state;
     write(&fixture.0, "initial-state.bin", &encoded(&initial_contract));
@@ -292,8 +294,10 @@ fn check_initial_bytes(frames: Option<&str>) -> anyhow::Result<()> {
         }
     }
     let bytes = |data| {
-        let mut state = ContractState::<Db>::default();
-        state.data = data;
+        let state = ContractState::<Db> {
+            data,
+            ..Default::default()
+        };
         encoded(&state)
     };
     let reference = |amount: u16, spent: u8| {

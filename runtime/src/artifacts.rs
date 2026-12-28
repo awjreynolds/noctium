@@ -530,10 +530,7 @@ impl ContractBundleSet {
             "contract bundle set must contain every exported operation exactly once",
         )?;
 
-        let operations: BTreeMap<_, _> = operation_names
-            .into_iter()
-            .zip(bundles)
-            .collect();
+        let operations: BTreeMap<_, _> = operation_names.into_iter().zip(bundles).collect();
         let first = operations.values().next().expect("nonempty bundle set");
         let identity = digest(&canonical(&ContractBundleSetIdentity {
             schema_version: 1,
@@ -587,6 +584,10 @@ impl ContractBundleSet {
         self.operations
             .iter()
             .map(|(name, bundle)| (name.as_str(), bundle))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.operations.is_empty()
     }
 
     pub fn len(&self) -> usize {
@@ -1614,7 +1615,8 @@ mod witness_source_tests {
     // Both recorded binding sets were compiled for the 3.2 profiles.
     #[test]
     fn actual_lean_generated_witness_bindings_match_call_relations() {
-        let fixtures: [(&[u8], &[u8], &[u8], &[u8], &str); 2] = [
+        type Fixture<'a> = (&'a [u8], &'a [u8], &'a [u8], &'a [u8], &'a str);
+        let fixtures: [Fixture<'_>; 2] = [
             (
                 include_bytes!(
                     "../tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json"

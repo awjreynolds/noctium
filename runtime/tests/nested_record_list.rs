@@ -9,7 +9,7 @@ use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::fab::AlignedValueExt;
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedRecordList.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
@@ -198,7 +198,7 @@ fn nested_record_list_uint16_leaves_match_fresh_artifacts_and_bounds() -> Result
 }
 
 fn fixture_named(
-    directory: &PathBuf,
+    directory: &std::path::Path,
     contract: &str,
     entry: &str,
 ) -> Result<(Plan, CheckedCircuit)> {

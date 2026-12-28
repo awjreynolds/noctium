@@ -26,8 +26,10 @@ fn write_actions(directory: &Path, operation: &ContractOperation) {
     for seed in SEEDS {
         let values: [AlignedValue; 2] = [u16::try_from(seed).unwrap().into(), 0_u8.into()];
         let cells = values.map(|value| StateValue::Cell(Sp::new(value)));
-        let mut state = ContractState::<Db>::default();
-        state.data = ChargedState::new(StateValue::Array(cells.to_vec().into()));
+        let mut state = ContractState::<Db> {
+            data: ChargedState::new(StateValue::Array(cells.to_vec().into())),
+            ..Default::default()
+        };
         let entry = EntryPointBuf(b"inspect".to_vec());
         state.operations = state.operations.insert(entry, operation.clone());
         let deploy = ContractDeploy::new(&mut StdRng::seed_from_u64(seed), state);

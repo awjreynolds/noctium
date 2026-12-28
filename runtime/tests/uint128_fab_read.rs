@@ -24,6 +24,10 @@ use storage::arena::Sp;
 use transient_crypto::{curve::Fr, fab::AlignmentExt};
 
 #[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "Match the exact upstream transcript rejection in the test"
+)]
 fn ledger_popeq_binds_the_full_uint128_atom() {
     let max_uint = Fr::from(u128::MAX);
     let oversized_uint = max_uint + Fr::from(1u64);

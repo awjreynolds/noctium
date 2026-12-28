@@ -36,7 +36,7 @@ fn compact_reference() -> Result<Json> {
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("NestedOpaqueMap.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;
@@ -62,8 +62,10 @@ struct CMapSnapshot {
 
 impl CMapSnapshot {
     fn new(plan: Vec<u8>, state: &ChargedState<Db>) -> Result<Self> {
-        let mut contract = ContractState::<Db>::default();
-        contract.data = state.clone();
+        let contract = ContractState::<Db> {
+            data: state.clone(),
+            ..Default::default()
+        };
         let mut tagged = Vec::new();
         tagged_serialize(&contract, &mut tagged)?;
         Ok(Self {

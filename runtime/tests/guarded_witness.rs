@@ -166,7 +166,7 @@ fn session_for_plan(plan: Json, expected: &str, attempt_id: &str) -> Session {
         Some(&digest),
         Some(InvocationTarget {
             contract_address: "a".repeat(64),
-            entrypoint: entrypoint,
+            entrypoint,
         }),
     )
     .unwrap()

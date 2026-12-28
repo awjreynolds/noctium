@@ -7,7 +7,7 @@ use onchain_runtime::state::ChargedState;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
-fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, CheckedCircuit)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> Result<(Plan, CheckedCircuit)> {
     let stem = format!("ConstructorRecordList.{entry}");
     let plan = serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;

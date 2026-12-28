@@ -155,8 +155,10 @@ fn nested_record_key_map_size_and_emptiness_match_compact_snapshot() -> Result<(
     )?;
     assert_eq!(check(&seeded, &relation)?, seeded.activity_schedule);
 
-    let mut contract = ContractState::default();
-    contract.data = seeded.after.state;
+    let contract = ContractState {
+        data: seeded.after.state,
+        ..Default::default()
+    };
     let mut snapshot = Vec::new();
     tagged_serialize(&contract, &mut snapshot)?;
     let digest = artifacts::digest(&snapshot);

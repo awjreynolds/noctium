@@ -301,6 +301,16 @@ fn generated_control(directory: &std::path::Path, entry: &str) -> Json {
     .unwrap()
 }
 
+type GeneratedEntry = (
+    ChargedState<Db>,
+    BTreeMap<String, Json>,
+    BTreeMap<String, Json>,
+);
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep each token fixture input explicit for independent substitution"
+)]
 fn run_generated_entry(
     directory: &std::path::Path,
     entry: &str,
@@ -310,14 +320,7 @@ fn run_generated_entry(
     seeds: &[[u8; 32]],
     attempt_number: u64,
     prior_state: &ChargedState<Db>,
-) -> Result<
-    (
-        ChargedState<Db>,
-        BTreeMap<String, Json>,
-        BTreeMap<String, Json>,
-    ),
-    String,
-> {
+) -> Result<GeneratedEntry, String> {
     let control_plan = generated_control(directory, entry);
     let native_plan = generated_plan(directory, entry);
     let circuit = generated_circuit(directory, entry);
@@ -713,6 +716,10 @@ fn spend_randomizer(
     scalar(&[seed, &tag(domain), owner, spender, &epoch_bytes])
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep each token fixture input explicit for independent substitution"
+)]
 fn expected_escrow_spend(
     seed: &[u8; 32],
     owner: &[u8; 32],
@@ -1030,6 +1037,10 @@ fn attempt(number: u64) -> String {
     format!("{number:064x}")
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep each token fixture input explicit for independent substitution"
+)]
 fn run_entry(
     entry: &str,
     values: BTreeMap<String, Json>,
@@ -1086,6 +1097,10 @@ fn run_entry(
     Ok((execution.after.state.clone(), native_inputs))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep each token fixture input explicit for independent substitution"
+)]
 fn collect_native_inputs(
     entry: &str,
     control_plan: &Json,
@@ -1109,6 +1124,10 @@ fn collect_native_inputs(
     .unwrap_or_else(|error| panic!("{entry}: {error}"))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep each token fixture input explicit for independent substitution"
+)]
 fn collect_native_inputs_result(
     entry: &str,
     control_plan: &Json,
@@ -1419,10 +1438,14 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     assert!(CompositionOffer::from_public_bytes(&[]).is_err());
 
     let mut ledger_snapshot = ledger::structure::LedgerState::<Db>::new("local");
-    let mut caller_contract = onchain_runtime::state::ContractState::<Db>::default();
-    caller_contract.data = caller_initial.clone();
-    let mut mint_contract = onchain_runtime::state::ContractState::<Db>::default();
-    mint_contract.data = mint_initial.clone();
+    let caller_contract = onchain_runtime::state::ContractState::<Db> {
+        data: caller_initial.clone(),
+        ..Default::default()
+    };
+    let mint_contract = onchain_runtime::state::ContractState::<Db> {
+        data: mint_initial.clone(),
+        ..Default::default()
+    };
     ledger_snapshot.contract = ledger_snapshot.contract.insert(caller, caller_contract);
     ledger_snapshot.contract = ledger_snapshot.contract.insert(callee, mint_contract);
 
@@ -1679,8 +1702,10 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         operations: &[(&str, &VerifiedBundle)],
     ) -> anyhow::Result<ContractDeploy<Db>> {
         let parameters = noctium_runtime::circuit_keys::local_parameters()?;
-        let mut contract = ContractState::<Db>::default();
-        contract.data = data;
+        let mut contract = ContractState::<Db> {
+            data,
+            ..Default::default()
+        };
         for (name, bundle) in operations {
             contract.operations = contract.operations.insert(
                 EntryPointBuf(name.as_bytes().to_vec()),
@@ -2687,6 +2712,10 @@ fn escrow_spend_inputs(
     ])
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep each token fixture input explicit for independent substitution"
+)]
 fn transfer_from_inputs(
     plan: &Plan,
     state: &ChargedState<Db>,

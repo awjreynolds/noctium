@@ -12,7 +12,7 @@ fn artifact_directory() -> PathBuf {
 }
 
 fn check_entrypoint(
-    directory: &PathBuf,
+    directory: &std::path::Path,
     entrypoint: &str,
     inputs: BTreeMap<String, Json>,
 ) -> Result<Vec<(String, Value)>> {

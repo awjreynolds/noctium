@@ -31,7 +31,7 @@ fn artifact_directory() -> PathBuf {
     )
 }
 
-fn fixture(directory: &PathBuf, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
+fn fixture(directory: &std::path::Path, entry: &str) -> anyhow::Result<(Plan, CheckedCircuit)> {
     let stem = format!("JubjubGroupParity.{entry}");
     let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let relation = load_circuit(fs::read(directory.join(format!("{stem}.zkir")))?.as_slice())?;

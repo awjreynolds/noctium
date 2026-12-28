@@ -409,7 +409,8 @@
                 ])
             };
             let init_inputs = |owner| BTreeMap::from([("owner".into(), bytes(owner))]);
-            let mut steps: Vec<(&str, BTreeMap<String, Json>, BTreeMap<String, Json>)> = Vec::new();
+            type Step<'a> = (&'a str, BTreeMap<String, Json>, BTreeMap<String, Json>);
+            let mut steps: Vec<Step<'_>> = Vec::new();
             for owner in [1, 2] {
                 steps.push(("initializeOwner", init_inputs(owner), BTreeMap::new()));
             }

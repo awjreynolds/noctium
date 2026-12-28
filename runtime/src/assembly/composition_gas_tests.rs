@@ -177,8 +177,10 @@ impl Composition {
         let mut snapshot = LedgerState::<Db>::new("local-test");
         snapshot.parameters = Sp::new(parameters.clone());
         for (_, execution) in &self.executions {
-            let mut contract = ContractState::<Db>::default();
-            contract.data = self.initial.clone();
+            let contract = ContractState::<Db> {
+                data: self.initial.clone(),
+                ..Default::default()
+            };
             snapshot.contract = snapshot.contract.insert(execution.after.address, contract);
         }
         let mut rng = StdRng::seed_from_u64(1);
@@ -192,6 +194,10 @@ impl Composition {
             .collect()
     }
 
+    #[expect(
+        clippy::result_large_err,
+        reason = "Match the exact upstream transcript rejection in the test"
+    )]
     fn run(
         &self,
         calls: Vec<PublicCall>,

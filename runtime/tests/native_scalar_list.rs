@@ -192,6 +192,10 @@ fn assert_bytes128_chunks(plan: &Plan, read_name: &str) {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Specify each expected presence flag separately from its payload"
+)]
 fn expected_snapshot(
     native_present: bool,
     native: u64,
@@ -430,13 +434,7 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
         &seeded,
     );
     assert_state(&retry.after.state, &guarded_pop, &[], 1, &[]);
-    let retry_view = run(
-        &inspect,
-        &inspect_circuit,
-        0,
-        &[0; 128],
-        &retry.after.state,
-    );
+    let retry_view = run(&inspect, &inspect_circuit, 0, &[0; 128], &retry.after.state);
     assert_eq!(
         retry_view.returns_json(),
         expected_snapshot(false, 0, true, false, &[0; 128], 0, 1, 0)

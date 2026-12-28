@@ -441,9 +441,10 @@ fn nonzero_random(rng: &mut (impl Rng + CryptoRng)) -> Result<Fr> {
         let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
         rng.fill_bytes(&mut *bytes);
         if let Some(value) = Fr::from_le_bytes(&*bytes)
-            && value != Fr::from(0u64) {
-                return Ok(value);
-            }
+            && value != Fr::from(0u64)
+        {
+            return Ok(value);
+        }
     }
     Err(anyhow!("host entropy rejected"))
 }
@@ -788,6 +789,10 @@ fn build(
         plan, config, parameters, operation, circuit, ttl, None, &mut OsRng,
     )
 }
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 fn build_with_rng(
     plan: &Plan,
     config: &Config,
@@ -819,6 +824,10 @@ fn build_with_rng(
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 fn build_for_deployment(
     plan: &Plan,
     config: &Config,
@@ -983,6 +992,10 @@ fn build_for_deployment(
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call_for_target(
     plan: &Plan,
     config: &Config,
@@ -1028,6 +1041,10 @@ pub(crate) fn prepare_call_for_target(
 
 /// Prepare a call against current public state while retaining the original deployment address.
 #[cfg(test)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call_for_current_state(
     plan: &Plan,
     contract: &str,
@@ -1063,6 +1080,10 @@ pub(crate) fn prepare_call_for_current_state(
 
 /// Prepare a call against the authenticated ready state while retaining the
 /// original partial deployment address and nonce.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call_for_ready_state(
     plan: &Plan,
     contract: &str,
@@ -1100,6 +1121,10 @@ pub(crate) fn prepare_call_for_ready_state(
 }
 
 #[cfg(feature = "localnet")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_checked_call_for_ready_state(
     plan: &Plan,
     contract: &str,
@@ -1142,6 +1167,10 @@ pub(crate) fn prepare_checked_call_for_ready_state(
     })
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 fn build_ready_state_call(
     plan: &Plan,
     contract: &str,
@@ -1216,6 +1245,10 @@ fn build_ready_state_call(
 }
 
 /// In-memory constructor used by the native proof API after authenticating public material.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the call inputs aligned with the deployment and ready-state preparation paths"
+)]
 pub(crate) fn prepare_call(
     plan: &Plan,
     config: &Config,
@@ -1377,7 +1410,10 @@ fn assemble_with_keys(
             format!("zkir/{}.zkir", plan.entrypoint),
             inputs.circuit.to_vec(),
         ),
-        (format!("zkir/{}.bzkir", plan.entrypoint), bytes(circuit.as_ir())?),
+        (
+            format!("zkir/{}.bzkir", plan.entrypoint),
+            bytes(circuit.as_ir())?,
+        ),
         ("initial-state.bin".into(), initial_bytes),
         ("predicted-state.bin".into(), predicted_bytes),
         ("deploy-intent.bin".into(), deploy_bytes),
@@ -1983,8 +2019,10 @@ mod tests {
             let reference = |amount: u16, keyed: bool, nonce: u8| {
                 let cells = [amount.into(), false.into()]
                     .map(|cell: AlignedValue| StateValue::Cell(Sp::new(cell)));
-                let mut state = ContractState::<Db>::default();
-                state.data = ChargedState::new(StateValue::Array(cells.to_vec().into()));
+                let mut state = ContractState::<Db> {
+                    data: ChargedState::new(StateValue::Array(cells.to_vec().into())),
+                    ..Default::default()
+                };
                 let inspect = if keyed {
                     operation.clone()
                 } else {

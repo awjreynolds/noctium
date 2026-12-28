@@ -1194,6 +1194,10 @@ impl ContractOperationTarget {
 
     /// Derive a top-level user caller from one selected unshielded coin in the snapshot.
     /// The proof attaches an exact balanced return offer for later approval and signing.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     pub fn prepare_call_with_unshielded_caller(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -1220,6 +1224,10 @@ impl ContractOperationTarget {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     fn prepare_call_with_context(
         &self,
         current_state: &mut Option<CurrentStateContext>,
@@ -1879,7 +1887,9 @@ fn checked_prover(bytes: &[u8], layout: &KeyLayout) -> Result<ProverKey<IrSource
             // The pinned Fq raw reader omits its modulus check, even in RawBytes mode.
             // Montgomery limbs still require the same [0, modulus) numeric bound.
             if take(&mut reader, len * 32)?
-                .as_chunks::<32>().0.iter()
+                .as_chunks::<32>()
+                .0
+                .iter()
                 .any(|scalar| Fr::from_le_bytes(scalar).is_none())
             {
                 return Err(Error::InvalidArtifacts);
@@ -2271,6 +2281,10 @@ impl PreparedProof {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     fn from_contract_witness_inputs_with_context(
         target: &ContractOperationTarget,
         current: &CurrentStateContext,
@@ -2307,6 +2321,10 @@ impl PreparedProof {
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Preserve the native proof call signature and its separate state and signing inputs"
+    )]
     fn from_checked_contract_call(
         target: &ContractOperationTarget,
         current: &CurrentStateContext,
@@ -3520,6 +3538,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::result_large_err,
+        reason = "Match the exact upstream transcript rejection in the test"
+    )]
     fn a_call_carries_the_gas_of_the_chain_and_not_of_the_ledger_constant() {
         let chain: LedgerParameters = decode(include_bytes!(
             "../tests/fixtures/ledger-parameters/development.params"

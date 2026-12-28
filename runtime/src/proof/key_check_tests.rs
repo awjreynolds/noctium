@@ -90,8 +90,10 @@ fn contract(
     bundle: &VerifiedBundle,
     operations: &[(&str, &ContractOperation)],
 ) -> ContractState<Db> {
-    let mut state = ContractState::<Db>::default();
-    state.data = crate::create_state(&plan(bundle), &BTreeMap::new()).unwrap();
+    let mut state = ContractState::<Db> {
+        data: crate::create_state(&plan(bundle), &BTreeMap::new()).unwrap(),
+        ..Default::default()
+    };
     for (name, operation) in operations {
         let entry = EntryPointBuf(name.as_bytes().to_vec());
         state.operations = state.operations.insert(entry, (*operation).clone());

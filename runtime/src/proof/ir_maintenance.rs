@@ -121,6 +121,10 @@ impl WitnessContractTarget {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Keep the old and new operation material distinct from the authority inputs"
+)]
 pub(crate) fn build_ir_update(
     ready: &ContractState<Db>,
     current: &ContractState<Db>,

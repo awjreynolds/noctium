@@ -69,8 +69,10 @@ fn supplied_state_checks_distinguish_rejection_from_loading_failures() {
         serde_json::from_value(json!({"left":"255","right":"255","expected":"510"})).unwrap();
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let state = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))])).unwrap();
-    let mut initial = ContractState::<Db>::default();
-    initial.data = state;
+    let initial = ContractState::<Db> {
+        data: state,
+        ..Default::default()
+    };
     let execution = prepare(
         &plan,
         &inputs,
@@ -286,8 +288,10 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
         "Failed direct assertion",
     );
 
-    let mut spent = ContractState::<Db>::default();
-    spent.data = accepted.after.state;
+    let spent = ContractState::<Db> {
+        data: accepted.after.state,
+        ..Default::default()
+    };
     let spent_bytes = encoded(&spent);
     refused(
         execute(&inputs, &spent.data),
@@ -313,8 +317,10 @@ fn private_claim_spent_retries_have_the_same_public_refusal() {
         "native-contract.json",
         &serde_json::to_vec(&json!({"address":"00".repeat(32)})).unwrap(),
     );
-    let mut initial_contract = ContractState::<Db>::default();
-    initial_contract.data = initial;
+    let initial_contract = ContractState::<Db> {
+        data: initial,
+        ..Default::default()
+    };
     write(&root.0, "initial-state.bin", &encoded(&initial_contract));
     write(&root.0, "predicted-state.bin", &spent_bytes);
     let config = json!({
