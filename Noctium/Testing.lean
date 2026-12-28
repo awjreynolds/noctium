@@ -215,16 +215,18 @@ private def unavailableFunction : String → Option String
   | "missing execution block time" => some "blockTime"
   | _ => none
 
-private def Call.privateFailure (call : Call) (span : SourceSpan) : String := Id.run do
+private def Call.privateFailure (call : Call) (span : SourceSpan) (reason : String) : String := Id.run do
   let fallback := "private call failed"
   let some (_, effect) := (call.entry.effectSpans.zip call.entry.effects).find? (·.1 == span)
     | return fallback
-  match effect with
-  | .readMap name .. =>
-    return s!"{fallback} reading map '{name}'.\nhelp: Check the key. For a new key, use 'member' and guard the read with 'when'."
-  | .writeMap name _ _ _ (.cast ..) =>
+  match reason, effect with
+  | "unsigned subtraction underflow", _ =>
+    return s!"{fallback}.\nhelp: Subtraction below zero. Assert b <= a and guard the write with 'when b <= a' for sub(a, b)."
+  | "scalar conversion exceeds unsigned bound", .writeMap name .. =>
     return s!"{fallback} writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."
-  | _ => return fallback
+  | _, .readMap name .. =>
+    return s!"{fallback} reading map '{name}'.\nhelp: Check the key. A skipped read gives zero. If a missing entry must fail, assert membership before the read. To allow a new key, use 'member' and guard the read with 'when'."
+  | _, _ => return fallback
 
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
@@ -256,7 +258,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
           | .error "circuit constraint failed" => "circuit constraint failed"
           | .error failure =>
             if call.entry.circuit.inputs.any (fun input => failure == s!"missing input '{input.name}'")
-            then failure else call.privateFailure span
+            then failure else call.privateFailure span failure
           | .ok _ => "private call expectation failed"
       | _, .error _ => "invalid disclosure metadata"
     throw s!"{message}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
@@ -441,14 +443,14 @@ structure Action where
 
 private def validateInputs (inputs : EvalEnv) : Except String Unit := do
   for (name, value) in inputs do
-    let invalid := fun (actual limit : Nat) => s!"input {name} = {actual} exceeds limit {limit}"
+    let invalid := fun (limit : Nat) => s!"input {name} exceeds limit {limit}"
     match value with
-    | .uint limit n => if n > limit then throw (invalid n limit)
-    | .native n => if n >= context.modulus then throw (invalid n (context.modulus - 1))
+    | .uint limit n => if n > limit then throw (invalid limit)
+    | .native n => if n >= context.modulus then throw (invalid (context.modulus - 1))
     | .bytes length bytes =>
-      if bytes.length != length then throw s!"input {name} expected {length} bytes, actual {bytes.length}"
+      if bytes.length != length then throw s!"input {name} expected {length} bytes"
       for byte in bytes do
-        if byte > 255 then throw (invalid byte 255)
+        if byte > 255 then throw (invalid 255)
     | _ => pure ()
 
 def deployContract (contract : Contract) (args wallet : EvalEnv) : Check Snapshot := do

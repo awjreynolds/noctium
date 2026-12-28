@@ -414,7 +414,7 @@ class NewcomerMessages(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, output)
             self.assertIn("FAIL ", result.stdout + result.stderr)
             failures = [line for line in output.splitlines() if line.startswith("FAIL ")]
-            self.assertEqual(failures, ["FAIL unit six claims: input base = 300 exceeds limit 255"], output)
+            self.assertEqual(failures, ["FAIL unit six claims: input base exceeds limit 255"], output)
             self.assertIn("claim(account=7)", output)
 
 
