@@ -337,12 +337,6 @@ def persistentHashNativeVectorTerm (values : List Term) : Term :=
   | [value] => persistentHashNativeTerm value
   | _ => .unary s!"persistent_hash_native_vector:{values.length}" (.hash values)
 
-def fabHashByteWidth (maximum : Nat) : Nat := Id.run do
-  for width in List.range 32 do
-    let width := width + 1
-    if maximum < 2 ^ (8 * width) then return width
-  return 0
-
 private def fabBytes32Pairs : List Term → List (Term × Term)
   | highByte :: low31 :: rest => (highByte, low31) :: fabBytes32Pairs rest
   | _ => []

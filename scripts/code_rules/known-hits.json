@@ -11,7 +11,7 @@
 "Noctium/Backend/Impact.lean": {"comment": 7, "oversized-file": 184724, "private-doc": 7},
 "Noctium/Backend/LedgerReadBound.lean": {"private-doc": 1},
 "Noctium/Backend/Native.lean": {"comment": 1},
-"Noctium/Backend/NativeMeaning.lean": {"comment": 3, "outside-kernel": 9, "oversized-file": 61893, "private-doc": 2},
+"Noctium/Backend/NativeMeaning.lean": {"comment": 3, "outside-kernel": 9, "oversized-file": 61752, "private-doc": 2},
 "Noctium/Backend/NativeProducer.lean": {"comment": 3, "oversized-file": 81811, "private-doc": 1},
 "Noctium/Backend/PlanJson.lean": {"outside-kernel": 1},
 "Noctium/Backend/RangeDedup.lean": {"oversized-file": 58380, "private-doc": 2},
