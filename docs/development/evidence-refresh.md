@@ -4,7 +4,13 @@ Start after merging the compiler and runtime work and freezing the source. Use a
 
 Run `python3 -B scripts/refresh-evidence.py --plan` for the order, checkpoint decisions, missing inputs and known historical times. This reads files without running producers or creating a checkpoint. A dash means no measurement. Some measurements cover several steps. The plan marks downstream work as conditional until the producer finishes.
 
-Run `python3 -B scripts/refresh-evidence.py` to start or resume. The final table reports PASS, SKIP, REVIEW, FAILED, BLOCKED or NOT_RUN. Every result except PASS and SKIP returns a nonzero exit status. Independent branches continue when a prerequisite fails elsewhere.
+Run `python3 -B scripts/refresh-evidence.py --base REV` to start or resume. Choose the last reviewed source commit before your changes. The default compares against the merge base with local `main`. Supply an earlier revision if the changes already reached main.
+
+Before scheduling any producer, the local refresh runs `scripts/native_preflight.py`. For a focused run, source `scripts/noctium-dev-env.sh`, put ast-grep on PATH and run `python3 -B scripts/native_preflight.py --changed tests/BooleanGates.lean`. Use `--base REV` instead to include committed, staged, unstaged and new files. The check uses the native row recipes and runtime suite registry. Shared compiler or runtime changes select broadly.
+
+The check emits into a disposable tree and runs affected native row checks, plain and emitted suites, and eligible unignored fixture tests from keyed and proof suites. A stale fixture fails even if the tests pass on fresh bytes. Run `python3 -B scripts/replay-native-220.py committed --update` and review the diff before retrying. The PairWitness check compares reviewed bundle pins. Shared live modules and proof origins get source checks. None of these checks establishes a new bundle digest or ledger result.
+
+The final table reports PASS, SKIP, REVIEW, FAILED, BLOCKED or NOT_RUN. Every result except PASS and SKIP returns a nonzero exit status. Independent branches continue when a prerequisite fails elsewhere.
 
 A `not_run` reason in the graph records a decision not to run a step. The step then gives order only. Later steps run, and each of their results, progress lines and checkpoints names the check that stays open. The command never records such a step as passed, and refuses a checkpoint in its name. The KEEP review lists its records and dependents under `open`, and an approval has to repeat that list unchanged.
 

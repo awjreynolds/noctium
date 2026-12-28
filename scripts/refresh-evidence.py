@@ -436,6 +436,7 @@ def exclusive():
 def main():
     parser = argparse.ArgumentParser(description="Refresh local evidence in dependency order")
     parser.add_argument("--plan", action="store_true", help="show decisions without writing or running checks")
+    parser.add_argument("--base", default="main", help="compare native inputs with the merge base of this revision")
     args = parser.parse_args()
     check_runtime_profile()
     graph = json.loads(GRAPH.read_bytes())
@@ -447,6 +448,8 @@ def main():
     with exclusive():
         if changed():
             raise ValueError("start or resume from a clean local commit")
+        subprocess.run([sys.executable, str(helpers / "heavy.py"), sys.executable, "-B",
+                        "scripts/native_preflight.py", "--base", args.base], cwd=ROOT, check=True)
         return schedule(graph, order, sources(graph), helpers, False, overlap_of(graph))
 
 

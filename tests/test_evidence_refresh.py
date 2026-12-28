@@ -439,6 +439,22 @@ class EvidenceRefresh(unittest.TestCase):
         with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="second"):
             self.assertNotEqual(earlier, RUN["fingerprint"](node(), "same", {}))
 
+    def test_preflight_failure_stops_before_scheduling(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(SCOPE, STATE=Path(tmp), changed=lambda: set(),
+                schedule=lambda *args: self.fail("scheduled after a failed preflight")), \
+                patch.object(sys, "argv", ["refresh", "--base", "HEAD^"]):
+            original = subprocess.run
+
+            def refuse(command, **options):
+                if "scripts/native_preflight.py" in command:
+                    self.assertEqual(command[-2:], ["--base", "HEAD^"])
+                    self.assertTrue(options["check"])
+                    raise subprocess.CalledProcessError(1, command)
+                return original(command, **options)
+
+            with patch.object(subprocess, "run", refuse), self.assertRaises(subprocess.CalledProcessError):
+                RUN["main"]()
+
     def test_plan_has_no_side_effects(self):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp) / "unused"
