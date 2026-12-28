@@ -95,7 +95,20 @@ The pinned VM tests more than the constraint of some rows. The statement that th
 
 The `effect-call-context` claim covers a call that compares the block time or reads the contract address. `check` refuses such a call, and the weaker `checkIn` accepts it. `iff_source_in` and `decides_in` then prove the same equivalence with one more premise: the machine stack below the contract state holds the block time and the address of the source context, at the positions where `onchain-runtime` puts them. Null stands for a missing value, and a call that reads it is refused. The premise is about the ledger, so these rows are `conditional`. The caller, the token balances and the checkpoint are not covered.
 
-The statement covers the decoded circuit and a Lean model of the ledger instructions that it publishes. It does not cover the Impact plan file, gas, stack height, storage limits or how the ledger splits the transcript into segments. The model of the instructions is an assumption. It was read against `onchain-vm` at commit a2b3012, and the header of [EffectCallMachine.lean](../../proofs/EffectCallMachine.lean) records each comparison.
+The statement covers the decoded circuit and a Lean model of the ledger instructions that it publishes. The [plan theorem](#plan-file) below covers the Impact plan file. The statement does not cover gas, stack height, storage limits or how the ledger splits the transcript into segments. The model of the instructions is an assumption. It was read against `onchain-vm` at commit a2b3012, and the header of [EffectCallMachine.lean](../../proofs/EffectCallMachine.lean) records each comparison.
+
+### Plan file
+
+[`accepted_builds`](../../proofs/EffectCallPlan.lean#L695) covers the plan file (`*.impact.json`) of a call that passes `check` and `checkPlan`. When the circuit accepts, the plan gives exactly the ledger instructions that the circuit publishes, and they run from the entering state to the next state of the source call. [`called_builds`](../../proofs/EffectCallPlan.lean#L713) says the same for every successful source call. The program of a plan is defined as the instruction fields of its operations, evaluated by the source evaluator. The values are those of the source run, without the private inputs that the plan does not name.
+
+`checkPlan` reads the scalar operations: index, push, read check, membership, insertion, removal, map size and emptiness, counters, List length, pop and reset, and events. It refuses records, coins, Merkle trees, context reads, calls to other contracts and hosted inputs. These parts of a plan are not covered:
+
+- The conditions that the host tests before it builds the program (`guards`).
+- The order and the conditions of the declared reads, and the declared returns.
+- The state layout, the contract name and the constructor.
+- That the Rust host reads and evaluates the plan as this definition says.
+
+[The replay](../../scripts/proofs/EffectCallPlanReplay.lean) checks 20 emitted plans. It refuses each copy with an exchanged, missing or repeated operation, a changed condition, or a changed operand.
 
 [Twenty-six emitted entrypoints](../../proofs/EffectCalls.lean) instantiate the theorem with accepted and refused calls. A second [producer](../../tests/EffectCallInventory.lean) runs the check on every admitted effect and stored expression row. This replay checks both. No theorem shows that the check accepts everything the compiler emits. Acceptance is shown only for the 33 replayed entrypoints and for the inventory rows that cite these claims. For 33 emitted entrypoints, those twenty-six among them, it also requires the check to refuse each changed copy of the circuit. The [changes](../../scripts/proofs/EffectCallReplay.lean) are one removed row, one replaced entry of a row's `inputs` or `vals`, one removed wire guard, one changed operand of a Boolean row, one changed operand or width of a comparison, two different adjacent Impact rows exchanged, or one inserted row that the VM can refuse. The removals skip rows that change nothing: range checks on literals, assertions of the constant one, and repeats of an asserted comparison. Operands in other fields are not changed. An inserted row uses an input wider than one bit where the entrypoint has one. `pauseThenAssert` has none, so its inserted rows use only literals:
 

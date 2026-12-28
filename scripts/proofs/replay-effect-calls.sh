@@ -48,10 +48,10 @@ for module in "${contracts[@]}" examples/StandardEvents; do
   find "$scratch/$(basename "$module")" \( -name '*.zkir' -o -name '*.impact.json' \) \
     -exec cp {} "$scratch/artifacts/" \;
 done
-for replay in EffectCallReplay EffectCallPlanReplay; do
-  EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
-    -D warningAsError=true "scripts/proofs/$replay.lean"
-done
+EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
+  -D warningAsError=true scripts/proofs/EffectCallReplay.lean
+EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
+  -D warningAsError=true scripts/proofs/EffectCallPlanReplay.lean
 
 # Judge every admitted effect row of the composition inventory with the same check.
 isolated_lean -D Elab.async=false -D warningAsError=true \

@@ -183,8 +183,10 @@ private def replay (directory : System.FilePath) (file : String) (operation : Op
       ("EffectCallReads.review", reviewReceipts), ("EffectCallReads.search", searchArchive),
       ("EffectCallReads.peek", peekSteps), ("EffectCallReads.audit", auditReserve)] do
     let impact := (← IO.FS.readBinFile (directory / (file ++ ".impact.json"))).data.toList
-    if (planItems operation.source impact).isOk then
-      throw (IO.userError s!"{file}: a plan with records was read")
+    match planItems operation.source impact with
+    | .error message => unless ["unsupported operation", "unsupported type"].contains message do
+        throw (IO.userError s!"{file}: another refusal, {message}")
+    | .ok _ => throw (IO.userError s!"{file}: a plan with records was read")
   IO.println "9 plans with records are not read"
 
 end Noctium.EffectCallPlanReplay
