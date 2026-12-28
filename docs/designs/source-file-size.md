@@ -1,6 +1,6 @@
 # Size of a source file
 
-Measured on 28 December 2026 at `2f8b76694`. No product file is split yet. Two guards exist: rules `oversized-file` and `upward-import` in [the code rules](../development/code-rules.md).
+Measured on 28 December 2026 at `2f8b76694`. No product file is split yet. The guard exists: rule `oversized-file` in [the code rules](../development/code-rules.md#size-of-a-source-file).
 
 ## The limit: 50,000 bytes
 
@@ -41,19 +41,18 @@ Many small files that all reach into each other are no better than one large fil
 | --- | --- | --- | --- |
 | `Backend/Impact.lean`, 187 KB | 146 | 71 → **6**, no circle | Divide: 6 parts |
 | `IR.lean`, 183 KB | 40 | 17 → **9**, no circle | Divide: 7 parts |
-| `client.rs`, 200 KB | 37 | 21 → **7**, no circle | Divide: 3 parts and tests |
-| `localnet.rs`, 311 KB | 56 | 33 → **2**, no circle | Tests and `funding` leave. 72 KB stay |
-| `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | Only `Syntax` and `Commands` leave (7 names). 506 KB wait |
-| `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Only both ends leave (3 names). 308 KB wait |
-| `Helpers.lean`, 267 KB | 195 | 102 → 80 | Only `Program` leaves (0 names). 242 KB wait |
+| `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | `Syntax` and `Commands` leave now (7 names). The rest by effect family, later |
+| `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Both ends leave (3 names). 308 KB wait |
+| `Helpers.lean`, 267 KB | 195 | 102 → 80 | `Program` leaves (0 names). 242 KB wait |
 | `Authoring.lean`, 271 KB | 147 | 122 → 101 | Wait |
-| `Backend/Zkir.lean`, 293 KB | 177 | 129 → 94 | Wait |
-| `lib.rs`, 400 KB | 207 | 148 → 124, circles left | Tests leave. 361 KB wait |
-| `control.rs`, 394 KB | 169 | 122 → 88, circles left | Tests leave. 304 KB wait |
-| `proof.rs`, `native_ffi.rs`, `aggregates.rs` | 229 | 131 → 84, circles left | Tests leave. 122, 135 and 117 KB wait |
-| `confidential_token.rs`, `collection_reads.rs` (test files) | | 56 and 50 | Wait: sort the shared helpers by subject first |
+| `Backend/Zkir.lean`, 293 KB | 177 | 129 → 102 | Divide before step B3, as internal modules. See below |
+| `Compiler.lean`, 106 KB | | 21 | The printers leave as step A0a: 3 parts |
+| `lib.rs`, `control.rs`, `localnet.rs`, `proof.rs`, `native_ffi.rs` | | circles in mine | Divide by the three Rust designs of 28 December |
+| `aggregates.rs`, 122 KB, and two test files | | 17, 56, 50 | Wait |
 
-So the honest result of moves alone: four files get well or nearly well, about 540 KB of tests leave the Rust sources, and **twelve of these 16 files stay over 100 KB until their design changes**. Smaller files there would only hide the tangle.
+**Rust.** My text search found no division without circles. Three designs made item by item (`split-runtime-lib.md`, `-control.md`, `-net.md` in the night folder) list the few items that must change place, and then every graph runs one way. They replace my Rust cuts, also for `client.rs`. They keep fields private or `pub(super)`. One module of `lib.rs`, `value/encoding`, offers 20 names, above my limit of 10, because it is one codec with many readers. `lib.rs` also needs its stage 1b, or 16 of its new modules stay in the old large circle.
+
+**`Zkir.lean`.** It cannot pass the second test: 102 private names cross. It is divided all the same, because steps B3 and B4 are easier on small files. So its parts are **internal**: only the lowering and the `Reuse` proofs may import them, and an import rule checks that. `Zkir` itself offers `lowerCircuit`, `lowerPrunedEntrypoint`, `lowerEntrypoint`, `Rewrites` and the theorems about them. `open_lowering` goes. The parts, each importing only parts before it: State 14 KB · JsonRows 5 · ScalarsAndCurves 49 · Bytes 38 · ForeignValues 15 · Expressions 49 · HashFieldCapacity 27 · ExpressionCapacity 49 · Entrypoint 46. JsonRows collects what step B4 deletes. The function `instruction` must stay in State, otherwise the two form a circle.
 
 ## The graph of the good cuts
 
@@ -76,10 +75,6 @@ flowchart LR
     GuardedEffects --> AppendEffect
     Lowering --> GuardedEffects & PublicInputs
   end
-  subgraph client
-    public_reference --> bound_transaction
-    attempt --> bound_transaction
-  end
 ```
 
 The picture leaves out an arrow when a longer path exists.
@@ -93,26 +88,23 @@ The picture leaves out an arrow when a longer path exists.
 | Impact `FieldGroups` | 32 KB | `alignedByteChunkCount`, `alignedByteChunkWidth`, `ledgerFieldPayloads`, `nativeRead` | 32 KB |
 | Impact `PlanChecks` | 25 KB | `Plan.validateGuardConstraints`, `exceptBindOk` | 31 KB |
 | Impact `PublicInputs` · `AppendEffect` · `GuardedEffects` · `Lowering` | 14 · 46 · 41 · 28 KB | none | 20 · 52 · 41 · 35 KB |
-| client `bound_transaction` | 42 KB | `BoundData`, `checkpoint_call`, `encode`, `require`, `Result`, two size limits | 42 KB |
-| client `public_reference` · `attempt` | 8 · 42 KB | none | 13 · 48 KB |
 
-"Read" is the part and the signatures of the names it uses. **Before, an agent loads 183, 187 and 200 KB. After, on average 42, 38 and 42 KB**, weighted by code. For `Core.lean` the two clean ends bring the average only from 578 to 453 KB, which shows that moves are not enough there. These numbers do not cover a change of an exposed name: then all its users must be read.
+"Read" is the part and the signatures of the names it uses. **Before, an agent loads 183 and 187 KB. After, on average 42 and 38 KB**, weighted by code. For `Core.lean` the two clean ends bring the average only from 578 to 453 KB, which shows that moves are not enough there. These numbers do not cover a change of an exposed name: then all its users must be read.
 
 The 9 names of `IR` get the prefix `Noctium.IR.`, because authors open `Noctium`. A name that loses `private` is part of the interface from then on and needs a reason in the commit.
 
 ## What the entangled files need
 
 - **`Core.lean`.** `elaborateEffect` calls about 45 helpers of all effect families, and each needs the entry state. Give each family (collections, coins, tokens, events, Merkle trees) one function that receives the statement and says whether it is its own. Then a family exposes one name. About half of the exposed names have a single user today and would become private. This depends on Night 201, option 4.
-- **`Zkir.lean`.** Proofs use one capacity lemma for each helper. Night 200's row module (steps B3 and B4) replaces the shared row helpers. Divide after B4, not before B3 as that plan asks.
 - **`Witness/Semantics.lean`.** The proofs unfold 49 helpers of the machine. State one lemma for each machine operation and let the proofs use only those.
 - **`Authoring.lean`, `Helpers.lean`.** One large recursion uses every coercion helper. First group the helpers behind a small record of operations.
-- **Rust.** One module per instruction family for `execute_next`. The session of `control.rs` needs a separate state type. `proof.rs`: targets and prepared proofs create each other, so take the shared data type out.
+- **`execute_next` in Rust.** One function per instruction family, as stage 2 of the `lib.rs` design says.
 
 Each is a design change with its own review. It keeps the output byte-identical too.
 
 ## Direction between areas
 
-The rule `upward-import` allows imports only downwards: IR ← backend ← frontend ← compiler ← verification ← tools (`Cli`, `Testing`, `NoctiumMain`). It also follows shared modules such as `Noctium.Helpers`. One file breaks it today and is on the list: `Backend/LedgerReadOptimization.lean` imports `Verification.NativeRelationJson`. Night 200's row reader in the library removes that. The frontend may import the backend, but uses only two functions of `Impact` (`activityGuardWithin`, `valueWithin`), which belong in a shared module. The rule covers Lean. Rust allows circles between modules, and no check refuses them.
+Night 205 builds this check, with the rules of `lean-coupling-map.md`. New modules need a place in it when they arrive: `Compile` belongs to the compiler, `Row` to the backend. **The whole-call check must lie below `Compile`.** Step 5 lets `compile` use it, and a compiler that imports `Noctium/Verification/` breaks the rule.
 
 ## What makes a move hard
 
@@ -124,15 +116,7 @@ A change inside one part compiles that part and the files that import it, so a l
 
 ## Order
 
-**Every commit:** one old file, only moves, visibility and imports. Theorem names stay. The 260 files of the default set and the committed circuits are byte-identical. Library, proofs and tests build with the same axiom report. The commit lowers the size list.
-
-**Window:** after batch 23 is merged, before batch 24 joins. Every running branch touches these files.
-
-1. In parallel, by separate workers: `IR` · `Impact` · the tests of `lib.rs`, `control.rs`, `aggregates.rs` · `client.rs` and `localnet.rs` · the tests of `proof.rs` and `native_ffi.rs`. Night 199 also edits `Impact.lean` and must merge first.
-2. Then the clean ends of `Core`, `Helpers` and `Witness/Semantics`, by one worker.
-3. The entangled files wait for the decisions on Nights 200 and 201. `compileArtifacts` belongs to Night 200, step A.
-
-The lead updates the shared lists once per step. A branch that made a listed file larger fails at the join: write its new size into the list by hand once, in that commit.
+[One order](source-file-order.md) puts the divisions together with steps A0 to A4b and B1 to B6 of the compiler plan. The page also answers whether anything needs the `Reuse` proofs.
 
 ## How an agent finds its way
 

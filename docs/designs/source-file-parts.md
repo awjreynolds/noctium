@@ -23,27 +23,25 @@ A number is the first line of a piece. The piece ends before the next number, wh
 - GuardedEffects (activity and the loop over effects): 1537, 2056, 2836
 - Lowering (whole plan and its JSON): 16, 111, 1104, 2678, 3039, 3287
 
-**`runtime/src/client.rs`** → `runtime/src/client/`
+**`Noctium/Compiler.lean`** (step A0a) → modules in the namespace `Noctium.Compiler`
 
-- bound_transaction (policy, snapshot, receipts, signing): 1, 33, 124, 164
-- public_reference: 31, 1145
-- attempt (journal, recovery, submission): 121, 140, 1364
-- tests: fixtures 2465 · receipts 2957 · recovery 3244 · directory_journal 3822 · refused_calls 4099 · funding_and_signing 4199 · attempt_endings 4430 · public_reference 4716
+- OperationJson, 43 KB: 18 to 686. Exposes 7 names
+- StateJson, 21 KB: 687 to 1089. Imports OperationJson. Exposes 8 names
+- PlanJson, 12 KB: 1220 to 1221 and 1229 to 1447, together with Night 205's printer. Exposes 6 names
 
-**`runtime/src/localnet.rs`** → `runtime/src/localnet/`
+**`Noctium/Backend/Zkir.lean`** (row 15) → `Noctium/Backend/Zkir/`, internal
 
-- funding: 66, 1105, 1806, 1910
-- tests: block_time 2280 · record_collections 2518 · inclusion 3368 · cells 3570 · constructors 3700 · deploy_and_call 3968 · funded_ledger 4413 · merkle 4742 · events 4903 · token_recipients 5517 · maps 5891, 6368 · counters 6063, 6570 · opaque_cells 6805
+- State: 1 to 331 without what is named below, but with `instruction` 150
+- JsonRows: 333, 349, 676 to 695, 821 to 863, 1052 to 1073, 2532 to 2540
+- ScalarsAndCurves: 352 to 1390, 1627 to 1670
+- Bytes: 1391 to 1626, 1671 to 2200
+- ForeignValues: 2201 to 2499
+- Expressions: 2500 to 3553
+- HashFieldCapacity: 3554 to 4115
+- ExpressionCapacity: 4116 to 5157
+- Entrypoint: 5158 to the end
 
-**Tests of the other Rust files**
-
-- `control.rs`: ledger_inputs 7915 · source_plans 8208 · byte_operations 8460 · hashes 8690 · curves 9030 · scalars 9450 · completion 9630
-- `proof.rs`: preview_and_fees 3416 · maintenance 3571 · state_binding 3973 · activity 4304
-- `native_ffi.rs`: one file from 1968
-- `aggregates.rs`: one file from 2933
-- `lib.rs`: private_config 4834 · stored_number_width 6554 · packed_return_view 6692 · opaque_bytes_codec 10362 · shared_binding 10500 · shielded_claim 10625
-
-The shared helpers of these tests stay in one `fixtures` file or in the test `mod`. Test files do not import each other. The new parts share at most 8 private helpers each.
+Rust: see the three designs named in [the design](source-file-size.md#no-tight-coupling).
 
 **Clean ends**
 
@@ -51,7 +49,7 @@ The shared helpers of these tests stay in one `fixtures` file or in the test `mo
 - `Helpers.lean`: Program 12 to 535
 - `Witness/Semantics.lean`: StageErasure 10 to 435. BoundaryExamples 6132 to the end
 
-**The other 63 files, 50 to 154 KB** are not measured for coupling. They divide only when somebody must add to one, with the three tests of the design. Good candidates by subject: the feature tests in Rust and Python, and the jobs of `ci.yml`.
+**The other listed files, 50 to 154 KB** are not measured for coupling. They divide only when somebody must add to one, with the three tests of the design. Good candidates by subject: the feature tests in Rust and Python, and the jobs of `ci.yml`.
 
 ## What makes a move hard
 
