@@ -1,3 +1,4 @@
+import Noctium.Helpers
 import Noctium.Modules.Instance
 
 namespace Noctium.Modules
