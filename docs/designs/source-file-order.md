@@ -10,7 +10,7 @@ Steps A, W, S and B are those of `compiler-core-plan.md` on `codex/night-200`, c
 | 2 | Reserved names, no silent default | 206 | join | `Impact` 3074–3093, `IR` 2517–2531, `Compiler` 815–833 |
 | 3 | Import check, guard builders and Quote files, and **A0a**: the printers leave `Compiler` | 205 | 1, 2 for A0a. The rest at the join | `Compiler` 1–1090, 1220, 1229–1447, `Impact` 1537–1667, `Core` imports |
 | 4 | Rust series: `control` after 180, `client` and `proof` after 191, the others at once | 2 workers | join | `runtime/src` |
-| 5 | **Divide `IR`, then `Impact`** | 202 | 1, 2, 3 and Night 199 | `IR`, `Impact` |
+| 5 | **Divide `IR`**. `Impact` is done | 202 | 1, 2, 3 and Night 199 | `IR` |
 | 6 | **Clean ends** of `Core`, `Helpers`, `Witness/Semantics` | 202 | 1, 3, 180, 189 | those three |
 | 7 | W: the witness split | 203 | 3 | `Witness`, its callers in `Core` and `Authoring` |
 | 8 | B1: row type, printer, reader | 204 | 1 | `Row`, `NativeRelationJson` |
@@ -21,7 +21,7 @@ Steps A, W, S and B are those of `compiler-core-plan.md` on `codex/night-200`, c
 | 13 | B2 | 204 | 8, 9, 12 | the row readers in `proofs/` |
 | 14 | Steps 3 to 5 of the source-to-circuit plan | | 11, 13 | `proofs/` to the library |
 | 15 | Decision on the `Reuse` proofs, see below | Adam | 14 | |
-| 16 | **Divide `Zkir`, `NativeProducer` and `RangeDedup`** | 202 | 15, Night 199 | those three |
+| 16 | **Divide `Zkir` and `RangeDedup`**. `NativeProducer` is done | 202 | 15, Night 199 | those two |
 | 17 | B3, B4, B5, B6 | 204 | 16 | `Backend/`, the scalar proofs |
 | 18 | `Core` and `Authoring` by the surface tree | 208 | 12 | `Core`, `Authoring` |
 

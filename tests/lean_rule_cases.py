@@ -47,8 +47,19 @@ class LeanRules(unittest.TestCase):
                              if hit.rule == "silent-default"]
                     self.assertEqual([hit.text for hit in found], [f"{name}: | _"])
 
+    def test_the_opcode_rule_reads_every_part_of_impact(self):
+        parts = sorted((ROOT / "Noctium/Backend/Impact").glob("*.lean"))
+        self.assertTrue(any("def operandGroup" in part.read_text() for part in parts))
+        for part in [ROOT / "Noctium/Backend/Impact.lean", *parts]:
+            with self.subTest(part.name):
+                path = part.relative_to(ROOT).as_posix()
+                text = part.read_text() + "\ndef fields := [.native (0x90 + n)]\n"
+                found = [hit.rule for hit in LEAN.lean_hits(path, text)]
+                self.assertEqual(found.count("unchecked-opcode"), 1)
+        self.assertFalse(LEAN.applies("unchecked-opcode", "Noctium/Backend/ImpactOther.lean"))
+
     def test_operand_arithmetic_uses_checked_groups(self):
-        path = "Noctium/Backend/Impact.lean"
+        path = "Noctium/Backend/Impact/FieldGroups.lean"
         for code in range(0x30, 0xb0):
             for expr in (f"{code:#x} + n", f"n + {code:#X}", f"{code:#x}\n + keys.length"):
                 text = f"def fields := [.native ({expr})]"

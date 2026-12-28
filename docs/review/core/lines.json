@@ -13,7 +13,7 @@
     }
   },
   "pathWriteCompositeOpsText": {
-    "source": "Noctium/Backend/Impact.lean#pathWriteCompositeOps",
+    "source": "Noctium/Backend/Impact/AppendEffect.lean#pathWriteCompositeOps",
     "lines": {
       "2": "let (parents, finalKey) ← splitPath keys",
       "3": "let levels := keys.length + 1",
@@ -23,7 +23,7 @@
     }
   },
   "compositeWritePathOpsText": {
-    "source": "Noctium/Backend/Impact.lean#compositeWritePathOps",
+    "source": "Noctium/Backend/Impact/AppendEffect.lean#compositeWritePathOps",
     "lines": {
       "3": "let slot ← stateSlot state name",
       "9": "unless foundType == type do throw \"nested composite write type mismatch\"",

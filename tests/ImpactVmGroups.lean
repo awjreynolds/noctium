@@ -1,5 +1,6 @@
 import Lean
 import Noctium.Backend.Impact
+import Noctium.Backend.Impact.EvaluatedJson
 
 open Noctium Noctium.Backend.Impact
 

@@ -139,7 +139,7 @@ def comment_hits(path: str, text: str, code: str, found: list[Span], first: int)
 def applies(rule: str, path: str) -> bool:
     """Leave out the tests that need an unproved claim, and code that no theorem is about."""
     if rule == "unchecked-opcode":
-        return path == "Noctium/Backend/Impact.lean"
+        return path.startswith(("Noctium/Backend/Impact.lean", "Noctium/Backend/Impact/"))
     if rule == "unproved":
         return not path.startswith(NEGATIVE_TESTS)
     return rule != "outside-kernel" or path.startswith(KERNEL_PATHS)
