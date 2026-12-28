@@ -651,7 +651,8 @@ def check_pin(directory, filename, mutate):
         assert render(json.loads(original)) == original
         path.write_bytes(render(value))
         result = run(directory, 2)
-        assert not result.stdout and filename in result.stderr and "differs from reviewed evidence" in result.stderr
+        assert not result.stdout and result.stderr.endswith(
+            f": error: {filename} differs from reviewed evidence, repeat the source audit and review\n")
     finally:
         path.write_bytes(original)
 
@@ -1211,7 +1212,9 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
                 if other != prefix:
                     shutil.copyfile(DIRECTORY / other / name, path)
                     crossed = run(directory, 2)
-                    assert not crossed.stdout and str(path) in crossed.stderr and "differs from reviewed evidence" in crossed.stderr
+                    subject = str(Path(prefix) / name)
+                    assert not crossed.stdout and crossed.stderr.endswith(
+                        f": error: {subject} differs from reviewed evidence, repeat the source audit and review\n")
             shutil.copyfile(DIRECTORY / prefix / name, path)
 print(f"SDK coverage checked six operations, 36 scoped proofs and 24 open gates. "
       f"Rejected crossed or missing reports and {stale} stale replay bindings.")

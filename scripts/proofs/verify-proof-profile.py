@@ -63,10 +63,12 @@ def checked(path, digest, *, subject=None):
     return data
 
 
-def verify(operation, directory, root=ROOT):
+def verify(operation, directory, root=ROOT, *, report_dir=None):
     json_pin, markdown_pin = PINS[operation]
-    raw = checked(directory / "proof-profile.json", json_pin)
-    markdown = checked(directory / "proof-profile.md", markdown_pin)
+    raw = checked(directory / "proof-profile.json", json_pin,
+                       subject=str(Path(report_dir) / "proof-profile.json") if report_dir is not None else None)
+    markdown = checked(directory / "proof-profile.md", markdown_pin,
+                       subject=str(Path(report_dir) / "proof-profile.md") if report_dir is not None else None)
     report = json.loads(raw)
     if report["operation"] != operation:
         raise ValueError("proof profile operation mismatch")
