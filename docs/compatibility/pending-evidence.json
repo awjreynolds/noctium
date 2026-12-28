@@ -1,5 +1,5 @@
 {
-  "sources": "52c68ac18178cbf0a1e945a6c8ceeba79b73b1ca1aa099e0af2ba377907c8755",
+  "sources": "74b24f2e351ec95ae6cc8654cc0c72fe2c4904413743ff5b273f61c2e30ded08",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2081,13 +2081,19 @@
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "cd1347d637470cb5448f45238bf573975f6c999e19b3c402e8a54c44fed79986"
+      "digest": "7279e1383da814a119e3d51d21941b07d36b84e41d467edb23d880f2df9639c3"
     },
     {
       "record": "runtime/src/localnet/codec.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
       "digest": "cc5c084996c11a41a1e452dc5a83a85cf69ae1b0ed0629e535e98ef43ba6b8c1"
+    },
+    {
+      "record": "runtime/src/localnet/contract_state.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "6a3dc487c1368efb6bf35d49562e79f90a042f3368fc5b7a62fa37ed69d1d66e"
     },
     {
       "record": "runtime/src/localnet/error.rs",
@@ -2132,6 +2138,12 @@
       "digest": "bc1bee9e4259313ae4c1ffaa2a17f54b16b35757291caa98ac034a8b3004f41d"
     },
     {
+      "record": "runtime/src/localnet/replay.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "7b5ce60ed9132343cc30db094e9fda953706c237c5fa32bee90a6243b1f08354"
+    },
+    {
       "record": "runtime/src/localnet/rpc.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
@@ -2141,7 +2153,7 @@
       "record": "runtime/src/localnet/tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "31fd5e6306a86dc24bfd580d00aeaba723218ee3bc160fc7323074e41f045683"
+      "digest": "e5d2c92aaa2327a7fa5cfec0e0887b65fa7fa18e9f1af50fbc8677dd330407a0"
     },
     {
       "record": "runtime/src/localnet/tests/block_time.rs",
@@ -2819,7 +2831,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "83ba16b57e06ec866a95f2b0a39b84e48866bb42213ed053a189be22ee51ebfa"
+      "digest": "83e990f0ac08aad98f1a6119077a459ee9bcabcb47900674581ba677daa87e2e"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

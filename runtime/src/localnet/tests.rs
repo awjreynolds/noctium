@@ -12,8 +12,7 @@ mod outcome_live_tests {
 }
 
 use super::{
-    CarriedIntent, DevelopmentFunding, ExplicitSeal, FinalizedContractLog, IntentSearch,
-    PartialReplay, ReplayTransaction, ScannedBlock, applied_copy, cache_matches,
+    CarriedIntent, DevelopmentFunding, ExplicitSeal, IntentSearch, ScannedBlock, applied_copy,
     codec::{hash_text, hex_bytes, native_decode},
     error::{Error, Result},
     exact_copies,
@@ -23,6 +22,7 @@ use super::{
     metadata::{midnight_events, took_effect, variant},
     node::{Node, ReplayCache},
     proof_cache::ProofCache,
+    replay::{FinalizedContractLog, PartialReplay, ReplayTransaction, cache_matches},
     settle_scan,
 };
 use crate::{
