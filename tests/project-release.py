@@ -71,7 +71,7 @@ def run(*command, **options):
 
 
 def signing_key(folder, name):
-    key = folder / name
+    key = folder / f"TEST-{name}"
     subprocess.run(["/usr/bin/ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "throwaway test",
                     "-f", key], check=True)
     return key
@@ -81,7 +81,13 @@ def relist(downloads, key):
     """Sign the present archives again, as a careless builder with the real key would."""
     for path in (*downloads.glob("*.sha256*"), downloads / "noctium-release.pub"):
         path.unlink(missing_ok=True)
-    done = run(SIGN, downloads, key)
+    signer = downloads.parent / "TEST-signer"
+    signer.mkdir(exist_ok=True)
+    for tool in (SIGN, INSTALL):
+        shutil.copy2(tool, signer)
+    fingerprint = run("ssh-keygen", "-lf", f"{key}.pub").stdout.split()[1]
+    (signer / "owner.json").write_text(json.dumps({"signerFingerprint": fingerprint}))
+    done = run(signer / SIGN.name, downloads, key)
     if done.returncode:
         raise AssertionError(done.stderr)
 
@@ -320,10 +326,41 @@ class Release(unittest.TestCase):
         self.assertIn("Refusing to sign a rehearsal", done.stderr)
         done = run(SIGN, "--rehearsal", self.downloads, self.key)
         self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((self.downloads / "noctium-TEST-release.pub").is_file())
         self.refused("0.1.0-rehearsal is a rehearsal and no release")
         done = run(INSTALL, "--rehearsal", "install", self.downloads,
                    self.packed / "noctium-release.pub", self.work / "installed")
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_owner_decisions(self):
+        owner = self.work / "owner.json"
+        settings = dict(releaseName="Test", releaseVersion="1.2.3", parameterTerms="TEST",
+                        signerFingerprint="TEST", notarization="TEST")
+        for field in settings:
+            owner.write_text(json.dumps({**settings, field: None}))
+            with self.assertRaisesRegex(PackError, field):
+                ARCHIVE["owner_settings"](owner, False)
+        owner.write_text(json.dumps(settings))
+        archive, _ = self.pack(self.folder, self.downloads, owner=ARCHIVE["owner_settings"](owner, False))
+        self.assertEqual(archive.name, f"noctium-1.2.3-{PLATFORM}.tar.xz")
+        relist(self.downloads, self.key)
+        done = self.install()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        record = json.loads((self.work / "installed/release.json").read_text())
+        self.assertEqual(record["name"], "Test")
+        self.assertEqual(record["compilerVersion"], "0.1.0")
+
+    def test_rehearsal_rejects_unrelated_problems(self):
+        owner = ARCHIVE["owner_settings"](TOOLS / "owner.json", True)
+        self.pack_refused(self.folder, "unexpected fault", owner=owner,
+                          known=["unexpected fault"], rehearsal=True)
+
+    def test_wrong_signing_fingerprint(self):
+        self.downloads.mkdir()
+        shutil.copy2(self.packed / f"{self.name}.tar.xz", self.downloads)
+        done = run(self.home / "TEST-signer/sign.sh", self.downloads, signing_key(self.work, "wrong"))
+        self.assertIn("does not match the owner fingerprint", done.stderr)
+        self.assertFalse(list(self.downloads.glob("*.sig")))
 
     def test_the_packer_refuses_a_missing_part(self):
         folder = self.copy_folder()
