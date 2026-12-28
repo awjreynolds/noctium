@@ -54,7 +54,7 @@ pub(super) struct ContractTargetReservation {
 impl ContractTargetReservation {
     pub(super) fn reserve(token: u64) -> Result<Self, i32> {
         registry(|r| {
-            let slot = r.contract_targets.get_mut(&token).ok_or(INVALID_HANDLE)?;
+            let slot = r.contract_target_mut(token).ok_or(INVALID_HANDLE)?;
             if slot.busy {
                 return Err(INVALID_STATE);
             }
@@ -73,7 +73,7 @@ impl ContractTargetReservation {
 impl Drop for ContractTargetReservation {
     fn drop(&mut self) {
         let _ = release(|r| {
-            let slot = r.contract_targets.get_mut(&self.token).ok_or(INTERNAL)?;
+            let slot = r.contract_target_mut(self.token).ok_or(INTERNAL)?;
             slot.busy = false;
             Ok(())
         });
@@ -203,7 +203,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_begin(
             }
             let target_token = r.token()?;
             let metadata_token = r.result(metadata)?;
-            r.contract_targets.insert(
+            r.insert_contract_target(
                 target_token,
                 ContractTargetSlot {
                     target,
@@ -342,7 +342,7 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
             }
             let target_token = r.token()?;
             let metadata_token = r.result(metadata)?;
-            r.contract_targets.insert(
+            r.insert_contract_target(
                 target_token,
                 ContractTargetSlot {
                     target,
@@ -436,10 +436,10 @@ pub extern "C" fn noctium_native_contract_target_free(target: u64) -> i32 {
             {
                 return Err(INVALID_STATE);
             }
-            if r.contract_targets.get(&target).ok_or(INVALID_HANDLE)?.busy {
+            if r.contract_target(target).ok_or(INVALID_HANDLE)?.busy {
                 return Err(INVALID_STATE);
             }
-            r.contract_targets.remove(&target).ok_or(INVALID_HANDLE)?;
+            r.remove_contract_target(target).ok_or(INVALID_HANDLE)?;
             Ok(())
         })
     })

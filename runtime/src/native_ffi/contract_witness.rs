@@ -49,7 +49,7 @@ impl ContractWitnessRegistration {
             if r.live_contexts() > MAX_SESSIONS {
                 return Err(LIMIT);
             }
-            let target_slot = r.contract_targets.get(&target).ok_or(INVALID_HANDLE)?;
+            let target_slot = r.contract_target(target).ok_or(INVALID_HANDLE)?;
             if !target_slot.busy {
                 return Err(INVALID_STATE);
             }
