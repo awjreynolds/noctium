@@ -16,8 +16,8 @@ REFRESH = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
 
 def assignments(groups, graph):
     paths = [path for names in groups.values() for path in names]
-    if len(paths) != 1364 or len(set(paths)) != len(paths):
-        raise ValueError("expected 1364 distinct KEEP entries")
+    if len(paths) != 1365 or len(set(paths)) != len(paths):
+        raise ValueError("expected 1365 distinct KEEP entries")
     owners = {path: name for name, step in graph.items() for path in step["outputs"]}
     for path in groups["port"]:
         if path not in owners:

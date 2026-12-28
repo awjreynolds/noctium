@@ -6,8 +6,8 @@ use super::{
     journal,
     node::Node,
     observed::ObservedSnapshot,
-    pool_submission,
     stub_node::{AFTER, Block, Chain, Outcome, serve},
+    submission::pool_submission,
 };
 use crate::{
     Db,

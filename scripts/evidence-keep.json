@@ -366,6 +366,7 @@
     "runtime/src/localnet/rpc.rs",
     "runtime/src/localnet/seal.rs",
     "runtime/src/localnet/staged_upgrade_node.rs",
+    "runtime/src/localnet/submission.rs",
     "runtime/src/localnet/tests.rs",
     "runtime/src/localnet/tests/block_time.rs",
     "runtime/src/localnet/tests/cells.rs",
