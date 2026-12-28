@@ -40,16 +40,6 @@
  "native_ffi::status": [
   "abi_guard"
  ],
- "preparation": [
-  "preparation::advance",
-  "preparation::finish"
- ],
- "preparation::advance": [
-  "preparation"
- ],
- "preparation::finish": [
-  "preparation"
- ],
  "proof": [
   "client",
   "proof::composition",

@@ -1,0 +1,179 @@
+mod advance;
+mod context;
+mod counters;
+pub(super) mod driver;
+mod finish;
+mod inactive;
+mod lists;
+mod maps;
+mod merkle;
+mod reads;
+#[cfg(test)]
+mod records;
+mod stack;
+mod tokens;
+
+use crate::expression::{Environment, Expr};
+use crate::plan::{Input, Plan};
+use crate::preparation::ops::advance_native_state_prefix;
+use crate::preparation::reads::PreparationRead;
+use crate::primitives::{Db, Program};
+use crate::value::Value;
+use crate::value::encoding::aligned_call_returns;
+use crate::{CallCoins, ShieldedAction, transaction_shape};
+use anyhow::Result;
+use base_crypto::fab::AlignedValue;
+use ledger::structure::LedgerParameters;
+use onchain_runtime::context::QueryContext;
+use onchain_runtime::cost_model::CostModel;
+use onchain_runtime::ops::{Op, VersionedLogItem};
+use onchain_runtime::result_mode::ResultModeVerify;
+use onchain_runtime::transcript::Transcript;
+use serde_json::Value as Json;
+use std::collections::{BTreeMap, BTreeSet};
+use transient_crypto::proofs::ProofPreimage;
+
+pub struct Execution {
+    pub(super) failed_assertion: Option<String>,
+    shielded_actions: Vec<ShieldedAction>,
+    pub program: Program,
+    /// Exact source schedule returned by the checked native Impact groups.
+    pub activity_schedule: Vec<Option<usize>>,
+    pub after: QueryContext<Db>,
+    /// Public logs produced during local simulation, in execution order.
+    pub logs: Vec<VersionedLogItem<Db>>,
+    pub guaranteed: Option<Transcript<Db>>,
+    pub fallible: Option<Transcript<Db>>,
+    pub preimage: ProofPreimage,
+    call_input: AlignedValue,
+    pub(super) call_input_header: Vec<(String, Json)>,
+    return_values: Vec<(String, Value)>,
+    logical_return_views: Vec<(String, Json)>,
+    grouped_return_fields: BTreeSet<String>,
+}
+
+impl Execution {
+    /// Coins that the call spends and creates, in execution order.
+    /// Check the execution before using them. Claims alone do not imply settlement.
+    pub fn shielded_actions(&self) -> &[ShieldedAction] {
+        &self.shielded_actions
+    }
+
+    /// The coins of the call and the part of the call that claims each, for `shielded_offers`.
+    pub fn coins(&self) -> CallCoins<'_> {
+        CallCoins {
+            address: self.after.address,
+            actions: &self.shielded_actions,
+            guaranteed: self.guaranteed.as_ref().map(|part| &part.effects),
+            fallible: self.fallible.as_ref().map(|part| &part.effects),
+        }
+    }
+
+    /// Typed source-declared results. Call `check` before treating them as checked.
+    pub fn returns(&self) -> &[(String, Value)] {
+        &self.return_values
+    }
+    pub fn returns_json(&self) -> BTreeMap<String, Json> {
+        let mut values: BTreeMap<_, _> = self
+            .return_values
+            .iter()
+            .filter(|(name, _)| !self.grouped_return_fields.contains(name))
+            .map(|(name, value)| (name.clone(), value.public_json()))
+            .collect();
+        values.extend(self.logical_return_views.iter().cloned());
+        values
+    }
+    pub(crate) fn call_output(&self) -> Result<AlignedValue> {
+        aligned_call_returns(&self.return_values)
+    }
+    pub(crate) fn call_input(&self) -> Result<AlignedValue> {
+        Ok(self.call_input.clone())
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum PreparationStep {
+    PendingInputs(Vec<Input>),
+    Operation {
+        index: usize,
+        read: Option<PreparationRead>,
+    },
+    Complete,
+}
+
+/// Incremental owner of the same native preparation state used by `prepare`.
+///
+/// A cursor freezes its plan, parameters, address, and starting state. Missing private inputs
+/// pause the next operation before its native state preparation starts.
+pub struct PreparationCursor {
+    shielded_actions: Vec<ShieldedAction>,
+    plan: Plan,
+    pub(crate) env: Environment,
+    supplied_inputs: BTreeSet<String>,
+    deferred_outputs: BTreeMap<String, Vec<Input>>,
+    context: QueryContext<Db>,
+    has_block_time: bool,
+    params: LedgerParameters,
+    user_offer: Option<transaction_shape::UserOffer>,
+    prefix_context: QueryContext<Db>,
+    materialized_prefix: usize,
+    mutation_boundary: usize,
+    program: Program,
+    read_index: usize,
+    previous_index: Option<StateIndex>,
+    member_result_pending: bool,
+    has_written: bool,
+    activity_schedule: Vec<Option<usize>>,
+    pub(crate) next_operation: usize,
+    poisoned: bool,
+    completed: bool,
+}
+
+type NativeOp = Op<ResultModeVerify, Db>;
+type StateIndex = (u32, Vec<AlignedValue>);
+
+struct Operation<'a> {
+    plan: &'a Plan,
+    env: &'a mut Environment,
+    context: &'a QueryContext<Db>,
+    prefix_context: &'a mut QueryContext<Db>,
+    cost: &'a CostModel,
+    program: &'a mut Program,
+    shielded_actions: &'a mut Vec<ShieldedAction>,
+    guard: Option<&'a Expr>,
+    previous_index: Option<&'a StateIndex>,
+    current_index: Option<StateIndex>,
+    event: Option<PreparationRead>,
+    index: usize,
+    root_depth: usize,
+    read_index: usize,
+    materialized_prefix: usize,
+    mutation_boundary: usize,
+    member_result_pending: bool,
+    has_written: bool,
+    has_block_time: bool,
+    writes: bool,
+}
+
+impl Operation<'_> {
+    fn read_context(&self) -> &QueryContext<Db> {
+        if self.has_written {
+            self.prefix_context
+        } else {
+            self.context
+        }
+    }
+
+    fn materialize(&mut self) -> Result<()> {
+        if self.has_written {
+            advance_native_state_prefix(
+                self.prefix_context,
+                self.program,
+                &mut self.materialized_prefix,
+                self.mutation_boundary,
+                self.cost,
+            )?;
+        }
+        Ok(())
+    }
+}
