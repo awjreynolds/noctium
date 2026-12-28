@@ -153,7 +153,7 @@ noctium_contract RepeatedEntrypoint where
 end
 
 /-- error: The constructor sets 'marker' twice.
-help: Combine both initial values in one 'initialize marker' statement. -/
+help: Keep only one 'initialize marker' statement. -/
 #guard_msgs in
 noctium_contract RepeatedInitializer where
   cell marker : Native

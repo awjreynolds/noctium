@@ -20,7 +20,7 @@ CASES = [
     ("entry transfer uses", "entry mint uses", "mint",
      "Entry 'mint' is already declared.\nhelp: Give each entry a unique name and update its callers."),
     ("initialize supply := 0", "initialize supply := 0\n    initialize supply := 1", "initialize",
-     "The constructor sets 'supply' twice.\nhelp: Combine both initial values in one 'initialize supply' statement."),
+     "The constructor sets 'supply' twice.\nhelp: Keep only one 'initialize supply' statement."),
     ("persistentHash32(secret)", "persistentHash32(amount)", "amount",
      "persistentHash32 expects Bytes32, found UInt 32.\nhelp: Pass the 32-byte value you want to hash."),
     ("persistentHash32(secret), expected", "persistentHash32(secret), amount", "amount",

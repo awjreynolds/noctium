@@ -7244,8 +7244,11 @@ private def cellReads (source : Syntax) : List String := Id.run do
       names := name.getString :: names
   return names
 
-private def duplicateInitializer (destination : String) : String :=
-  s!"The constructor sets '{destination}' twice.\nhelp: Combine both initial values in one 'initialize {destination}' statement."
+private def duplicateInitializer (destination : String) (isRecord : _root_.Bool := _root_.Bool.false) : String :=
+  let help := if isRecord then
+    s!"Combine both initial values in one 'initialize {destination}' statement."
+    else s!"Keep only one 'initialize {destination}' statement."
+  s!"The constructor sets '{destination}' twice.\nhelp: {help}"
 
 set_option maxHeartbeats 1000000 in
 private unsafe def elaborateConstructor (source : TSyntax `nlstate)
@@ -7463,7 +7466,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       let some (.tree (.composite environment type)) := schema.lookup destination
         | throwErrorAt stateName "constructor fields initialization requires a root record Cell"
       if initializedNames.contains destination then
-        throwErrorAt initializer (duplicateInitializer destination)
+        throwErrorAt initializer (duplicateInitializer destination _root_.Bool.true)
       let fields ← match LedgerValueType.cellRecordFields environment type with
         | .ok fields => pure fields
         | .error message => throwErrorAt payload message
