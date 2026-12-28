@@ -124,6 +124,10 @@ def reached(functions, roots):
     for key in functions:
         names[key[2]].append(key)
     pending = [key for key in functions if key[2] in roots.get(key[0].name, ())]
+    requested = {(file, name) for file, group in roots.items() for name in group}
+    missing = requested - {(path.name, name) for path, _, name in pending}
+    if missing:
+        raise ValueError(f"unresolved runtime review roots: {sorted(missing)}")
     seen = set()
     while pending:
         key = pending.pop()
@@ -193,7 +197,7 @@ roots = {
     },
     "assembly.rs": {"prepare_call_for_target"},
     "output.rs": {"assemble_verified"},
-    "artifacts.rs": {"load"},
+    "artifacts.rs": {"load_circuit"},
     "verification.rs": {"verify"},
 }
 for key in sorted(reached(functions, roots)):
