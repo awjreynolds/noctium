@@ -1,5 +1,5 @@
 {
-  "sources": "ba2ee63633b10806195c8283b1e2c5ff458035e5ab17f7bfcef579fe76a82952",
+  "sources": "8bde09b452e91a05ff57ad31fa773d184bece4ee4294c93e6fcf4bdcd54793d5",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2717,7 +2717,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The list now also holds 79 oversized source files, and retired comparison checks changed it. Review the list.",
-      "digest": "90b1626d1c5df9b3868c447a2ed58fc2da55f9af6b455436f61150e0b27c726b"
+      "digest": "6165ba84fe983c7ab66c101e41353cc14ff6ac90e10e8cc6effeccb17972a100"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
