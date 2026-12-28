@@ -25,6 +25,13 @@ pub mod project_session;
 
 const MAX_ATTEMPTS: usize = 256;
 const MAX_FILE: usize = 128 * 1024 * 1024;
+
+fn byte_limit() -> usize {
+    #[cfg(all(test, unix))]
+    return project_session::BYTE_LIMIT.get();
+    #[cfg(not(all(test, unix)))]
+    MAX_FILE
+}
 /// Names of uncommitted state files. A name never depends on the process, so a restarted host
 /// that receives an old process number cannot collide with a file it left behind.
 const TEMPORARY_PREFIX: &str = "write-";
@@ -264,12 +271,8 @@ impl DirectoryJournal {
         }
         let result = action(&mut state)?;
         if write {
-            #[cfg(all(test, unix))]
-            let limit = project_session::BYTE_LIMIT.get();
-            #[cfg(not(all(test, unix)))]
-            let limit = MAX_FILE;
             let bytes = private_json_bytes(&state).map_err(|_| HostFailure)?;
-            if bytes.len() > limit {
+            if bytes.len() > byte_limit() {
                 return Err(HostFailure);
             }
             self.remove_stale_writes()?;

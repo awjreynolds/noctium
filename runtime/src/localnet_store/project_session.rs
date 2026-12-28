@@ -32,6 +32,7 @@ pub struct Deployment {
     pub attempt: String,
     pub origin: Anchor,
     pub latest: Anchor,
+    pub finalized: Anchor,
     pub last_attempt: String,
 }
 
@@ -217,8 +218,25 @@ impl Record {
             }
         }
         if let Some(d) = &self.deployment {
+            for revision in &d.revisions {
+                check_anchor(chain, &revision.block)?;
+            }
+            check_anchor(chain, &d.latest)?;
+            check_anchor(chain, &d.finalized)?;
+        }
+        if let Some(pending) = &self.pending {
+            check_anchor(chain, &pending.before)?;
+        }
+        self.check_offline(store).await
+    }
+
+    async fn check_offline(&self, store: &DirectoryJournal) -> Result<()> {
+        if let Some(d) = &self.deployment {
             let first = d.revisions.first().ok_or(STORE)?;
-            if first.transaction != d.transaction || first.block != d.origin {
+            if first.transaction != d.transaction
+                || first.block != d.origin
+                || d.finalized.height < d.latest.height
+            {
                 return Err(STORE);
             }
             for (index, revision) in d.revisions.iter().enumerate() {
@@ -228,10 +246,7 @@ impl Record {
                 {
                     return Err(STORE);
                 }
-                check_anchor(chain, &revision.block)?;
             }
-            check_anchor(chain, &d.origin)?;
-            check_anchor(chain, &d.latest)?;
             for id in [&d.attempt, &d.last_attempt] {
                 let saved = SubmissionAttempt::recover(store, id)
                     .await
@@ -280,9 +295,6 @@ impl Record {
                     return Err(MISMATCH);
                 }
             }
-        }
-        if let Some(pending) = &self.pending {
-            check_anchor(chain, &pending.before)?;
         }
         Ok(())
     }
@@ -386,13 +398,11 @@ impl Record {
                     hash: receipt.block_hash,
                 };
                 check_anchor(chain, &latest)?;
-                check_anchor(
-                    chain,
-                    &Anchor {
-                        height: receipt.finalized_height,
-                        hash: receipt.finalized_hash,
-                    },
-                )?;
+                let finalized = Anchor {
+                    height: receipt.finalized_height,
+                    hash: receipt.finalized_hash,
+                };
+                check_anchor(chain, &finalized)?;
                 self.check(chain, store).await?;
                 if !attempt
                     .commit_private(&mut runtime, store, 1)
@@ -404,6 +414,7 @@ impl Record {
                 }
                 if let Some(d) = &mut self.deployment {
                     d.latest = latest;
+                    d.finalized = finalized;
                     d.last_attempt = pending.attempt.clone();
                 } else {
                     self.deployment = Some(Deployment {
@@ -418,11 +429,14 @@ impl Record {
                         transaction: pending.transaction.clone(),
                         attempt: pending.attempt.clone(),
                         origin: latest.clone(),
+                        finalized,
                         latest,
                         last_attempt: pending.attempt.clone(),
                     });
                 }
-                return self.finish(store);
+                self.pending = None;
+                self.check_offline(store).await?;
+                return self.save(store);
             }
             Phase::PartiallyAccepted => return self.terminal(store, chain, Outcome::Partial),
             Phase::Conflicted => return self.terminal(store, chain, Outcome::Conflict),
@@ -516,7 +530,7 @@ pub async fn run<'a>(
                     record
                         .deployment
                         .iter()
-                        .flat_map(|d| [&d.origin, &d.latest]),
+                        .flat_map(|d| [&d.origin, &d.latest, &d.finalized]),
                 )
                 .any(|a| {
                     chain
@@ -657,6 +671,23 @@ pub async fn run<'a>(
             before: bound,
             context: private_json_bytes(&*context).map_err(|_| STORE)?.to_vec(),
         });
+        let recovery = attempt.record().settlement_bound().map_err(|_| STORE)?;
+        let writes = attempt.record().journal_bytes().len();
+        let fits = store
+            .with_state(false, |state| {
+                state.project = Some(Checked::new(record.clone())?);
+                let pending_size = private_json_bytes(state).map_err(|_| HostFailure)?.len();
+                let json_byte_array = 4 * recovery;
+                let receipt_and_project_fields = 8192;
+                Ok(
+                    pending_size + json_byte_array + writes + receipt_and_project_fields
+                        <= byte_limit(),
+                )
+            })
+            .map_err(|_| STORE)?;
+        if !fits {
+            return Err("Journal lacks space for settlement. Nothing sent.");
+        }
         store.checkpoint = Some(record.clone());
         if attempt
             .submit_once(&mut runtime, chain, &store)
@@ -676,10 +707,22 @@ pub async fn run<'a>(
         }
         record.settle(chain, &store).await?;
     }
-    let deployment = record.deployment.ok_or(EMPTY)?;
-    let public_state = chain.public_state(&deployment).map_err(|_| RESET)?;
+    let head = check_network(chain, &network).await?;
+    let deployment = record.deployment.as_mut().ok_or(EMPTY)?;
+    if head.height < deployment.finalized.height {
+        return Err(RESET);
+    }
+    let advance = head.height > deployment.finalized.height;
+    check_anchor(chain, &deployment.finalized)?;
+    deployment.finalized = head;
+    let public_state = chain.public_state(deployment).map_err(|_| RESET)?;
     check_anchor(chain, &deployment.origin)?;
     check_anchor(chain, &deployment.latest)?;
+    check_anchor(chain, &deployment.finalized)?;
+    if advance {
+        record.save(&store)?;
+    }
+    let deployment = record.deployment.ok_or(EMPTY)?;
     Ok(View {
         deployment,
         public_state,
@@ -721,25 +764,10 @@ pub async fn audit_record(directory: &Path) -> Result<Json> {
     {
         return Err(STORE);
     }
+    record.check_offline(&store).await?;
     let Some(deployment) = record.deployment else {
         return Ok(Json::Null);
     };
-    let first = deployment.revisions.first().ok_or(STORE)?;
-    let saved = SubmissionAttempt::recover(&store, &deployment.attempt)
-        .await
-        .map_err(|_| STORE)?;
-    let tx = saved.transaction();
-    if saved.record().phase() != Phase::Committed
-        || tx.transaction_id() != deployment.transaction
-        || first.transaction != deployment.transaction
-        || tx.contract_address() != deployment.address
-        || first.block != deployment.origin
-        || tx.policy().genesis != record.network.genesis
-    {
-        return Err(STORE);
-    }
-    tx.check_deployment_authority(&first.authority.native()?)
-        .map_err(|_| STORE)?;
     let mut revisions = Vec::new();
     for (index, rev) in deployment.revisions.iter().enumerate() {
         if rev.authority.counter as usize != index

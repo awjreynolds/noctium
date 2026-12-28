@@ -49,21 +49,15 @@ impl Network {
     }
 
     pub fn parse(bytes: &[u8]) -> Result<Self> {
-        let project: Project = serde_json::from_slice(bytes).map_err(|_| {
-            if serde_json::from_slice::<serde_json::Value>(bytes)
-                .ok()
-                .and_then(|v| {
-                    v["networks"]
-                        .as_object()
-                        .map(|m| m.keys().any(|k| k != "local"))
-                })
-                == Some(true)
-            {
-                LOCAL_ONLY
-            } else {
-                INVALID
-            }
-        })?;
+        let shape: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+        let networks = shape["networks"].as_object().ok_or(INVALID)?;
+        if networks.keys().any(|key| key != "local") {
+            return Err(LOCAL_ONLY);
+        }
+        if !shape["networks"]["local"].is_object() {
+            return Err(INVALID);
+        }
+        let project: Project = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
         let network = project.networks.local;
         if network != Self::default() {
             return Err(INVALID);

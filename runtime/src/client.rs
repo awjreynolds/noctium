@@ -1470,6 +1470,22 @@ impl RecoveryRecord {
                 .map_err(|_| Error::Persistence)?;
         Ok(hash(&value))
     }
+    #[cfg(feature = "localnet")]
+    pub(crate) fn settlement_bound(&self) -> Result<usize> {
+        let checkpoint = self
+            .bound
+            .checkpoint
+            .as_ref()
+            .map(private_json_bytes)
+            .transpose()
+            .map_err(|_| Error::Persistence)?
+            .map_or(0, |bytes| bytes.len());
+        let receipt_and_phase_fields = 4096;
+        let size = self.private_bytes()?.len() + checkpoint + receipt_and_phase_fields;
+        require(size <= 32 * 1024 * 1024, Error::Persistence)?;
+        Ok(size)
+    }
+
     pub fn private_bytes(&self) -> Result<Zeroizing<Vec<u8>>> {
         let bytes = private_json_bytes(self).map_err(|_| Error::Persistence)?;
         require(bytes.len() <= 32 * 1024 * 1024, Error::Persistence)?;
