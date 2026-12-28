@@ -12,6 +12,8 @@ This release targets Midnight’s local development network only. The ledger ver
 
 ## Install on an Apple silicon Mac
 
+The archive is built for macOS 13.5 or later. We have no older Mac to verify the minimum.
+
 There is no public download yet. The signed archive, installer, signature and signing key are unpublished. For now, read the [first contract](first.md) or browse the [Noctium source](https://github.com/awjreynolds/noctium).
 
 After publication, follow the [signature and digest checks](../../scripts/release/release-guide.md#check-a-release-that-you-downloaded) before running the installer. Get the public key independently. From the download folder, run `bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"`. The installer requires a new destination. Keep the whole folder together, including the replay program and signed parameter list in `profiles/pins.json`.

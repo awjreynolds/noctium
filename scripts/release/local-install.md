@@ -1,6 +1,6 @@
 # Local macOS arm64 build
 
-Use a clean worktree with the pinned Lean and Rust toolchains and the locked Cargo dependencies cached. For packaging, use Node 24, jq, Python 3 and a local ZKIR build manifest under `build/zkir`. The builder needs Xcode command line tools and make. It downloads the pinned GNU MP 6.3.0 and Lean 4.35.0 source archives over HTTPS. For an offline build, set `NOCTIUM_RELEASE_SOURCES` to a directory containing `gmp-6.3.0.tar.xz` and `lean.tar.gz` from [the pinned sources](gmp.sh). Both paths verify SHA-256. The builder reads the manifest from `NOCTIUM_CHECKOUT` when set. It stops below 60 GiB of free space. Set `NOCTIUM_MIN_FREE_GIB` for another limit. From the checkout root, run
+Use a clean worktree with the pinned Lean and Rust toolchains and the locked Cargo dependencies cached. For packaging, use Node 24, jq, Python 3 and a local ZKIR build manifest under `build/zkir`. The builder needs Xcode command line tools, CMake, Perl and make. The builder downloads pinned GNU MP 6.3.0, Lean 4.35.0, libuv 1.53.0 and OpenSSL 3.6.2 sources over HTTPS. For an offline build, set `NOCTIUM_RELEASE_SOURCES` to a directory containing `gmp-6.3.0.tar.xz`, `lean.tar.gz`, `libuv-v1.53.0.tar.gz` and `openssl-3.6.2.tar.gz` from [the pinned sources](gmp.sh). Both paths verify SHA-256. The builder reads the manifest from `NOCTIUM_CHECKOUT` when set. It stops below 60 GiB of free space. Set `NOCTIUM_MIN_FREE_GIB` for another limit. From the checkout root, run
 
 ```sh
 source scripts/noctium-dev-env.sh

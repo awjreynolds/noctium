@@ -28,6 +28,8 @@ class Site(unittest.TestCase):
             self.assertIn("signed archive", pages[page].lower())
             self.assertIn(SITE["NOTICE"], pages[page])
         start = pages["start"]
+        self.assertIn("built for macOS 13.5 or later", start)
+        self.assertNotIn("tested on macOS 13.5", start)
         self.assertLess(start.index("signature and digest checks"), start.index("bash install.sh"))
         self.assertIn('bash install.sh install . /path/to/noctium-release.pub "$HOME/noctium-macos-arm64"', start)
         for command in SITE["TEST"]["PARAMETER_COMMANDS"]:
