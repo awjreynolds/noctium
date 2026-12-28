@@ -1,0 +1,36 @@
+# Keep one project deployment between commands
+
+Proposed interface. The first slice exercises the parser and Rust session offline. The installed tool still runs [disposable tests](../guide/localnet.md). Persistent node management, live signing and the Node binding need integration before the following session runs.
+
+From the project directory, use the contract in Contract.lean. For a counter with a zero-argument increment:
+
+    noctium node start
+    noctium node status
+    noctium deploy --authority locked
+    noctium call increment
+    noctium read
+    noctium node stop
+
+Start detaches the pinned node on loopback and waits for its genesis. Status reports stopped, starting, ready or incompatible, with the finalized height. Stop shuts down only the managed instance and retains its volume. Repeated start or stop leaves the requested state alone. A running node outlives the shell. Keep today's `noctium localnet .` as a test runner sharing the same provisioning, build and session code with an isolated temporary volume and journal. Never attach the disposable run to the persistent node.
+
+Use `--network local` only to make the default explicit. One optional noctium.json at the project root contains data, never executable configuration. Its built-in equivalent is:
+
+    {"networks":{"local":{
+      "genesis":"1a98988ebd844e322d50552ea465acf51868267e53b0fc6b3a77b16be2ff50cf",
+      "rpc":"http://127.0.0.1:9944",
+      "ledger":"10.1.0.0-rc.2","zkir":"4.0.0-rc.2"
+    }}}
+
+The native adapter needs one endpoint. It replays finalized blocks directly and proves locally. Reject unknown keys, duplicate keys, credentials, redirects and unpinned destinations. Reject every other network before opening a connection with “Only local is enabled.” Match the managed node, genesis, runtime spec, transaction version and trusted Ledger and ZKIR build identities before preparing or signing. A profile string alone proves nothing about a node. The existing older development image gives no rc.2 qualification. Refuse missing evidence.
+
+Deploy and call use `--account dev-genesis` by default. Display “LOCAL DEVELOPMENT ONLY” with the public account name. Refuse other accounts and all development accounts outside local. Take constructor and operation inputs through a protected descriptor or SDK buffer. Keep secrets out of configuration, arguments, environment, output and errors. Require an explicit authority on each deployment. Only locked is supported initially. Explain the permanent loss of replacement rights, show the DUST cost and cap, then require approval bound to the exact transaction before dispatch. A changed quote needs fresh approval.
+
+## One writer and one record
+
+Give each project a stable owner-only directory outside source control. Keep its identity across rebuilds. Hold an OS writer lock for the full command, including recovery. Rust's DirectoryJournal stores the network, account, exact bundle digest, authority, address, deployment transaction, attempt IDs, finalized anchors, recovery context, private revisions and receipts. Never use a separate address cache to select a contract. A changed bundle, account or chain fails closed. Check the original deployment and latest finalized checkpoint against canonical history even on read. A normal restart with matching history resumes. Missing history, rollback or a reset with identical genesis but different blocks retires access. Preserve the old directory and use a fresh project for redeployment.
+
+Checkpoint before broadcast. After a lost reply, run read to settle the original transaction. Never rebroadcast. Cancel a prepared attempt with no dispatch permission. From Submitted onward, wait for correlated finality, then finish the private compare-and-exchange once. An unknown outcome blocks new work. Refuse partial acceptance and conflicts. Return fresh finalized public state only after reconciliation. Keep the protected directory intact and back up independent secrets separately. No portable restore or second writer until the [backup design](private-state-backup.md) has independent ownership and freshness checks.
+
+The generated Node client should open the same Rust session by project identity, with the same locks, checks and approval callback. Expose a public deployment view and typed reads. Keep recovery bytes inside the native host.
+
+[Hardhat](https://hardhat.org/docs) separates named networks and a long-running node. [Ignition](https://hardhat.org/ignition/docs/getting-started) keeps deployment artifacts per deployment and journals progress. Take those boundaries and skip deployment modules for a single contract. Midnight's [mnkit](https://github.com/midnightntwrk/midnight-examples/tree/main/packages/mnkit) offers a direct deploy command and keeps local records out of Git. Follow its short workflow and Midnight's separation of public chain data from private application state. Store the local deployment alongside the private journal so recovery has one source of truth.
