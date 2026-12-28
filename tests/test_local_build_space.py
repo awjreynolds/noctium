@@ -20,6 +20,8 @@ class LocalBuildSpace(unittest.TestCase):
             root = Path(directory)
             (root / SCRIPT).parent.mkdir(parents=True)
             shutil.copy(ROOT / SCRIPT, root / SCRIPT)
+            target = Path(SCRIPT).with_name("macos-target")
+            shutil.copy(ROOT / target, root / target)
             for name, body in COMMANDS.items():
                 command = root / "bin" / name
                 command.parent.mkdir(exist_ok=True)

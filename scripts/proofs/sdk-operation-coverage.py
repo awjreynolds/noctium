@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Review every operation in the pinned SDK fixture inventory offline."""
+"""Review the pinned SDK operations offline."""
 import argparse
 import json
 from pathlib import Path

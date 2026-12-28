@@ -322,7 +322,7 @@ class Order(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "wrapper.py").write_text('import subprocess\nsubprocess.run(["bash", "inner.sh"])\n')
-            for command, message in (("cargo +1.100.0 test", "cargo"), ("lake build A", "Lake"),
+            for command, message in (("cargo +1.100.0 build", "cargo"), ("lake build A", "Lake"),
                                      ("lean -o x.olean A.lean", "Lake"), ("docker run image", "Docker")):
                 (root / "inner.sh").write_text(command)
                 found = resources.inventory(root, "  R3) proof wrapper ;;", ["wrapper.py", "inner.sh"])

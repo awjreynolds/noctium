@@ -61,7 +61,8 @@ class Run:
         command = ["cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
                    "runtime/Cargo.toml", "--no-default-features", "--features", "localnet",
                    "--example", self.helper.name, "--example", self.initializer.name]
-        targets = self.checkout / "runtime/target"
+        cargo = runpy.run_path(str(HERE.parents[1] / "cargo_target.py"))
+        targets = cargo["use_checkout_target"](self.checkout, {})
         targets.mkdir(parents=True, exist_ok=True)
         self.helper.parent.mkdir()
         with tempfile.TemporaryDirectory(dir=targets, prefix="claim-") as target:

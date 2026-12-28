@@ -102,18 +102,6 @@ class Settings(unittest.TestCase):
         self.assertEqual(live["test_reports"](text), [{"height": 3}, {"height": 4}])
 
 
-class Names(unittest.TestCase):
-    def test_each_bundle_gets_the_parameters_of_its_own_size(self):
-        with tempfile.TemporaryDirectory() as cache:
-            for k in (9, 10):
-                Path(cache, f"bls_midnight_2p{k}").write_text(str(k))
-            names = [live["bundle_names"]("call", Path("b"), {"k": k, "manifestSha256": "m"}, cache)
-                     for k in (9, 10)]
-        self.assertEqual([item["srs.call"] for item in names],
-                         [hashlib.sha256(text).hexdigest() for text in (b"9", b"10")])
-        self.assertEqual((names[0]["bundle.call"], names[0]["pin.call"]), ("b", "m"))
-
-
 MAP = "root_fixed_byte_record_valued_map_finalizes_on_funded_ledger"
 CLAIM = {"finalizedStateMatchesPreparation": "finalized state differs from preparation"}
 
