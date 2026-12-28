@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 REVIEW = ROOT / "docs/review/core"
 sys.path.insert(0, str(ROOT / "scripts"))
 from code_rules.promises import check
+import lean_imports
 
 
 def check_selection(name, pin, rows, line):
@@ -50,8 +51,33 @@ def check_config(config, challenge):
         raise ValueError("unexpected comparator configuration or challenge inventory")
 
 
+def imported_sources(root, review):
+    """Return every project file that the challenge or the solution imports, directly or not."""
+    waiting = {"Challenge.lean.in", "Solution.lean"}
+    folder, found = review, set()
+    while waiting:
+        modules = {module for names in lean_imports.read(folder, sorted(waiting)).values() for module in names}
+        waiting = {module.replace(".", "/") + ".lean" for module in modules
+                   if module.split(".")[0] == "Noctium"} - found
+        found |= waiting
+        folder = root
+    return found
+
+
+def check_sources(root, review, trusted):
+    """Refuse a list of sources that lacks an import or a pinned text, or names a Lean file without use."""
+    pins = json.loads((review / "lines.json").read_text()).values()
+    needed = imported_sources(root, review) | {pin["source"].split("#")[0] for pin in pins}
+    listed = {name for name in trusted if name.startswith(("Noctium/", "runtime/"))}
+    if missing := sorted(needed - listed):
+        raise ValueError(f"core sources lack these imports or texts: {missing}")
+    if unused := sorted(listed - needed):
+        raise ValueError(f"core sources list files without use: {unused}")
+
+
 def prepare(project):
     trusted = json.loads((REVIEW / "sources.json").read_text())
+    check_sources(ROOT, REVIEW, trusted)
     changed = []
     for name, digest in trusted.items():
         source = ROOT / name

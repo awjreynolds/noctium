@@ -164,7 +164,7 @@ jobs:
             tests/test_eligibility_escrow_funded.py \
             tests/test_eligibility_receipt_reference.py \
             tests/test_event_receipts.py \
-            tests/test_export_pins.py tests/test_impact.py tests/test_inventory_noctium_worktrees.py \
+            tests/test_{core_sources,export_pins,impact,inventory_noctium_worktrees}.py \
             tests/test_list_source_pin_consumers.py \
             tests/test_live_record_runs.py tests/test_local_lake_pruning.py \
             tests/test_localnet10_images.py \
