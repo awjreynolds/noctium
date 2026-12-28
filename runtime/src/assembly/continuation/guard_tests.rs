@@ -196,3 +196,86 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
         }
     }
 }
+
+#[test]
+fn grouped_result_layout_digest_and_private_suffix_are_ordered() -> Result<()> {
+    let mut plan: Plan = serde_json::from_slice(include_bytes!(
+        "../../../tests/fixtures/contract-caller/321/ForwardingCaller.forward.impact.json"
+    ))?;
+    let mut site = plan.continuations.remove(0);
+    let inputs = BTreeMap::from([
+        ("target".into(), bytes32(HashOutput([22; 32]))),
+        ("enabled".into(), json!(true)),
+        ("amount".into(), json!("7")),
+    ]);
+    site.validate(&plan, &inputs)?;
+    let layout = json!({
+        "interface":"Payment", "method":"pay",
+        "parameters":[{"name":"amount","type":"Native"}],
+        "resultGroup":"receipt",
+        "returns":[{"name":"amount","type":"Native"},{"name":"approved","type":"Bool"}]
+    });
+    site.layout = serde_json::from_value(layout.clone())?;
+    site.interface_digest = crate::artifacts::digest(&serde_json::to_vec(&layout)?);
+    site.wires.push("noctium_result_2".into());
+    plan.circuit.inputs.push(serde_json::from_value(json!({
+        "name":"noctium_result_2","visibility":"private","type":"Bool"
+    }))?);
+    site.validate(&plan, &inputs)?;
+    let rejects = |changed| {
+        let mut candidate = site.clone();
+        if let Ok(parsed) = serde_json::from_value(changed) {
+            candidate.layout = parsed;
+            assert!(candidate.validate(&plan, &inputs).is_err());
+        }
+    };
+    for (key, value) in layout.as_object().unwrap() {
+        let mut missing = layout.clone();
+        missing.as_object_mut().unwrap().remove(key);
+        rejects(missing);
+        let mut changed = layout.clone();
+        changed[key] = json!("other");
+        rejects(changed);
+        if let Some(items) = value.as_array() {
+            for (index, item) in items.iter().enumerate() {
+                let mut missing = layout.clone();
+                missing[key].as_array_mut().unwrap().remove(index);
+                rejects(missing);
+                let mut extra = layout.clone();
+                extra[key]
+                    .as_array_mut()
+                    .unwrap()
+                    .insert(index, item.clone());
+                rejects(extra);
+                for member in item.as_object().unwrap().keys() {
+                    let mut missing = layout.clone();
+                    missing[key][index].as_object_mut().unwrap().remove(member);
+                    rejects(missing);
+                    let mut changed = layout.clone();
+                    changed[key][index][member] = json!("other");
+                    rejects(changed);
+                }
+                let mut extra = layout.clone();
+                extra[key][index]["extra"] = json!(true);
+                rejects(extra);
+            }
+        }
+    }
+    let mut extra = layout.clone();
+    extra["extra"] = json!(true);
+    rejects(extra);
+    for index in 0..site.wires.len() {
+        let mut altered = site.clone();
+        altered.wires[index] = site.opening.clone();
+        assert!(altered.validate(&plan, &inputs).is_err());
+        let mut altered = site.clone();
+        altered.wires.remove(index);
+        assert!(altered.validate(&plan, &inputs).is_err());
+        let mut altered = site.clone();
+        altered.wires.insert(index, "extra".into());
+        assert!(altered.validate(&plan, &inputs).is_err());
+    }
+    site.wires.reverse();
+    assert!(site.validate(&plan, &inputs).is_err());
+    Ok(())
+}

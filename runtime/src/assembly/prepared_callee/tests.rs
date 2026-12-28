@@ -45,7 +45,11 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
         .insert(caller, ContractState::default())
         .insert(target, state.clone());
     let args = [("amount".to_owned(), "Native".to_owned())];
-    let returns = [("result".to_owned(), "Native".to_owned())];
+    let returns = [Field {
+        name: "result".into(),
+        ty: "Native".into(),
+        nominal: None,
+    }];
     let pin = "2".repeat(64);
     let other_pin = "3".repeat(64);
     let site = || CallSite {
@@ -55,6 +59,7 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
         method: "move",
         parameters: &args,
         returns: &returns,
+        group: None,
     };
     let block = BlockContext {
         parent_block_hash: HashOutput([17; 32]),
@@ -164,9 +169,12 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
         "wrong callee key"
     );
     assert_eq!(
-        decode(&[("result".into(), Value::Bool(true))], &returns)
-            .unwrap_err()
-            .to_string(),
+        decode(
+            &[("result".into(), Value::Bool(true))],
+            &[("result".into(), "Native".into())]
+        )
+        .unwrap_err()
+        .to_string(),
         "malformed callee return"
     );
     use crate::assembly::continuation::{Material, prepare_call};
@@ -248,5 +256,88 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
             .contains("typed call requires continuation preparation")
         );
     }
+    Ok(())
+}
+
+fn receipt() -> (crate::ReturnView, Vec<Field>) {
+    let view = serde_json::from_value(json!({
+        "name":"receipt", "fields":["out0","out1","out2"],
+        "schema":{
+            "schemaVersion":1,
+            "typeFingerprint":"NoctiumCompositeTypeV1;r1:RNoctiumCompositeLayoutV1;1;R1:R3;f6:amountsU255;f3:feesU255;f8:approvedsB0;",
+            "counts":{"leaves":3,"expandedNodes":4,"layoutNodes":4},
+            "layout":{"kind":"struct","id":"R","fields":[
+                {"name":"amount","layout":{"kind":"scalar","leaf":{"kind":"uint","maximum":"255"}}},
+                {"name":"fee","layout":{"kind":"scalar","leaf":{"kind":"uint","maximum":"255"}}},
+                {"name":"approved","layout":{"kind":"scalar","leaf":{"kind":"bool"}}}
+            ]}
+        }
+    })).unwrap();
+    let fields = serde_json::from_value(json!([
+        {"name":"amount","type":"UIntRange<256>"},
+        {"name":"fee","type":"UIntRange<256>"},
+        {"name":"approved","type":"Bool"}
+    ]))
+    .unwrap();
+    (view, fields)
+}
+
+#[test]
+fn grouped_result_checks_each_member_and_nominal_identity() -> Result<()> {
+    let (mut view, mut fields) = receipt();
+    check_group(&view, "receipt", &fields)?;
+    assert!(check_group(&view, "other", &fields).is_err());
+    for i in 0..fields.len() {
+        let mut changed = fields.clone();
+        changed[i].name.push('x');
+        assert!(check_group(&view, "receipt", &changed).is_err());
+        changed = fields.clone();
+        changed[i].ty = "Native".into();
+        assert!(check_group(&view, "receipt", &changed).is_err());
+        changed = fields.clone();
+        changed[i].nominal = Some("Amount".into());
+        assert!(check_group(&view, "receipt", &changed).is_err());
+        changed = fields.clone();
+        changed.remove(i);
+        assert!(check_group(&view, "receipt", &changed).is_err());
+        changed = fields.clone();
+        changed.insert(i, fields[i].clone());
+        assert!(check_group(&view, "receipt", &changed).is_err());
+        changed = fields.clone();
+        changed.swap(i, (i + 1) % fields.len());
+        assert!(check_group(&view, "receipt", &changed).is_err());
+    }
+    fields[0].nominal = Some("Amount".into());
+    view.nominal_uint_fields
+        .push(crate::NominalUIntReturnField {
+            path: vec!["amount".into()],
+            name: "Amount".into(),
+            maximum: "255".into(),
+        });
+    check_group(&view, "receipt", &fields)?;
+    fields[0].nominal = Some("Count".into());
+    assert!(check_group(&view, "receipt", &fields).is_err());
+    Ok(())
+}
+
+#[test]
+fn grouped_result_preserves_amount_order_and_canonical_approval() -> Result<()> {
+    let (_, fields) = receipt();
+    let outputs = |amount, fee, flag| {
+        [amount, fee, flag]
+            .into_iter()
+            .enumerate()
+            .map(|(i, n): (usize, u64)| (format!("out{i}"), Value::Native(Fr::from(n))))
+            .collect::<Vec<_>>()
+    };
+    let original = project(&outputs(7, 3, 1), &fields)?;
+    assert_eq!(
+        original.iter().map(Value::public_json).collect::<Vec<_>>(),
+        [json!("7"), json!("3"), json!(true)]
+    );
+    assert_ne!(original, project(&outputs(3, 7, 1), &fields)?);
+    assert_ne!(original, project(&outputs(7, 3, 0), &fields)?);
+    assert!(project(&outputs(7, 3, 2), &fields).is_err());
+    assert!(project(&outputs(256, 3, 1), &fields).is_err());
     Ok(())
 }

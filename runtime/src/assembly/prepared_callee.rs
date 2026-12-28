@@ -1,6 +1,7 @@
-use super::*;
+use super::{continuation::Field, *};
 use crate::client::{Snapshot, canonical_hash};
 use crate::{Instruction, ScalarType, Value, prepare_with_context};
+use anyhow::bail;
 use coin_structure::contract::ContractAddress;
 
 pub(crate) struct CallSite<'a> {
@@ -9,7 +10,8 @@ pub(crate) struct CallSite<'a> {
     pub target: ContractAddress,
     pub method: &'a str,
     pub parameters: &'a [(String, String)],
-    pub returns: &'a [(String, String)],
+    pub(super) returns: &'a [Field],
+    pub(super) group: Option<&'a str>,
 }
 
 pub(crate) struct PreparedCallee<'a> {
@@ -21,6 +23,7 @@ pub(crate) struct Callee<'a> {
     context: QueryContext<Db>,
     circuit: CheckedCircuit,
     execution: Execution,
+    pub(super) projections: Vec<Value>,
     opening: Fr,
     entry: EntryPointBuf,
 }
@@ -44,6 +47,63 @@ fn decode(outputs: &[(String, Value)], layout: &[(String, String)]) -> Result<()
         );
     }
     Ok(())
+}
+
+fn check_group(view: &crate::ReturnView, group: &str, fields: &[Field]) -> Result<()> {
+    let schema = crate::aggregates::Schema::from_json(&serde_json::to_vec(&view.schema)?)?;
+    let layout = &view.schema["layout"];
+    let members = layout["fields"]
+        .as_array()
+        .context("expected a named return record")?;
+    ensure!(
+        view.name == group
+            && layout["kind"] == "struct"
+            && view.packed_bytes_fields.is_empty()
+            && view.fields.len() == fields.len()
+            && members.len() == fields.len()
+            && schema.leaf_types()?.iter().eq(fields.iter().map(|f| &f.ty))
+            && fields
+                .iter()
+                .zip(members)
+                .all(
+                    |(field, member)| member["name"].as_str() == Some(field.name.as_str())
+                        && matches!(member["layout"]["kind"].as_str(), Some("scalar" | "opaque"))
+                )
+            && view.nominal_uint_fields.len()
+                == fields.iter().filter(|f| f.nominal.is_some()).count(),
+        "callee return layout mismatch"
+    );
+    for field in fields {
+        if let Some(nominal) = &field.nominal {
+            let ScalarType::UInt(maximum) = ScalarType::parse(&field.ty)? else {
+                bail!("expected a nominal UInt result");
+            };
+            ensure!(
+                view.nominal_uint_fields.iter().any(|identity| identity.path
+                    == std::slice::from_ref(&field.name)
+                    && identity.name == *nominal
+                    && identity.maximum == maximum.to_string()),
+                "callee return nominal type mismatch"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn project(outputs: &[(String, Value)], layout: &[Field]) -> Result<Vec<Value>> {
+    ensure!(outputs.len() == layout.len(), "malformed callee return");
+    outputs
+        .iter()
+        .zip(layout)
+        .map(|((_, value), field)| {
+            let projected = value.cast(&ScalarType::parse(&field.ty)?)?;
+            ensure!(
+                projected.cast(&value.scalar_type())? == *value,
+                "noncanonical callee result"
+            );
+            Ok(projected)
+        })
+        .collect()
 }
 
 impl<'a> PreparedCallee<'a> {
@@ -118,13 +178,34 @@ impl<'a> PreparedCallee<'a> {
                 "duplicate callee argument"
             );
         }
-        ensure!(
-            plan.return_views.is_empty()
-                && plan
-                    .returns
+        let physical: Vec<_> = match (site.group, plan.return_views.as_slice()) {
+            (None, []) => site
+                .returns
+                .iter()
+                .map(|f| (f.name.clone(), f.ty.clone()))
+                .collect(),
+            (Some(name), [view]) => {
+                let fields = site.returns;
+                check_group(view, name, fields)?;
+                view.fields
                     .iter()
-                    .map(|o| (&o.name, &o.ty))
-                    .eq(site.returns.iter().map(|(name, ty)| (name, ty))),
+                    .zip(fields)
+                    .map(|(name, field)| {
+                        let ty = match field.ty.as_str() {
+                            "OpaqueBytes" | "OpaqueString" => field.ty.as_str(),
+                            _ => "Native",
+                        };
+                        (name.clone(), ty.to_owned())
+                    })
+                    .collect()
+            }
+            _ => bail!("callee return layout mismatch"),
+        };
+        ensure!(
+            plan.returns
+                .iter()
+                .map(|o| (&o.name, &o.ty))
+                .eq(physical.iter().map(|(name, ty)| (name, ty))),
             "callee return layout mismatch"
         );
         let circuit = crate::load_circuit(bundle.file(Role::Circuit)?)?;
@@ -138,12 +219,22 @@ impl<'a> PreparedCallee<'a> {
         let execution =
             prepare_with_context(&plan, &inputs, context.clone(), &snapshot.state.parameters)?;
         crate::check(&execution, &circuit)?;
-        decode(execution.returns(), site.returns)?;
+        decode(execution.returns(), &physical)?;
+        let projections = if site.group.is_some() {
+            project(execution.returns(), site.returns)?
+        } else {
+            execution
+                .returns()
+                .iter()
+                .map(|(_, value)| value.clone())
+                .collect()
+        };
         let callee = Callee {
             snapshot,
             context,
             circuit,
             execution,
+            projections,
             opening: nonzero_random(&mut OsRng)?,
             entry,
         };

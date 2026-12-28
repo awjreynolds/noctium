@@ -19,10 +19,12 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Field {
-    name: String,
+pub(super) struct Field {
+    pub(super) name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) nominal: Option<String>,
     #[serde(rename = "type")]
-    ty: String,
+    pub(super) ty: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -31,6 +33,12 @@ struct Layout {
     interface: String,
     method: String,
     parameters: Vec<Field>,
+    #[serde(
+        default,
+        rename = "resultGroup",
+        skip_serializing_if = "Option::is_none"
+    )]
+    result_group: Option<String>,
     returns: Vec<Field>,
 }
 
@@ -59,7 +67,30 @@ impl Site {
                 && !layout.interface.is_empty()
                 && layout.parameters.len() == self.arguments.len()
                 && self.wires.len() == layout.returns.len()
-                && self.wires.len() <= 1
+                && layout
+                    .parameters
+                    .iter()
+                    .all(|field| field.nominal.is_none())
+                && match &layout.result_group {
+                    None =>
+                        self.wires.len() <= 1 && layout.returns.iter().all(|f| f.nominal.is_none()),
+                    Some(group) =>
+                        !group.is_empty()
+                            && (1..=256).contains(&self.wires.len())
+                            && layout.returns.iter().all(|f| !f.name.is_empty())
+                            && layout
+                                .returns
+                                .iter()
+                                .map(|f| &f.name)
+                                .collect::<BTreeSet<_>>()
+                                .len()
+                                == self.wires.len(),
+                }
+                && std::iter::once(&self.opening)
+                    .chain(&self.wires)
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    == self.wires.len() + 1
                 && crate::artifacts::digest(&serde_json::to_vec(layout)?) == self.interface_digest,
             "invalid call continuation"
         );
@@ -237,7 +268,8 @@ pub(super) fn prepare_call(
                 target,
                 method,
                 parameters: &fields(&site.layout.parameters),
-                returns: &fields(&site.layout.returns),
+                returns: &site.layout.returns,
+                group: site.layout.result_group.as_deref(),
             },
             snapshot,
             &expected,
@@ -250,7 +282,7 @@ pub(super) fn prepare_call(
             site.opening,
             json!(field_decimal(checked.communication_commitment_rand)),
         );
-        for (wire, (_, value)) in site.wires.into_iter().zip(checked.execution.returns()) {
+        for (wire, value) in site.wires.into_iter().zip(&callee.projections) {
             additions.0.insert(wire, value.public_json());
         }
         child = Some(material);
