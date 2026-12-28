@@ -41,6 +41,14 @@ class Forms(unittest.TestCase):
                     with self.subTest(name=name, frontend=frontend, index=index):
                         self.assertGreater(len({case[index] for case in cases}), 1)
 
+    def test_right_operands_change_one_at_a_time(self):
+        name = "secp256k1EcdsaVerify( <nlexpr> , <nlexpr> , <nlexpr> , <nlexpr> )"
+        cases = script["assignments"](FORMS[name], "core")
+        right = ("digest", "ks", "ks", "kp")
+        self.assertIn(right, cases)
+        for index in range(4):
+            self.assertIn((*right[:index], "small", *right[index + 1:]), cases)
+
     def test_differences(self):
         before = {"a": [1], "b": [2], "c": [3]}
         after = {"b": [2], "c": [4], "d": [5]}

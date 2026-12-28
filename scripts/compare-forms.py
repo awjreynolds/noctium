@@ -191,6 +191,8 @@ def assignments(parts, frontend):
         head = "call"
     varied = [value for value in values if value not in ALIKE_ONLY]
     right = [base for base in RIGHT.get(head, []) if len(base) == len(holes)]
+    if holes == ["nltype", "nlexpr"]:
+        right.append(["Native", "small"])
     found = [*right, first]
     for value in values if operands else []:
         alike = [value if hole == "nlexpr" else text for hole, text in zip(holes, first)]
