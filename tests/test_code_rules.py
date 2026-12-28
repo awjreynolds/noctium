@@ -1748,6 +1748,8 @@ class KnownHits(unittest.TestCase):
         first = True
         self.assertEqual(raised({"a.py": {"comment": 9}}), [])
         first = False
+        rust = self.root / "scripts/bare-refusals.json"
+        rust.write_text('{"a.rs": {"count": 2, "reason": "needs keys"}}')
         self.known.write_text('{"a.py": {"comment": 2}, "b.py": {"comment": 1}}')
         git("add", ".")
         git("commit", "-m", "b")
@@ -1764,6 +1766,17 @@ class KnownHits(unittest.TestCase):
             [line.partition(": ")[2].partition(".")[0] for line in raised(grown)],
             ["comment 4, 3 at the merge base", "excuse 1, 0 at the merge base"],
         )
+        self.known.write_text("{}")
+        rust.write_text('{"a.rs": {"count": 1}, "b.rs": {"count": 1}}')
+        self.assertEqual(CHECK["raised"](self.root, "main"), [
+            "b.rs: 1 bare Rust refusals, 0 at the merge base."
+        ])
+        rust.write_text('{"a.rs": {"count": 3}}')
+        self.assertEqual(CHECK["raised"](self.root, "main"), [
+            "a.rs: 3 bare Rust refusals, 2 at the merge base."
+        ])
+        rust.write_text('{"a.rs": {"count": 1}}')
+        self.assertEqual(CHECK["raised"](self.root, "main"), [])
         self.known.unlink()
         self.assertEqual(CHECK["raised"](self.root, "main"), [])
 

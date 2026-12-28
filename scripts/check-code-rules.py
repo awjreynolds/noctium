@@ -30,6 +30,7 @@ from code_rules.tools import output, project_hits, ruff_hits, shell_hits, syntax
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = "scripts/check-code-rules.py"
 KNOWN = "scripts/code_rules/known-hits.json"
+RUST_REFUSALS = "scripts/bare-refusals.json"
 SHOWN = 12
 RULES = {
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
@@ -161,6 +162,8 @@ def related_checks(root: Path) -> list[str]:
         done = subprocess.run(command, capture_output=True, text=True, check=False)
         if done.returncode:
             failed += done.stderr.splitlines() or [f"{name} failed without a message"]
+        elif name == "check-bare-refusals.py":
+            print(done.stdout, end="")
     return failed
 
 
@@ -207,6 +210,12 @@ def raised(root: Path, base: str) -> list[str]:
     else:
         diff = output(["git", "diff", "--unified=0", "--no-color", start, "--", "Noctium/*.lean", "runtime/src/*.rs"], root, (0,))
         problems = [f"{file}:{line}: unlisted core documentation" for file, line in new_docs(diff, promises(root))]
+    if output(["git", "ls-tree", "--name-only", start, "--", RUST_REFUSALS], root, (0,)):
+        recorded = json.loads(output(["git", "show", f"{start}:{RUST_REFUSALS}"], root, (0,)))
+        for path, entry in json.loads((root / RUST_REFUSALS).read_text()).items():
+            limit = recorded.get(path, {}).get("count", 0)
+            if entry["count"] > limit:
+                problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)
