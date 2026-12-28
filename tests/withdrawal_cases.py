@@ -176,7 +176,7 @@ class NativeWithdrawals(unittest.TestCase):
         self.assertTrue(WITHDRAWALS.problems("f" * 40, {}, {}, manifest))
 
     def test_merged_correction_pins_the_previous_open_text(self):
-        base = WITHDRAWALS.MERGED_BASE
+        base = "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628"
         old = {"id": "A", "status": "needs evidence", "success": "before", "result": {"revision": "old"}}
         row = {**old, "success": "after"}
         seen, recipes = {"passed": False}, {"commands": {}}
@@ -187,6 +187,10 @@ class NativeWithdrawals(unittest.TestCase):
         self.assertTrue(matches(manifest, base, old, seen, recipes, row, seen, recipes))
         self.assertFalse(matches(manifest, base, row, seen, recipes, row, seen, recipes))
         self.assertFalse(matches(manifest, base, old, seen, recipes, row, {**seen, "passed": True}, recipes))
+        current = WITHDRAWALS.MERGED_BASE
+        manifest["acceptedBaseRevisions"].append(current)
+        self.assertTrue(matches(manifest, current, row, seen, recipes, row, seen, recipes))
+        self.assertFalse(matches(manifest, current, old, seen, recipes, row, seen, recipes))
 
     def test_merged_replay_does_not_repeat_a_stale_reason(self):
         manifest = WITHDRAWALS.load(ROOT)
@@ -398,9 +402,9 @@ class NativeWithdrawals(unittest.TestCase):
                 self.assertEqual(WITHDRAWALS.problems(shared, old, {}, manifest),
                                  ["A: credit loss has no withdrawal entry"])
                 git("update-ref", remote, git("commit-tree", "HEAD^{tree}", "-m", "unrelated"))
-                with self.assertRaises(subprocess.CalledProcessError):
+                with self.assertRaisesRegex(subprocess.CalledProcessError, "merge-base.*returned non-zero exit status 1"):
                     WITHDRAWALS.main_base(root)
                 git("update-ref", remote, anchor)
                 with patch.object(WITHDRAWALS, "MERGED_BASE", shared):
-                    with self.assertRaises(subprocess.CalledProcessError):
+                    with self.assertRaisesRegex(subprocess.CalledProcessError, "merge-base.*returned non-zero exit status 1"):
                         WITHDRAWALS.main_base(root)

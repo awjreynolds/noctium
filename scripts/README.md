@@ -16,7 +16,7 @@ A person needs these. Most of the rest runs in CI or keeps evidence records.
 | [`preview/`](preview/README.md) | Wallet checks |
 | `release/` | The archive for users |
 | `code_rules/`, `record-pins/`, `compact-reference/` | Data and code for the checks |
-| `check-*`, `LanguageKinds.lean`, `language_coverage.py`, `compare-compiler.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*` | Checks and reports |
+| `impact.py`, `check-*`, `LanguageKinds.lean`, `language_coverage.py`, `compare-compiler.py`, `list-*`, `count-*`, `review-*`, `review_*`, `offline_cost.*`, `run-*`, `summarize-*`, `bare-*`, `query-*`, `inventory-*` | Checks and reports |
 | `replay-*`, `record*`, `refresh-*`, `regenerate-*`, `evidence*`, `live*`, `native_*`, `pending_evidence.py`, `reconcile_pending.py`, `proof_*` | Evidence records |
 | `project*`, `Project*.lean`, `Brief.json`, `rehearse-*` | Parts of the `noctium` command and its trial |
 | `build-site.py`, `noctium-dev-env.sh`, `cargo*`, `compiler_identity.py`, `execution_identity.py`, `run_identity.py`, `midnight_targets.py`, `development_chain.py`, `compact_tools.py`, `proving_parameters.py`, `paused*`, `factory-queue-snapshot.py`, `prune-local-lake-cache.py`, `ledger_workers.py`, `lean-mutations.py`, `rust_test_inventory.py`, `started_by.py`, `claim_fixtures.py` | Build, versions and shared code |

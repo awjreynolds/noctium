@@ -501,7 +501,7 @@
 "runtime/src/ledger_schema/trees.rs": {"comment": 4, "private-doc": 2},
 "runtime/src/ledger_schema/writes.rs": {"private-doc": 6},
 "runtime/src/lib.rs": {"comment": 1},
-"runtime/src/localnet/coin_claims_test.rs": {"oversized-file": 68680},
+"runtime/src/localnet/coin_claims_test.rs": {"oversized-file": 68596},
 "runtime/src/localnet/headers.rs": {"private-doc": 2},
 "runtime/src/localnet/image.rs": {"panic": 3},
 "runtime/src/localnet/inclusion.rs": {"comment": 3, "private-doc": 28},

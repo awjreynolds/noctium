@@ -107,7 +107,9 @@ def correction_matches(manifest, base, old, observed, previous_recipes, row, see
     if base == manifest["baseRevision"]:
         expected = item["baseSha256"]
     elif merged(base, manifest):
-        expected = item.get("mergedSha256", item["correctedSha256"])
+        expected = item["correctedSha256"]
+        if base == "f06ae8c13d3495653ae08eeed4f8b4d13ddc1628":
+            expected = item.get("mergedSha256", expected)
         old = published_row(old)
     elif base == HOST_BASE and base in manifest["acceptedBaseRevisions"]:
         expected = item.get("publishedSha256", item["baseSha256"])
