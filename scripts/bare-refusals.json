@@ -35,10 +35,6 @@
   "count": 1,
   "reason": "Production branch marks a failed preparation step."
  },
- "runtime/src/localnet.rs": {
-  "count": 8,
-  "reason": "Overlaps codex/batch20-client-answers."
- },
  "runtime/src/localnet/layout_migration_test.rs": {
   "count": 1,
   "reason": "Requires pinned K9 bundles and an interrupted funded layout migration."
@@ -50,6 +46,10 @@
  "runtime/src/localnet/tagged_recipient_collision_test.rs": {
   "count": 1,
   "reason": "The policy check is a branch in the funded ledger adapter, not a refusal assertion."
+ },
+ "runtime/src/localnet/tests.rs": {
+  "count": 8,
+  "reason": "Overlaps codex/batch20-client-answers."
  },
  "runtime/src/localnet_store.rs": {
   "count": 9,

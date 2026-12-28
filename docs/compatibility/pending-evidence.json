@@ -1,5 +1,5 @@
 {
-  "sources": "ee16ef00f1c75edec980e51550e7e9c4567963ae6fe66908f200a4b43996400b",
+  "sources": "f0d9f97426b7a52b83b213ca94c197e56e69698f710446a5f4e0532eb3e65ab0",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -863,7 +863,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "66bb1a7aac99af69726c43892c21352ab0422e0c50827f2e3e93985ad59ac4c4"
+      "digest": "cc2d3d45a36d7b7061e144cffadba005cbc3183eb18052334d2cd7dcee52837b"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
@@ -2081,7 +2081,13 @@
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "bcb9ecde1bba507485500cae722b279c82766b2ade798924febaf9970e261402"
+      "digest": "0103500929c6028ef88ae0861b7a77108d553c46f7c4452b407e88c81e5a9bcb"
+    },
+    {
+      "record": "runtime/src/localnet/tests.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "6646a2f579d608dcc4a7a4936d4d44f9e5e9b222e0d0059f6dbc2de851b8a0f8"
     },
     {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
@@ -2669,7 +2675,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "2484d99d7f25398a76858fc34d5a4f8db9408bf130755ae92a59fd1136aa3b82"
+      "digest": "14651ffbbf5c05ade8d052b54065475cefe56d8508e4cf6043d36244a5f15676"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -2681,7 +2687,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "8f9b775254c58cfa9da594691bce8c67472d4f86f9ec0678e1b109aa06301a22"
+      "digest": "accacc2f2982d3397944e97bf89826f04f910aa7ac08358e7d6157f7cbfb6e9f"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

@@ -352,6 +352,7 @@
     "runtime/src/localnet/aggregate_state_test.rs",
     "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
     "runtime/src/localnet/staged_upgrade_node.rs",
+    "runtime/src/localnet/tests.rs",
     "runtime/src/localnet_ffi.rs",
     "runtime/src/proof.rs",
     "runtime/src/proof/ir_maintenance.rs",

@@ -7,7 +7,7 @@ sibling module directory. The client uses `examples/native_client.rs`.
 
 | Program | Runs | Source of the reads |
 | --- | ---: | --- |
-| `--lib` | 48 | `src/localnet.rs` and its included tests load bundles, manifest pins and parameters. `localnet/live_contract.rs` resolves each entry. The historic Merkle test also gets generated Compact output. |
+| `--lib` | 48 | `src/localnet/tests.rs` and its included tests load bundles, manifest pins and parameters. `localnet/live_contract.rs` resolves each entry. The historic Merkle test also gets generated Compact output. |
 | `native_composition` | 8 | `tests/native_composition.rs` loads bundles and emitted typed reference files. Its owner workers read keys and parameters in `native_composition/owner.rs`. |
 | `native_client` | 4 | `run` reads the generated configuration, private settings, bundle, journal and parameters. The driver creates the settings and journal location for each run. |
 | `deployment_audit` | 1 | `revisions` and `committed_compiler_digest` query Git and the compiler identity script. The test and `examples/claim_deployment/mod.rs` use the two bundles, source, ABI header, parameters and files created in the work directory. |
@@ -36,7 +36,7 @@ these tests appear in the funded selection. An observed read still fails
 unless declared. Direct Rust includes always count, even in unselected
 tests of the same binary.
 
-R7-c2 supplies the Compact catalog and flag branch bytes in src/localnet.rs
+R7-c2 supplies the Compact catalog and flag branch bytes in src/localnet/tests.rs
 and serialization bytes in src/control.rs. R5 supplies scalar witness states.
 Within R9b the helper receipt precedes its indexer check, whose Node driver
 reads the helper receipt and the Lean source. Graph validation checks the

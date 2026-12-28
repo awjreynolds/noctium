@@ -2566,7 +2566,7 @@
         "tests/SealedMapConstructor.lean",
         "tests/compact/sealed-map-constructor.mjs",
         "runtime/tests/sealed_map_constructor.rs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "tests/SealedRootCounterListConstructor.lean",
         "tests/compact/sealed-counter-list-constructor.mjs",
         "runtime/tests/sealed_counter_list_constructor.rs",
@@ -2599,7 +2599,7 @@
         "docs/development/sealed-nested-bytes40-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::funded_record_constructor_deploys_and_reads_initialized_state", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::funded_record_constructor_deploys_and_reads_initialized_state", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same", "note": "Compact 0.38.0 also refuses operations in a constructor that need an existing contract. C-STATE-CONSTRUCTOR-REFUSALS names them."}
     },
     {
@@ -2632,7 +2632,7 @@
         "tests/SealedMapConstructor.lean",
         "tests/compact/sealed-map-constructor.mjs",
         "runtime/tests/sealed_map_constructor.rs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "tests/SealedRootCounterListConstructor.lean",
         "tests/compact/sealed-counter-list-constructor.mjs",
         "runtime/tests/sealed_counter_list_constructor.rs",
@@ -2655,7 +2655,7 @@
         "docs/development/sealed-nested-bytes40-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same", "note": "Compact 0.38.0 also refuses a write to a sealed field inside a tuple, a vector, map, fold or a for loop. No program compares this."}
     },
     {
@@ -3542,13 +3542,13 @@
         "runtime/tests/native_block_time.rs",
         "docs/development/native-block-time-localnet-receipt.json",
         "docs/development/native-contract.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "tests/StrictBlockTimeCall.lean",
         "tests/compact/strict-block-time-call.mjs",
         "runtime/tests/native_strict_block_time_call.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -3571,13 +3571,13 @@
         "runtime/tests/native_block_time.rs",
         "docs/development/native-block-time-localnet-receipt.json",
         "docs/development/native-contract.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "tests/StrictBlockTimeCall.lean",
         "tests/compact/strict-block-time-call.mjs",
         "runtime/tests/native_strict_block_time_call.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4035,12 +4035,12 @@
         "runtime/tests/native_contract_address.rs",
         "docs/development/native-contract.md",
         "docs/development/native-contract-address-localnet-receipt.json",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "tests/DistinctCallerSelf.lean",
         "runtime/tests/distinct_caller_self.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::kernel_self_uses_target_address_and_skips_state_when_inactive", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::kernel_self_uses_target_address_and_skips_state_when_inactive", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4149,7 +4149,7 @@
         "tests/compact/cell-reset.mjs",
         "runtime/tests/native_cell_reset.rs",
         "docs/development/native-cell-reset-localnet-receipt.json",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-contract.md",
         "tests/FlatRecordCellReset.lean",
         "tests/compact/flat-record-cell-reset.mjs",
@@ -4329,7 +4329,7 @@
         "tests/compact/CounterAmounts.compact",
         "tests/compact/counter-amounts.mjs",
         "docs/development/native-counter.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-counter-amounts-localnet-receipt.json"
       ],
       "conformanceContexts": ["nested-underflow-after-valid-root"],
@@ -4351,7 +4351,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4376,11 +4376,11 @@
         "tests/compact/CounterAmounts.compact",
         "tests/compact/counter-amounts.mjs",
         "docs/development/native-counter.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-counter-amounts-localnet-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::counter_amounts_finalize_dynamic_updates_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4402,12 +4402,12 @@
         "tests/compact/CounterCompare.compact",
         "runtime/tests/counter_compare.rs",
         "tests/compact/counter-compare.mjs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-counter-compare-localnet-receipt.json",
         "docs/development/native-counter.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_comparison_finalizes_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::counter_comparison_finalizes_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4431,13 +4431,13 @@
         "runtime/tests/counter_maximum_snapshot_ffi.rs",
         "tests/compact/native-counter.mjs",
         "runtime/tests/fixtures/native-counter-snapshot/compact-0.38.0.json",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-counter-read-reset-localnet-receipt.json",
         "docs/development/native-counter.md"
       ],
       "pausedHosts": {"statement": "Swift Counter snapshot reads", "status": "paused", "evidence": ["sdk/swift/Sources/Noctium/LedgerSnapshot.swift", "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift", "docs/development/swift-counter-snapshot-receipt.json"], "receiptTarget": "midnight-ledger-10-zkir-4.0.0-rc.2"},
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4458,7 +4458,7 @@
         "tests/NativeCounter.lean",
         "runtime/tests/native_counter.rs",
         "tests/compact/native-counter.mjs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-counter-read-reset-localnet-receipt.json",
         "docs/development/native-counter.md",
         "tests/CounterResetIncrement.lean",
@@ -4467,7 +4467,7 @@
         "runtime/tests/counter_reset_increment.rs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::counter_reads_and_resets_finalize_on_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4512,11 +4512,11 @@
         "docs/development/native-set-localnet-receipt.json",
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4569,11 +4569,11 @@
         "tests/compact/native-set.mjs",
         "runtime/tests/native_set.rs",
         "docs/development/native-contract.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4618,11 +4618,11 @@
         "docs/development/native-contract.md",
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4661,7 +4661,7 @@
         "docs/development/native-contract.md",
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-set-funded-operations-receipt.json"
       ],
       "conformanceContexts": ["positional-vector-field-endpoint"],
@@ -4683,7 +4683,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4715,11 +4715,11 @@
         "docs/development/native-contract.md",
         "tests/ForeignKeys.lean",
         "runtime/tests/foreign_keys.rs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4759,11 +4759,11 @@
         "tests/compact/native-set.mjs",
         "runtime/tests/native_set.rs",
         "docs/development/native-contract.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-set-funded-operations-receipt.json"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_sets_finalize_on_funded_ledger", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -4824,7 +4824,7 @@
         "tests/compact/root-fixed-byte-record-map.mjs",
         "runtime/tests/root_fixed_byte_record_map.rs",
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "runtime/src/localnet/record_map_updates.rs",
         "tests/modules/GenericRecordMap.lean",
         "tests/compact/generic-record-map.mjs",
@@ -4947,7 +4947,7 @@
         "tests/compact/native-map-default.mjs",
         "tests/compact/typed-merkle-leaves.mjs",
         "runtime/tests/native_map_default.rs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/native-map-default-localnet-receipt.json",
         "tests/NativeMapList.lean",
         "runtime/tests/native_map_list.rs",
@@ -4978,7 +4978,7 @@
         }
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_map_default_inserts_and_preserves_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_map_default_inserts_and_preserves_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5009,7 +5009,7 @@
         "tests/compact/nested-map-size.mjs",
         "runtime/tests/nested_scalar_map_size_abi.rs",
         "docs/development/native-client-abi.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "runtime/src/localnet/record_map_updates.rs",
         "tests/RecordMapCollections.lean",
         "runtime/tests/structured_maps.rs",
@@ -5054,7 +5054,7 @@
         "runtime/tests/root_fixed_byte_record_map.rs",
         "runtime/tests/root_fixed_byte_record_map_lookup_abi.rs",
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "runtime/src/localnet/record_map_updates.rs",
         "tests/modules/GenericRecordMap.lean",
         "tests/compact/generic-record-map.mjs",
@@ -5155,7 +5155,7 @@
         "tests/compact/root-fixed-byte-record-map.mjs",
         "runtime/tests/root_fixed_byte_record_map.rs",
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "runtime/src/localnet/record_map_updates.rs",
         "tests/VectorMapKeys.lean",
         "tests/compact/vector-map-keys.mjs",
@@ -5233,7 +5233,7 @@
         "tests/compact/root-fixed-byte-record-map.mjs",
         "runtime/tests/root_fixed_byte_record_map.rs",
         "docs/development/root-fixed-byte-record-valued-map-localnet-receipt.json",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "tests/VectorMapRecordValues.lean",
         "tests/compact/vector-map-record-values.mjs",
         "runtime/tests/vector_map_record_values.rs",
@@ -5251,7 +5251,7 @@
         "tests/NativeMapRemove.lean",
         "runtime/tests/native_map_remove.rs",
         "tests/compact/native-map-remove.mjs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "docs/development/nested-map-remove-localnet-receipt.json",
         "docs/development/native-map-remove.md",
         "tests/ForeignKeys.lean",
@@ -5277,7 +5277,7 @@
         "tests/compact/nested-two-parent-record-key-values.mjs"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::nested_map_remove_finalizes_and_preserves_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::nested_map_remove_finalizes_and_preserves_siblings", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -5307,7 +5307,7 @@
         "runtime/tests/native_map_default.rs",
         "tests/NativeMapReset.lean",
         "tests/compact/native-map-reset.mjs",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "runtime/src/localnet/record_map_updates.rs",
         "docs/development/native-map-reset-localnet-receipt.json",
         "docs/development/nested-map-reset-localnet-receipt.json",
@@ -5355,7 +5355,7 @@
         "runtime/tests/nested_two_parent_record_map_size_abi.rs",
         "tests/compact/native-collection-pages.mjs",
         "docs/development/native-client-abi.md",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "runtime/src/localnet/record_map_updates.rs",
         "tests/RecordMapCollections.lean",
         "runtime/tests/structured_maps.rs",
@@ -10202,7 +10202,7 @@
         "ABI"
       ],
       "observedEvidence": [
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "Noctium/Frontend/Core.lean",
         "Noctium/Backend/Impact.lean",
         "Noctium/Semantics.lean",
@@ -10215,7 +10215,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10235,7 +10235,7 @@
         "ABI"
       ],
       "observedEvidence": [
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "Noctium/Frontend/Core.lean",
         "Noctium/Backend/Impact.lean",
         "Noctium/Semantics.lean",
@@ -10249,7 +10249,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10269,7 +10269,7 @@
         "ABI"
       ],
       "observedEvidence": [
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "Noctium/Frontend/Core.lean",
         "Noctium/Backend/Impact.lean",
         "Noctium/Semantics.lean",
@@ -10282,7 +10282,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
@@ -10302,7 +10302,7 @@
         "ABI"
       ],
       "observedEvidence": [
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/tests.rs",
         "Noctium/Frontend/Core.lean",
         "Noctium/Backend/Impact.lean",
         "Noctium/Semantics.lean",
@@ -10316,7 +10316,7 @@
         "docs/development/native-contract.md"
       ],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
+      "compared": {"compact": "generated-javascript", "noctium": "proof", "proofTest": "runtime/src/localnet/tests.rs::native_block_time_strict_edges_finalize_without_state_changes", "ledgerTargets": [], "ledgerCall": "cited-program"},
       "compactRun": {"result": "same"}
     },
     {
