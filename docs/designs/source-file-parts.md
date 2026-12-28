@@ -23,17 +23,21 @@ A number is the first line of a piece. The piece ends before the next number, wh
 - GuardedEffects (activity and the loop over effects): 1537, 2056, 2836
 - Lowering (whole plan and its JSON): 16, 111, 1104, 2678, 3039, 3287
 
-**`Noctium/Compiler.lean`** (step A0a) → modules in the namespace `Noctium.Compiler`
+**`Noctium/Compiler.lean`** (step A0a, done by Night 205's printer move). A proposal for its files, in the namespace `Noctium.Compiler`:
 
-- OperationJson, 43 KB: 18 to 686. Exposes 7 names
-- StateJson, 21 KB: 687 to 1089. Imports OperationJson. Exposes 8 names
-- PlanJson, 12 KB: 1220 to 1221 and 1229 to 1447, together with Night 205's printer. Exposes 6 names
+- OperationJson, 43 KB: 1 to 686. Exposes 7 names
+- StateJson, 21 KB: 687 to 1090. Imports OperationJson. Exposes 8 names
+- PlanJson, 12 KB: 1229 to 1447. Exposes 6 names
+- One line from outside these ranges must come along: `artifactName`, 1220. The file names in 1229 to 1233 use it, and `compileArtifacts` uses them, so leaving it behind makes a circle
+
+Nobody divides 1091 to 1227 otherwise, nor 1448 to 1513 and 1515 to 1769. Steps A0b to A3 rewrite them.
 
 **`Noctium/Backend/Zkir.lean`** (row 15) → `Noctium/Backend/Zkir/`, internal
 
-- State: 1 to 331 without what is named below, but with `instruction` 150
-- JsonRows: 333, 349, 676 to 695, 821 to 863, 1052 to 1073, 2532 to 2540
-- ScalarsAndCurves: 352 to 1390, 1627 to 1670
+- LowerState: 154 to 183 without `fieldImmediate`, and `LowerM` 331
+- JsonRows: 18 to 24, 150 to 151, 187 to 195, 333 to 335, 349 to 351, 676 to 695, 821 to 863, 1052 to 1073, 2532 to 2540. Steps B3 and B4 delete this file
+- Steps: the rest of 1 to 413
+- ScalarsAndCurves: 414 to 1390, 1627 to 1670
 - Bytes: 1391 to 1626, 1671 to 2200
 - ForeignValues: 2201 to 2499
 - Expressions: 2500 to 3553
@@ -49,11 +53,53 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 - `Helpers.lean`: Program 12 to 535
 - `Witness/Semantics.lean`: StageErasure 10 to 435. BoundaryExamples 6132 to the end
 
-**The other listed files, 50 to 154 KB** are not measured for coupling. They divide only when somebody must add to one, with the three tests of the design. Good candidates by subject: the feature tests in Rust and Python, and the jobs of `ci.yml`.
+## Proposals for the other listed Lean files
+
+**Not verified.** A script chose cuts between declarations, in the present order, with parts up to 45 KB and the fewest exposed names. It knows nothing about subjects, so whoever divides a file names the parts and may move a cut. Do this when somebody has to add to the file, not before.
+
+| File | KB | First line of each part (KB) | Private names exposed |
+| --- | --- | --- | --- |
+| `Noctium/Semantics.lean` | 153 | 1 (15) · 328 (45) · 1166 (2) · 1219 (45) · 2012 (45) · 2842 (1) | 19 |
+| `proofs/ConfidentialTokenTransferConservation.lean` | 114 | 1 (25) · 551 (44) · 1437 (44) | 9 |
+| `Noctium/Modules.lean` | 110 | 1 (34) · 801 (35) · 1429 (41) | 22 |
+| `proofs/EffectCallWalk.lean` | 99 | 1 (30) · 663 (37) · 1391 (32) | 7 |
+| `Noctium/Verification/GuardedScalarWitnessAssembly.lean` | 97 | 1 (25) · 504 (45) · 1263 (29) | 12 |
+| `Noctium/Verification/RangeDedupAcceptedArray.lean` | 94 | 1 (45) · 849 (43) · 1621 (5) | 2 |
+| `Noctium/Verification/GenericStateCircuitParts.lean` | 93 | 1 (29) · 560 (42) · 1313 (22) | 13 |
+| `Noctium/Verification/GenericStateExpressionScope.lean` | 91 | 1 (3) · 85 (88) · 1480 (1) | 6 |
+| `Noctium/Verification/ReuseNarrow.lean` | 83 | 1 (43) · 896 (40) | 9 |
+| `Noctium/Backend/NativeProducer.lean` | 81 | 1 (6) · 143 (45) · 988 (31) | 16 |
+| `proofs/ConfidentialTokenNativeExpression.lean` | 79 | 1 (33) · 692 (45) | 17 |
+| `proofs/EffectCallEffects.lean` | 78 | 1 (19) · 403 (45) · 1233 (14) | 1 |
+| `Noctium/Helpers/Specialization.lean` | 78 | 1 (24) · 542 (42) · 1322 (12) | 12 |
+| `Noctium/Verification/GenericStateEncoding.lean` | 68 | 1 (21) · 473 (45) · 1397 (2) | 1 |
+| `proofs/ConfidentialTokenTransferLedger.lean` | 63 | 1 (35) · 732 (29) | 16 |
+| `Noctium/Backend/NativeMeaning.lean` | 61 | 1 (18) · 394 (43) | 2 |
+| `Noctium/Verification/ScalarCircuit.lean` | 60 | 1 (3) · 62 (44) · 869 (14) | 8 |
+| `proofs/EffectCallSource.lean` | 60 | 1 (45) · 1002 (16) | 0 |
+| `examples/openzeppelin/ConfidentialToken.lean` | 59 | 1 (2) | 0 |
+| `proofs/JournalLifecycle.lean` | 58 | 1 (16) · 398 (42) | 5 |
+| `Noctium/Verification/ReuseSites.lean` | 58 | 1 (21) · 411 (37) | 0 |
+| `Noctium/Backend/RangeDedup.lean` | 58 | 1 (32) · 659 (26) | 4 |
+| `proofs/ConfidentialTokenMintAccountFrame.lean` | 56 | 1 (11) · 237 (45) | 11 |
+| `Noctium/Verification/RangeDedup.lean` | 55 | 1 (39) · 714 (17) | 4 |
+| `Noctium/Verification/ScalarNormalization.lean` | 54 | 1 (11) · 210 (43) | 0 |
+| `proofs/EffectCallAgree.lean` | 53 | 1 (6) · 158 (44) · 935 (3) | 0 |
+| `proofs/ConfidentialTokenMintProcessorSound.lean` | 53 | 1 (44) · 905 (8) | 0 |
+| `tests/CompositionInventory.lean` | 51 | 1 (45) · 887 (6) | 0 |
+| `Noctium/Verification/ScalarValidationNativeDefinitions.lean` | 50 | 1 (43) · 882 (7) | 1 |
+| `tests/NominalUInt.lean` | 50 | 1 (43) | 0 |
+
+- `Noctium/Semantics.lean` waits for step S, the public interface. Divide it with S or after it.
+- `NativeProducer.lean`: `validateInstruction` (485 to 987) gets a file of its own before step B5. `RangeDedup.lean` divides by pass.
+- `GenericStateExpressionScope.lean` holds one theorem of 88 KB. Only a new proof makes it smaller.
+- The script does not read contract source. `ConfidentialToken.lean` and `NominalUInt.lean` divide by entry and by feature.
+
+**Not Lean.** 24 Rust files: the three designs cover the large ones, and the others divide by the feature they test. 11 Python, 2 JavaScript, 1 C++ and 1 shell file: by test class or by step of the script. `ci.yml`: reusable workflows. `noctium_native.h` belongs to a paused host.
 
 ## What makes a move hard
 
-- **Private names.** Lean ties a private name to its module. `open_lowering` gives 40 names of `Zkir.lean` to 37 files through [one module name](../../Noctium/Verification/ReuseAccess.lean), and `open_source` does so for one name of `IR.lean`. `open_source` must point to `IR.FabHashLayout`.
+- **Private names.** Lean ties a private name to its module. `open_lowering` gives 72 names of `Zkir.lean` to 37 files through [one module name](../../Noctium/Verification/ReuseAccess.lean), and `open_source` does so for one name of `IR.lean`. `open_source` must point to `IR.FabHashLayout`.
 - **Recursion and syntax.** A mutual block moves whole. Syntax must be imported before a file can quote it. Options, `open` lines and `set_option … in` do not cross files.
 - **Rust tests.** They move to child modules, which may use private items of the parent. Their paths get one more segment, and `runtime-suites.json`, `native-row-checks.txt` and scripts name them.
 - **The evidence register.** 83 files name one of the 16 largest files. Update `known-hits.json`, `bare-refusals.json`, `core-promises.txt`, `runtime-suites.json`, the feature matrices and `reviewed-inputs.json`. Hashes in records of past runs stay. The compiler digest covers all of `Noctium/`, so **every Lean move makes the evidence stale although the output is the same**. Do them in one batch.
