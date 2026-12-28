@@ -1,5 +1,5 @@
 {
-  "sources": "5540cdb89c9371916a2258e47163a92fd8f5262f5ba09004bac121765da9325f",
+  "sources": "d1b7023d8e62b66c007ac5c894aa40b664d73d54319b30a68fda77e271abdd99",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2681,7 +2681,7 @@
     {
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
-      "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
+      "reason": "Review the restricted Rust visibility counts and the relocated native FFI hits.",
       "digest": "b952f8ab5eff450518090ea8e64b934fed24dafe0ec569a8013e308e24aa61b7"
     },
     {
@@ -2885,8 +2885,8 @@
     {
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
-      "reason": "held source awaits reading",
-      "digest": "b32034737b4e619cd6e77e04f50002a6a17681c6cbe31678ad2225f7db35b60b"
+      "reason": "R6-i0 review pending for the split native FFI modules and their 16 candidate hashes.",
+      "digest": "fcf25f91ef4487996ec4821de7591219cff165e95588a885edb4b202903b5cf5"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
