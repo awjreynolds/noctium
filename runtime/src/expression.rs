@@ -1,3 +1,4 @@
+pub(crate) mod evaluate;
 use crate::value::Value;
 use serde::Deserialize;
 use serde_json::Value as Json;

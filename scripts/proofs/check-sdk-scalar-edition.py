@@ -44,6 +44,7 @@ SUPPLEMENT = (
     "sdk/typescript/src/transaction-host.ts",
     "runtime/tests/witness_checker.rs", "runtime/src/lib.rs",
     "runtime/src/expression.rs",
+    "runtime/src/expression/evaluate.rs",
     "runtime/src/opaque_bytes_codec_tests.rs",
     "runtime/src/packed_return_view_tests.rs",
     "runtime/src/primitives.rs",
