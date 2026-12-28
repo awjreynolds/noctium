@@ -65,3 +65,12 @@ private def encoded (value : Aligned) : Option Lean.Json :=
   some (Lean.toJson ([[], [254, 1]] : List (List Nat)))
 #guard encoded (.bytes 3 (.bytesLiteral 3 [7, 0, 8])) ==
   (Lean.Json.parse "{\"value\":[[7,0,8]],\"alignment\":[{\"tag\":\"atom\",\"value\":{\"tag\":\"bytes\",\"length\":3}}]}").toOption
+
+#guard evaluatedGroups [.checkpoint, .listReset 1 [], .mapRemove 7 [], .dup] ==
+  some [[0xff], [0x10, 1, 1, 1, 1], [0x11, 51, 0, 0, 1, 1, 8, 0], [0x91], [0x30]]
+
+#guard
+  let ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "hash"}
+  let plan : Plan := {operations := [.checkpoint, .listReset 1 [], .mapRemove 7 [], .dup]}
+  (plan.fields.mapM fun (field : Scalar) => field.eval ctx []).toOption ==
+    some [0xff, 0x10, 1, 1, 1, 1, 0x11, 51, 0, 0, 1, 1, 8, 0, 0x91, 0x30]

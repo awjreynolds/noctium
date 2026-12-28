@@ -532,6 +532,7 @@ theorem evalOp_fields_exact (ctx : EvalContext) (env : EvalEnv)
         evalFields_slotKey ctx env slot modulus slotBound]
       rfl
     have keyFields := evalAligned_fields_exact ctx env key supported fits modulus
+    simp only [Impact.Op.fields, Impact.Op.fieldGroups, List.flatten_singleton]
     change evalFields ctx env
         (([.native 0x51] ++ (Impact.slotKey slot).fields) ++ key.fields) =
       (evalOp ctx env (.mapIndex slot key)).map NativeState.Op.fields
@@ -546,6 +547,7 @@ theorem evalOp_fields_exact (ctx : EvalContext) (env : EvalEnv)
       cases storage <;> decide
     have alignedFields := evalAligned_fields_exact ctx env value
       alignedSupported fits modulus
+    simp only [Impact.Op.fields, Impact.Op.fieldGroups, List.flatten_singleton]
     change evalFields ctx env
       (.native (if storage then 0x11 else 0x10) :: .native 1 :: value.fields) =
         (evalOp ctx env (.push value storage)).map NativeState.Op.fields
@@ -565,6 +567,7 @@ theorem evalOp_fields_exact (ctx : EvalContext) (env : EvalEnv)
       simpa [ScalarOperation] using supported
     have alignedFields := evalAligned_fields_exact ctx env value
       alignedSupported fits modulus
+    simp only [Impact.Op.fields, Impact.Op.fieldGroups, List.flatten_singleton]
     change evalFields ctx env (.native 0x0c :: value.fields) =
       (evalOp ctx env (.popeq value)).map NativeState.Op.fields
     rw [evalFields_literal_cons ctx env 0x0c _ modulus (by decide)]

@@ -65,9 +65,9 @@ theorem lower_field_admission (state : List StateDecl) (entry : Entrypoint)
     plan_native_literals_checked plan entry checked n
       (List.mem_flatMap.mpr ⟨operation, present, member⟩)
   cases operation <;> simp only [GenericStateOps.FieldAdmitted]
-  · exact bound _ (by simp [Impact.Op.fields, Impact.Aligned.fields])
-  · exact bound _ (by simp [Impact.Op.fields, Impact.Aligned.fields])
-  · exact bound _ (by simp [Impact.Op.fields])
+  · exact bound _ (by simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields])
+  · exact bound _ (by simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields])
+  · exact bound _ (by simp [Impact.Op.fields, Impact.Op.fieldGroups])
   all_goals trivial
 
 /-- The accepted Impact plan orders the exact serialized scalar fields and

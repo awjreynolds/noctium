@@ -66,7 +66,7 @@ theorem admitsScalarPlan_single_groups {keyWidth : Nat → Option Nat} {plan : I
   have projects := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp checked).1).1
   cases projected : project? op with
   | none => simp [projected] at projects
-  | some wire => cases project?_sound projected <;> simp [Impact.Op.fieldGroups]
+  | some wire => cases project?_sound projected <;> simp [Impact.Op.fieldGroups, Impact.Op.fields]
 
 private theorem guard_mem_of_at (plan : Impact.Plan) (index : Nat) (guard : Expr .bool)
     (selected : plan.activityGuards[index]?.getD none = some guard) :

@@ -146,14 +146,14 @@ private theorem requireAbsent_suffix_admitted (slot : Nat) (keyTy : Ty)
     (by simp [GenericStateOps.ScalarOperation])
     (by
       intro field fieldMember
-      simp only [Impact.Op.fields, List.mem_singleton] at fieldMember
+      simp only [Impact.Op.fields, Impact.Op.fieldGroups, List.flatten_singleton, List.mem_singleton] at fieldMember
       subst field
       exact ScalarExpression.native 0x18)
   have popeq : AdmittedOps [.popeq (.bit false)] := singleton_admitted
     (.popeq (.bit false))
     (by simp [GenericStateOps.ScalarOperation, GenericStateOps.ScalarAligned])
     (by
-      simpa [Impact.Op.fields, Impact.Aligned.fields] using
+      simpa [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields] using
         ScalarCellOperationAdmission.native_prefix_expression_admitted
           [0x0c, 1, 1] (.native 0) (ScalarExpression.native 0))
   have nil : AdmittedOps [] := by

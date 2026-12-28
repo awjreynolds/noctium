@@ -35,7 +35,7 @@ private theorem native_validation_bound (types : TypeEnv) (value : Nat)
 private theorem scalarOperation_groups_singleton {operation : Impact.Op}
     (supported : ScalarOperation operation) :
     operation.fieldGroups = [operation.fields] := by
-  cases operation <;> simp_all [ScalarOperation, Impact.Op.fieldGroups]
+  cases operation <;> simp_all [ScalarOperation, Impact.Op.fieldGroups, Impact.Op.fields]
 
 private theorem grouped_fields_evaluate_of_fields
     (ctx : EvalContext) (env : EvalEnv) (operation : Impact.Op)
@@ -71,17 +71,17 @@ private theorem operation_field_admitted_of_validated (types : TypeEnv)
   | index slot pushPath =>
     have slotMember : (Expr.native slot : Impact.Scalar) ∈
         (Impact.Op.index slot pushPath).fields := by
-      simp [Impact.Op.fields, Impact.Aligned.fields]
+      simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields]
     exact native_validation_bound types slot (valid (.native slot) slotMember)
   | mapIndex slot key =>
     have slotMember : (Expr.native slot : Impact.Scalar) ∈
         (Impact.Op.mapIndex slot key).fields := by
-      simp [Impact.Op.fields, Impact.Aligned.fields]
+      simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields]
     exact native_validation_bound types slot (valid (.native slot) slotMember)
   | insert levels =>
     have opcodeMember : (Expr.native (0x90 + levels) : Impact.Scalar) ∈
         (Impact.Op.insert levels).fields := by
-      simp [Impact.Op.fields]
+      simp [Impact.Op.fields, Impact.Op.fieldGroups]
     exact native_validation_bound types (0x90 + levels)
       (valid (.native (0x90 + levels)) opcodeMember)
   | _ => simp [GenericStateOps.FieldAdmitted]

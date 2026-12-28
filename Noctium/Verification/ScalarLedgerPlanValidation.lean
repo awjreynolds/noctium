@@ -23,24 +23,7 @@ private theorem validateConstraints_members {caps : Capabilities} {types : TypeE
       · exact ih valid found member
 
 theorem Op.fieldGroups_flatten_eq_fields (operation : Impact.Op) :
-    operation.fieldGroups.flatten = operation.fields := by
-  cases operation <;>
-    simp [Impact.Op.fieldGroups, Impact.Op.fields] <;>
-    try rfl
-  case listReset slot keys =>
-    cases keys with
-    | nil => rfl
-    | cons key rest =>
-      cases last : (key :: rest).getLast? with
-      | none => simp [last]
-      | some finalKey => simp [last]
-  case mapRemove slot keys =>
-    cases keys with
-    | nil => rfl
-    | cons key rest =>
-      cases last : (key :: rest).getLast? with
-      | none => simp
-      | some finalKey => simp
+    operation.fieldGroups.flatten = operation.fields := rfl
 
 /-- Every source guard in a plan returned by production lowering passed the
 same crypto-capability validation used by Impact plan validation. -/

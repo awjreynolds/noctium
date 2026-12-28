@@ -136,7 +136,7 @@ theorem collectOperations_group_widths (span : SourceSpan)
 theorem fieldGroups_eq_singleton {operation : Impact.Op}
     (supported : GenericStateOps.ScalarOperation operation) :
     operation.fieldGroups = [operation.fields] := by
-  cases operation <;> simp_all [GenericStateOps.ScalarOperation, Impact.Op.fieldGroups]
+  cases operation <;> simp_all [GenericStateOps.ScalarOperation, Impact.Op.fieldGroups, Impact.Op.fields]
 
 private theorem normalized_fields (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash) (inputs : Assignment)

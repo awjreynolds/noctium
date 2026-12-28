@@ -49,8 +49,8 @@ private theorem publicInputPlan_eval_of_group_fields
     obtain ⟨input, _, inside⟩ := List.mem_flatMap.mp source
     have evaluates := groupFields operation member operation.fields
     obtain ⟨expression, rfl | rfl⟩ := GenericStateOps.publicInputScalarOperation_shape inside <;>
-      obtain ⟨value, evaluated⟩ := evaluates (by simp [Impact.Op.fieldGroups]) expression
-        (by simp [Impact.Op.fields, Impact.Aligned.fields])
+      obtain ⟨value, evaluated⟩ := evaluates (by simp [Impact.Op.fieldGroups, Impact.Op.fields]) expression
+        (by simp [Impact.Op.fields, Impact.Op.fieldGroups, Impact.Aligned.fields])
     · exact ⟨.push (NativeState.field (scalar value)) false, by
         simp [GenericStateOps.evalOp, GenericStateOps.evalAligned, evaluated, Except.map,
           Functor.map]⟩
