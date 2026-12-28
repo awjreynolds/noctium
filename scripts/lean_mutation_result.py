@@ -111,6 +111,8 @@ def classify(result, path, source, expected, permitted=None):
             actual = message.removeprefix(MISMATCH).strip() or "accepted"
             if actual.startswith("error: "):
                 reported[actual.removeprefix("error: ")] += 1
+        elif command.startswith("run_meta ") and number in allowed:
+            actual = message
         else:
             actual_errors[message] += 1
             continue

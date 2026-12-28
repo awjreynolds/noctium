@@ -364,6 +364,18 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             self.assertEqual(check.call_count, 3)
             self.assertEqual(check.call_args.kwargs, {})
 
+    def test_a_failed_program_counts_only_with_its_listed_message(self):
+        source = "#guard first\nrun_meta do\n  let kept := 1\n"
+        failure = (1, "Expression\n  first\ndid not evaluate to `true`")
+        permitted = {"run_meta do let kept": "the fixture differs"}
+        self.classify(source, ("#guard first", "false"), [failure, (2, "the fixture differs")], permitted=permitted)
+        for message, listed, refusal in (
+            ("another message", permitted, "unexpected failure at tests/Example.lean:2: another message"),
+            ("the fixture differs", {}, "tests/Example.lean has errors that no check reports"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(RuntimeError, refusal):
+                self.classify(source, ("#guard first", "false"), [failure, (2, message)], permitted=listed)
+
     def test_order_requires_both_checks(self):
         for key in ("order3", "order4"):
             with self.subTest(key=key):
@@ -414,13 +426,14 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                     errors.append((2, wrong.removeprefix("error: ")))
                 self.classify(source, expected, errors)
 
-    def classify(self, source, expected, errors, key=None):
+    def classify(self, source, expected, errors, key=None, permitted=None):
         path = "tests/Example.lean"
         stdout = "\n".join(json.dumps({
             "severity": "error", "fileName": path, "pos": {"line": line}, "data": message,
         }) for line, message in errors)
         result = subprocess.CompletedProcess([], 1, stdout, "")
-        return catalog["classify"](result, path, source, expected, catalog["secondary"].get(key))
+        return catalog["classify"](result, path, source, expected,
+                                   permitted or catalog["secondary"].get(key))
 
     def test_every_catalog_entry_changes_its_source(self):
         for key, case in catalog["faults"].items():
