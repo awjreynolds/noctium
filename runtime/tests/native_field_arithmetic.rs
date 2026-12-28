@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+pub mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use anyhow::Result;
@@ -239,16 +241,16 @@ fn mixed_native_field_and_uint_arithmetic_matches_both_frontends() -> Result<()>
             ("amount".into(), json!("0")),
             ("zero".into(), json!("1")),
         ]);
-        assert!(
+        exact::refused_in(
+            route,
             prepare(
                 plan,
                 &invalid_zero,
                 state,
                 &ledger::structure::INITIAL_PARAMETERS,
                 ContractAddress::default(),
-            )
-            .is_err(),
-            "{route} must reject one for the zero-only UIntRange"
+            ),
+            "invalid input 'zero': unsigned value outside declared type",
         );
     }
 

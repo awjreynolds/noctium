@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+pub mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use refusal::{refused, refused_in};
@@ -391,11 +393,10 @@ fn generated_scalar_claim_rejects_each_wrong_witness() -> Result<()> {
                 session.resume_typed(reply(&pending["request"], &attempt, value)?)?;
             }
             let (pending, private) = request(&mut session, index, &s)?;
-            assert!(
-                session
-                    .resume_typed(reply(&pending["request"], &attempt, &bad[index])?)
-                    .is_err(),
-                "accepted wrong cache reply at {site}, slot {index}"
+            exact::refused_in(
+                site,
+                session.resume_typed(reply(&pending["request"], &attempt, &bad[index])?),
+                "invalid host response",
             );
             assert_eq!(
                 session.advance()?,

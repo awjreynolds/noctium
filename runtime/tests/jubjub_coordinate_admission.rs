@@ -1,6 +1,8 @@
 //! Compare Jubjub coordinate admission at each native boundary with the Lean
 //! predicate `Noctium.Jubjub.pointValid`, on ZKIR 4.0.0-rc.2.
 
+#[path = "common/exact.rs"]
+pub mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::fab::AlignedValue;
@@ -366,9 +368,16 @@ fn verified_proofs_require_exact_coordinates() -> anyhow::Result<()> {
     for Case { label, pair, exact } in cases() {
         let candidate = preimage(pair, &[pair, pair]);
         let proved = block_on(ir.prove(OsRng, &parameters, prover_key.clone(), &candidate));
-        assert_eq!(proved.is_ok(), exact, "{label}");
-        if let Ok((proof, statement, _)) = proved {
+        if exact {
+            let (proof, statement, _) = proved?;
             verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+        } else {
+            let [x, y] = pair;
+            exact::refused_in(
+                label,
+                proved,
+                &format!("Cannot build a Jubjub point from ({x}, {y})"),
+            );
         }
     }
     Ok(())
