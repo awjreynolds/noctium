@@ -313,6 +313,7 @@ theorem to_behind_in (checked : checkIn decls call circuit = Bool.true)
       compileParts steps decls call = some p ∧ Satisfies ctx hash steps w out.streams ∧
       execute (published w steps) (holding below xs state.events) =
         some ⟨(Bool.true, .array out.state) :: below, out.events, 0⟩ ∧
+      out.returned = (returnRow steps).map (·.read w.native) ∧
       Behind decls call ctx state w p.final env final out := by
   obtain ⟨steps, p, decoded, compiled, accounted, observed, valid, unique, names, _⟩ :=
     checkIn_parts checked
@@ -345,7 +346,7 @@ theorem to_behind_in (checked : checkIn decls call circuit = Bool.true)
     true_and, and_true] at moved
   obtain ⟨rfl, rfl⟩ := moved
   obtain ⟨log, effects, same⟩ := observe_shift 0 both.effects
-  refine ⟨steps, w, p, env, final, decoded, compiled, sat, ran, envNames,
+  refine ⟨steps, w, p, env, final, decoded, compiled, sat, ran, rfl, envNames,
     ⟨made, final, results, next, log,
     (run_iff observed).mpr ⟨made, final, log, results, source, effects, both.returns, rfl⟩,
     source, effects, both.returns, ?_, both.encoded, rfl, both.answer⟩,
@@ -362,7 +363,7 @@ theorem to_called_in (checked : checkIn decls call circuit = Bool.true)
     (native : AcceptedIn circuit ctx hash below xs state.events out) :
     ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
       CalledWith decls call ctx state env out :=
-  let ⟨_, _, _, env, _, _, _, _, _, behind⟩ := to_behind_in checked scene encoded native
+  let ⟨_, _, _, env, _, _, _, _, _, _, behind⟩ := to_behind_in checked scene encoded native
   ⟨env, behind.order, behind.called⟩
 
 theorem to_called_ordered (checked : check decls call circuit = Bool.true)
