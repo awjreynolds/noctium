@@ -175,82 +175,261 @@ private theorem guard_ok (g : Option Operand) :
     rw [one_ok]
     rfl
 
-set_option maxHeartbeats 4000000 in
+private def RoundTrip (row : Row Operand) : Prop :=
+  Row.read (row.print Operand.text) = .ok row
+
+local macro "finish_row" : tactic =>
+  `(tactic| simp only [u32_ok, encoding_ok, one_ok, many_ok, names_ok, alignment_ok, guard_ok, Bind.bind, Except.bind, Pure.pure, Except.pure] <;> rfl)
+
+private theorem input_roundTrip (lane : Lane) (guard : Option Operand) (type : String) (dst : String) :
+    RoundTrip (Row.input lane guard type dst) := by
+  unfold RoundTrip
+  cases lane <;>
+    change (do return Row.input _ (← readGuard (guard.elim .null (toJson ∘ Operand.text))) type dst) = _
+  all_goals finish_row
+
+private theorem constant_roundTrip (type : String) (encoding : List Immediate) (dst : String) :
+    RoundTrip (Row.constant type encoding dst) := by
+  unfold RoundTrip
+  change (do return Row.constant type (← readArray readImmediate (toJson (encoding.map Immediate.text))) dst) = _
+  all_goals finish_row
+
+private theorem copy_roundTrip (a : Operand) (dst : String) :
+    RoundTrip (Row.copy a dst) := by
+  unfold RoundTrip
+  change (do return Row.copy (← readOne (toJson a.text)) dst) = _
+  all_goals finish_row
+
+private theorem add_roundTrip (a b : Operand) (dst : String) :
+    RoundTrip (Row.add a b dst) := by
+  unfold RoundTrip
+  change (do return Row.add (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
+  all_goals finish_row
+
+private theorem mul_roundTrip (a b : Operand) (dst : String) :
+    RoundTrip (Row.mul a b dst) := by
+  unfold RoundTrip
+  change (do return Row.mul (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
+  all_goals finish_row
+
+private theorem neg_roundTrip (a : Operand) (dst : String) :
+    RoundTrip (Row.neg a dst) := by
+  unfold RoundTrip
+  change (do return Row.neg (← readOne (toJson a.text)) dst) = _
+  all_goals finish_row
+
+private theorem inv_roundTrip (a : Operand) (dst : String) :
+    RoundTrip (Row.inv a dst) := by
+  unfold RoundTrip
+  change (do return Row.inv (← readOne (toJson a.text)) dst) = _
+  all_goals finish_row
+
+private theorem not_roundTrip (a : Operand) (dst : String) :
+    RoundTrip (Row.not a dst) := by
+  unfold RoundTrip
+  change (do return Row.not (← readOne (toJson a.text)) dst) = _
+  all_goals finish_row
+
+private theorem testEq_roundTrip (a b : Operand) (dst : String) :
+    RoundTrip (Row.testEq a b dst) := by
+  unfold RoundTrip
+  change (do return Row.testEq (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
+  all_goals finish_row
+
+private theorem lessThan_roundTrip (a b : Operand) (bits : U32) (dst : String) :
+    RoundTrip (Row.lessThan a b bits dst) := by
+  unfold RoundTrip
+  change (do return Row.lessThan (← readOne (toJson a.text)) (← readOne (toJson b.text)) (← readU32 (toJson bits.val)) dst) = _
+  all_goals finish_row
+
+private theorem select_roundTrip (bit a b : Operand) (dst : String) :
+    RoundTrip (Row.select bit a b dst) := by
+  unfold RoundTrip
+  change (do return Row.select (← readOne (toJson bit.text)) (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
+  all_goals finish_row
+
+private theorem gate_roundTrip (kind : Gate) (inputs : List Operand) (dst : String) :
+    RoundTrip (Row.gate kind inputs dst) := by
+  unfold RoundTrip
+  cases kind <;>
+    change (do return Row.gate _ (← readMany (toJson (inputs.map Operand.text))) dst) = _
+  all_goals finish_row
+
+private theorem assert_roundTrip (a : Operand) :
+    RoundTrip (Row.assert a) := by
+  unfold RoundTrip
+  change (do return Row.assert (← readOne (toJson a.text))) = _
+  all_goals finish_row
+
+private theorem equal_roundTrip (a b : Operand) :
+    RoundTrip (Row.equal a b) := by
+  unfold RoundTrip
+  change (do return Row.equal (← readOne (toJson a.text)) (← readOne (toJson b.text))) = _
+  all_goals finish_row
+
+private theorem bits_roundTrip (a : Operand) (width : U32) :
+    RoundTrip (Row.bits a width) := by
+  unfold RoundTrip
+  change (do return Row.bits (← readOne (toJson a.text)) (← readU32 (toJson width.val))) = _
+  all_goals finish_row
+
+private theorem boolean_roundTrip (a : Operand) :
+    RoundTrip (Row.boolean a) := by
+  unfold RoundTrip
+  change (do return Row.boolean (← readOne (toJson a.text))) = _
+  all_goals finish_row
+
+private theorem transientHash_roundTrip (inputs : List Operand) (dst : String) :
+    RoundTrip (Row.transientHash inputs dst) := by
+  unfold RoundTrip
+  change (do return Row.transientHash (← readMany (toJson (inputs.map Operand.text))) dst) = _
+  all_goals finish_row
+
+private theorem hashToCurve_roundTrip (inputs : List Operand) (dst : String) :
+    RoundTrip (Row.hashToCurve inputs dst) := by
+  unfold RoundTrip
+  change (do return Row.hashToCurve (← readMany (toJson (inputs.map Operand.text))) dst) = _
+  all_goals finish_row
+
+private theorem digest_roundTrip (kind : Digest) (alignment : List Atom) (inputs : List Operand) (dst : String) :
+    RoundTrip (Row.digest kind alignment inputs dst) := by
+  unfold RoundTrip
+  cases kind <;>
+    change (do return Row.digest _ (← readAlignment (toJson (alignment.map Atom.print))) (← readMany (toJson (inputs.map Operand.text))) dst) = _
+  all_goals finish_row
+
+private theorem encode_roundTrip (a : Operand) (dsts : List String) :
+    RoundTrip (Row.encode a dsts) := by
+  unfold RoundTrip
+  change (do return Row.encode (← readOne (toJson a.text)) (← readNames (toJson dsts))) = _
+  all_goals finish_row
+
+private theorem bytesIntoNatives_roundTrip (a : Operand) (dsts : List String) :
+    RoundTrip (Row.bytesIntoNatives a dsts) := by
+  unfold RoundTrip
+  change (do return Row.bytesIntoNatives (← readOne (toJson a.text)) (← readNames (toJson dsts))) = _
+  all_goals finish_row
+
+private theorem intoCoordinates_roundTrip (a : Operand) (dsts : String × String) :
+    RoundTrip (Row.intoCoordinates a dsts) := by
+  unfold RoundTrip
+  change (do return Row.intoCoordinates (← readOne (toJson a.text)) (← pair (← readNames (toJson [dsts.1, dsts.2])))) = _
+  all_goals finish_row
+
+private theorem fromCoordinates_roundTrip (inputs : Operand × Operand) (dst : String) :
+    RoundTrip (Row.fromCoordinates inputs dst) := by
+  unfold RoundTrip
+  change (do return Row.fromCoordinates (← pair (← readMany (toJson ([inputs.1, inputs.2].map Operand.text)))) dst) = _
+  all_goals finish_row
+
+private theorem bytesFromNatives_roundTrip (inputs : List Operand) (length : U32) (dst : String) :
+    RoundTrip (Row.bytesFromNatives inputs length dst) := by
+  unfold RoundTrip
+  change (do return Row.bytesFromNatives (← readMany (toJson (inputs.map Operand.text))) (← readU32 (toJson length.val)) dst) = _
+  all_goals finish_row
+
+private theorem toBytes_roundTrip (a : Operand) (dst : String) :
+    RoundTrip (Row.toBytes a dst) := by
+  unfold RoundTrip
+  change (do return Row.toBytes (← readOne (toJson a.text)) dst) = _
+  all_goals finish_row
+
+private theorem fromBytes_roundTrip (a : Operand) (type : String) (dst : String) :
+    RoundTrip (Row.fromBytes a type dst) := by
+  unfold RoundTrip
+  change (do return Row.fromBytes (← readOne (toJson a.text)) type dst) = _
+  all_goals finish_row
+
+private theorem reverse_roundTrip (a : Operand) (dst : String) :
+    RoundTrip (Row.reverse a dst) := by
+  unfold RoundTrip
+  change (do return Row.reverse (← readOne (toJson a.text)) dst) = _
+  all_goals finish_row
+
+private theorem slice_roundTrip (a : Operand) (start length : U32) (dst : String) :
+    RoundTrip (Row.slice a start length dst) := by
+  unfold RoundTrip
+  change (do return Row.slice (← readOne (toJson a.text)) (← readU32 (toJson start.val)) (← readU32 (toJson length.val)) dst) = _
+  all_goals finish_row
+
+private theorem nth_roundTrip (a : Operand) (index : U32) (dst : String) :
+    RoundTrip (Row.nth a index dst) := by
+  unfold RoundTrip
+  change (do return Row.nth (← readOne (toJson a.text)) (← readU32 (toJson index.val)) dst) = _
+  all_goals finish_row
+
+private theorem concat_roundTrip (inputs : List Operand) (dst : String) :
+    RoundTrip (Row.concat inputs dst) := by
+  unfold RoundTrip
+  change (do return Row.concat (← readMany (toJson (inputs.map Operand.text))) dst) = _
+  all_goals finish_row
+
+private theorem scalarFromNative_roundTrip (a : Operand) (dst : String) :
+    RoundTrip (Row.scalarFromNative a dst) := by
+  unfold RoundTrip
+  change (do return Row.scalarFromNative (← readOne (toJson a.text)) dst) = _
+  all_goals finish_row
+
+private theorem mulGenerator_roundTrip (scalar : Operand) (dst : String) :
+    RoundTrip (Row.mulGenerator scalar dst) := by
+  unfold RoundTrip
+  change (do return Row.mulGenerator (← readOne (toJson scalar.text)) dst) = _
+  all_goals finish_row
+
+private theorem pointMul_roundTrip (a scalar : Operand) (dst : String) :
+    RoundTrip (Row.pointMul a scalar dst) := by
+  unfold RoundTrip
+  change (do return Row.pointMul (← readOne (toJson a.text)) (← readOne (toJson scalar.text)) dst) = _
+  all_goals finish_row
+
+private theorem impact_roundTrip (guard : Operand) (inputs : List Operand) :
+    RoundTrip (Row.impact guard inputs) := by
+  unfold RoundTrip
+  change (do return Row.impact (← readOne (toJson guard.text)) (← readMany (toJson (inputs.map Operand.text)))) = _
+  all_goals finish_row
+
+private theorem output_roundTrip (values : List Operand) :
+    RoundTrip (Row.output values) := by
+  unfold RoundTrip
+  change (do return Row.output (← readMany (toJson (values.map Operand.text)))) = _
+  all_goals finish_row
+
 theorem Row.read_print (row : Row Operand) : Row.read (row.print Operand.text) = .ok row := by
-  cases row
-  case' input lane guard type dst =>
-    cases lane <;>
-      change (do return Row.input _ (← readGuard (guard.elim .null (toJson ∘ Operand.text))) type dst) = _
-  case' constant type encoding dst =>
-    change (do return Row.constant type (← readArray readImmediate (toJson (encoding.map Immediate.text))) dst) = _
-  case' copy a dst =>
-    change (do return Row.copy (← readOne (toJson a.text)) dst) = _
-  case' add a b dst =>
-    change (do return Row.add (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
-  case' mul a b dst =>
-    change (do return Row.mul (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
-  case' neg a dst =>
-    change (do return Row.neg (← readOne (toJson a.text)) dst) = _
-  case' inv a dst =>
-    change (do return Row.inv (← readOne (toJson a.text)) dst) = _
-  case' not a dst =>
-    change (do return Row.not (← readOne (toJson a.text)) dst) = _
-  case' testEq a b dst =>
-    change (do return Row.testEq (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
-  case' lessThan a b bits dst =>
-    change (do return Row.lessThan (← readOne (toJson a.text)) (← readOne (toJson b.text)) (← readU32 (toJson bits.val)) dst) = _
-  case' select bit a b dst =>
-    change (do return Row.select (← readOne (toJson bit.text)) (← readOne (toJson a.text)) (← readOne (toJson b.text)) dst) = _
-  case' gate kind inputs dst =>
-    cases kind <;>
-      change (do return Row.gate _ (← readMany (toJson (inputs.map Operand.text))) dst) = _
-  case' assert a =>
-    change (do return Row.assert (← readOne (toJson a.text))) = _
-  case' equal a b =>
-    change (do return Row.equal (← readOne (toJson a.text)) (← readOne (toJson b.text))) = _
-  case' bits a width =>
-    change (do return Row.bits (← readOne (toJson a.text)) (← readU32 (toJson width.val))) = _
-  case' boolean a =>
-    change (do return Row.boolean (← readOne (toJson a.text))) = _
-  case' transientHash inputs dst =>
-    change (do return Row.transientHash (← readMany (toJson (inputs.map Operand.text))) dst) = _
-  case' hashToCurve inputs dst =>
-    change (do return Row.hashToCurve (← readMany (toJson (inputs.map Operand.text))) dst) = _
-  case' digest kind alignment inputs dst =>
-    cases kind <;>
-      change (do return Row.digest _ (← readAlignment (toJson (alignment.map Atom.print))) (← readMany (toJson (inputs.map Operand.text))) dst) = _
-  case' encode a dsts =>
-    change (do return Row.encode (← readOne (toJson a.text)) (← readNames (toJson dsts))) = _
-  case' bytesIntoNatives a dsts =>
-    change (do return Row.bytesIntoNatives (← readOne (toJson a.text)) (← readNames (toJson dsts))) = _
-  case' intoCoordinates a dsts =>
-    change (do return Row.intoCoordinates (← readOne (toJson a.text)) (← pair (← readNames (toJson [dsts.1, dsts.2])))) = _
-  case' fromCoordinates inputs dst =>
-    change (do return Row.fromCoordinates (← pair (← readMany (toJson ([inputs.1, inputs.2].map Operand.text)))) dst) = _
-  case' bytesFromNatives inputs length dst =>
-    change (do return Row.bytesFromNatives (← readMany (toJson (inputs.map Operand.text))) (← readU32 (toJson length.val)) dst) = _
-  case' toBytes a dst =>
-    change (do return Row.toBytes (← readOne (toJson a.text)) dst) = _
-  case' fromBytes a type dst =>
-    change (do return Row.fromBytes (← readOne (toJson a.text)) type dst) = _
-  case' reverse a dst =>
-    change (do return Row.reverse (← readOne (toJson a.text)) dst) = _
-  case' slice a start length dst =>
-    change (do return Row.slice (← readOne (toJson a.text)) (← readU32 (toJson start.val)) (← readU32 (toJson length.val)) dst) = _
-  case' nth a index dst =>
-    change (do return Row.nth (← readOne (toJson a.text)) (← readU32 (toJson index.val)) dst) = _
-  case' concat inputs dst =>
-    change (do return Row.concat (← readMany (toJson (inputs.map Operand.text))) dst) = _
-  case' scalarFromNative a dst =>
-    change (do return Row.scalarFromNative (← readOne (toJson a.text)) dst) = _
-  case' mulGenerator scalar dst =>
-    change (do return Row.mulGenerator (← readOne (toJson scalar.text)) dst) = _
-  case' pointMul a scalar dst =>
-    change (do return Row.pointMul (← readOne (toJson a.text)) (← readOne (toJson scalar.text)) dst) = _
-  case' impact guard inputs =>
-    change (do return Row.impact (← readOne (toJson guard.text)) (← readMany (toJson (inputs.map Operand.text)))) = _
-  case' output values =>
-    change (do return Row.output (← readMany (toJson (values.map Operand.text)))) = _
-  all_goals simp only [u32_ok, encoding_ok, one_ok, many_ok, names_ok, alignment_ok, guard_ok, Bind.bind, Except.bind, Pure.pure, Except.pure] <;> rfl
+  cases row with
+  | input lane guard type dst => exact input_roundTrip lane guard type dst
+  | constant type encoding dst => exact constant_roundTrip type encoding dst
+  | copy a dst => exact copy_roundTrip a dst
+  | add a b dst => exact add_roundTrip a b dst
+  | mul a b dst => exact mul_roundTrip a b dst
+  | neg a dst => exact neg_roundTrip a dst
+  | inv a dst => exact inv_roundTrip a dst
+  | not a dst => exact not_roundTrip a dst
+  | testEq a b dst => exact testEq_roundTrip a b dst
+  | lessThan a b bits dst => exact lessThan_roundTrip a b bits dst
+  | select bit a b dst => exact select_roundTrip bit a b dst
+  | gate kind inputs dst => exact gate_roundTrip kind inputs dst
+  | assert a => exact assert_roundTrip a
+  | equal a b => exact equal_roundTrip a b
+  | bits a width => exact bits_roundTrip a width
+  | boolean a => exact boolean_roundTrip a
+  | transientHash inputs dst => exact transientHash_roundTrip inputs dst
+  | hashToCurve inputs dst => exact hashToCurve_roundTrip inputs dst
+  | digest kind alignment inputs dst => exact digest_roundTrip kind alignment inputs dst
+  | encode a dsts => exact encode_roundTrip a dsts
+  | bytesIntoNatives a dsts => exact bytesIntoNatives_roundTrip a dsts
+  | intoCoordinates a dsts => exact intoCoordinates_roundTrip a dsts
+  | fromCoordinates inputs dst => exact fromCoordinates_roundTrip inputs dst
+  | bytesFromNatives inputs length dst => exact bytesFromNatives_roundTrip inputs length dst
+  | toBytes a dst => exact toBytes_roundTrip a dst
+  | fromBytes a type dst => exact fromBytes_roundTrip a type dst
+  | reverse a dst => exact reverse_roundTrip a dst
+  | slice a start length dst => exact slice_roundTrip a start length dst
+  | nth a index dst => exact nth_roundTrip a index dst
+  | concat inputs dst => exact concat_roundTrip inputs dst
+  | scalarFromNative a dst => exact scalarFromNative_roundTrip a dst
+  | mulGenerator scalar dst => exact mulGenerator_roundTrip scalar dst
+  | pointMul a scalar dst => exact pointMul_roundTrip a scalar dst
+  | impact guard inputs => exact impact_roundTrip guard inputs
+  | output values => exact output_roundTrip values
 
 end Noctium.Zkir
