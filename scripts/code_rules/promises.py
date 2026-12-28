@@ -19,7 +19,7 @@ def check(root, base, citation, promise=False):
         doc = r"/-- [^\n]+\. -/"
     else:
         code = blank_literals(source)
-        pattern = r"^ *(?:pub )?(?:async )?fn " + re.escape(name) + r"(?=\(|<)"
+        pattern = r"^ *(?:pub(?:\(super\))? )?(?:async )?fn " + re.escape(name) + r"(?=\(|<)"
         doc = r" */// [^\n]+\."
     matches = list(re.finditer(pattern, code, re.M))
     if len(matches) != 1:

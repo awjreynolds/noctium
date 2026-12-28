@@ -536,6 +536,8 @@ class Rules(unittest.TestCase):
             rust: "/// Return zero.\nfn answer() -> u8 { 0 }\n",
         }
         self.assertEqual(example_hits(sources), {})
+        scoped = sources[rust].replace("fn answer", "pub(super) fn answer")
+        self.assertEqual(example_hits({**sources, rust: scoped}), {})
         for path, extra in [(lean, "/-- Return one. -/\nprivate def other := 1\n"),
                             (rust, "/// Return one.\nfn other() -> u8 { 1 }\n")]:
             self.assertEqual(example_hits({**sources, path: sources[path] + extra}),
@@ -545,6 +547,8 @@ class Rules(unittest.TestCase):
         for path, bad, reason in [
             (listing, sources[listing] * 2, "empty or repeated core promise entries"),
             (lean, sources[lean] * 2, declaration),
+            (rust, sources[rust] + scoped, declaration),
+            (rust, scoped.replace("zero.", "zero"), missing),
             (rust, "/// Another promise.\n" + sources[rust], missing),
             (lean, sources[lean].replace("zero.", "zero. TODO."), missing),
             (rust, sources[rust].replace("answer", "other"), declaration),
