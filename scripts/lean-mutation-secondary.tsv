@@ -1,0 +1,401 @@
+privacy7,privacy9,privacy14	#guard rejectsSecret (.reverseBytes hiddenBytes)	false
+privacy7,privacy9,privacy14	#guard rejectsSecret (.concatBytes hiddenBytes zeroBytes)	false
+privacy7,privacy9,privacy14	#guard rejectsSecret (.concatBytes zeroBytes hiddenBytes)	false
+privacy7,privacy9,privacy14	#guard rejectsSecret (.sha256 hiddenBytes)	false
+privacy7,privacy9,privacy14	#guard rejectsSecret (.persistentHash32 hiddenBytes)	false
+privacy7,privacy9,privacy14	#guard rejectsSecret (.fromBytes32 hiddenBytes : Expr .native)	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.shielded .input hiddenBytes zeroBytes (.uint _ 1) zeroBytes)	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.shielded .input zeroBytes hiddenBytes (.uint _ 1) zeroBytes)	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.shielded .input zeroBytes zeroBytes (.uint _ 1) hiddenBytes)	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.claimShielded .spend hiddenBytes)	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.mintShielded hiddenBytes (.uint _ 1))	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.mintUnshielded hiddenBytes (.uint _ 1))	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.incUnshieldedInputs hiddenBytes (.uint _ 1) (.bool true))	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.incUnshieldedOutputs hiddenBytes (.uint _ 1) (.bool true))	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.claimUnshieldedCoinSpend hiddenBytes (.uint _ 1) (.bool true) (.bool false) zeroBytes)	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.claimContractCall hiddenBytes zeroBytes (.native 1))	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.claimContractCall zeroBytes hiddenBytes (.native 1))	false
+privacy7,privacy9,privacy14	#guard refusesOperand (.requireContractCaller hiddenBytes)	false
+privacy9,privacy14	#guard rejected (Disclosure.circuit (relation (.poseidon2 1 (.ref "secret") (.native 0))))	false
+privacy9,privacy10,privacy14	#guard rejected (Disclosure.circuit (relation (.eq (.ref "secret" : Expr .native) (.native 0))))	false
+privacy9,privacy14	#guard rejected (Disclosure.circuit (relation (.cast .bool (.ref "secret" : Expr .native))))	false
+privacy9,privacy10,privacy14	#guard rejected (Disclosure.circuit (relation (.add (.ref "secret") (.native 1))))	false
+privacy9,privacy10,privacy14	#guard rejected (Disclosure.circuit (relation (.sub (.ref "secret") (.native 1))))	false
+privacy9,privacy10,privacy14	#guard rejected (Disclosure.circuit (relation (.mul (.ref "secret") (.native 1))))	false
+privacy9,privacy14	#guard rejected (Disclosure.circuit (relation (.select (.ref "flag") (.native 1) (.native 0))))	false
+privacy9,privacy10,privacy14	#guard rejected (Disclosure.circuit (unsignedRelation (.uadd (.ref "small" : Expr (.uint 255)) (.uint 1 1))))	false
+privacy9,privacy10,privacy14	#guard rejected (Disclosure.circuit (unsignedRelation (.usub (.ref "small" : Expr (.uint 255)) (.uint 1 1))))	false
+privacy9,privacy10,privacy14	#guard rejected (Disclosure.circuit (unsignedRelation (.umul (.ref "small" : Expr (.uint 255)) (.uint 1 1))))	false
+privacy9,privacy14	#guard rejected (Disclosure.circuit (relation ( .select (.ref "flag") (.disclose releaseSpan (.native 1)) (.native 0))))	false
+privacy9,privacy14	#guard rejected (Disclosure.circuit (relation ( .select (.disclose releaseSpan (.ref "flag")) (.ref "secret") (.native 0))))	false
+privacy9,privacy14	#guard rejected (Disclosure.circuit {	false
+privacy9	#guard match Disclosure.circuit {relation (.ref "secret" : Expr .native) with privateOrigins := [("secret", .provider)]} with	false
+privacy9	#guard match Disclosure.circuit {relation (.ref "secret" : Expr .native) with privateOrigins := [("secret", .privateState)]} with	false
+privacy9	#guard rejected (Disclosure.circuit {relation (.ref "secret" : Expr .native) with	false
+privacy9,privacy14	#guard match Disclosure.entrypoint (entry [.writeCell "cell" .native (.ref "secret")]) with	false
+privacy9,privacy14	#guard rejected (Disclosure.entrypoint (entry [ .writeCell "cell" .native (.select (.ref "flag") (.native 1) (.native 0))]))	false
+privacy9,privacy14	#guard rejected (Disclosure.entrypoint (entry [ .writeMap "map" .native .native (.ref "secret") (.native 1)]))	false
+privacy9,privacy14	#guard rejected (Disclosure.entrypoint (entry [ .writeMap "map" .native .native (.native 1) (.ref "secret")]))	false
+privacy9,privacy14	#guard rejected (Disclosure.entrypoint (entry [ .readMap "map" "read" .native .native (.ref "secret")]))	false
+privacy9,privacy14	#guard rejected (Disclosure.entrypoint (entry [ .requireAbsent "map" .native (.ref "secret")]))	false
+privacy9,privacy14	#guard rejected (Backend.Zkir.lowerCircuit (relation (.ref "secret" : Expr .native)))	false
+privacy9,privacy14	#guard rejected (Backend.Impact.lower state (entry [.writeCell "cell" .native (.ref "secret")]))	false
+privacy9,privacy14	#guard rejected (Backend.Zkir.lowerEntrypoint state (entry [.writeCell "cell" .native (.ref "secret")]))	false
+privacy9,privacy14	#guard rejectsSecret (.add (.native 1) (.ref "secret"))	false
+privacy9,privacy14	#guard rejectsSecret (.select (.bool false) (.native 1) (.ref "secret"))	false
+privacy9,privacy14	#guard rejectsSecret (.letE "local" (.ref "secret" : Expr .native) (.ref "local" : Expr .native))	false
+privacy9,privacy14	#guard rejectsSecret (.assertE (.bool true) (.ref "secret" : Expr .native))	false
+privacy9,privacy14	#guard rejectsSecret (.persistentHashNative (.ref "secret"))	false
+privacy9,privacy14	#guard rejectsSecret (.persistentHashNativeVector [.ref "secret", .native 0])	false
+privacy9,privacy14	#guard match Disclosure.entrypoint {entry [.writeCell "cell" .native (.native 1)] with	false
+privacy9,privacy14	#guard match Disclosure.entrypoint {entry [] with	false
+privacy9,privacy14	#guard match Disclosure.entrypoint (entry [.setInsert "members" [.mk .native (.ref "secret")]]) with	false
+privacy9,privacy14	#guard rejectsSecret (.bytesAt hiddenBytes 0)	false
+privacy9,privacy14	#guard rejectsSecret (.inv (.ref "secret" : Expr .native))	false
+privacy9,privacy14	#guard refusesOperand (.shielded (.output (.ref "flag")) zeroBytes zeroBytes (.uint _ 1) zeroBytes) "flag"	false
+privacy9,privacy14	#guard refusesOperand (.shielded .input zeroBytes zeroBytes (.ref "amount") zeroBytes) "amount"	false
+privacy9,privacy14	#guard refusesOperand (.mintShielded zeroBytes (.cast _ (.ref "amount" : Expr (.uint (2 ^ 128 - 1))))) "amount"	false
+privacy9,privacy14	#guard refusesOperand (.mintUnshielded zeroBytes (.cast _ (.ref "amount" : Expr (.uint (2 ^ 128 - 1))))) "amount"	false
+privacy9,privacy14	#guard refusesOperand (.incUnshieldedInputs zeroBytes (.ref "amount") (.bool true)) "amount"	false
+privacy9,privacy14	#guard refusesOperand (.incUnshieldedOutputs zeroBytes (.ref "amount") (.bool true)) "amount"	false
+privacy9,privacy14	#guard refusesOperand (.claimUnshieldedCoinSpend zeroBytes (.ref "amount") (.bool true) (.bool false) zeroBytes) "amount"	false
+privacy9,privacy14	#guard refusesOperand (.claimUnshieldedCoinSpend zeroBytes (.uint _ 1) (.ref "flag") (.bool false) zeroBytes) "flag"	false
+privacy9,privacy14	#guard refusesOperand (.claimUnshieldedCoinSpend zeroBytes (.uint _ 1) (.bool true) (.ref "flag") zeroBytes) "flag"	false
+privacy9,privacy14	#guard refusesOperand (.readPath "m" "v" hiddenPath .native)	false
+privacy9,privacy14,path2	#guard refusesOperand (.memberPath "m" "v" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.mapIsEmpty "m" "v" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.mapSize "m" "v" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.counterRead "m" "v" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.listLength "m" "v" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.merkleTreeIsFullAt "m" hiddenPath "v")	false
+privacy9,privacy14,path2	#guard refusesOperand (.counterBound "m" hiddenPath .raiseTo (.uint _ 1))	false
+privacy9,privacy14,path2	#guard refusesOperand (.counterAdjust "m" hiddenPath false (.uint _ 1))	false
+privacy9,privacy14,path2	#guard refusesOperand (.insertPath "m" hiddenPath .native (.native 1))	false
+privacy9,privacy14,path2	#guard refusesOperand (.writePath "m" hiddenPath .native (.native 1))	false
+privacy9,privacy14,path2	#guard refusesOperand (.counterReset "m" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.listPopFront "m" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.listReset "m" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.merkleTreeResetHistoryAt "m" hiddenPath)	false
+privacy9,privacy14,path2	#guard refusesOperand (.emptyMapPath "m" hiddenPath)	false
+privacy9,privacy14	#guard refusesOperand (.claimContractCall zeroBytes zeroBytes (.ref "secret"))	false
+privacy16	#guard rejected (Disclosure.entrypoint (entry [ .writeCell "cell" .native (.disclose releaseSpan (.native 1))]) privateControl)	false
+privacy16	#guard match Disclosure.entrypoint (entry [.readContractAddress "self"]) privateControl with	false
+arithmetic1,arithmetic11	#guard kindResult (infer .mul (.uint maxUint) (.uint 1)) == some (.uint maxUint)	false
+arithmetic1,arithmetic7	#guard resultValue (literal maxUint) == some (.uint maxUint, maxUint)	false
+arithmetic7,arithmetic11	#guard resultValue (evaluate .mul ⟨.uint 255, 255⟩ ⟨.uint 255, 255⟩) == some (.uint 65025, 65025)	false
+arithmetic7	#guard resultValue (cast ⟨.native, 255⟩ (.uint 255)) == some (.uint 255, 255)	false
+arithmetic7	#guard resultValue (literal 1) == some (.uint 1, 1)	false
+arithmetic7	#guard resultValue (evaluate .sub ⟨.uint 7, 7⟩ ⟨.uint 7, 7⟩) == some (.uint 7, 0)	false
+arithmetic9	#guard kindError (infer .add (.uint maxUint) (.uint 1)) == some "unsigned type exceeds target maximum"	false
+arithmetic9	#guard resultValue (evaluate .add ⟨.uint 255, 255⟩ ⟨.uint 255, 255⟩) == some (.uint 510, 510)	false
+bounds8,bounds9	#guard Value.ofStoredNumber? (.bytes 2) 513 == some (.bytes 2 [1, 2])	false
+bounds9	#guard Value.ofStoredNumber? (.bytes 1) 255 == some (.bytes 1 [255])	false
+state5,state6,state7	#guard match policy, Claim.initialState 7 8 with | .ok effects, .ok state => match runEffects ctx effects env state with | .ok next => next.maps.lookup "spent" == some [(.native 9, .bool true)]	false
+order1,order2	#guard storedForms Widen == some (["bytes:1", "bytes:1", "field", "bytes:32"],	false
+order4	#guard (LargestNarrowNumber.run context [.uint 511 3, .uint 511 511]).toOption ==	false
+upgrade1	#guard refusal (Widen.run context [.uint 65535 255, .bool Bool.true, .native 5, label]) ==	false
+upgrade1	#guard refusal (Value.readStored .native (.uint 255 7)) ==	false
+upgrade2	#guard oneMarker.runsOnce	false
+upgrade5	#guard !Migration.marks {name := "bit", ty := .bool}	false
+upgrade9	#guard_msgs (substring := true) in noctium_migration MoreCells where	accepted
+vmwire8	#guard match (Op.popeqFields .null [.mk .jubjubPoint (.ref "p"), .mk .bool (.bool true)]).fields with	false
+vmops3,vmops4,vmops9	#guard evaluatedGroups [ .popeq (.bytes32 (.bytesLiteral 32 splitBytes)),	false
+vmguards8	#guard match lower boundaryState guardedRead with	false
+vmguards8	#guard match lower boundaryState boundaryEntry with	false
+vmgas1,vmgas2,vmgas3,vmgas4,vmgas5	#guard match previewProgram [Op.checkpoint] (mapSkips ++ listSkips ++ [none] ++ mapSkips) with	false
+vmroot2,vmroot3	#guard Impact.rootPath 16 1 == [1, 0]	false
+vmroot3	#guard nestedGroups [.mapIndex 224 (.sized 2 (.native 513))] ==	false
+vmroot3,vmroot7,vmroot8,vmroot10	#guard match nestedWrite.nestRoot 226 with	false
+zkops1,zkbytes3	#guard emitted (do discard (lowerExpr (.add (.native 3) (.native 5)))	false
+zkops1,zkbytes3	#guard emitted (lowerExpr (chunk 1)) r#"[	false
+zkops1,zkops4,zkops5,zkops11	#guard emitted (lowerLedgerRead {name := "balance", ty := .native, guard := some (.ref "enabled")})	false
+zkbytes1,zkbytes3	#guard emitted (do discard (lowerExpr (.poseidon2 256 (.native 3) (.native 5)))	false
+zkbytes1,zkbytes3	#guard emitted (lowerLedgerOperations {	false
+zkbytes3	#guard emitted (lowerExpr (.sub (.native 17) (.native 6))) r#"[	false
+zkbytes3	#guard emitted (lowerExpr (.select (.ref "ok") (.native 3) (.native 5))) r#"[	false
+zkbytes3	#guard emitted (lowerExpr (.ult (.uint 15 7) (.uint 256 193))) r#"[	false
+zkbytes3	#guard ((lowerExpr (chunk 0)).run {}).1 == "0x07"	false
+zkbytes9	#guard (packedChunk 0 ["lo", "hi"]).1 == "hi" && (packedChunk 1 ["lo", "hi"]).1 == "lo"	false
+frontNames1	#guard (resolve linkedLibraries 0 "middle" [.scalar .native]).isOk	false
+frontNames1	#guard (resolve linkedLibraries 0 "leaf" [.scalar .native]).isOk	false
+frontNames1,frontHelperMsg15	#guard errorContains (analyze (exported [ {id := ⟨0, 0⟩, name := "f", body := [.evaluate (.call "g" [])]},	false
+frontNames1	#guard accepted (analyze (exported [	false
+frontNames1	#guard ([EffectKind.witness, .privateState, .ledgerRead, .ledgerWrite, .event, .asset, .crossCall]).all fun kind => errorContains (analyze (effectProgram kind true)) "transitive effects"	false
+frontNames1	#guard ([EffectKind.witness, .privateState, .ledgerRead, .ledgerWrite, .event, .asset, .crossCall]).all fun kind => match analyze (effectProgram kind) with	false
+frontNames1	#guard errorContains (compile (effectProgram .ledgerRead) "main") "capability unavailable"	false
+frontNames1	#guard match compile unitCall "main" with	false
+frontNames1	#guard accepted ((compile unitCall "main").bind Backend.Zkir.lowerCircuit)	false
+frontNames1	#guard accepted (compileWithLimits boundaryLimits (doubling 1) "doubling")	false
+frontNames1	#guard accepted (traceWithLimits boundaryLimits (doubling 1) ctx "doubling" [])	false
+frontNames1	#guard errorContains (compileWithLimits {boundaryLimits with maxExpandedNodes := 29} (doubling 1) "doubling") "expanded nodes"	false
+frontNames1	#guard errorContains (compileWithLimits {boundaryLimits with maxExpandedDepth := 20} (doubling 1) "doubling") "expanded depth"	false
+frontNames1	#guard errorContains (compileWithLimits {boundaryLimits with maxExecutionSteps := 9} (doubling 1) "doubling") "lowering steps"	false
+frontNames1	#guard errorContains (traceWithLimits {boundaryLimits with maxExecutionSteps := 9} (doubling 1) ctx "doubling" []) "evaluation steps"	false
+frontNames1	#guard errorContains (analyzeWithLimits {boundaryLimits with maxCallDepth := 1} (doubling 1)) "call depth"	false
+frontNames1	#guard errorContains (analyzeWithLimits {boundaryLimits with maxAnalysisSteps := 2} (doubling 1)) "call analysis steps"	false
+frontNames1	#guard errorContains (compile (doubling 12) "doubling") "expanded nodes"	false
+frontNames1	#guard errorContains (trace (doubling 12) ctx "doubling" []) "expanded nodes"	false
+frontNames1	#guard accepted (analyzeWithLimits {maxAnalysisSteps := 21} (doubling 10))	false
+frontNames1	#guard errorContains (analyzeWithLimits {maxAnalysisSteps := 20} (doubling 10)) "call analysis steps"	false
+frontNames1	#guard lookupFailure 0 "absent" [.scalar .native] == some "no compatible helper overload 'absent'"	false
+frontNames2,frontNames4,frontHelperMsg4	#guard lookupFailure 0 "f" [.scalar .bool] == some "no compatible helper overload 'f'"	false
+frontNames3,frontHelperMsg4	#guard lookupFailure 0 "f" [.scalar .native, .scalar .native] == some "no compatible helper overload 'f'"	false
+frontNames3	#guard lookupFailure 1 "f" [] ==	false
+frontLiteral1	#guard_msgs in noctium_witness_circuit readableLiteralPastTheField where	error: noncanonical helper native constant
+frontLiteral1	#guard_msgs in noctium_circuit literalPastTheFieldAlias where	accepted
+frontInterface1	#guard_msgs (substring := true) in noctium_implements ScalarTarget implements WrongGrouping	accepted
+frontCoin1	#guard outcome "deposit" (usedKey :: depositOf 0 5) ==	false
+frontCoin1	#guard ["intoRecord", "intoOwner", "intoPath", "intoThree", "intoFour"].all fun name =>	false
+frontCoin1	#guard outcome "fill" (newKey :: ("owner", color 1) :: depositOf 0 5) ==	false
+frontCoin1	#guard outcome "fill" (usedKey :: ("owner", color 1) :: depositOf 0 5) ==	false
+frontCoin2,frontCoin6	#guard outcome "merge" (mergeOf 5 6 4) ==	false
+frontCoin2,frontCoin6	#guard outcome "merge" (mergeOf (2 ^ 128 - 2) 1 3) ==	false
+frontCoin2	#guard outcome "pay" (payOf 2 _root_.Bool.false 9) ==	false
+frontCoin2,frontCoin5	#guard outcome "pay" (payOf 2 _root_.Bool.true 9) ==	false
+frontCoin2	#guard outcome "pay" (payOf 5 _root_.Bool.false 4) ==	false
+frontCoin2,frontCoin5	#guard [(_root_.Bool.false, 9), (_root_.Bool.true, 8)].all fun (isContract, recipient) =>	false
+frontCoin2,frontCoin5	#guard outcome "payAnyone" (("noctium_coin_key_2", .bool _root_.Bool.false) ::	false
+frontCoin2,frontCoin5	#guard outcome "payAndForget" (payOf 2 _root_.Bool.true 9) ==	false
+frontCoin2	#guard paymentNonces == [reprStr (Expr.ref "coin_nonce" : Expr (.bytes 32)),	false
+frontCoin5	#guard (outcome "pay" (payOf 6 _root_.Bool.false 4)).contains "unsigned subtraction underflow"	false
+frontOwnership1	#guard_msgs (substring := true) in noctium_contract SentToUserAsCoin where	accepted
+frontOwnership1	#guard_msgs (substring := true) in noctium_contract MintedForOthers where	accepted
+frontOwnership2	#guard_msgs (substring := true) in noctium_contract SpentAfterElseDiscard where	accepted
+frontOwnership2	#guard_msgs (substring := true) in noctium_contract SpentAfterNestedDiscard where	accepted
+frontOwnership2	#guard_msgs (substring := true) in noctium_contract UsedAfterDiscard where	accepted
+frontOwnership3	#guard_msgs (substring := true) in noctium_contract ChangeUnderOther where	error: coin 'change' is not used on every path. Store, send, merge or return it on each one, or write `discard change`
+frontOwnership3	#guard_msgs (substring := true) in noctium_contract ChangeInElse where	accepted
+frontOwnership3	#guard_msgs (substring := true) in noctium_contract OptionalHead where	accepted
+frontOwnership3	#guard_msgs (substring := true) in noctium_contract PaidWithoutQuestion where	accepted
+frontOwnership4	#guard_msgs (substring := true) in noctium_contract SameColorAsAccepted where	accepted
+frontOwnership4	#guard_msgs (substring := true) in noctium_contract CopiedCallerColor where	accepted
+frontOwnership4	#guard_msgs (substring := true) in noctium_contract CallerDomain where	accepted
+frontOwnership4	#guard_msgs (substring := true) in noctium_contract CallerToken where	accepted
+frontOwnership4	#guard_msgs (substring := true) in noctium_contract ReceivedColor where	accepted
+frontOwnership4	#guard_msgs (substring := true) in noctium_contract ComputedColor where	accepted
+frontOwnership4	#guard_msgs (substring := true) in desk_color CallerDesk where let c := call desk.color() accepts c done	warning: contract 'CallerDesk' reads cell 'stored', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.\n---\nwarning: contract 'CallerDesk' reads cell 'storedOffice', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.
+frontOwnership4	#guard_msgs (substring := true) in desk_color CallerDeskAlias where	warning: contract 'CallerDeskAlias' reads cell 'stored', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.\n---\nwarning: contract 'CallerDeskAlias' reads cell 'storedOffice', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.
+frontOwnership4	#guard_msgs (substring := true) in desk_color CallerDeskPartner where	warning: contract 'CallerDeskPartner' reads cell 'stored', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.\n---\nwarning: contract 'CallerDeskPartner' reads cell 'storedOffice', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.
+frontOwnership4	#guard_msgs (substring := true) in desk_color ChosenDesk where	warning: contract 'ChosenDesk' reads cell 'stored', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.\n---\nwarning: contract 'ChosenDesk' reads cell 'storedOffice', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.
+frontOwnership4	#guard_msgs (substring := true) in desk_color CallerDeskChoice where	warning: contract 'CallerDeskChoice' reads cell 'stored', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.\n---\nwarning: contract 'CallerDeskChoice' reads cell 'storedOffice', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.
+frontOwnership4	#guard_msgs (substring := true) in desk_color CallerDeskMint where	error: undisclosed private parameter 'noctium_result_1' at tests/CoinRefusals.lean reaches public unshielded mint; use disclose(...) for the released value
+frontSeals1,frontHelperMsg8	#guard unauthorized [.branch (.bool Bool.false) [.evaluate (.call "seedState" [.ref "seed"])] []]	false
+frontSeals1,frontHelperMsg8	#guard unauthorized [.writeCell "marker" .native (.native 1)] Bool.false	false
+frontSeals1,frontHelperMsg8	#guard unauthorized [.branch (.bool Bool.false) [.writeCell "marker" .native (.native 1)] []] Bool.false	false
+frontCheckpoint1,frontCheckpoint2	#guard_msgs (substring := true) in noctium_contract SpentAfterTwoCheckpoints where	accepted
+frontCheckpoint1,frontCheckpoint2	#guard_msgs (substring := true) in noctium_contract SpentAfterThenCheckpoint where	accepted
+frontCheckpoint1,frontCheckpoint2	#guard_msgs (substring := true) in noctium_contract SpentAfterElseCheckpoint where	accepted
+frontCheckpoint1,frontCheckpoint2	#guard_msgs (substring := true) in noctium_contract SpentAfterNestedCheckpoint where	accepted
+frontCheckpoint1,frontCheckpoint2	#guard_msgs (substring := true) in noctium_contract SpentAfterBothArmCheckpoints where	accepted
+frontCheckpoint1,frontCheckpoint2	#guard_msgs (substring := true) in noctium_contract MergedSecondAfterCheckpoint where	accepted
+frontCheckpoint1,frontCheckpoint2	#guard_msgs (substring := true) in noctium_contract MergedAfterCheckpoint where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract OnlyCredited where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract UnusedChange where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract UnusedMerge where	warning: contract 'UnusedMerge' reads cell 'left', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.\n---\nwarning: contract 'UnusedMerge' reads cell 'right', but no constructor initializes it and no entrypoint writes it. Fresh deployments keep the default value.
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract UnusedMint where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract OneArm where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract OtherArm where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract WhenOther where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract LostInsideArm where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract LostInsideOtherArm where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract LostPart where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract LostCopiedPart where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract SetMemberIsNoUse where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract SetRemoveIsNoUse where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract PaidInOneArm where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract PaidOnlyAsked where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract MintedOnlyAsked where	accepted
+frontCheckpoint3	#guard_msgs (substring := true) in noctium_contract PaidOnlyReturned where	accepted
+frontRegistry1	#guard_msgs in noctium_field_type Phase := Field	accepted
+frontRegistry1,frontAlias1	#guard enumAfterCollision.inputs.map (·.ty) == [.uint 1]	false
+frontRegistry4	#guard_msgs in noctium_enum Amount where small large end	accepted
+frontImport1	#guard_msgs in noctium_uint_type LocalPacket := UInt 8	accepted
+frontImport1	#guard_msgs in noctium_enum LocalKey where first second end	accepted
+frontCoreMsg2	#guard_msgs in noctium_enum Amount where small large end	error: invalid declaration
+frontCoreMsg12	#guard_msgs in noctium_circuit wrongSelectCondition where	error: invalid declaration. Expected Bool, found Native.\nhelp: Use a Bool condition, for example eq(value, 0) for a number.
+frontCoreMsg13	#guard_msgs in noctium_witness_circuit readableLiteralPastTheField where	error: invalid declaration
+frontCoreMsg13	#guard_msgs in noctium_circuit literalPastTheFieldAlias where	error: invalid declaration
+frontCoreMsg14	#guard_msgs in noctium_witness_circuit readableSumWithMinusOne where	error: invalid declaration
+frontCoreMsg16	#guard_msgs in noctium_circuit ordinaryUIntFirst where	error: invalid declaration
+frontCoreMsg16	#guard_msgs in noctium_witness_circuit readableFieldFirst where	error: invalid declaration
+frontCoreMsg16	#guard_msgs in noctium_witness_circuit readableUIntFirst where	error: invalid declaration
+frontCoreMsg22	#guard_msgs (substring := true) in noctium_circuit rejectsNativeToBytes where	error: invalid declaration
+frontCoreMsg38	#guard_msgs in noctium_circuit added where	error: invalid declaration
+frontCoreMsg41	#guard_msgs (substring := true) in noctium_contract rejectsNominalRequireAliasMismatch where	error: invalid declaration
+frontCoreMsg41	#guard_msgs (substring := true) in noctium_contract rejectsNominalBranchAliasMismatch where	error: invalid declaration
+frontCoreMsg41	#guard_msgs (substring := true) in noctium_contract rejectsNominalEffectGuardAliasMismatch where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract OrdinalCell where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract LostCell where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract OtherKey where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract OtherValue where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract OtherSet where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract OtherList where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract OtherField where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract LostKey where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract LostSet where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract LostList where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_circuit lostOutput where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract WrongInitial where	error: invalid declaration
+frontCoreMsg43	#guard_msgs in noctium_contract WrongRead where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_circuit rejectsLowLevelImplicitNominalOutput where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalCellRawWrite where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalListAliasPush where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalListRawPush where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalListHeadAliasReturn where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalMapConstructorKey where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalMapValue where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalMapRawKey where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalMapAbsentKey where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalMapRawValue where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalNestedMapKey where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalSetConstructorKey where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalSetCountElement where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalSetRawElement where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalNestedSetCountElement where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalNestedSetRawElement where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalNestedSetParentKey where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalMapReadReturn where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalCellCountWrite where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalCellRawConstructor where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalTypedReturn where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalCellReadReturn where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalCircuitOutputReturn where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalRecordCellWrite where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalRecordMapRawWrite where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalRecordReadReturn where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalRecordListRawReturn where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_contract rejectsNominalRecordWriteToPlainField where	error: invalid declaration
+frontCoreMsg44	#guard_msgs (substring := true) in noctium_circuit rejectsNominalDefaultReturn where	error: invalid declaration
+frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsMixedAliasBinding where	error: invalid declaration
+frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsFieldAndNominalUIntMix where	error: invalid declaration
+frontCoreMsg46	#guard_msgs (substring := true) in noctium_contract RejectForeignFieldErasure where	error: invalid declaration
+frontCoreMsg46	#guard_msgs (substring := true) in noctium_circuit rejectsImplicitOutputCast where	error: invalid declaration
+frontCoreMsg55	#guard_msgs in spend_to either recipient false	error: invalid declaration
+frontCoreMsg55	#guard_msgs in spend_to reduced recipient true	error: invalid declaration
+frontCoreMsg55	#guard_msgs in spend_to reduced recipient false	error: invalid declaration
+frontCoreMsg55	#guard_msgs in spend_to ordinaryOutputs mixed false	error: invalid declaration
+frontCoreMsg58	#guard_msgs (substring := true) in noctium_contract WrongShieldedPublicAddress where	error: invalid declaration
+frontCoreMsg59	#guard_msgs in spend_to ordinaryOutputs rejoined false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to bound recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to chosen recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to lazy recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to repacked recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to unwrapped recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to serialized recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to deserialized recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to framed recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to unpacked recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to split recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to indexed recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to converted recipient true	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to reducedShort recipient false	error: invalid declaration
+frontCoreMsg60	#guard_msgs in spend_to nativeBytes recipient false	error: invalid declaration
+frontCoreMsg69	#guard_msgs (substring := true) in noctium_contract ReadOfPlainRecord where	error: invalid declaration
+frontCoreMsg69	#guard_msgs (substring := true) in noctium_contract SendPlainName where	error: invalid declaration
+frontCoreMsg69	#guard_msgs (substring := true) in noctium_contract MergePlainName where	error: invalid declaration
+frontCoreMsg70	#guard_msgs (substring := true) in noctium_contract SentToUserAsCoin where	error: invalid declaration
+frontCoreMsg70	#guard_msgs (substring := true) in noctium_contract MintedForOthers where	error: invalid declaration
+frontCoreMsg71	#guard_msgs (substring := true) in noctium_contract SpentAfterElseDiscard where	error: invalid declaration
+frontCoreMsg71	#guard_msgs (substring := true) in noctium_contract SpentAfterNestedDiscard where	error: invalid declaration
+frontCoreMsg71	#guard_msgs (substring := true) in noctium_contract UsedAfterDiscard where	error: invalid declaration
+frontCoreMsg72	#guard_msgs (substring := true) in noctium_contract ChangeAlways where	error: invalid declaration
+frontCoreMsg72	#guard_msgs (substring := true) in noctium_contract ChangeInElse where	error: invalid declaration
+frontCoreMsg72	#guard_msgs (substring := true) in noctium_contract OptionalHead where	error: invalid declaration
+frontCoreMsg72	#guard_msgs (substring := true) in noctium_contract PaidWithoutQuestion where	error: invalid declaration
+frontCoreMsg73	#guard_msgs (substring := true) in noctium_contract SpentAfterTwoCheckpoints where	error: invalid declaration
+frontCoreMsg73	#guard_msgs (substring := true) in noctium_contract SpentAfterThenCheckpoint where	error: invalid declaration
+frontCoreMsg73	#guard_msgs (substring := true) in noctium_contract SpentAfterElseCheckpoint where	error: invalid declaration
+frontCoreMsg73	#guard_msgs (substring := true) in noctium_contract SpentAfterNestedCheckpoint where	error: invalid declaration
+frontCoreMsg73	#guard_msgs (substring := true) in noctium_contract SpentAfterBothArmCheckpoints where	error: invalid declaration
+frontCoreMsg73	#guard_msgs (substring := true) in noctium_contract MergedSecondAfterCheckpoint where	error: invalid declaration
+frontCoreMsg73	#guard_msgs (substring := true) in noctium_contract MergedAfterCheckpoint where	error: invalid declaration
+frontCoreMsg74	#guard_msgs (substring := true) in noctium_contract StoredAfterOneCheckpoint where	error: invalid declaration
+frontCoreMsg74	#guard_msgs (substring := true) in noctium_contract ChangeAfterCheckpoint where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract OnlyCredited where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract UnusedChange where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract UnusedMerge where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract UnusedMint where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract OneArm where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract OtherArm where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract WhenOther where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract LostInsideArm where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract LostInsideOtherArm where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract LostPart where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract LostCopiedPart where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract SetMemberIsNoUse where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract SetRemoveIsNoUse where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract PaidInOneArm where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract PaidOnlyAsked where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract MintedOnlyAsked where	error: invalid declaration
+frontCoreMsg75	#guard_msgs (substring := true) in noctium_contract PaidOnlyReturned where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in noctium_contract SameColorAsAccepted where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in noctium_contract CopiedCallerColor where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in noctium_contract CallerDomain where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in noctium_contract CallerToken where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in noctium_contract ReceivedColor where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in noctium_contract ComputedColor where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in desk_color CallerDesk where let c := call desk.color() accepts c done	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in desk_color CallerDeskAlias where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in desk_color CallerDeskPartner where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in desk_color ChosenDesk where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in desk_color CallerDeskChoice where	error: invalid declaration
+frontCoreMsg81	#guard_msgs (substring := true) in desk_color CallerDeskMint where	error: invalid declaration
+frontCoreMsg89	#guard_msgs (substring := true) in noctium_contract RawRemoval where	error: invalid declaration
+frontCoreMsg89	#guard_msgs (substring := true) in noctium_contract RawInsert where	error: invalid declaration
+frontCoreMsg89	#guard_msgs (substring := true) in noctium_contract RawNestedMember where	error: invalid declaration
+frontCoreMsg89	#guard_msgs (substring := true) in noctium_contract RawNestedRemoval where	error: invalid declaration
+frontCoreMsg89	#guard_msgs (substring := true) in noctium_contract RawNestedInsert where	error: invalid declaration
+frontCoreMsg90	#guard_msgs (substring := true) in noctium_contract PlainRecordCell where	error: invalid declaration
+frontCoreMsg90	#guard_msgs (substring := true) in noctium_contract PlainRecordList where	error: invalid declaration
+frontCoreMsg90	#guard_msgs (substring := true) in noctium_contract PlainRecordSet where	error: invalid declaration
+frontCoreMsg90	#guard_msgs (substring := true) in noctium_contract DefaultCoin where	error: invalid declaration
+frontCoreMsg90	#guard_msgs (substring := true) in noctium_contract ConditionalRead where	error: invalid declaration
+frontCoreMsg97	#guard_msgs (substring := true) in noctium_contract RejectNominalGuard where	error: invalid declaration
+frontCoreMsg103	#guard_msgs (substring := true) in noctium_contract CallerShadowsProjectedByte where	error: invalid declaration
+frontCoreMsg103	#guard_msgs (substring := true) in noctium_contract DuplicateCallerComponents where	error: invalid declaration
+frontCoreMsg103	#guard_msgs (substring := true) in noctium_contract ReusedConstructorCaller where	error: invalid declaration
+frontCoreMsg114	#guard_msgs in noctium_contract OversizedNativeMapKey where	error: invalid declaration
+frontCoreMsg124	#guard_msgs in noctium_interface TooWideResult where	error: invalid declaration
+frontCoreMsg128	#guard_msgs (substring := true) in noctium_implements ScalarTarget implements WrongGrouping	error: invalid declaration
+frontCoreMsg129	#guard_msgs (substring := true) in noctium_implements IndirectTarget implements PingInterface	error: invalid declaration
+frontCoreMsg129	#guard_msgs (substring := true) in noctium_implements StructuredTarget implements PingInterface	error: invalid declaration
+frontCoreMsg129	#guard_msgs (substring := true) in noctium_implements ShadowTarget implements PingInterface	error: invalid declaration
+frontCoreMsg129	#guard_msgs (substring := true) in noctium_implements ShadowArgumentsTarget implements PingInterface	error: invalid declaration
+frontCoreMsg129	#guard_msgs (substring := true) in noctium_implements VaultTarget implements PingInterface	error: invalid declaration
+frontCoreMsg129	#guard_msgs (substring := true) in noctium_implements ModulePing implements PingInterface	error: invalid declaration
+frontAuthorMsg5	#guard_msgs (substring := true) in noctium_witness_circuit rejectsRawHelperArgument where	error: invalid declaration
+frontAuthorMsg8	#guard_msgs (substring := true) in noctium_witness_circuit rejectsCallbackErasure using vectorWire where	error: invalid declaration
+frontAuthorMsg8	#guard_msgs (substring := true) in noctium_witness_circuit rejectsConditionalErasure using vectorWire with readers where	error: invalid declaration
+frontAuthorMsg8	#guard_msgs (substring := true) in noctium_witness_circuit rejectsConditionalCallbackErasure using vectorWire where	error: invalid declaration
+frontAuthorMsg8	#guard_msgs (substring := true) in noctium_witness_circuit rejectsPatternErasure using vectorWire with readers where	error: invalid declaration
+frontAuthorMsg26	#guard_msgs (substring := true) in noctium_witness_circuit rejectsChangedEnumMembers using recipientWire, changedRecipientWire where	error: invalid declaration
+frontAuthorMsg27	#guard_msgs (substring := true) in noctium_witness_circuit rejectsReadableNativeToBytes where	error: invalid declaration
+frontAuthorMsg35	#guard_msgs (substring := true) in noctium_witness_circuit rejectIncomparableBounds using vectorWire where	error: invalid declaration
+frontAuthorMsg35	#guard_msgs (substring := true) in noctium_witness_circuit rejectCrossedTupleBounds where	error: invalid declaration
+frontAuthorMsg35	#guard_msgs (substring := true) in noctium_witness_circuit rejectMixedTupleFields where	error: invalid declaration
+frontAuthorMsg55	#guard_msgs (substring := true) in noctium_witness_circuit rejectsInputTupleArity using packetWire where	error: invalid declaration
+frontAuthorMsg57	#guard_msgs (substring := true) in noctium_witness_circuit rejectsImplicitField using vectorWire, fieldTuple where	error: invalid declaration
+frontAuthorMsg57	#guard_msgs (substring := true) in noctium_witness_circuit rejectsLength using vectorWire, shortTuple where	error: invalid declaration
+frontAuthorMsg66	#guard_msgs (substring := true) in noctium_witness_circuit rejectsEmptyNativeMapWithoutContext using emptyTupleIterationWire where	error: invalid declaration
+frontAuthorMsg66	#guard_msgs (substring := true) in noctium_witness_circuit rejectsEmptyMapConditionalArithmetic using emptyTupleIterationWire,	error: invalid declaration
+frontHelperMsg1	#guard errorContains (compileWithLimits {maxExpandedNodes := 200000} (doubling 12) "doubling") "hard policy"	false
+frontHelperMsg1	#guard errorContains (inferWithLimits {maxExpandedNodes := 65537} {} 0 [] {} (.native 1)) "hard policy"	false
+frontHelperMsg1	#guard errorContains (resolveWithLimits {maxExpandedNodes := 65537} {} 0 "missing" []) "hard policy"	false
+frontHelperMsg1	#guard errorContains (checkDeclarationWithLimits {maxExpandedNodes := 65537} {} {id := ⟨0, 0⟩, name := "empty"}) "hard policy"	false
+frontHelperMsg1	#guard errorContains (traceWithLimits {maxExpandedNodes := 65537} (doubling 0) ctx "doubling" []) "hard policy"	false
+frontHelperMsg3	#guard errorContains (resolve {overloadProgram with declarations := [	false
+frontHelperMsg3	#guard errorContains (resolve (match linkPrograms [	false
+frontHelperMsg4	#guard lookupFailure 0 "f" [] == some "no compatible helper overload 'f'"	false
+frontHelperMsg9	#guard_msgs (substring := true) in noctium_contract HelperConstructsCell where	error: invalid declaration
+frontHelperMsg10	#guard_msgs (substring := true) in noctium_contract HelperConstructsMap where	error: invalid declaration
+frontHelperMsg12	#guard errorContains (analyze (exported [{id := ⟨0, 0⟩, name := "wrong", result := .scalar .native, body := [.return none]}])) "return type mismatch"	false
+frontHelperMsg19	#guard errorContains (compile traceProgram "main") "capability unavailable"	false
+frontOpeningMsg3	#guard_msgs (substring := true) in noctium_circuit aliasedOpening where	error: invalid declaration
+frontOpeningMsg4	#guard_msgs (substring := true) in noctium_circuit shortOpening where	error: invalid declaration
+frontOpeningMsg5	#guard_msgs (substring := true) in noctium_circuit dependentPayload where	error: invalid declaration
+frontTypeMsg1	#guard_msgs in noctium_uint_type Amount := UInt 8	error: invalid declaration
+frontDirectMsg1	#guard match analyze repeatedCalleeProgram with	false
+frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1 [.assert deepCondition]) with	false
+frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 0 [	false
+frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 16_777_216 [.evaluate (.native 1)]) with	false
+frontDirectMsg1	#guard match prepareProgramWithLimits {} (assertionProgram 1024 [.forRange "inner" 0 1024 [.assert varyingCondition]]) with	false

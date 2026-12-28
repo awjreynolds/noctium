@@ -724,41 +724,18 @@ def load_checks(path):
 checks = load_checks(Path(__file__).with_name("lean-mutations.tsv"))
 
 
-def unwritten_cells(name, cells):
-    return "\n---\n".join(
-        f"warning: contract '{name}' reads cell '{cell}', but no constructor initializes it "
-        "and no entrypoint writes it. Fresh deployments keep the default value."
-        for cell in cells
-    )
+def load_secondary(path):
+    secondary = {key: {} for key in faults}
+    for row in path.read_text().splitlines():
+        keys, anchor, reason = row.split("\t")
+        for key in keys.split(","):
+            if not anchor or not reason or anchor == checks[key][0] or anchor in secondary[key]:
+                raise ValueError(f"invalid secondary detector: {row}")
+            secondary[key][anchor] = reason.replace(r"\n", "\n")
+    return secondary
 
 
-related_messages = {
-    checks["frontCoreMsg12"]: {
-        "#guard_msgs in noctium_circuit wrongSelectCondition where":
-            "error: invalid declaration. Expected Bool, found Native.\n"
-            "help: Use a Bool condition, for example eq(value, 0) for a number.",
-    },
-    checks["frontCheckpoint3"]: {
-        "#guard_msgs (substring := true) in noctium_contract UnusedMerge where":
-            unwritten_cells("UnusedMerge", ("left", "right")),
-    },
-    checks["frontOwnership3"]: {
-        "#guard_msgs (substring := true) in noctium_contract ChangeUnderOther where":
-            "error: coin 'change' is not used on every path. Store, send, merge or return it on each one, or write `discard change`",
-    },
-    checks["frontOwnership4"]: {
-        **{
-            f"#guard_msgs (substring := true) in desk_color {name} where": unwritten_cells(name, ("stored", "storedOffice"))
-            for name in ("CallerDesk", "CallerDeskAlias", "CallerDeskPartner", "ChosenDesk", "CallerDeskChoice")
-        },
-        "#guard_msgs (substring := true) in desk_color CallerDeskMint where":
-            "error: undisclosed private parameter 'noctium_result_1' at tests/CoinRefusals.lean "
-            "reaches public unshielded mint; use disclose(...) for the released value",
-    },
-    checks["frontLiteral1"]: {
-        "#guard_msgs in noctium_witness_circuit readableLiteralPastTheField where": "error: noncanonical helper native constant",
-    },
-}
+secondary = load_secondary(Path(__file__).with_name("lean-mutation-secondary.tsv"))
 proof_checks = {
     "order3": ("theorem entrypoint_effects", "Tactic `rfl` failed: The left-hand side Step.ByteTotal.entrypoint.effects is not definitionally equal"),
     "order4": ("theorem migrate_exact", "'change' tactic failed, pattern"),
@@ -789,7 +766,7 @@ def diagnostics(result, path):
     return errors
 
 
-def classify(result, path, source, expected):
+def classify(result, path, source, expected, permitted=None):
     output = result.stdout + result.stderr
     if not result.returncode:
         if path.endswith("/Field.lean") and "canonical Native encoding checks passed" not in output:
@@ -806,7 +783,12 @@ def classify(result, path, source, expected):
         raise RuntimeError(output)
     lines = source.splitlines()
     found = False
-    related = {location(source, site): text for site, text in related_messages.get(expected, {}).items()}
+    allowed = {line: reason}
+    for site, text in (permitted or {}).items():
+        number = location(source, site)
+        if number in allowed:
+            raise ValueError(f"duplicate detector at {path}:{number}")
+        allowed[number] = text
     reported = Counter()
     actual_errors = Counter()
     for number, message in errors:
@@ -819,20 +801,20 @@ def classify(result, path, source, expected):
                 raise RuntimeError(output)
             found = True
             continue
-        if command.startswith("#guard ") and message.startswith("Expression\n") and message.endswith("\ndid not evaluate to `true`"):
-            if number == line and reason == "false":
-                found = True
-            continue
-        if command.startswith("#guard_msgs") and message.startswith(MISMATCH):
+        if (command.startswith("#guard ") and message.startswith("Expression\n")
+                and message.endswith("\ndid not evaluate to `true`")):
+            actual = "false"
+        elif command.startswith("#guard_msgs") and message.startswith(MISMATCH):
             actual = message.removeprefix(MISMATCH).strip() or "accepted"
-            if actual != related.get(number, reason):
-                raise RuntimeError(output)
             if actual.startswith("error: "):
                 reported[actual.removeprefix("error: ")] += 1
-            if number == line:
-                found = True
+        else:
+            actual_errors[message] += 1
             continue
-        actual_errors[message] += 1
+        if allowed.pop(number, None) != actual:
+            raise RuntimeError(f"unexpected failure at {path}:{number}: {actual}\n{output}")
+        if number == line:
+            found = True
     if reported != actual_errors:
         raise RuntimeError(output)
     if not found:
@@ -840,7 +822,7 @@ def classify(result, path, source, expected):
     return f"{path}:{line} {anchor} ({reason})".replace("\n", " ").replace("|", "∣")
 
 
-def check(test, directory="tests", expected=None):
+def check(test, directory="tests", expected=None, permitted=None):
     path = f"{directory}/{test}.lean"
     args = ["--json", "-Dguard_msgs.diff=false"]
     if test in EXECUTABLES:
@@ -853,7 +835,7 @@ def check(test, directory="tests", expected=None):
             result = lean(*args, path, cwd=root)
     else:
         result = lean(*args, path)
-    return classify(result, path, source, expected)
+    return classify(result, path, source, expected, permitted)
 
 
 def require_proof(proof, stage):
@@ -913,13 +895,13 @@ def run(base, selected, work, original, fresh):
             os.environ["LEAN_PATH"] = os.pathsep.join([str(root), str(base)])
             try:
                 suite = suite_for[key]
-                before = check(suite, original, checks[key]) if original else "-"
-                detector = check(suite, expected=checks[key])
+                before = check(suite, original, checks[key], secondary[key]) if original else "-"
+                detector = check(suite, expected=checks[key], permitted=secondary[key])
                 evidence = check(proof, "proofs", proof_checks[key]) if key in compare_order else "-"
             except (ValueError, RuntimeError) as error:
                 print(key, "unexpected failure", error, flush=True)
                 missed.append(key)
-                continue
+                break
             finally:
                 os.environ["LEAN_PATH"] = str(base)
             change = f"{old!r} -> {new!r}".replace("|", "∣")

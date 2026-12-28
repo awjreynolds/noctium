@@ -1,4 +1,5 @@
 import json
+import os
 import runpy
 import shutil
 import subprocess
@@ -6,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/lean-mutations.py"
@@ -67,7 +68,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 source = Path(f"tests/{suites[key]}.lean").read_text()
                 catalog["location"](source, anchor)
                 self.assertTrue(reason)
-                for site in catalog["related_messages"].get((anchor, reason), {}):
+                for site in catalog["secondary"][key]:
                     catalog["location"](source, site)
         for anchor, _ in catalog["proof_checks"].values():
             catalog["location"](Path("proofs/ByteTotalMigration.lean").read_text(), anchor)
@@ -84,6 +85,54 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                        [(2, failure), (1, "unknown identifier")]):
             with self.subTest(errors=errors), self.assertRaises(RuntimeError):
                 self.classify(source, ("#guard second", "false"), errors)
+
+        for key, unrelated, suite, message in (
+            ("privacy1", "privacy6", "Disclosure", failure),
+            ("frontTypes2", "frontTypes3", "Frontend", catalog["MISMATCH"]),
+        ):
+            source = Path(f"tests/{suite}.lean").read_text()
+            errors = [(catalog["location"](source, catalog["checks"][name][0]), message)
+                      for name in (key, unrelated)]
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                self.classify(source, catalog["checks"][key], errors, key)
+
+    def test_permitted_secondary_never_replaces_primary(self):
+        source = Path("tests/MigrationDeclaration.lean").read_text()
+        expected = catalog["checks"]["order1"]
+        failure = "Expression\n  test\ndid not evaluate to `true`"
+        primary = (catalog["location"](source, expected[0]), failure)
+        secondary = (catalog["location"](source, "#guard storedForms Widen"), failure)
+        self.classify(source, expected, [secondary, primary], "order1")
+        with self.assertRaises(RuntimeError):
+            self.classify(source, expected, [secondary], "order1")
+
+    def test_secondary_message_requires_its_own_reason(self):
+        key = "frontLiteral1"
+        source = Path("tests/NumberLiterals.lean").read_text()
+        expected = catalog["checks"][key]
+        primary = catalog["location"](source, expected[0])
+        site = catalog["location"](source, "#guard_msgs in noctium_witness_circuit readableLiteralPastTheField")
+        mismatch = catalog["MISMATCH"]
+        message = "noncanonical helper native constant"
+        self.classify(source, expected, [(primary, mismatch), (site, mismatch + "\n\nerror: " + message),
+                                         (site + 1, message)], key)
+        with self.assertRaises(RuntimeError):
+            self.classify(source, expected, [(primary, mismatch), (site, mismatch)], key)
+
+    def test_unexpected_failure_stops_before_next_fault_and_restores(self):
+        run = catalog["run"]
+        compiler = Mock(return_value=subprocess.CompletedProcess([], 0))
+        check = Mock(side_effect=["pass", RuntimeError("unexpected guard"), "pass", "pass"])
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ), patch("builtins.print"), patch.dict(
+            run.__globals__, lean=compiler, check=check
+        ):
+            base = Path(work) / "lib"
+            (base / "Noctium").mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, "Uncaught or invalid: field1"):
+                run(base, ["field1", "field2"], work, None, False)
+            compiler.assert_called_once()
+            self.assertEqual(check.call_count, 3)
+            self.assertEqual(check.call_args.kwargs, {})
 
     def test_order_requires_both_checks(self):
         for key in ("order3", "order4"):
@@ -119,13 +168,13 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                     errors.append((2, wrong.removeprefix("error: ")))
                 self.classify(source, expected, errors)
 
-    def classify(self, source, expected, errors):
+    def classify(self, source, expected, errors, key=None):
         path = "tests/Example.lean"
         stdout = "\n".join(json.dumps({
             "severity": "error", "fileName": path, "pos": {"line": line}, "data": message,
         }) for line, message in errors)
         result = subprocess.CompletedProcess([], 1, stdout, "")
-        return catalog["classify"](result, path, source, expected)
+        return catalog["classify"](result, path, source, expected, catalog["secondary"].get(key))
 
     def test_every_catalog_entry_changes_its_source(self):
         for key, case in catalog["faults"].items():
