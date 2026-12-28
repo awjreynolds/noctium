@@ -7,6 +7,9 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
+
+import evidence_pins
 
 ROOT = Path(__file__).resolve().parents[1]
 LIST = "docs/compatibility/pending-evidence.json"
@@ -95,8 +98,41 @@ def partition(owners, steps, hashes, reviewed, entries):
     return waiting
 
 
+def check_pins(wrong, waiting):
+    """Each pin that does not fit is open under its own name, step and digest. No other pin is open."""
+    found = {pin.record: pin for pin in wrong}
+    listed = {name: item for name, item in waiting.items() if name.startswith("pin:")}
+    if missing := [pin for name, pin in sorted(found.items()) if name not in listed]:
+        raise ValueError("\n".join([*map(str, missing), f"{len(missing)} pins do not fit and are not open in {LIST}. "
+                                    "Renew each one after its step passed, or list them as open with "
+                                    "python3 -B scripts/pending_evidence.py --hold 'REASON'"]))
+    if renewed := sorted(listed.keys() - found.keys()):
+        raise ValueError(f"these pins fit again, remove them from {LIST} with --hold: {renewed}")
+    for name, item in listed.items():
+        if item["digest"] != found[name].pinned:
+            raise ValueError(f"pending record changed: {name}")
+        if item["step"] != found[name].step:
+            raise ValueError(f"wrong renewal step: {name}, expected {found[name].step}")
+
+
+def hold(root, reason):
+    if not reason.strip():
+        raise ValueError("an open pin needs a reason")
+    path = root / LIST
+    doc = read(path)
+    wrong = {pin.record: pin for pin in evidence_pins.scan(root)[0]}
+    kept = [item for item in doc["pending"] if not item["record"].startswith("pin:") or item["record"] in wrong]
+    known = {item["record"] for item in kept}
+    added = [{"record": name, "step": pin.step, "reason": reason, "digest": pin.pinned}
+             for name, pin in sorted(wrong.items()) if name not in known]
+    print(*(item["record"] for item in added), sep="\n")
+    print(f"{len(added)} pins added, {len(doc['pending']) - len(kept)} removed")
+    path.write_text(json.dumps({**doc, "pending": kept + added}, ensure_ascii=False, indent=2) + "\n")
+
+
 def growth(previous, waiting, same_sources):
-    if same_sources and (added := waiting.keys() - previous.keys()):
+    added = {name for name in waiting.keys() - previous.keys() if not name.startswith("pin:")}
+    if same_sources and added:
         raise ValueError(f"pending evidence grew without a source change: {sorted(added)}")
 
 
@@ -177,7 +213,10 @@ def check_table(root, doc, base=None, *, proposed=None):
         hashes.update({name: digest(raw) for name, raw in proposed.items()})
     if credited := missing.keys() & doc["reviewed"].keys():
         raise ValueError(f"unchecked theorem marked current: {sorted(credited)}")
-    waiting = partition(owners, graph, hashes, doc["reviewed"], doc["pending"])
+    waiting = pending(doc["pending"])
+    check_pins(evidence_pins.scan(root)[0], waiting)
+    partition(owners, graph, hashes, doc["reviewed"],
+              [item for item in doc["pending"] if not item["record"].startswith("pin:")])
     check_reviewed_records(root, doc["reviewed"], {name: waiting[name] for name in missing})
     if base:
         prior = subprocess.check_output(["git", "ls-tree", base, "--", LIST], cwd=root)
@@ -194,6 +233,13 @@ def check_table(root, doc, base=None, *, proposed=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base")
+    parser.add_argument("--hold", metavar="REASON", help="list each pin that does not fit as open, drop renewed ones")
     args = parser.parse_args()
-    for path, item in sorted(check(ROOT, args.base).items()):
+    try:
+        if args.hold is not None:
+            hold(ROOT, args.hold)
+        waiting = check(ROOT, args.base)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(str(error))
+    for path, item in sorted(waiting.items()):
         print(f"{path}: {OPEN} ({item['step']})")

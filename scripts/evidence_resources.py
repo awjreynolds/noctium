@@ -22,6 +22,7 @@ LIBRARY_READS = {
     ("scripts/proofs/review-private-claim-ledger.py", "check-private-claim-artifacts.py"),
     ("scripts/proofs/review-private-claim-ledger.py", "check-private-claim-deployment.py"),
 }
+OWN_CARGO_TARGET = {"R9a", "R9b"}
 LEDGERS = {
     29944: {"R9c", "R9c-local", "R9d-Confidential", "R6-R6d-mint"},
     39944: {"R9d-" + name for name in ("Ticket-pair", "Bounded", "Outcomes", "Layout", "Initializer", "Pairs",
@@ -109,11 +110,11 @@ def check(graph, found):
         overlap = node["overlap"]
         if "lake" in tools and "lake" not in overlap:
             raise ValueError(f"{name}: declare the shared Lake build lock for {sorted(tools['lake'])}")
-        if name in {"R9a", "R9b"}:
+        if name in OWN_CARGO_TARGET:
             if "native-220" not in overlap:
                 raise ValueError(f"{name}: missing native-220 Cargo target")
         if "cargo" in tools and "cargo" not in overlap:
-            if name not in {"R9a", "R9b"} or "driver" in tools["cargo"]:
+            if name not in OWN_CARGO_TARGET or "driver" in tools["cargo"]:
                 raise ValueError(f"{name}: missing cargo overlap for {sorted(tools['cargo'])}")
 
 

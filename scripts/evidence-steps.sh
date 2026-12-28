@@ -168,6 +168,10 @@ case "$step" in
     mkdir "$work/escrow"
     bash "$P/build-eligibility-escrow.sh" "$work/escrow"
     test -d "$work/escrow/artifacts" ;;
+  R6-core)
+    unsandboxed=()
+    if [[ "$(uname)" == Darwin ]]; then unsandboxed=(--local); fi
+    measure '^24 targets ' proof check-core-promises "${unsandboxed[@]+"${unsandboxed[@]}"}" ;;
   R6-d2)
     measure 'Direct burn: 10 operands, 34 groups' bash "$P/replay-confidential-token-transfer.sh" ;;
   R6-e)

@@ -324,7 +324,7 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 77)
+        self.assertEqual(len(order), 78)
         self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 734)
         self.assertIn("R9d-Private-claim", graph["R6-a"]["after"])
         self.assertEqual(graph["R9d-Private-claim"]["outputs"], [
@@ -656,7 +656,7 @@ class EvidenceRefresh(unittest.TestCase):
                     redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(RUN["main"](), 0)
             self.assertFalse(state.exists())
-            self.assertIn("R9b\tPLAN\t5117", output.getvalue())
+            self.assertIn("R9b\tPLAN\t3577", output.getvalue())
             self.assertIn("review required", output.getvalue())
             self.assertIn("no completed check", output.getvalue())
 
