@@ -86,7 +86,8 @@ function checkCompiler(imports: Set<string>) {
 export function coverage({ accepted, refused }: { accepted: number, refused: number }, name: string) {
   if (![accepted, refused].every(n => Number.isSafeInteger(n) && n >= 0))
     fail("invalid replay counts for " + name)
-  return accepted + refused === 0 ? "NOT TESTED" : "replayed"
+  if (accepted) return "replayed"
+  return refused ? "REFUSED ONLY" : "NOT TESTED"
 }
 
 type Files = Map<string, Buffer | string>
@@ -501,7 +502,7 @@ function main([project, action, file, ...rest]: string[]) {
       console.log(name + " source rule proved: " + (row.sourceRules.join(", ") || "none registered"))
       for (const [rule, sentence] of Object.entries(row.policyDescriptions))
         console.log(name + " policy description " + rule + ": " + sentence)
-      if (row.coverage === "NOT TESTED") console.log(name + " compiled replay: NOT TESTED")
+      if (row.coverage !== "replayed") console.log(name + " compiled replay: " + row.coverage)
       console.log(name + " verifierKey: " + (row.verifierKeySha256 === missing ? missing : "derivation unchecked"))
       console.log(name + " compiled replay: " + row.compiled.accepted + " accepted, " + row.compiled.refused + " refused")
     }
