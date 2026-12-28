@@ -102,23 +102,32 @@ private theorem acceptedBind {x : Except String α} {f : α → Except String β
   | error => contradiction
   | ok a => exact ⟨a, rfl, h⟩
 
+private theorem entered {ctx : EvalContext} {call : Entrypoint} {inputs outputs : EvalEnv}
+    {before after : LedgerState} (silent : call.circuit.outputs = [])
+    (h : call.run ctx inputs before = .ok (outputs, after)) :
+    ∃ env, runEffectsWithGuardsAndEnv ctx call.effects call.effectGuards inputs
+      before.resetCallEffects = .ok (env, after) := by
+  unfold Entrypoint.run at h
+  split at h <;> try contradiction
+  obtain ⟨published, circuit, h⟩ := acceptedBind h
+  obtain ⟨⟨env, next⟩, effects, h⟩ := acceptedBind h
+  obtain ⟨_, _, h⟩ := acceptedBind h
+  unfold Circuit.run at circuit
+  dsimp only at circuit
+  split at circuit <;> try contradiction
+  split at circuit <;> try contradiction
+  obtain ⟨_, _, circuit⟩ := acceptedBind circuit
+  obtain ⟨_, _, circuit⟩ := acceptedBind circuit
+  obtain ⟨_, _, circuit⟩ := acceptedBind circuit
+  rw [silent] at circuit
+  cases circuit
+  cases h
+  exact ⟨env, effects⟩
+
 theorem transferAuthorized {ctx : EvalContext} {inputs outputs : EvalEnv}
     {before after : LedgerState} (h : transfer.run ctx inputs before = .ok (outputs, after)) :
     authorized.eval ctx inputs = .ok _root_.Bool.true := by
-  unfold Entrypoint.run at h
-  split at h <;> try contradiction
-  obtain ⟨published, hp, h⟩ := acceptedBind h
-  obtain ⟨_, he, _⟩ := acceptedBind h
-  unfold Circuit.run at hp
-  dsimp only at hp
-  split at hp <;> try contradiction
-  split at hp <;> try contradiction
-  obtain ⟨_, _, hp⟩ := acceptedBind hp
-  obtain ⟨_, _, hp⟩ := acceptedBind hp
-  obtain ⟨_, _, hp⟩ := acceptedBind hp
-  rw [transferShape.2.2.2] at hp
-  change (Except.ok [] : Except String EvalEnv) = Except.ok published at hp
-  cases hp
+  obtain ⟨_, he⟩ := entered transferShape.2.2.2 h
   rw [transferShape.2.1, transferShape.2.2.1] at he
   simp [runEffectsWithGuardsAndEnv, transferEffects, transferGuards, List.zipIdx,
     runGuardedEffectStep_unguarded_require, runEffectsWithEnv_singleton] at he
@@ -248,5 +257,442 @@ theorem transferConserves {ctx : EvalContext} {env : EvalEnv} {book after : Book
         (distinct book a _ unique)
       rw [other b a different.symm] at h'
       exact ⟨by omega, rfl⟩
+
+theorem transferInputs : transfer.circuit.inputs.map (fun i => (i.name, i.ty, i.visibility)) =
+    [("secret", key, .«private»), ("sender", key, .«public»), ("receiver", key, .«public»),
+      ("amount", coin, .«public»)] ∧ transfer.circuit.constraints = [] ∧
+    transfer.returns = [] ∧ transfer.callInputs = [] := ⟨rfl, rfl, rfl, rfl⟩
+
+theorem mintInputs : mint.circuit.inputs.map (fun i => (i.name, i.ty, i.visibility)) =
+    [("secret", key, .«private»), ("to", key, .«public»), ("amount", coin, .«public»)] ∧
+    mint.circuit.constraints = [] ∧ mint.returns = [] ∧ mint.callInputs = [] :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+theorem stateShape : Mine.state.map (fun d => (d.name, d.kind, d.sealed)) =
+    [("owner", .cell key, _root_.Bool.true), ("supply", .cell coin, _root_.Bool.false),
+      ("balances", .map key coin, _root_.Bool.false)] := rfl
+
+theorem operations : Mine.entrypoints = [mint, transfer] := rfl
+
+def rows (book : Book) : List (Value × Value) :=
+  book.map fun row => (.bytes 32 row.1, .uint 4294967295 row.2)
+
+structure Stored (state : LedgerState) (book : Book) (issued : Nat) : Prop where
+  balances : state.maps.lookup "balances" = some (rows book)
+  supply : state.cells.lookup "supply" = some (.uint 4294967295 issued)
+
+structure Sound (state : LedgerState) (book : Book) (issued : Nat) : Prop
+    extends Stored state book issued where
+  unique : (book.map Prod.fst).Nodup
+  balanced : total book = issued
+
+private theorem same (a b : Account) : (Value.bytes 32 a == Value.bytes 32 b) = (a == b) := by
+  change ((32 : Nat) == 32 && a == b) = (a == b)
+  rw [beq_self_eq_true, Bool.true_and]
+
+private theorem lookupRows (book : Book) (who : Account) :
+    (rows book).lookup (.bytes 32 who) = (book.lookup who).map (.uint 4294967295) := by
+  induction book with
+  | nil => rfl
+  | cons row rest ih =>
+    change ((Value.bytes 32 row.1, Value.uint 4294967295 row.2) :: rows rest).lookup _ = _
+    rw [List.lookup_cons, same, ih, List.lookup_cons]
+    cases who == row.1 <;> rfl
+
+private theorem updateRows (book : Book) (who : Account) (n : Nat) :
+    updateAssoc (.bytes 32 who) (.uint 4294967295 n) (rows book) =
+      rows (updateAssoc who n book) := by
+  simp only [updateAssoc, rows, List.map_cons, List.filter_map]
+  congr 2
+
+private theorem skip {ctx : EvalContext} {env : EvalEnv} {ty : Ty} {name d : String} {v : Value}
+    (ne : (name == d) = _root_.Bool.false) :
+    (Expr.ref (ty := ty) name).eval ctx ((d, v) :: env) =
+      (Expr.ref (ty := ty) name).eval ctx env := by
+  rw [Expr.eval, Expr.eval, List.lookup_cons, ne]
+
+private theorem newest {ctx : EvalContext} {env : EvalEnv} {d : String} {n v : Nat}
+    (h : (Expr.ref (ty := coin) d).eval ctx ((d, .uint 4294967295 n) :: env) = .ok v) : v = n := by
+  rw [Expr.eval, List.lookup_cons, beq_self_eq_true] at h
+  simp only [Value.as, beq_self_eq_true, ite_true] at h
+  split at h <;> try contradiction
+  exact (Except.ok.inj h).symm
+
+private theorem requireStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
+    {condition : Expr .bool} {result : EvalEnv × LedgerState}
+    (h : runEffectWithEnv ctx (.require condition) env state = .ok result) :
+    condition.eval ctx env = .ok _root_.Bool.true ∧ result = (env, state) := by
+  cases value : condition.eval ctx env with
+  | error => simp [runEffectWithEnv, value, Bind.bind, Except.bind] at h
+  | ok b =>
+    cases b
+    · simp [runEffectWithEnv, value, Bind.bind, Except.bind] at h
+    · simp [runEffectWithEnv, value, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
+      exact ⟨rfl, h.symm⟩
+
+private theorem readStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {book : Book}
+    {issued : Nat} {d : String} {k : Expr key} {result : EvalEnv × LedgerState}
+    (stored : Stored state book issued)
+    (h : runEffectWithEnv ctx (.readMap "balances" d key coin k) env state = .ok result) :
+    ∃ who n, k.eval ctx env = .ok who ∧ book.lookup who = some n ∧
+      result = ((d, .uint 4294967295 n) :: env, state) := by
+  cases value : k.eval ctx env with
+  | error => simp [runEffectWithEnv, value, Bind.bind, Except.bind] at h
+  | ok who =>
+    cases found : book.lookup who with
+    | none =>
+      simp [runEffectWithEnv, value, stored.balances, Value.pack, lookupRows, found,
+        Bind.bind, Except.bind] at h
+    | some n =>
+      simp [runEffectWithEnv, value, stored.balances, Value.pack, Value.as, lookupRows, found,
+        Bind.bind, Except.bind, Pure.pure, Except.pure] at h
+      split at h <;> try contradiction
+      exact ⟨who, n, rfl, found, (Except.ok.inj h).symm⟩
+
+private theorem memberStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {book : Book}
+    {issued : Nat} {d : String} {k : Expr key} {result : EvalEnv × LedgerState}
+    (stored : Stored state book issued)
+    (h : runEffectWithEnv ctx (.readMember "balances" d key coin k) env state = .ok result) :
+    ∃ who, k.eval ctx env = .ok who ∧
+      result = ((d, .bool (book.lookup who).isSome) :: env, state) := by
+  cases value : k.eval ctx env with
+  | error => simp [runEffectWithEnv, value, Bind.bind, Except.bind] at h
+  | ok who =>
+    simp only [runEffectWithEnv, value, stored.balances] at h
+    obtain ⟨_, evaluated, h⟩ := acceptedBind h
+    cases evaluated
+    obtain ⟨_, _, h⟩ := acceptedBind h
+    simp only [Value.pack, lookupRows, Option.isSome_map] at h
+    exact ⟨who, rfl, (Except.ok.inj h).symm⟩
+
+private theorem updated {α : Type} (name : String) (value : α) (entries : List (String × α)) :
+    (updateAssoc name value entries).lookup name = some value := by
+  rw [updateAssoc, List.lookup_cons, beq_self_eq_true]
+
+private theorem writeStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {book : Book}
+    {issued : Nat} {k : Expr key} {v : Expr coin} {result : EvalEnv × LedgerState}
+    (stored : Stored state book issued)
+    (h : runEffectWithEnv ctx (.writeMap "balances" key coin k v) env state = .ok result) :
+    ∃ who n after, k.eval ctx env = .ok who ∧ v.eval ctx env = .ok n ∧ result = (env, after) ∧
+      Stored after (updateAssoc who n book) issued ∧ after.cells = state.cells := by
+  simp only [runEffectWithEnv, stored.balances] at h
+  obtain ⟨who, target, h⟩ := acceptedBind h
+  obtain ⟨n, value, h⟩ := acceptedBind h
+  obtain ⟨_, _, h⟩ := acceptedBind h
+  cases h
+  exact ⟨who, n, _, target, value, rfl,
+    ⟨by simp only [updated, Value.pack, updateRows], stored.supply⟩, rfl⟩
+
+private theorem issueStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {book : Book}
+    {issued : Nat} {v : Expr coin} {result : EvalEnv × LedgerState}
+    (stored : Stored state book issued)
+    (h : runEffectWithEnv ctx (.writeCell "supply" coin v) env state = .ok result) :
+    ∃ n after, v.eval ctx env = .ok n ∧ result = (env, after) ∧ Stored after book n := by
+  cases value : v.eval ctx env with
+  | error =>
+    simp [runEffectWithEnv, value, stored.supply, Value.as, Bind.bind, Except.bind] at h
+  | ok n =>
+    simp [runEffectWithEnv, value, stored.supply, Value.as, Bind.bind, Except.bind,
+      Pure.pure, Except.pure] at h
+    exact ⟨n, _, rfl, h.symm, ⟨stored.balances, updated _ _ _⟩⟩
+
+private theorem supplyStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {book : Book}
+    {issued : Nat} {result : EvalEnv × LedgerState} (stored : Stored state book issued)
+    (h : runEffectWithEnv ctx (.readCell "supply" "before" coin) env state = .ok result) :
+    result = (("before", .uint 4294967295 issued) :: env, state) := by
+  simp [runEffectWithEnv, stored.supply, Value.as, Value.pack, Bind.bind, Except.bind,
+    Pure.pure, Except.pure] at h
+  split at h <;> try contradiction
+  exact (Except.ok.inj h).symm
+
+private theorem ownerStep {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
+    {result : EvalEnv × LedgerState}
+    (h : runEffectWithEnv ctx (.readCell "owner" "expected" key) env state = .ok result) :
+    ∃ owner, result = (("expected", owner) :: env, state) := by
+  simp only [runEffectWithEnv] at h
+  repeat' split at h
+  all_goals first
+    | contradiction
+    | exact ⟨_, (Except.ok.inj h).symm⟩
+
+private theorem guardedRead {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
+    {book : Book} {issued : Nat} {d guard : String} {k : Expr key}
+    {result : EvalEnv × LedgerState} (stored : Stored state book issued) {known : _root_.Bool}
+    (h : runEffectsWithGuardsAndEnv ctx [.readMap "balances" d key coin k] [some (.ref guard)]
+      ((guard, .bool known) :: env) state = .ok result) :
+    (known = _root_.Bool.true → ∃ who n, k.eval ctx ((guard, .bool known) :: env) = .ok who ∧
+      book.lookup who = some n ∧
+      result = ((d, .uint 4294967295 n) :: (guard, .bool known) :: env, state)) ∧
+    (known = _root_.Bool.false →
+      result = ((d, .uint 4294967295 0) :: (guard, .bool known) :: env, state)) := by
+  have flag : (Expr.ref (ty := .bool) guard).eval ctx ((guard, .bool known) :: env) =
+      .ok known := by
+    simp [Expr.eval, Value.as, canonical_eq, Pure.pure, Except.pure]
+  constructor <;> intro is <;> subst is
+  · rw [runEffectsWithGuardsAndEnv_singleton_active_readMap _ _ _ _ _ _ _ _ _ flag] at h
+    exact readStep stored h
+  · rw [runEffectsWithGuardsAndEnv_singleton_inactive_readMap _ _ _ _ _ _ _ _ _ flag rfl] at h
+    exact (Except.ok.inj h).symm
+
+private theorem equalSelf {ctx : EvalContext} {env : EvalEnv} {a b : Expr key} {who : Account}
+    {v : _root_.Bool} (left : a.eval ctx env = .ok who) (right : b.eval ctx env = .ok who)
+    (h : (equalKey a b).eval ctx env = .ok v) : v = _root_.Bool.true := by
+  have part (index : Nat) {r : _root_.Bool}
+      (h : (Expr.eq (.bytesField a index) (.bytesField b index)).eval ctx env = .ok r) :
+      r = _root_.Bool.true := by
+    have alike : (Expr.bytesField b index).eval ctx env =
+        (Expr.bytesField a index).eval ctx env := by
+      rw [Expr.eval, Expr.eval, left, right]
+    rw [Expr.eval, alike] at h
+    obtain ⟨x, one, h⟩ := acceptedBind h
+    obtain ⟨y, two, h⟩ := acceptedBind h
+    cases Except.ok.inj (one.symm.trans two)
+    rw [← Except.ok.inj h, sameValue_native_eq, beq_self_eq_true]
+  unfold equalKey at h
+  rw [Expr.eval] at h
+  obtain ⟨c, first, h⟩ := acceptedBind h
+  obtain ⟨y, second, h⟩ := acceptedBind h
+  obtain ⟨_, _, h⟩ := acceptedBind h
+  rw [← Except.ok.inj h, part 0 first, part 1 second]
+  rfl
+
+private theorem different {ctx : EvalContext} {env : EvalEnv} {a b : Account}
+    (left : sender.eval ctx env = .ok a) (right : receiver.eval ctx env = .ok b)
+    (h : (Expr.boolXor (equalKey sender receiver) (.bool _root_.Bool.true)).eval ctx env =
+      .ok _root_.Bool.true) : a ≠ b := by
+  intro alike
+  subst alike
+  rw [Expr.eval] at h
+  obtain ⟨v, compared, h⟩ := acceptedBind h
+  cases equalSelf left right compared
+  obtain ⟨_, literal, h⟩ := acceptedBind h
+  rw [Expr.eval] at literal
+  cases literal
+  cases h
+
+private theorem active {ctx : EvalContext} {env : EvalEnv} {state : LedgerState} {book : Book}
+    {issued : Nat} {guard : Expr .bool} {k : Expr key} {v : Expr coin}
+    {result : EvalEnv × LedgerState} (stored : Stored state book issued)
+    (on : guard.eval ctx env = .ok _root_.Bool.true)
+    (h : runEffectsWithGuardsAndEnv ctx [.writeMap "balances" key coin k v] [some guard]
+      env state = .ok result) :
+    ∃ who n after, k.eval ctx env = .ok who ∧ v.eval ctx env = .ok n ∧ result = (env, after) ∧
+      Stored after (updateAssoc who n book) issued ∧ after.cells = state.cells := by
+  rw [runEffectsWithGuardsAndEnv_singleton_active_writeMap _ _ _ _ _ _ _ _ _ on] at h
+  exact writeStep stored h
+
+private theorem oldBalance {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
+    {book : Book} {issued : Nat} {d guard : String} {k : Expr key} {who : Account}
+    {result : EvalEnv × LedgerState} (stored : Stored state book issued)
+    (target : k.eval ctx ((guard, .bool (book.lookup who).isSome) :: env) = .ok who)
+    (h : runEffectsWithGuardsAndEnv ctx [.readMap "balances" d key coin k] [some (.ref guard)]
+      ((guard, .bool (book.lookup who).isSome) :: env) state = .ok result) :
+    result = ((d, .uint 4294967295 (balance book who)) ::
+      (guard, .bool (book.lookup who).isSome) :: env, state) := by
+  obtain ⟨present, missing⟩ := guardedRead stored h
+  cases found : book.lookup who with
+  | none =>
+    simp only [found] at missing ⊢
+    rw [missing rfl, balance, found]
+    rfl
+  | some n =>
+    simp only [found] at present target ⊢
+    obtain ⟨other, m, where_, value, is⟩ := present rfl
+    cases Except.ok.inj (target.symm.trans where_)
+    cases Option.some.inj (found.symm.trans value)
+    rw [is, balance, found]
+    rfl
+
+private theorem summands {ctx : EvalContext} {env : EvalEnv} {name : String} {y : Nat}
+    (h : (plus name).eval ctx env = .ok y) :
+    ∃ x n, (Expr.ref (ty := coin) name).eval ctx env = .ok x ∧ amount.eval ctx env = .ok n := by
+  unfold plus at h
+  cases sum : (Expr.uadd (Expr.ref (ty := coin) name) amount).eval ctx env with
+  | error => rw [Expr.eval, sum] at h; contradiction
+  | ok =>
+    rw [Expr.eval] at sum
+    obtain ⟨x, left, sum⟩ := acceptedBind sum
+    obtain ⟨n, right, _⟩ := acceptedBind sum
+    exact ⟨x, n, left, right⟩
+
+theorem transferRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    {book : Book} {issued : Nat} (stored : Stored before book issued)
+    (h : transfer.run ctx inputs before = .ok (outputs, after)) :
+    ∃ env a b n book', a ≠ b ∧ sender.eval ctx env = .ok a ∧ receiver.eval ctx env = .ok b ∧
+      held.eval ctx env = .ok (balance book a) ∧
+      (Expr.ref (ty := coin) "into").eval ctx env = .ok (balance book b) ∧
+      amount.eval ctx env = .ok n ∧
+      Writes ctx env (transfer.effects.drop 6) book issued book' issued ∧
+      Stored after book' issued := by
+  obtain ⟨last, he⟩ := entered transferShape.2.2.2 h
+  replace stored : Stored before.resetCallEffects book issued := ⟨stored.balances, stored.supply⟩
+  rw [transferShape.2.1, transferShape.2.2.1] at he
+  simp [runEffectsWithGuardsAndEnv, transferEffects, transferGuards, List.zipIdx,
+    runGuardedEffectStep_unguarded_require, runGuardedEffectStep_unguarded_readMap,
+    runGuardedEffectStep_unguarded_readMember, runGuardedEffectStep_unguarded_writeMap,
+    runEffectsWithEnv_singleton] at he
+  obtain ⟨_, one, he⟩ := acceptedBind he
+  obtain ⟨_, rfl⟩ := requireStep one
+  obtain ⟨_, two, he⟩ := acceptedBind he
+  obtain ⟨apart, rfl⟩ := requireStep two
+  obtain ⟨_, three, he⟩ := acceptedBind he
+  obtain ⟨a, m, fromKey, found, rfl⟩ := readStep stored three
+  obtain ⟨_, four, he⟩ := acceptedBind he
+  obtain ⟨enough, rfl⟩ := requireStep four
+  obtain ⟨_, five, he⟩ := acceptedBind he
+  obtain ⟨b, toKey, rfl⟩ := memberStep stored five
+  obtain ⟨_, six, he⟩ := acceptedBind he
+  obtain rfl := oldBalance (k := receiver) (d := "into") (guard := "listed") stored
+    ((skip rfl).trans toKey) (by simpa [runEffectsWithGuardsAndEnv] using six)
+  obtain ⟨_, seven, eight⟩ := acceptedBind he
+  have on : covered.eval ctx (("into", .uint 4294967295 (balance book b)) ::
+      ("listed", .bool (book.lookup b).isSome) :: ("held", .uint 4294967295 m) :: inputs) =
+      .ok _root_.Bool.true := by
+    rw [← enough]
+    simp [covered, Expr.eval, List.lookup_cons]
+  obtain ⟨a', left, middle, fromKey', debit, rfl, stored', _⟩ :=
+    active stored on (by simpa [runEffectsWithGuardsAndEnv] using seven)
+  obtain ⟨b', right, _, toKey', credit, final, stored'', _⟩ := writeStep stored' eight
+  cases final
+  dsimp only at fromKey toKey fromKey' toKey'
+  obtain rfl : a' = a := Except.ok.inj
+    (fromKey'.symm.trans (by rw [skip, skip, skip, fromKey] <;> rfl))
+  obtain rfl : b' = b := Except.ok.inj (toKey'.symm.trans (by rw [skip, skip, toKey] <;> rfl))
+  obtain ⟨x, n, into, paid⟩ := summands credit
+  cases newest into
+  have spent := debit
+  rw [Expr.eval] at spent
+  obtain ⟨x, available, _⟩ := acceptedBind spent
+  cases newest ((skip rfl).symm.trans ((skip rfl).symm.trans available))
+  refine ⟨_, _, _, n, _, different fromKey ((skip rfl).symm.trans toKey) apart, fromKey', toKey',
+    ?_, into, paid, ?_, stored''⟩
+  · rw [available, balance, found]
+    rfl
+  · rw [transferShape.2.1]
+    exact .put fromKey' debit (.put toKey' credit .done)
+
+private theorem writesUnique {ctx : EvalContext} {env : EvalEnv} {effects : List Effect}
+    {book after : Book} {issued next : Nat} (writes : Writes ctx env effects book issued after next)
+    (unique : (book.map Prod.fst).Nodup) : (after.map Prod.fst).Nodup := by
+  induction writes with
+  | done => exact unique
+  | put _ _ _ ih => exact ih (distinct _ _ _ unique)
+  | issue _ _ ih => exact ih unique
+
+theorem transferSound {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    {book : Book} {issued : Nat} (sound : Sound before book issued)
+    (h : transfer.run ctx inputs before = .ok (outputs, after)) :
+    ∃ book', Sound after book' issued := by
+  obtain ⟨env, a, b, n, book', apart, fromKey, toKey, available, prior, paid, writes, stored⟩ :=
+    transferRun sound.toStored h
+  exact ⟨book', stored, writesUnique writes sound.unique,
+    (transferConserves sound.unique sound.balanced apart fromKey toKey available prior paid
+      writes).1⟩
+
+theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    {book : Book} {issued : Nat} (stored : Stored before book issued)
+    (h : mint.run ctx inputs before = .ok (outputs, after)) :
+    ∃ env to n book', recipient.eval ctx env = .ok to ∧
+      (Expr.ref (ty := coin) "old").eval ctx env = .ok (balance book to) ∧
+      supply.eval ctx env = .ok issued ∧ amount.eval ctx env = .ok n ∧
+      amount.eval ctx inputs = .ok n ∧
+      Writes ctx env (mint.effects.drop 6) book issued book' (issued + n) ∧
+      Stored after book' (issued + n) := by
+  obtain ⟨last, he⟩ := entered mintShape.2.2.2 h
+  replace stored : Stored before.resetCallEffects book issued := ⟨stored.balances, stored.supply⟩
+  rw [mintShape.2.1, mintShape.2.2.1] at he
+  simp [runEffectsWithGuardsAndEnv, mintEffects, mintGuards, List.zipIdx,
+    runGuardedEffectStep_unguarded_require, runGuardedEffectStep_unguarded_readCell,
+    runGuardedEffectStep_unguarded_readMember, runEffectsWithEnv_singleton] at he
+  obtain ⟨_, one, he⟩ := acceptedBind he
+  obtain ⟨owner, rfl⟩ := ownerStep one
+  obtain ⟨_, two, he⟩ := acceptedBind he
+  obtain rfl := supplyStep stored two
+  obtain ⟨_, three, he⟩ := acceptedBind he
+  obtain ⟨_, rfl⟩ := requireStep three
+  obtain ⟨_, four, he⟩ := acceptedBind he
+  obtain ⟨enough, rfl⟩ := requireStep four
+  obtain ⟨_, five, he⟩ := acceptedBind he
+  obtain ⟨to, toKey, rfl⟩ := memberStep stored five
+  obtain ⟨_, six, he⟩ := acceptedBind he
+  obtain rfl := oldBalance (k := recipient) (d := "old") (guard := "known") stored
+    ((skip rfl).trans toKey) (by simpa [runEffectsWithGuardsAndEnv] using six)
+  obtain ⟨_, seven, eight⟩ := acceptedBind he
+  have on : fits.eval ctx (("old", .uint 4294967295 (balance book to)) ::
+      ("known", .bool (book.lookup to).isSome) :: ("before", .uint 4294967295 issued) ::
+      ("expected", owner) :: inputs) = .ok _root_.Bool.true := by
+    rw [← enough]
+    simp [fits, Expr.eval, List.lookup_cons]
+  obtain ⟨to', n', middle, toKey', credit, rfl, stored', _⟩ :=
+    active stored on (by simpa [runEffectsWithGuardsAndEnv] using seven)
+  have issue := runEffectsWithGuardsAndEnv_singleton_active_writeCell ctx _ middle "supply" coin
+    (plus "before") fits on
+  rw [show runEffectsWithGuardsAndEnv ctx [.writeCell "supply" coin (plus "before")] [some fits] _
+    middle = .ok (last, after) by simpa [runEffectsWithGuardsAndEnv] using eight] at issue
+  obtain ⟨next, _, raised, final, stored''⟩ := issueStep stored' issue.symm
+  cases final
+  cases Except.ok.inj (toKey'.symm.trans ((skip rfl).trans ((skip rfl).trans toKey)))
+  obtain ⟨x, n, old, paid⟩ := summands credit
+  cases newest old
+  obtain ⟨x, _, prior, _⟩ := summands raised
+  cases newest ((skip rfl).symm.trans ((skip rfl).symm.trans prior))
+  cases added prior paid raised
+  have asked : amount.eval ctx inputs = .ok n := by
+    rw [← paid, skip, skip, skip, skip] <;> rfl
+  refine ⟨_, to, n, _, toKey', old, prior, paid, asked, ?_, stored''⟩
+  rw [mintShape.2.1]
+  exact .put toKey' credit (.issue raised .done)
+
+theorem mintSound {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : LedgerState}
+    {book : Book} {issued : Nat} (sound : Sound before book issued)
+    (h : mint.run ctx inputs before = .ok (outputs, after)) :
+    ∃ book' n, amount.eval ctx inputs = .ok n ∧ Sound after book' (issued + n) := by
+  obtain ⟨env, to, n, book', target, old, prior, paid, asked, writes, stored⟩ :=
+    mintRun sound.toStored h
+  exact ⟨book', n, asked, stored, writesUnique writes sound.unique,
+    mintConserves sound.unique sound.balanced target old prior paid writes⟩
+
+def deployment := Mine.constructor.get rfl
+
+theorem deploymentShape : deployment.initializers.map (·.state) = ["owner", "supply"] ∧
+    deployment.mapInserts.length = 0 ∧ deployment.actions.length = 0 := ⟨rfl, rfl, rfl⟩
+
+theorem deploymentSound {ctx : EvalContext} {inputs : EvalEnv} {state : LedgerState}
+    (h : deployment.run ctx inputs Mine.state = .ok state) : Sound state [] 0 := by
+  obtain ⟨_, start, initialized, defaults, writes, actions⟩ :=
+    (Constructor.run_iff _ _ _ _ _).mp h
+  cases Except.ok.inj defaults
+  cases Except.ok.inj actions
+  obtain ⟨_, owner, writes⟩ := acceptedBind writes
+  obtain ⟨_, zero, writes⟩ := acceptedBind writes
+  cases writes
+  obtain ⟨_, _, owner⟩ := acceptedBind owner
+  cases owner
+  obtain ⟨n, value, zero⟩ := acceptedBind zero
+  cases zero
+  rw [Expr.eval] at value
+  split at value <;> try contradiction
+  cases value
+  exact ⟨⟨rfl, rfl⟩, List.nodup_nil, rfl⟩
+
+inductive Reached : LedgerState → Prop where
+  | deployed {ctx : EvalContext} {inputs : EvalEnv} {state : LedgerState} :
+      deployment.run ctx inputs Mine.state = .ok state → Reached state
+  | called {ctx : EvalContext} {call : Entrypoint} {inputs outputs : EvalEnv}
+      {before after : LedgerState} : Reached before → call ∈ Mine.entrypoints →
+      call.run ctx inputs before = .ok (outputs, after) → Reached after
+
+theorem alwaysBalanced {state : LedgerState} (reached : Reached state) :
+    ∃ book issued, Sound state book issued := by
+  induction reached with
+  | deployed ran => exact ⟨[], 0, deploymentSound ran⟩
+  | called _ listed ran ih =>
+    obtain ⟨book, issued, sound⟩ := ih
+    rw [operations, List.mem_cons, List.mem_singleton] at listed
+    rcases listed with rfl | rfl
+    · obtain ⟨book', n, _, kept⟩ := mintSound sound ran
+      exact ⟨book', issued + n, kept⟩
+    · obtain ⟨book', kept⟩ := transferSound sound ran
+      exact ⟨book', issued, kept⟩
 
 end Mine.Accounting
