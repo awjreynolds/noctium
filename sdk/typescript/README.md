@@ -7,6 +7,61 @@ loads browser declarations. The consumer models a binding for
 [ScalarWitness.claim](../../tests/WitnessSource.lean). Compiler generation and
 host execution have separate acceptance tests in the [SDK plan](../../docs/ROADMAP.md#one-typescript-client-for-nodejs-and-browsers-g5).
 
+## Sign or hash a contract value
+
+Use the codec from the generated binding and the exact serialized width from
+the contract. For a Node application with a public UInt16 field named
+`amount`, load the packaged Rust module once.
+
+```ts
+import { readFileSync } from "node:fs"
+import { valueWire } from "@noctium/sdk"
+import * as runtime from "@noctium/sdk/noctium_witness.js"
+import { schema } from "./Payment.pay.js"
+
+const wasm = import.meta.resolve("@noctium/sdk/noctium_witness_bg.wasm")
+runtime.initSync({ module: readFileSync(new URL(wasm)) })
+const amount = valueWire(runtime, schema.public.field("amount"), 4)
+const frame = amount.serialize(300n)
+const value = amount.deserialize(frame)
+```
+
+In a browser, serve the packaged JS and Wasm files side by side and use
+`await runtime.default()` in place of the Node file read and `initSync`.
+The same Rust control operations run locally on both hosts. No witness,
+wallet, proof or network connection enters the conversion.
+
+Pass `frame.bytes` to your hash or signing function. For 300 the four bytes
+are `00 00 2c 01`. The first two bytes select version 0.0. The remaining
+bytes hold the little-endian integer. A longer declared frame adds zero
+padding at the end.
+
+Keep `frame.schema` beside the bytes. Deserialization checks the declared
+length, type, integer bounds, struct IDs, names and field order against the
+selected codec. Compact bytes alone carry no type identity. A Bool and a
+UInt8 with value 1 share the same bytes. Authenticate the schema separately
+if a sender chooses the type. Signing only the bytes leaves the schema
+outside the signature.
+
+Select a single generated argument, cell, constructor parameter, result
+field or witness value. The supported types are Bool, Native, UIntRange,
+fixed Bytes and nested structs with Bool and UIntRange leaves. Structs
+follow declaration order. The SDK projects declared fields only. A whole
+argument list, a map view and a void result have no value layout.
+
+The Rust wire operation accepts frames from 2 through 1,024 bytes, including
+the version. A wrong schema, either wrong version byte, a short frame, extra
+bytes even when zero, nonzero padding or an out-of-range value raises
+`SdkError("invalid_value")`. Compact 0.38 accepts nonzero padding and reduces
+oversized scalars for some scalar types, including JubjubScalar. Noctium
+requires canonical values. The TypeScript generator exposes Native, not
+JubjubScalar or foreign scalars.
+
+The [package test](test/value-wire.mjs) checks the Rust module against the
+[Compact vectors](../../tests/compact/serialization-v0.json), the
+[shared frames](../../tests/wire-frames.json) and the
+[strict refusals](../../tests/strict-deserialize.json).
+
 ## Contract boundary
 
 A host supplies an adapter for one contract entrypoint and an authenticated

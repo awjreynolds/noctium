@@ -11113,13 +11113,13 @@
       "id": "C-TOOL-RUNTIME-SERIALIZE",
       "layer": "tooling",
       "surface": "serialize and deserialize for an application",
-      "noctiumStatus": "missing",
-      "notes": "The runtime of Compact 0.38.0 exports both, with the version as arguments, and writes the bytes that a circuit reads. No SDK of Noctium has such a function.",
+      "noctiumStatus": "subset",
+      "notes": "TypeScript valueWire uses Rust for format 0.0 on generated Bool, Native, UIntRange, fixed Bytes and structs with Bool or UIntRange leaves. The SDK checks a separate schema and rejects nonzero padding. Compact accepts nonzero padding and reduces some oversized scalars.",
       "source": ["release0380"],
       "requiredEvidence": ["ABI", "HOST"],
-      "observedEvidence": ["tests/compact/application-interface.mjs"],
+      "observedEvidence": ["tests/compact/application-interface.mjs", "sdk/typescript/test/value-wire.mjs", "runtime/src/control/value_wire.rs"],
       "equivalence": "unverified",
-      "compared": {"compact": "generated-javascript", "noctium": "none", "ledgerTargets": []},
+      "compared": {"compact": "generated-javascript", "noctium": "checker", "ledgerTargets": []},
       "compactRun": {"result": "same"}
     },
     {
