@@ -25,7 +25,10 @@ def test_input(owner, name, pin):
 
 
 def historical_receipt(name):
-    path = "docs/development/" + name + ".json"
+    return historical_input("docs/development/" + name + ".json")
+
+
+def historical_input(path):
     inventory = json.loads((ROOT / "docs/compatibility/pending-evidence.json").read_bytes())
     pending = {row["record"]: row for row in inventory["pending"]}
     if path not in pending:
