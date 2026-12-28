@@ -371,11 +371,13 @@ fn confidential_token_mint_proves_and_binds_native_statement() -> anyhow::Result
     ] {
         let mut altered = statement.clone();
         altered[index] = altered[index] + Fr::from(1u64);
-        assert!(
+        assert_eq!(
             verifier_key
                 .verify(&verifier_parameters, &proof, altered.into_iter())
-                .is_err(),
-            "proof accepted a changed {label}"
+                .unwrap_err()
+                .to_string(),
+            "Invalid outer proof",
+            "proof accepted a changed {label}",
         );
     }
     println!(

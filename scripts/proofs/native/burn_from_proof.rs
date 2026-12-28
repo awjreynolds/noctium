@@ -199,28 +199,46 @@ fn prove_burn_history(
         verifier.verify(&verifier_parameters, proof, statement.iter().copied())?;
         let mut unbound = statement.clone();
         unbound[0] = Fr::from(0u64);
-        assert!(verifier
-            .verify(&verifier_parameters, proof, unbound.into_iter())
-            .is_err());
-        assert!(verifier
-            .verify(&verifier_parameters, proof, different.into_iter())
-            .is_err());
+        assert_eq!(
+            verifier
+                .verify(&verifier_parameters, proof, unbound.into_iter())
+                .unwrap_err()
+                .to_string(),
+            "Invalid outer proof",
+        );
+        assert_eq!(
+            verifier
+                .verify(&verifier_parameters, proof, different.into_iter())
+                .unwrap_err()
+                .to_string(),
+            "Invalid outer proof",
+        );
         if let Some((old_proof, old_statement)) = previous.take() {
-            assert!(verifier
-                .verify(&verifier_parameters, &old_proof, statement.iter().copied())
-                .is_err());
-            assert!(verifier
-                .verify(&verifier_parameters, proof, old_statement)
-                .is_err());
+            assert_eq!(
+                verifier
+                    .verify(&verifier_parameters, &old_proof, statement.iter().copied())
+                    .unwrap_err()
+                    .to_string(),
+                "Invalid outer proof",
+            );
+            assert_eq!(
+                verifier
+                    .verify(&verifier_parameters, proof, old_statement)
+                    .unwrap_err()
+                    .to_string(),
+                "Invalid outer proof",
+            );
         }
         for index in [0, 1, written].into_iter().chain(padding) {
             let mut changed = statement.clone();
             changed[index] = changed[index] + Fr::from(1u64);
-            assert!(
+            assert_eq!(
                 verifier
                     .verify(&verifier_parameters, proof, changed.into_iter())
-                    .is_err(),
-                "accepted altered burnFrom public field {index}"
+                    .unwrap_err()
+                    .to_string(),
+                "Invalid outer proof",
+                "accepted altered burnFrom public field {index}",
             );
         }
         previous = Some((proof.clone(), statement.into_iter()));

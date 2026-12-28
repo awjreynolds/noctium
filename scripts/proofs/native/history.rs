@@ -484,20 +484,33 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
         assert_ne!(statement[0], statement[1], "header swap would be vacuous");
         let mut swapped = statement.clone();
         swapped.swap(0, 1);
-        assert!(
-            verifier_key.verify(&verifier_parameters, &proof, swapped.into_iter()).is_err(),
-            "proof accepted swapped binding and communication commitment"
+        assert_eq!(
+            verifier_key
+                .verify(&verifier_parameters, &proof, swapped.into_iter())
+                .unwrap_err()
+                .to_string(),
+            "Invalid outer proof",
+            "proof accepted swapped binding and communication commitment",
         );
         let mut changed_write = statement.clone();
         changed_write[298] = changed_write[298] + Fr::from(1u64);
-        assert!(verifier_key.verify(&verifier_parameters, &proof,
-                                   changed_write.into_iter()).is_err());
+        assert_eq!(
+            verifier_key
+                .verify(&verifier_parameters, &proof, changed_write.into_iter())
+                .unwrap_err()
+                .to_string(),
+            "Invalid outer proof",
+        );
 
         if memo_present && epoch_present {
             let mut stale = inputs.clone();
             stale.insert("epoch".into(), json!("1"));
             let bad = fixture.prepare(&state, &stale)?;
-            assert!(check(&bad, &circuit).is_err(), "stale epoch passed upstream guard");
+            assert_eq!(
+                check(&bad, &circuit).unwrap_err().to_string(),
+                "native circuit assertion or preimage check failed",
+                "stale epoch passed upstream guard",
+            );
             let old = fixture.pending(&state);
             let alternate = Ciphertext {
                 c1: old.c1 + EmbeddedGroupAffine::generator(),
@@ -506,7 +519,11 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
             let mut changed_read = inputs.clone();
             insert_ciphertext_inputs(&mut changed_read, "previous", alternate);
             let bad = fixture.prepare(&state, &changed_read)?;
-            assert!(check(&bad, &circuit).is_err(), "changed pending read passed upstream VM");
+            assert_eq!(
+                check(&bad, &circuit).unwrap_err().to_string(),
+                "native circuit assertion or preimage check failed",
+                "changed pending read passed upstream VM",
+            );
         }
         if let Some(case_dir) = std::env::var_os("NOCTIUM_MINT_CASE_DIR") {
             let case_dir = std::path::PathBuf::from(case_dir);

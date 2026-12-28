@@ -99,21 +99,9 @@
   "count": 5,
   "reason": "One comparison needs fresh Node and Chrome public intents. Four belong to paused C++ and Swift comparisons."
  },
- "scripts/proofs/native/burn_from_proof.rs": {
-  "count": 5,
-  "reason": "Requires generated burnFrom statements and proofs."
- },
- "scripts/proofs/native/history.rs": {
-  "count": 4,
-  "reason": "Requires fresh mint artifacts and the official K15 SRS."
- },
  "scripts/proofs/native/linked.rs": {
   "count": 2,
   "reason": "Requires linked mint artifacts and both proof parameter sets."
- },
- "scripts/proofs/native/mint.rs": {
-  "count": 1,
-  "reason": "Requires NOCTIUM_MINT_ARTIFACTS and proof parameters."
  },
  "scripts/proofs/native/receipts.rs": {
   "count": 1,
