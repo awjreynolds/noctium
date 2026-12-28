@@ -19,6 +19,14 @@ IDENTITY = runpy.run_path(str(HERE.parent / "compiler_identity.py"))
 is_digest = IDENTITY["is_digest"]
 COUNTER, AUDIT = STAGED["COUNTER"], STAGED["AUDIT"]
 PINS = BUILD["PINS"]
+PREVIOUS_RECEIPT = "f8935cebfec40382f400d04154fb6dc0b771fcbd2ec8115496cc52c4c59bdccb"
+RETAINED_PINS = {
+    "prior-store": "e9f6d555b4df2ad646caf6d5999f2b9fb6c6817650096f054bdafaa38b7172cf",
+    "prior-total": "337019422e6a08a310844e8232b5fed0f69663ba2ace0578ac88b6a72d58a6a0",
+    "migration-migrate": "778abb7724f3b0f25f861e0ca573a88a9a73035816dfe7ba51e53881d948c8d9",
+    "next-increase": "27880642ecb82f344228f1ef5290baf473e2ad5c6c345d1aa02cdf27b0e7964e",
+    "next-total": "2f733a88876ae69f4be9019da8330fe75e26225143d5a7360ad7427589eb5079",
+}
 MODULE = "localnet::tests::staged_upgrade::"
 CASE = MODULE + "stored_layout_migrates_after_an_interrupted_upgrade"
 COMPETITION = MODULE + "an_owner_finishes_a_migration_that_a_stranger_races"
@@ -136,16 +144,17 @@ def committed_code():
     return git("rev-parse", "HEAD")
 
 
-def validate(report):
+def validate(report, *, retained=False):
+    expected = RETAINED_PINS if retained else PINS
     require(type(report) is dict, "scope")
-    IDENTITY["check_compiler"](report, compiler_of(report.get("manifests"), PINS))
+    IDENTITY["check_compiler"](report, compiler_of(report.get("manifests"), expected))
     fields = {"code", "compilerDigest", "manifests", "trial", "start", "genesis",
               "releaseCredit", "pins", "receipts", "refusals", "interruption",
               "extrinsics", "competition"}
     require(set(report) == fields and report["releaseCredit"] is False
             and report["trial"] is TRIAL and type(report["code"]) is str
             and re.fullmatch("[0-9a-f]{40}", report["code"]) is not None
-            and report["genesis"] == AUDIT["GENESIS"] and same(report["pins"], PINS), "scope")
+            and report["genesis"] == AUDIT["GENESIS"] and same(report["pins"], expected), "scope")
     rows = STAGED["validate_receipts"](report["start"], report["receipts"], EVENTS)
     require(same(report["refusals"], REFUSALS), "refusals")
     require(same(report["interruption"], INTERRUPTION), "interruption")
@@ -252,7 +261,7 @@ def run_live(bundles, work):
 def check_record(raw, pin):
     require(hashlib.sha256(raw).hexdigest() == pin, "record pin")
     report = json.loads(raw, object_pairs_hook=AUDIT["unique"])
-    rows = validate(report)
+    rows = validate(report, retained=pin == PREVIOUS_RECEIPT)
     return {"releaseCredit": False, "liveLedgerRun": False, "recordSha256": pin,
             "code": report["code"], "compilerDigest": report["compilerDigest"],
             "trial": report["trial"],
