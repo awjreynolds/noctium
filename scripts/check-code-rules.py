@@ -11,29 +11,45 @@ The guide is docs/development/code-rules.md.
 from __future__ import annotations
 
 import argparse
-from collections import Counter, defaultdict
-from functools import cache
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tarfile
 import tempfile
+from collections import Counter, defaultdict
+from functools import cache
+from pathlib import Path
 
 from code_rules.cargo import feature_hits, toolchain_hits
 from code_rules.comparisons import comparison_hits
 from code_rules.hits import Hit
-from code_rules.internal_modules import LISTED as INTERNAL, internal_hits, widened
+from code_rules.internal_modules import LISTED as INTERNAL
+from code_rules.internal_modules import internal_hits, widened
 from code_rules.lean import all_file_hits
-from code_rules.lean_coupling import EXCEPTIONS, added_exceptions, coupling_hits, raised_counts
+from code_rules.lean_coupling import (
+    EXCEPTIONS,
+    added_exceptions,
+    coupling_hits,
+    raised_counts,
+)
+from code_rules.long_functions import LIST as LONG_FUNCTIONS
+from code_rules.long_functions import long_function_hits, raised_functions
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.refusal_moves import moved_refusals
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
-from code_rules.source_size import DIVIDED, PROGRAM as SIZES, raised_sizes, size_hits
+from code_rules.source_size import DIVIDED, raised_sizes, size_hits
+from code_rules.source_size import PROGRAM as SIZES
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
-from code_rules.tools import ast_grep, output, project_hits, ruff_hits, shell_hits, syntax_hits
+from code_rules.tools import (
+    ast_grep,
+    output,
+    project_hits,
+    ruff_hits,
+    shell_hits,
+    syntax_hits,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = "scripts/check-code-rules.py"
@@ -85,6 +101,7 @@ RULES = {
     "internal-reach": "Only its folder and the listed users may use an internal module.",
     "stale-internal-user": "Take the entry out of scripts/code_rules/internal-modules.json.",
     "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
+    "long-function": "A Rust production function exceeds 100 lines. Divide it by its domain responsibilities.",
     **COUPLING,
 }
 Counts = dict[str, dict[str, int]]
@@ -107,6 +124,7 @@ def source_hits(root: Path, files: list[str]) -> list[Hit]:
     found = list(all_file_hits(root, ending(".lean", ".lean.in")))
     found += switched_off_hits(root, files)
     found += size_hits(root, files)
+    found += long_function_hits(root, files)
     found += coupling_hits(root, files)
     found += internal_hits(root, files)
     found += syntax_hits(root, files)
@@ -193,7 +211,7 @@ def related_checks(root: Path) -> list[str]:
 
 def report(hits: list[Hit], update: bool) -> list[str]:
     """Compare the hits with the list and return what is wrong."""
-    found = counted(hits)
+    found = counted([hit for hit in hits if hit.rule != "long-function"])
     if not (ROOT / KNOWN).is_file():
         if update:
             (ROOT / KNOWN).write_text(written(found))
@@ -203,7 +221,8 @@ def report(hits: list[Hit], update: bool) -> list[str]:
     if update:
         (ROOT / KNOWN).write_text(written(lowered(found, known)))
         shrunk = []
-    lines = explained(grown, hits)
+    lines = [place(hit) for hit in hits if hit.rule == "long-function"]
+    lines += explained(grown, hits)
     lines += [f"{path}: {rule} {now}, known {before}" for path, rule, now, before in shrunk]
     if shrunk:
         lines.append("Repaired hits must leave the list: run this command with --update.")
@@ -301,6 +320,9 @@ def raised(root: Path, base: str) -> list[str]:
                 problems.append(f"{path}: {count} bare Rust refusals, {limit} at the merge base.")
     if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
         problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided_files(root))
+    if output(["git", "ls-tree", "--name-only", start, "--", LONG_FUNCTIONS], root, (0,)):
+        old_functions = output(["git", "show", f"{start}:{LONG_FUNCTIONS}"], root, (0,))
+        problems += raised_functions(old_functions, (root / LONG_FUNCTIONS).read_text())
     if output(["git", "ls-tree", "--name-only", start, "--", EXCEPTIONS], root, (0,)):
         allowed = output(["git", "show", f"{start}:{EXCEPTIONS}"], root, (0,))
         problems += added_exceptions(allowed, (root / EXCEPTIONS).read_text())

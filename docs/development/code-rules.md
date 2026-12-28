@@ -70,6 +70,7 @@ The base comparison matches identical documentation across files once per remova
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
 | `internal-reach`, `stale-internal-user` | an import of an internal module, or a name in an `Internal` namespace, outside its folder and the users in `scripts/code_rules/internal-modules.json`. An entry that nobody needs | many small files that all reach into each other are no better than one large file |
+| `long-function` | a production function under `runtime/src` spans over 100 lines, from its signature through its closing brace | separate operations by purpose and keep their order visible |
 | `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
 | `wrong-import` | a Lean import against [the layers](#layers-of-the-lean-code) that is no named exception | a change in one area reaches another that should not know it |
 | `stale-import-exception` | a named exception that no import needs | the same wrong import could come back unseen |
@@ -178,6 +179,10 @@ A local `main` can be old, and then the comparison is wrong. The list of known h
 - A record without marks is refused when only names, versions, digests or commands changed. The program that writes it must first add a time or a commit.
 - A Lean report that lists axioms needs no mark when a script in `scripts/proofs/` pins its SHA-256. The replay makes the same report again and compares it.
 - To correct a claim without a new run, set the `status` of the entry to `needs evidence`. The values in such an entry may change or go.
+
+## Rust function length
+
+The rule follows modules from library and executable roots. Test functions and test-only modules stay outside the count. Each exception in `scripts/code_rules/long-functions.json` names one file and function. Remove the entry when the function reaches 100 lines or leaves production. The base check refuses additions and renames.
 
 ## Known hits
 
