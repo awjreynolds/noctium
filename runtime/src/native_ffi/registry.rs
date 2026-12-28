@@ -11,7 +11,7 @@ use std::{
 pub(super) struct Registry {
     typed_calls: BTreeMap<u64, PendingCall>,
     next: u64,
-    pub(super) sessions: BTreeMap<u64, Session>,
+    sessions: BTreeMap<u64, Session>,
     pub(super) targets: BTreeMap<u64, TargetContext>,
     pub(super) composition_owners: BTreeMap<u64, CompositionOwnerSlot>,
     pub(super) contract_targets: BTreeMap<u64, ContractTargetSlot>,
@@ -78,6 +78,24 @@ impl Registry {
 
     pub(super) fn typed_call(&self, token: u64) -> Option<&PendingCall> {
         self.typed_calls.get(&token)
+    }
+}
+
+impl Registry {
+    pub(super) fn insert_session(&mut self, token: u64, value: Session) {
+        self.sessions.insert(token, value);
+    }
+
+    pub(super) fn remove_session(&mut self, token: u64) -> Option<Session> {
+        self.sessions.remove(&token)
+    }
+
+    pub(super) fn session(&self, token: u64) -> Option<&Session> {
+        self.sessions.get(&token)
+    }
+
+    pub(super) fn session_mut(&mut self, token: u64) -> Option<&mut Session> {
+        self.sessions.get_mut(&token)
     }
 }
 

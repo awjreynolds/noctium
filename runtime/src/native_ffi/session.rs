@@ -255,7 +255,7 @@ pub unsafe extern "C" fn noctium_native_begin_from_witness(
                 return Err(INTERNAL);
             }
             r.targets.remove(&target_context);
-            r.sessions.insert(
+            r.insert_session(
                 reservation.session,
                 Session {
                     prepared: Some(prepared),
@@ -364,7 +364,7 @@ pub unsafe extern "C" fn noctium_native_begin(
             }
             let token = r.token()?;
             let request_id = r.token()?;
-            r.sessions.insert(
+            r.insert_session(
                 token,
                 Session {
                     prepared: Some(prepared),
@@ -405,7 +405,7 @@ pub unsafe extern "C" fn noctium_native_advance(session: u64, out_result: *mut u
                 unsafe { out_result.write(result) };
                 return Ok(());
             }
-            let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+            let s = r.session(session).ok_or(INVALID_HANDLE)?;
             let bytes = match &s.phase {
                 Phase::Pending => encoded(
                     json!({"abiVersion":1,"status":"need_proof","requestId":s.request_id,
@@ -444,7 +444,7 @@ pub unsafe extern "C" fn noctium_native_private_request(
             let source = if let Some(call) = r.typed_call(session) {
                 &call.outputs
             } else {
-                let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+                let s = r.session(session).ok_or(INVALID_HANDLE)?;
                 pending(s)?;
                 &s.payload
             };
@@ -490,7 +490,7 @@ pub unsafe extern "C" fn noctium_native_resume(
             if r.results.len() >= MAX_RESULTS {
                 return Err(LIMIT);
             }
-            let s = r.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+            let s = r.session(session).ok_or(INVALID_HANDLE)?;
             pending(s)?;
             if reply.abi_version != 1
                 || reply.request_id != s.request_id
@@ -512,13 +512,13 @@ pub unsafe extern "C" fn noctium_native_resume(
             .map_err(|_| INVALID_RESPONSE)?;
         let bytes = proof_result(&proved, deployment.as_ref())?;
         registry(|r| {
-            let s = r.sessions.get(&session).ok_or(INVALID_STATE)?;
+            let s = r.session(session).ok_or(INVALID_STATE)?;
             pending(s)?;
             if s.request_id != reply.request_id {
                 return Err(INVALID_RESPONSE);
             }
             let token = r.result(bytes.clone())?;
-            let s = r.sessions.get_mut(&session).ok_or(INTERNAL)?;
+            let s = r.session_mut(session).ok_or(INTERNAL)?;
             s.phase = Phase::Complete(bytes);
             s.proved = Some(proved);
             s.payload.zeroize();
@@ -553,7 +553,7 @@ pub unsafe extern "C" fn noctium_native_local_prove(
                 return Err(LIMIT);
             }
             let owner = r.private.get(&payload).ok_or(INVALID_HANDLE)?.owner;
-            let s = r.sessions.get_mut(&owner).ok_or(INVALID_HANDLE)?;
+            let s = r.session_mut(owner).ok_or(INVALID_HANDLE)?;
             pending(s)?;
             if s.local_started {
                 return Err(INVALID_STATE);
@@ -570,7 +570,7 @@ pub unsafe extern "C" fn noctium_native_local_prove(
         let response =
             block_on(prepared.local_response(&params, max, rng)).map_err(|_| INVALID_RESPONSE)?;
         registry(|r| {
-            let s = r.sessions.get(&owner).ok_or(INVALID_STATE)?;
+            let s = r.session(owner).ok_or(INVALID_STATE)?;
             pending(s)?;
             if s.request_id != request {
                 return Err(INVALID_STATE);
@@ -588,7 +588,7 @@ pub unsafe extern "C" fn noctium_native_local_prove(
 pub extern "C" fn noctium_native_cancel(session: u64) -> i32 {
     guard(|| {
         registry(|r| {
-            let s = r.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?;
+            let s = r.session_mut(session).ok_or(INVALID_HANDLE)?;
             pending(s)?;
             s.phase = Phase::Cancelled;
             s.payload.zeroize();
@@ -610,7 +610,7 @@ pub extern "C" fn noctium_native_free(session: u64) -> i32 {
                 r.revoke_private(session);
                 return Ok(());
             }
-            r.sessions.remove(&session).ok_or(INVALID_HANDLE)?;
+            r.remove_session(session).ok_or(INVALID_HANDLE)?;
             r.revoke_private(session);
             Ok(())
         })

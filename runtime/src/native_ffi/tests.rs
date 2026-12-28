@@ -487,7 +487,7 @@ impl CompletedSession {
 
     fn remove(self) {
         registry(|r| {
-            r.sessions.remove(&self.source);
+            r.remove_session(self.source);
             Ok(())
         })
         .unwrap();
@@ -498,7 +498,7 @@ fn completed_session(from_witness: bool) -> CompletedSession {
     let proved = crate::native_client::tests::proved_session();
     let source = registry(|r| {
         let source = r.token()?;
-        r.sessions.insert(
+        r.insert_session(
             source,
             Session {
                 prepared: None,
@@ -569,7 +569,7 @@ fn wallet_requests_bind_the_proof_result_and_refuse_crossed_replies_before_consu
     let _turn = turn_with_the_work_slots();
     let session = completed_session(false);
     let proof: Json = registry(|r| {
-        let s = &r.sessions[&session.source];
+        let s = r.session(session.source).unwrap();
         let bytes = proof_result(s.proved.as_ref().unwrap(), s.deployment.as_ref())?;
         Ok(serde_json::from_slice(&bytes).unwrap())
     })
@@ -670,7 +670,7 @@ fn live_work_slots_survive_cancellation_and_free_until_owned_work_returns() {
         let a = r.token()?;
         let b = r.token()?;
         for id in [a, b] {
-            r.sessions.insert(
+            r.insert_session(
                 id,
                 Session {
                     prepared: None,

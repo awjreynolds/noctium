@@ -235,7 +235,7 @@ pub unsafe extern "C" fn noctium_client_start(
             if r.live_contexts() >= MAX_SESSIONS {
                 return Err(LIMIT);
             }
-            let s = r.sessions.get(&source).ok_or(INVALID_HANDLE)?;
+            let s = r.session(source).ok_or(INVALID_HANDLE)?;
             if !matches!(s.phase, Phase::Complete(_)) || s.client_started[kind as usize] {
                 return Err(INVALID_STATE);
             }
@@ -279,7 +279,7 @@ pub unsafe extern "C" fn noctium_client_start(
             }
             let token = r.token()?;
             r.clients.insert(token, Some(driver));
-            r.sessions.get_mut(&source).ok_or(INTERNAL)?.client_started[kind as usize] = true;
+            r.session_mut(source).ok_or(INTERNAL)?.client_started[kind as usize] = true;
             unsafe { out_client.write(token) }
             Ok(())
         })
@@ -307,7 +307,7 @@ pub unsafe extern "C" fn noctium_client_start_from_witness(
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            let session = r.sessions.get_mut(&source).ok_or(INVALID_HANDLE)?;
+            let session = r.session_mut(source).ok_or(INVALID_HANDLE)?;
             if !matches!(session.phase, Phase::Complete(_))
                 || session.client_started[1]
                 || session.witness_context.is_none()
