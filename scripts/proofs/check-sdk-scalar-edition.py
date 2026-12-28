@@ -50,6 +50,7 @@ SUPPLEMENT = (
     "runtime/src/shared_binding_tests.rs",
     "runtime/src/shielded_claim_tests.rs",
     "runtime/src/stored_number_width_tests.rs",
+    "runtime/src/value.rs",
     "runtime/Cargo.lock", "lean-toolchain",
 )
 
