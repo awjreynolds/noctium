@@ -7,12 +7,12 @@
 | `Ledger.lean` | Ledger reads that the host answers |
 | `HostCasCorrelation.lean` | Which reply of a compare-and-swap belongs to the pending request |
 | `StageErasure.lean` | Dropping private stages keeps every term, witness call and result in order |
-| `Semantics.lean` | Records a run and replays it: `recordInvocation`, `replayInvocation`. No proof |
-| `RecordReplay.lean` | An accepted recording and its replay agree |
+| `Semantics.lean` | Records a run and replays it: `recordInvocation`, `replayInvocation`. No replay proof |
+| `RecordReplay.lean` | A recording and its replay agree, under [the premises below](#what-the-replay-theorem-needs) |
 
 ## Parts of `Semantics/`
 
-Start with `Semantics.lean` for the model, with `RecordReplay.lean` for the theorem. Import a part only from here: shared helpers lie in `Noctium.Witness.Semantics.Internal`, and [a rule](../../docs/development/code-rules.md#internal-names-of-a-divided-module) keeps others out.
+Start with `Semantics.lean` for the model, with `RecordReplay.lean` for the theorem. Import a part only from here: shared helpers lie in `Noctium.Witness.Semantics.Internal`, and [a rule](../../docs/development/code-rules.md#internal-names-of-a-divided-module) refuses an outside import of a part and an outside use of the qualified name. It does not see a bare `Internal.name` inside the folder of another divided module.
 
 | File | Subject |
 | --- | --- |
@@ -22,15 +22,25 @@ Start with `Semantics.lean` for the model, with `RecordReplay.lean` for the theo
 | `NativeAdmission.lean` | Which programs the model accepts |
 | `ReplayInputs.lean` | From a tape to the complete native inputs |
 | `Evaluator.lean` | Evaluates terms and bodies |
-| `RecordingRules.lean` | Each step only appends to the tape, or changes no state |
-| `RecordingSafety.lean` | The same for the whole evaluator |
+| `RecordingRules.lean` | A recording step keeps the earlier tape and only appends to it. It may change the staged state and the journal: a granted stage does, without touching the tape. Pure steps change no state |
+| `RecordingSafety.lean` | The evaluator keeps the earlier tape in the same sense |
 | `OperationResults.lean` | What an operator does with its operands changes no state and gives a stable result |
 | `ErasedProgram.lean` | Lookups and checks give the same for the erased program |
 | `SuccessfulReplay/` | A source run that succeeds is replayed with the same value |
-| `FailedReplay/` | A source run that fails is replayed with the same error |
+| `FailedReplay/` | A source run that fails is replayed with the same error, if the host refused nothing at its boundary |
 | `BoundaryExamples.lean` | Runs with grants, refusals and failures. Nothing imports it |
 
 Both replay folders have the same files: `Relation` defines the simulation and its rules. `WitnessCall`, `HelperCall`, `Term` and `Body` treat one construct each. `Evaluator` joins them by induction.
+
+## What the replay theorem needs
+
+[`recordInvocation_replayInvocation_matches`](RecordReplay.lean) says that result, cursor and tape agree. It assumes all of this:
+
+- The program and its erased form pass `syntacticPreflight`.
+- `InvocationBoundaryAdmission`: the source run has an empty list of boundary rejections. A denied stage write, a failed stage cast and a refused provider callback are such rejections, so the theorem says nothing about those runs.
+- Recording and replay both return a report. A replay with other inputs is refused before.
+
+For the evaluator alone, `FailureSim` in `FailedReplay/Relation.lean` needs the empty list before and after the run.
 
 ## To change
 

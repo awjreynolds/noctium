@@ -80,6 +80,13 @@ private def boundaryExampleRun (grants : HostGrants) (reply : WitnessReply) :=
 
 #guard (stageCast boundaryExampleProgram boundaryExampleContext .unit .unit {}).2.boundaryRejections == [.stageCast]
 
+#guard
+  let before : MachineState := {}
+  let after := (stageContinue boundaryExampleGrants "private" "cache" (.scalar (.native 1)) before (pure .unit) before).2
+  before.journal == [] && after.tape == [] && after.cursor == 0 &&
+    after.journal == [("cache", .scalar (.native 1))] &&
+    after.stagedState == [("cache", .scalar (.native 1))]
+
 -- Malformed typed callbacks are distinct from accepted terminal provider failures.
 private def boundaryMalformedReplyRun :=
   sourceProviderReply {} boundaryExampleContext (fun _ => .value .unit)

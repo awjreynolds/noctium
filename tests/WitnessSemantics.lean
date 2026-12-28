@@ -223,6 +223,16 @@ def deniedStageWrite : Bool := Id.run do
 
 #guard deniedStageWrite
 
+def replayOfDeniedStageWriteDiffers : Bool := Id.run do
+  let grants := {claimGrants with stateWrites := []}
+  let .ok source := recordInvocation {} 4096 nativeContext cachedClaim "claim"
+    claimInputs claimInitialState grants cacheLookupProvider | return false
+  let .ok report := replayInvocation {} 4096 nativeContext source claimInputs | return false
+  return !report.matchesRecordedSource && report.execution.result ==
+    .failure "typed witness replay exhausted its recorded invocation tape"
+
+#guard replayOfDeniedStageWriteDiffers
+
 def changedInputRejected : Bool := Id.run do
   let .ok source := recordCachedClaim cacheLookupProvider | return false
   let changed := [("expected", .scalar (.native 13)), ("seed", .scalar (.native 7))]
