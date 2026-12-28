@@ -55,8 +55,10 @@ COMPLETE_MATCHES = {
     "Noctium/Compiler.lean": ("constructorStepJson",),
     "Noctium/IR.lean": ("Effect.writeTarget",),
 }
+BINDER = r"(?:[^\W\d][\w'!?]*)"
 CATCH_ALL = re.compile(
-    r"(?<!\|)\|(?!\|)[\s(]*(?:[a-z_]\w*\s*@\s*)?[\s(]*(?:_|[a-z]\w*)[\s)]*(?=\|(?!\|)|=>)"
+    rf"(?<!\|)\|(?!\|)(?:[\s(]*(?:{BINDER}\s*@\s*(?:{BINDER}\s*:\s*)?)?[\s(]*{BINDER}"
+    r"\s*(?::[^|=]*)?[\s)]*(?=\|(?!\|)|=>)|\s*(?==>))"
 )
 
 

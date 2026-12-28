@@ -618,7 +618,10 @@ class Rules(unittest.TestCase):
             return [(hit.rule, hit.line, hit.text) for hit in LEAN.catch_all_hits(path, code)]
 
         self.assertEqual(texts(good), [])
-        for pattern in ("_", "other", "(_)", "effect@_", ".read _ | _"):
+        for pattern in (
+            "_", "other", "(_)", "effect@_", ".read _ | _", "_other", "other'", "Other", "élse",
+            "(_ : Effect)", "(_other : Effect)", "_ : Effect", "effect@(_)", "effect@same:_", "«else»",
+        ):
             with self.subTest(pattern):
                 hits = texts(named + f"  | {pattern} => none\n")
                 self.assertEqual([(rule, line) for rule, line, _ in hits], [("silent-default", 5)])
