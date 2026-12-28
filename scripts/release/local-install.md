@@ -31,4 +31,4 @@ To exercise the live guide as a builder, start Docker with both pinned images ca
 NOCTIUM_RELEASE="$PWD/build/noctium-macos-arm64" NOCTIUM_TRIAL=1 python3 -B tests/test_guide_examples.py TokenGuide -v
 ```
 
-Only run trusted Lean projects. The local build uses checksums for consistency and has no signature. Linux x86_64 packaging and the proof scaffolder are outside this build.
+Only run trusted Lean projects. The local build uses checksums for consistency and has no signature. Linux x86_64 packaging and the proof scaffolder are outside this build. To turn the folder into an archive with notices and a signature, see [release Noctium](release-guide.md).

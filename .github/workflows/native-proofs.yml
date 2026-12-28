@@ -455,3 +455,4 @@ jobs:
           node scripts/zkir/bootstrap-native.mjs build/zkir
           bash scripts/release/build-local.sh
           bash scripts/release/check-local.sh
+          python3 -B tests/project-release.py
