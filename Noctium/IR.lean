@@ -716,7 +716,6 @@ def LedgerValueType.recordFields (environment : Types.CompositeEnv)
         field.type.referencedIds.contains id
     unless !referencedByOtherStruct && !referencedByEnum do
       throw "mixed ledger records cannot be nested in other composite declarations"
-    -- Normalize only the requested leaf record for the existing bounded layout checker.
     let structures := environment.structures.map fun existing =>
       if existing.id == id then
         {existing with fields := existing.fields.map fun field =>

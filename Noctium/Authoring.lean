@@ -1199,7 +1199,6 @@ private def lowerConditionalArm (stx : Syntax) (programName : String) (env : Sur
   let program ← iterationProgram stx programName arm.signatures
   let helperEnv := iterationEnvironment env [] (← get).iterationParameters
   let span ← liftM (spanValue stx)
-  -- Keep the arm's statements inside the call guarded by the conditional.
   let operator := Iteration.Operator.anonymous [] (some arm.type)
     (arm.before ++ [.return (some arm.term)])
   match Iteration.applyWithLimits {} program 0 helperEnv span operator [] with
@@ -1275,7 +1274,6 @@ private def coerceAggregate (callPrefix : String) (env : SurfaceEnv)
     | throwErrorAt site "sequence conversion requires an aggregate"
   if source == target then return value
   let span ← liftM (spanValue site)
-  -- Stage an effectful source once before projecting its elements.
   let (before, references, _) ← stageIterationValues callPrefix env span [value]
   let [reference] := references
     | throwErrorAt site "aggregate staging failed"
@@ -3548,6 +3546,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
     [$witnesses,*] [$proves,*] [$releases,*] [$validity,*] [$assertionDiagnostics,*])
 
 @[command_elab noctiumPrivateStateCommand] unsafe def elabPrivateState : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_private_state $name:ident where $fields:noctium_private_field* end) => do
     let schemaName ← lowerSchemaName name
@@ -3601,6 +3600,7 @@ private def observationTerm (metadata : ObservationMetadata) : CommandElabM (TSy
   | _ => throwUnsupportedSyntax
 
 @[command_elab noctiumWitnessDeclarationCommand] unsafe def elabWitnessDeclaration : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness $name:ident ($params:noctium_witness_parameter,*) : $result:noctium_witness_result) => do
     let fullName := ((← getCurrNamespace) ++ name.getId).toString
@@ -4779,13 +4779,14 @@ private unsafe def elabReadableProgram (stx : Syntax) (asFunction : _root_.Bool)
   | _ => throwUnsupportedSyntax
 
 @[command_elab noctiumAuthoredWitnessCircuitCommand] unsafe def elabAuthoredWitnessCircuit : CommandElab :=
-  fun stx => elabReadableProgram stx _root_.Bool.false
+  fun stx => checkAsciiNames stx *> elabReadableProgram stx _root_.Bool.false
 
 scoped syntax (name := sourceFunctionCommand) "noctium_function" ident
   "(" noctium_witness_parameter,* ")" ":" nltype ("with" ident,+)? "where"
   noctium_witness_statement* "return" nlexpr "end" : command
 
 @[command_elab sourceFunctionCommand] unsafe def elabSourceFunction : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_function $name:ident ($params:noctium_witness_parameter,*) : $result:nltype
       $[with $libraries:ident,*]? where $body:noctium_witness_statement* return $value:nlexpr end) =>

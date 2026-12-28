@@ -19,6 +19,8 @@ private def picker (type : Ty) : Program := {
     result := .scalar .native
     body := [
       .bind "chosen" (.scalar .native) (.witnessCall "pick-value" "choose" []),
+      .assert (.eq (.ref "chosen") (.native 1)),
+      .assert (.eq (.ref "chosen") (.native 1)),
       .return (some (.disclose {} (.ref "chosen")))]}]
   exports := [{name := "pick", target := ⟨0, 0⟩, inputs := [
     {name := "first", ty := type, visibility := .private},
@@ -63,7 +65,8 @@ private def rebuilt (entry : Entrypoint) : Bool :=
 #guard refuses {circuits := #[plain {name := "other"} true]}
   "registered circuit identity does not match declaration 'plain'"
 #guard (resolve {circuits := #[plain {name := "other"}]}).isOk
-#guard match resolve {circuits := #[{plain {name := "plain"} with specialization? := some "{"}]} with
+private def damaged : SourceCircuit := {plain {name := "plain"} with specialization? := some "{"}
+#guard match resolve {circuits := #[damaged]} with
   | .error (.plain text) => text.startsWith "invalid generic specialization signature artifact: "
   | _ => false
 
@@ -80,7 +83,8 @@ private def initialized (source? : Option SourceWitness) (control : String) : So
     name := `Start, constructorWitness? := source?
     contract := {
       name := "Start", state := saver.ledger
-      constructor := some {witness := some {name := "chosen", type := .native, circuit := "pick", control}}}}]
+      constructor := some {
+        witness := some {name := "chosen", type := .native, circuit := "pick", control}}}}]
   circuits := #[plain {name := "plain"}]}
 
 private def boundLike (source : Source) : Bool :=
@@ -99,7 +103,108 @@ private def boundLike (source : Source) : Bool :=
   ":1:1: native producer invariant: native producer resource limit exceeded"
 #guard refuses (initialized (some (witness (.bytes 1024))) (preparedPlan (.bytes 1024)))
   ":1:1: native producer invariant: native producer resource limit exceeded"
-#guard match resolve {circuits := #[plain {name := "plain"}], witnesses := #[witness .native]} with
+private def renamed : SourceWitness := {witness .native with circuit := `renamed}
+#guard match resolve {circuits := #[plain {name := "plain"}], witnesses := #[renamed]} with
   | .ok {witnesses := #[(_, compiled)], ..} =>
-    (compiled.binding.getObjVal? "nativeRelation").isOk && (compiled.plan.getObjVal? "binding").isOk
+    let relation := (compiled.binding.getObjVal? "nativeRelation").toOption
+    let lowered := fun rewrites => (Backend.Zkir.lowerCircuit compiled.circuit rewrites).toOption
+    compiled.circuit.name == "renamed" && relation.isSome &&
+      relation == lowered .rangeAndAssertions && relation != lowered .disabled
   | _ => false
+
+private def named (name : String) : Source := {circuits := #[plain {name}]}
+private def outside : String :=
+      "name 'é' has a character outside ASCII; use ASCII letters, digits and '_'"
+private def nativeInput : Input := {name := "é", ty := .native, visibility := .public}
+private def nativeOutput : Output := {name := "é", ty := .native, value := .native 1}
+private def changedVault (change : Contract → Contract) : Source :=
+  {structured with
+    contracts := #[{vault with entries := [], contract := change {storedVault with
+      state := [{name := "saved", kind := .cell .native}]}}]
+    circuits := #[{name := `Vault.put.circuit, value := .contractEntry}]}
+private def changedEntry (change : Entrypoint → Entrypoint) : Source :=
+  changedVault fun contract => {contract with entrypoints := contract.entrypoints.map change}
+
+#guard (resolve (changedVault id)).isOk
+#guard refuses {circuits := #[{name := `é, value := .evaluated {name := "plain"}}]} outside
+#guard refuses (named "é") outside
+#guard refuses {circuits := #[plain {name := "plain", inputs := [nativeInput]}]} outside
+#guard refuses {circuits := #[plain {name := "plain", outputs := [nativeOutput]}]} outside
+#guard refuses {circuits := #[plain {name := "plain"}], controls := #[`é]} outside
+#guard refuses {circuits := #[plain {name := "plain"}], witnesses := #[{witness .native with circuit := `é}]}
+  outside
+#guard refuses {circuits := #[plain {name := "plain"}], witnesses := #[{witness .native with exportName := "é"}]}
+  outside
+#guard refuses {structured with contracts := #[{vault with name := `é}]} outside
+#guard refuses (changedVault ({· with name := "é"})) outside
+#guard refuses (changedVault ({· with state := [{name := "é", kind := .cell .native}]})) outside
+#guard refuses (changedEntry ({· with name := "é"})) outside
+#guard refuses (changedEntry ({· with effects := [.readCell "saved" "é" .native]})) outside
+#guard refuses (changedEntry ({· with returns := [{name := "é", ty := .native, value := .native 1}]}))
+  outside
+
+private def unitView : ReturnView := {name := "é", environment := {}, type := .unit, fields := []}
+#guard refuses (changedEntry ({· with returnViews := [unitView]})) outside
+#guard refuses (changedEntry ({· with callInputViews := [{name := "é", fields := []}]})) outside
+#guard refuses {structured with contracts := #[{vault with entries := [{
+    circuit := entryCircuit.name, program := {saver with
+      exports := saver.exports.map ({· with name := "é"})}, exportName := "é"}]}]} outside
+
+private def step (name cell : String) (next : String := cell) : Migration :=
+  {name, prior := [{name := cell, ty := .bool}]
+   next := [{name := next, ty := .native, value := .native 1}]}
+
+#guard (resolve {migrations := #[(`Step, step "Step" "count")]}).isOk
+#guard refuses {migrations := #[(`é, step "Step" "count")]} outside
+#guard refuses {migrations := #[(`Step, step "é" "count")]} outside
+#guard refuses {migrations := #[(`Step, step "Step" "é" "count")]} outside
+#guard refuses {migrations := #[(`Step, step "Step" "count" "é")]} outside
+
+private def unsafeStem : String := "declaration name is not a safe artifact filename: "
+private def slashed : Lean.Name := .str .anonymous "a/b"
+private def slashedText : String := unsafeStem ++ slashed.toString
+
+#guard refuses {circuits := #[{name := slashed, value := .evaluated {name := "plain"}}]} slashedText
+#guard refuses {circuits := #[plain {name := "plain"}], controls := #[slashed]} slashedText
+#guard refuses {migrations := #[(slashed, step "Step" "count")]} slashedText
+#guard refuses {structured with contracts := #[{vault with name := slashed}]} slashedText
+#guard ["a/b", "a\\b", "a..b"].all fun name =>
+  refuses (changedEntry ({· with name})) (unsafeStem ++ name)
+
+private def secret : Input := {name := "secret", ty := .native, visibility := .private}
+private def leaking : Circuit :=
+  {name := "plain", inputs := [secret]
+   outputs := [{name := "shown", ty := .native, value := .ref "secret"}]}
+private def refusesSource (source : Source) (text : String) : Bool :=
+  match resolve source with
+  | .error (.located diagnostic) => diagnostic.message == text
+  | _ => false
+
+#guard refusesSource {circuits := #[plain {name := "plain", inputs := [secret, secret]}]}
+  "duplicate circuit input"
+#guard refusesSource {migrations := #[(`Step, {step "Step" "count" with prior := [], next := []})]}
+  "a migration needs at least one prior cell"
+#guard refusesSource (changedVault fun contract => {contract with state :=
+      contract.state ++ contract.state})
+  "duplicate state declaration"
+#guard refusesSource {circuits := #[plain leaking]}
+  "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public output 'shown'; \
+    use disclose(...) for the released value"
+private def leakingEntry (entry : Entrypoint) : Entrypoint :=
+  {entry with
+    circuit := {entryCircuit with inputs := [secret]}
+    effects := [.writeCell "saved" .native (.ref "secret")]}
+#guard refusesSource (changedEntry leakingEntry)
+  "undisclosed private parameter 'secret' at <typed-ir>:1:1 reaches public cell write 'saved'; \
+    use disclose(...) for the released value"
+#guard refusesSource {circuits := #[{plain {name := "plain"} with program? := some ({
+    declarations := [{
+      id := ⟨0, 0⟩, name := "show", parameters := [⟨"secret", .native⟩], result := .scalar .native
+      body := [.return (some (.ref "secret"))]}]
+    exports := [{name := "show", target := ⟨0, 0⟩, inputs := [secret]}]}, "show")}]}
+  "undisclosed private parameter 'secret' at <typed source>:1:1 reaches public output 'result'; \
+    source path: helper show; use disclose(...) for the released value"
+
+#guard refuses {circuits := #[{name := .str .anonymous "a b", value := .evaluated {name :=
+      "plain"}}]}
+  "name '«a b»' has a character outside ASCII; use ASCII letters, digits and '_'"

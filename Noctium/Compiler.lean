@@ -59,9 +59,6 @@ private def moduleWitnessProgramFor (outputs : Array (Name × ModuleBuildOutput)
       item.source.outputName == info.exportName
   pure circuit.program
 
-private unsafe def evaluatedProgram (name : Name) : CommandElabM Helpers.Program :=
-  Evaluation.evalComplete Helpers.Program ``Helpers.Program name
-
 private def nominalProgram (info : CircuitInfo) (program : Helpers.Program) : Helpers.Program :=
   let fieldCells := info.stateNominalFieldCells.map fun (storage, nominal) => (storage, nominal.name)
   let program := program.withNominalUIntState info.stateNominalUIntCells info.stateNominalUIntMaps
@@ -73,7 +70,7 @@ private unsafe def sourceWitness (moduleOutputs : Array (Name × ModuleBuildOutp
     (info : WitnessInfo) : CommandElabM SourceWitness := do
   let program ← match moduleWitnessProgramFor moduleOutputs info with
     | some fresh => pure fresh
-    | none => evaluatedProgram info.sourceName
+    | none => Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
   let {circuitName, exportName, outputName, observationArtifact?, ..} := info
   return {circuit := circuitName, program, exportName, outputName, observation? := observationArtifact?}
 
@@ -91,11 +88,13 @@ private unsafe def sourceContracts (moduleOutputs : Array (Name × ModuleBuildOu
         if let some info := (circuitRegistry.getState env).find? fun info =>
             info.declName.toString == stored.circuit.name && info.stateProgram?.isSome then
           if let some (sourceName, exportName) := info.stateProgram? then
-            let program := nominalProgram info (← evaluatedProgram sourceName)
-            entries := entries ++ [{circuit := stored.circuit.name, program, exportName}]
+            let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
+            entries := entries ++ [{circuit := stored.circuit.name, exportName,
+                                    program := nominalProgram info program}]
       let witnessInfo? := do
         let stored ← (← contract.constructor).witness
-        (witnessRegistry.getState env).find? fun (info : WitnessInfo) => info.circuitName.toString == stored.circuit
+        (witnessRegistry.getState env).find? fun (info : WitnessInfo) =>
+          info.circuitName.toString == stored.circuit
       let constructorWitness? ← witnessInfo?.mapM (sourceWitness moduleOutputs)
       contracts := contracts.push {name, contract, entries, constructorWitness?}
   return contracts
@@ -113,7 +112,8 @@ private unsafe def sourceCircuits (moduleOutputs : Array (Name × ModuleBuildOut
       let moduleCircuit := moduleCircuitFor moduleOutputs name
       let program? ← if moduleCircuit.isSome then pure none else
         info.sourceProgram?.mapM fun (sourceName, exportName) => do
-          return (← evaluatedProgram sourceName, exportName)
+          let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
+          return (program, exportName)
       let value ← if info.stateProgram?.isSome then pure .contractEntry
         else match moduleCircuit with
           | some fresh => pure (.evaluated fresh.circuit)
@@ -144,7 +144,8 @@ private def migrationUnit (migration : Migration) : Contract where
 
 private unsafe def inspect : CommandElabM String := do
   let moduleOutputs ← rebuildModuleOutputs
-  let {circuits, contracts, migrations, ..} ← accepted (Compile.resolve (← evaluatedSource moduleOutputs))
+  let source ← evaluatedSource moduleOutputs
+  let {circuits, contracts, migrations, ..} ← accepted (Compile.resolve source)
   let counted := s!"checked {circuits.size} circuit(s), {contracts.size} contract(s)"
   return if migrations.isEmpty then counted else s!"{counted}, {migrations.size} migration(s)"
 
@@ -163,7 +164,7 @@ private def checkRequiredTarget (profile : TargetProfile) : CommandElabM Unit :=
     unless requirement.profileName == profile.name do
       throwError "Noctium module '{requirement.moduleName}' requires target '{requirement.profileName}', selected '{profile.name}'"
 
-private unsafe def checkTarget (profile : TargetProfile) : CommandElabM Unit := do
+private def checkTarget (profile : TargetProfile) : CommandElabM Unit := do
   checkRequiredTarget profile
   let checked ← unsafe inspect
   logInfo m!"{checked}; target {profile.name} ({profile.qualification})"
@@ -176,7 +177,7 @@ private def parseTargetProfile (source : String) : CommandElabM TargetProfile :=
 elab "#noctium_check_target" profileJson:str : command => do
   if ← hasFailedDeclaration then return
   let profile ← parseTargetProfile profileJson.getString
-  unsafe checkTarget profile
+  checkTarget profile
 
 /-- Reject an unsupported target before writing the selected artifacts. -/
 private def compileArtifacts (directory : String) (profile : TargetProfile)

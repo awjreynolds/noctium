@@ -534,14 +534,14 @@ private def arithmeticEntry : String :=
 private def castEntry : String :=
   (checkedAmountCast.__program.exports.headD {name := "", target := ⟨0, 0⟩}).name
 
-#guard (Noctium.Witness.compile amountArithmetic.__program arithmeticEntry).isOk
-#guard (Noctium.Witness.compile checkedAmountCast.__program castEntry).isOk
-#guard (Noctium.Witness.compile amountHelperFlow.__program
+#guard (Witness.compile amountArithmetic.__program arithmeticEntry).isOk
+#guard (Witness.compile checkedAmountCast.__program castEntry).isOk
+#guard (Witness.compile amountHelperFlow.__program
   (amountHelperFlow.__program.exports.headD {name := "", target := ⟨0, 0⟩}).name).isOk
-#guard (Noctium.Witness.compile amountPrivateState.__program
+#guard (Witness.compile amountPrivateState.__program
   (amountPrivateState.__program.exports.headD {name := "", target := ⟨0, 0⟩}).name).isOk
 
-#guard match Noctium.Witness.compile amountArithmetic.__program arithmeticEntry with
+#guard match Witness.compile amountArithmetic.__program arithmeticEntry with
   | .ok compiled => (Noctium.Backend.Zkir.lowerCircuit compiled.circuit).isOk
   | .error _ => Bool.false
 #guard match Noctium.Witness.compile checkedAmountCast.__program castEntry with

@@ -210,9 +210,11 @@ noctium_module from moduleRoot
 def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
 noctium_module_contract ModuleLimit from moduleRequest""")
 
-    def test_resolve(self):
-        result = self.run_command("lean", "tests/compiler-core/Resolve.lean")
-        self.assertEqual((result.returncode, result.stdout), (0, ""))
+    def test_lean_guards(self):
+        for name in ("HostedEntry", "Resolve", "AsciiNames"):
+            with self.subTest(name):
+                result = self.run_command("lean", f"tests/compiler-core/{name}.lean")
+                self.assertEqual((result.returncode, result.stdout), (0, ""))
 
     def test_rows(self):
         output = self.work / "rows"

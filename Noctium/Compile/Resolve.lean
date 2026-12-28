@@ -1,3 +1,4 @@
+import Noctium.AsciiNames
 import Noctium.Backend.PlanJson
 import Noctium.Compile.Refusal
 import Noctium.Compile.Source
@@ -87,6 +88,27 @@ private def checkStem (text : String) : Except Refusal Unit := do
   if text.contains '/' || text.contains '\\' || (text.splitOn "..").length > 1 then
     throw <| .plain s!"declaration name is not a safe artifact filename: {text}"
 
+private def circuitNames (circuit : Circuit) : List String :=
+  circuit.name :: circuit.inputs.map (·.name) ++ circuit.outputs.map (·.name)
+
+private def entryNames (entry : Entrypoint) : List String :=
+  entry.name :: Backend.Impact.sourceNames entry ++ entry.returns.map (·.name) ++
+    entry.returnViews.map (·.name) ++ entry.callInputViews.map (·.name)
+
+private def contractNames (contract : Contract) : List String :=
+  contract.name :: contract.state.map (·.name) ++ contract.entrypoints.flatMap entryNames
+
+private def writtenNames (source : Source) (circuits : Array (Name × Circuit))
+    (contracts : Array (Name × Contract)) : List String :=
+  source.controls.toList.map (·.toString) ++
+    source.witnesses.toList.flatMap (fun item => [item.circuit.toString, item.exportName]) ++
+    source.contracts.toList.flatMap (·.entries.map (·.exportName)) ++
+    circuits.toList.flatMap (fun (name, circuit) => name.toString :: circuitNames circuit) ++
+    contracts.toList.flatMap (fun (name, contract) => name.toString :: contractNames contract) ++
+    source.migrations.toList.flatMap fun (name, migration) =>
+      name.toString :: migration.name :: migration.priorState.map (·.name) ++
+        migration.nextState.map (·.name)
+
 private def checkNames (source : Source) (circuits : Array (Name × Circuit))
     (contracts : Array (Name × Contract)) : Except Refusal Unit := do
   for (name, _) in source.migrations do checkStem (Compiler.artifactName name)
@@ -114,6 +136,8 @@ def resolve (source : Source) : Except Refusal Resolved := do
   if circuits.isEmpty && source.controls.isEmpty && source.migrations.isEmpty then
     throw <| .plain "source contains no Noctium circuit declarations"
   checkNames source circuits contracts
+  if let some name := nonAsciiName? (writtenNames source circuits contracts) then
+    throw <| .plain (nonAsciiMessage name)
   let witnesses ← source.witnesses.mapM fun item => do
     return (item, ← located <| Witness.compile item.program item.exportName
       item.circuit.toString item.outputName shippedRewrites)

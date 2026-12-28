@@ -11,7 +11,7 @@ No file here imports `proofs/`, `tests/` or `examples/`. `Cli.lean` and one file
 | 1. Elaborate: helpers and library | `Helpers.lean`, `Helpers/`, `CallContinuations.lean`, `Claim.lean`, `Crypto/`, `Midnight/`, `ShieldedBurn.lean` |
 | Typed contract | `IR.lean`, `Core.lean`, `Types/`, `ScalarPolicy.lean`, `Foreign.lean`, `Field.lean`, `Merkle.lean`, `ExpressionNames.lean`, `GuardedExpression.lean`, `NativeExpression.lean` |
 | Meaning of a typed contract | `Semantics.lean`, `Evaluation.lean` |
-| 2. Validate | `Disclosure.lean`, `ComponentDisclosure.lean`, `AddressRole.lean`, `Target.lean` |
+| 2. Validate | `AsciiNames.lean`, `Disclosure.lean`, `ComponentDisclosure.lean`, `AddressRole.lean`, `Target.lean` |
 | 3. Prune | `Passes.lean` |
 | 4 to 7. Lower, remove repeats, gate | [`Backend/`](Backend/README.md) |
 | 7 and 8. Choose and print files | `Compiler.lean`, `ArtifactRole.lean`, `PlanFields.lean`, `Wire.lean`, `StateLayout.lean`, `EntryPointHash.lean` |

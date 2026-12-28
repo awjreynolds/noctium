@@ -12,6 +12,7 @@ import Noctium.Crypto.Signatures
 import Noctium.Types.Maybe
 import Noctium.Types.Either
 import Noctium.EntryPointHash
+import Noctium.Frontend.AsciiNames
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
 import Noctium.Wire
@@ -3123,6 +3124,7 @@ private def checkContractSyntax (source : Syntax) : CommandElabM Unit := do
 private def elaborateDeclaration (stx : Syntax) (body : CommandElabM Unit) : CommandElabM Unit := do
   let run := do
     checkContractSyntax stx
+    checkAsciiNames stx
     body
   if (← readThe Lean.Elab.Command.Context).currRecDepth != 1 then return ← run
   let failed := failedDeclarations.getState (← getEnv)
@@ -9120,6 +9122,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
   | .ok _ => modifyEnv fun env => migrationRegistry.addEntry env name
 
 @[command_elab migrationCommand] def elabMigration : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_migration $name:ident where $slots:nlmigrationcell* end) => do
     let mut state : EntryEffects := {env := []}
@@ -9148,6 +9151,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
   | _ => throwUnsupportedSyntax
 
 @[command_elab interfaceCommand] def elabContractInterface : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_interface $name:ident where $entries:nlinterfaceentry* end) => do
     let interfaceName := (← getCurrNamespace) ++ name.getId
@@ -9236,6 +9240,7 @@ scoped syntax (name := helperCircuitCommand) "noctium_helper_circuit" ident
 open scoped Noctium
 
 @[command_elab helperCircuitCommand] unsafe def elabHelperCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_helper_circuit $name:ident from $source:ident entry $exportName:str) =>
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -9271,6 +9276,7 @@ scoped syntax (name := genericHelperCircuitCommand) "noctium_generic_circuit" id
 open scoped Noctium
 
 @[command_elab genericHelperCircuitCommand] unsafe def elabGenericHelperCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_generic_circuit $name:ident from $source:ident entry $exportName:str) => do
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -9332,6 +9338,7 @@ scoped syntax (name := controlPlanCommand) "noctium_control" ident
 open scoped Noctium
 
 @[command_elab controlPlanCommand] unsafe def elabControlPlan : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_control $name:ident from $source:ident entry $exportName:str) =>
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -9425,6 +9432,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       circuitName := fullName, sourceName, exportName, outputName, observationArtifact?}
 
 @[command_elab witnessCircuitCommand] unsafe def elabWitnessCircuit : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness_circuit $name:ident from $source:ident entry $exportName:str
       $[expose $exposure:ident]?) => do
@@ -9440,6 +9448,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
 
 @[command_elab genericWitnessCircuitCommand] unsafe def elabGenericWitnessCircuit :
     CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_witness_circuit $name:ident from generic($source:ident) entry $exportName:str) => do
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
@@ -9655,6 +9664,7 @@ scoped syntax (name := moduleTypeCommand) "noctium_module_type" ident "from" ide
   "with" str "," str : command
 
 @[command_elab moduleTypeCommand] unsafe def elabModuleType : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_module_type $binding:ident from $requestSource:ident with $viewName:str, $memberName:str) => do
     let aliasName := (← getCurrNamespace) ++ binding.getId.eraseMacroScopes
@@ -9688,6 +9698,7 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
   "from" ident : command
 
 @[command_elab moduleContractCommand] unsafe def elabModuleContract : CommandElab := fun stx => do
+  checkAsciiNames stx
   match stx with
   | `(noctium_module_contract $name:ident from $requestSource:ident) => do
     let requestName ← liftCoreM <| resolveGlobalConstNoOverload requestSource
@@ -9731,8 +9742,6 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
           circuitName := Name.str .anonymous circuitInfo.source.outputName
           sourceName := circuitInfo.programName
           exportName := circuitInfo.source.outputName}
-    -- Use a closed term for the supported cell fragment. Keep witness and
-    -- other module declarations on the existing specialization path.
     let quoted := if builtModule.circuits.all (·.source.kind == .circuit) then
         Authoring.QuoteModule.contractValue? builtModule.contract
       else none

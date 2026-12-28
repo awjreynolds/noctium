@@ -24,7 +24,8 @@ EXCEPTIONS = "scripts/code_rules/import-exceptions.json"
 
 AREAS = {
     "Base": (
-        *("Noctium.ArtifactRole", "Noctium.EntryPointHash", "Noctium.Evaluation", "Noctium.Field"),
+        *("Noctium.ArtifactRole", "Noctium.AsciiNames", "Noctium.EntryPointHash"),
+        *("Noctium.Evaluation", "Noctium.Field"),
         *("Noctium.Foreign", "Noctium.Installation", "Noctium.Merkle", "Noctium.PlanFields"),
         *("Noctium.RustBinding", "Noctium.ScalarPolicy", "Noctium.StateLayout", "Noctium.Target"),
         "Noctium.TypeScriptBinding",
