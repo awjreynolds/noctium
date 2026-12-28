@@ -2695,7 +2695,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The list now also holds 79 oversized source files, and retired comparison checks changed it. Review the list.",
-      "digest": "80e191451df8250f88c375ee21cf2e02e8e40f162d6c8eaa03b29a76d42989de"
+      "digest": "06bee1144644c4313230b3dcf8d7f141292f80fe1c0fe9177f8b07b0a7b1eae0"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
