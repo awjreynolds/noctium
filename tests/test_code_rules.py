@@ -662,6 +662,11 @@ class Sources(unittest.TestCase):
                 found = self.refusal(f"a{end}", b"// why\n// \xff\n")
                 self.assertEqual(found, f"a{end}: no UTF-8 text at byte 10")
 
+    def test_release_inputs_are_read_as_text(self):
+        for name in ("scripts/release/macos-target", "runtime/Cargo.lock"):
+            (self.root / name).parent.mkdir(parents=True)
+            self.assertIn("no UTF-8 text", self.refusal(name, b"\xff"))
+
     def test_an_unknown_type_is_named(self):
         for name in ("New.java", "new-tool", "a.tsx", "a.PY"):
             with self.subTest(name):

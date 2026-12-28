@@ -40,7 +40,7 @@ def refuse_unread(root: Path, files: list[str]) -> None:
     unknown, broken = [], []
     for name in files:
         path = root / name
-        if name.endswith((*CODE, *DATA)):
+        if name in {"scripts/release/macos-target", "runtime/Cargo.lock"} or name.endswith((*CODE, *DATA)):
             try:
                 path.read_bytes().decode()
             except UnicodeDecodeError as error:
