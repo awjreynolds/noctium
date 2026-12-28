@@ -26,16 +26,16 @@ private def boolean (flags : List String) (raw : Json) : _root_.Bool :=
     | .ok name => flags.contains name
     | .error _ => Bool.false
   match stringField raw "op" with
-  | .ok "load_constant" | .ok "and" => Bool.true
+  | .ok "load_constant" | .ok "and" | .ok "or" | .ok "xor" | .ok "not" => Bool.true
   | .ok "cond_select" => reads "a" || reads "b"
   | .ok "encode" => reads "input"
   | _ => Bool.false
 
 /-- The field row with the constraint of one Bool row, and the wires defined after it. -/
 def decodeBoolean (ctx : Context) (flags : List String) (raw : Json) :
-    Except String (Option (Step × Context × List String)) := do
+    Except String (Option (List Step × Context × List String)) := do
   unless boolean flags raw do return none
-  let define := fun (step : String → Step) => do
+  let define := fun (step : String → List Step) => do
     let dst ← stringField raw "output"
     ensure (validIdentifier dst && !flags.contains dst && (ctx.lookup dst).isNone)
       s!"invalid or repeated wire '{dst}'"
@@ -47,25 +47,38 @@ def decodeBoolean (ctx : Context) (flags : List String) (raw : Json) :
     let #[value] ← arrayField raw "encoding" | throw "a Bool constant has one field"
     let value ← decodeImmediate (← value.getStr?)
     ensure (value ≤ 1) "a Bool constant is zero or one"
-    define fun dst => instr (.add (.immediate (scalar value)) (.immediate zero) dst)
+    define fun dst => [instr (.add (.immediate (scalar value)) (.immediate zero) dst)]
   | "cond_select" =>
     exactFields raw ["op", "bit", "a", "b", "output"]
     let bit ← decodeOperandField raw "bit"
     fieldOperands ctx [bit]
     let yes ← flagWire flags (← stringField raw "a")
     let no ← flagWire flags (← stringField raw "b")
-    define fun dst => instr (.select bit yes no dst)
-  | "and" =>
+    define fun dst => [instr (.select bit yes no dst)]
+  | "not" =>
+    let .not a dst ← decodeInstruction raw | throw "invalid negation"
+    fieldOperands ctx [a]
+    ensure (!flags.contains dst) s!"invalid or repeated wire '{dst}'"
+    return some ([instr (.select a (.immediate zero) (.immediate one) dst)],
+      ← defineWire ctx .field dst, flags)
+  | "and" | "or" | "xor" =>
     exactFields raw ["op", "inputs", "output"]
     let (left, right) ← flagPair flags raw
-    define fun dst => instr (.mul left right dst)
+    let op ← stringField raw "op"
+    define fun dst =>
+      if op == "and" then [instr (.mul left right dst)]
+      else if op == "or" then [instr (.select left (.immediate one) right dst)]
+      else
+        let eq := "xor:" ++ dst
+        [instr (.testEq left right eq),
+          instr (.select (.reference eq) (.immediate zero) (.immediate one) dst)]
   | "encode" =>
     exactFields raw ["op", "input", "outputs"]
     let value ← flagWire flags (← stringField raw "input")
     let #[target] ← arrayField raw "outputs" | throw "an encoded Bool has one field"
     let dst ← target.getStr?
     ensure (!flags.contains dst) s!"invalid or repeated wire '{dst}'"
-    return some (instr (.add value (.immediate zero) dst), ← defineWire ctx .field dst, flags)
+    return some ([instr (.add value (.immediate zero) dst)], ← defineWire ctx .field dst, flags)
   | op => throw s!"unsupported Bool row '{op}'"
 
 end Noctium.EffectCall

@@ -79,6 +79,31 @@ def conjunction (steps : List Step) (a b : Operand) : Option String := do
   let both ← wire steps fun d => instr (.mul (.reference left) (.reference right) d)
   wire steps fun d => instr (.add (.reference both) (.immediate zero) d)
 
+private def inverted (steps : List Step) (a : Operand) : Option (String × Operand) := do
+  let d ← wire steps fun d => instr (.select a (.immediate zero) (.immediate one) d)
+  return (d, a)
+
+private def typedGate (steps : List Step) (exclusive : _root_.Bool) (a b : Operand) :
+    Option (String × Operand) := do
+  let yes ← wire steps fun d => instr (.add (.immediate one) (.immediate zero) d)
+  let no ← wire steps fun d => instr (.add (.immediate zero) (.immediate zero) d)
+  let l ← wire steps fun d => instr (.select a (.reference yes) (.reference no) d)
+  let r ← wire steps fun d => instr (.select b (.reference yes) (.reference no) d)
+  let gate : Option (String × Operand) := if exclusive then do
+      let eq ← wire steps fun d => instr (.testEq (.reference l) (.reference r) d)
+      inverted steps (.reference eq)
+    else do
+      let d ← wire steps fun d => instr (.select (.reference l) (.immediate one) (.reference r) d)
+      pure (d, Operand.reference l)
+  let (result, flag) ← gate
+  let dst ← wire steps fun d => instr (.add (.reference result) (.immediate zero) d)
+  return (dst, flag)
+
+private def exclusiveGate (steps : List Step) (a b : Operand) : Option (String × Operand) :=
+  if a = .immediate one then inverted steps b
+  else if b = .immediate one then inverted steps a
+  else typedGate steps Bool.true a b
+
 /-- The asserted comparisons of an operand with a literal. A repeated check has its own output. -/
 def comparisons (steps : List Step) (a : Operand) (limit width : Nat) : List Step :=
   steps.filterMap fun s => (outNames s).findSome? fun d =>
@@ -284,6 +309,31 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
         return ⟨.field (.reference d), .base (.pointTest a b d) :: (v.rows ++ u.rows),
           .reference d :: (v.bits ++ u.bits)⟩
       | _, _ => none
+    | _, .ult (m := m) (n := n) left right => do
+      let v ← locate steps fuel Γ left
+      let u ← locate steps fuel Γ right
+      let .field a := v.rep | none
+      let .field b := u.rep | none
+      let width := Nat.log2 (max m n) + 1
+      guard (within steps a width && within steps b width)
+      let d ← wire steps fun d => instr (.lessThan a b width d)
+      return ⟨.field (.reference d), v.rows ++ u.rows, .reference d :: (v.bits ++ u.bits)⟩
+    | _, .boolXor left right => do
+      let v ← locate steps fuel Γ left
+      let u ← locate steps fuel Γ right
+      let .field a := v.rep | none
+      let .field b := u.rep | none
+      let (d, flag) ← exclusiveGate steps a b
+      return ⟨.field (.reference d), v.rows ++ u.rows,
+        .reference d :: flag :: a :: b :: (v.bits ++ u.bits)⟩
+    | _, .boolOr left right => do
+      let v ← locate steps fuel Γ left
+      let u ← locate steps fuel Γ right
+      let .field a := v.rep | none
+      let .field b := u.rep | none
+      let (d, flag) ← typedGate steps Bool.false a b
+      return ⟨.field (.reference d), v.rows ++ u.rows,
+        .reference d :: flag :: a :: b :: (v.bits ++ u.bits)⟩
     | _, .boolAnd left right => do
       let v ← locate steps fuel Γ left
       let u ← locate steps fuel Γ right
@@ -1274,6 +1324,170 @@ private theorem conjunction_value (defined : ∀ step ∈ steps, Defines ctx w s
   rw [d_, r_, p_, q_, left, right, yes_, no_]
   cases x <;> cases y <;> decide
 
+private theorem sound_ult (defined : ∀ step ∈ steps, Defines ctx w step)
+    (ih : Sound ctx hash w steps fuel) {m n : Nat}
+    {left : Expr (.uint m)} {right : Expr (.uint n)} :
+    SoundAt ctx hash w steps (fuel + 1) (.ult left right) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  obtain ⟨v, one, found⟩ := bind_some found
+  obtain ⟨u, two, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  split at found <;> try contradiction
+  rename_i b rep'
+  obtain ⟨_, _, found⟩ := bind_some found
+  obtain ⟨d, at_, eq⟩ := bind_some found
+  cases eq
+  rw [Expr.eval] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  obtain ⟨y, ok', is', fine'⟩ := ih two bound (good.after ok).bind
+  rw [rep] at is
+  rw [rep'] at is'
+  have top : max m n < 2 ^ (Nat.log2 (max m n) + 1) := Nat.lt_log2_self
+  have fixed := defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+  simp only [Has, is.1, is'.1] at fixed
+  have value := fixed (Nat.lt_of_le_of_lt (Nat.le_trans is.2.2 (Nat.le_max_left m n)) top)
+    (Nat.lt_of_le_of_lt (Nat.le_trans is'.2.2 (Nat.le_max_right m n)) top)
+  refine ⟨decide (x < y), then_ok ok (then_ok ok' rfl), value,
+    (fine.append (rep := v.rep) fine').rows, List.forall_mem_cons.mpr
+      ⟨?_, (fine.append (rep := v.rep) fine').bits⟩⟩
+  change w.native d = _ ∨ w.native d = _
+  rw [value]
+  cases decide (x < y) <;> simp [bit]
+
+private theorem inverted_value (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a flag : Operand} {d : String} {x : _root_.Bool}
+    (found : inverted steps a = some (d, flag)) (left : a.read w.native = bit x) :
+    w.native d = bit (!x) ∧ (flag.read w.native = zero ∨ flag.read w.native = one) := by
+  obtain ⟨_, at_, eq⟩ := bind_some found
+  cases eq
+  have fixed : w.native _ = if a.read w.native = one then zero else one :=
+    defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+  rw [fixed, left]
+  cases x <;> decide
+
+private theorem typedGate_value (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b flag : Operand} {d : String} {x y exclusive : _root_.Bool}
+    (found : typedGate steps exclusive a b = some (d, flag)) (left : a.read w.native = bit x)
+    (right : b.read w.native = bit y) :
+    w.native d = bit (if exclusive then x != y else x || y) ∧
+      (flag.read w.native = zero ∨ flag.read w.native = one) := by
+  obtain ⟨yes, atYes, found⟩ := bind_some found
+  obtain ⟨no, atNo, found⟩ := bind_some found
+  obtain ⟨p, atLeft, found⟩ := bind_some found
+  obtain ⟨q, atRight, found⟩ := bind_some found
+  obtain ⟨⟨r, g⟩, gate, found⟩ := bind_some found
+  obtain ⟨_, out, eq⟩ := bind_some found
+  cases eq
+  have yes_ : w.native yes = one := defined _ (wire_mem atYes) _ (List.mem_cons_self ..)
+  have no_ : w.native no = zero := defined _ (wire_mem atNo) _ (List.mem_cons_self ..)
+  have p_ : w.native p = if a.read w.native = one then w.native yes else w.native no :=
+    defined _ (wire_mem atLeft) _ (List.mem_cons_self ..)
+  have q_ : w.native q = if b.read w.native = one then w.native yes else w.native no :=
+    defined _ (wire_mem atRight) _ (List.mem_cons_self ..)
+  have encoded : w.native _ = scalar (w.native r + zero) :=
+    defined _ (wire_mem out) _ (List.mem_cons_self ..)
+  rw [encoded]
+  cases exclusive
+  · obtain ⟨_, at_, eq⟩ := bind_some gate
+    cases eq
+    have result : w.native _ = if w.native p = one then one else w.native q :=
+      defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+    rw [left, yes_, no_] at p_
+    rw [right, yes_, no_] at q_
+    simp only [Operand.read, result, p_, q_]
+    cases x <;> cases y <;> decide
+  · obtain ⟨e, at_, inv⟩ := bind_some gate
+    have test : (Operand.reference e).read w.native = bit (decide (w.native p = w.native q)) :=
+      defined _ (wire_mem at_) _ (List.mem_cons_self ..)
+    obtain ⟨result, flagOk⟩ := inverted_value defined inv test
+    refine ⟨?_, flagOk⟩
+    rw [result, p_, q_, left, right, yes_, no_]
+    cases x <;> cases y <;> decide
+
+private theorem exclusiveGate_value (defined : ∀ step ∈ steps, Defines ctx w step)
+    {a b flag : Operand} {d : String} {x y : _root_.Bool}
+    (found : exclusiveGate steps a b = some (d, flag)) (left : a.read w.native = bit x)
+    (right : b.read w.native = bit y) :
+    w.native d = bit (x != y) ∧ (flag.read w.native = zero ∨ flag.read w.native = one) := by
+  unfold exclusiveGate at found
+  split at found
+  · subst a
+    cases x
+    · exact absurd left (by change one ≠ zero; decide)
+    · simpa using inverted_value defined found right
+  split at found
+  · subst b
+    cases y
+    · exact absurd right (by change one ≠ zero; decide)
+    · simpa using inverted_value defined found left
+  exact typedGate_value defined found left right
+
+private theorem sound_boolXor (defined : ∀ step ∈ steps, Defines ctx w step)
+    (ih : Sound ctx hash w steps fuel) {left right : Expr .bool} :
+    SoundAt ctx hash w steps (fuel + 1) (.boolXor left right) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  obtain ⟨v, one, found⟩ := bind_some found
+  obtain ⟨u, two, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  split at found <;> try contradiction
+  rename_i b rep'
+  obtain ⟨⟨d, g⟩, at_, eq⟩ := bind_some found
+  cases eq
+  rw [Expr.eval] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  obtain ⟨y, ok', is', fine'⟩ := ih two bound (good.after ok).bind
+  rw [rep] at is
+  rw [rep'] at is'
+  have flag : ∀ {c : Operand} {z : _root_.Bool}, c.read w.native = bit z →
+      c.read w.native = zero ∨ c.read w.native = NativeRelation.one := by
+    intro c z eq
+    rw [eq]
+    cases z
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+  obtain ⟨value, flagOk⟩ := exclusiveGate_value defined at_ is is'
+  have joined : (Operand.reference d).read w.native = bit (x != y) := value
+  exact ⟨x != y, then_ok ok (then_ok ok' rfl), joined,
+    (fine.append (rep := v.rep) fine').rows, List.forall_mem_cons.mpr ⟨flag joined,
+      List.forall_mem_cons.mpr ⟨flagOk, List.forall_mem_cons.mpr ⟨flag is,
+        List.forall_mem_cons.mpr ⟨flag is', (fine.append (rep := v.rep) fine').bits⟩⟩⟩⟩⟩
+
+private theorem sound_boolOr (defined : ∀ step ∈ steps, Defines ctx w step)
+    (ih : Sound ctx hash w steps fuel) {left right : Expr .bool} :
+    SoundAt ctx hash w steps (fuel + 1) (.boolOr left right) := by
+  intro Γ env f found bound good
+  simp only [locate] at found
+  obtain ⟨v, one, found⟩ := bind_some found
+  obtain ⟨u, two, found⟩ := bind_some found
+  split at found <;> try contradiction
+  rename_i a rep
+  split at found <;> try contradiction
+  rename_i b rep'
+  obtain ⟨⟨d, g⟩, at_, eq⟩ := bind_some found
+  cases eq
+  rw [Expr.eval] at good ⊢
+  obtain ⟨x, ok, is, fine⟩ := ih one bound good.bind
+  obtain ⟨y, ok', is', fine'⟩ := ih two bound (good.after ok).bind
+  rw [rep] at is
+  rw [rep'] at is'
+  have flag : ∀ {c : Operand} {z : _root_.Bool}, c.read w.native = bit z →
+      c.read w.native = zero ∨ c.read w.native = NativeRelation.one := by
+    intro c z eq
+    rw [eq]
+    cases z
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+  obtain ⟨value, flagOk⟩ := typedGate_value defined at_ is is'
+  have joined : (Operand.reference d).read w.native = bit (x || y) := value
+  exact ⟨x || y, then_ok ok (then_ok ok' rfl), joined,
+    (fine.append (rep := v.rep) fine').rows, List.forall_mem_cons.mpr ⟨flag joined,
+      List.forall_mem_cons.mpr ⟨flagOk, List.forall_mem_cons.mpr ⟨flag is,
+        List.forall_mem_cons.mpr ⟨flag is', (fine.append (rep := v.rep) fine').bits⟩⟩⟩⟩⟩
+
 private theorem sound_boolAnd (defined : ∀ step ∈ steps, Defines ctx w step)
     (ih : Sound ctx hash w steps fuel) {left right : Expr .bool} :
     SoundAt ctx hash w steps (fuel + 1) (.boolAnd left right) := by
@@ -1619,6 +1833,9 @@ theorem locate_sound (modulus : ctx.modulus = Field.modulus)
       case add => exact sound_add modulus defined ih
       case uadd => exact sound_uadd modulus defined ih
       case assertE => exact sound_assertE ih
+      case ult => exact sound_ult defined ih
+      case boolXor => exact sound_boolXor defined ih
+      case boolOr => exact sound_boolOr defined ih
       case boolAnd => exact sound_boolAnd defined ih
       case select => exact sound_select defined ih
       case eq => exact sound_eq defined ih
