@@ -131,18 +131,21 @@ theorem transferAuthorized {ctx : EvalContext} {inputs outputs : EvalEnv}
 abbrev recipient : Expr key := .ref "to"
 abbrev supply : Expr coin := .ref "before"
 
+abbrev fits : Expr .bool :=
+  .eq (.ult (.uint 4294967295 4294967295) (.uadd supply amount)) (.bool _root_.Bool.false)
+
 def mintEffects : List Effect := [
   .readCell "owner" "expected" key,
   .readCell "supply" "before" coin,
   .require (equalKey (.persistentHash32 (.ref "secret")) (.ref "expected")),
-  .require (.eq (.ult (.uint 4294967295 4294967295) (.uadd supply amount)) (.bool _root_.Bool.false)),
+  .require fits,
   .readMember "balances" "known" key coin recipient,
   .readMap "balances" "old" key coin recipient,
   .writeMap "balances" key coin recipient (plus "old"),
   .writeCell "supply" coin (plus "before")]
 
 def mintGuards : List (Option (Expr .bool)) :=
-  [none, none, none, none, none, some (.ref "known"), none, none]
+  [none, none, none, none, none, some (.ref "known"), some fits, some fits]
 
 theorem mintShape : mint.name = "mint" ∧ mint.effects = mintEffects ∧
     mint.effectGuards = mintGuards ∧ mint.circuit.outputs = [] := by

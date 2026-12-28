@@ -50,8 +50,8 @@ noctium_contract Mine where
     assert add(before, amount) <= 4294967295, "supply overflow"
     member balances[to] as known
     when known read balances[to] as old
-    insert balances[to] := cast(UInt 32, add(old, amount))
-    write supply := cast(UInt 32, add(before, amount))
+    when add(before, amount) <= 4294967295 insert balances[to] := cast(UInt 32, add(old, amount))
+    when add(before, amount) <= 4294967295 write supply := cast(UInt 32, add(before, amount))
   end
   entry transfer uses transferInputs where
     assert eq(persistentHash32(secret), sender), "wrong spender"
@@ -68,7 +68,7 @@ end
 
 A missing receiver starts at zero. A sender needs an existing balance. Both reads happen before either write. Without the self-transfer check, sending 10 from Alice to herself with 40 in her account would write 30, then 50.
 
-`UInt 32` stores up to 4,294,967,295. The sum in the mint check uses a wider type. The contract checks the limit before converting back to 32 bits.
+`UInt 32` stores up to 4,294,967,295. The sum in the mint check uses a wider type. The assertion rejects overflow. The two write guards keep replay from converting an overflowing sum to 32 bits before checking the assertion.
 
 ## Try both keys
 
