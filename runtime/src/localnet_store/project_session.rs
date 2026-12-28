@@ -620,10 +620,14 @@ pub async fn run<'a>(
         let journal: Private<Json> =
             serde_json::from_slice(attempt.record().journal_bytes()).map_err(|_| STORE)?;
         let dust = tx.dust_paid().map_err(|_| STORE)?;
-        if tx.event() != event
-            || (event == ContractEvent::Deploy
-                && tx.check_deployment_authority(&authority.native()?).is_err())
-            || tx.policy().genesis != network.genesis
+        if tx.event() != event {
+            return Err(MISMATCH);
+        }
+        if event == ContractEvent::Deploy {
+            tx.check_deployment_authority(&authority.native()?)
+                .map_err(|_| MISMATCH)?;
+        }
+        if tx.policy().genesis != network.genesis
             || tx.after_height() < before.height
             || dust > tx.policy().max_dust
             || tx.policy().max_dust > 10u128.pow(22)
@@ -689,23 +693,17 @@ pub async fn run<'a>(
             return Err("Journal lacks space for settlement. Nothing sent.");
         }
         store.checkpoint = Some(record.clone());
-        if attempt
-            .submit_once(&mut runtime, chain, &store)
-            .await
-            .is_err()
-        {
-            return Err(
-                if store
-                    .is_absent(&record.pending.as_ref().ok_or(STORE)?.attempt)
-                    .await
-                {
+        match attempt.submit_once(&mut runtime, chain, &store).await {
+            Ok(_) => record.settle(chain, &store).await?,
+            Err(_) => {
+                let pending = record.pending.as_ref().ok_or(STORE)?;
+                return Err(if store.is_absent(&pending.attempt).await {
                     "Attempt not stored. Nothing sent."
                 } else {
                     PENDING
-                },
-            );
+                });
+            }
         }
-        record.settle(chain, &store).await?;
     }
     let head = check_network(chain, &network).await?;
     let deployment = record.deployment.as_mut().ok_or(EMPTY)?;

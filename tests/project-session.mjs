@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { execFileSync } from "node:child_process"
+import { spawnSync } from "node:child_process"
 const source = file => readFileSync(new URL("../" + file, import.meta.url), "utf8")
 
 test("only deployment chooses replacement authority", () => {
@@ -9,7 +9,9 @@ test("only deployment chooses replacement authority", () => {
     "scripts/project-localnet.ts","docs/guide/localnet.md","docs/guide/audit.md","examples/README.md"]) {
     assert.doesNotMatch(source(file), /noctium authority|authority\.txt|\bauthority\(project|command === "authority"|"authority"\s*::/,file)
   }
-  assert.throws(() => execFileSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {stdio:"pipe"}))
+  const result = spawnSync(process.execPath, ["scripts/project-report.ts","authority","--help"], {encoding:"utf8"})
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /expected localnet or report/)
 })
 
 test("smoke inputs go through a pipe with an independent prompt", () => {
@@ -38,9 +40,9 @@ test("audit reports a public revision without copying journal contents", async (
     transaction:pin, block:{height:"21",hash:pin}}
   const deployment = {address:pin,revisions:[revision]}
   assert.equal(deploymentEvidence(deployment,pin).choice,"locked at counter 0")
-  assert.throws(() => deploymentEvidence({...deployment,context:"sensitive"},pin))
-  assert.throws(() => deploymentEvidence(deployment,"b".repeat(64)))
-  assert.throws(() => deploymentEvidence({...deployment,revisions:[]},pin))
+  assert.throws(() => deploymentEvidence({...deployment,context:"sensitive"},pin), /invalid deployment record/)
+  assert.throws(() => deploymentEvidence(deployment,"b".repeat(64)), /Deployment source differs/)
+  assert.throws(() => deploymentEvidence({...deployment,revisions:[]},pin), /invalid deployment record/)
   assert.equal(deploymentEvidence(null,pin).choice,"missing")
 })
 
@@ -109,10 +111,10 @@ test("a local deployment cannot mask changes to the portable record", async () =
     const save = value => writeFileSync(project + "/deployment.json", JSON.stringify(value))
     save(local)
     assert.deepEqual(recordedDeployment(project,true,local),local)
-    assert.throws(() => recordedDeployment(project,true,null))
+    assert.throws(() => recordedDeployment(project,true,null), /Deployment copy differs from local journal/)
     for (const [path, changed] of faults(local)) {
       save(changed)
-      assert.throws(() => recordedDeployment(project,true,local), undefined, path)
+      assert.throws(() => recordedDeployment(project,true,local), /Deployment copy differs from local journal/, path)
     }
   } finally { rmSync(project,{recursive:true,force:true}) }
 })

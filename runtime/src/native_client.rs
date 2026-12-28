@@ -561,12 +561,7 @@ struct State {
     cancelled: bool,
 }
 #[cfg(test)]
-pub(crate) fn restore_test_runtime(
-    context: &[u8],
-    attempt: &SubmissionAttempt,
-) -> Result<host::Runtime, client::Error> {
-    restored_runtime(context, attempt)
-}
+pub(crate) use restored_runtime as restore_test_runtime;
 
 pub(crate) fn restored_runtime(
     context: &[u8],

@@ -1,5 +1,5 @@
 {
-  "sources": "24d243f95568cfbb4086ad63b696023b9e2945519743edda0427ea108a8094bb",
+  "sources": "9b77e4a6f3b06c5eeb59155a7a2250cb6f2ad7eafa62f44adbd77b6d47ab3750",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -3157,7 +3157,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "3e7d551bbf82875157618bb5a531314d61228952ae5dce1e7cd6c7b6c4218f9b"
+      "digest": "5c6cec8e5254ac3e72d3e1df50999537eb9be19bb82c11ebfff8506817225ce8"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
