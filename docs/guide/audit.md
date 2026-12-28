@@ -31,7 +31,7 @@ cd Review
 noctium report . --check report.json
 ```
 
-Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release. The line `pack files:` counts the files listed in the report. The check refuses any added, changed, missing or linked file before running code. A match gives no audit or approval. Read four results separately.
+Expect `Verification report matches local evidence.` The check repeats compilation and tests with the same installed release. The line `pack files:` counts the files listed in the report. The check refuses any added, changed, missing or linked file before running code. A match gives no audit or approval. A failed step ends the report with its output and writes nothing. Lean runs the project files and their calls. A separate check replays those calls and counts the results. A third process reads theorem facts from the compiled files. The project still chooses its calls and reports its own source tests. Read four results separately.
 
 - **Source rule.** Look for `Token.claim source rule proved: payout for Token.claim.policy`. For each successful source call, the requested key was absent and now holds the positive published amount. The amount fits the old reserve. The new reserve plus the payout equals the old reserve. The [page 6 proof](proof.md) supports only the contract shape on page 4. Lean checks one successful example. The proof covers neither the emitted circuit nor the ledger.
 - **Compiled replay.** Expect `Token.claim compiled replay: 4 accepted, 4 refused`. The eight calls include the extra test on page 5.
