@@ -16,6 +16,13 @@ mutate = catalog["mutate"]
 
 class LeanMutationTests(unittest.TestCase):
     def test_real_field_fault_requires_its_own_refusal(self):
+        budget = """
+import runpy, shutil, sys
+usage = shutil.disk_usage(".")
+shutil.disk_usage = lambda path: usage._replace(free=min(usage.free, 14_000_000_000))
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
         source = Path("tests/Field.lean").read_text()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -23,6 +30,13 @@ class LeanMutationTests(unittest.TestCase):
             shutil.copytree("Noctium", root / "Noctium")
             (root / "tests").mkdir()
             test = root / "tests/Field.lean"
+            test.write_text(source)
+            full = subprocess.run(
+                [sys.executable, "-B", "-c", budget, SCRIPT, "field1"], cwd=root,
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(full.returncode, 0)
+            self.assertIn("less than 60 GiB free", full.stderr)
             for reason, status in (("modulus accepted", 0), ("different refusal", 1), ("pass", 1)):
                 with self.subTest(reason=reason):
                     if reason == "pass":
@@ -30,7 +44,7 @@ class LeanMutationTests(unittest.TestCase):
                     else:
                         test.write_text(source.replace("modulus accepted", reason))
                     result = subprocess.run(
-                        [sys.executable, "-B", SCRIPT, "field1"], cwd=root,
+                        [sys.executable, "-B", "-c", budget, SCRIPT, "--field-smoke"], cwd=root,
                         capture_output=True, text=True,
                     )
                     output = result.stdout + result.stderr

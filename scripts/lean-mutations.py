@@ -686,9 +686,12 @@ def mutate(module, old, new, context=None):
     return line, source[:offset] + new + source[offset + len(old):]
 
 
+MIN_FREE_GIB = 60
+
+
 def lean(*args, cwd=None):
-    if shutil.disk_usage(".").free < 60 * 2**30:
-        raise RuntimeError("less than 60 GiB free")
+    if shutil.disk_usage(".").free < MIN_FREE_GIB * 2**30:
+        raise RuntimeError(f"less than {MIN_FREE_GIB} GiB free")
     return subprocess.run(["lean", *args], capture_output=True, text=True, timeout=180, cwd=cwd)
 
 
@@ -936,10 +939,16 @@ def run(base, selected, work, original, fresh):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run from the repository root via heavy.py, one named compiler fault at a time")
-    parser.add_argument("--original", help="optional directory of unmodified test files")
+    parser.add_argument("--original", help="compare unmodified tests with identical suite layout, assignments and check names")
+    parser.add_argument("--field-smoke", action="store_true", help="run only field1 in isolation with a 1 GiB reserve")
     parser.add_argument("--lib", help="matching compiled dependencies, default build from source in isolation")
     parser.add_argument("names", nargs="*", help="fault names or groups, default all")
     args = parser.parse_args()
+    if args.field_smoke:
+        if args.names or args.lib or args.original:
+            parser.error("--field-smoke runs alone")
+        args.names = ["field1"]
+        MIN_FREE_GIB = 1
     for key, case in faults.items():
         try:
             mutate(*case)
