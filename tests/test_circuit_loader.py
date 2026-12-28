@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LOADS = {
+    "scripts/offline_cost.rs": (2, "checked compiler output for the cost driver"),
     "runtime/src/localnet/point_and_list_cells.rs": (4, "verified bundle circuits in localnet tests"),
     "runtime/src/localnet/record_map_updates.rs": (7, "verified bundle circuits and sizes in localnet tests"),
     "runtime/src/localnet/reset_and_sealed_state.rs": (7, "verified bundle circuits and sizes in localnet tests"),
@@ -38,7 +39,7 @@ LOADS = {
 }
 TEST_FILE = re.compile(r"_tests?\.rs$|/tests/|/proof/guarded_(partials|reads)")
 TEST_ITEM = re.compile(r"#\[cfg\((?:all\()?test\b[^\]]*\)\]")
-HOSTS = ("runtime/src", "runtime/examples", "runtime/web", "scripts/localnet10")
+HOSTS = ("runtime/src", "runtime/examples", "runtime/web", "scripts/localnet10", "scripts/offline_cost.rs")
 LOAD = re.compile(
     r"\bIrSource\s*>?\s*::\s*(?:load(?:_ir_from_tagged)?|deserialize)\b"
     r"|(?<!fn )\bload_circuit\b"

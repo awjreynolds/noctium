@@ -8,12 +8,12 @@ use ledger::structure::{
     ContractCall, INITIAL_PARAMETERS, ProofKind, ProofPreimageVersioned, Transaction,
 };
 use noctium_runtime::{
-    Db, Execution, Plan,
+    CheckedCircuit, Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     circuit_keys::local_parameters,
     construct_state, field_decimal, prepare,
     proof::Error,
-    zkir::IrSource,
+    load_circuit,
 };
 use onchain_runtime::{
     context::QueryContext,
@@ -39,7 +39,7 @@ include!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/preview.rs"));
 
 struct Sample {
     name: String,
-    circuit: IrSource,
+    circuit: CheckedCircuit,
     initial: ChargedState<Db>,
     execution: Execution,
     opening: u64,
@@ -48,7 +48,7 @@ struct Sample {
 fn sample(dir: &Path, name: &str) -> anyhow::Result<Sample> {
     let read = |suffix: &str| fs::read(dir.join(format!("{name}.{suffix}")));
     let plan: Plan = serde_json::from_slice(&read("impact.json")?)?;
-    let circuit = IrSource::load(read("zkir")?.as_slice())?;
+    let circuit = load_circuit(read("zkir")?.as_slice())?;
     let registry = ContractAddress(HashOutput(std::array::from_fn(|i| i as u8)));
     let tag = field_decimal(transient_hash(&[17u64, 9, 7].map(Fr::from)));
     let mut address = ContractAddress::default();
