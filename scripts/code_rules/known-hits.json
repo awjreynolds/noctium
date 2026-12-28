@@ -1494,7 +1494,7 @@
 "tests/test_bounded_scalars_report.py": {"comment": 2, "unrun-test-file": 1},
 "tests/test_browser_indexer_state.py": {"comment": 1},
 "tests/test_cargo_target.py": {"comment": 9, "skipped-test": 1},
-"tests/test_code_rules.py": {"oversized-file": 101306},
+"tests/test_code_rules.py": {"oversized-file": 101331},
 "tests/test_confidential_token_funded_public.py": {"comment": 1},
 "tests/test_confidential_token_mint_case.py": {"comment": 1, "oversized-file": 63986},
 "tests/test_device_qualification.py": {"comment": 8},

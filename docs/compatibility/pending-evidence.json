@@ -3157,7 +3157,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "b6c48e6e196255273146b3fa7dec4b66bd1a4e3b94f9ceeb6b066c5de2ab6493"
+      "digest": "45ce6c5ad89a5609602df27de15844bd23a81d9f854409a8ae3103020b76fd75"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
