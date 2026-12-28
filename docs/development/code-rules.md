@@ -194,6 +194,7 @@ The directions and the two counts have their tests in `tests/test_lean_coupling.
 ## What the rules cannot see
 
 - `wrong-import` reads direct imports. An IR file that imports a Helpers file reaches Semantics through it, and no direction refuses that.
+- The place of a module in `AREAS` is a choice of the reviewer. The check refuses a module without a place, but it does not see a wrong place unless one of its imports then breaks a direction.
 - `private-reach` does not count `reuse_free`, which copies private lowering helpers to public names. It does not see a command whose private name comes from a helper function other than `openPrivate`, but it counts that helper function.
 - With `--base`, a new file may enter these two counts by hand when another file shrinks as much. The reviewer sees the change.
 - The list counts hits per file. One comment that replaces another does not show.

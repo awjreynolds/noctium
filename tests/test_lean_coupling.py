@@ -16,6 +16,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 CHECK = runpy.run_path(str(ROOT / "scripts/check-code-rules.py"))
+COUPLING = CHECK["coupling_hits"].__globals__
 WRONG, STALE, UNPLACED = "wrong-import", "stale-import-exception", "unplaced-module"
 TEST_IMPORT, PRIVATE = "proof-imports-test", "private-reach"
 RULES = (WRONG, STALE, UNPLACED, TEST_IMPORT, PRIVATE)
@@ -85,6 +86,40 @@ ACCEPTED = [
     ("proofs/A.lean", "examples.A"),
     ("tests/A.lean", "Noctium.Compiler"),
 ]
+PLACES = {
+    "Base": "Noctium/Field.lean",
+    "IR": "Noctium/Types/Values.lean",
+    "Semantics": "Noctium/Passes.lean",
+    "Helpers": "Noctium/Helpers/Wire.lean",
+    "Backend": "Noctium/Backend/Zkir.lean",
+    "Witness": "Noctium/Witness/Ledger.lean",
+    "Authoring": "Noctium/Authoring.lean",
+    "Frontend": "Noctium/Frontend/Core.lean",
+    "Compiler": "Noctium/Compiler.lean",
+    "Verification": "Noctium/Verification/A.lean",
+    "audit": "Noctium/Verification.lean",
+    "root": "Noctium.lean",
+    "proofs": "proofs/A.lean",
+    "tests": "tests/A.lean",
+    "examples": "examples/A.lean",
+    "scripts": "scripts/A.lean",
+}
+OUTSIDE = "proofs tests examples scripts"
+REFUSED_AREAS = {
+    "Base": f"Verification {OUTSIDE}",
+    "IR": f"Semantics Backend Verification {OUTSIDE}",
+    "Semantics": f"Backend Verification {OUTSIDE}",
+    "Helpers": f"Backend Verification {OUTSIDE}",
+    "Backend": f"Helpers Witness Authoring Frontend Compiler Verification root {OUTSIDE}",
+    "Witness": f"Backend Verification {OUTSIDE}",
+    "Authoring": f"Backend Verification {OUTSIDE}",
+    "Frontend": f"Backend Authoring Verification {OUTSIDE}",
+    "Compiler": f"Verification {OUTSIDE}",
+    "Verification": f"Witness Authoring Frontend Compiler root {OUTSIDE}",
+    "audit": f"Verification {OUTSIDE}",
+    "root": OUTSIDE,
+    "examples": "proofs tests scripts",
+}
 
 
 def git(root: Path, *words: str) -> None:
@@ -128,6 +163,65 @@ class LeanCoupling(unittest.TestCase):
                     found = self.hits({source: f"import Lean\nimport {target}\n"})
                     self.assertEqual([hit[:3] for hit in found], [(WRONG, source, 2)])
                     self.assertIn(f"import {target}: ", found[0][3])
+
+    def test_every_area_against_every_area(self):
+        for source, path in PLACES.items():
+            for target, other in PLACES.items():
+                module = other.removesuffix(".lean").replace("/", ".")
+                expected = [WRONG] if target in REFUSED_AREAS.get(source, "").split() else []
+                if source == "proofs" and target in ("tests", "scripts"):
+                    expected = [TEST_IMPORT]
+                with self.subTest(source=source, target=target):
+                    found = self.hits({path: f"import {module}\n"})
+                    self.assertEqual([hit[0] for hit in found], expected)
+
+    def test_every_owner_places_its_module_and_its_folder(self):
+        for area, owners in COUPLING["AREAS"].items():
+            for owner in owners:
+                for module in (owner, f"{owner}.A"):
+                    with self.subTest(module):
+                        place = "audit" if module == "Noctium.Verification" else area
+                        self.assertEqual(COUPLING["area"](module), place)
+                self.assertIsNone(COUPLING["area"](f"{owner}A"))
+
+    def test_each_named_exception_is_needed_and_excuses_only_itself(self):
+        listed = json.loads((ROOT / CHECK["EXCEPTIONS"]).read_text())
+        texts = {path: (ROOT / path).read_text() for path in listed}
+        self.excuse(listed)
+        self.assertEqual([hit for hit in self.hits(texts) if hit[0] in (WRONG, STALE)], [])
+        for path, modules in listed.items():
+            for module in modules:
+                rest = [name for name in modules if name != module]
+                for changed, expected in (
+                    (rest, [WRONG]),
+                    ([*rest, f"{module}A"], [WRONG, STALE]),
+                    ([*modules, f"{module}A"], [STALE]),
+                ):
+                    with self.subTest(path, module=module, changed=changed):
+                        self.excuse(listed | {path: changed})
+                        found = [hit[0] for hit in self.hits(texts) if hit[0] in (WRONG, STALE)]
+                        self.assertEqual(found, expected)
+
+    def test_each_listed_count_is_exact(self):
+        listed = json.loads((ROOT / CHECK["KNOWN"]).read_text())
+        rows = [
+            (path, rule, rules[rule])
+            for path, rules in listed.items()
+            for rule in (TEST_IMPORT, PRIVATE)
+            if rule in rules
+        ]
+        files = [path for path in CHECK["source_files"](ROOT) if path.endswith(".lean")]
+        found = CHECK["counted"](CHECK["coupling_hits"](ROOT, files))
+        known = {path: {} for path, _, _ in rows}
+        for path, rule, count in rows:
+            known[path][rule] = count
+        self.assertEqual(CHECK["changes"](found, known), ([], []))
+        for path, rule, count in rows:
+            for wrong in (count - 1, count + 1, 0):
+                altered = known | {path: known[path] | {rule: wrong}}
+                grown, shrunk = CHECK["changes"](found, altered)
+                row = [(path, rule, count, wrong)]
+                self.assertEqual((grown, shrunk), (row, []) if wrong < count else ([], row))
 
     def test_imports_with_the_direction_pass(self):
         for source, target in ACCEPTED:
