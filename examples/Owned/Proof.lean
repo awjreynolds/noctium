@@ -709,7 +709,7 @@ theorem mintSound {ctx : EvalContext} {inputs outputs : EvalEnv} {before after :
   obtain ⟨env, to, n, book', target, old, prior, paid, asked, writes, stored, _⟩ :=
     mintRun sound.toStored h
   exact ⟨book', n, asked, stored, writesUnique writes sound.unique,
-    mintConserves sound.unique sound.balanced target old prior paid writes⟩
+    (mintConserves sound.unique sound.balanced target old prior paid writes).1⟩
 
 def deployment := Mine.constructor.get rfl
 
