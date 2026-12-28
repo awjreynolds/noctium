@@ -1,0 +1,465 @@
+{"targetProfile":
+ {"zkir": "4.0.0-rc.2",
+  "zkStdlib": "3.0.0-rc.2",
+  "schemaVersion": 1,
+  "qualification": "unqualified",
+  "proofServer": "10.0.0-rc.2",
+  "onchainRuntime": "5.0.0-rc.2",
+  "nativeSource":
+  {"tag": "zkir-4.0.0-rc.2",
+   "revision": "57039d9cb4648424f563197b07be89dd198df704",
+   "repository": "https://github.com/midnightntwrk/midnight-zkir",
+   "reportedCliVersion": "midnight-zkir 4.0.0-rc.2",
+   "declaredCrateVersion": "4.0.0-rc.2"},
+  "name": "midnight-ledger-10-zkir-4.0.0-rc.2",
+  "ledger": "10.1.0.0-rc.2",
+  "circuits": "8.0.0-rc.2"},
+ "target": "midnight-ledger-10-zkir-4.0.0-rc.2",
+ "stateLayout": {"version": 2, "name": "noctium-ledger-state"},
+ "schemaVersion": 4,
+ "roles": ["ledger"],
+ "qualification": "unqualified-relation-and-state-description",
+ "deployable": false,
+ "contracts":
+ [{"state": [{"name": "calls", "kind": {"cell": "UIntRange<256>"}}],
+   "name": "OrderTarget",
+   "entrypoints":
+   [{"returns":
+     [{"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_0",
+       "expression": {"tag": "reference", "name": "result.paid"}},
+      {"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_1",
+       "expression": {"tag": "reference", "name": "result.approved"}}],
+     "returnViews":
+     [{"schema":
+       {"typeFingerprint":
+        "NoctiumCompositeTypeV1;r16:Checkout.ReceiptNoctiumCompositeLayoutV1;1;R16:Checkout.Receipt2;f4:paidsU255;f8:approvedsB0;",
+        "schemaVersion": 1,
+        "layout":
+        {"kind": "struct",
+         "id": "Checkout.Receipt",
+         "fields":
+         [{"name": "paid",
+           "layout":
+           {"leaf": {"maximum": "255", "kind": "uint"}, "kind": "scalar"}},
+          {"name": "approved",
+           "layout": {"leaf": {"kind": "bool"}, "kind": "scalar"}}]},
+        "counts": {"leaves": 2, "layoutNodes": 3, "expandedNodes": 3}},
+       "name": "receipt",
+       "fields": ["noctium_if_local_0", "noctium_if_local_1"]}],
+     "nativePlanSha256":
+     "eefa431edcfc18d66dcc4f316051b2e402ecd36cd8a44f6802c7acb5cc65c9a2",
+     "nativePlanFile": "OrderTarget.pay.impact.json",
+     "nativeCircuitSha256":
+     "e0b4cf67567b62ca9b006b1e9d3664d0362a43d4320b14e94c5d5e3a05d9575c",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "OrderTarget.pay.zkir",
+     "name": "pay",
+     "effects":
+     [{"value": {"uint": {"value": "1", "maximum": "255"}},
+       "state": "calls",
+       "op": "writeCell"}],
+     "circuit": "orderInput",
+     "callInputs": ["request.amount", "request.fee", "request.approved"],
+     "callInputViews":
+     [{"name": "request",
+       "fields":
+       [{"type": "UIntRange<256>", "name": "request.amount"},
+        {"type": "UIntRange<256>", "name": "request.fee"},
+        {"type": "Bool", "name": "request.approved"}]}]}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state":
+   [{"name": "total", "kind": {"cell": "UIntRange<256>"}},
+    {"name": "accepted", "kind": {"cell": "Bool"}}],
+   "name": "OrderVault",
+   "entrypoints":
+   [{"returns":
+     [{"visibility": "public",
+       "type": "UIntRange<256>",
+       "name": "observed",
+       "expression": {"tag": "reference", "name": "current"}},
+      {"visibility": "public",
+       "type": "Bool",
+       "name": "allowed",
+       "expression": {"tag": "reference", "name": "status"}}],
+     "nativePlanSha256":
+     "6b39d54e9f0fde3252a4a0d642eede1813b94c4120c582e510a2f1ae9ead5168",
+     "nativePlanFile": "OrderVault.forward.impact.json",
+     "nativeCircuitSha256":
+     "f5041be811d9ddfe7fd87f4c6f32a53459203537bbf089a1139f4ac8b51282b0",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "OrderVault.forward.zkir",
+     "name": "forward",
+     "effects":
+     [{"op": "guarded",
+       "guard":
+       {"let":
+        {"value": {"bool": true},
+         "name": "_noctium_activity_guard_xxxxxxxx",
+         "body":
+         {"select":
+          [{"ref": "_noctium_activity_guard_xxxxxxxx"},
+           {"ref": "enabled"},
+           {"bool": false}]}}},
+       "effect":
+       {"op": "claimContractCall",
+        "entryPointHash":
+        {"values":
+         [12,
+          13,
+          38,
+          192,
+          157,
+          219,
+          79,
+          41,
+          58,
+          224,
+          166,
+          31,
+          194,
+          135,
+          36,
+          155,
+          113,
+          96,
+          225,
+          21,
+          181,
+          130,
+          37,
+          70,
+          151,
+          2,
+          107,
+          200,
+          159,
+          215,
+          87,
+          205],
+         "tag": "bytes32Literal"},
+        "commitment":
+        {"values":
+         [{"ref": "noctium_opening_0"},
+          {"cast": {"value": {"ref": "requested"}, "type": "Native"}},
+          {"cast": {"value": {"ref": "charge"}, "type": "Native"}},
+          {"cast": {"value": {"bool": true}, "type": "Native"}},
+          {"cast": {"value": {"ref": "noctium_result_1"}, "type": "Native"}},
+          {"cast": {"value": {"ref": "noctium_result_2"}, "type": "Native"}}],
+         "tag": "transientHash"},
+        "address": {"ref": "target"}}},
+      {"op": "guarded",
+       "guard":
+       {"let":
+        {"value": {"bool": true},
+         "name": "_noctium_activity_guard_xxxxxxxx",
+         "body":
+         {"select":
+          [{"ref": "_noctium_activity_guard_xxxxxxxx"},
+           {"ref": "enabled"},
+           {"bool": false}]}}},
+       "effect":
+       {"value": {"ref": "noctium_result_1"},
+        "state": "total",
+        "op": "writeCell"}},
+      {"op": "guarded",
+       "guard":
+       {"let":
+        {"value": {"bool": true},
+         "name": "_noctium_activity_guard_xxxxxxxx",
+         "body":
+         {"select":
+          [{"ref": "_noctium_activity_guard_xxxxxxxx"},
+           {"ref": "enabled"},
+           {"bool": false}]}}},
+       "effect":
+       {"value": {"ref": "noctium_result_2"},
+        "state": "accepted",
+        "op": "writeCell"}},
+      {"op": "guarded",
+       "guard":
+       {"let":
+        {"value": {"bool": true},
+         "name": "_noctium_activity_guard_xxxxxxxx",
+         "body":
+         {"select":
+          [{"ref": "_noctium_activity_guard_xxxxxxxx"},
+           {"eq": [{"ref": "enabled"}, {"bool": false}]},
+           {"bool": false}]}}},
+       "effect":
+       {"value": {"uint": {"value": "0", "maximum": "255"}},
+        "state": "total",
+        "op": "writeCell"}},
+      {"op": "guarded",
+       "guard":
+       {"let":
+        {"value": {"bool": true},
+         "name": "_noctium_activity_guard_xxxxxxxx",
+         "body":
+         {"select":
+          [{"ref": "_noctium_activity_guard_xxxxxxxx"},
+           {"eq": [{"ref": "enabled"}, {"bool": false}]},
+           {"bool": false}]}}},
+       "effect":
+       {"value": {"bool": false}, "state": "accepted", "op": "writeCell"}},
+      {"type": "UIntRange<256>",
+       "state": "total",
+       "op": "readCell",
+       "destination": "current"},
+      {"type": "Bool",
+       "state": "accepted",
+       "op": "readCell",
+       "destination": "status"}],
+     "circuit": "orderVaultInput"}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [],
+   "name": "OrderLogCaller",
+   "entrypoints":
+   [{"nativePlanSha256":
+     "02c11e0a0a5ff3efcaf0fa8f0aa92a7121f93254b927ac41448da5cb916c7ac8",
+     "nativePlanFile": "OrderLogCaller.record.impact.json",
+     "nativeCircuitSha256":
+     "ae2b437812b69f10a0807ac6609eeb5ae54b404044dd9e369b6aba8aebdb54f7",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "OrderLogCaller.record.zkir",
+     "name": "record",
+     "effects":
+     [{"op": "claimContractCall",
+       "entryPointHash":
+       {"values":
+        [195,
+         215,
+         198,
+         148,
+         21,
+         159,
+         219,
+         190,
+         82,
+         90,
+         101,
+         99,
+         142,
+         74,
+         30,
+         237,
+         74,
+         208,
+         145,
+         122,
+         236,
+         216,
+         21,
+         67,
+         240,
+         249,
+         252,
+         112,
+         201,
+         47,
+         159,
+         15],
+        "tag": "bytes32Literal"},
+       "commitment":
+       {"values":
+        [{"ref": "noctium_opening_0"},
+         {"cast":
+          {"value": {"uint": {"value": "7", "maximum": "255"}},
+           "type": "Native"}}],
+        "tag": "transientHash"},
+       "address": {"ref": "journal"}}],
+     "circuit": "orderLogInput"}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [],
+   "name": "NestedOrderTarget",
+   "entrypoints":
+   [{"returns":
+     [{"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_0",
+       "expression": {"tag": "reference", "name": "result.paid"}},
+      {"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_1",
+       "expression": {"tag": "reference", "name": "result.approved"}}],
+     "returnViews":
+     [{"schema":
+       {"typeFingerprint":
+        "NoctiumCompositeTypeV1;r16:Checkout.ReceiptNoctiumCompositeLayoutV1;1;R16:Checkout.Receipt2;f4:paidsU255;f8:approvedsB0;",
+        "schemaVersion": 1,
+        "layout":
+        {"kind": "struct",
+         "id": "Checkout.Receipt",
+         "fields":
+         [{"name": "paid",
+           "layout":
+           {"leaf": {"maximum": "255", "kind": "uint"}, "kind": "scalar"}},
+          {"name": "approved",
+           "layout": {"leaf": {"kind": "bool"}, "kind": "scalar"}}]},
+        "counts": {"leaves": 2, "layoutNodes": 3, "expandedNodes": 3}},
+       "name": "receipt",
+       "fields": ["noctium_if_local_0", "noctium_if_local_1"]}],
+     "nativePlanSha256":
+     "a96e8f59ac83547c6046a5ed1168c8138d417446fcbd2f527d779ac7ed14516d",
+     "nativePlanFile": "NestedOrderTarget.pay.impact.json",
+     "nativeCircuitSha256":
+     "6f25f2265ffc62186c1a04f42fbcdcefc7cce61a64432ab02c3bb517d78aff2d",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "NestedOrderTarget.pay.zkir",
+     "name": "pay",
+     "effects": [],
+     "circuit": "nestedInput",
+     "callInputs":
+     ["request.inner.amount", "request.inner.fee", "request.inner.approved"],
+     "callInputViews":
+     [{"name": "request",
+       "fields":
+       [{"type": "UIntRange<256>", "name": "request.inner.amount"},
+        {"type": "UIntRange<256>", "name": "request.inner.fee"},
+        {"type": "Bool", "name": "request.inner.approved"}]}]}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [],
+   "name": "TupleOrderTarget",
+   "entrypoints":
+   [{"returns":
+     [{"visibility": "public",
+       "type": "UIntRange<256>",
+       "name": "paid",
+       "expression": {"tag": "reference", "name": "first"}}],
+     "nativePlanSha256":
+     "99d604949f431a6f598625c6c190cb833de6abcc27f2ed0d997402b8a4e06faa",
+     "nativePlanFile": "TupleOrderTarget.pay.impact.json",
+     "nativeCircuitSha256":
+     "48077420635b0cee180f4a7b0affaf53db5e9da734004a6a9594ef54d859cb30",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "TupleOrderTarget.pay.zkir",
+     "name": "pay",
+     "effects": [],
+     "circuit": "tupleInput",
+     "callInputs": ["request.0", "request.1", "request.2"],
+     "callInputViews":
+     [{"name": "request",
+       "fields":
+       [{"type": "UIntRange<256>", "name": "request.0"},
+        {"type": "UIntRange<256>", "name": "request.1"},
+        {"type": "Bool", "name": "request.2"}]}]}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [],
+   "name": "MarkedOrderTarget",
+   "entrypoints":
+   [{"returns":
+     [{"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_0",
+       "expression": {"tag": "reference", "name": "result.paid"}},
+      {"visibility": "public",
+       "type": "Native",
+       "name": "noctium_if_local_1",
+       "expression": {"tag": "reference", "name": "result.approved"}}],
+     "returnViews":
+     [{"schema":
+       {"typeFingerprint":
+        "NoctiumCompositeTypeV1;r16:Checkout.ReceiptNoctiumCompositeLayoutV1;1;R16:Checkout.Receipt2;f4:paidsU255;f8:approvedsB0;",
+        "schemaVersion": 1,
+        "layout":
+        {"kind": "struct",
+         "id": "Checkout.Receipt",
+         "fields":
+         [{"name": "paid",
+           "layout":
+           {"leaf": {"maximum": "255", "kind": "uint"}, "kind": "scalar"}},
+          {"name": "approved",
+           "layout": {"leaf": {"kind": "bool"}, "kind": "scalar"}}]},
+        "counts": {"leaves": 2, "layoutNodes": 3, "expandedNodes": 3}},
+       "name": "receipt",
+       "fields": ["noctium_if_local_0", "noctium_if_local_1"]}],
+     "nativePlanSha256":
+     "9feda48cc03ff1ee13f23d74b24b06f27b57672a446e494773559adfddaa85e5",
+     "nativePlanFile": "MarkedOrderTarget.pay.impact.json",
+     "nativeCircuitSha256":
+     "3237a13d6df6eb4bf14604224695ae303052f79d94f6f5e2881af485ad70c7c0",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "MarkedOrderTarget.pay.zkir",
+     "name": "pay",
+     "effects": [],
+     "circuit": "markedInput",
+     "callInputs": ["request.amount", "request.fee", "request.approved"],
+     "callInputViews":
+     [{"name": "request",
+       "fields":
+       [{"type": "UIntRange<256>", "name": "request.amount"},
+        {"type": "UIntRange<256>", "name": "request.fee"},
+        {"type": "Bool", "name": "request.approved"}]}]}],
+   "constructor": {"parameters": [], "initializers": []}},
+  {"state": [],
+   "name": "PingCaller",
+   "entrypoints":
+   [{"nativePlanSha256":
+     "767b1031d1e2b86d3a8e615be2ef6fca5ac65d396ebc90718072330e0f1a281d",
+     "nativePlanFile": "PingCaller.forward.impact.json",
+     "nativeCircuitSha256":
+     "1d0b91783c7037411a5678c60383bebc3d50dcdf9cddf3050085aa547e168123",
+     "nativeCircuitQualified": false,
+     "nativeCircuitFile": "PingCaller.forward.zkir",
+     "name": "forward",
+     "effects":
+     [{"op": "claimContractCall",
+       "entryPointHash":
+       {"values":
+        [211,
+         199,
+         38,
+         221,
+         78,
+         142,
+         75,
+         251,
+         20,
+         171,
+         255,
+         28,
+         178,
+         19,
+         17,
+         6,
+         232,
+         114,
+         187,
+         127,
+         245,
+         83,
+         112,
+         27,
+         82,
+         162,
+         255,
+         109,
+         143,
+         138,
+         223,
+         160],
+        "tag": "bytes32Literal"},
+       "commitment":
+       {"values": [{"ref": "noctium_opening_0"}], "tag": "transientHash"},
+       "address": {"ref": "target"}}],
+     "circuit": "pingInput"}],
+   "constructor": {"parameters": [], "initializers": []}}],
+ "circuits": [],
+ "artifacts":
+ [{"role": "ledger", "file": "OrderTarget.pay.zkir"},
+  {"role": "ledger", "file": "OrderTarget.pay.impact.json"},
+  {"role": "ledger", "file": "OrderVault.forward.zkir"},
+  {"role": "ledger", "file": "OrderVault.forward.impact.json"},
+  {"role": "ledger", "file": "OrderLogCaller.record.zkir"},
+  {"role": "ledger", "file": "OrderLogCaller.record.impact.json"},
+  {"role": "ledger", "file": "NestedOrderTarget.pay.zkir"},
+  {"role": "ledger", "file": "NestedOrderTarget.pay.impact.json"},
+  {"role": "ledger", "file": "TupleOrderTarget.pay.zkir"},
+  {"role": "ledger", "file": "TupleOrderTarget.pay.impact.json"},
+  {"role": "ledger", "file": "MarkedOrderTarget.pay.zkir"},
+  {"role": "ledger", "file": "MarkedOrderTarget.pay.impact.json"},
+  {"role": "ledger", "file": "PingCaller.forward.zkir"},
+  {"role": "ledger", "file": "PingCaller.forward.impact.json"}]}

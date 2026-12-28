@@ -25,8 +25,10 @@ resolution. Nested records and packed byte views fall outside this layout.
 
 Declare `accepts [order := fields(amount : UInt 8, fee : UInt 8, approved : Bool)]`.
 Write `call target.pay({amount := a, fee := f, approved := ok})`. The order in
-the source is free. There is no list form for a record: `call target.pay(a, f, ok)`
-is refused and the message shows the record form.
+the source is free. A typed call has no list form for a record: `call target.pay(a, f, ok)`
+is refused and the message shows the record form. The low-level claim is a separate path:
+`claimContractCall` on a `Bytes32` target with `callCommitment(Contract, Interface, ...)`
+still takes `order := fields(a, f, ok)` by position.
 
 One record is the whole argument list. Its fields are `Native`, `Bool` or `UInt`.
 A record beside scalars, two records, nested records, bytes and opaque fields
@@ -36,19 +38,23 @@ field has no implementation: `noctium_implements` refuses it.
 
 The compiler refuses a missing, unknown or repeated field and a value of
 another type. Each message names the argument and lists the expected fields.
-`noctium_implements` requires one record with the same field names in the same
-order. The parameter name of the callee is free.
+`noctium_implements` requires one struct whose fields are all direct scalars, with
+the same names in the same order. A unit field or a nested struct is refused, also
+when the flat list of values would look the same. The parameter name of the callee is free.
 
 The plan holds `argumentGroup` in the layout, and `arguments` is an object with
 one expression per field name. The layout keeps the order of the fields for the
 commitment. The interface digest covers the group, the names, the types and the
 order.
 
-The host reads the object without losing a repeated name. It refuses a missing,
-unknown or repeated name and a nominal type before the caller runs. It checks
-the value types before it resolves the callee. Then it binds each value by name
-to the record in `circuit.inputViews` of the authenticated callee plan, before
-the callee runs. The names, types and order there must equal the layout.
+Argument names and types are checked before the caller runs, also when the guard
+skips the call. A record entry is called with a record: the host binds each value by
+name to the record in `callInputViews` of the authenticated callee plan.
+
+A circuit without witness calls or private state compiles with `--emit ledger`
+alone. Its bundle then holds no host witness, which a callee may not have.
+`scripts/grouped-call-fixtures.sh` writes the compiled plans that the host tests
+read, and tests/GroupedCallFixtures.lean refuses them when they differ from the compiler.
 
 ## Pending local ledger case
 
@@ -62,7 +68,7 @@ claim, then proves and submits the typed call and checks both finalized states.
 
 For a record argument emit tests/GroupedCallArguments.lean, prepare
 OrderVault.forward and OrderTarget.pay in the same way and run
-`scripts/grouped-call-localnet.sh arguments`. It starts
+`scripts/grouped-call-localnet.sh arguments`. Compile both contracts with `--emit ledger` only. It starts
 `grouped_call::grouped_order_finalizes_and_refuses_changed_fields`, which also
 changes each field of the record on the callee side and expects a refusal.
 Neither case has run on a ledger.

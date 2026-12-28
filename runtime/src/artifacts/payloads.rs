@@ -13,6 +13,7 @@ pub(super) const NATIVE_PLAN_FIELDS: &[&str] = &[
     "returns",
     "returnViews",
     "callInputs",
+    "callInputViews",
     "constructor",
     "state",
     "stateLayout",
@@ -342,6 +343,11 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         matched[0].get("callInputs") == plan.get("callInputs"),
         "plan_mismatch",
         "native call inputs differ from compiler metadata",
+    )?;
+    require(
+        matched[0].get("callInputViews") == plan.get("callInputViews"),
+        "plan_mismatch",
+        "native call input views differ from compiler metadata",
     )?;
     let return_count = match plan.get("returns") {
         None => 0,

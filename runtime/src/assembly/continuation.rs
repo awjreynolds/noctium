@@ -5,6 +5,7 @@ use super::{
     prepared_callee::{CallSite, PreparedCallee, claims},
     *,
 };
+use crate::expression::infer::{Types, declared_types, infer};
 use crate::plan::continuation::{Arguments, Site};
 use crate::{
     PreparationStep, Value,
@@ -50,7 +51,7 @@ impl Site {
                 && crate::artifacts::digest(&serde_json::to_vec(layout)?) == self.interface_digest,
             "invalid call continuation"
         );
-        self.check_arguments()?;
+        self.check_arguments(&declared_types(plan, inputs.len())?)?;
         let hidden = std::iter::once((&self.opening, "Native")).chain(
             self.wires
                 .iter()
@@ -77,7 +78,12 @@ impl Site {
         Ok(())
     }
 
-    fn check_arguments(&self) -> Result<()> {
+    fn check_arguments(&self, types: &Types) -> Result<()> {
+        ensure!(
+            infer(&self.guard, types)? == crate::ScalarType::Bool
+                && infer(&self.target, types)? == crate::ScalarType::Bytes32,
+            "a call needs a Bool guard and a Bytes32 target"
+        );
         let fields = &self.layout.parameters;
         match (&self.layout.argument_group, &self.arguments) {
             (None, Arguments::Ordered(values)) => {
@@ -86,6 +92,14 @@ impl Site {
                         && fields.iter().all(|field| field.nominal.is_none()),
                     "invalid call continuation"
                 );
+                for (field, value) in fields.iter().zip(values) {
+                    ensure!(
+                        infer(value, types)? == crate::ScalarType::parse(&field.ty)?,
+                        "call argument '{}' requires a value of type {}",
+                        field.name,
+                        field.ty
+                    );
+                }
             }
             (Some(group), Arguments::Record(members)) => {
                 let names: BTreeSet<_> = fields.iter().map(|field| &field.name).collect();
@@ -97,7 +111,7 @@ impl Site {
                     "invalid call continuation"
                 );
                 argument_record::check_plain(group, fields)?;
-                argument_record::select(group, fields, members)?;
+                argument_record::check_expression_types(group, fields, members, types)?;
             }
             (Some(group), Arguments::Ordered(_)) => {
                 anyhow::bail!("argument '{group}' must be one record with named fields")

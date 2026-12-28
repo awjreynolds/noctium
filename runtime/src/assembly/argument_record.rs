@@ -1,3 +1,5 @@
+use crate::expression::Expr;
+use crate::expression::infer::{Types, infer};
 use crate::plan::Plan;
 use crate::plan::continuation::Field;
 use crate::{ScalarType, Value};
@@ -82,8 +84,49 @@ pub(super) fn select_typed<'a>(
     Ok(values)
 }
 
+pub(super) fn check_expression_types(
+    group: &str,
+    fields: &[Field],
+    members: &[(String, Expr)],
+    types: &Types,
+) -> Result<()> {
+    for (field, value) in fields.iter().zip(select(group, fields, members)?) {
+        let found = infer(value, types).with_context(|| {
+            format!(
+                "argument '{group}', field '{}' has no valid type. {}",
+                field.name,
+                expected(fields)
+            )
+        })?;
+        ensure!(
+            found == ScalarType::parse(&field.ty)?,
+            "argument '{group}', field '{}' requires a scalar value of type {}. {}",
+            field.name,
+            field.ty,
+            expected(fields)
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn refuse_record(plan: &Plan) -> Result<()> {
+    if let Some(view) = plan.call_input_views.first() {
+        let names: Vec<_> = view
+            .fields
+            .iter()
+            .map(|field| field.name.as_str())
+            .collect();
+        bail!(
+            "the callee takes argument '{}' as one record, not scalar arguments. Expected fields: {}",
+            view.name,
+            names.join(", ")
+        );
+    }
+    Ok(())
+}
+
 fn declared(plan: &Plan, group: &str) -> Result<Vec<Field>> {
-    let [view] = plan.circuit.input_views.as_slice() else {
+    let [view] = plan.call_input_views.as_slice() else {
         bail!("the callee does not take argument '{group}' as its one record");
     };
     ensure!(
@@ -132,14 +175,28 @@ pub(super) fn bind(
     );
     plan.call_inputs
         .iter()
-        .zip(values)
-        .map(|(name, value)| {
+        .zip(fields.iter().zip(values))
+        .map(|(name, (field, value))| {
             let input = plan
                 .circuit
                 .inputs
                 .iter()
                 .find(|input| input.name == *name)
-                .context("missing callee record input")?;
+                .with_context(|| {
+                    format!(
+                        "argument '{group}', field '{}' has no callee input. {}",
+                        field.name,
+                        expected(&fields)
+                    )
+                })?;
+            ensure!(
+                input.visibility == "private"
+                    && (input.ty == field.ty || input.ty == "Native"),
+                "argument '{group}', field '{}' needs a private callee input of type {} or Native. {}",
+                field.name,
+                field.ty,
+                expected(&fields)
+            );
             let slot = value.cast(&ScalarType::parse(&input.ty)?)?;
             ensure!(
                 slot.cast(&value.scalar_type())? == *value,

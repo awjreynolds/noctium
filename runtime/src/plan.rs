@@ -29,6 +29,8 @@ pub struct Plan {
     #[serde(default)]
     pub call_inputs: Vec<String>,
     #[serde(default)]
+    pub(crate) call_input_views: Vec<InputView>,
+    #[serde(default)]
     pub returns: Vec<Output>,
     #[serde(default)]
     pub return_views: Vec<ReturnView>,
@@ -69,8 +71,6 @@ pub struct Circuit {
     #[serde(rename = "sharedBindings")]
     pub shared_bindings: Vec<(String, Expr)>,
     pub outputs: Vec<Output>,
-    #[serde(default, rename = "inputViews")]
-    pub(crate) input_views: Vec<InputView>,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

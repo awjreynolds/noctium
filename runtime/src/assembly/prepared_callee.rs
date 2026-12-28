@@ -93,7 +93,7 @@ fn check_group(view: &crate::ReturnView, group: &str, fields: &[Field]) -> Resul
     Ok(())
 }
 
-fn project(outputs: &[(String, Value)], layout: &[Field]) -> Result<Vec<Value>> {
+pub(super) fn project(outputs: &[(String, Value)], layout: &[Field]) -> Result<Vec<Value>> {
     ensure!(outputs.len() == layout.len(), "malformed callee return");
     outputs
         .iter()
@@ -109,7 +109,7 @@ fn project(outputs: &[(String, Value)], layout: &[Field]) -> Result<Vec<Value>> 
         .collect()
 }
 
-fn bind_arguments(
+pub(super) fn bind_arguments(
     plan: &Plan,
     group: Option<&str>,
     parameters: &[Field],
@@ -119,7 +119,10 @@ fn bind_arguments(
         (Some(group), Arguments::Record(members)) => {
             return argument_record::bind(plan, group, parameters, members);
         }
-        (None, Arguments::Ordered(values)) => values,
+        (None, Arguments::Ordered(values)) => {
+            argument_record::refuse_record(plan)?;
+            values
+        }
         (Some(_), Arguments::Ordered(_)) | (None, Arguments::Record(_)) => {
             bail!("callee argument layout mismatch")
         }

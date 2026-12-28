@@ -131,6 +131,8 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     ("returnViews", returnViewsJson ep.returnViews)]
   let callInputFields := if ep.callInputs.isEmpty then [] else [
     ("callInputs", toJson ep.callInputs)]
+  let callInputViewFields := if ep.callInputViews.isEmpty then [] else [
+    ("callInputViews", inputViewsJson ep.callInputViews)]
   let constructorFields := match ctor with
     | none => []
     | some value => [("constructor", constructorJson value)]
@@ -156,7 +158,7 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     ("stateLayout", StateLayout.json), ("state", toJson (state.map stateJson)),
     ("circuit", circuit),
     ("operations", nativeOperationsJson plan),
-    ] ++ constructorFields ++ callInputFields ++ returnFields ++ returnViewFields ++ [
+    ] ++ constructorFields ++ callInputFields ++ callInputViewFields ++ returnFields ++ returnViewFields ++ [
     ("reads", toJson reads),
     ("guards", toJson (plan.guards.map NativeExpression.toJson))])
 
@@ -230,8 +232,9 @@ theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name
   cases ctor <;>
     by_cases sites : ep.continuations.isEmpty <;>
     by_cases inputs : ep.callInputs.isEmpty <;>
+    by_cases inputViews : ep.callInputViews.isEmpty <;>
     by_cases returns : ep.returns.isEmpty <;>
     by_cases views : ep.returnViews.isEmpty <;>
-    simp [sites, inputs, returns, views, List.reverse_cons] <;> rfl
+    simp [sites, inputs, inputViews, returns, views, List.reverse_cons] <;> rfl
 
 end Noctium.Compiler

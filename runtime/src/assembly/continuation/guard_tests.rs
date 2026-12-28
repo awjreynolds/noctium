@@ -198,33 +198,17 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
 
 #[test]
 fn grouped_result_layout_digest_and_private_suffix_are_ordered() -> Result<()> {
-    let mut plan: Plan = serde_json::from_slice(include_bytes!(
-        "../../../tests/fixtures/contract-caller/321/ForwardingCaller.forward.impact.json"
-    ))?;
+    let compiled = include_bytes!(
+        "../../../tests/fixtures/grouped-call/GroupedCallResults/PaymentVault.forward.impact.json"
+    );
+    let mut plan: Plan = serde_json::from_slice(compiled)?;
+    let layout = serde_json::from_slice::<Json>(compiled)?["continuations"][0]["layout"].clone();
     let mut site = plan.continuations.remove(0);
     let inputs = BTreeMap::from([
         ("target".into(), bytes32(HashOutput([22; 32]))),
         ("enabled".into(), json!(true)),
-        ("amount".into(), json!("7")),
+        ("requested".into(), json!("7")),
     ]);
-    site.validate(&plan, &inputs)?;
-    let layout = json!({
-        "interface":"Payment", "method":"pay",
-        "parameters":[{"name":"requested","type":"UIntRange<256>"}],
-        "resultGroup":"receipt",
-        "returns":[{"name":"amount","type":"UIntRange<256>"},{"name":"approved","type":"Bool"}]
-    });
-    site.layout = serde_json::from_value(layout.clone())?;
-    site.interface_digest = crate::artifacts::digest(&serde_json::to_vec(&layout)?);
-    assert_eq!(
-        site.interface_digest,
-        "d357a6e39bc3e8e270d4b7369972e05d8f077747e8a0073d4190fb59b36cfc43"
-    );
-    plan.circuit.inputs.last_mut().unwrap().ty = "UIntRange<256>".into();
-    site.wires.push("noctium_result_2".into());
-    plan.circuit.inputs.push(serde_json::from_value(json!({
-        "name":"noctium_result_2","visibility":"private","type":"Bool"
-    }))?);
     site.validate(&plan, &inputs)?;
     use crate::refusal::refused;
     let rejects = |changed| {

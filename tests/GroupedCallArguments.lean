@@ -284,9 +284,48 @@ noctium_interface DottedCheckout where
     yields [receipt := fields(paid : UInt 8, approved : Bool)]
 end
 
-/-- error: entry 'pay' does not match interface 'DottedCheckout'. Take 'order' as one record with scalar fields in order: inner.amount, inner.fee, inner.approved -/
+/-- error: field 'inner.amount' of 'pay' needs one direct name -/
 #guard_msgs (substring := true) in
 noctium_implements NestedOrderTarget implements DottedCheckout
+
+noctium_circuit dottedInput where
+  public target : ContractRef DottedCheckout
+end
+
+/-- error: 'pay' does not take one flat record of scalar fields. Use callCommitment for other layouts -/
+#guard_msgs (substring := true) in
+noctium_contract DottedCaller where
+  entry forward uses dottedInput where
+    let receipt := call target.pay({inner.amount := 7, inner.fee := 3, inner.approved := true})
+  end
+end
+
+private def markedOrderWire : Helpers.Wire.Codec := {
+  payload := .structure "Checkout.Marked"
+  frameBytes := 3
+  composites := {structures := [{id := "Checkout.Marked", fields := [
+    {name := "amount", type := .scalar (.uint 255)},
+    {name := "fee", type := .scalar (.uint 255)},
+    {name := "marker", type := .unit},
+    {name := "approved", type := .scalar .bool}
+  ]}]}
+}
+
+noctium_witness_circuit markedInput using markedOrderWire, receiptWire where
+  private request : Payload markedOrderWire
+  output receipt := disclose(record(Payload receiptWire, {
+    paid := field(request, amount), approved := field(request, approved)}))
+end
+
+noctium_contract MarkedOrderTarget where
+  entry pay uses markedInput arguments [request] where
+    return receipt
+  end
+end
+
+/-- error: entry 'pay' does not match interface 'Checkout'. Take 'order' as one record with scalar fields in order: amount, fee, approved -/
+#guard_msgs (substring := true) in
+noctium_implements MarkedOrderTarget implements Checkout
 
 noctium_interface Ping where
   entry ping accepts [] yields []

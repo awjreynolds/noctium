@@ -58,6 +58,7 @@ structure CircuitInfo where
   /-- Hosted call arguments are selected from source parameters, never callback slots. -/
   witnessCallArguments? : Option (List String) := none
   aggregateInputs : List CallInputView := []
+  recordInputs : List (String × List String) := []
   offeredCoins : List String := []
   sourceProgram? : Option (Name × String) := none
   /-- Structured ledger bodies are rebuilt from their typed source at export. -/
@@ -91,18 +92,6 @@ initialize migrationRegistry : SimplePersistentEnvExtension Name (Array Name) �
     addImportedFn := fun entries => entries.foldl (init := #[]) (· ++ ·)
     addEntryFn := Array.push
   }
-
-private structure CallInterfaceSourceRefs where
-  contract : Name
-  operation : String
-  sourceExport? : Option (Name × String) := none
-  argumentContractRefs : List (String × Name) := []
-  resultContractRefs : List (String × Name) := []
-  argumentNominalUInts : List (String × NominalUIntType) := []
-  resultNominalUInts : List (String × NominalUIntType) := []
-  argumentNominalFields : List (String × NominalFieldType) := []
-  resultNominalFields : List (String × NominalFieldType) := []
-  deriving Inhabited
 
 private structure InterfaceImplementation where
   contract : Name
@@ -2097,7 +2086,9 @@ private unsafe def checkGeneratedContract (name : Name)
             fun (field, nominalField) =>
               if entrypoint.callArguments.any (·.name == field) then some (field, nominalField) else none
           argumentViews := entrypoint.callInputViews.map fun view => (view.name, view.fields)
-          argumentMembers := viewMembers entrypoint.callInputViews
+          argumentRecord := (do
+            let [view] := entrypoint.callInputViews | none
+            (← interfaceRefs).argumentRecords.lookup view.name).getD []
           resultFields := entrypoint.returns.map fun result => (result.name, result.ty)
           resultContractRefs := (interfaceRefs.map (·.resultContractRefs)).getD []
           resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD [] ++ resultIdentities
@@ -8200,6 +8191,7 @@ private def checkLedgerFunctionBody (body : Array (TSyntax `nlstatement)) : Comm
           argumentContractRefs := info.contractRefBindings
           resultContractRefs := lowered.returnContractRefs
           argumentNominalUInts := info.nominalUIntInputs
+          argumentRecords := info.recordInputs
           resultNominalUInts := lowered.returnNominalUInts
           argumentNominalFields := info.nominalFieldInputs
           resultNominalFields := lowered.returnNominalFields
@@ -8454,9 +8446,11 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
       let some actual := contractEntries.find? (fun item =>
           item.contract == contractName && item.operation == expected.operation)
         | throwErrorAt contract s!"contract '{contractName}' has no entry '{expected.operation}' required by '{interfaceName}'"
+      if let some (field, _) := expected.argumentFields.find? (·.1.contains '.') then
+        throwErrorAt interface s!"field '{field}' of '{expected.operation}' needs one direct name"
       if expected.supportsCall then
         if let some group := expected.argumentGroup? then
-          unless actual.argumentMembers == expected.argumentFields.map Prod.fst do
+          unless actual.argumentRecord == expected.argumentFields.map Prod.fst do
             throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Take '{group}' as one record with scalar fields in order: {fieldNames expected.argumentFields}"
         if let some group := expected.singleGroup? then
           if actual.resultMembers.isEmpty then
@@ -8470,9 +8464,7 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
       -- an unrelated entry or a private argument alone does not disqualify a method.
       if let some (source, exportName) := actual.sourceExport? then
         let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program source
-        let some selected := program.exports.find? (·.name == exportName)
-          | throwErrorAt contract s!"missing source export '{exportName}'"
-        match Witness.needsLedgerHost {program with exports := [selected]} with
+        match Witness.exportNeedsHost program exportName with
         | .error diagnostic => failDisclosure diagnostic
         | .ok Bool.true => throwErrorAt contract s!"entry '{expected.operation}' depends on a witness or private state"
         | .ok Bool.false => pure ()
@@ -8658,13 +8650,13 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     | .error diagnostic => failDisclosure diagnostic
     let some exported := program.exports.find? (·.name == exportName)
       | throwErrorAt name "unknown witness entrypoint"
-    let aggregateInputs ← (exported.compositeInputs.filter (·.visibility == .private)).mapM fun input => do
+    let records ← (exported.compositeInputs.filter (·.visibility == .private)).mapM fun input => do
       let checked ← match Types.checkedExpansion {} program.composites input.type input.span with
         | .ok checked => pure checked
         | .error diagnostic => throwError diagnostic.message
       let fields := (Helpers.sourceLeafPaths checked.value input.name).zip
         (Helpers.callViewLeafTypes checked.value)
-      pure (CallInputView.mk input.name fields)
+      pure (CallInputView.mk input.name fields, scalarRecordFields checked.value)
     modifyEnv fun env => circuitRegistry.addEntry env {
       declName := fullName,
       inputs := prepared.circuit.inputs.map fun input => (input.name, input.ty),
@@ -8676,7 +8668,8 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       outputTraces := LeafTrace.ofOutputs program exportName (outputs.map (·.1)) outputNames,
       aggregateOutputs,
       witnessCallArguments? := some (exported.inputs.map (·.name)),
-      aggregateInputs,
+      aggregateInputs := records.map Prod.fst,
+      recordInputs := records.map fun (view, fields) => (view.name, fields),
       sourceProgram? := some (sourceName, exportName),
       specializationArtifact?}
     modifyEnv fun env => witnessRegistry.addEntry env {

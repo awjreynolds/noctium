@@ -23,10 +23,11 @@
     ["method.argumentNominalUInts.isEmpty", "_root_.Bool.true"],
     ["method.argumentFields.any (·.1 == name)", "_root_.Bool.true"],
     ["supplied.any (·.1 == name)", "supplied.any (·.1 == name) && name.isEmpty"],
-    ["member.contains '.'", "member.contains '?'"]
+    ["!field.contains '.'", "!field.contains '?'"],
+    ["| _ => _root_.Bool.false\n    then fields.map Prod.fst", "| _ => _root_.Bool.true\n    then fields.map Prod.fst"]
   ]},
   {"prefix": "frontCallRecord", "module": "Frontend/Core", "suite": "GroupedCallArguments", "changes": [
-    ["actual.argumentMembers == expected.argumentFields.map Prod.fst", "_root_.Bool.true"],
+    ["actual.argumentRecord == expected.argumentFields.map Prod.fst", "_root_.Bool.true"],
     ["argumentGroup := $argumentGroup,", "argumentGroup := $(if argumentGroup.raw.isMissing then argumentGroup else resultGroup),"],
     ["method.argumentFields.zip sources", "method.argumentFields.zip sources.reverse"]
   ]},

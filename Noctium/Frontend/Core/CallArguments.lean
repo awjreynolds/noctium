@@ -33,6 +33,7 @@ def CallInterface.argumentGroup? (method : CallInterface) :
     Option String := do
   let [(name, members)] := method.argumentViews | none
   guard (members == method.argumentFields && method.argumentNominalUInts.isEmpty)
+  guard (members.all fun (field, _) => !field.contains '.')
   guard (members.all fun (_, ty) => match ty with
     | .native | .bool | .uint _ => _root_.Bool.true
     | _ => _root_.Bool.false)
@@ -50,11 +51,12 @@ def CallInterface.recordCall (method : CallInterface) : String :=
   let fields := method.argumentFields.map fun (name, _) => s!"{name} := value"
   "call target." ++ method.operation ++ "({" ++ String.intercalate ", " fields ++ "})"
 
-def viewMembers : List CallInputView → List String
-  | [view] =>
-    let members := view.fields.map fun (field, _) =>
-      if field.startsWith (view.name ++ ".") then (field.drop (view.name.length + 1)).toString else ""
-    if members.any fun member => member.isEmpty || member.contains '.' then [] else members
+def scalarRecordFields : Types.Layout → List String
+  | .structure _ fields =>
+    if fields.all fun (_, layout) => match layout with
+      | .scalar _ => _root_.Bool.true
+      | _ => _root_.Bool.false
+    then fields.map Prod.fst else []
   | _ => []
 
 def sameCallInterfaceShape (expected actual : CallInterface) : _root_.Bool :=
@@ -76,6 +78,19 @@ def sameCallInterfaceShape (expected actual : CallInterface) : _root_.Bool :=
     actual.argumentFields.map (fun (name, _) => actual.argumentNominalFields.lookup name) &&
   expected.resultFields.map (fun (name, _) => expected.resultNominalFields.lookup name) ==
     actual.resultFields.map (fun (name, _) => actual.resultNominalFields.lookup name)
+
+structure CallInterfaceSourceRefs where
+  contract : Name
+  operation : String
+  sourceExport? : Option (Name × String) := none
+  argumentContractRefs : List (String × Name) := []
+  resultContractRefs : List (String × Name) := []
+  argumentNominalUInts : List (String × NominalUIntType) := []
+  resultNominalUInts : List (String × NominalUIntType) := []
+  argumentNominalFields : List (String × NominalFieldType) := []
+  resultNominalFields : List (String × NominalFieldType) := []
+  argumentRecords : List (String × List String) := []
+  deriving Inhabited
 
 inductive CallArguments where
   | ordered (values : Array (TSyntax `nlexpr))

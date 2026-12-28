@@ -241,7 +241,9 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   for (name, contract) in contracts do
     for ep in contract.entrypoints do
       let ep := Passes.pruneEntrypoint ep
-      if !(emit .witness) && witnesses.any (·.1.circuit.toString == ep.circuit.name) then
+      let needsHost := witnesses.any fun (item, _) => item.circuit.toString == ep.circuit.name &&
+        (Witness.exportNeedsHost item.program item.exportName).toOption != some Bool.false
+      if !(emit .witness) && needsHost then
         throwError "ledger entrypoint '{name}.{ep.name}' requires --emit witness"
       let (plan, json) ← if let some migration := migrationNamed name then
         match migration.lower shippedRewrites with
