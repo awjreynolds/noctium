@@ -479,11 +479,13 @@ case "$step" in
     python3 -B scripts/run-native-checks.py --update
     python3 -B scripts/run-native-checks.py ;;
   R15)
+    revision=$(git rev-parse HEAD)
+    export NATIVE220_STATE="$work/matrix"
     replay run --min-free 60
-    require_input NATIVE_REVIEWS
-    test -s "$NATIVE_REVIEWS" ;;
+    python3 -B scripts/review_native_rows.py "$work" "$revision" ;;
   R12)
-    replay rebind --min-free 60 --reviews "$NATIVE_REVIEWS"
+    export NATIVE220_STATE="$work/matrix"
+    replay rebind --min-free 60 --reviews "$work/reviews.tsv" --blockers "$work/blockers.json"
     python3 -B scripts/check-native-220.py --write-summary
     python3 -B scripts/check-native-220.py ;;
   R13)

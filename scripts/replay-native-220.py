@@ -19,6 +19,7 @@ less than --min-free disk space is left.
 """
 import argparse
 import contextlib
+import copy
 import csv
 from collections import Counter, defaultdict
 import functools
@@ -1904,6 +1905,57 @@ def fresh_state(revision):
     own_cargo_target()
 
 
+def check_reviewed_replay(inventory, states, outcomes, reviews, revision):
+    candidate = copy.deepcopy(inventory)
+    bind_observations(candidate, states)
+    for name, record in candidate.records.items():
+        write_json(ROOT / name, record)
+    for key, entry in candidate.rows.items():
+        if is_accepted(states[key]):
+            row = entry["row"]
+            bind_row(row, states[key], revision, outcomes[key]["reads"], reviews.get(key), entry["observation"])
+            GATE["check_result"](row)
+            GATE["check_replayed"](row, states[key], revision)
+
+
+def row_blockers(inventory, states, outcomes, pending, missing):
+    graph = {key: entry["row"]["dependencies"] for key, entry in inventory.rows.items()}
+    blockers = {}
+    for key in TopologicalSorter(graph).static_order():
+        entry = inventory.rows[key]
+        row = entry["row"]
+        state = states[key]
+        if state["state"] == "paused":
+            blockers[key] = ["paused"]
+            continue
+        paths = {"docs/compatibility/native-220.json", "docs/compatibility/native-220-replay.json",
+                 entry["record"], *reviewed_files(row), *outcomes[key]["reads"],
+                 *inventory.records[entry["record"]]["sharedInputs"]}
+        reasons = set(missing) | {"pending: " + name for name in paths & pending.keys()}
+        reasons.update(state.get("needs", []))
+        if state.get("awaitsReader"):
+            reasons.add("awaits reader")
+        if not has_passed(state):
+            reasons.add(state["state"])
+        for dependency in graph[key]:
+            reasons.update(blockers[dependency])
+        if reasons:
+            state["blockedBy"] = sorted(set(state.get("blockedBy", [])) | reasons)
+        blockers[key] = sorted(reasons)
+    return {"rows": blockers, "onlyR10": sum(items == ["R10"] for items in blockers.values())}
+
+
+def record_blockers(path, inventory, states, outcomes, revision):
+    import pending_evidence as evidence
+    refresh = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
+    graph = evidence.read(ROOT / evidence.GRAPH)
+    missing = refresh["open_checks"](graph, refresh["dependency_order"](graph))["R12"]
+    pending = evidence.pending(evidence.read(ROOT / evidence.LIST)["pending"])
+    table = row_blockers(inventory, states, outcomes, pending, missing)
+    write_json(path, {"revision": revision, "inventory": digest_path(ROOT / evidence.LIST), **table})
+    print(f"Native rows blocked only by R10: {table['onlyR10']}")
+
+
 def rebind(arguments):
     """Replay every row, then record current hashes for the rows whose evidence holds.
 
@@ -1928,6 +1980,9 @@ def rebind(arguments):
             fixture |= {"sourceSha256": digest_path(ROOT / fixture["source"]),
                         "artifacts": files}
     refresh_receipts(inventory, states)
+    if blockers := getattr(arguments, "blockers", None):
+        check_reviewed_replay(inventory, states, outcomes, reviews, revision)
+        record_blockers(Path(blockers), inventory, states, outcomes, revision)
     bind_observations(inventory, states)
     for name, record in inventory.records.items():
         write_json(ROOT / name, record)
@@ -1960,6 +2015,7 @@ def main():
     replay.add_argument("--rows", nargs="+")
     replay.add_argument("--changed", nargs="+")
     binding = commands.add_parser("rebind")
+    binding.add_argument("--blockers", metavar="FILE")
     binding.add_argument("--reviews", metavar="FILE", help="tab-separated decisions on open rows")
     for command in (replay, binding):
         command.add_argument("--budget", type=int, default=0)

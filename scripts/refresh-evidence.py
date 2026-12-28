@@ -209,9 +209,19 @@ def proof_passes(board):
     return passed
 
 
+def reviewed_rows(board, work):
+    path = Path(os.environ["NATIVE_REVIEWS"])
+    data = path.read_bytes()
+    if path.is_symlink() or board.native_review != (git("rev-parse", "HEAD"), sha(data)):
+        raise ValueError("native review differs from this round's R15")
+    (work / "reviews.tsv").write_bytes(data)
+
+
 def step_command(name, node, helpers, work, board):
     outputs = [path for path in node["outputs"] if name != "R9b" or path != LIVE_PIN]
     command = ["bash", str(DRIVER), name, str(work), str(helpers), *outputs]
+    if name == "R12":
+        reviewed_rows(board, work)
     if name == "R6-j":
         save(work / "passes.json", proof_passes(board))
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
@@ -251,6 +261,10 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
     verify_products(name, ROOT)
+    if name == "R15":
+        board.native_review = start_head, (work / "reviews.sha256").read_text().strip()
+    if name == "R12" and board.native_review != (start_head, sha((work / "reviews.tsv").read_bytes())):
+        raise ValueError("native review changed during rebind")
     if name == "R6-a":
         from review_foundation_profiles import verify_result as verify_profiles
         verify_profiles(work, start_head, allowed, board.writer_passes["R9d-Bounded"])
@@ -316,6 +330,9 @@ def execute(name, node, helpers, key, still_open, board):
         if reviews or result.returncode or not lines or lines[-1] != f"completed {name}".encode():
             with board.lock:
                 quarantine(work, allowed, board.head)
+            if (name == "R15" and result.returncode == 78 and not reviews
+                    and lines[-1:] == [b"R15 timed out waiting for native row review"]):
+                return "REVIEW", f"native review timeout: {log}", seconds
             return ("REVIEW" if reviews or result.returncode == 78 else "FAILED", str(log), seconds)
         with board.lock:
             found = accept(name, node, key, work, seconds, still_open, board, start_head)
@@ -378,12 +395,22 @@ class Refresh:
         failed = [p for p in node["after"] if self.results[p][0] not in ("PASS", "SKIP", "PLAN", "NOT_RUN")]
         if node.get("not_run"):
             return self.not_run(name)
-        if failed:
+        if (name == "R16-pending" and failed == ["R12"] and self.results["R12"][:2] == ("BLOCKED", "R15")
+                and self.results["R15"][0] == "REVIEW" and self.results["R15"][1].startswith("native review timeout: ")
+                and self.results["R13"][0] == "NOT_RUN"):
+            self.upstream["R12"] = digest(["blocked by native review", self.upstream["R15"]])
+            for step in ("R16-pending", "R16-site", "R16-review", "R16-quick"):
+                self.still_open[step] = sorted(set(self.still_open[step]) | {"R12", "R15"})
+        elif failed:
             return "BLOCKED", ", ".join(failed), "-"
         key = fingerprint(node, self.source, self.upstream)
         current = paths_digest(node["outputs"])
         why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))
         same_session = os.environ.get("NOCTIUM_REFRESH_SESSION")
+        if name == "R15":
+            why = "review this round of native rows"
+        if name == "R12":
+            why = "rebind this round of reviewed native rows"
         if name == "R16-pending":
             why = "review this round of writer results"
         if name == "R6-j":

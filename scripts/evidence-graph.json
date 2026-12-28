@@ -1534,6 +1534,9 @@
     "review": true
   },
   "R15": {
+    "products": [
+      "reviews.sha256"
+    ],
     "after": [
       "R8-run-review",
       "R6-j",
@@ -1546,6 +1549,9 @@
     ]
   },
   "R12": {
+    "products": [
+      "blockers.json"
+    ],
     "after": [
       "R11-pins",
       "R15",
