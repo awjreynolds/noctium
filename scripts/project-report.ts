@@ -336,7 +336,7 @@ export function deploymentEvidence(record: {address: string, revisions: Revision
     "locked at counter " + counter, deployment: record }
 }
 
-function recordedDeployment(project: string, checking: boolean) {
+function localDeployment(project: string) {
   const id = createHash("sha256").update(realpathSync(project)).update("\0local").digest("hex")
   const journal = join(homedir(), ".noctium", "projects", id)
   if (existsSync(journal)) {
@@ -344,12 +344,18 @@ function recordedDeployment(project: string, checking: boolean) {
       return JSON.parse(run(join(bin, release ? "native_client" : "examples/native_client"), ["--project-record", journal]))
     } catch { fail("Cannot validate local deployment record") }
   }
+  return undefined
+}
+
+export function recordedDeployment(project: string, checking: boolean, local = localDeployment(project)) {
   const exported = join(project, "deployment.json")
-  if (checking && existsSync(exported)) {
+  if (checking && lstatSync(exported, {throwIfNoEntry:false})) {
     publicFile(project, "deployment.json")
-    return read(exported)
+    const portable = read(exported)
+    if (local !== undefined && difference(local, portable)) fail("Deployment copy differs from local journal")
+    return portable
   }
-  return null
+  return local ?? null
 }
 
 function main([project, action, file, ...rest]: string[]) {

@@ -96,3 +96,21 @@ test("local host and node Ledger builds match their own release pins", () => {
   assert.ok(source("runtime/src/profile.rs").includes('const RELEASE: &str = "' + local.zkir + '"'))
   assert.ok(design.includes("uses Ledger " + pin("node").ledger + "."))
 })
+
+test("a local deployment cannot mask changes to the portable record", async () => {
+  const { recordedDeployment } = await import("../scripts/project-report.ts")
+  const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs")
+  mkdirSync("build/experiments", {recursive:true})
+  const project = mkdtempSync("build/experiments/report-copy-")
+  const local = {address:"a".repeat(64), revisions:[]}
+  try {
+    const save = value => writeFileSync(project + "/deployment.json", JSON.stringify(value))
+    save(local)
+    assert.deepEqual(recordedDeployment(project,true,local),local)
+    assert.throws(() => recordedDeployment(project,true,null))
+    for (const [path, changed] of faults(local)) {
+      save(changed)
+      assert.throws(() => recordedDeployment(project,true,local), undefined, path)
+    }
+  } finally { rmSync(project,{recursive:true,force:true}) }
+})
