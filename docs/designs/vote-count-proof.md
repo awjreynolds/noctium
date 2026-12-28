@@ -157,6 +157,55 @@ from a proof file hash. See [compiler identity](../../scripts/compiler_identity.
 | Raise the bound only after a four-shard test | Medium, 2–4 days plus proving | E and P for a compiler limit change. Regenerate outer keys and evidence | Repeat SEM, ZK and LEDGER. Record rows, chosen k, parameter hashes, peak memory, proof size and latency. Check missing, repeated and transposed shards. |
 
 This design alone changes neither digest. In a later rotation a generated Lean
-pin outside the compiler tree changes the affected contract's E, with P stable.
+pin in a separately imported module outside the compiler tree changes the
+affected contract's E, with P stable. The entry file itself is excluded from
+E, so pin its source hash separately.
 A raw sidecar swap must fail before compilation. A compiler digest alone never
 authenticates the installed key. Keep the refresh's evidence separate.
+
+## Local sizing trial
+
+Measured with the pinned Rust dependencies on the Night 172 base. These
+are real Poseidon proofs of public field values. Neither leaf counts votes.
+The wrapper contains one unconditional Impact over every argument, no
+communication commitment, the verification sequence above and empty output.
+The base column omits the verification sequence and key. All rows describe
+outer circuits. They exclude lookup table rows and do not measure fees.
+
+| Native fields per proof | Proofs | Base rows | Wrapper rows | Chosen k | JSON bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 3 | 98,985 | 17 | 3,701 |
+| 1 | 4 | 6 | 424,077 | 19 | 4,648 |
+| 3 | 1 | 5 | 99,021 | 17 | 3,835 |
+| 3 | 4 | 14 | 424,221 | 19 | 5,220 |
+
+To repeat, use the scalar test's `Scalar::Leaf` and a second relation with
+the default chip architecture. For the second, assign each of three fields
+and constrain each as a public input in order. Use verified k=9 parameters,
+`setup_vk`, `setup_pk` and `prove` with PoseidonState and OsRng. Take consecutive
+values from 123, split into disjoint tuples of the indicated width. Generate
+four independent proofs per width and reuse the first for the single case.
+Both leaf keys were 1,228 bytes. Each proof was 2,580 bytes. Bare VK SHA-256
+in width order:
+
+```text
+eff57b4a1b96057318b457d5cd4af9c58c797c802736a55eb990914955b8f334
+eb88cc331bc30ed924c1a498018c398ab7acf411f38d35b448bfbd7f291f4d21
+```
+
+Use the [native test](../../runtime/tests/inner_proofs.rs) base with arguments
+`%input_x0` onward, binding input 99 and matching public transcript inputs.
+Use `%p_i`, `%a_i` and joined `%a` as in the Lean test. Measure compact
+serde_json bytes with the key embedded. Load against the independent base,
+prepare Direct witnesses with carry disabled, require one exposure and read
+`IrSource::model().rows()` and `InnerCircuit::k()`. Recheck with the stdlib
+cost model at the selected k. Both row counts agreed in every case.
+
+The preflight refused a repeated first proof for a distinct fourth statement
+and exchanged first and second values in a three-field instance. Exact
+admission refused a reversed accumulator list. Restored cases passed.
+The separate admission test refused a substituted key and a genuine proof
+for another value. The trial generated no outer proofs. The local verified
+parameter cache reached k=18. Four leaves require k=19 here, below the
+[runtime ceiling](../../runtime/src/circuit_keys.rs) of 25. Budget from the
+actual count key and full entry before making a deployment decision.
