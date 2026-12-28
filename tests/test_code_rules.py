@@ -1119,6 +1119,11 @@ class RunRecords(unittest.TestCase):
                 return [hit.text for hit in RUNS.relabelled_hits(root, base) if hit.text.startswith("A:")]
 
             self.assertEqual(hits(), [])
+            (root / record).unlink()
+            missing = [(hit.path, hit.text) for hit in RUNS.relabelled_hits(root, base)]
+            self.assertIn((record, f"still named by {RUNS.TABLE} A"), missing)
+            self.assertIn((record, "required by the native row check"), missing)
+            write()
             result["testFiles"]["absent"] = None
             write()
             self.assertEqual(hits(), [])
@@ -1140,6 +1145,54 @@ class RunRecords(unittest.TestCase):
                     target[field] = saved
             write()
             self.assertEqual(hits(), [])
+
+    def test_deleted_record_names_each_remaining_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid",
+                                *args], cwd=root, check=True, capture_output=True)
+
+            git("init", "-b", "main")
+            record = "docs/development/run.json"
+            owners = {
+                "docs/guide.md": "[result](development/run.json#proof)",
+                "README.md": f"[result](/{record})",
+                "docs/compatibility/rows.json": json.dumps({"rows": [{"id": "A", "evidence": [record]}]}),
+                "tests/check.py": f'RECORD = "{record}"',
+                "scripts/evidence-graph.json": json.dumps({"R8": {"outputs": [record]}}),
+            }
+            for name, content in {**owners, record: json.dumps(RECORD),
+                                  "docs/development/unused.json": "{}",
+                                  "docs/other.md": "[other](other/run.json) run.json.bak"}.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+            git("add", ".")
+            git("commit", "-m", "base")
+            git("mv", record, "docs/development/moved.json")
+            (root / "docs/development/unused.json").unlink()
+
+            def findings():
+                return [(hit.path, hit.text) for hit in RUNS.relabelled_hits(root, "main")]
+
+            owners["sdk/typescript/test/receipt.ts"] = 'const file = "run.json"'
+            extra = root / "sdk/typescript/test/receipt.ts"
+            extra.parent.mkdir(parents=True)
+            extra.write_text(owners["sdk/typescript/test/receipt.ts"])
+            for operation in ("rename", "delete"):
+                with self.subTest(operation=operation):
+                    found = findings()
+                    self.assertEqual(len(found), len(owners))
+                    self.assertIn((record, "still named by docs/compatibility/rows.json A"), found)
+                    self.assertIn((record, "still named by scripts/evidence-graph.json R8"), found)
+                    for owner in owners:
+                        self.assertTrue(any(path == record and owner in text for path, text in found))
+                git("rm", "-f", "--ignore-unmatch", "docs/development/moved.json")
+            for owner in owners:
+                (root / owner).write_text(owners[owner].replace("run.json", "next.json"))
+            self.assertEqual(findings(), [])
 
     def test_the_merge_base_is_what_counts(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1183,6 +1236,54 @@ class RunRecords(unittest.TestCase):
 
 
 class NativeWithdrawals(unittest.TestCase):
+    def test_previous_withdrawals_survive_exactly_in_rows_or_resolved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / WITHDRAWALS.MANIFEST
+            path.parent.mkdir(parents=True)
+            table = root / RUNS.TABLE
+            table.parent.mkdir(parents=True)
+            table.write_text('{"rows":[]}')
+            manifest = WITHDRAWALS.load(ROOT)
+            entry = next(iter(manifest["rows"].values()))
+            manifest.update(rows={"A": entry}, resolved={"B": entry}, corrections={}, domainWithdrawals={})
+            path.write_text(json.dumps(manifest))
+            for args in (["init", "-b", "main"], ["add", "."], ["commit", "-m", "base"]):
+                subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@example.invalid",
+                                *args], cwd=root, check=True, capture_output=True)
+
+            def findings():
+                return [hit.text for hit in RUNS.relabelled_hits(root, "main")
+                        if hit.path == WITHDRAWALS.MANIFEST]
+
+            base = subprocess.check_output(["git", "rev-parse", "main"], cwd=root, text=True).strip()
+            manifest["acceptedBaseRevisions"] = sorted([*manifest["acceptedBaseRevisions"], base])
+            manifest["resolved"]["A"] = manifest["rows"].pop("A")
+            path.write_text(json.dumps(manifest))
+            self.assertEqual(list(RUNS.relabelled_hits(root, "main")), [])
+            for key in ("A", "B"):
+                for replacement in (None, dict(entry, baseResultSha256="0" * 64),
+                                    dict(entry, baseSubjectSha256="1" * 64)):
+                    with self.subTest(key=key, replacement=replacement):
+                        current = manifest["resolved"].copy()
+                        if replacement is None:
+                            del current[key]
+                        else:
+                            current[key] = replacement
+                        path.write_text(json.dumps(dict(manifest, resolved=current)))
+                        self.assertEqual(findings(), [f"{key}: missing or changed withdrawal"])
+            path.unlink()
+            self.assertEqual(findings(), ["A: missing or changed withdrawal", "B: missing or changed withdrawal"])
+
+    def test_domain_and_correction_keys_cannot_disappear(self):
+        previous = WITHDRAWALS.load(ROOT)
+        for section in ("corrections", "domainWithdrawals"):
+            entries = previous[section].copy()
+            key, _ = entries.popitem()
+            current = {**previous, section: entries}
+            self.assertEqual(list(WITHDRAWALS.history_problems(previous, current)),
+                             [f"{key}: missing {section} entry"])
+
     def test_only_the_exact_open_correction_keeps_its_old_result(self):
         old = {"id": "A", "status": "accepted", "success": "old", "result": {"revision": "old"}}
         row = {**old, "status": "needs evidence", "success": "new"}

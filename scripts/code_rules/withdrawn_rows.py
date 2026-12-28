@@ -125,6 +125,16 @@ def domain_withdrawal(manifest, base, old, row, previous_command, command):
             and row == {**old, "domain": row["domain"]})
 
 
+def history_problems(previous, current):
+    entries = current["rows"] | current.get("resolved", {})
+    for key, entry in sorted((previous["rows"] | previous.get("resolved", {})).items()):
+        if entries.get(key) != entry:
+            yield f"{key}: missing or changed withdrawal"
+    for section in ("corrections", "domainWithdrawals"):
+        for key in sorted(previous.get(section, {}).keys() - current.get(section, {}).keys()):
+            yield f"{key}: missing {section} entry"
+
+
 def problems(base, baseline, current, manifest):
     found = []
     if base not in {manifest["baseRevision"], *manifest["acceptedBaseRevisions"]}:
