@@ -47,6 +47,7 @@ SUPPORT = {
     "runtime/src/call_inputs.rs": "44161e4c7d290dd9f232ea56060d2486fb8f2397fa5ebbcf83bb13c2294f63da",
     "runtime/src/expression.rs": "fedd19696985b34d0e7ed92b3b3dc58f6934895a960e001416515caf235653bf",
     "runtime/src/expression/evaluate.rs": "479098384c21ee31a5faafbb1d54a6fd2865cab3d82aaa58cb2cee75d52c7c37",
+    "runtime/src/impact_widths.rs": "4dda3e6260bf9f320ea91ca75e41e2a057f74995f90d5902b114a5fe00180ea2",
     "runtime/src/ledger_schema.rs": "93d31e96fd18a80d26ecd8510935213600880b9b61857c65ac210b8872dfce25",
     "runtime/src/ledger_schema/collections.rs": "f19b89c08057bb90454f27d25ec872fbd624420321a8ee960556679a8dfc3224",
     "runtime/src/ledger_schema/key_codec.rs": "02a5885535ce3925486147a6ed069ff66ecd4058c8b930db76568089e47c0c6f",
