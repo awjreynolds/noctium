@@ -27,7 +27,7 @@ MATRIX_TARGET = CURRENT
 PROFILE_PATH = ROOT / CURRENT.profile_path
 MATRIX_PATH = ROOT / "docs/compatibility/zkir-feature-matrix.json"
 PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
-MATRIX_SHA256 = "ac0d91779b178e3ce082c1de0c8e975dec41434b5f79b3cf61fb1fbbb869a64a"
+MATRIX_SHA256 = "65697b4e042524c6014d41f9f71a7a028cb5bfc74276e398fe75994d68a286a9"
 PROFILE_NAME = "foundation-source-v1"
 OPERATIONS = ("PrivateClaim.claim", "BoundedScalars.apply")
 OPERATION_FILES = {
@@ -35,16 +35,18 @@ OPERATION_FILES = {
     "BoundedScalars.apply": "BoundedScalars.apply.zkir",
 }
 STAGES = ("keygen", "checker", "proof", "ledger")
-OPEN_REQUIREMENTS = (
-    "source-elaboration",
-    "native-soundness",
-    "native-completeness",
-    "native-observation-correspondence",
-    "abi-witness-conformance",
-    "artifact-certificate",
-    "deployed-identity",
-    "independent-specification-review",
-)
+SOURCE_PROFILE = ROOT / "profiles/foundation-source-v1.json"
+SOURCE_SHA256 = "60a47ae55bcde21ddddcc9d906c18928e3841a9b22ac2fffaea6e7ea2ed5dce9"
+OPEN_REQUIREMENTS = {
+    "source-elaboration": ("source-elaboration", "elaboration"),
+    "native-soundness": ("native-semantics", "native-soundness"),
+    "native-completeness": ("native-semantics", "native-completeness"),
+    "native-observation-correspondence": ("native-semantics", "privacy"),
+    "abi-witness-conformance": ("native-semantics", "abi-witness"),
+    "artifact-certificate": ("deployment-identity", "artifact-bytes"),
+    "deployed-identity": ("deployment-identity", "deployed-identity"),
+    "independent-specification-review": ("independent-review", None),
+}
 OPCODE_PATTERN = re.compile(r"[a-z][a-z0-9_]*\Z")
 MATRIX_ID_PATTERN = re.compile(r"ZKIR-OP-[A-Z0-9-]+\Z")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}\Z")
@@ -158,6 +160,36 @@ def pinned_matrix() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     }
 
 
+def open_obligations(row, profile, gaps):
+    name = row["operation"]
+    roles = row.get("assuranceRoles")
+    require(row.get("compiledContractVerified") is False and row.get("specificationReviewVerified") is False,
+            f"foundation_scope_extended: {name}")
+    require(isinstance(roles, list) and len(roles) == len(profile["assuranceRoles"]),
+            f"foundation_roles_incomplete: {name}")
+    statuses = {}
+    for item, spec in zip(roles, profile["assuranceRoles"]):
+        role = spec["name"]
+        status = {"source-policy": "checked", "privacy": "checked-within-admitted-fragment",
+                  "artifact-bytes": "checked"}.get(role, "open")
+        expected = {"role": role, "operation": name, "profile": PROFILE_NAME, "profileSha256": SOURCE_SHA256,
+                    "criterion": spec["criterion"], "status": status}
+        require(isinstance(item, dict) and type(item.get("schemaVersion")) is int and item["schemaVersion"] == 1
+                and all(item.get(key) == value for key, value in expected.items()),
+                f"foundation_role_mismatch: {name}.{role}")
+        if status == "open":
+            require("dischargeEvidence" in item and item["dischargeEvidence"] is None
+                    and item.get("repairAction") == spec["repairAction"], f"foundation_open_role_changed: {name}.{role}")
+        else:
+            evidence = item.get("dischargeEvidence")
+            require(isinstance(evidence, dict) and bool(evidence), f"foundation_role_evidence_missing: {name}.{role}")
+        statuses[role] = status
+    selected = {gap["name"]: gap for gap in gaps if gap["operation"] == name}
+    return [{**selected[gap], "profile": PROFILE_NAME, "requirement": obligation,
+             "relatedRole": role, "relatedRoleStatus": statuses[role] if role else None, "status": "open"}
+            for obligation, (gap, role) in OPEN_REQUIREMENTS.items()]
+
+
 def foundation_operations(report: dict[str, Any], expected_target: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
     require(type(report.get("schemaVersion")) is int and report.get("schemaVersion") == 1,
             "unsupported_foundation_report_schema")
@@ -168,23 +200,16 @@ def foundation_operations(report: dict[str, Any], expected_target: dict[str, Any
     require(isinstance(scope, dict) and scope.get("operations") == list(OPERATIONS),
             "foundation_scope_operation_mismatch")
 
+    _, profile = load_pinned(SOURCE_PROFILE, SOURCE_SHA256, "foundation_source_profile")
+    require(report.get("profileSha256") == SOURCE_SHA256, "foundation_source_profile_pin_mismatch")
     gaps = report.get("openRequirements")
     require(isinstance(gaps, list), "foundation_open_requirements_missing")
-    gap_keys: set[tuple[str, str]] = set()
-    for item in gaps:
-        require(isinstance(item, dict), "foundation_open_requirement_malformed")
-        operation = item.get("operation")
-        requirement = item.get("requirement")
-        require(operation in OPERATIONS and isinstance(requirement, str)
-                and item.get("profile") == PROFILE_NAME and item.get("status") == "open",
-                "foundation_open_requirement_invalid")
-        key = (operation, requirement)
-        require(key not in gap_keys, f"duplicate_foundation_open_requirement: {operation}.{requirement}")
-        gap_keys.add(key)
-    for operation in OPERATIONS:
-        missing = set(OPEN_REQUIREMENTS) - {req for op, req in gap_keys if op == operation}
-        require(not missing, f"foundation_open_requirements_incomplete: {operation}")
-
+    expected = [{"operation": operation, **spec, "status": "open",
+                 "origin": f"profiles/foundation-source-v1.json#/openRequirements/{index}"}
+                for operation in OPERATIONS for index, spec in enumerate(profile["openRequirements"])]
+    require(gaps == expected, "foundation_open_requirements_incomplete")
+    circuits = {spec["operation"]: spec["circuit"] for spec in profile["operations"]}
+    target = {"name": expected_target["name"], "sha256": PROFILE_SHA256, "bytes": PROFILE_PATH.stat().st_size}
     rows = report.get("operations")
     require(isinstance(rows, list), "foundation_operations_missing")
     by_name: dict[str, dict[str, Any]] = {}
@@ -193,27 +218,35 @@ def foundation_operations(report: dict[str, Any], expected_target: dict[str, Any
                 "foundation_operation_malformed")
         name = row["operation"]
         require(name not in by_name, f"duplicate_foundation_operation: {name}")
+        require(name in OPERATIONS, "foundation_operation_set_mismatch")
+        contract, entrypoint = name.split(".")
+        operation = {"contract": contract, "entrypoint": entrypoint, "circuit": circuits[name],
+                     "circuitFile": OPERATION_FILES[name], "planFile": name + ".impact.json"}
         artifacts = row.get("operationArtifacts")
         require(isinstance(artifacts, dict)
                 and type(artifacts.get("schemaVersion")) is int
                 and artifacts.get("schemaVersion") == 1
-                and artifacts.get("operation") == name,
+                and artifacts.get("status") == "operation-artifacts-associated"
+                and artifacts.get("targetProfile") == target and artifacts.get("operation") == operation,
                 f"foundation_operation_artifact_identity_missing: {name}")
         by_name[name] = row
     require(set(by_name) == set(OPERATIONS), "foundation_operation_set_mismatch")
-    return by_name, gaps
+    return by_name, [item for name in OPERATIONS for item in open_obligations(by_name[name], profile, gaps)]
 
 
 def reported_zkir(operation: str, artifact_directory: Path,
                   recorded_artifacts: dict[str, Any]) -> tuple[bytes, dict[str, Any]]:
-    files = recorded_artifacts.get("files")
+    manifest = recorded_artifacts.get("manifest")
+    require(isinstance(manifest, dict) and set(manifest) == {"file", "bytes", "sha256"},
+            f"foundation_manifest_invalid: {operation}")
+    files = recorded_artifacts.get("artifacts")
     require(isinstance(files, list), f"foundation_operation_files_missing: {operation}")
     by_role: dict[str, dict[str, Any]] = {}
     paths: set[str] = set()
-    for item in files:
+    for item in [{"role": "manifest", **manifest}, *files]:
         require(isinstance(item, dict), f"foundation_operation_file_malformed: {operation}")
         role = item.get("role")
-        path = item.get("path")
+        path = item.get("file")
         size = item.get("bytes")
         sha256 = item.get("sha256")
         require(role in ("manifest", "zkir", "impact") and role not in by_role,
@@ -229,10 +262,10 @@ def reported_zkir(operation: str, artifact_directory: Path,
             f"foundation_operation_file_roles_incomplete: {operation}")
     zkir_row = by_role["zkir"]
     expected_filename = OPERATION_FILES[operation]
-    require(by_role["manifest"]["path"] == "noctium.json"
-            and by_role["impact"]["path"] == operation + ".impact.json",
+    require(by_role["manifest"]["file"] == "noctium.json"
+            and by_role["impact"]["file"] == operation + ".impact.json",
             f"foundation_operation_artifact_crossed: {operation}")
-    require(zkir_row["path"] == expected_filename,
+    require(zkir_row["file"] == expected_filename,
             f"foundation_operation_artifact_crossed: {operation}")
     zkir_path = artifact_directory / expected_filename
     require(not zkir_path.is_symlink() and zkir_path.is_file(),
