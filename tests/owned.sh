@@ -58,3 +58,61 @@ grep -Fq 'Contract.lean:35:3' "$report"
 if check_owned examples/Owned/Proof.lean >"$report" 2>&1; then exit 1; fi
 grep -Fq 'transfer.effectGuards = transferGuards' "$report"
 echo 'PASS removing the spender check breaks the transfer test and proof'
+
+fault() {
+  local name=$1 contract=$2 shape=$3 theorem=$4 symptom=$5
+  local copy="$owned/$name"
+  mkdir "$copy"
+  sed "$contract" examples/Owned/Contract.lean > "$copy/Contract.lean"
+  sed "$shape" examples/Owned/Proof.lean > "$copy/Reshaped.lean"
+  cp "$owned/Run.lean" "$copy/Run.lean"
+  if cmp -s examples/Owned/Contract.lean "$copy/Contract.lean"; then return 1; fi
+  if cmp -s examples/Owned/Proof.lean "$copy/Reshaped.lean"; then return 1; fi
+  LEAN_PATH="$copy:$PWD/.lake/build/lib/lean"
+  export LEAN_PATH
+  lean --root="$copy" -o "$copy/Contract.olean" "$copy/Contract.lean"
+  if lean examples/Owned/Proof.lean > "$copy/pinned" 2>&1; then return 1; fi
+  grep -Eq '(transfer|mint).effects = (transfer|mint)Effects' "$copy/pinned"
+  if lean "$copy/Reshaped.lean" > "$copy/reshaped" 2>&1; then return 1; fi
+  python3 -B - "$copy/Reshaped.lean" "$copy/reshaped" "$theorem" <<'PY'
+import re
+import sys
+
+source, report, expected = sys.argv[1:]
+lines = open(source, encoding="utf-8").read().splitlines()
+rows = re.findall(r"Reshaped\.lean:(\d+):\d+: error", open(report, encoding="utf-8").read())
+broken = {
+    next(match[1] for line in reversed(lines[: int(row)])
+         if (match := re.match(r"(?:private )?theorem (\w+)", line)))
+    for row in rows
+}
+if broken != set(expected.split()):
+    raise SystemExit(f"expected {expected} to fail, found {sorted(broken)}")
+PY
+  if lean "$copy/Run.lean" > "$copy/run" 2>&1; then return 1; fi
+  grep -Fq "$symptom" "$copy/run"
+  echo "PASS $name breaks $theorem"
+}
+
+faults=()
+fault credit-without-debit \
+  's/insert balances\[sender\] := sub(held, amount)/insert balances[sender] := held/' \
+  's/coin sender (.usub held amount)/coin sender held/' \
+  'transferConserves transferRun' 'mint and transfer: wrong Alice balance' &
+faults+=($!)
+fault wrong-key \
+  's/insert balances\[receiver\]/insert balances[sender]/' \
+  's/coin receiver (plus "into")/coin sender (plus "into")/' \
+  'transferConserves transferRun' 'mint and transfer: wrong' &
+faults+=($!)
+fault self-transfer \
+  's/boolNot(eq(sender, receiver))/eq(sender, sender)/' \
+  's/\.require (\.boolXor (equalKey sender receiver) (\.bool _root_\.Bool\.true))/.require (equalKey sender sender)/' \
+  transferRun 'self transfer: expected refusal' &
+faults+=($!)
+fault stale-supply \
+  's/write supply := cast(UInt 32, add(before, amount))/write supply := before/' \
+  's/\.writeCell "supply" coin (plus "before")/.writeCell "supply" coin supply/' \
+  'mintConserves mintRun' 'wrong supply' &
+faults+=($!)
+for job in "${faults[@]}"; do wait "$job"; done
