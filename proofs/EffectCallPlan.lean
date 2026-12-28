@@ -140,6 +140,23 @@ def readKey (types : Types) (raw : Json) : Except String Backend.Impact.Aligned 
 def readKeys (types : Types) (raw : Json) : Except String (List Backend.Impact.Aligned) := do
   (← arrayField raw "keys").toList.mapM (readKey types)
 
+/-- An amount is a number, or an operand of 32 bits. -/
+def readAmount (types : Types) (raw : Json) : Except String (Expr (.uint (2 ^ 32 - 1))) := do
+  let amount ← raw.getObjVal? "amount"
+  match amount.getNat? with
+  | .ok n =>
+    ensure (n < 2 ^ 32) "amount exceeds 32 bits"
+    return .uint _ n
+  | .error _ => typed _ (← readExpr fuel types amount)
+
+def readCount (types : Types) (raw : Json) (name : String) :
+    Except String (Expr (.uint (2 ^ 64 - 1))) := do
+  typed _ (← readExpr fuel types (← raw.getObjVal? name))
+
+def eventKinds : List EventKind :=
+  [.shieldedSpend, .shieldedReceive, .shieldedMint, .shieldedBurn, .unshieldedSpend,
+    .unshieldedReceive, .unshieldedMint, .unshieldedBurn, .paused, .unpaused, .misc]
+
 def readBare (types : Types) (raw : Json) : Except String Backend.Impact.Op := do
   match ← stringField raw "op" with
   | "dup" => exactFields raw ["op"]; return .dup
@@ -164,6 +181,52 @@ def readBare (types : Types) (raw : Json) : Except String Backend.Impact.Op := d
   | "popeq" =>
     exactFields raw ["op", "alignment", "expression"]
     return .popeq (← readAligned types raw)
+  | "mapRemove" =>
+    exactFields raw ["op", "slot", "keys"]
+    return .mapRemove (← small raw "slot" 256) (← readKeys types raw)
+  | "mapSize" =>
+    exactFields raw ["op", "slot", "keys", "expression"]
+    return .mapSize (← small raw "slot" 256) (← readKeys types raw)
+      (← readCount types raw "expression")
+  | "mapIsEmpty" =>
+    exactFields raw ["op", "slot", "keys", "destination"]
+    return .mapIsEmpty (← small raw "slot" 256) (← readKeys types raw)
+      (← stringField raw "destination")
+  | "addImmediate" =>
+    exactFields raw ["op", "amount"]
+    return .addImmediate (← readAmount types raw)
+  | "subImmediate" =>
+    exactFields raw ["op", "amount"]
+    return .subImmediate (← readAmount types raw)
+  | "counterLessThan" =>
+    exactFields raw ["op", "slot", "keys", "threshold", "destination"]
+    return .counterLessThan (← small raw "slot" 256) (← readKeys types raw)
+      (← readCount types raw "threshold") (← stringField raw "destination")
+  | "counterRaiseTo" =>
+    exactFields raw ["op", "slot", "keys", "threshold"]
+    return .counterBound (← small raw "slot" 256) (← readKeys types raw) .raiseTo
+      (← readCount types raw "threshold")
+  | "counterLowerTo" =>
+    exactFields raw ["op", "slot", "keys", "threshold"]
+    return .counterBound (← small raw "slot" 256) (← readKeys types raw) .lowerTo
+      (← readCount types raw "threshold")
+  | "listLength" =>
+    exactFields raw ["op", "slot", "keys", "expression"]
+    return .listLength (← small raw "slot" 256) (← readKeys types raw)
+      (← readCount types raw "expression")
+  | "listPopFront" =>
+    exactFields raw ["op", "slot", "keys"]
+    return .listPopFront (← small raw "slot" 256) (← readKeys types raw)
+  | "listReset" =>
+    exactFields raw ["op", "slot", "keys"]
+    return .listReset (← small raw "slot" 256) (← readKeys types raw)
+  | "emitEvent" =>
+    exactFields raw ["op", "tag", "payload"]
+    let tag ← naturalField raw "tag"
+    match eventKinds.find? (·.tag = tag) with
+    | some kind =>
+      return .emitEvent kind (← typed _ (← readExpr fuel types (← raw.getObjVal? "payload")))
+    | none => throw "unknown event"
   | _ => throw "unsupported operation"
 
 def readItem (types : Types) (raw : Json) : Except String Item := do
@@ -177,15 +240,19 @@ def readItem (types : Types) (raw : Json) : Except String Item := do
 def readDeclared (raw : Json) : Except String (String × Ty) := do
   return (← stringField raw "name", ← typeNamed (← stringField raw "type"))
 
-/-- Read the operations of a plan for this call. A plan may also name the circuit's outputs. A
-plan with calls to other contracts, hosted inputs or an earlier state is refused. -/
+def privateInputs (call : Entrypoint) : List Input :=
+  call.circuit.inputs.filter (·.visibility = .«private»)
+
+/-- Read the operations of a plan for this call. A plan may also name the circuit's outputs and
+its private inputs. A plan with calls to other contracts, hosted inputs or an earlier state is refused. -/
 def readPlan (call : Entrypoint) (raw : Json) : Except String (List Item) := do
   ensure (PlanFields.listed raw) "unlisted plan field"
   for name in ["continuations", "callInputs", "priorState", "opaqueBytesCodec"] do
     ensure (raw.getObjVal? name).toOption.isNone "unsupported plan field"
   ensure ((← stringField raw "entrypoint") = call.name) "plan of another entrypoint"
   let reads ← (← arrayField raw "reads").toList.mapM readDeclared
-  let types := reads ++ call.circuit.outputs.map fun out => (out.name, out.ty)
+  let types := reads ++ call.circuit.outputs.map (fun out => (out.name, out.ty)) ++
+    (privateInputs call).map fun input => (input.name, input.ty)
   (← arrayField raw "operations").toList.mapM (readItem types)
 
 def planItems (call : Entrypoint) (bytes : ArtifactBytes.Bytes) : Except String (List Item) :=
@@ -218,6 +285,10 @@ def program (ctx : EvalContext) (env : EvalEnv) (items : List Item) :
 /-- The wire of one instruction field. A Bool is published as zero or one. -/
 def partOf (steps : List Step) (Γ : Symbols) : Expr .native → Option Part
   | .select condition (.native 1) (.native 0) => do
+    let f ← locate steps fuel Γ condition
+    let .field a := f.rep | none
+    return ⟨a, Bool.true⟩
+  | .cast (source := .bool) .native condition => do
     let f ← locate steps fuel Γ condition
     let .field a := f.rep | none
     return ⟨a, Bool.true⟩
@@ -284,6 +355,22 @@ private theorem partOf_sound (modulus : ctx.modulus = Field.modulus)
     · rw [Expr.eval, value, Expr.eval, Expr.eval]
       simp [positive, Nat.lt_trans Nat.zero_lt_one positive, Bind.bind, Except.bind, Pure.pure,
         Except.pure]
+    · rw [Part.read, wired]; cases b <;> rfl
+    · rw [Part.read, wired]; cases b <;> simp [bit]
+  · rename_i condition
+    obtain ⟨⟨rep, _, _⟩, located, found⟩ := Option.bind_eq_some_iff.mp found
+    cases rep <;> cases found
+    obtain ⟨b, value, is, _⟩ := locate_sound (hash := hash) modulus defined located bound
+      (.inl rows)
+    have wired : _ = bit b := is
+    have positive : 1 < ctx.modulus := by rw [modulus]; decide
+    refine ⟨if b then 1 else 0, ?_, ?_, fun _ => ?_⟩
+    · have shape : (Expr.cast .native condition).eval ctx env =
+          (condition.eval ctx env >>= fun b => if (if b then 1 else 0) < ctx.modulus then
+            Except.ok (if b then 1 else 0) else .error "noncanonical scalar conversion") := by
+        rw [Expr.eval]; rfl
+      rw [shape, value]
+      cases b <;> simp [positive, Nat.lt_trans Nat.zero_lt_one positive, Bind.bind, Except.bind]
     · rw [Part.read, wired]; cases b <;> rfl
     · rw [Part.read, wired]; cases b <;> simp [bit]
   · obtain ⟨⟨rep, _, _⟩, located, found⟩ := Option.bind_eq_some_iff.mp found
@@ -387,11 +474,21 @@ theorem fits_sound (modulus : ctx.modulus = Field.modulus)
 
 /-! ### The plan of a checked call -/
 
-/-- The host builds a program without the private inputs. -/
-def visible (call : Entrypoint) (name : String) : _root_.Bool :=
-  !call.circuit.inputs.any fun input => input.visibility = .«private» && input.name = name
+/-- The names in the operands and conditions of a plan. -/
+def names (items : List Item) : List String := items.flatMap fun item =>
+  (item.guard.map Backend.Impact.expressionNames).getD [] ++
+    item.op.fieldGroups.flatten.flatMap Backend.Impact.expressionNames
 
-def view (call : Entrypoint) (env : EvalEnv) : EvalEnv := env.filter fun row => visible call row.1
+/-- The private inputs that the host needs for this plan. -/
+def opened (call : Entrypoint) (items : List Item) : List String :=
+  ((privateInputs call).map (·.name)).filter (names items).contains
+
+/-- Every name except the private inputs that the plan does not need. -/
+def visible (call : Entrypoint) (items : List Item) (name : String) : _root_.Bool :=
+  (opened call items).contains name || !((privateInputs call).map (·.name)).contains name
+
+def view (call : Entrypoint) (items : List Item) (env : EvalEnv) : EvalEnv :=
+  env.filter fun row => visible call items row.1
 
 /-- The plan file has one operation for each Impact row of the circuit, in order, with the same
 condition and operands. -/
@@ -399,7 +496,7 @@ def checkPlan (decls : List StateDecl) (call : Entrypoint)
     (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
   match circuitRows circuit, planItems call impact with
   | .ok steps, .ok items => match compileParts steps decls call with
-    | some p => fits steps (p.final.filter fun row => visible call row.1) items
+    | some p => fits steps (p.final.filter fun row => visible call items row.1) items
       (steps.filterMap impactRow)
     | none => Bool.false
   | _, _ => Bool.false
@@ -420,8 +517,8 @@ private theorem lookup_filter {α : Type} (keep : String → _root_.Bool) (rows 
     · have other := beq_false_of_ne same
       cases kept : keep key <;> simp [List.lookup_cons, other, ih]
 
-theorem bound_view {call : Entrypoint} (bound : Bound ctx w Γ env) :
-    Bound ctx w (Γ.filter fun row => visible call row.1) (view call env) := by
+theorem bound_view {call : Entrypoint} (items : List Item) (bound : Bound ctx w Γ env) :
+    Bound ctx w (Γ.filter fun row => visible call items row.1) (view call items env) := by
   intro name ty rep found
   rw [lookup_filter] at found
   split at found <;> try contradiction
@@ -432,8 +529,8 @@ theorem bound_view {call : Entrypoint} (bound : Bound ctx w Γ env) :
 variable {decls : List StateDecl} {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
   {state : LedgerState} {xs : List Node} {out : Outcome}
 
-/-- The host reads this plan, evaluates it over the values of the source run that are not private
-inputs, and gets the program that the accepted circuit publishes. The program runs from the
+/-- The host reads this plan, evaluates it over the values of the source run without the private
+inputs that the plan does not need, and gets the program that the accepted circuit publishes. The program runs from the
 entering state to the next state of the source call. -/
 def Builds (decls : List StateDecl) (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes)
     (ctx : EvalContext) (hash : Hash) (state : LedgerState) (xs : List Node) (out : Outcome) :
@@ -443,7 +540,7 @@ def Builds (decls : List StateDecl) (call : Entrypoint) (circuit impact : Artifa
     CalledWith decls call ctx state env out ∧
     (∃ made next log, call.circuit.run ctx env = .ok made ∧
       observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)) ∧
-    program ctx (view call final) items = some (published w steps) ∧
+    program ctx (view call items final) items = some (published w steps) ∧
     execute (published w steps) (holding [] xs state.events) =
       some ⟨[(Bool.true, .array out.state)], out.events, 0⟩
 
@@ -463,7 +560,7 @@ theorem accepted_builds (checked : check decls call circuit = Bool.true)
   cases same
   rw [compiled] at planned
   exact ⟨steps, w, items, env, final, decoded, sat, read_, behind.called, behind.seen,
-    fits_sound sat.modulus sat.constraints (bound_view behind.bound) planned, ran⟩
+    fits_sound sat.modulus sat.constraints (bound_view items behind.bound) planned, ran⟩
 
 /-- A successful source call has an accepted circuit, and the plan builds its program. -/
 theorem called_builds (checked : check decls call circuit = Bool.true)
