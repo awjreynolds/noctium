@@ -42,6 +42,19 @@ theorem acceptedBounds (expected : Expected) (program : Json)
       rows.size ≤ maxInstructions ∧
       outputDefinitionsInInstructions rows.toList ≤ rows.size * maxVectorLength := by sorry
 
+theorem acceptedSchedule (expected : Expected) (program : Json)
+    (accepted : validate expected program = .ok ()) :
+    ∃ rows raw : Array Json, ∃ seed final : State,
+      arrayField program "instructions" = .ok rows ∧
+      arrayField program "inputs" = .ok raw ∧ raw.size = expected.rawInputs.length ∧
+      seedRawInputs expected raw = .ok seed ∧
+      validateInstructionLoop expected rows.toList.zipIdx seed = .ok final ∧
+      rows.toList.countP (fun row => opcode row == "impact") = expected.groups.length ∧
+      rows.toList.countP (fun row => opcode row == "public_input" || opcode row == "private_input") =
+        expected.inputs.length ∧
+      final.assertionCount = expected.assertions.length ∧
+      expected.assertions.length ≤ rows.toList.countP (fun row => opcode row == "assert") := by sorry
+
 end Noctium.Backend.Native
 
 namespace Noctium.Backend.Zkir

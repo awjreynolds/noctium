@@ -11,6 +11,7 @@
     "Noctium.Backend.Impact.guardsAligned",
     "Noctium.Backend.Native.expectedEntrypointBody",
     "Noctium.Backend.Native.acceptedBounds",
+    "Noctium.Backend.Native.acceptedSchedule",
     "Noctium.Backend.Zkir.bindPublicGuardedBody",
     "Noctium.Backend.Zkir.ledgerOperationsBody",
     "Noctium.Backend.Zkir.entrypointBodyStages",

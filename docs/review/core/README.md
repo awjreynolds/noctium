@@ -1,6 +1,6 @@
 # Core promise checks
 
-The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus one new property, `guardsAligned`. Python checks the nine text pins separately. No kernel checks those pins.
+The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus two new properties, `guardsAligned` and `acceptedSchedule`. Python checks the nine text pins separately. No kernel checks those pins.
 
 Run `python3 scripts/proofs/check-core-promises.py` from a trusted checkout on Linux with bubblewrap. The command checks the source pins, builds a temporary project and invokes `lake comparator --paranoid`. The [challenge](Challenge.lean.in) is an input to review separately from the [solution](Solution.lean). The runner copies the challenge verbatim as CoreChallenge.lean. No solution imports the challenge.
 
@@ -31,7 +31,7 @@ The middle column quotes the [24 promises](../core-promises.txt). A text pin com
 | lowerPrunedEntrypoint | Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. | prunedEntrypointBody assumes a pruned entry and copies the pipeline through producer validation. |
 | validateProduced | Return the original program only if the producer accepts the supplied expectation. | acceptedOriginal proves both directions of the success equivalence. |
 | expectedEntrypoint | Derive the expected statement from the entry and its physical ledger plan or return a diagnostic. | expectedEntrypointBody copies expectation construction from the physical plan. |
-| validate | Reject a missing input, activity group or assertion required by the supplied statement. | acceptedBounds covers resource limits only. This misses the promise about missing inputs, groups and assertions. |
+| validate | Reject a missing input, activity group or assertion required by the supplied statement. | acceptedBounds covers resource limits only. Alone this misses the promise. acceptedSchedule counts raw inputs, input instructions and impact rows, and proves the assertion cursor reaches the required length with at least as many assert rows. Auxiliary assertions need not advance the cursor. No independent payload or guard equality proof. |
 | operationJsonBare | Encode one unguarded operation with its operands in the plan format. | bareDup covers unguarded dup via nativeOperationJson. |
 | nativeOperationsJson | Encode operations in plan order with the guard at each matching index. | nativeOperationsBody copies indexed guard selection. |
 | nativePlanJsonChecked | Return the plan JSON only after checking constructor, state and return schemas. | nativePlanJsonCheckedText selects schema checks. |

@@ -89,6 +89,14 @@ def mutations(project, local):
     compare("Noctium.Backend.Impact.guardsAligned", "one guard short",
             original.replace(aligned, f"({aligned} ∨ nested.activityGuards.length + 1 = nested.operations.length)")
             .replace(".imp List.isEmpty_iff.mp id", ".imp List.isEmpty_iff.mp Or.inl"))
+    group = 'rows.toList.countP (fun row => opcode row == "impact")'
+    missing = original.replace(f"{group} = expected.groups.length",
+                               f"({group} = expected.groups.length ∨ {group} + 1 = expected.groups.length)")
+    missing = missing.replace("  validate_schedule accepted", """  by
+    obtain ⟨rows, raw, seed, final, parsed, header, size, seeded, loop, groups, rest⟩ :=
+      validate_schedule accepted
+    exact ⟨rows, raw, seed, final, parsed, header, size, seeded, loop, Or.inl groups, rest⟩""")
+    compare("Noctium.Backend.Native.acceptedSchedule", "missing group", missing)
     solution.write_text(original)
     witness_execution = project / "runtime/src/witness_execution.rs"
     saved = witness_execution.read_text()
