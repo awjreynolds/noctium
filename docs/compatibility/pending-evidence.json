@@ -189,7 +189,7 @@
     "docs/guide/first.md": "2b5c218542a7d5f2a05f398fb350feaa6b7833c6b5b6e01e391ba19983b3dc3e",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
-    "docs/guide/limits.md": "96d5b4018eb02fc7cb6161fef016d1a83a79cd4d53f06b635d112c0ceadaf4dd",
+    "docs/guide/limits.md": "45177309e1e028e82b26852db7ecdfad77f40f7c1be79c0b37c983df431b4840",
     "docs/guide/localnet.md": "2b0f55c81fdd71b7e103bcef2c80c8e63b3788259b29ef8a66f08b2b3f7f7a90",
     "docs/guide/owner.md": "a99d92ee295f329273a94f65456558dd19863d90a35b9c2946357af52292aba6",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
@@ -864,7 +864,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "34fcaf80a717624a308397a6cddf74a0d4380ac8453d39664bd075d2df4f840f"
+      "digest": "0afcb302e4faeeb2f10c795721e481bc9b95f57e20465dcd4a082f2fff05fa8f"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",

@@ -11062,7 +11062,7 @@
       "layer": "standard-library",
       "surface": "Accumulator, verifyProof, prepareVerification, accumulate and verifyAccumulator",
       "noctiumStatus": "later",
-      "notes": "Compact offers proof verification and accumulation in experimental Ledger 10 mode. Noctium has a standalone lowering experiment in tests/InnerProofs.lean, outside the contract language. Library support is deferred.",
+      "notes": "Compact offers proof verification and accumulation in experimental Ledger 10 mode. Noctium has standalone lowering in tests/InnerProofs.lean and an opt-in Rust API in runtime/src/inner_proofs.rs. The ordinary loader refuses these circuits. Contract language support is deferred.",
       "source": ["stdlib", "stdlibSource", "natives"],
       "requiredEvidence": ["SEM", "ZK", "LEDGER"],
       "observedEvidence": [],

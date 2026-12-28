@@ -6,7 +6,7 @@ A token transfer, a vault limit or a registry lookup needs no special workaround
 
 ## Count votes from a separate proof
 
-Suppose a vote contract accepts a tally only after checking a proof from a separate counting circuit. Compact offers proof verification and accumulation in experimental Ledger 10 mode. Noctium has a [standalone lowering test](../../tests/InnerProofs.lean). You cannot request this check from a contract entry. Passing the tally as a public input gives no evidence of the count. For a small fixed ballot, check the votes in the entry itself. Each extra vote adds circuit work.
+Suppose a vote contract accepts a tally only after checking a proof from a separate counting circuit. Compact offers proof verification and accumulation in experimental Ledger 10 mode. Noctium has a [standalone lowering test](../../tests/InnerProofs.lean) and an [opt-in Rust API](../../runtime/src/inner_proofs.rs). You cannot request this check from a contract entry. The ordinary runtime loader rejects circuits with inner proofs. Passing the tally as a public input gives no evidence of the count. For a small fixed ballot, check the votes in the entry itself. Each extra vote adds circuit work.
 
 ## Use a payment receipt
 
