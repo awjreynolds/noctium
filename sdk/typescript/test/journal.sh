@@ -56,7 +56,7 @@ NOCTIUM_PRIVATE_CALLER_ARTIFACTS="$scratch/private-pair" cargo +1.100.0 test --l
   --test private_caller_pair -- "$linked" --ignored --exact --color never --format pretty \
   | tee "$scratch/linked.log"
 grep -Fxq "test $linked ... ok" "$scratch/linked.log"
-pair=localnet::store::tests::same_transaction_namespaces_recover_
+pair=localnet::journal::tests::same_transaction_namespaces_recover_
 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --lib \
   --features localnet "$pair" -- --color never --format pretty \
   | tee "$scratch/two-writers.log"

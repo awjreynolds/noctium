@@ -31,6 +31,10 @@
   "count": 1,
   "reason": "Production branch maps an invalid opaque bytes state to INVALID_ARGUMENT."
  },
+ "runtime/src/localnet/journal.rs": {
+  "count": 7,
+  "reason": "Seven filesystem tests receive only HostFailure."
+ },
  "runtime/src/localnet/layout_migration_test.rs": {
   "count": 1,
   "reason": "Requires pinned K9 bundles and an interrupted funded layout migration."
@@ -44,8 +48,8 @@
   "reason": "The policy check is a branch in the funded ledger adapter, not a refusal assertion."
  },
  "runtime/src/localnet_store.rs": {
-  "count": 9,
-  "reason": "Seven filesystem tests receive only HostFailure. Two matches are production lock and write branches."
+  "count": 2,
+  "reason": "Production lock and write branches handle filesystem failures."
  },
  "runtime/src/native_client.rs": {
   "count": 2,
