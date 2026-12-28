@@ -1,6 +1,7 @@
 //! Native proof ABI phase A plus explicit owned client tasks for phase B.
 //! No foreign callback, stack frame or borrowed buffer survives an ABI call.
 
+mod buffers;
 mod registry;
 mod slots;
 mod status;
@@ -11,6 +12,14 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod witness_status_tests;
 
+pub(crate) use buffers::{
+    entropy, input, output, service_private_bytes, service_private_revoke, service_public_bytes,
+};
+pub use buffers::{
+    noctium_native_check_chain_parameters, noctium_native_private_copy,
+    noctium_native_private_free, noctium_native_private_length, noctium_native_result_copy,
+    noctium_native_result_free, noctium_native_result_length,
+};
 pub(crate) use registry::Work;
 pub use slots::PendingCall;
 pub(crate) use slots::ServiceRequest;
@@ -22,13 +31,14 @@ pub use status::{
 pub use typed_call::{noctium_native_prepare_call, take_prepared_call};
 
 use crate::{
-    abi_guard::{guard, guard_on_caller_stack, state_decode_status},
+    abi_guard::guard,
     artifacts,
     assembly::{CheckedNativeCall, CompositionOffer},
     proof::{CompositionDraft, CompositionMaterial, LocalProver, PreparedProof, TrustedParameters},
     witness_execution::WitnessExecution,
 };
 use base_crypto::hash::HashOutput;
+use buffers::{NativePrivateInputs, chain_input, decode_tagged, encoded};
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
 use ledger::structure::LedgerState;
@@ -36,11 +46,10 @@ use onchain_runtime::{
     context::QueryContext,
     state::{ContractState, EntryPointBuf},
 };
-use rand::{Rng, SeedableRng, rngs::StdRng};
+use rand::{Rng, rngs::StdRng};
 use registry::{Registry, ResultRegistration, lock, registry, release};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
-use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged_serialize};
 use slots::{
     CompositionOwner, CompositionOwnerSlot, ContractStateSlot, ContractTargetSlot, ContractWitness,
     ContractWitnessSlot, Phase, Private, ProofReservation, ServiceResponse, Session, TargetContext,
@@ -157,64 +166,6 @@ struct Reply {
     profile: String,
 }
 
-pub(crate) unsafe fn output(pointer: *mut u64) -> Result<(), i32> {
-    if pointer.is_null() {
-        return Err(INVALID_ARGUMENT);
-    }
-    unsafe {
-        pointer.write(0);
-    }
-    Ok(())
-}
-
-pub(crate) unsafe fn input<'a>(
-    pointer: *const u8,
-    length: usize,
-    max: usize,
-) -> Result<&'a [u8], i32> {
-    if pointer.is_null() || length == 0 {
-        return Err(INVALID_ARGUMENT);
-    }
-    if length > max || length > isize::MAX as usize {
-        return Err(LIMIT);
-    }
-    Ok(unsafe { std::slice::from_raw_parts(pointer, length) })
-}
-
-/// The current ledger parameters, exactly as the caller read them from the chain.
-unsafe fn chain_input(
-    p: *const u8,
-    len: usize,
-) -> Result<ledger::structure::LedgerParameters, i32> {
-    if len == 0 || len > MAX_BYTES {
-        return Err(INVALID_CHAIN_PARAMETERS);
-    }
-    crate::chain_parameters::decode_chain_parameters(unsafe { input(p, len, MAX_BYTES)? })
-        .map_err(|_| INVALID_CHAIN_PARAMETERS)
-}
-
-/// # Safety
-/// The pointer must reference readable memory of the stated length until return.
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_native_check_chain_parameters(
-    chain_parameters: *const u8,
-    chain_parameters_len: usize,
-) -> i32 {
-    guard(|| unsafe { chain_input(chain_parameters, chain_parameters_len) }.map(drop))
-}
-
-pub(crate) unsafe fn entropy(pointer: *const u8, length: usize) -> Result<StdRng, i32> {
-    if length != 32 {
-        return Err(INVALID_ARGUMENT);
-    }
-    let bytes = unsafe { input(pointer, length, 32)? };
-    let mut seed = [0u8; 32];
-    seed.copy_from_slice(bytes);
-    let rng = StdRng::from_seed(seed);
-    seed.zeroize();
-    Ok(rng)
-}
-
 fn proof_result(
     proved: &crate::proof::ProvedIntent,
     deployment: Option<&crate::proof::ProvedNativeIntent>,
@@ -232,33 +183,12 @@ fn proof_result(
     }))
 }
 
-fn encoded(value: serde_json::Value) -> Result<Vec<u8>, i32> {
-    serde_json::to_vec(&value).map_err(|_| INTERNAL)
-}
-
 fn pending(session: &Session) -> Result<(), i32> {
     if matches!(session.phase, Phase::Pending) {
         Ok(())
     } else {
         Err(INVALID_STATE)
     }
-}
-
-fn decode_tagged<T>(bytes: &[u8]) -> Result<T, i32>
-where
-    T: Deserializable + Serializable + Tagged,
-{
-    let mut reader = bytes;
-    let decoded = tagged_deserialize(&mut reader).map_err(|error| state_decode_status(&error))?;
-    if !reader.is_empty() {
-        return Err(INVALID_ARGUMENT);
-    }
-    let mut encoded = Vec::new();
-    tagged_serialize(&decoded, &mut encoded).map_err(|_| INVALID_ARGUMENT)?;
-    if encoded != bytes {
-        return Err(INVALID_ARGUMENT);
-    }
-    Ok(decoded)
 }
 
 struct CompositionOwnerReservation(u64);
@@ -676,16 +606,6 @@ impl Drop for ContractClientRegistration {
                 r.clients.remove(&self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
-        }
-    }
-}
-
-struct NativePrivateInputs(BTreeMap<String, Json>);
-
-impl Drop for NativePrivateInputs {
-    fn drop(&mut self) {
-        for value in self.0.values_mut() {
-            crate::host::private_json::wipe_json(value);
         }
     }
 }
@@ -1627,116 +1547,6 @@ pub extern "C" fn noctium_native_free(session: u64) -> i32 {
     })
 }
 
-unsafe fn length(token: u64, out: *mut usize, private: bool) -> i32 {
-    guard_on_caller_stack(|| {
-        if out.is_null() {
-            return Err(INVALID_ARGUMENT);
-        }
-        unsafe {
-            out.write(0);
-        }
-        registry(|r| {
-            let bytes = if private {
-                &*r.private.get(&token).ok_or(INVALID_HANDLE)?.bytes
-            } else {
-                r.results.get(&token).ok_or(INVALID_HANDLE)?
-            };
-            unsafe {
-                out.write(bytes.len());
-            }
-            Ok(())
-        })
-    })
-}
-
-unsafe fn copy(
-    token: u64,
-    buffer: *mut u8,
-    capacity: usize,
-    written: *mut usize,
-    private: bool,
-) -> i32 {
-    guard_on_caller_stack(|| {
-        if written.is_null() {
-            return Err(INVALID_ARGUMENT);
-        }
-        unsafe {
-            written.write(0);
-        }
-        if buffer.is_null() {
-            return Err(INVALID_ARGUMENT);
-        }
-        registry(|r| {
-            let bytes = if private {
-                &*r.private.get(&token).ok_or(INVALID_HANDLE)?.bytes
-            } else {
-                r.results.get(&token).ok_or(INVALID_HANDLE)?
-            };
-            if capacity < bytes.len() {
-                return Err(BUFFER_TOO_SMALL);
-            }
-            unsafe {
-                std::ptr::copy_nonoverlapping(bytes.as_ptr(), buffer, bytes.len());
-                written.write(bytes.len());
-            }
-            Ok(())
-        })
-    })
-}
-
-fn free(token: u64, private: bool) -> i32 {
-    guard_on_caller_stack(|| {
-        release(|r| {
-            if private {
-                r.private.remove(&token).ok_or(INVALID_HANDLE)?;
-            } else {
-                r.results.remove(&token).ok_or(INVALID_HANDLE)?;
-            }
-            Ok(())
-        })
-    })
-}
-
-macro_rules! buffers {
-    ($len:ident,$copy:ident,$free:ident,$private:expr) => {
-        /// # Safety
-        /// out must reference writable size_t memory.
-        #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-        pub unsafe extern "C" fn $len(token: u64, out: *mut usize) -> i32 {
-            unsafe { length(token, out, $private) }
-        }
-        /// # Safety
-        /// buffer must reference capacity writable bytes and written a writable size_t.
-        #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-        pub unsafe extern "C" fn $copy(
-            token: u64,
-            buffer: *mut u8,
-            capacity: usize,
-            written: *mut usize,
-        ) -> i32 {
-            unsafe { copy(token, buffer, capacity, written, $private) }
-        }
-        #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-        pub extern "C" fn $free(token: u64) -> i32 {
-            free(token, $private)
-        }
-    };
-}
-
-buffers!(
-    noctium_native_result_length,
-    noctium_native_result_copy,
-    noctium_native_result_free,
-    false
-);
-
-buffers!(
-    noctium_native_private_length,
-    noctium_native_private_copy,
-    noctium_native_private_free,
-    true
-);
-
 const MAX_SERVICES: usize = 16;
 
 #[derive(Deserialize)]
@@ -2445,28 +2255,6 @@ pub unsafe extern "C" fn noctium_client_recovery_context(
             Ok(())
         })
     })
-}
-
-pub(crate) fn service_public_bytes(bytes: Vec<u8>) -> Result<u64, i32> {
-    registry(|r| r.result(bytes))
-}
-
-pub(crate) fn service_private_bytes(owner: u64, bytes: Zeroizing<Vec<u8>>) -> Result<u64, i32> {
-    registry(|r| {
-        if bytes.len() > MAX_BYTES || r.private.len() >= MAX_PRIVATE {
-            return Err(LIMIT);
-        }
-        let token = r.token()?;
-        r.private.insert(token, Private { bytes, owner });
-        Ok(token)
-    })
-}
-
-pub(crate) fn service_private_revoke(owner: u64) {
-    let _ = release(|r| {
-        r.revoke_private(owner);
-        Ok(())
-    });
 }
 
 fn validate_contract_target_begin(begin: &ContractTargetBegin) -> Result<(), i32> {
