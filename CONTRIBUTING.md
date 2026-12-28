@@ -80,7 +80,7 @@ git grep -n counterLessThan -- Noctium runtime/src tests proofs
 | 7 | [lib.rs](runtime/src/lib.rs) | The host's reading of the plan file |
 | 8 | [tests](tests/README.md) | An accepted call, the limits, and each refusal |
 
-An operation that only computes a value has no ledger instruction. It needs a rule in [Zkir.lean](Noctium/Backend/Zkir.lean) in place of steps 5 to 7. Lean reports many of the places that you forget, but not all. The whole-call check refuses a new operation until it has a rule and a proof in [proofs](proofs/README.md). Without them the operation stays outside the main theorem. Say so in the pull request.
+An operation that only computes a value has no ledger instruction. It needs a rule in [Zkir.lean](Noctium/Backend/Zkir.lean) in place of steps 5 to 7. Its grammar goes into [Syntax.lean](Noctium/Frontend/Syntax.lean). A form for numbers or Booleans is then read in [Surface/Number.lean](Noctium/Frontend/Surface/Number.lean), and Lean names every rule that misses the new case. Lean reports many of the places that you forget, but not all. The whole-call check refuses a new operation until it has a rule and a proof in [proofs](proofs/README.md). Without them the operation stays outside the main theorem. Say so in the pull request.
 
 Ask in an issue first when the change adds syntax or changes what an existing contract means.
 
