@@ -103,6 +103,7 @@ class InternalModules(unittest.TestCase):
 
     def test_every_listed_folder_is_guarded(self):
         listed = json.loads((ROOT / LISTED).read_text())
+        self.assertLessEqual({"Noctium.Backend.Zkir", "Noctium.Modules"}, listed.keys())
         sources = {}
         for module in listed:
             path = module.replace(".", "/")
