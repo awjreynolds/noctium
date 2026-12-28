@@ -41,8 +41,11 @@ under onchain-vm/src. Lines 425–455 check stack depth before execution.
 | 50–5f, 70–7f | 104–117, 558–575 | 232–276, 855–975 | idx and idxp follow 1–16 literal keys. Missing map keys give null. Missing array positions fail. idxp retains containers and weak keys. |
 | 90–9f | 576 | 977–1110 | ins folds up to 15 key and container pairs. Strength is the conjunction of value and container strengths. |
 
-The VM reads numeric atoms from canonical bytes. Lean reads limbs, so a limb count
-alone does not establish an atom count. The decoder assumes legitimate field encodings.
+At base-crypto/src/fab/conversions.rs 36–44 the VM requires one numeric atom.
+Lean's `Cell.number` checks the tag count separately from the limbs, treats an
+empty atom as zero, requires zero high limbs and checks the low limb against
+the destination range. Arithmetic and comparison use u64. Array positions
+and new use u8. The decoder assumes legitimate field encodings.
 It excludes stack keys, cached map operations and Merkle trees. Cache pricing affects
 gas. The query stack order and address and time positions are in
 onchain-runtime/src/context.rs 859–870 and 981–987.
@@ -63,10 +66,14 @@ uses the normalized significant bytes in the reversed 31-byte limbs, including
 the single-byte encoding for values below 32. A field has a one-byte alignment.
 Multiple atoms also encode both list lengths. See base-crypto/src/fab/serialize.rs
 20–58, 100–125, 172–200 and 282–362, and transient-crypto/src/fab.rs 486–505.
-Two stored hashes and the cell tag add 65 bytes. For the version 1 records tested
-here the array and two small header cells add another 336 bytes. These constants
-describe the emitted shape, not general graphs with shared nodes. The model
-does not decode arbitrary fallback logs, map data or malformed headers.
+Two stored hashes and the cell tag add 65 bytes. For a three-cell record,
+the array adds 202 bytes and each distinct cell counts once. Two distinct
+small header cells add 134 bytes. The VM reads the version as u32 and the
+kind as one of 0–10 (vm.rs 278–312). Lean reconstructs the same canonical
+header. A bare cell, null or a three-cell array with an invalid header becomes
+version 0, Misc (10), with the entire input as data. The 1,024-byte limit then
+applies to this entire input. The model excludes other log shapes, including
+maps, nested arrays and arbitrary storage graphs.
 
 The largest [declared payload](../../Noctium/IR.lean#L1212) is 578 bytes for
 shieldedReceive. Its data takes at most 647 bytes and the record at most 983.
@@ -113,7 +120,13 @@ byte cells. The FAB serializer limits one atom to 524,287 bytes before VM entry
 (base-crypto/src/fab/serialize.rs 20–46). The log bound counts each distinct stored
 node's hash and data (storage-core/src/arena.rs 1897–1924).
 
-The additional 24 programs agreed on 15 successes and nine refusals, including
+The additional 386 programs agreed on 125 successes and 261 refusals.
+The numeric probes generate zero to three atoms, empty atoms, widths up to
+63 bytes, leading zeros and values beyond u8 and u64. Each shape reaches
+new, addi, subi, lt, idx and ins. Log probes compare complete event contents
+for bare cells, null, unknown kinds, invalid versions, noncanonical header
+widths and repeated cells. Equal header cells move the fallback payload
+cutoff from 619 to 686 nonzero bytes. Other probes cover
 size on null and branch 0 on an empty stack (both refuse), new aliases, mixed
 equality widths and the adjacent log cutoffs. For nonzero bytes, 60 and 61 give
 serialized sizes 64 and 65. Payloads 955 and 956 separate append from omission.
@@ -125,15 +138,29 @@ fields, empty and normalized values and both flagged length transitions.
 ## ZKIR 4.0.0-rc.2
 
 [Native](../../runtime/examples/effect_rows.rs) and [Lean](../../scripts/proofs/CompareEffectRows.lean)
-agreed on 2,048 seeded cases, with 246 successes and 1,802 refusals.
-These exercise the two gaps in the [existing probes](../../scripts/proofs/native/row_checks.rs).
-The native preimage checker reads a private u64 and runs constrain_bits on the
-field, an undefined wire or a Jubjub scalar. The width is 1–64, 248, 255 or 256.
-Lean runs decodeStep and evaluates Holds and Tested for decoded bit constraints.
-Wrong kinds, missing wires and excessive widths fail during Lean decoding.
-See midnight-zkir commit 57039d9, zkir/src/ir_vm.rs 297–307, 340–360 and 498–500.
-Lean caps widths at 248. The VM's excessive-width check starts at 255.
-The interval 249–254 lies outside the Lean decoder. No claim covers all ZKIR rows,
-preprocessing equivalence for arbitrary files, or proof verification.
+agreed on 2,200 cases across 23 families, with 320 successes and 1,880
+refusals. Each family must include both outcomes. The driver retains the
+2,048 seeded bit cases and checks 2^248 − 1 and 2^248 on a field wire at
+width 248. Undefined wires, wrong kinds and excessive widths fail decoding.
+The VM rejects widths starting at 255. Lean caps widths at 248. The range
+249–254 lies outside this comparison.
+
+The native preimage check runs the raw rows. Lean runs `decodeRows`, including
+the whole-call Boolean expansion, then checks `Holds` and `Tested` for each
+step. Distinct input, intermediate, result and claim wires exercise NOT, AND,
+OR, XOR, constants, Boolean and field selection, encoding, field arithmetic,
+equality, comparisons and assertions. The tests pair a correct result with a
+wrong claim using constrain_eq. They also exercise input and output rows,
+guarded and unguarded Impact, byte conversion and scalar conversion.
+[Existing probes](../../scripts/proofs/native/row_checks.rs) separately insert
+invalid comparison, assertion and conditional input rows into a real claim.
+
+Curve cases use the identity point and scalar zero for coordinate conversion,
+generator multiplication, multiplication, negation, addition and point equality.
+The persistent hash case uses one zero field and its SHA-256 digest.
+These are fixed oracle examples. They check row wiring and constraints, not
+general agreement of cryptographic functions, transcript binding, preprocessing
+or proof verification. See midnight-zkir 57039d9, zkir/src/ir_vm.rs 297–307,
+340–360, 449–470, 498–500 and 619–646.
 
 Run `bash scripts/proofs/replay-effect-calls.sh` for the R7-a check.

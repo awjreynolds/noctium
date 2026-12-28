@@ -6,7 +6,7 @@ A proof removes doubt about one statement. This page lists what stays outside ev
 
 | You trust | For what | What supports it |
 | --- | --- | --- |
-| Lean's kernel, 4.35.0 | It accepts only valid proofs. | The theorems on [the theorem page](proofs.md) use three axioms: `propext`, `Classical.choice` and `Quot.sound`. A script refuses any other. |
+| Lean's kernel, 4.35.0 | It accepts only valid proofs. | The [whole-call replay](../scripts/proofs/EffectCallReplay.lean) permits only `propext`, `Classical.choice` and `Quot.sound`. |
 | Lean's compiler | The Noctium compiler and the checks run as compiled programs. | Tests |
 | Elaboration | The typed contract says what the contract text says. | Tests. Read the typed contract if this matters to you. |
 | [Three fast functions](development/assurance.md#unproved-functions-in-the-compiled-circuit-check) in the gate | They return the same result as the proved versions. | Tests. The whole-call check does not call them. |
@@ -18,17 +18,12 @@ A theorem about a compiled file uses a Lean model of Midnight. No theorem says t
 
 | Model | Read against | The build uses |
 | --- | --- | --- |
-| Ledger instructions, without two size limits, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `a2b3012` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
+| Ledger instructions, including equality and event size limits, [EffectCallMachine.lean](../proofs/EffectCallMachine.lean) | `midnight-ledger` at `e95ea68` | `midnight-ledger` at `e95ea68`, tag `ledger-10.1.0.0-rc.2` |
 | ZKIR rows, [NativeRelation.lean](../Noctium/Verification/NativeRelation.lean) | `midnight-zkir` at `57039d9` | `midnight-zkir` at `57039d9`, tag `zkir-4.0.0-rc.2` |
 
-The two ledger commits differ. Their `onchain-vm/src` and `onchain-runtime/src` directories are identical, so the instructions that were read are the ones in the build.
+The [rc.2 comparison](compatibility/effect-machine.md) found agreement on 360,006 ledger programs, 386 boundary cases, 547 cell and record sizes and 2,200 ZKIR cases. These tests give evidence for the models. They do not prove equivalence.
 
-We ran the ledger model and Midnight's code on the same programs. They agreed on 360,001 generated programs and differed on five that we wrote by hand. In three of the five the model is stricter than the ledger. In the other two it is more generous, because it does not know two size limits:
-
-- The ledger refuses an equality test on values above a size limit. The model runs the test.
-- The ledger writes no event when the payload is above a size limit. The model writes the event.
-
-So the main theorem is about the model, and these two limits are missing in it. We have not yet shown that no accepted contract reaches the limits. A repair is under way.
+The ledger model refuses equality when both serialized operands exceed 64 bytes. A successful log omits the event if its data exceeds 1,024 bytes. The whole-call checker bounds the count operands and declared event payloads. The proofs establish those bounds for the modeled calls.
 
 The ledger model also leaves out gas and the stack limit. It has no Merkle tree. The [composition page](compatibility/compositions.md#state-effects) lists what the whole-call check refuses for this reason.
 
@@ -37,7 +32,7 @@ The ledger model also leaves out gas and the stack limit. It has no Merkle tree.
 | You trust | For what | What supports it |
 | --- | --- | --- |
 | Midnight's proof system and its public parameters | Making a proof for a false statement is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work |
-| Hash and curve functions | They behave as each theorem assumes. Different inputs with the same hash exist, but finding them is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work. The [main theorem](compiler.md#the-main-theorem) assumes no law about hashes. |
+| Hash and curve functions | They behave as each theorem assumes. Different inputs with the same hash exist, but finding them is too much work for any real attacker, under Midnight's assumptions. | Midnight's own work. The [main theorem](../proofs/EffectCallExact.lean#L427) assumes no law about hashes. |
 | The ledger and its nodes | They run the rules and report the true state. | Runs on a local network. The local node uses ledger 10.1.0.0-rc.0, not the target version. |
 | The [Rust host](../runtime/README.md) | It reads the two files correctly, makes the proof and keeps private values private. | Tests |
 | The build tools and packages | They arrive unchanged. | Pinned versions and digests |
