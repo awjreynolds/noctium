@@ -6,6 +6,8 @@ The [configuration](comparator.json) names every target. Lean 4.35.0 runs its ke
 
 For trusted local diagnostics on macOS, append `--local --definitions .lake/core-definitions.tsv`. This explicitly disables sandboxing. The TSV names each declaration in the challenge export, including private helpers, generated definitions, instances, constructors, recursors and Lean primitives. The challenge holes account for sorryAx there. A solution using sorryAx fails. Run `python3 scripts/proofs/test-core-promises.py` for the four rejection controls, with the same optional local mode.
 
+On macOS with a warm compiler cache, the local command including the TSV export took 45.2 seconds. All six kernels accepted the solution. The challenge closure included 3,916 definitions and 12 opaque declarations among 9,224 names. Building Noctium.Compiler first took 128.8 seconds separately. These timings exclude queue waits and give no Linux sandbox timing.
+
 ## Coverage in inventory order
 
 Each row names the corresponding target from the challenge. These are partial checks of the [24 promises](../core-promises.txt). An equation checks the stated composition, leaving the behavior of its components to review. A source selection checks only an ordered list of trimmed lines at fixed offsets from a unique declaration. Such a check says nothing about reachability, side effects, successful verification or the behavior of compiled Rust.
