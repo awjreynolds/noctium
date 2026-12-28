@@ -492,13 +492,14 @@ class Release(unittest.TestCase):
         self.assertEqual(problems, [])
         names = {crate.name for crate in found}
         self.assertLessEqual({"midnight-ledger-v10", "midnight-zkir", "midnight-circuits"}, names)
+        self.assertNotIn("base58", names)
         for crate in found:
             if "midnightntwrk" in crate.source and crate.licence == "Apache-2.0":
                 self.assertTrue(any("Apache License" in text for text in crate.texts), crate.name)
                 self.assertNotIn("carries no licence file", "".join(crate.texts), crate.name)
 
     def test_public_archive_requires_original_notices(self):
-        with self.assertRaisesRegex(PackError, "unresolved upstream MIT copyright for base58"):
+        with self.assertRaisesRegex(PackError, "unresolved upstream MIT copyright for enum_index 0.2.0"):
             ARCHIVE["pack"](self.folder, self.work / "out", COMMIT)
 
     def test_a_crate_without_a_text_is_a_problem(self):

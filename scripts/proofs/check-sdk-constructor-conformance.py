@@ -45,7 +45,7 @@ SUPPORT = {
     "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
     "runtime/src/lib.rs": "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1",
     "runtime/src/native_ffi.rs": "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758",
-    "runtime/Cargo.lock": "1c337dabf75c0de8e47739b9f3cc9ba373d1c49eff43d765aca9e4de9f8465c6",
+    "runtime/Cargo.lock": "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
 }
 CLIENT = {
     **NAMED["CLIENT"],

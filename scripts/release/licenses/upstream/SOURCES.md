@@ -1,6 +1,6 @@
 # Upstream MIT notice sources
 
-Each crate archive SHA-256 below matches its entry in `runtime/Cargo.lock`. The notice files in this directory are byte-for-byte copies from the pinned upstream URLs. No copyright owner was inferred from Cargo author metadata.
+The table records the archive checksums from `runtime/Cargo.lock` at 53ddf94b7. The current lock retains every listed package except base58. The notice files in this directory are byte-for-byte copies from the pinned upstream URLs. No copyright owner was inferred from Cargo author metadata.
 
 | Package | Cargo archive SHA-256 | Upstream source | Notice SHA-256 or result |
 |---|---|---|---|
