@@ -98,12 +98,12 @@ faults=()
 fault credit-without-debit \
   's/insert balances\[sender\] := sub(held, amount)/insert balances[sender] := held/' \
   's/coin sender (.usub held amount)/coin sender held/' \
-  'transferConserves transferRun' 'mint and transfer: wrong Alice balance' &
+  'transferConserves transferMoves transferRun' 'mint and transfer: wrong Alice balance' &
 faults+=($!)
 fault wrong-key \
   's/insert balances\[receiver\]/insert balances[sender]/' \
   's/coin receiver (plus "into")/coin sender (plus "into")/' \
-  'transferConserves transferRun' 'mint and transfer: wrong' &
+  'transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
 faults+=($!)
 fault self-transfer \
   's/boolNot(eq(sender, receiver))/eq(sender, sender)/' \
@@ -114,5 +114,28 @@ fault stale-supply \
   's/write supply := cast(UInt 32, add(before, amount))/write supply := before/' \
   's/\.writeCell "supply" coin (plus "before")/.writeCell "supply" coin supply/' \
   'mintConserves mintRun' 'wrong supply' &
+faults+=($!)
+for job in "${faults[@]}"; do wait "$job"; done
+
+faults=()
+fault open-mint \
+  's/assert eq(persistentHash32(secret), expected)/assert eq(expected, expected)/' \
+  's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.ref "expected") (.ref "expected")/' \
+  mintAuthorized 'stranger mint: expected refusal' &
+faults+=($!)
+fault recipient-mint \
+  's/assert eq(persistentHash32(secret), expected)/assert eq(persistentHash32(secret), to)/' \
+  's/equalKey (\.persistentHash32 (\.ref "secret")) (\.ref "expected")/equalKey (.persistentHash32 (.ref "secret")) (.ref "to")/' \
+  mintAuthorized 'mint and transfer: ' &
+faults+=($!)
+fault reversed-transfer \
+  's/:= sub(held, amount)/:= cast(UInt 32, add(held, amount))/; s/:= cast(UInt 32, add(into, amount))/:= sub(into, amount)/' \
+  's/coin sender (.usub held amount)/coin sender (plus "held")/; s/coin receiver (plus "into")/coin receiver (.usub (.ref (ty := coin) "into") amount)/' \
+  'transferConserves transferMoves transferRun' 'mint and transfer: ' &
+faults+=($!)
+fault whole-balance \
+  's/:= sub(held, amount)/:= sub(held, held)/; s/:= cast(UInt 32, add(into, amount))/:= cast(UInt 32, add(into, held))/' \
+  's/coin sender (.usub held amount)/coin sender (.usub held held)/; s/coin receiver (plus "into")/coin receiver (.cast coin (.uadd (.ref (ty := coin) "into") held))/' \
+  'transferConserves transferMoves transferRun' 'mint and transfer: wrong' &
 faults+=($!)
 for job in "${faults[@]}"; do wait "$job"; done

@@ -43,9 +43,10 @@ The [contract](../../examples/Owned/Contract.lean#L35) has three assertions, two
 
 | Link | State for exactly this contract |
 | --- | --- |
-| Text to typed program | **Partly.** [`transferShape`](../../examples/Owned/Proof.lean#L95), [`transferInputs`](../../examples/Owned/Proof.lean#L261) and [`stateShape`](../../examples/Owned/Proof.lean#L271) prove by `rfl` that the effects, conditions, inputs, returns, circuit constraints and state equal lists a person can read. |
-| Accepted call checks the spender | **Proved** for `Entrypoint.run`: [`transferAuthorized`](../../examples/Owned/Proof.lean#L127). |
-| Accepted call keeps the total | **Proved** for `Entrypoint.run`: [`transferSound`](../../examples/Owned/Proof.lean#L582). The entering state must satisfy `Sound`. [`alwaysBalanced`](../../examples/Owned/Proof.lean#L685) shows that a deployment and every accepted call give such a state. |
+| Text to typed program | **Partly.** [`transferShape`](../../examples/Owned/Proof.lean#L102), [`transferInputs`](../../examples/Owned/Proof.lean#L268) and [`stateShape`](../../examples/Owned/Proof.lean#L278) prove by `rfl` that the effects, conditions, inputs, returns, circuit constraints and state equal lists a person can read. |
+| Accepted call checks the spender | **Proved** for `Entrypoint.run`: [`transferAuthorized`](../../examples/Owned/Proof.lean#L134). |
+| Accepted call keeps the total | **Proved** for `Entrypoint.run`: [`transferSound`](../../examples/Owned/Proof.lean#L611). The entering state must satisfy `Sound`. [`alwaysBalanced`](../../examples/Owned/Proof.lean#L744) shows that a deployment and every accepted call give such a state. |
+| Exact amounts, and who may mint | **Proved** for `Entrypoint.run`: [`transferMoves`](../../examples/Owned/Proof.lean#L621) and [`mintAuthorized`](../../examples/Owned/Proof.lean#L896). |
 | Typed program to ZKIR | **Missing.** The scalar family refuses Bytes32 keys and `persistentHash32`. The whole-call check has no rule for two expressions, below. |
 | Impact instructions in the circuit | **Missing for the same reason**, although each effect kind has a rule. |
 | Plan file | **Missing.** Neither plan theorem fits. |

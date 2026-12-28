@@ -140,9 +140,20 @@ From a repository checkout with Noctium built, run `bash tests/owned.sh` to chec
 
 The [Lean proof](../../examples/Owned/Proof.lean) checks the order of the contract’s reads, assertions and writes, and its inputs, returns and state. `transferAuthorized` proves every accepted source transfer passed the hash comparison. Remove the line containing `"wrong spender"` from the example and the wrong-spender test reports an accepted call. Lean also rejects `transferShape`, which the authorization proof needs. Restore the line before continuing.
 
-`Sound` says that the ledger holds one row per account and that the balances add up to the supply. `deploymentSound` proves that a successful deployment starts that way, with no accounts and no supply. `transferSound` and `mintSound` prove that every accepted call keeps it. A transfer leaves the supply unchanged. A mint raises it by the requested amount. `alwaysBalanced` joins them for any sequence of accepted calls after a deployment.
+Proved for the source contract, for every accepted call after a deployment:
 
-These theorems describe the source evaluator. They do not cover the compiled circuit or a ledger transaction. The same command plants four faults in copies of the contract: a credit without a debit, a credit to the wrong account, no self-transfer check and a stale supply. Each fails the proof, even after the expected list of operations is changed to match the fault.
+- Only a secret whose hash is the stored owner can mint (`mintAuthorized`). No call changes the owner (`ownerKept`).
+- A mint raises the supply and the total balance by the requested amount (`mintSound`).
+- A transfer takes the amount from the sender and gives it to a different receiver. The sender had enough, and no other balance changes (`transferMoves`).
+- After deployment and any accepted calls, the balances add up to the supply (`alwaysBalanced`).
+
+Not proved:
+
+- That the compiled circuit follows these rules. The circuit proof is not joined yet, so only tests connect the two.
+- That nobody finds a second secret with the same hash, or that the owner keeps the secret safe.
+- That Midnight’s prover and ledger work as expected, or that a deployed contract uses these files.
+
+The same command plants eight faults in copies of the contract, such as an open mint and a reversed transfer. Each fails the proof, even after the expected list of operations is changed to match the fault.
 
 ## Repeat with the installed tools
 
