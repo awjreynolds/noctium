@@ -194,7 +194,7 @@ group("vmvalues", "Backend/Impact/EvaluatedJson", [
     ("length", "32", "[bytesAlignmentJson «HERE»])"),
 ], "ImpactVmGroups")
 group("vmops", "Backend/Impact/FieldGroups", [
-    ("then 7 else 5", "then 5 else 7"),
+    ("0x70 else 0x50", "0x50 else 0x70", "| .index slot pushPath => [[.native (if pushPath then «HERE»)"),
     ("(slotKey slot).fields ++ key.fields", "key.fields ++ (slotKey slot).fields"),
     ("0x11 else 0x10", "0x10 else 0x11", "| .push value storage => [[.native (if storage then «HERE»)"),
     ("0x0c", "0x0d", "| .popeq value => [[.native «HERE»]"),
@@ -203,6 +203,7 @@ group("vmops", "Backend/Impact/FieldGroups", [
     ("keys.flatMap", "keys.reverse.flatMap", "«HERE» Aligned.fields)\n\n"),
     ("keys.length", "(keys.length + 1)", "then 7 else 5) «HERE»"),
     ("operations.flatMap", "operations.reverse.flatMap", "plan.«HERE» Op.fieldGroups", "Plan"),
+    ("then 7 else 5", "then 5 else 7"),
 ], "ImpactVmGroups")
 group("vmguards", "Backend/Impact/GuardedEffects", [
     ("some condition", "none", "guarded read did not append a read binding\"\n    let reads := result.reads.take readIndex ++ [{read with guard := «HERE»}]"),
@@ -215,8 +216,8 @@ group("vmguards", "Backend/Impact/GuardedEffects", [
     ("nativeRead ty name", "nativeRead ty (if ty == .native then \"_noctium_\" ++ name else name)", None, "StoredValues"),
     ("priorGuards ++ List.replicate added (some condition)", "List.replicate added (some condition) ++ priorGuards", "pure {result with activityGuards := «HERE»}\n  | some condition, .requireContractCaller .. | some condition, .readCaller .. =>"),
     ("native activity guard schedule", "effect guard metadata", None, "Validation"),
-    ("read.components.isEmpty != read.schema.isNone", "false", "if «HERE» then\n        throw \"native composite read schema/component metadata mismatch\"", "Validation"),
-    ("uniqueNames (read.components.map Prod.fst)", "true", "unless «HERE» do\n          throw \"duplicate native composite read field binding\"", "Validation"),
+    ("read.components.isEmpty != read.schema.isNone", "false", "if «HERE» then\n        throw", "Validation"),
+    ("uniqueNames (read.components.map Prod.fst)", "true", "unless «HERE» do\n          throw", "Validation"),
 ], "ImpactEffectBoundaries")
 group("vmgas", "Backend/Impact/FieldGroups", [
     ("[.native 0x30], ", "", "[«HERE»indexPathFields slot false keys, [.native 0x04],\n        [.native 0x0c] ++ (Aligned.counter value).fields]"),
