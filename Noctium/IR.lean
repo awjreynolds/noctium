@@ -2526,7 +2526,16 @@ def Effect.writeTarget : Effect → Option String
     .merkleTreeReset state | .merkleTreeResetHistory state |
     .merkleTreeInsertHashAt state .. | .merkleTreeInsertHashIndexAt state .. |
     .merkleTreeResetAt state .. | .merkleTreeResetHistoryAt state .. => some state
-  | _ => none
+  | .readCell .. | .readMap .. | .readMember .. | .readPath .. | .memberPath .. |
+    .memberRecordSet .. | .readRecordMap .. | .readRecordMapComposite .. |
+    .memberRecordMap .. | .readCompositePath .. | .mapIsEmpty .. | .mapSize .. |
+    .counterRead .. | .counterLessThan .. | .listLength .. | .listHead .. |
+    .merkleTreeIsFull .. | .merkleTreeCheckRoot .. | .merkleTreeIsFullAt .. |
+    .merkleTreeCheckRootAt .. | .readContractAddress .. | .readCaller .. |
+    .readTokenBalance .. | .blockTimeCompare .. | .require .. | .requireAbsent .. |
+    .requireContractCaller .. | .checkpoint | .emitEvent .. | .claimContractCall .. |
+    .claimShielded .. | .mintShielded .. | .mintUnshielded .. | .incUnshieldedInputs .. |
+    .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. | .shielded .. => none
 
 /-- Preserve first constraint diagnostic and source span in list order. -/
 def validateConstraints (caps : Capabilities) (env : TypeEnv) (span : SourceSpan) :

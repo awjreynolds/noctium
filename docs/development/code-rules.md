@@ -45,6 +45,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `excuse` | "for now", "not yet", TODO and the like in documentation or a reason | the gap stays open |
 | `unproved` | `sorry`, `admit`, `axiom`, `native_decide`, `bv_decide`, no kernel check | a claim that nobody proved |
 | `outside-kernel` | `partial`, `unsafe`, `implemented_by`, `extern` in `Noctium/` and `proofs/` | no theorem covers what runs |
+| `silent-default` | a catch-all such as `\| _ =>` in a function that `COMPLETE_MATCHES` in `scripts/code_rules/lean.py` lists, or a listed function that is gone | a new effect gets an answer that nobody chose |
 | `proof-budget` | more `maxHeartbeats`, counted in thousands per file. No limit counts as 1,000,000 | proofs get slower until nobody runs them |
 | `suppressed-check` | `allow` without a reason, `noqa`, `@ts-ignore`, `any`, `linter.* false`, `ast-grep-ignore` | a tool stops looking |
 | `swallowed-error` | an unused `Result`, `\|\| true`, `set +e`, an empty `catch`, a broad `except`, `continue-on-error` | a failure looks like success |
@@ -147,6 +148,7 @@ uv run --project scripts/code_rules python -B tests/test_code_rules.py
 - A public item can still carry a poor text. The word list finds only common excuses.
 - `let _ = call()` counts for every call, because the check does not know the types.
 - `startedBy` in `docs/compatibility/runtime-suites.json` names the program or live recipe that starts a test on a node. `check-runtime-suites.py` refuses a file that does not name the test, or names it only in a comment or a skip list. The check reads the text and does not see whether the program uses the name. It also does not show that a run passed. See the receipt of the run.
+- `silent-default` reads only the listed functions, and does not see a catch-all inside a tuple of patterns. A match on syntax always needs one. `tests/SyntaxFormCoverage.lean` compares the forms of the parser with those that each syntax function names.
 - `unrun-test` reads the crates in the `runtime/` workspace. Rust tests elsewhere, as in `scripts/proofs/native/`, are not counted.
 - `ledger-name` reads the test function only. A fake ledger behind a helper function does not show.
 - `either-outcome` does not know that an earlier line checked the result. Use `match` with both outcomes there.

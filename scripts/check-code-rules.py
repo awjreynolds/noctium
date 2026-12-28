@@ -41,6 +41,7 @@ RULES = {
     "positioned-name": "Keep source positions out of generated names. Use a fresh binder.",
     "unproved": "The kernel did not check this claim. Prove it.",
     "outside-kernel": "No theorem can say what this code does. Write a total definition.",
+    "silent-default": "A new form gets this answer unseen. Name every form of the match.",
     "proof-budget": "Thousands of heartbeats. Split the proof instead of raising the limit.",
     "suppressed-check": "Repair what the tool reports, or give the reason in the tool's own field.",
     "swallowed-error": "A failure here looks like success. Handle it or let it stop the run.",
