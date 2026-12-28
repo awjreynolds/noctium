@@ -101,28 +101,30 @@ class InternalModules(unittest.TestCase):
                     [hit[:3] for hit in found], [("internal-reach", "Noctium/Core/Row.lean", 2)]
                 )
 
-    def test_the_planned_folder_of_the_lowering_is_guarded(self):
+    def test_every_listed_folder_is_guarded(self):
         listed = json.loads((ROOT / LISTED).read_text())
-        front, part = "Noctium/Backend/Zkir.lean", "Noctium/Backend/Zkir/Bytes.lean"
-        helper = "namespace Noctium.Backend.Zkir.Internal\ndef packBytes := 1\n"
-        sources = {front: "import Noctium.Backend.Zkir.Bytes\n", part: helper}
-        outside = "Noctium/Verification/ReusePacking.lean"
+        sources = {}
+        for module in listed:
+            path = module.replace(".", "/")
+            sources[f"{path}.lean"] = f"import {module}.Part\n"
+            sources[f"{path}/Part.lean"] = f"namespace {module}.Internal\ndef helper := 1\n"
+            for user in listed[module]["users"]:
+                sources[f"{user.replace('.', '/')}.lean"] = f"import {module}.Part\n"
         self.assertEqual(self.found(sources, listed), [])
-        for text in (
-            "import Noctium.Backend.Zkir.Bytes\n",
-            "import Noctium.Backend.Zkir open Noctium.Backend.Zkir.Internal (packBytes)\n",
-            "import Noctium.Backend.Zkir open Noctium Backend.Zkir example := Internal.packBytes\n",
-        ):
-            with self.subTest(text):
-                found = self.found({**sources, outside: text}, listed)
-                self.assertEqual([hit[:2] for hit in found], [("internal-reach", outside)])
-                users = {
-                    "Noctium.Backend.Zkir": {
-                        "namespace": "Noctium.Backend.Zkir.Internal",
-                        "users": ["Noctium.Verification.ReusePacking"],
-                    }
-                }
-                self.assertEqual(self.found({**sources, outside: text}, users), [])
+        outside, outside_module = "Noctium/Verification/Outside.lean", "Noctium.Verification.Outside"
+        for module in listed:
+            parent, _, name = module.rpartition(".")
+            for text in (
+                f"import {module}.Part\n",
+                f"import {module} open {module}.Internal (helper)\n",
+                f"import {module} open {parent} {name} example := {name}.Internal.helper\n",
+            ):
+                with self.subTest(text):
+                    found = self.found({**sources, outside: text}, listed)
+                    self.assertEqual({hit[:2] for hit in found}, {("internal-reach", outside)})
+                    entry = {**listed[module], "users": [*listed[module]["users"], outside_module]}
+                    users = {**listed, module: entry}
+                    self.assertEqual(self.found({**sources, outside: text}, users), [])
 
     def test_the_users_of_a_divided_folder_may_only_shrink(self):
         def entry(*users: str) -> dict:
