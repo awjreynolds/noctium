@@ -10,7 +10,7 @@ const notPacked = "not a pack, other files in the directory are unchecked"
 const summary = "Verification report. Recomputed local source, front executable and artifact hashes, theorem dependencies and available tests. This is not an audit or approval. Source proofs cover neither emitted circuits nor ledger execution."
 const warning = "The project's own Lean files and imported packages run during compilation with your user rights. " +
   "They choose the contract, the calls and the source test results. Replay counts come from a separate check of those calls. " +
-  "Theorem facts come from the compiled modules without a fresh kernel check. This command does not contain untrusted code. Read the sources first."
+  "Theorem facts come from the compiled modules without a fresh kernel check. This command is no sandbox for untrusted code. Read the sources first."
 const digest = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex")
 function fail(message: string): never { throw new Error(message) }
 
