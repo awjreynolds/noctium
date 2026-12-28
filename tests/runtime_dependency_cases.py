@@ -50,6 +50,23 @@ class RuntimeDependencies(unittest.TestCase):
             "ObservedInclusion", "ObservedSnapshot", "ProofCache", "Rpc", "ExplicitSeal",
         })
 
+    def test_preparation_dispatch_dependencies(self):
+        sources = DEPENDENCIES.production(Path(__file__).resolve().parents[1] / "runtime/src")
+        prefix = "preparation::cursor::"
+        advance, stack = prefix + "advance", prefix + "stack"
+        families = {"context", "counters", "lists", "maps", "merkle", "reads", "stack", "tokens"}
+        graph = DEPENDENCIES.dependencies(sources)
+        with self.subTest("active families"):
+            self.assertEqual({prefix + name for name in families} - graph[advance], set())
+        with self.subTest("recursive dispatch"):
+            sources[advance] = sources[advance].replace("fn dispatch(", "pub(super) fn dispatch(", 1)
+            sources[stack] = sources[stack].replace(
+                "Ok(Op::Dup { n: 0 })", "super::advance::dispatch(self, &crate::plan::Instruction::Dup)", 1
+            )
+            cycles = DEPENDENCIES.cyclic_edges(DEPENDENCIES.dependencies(sources))
+            self.assertIn((stack, advance), cycles)
+            self.assertIn((advance, stack), cycles)
+
     def graph(self, **changed: str) -> dict:
         with tempfile.TemporaryDirectory() as folder:
             for name, text in (MODULES | changed).items():

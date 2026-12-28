@@ -19,7 +19,7 @@ Noctium/Backend/OperationJson.lean#operationJsonBare
 Noctium/Backend/OperationJson.lean#nativeOperationsJson
 Noctium/Backend/PlanJson.lean#nativePlanJsonChecked
 Noctium/Compiler.lean#compileArtifacts
-runtime/src/preparation/advance.rs#execute_next
-runtime/src/preparation/finish.rs#finish
+runtime/src/preparation/cursor/advance.rs#execute_next
+runtime/src/preparation/cursor/finish.rs#finish
 runtime/src/witness_execution.rs#advance
 runtime/src/proof/proving.rs#verify_service_response

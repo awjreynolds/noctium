@@ -2,7 +2,7 @@
 
 The runtime has 144 modules without tests. A module may use its own layer and the layers below it. This page puts each module in one layer and names every edge that lay on a cycle, its cause and the move that removes it. Counts are of 28 December 2026, on the branch of Night 224. Delete the lists of edges when the last one is gone.
 
-`tests/test_code_rules.py` compares the edges on a cycle with [runtime-cycles.json](../../scripts/code_rules/runtime-cycles.json). A new edge fails. An edge that left the cycle and still stands in the list fails too, so the list only shrinks.
+`tests/test_code_rules.py` rejects every cycle in the production module graph. Nights 222 and 223 removed the last four edges on cycles. The counts below describe the earlier analysis.
 
 ## Result
 

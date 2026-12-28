@@ -38,7 +38,7 @@ Next read proofs/ConfidentialTokenRegisterNative.lean, then ConfidentialTokenNat
 
 ## 6. Check the runtime and the observer, about 300 lines
 
-Under runtime/src read witness_execution.rs at advance and prepare_proof. Trace the wallet replies through control/session/exchange.rs. Inspect execute_next in preparation/advance.rs, especially IndexPath, PushFields and Insert. The native depth is 2 + 1 − 1. Op::Ins uses n = 2 and cached = false. In preparation/finish.rs, context.query applies the program to the supplied ledger context. Compare the resulting balance record, pending record and untouched supply. A query result gives no finality evidence.
+Under runtime/src read witness_execution.rs at advance and prepare_proof. Trace the wallet replies through control/session/exchange.rs. Inspect execute_next in preparation/cursor/advance.rs, then index_path, push_fields and insert_value in preparation/cursor/stack.rs. The native depth is 2 + 1 − 1. Op::Ins uses n = 2 and cached = false. In preparation/cursor/finish.rs, context.query applies the program to the supplied ledger context. Compare the resulting balance record, pending record and untouched supply. A query result gives no finality evidence.
 
 Read preparation.rs at check for the communication commitment and activity schedule. In proof/proving.rs follow checked_prove into verify_service_response. Swap the key or statement. Verification must fail. Separately inspect proof/service.rs at private_proof_wire_payload. Sending the preimage to a service reveals witness material even if every proof verifies. Inspect host requests, errors and logs before making any privacy claim.
 
