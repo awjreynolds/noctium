@@ -107,62 +107,84 @@ fn needs_prefix(instruction: &Instruction) -> bool {
 
 fn dispatch(step: &mut Operation<'_>, instruction: &Instruction) -> Result<NativeOp> {
     macro_rules! operations {
-        ($($variant:ident $( { $($field:ident),+ } )? => $handler:ident),+ $(,)?) => {
+        ($($variant:ident $({$($field:ident),+})? => $call:expr,)+) => {
             match instruction {
+                $(Instruction::$variant $({$($field),+})? => $call,)+
                 Instruction::Guarded { .. } => bail!("nested guarded native operation is unsupported"),
-                $(Instruction::$variant $( { $($field),+ } )? => step.$handler($($($field),+)?)),+
             }
         };
     }
     operations! {
-        Dup => dup,
-        Checkpoint => checkpoint,
-        Index { slot, push_path, key } => index,
-        IndexPath { slot, push_path, keys } => index_path,
-        IndexRecordPath { slot, schema, expressions, keys } => index_record_path,
-        New => new_value,
-        Push { storage, expression, alignment } => push_value,
-        PushFields { storage, expressions, schema } => push_fields,
-        Popeq { expression, alignment } => popeq,
-        PopeqFields { expressions, schema } => popeq_fields,
-        Member => member,
-        Insert { n } => insert_value,
-        ListLength { slot, keys, expression } => list_length,
-        MapSize { slot, keys, expression } => map_size,
-        MapIsEmpty { slot, keys, destination } => map_is_empty,
-        MerkleTreeIsFull { slot, keys, depth, destination } => merkle_tree_is_full,
-        MerkleTreeCheckRoot { slot, keys, depth, expected, destination } => merkle_tree_check_root,
-        MerkleTreeInsertHash { slot, keys, depth, hash } => merkle_tree_insert_hash,
-        MerkleTreeInsertHashIndex { slot, keys, depth, hash, index } => merkle_tree_insert_hash_index,
-        MerkleTreeReset { slot, keys, depth, empty_history } => merkle_tree_reset,
-        MerkleTreeResetHistory { slot, keys, depth } => merkle_tree_reset_history,
-        ListHead { slot, keys, schema, expressions } => list_head,
-        ListPushFront { slot, keys, schema, expressions } => list_push_front,
-        ListPopFront { slot, keys } => list_pop_front,
-        MapRemove { slot, keys } => map_remove,
-        MapRemoveRecord { slot, keys, schema, expressions } => map_remove_record,
-        ListReset { slot, keys } => list_reset,
-        AddImmediate { amount } => add_immediate,
-        SubImmediate { amount } => sub_immediate,
-        ClaimContractCall { address, entry_point_hash, commitment } => claim_contract_call,
-        ClaimShielded { kind, digest } => claim_shielded,
-        MintShielded { domain, amount } => mint_shielded,
-        MintUnshielded { domain, amount } => mint_unshielded,
-        IncUnshieldedOutputs { color, amount, is_unshielded } => inc_unshielded_outputs,
-        IncUnshieldedInputs { color, amount, is_unshielded } => inc_unshielded_inputs,
-        ClaimUnshieldedCoinSpend { color, amount, is_unshielded, is_contract, recipient } => claim_unshielded_coin_spend,
-        ReceiveShielded { nonce, color, amount, commitment } => receive_shielded,
-        SpendShieldedInput { nonce, color, amount, nullifier } => spend_shielded_input,
-        OutputShielded { nonce, color, amount, is_contract, recipient, commitment } => output_shielded,
-        RequireContractCaller { address } => require_contract_caller,
-        ReadCaller { present, is_contract, contract_address, user_address } => read_caller,
-        ReadContractAddress { destination } => read_contract_address,
-        ReadTokenBalance { destination, color, is_unshielded, comparison } => read_token_balance,
-        EmitEvent { tag, payload } => emit_event,
-        BlockTimeCompare { destination, before, deadline } => block_time_compare,
-        NumberedInsert { slot, key, advance } => numbered_insert,
-        CounterRaiseTo { slot, keys, threshold } => counter_raise_to,
-        CounterLowerTo { slot, keys, threshold } => counter_lower_to,
-        CounterLessThan { slot, keys, threshold, destination } => counter_less_than,
+        Dup => step.dup(),
+        Checkpoint => step.checkpoint(),
+        Index { slot, push_path, key } => step.index(slot, push_path, key),
+        IndexPath { slot, push_path, keys } => step.index_path(slot, push_path, keys),
+        IndexRecordPath { slot, schema, expressions, keys } =>
+            step.index_record_path(slot, schema, expressions, keys),
+        New => step.new_value(),
+        Push { storage, expression, alignment } => step.push_value(storage, expression, alignment),
+        PushFields { storage, expressions, schema } =>
+            step.push_fields(storage, expressions, schema),
+        Popeq { expression, alignment } => step.popeq(expression, alignment),
+        PopeqFields { expressions, schema } => step.popeq_fields(expressions, schema),
+        Member => step.member(),
+        Insert { n } => step.insert_value(n),
+        ListLength { slot, keys, expression } => step.list_length(slot, keys, expression),
+        MapSize { slot, keys, expression } => step.map_size(slot, keys, expression),
+        MapIsEmpty { slot, keys, destination } => step.map_is_empty(slot, keys, destination),
+        MerkleTreeIsFull { slot, keys, depth, destination } =>
+            step.merkle_tree_is_full(slot, keys, depth, destination),
+        MerkleTreeCheckRoot { slot, keys, depth, expected, destination } =>
+            step.merkle_tree_check_root(slot, keys, depth, expected, destination),
+        MerkleTreeInsertHash { slot, keys, depth, hash } =>
+            step.merkle_tree_insert_hash(slot, keys, depth, hash),
+        MerkleTreeInsertHashIndex { slot, keys, depth, hash, index } =>
+            step.merkle_tree_insert_hash_index(slot, keys, depth, hash, index),
+        MerkleTreeReset { slot, keys, depth, empty_history } =>
+            step.merkle_tree_reset(slot, keys, depth, empty_history),
+        MerkleTreeResetHistory { slot, keys, depth } =>
+            step.merkle_tree_reset_history(slot, keys, depth),
+        ListHead { slot, keys, schema, expressions } =>
+            step.list_head(slot, keys, schema, expressions),
+        ListPushFront { slot, keys, schema, expressions } =>
+            step.list_push_front(slot, keys, schema, expressions),
+        ListPopFront { slot, keys } => step.list_pop_front(slot, keys),
+        MapRemove { slot, keys } => step.map_remove(slot, keys),
+        MapRemoveRecord { slot, keys, schema, expressions } =>
+            step.map_remove_record(slot, keys, schema, expressions),
+        ListReset { slot, keys } => step.list_reset(slot, keys),
+        AddImmediate { amount } => step.add_immediate(amount),
+        SubImmediate { amount } => step.sub_immediate(amount),
+        ClaimContractCall { address, entry_point_hash, commitment } =>
+            step.claim_contract_call(address, entry_point_hash, commitment),
+        ClaimShielded { kind, digest } => step.claim_shielded(kind, digest),
+        MintShielded { domain, amount } => step.mint_shielded(domain, amount),
+        MintUnshielded { domain, amount } => step.mint_unshielded(domain, amount),
+        IncUnshieldedOutputs { color, amount, is_unshielded } =>
+            step.inc_unshielded_outputs(color, amount, is_unshielded),
+        IncUnshieldedInputs { color, amount, is_unshielded } =>
+            step.inc_unshielded_inputs(color, amount, is_unshielded),
+        ClaimUnshieldedCoinSpend { color, amount, is_unshielded, is_contract, recipient } =>
+            step.claim_unshielded_coin_spend(color, amount, is_unshielded, is_contract, recipient),
+        ReceiveShielded { nonce, color, amount, commitment } =>
+            step.receive_shielded(nonce, color, amount, commitment),
+        SpendShieldedInput { nonce, color, amount, nullifier } =>
+            step.spend_shielded_input(nonce, color, amount, nullifier),
+        OutputShielded { nonce, color, amount, is_contract, recipient, commitment } =>
+            step.output_shielded(nonce, color, amount, is_contract, recipient, commitment),
+        RequireContractCaller { address } => step.require_contract_caller(address),
+        ReadCaller { present, is_contract, contract_address, user_address } =>
+            step.read_caller(present, is_contract, contract_address, user_address),
+        ReadContractAddress { destination } => step.read_contract_address(destination),
+        ReadTokenBalance { destination, color, is_unshielded, comparison } =>
+            step.read_token_balance(destination, color, is_unshielded, comparison),
+        EmitEvent { tag, payload } => step.emit_event(tag, payload),
+        BlockTimeCompare { destination, before, deadline } =>
+            step.block_time_compare(destination, before, deadline),
+        NumberedInsert { slot, key, advance } => step.numbered_insert(slot, key, advance),
+        CounterRaiseTo { slot, keys, threshold } => step.counter_raise_to(slot, keys, threshold),
+        CounterLowerTo { slot, keys, threshold } => step.counter_lower_to(slot, keys, threshold),
+        CounterLessThan { slot, keys, threshold, destination } =>
+            step.counter_less_than(slot, keys, threshold, destination),
     }
 }

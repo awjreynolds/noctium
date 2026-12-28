@@ -1,16 +1,21 @@
 use super::{PreparationCursor, PreparationStep};
 use crate::plan::Plan;
+use crate::primitives::{Db, field_value};
 use crate::sha256::digest;
 use crate::value::byte_projection_bindings;
+use base_crypto::fab::AlignedValue;
 use base_crypto::hash::HashOutput;
 use coin_structure::coin::{Info, Nonce, PublicAddress, ShieldedTokenType};
 use coin_structure::contract::ContractAddress;
 use coin_structure::transfer::{Recipient, SenderEvidence};
 use ledger::structure::INITIAL_PARAMETERS;
 use onchain_runtime::context::QueryContext;
+use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use std::fmt::Write;
+use storage::arena::Sp;
+use transient_crypto::curve::Fr;
 
 fn record_schema() -> Json {
     json!({"id":"Trace.Pair","fields":[{"name":"a","type":"Native"},{"name":"b","type":"Bool"}]})
@@ -140,6 +145,12 @@ fn reads(name: &str) -> Vec<Json> {
 fn program(mut op: Json, guard: Option<bool>, invalid: bool) -> Plan {
     let name = op["op"].as_str().unwrap().to_owned();
     let mut operations = match name.as_str() {
+        "pushFields" if !invalid => {
+            vec![json!({"op":"indexPath","slot":6,"pushPath":false,"keys":[]})]
+        }
+        "popeqFields" if !invalid => {
+            vec![json!({"op":"indexPath","slot":5,"pushPath":false,"keys":[]})]
+        }
         "popeq" | "addImmediate" | "subImmediate" => {
             vec![json!({"op":"index","slot":0,"pushPath":false})]
         }
@@ -166,6 +177,13 @@ fn program(mut op: Json, guard: Option<bool>, invalid: bool) -> Plan {
             reads.push(json!({"name":"extra","type":"Bool"}));
         }
     }
+    let record_map = !invalid && name == "indexRecordPath";
+
+    operations.push(op);
+    if record_map {
+        reads.push(json!({"name":"r","type":"Native"}));
+        operations.push(json!({"op":"popeq","expression":reference("r"),"alignment":"field"}));
+    }
     if let Some(active) = guard {
         let condition = if invalid {
             reference("missing_guard")
@@ -175,9 +193,24 @@ fn program(mut op: Json, guard: Option<bool>, invalid: bool) -> Plan {
         for read in &mut reads {
             read["guard"] = condition.clone();
         }
-        op = json!({"op":"guarded","guard":condition,"operation":op});
+        let first = if !invalid
+            && matches!(
+                name.as_str(),
+                "pushFields" | "popeqFields" | "indexRecordPath"
+            ) {
+            0
+        } else {
+            operations.len() - 1
+        };
+        for operation in &mut operations[first..] {
+            *operation = json!({"op":"guarded","guard":condition,"operation":operation});
+        }
     }
-    operations.push(op);
+    let keys = if record_map {
+        json!({"map":[{"composite":record_schema()},{"scalar":"Native"}]})
+    } else {
+        json!({"set":{"composite":record_schema()}})
+    };
     serde_json::from_value(json!({
         "target":crate::profile::NAME,"targetProfile":crate::profile::target_json(),"schemaVersion":2,"entrypoint":"trace","operations":operations,"reads":reads,
         "circuit":{"inputs":[],"sharedBindings":[],"outputs":[]},
@@ -188,12 +221,12 @@ fn program(mut op: Json, guard: Option<bool>, invalid: bool) -> Plan {
             {"name":"tree","kind":{"merkleTree":2,"historic":true}},
             {"name":"set","kind":{"tree":{"numberedSet":"Native"}}},
             {"name":"pair","kind":{"tree":{"composite":record_schema()}}},
-            {"name":"keys","kind":{"tree":{"set":{"composite":record_schema()}}}}
+            {"name":"keys","kind":{"tree":keys}}
         ]
     })).unwrap()
 }
 
-fn trace(mut plan: Plan) -> anyhow::Result<(String, bool)> {
+fn initial_state(plan: &Plan) -> anyhow::Result<ChargedState<Db>> {
     let config = BTreeMap::from([
         ("counter".into(), json!("4")),
         ("pair".into(), json!({"a":"6","b":true})),
@@ -203,11 +236,30 @@ fn trace(mut plan: Plan) -> anyhow::Result<(String, bool)> {
         ("set".into(), json!([])),
         ("keys".into(), json!([])),
     ]);
-    let state = crate::create_state(&plan, &config)?;
+    let state = crate::create_state(plan, &config)?;
+    if plan.state[6].kind["tree"].get("map").is_none() {
+        return Ok(state);
+    }
+    let StateValue::Array(root) = state.get_ref() else {
+        anyhow::bail!("expected root array")
+    };
+    let Some(StateValue::Map(map)) = root.get(6) else {
+        anyhow::bail!("expected record Map")
+    };
+    let key = AlignedValue::concat([field_value(Fr::from(7u64)), AlignedValue::from(true)].iter());
+    let value = StateValue::Cell(Sp::new(field_value(Fr::from(42u64))));
+    let seeded = StateValue::Map(map.insert(key, value));
+    Ok(ChargedState::new(StateValue::Array(
+        root.insert(6, seeded).unwrap(),
+    )))
+}
+
+fn trace(mut plan: Plan, invalid: bool) -> anyhow::Result<(String, bool)> {
+    let state = initial_state(&plan)?;
     let address = ContractAddress::default();
     let mut context = QueryContext::new(state, address);
     context.call_context.caller = Some(PublicAddress::Contract(address));
-    let operations = std::mem::take(&mut plan.operations);
+    let isolated = invalid.then(|| std::mem::take(&mut plan.operations));
     let mut c = PreparationCursor::from_context(
         &plan,
         &BTreeMap::new(),
@@ -215,7 +267,9 @@ fn trace(mut plan: Plan) -> anyhow::Result<(String, bool)> {
         &INITIAL_PARAMETERS,
         true,
     )?;
-    c.plan.operations = operations;
+    if let Some(operations) = isolated {
+        c.plan.operations = operations;
+    }
     let mut log = String::new();
     for _ in 0..=c.plan.operations.len() {
         let step = c.step().map_err(|e| format!("{e:#}"));
@@ -242,7 +296,13 @@ fn trace(mut plan: Plan) -> anyhow::Result<(String, bool)> {
         )?;
         match step {
             Ok(PreparationStep::Operation { .. }) => (),
-            Ok(PreparationStep::Complete) => return Ok((log, true)),
+            Ok(PreparationStep::Complete) => {
+                if plan.state[6].kind["tree"].get("map").is_some() {
+                    let expected = if c.program.is_empty() { 0u64 } else { 42u64 };
+                    assert_eq!(c.env["r"], crate::Value::Native(Fr::from(expected)));
+                }
+                return Ok((log, true));
+            }
             Err(_) => {
                 writeln!(log, "{}", c.step().unwrap_err())?;
                 return Ok((log, false));
@@ -265,7 +325,8 @@ fn generated_preparation_records() -> anyhow::Result<()> {
             ("invalid", None, true),
             ("bad_guard", Some(true), true),
         ] {
-            let (log, ok) = trace(program(op.clone(), guard, invalid))?;
+            let (log, ok) = trace(program(op.clone(), guard, invalid), invalid)
+                .map_err(|e| e.context(format!("{name} {mode}")))?;
             let actual = format!("{name} {mode} {}", digest(log.as_bytes()));
             assert_eq!(
                 expected.next(),
@@ -275,6 +336,7 @@ fn generated_preparation_records() -> anyhow::Result<()> {
             assert_ne!(ok, invalid, "{name} {mode} {log}");
         }
     }
+
     assert_eq!(expected.next(), None);
     Ok(())
 }
