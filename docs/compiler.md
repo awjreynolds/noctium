@@ -19,7 +19,7 @@ The compiler does not run this check today. A script runs it.
 | 2. Validate | [IR.lean](../Noctium/IR.lean), [Disclosure.lean](../Noctium/Disclosure.lean) | Tested | No general theorem says that an accepted contract leaks nothing. |
 | 3. Prune | [Passes.lean](../Noctium/Passes.lean) | Proved | [`pruneEntrypoint_run`](../Noctium/Passes.lean) covers every entrypoint. |
 | 4. Lower the effects | [Impact.lean](../Noctium/Backend/Impact.lean) | Tested | Theorems cover the plans of some token calls. None covers every plan. |
-| 5. Lower the circuit | [Zkir.lean](../Noctium/Backend/Zkir.lean) | Checked after | Only for the [listed effects](compatibility/compositions.md#state-effects). The check has no rule for `<`, `<=`, `boolNot`, `boolOr` or `boolXor`. |
+| 5. Lower the circuit | [Zkir.lean](../Noctium/Backend/Zkir.lean) | Checked after | Only for the [listed effects](compatibility/compositions.md#state-effects). |
 | 6. Remove repeats | [RangeDedup.lean](../Noctium/Backend/RangeDedup.lean) | Proved | [Two theorems](development/zkir-optimization-readiness.md#readiness-by-rewrite) cover circuits whose rows decode as scalar instructions. Curve and byte rows need one more check. |
 | 7. Gate and print | [NativeProducer.lean](../Noctium/Backend/NativeProducer.lean), [Compiler.lean](../Noctium/Compiler.lean) | Tested | The gate runs on every circuit. No theorem says that it refuses every wrong circuit. It sees the rows before they are printed. |
 | 8. Print | [Compiler.lean](../Noctium/Compiler.lean) | Tested | The whole-call check does not read the plan file. |

@@ -67,7 +67,9 @@ private def negatedOrder (steps : List Step) (g : String) : Option String :=
 private def sameOrder (steps : List Step) (t : String) : Option String :=
   steps.findSome? fun
     | .base (.shared (.scalar (.lessThan a b k d))) =>
-      if d = t then wire steps fun n => instr (.lessThan a b k n) else none
+      if d = t ∧ within steps a k ∧ within steps b k then
+        wire steps fun n => instr (.lessThan a b k n)
+      else none
     | _ => none
 
 private def candidateGuard (steps : List Step) (g : String) : String :=
@@ -91,22 +93,28 @@ private def shareGuard (steps : List Step) : Step → Step
 def shareGuards (steps : List Step) := steps.map (shareGuard steps)
 
 private theorem commonGuard_value {steps : List Step} {w : Witness} {ctx : EvalContext}
-    {hash : Hash} {streams : InputStreams} (g : String)
-    (ok : Satisfies ctx hash steps w streams ∨ Satisfies ctx hash (shareGuards steps) w streams) :
+    {hash : Hash} (g : String)
+    (ok : (∀ s ∈ steps, Holds ctx hash w s) ∨ ∀ s ∈ shareGuards steps, Holds ctx hash w s) :
     w.native (commonGuard steps g) = w.native g := by
-  have fixed {s : Step} (mem : s ∈ steps) (same : shareGuard steps s = s) :
-      Holds ctx hash w s ∧ Tested w s := by
-    rcases ok with h | h
-    · exact ⟨h.constraints s mem, h.tested s mem⟩
-    · have inside := List.mem_map.mpr ⟨s, mem, same⟩
-      exact ⟨h.constraints s inside, h.tested s inside⟩
-  have lt {a b : Operand} {k : Nat} {d : String} (mem : instr (.lessThan a b k d) ∈ steps) :
+  have fixed {s : Step} (mem : s ∈ steps) (same : shareGuard steps s = s) : Holds ctx hash w s :=
+    ok.elim (· s mem) (· s (List.mem_map.mpr ⟨s, mem, same⟩))
+  have narrow {a : Operand} {k : Nat} (known : within steps a k = Bool.true) :
+      (a.read w.native).val < 2 ^ k := by
+    unfold within at known
+    split at known
+    · exact of_decide_eq_true known
+    · obtain ⟨s, mem, known⟩ := List.any_eq_true.mp known
+      split at known <;> try contradiction
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at known
+      obtain ⟨rfl, small⟩ := known
+      exact Nat.lt_of_lt_of_le (fixed mem rfl) (Nat.pow_le_pow_right (by decide) small)
+  have lt {a b : Operand} {k : Nat} {d : String} (mem : instr (.lessThan a b k d) ∈ steps)
+      (left : within steps a k = Bool.true) (right : within steps b k = Bool.true) :
       w.native d = bit (decide ((a.read w.native).val < (b.read w.native).val)) :=
-    let h := fixed mem rfl
-    h.1 h.2.1 h.2.2
+    fixed mem rfl (narrow left) (narrow right)
   have eq {t d : String}
       (mem : instr (.testEq (.reference t) (.immediate zero) d) ∈ steps) :
-      w.native d = bit (decide (w.native t = zero)) := (fixed mem rfl).1
+      w.native d = bit (decide (w.native t = zero)) := fixed mem rfl
   unfold commonGuard
   dsimp only
   split
@@ -128,15 +136,18 @@ private theorem commonGuard_value {steps : List Step} {w : Witness} {ctx : EvalC
     obtain ⟨r, inside, matched⟩ := List.exists_of_findSome?_eq_some same
     split at matched <;> try contradiction
     split at matched <;> try contradiction
-    rename_i sameName
-    subst sameName
+    rename_i known
+    obtain ⟨rfl, left, right⟩ := known
     change w.native n = _
-    rw [eq (wire_mem found), eq mem, lt (wire_mem matched), lt inside]
+    rw [eq (wire_mem found), eq mem, lt (wire_mem matched) left right, lt inside left right]
 
-theorem shareGuards_exact {steps : List Step} {w : Witness} {ctx : EvalContext}
-    {hash : Hash} {streams : InputStreams}
-    (ok : Satisfies ctx hash steps w streams ∨ Satisfies ctx hash (shareGuards steps) w streams) :
-    Satisfies ctx hash steps w streams ∧ Satisfies ctx hash (shareGuards steps) w streams ∧
+/-- Sharing keeps the constraints, the tests, the transcripts, the instructions and the returned
+wires. The constraints of either list are enough; no test of the VM is assumed. -/
+theorem shareGuards_rows {steps : List Step} {w : Witness} {ctx : EvalContext} {hash : Hash}
+    (ok : (∀ s ∈ steps, Holds ctx hash w s) ∨ ∀ s ∈ shareGuards steps, Holds ctx hash w s) :
+    ((∀ s ∈ steps, Holds ctx hash w s) ∧ ∀ s ∈ shareGuards steps, Holds ctx hash w s) ∧
+      ((∀ s ∈ shareGuards steps, Tested w s) ↔ ∀ s ∈ steps, Tested w s) ∧
+      (∀ v, inputNames v (shareGuards steps) = inputNames v steps) ∧
       published w (shareGuards steps) = published w steps ∧
       returnRow (shareGuards steps) = returnRow steps := by
   have same (s : Step) :
@@ -164,23 +175,11 @@ theorem shareGuards_exact {steps : List Step} {w : Witness} {ctx : EvalContext}
     generalize he : shareGuard steps s = r
     unfold shareGuard at he
     split at he <;> subst r <;> rfl
-  have both : Satisfies ctx hash steps w streams ↔ Satisfies ctx hash (shareGuards steps) w streams := by
-    constructor
-    · intro h
-      refine ⟨h.modulus, ?_, ?_, by rw [names]; exact h.publicInputs,
-        by rw [names]; exact h.privateInputs⟩
-      · intro s inside
-        obtain ⟨r, mem, rfl⟩ := List.mem_map.mp inside
-        exact (same r).1.mpr (h.constraints _ mem)
-      · intro s inside
-        obtain ⟨r, mem, rfl⟩ := List.mem_map.mp inside
-        exact (same r).2.1.mpr (h.tested _ mem)
-    · intro h
-      exact ⟨h.modulus, fun s mem => (same s).1.mp (h.constraints _ (List.mem_map_of_mem mem)),
-        fun s mem => (same s).2.1.mp (h.tested _ (List.mem_map_of_mem mem)),
-        by rw [← names]; exact h.publicInputs, by rw [← names]; exact h.privateInputs⟩
-  have raw := ok.elim id both.mpr
-  refine ⟨raw, both.mp raw, ?_, ?_⟩
+  refine ⟨?_, ?_, names, ?_, ?_⟩
+  · have both : (∀ s ∈ shareGuards steps, Holds ctx hash w s) ↔ ∀ s ∈ steps, Holds ctx hash w s :=
+      List.forall_mem_map.trans (forall₂_congr fun s _ => (same s).1)
+    exact ok.elim (fun h => ⟨h, both.mpr h⟩) fun h => ⟨both.mp h, h⟩
+  · exact List.forall_mem_map.trans (forall₂_congr fun s _ => (same s).2.1)
   · unfold shareGuards published
     rw [List.filterMap_filterMap, List.filterMap_filterMap, List.filterMap_map]
     congr 1
@@ -193,6 +192,20 @@ theorem shareGuards_exact {steps : List Step} {w : Witness} {ctx : EvalContext}
     generalize he : shareGuard steps s = r
     unfold shareGuard at he
     split at he <;> subst r <;> rfl
+
+theorem shareGuards_exact {steps : List Step} {w : Witness} {ctx : EvalContext}
+    {hash : Hash} {streams : InputStreams}
+    (ok : Satisfies ctx hash steps w streams ∨ Satisfies ctx hash (shareGuards steps) w streams) :
+    Satisfies ctx hash steps w streams ∧ Satisfies ctx hash (shareGuards steps) w streams ∧
+      published w (shareGuards steps) = published w steps ∧
+      returnRow (shareGuards steps) = returnRow steps := by
+  obtain ⟨⟨raw, shared⟩, tests, names, pub, ret⟩ :=
+    shareGuards_rows (hash := hash) (ok.imp (·.constraints) (·.constraints))
+  rcases ok with h | h
+  · exact ⟨h, ⟨h.modulus, shared, tests.mpr h.tested, by rw [names]; exact h.publicInputs,
+      by rw [names]; exact h.privateInputs⟩, pub, ret⟩
+  · exact ⟨⟨h.modulus, raw, tests.mp h.tested, by rw [← names]; exact h.publicInputs,
+      by rw [← names]; exact h.privateInputs⟩, h, pub, ret⟩
 
 def circuitRows (bytes : ArtifactBytes.Bytes) : Except String (List Step) :=
   (unsharedRows bytes).map shareGuards

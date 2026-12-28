@@ -60,7 +60,7 @@ The folder `build/bounded` then holds the circuits, the ledger plan and a list o
 
 ## Limits
 
-- The whole-call check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects). Comparisons with `<` and `<=` are not in it.
+- The whole-call check covers a [listed set of operations](docs/compatibility/compositions.md#state-effects).
 - The main theorem is about our model of the ledger, which leaves out [gas and the stack limit](docs/trust.md#our-models-of-midnight).
 - Nothing proves that the typed contract says what the text says.
 - Midnight's prover, hash functions and ledger are assumed to work.

@@ -264,7 +264,7 @@ def trust_errors(root):
     }
     cargo = (root / "runtime/Cargo.toml").read_text()
     read = {
-        "ledger": re.search(r"rs at ([0-9a-f]{7}):", (root / MACHINE).read_text())[1],
+        "ledger": re.search(r"rs at ([0-9a-f]{7})\b", (root / MACHINE).read_text())[1],
         "zkir": re.search(
             r"compared the model with ZKIR [\w.-]+, revision `([0-9a-f]{7})",
             (root / RECORDED_COMPARISON).read_text(),
