@@ -70,6 +70,7 @@
   ["R6-i0", "runtime/src/aggregates/leaves.rs", "7263964e32e83d2f2fd23abd3fa7f4f36b112bf4757aeb4ab2e19a8e62c6d0e6", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/aggregates/limits.rs", "372d0ec004daf4048369bee46710abce7c8415bb0d7c1f3f09f2df774bd3e99c", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/aggregates/merkle.rs", "c0c5b6953539fe33e7d2543c2ffcc4e3194a8300d2a6e798f4ad0795a7e70004", "scripts/proofs/check-sdk-pair-provider.py"],
+  ["R6-i0", "runtime/src/aggregates/projection.rs", "228485f2def43259af70e5e03a3b4985a4eced3f3a8698c02b75ec6805a5cf75", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/aggregates/render.rs", "c2a012ec5a5852ebd3e25669cb9bcbb1cf513845fa5f4e2e0cb278383b41aacb", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/aggregates/returns.rs", "b62a05e4c219be1d43e4f4dd286fe9d768b0997b92f3f288fa98756baebb1bbd", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/aggregates/source.rs", "5c3b00dcfea296f929b3c1f111ada1252548a786818f9bdcd5fec0299de35ee5", "scripts/proofs/check-sdk-pair-provider.py"],
