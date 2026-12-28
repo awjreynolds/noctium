@@ -1026,7 +1026,6 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
     })
 }
 
-/// Read one UInt64 Counter from an authenticated, canonical state snapshot.
 #[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_counter_get(
@@ -1088,8 +1087,6 @@ pub unsafe extern "C" fn noctium_ledger_counter_get(
     })
 }
 
-/// Read one root Cell from an authenticated, canonical state snapshot.
-/// This getter accepts only an empty key path.
 #[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_cell_get(
@@ -1152,7 +1149,6 @@ pub unsafe extern "C" fn noctium_ledger_cell_get(
     })
 }
 
-/// Read the head of a typed List from an authenticated, canonical state snapshot.
 #[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_list_head(
@@ -1209,7 +1205,6 @@ pub unsafe extern "C" fn noctium_ledger_list_head(
     })
 }
 
-/// Read the size of a typed Map, Set, or List from an authenticated, canonical state snapshot.
 #[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_collection_size(
@@ -1299,8 +1294,6 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
     })
 }
 
-/// Look up one value in a typed Map from an authenticated, canonical state snapshot.
-/// Schema 2 plans support only a root Map from Native to Bool.
 #[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_map_lookup(
