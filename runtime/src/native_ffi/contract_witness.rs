@@ -41,7 +41,7 @@ struct ContractWitnessRegistration {
 impl ContractWitnessRegistration {
     fn reserve(state: u64, target: u64) -> Result<Self, i32> {
         registry(|r| {
-            let state_slot = r.contract_states.get(&state).ok_or(INVALID_HANDLE)?;
+            let state_slot = r.contract_state(state).ok_or(INVALID_HANDLE)?;
             if !state_slot.busy || state_slot.current.is_some() {
                 return Err(INVALID_STATE);
             }
@@ -75,7 +75,7 @@ impl ContractWitnessRegistration {
         witness: &mut Option<ContractWitness>,
     ) -> Result<u64, i32> {
         let result = registry(|r| {
-            let state_slot = r.contract_states.get(&state.token).ok_or(INVALID_HANDLE)?;
+            let state_slot = r.contract_state(state.token).ok_or(INVALID_HANDLE)?;
             if !state_slot.busy || state_slot.current.is_some() {
                 return Err(INVALID_STATE);
             }
@@ -86,7 +86,7 @@ impl ContractWitnessRegistration {
             {
                 return Err(INTERNAL);
             }
-            r.contract_states.remove(&state.token);
+            r.remove_contract_state(state.token);
             slot.witness = witness.take();
             slot.busy = false;
             Ok(())

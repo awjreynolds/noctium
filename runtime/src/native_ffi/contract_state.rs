@@ -14,7 +14,7 @@ pub(super) struct ContractStateReservation {
 impl ContractStateReservation {
     pub(super) fn reserve(token: u64) -> Result<Self, i32> {
         registry(|r| {
-            let slot = r.contract_states.get_mut(&token).ok_or(INVALID_HANDLE)?;
+            let slot = r.contract_state_mut(token).ok_or(INVALID_HANDLE)?;
             if slot.busy {
                 return Err(INVALID_STATE);
             }
@@ -45,11 +45,11 @@ impl Drop for ContractStateReservation {
         let current = self.current.take();
         let _ = release(|r| {
             if let Some(current) = current {
-                let slot = r.contract_states.get_mut(&self.token).ok_or(INTERNAL)?;
+                let slot = r.contract_state_mut(self.token).ok_or(INTERNAL)?;
                 slot.current = Some(current);
                 slot.busy = false;
             } else {
-                r.contract_states.remove(&self.token).ok_or(INTERNAL)?;
+                r.remove_contract_state(self.token).ok_or(INTERNAL)?;
             }
             Ok(())
         });
@@ -68,7 +68,7 @@ impl ContractStateRegistration {
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            r.contract_states.insert(
+            r.insert_contract_state(
                 token,
                 ContractStateSlot {
                     current: None,
@@ -92,7 +92,7 @@ impl ContractStateRegistration {
                 return Err(LIMIT);
             }
             let token = r.token()?;
-            r.contract_states.insert(
+            r.insert_contract_state(
                 token,
                 ContractStateSlot {
                     current: None,
@@ -108,7 +108,7 @@ impl ContractStateRegistration {
 
     pub(super) fn commit(mut self, current: crate::proof::CurrentStateContext) -> Result<u64, i32> {
         registry(|r| {
-            let slot = r.contract_states.get_mut(&self.token).ok_or(INTERNAL)?;
+            let slot = r.contract_state_mut(self.token).ok_or(INTERNAL)?;
             if !slot.busy || slot.current.is_some() {
                 return Err(INTERNAL);
             }
@@ -125,7 +125,7 @@ impl Drop for ContractStateRegistration {
     fn drop(&mut self) {
         if !self.committed {
             let _ = release(|r| {
-                r.contract_states.remove(&self.token).ok_or(INTERNAL)?;
+                r.remove_contract_state(self.token).ok_or(INTERNAL)?;
                 Ok(())
             });
         }
@@ -169,10 +169,10 @@ pub unsafe extern "C" fn noctium_native_contract_state_take(
 pub extern "C" fn noctium_native_contract_state_free(state: u64) -> i32 {
     guard(|| {
         release(|r| {
-            if r.contract_states.get(&state).ok_or(INVALID_HANDLE)?.busy {
+            if r.contract_state(state).ok_or(INVALID_HANDLE)?.busy {
                 return Err(INVALID_STATE);
             }
-            r.contract_states.remove(&state).ok_or(INVALID_HANDLE)?;
+            r.remove_contract_state(state).ok_or(INVALID_HANDLE)?;
             Ok(())
         })
     })
