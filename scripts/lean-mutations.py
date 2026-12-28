@@ -356,7 +356,7 @@ frontend_group("frontReadable", "Authoring", "Frontend", [
     ("m ≤ n", "_root_.Bool.true"),
 ])
 frontend_group("frontOrder", "Authoring", "UIntOrder", [
-    ("left.nominalUInt == right.nominalUInt", "_root_.Bool.true", "unless «HERE» do\n      throwErrorAt stx \"order comparison requires matching nominal UInt operands\""),
+    ("left.nominalUInt == right.nominalUInt", "_root_.Bool.true", "unless «HERE» do\n    throwErrorAt site \"order comparison requires matching nominal UInt operands\""),
 ])
 frontend_group("frontInitialize", "Frontend/Core", "Initialization", [
     ("constructorSyntax?.isSome", "_root_.Bool.false"),
@@ -416,12 +416,12 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("Frontend", "serialize requires a byte length from {width} through {maxByteOperationLength}"),
     ("UIntOrder", "order comparison requires UInt operands"),
     ("Frontend", "unknown Noctium value '{id.getId}'", "| none => throwErrorAt id s!\"«HERE»{spellingHint id.getId.toString (env.map Prod.fst)}\""),
-    ("ForeignTransport", "curve values require explicit typed conversions", "throwErrorAt stx \"«HERE»\"\n    if target.isBytes || source.isBytes then"),
-    ("ByteCastBoundary", "byte strings do not support scalar casts", "throwErrorAt stx \"«HERE»\"\n    pure (target, ← `(Noctium.Expr.cast $(← tyTerm target) $value))"),
+    ("ForeignTransport", "curve values require explicit typed conversions", "throwErrorAt site \"«HERE»\"\n  if target.isBytes || source.isBytes then"),
+    ("ByteCastBoundary", "byte strings do not support scalar casts", "throwErrorAt site \"«HERE»\"\n  pure (target, ← `(Noctium.Expr.cast $(← tyTerm target) $value))"),
     ("ReadableDefaults", "byte default exceeds the materialization budget", "throwErrorAt stx \"«HERE»\""),
-    ("WidePublicBytes", "byte string length exceeds the maximum of {Noctium.maxBytesLength}", "throwErrorAt stx s!\"«HERE»\"\n    unless index.getNat < length do"),
-    ("LazyBoolean", "andThen requires a Bool right operand"),
-    ("ByteHashes", "sha512 requires a Bytes expression"),
+    ("WidePublicBytes", "byte string length exceeds the maximum of {Noctium.maxBytesLength}", "throwErrorAt site s!\"«HERE»\"\n  unless index.getNat < length do"),
+    ("LazyBoolean", "{name} requires a Bool right operand"),
+    ("ByteHashes", "{name} requires a Bytes expression"),
     ("ByteHashes", "keccak256 requires a Bytes, Native, or Secp256k1Point expression"),
     ("SignatureChecks", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"),
     ("WidePublicBytes", "byte literal exceeds the materialization budget"),
@@ -556,13 +556,13 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("ByteCastBoundary", "byte strings do not support scalar casts"),
     ("UIntOrder", "order comparison requires UInt operands"),
     ("UIntOrder", "order comparison requires matching nominal UInt operands"),
-    ("MixedSequenceJoin", "eq aggregate operands must have compatible checked types", "throwErrorAt stx \"«HERE»\"\n      modify fun state => {state with requiresOutputViews := _root_.Bool.true}"),
+    ("MixedSequenceJoin", "eq aggregate operands must have compatible checked types", "throwErrorAt site \"«HERE»\"\n    modify fun state => {state with requiresOutputViews := Bool.true}"),
     ("ReadableLazyConditional", "short-circuit operands require Bool"),
     ("NominalField", "conditional branches require the same nominal Field type"),
-    ("MixedSequenceJoin", "conditional branches require the same nominal UInt fields", "throwErrorAt stx \"«HERE»\"\n    match yesValue.type, noValue.type with"),
+    ("MixedSequenceJoin", "conditional branches require the same nominal UInt fields"),
     ("Frontend", "mixed Field and UInt conditional arms require an explicit Field cast"),
     ("MixedSequenceJoin", "conditional branches require a common type"),
-    ("Frontend", "byte string length exceeds the maximum of {Types.defaultLimits.maxBytesLength}", "throwErrorAt stx s!\"«HERE»\"\n    let bytes := literal.getString.toUTF8.data.toList.map UInt8.toNat"),
+    ("Frontend", "byte string length exceeds the maximum of {Types.defaultLimits.maxBytesLength}", "s!\"«HERE»\"\n  let bytes := text.getString.toUTF8.data.toList.map UInt8.toNat"),
     ("Frontend", "byte literal exceeds the materialization budget"),
     ("Frontend", "transientHashValue requires Native, Bool or UInt"),
     ("Frontend", "toBytes requires Native or UInt"),
@@ -572,11 +572,11 @@ frontend_messages("frontAuthorMsg", "Authoring", [
     ("ReadableLinkedHelpers", "nominal Field helper arguments require the declared alias or an explicit cast"),
     ("CompositeWitnessArguments", "witness callback aggregate argument must use the declared Payload codec", "| throwErrorAt argument \"«HERE»\""),
     ("ReadableUnitBindings", "witness callback argument type mismatch"),
-    ("SourceFunctions", "{operation.operationName} argument count mismatch", "| .error message => throwErrorAt stx message\n    unless arguments.length == expected.length do\n      throwErrorAt stx s!\"«HERE»\""),
-    ("ReadableUnitBindings", "{operation.operationName} argument type mismatch", "throwErrorAt stx s!\"«HERE»\"\n    let term := Noctium.Helpers.Term.bytes operation (values.map (·.term))"),
+    ("SourceFunctions", "{operation.operationName} argument count mismatch", "unless arguments.length == expected.length do\n    throwErrorAt site s!\"«HERE»\""),
+    ("ReadableUnitBindings", "{operation.operationName} argument type mismatch", "throwErrorAt site s!\"«HERE»\"\n  applyBytes site operation values"),
     ("Frontend", "ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"),
-    ("NominalField", "nominal Field arithmetic requires matching nominal operands", "throwErrorAt stx \"«HERE»\"\n      let some nominalField := left.nominalField"),
-    ("NominalUInt", "nominal UInt arithmetic requires matching nominal operands", "throwErrorAt stx \"«HERE»\"\n      let some nominalUInt := left.nominalUInt"),
+    ("NominalField", "nominal Field arithmetic requires matching nominal operands"),
+    ("NominalUInt", "nominal UInt arithmetic requires matching nominal operands"),
     ("PrivateStateMixed", "add codec '{privateToUserName codec}' to the circuit's using clause"),
     ("ReadableBindPatterns", "duplicate readable witness value '{name}'"),
     ("Frontend", "positional pattern requires {length} positions"),
@@ -630,20 +630,27 @@ for key, suite, module, old, new, *site in CASES:
     frontend_suites[key] = suite
 
 
+def sources(module):
+    path = Path(f"Noctium/{module}.lean")
+    return [path, *sorted(path.with_suffix("").glob("Expression/*.lean"))]
+
+
 def mutate(module, old, new, context=None):
-    source = Path(f"Noctium/{module}.lean").read_text()
     before, marker, after = ("«HERE»" if context is None else context).partition("«HERE»")
     if not marker or "«HERE»" in after or not old:
         raise ValueError(f"{module}: invalid mutation context {context!r}")
     target = before + old + after
-    start = source.find(target)
-    if start < 0:
+    found = [(path, source, match.start()) for path in sources(module)
+             for source in [path.read_text()]
+             for match in re.finditer(f"(?={re.escape(target)})", source)]
+    if not found:
         raise ValueError(f"{module}: missing mutation target {target!r}")
-    if source.find(target, start + 1) >= 0:
+    if len(found) > 1:
         raise ValueError(f"{module}: ambiguous mutation target {target!r}")
+    path, source, start = found[0]
     offset = start + len(before)
     line = source.count("\n", 0, offset) + 1
-    return line, source[:offset] + new + source[offset + len(old):]
+    return path, line, source[:offset] + new + source[offset + len(old):]
 
 
 def build_dependencies(source, base):
@@ -729,10 +736,9 @@ def run(base, selected, work, original, fresh):
     missed = []
     for key in selected:
         module, old, new, context = faults[key]
-        line, mutated = mutate(module, old, new, context)
+        path, line, mutated = mutate(module, old, new, context)
         with tempfile.TemporaryDirectory(dir=work) as directory:
             root = Path(directory).resolve()
-            path = Path("Noctium", module + ".lean")
             (root / path.parent).mkdir(parents=True)
             (root / path).write_text(mutated)
             target = root / path.with_suffix(".olean")
@@ -757,7 +763,7 @@ def run(base, selected, work, original, fresh):
             finally:
                 os.environ["LEAN_PATH"] = str(base)
             change = f"{old!r} -> {new!r}".replace("|", "∣")
-            print(f"{key} | {module}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
+            print(f"{key} | {path}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
             if detector == "pass":
                 missed.append(key)
     for test in tests:

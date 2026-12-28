@@ -31,14 +31,18 @@ private def formsIn (constants : Array ConstantInfo) : MetaM NameSet := do
         forms.modify (·.insert kind)
   forms.get
 
-private def familyReaders : List Name := [``Noctium.Surface.readNumber]
+private def familyReaders : MetaM (List Name) := do
+  let some value := (← getConstInfo ``Noctium.Surface.readForm).value?
+    | throwError "readForm has no value"
+  return value.getUsedConstants.toList.filter fun name =>
+    name.getPrefix == `Noctium.Surface && name.getString!.startsWith "read"
 
 private def namedForms (walk : Name) : MetaM NameSet := do
   let constants ← walkConstants walk
   let mut forms ← formsIn constants
-  for reader in familyReaders do
-    if constants.any fun info =>
-        (info.value? (allowOpaque := Bool.true)).any (·.getUsedConstants.contains reader) then
+  if constants.any fun info => (info.value? (allowOpaque := Bool.true)).any
+      (·.getUsedConstants.contains ``Noctium.Surface.readForm) then
+    for reader in ← familyReaders do
       forms := (← formsIn (← walkConstants reader)).foldl (·.insert ·) forms
   return forms
 
@@ -186,12 +190,11 @@ private def walks : List Walk := [
       "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
       "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
       "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprHashToCurveValue(_)", "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)",
-      "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
-      "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
-      "ordinaryTupleProjectionSyntax", "readableEitherLeft", "readablePackBytes",
-      "readableSequenceSlice", "readableVector", "solidityEquality"] },
+      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
+      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
+      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
+      "nlexprWitness_(_)", "ordinaryTupleProjectionSyntax", "readableEitherLeft",
+      "readablePackBytes", "readableSequenceSlice", "readableVector", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `leafTrace
     default := "an undetermined leaf"
     handled := .allBut [
@@ -199,28 +202,22 @@ private def walks : List Walk := [
       "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
       "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
       "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprHashToCurveValue(_)", "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)",
-      "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
-      "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
-      "readableEitherLeft", "readablePackBytes", "readableSequenceSlice", "readableVector",
-      "solidityEquality"] },
+      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
+      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
+      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
+      "nlexprWitness_(_)", "readableEitherLeft", "readablePackBytes", "readableSequenceSlice",
+      "readableVector", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `hasPartialScalar
     default := "a total expression"
     handled := .allBut [
       "infixSubtraction", "nlexprAssert(_,_)", "nlexprAssertThenAssertUnit_(_)",
-      "nlexprAssumeFreshOpening(_)", "nlexprBytes32(_)", "nlexprCallCommitment(_,_,[_],[_])",
-      "nlexprCast(Payload_,_)", "nlexprCurve25519Base(_)", "nlexprCurve25519Identity()",
-      "nlexprCurve25519Point(_,_)", "nlexprCurve25519Scalar(_)", "nlexprDecode(_,_)",
-      "nlexprDefault(Payload_)", "nlexprDefault(_)", "nlexprDeserialize(Payload_,_)",
-      "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
-      "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprHashToCurveValue(_)", "nlexprMap([_],Fun_=>_)", "nlexprNativeToken()",
+      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprCast(Payload_,_)",
+      "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDefault(_)",
+      "nlexprDeserialize(Payload_,_)", "nlexprDo_Return_End", "nlexprEither(_,_,_)",
+      "nlexprElementAt(_,_)", "nlexprEncode(_,_)", "nlexprEnumMember(_,_)", "nlexprEnumTag(_)",
+      "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)",
       "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
       "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
-      "nlexprSecp256k1Base(_)", "nlexprSecp256k1Identity()", "nlexprSecp256k1Point(_,_)",
-      "nlexprSecp256k1Scalar(_)", "nlexprSecp256r1Base(_)", "nlexprSecp256r1Identity()",
-      "nlexprSecp256r1Point(_,_)", "nlexprSecp256r1Scalar(_)", "nlexprShieldedBurnKey()",
       "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
       "nlexpr_", "ordinaryTupleProjectionSyntax", "readableEitherLeft", "readablePackBytes",
       "readableSequenceSlice", "readableVector", "solidityEquality"] },
@@ -229,11 +226,7 @@ private def walks : List Walk := [
     handled := .allBut [
       "infixSubtraction", "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])",
       "nlexprCallCommitment(_,_,_,[_],[_])", "nlexprCallCommitment(_,_,_,_,[_],[_])",
-      "nlexprCopyValue(_)", "nlexprHashToCurveFab(_,_,[_])", "nlexprKeccak256Fab(_,_,[_])",
-      "nlexprPersistentCommitFab(_,_,_,[_])", "nlexprPersistentHashFab(_,_,[_])",
-      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprSha512Fab(_,_,[_])",
-      "nlexprShieldedBurnKey()", "nlexprShieldedIndexedNonce(_,_)", "nlexprShieldedOutputNonce(_)",
-      "nlexprTransientCommitFab(_,_,_,[_])", "nlexprTransientHashFab(_,_,[_])",
+      "nlexprCopyValue(_)", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
       "ordinaryTupleProjectionSyntax", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `circuitSourceExpression
     default := "handed to `expression`, or refused if it uses a nominal UInt"

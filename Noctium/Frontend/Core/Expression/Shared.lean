@@ -1,4 +1,5 @@
 import Lean.Data.EditDistance
+import Noctium.Frontend.QuoteTypes
 import Noctium.Frontend.Syntax
 import Noctium.Helpers
 import Noctium.IR
@@ -242,6 +243,12 @@ def stringTerm (value : String) : TSyntax `term := ⟨Syntax.mkStrLit value⟩
 
 def natTerm (value : Nat) : TSyntax `term := ⟨Syntax.mkNumLit (toString value)⟩
 
+def natListTerm : List Nat → CommandElabM (TSyntax `term)
+  | [] => `(([] : List Nat))
+  | value :: rest => do
+    let tail ← natListTerm rest
+    `($(natTerm value) :: $tail)
+
 abbrev Bindings := List (String × Ty × TSyntax `term)
 
 private partial def constantMentions (environment : Environment) (name : String)
@@ -391,4 +398,14 @@ def lowerAs (lower : Lower) (source : TSyntax `nlexpr) (type : Ty) :
   let (found, value) ← lower source
   coerceExpression source found type value
 
+def nativeExprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
+  | [] => `(([] : List (Noctium.Expr Noctium.Ty.native)))
+  | value :: rest => do
+    let tail ← nativeExprListTerm rest
+    `($value :: $tail)
+
 end Noctium.Frontend.Core.Internal
+
+namespace Noctium
+
+end Noctium

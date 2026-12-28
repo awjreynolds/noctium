@@ -47,12 +47,12 @@ jobs:
         run: python3 scripts/check-branding.py
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
-      - name: Check the code rules
+      - name: Code rules
         env:
           UV_LOCKED: 'true'
         run: |
           pipx install uv==0.14.0
-          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,source_size,lean_coupling,internal_modules,divided_folders}.py
+          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,source_size,lean_coupling,internal_modules,divided_folders,families}.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             set -- --base 'HEAD^1'
           fi

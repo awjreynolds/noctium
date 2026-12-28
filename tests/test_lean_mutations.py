@@ -1,3 +1,4 @@
+import contextlib
 import os
 import runpy
 import sys
@@ -18,9 +19,8 @@ class LeanMutationTests(unittest.TestCase):
     def test_every_catalog_entry_changes_its_source(self):
         for key, case in catalog["faults"].items():
             with self.subTest(key=key):
-                source = Path(f"Noctium/{case[0]}.lean").read_text()
-                _, changed = mutate(*case)
-                self.assertNotEqual(source, changed)
+                path, _, changed = mutate(*case)
+                self.assertNotEqual(path.read_text(), changed)
 
     def test_each_opcode_fault_changes_its_own_operation(self):
         fields, encoder = "Backend/Impact/FieldGroups", "def Op.fieldGroups :"
@@ -45,7 +45,7 @@ class LeanMutationTests(unittest.TestCase):
                 case = catalog["faults"][key]
                 self.assertEqual(case[0], module)
                 before = Path(f"Noctium/{module}.lean").read_text().splitlines()
-                after = mutate(*case)[1].splitlines()
+                after = mutate(*case)[2].splitlines()
                 changed = [i for i, pair in enumerate(zip(before, after, strict=True)) if pair[0] != pair[1]]
                 self.assertEqual(len(changed), 1)
                 self.assertTrue(before[changed[0]].strip().startswith(arm), before[changed[0]])
@@ -59,8 +59,19 @@ class LeanMutationTests(unittest.TestCase):
             ):
                 self.assertEqual(
                     mutate("Example", "x", "y", "right «HERE»"),
-                    (prefix.count("\n") + 2, prefix + "left x\nright y\n"),
+                    (Path("Noctium/Example.lean"), prefix.count("\n") + 2, prefix + "left x\nright y\n"),
                 )
+
+    def test_a_target_is_found_in_the_expression_files_of_its_module(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
+            folder = Path("Noctium/Example/Expression")
+            folder.mkdir(parents=True)
+            Path("Noctium/Example.lean").write_text("left x\n")
+            (folder / "Part.lean").write_text("right x\n")
+            self.assertEqual(mutate("Example", "x", "y", "right «HERE»"),
+                             (folder / "Part.lean", 1, "right y\n"))
+            with self.assertRaisesRegex(ValueError, "ambiguous mutation target"):
+                mutate("Example", "x", "y")
 
     def test_missing_target(self):
         with patch.object(Path, "read_text", return_value="left x"):

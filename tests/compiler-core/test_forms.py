@@ -49,7 +49,7 @@ class Forms(unittest.TestCase):
     def test_right_operands_change_one_at_a_time(self):
         name = "secp256k1EcdsaVerify( <nlexpr> , <nlexpr> , <nlexpr> , <nlexpr> )"
         cases = script["assignments"](FORMS[name], "core")
-        right = ("digest", "ks", "ks", "kp")
+        right = ("digest", "ks", "kt", "kp")
         self.assertIn(right, cases)
         for index in range(4):
             self.assertIn((*right[:index], "small", *right[index + 1:]), cases)
@@ -61,6 +61,17 @@ class Forms(unittest.TestCase):
         self.assertEqual(counts[0], counts[1])
         self.assertTrue(any("then sub(small, small) else" in line
                             for line in script["case_lines"](FORMS[words], "core")))
+
+    def test_lists_reach_each_limit_and_one_more(self):
+        name = next(name for name in FORMS if name.startswith("transientHashNativeVector"))
+        lengths = {case[0].count("number") for case in script["assignments"](FORMS[name], "core")}
+        self.assertLessEqual({32, 33, 1024, 1025}, lengths)
+
+    def test_no_signature_uses_a_name_twice(self):
+        for head, bases in script["RIGHT"].items():
+            if "Verify" in head:
+                for base in bases:
+                    self.assertEqual(len(set(base)), len(base), head)
 
     def test_differences(self):
         before = {"a": [1], "b": [2], "c": [3]}
@@ -89,6 +100,15 @@ class Forms(unittest.TestCase):
         self.assertNotEqual(first, inventory({"other.zkir": b"A"}))
         self.assertNotEqual(first, inventory({"part/case0.zkir": b"A"}))
         self.assertEqual(first, inventory({"case0.zkir": b"A"}))
+
+    def test_an_operand_that_is_never_accepted_is_reported(self):
+        accepted, refused = {"files": {"a": "1"}}, {"files": {}}
+        names = [*script["TYPES"], *script["TWINS"], *script["ONLY"]["core"]]
+        cases = {f"core_form {name}": accepted for name in names}
+        check = script["unusable_operands"]
+        self.assertEqual(check({"core <ident>": cases}), [])
+        found = check({"core <ident>": {**cases, "core_form score": refused}})
+        self.assertEqual(found, ["core score: no case with this operand can be accepted"])
 
     def outcome(self, found, expected, *options, full=None):
         with tempfile.TemporaryDirectory() as directory:

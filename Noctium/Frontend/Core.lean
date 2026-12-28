@@ -16,7 +16,11 @@ import Noctium.EntryPointHash
 import Noctium.Frontend.AsciiNames
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
+import Noctium.Frontend.Core.Expression.Bytes
+import Noctium.Frontend.Core.Expression.Curves
+import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
+import Noctium.Frontend.Surface.Form
 import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn
@@ -223,16 +227,6 @@ initialize moduleBuildRegistry : SimplePersistentEnvExtension ModuleBuildInfo (A
 scoped syntax (name := noctiumEnumTypeCommand) "noctium_enum" ident "where" ident* "end" : command
 scoped syntax (name := noctiumUIntTypeCommand) "noctium_uint_type" ident ":="
   "UInt" num : command
-
-/-- Expand token-color helpers through the ordinary Bytes32 literal and hash
-surface so every frontend path shares the same padding and hashing rules. -/
-def expandTokenHelperSyntax (stx : TSyntax `nlexpr) : CommandElabM (Option (TSyntax `nlexpr)) := do
-  match stx with
-  | `(nlexpr| nativeToken()) =>
-    return some (← `(nlexpr| bytes32("")))
-  | `(nlexpr| tokenType($domain, $contractAddress)) =>
-    return some (← `(nlexpr| persistentHashVector32([bytes32("midnight:derive_token"), $domain, $contractAddress])))
-  | _ => return none
 
 private def isNamedType (name : Name) : TSyntax `nltype → _root_.Bool
   | `(nltype| $id:ident) => id.getId == name
@@ -742,35 +736,6 @@ private def elaborateInterfaceValues (values : Array (TSyntax `nlinterfacevalue)
     if isView then views := views ++ [(label, members)]
   pure (fields, contractRefs, nominalUInts, views)
 
-
-private def foreignPointExprTerm (stx : Syntax) (curve : Foreign.Curve)
-    (x y : Nat) : CommandElabM (TSyntax `term) := do
-  match Foreign.encodePoint curve (.affine x y) with
-  | .ok _ => pure ()
-  | .error message => throwErrorAt stx message
-  let curve ← foreignCurveTerm curve
-  let x := natTerm x
-  let y := natTerm y
-  `(Noctium.Expr.foreignPoint $curve (Noctium.Foreign.Point.affine $x $y))
-
-private partial def natListTerm : List Nat → CommandElabM (TSyntax `term)
-  | [] => `(([] : List Nat))
-  | value :: rest => do
-    let tail ← natListTerm rest
-    `($(natTerm value) :: $tail)
-
-private partial def exprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
-  | [] => `(([] : List (Noctium.Expr (Noctium.Ty.bytes 32))))
-  | value :: rest => do
-    let tail ← exprListTerm rest
-    `($value :: $tail)
-
-private partial def sigmaExprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
-  | [] => `(([] : List (Sigma Noctium.Expr)))
-  | value :: rest => do
-    let tail ← sigmaExprListTerm rest
-    `($value :: $tail)
-
 private partial def pathKeyListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
   | [] => `(([] : List Noctium.PathKey))
   | value :: rest => do
@@ -781,12 +746,6 @@ private partial def stringListTerm : List (TSyntax `term) → CommandElabM (TSyn
   | [] => `(([] : List String))
   | value :: rest => do
     let tail ← stringListTerm rest
-    `($value :: $tail)
-
-private partial def nativeExprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
-  | [] => `(([] : List (Noctium.Expr Noctium.Ty.native)))
-  | value :: rest => do
-    let tail ← nativeExprListTerm rest
     `($value :: $tail)
 
 private def spanTerm (stx : Syntax) : CommandElabM (TSyntax `term) := do
@@ -861,77 +820,21 @@ private def commitmentHashWith (env : Bindings)
           bindFields (index + 1) (fields ++ [← `(Noctium.Expr.nativeCallFields $reference)]) rest
   return (.native, (← bindFields 0 [] values).2)
 
-private def wireCodecTerm (type : Ty) : CommandElabM (TSyntax `term) := do
-  `((Noctium.Wire.scalarCodec $(← tyTerm type)).get (by decide))
-
-private def scalarSerializeTerm (span : Syntax) (type : Ty) (value : TSyntax `term)
-    (length : Nat) : CommandElabM (TSyntax `term) := do
-  let some rawWidth := Wire.scalarWidth type
-    | throwErrorAt span "serialize requires a scalar or fixed bytes"
-  let width := Wire.versionWidth + rawWidth
-  unless width ≤ length && length ≤ maxByteOperationLength do
-    throwErrorAt span s!"serialize requires a byte length from {width} through {maxByteOperationLength}"
-  let codec ← wireCodecTerm type
-  `(Noctium.Wire.ScalarCodec.serialize $codec $value $(natTerm length) (by decide))
-
-private def scalarDeserializeTerm (span : Syntax) (type source : Ty)
-    (value : TSyntax `term) : CommandElabM (TSyntax `term) := do
-  let some rawWidth := Wire.scalarWidth type
-    | throwErrorAt span "deserialize requires a scalar or fixed bytes"
-  let width := Wire.versionWidth + rawWidth
-  let .bytes length := source
-    | throwErrorAt span "deserialize requires a Bytes expression"
-  unless width ≤ length do
-    throwErrorAt span s!"deserialize requires at least {width} bytes"
-  `(Noctium.Wire.ScalarCodec.deserialize $(← wireCodecTerm type) $value)
-
 /-- A new partial scalar operation must execute even beneath a total wrapper.
 Mark every subtraction conservatively, including total native-field subtraction. -/
 private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
-  if let some form := readNumber stx then numberMayFail hasPartialScalar form else
+  match readForm stx with
+  | some (.number form) => numberMayFail hasPartialScalar form
+  | some (.bytes form) => bytesMayFail hasPartialScalar form
+  | some (.curve form) => curveMayFail hasPartialScalar form
+  | some (.hash form) => hashMayFail hasPartialScalar form
+  | none =>
   match stx with
-  | `(nlexpr| fromBytes($_:nltype, $_:nlexpr))
-  | `(nlexpr| deserialize($_:nltype, $_:nlexpr)) => Bool.true
-  | `(nlexpr| serialize($value, $_:num)) => hasPartialScalar value
-  | `(nlexpr| toBytes($value, $width:num)) => width.getNat < 32 || hasPartialScalar value
-  | `(nlexpr| reduceBytes($_:nltype, $value:nlexpr)) => hasPartialScalar value
   | `(nlexpr| assert($_:nlexpr, $_:str, $_:nlexpr)) => Bool.true
   | `(nlexpr| let $_:ident := $value:nlexpr in $body:nlexpr) =>
     hasPartialScalar value || hasPartialScalar body
   | `(nlexpr| disclose($value)) => hasPartialScalar value
-  | `(nlexpr| poseidon2($_:num, $a, $b)) =>
-    hasPartialScalar a || hasPartialScalar b
-  | `(nlexpr| persistentHash32($value)) => hasPartialScalar value
-  | `(nlexpr| shieldedOutputNonce($value)) => hasPartialScalar value
-  | `(nlexpr| shieldedIndexedNonce($index, $nonce)) =>
-    hasPartialScalar index || hasPartialScalar nonce
-  | `(nlexpr| sha256($value))
-  | `(nlexpr| sha512($value)) | `(nlexpr| keccak256($value)) => hasPartialScalar value
-  | `(nlexpr| bytes($_:num, $_:str)) => Bool.false
-  | `(nlexpr| copyValue($value)) | `(nlexpr| reverseBytes($value)) => hasPartialScalar value
-  | `(nlexpr| sliceBytes($_, $_:num, $_:num)) => Bool.true
-  | `(nlexpr| concatBytes($left, $right)) =>
-    hasPartialScalar left || hasPartialScalar right
-  | `(nlexpr| reverseBytes32($value)) => hasPartialScalar value
-  | `(nlexpr| persistentHashVector32([$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| tokenType($domain, $contractAddress)) =>
-    hasPartialScalar domain || hasPartialScalar contractAddress
-  | `(nlexpr| persistentHashNative($value)) => hasPartialScalar value
-  | `(nlexpr| persistentHashFab($_:ident, $_:ident, [$values,*]))
-  | `(nlexpr| transientHashFab($_:ident, $_:ident, [$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| hashToCurveFab($_:ident, $_:ident, [$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| keccak256Fab($_:ident, $_:ident, [$values,*]))
-  | `(nlexpr| sha512Fab($_:ident, $_:ident, [$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
-    hasPartialScalar opening || values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| transientCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
-    hasPartialScalar opening || values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| persistentHashNativeVector([$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
+  | `(nlexpr| copyValue($value)) => hasPartialScalar value
   | `(nlexpr| callCommitment($_:ident, $_:str, $opening, [$inputs,*], [$outputs,*]))
   | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $opening, [$inputs,*], [$outputs,*])) =>
     let partialValue (value : TSyntax `nlcallvalue) :=
@@ -940,46 +843,16 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
       | `(nlcallvalue| $_:ident := fields($values,*)) => values.getElems.any hasPartialScalar
       | _ => Bool.true
     hasPartialScalar opening || inputs.getElems.any partialValue || outputs.getElems.any partialValue
-  | `(nlexpr| transientHashNativeVector([$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| transientHashValue($value)) => hasPartialScalar value
-  | `(nlexpr| persistentHashPoint($point)) => hasPartialScalar point
-  | `(nlexpr| hashToCurve([$_,*])) => Bool.true
-  | `(nlexpr| toBytes32($value)) => hasPartialScalar value
-  | `(nlexpr| byteAt($value, $_:num)) => hasPartialScalar value
-  | `(nlexpr| degradeToNative($value)) => hasPartialScalar value
-  | `(nlexpr| upgradeFromNative($value)) => hasPartialScalar value
-  | `(nlexpr| reduceToJubjubScalar($value))
-  | `(nlexpr| jubjubScalarToNative($value))
-  | `(nlexpr| jubjubMulGenerator($value))
-  | `(nlexpr| jubjubNeg($value))
-  | `(nlexpr| jubjubX($value))
-  | `(nlexpr| jubjubY($value)) => hasPartialScalar value
-  | `(nlexpr| jubjubMul($point, $scalar))
-  | `(nlexpr| jubjubAdd($point, $scalar)) =>
-    hasPartialScalar point || hasPartialScalar scalar
-  | `(nlexpr| jubjubFromCoordinates($_:nlexpr, $_:nlexpr)) => Bool.true
-  | `(nlexpr| foreignAdd($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| foreignSub($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| foreignMul($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| foreignNeg($_:nlexpr))
-  | `(nlexpr| foreignInv($_:nlexpr))
-  | `(nlexpr| curveMul($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| curveMulGenerator($_:nlexpr))
-  | `(nlexpr| curveX($_:nlexpr))
-  | `(nlexpr| curveY($_:nlexpr))
-  | `(nlexpr| curveFromCoordinates($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| foreignToBytes($_:nlexpr))
-  | `(nlexpr| secp256k1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
-  | `(nlexpr| secp256r1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
-  | `(nlexpr| ed25519Verify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
-  | `(nlexpr| secp256k1EthereumAddress($_:nlexpr)) => Bool.true
-  | `(nlexpr| jubjubSchnorrVerify([$_,*], $_:nlexpr, $_:nlexpr, $_:nlexpr)) => Bool.true
   | _ => Bool.false
 
 private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     CommandElabM (Ty × TSyntax `term) := do
-  if let some form := readNumber stx then return ← lowerNumber (expression env) env stx form
+  if let some form := readForm stx then
+    return ← match form with
+      | .number form => lowerNumber (expression env) env stx form
+      | .bytes form => lowerBytes (expression env) stx form
+      | .curve form => lowerCurve (expression env) env stx form
+      | .hash form => lowerHash (expression env) stx form
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun p => p.1 == id.getId.toString) with
@@ -1007,285 +880,9 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
   | `(nlexpr| disclose($value)) =>
     let (ty, value) ← expression env value
     pure (ty, ← `(Noctium.Expr.disclose $(← spanTerm stx) $value))
-  | `(nlexpr| toBytes32($value)) => do
-    let (source, value) ← expression env value
-    unless source == .native || source == .jubjubScalar || source == .jubjubPoint do
-      throwErrorAt stx "toBytes32 accepts only Native, JubjubScalar or JubjubPoint"
-    pure (.bytes 32, ← `(Noctium.Expr.toBytes32 $value))
-  | `(nlexpr| fromBytes($target:nltype, $value)) => do
-    let target ← readTy target
-    let (length, value) ← byteOperand env stx value
-    if let .error message := Wire.canonicalDecoder target length then throwErrorAt stx message
-    pure (target, ← `(Noctium.Wire.decodeWith
-      (Noctium.Wire.canonicalDecoder $(← tyTerm target) $(natTerm length)) (by decide) $value))
-  | `(nlexpr| reduceBytes($target:nltype, $value)) => do
-    let target ← readTy target
-    let (length, value) ← byteOperand env stx value
-    if let .error message := Wire.reducingDecoder target length then throwErrorAt stx message
-    pure (target, ← `(Noctium.Wire.decodeWith
-      (Noctium.Wire.reducingDecoder $(← tyTerm target) $(natTerm length)) (by decide) $value))
-  | `(nlexpr| serialize($value, $size:num)) => do
-    let (ty, value) ← expression env value
-    let length := size.getNat
-    pure (.bytes length, ← scalarSerializeTerm size ty value length)
-  | `(nlexpr| toBytes($value, $size:num)) => do
-    let (source, value) ← expression env value
-    let length := size.getNat
-    let target ← match Wire.numericBytesTarget source length with
-      | .ok target => pure target
-      | .error message => throwErrorAt stx message
-    let value ← if target == source then pure value
-      else `(Noctium.Expr.cast $(← tyTerm target) $value)
-    let codec ← wireCodecTerm target
-    pure (.bytes length, ← `(Noctium.Wire.ScalarCodec.encodeFrame $codec $value
-      $(natTerm length) (by decide)))
-  | `(nlexpr| deserialize($target:nltype, $value)) => do
-    let ty ← readTy target
-    let (sourceTy, value) ← expression env value
-    pure (ty, ← scalarDeserializeTerm target ty sourceTy value)
-  | `(nlexpr| byteAt($value, $index:num)) => do
-    let (valueTy, value) ← expression env value
-    let .bytes length := valueTy
-      | throwErrorAt stx "byteAt requires a Bytes expression"
-    unless length ≤ Noctium.maxBytesLength do
-      throwErrorAt stx s!"byte string length exceeds the maximum of {Noctium.maxBytesLength}"
-    unless index.getNat < length do
-      throwErrorAt index s!"byte index must be less than the byte string length {length}"
-    pure (.uint 255, ← `(Noctium.Expr.bytesAt $value $(natTerm index.getNat)))
-  | `(nlexpr| poseidon2($domain:num, $a, $b)) =>
-    let a ← expected env a .native
-    let b ← expected env b .native
-    pure (.native, ← `(Noctium.Expr.poseidon2 $domain $a $b))
-  | `(nlexpr| persistentHash32($value)) => do
-    let (valueTy, term) ← expression env value
-    unless valueTy == .bytes 32 do
-      throwErrorAt value s!"persistentHash32 expects Bytes32, found {diagnosticType valueTy}.\nhelp: Pass the 32-byte value you want to hash."
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $term))
-  | `(nlexpr| sha256($value)) => do
-    let (valueTy, value) ← expression env value
-    let .bytes _ := valueTy
-      | throwErrorAt stx "sha256 requires a Bytes expression"
-    pure (.bytes 32, ← `(Noctium.Expr.sha256 $value))
-  | `(nlexpr| sha512($value)) => do
-    let (valueTy, value) ← expression env value
-    let .bytes _ := valueTy
-      | throwErrorAt stx "sha512 requires a Bytes expression"
-    pure (.bytes 64, ← `(Noctium.Expr.sha512 $value))
-  | `(nlexpr| sha512Fab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless !sourceValues.isEmpty && sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"sha512Fab requires 1 to {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 64, ← `(Noctium.Expr.sha512Fab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| keccak256Fab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless !sourceValues.isEmpty && sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"keccak256Fab requires 1 to {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 32, ← `(Noctium.Expr.keccak256Fab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| keccak256($value)) => do
-    let (valueTy, value) ← expression env value
-    match valueTy with
-    | .bytes _ => pure (.bytes 32, ← `(Noctium.Expr.keccak256 $value))
-    | .native => do
-      let environment ← `(({} : Noctium.Types.CompositeEnv))
-      let nativeType ← tyTerm .native
-      let payloadType ← `(Noctium.Types.CompositeType.tuple
-        [Noctium.Types.CompositeType.scalar $nativeType])
-      let payloadValue ← `(Sigma.mk $nativeType $value)
-      let payloadValues ← sigmaExprListTerm [payloadValue]
-      pure (.bytes 32, ← `(Noctium.Expr.keccak256Fab $environment $payloadType $payloadValues))
-    | .foreign (.point .secp256k1) =>
-      pure (.bytes 32, ← `(Noctium.Expr.keccak256Secp256k1Point $value))
-    | .foreign (.point _) => throwErrorAt stx "keccak256 point overload supports Secp256k1Point"
-    | _ => throwErrorAt stx "keccak256 requires a Bytes, Native, or Secp256k1Point expression"
-  | `(nlexpr| secp256k1EcdsaVerify($msgHash, $r, $s, $pk)) => do
-    let msgHash ← expected env msgHash (.bytes 32)
-    let r ← expected env r (.foreign (.scalar .secp256k1))
-    let s ← expected env s (.foreign (.scalar .secp256k1))
-    let pk ← expected env pk (.foreign (.point .secp256k1))
-    pure (.bool, ← `(Noctium.Crypto.secp256k1EcdsaVerify $msgHash $r $s $pk))
-  | `(nlexpr| secp256r1EcdsaVerify($msgHash, $r, $s, $pk)) => do
-    let msgHash ← expected env msgHash (.bytes 32)
-    let r ← expected env r (.foreign (.scalar .secp256r1))
-    let s ← expected env s (.foreign (.scalar .secp256r1))
-    let pk ← expected env pk (.foreign (.point .secp256r1))
-    pure (.bool, ← `(Noctium.Crypto.secp256r1EcdsaVerify $msgHash $r $s $pk))
-  | `(nlexpr| jubjubSchnorrVerify([$message,*], $announcement, $response, $pk)) => do
-    let sourceMessages := message.getElems.toList
-    unless sourceMessages.length ≤ maxSchnorrMessageFields do
-      throwErrorAt stx s!"jubjubSchnorrVerify message exceeds {maxSchnorrMessageFields} Native fields"
-    let messages ← sourceMessages.mapM fun value => expected env value .native
-    let messageList ← nativeExprListTerm messages
-    let announcement ← expected env announcement .jubjubPoint
-    let response ← expected env response .jubjubScalar
-    let pk ← expected env pk .jubjubPoint
-    if sourceMessages.length + 4 > Types.maxCryptoOperands then
-      -- Bind both points once so each coordinate pair has a checked identity,
-      -- including when the caller supplies a compound point expression.
-      return ← bindExpression env "$schnorrR" .jubjubPoint announcement
-        [messageList, response, pk] fun announcement =>
-          bindExpression env "$schnorrKey" .jubjubPoint pk
-            [messageList, response, announcement] fun pk =>
-              return (.bool, ← `(Noctium.Crypto.jubjubSchnorrVerify $messageList
-                $announcement $response $pk))
-    pure (.bool, ← `(Noctium.Crypto.jubjubSchnorrVerify $messageList $announcement $response $pk))
-  | `(nlexpr| ed25519Verify($message, $r, $s, $pk)) => do
-    let (messageTy, message) ← expression env message
-    let .bytes length := messageTy
-      | throwErrorAt stx "ed25519Verify requires a Bytes message"
-    unless length ≤ Crypto.maxEd25519MessageBytes do
-      throwErrorAt stx s!"ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"
-    let r ← expected env r (.foreign (.point .curve25519))
-    let s ← expected env s (.foreign (.scalar .curve25519))
-    let pk ← expected env pk (.foreign (.point .curve25519))
-    pure (.bool, ← `(Noctium.Crypto.ed25519Verify $message $r $s $pk))
-  | `(nlexpr| secp256k1EthereumAddress($pk)) => do
-    let pk ← expected env pk (.foreign (.point .secp256k1))
-    pure (.bytes 20, ← `(Noctium.Crypto.secp256k1EthereumAddress $pk))
-  | `(nlexpr| bytes($length:num, $literal:str)) => do
-    let length := length.getNat
-    if length > Noctium.maxBytesLength then
-      throwErrorAt stx s!"byte string length exceeds the maximum of {Noctium.maxBytesLength}"
-    let bytes := literal.getString.toUTF8.data.toList.map UInt8.toNat
-    if bytes.length > length then
-      throwErrorAt literal s!"byte string literal exceeds its declared length {length}"
-    if length > maxByteLiteralLength then
-      throwErrorAt stx "byte literal exceeds the materialization budget"
-    let values ← natListTerm (bytes ++ List.replicate (length - bytes.length) 0)
-    pure (.bytes length, ← `(Noctium.Expr.bytesLiteral $(natTerm length) $values))
   | `(nlexpr| copyValue($value)) => do
     let (ty, value) ← expression env value
     pure (ty, ← `(Noctium.Expr.copyValue $value))
-  | `(nlexpr| upgradeFromNative($value)) => do
-    let value ← expected env value .native
-    pure (.bytes 32, ← `(Noctium.Wire.upgradeFromNative $value))
-  | `(nlexpr| reverseBytes($value)) => do
-    let (valueTy, value) ← expression env value
-    let .bytes _ := valueTy
-      | throwErrorAt stx "reverseBytes requires a Bytes expression"
-    pure (valueTy, ← `(Noctium.Expr.reverseBytes $value))
-  | `(nlexpr| sliceBytes($value, $start:num, $stop:num)) => do
-    let (valueTy, value) ← expression env value
-    let .bytes length := valueTy
-      | throwErrorAt stx "sliceBytes requires a Bytes expression"
-    let start := start.getNat
-    let stop := stop.getNat
-    unless start ≤ stop && stop ≤ length do
-      throwErrorAt stx s!"byte slice bounds must satisfy 0 ≤ start ≤ end ≤ {length}"
-    pure (.bytes (stop - start), ← `(Noctium.Expr.sliceBytes $value $(natTerm start) $(natTerm stop)))
-  | `(nlexpr| concatBytes($left, $right)) => do
-    let (leftTy, left) ← expression env left
-    let (rightTy, right) ← expression env right
-    let (.bytes leftLength, .bytes rightLength) := (leftTy, rightTy)
-      | throwErrorAt stx "concatBytes requires two Bytes expressions"
-    let length := leftLength + rightLength
-    if length > Noctium.maxByteSequenceOperationLength then
-      throwErrorAt stx s!"concatenated byte string length exceeds the maximum of {Noctium.maxByteSequenceOperationLength}"
-    pure (.bytes length, ← `(Noctium.Expr.concatBytes $left $right))
-  | `(nlexpr| reverseBytes32($value)) => do
-    let value ← expected env value (.bytes 32)
-    pure (.bytes 32, ← `(Noctium.Expr.reverseBytes32 $value))
-  | `(nlexpr| shieldedOutputNonce($value)) => do
-    let value ← expected env value (.bytes 32)
-    pure (.bytes 32, ← `(Noctium.Wire.shieldedOutputNonce $value))
-  | `(nlexpr| shieldedBurnKey()) =>
-    pure (.bytes 32, ← `(Noctium.shieldedBurnAddress.recipient))
-  | `(nlexpr| shieldedIndexedNonce($index, $nonce)) => do
-    let index ← expected env index (.uint (2 ^ 128 - 1))
-    let nonce ← expected env nonce (.bytes 32)
-    pure (.bytes 32, ← `(Noctium.Wire.shieldedIndexedNonce $index $nonce))
-  | `(nlexpr| bytes32($literal:str)) => do
-    let bytes := literal.getString.toUTF8.data.toList.map UInt8.toNat
-    if bytes.length > 32 then throwErrorAt stx "Bytes32 string literal exceeds 32 UTF-8 bytes"
-    let padded := bytes ++ List.replicate (32 - bytes.length) 0
-    let values ← natListTerm padded
-    pure (.bytes 32, ← `(Noctium.Expr.bytes32Literal $values))
-  | `(nlexpr| nativeToken()) | `(nlexpr| tokenType($_:nlexpr, $_:nlexpr)) => do
-    let some expanded ← expandTokenHelperSyntax stx
-      | throwErrorAt stx "token helper expansion failed"
-    expression env expanded
-  | `(nlexpr| persistentHashVector32([$values,*])) => do
-    let expressions ← values.getElems.toList.mapM fun value => do
-      let (valueTy, value) ← expression env value
-      unless valueTy == .bytes 32 do
-        throwErrorAt value "persistentHashVector32 accepts only Bytes32 elements"
-      pure value
-    unless expressions.length ≥ 1 && expressions.length ≤ 32 do
-      throwErrorAt stx "persistentHashVector32 requires 1 to 32 Bytes32 elements"
-    let valueList ← exprListTerm expressions
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashVector32 $valueList))
-  | `(nlexpr| persistentHashNative($value)) => do
-    let (valueTy, value) ← nativeOperand env value
-    unless valueTy == .native do
-      throwErrorAt stx "persistentHashNative requires a Native field expression"
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNative $value))
-  | `(nlexpr| persistentHashFab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"persistentHashFab accepts at most {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashFab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| transientHashFab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.maxCryptoOperands do
-      throwErrorAt stx "transientHashFab accepts at most 1024 logical leaf values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.native, ← `(Noctium.Expr.transientHashFab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| persistentCommitFab($environment:ident, $type:ident, $opening, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let opening ← expected env opening (.bytes 32)
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"persistentCommitFab accepts at most {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 32, ← `(Noctium.Expr.persistentCommitFab $environmentTerm $typeTerm $opening $valueList))
-  | `(nlexpr| transientCommitFab($environment:ident, $type:ident, $opening, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let opening ← expected env opening .native
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"transientCommitFab accepts at most {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.native, ← `(Noctium.Expr.transientCommitFab $environmentTerm $typeTerm $opening $valueList))
-  | `(nlexpr| persistentHashNativeVector([$values,*])) => do
-    let expressions ← values.getElems.toList.mapM fun value => do
-      let (valueTy, value) ← nativeOperand env value
-      unless valueTy == .native do
-        throwErrorAt value "persistentHashNativeVector accepts only Native fields"
-      pure value
-    unless expressions.length ≥ 1 && expressions.length ≤ 32 do
-      throwErrorAt stx "persistentHashNativeVector requires 1 to 32 Native fields"
-    let valueList ← nativeExprListTerm expressions
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNativeVector $valueList))
   | `(nlexpr| callCommitment($callee:ident, $interface:ident, $entrypoint:str,
       $opening, [$inputs,*], [$outputs,*])) => do
     let contract ← liftCoreM <| resolveGlobalConstNoOverload callee
@@ -1309,203 +906,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
         item.contract == contract && item.operation == entrypoint.getString)
       | throwErrorAt entrypoint "callCommitment requires a declared callee entrypoint"
     commitmentHash env interface opening inputs.getElems outputs.getElems stx
-  | `(nlexpr| transientHashNativeVector([$values,*])) => do
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.maxCryptoOperands do
-      throwErrorAt stx s!"transient hash input count exceeds the maximum of {Types.maxCryptoOperands}"
-    let values ← sourceValues.mapM fun value => do
-      let (valueTy, expression) ← nativeOperand env value
-      unless valueTy == .native do
-        throwErrorAt value "transientHashNativeVector accepts only Native fields"
-      pure expression
-    let valueList ← nativeExprListTerm values
-    pure (.native, ← `(Noctium.Expr.transientHash $valueList))
-  | `(nlexpr| transientHashValue($source)) => do
-    let (ty, value) ← nativeOperand env source
-    unless (ScalarPolicy.validate ty.scalarKind).isOk do
-      throwErrorAt source "transientHashValue requires Native, Bool or UInt"
-    let value ← if ty == .native then pure value else `(Noctium.Expr.cast Noctium.Ty.native $value)
-    pure (.native, ← `(Noctium.Expr.transientHash [$value]))
-  | `(nlexpr| persistentHashPoint($point)) => do
-    let point ← expected env point .jubjubPoint
-    let x ← `(Noctium.Expr.jubjubCoordinate $point 0)
-    let y ← `(Noctium.Expr.jubjubCoordinate $point 1)
-    let valueList ← nativeExprListTerm [x, y]
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNativeVector $valueList))
-  | `(nlexpr| degradeToNative($value)) => do
-    let (valueTy, value) ← expression env value
-    unless valueTy == .bytes 32 do
-      throwErrorAt stx "degradeToNative requires a Bytes32 expression"
-    -- Match the ledger's transient-crypto degradation, which takes field_vec()[1].
-    pure (.native, ← `(Noctium.Expr.bytesField $value 1))
-  | `(nlexpr| reduceToJubjubScalar($value)) => do
-    let value ← expected env value .native
-    pure (.jubjubScalar, ← `(Noctium.Expr.jubjubScalarFromNative $value))
-  | `(nlexpr| jubjubScalarToNative($value)) => do
-    let value ← expected env value .jubjubScalar
-    pure (.native, ← `(Noctium.Expr.jubjubScalarToNative $value))
-  | `(nlexpr| jubjubMulGenerator($scalar)) => do
-    let scalar ← expected env scalar .jubjubScalar
-    pure (.jubjubPoint, ← `(Noctium.Expr.jubjubMulGenerator $scalar))
-  | `(nlexpr| jubjubMul($point, $scalar)) => do
-    let point ← expected env point .jubjubPoint
-    let scalar ← expected env scalar .jubjubScalar
-    pure (.jubjubPoint, ← `(Noctium.Expr.jubjubMul $point $scalar))
-  | `(nlexpr| jubjubAdd($left, $right)) => do
-    let left ← expected env left .jubjubPoint
-    let right ← expected env right .jubjubPoint
-    pure (.jubjubPoint, ← `(Noctium.Expr.jubjubAdd $left $right))
-  | `(nlexpr| jubjubNeg($point)) => do
-    let point ← expected env point .jubjubPoint
-    pure (.jubjubPoint, ← `(Noctium.Expr.jubjubNeg $point))
-  | `(nlexpr| jubjubX($point)) => do
-    let point ← expected env point .jubjubPoint
-    pure (.native, ← `(Noctium.Expr.jubjubCoordinate $point 0))
-  | `(nlexpr| jubjubY($point)) => do
-    let point ← expected env point .jubjubPoint
-    pure (.native, ← `(Noctium.Expr.jubjubCoordinate $point 1))
-  | `(nlexpr| jubjubFromCoordinates($x, $y)) => do
-    let x ← expected env x .native
-    let y ← expected env y .native
-    pure (.jubjubPoint, ← `(Noctium.Expr.jubjubFromCoordinates $x $y))
-  | `(nlexpr| secp256k1Base($value:num)) => do
-    unless value.getNat < Foreign.Curve.baseModulus .secp256k1 do
-      throwErrorAt value "Secp256k1Base literal is not canonical"
-    pure (.foreign (.base .secp256k1), ← `(Noctium.Expr.foreignBase Noctium.Foreign.Curve.secp256k1 $value))
-  | `(nlexpr| secp256k1Scalar($value:num)) => do
-    unless value.getNat < Foreign.Curve.scalarModulus .secp256k1 do
-      throwErrorAt value "Secp256k1Scalar literal is not canonical"
-    pure (.foreign (.scalar .secp256k1), ← `(Noctium.Expr.foreignScalar Noctium.Foreign.Curve.secp256k1 $value))
-  | `(nlexpr| secp256k1Point($x:num, $y:num)) => do
-    let point ← foreignPointExprTerm stx .secp256k1 x.getNat y.getNat
-    pure (.foreign (.point .secp256k1), point)
-  | `(nlexpr| secp256k1Identity()) =>
-    pure (.foreign (.point .secp256k1), ← `(Noctium.Expr.foreignIdentity Noctium.Foreign.Curve.secp256k1))
-  | `(nlexpr| secp256r1Base($value:num)) => do
-    unless value.getNat < Foreign.Curve.baseModulus .secp256r1 do
-      throwErrorAt value "Secp256r1Base literal is not canonical"
-    pure (.foreign (.base .secp256r1), ← `(Noctium.Expr.foreignBase Noctium.Foreign.Curve.secp256r1 $value))
-  | `(nlexpr| secp256r1Scalar($value:num)) => do
-    unless value.getNat < Foreign.Curve.scalarModulus .secp256r1 do
-      throwErrorAt value "Secp256r1Scalar literal is not canonical"
-    pure (.foreign (.scalar .secp256r1), ← `(Noctium.Expr.foreignScalar Noctium.Foreign.Curve.secp256r1 $value))
-  | `(nlexpr| secp256r1Point($x:num, $y:num)) => do
-    let point ← foreignPointExprTerm stx .secp256r1 x.getNat y.getNat
-    pure (.foreign (.point .secp256r1), point)
-  | `(nlexpr| secp256r1Identity()) =>
-    pure (.foreign (.point .secp256r1), ← `(Noctium.Expr.foreignIdentity Noctium.Foreign.Curve.secp256r1))
-  | `(nlexpr| curve25519Base($value:num)) => do
-    unless value.getNat < Foreign.Curve.baseModulus .curve25519 do
-      throwErrorAt value "Curve25519Base literal is not canonical"
-    pure (.foreign (.base .curve25519), ← `(Noctium.Expr.foreignBase Noctium.Foreign.Curve.curve25519 $value))
-  | `(nlexpr| curve25519Scalar($value:num)) => do
-    unless value.getNat < Foreign.Curve.scalarModulus .curve25519 do
-      throwErrorAt value "Curve25519Scalar literal is not canonical"
-    pure (.foreign (.scalar .curve25519), ← `(Noctium.Expr.foreignScalar Noctium.Foreign.Curve.curve25519 $value))
-  | `(nlexpr| curve25519Point($x:num, $y:num)) => do
-    let point ← foreignPointExprTerm stx .curve25519 x.getNat y.getNat
-    pure (.foreign (.point .curve25519), point)
-  | `(nlexpr| curve25519Identity()) =>
-    pure (.foreign (.point .curve25519), ← `(Noctium.Expr.foreignIdentity Noctium.Foreign.Curve.curve25519))
-  | `(nlexpr| foreignAdd($left, $right)) => do
-    let (leftTy, left) ← expression env left
-    let (rightTy, right) ← expression env right
-    let (.foreign kind, .foreign rightKind) := (leftTy, rightTy)
-      | throwErrorAt stx "foreignAdd requires two foreign values"
-    unless kind == rightKind do throwErrorAt stx "foreignAdd requires matching curve and role"
-    let operation ← foreignBinaryOpTerm (.add kind)
-    pure (.foreign kind, ← `(Noctium.Expr.foreignBinary $operation $left $right))
-  | `(nlexpr| foreignSub($left, $right)) => do
-    let (leftTy, left) ← expression env left
-    let (rightTy, right) ← expression env right
-    let (.foreign kind, .foreign rightKind) := (leftTy, rightTy)
-      | throwErrorAt stx "foreignSub requires two foreign values"
-    unless kind == rightKind do throwErrorAt stx "foreignSub requires matching curve and role"
-    let operation ← foreignBinaryOpTerm (.sub kind)
-    pure (.foreign kind, ← `(Noctium.Expr.foreignBinary $operation $left $right))
-  | `(nlexpr| foreignMul($left, $right)) => do
-    let (leftTy, left) ← expression env left
-    let (rightTy, right) ← expression env right
-    let (.foreign kind, .foreign rightKind) := (leftTy, rightTy)
-      | throwErrorAt stx "foreignMul requires two foreign field values"
-    unless kind == rightKind do throwErrorAt stx "foreignMul requires matching curve and field role"
-    let some fieldKind := kind.fieldKind?
-      | throwErrorAt stx "foreignMul does not accept point values"
-    let operation ← foreignBinaryOpTerm (.mul fieldKind)
-    pure (.foreign kind, ← `(Noctium.Expr.foreignBinary $operation $left $right))
-  | `(nlexpr| foreignNeg($value)) => do
-    let (ty, value) ← expression env value
-    let .foreign kind := ty
-      | throwErrorAt stx "foreignNeg requires a foreign value"
-    let operation ← foreignUnaryOpTerm (.neg kind)
-    pure (ty, ← `(Noctium.Expr.foreignUnary $operation $value))
-  | `(nlexpr| foreignInv($value)) => do
-    let (ty, value) ← expression env value
-    let .foreign kind := ty
-      | throwErrorAt stx "foreignInv requires a foreign field value"
-    let some fieldKind := kind.fieldKind?
-      | throwErrorAt stx "foreignInv does not accept point values"
-    let operation ← foreignUnaryOpTerm (.inv fieldKind)
-    pure (ty, ← `(Noctium.Expr.foreignUnary $operation $value))
-  | `(nlexpr| curveMul($point, $scalar)) => do
-    let (pointTy, point) ← expression env point
-    let (scalarTy, scalar) ← expression env scalar
-    let .foreign (.point curve) := pointTy
-      | throwErrorAt point "curveMul requires a curve point as its first argument"
-    let .foreign (.scalar scalarCurve) := scalarTy
-      | throwErrorAt scalar "curveMul requires a matching curve scalar"
-    unless curve == scalarCurve do throwErrorAt stx "curveMul requires matching curve families"
-    let operation ← foreignBinaryOpTerm (.ecMul curve)
-    pure (pointTy, ← `(Noctium.Expr.foreignBinary $operation $point $scalar))
-  | `(nlexpr| curveMulGenerator($scalar)) => do
-    let (scalarTy, scalar) ← expression env scalar
-    let .foreign (.scalar curve) := scalarTy
-      | throwErrorAt stx "curveMulGenerator requires a foreign curve scalar"
-    let operation ← foreignUnaryOpTerm (.mulGenerator curve)
-    pure (.foreign (.point curve), ← `(Noctium.Expr.foreignUnary $operation $scalar))
-  | `(nlexpr| curveX($point)) => do
-    let (pointTy, point) ← expression env point
-    let .foreign (.point curve) := pointTy
-      | throwErrorAt stx "curveX requires a foreign curve point"
-    let operation ← foreignUnaryOpTerm (.x curve)
-    pure (.foreign (.base curve), ← `(Noctium.Expr.foreignUnary $operation $point))
-  | `(nlexpr| curveY($point)) => do
-    let (pointTy, point) ← expression env point
-    let .foreign (.point curve) := pointTy
-      | throwErrorAt stx "curveY requires a foreign curve point"
-    let operation ← foreignUnaryOpTerm (.y curve)
-    pure (.foreign (.base curve), ← `(Noctium.Expr.foreignUnary $operation $point))
-  | `(nlexpr| curveFromCoordinates($x, $y)) => do
-    let (xTy, x) ← expression env x
-    let (yTy, y) ← expression env y
-    let (.foreign (.base curve), .foreign (.base yCurve)) := (xTy, yTy)
-      | throwErrorAt stx "curveFromCoordinates requires two foreign base-field values"
-    unless curve == yCurve do throwErrorAt stx "curveFromCoordinates requires matching curve families"
-    let operation ← foreignBinaryOpTerm (.fromCoordinates curve)
-    pure (.foreign (.point curve), ← `(Noctium.Expr.foreignBinary $operation $x $y))
-  | `(nlexpr| foreignToBytes($value)) => do
-    let (valueTy, value) ← expression env value
-    let .foreign kind := valueTy
-      | throwErrorAt stx "foreignToBytes requires a foreign curve value"
-    pure (.bytes kind.byteLength, ← `(Noctium.Expr.foreignToBytes $value))
-  | `(nlexpr| hashToCurve([$values,*])) => do
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.maxCryptoOperands do
-      throwErrorAt stx s!"hashToCurve input count exceeds the maximum of {Types.maxCryptoOperands}"
-    let values ← sourceValues.mapM fun value => expected env value .native
-    let valueList ← nativeExprListTerm values
-    pure (.jubjubPoint, ← `(Noctium.Expr.hashToCurve $valueList))
-  | `(nlexpr| hashToCurveFab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless !sourceValues.isEmpty && sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"hashToCurveFab requires 1 to {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.jubjubPoint, ← `(Noctium.Expr.hashToCurveFab $environmentTerm $typeTerm $valueList))
   | _ =>
     if stx.raw[0].isIdent && stx.raw[1].isToken "(" then
       let name := stx.raw[0].getId.toString
@@ -1515,19 +915,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
       throwErrorAt stx.raw[0] s!"Unknown function '{name}'.{hint}"
     throwErrorAt stx "unsupported Noctium expression"
 where
-  nativeOperand (env : Bindings) (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) := do
-    if let `(nlexpr| $n:num) := stx then return (.native, ← numeralTerm n .native)
-    expression env stx
-  typedLeaf (env : Bindings) (stx : TSyntax `nlexpr) : CommandElabM (TSyntax `term) := do
-    if let `(nlexpr| $n:num) := stx then
-      throwErrorAt stx s!"a literal here needs its leaf type, for example cast(Native, {n.getNat})"
-    let (type, value) ← expression env stx
-    `(Sigma.mk $(← tyTerm type) $value)
-  byteOperand (env : Bindings) (stx value : TSyntax `nlexpr) :
-      CommandElabM (Nat × TSyntax `term) := do
-    let (type, value) ← expression env value
-    let .bytes length := type | throwErrorAt stx "byte decoding requires a Bytes expression"
-    pure (length, value)
   expected (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) := do
     lowerAs (expression env) stx ty
   commitmentHash (env : Bindings) (interface : CallInterface)
@@ -2182,25 +1569,17 @@ private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
 
 private abbrev NamedTraces := List (String × LeafTrace × Option Ty)
 
-private def byteLength? : Option Ty → Option Nat
-  | some (.bytes length) => some length
-  | _ => none
-
-private def movedTrace (value : LeafTrace × Option Ty) (operation : Ty → Helpers.BytesOp)
-    (result : Ty) : LeafTrace × Option Ty :=
-  let trace := match value with
-    | (.raw, _) => .raw
-    | (trace, some type) => .ofBytesOp (operation type) [trace]
-    | (_, none) => .undetermined
-  (trace, some result)
-
 /-- Follow the bytes of an address through the forms that return or move them. A form that
 computes a new value is raw. A form this function does not list is undetermined, so a new form
 cannot lose an address type without an error. -/
 private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexpr) :
     CommandElabM (LeafTrace × Option Ty) := do
-  let bytes := fun length => (LeafTrace.raw, some (Ty.bytes length))
-  if let some form := readNumber expression then return ← numberTrace (leafTrace scope) form
+  if let some form := readForm expression then
+    return ← match form with
+      | .number form => numberTrace (leafTrace scope) form
+      | .bytes form => bytesTrace (leafTrace scope) form
+      | .curve form => curveTrace (leafTrace scope) form
+      | .hash form => pure (hashTrace form)
   match expression with
   | `(nlexpr| $name:ident) => pure ((scope.lookup name.getId.toString).getD (.raw, none))
   | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) =>
@@ -2208,102 +1587,16 @@ private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexp
   | `(nlexpr| disclose($value)) | `(nlexpr| copyValue($value))
   | `(nlexpr| assumeFreshOpening($value)) | `(nlexpr| assert($_:nlexpr, $_:str, $value)) =>
     leafTrace scope value
-  | `(nlexpr| reverseBytes32($value)) | `(nlexpr| reverseBytes($value)) =>
-    let (value, type) ← leafTrace scope value
-    pure (value.reverse, type)
-  | `(nlexpr| sliceBytes($value, $start:num, $stop:num)) =>
-    let (start, stop) := (start.getNat, stop.getNat)
-    pure ((← leafTrace scope value).1.slice start stop, some (.bytes (stop - start)))
-  | `(nlexpr| byteAt($value, $index:num)) =>
-    let index := index.getNat
-    pure ((← leafTrace scope value).1.slice index (index + 1), some (.uint 255))
-  | `(nlexpr| concatBytes($left, $right)) =>
-    let (left, leftType) ← leafTrace scope left
-    let (right, rightType) ← leafTrace scope right
-    match left, right, byteLength? leftType, byteLength? rightType with
-    | left, right, some leftLength, some rightLength =>
-      pure (left.append leftLength rightLength right, some (.bytes (leftLength + rightLength)))
-    | .raw, .raw, _, _ => pure (.raw, none)
-    | _, _, _, _ => pure (.undetermined, none)
-  | `(nlexpr| serialize($value, $length:num)) =>
-    pure (movedTrace (← leafTrace scope value) (.serialize · length.getNat) (.bytes length.getNat))
-  | `(nlexpr| toBytes($value, $length:num)) =>
-    pure (movedTrace (← leafTrace scope value) (.encode · length.getNat) (.bytes length.getNat))
-  | `(nlexpr| toBytes32($value)) =>
-    pure (movedTrace (← leafTrace scope value) .toBytes32 (.bytes 32))
-  | `(nlexpr| degradeToNative($value)) =>
-    pure (movedTrace (← leafTrace scope value) (fun _ => .degradeToNative) .native)
-  | `(nlexpr| upgradeFromNative($value)) =>
-    let (encoded, _) := movedTrace (← leafTrace scope value) .toBytes32 (.bytes 32)
-    pure ((encoded.slice 0 31).append 31 1 .raw, some (.bytes 32))
-  | `(nlexpr| deserialize($target:nltype, $value)) => fromBytes target value .deserialize
-  | `(nlexpr| fromBytes($target:nltype, $value)) => fromBytes target value .fromBytes
-  | `(nlexpr| reduceBytes($target:nltype, $value)) => fromBytes target value .reduceBytes
-  | `(nlexpr| foreignToBytes($value)) =>
-    match ← leafTrace scope value with
-    | (trace, some (.foreign kind)) =>
-      pure (.ofBytesOp (.foreignToBytes kind) [trace], some (.bytes kind.byteLength))
-    | (.raw, _) => pure (.raw, none)
-    | _ => pure (.undetermined, none)
   | `(nlexpr| default($target:nltype)) =>
     pure (.raw, some (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type)
-  | `(nlexpr| shieldedBurnKey()) =>
-    pure (.ofRole (.nominal .zswapCoinPublicKey), some (.bytes 32))
-  | `(nlexpr| bytes($length:num, $_:str)) => pure (bytes length.getNat)
-  | `(nlexpr| bytes32($_:str)) | `(nlexpr| nativeToken())
-  | `(nlexpr| tokenType($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| persistentHash32($_:nlexpr)) | `(nlexpr| sha256($_:nlexpr))
-  | `(nlexpr| keccak256($_:nlexpr)) | `(nlexpr| persistentHashNative($_:nlexpr))
-  | `(nlexpr| persistentHashPoint($_:nlexpr)) | `(nlexpr| persistentHashVector32([$_,*]))
-  | `(nlexpr| persistentHashNativeVector([$_,*]))
-  | `(nlexpr| persistentHashFab($_:ident, $_:ident, [$_,*]))
-  | `(nlexpr| keccak256Fab($_:ident, $_:ident, [$_,*]))
-  | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $_:nlexpr, [$_,*]))
-  | `(nlexpr| shieldedOutputNonce($_:nlexpr))
-  | `(nlexpr| shieldedIndexedNonce($_:nlexpr, $_:nlexpr)) => pure (bytes 32)
-  | `(nlexpr| sha512($_:nlexpr)) | `(nlexpr| sha512Fab($_:ident, $_:ident, [$_,*])) =>
-    pure (bytes 64)
-  | `(nlexpr| secp256k1EthereumAddress($_:nlexpr)) => pure (bytes 20)
   | _ => pure (if computesNumber expression then .raw else .undetermined, none)
 where
-  fromBytes (target : TSyntax `nltype) (value : TSyntax `nlexpr)
-      (operation : Ty → Nat → Helpers.BytesOp) : CommandElabM (LeafTrace × Option Ty) := do
-    let target := (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type
-    match ← leafTrace scope value with
-    | (.raw, _) => pure (.raw, some target)
-    | (trace, some (.bytes length)) => pure (.ofBytesOp (operation target length) [trace], some target)
-    | _ => pure (.undetermined, some target)
   computesNumber (expression : TSyntax `nlexpr) : _root_.Bool :=
     match expression with
     | `(nlexpr| tupleAt($_:ident, $_:num)) | `(nlexpr| assert($_:nlexpr, $_:str))
-    | `(nlexpr| poseidon2($_:num, $_:nlexpr, $_:nlexpr))
-    | `(nlexpr| secp256k1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
-    | `(nlexpr| secp256r1EcdsaVerify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
-    | `(nlexpr| jubjubSchnorrVerify([$_,*], $_:nlexpr, $_:nlexpr, $_:nlexpr))
-    | `(nlexpr| ed25519Verify($_:nlexpr, $_:nlexpr, $_:nlexpr, $_:nlexpr))
-    | `(nlexpr| transientHashFab($_:ident, $_:ident, [$_,*]))
-    | `(nlexpr| transientCommitFab($_:ident, $_:ident, $_:nlexpr, [$_,*]))
-    | `(nlexpr| transientHashNativeVector([$_,*])) | `(nlexpr| transientHashValue($_:nlexpr))
-    | `(nlexpr| hashToCurveFab($_:ident, $_:ident, [$_,*])) | `(nlexpr| hashToCurve([$_,*]))
     | `(nlexpr| callCommitment($_:str, $_:nlexpr, [$_,*], [$_,*]))
     | `(nlexpr| callCommitment($_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*]))
-    | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*]))
-    | `(nlexpr| reduceToJubjubScalar($_:nlexpr)) | `(nlexpr| jubjubScalarToNative($_:nlexpr))
-    | `(nlexpr| jubjubMulGenerator($_:nlexpr)) | `(nlexpr| jubjubMul($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| jubjubAdd($_:nlexpr, $_:nlexpr)) | `(nlexpr| jubjubNeg($_:nlexpr))
-    | `(nlexpr| jubjubX($_:nlexpr)) | `(nlexpr| jubjubY($_:nlexpr))
-    | `(nlexpr| jubjubFromCoordinates($_:nlexpr, $_:nlexpr)) | `(nlexpr| secp256k1Base($_:num))
-    | `(nlexpr| secp256k1Scalar($_:num)) | `(nlexpr| secp256k1Point($_:num, $_:num))
-    | `(nlexpr| secp256k1Identity()) | `(nlexpr| secp256r1Base($_:num))
-    | `(nlexpr| secp256r1Scalar($_:num)) | `(nlexpr| secp256r1Point($_:num, $_:num))
-    | `(nlexpr| secp256r1Identity()) | `(nlexpr| curve25519Base($_:num))
-    | `(nlexpr| curve25519Scalar($_:num)) | `(nlexpr| curve25519Point($_:num, $_:num))
-    | `(nlexpr| curve25519Identity()) | `(nlexpr| foreignAdd($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| foreignSub($_:nlexpr, $_:nlexpr)) | `(nlexpr| foreignMul($_:nlexpr, $_:nlexpr))
-    | `(nlexpr| foreignNeg($_:nlexpr)) | `(nlexpr| foreignInv($_:nlexpr))
-    | `(nlexpr| curveMul($_:nlexpr, $_:nlexpr)) | `(nlexpr| curveMulGenerator($_:nlexpr))
-    | `(nlexpr| curveX($_:nlexpr)) | `(nlexpr| curveY($_:nlexpr))
-    | `(nlexpr| curveFromCoordinates($_:nlexpr, $_:nlexpr)) =>
+    | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*])) =>
       _root_.Bool.true
     | _ => _root_.Bool.false
 
