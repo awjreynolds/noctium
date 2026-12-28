@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$(pwd -P)
-[[ $# -eq 0 || ($# -eq 2 && $1 == --parameter-terms && -f $2) ]] || {
-  echo "usage: scripts/release/release.sh [--parameter-terms FILE]" >&2
+[[ $# -eq 0 || ($# -eq 1 && $1 == --rehearsal) || ($# -eq 2 && $1 == --parameter-terms && -f $2) ]] || {
+  echo "usage: scripts/release/release.sh [--rehearsal | --parameter-terms FILE]" >&2
   exit 2
 }
 [[ $(uname -sm) == "Darwin arm64" ]] || {
