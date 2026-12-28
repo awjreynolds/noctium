@@ -230,14 +230,52 @@ fn a_write_needs_the_exact_managed_node_before_it_connects() {
         }
         let mut other = known.clone();
         other.as_object_mut().unwrap().remove(field);
-        assert!(
-            serde_json::from_value::<NodeIdentity>(other).is_err(),
-            "{field}"
+        crate::refusal::refused_in(
+            field,
+            serde_json::from_value::<NodeIdentity>(other),
+            &format!("missing field `{field}`"),
         );
     }
     let mut same = known;
     same["relay"] = same["node"].clone();
     assert_eq!(call(Ok(serde_json::from_value(same).unwrap())).1, 0);
+}
+
+struct Swapped(bool, std::cell::RefCell<Vec<Json>>);
+
+impl ProjectHost for Swapped {
+    fn node(&self) -> Result<NodeIdentity, String> {
+        let next = self.1.borrow_mut().pop().ok_or("absent")?;
+        serde_json::from_value(next).map_err(|error| error.to_string())
+    }
+    fn approve(&self, _: &Json) -> bool {
+        self.0
+    }
+}
+
+#[test]
+fn an_approval_counts_only_for_the_same_node() {
+    let managed: NodeIdentity = serde_json::from_value(identity()).unwrap();
+    let mut replaced = identity();
+    replaced["node"] = "3".repeat(64).into();
+    let approved = |answer, nodes: Vec<Json>, managed: Option<&NodeIdentity>| {
+        approved_for(&Swapped(answer, nodes.into()), managed, &json!({}))
+    };
+    assert!(approved(true, vec![identity()], Some(&managed)));
+    assert!(!approved(false, vec![identity()], Some(&managed)));
+    assert!(!approved(true, vec![replaced], Some(&managed)));
+    assert!(!approved(true, vec![], Some(&managed)));
+    assert!(!approved(true, vec![], None));
+}
+
+#[test]
+fn a_contract_names_the_source_inside_its_bundle() {
+    let fixture = Fixture::new();
+    fixture.assemble("built");
+    let bundles = ContractBundleSet::new(vec![fixture.verified("built")]).unwrap();
+    let contract = Contract::new(bundles).unwrap();
+    let source = fs::read(fixture.path("Contract.lean")).unwrap();
+    assert_eq!(contract.source().unwrap(), hash(&source));
 }
 
 #[test]

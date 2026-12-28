@@ -514,8 +514,9 @@ impl Staged {
             return Err(STORE);
         }
         fs::rename(&current, &archived).map_err(|_| STORE)?;
-        if fs::rename(&self.path, &current).is_err() {
+        if let Err(error) = fs::rename(&self.path, &current) {
             fs::rename(&archived, &current).map_err(|_| STORE)?;
+            eprintln!("Cannot start the new session: {error}. The old session stays in place.");
             return Err(STORE);
         }
         eprintln!(

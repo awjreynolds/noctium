@@ -484,6 +484,10 @@ impl<Host> ChainAdapter for LiveProject<Host> {
     }
 }
 
+fn approved_for(host: &impl ProjectHost, managed: Option<&NodeIdentity>, quote: &Json) -> bool {
+    host.approve(quote) && managed.is_some() && host.node().ok().as_ref() == managed
+}
+
 impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
     fn network(&self) -> project_session::Result<Network> {
         Ok(Network {
@@ -560,14 +564,14 @@ impl<Host: ProjectHost> ProjectAdapter for LiveProject<Host> {
         })
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
-        let approved = self.host.approve(&json!({
+        let quote = json!({
             "account": quote.account,
             "authority": quote.authority,
             "transaction": quote.transaction,
             "dust": quote.dust.to_string(),
             "cap": quote.cap.to_string(),
-        }));
-        approved && self.managed.is_some() && self.host.node().ok() == self.managed
+        });
+        approved_for(&self.host, self.managed.as_ref(), &quote)
     }
 }
 

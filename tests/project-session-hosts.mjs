@@ -117,7 +117,7 @@ test("a node request never follows a redirect", async () => {
   const listen = server => new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
   await Promise.all([listen(target), listen(source)])
   try {
-    await assert.rejects(rpc("http://127.0.0.1:" + source.address().port, "chain_getBlockHash", [0]))
+    await assert.rejects(rpc("http://127.0.0.1:" + source.address().port, "chain_getBlockHash", [0]), /^TypeError: fetch failed$/)
     assert.equal(received, 0)
   } finally { target.close(); source.close() }
 })
