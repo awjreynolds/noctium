@@ -110,13 +110,13 @@ def new_docs(diff, allowed, generated=lambda file, old: False, source=None):
         if addition:
             added.append((file, line, text))
         elif not generated(file, True):
-            removed[file, text] += 1
+            removed[file, line, text] += 1
 
-    for file, _, text in added:
-        if removed[file, text]:
-            removed[file, text] -= 1
+    for file, line, text in added:
+        if removed[file, line, text]:
+            removed[file, line, text] -= 1
     moves = Counter()
-    for (_, text), count in removed.items():
+    for (_, _, text), count in removed.items():
         moves[text] += count
     for file, line, text in sorted(added, key=lambda item: item[:2] not in allowed):
         if moves[text] and not generated(file, False):

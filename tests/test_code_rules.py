@@ -606,6 +606,10 @@ class Rules(unittest.TestCase):
                     self.assertEqual(CHECK["raised"](root, "main"),
                                      ["runtime/src/café.rs:2: unlisted core documentation"])
 
+    def test_doc_moves_within_file(self):
+        diff = "--- a/a\n+++ b/a\n@@ -1 +0,0 @@\n-/// A.\n@@ -3,0 +4,2 @@\n+/// A.\n+/// A.\n"
+        self.assertEqual(list(CHECK["new_docs"](diff, set())), [("a", 5)])
+
     def test_moved_docs(self):
         for doc in ("/// A.", "/** A. */", "/-- A. -/"):
             for removed, added, dest, generated, expected in (
