@@ -202,4 +202,25 @@ scoped syntax "enumTag(" nlexpr ")" : nlexpr
 scoped syntax "enumMember(" ident "," ident ")" : nlexpr
 scoped syntax notFollowedBy(&"assertThen" <|> &"assertUnit") ident "(" nlexpr,* ")" : nlexpr
 
+def recordField (field : TSyntax `noctium_record_field) :
+    Option (Option (TSyntax `ident) × TSyntax `nlexpr) :=
+  match field with
+  | `(noctium_record_field| $name:ident := $source:nlexpr) => some (some name, source)
+  | `(noctium_record_field| ..$source:nlexpr) => some (none, source)
+  | _ => none
+
+def tupleItem (item : TSyntax `noctium_tuple_item) :
+    Option (_root_.Bool × TSyntax `nlexpr) :=
+  match item with
+  | `(noctium_tuple_item| ..$source:nlexpr) => some (_root_.Bool.true, source)
+  | `(noctium_tuple_item| $source:nlexpr) => some (_root_.Bool.false, source)
+  | _ => none
+
+def callbackStep (step : TSyntax `noctium_callback_step) :
+    Option (Option Ident × TSyntax `nlexpr) :=
+  match step with
+  | `(noctium_callback_step| let $id:ident := $value:nlexpr) => some (some id, value)
+  | `(noctium_callback_step| assert $value:nlexpr, $_:str) => some (none, value)
+  | _ => none
+
 end Noctium

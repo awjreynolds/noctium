@@ -14,6 +14,7 @@ import Noctium.Types.Either
 import Noctium.EntryPointHash
 import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
+import Noctium.Frontend.Core.Expression.Aggregates
 import Noctium.Frontend.Core.Expression.Bytes
 import Noctium.Frontend.Core.Expression.Curves
 import Noctium.Frontend.Core.Expression.Hashes
@@ -822,6 +823,7 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | some (.bytes form) => bytesMayFail hasPartialScalar form
   | some (.curve form) => curveMayFail hasPartialScalar form
   | some (.hash form) => hashMayFail hasPartialScalar form
+  | some (.aggregate _) => Bool.false
   | none =>
   match stx with
   | `(nlexpr| assert($_:nlexpr, $_:str, $_:nlexpr)) => Bool.true
@@ -847,6 +849,7 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
       | .bytes form => lowerBytes (expression env) stx form
       | .curve form => lowerCurve (expression env) env stx form
       | .hash form => lowerHash (expression env) stx form
+      | .aggregate form => lowerAggregate stx form
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun p => p.1 == id.getId.toString) with
@@ -861,12 +864,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let condition ← expected env condition .bool
     let (bodyTy, body) ← expression env body
     pure (bodyTy, ← `(Noctium.Expr.assertE $condition $body))
-  | `(nlexpr| default($target:nltype)) =>
-    let target ← readTy target
-    if let .bytes length := target then
-      if length > maxByteLiteralLength then
-        throwErrorAt stx "byte default exceeds the materialization budget"
-    pure (target, ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm target)))
   | `(nlexpr| disclose($value)) =>
     let (ty, value) ← expression env value
     pure (ty, ← `(Noctium.Expr.disclose $(← spanTerm stx) $value))
@@ -1556,6 +1553,7 @@ private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexp
       | .bytes form => bytesTrace (leafTrace scope) form
       | .curve form => curveTrace (leafTrace scope) form
       | .hash form => pure (hashTrace form)
+      | .aggregate form => aggregateTrace form
   match expression with
   | `(nlexpr| $name:ident) => pure ((scope.lookup name.getId.toString).getD (.raw, none))
   | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) =>
@@ -1563,8 +1561,6 @@ private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexp
   | `(nlexpr| disclose($value)) | `(nlexpr| copyValue($value))
   | `(nlexpr| assumeFreshOpening($value)) | `(nlexpr| assert($_:nlexpr, $_:str, $value)) =>
     leafTrace scope value
-  | `(nlexpr| default($target:nltype)) =>
-    pure (.raw, some (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type)
   | _ => pure (if computesNumber expression then .raw else .undetermined, none)
 where
   computesNumber (expression : TSyntax `nlexpr) : _root_.Bool :=

@@ -78,20 +78,6 @@ def readSourceScalarType (stx : TSyntax `nltype) : CommandElabM CircuitSourceTyp
     throwErrorAt stx "unsupported readable witness scalar type"
   readCircuitSourceType stx (allowNominalField := _root_.Bool.true)
 
-def tupleItem (item : TSyntax `noctium_tuple_item) :
-    Option (_root_.Bool × TSyntax `nlexpr) :=
-  match item with
-  | `(noctium_tuple_item| ..$source:nlexpr) => some (_root_.Bool.true, source)
-  | `(noctium_tuple_item| $source:nlexpr) => some (_root_.Bool.false, source)
-  | _ => none
-
-def callbackStep (step : TSyntax `noctium_callback_step) :
-    Option (Option Ident × TSyntax `nlexpr) :=
-  match step with
-  | `(noctium_callback_step| let $id:ident := $value:nlexpr) => some (some id, value)
-  | `(noctium_callback_step| assert $value:nlexpr, $_:str) => some (none, value)
-  | _ => none
-
 private partial def resultReferenceNamesIn (aliases : List (String × List String))
     (stx : TSyntax `nlexpr) : List String :=
   match stx with
@@ -139,6 +125,25 @@ def isUnresolvedIterationDiagnostic (state : AuthoringExprState)
   let message ← liftIO error.toMessageData.toString
   pure <| state.iterationParameters.any fun parameter =>
     message == unresolvedIterationDiagnostic parameter.surfaceName
+
+def lowerExpectedIterationRef (env : SurfaceEnv) (expected : ResultType)
+    (stx : TSyntax `nlexpr) : ExprM (Option Lowered) := do
+  let `(nlexpr| $id:ident) := stx | return none
+  let some (_, _, .ref refName, _, _) := env.find? (fun value => value.1 == id.getId.toString)
+    | return none
+  let state ← get
+  let some parameter := state.iterationParameters.find? (·.reference == refName)
+    | return none
+  if let some (viewName, viewType) := parameter.views.find? fun (_, viewType) =>
+      Helpers.subtype viewType expected then
+    return some {type := viewType, term := .ref viewName}
+  let viewName ← freshIterationRef "iteration-view"
+  modify fun state => {state with
+    iterationParameters := state.iterationParameters.map fun parameter =>
+      if parameter.reference == refName then
+        {parameter with views := parameter.views ++ [(viewName, expected)]}
+      else parameter}
+  pure (some {type := expected, term := .ref viewName})
 
 def probeIterationResultType (action : ExprM Lowered)
     (authoringState : AuthoringExprState) : ExprM (Option ResultType) := do

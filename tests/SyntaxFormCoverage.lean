@@ -186,41 +186,24 @@ private def walks : List Walk := [
     default := "refused with a message"
     handled := .allBut [
       "infixSubtraction", "nlexprAssert(_,_)", "nlexprAssertThenAssertUnit_(_)",
-      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprCast(Payload_,_)",
-      "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
-      "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
-      "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
-      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
-      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
-      "nlexprWitness_(_)", "ordinaryTupleProjectionSyntax", "readableEitherLeft",
-      "readablePackBytes", "readableSequenceSlice", "readableVector", "solidityEquality"] },
+      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprDo_Return_End",
+      "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)", "nlexprPublicAddressContract(_)",
+      "nlexprPublicAddressUser(_)", "nlexprWitness_(_)", "ordinaryTupleProjectionSyntax",
+      "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `leafTrace
     default := "an undetermined leaf"
     handled := .allBut [
-      "infixSubtraction", "nlexprAssertThenAssertUnit_(_)", "nlexprCast(Payload_,_)",
-      "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
-      "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
-      "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
-      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
-      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
-      "nlexprWitness_(_)", "readableEitherLeft", "readablePackBytes", "readableSequenceSlice",
-      "readableVector", "solidityEquality"] },
+      "infixSubtraction", "nlexprAssertThenAssertUnit_(_)", "nlexprDo_Return_End",
+      "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)", "nlexprPublicAddressContract(_)",
+      "nlexprPublicAddressUser(_)", "nlexprWitness_(_)", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `hasPartialScalar
     default := "a total expression"
     handled := .allBut [
       "infixSubtraction", "nlexprAssert(_,_)", "nlexprAssertThenAssertUnit_(_)",
-      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprCast(Payload_,_)",
-      "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDefault(_)",
-      "nlexprDeserialize(Payload_,_)", "nlexprDo_Return_End", "nlexprEither(_,_,_)",
-      "nlexprElementAt(_,_)", "nlexprEncode(_,_)", "nlexprEnumMember(_,_)", "nlexprEnumTag(_)",
-      "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)",
-      "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
-      "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
-      "nlexpr_", "ordinaryTupleProjectionSyntax", "readableEitherLeft", "readablePackBytes",
-      "readableSequenceSlice", "readableVector", "solidityEquality"] },
+      "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])", "nlexprDo_Return_End",
+      "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)", "nlexprPublicAddressContract(_)",
+      "nlexprPublicAddressUser(_)", "nlexprWitness_(_)", "nlexpr_",
+      "ordinaryTupleProjectionSyntax", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Authoring, function := `lowerExpr
     default := "refused with a message"
     handled := .allBut [

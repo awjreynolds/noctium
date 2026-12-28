@@ -9,7 +9,7 @@ lower = source.split("private partial def lowerExpr ", 1)[1].split(
 REFUSED = ("inverse", "typed", "commit", "outputNonce", "indexedNonce", "burnKey")
 readers = [line for path in sorted(Path("Noctium/Frontend/Surface").glob("*.lean"))
            for line in path.read_text().replace("=>\n", "=>").splitlines()
-           if (form := re.search(r"=> *some \(?\.(\w+)", line)) and form[1] not in REFUSED]
+           if (form := re.search(r"=> *(?:some \(?)?\.(\w+)", line)) and form[1] not in REFUSED]
 cases = "\n".join(line for line in [*lower.splitlines(), *readers] if line.startswith("  | `"))
 patterns = re.findall(r"`\(nlexpr\| (.*?)\)(?=\s*(?:=>|\||$))", cases, re.M)
 
