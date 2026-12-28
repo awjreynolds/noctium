@@ -134,7 +134,7 @@ private theorem many_ok (xs : List Operand) :
   readArray_print readOne Operand.text one_ok xs
 
 private theorem names_ok (xs : List String) : readNames (toJson xs) = .ok xs := by
-  simpa only [List.map_id] using readArray_print Json.getStr? id (fun _ => rfl) xs
+  simpa only [readNames, List.map_id] using readArray_print Json.getStr? id (fun _ => rfl) xs
 
 private theorem alignment_ok (xs : List Atom) :
     readAlignment (toJson (xs.map Atom.print)) = .ok xs :=
