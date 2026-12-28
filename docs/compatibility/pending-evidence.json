@@ -402,7 +402,7 @@
     "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json": "71cff0a70f85cc009d950e73fce452a930a0a8065633416780301030c7e64080",
     "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir": "1c7080fd11bf93028e604b2325228006869668bfe405401e9560b9dfb04e34aa",
     "runtime/tests/fixtures/host-cas/cases.json": "88fb52819a17f0096b519940750974fd2e08da00a5050ec9987d538cc29e1aa7",
-    "runtime/tests/fixtures/impact-vm-groups.json": "3077898e169331bf1db218d4cc73ed5365e97b6050e059f9a8ace170ffc4406e",
+    "runtime/tests/fixtures/impact-vm-groups.json": "0d836c4ef7d0c60e6ee7402084d42e5c5355f830e3f59074569d9921e436539b",
     "runtime/tests/fixtures/issue65/OrderedState.failingGuard-321.impact.json": "51902288d2d0b53857d93c5725faf0a5e1d1ec2df584d394f52989bddba15447",
     "runtime/tests/fixtures/issue65/OrderedState.failingGuard.zkir": "9cd0c896ed63735cfd438ace4f0b8a0b1c38ee4637e71b0c4d6eac3300f4f734",
     "runtime/tests/fixtures/issue65/OrderedState.noncanonicalRead-321.impact.json": "81560dd77c1b7170428a1a53ee6e8f6d697a43caf7518346503ebea5f2245ad3",
