@@ -91,5 +91,90 @@ class Pending(unittest.TestCase):
                 evidence.check_pages(root, ["page.md"], {})
 
 
+class Reconciliation(unittest.TestCase):
+    def setUp(self):
+        import reconcile_pending
+        self.writer = reconcile_pending
+        self.hashes = {"a": "a" * 64, "b": "b" * 64, "c": "c" * 64, "d": "d" * 64}
+        self.owners = {"a": "R5", "b": "R5", "c": "R6", "d": "R7"}
+        self.doc = {"sources": "0" * 64, "reviewed": {"d": "4" * 64}, "pending": [
+            {"record": path, "step": owner, "digest": "1" * 64,
+             "reason": "held source awaits reading" if path == "b" else
+             f"No completed run of {owner} on the current compiler and runtime. Retained for comparison only."}
+            for path, owner in self.owners.items() if path != "d"]}
+        self.result = {"open": [], "prepared": {}}
+
+    def reconcile(self, writers):
+        return self.writer.reconcile(self.doc, self.owners, self.hashes, writers)
+
+    def test_only_a_passing_owner_renews_a_record(self):
+        self.assertEqual(self.reconcile({}), self.doc)
+        proposal = self.reconcile({"R5": self.result})
+        self.assertEqual(proposal["reviewed"], {"a": self.hashes["a"], "d": "4" * 64})
+        pending = evidence.pending(proposal["pending"])
+        self.assertEqual(pending["b"], dict(self.doc["pending"][1], digest=self.hashes["b"]))
+        self.assertEqual(pending["c"], self.doc["pending"][2])
+        with self.assertRaisesRegex(ValueError, "pending record changed: c"):
+            evidence.partition(self.owners, set(self.owners.values()), self.hashes,
+                               proposal["reviewed"], proposal["pending"])
+        self.assertEqual(self.reconcile({"R7": self.result})["reviewed"]["d"], self.hashes["d"])
+
+    def test_open_builder_and_preparation_never_grant_credit(self):
+        result = dict(self.result, open=["R10"], prepared={"c": self.hashes["c"]})
+        proposal = self.reconcile({"R5": result})
+        self.assertEqual(proposal["reviewed"], self.doc["reviewed"])
+        self.assertEqual(evidence.pending(proposal["pending"])["c"]["digest"], self.hashes["c"])
+        with self.assertRaisesRegex(ValueError, "unverified prepared record: c"):
+            self.reconcile({"R5": dict(result, prepared={"c": "0" * 64})})
+
+    def test_review_binds_exact_table_round_writer_list_and_base(self):
+        request = dict(table="a", previous="b", revision="c", session="d", run="e", writers="f")
+        approved = dict(request, reviewer="reader", decision="approved")
+        self.writer.verify(request, approved)
+        for name in approved:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "review must approve this round"):
+                self.writer.verify(request, dict(approved, **{name: ""}))
+
+    def test_open_prerequisite_cannot_renew_changed_reviewed_bytes(self):
+        with self.assertRaisesRegex(ValueError, "changed reviewed record with open prerequisites: d"):
+            self.reconcile({"R7": dict(self.result, open=["R10"])})
+
+    def test_handoff_refuses_an_inserted_prior_success(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            path = work / "writers.json"
+            raw = b'{"R1":{}}'
+            path.write_bytes(raw)
+            key = evidence.digest(raw)
+            self.assertEqual(self.writer.writer_snapshot(work, key), raw)
+            path.write_bytes(b'{"R1":{},"R9b":{"log":"old"}}')
+            with self.assertRaisesRegex(ValueError, "writer list differs from the current scheduler passes"):
+                self.writer.writer_snapshot(work, key)
+
+    def test_commit_checks_exact_bytes_and_revision_after_child_success(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = root / evidence.LIST
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"{}\n")
+            request = dict(revision="head", table=evidence.digest(target.read_bytes()))
+            approval = dict(request, reviewer="reader", decision="approved")
+            with patch.object(self.writer, "ROOT", root), patch.object(self.writer.subprocess, "check_output", return_value=b"{}"), \
+                    patch.object(self.writer, "candidate", return_value=(target.read_bytes(), request)), \
+                    patch.object(evidence, "read", return_value=approval):
+                self.writer.verify_result(root, {}, "head")
+                with self.assertRaisesRegex(ValueError, "approved inventory changed before commit"):
+                    self.writer.verify_result(root, {}, "other")
+                target.write_bytes(b"{}  \n")
+                with self.assertRaisesRegex(ValueError, "approved inventory changed before commit"):
+                    self.writer.verify_result(root, {}, "head")
+
+    def test_inventory_never_hashes_itself(self):
+        graph, owners = evidence.records(ROOT)
+        self.assertEqual(graph["R16-pending"]["outputs"], [evidence.LIST])
+        self.assertNotIn(evidence.LIST, owners)
+
+
 if __name__ == "__main__":
     unittest.main()

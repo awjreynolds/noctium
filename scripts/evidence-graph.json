@@ -1411,6 +1411,9 @@
     "not_run": "no second builder; short GitHub runs only"
   },
   "R11": {
+    "prepare": [
+      "docs/compatibility/native-220.json"
+    ],
     "after": [
       "R7-c2",
       "R9a",
@@ -1563,9 +1566,20 @@
       "docs/compatibility/native-row-checks.txt"
     ]
   },
-  "R16-review": {
+  "R16-pending": {
     "after": [
       "R13"
+    ],
+    "outputs": [
+      "docs/compatibility/pending-evidence.json"
+    ],
+    "light": true,
+    "exclusive": true,
+    "review": true
+  },
+  "R16-review": {
+    "after": [
+      "R16-pending"
     ],
     "outputs": [],
     "review": true,
@@ -1576,7 +1590,7 @@
   },
   "R16-quick": {
     "after": [
-      "R13"
+      "R16-pending"
     ],
     "outputs": [],
     "exclusive": true,

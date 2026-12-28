@@ -418,7 +418,7 @@ case "$step" in
     cmp "$SDK_LINUX_BUILD" "$D/sdk-scalar-builders/linux.json"
     cmp "$SDK_MACOS_BUILD" "$D/sdk-scalar-builders/macos.json" ;;
   R11)
-    measure "Verified 20 Compact and 17 native coin citations" python3 -B scripts/localnet10/coin_citations.py
+    measure "^Verified 20 Compact and 18 native coin citations$" python3 -B scripts/localnet10/coin_citations.py
     measure 'Validated Compact capability register:' python3 -B scripts/check-compact-capability-register.py --update
     python3 -B scripts/check-compact-capability-register.py
     python3 -B scripts/check-zkir-overloads.py
@@ -482,6 +482,8 @@ case "$step" in
     python3 -B scripts/release/release_manifest.py compare "$work/release" "$RELEASE_SECOND_BUILD"
     cp "$work/release/manifest.json" "$work/release/builder.json" "$D/release-manifest/"
     python3 -B scripts/release/release_manifest.py check "$D/release-manifest/manifest.json" ;;
+  R16-pending)
+    python3 -B scripts/reconcile_pending.py "$work" ;;
   R16-review)
     python3 -B scripts/review-evidence.py "$work" "${KEEP_REVIEW:-}" ;;
   R16-quick)

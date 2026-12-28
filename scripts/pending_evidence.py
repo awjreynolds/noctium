@@ -50,7 +50,7 @@ def missing_readers(root):
 
 def records(root):
     graph = read(root / GRAPH)
-    owners = {path: step for step, item in graph.items() for path in item["outputs"]}
+    owners = {path: step for step, item in graph.items() for path in item["outputs"] if path != LIST}
     for role, names in read(root / KEEP).items():
         if role != "local only":
             for name in names:
@@ -151,7 +151,10 @@ def check_credit(waiting, rows, gates):
 
 
 def check(root, base=None):
-    doc = read(root / LIST)
+    return check_table(root, read(root / LIST), base)
+
+
+def check_table(root, doc, base=None):
     if set(doc) != {"sources", "reviewed", "pending"} or doc["sources"] != source_digest(root, "HEAD"):
         raise ValueError("review the evidence inventory for the changed sources")
     graph, owners = records(root)

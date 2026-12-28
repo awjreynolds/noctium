@@ -209,6 +209,10 @@ def step_command(name, node, helpers, work, board):
     if name == "R6-j":
         save(work / "passes.json", proof_passes(board))
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    if name == "R16-pending":
+        raw = (json.dumps(board.writer_passes, indent=2) + "\n").encode()
+        (work / "writers.json").write_bytes(raw)
+        env["NOCTIUM_PENDING_WRITERS"] = sha(raw)
     env.pop("NOCTIUM_REFRESH_PROGRESS", None)
     env.pop("NOCTIUM_R4_ALONE", None)
     if name == "R4" and node.get("exclusive") and not (board.running.keys() - {name}):
@@ -237,6 +241,9 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
     verify_products(name, ROOT)
+    if name == "R16-pending":
+        from reconcile_pending import verify_result
+        verify_result(work, board.writer_passes, board.head)
     if updates := updates.intersection(allowed):
         git("diff", "--check", "HEAD", "--", *sorted(updates))
         git("commit", "--only", "-m", f"Refresh checked evidence for {name}", "--", *sorted(updates))
@@ -250,6 +257,10 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
          seconds=seconds, open=list(still_open), proofHead=start_head,
          session=digest(os.getenv("NOCTIUM_REFRESH_SESSION")),
          proofs={p.name: sha(p.read_bytes()) for p in work.glob("*.proof.json")}))
+    if node["outputs"]:
+        board.writer_passes[name] = dict(work=work.name, inputs=key, outputs=paths_digest(node["outputs"]),
+                                         log=sha(log.read_bytes()), open=list(still_open),
+                                         prepared={p: sha((ROOT / p).read_bytes()) for p in node.get("prepare", [])})
     return "PASS", str(log), seconds
 
 
@@ -352,6 +363,8 @@ class Refresh:
         current = paths_digest(node["outputs"])
         why = reason(STATE / (name + ".json"), key, current, node.get("products", ()), node.get("tools", ()))
         same_session = os.environ.get("NOCTIUM_REFRESH_SESSION")
+        if name == "R16-pending":
+            why = "review this round of writer results"
         if name == "R6-j":
             why = "revalidate proof reads"
         if not same_session and (node.get("port") or node.get("review")):
