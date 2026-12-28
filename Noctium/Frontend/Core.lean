@@ -12,8 +12,8 @@ import Noctium.Crypto.Signatures
 import Noctium.Types.Maybe
 import Noctium.Types.Either
 import Noctium.EntryPointHash
-import Noctium.Authoring.QuoteCircuit
-import Noctium.Authoring.QuoteModule
+import Noctium.Frontend.QuoteCircuit
+import Noctium.Frontend.QuoteModule
 import Noctium.Wire
 import Noctium.Migration
 import Noctium.ShieldedBurn

@@ -1,4 +1,4 @@
-import Noctium.Authoring.QuoteCircuit
+import Noctium.Frontend.QuoteCircuit
 
 /-! Quote the checked module value so source proofs reduce its entrypoints
 without executing the partial specializer. The compiler still reconstructs

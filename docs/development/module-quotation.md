@@ -14,7 +14,7 @@ The kernel reduces the entrypoint list without evaluating the partial
 module specializer. The [compiler](../../Noctium/Compiler.lean) still rebuilds
 the request from its registered sources before emitting artifacts.
 
-The [quoter](../../Noctium/Authoring/QuoteModule.lean) accepts a nonempty
+The [quoter](../../Noctium/Frontend/QuoteModule.lean) accepts a nonempty
 set of ordinary, unsealed Native or UInt cells with default alignment.
 All generated circuits must use circuit exports. Supported effects are
 cell reads, cell writes and `require` conditions. Witness exports,

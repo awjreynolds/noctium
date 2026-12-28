@@ -1,5 +1,5 @@
 {
-  "sources": "a7c0ff6a3c64fb3383b6bf49d7136d062445728a71090f60d97a639fab592173",
+  "sources": "2de059ea360864e021394e763b028f97f6cd0ef882e65a0f5cbd3517a47fc496",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -105,7 +105,7 @@
     "docs/development/mint-processor-scalar.md": "19c70810591f01683ec5c68d0c0d72cf72ed205630bb891e99186f0f7a09798d",
     "docs/development/mint-processor-typed.md": "0a90a3d54284e13d548556d8b8b2f0bad370f95500935861952f36bcbf829583",
     "docs/development/mint-settled-release-public.txt": "276cdae6d008919aadb2cb57f756c76f0b338dbfbc76eba2a15ee52aac220112",
-    "docs/development/module-quotation.md": "f6480f2fc4d27176226d7d9d71a3bb8a4dcb2ef401f9712722f201a0cd7f92c0",
+    "docs/development/module-quotation.md": "87a16ac16812f6cdd0a2f0019ffee4887481c703cc95569ba53cc52e8118ab99",
     "docs/development/modules.md": "c36d11d7140c4ecd7d0cf2177c4878ef5743c91e73a37c3d3d0c0c465e8b440c",
     "docs/development/named-enum-c-aggregate.md": "8e6bab078569ec9ea5c65ef6d1aa3824c953193abb61de95ffaeceb118176d5d",
     "docs/development/named-helpers.md": "24baccda6d12da006d0469a3a83b512182cca8080a658960a0458dbc164c9a45",
@@ -2009,7 +2009,7 @@
       "record": "docs/review/registration-review.md",
       "step": "R16-review",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "bfbcb59c04f3b824545125704889f19664d2cbbedeff916d6b1579290fa1807b"
+      "digest": "d2fe30ba6188fc004752a31ac91f883bb403888e0a2de88d07cf272575e13a44"
     },
     {
       "record": "proofs/PrivateClaimVerification.model.sha256",
@@ -2681,7 +2681,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The list now also holds 79 oversized source files, 128 files that open private names and 16 proofs on tests, and retired comparison checks changed it. Review the list.",
-      "digest": "b2af29b75547d3e002f880b3cfdcf887f350d4a6ae6a55bf5c4dd523f45b8443"
+      "digest": "e01bfbf5c576d234f7148c6fe2c65085c383873435e923aaccb35478ee8c9f91"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
