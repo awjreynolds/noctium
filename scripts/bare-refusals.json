@@ -31,7 +31,7 @@
   "count": 1,
   "reason": "Production branch maps an invalid opaque bytes state to INVALID_ARGUMENT."
  },
- "runtime/src/lib.rs": {
+ "runtime/src/preparation.rs": {
   "count": 1,
   "reason": "Production branch marks a failed preparation step."
  },

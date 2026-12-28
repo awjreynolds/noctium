@@ -1,0 +1,1896 @@
+use crate::amounts::{
+    balance_amount, balance_limit, evaluate_immediate_amount, explicit_shielded_recipient,
+    mint_amount, token_type, unshielded_amount,
+};
+use crate::expression::Expr;
+use crate::expression::evaluate::{claim_hash_output, evaluate, evaluated_bytes};
+use crate::impact_widths::{event_payload_length, impact_field_counts};
+use crate::ledger_schema::collections::ordinary_record_map_schema;
+use crate::ledger_schema::paths::{
+    counter_path_field_count, counter_schema, foreign_key_projection, last_key_field_counts,
+    list_element_schema_at_path, map_key_type, numbered_key, path_key_field_counts,
+    projected_key_type, record_schema_at_path, validate_counter_adjustment_path,
+    validate_ledger_key_value, validate_scalar_storage_type,
+};
+use crate::ledger_schema::record_values::{
+    aligned_record_value, decode_record_value, record_values_from_expressions,
+};
+use crate::ledger_schema::records::{
+    checked_cell_operation_record_schema, checked_list_record_schema, checked_record_key_schema,
+};
+use crate::ledger_schema::trees::{
+    ensure_merkle_tree_depth, ensure_merkle_tree_reset_mode, list_operation_scalar_type,
+    validate_map_size_path,
+};
+use crate::ledger_schema::writes::{
+    inserts_named_field, opaque_compressed_storage_path, root_cell_type, root_write_slot,
+    skipped_index_path, validate_root_cell_write,
+};
+use crate::native_state::read::{
+    native_list_value, read_state_aligned, read_state_cell, read_state_value,
+};
+use crate::native_state::{empty_native_list, merkle_tree_default_state, merkle_tree_parts};
+use crate::plan::{BalanceComparison, Instruction, ShieldedClaimKind};
+use crate::preparation::ops::{
+    advance_native_state_prefix, aligned_ledger_key, append_balance_read, append_caller_read,
+    append_historic_merkle_root, append_token_accumulation, append_unshielded_spend_claim,
+    list_index, merkle_tree_index, native_index, native_member_result, path_index, push_last_key,
+    push_native_state, state_path,
+};
+use crate::preparation::probe::validate_guarded_shape;
+use crate::preparation::reads::{
+    bind_caller_reads, bind_context_scalar, bind_contract_address, bind_list_scalar_read,
+    bind_record_values, consume_contract_caller_reads, read_event, record_component_names,
+    validate_byte_read_projections,
+};
+use crate::preparation::{PreparationCursor, PreparationStep};
+use crate::primitives::field_value;
+use crate::root_layout::{LogicalDepth, root_depth};
+use crate::value::encoding::{
+    aligned, aligned_bytes, aligned_storage_cell, byte_alignment_length, decode_state_cell,
+    decode_typed_scalar, is_typed_scalar, stored_alignment, typed_scalar_field_count,
+    typed_scalar_fields, typed_scalar_schema_token,
+};
+use crate::value::{Value, inactive_read_value, record_type_name, validate_storage_scalar_type};
+use crate::{ScalarType, shielded};
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use base_crypto::fab::AlignedValue;
+use coin_structure::coin::PublicAddress;
+use coin_structure::contract::ContractAddress;
+use coin_structure::transfer::Recipient;
+use onchain_runtime::ops::{Key, Op};
+use onchain_runtime::state::StateValue;
+use storage::arena::Sp;
+
+impl PreparationCursor {
+    /// Advance one plan operation or report a preparation error.
+    pub(super) fn execute_next(&mut self) -> Result<PreparationStep> {
+        let PreparationCursor {
+            plan,
+            env,
+            context,
+            has_block_time,
+            params,
+            prefix_context,
+            shielded_actions,
+            materialized_prefix: stored_materialized_prefix,
+            mutation_boundary: stored_mutation_boundary,
+            program,
+            read_index: stored_read_index,
+            previous_index: stored_previous_index,
+            member_result_pending: stored_member_result_pending,
+            has_written: stored_has_written,
+            activity_schedule,
+            next_operation: stored_next_operation,
+            ..
+        } = self;
+        let index = *stored_next_operation;
+        let i = &plan.operations[index];
+        let cost = &params.cost_model.runtime_cost_model;
+        let root_depth = root_depth(plan.state.len());
+        let mut materialized_prefix = *stored_materialized_prefix;
+        let mut mutation_boundary = *stored_mutation_boundary;
+        let mut read_index = *stored_read_index;
+        let mut previous_index = stored_previous_index.take();
+        let mut member_result_pending = *stored_member_result_pending;
+        let mut has_written = *stored_has_written;
+        let mut event = None;
+        let operation_start = program.len();
+        let mut instruction_guard = None;
+        let instruction = match i {
+            Instruction::Guarded { guard, operation } => {
+                validate_guarded_shape(operation)?;
+                let active = evaluate(guard, env)?.boolean()?;
+                if !active {
+                    let counts = match root_write_slot(plan, index) {
+                        Some(slot) => {
+                            last_key_field_counts(&path_key_field_counts(plan, slot, &[])?)
+                        }
+                        None => impact_field_counts(operation.as_ref(), plan)?,
+                    };
+                    activity_schedule.extend(counts.into_iter().map(Some));
+                    if matches!(
+                        operation.as_ref(),
+                        Instruction::RequireContractCaller { .. }
+                    ) {
+                        consume_contract_caller_reads(plan, &mut read_index, Some(guard))?;
+                    }
+                    if let Instruction::ReadCaller {
+                        present,
+                        is_contract,
+                        contract_address,
+                        user_address,
+                    } = operation.as_ref()
+                    {
+                        event = Some(bind_caller_reads(
+                            plan,
+                            &mut read_index,
+                            Some(guard),
+                            [present, is_contract, contract_address, user_address],
+                            false,
+                            None,
+                            env,
+                        )?);
+                    }
+                    if let Instruction::ReadContractAddress { destination } = operation.as_ref() {
+                        event = Some(bind_contract_address(
+                            plan.reads.get(read_index),
+                            Some(guard),
+                            destination,
+                            None,
+                            env,
+                        )?);
+                        read_index += 1;
+                    }
+                    if let Instruction::ReadTokenBalance {
+                        destination,
+                        comparison,
+                        ..
+                    } = operation.as_ref()
+                    {
+                        let result = if comparison.is_some() {
+                            Value::Bool(false)
+                        } else {
+                            balance_amount(0)
+                        };
+                        event = Some(bind_context_scalar(
+                            plan.reads.get(read_index),
+                            Some(guard),
+                            destination,
+                            false,
+                            result,
+                            env,
+                        )?);
+                        read_index += 1;
+                    }
+                    if let Instruction::BlockTimeCompare { destination, .. }
+                    | Instruction::CounterLessThan { destination, .. } = operation.as_ref()
+                    {
+                        event = Some(bind_context_scalar(
+                            plan.reads.get(read_index),
+                            Some(guard),
+                            destination,
+                            false,
+                            Value::Bool(false),
+                            env,
+                        )?);
+                        read_index += 1;
+                    }
+                    if let Instruction::Popeq {
+                        expression,
+                        alignment,
+                    } = operation.as_ref()
+                    {
+                        let read = plan
+                            .reads
+                            .get(read_index)
+                            .ok_or_else(|| anyhow!("missing read schema for inactive read"))?;
+                        ensure!(
+                            read.guard.as_ref() == Some(guard),
+                            "inactive read guard differs from the source read schema"
+                        );
+                        let read_reference = match expression {
+                            Expr::Reference { name } => Some(name),
+                            Expr::Cast { ty, value } if ty == "Native" => match value.as_ref() {
+                                Expr::Reference { name } => Some(name),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        ensure!(
+                            read_reference == Some(&read.name),
+                            "inactive read result differs from the source read schema"
+                        );
+                        let read_type = ScalarType::parse(&read.ty)?;
+                        if read_type == ScalarType::OpaqueString {
+                            ensure!(
+                                alignment == "compress",
+                                "OpaqueString read requires Compress alignment"
+                            );
+                            let (slot, depth) = skipped_index_path(plan, index, guard)
+                                .ok_or_else(|| anyhow!("OpaqueString read has no state path"))?;
+                            validate_scalar_storage_type(plan, slot, depth, &read_type)?;
+                        }
+                        if let Some(length) = byte_alignment_length(alignment)? {
+                            ensure!(
+                                read_type.bytes_length().or(read_type.stored_width())
+                                    == Some(length),
+                                "inactive byte read alignment mismatch"
+                            );
+                            if read_type.bytes_length().is_some() {
+                                validate_byte_read_projections(read, &read_type)?;
+                            }
+                        } else if alignment == "compress" {
+                            ensure!(
+                                matches!(
+                                    read_type,
+                                    ScalarType::OpaqueBytes | ScalarType::OpaqueString
+                                ),
+                                "inactive opaque read alignment mismatch"
+                            );
+                        } else {
+                            ensure!(
+                                matches!(alignment.as_str(), "bit" | "u64")
+                                    || alignment == "field" && read_type.stored_width().is_none(),
+                                "unsupported inactive read alignment"
+                            );
+                        }
+                        read_index += 1;
+                        env.insert(read.name.clone(), inactive_read_value(&read.ty)?);
+                        event = Some(read_event(read, false, env, vec![read.name.clone()]));
+                    }
+                    if let Instruction::PopeqFields {
+                        expressions,
+                        schema,
+                    } = operation.as_ref()
+                    {
+                        let read = plan
+                            .reads
+                            .get(read_index)
+                            .ok_or_else(|| anyhow!("missing inactive record read schema"))?;
+                        ensure!(
+                            read.guard.as_ref() == Some(guard),
+                            "inactive record read guard mismatch"
+                        );
+                        if let Some(name) = typed_scalar_schema_token(schema) {
+                            let ty = ScalarType::parse(name)?;
+                            ensure!(
+                                read.ty == name
+                                    && read.schema.is_none()
+                                    && read.components.is_empty()
+                                    && expressions.len() == typed_scalar_field_count(&ty)?,
+                                "inactive typed read schema mismatch"
+                            );
+                            ensure!(
+                                !env.contains_key(&read.name),
+                                "typed read shadows an existing value"
+                            );
+                            let value = inactive_read_value(&read.ty)?;
+                            let encoded = typed_scalar_fields(&value)?;
+                            env.insert(read.name.clone(), value);
+                            let projected = expressions
+                                .iter()
+                                .map(|expression| evaluate(expression, env)?.field())
+                                .collect::<Result<Vec<_>>>()?;
+                            ensure!(
+                                projected == encoded,
+                                "inactive typed read projections mismatch"
+                            );
+                            event = Some(read_event(read, false, env, vec![read.name.clone()]));
+                        } else {
+                            let checked = checked_cell_operation_record_schema(schema)?;
+                            record_component_names(read, expressions, schema, &checked)?;
+                            let defaults = checked
+                                .fields
+                                .iter()
+                                .map(|field| {
+                                    inactive_read_value(record_type_name(&field.ty)?.as_ref())
+                                })
+                                .collect::<Result<Vec<_>>>()?;
+                            let produced = bind_record_values(read, &checked, &defaults, env)?;
+                            event = Some(read_event(read, false, env, produced));
+                        }
+                        read_index += 1;
+                    }
+                    if let Instruction::MapIsEmpty { destination, .. } = operation.as_ref() {
+                        let read = plan
+                            .reads
+                            .get(read_index)
+                            .ok_or_else(|| anyhow!("missing inactive map emptiness read"))?;
+                        ensure!(
+                            read.name == destination.as_str()
+                                && read.ty == "Bool"
+                                && read.guard.as_ref() == Some(guard)
+                                && read.components.is_empty()
+                                && read.projections.is_none()
+                                && read.schema.is_none()
+                                && !env.contains_key(destination),
+                            "inactive map emptiness read schema mismatch"
+                        );
+                        env.insert(destination.clone(), Value::Bool(false));
+                        event = Some(read_event(read, false, env, vec![destination.clone()]));
+                        read_index += 1;
+                    }
+                    match operation.as_ref() {
+                        Instruction::ListLength { expression, .. }
+                        | Instruction::MapSize { expression, .. } => {
+                            let read = plan
+                                .reads
+                                .get(read_index)
+                                .ok_or_else(|| anyhow!("missing inactive cardinality read"))?;
+                            ensure!(
+                                read.guard.as_ref() == Some(guard)
+                                    && read.ty == "UIntRange<18446744073709551616>",
+                                "inactive cardinality read schema mismatch"
+                            );
+                            ensure!(
+                                matches!(expression, Expr::Reference { name } if name == &read.name),
+                                "List length must bind its declared read"
+                            );
+                            ensure!(
+                                !env.contains_key(&read.name),
+                                "cardinality shadows an existing value"
+                            );
+                            env.insert(read.name.clone(), inactive_read_value(&read.ty)?);
+                            event = Some(read_event(read, false, env, vec![read.name.clone()]));
+                            read_index += 1;
+                        }
+                        Instruction::ListHead {
+                            slot,
+                            keys,
+                            schema,
+                            expressions,
+                            ..
+                        } => {
+                            let read = plan
+                                .reads
+                                .get(read_index)
+                                .ok_or_else(|| anyhow!("missing inactive List head read"))?;
+                            ensure!(
+                                read.guard.as_ref() == Some(guard),
+                                "inactive List head guard mismatch"
+                            );
+                            if let Some(ty) = list_operation_scalar_type(plan, *slot, keys, schema)?
+                            {
+                                ensure!(
+                                    expressions.len() == 1,
+                                    "scalar List head requires one expression"
+                                );
+                                let ty_name = schema
+                                    .as_str()
+                                    .ok_or_else(|| anyhow!("invalid scalar List schema"))?;
+                                let value = inactive_read_value(ty_name)?;
+                                ensure!(
+                                    value.scalar_type() == ty,
+                                    "inactive scalar List default type mismatch"
+                                );
+                                event = Some(bind_list_scalar_read(
+                                    read,
+                                    &expressions[0],
+                                    ty_name,
+                                    Some(guard),
+                                    false,
+                                    value,
+                                    env,
+                                )?);
+                            } else {
+                                let checked = checked_list_record_schema(schema)?;
+                                record_component_names(read, expressions, schema, &checked)?;
+                                let defaults = checked
+                                    .fields
+                                    .iter()
+                                    .map(|field| {
+                                        inactive_read_value(record_type_name(&field.ty)?.as_ref())
+                                    })
+                                    .collect::<Result<Vec<_>>>()?;
+                                let produced = bind_record_values(read, &checked, &defaults, env)?;
+                                event = Some(read_event(read, false, env, produced));
+                            }
+                            read_index += 1;
+                        }
+                        Instruction::MerkleTreeIsFull { destination, .. }
+                        | Instruction::MerkleTreeCheckRoot { destination, .. } => {
+                            event = Some(bind_context_scalar(
+                                plan.reads.get(read_index),
+                                Some(guard),
+                                destination,
+                                false,
+                                Value::Bool(false),
+                                env,
+                            )?);
+                            read_index += 1;
+                        }
+                        _ => {}
+                    }
+                    *stored_next_operation += 1;
+                    *stored_read_index = read_index;
+                    *stored_materialized_prefix = materialized_prefix;
+                    *stored_mutation_boundary = mutation_boundary;
+                    *stored_member_result_pending = member_result_pending;
+                    *stored_has_written = has_written;
+                    *stored_previous_index = previous_index;
+                    return Ok(PreparationStep::Operation { index, read: event });
+                }
+                instruction_guard = Some(guard);
+                operation.as_ref()
+            }
+            _ => i,
+        };
+        if has_written
+            && matches!(
+                instruction,
+                Instruction::ListLength { .. }
+                    | Instruction::MapSize { .. }
+                    | Instruction::MapIsEmpty { .. }
+                    | Instruction::ListHead { .. }
+                    | Instruction::ListPushFront { .. }
+                    | Instruction::ListPopFront { .. }
+                    | Instruction::NumberedInsert { .. }
+                    | Instruction::CounterRaiseTo { .. }
+                    | Instruction::CounterLowerTo { .. }
+                    | Instruction::ListReset { .. }
+                    | Instruction::MerkleTreeIsFull { .. }
+                    | Instruction::MerkleTreeCheckRoot { .. }
+                    | Instruction::MerkleTreeInsertHash { .. }
+                    | Instruction::MerkleTreeInsertHashIndex { .. }
+                    | Instruction::MerkleTreeResetHistory { .. }
+            )
+        {
+            advance_native_state_prefix(
+                prefix_context,
+                program,
+                &mut materialized_prefix,
+                mutation_boundary,
+                cost,
+            )?;
+        }
+        let mut current_index = None;
+        let op = match instruction {
+            Instruction::Guarded { .. } => {
+                bail!("nested guarded native operation is unsupported")
+            }
+            Instruction::Dup => Op::Dup { n: 0 },
+            Instruction::Checkpoint => Op::Ckpt,
+            Instruction::Index {
+                slot,
+                push_path,
+                key,
+            } => {
+                let map_key = key
+                    .as_ref()
+                    .map(|key| {
+                        let key_type = map_key_type(plan, *slot)?;
+                        ensure!(
+                            key.alignment == stored_alignment(&key_type).as_ref(),
+                            "map key alignment mismatch"
+                        );
+                        aligned_ledger_key(&key.expression, &key_type, env)
+                    })
+                    .transpose()?;
+                let values = map_key.into_iter().collect::<Vec<_>>();
+                let index = path_index(&state_path(plan, *slot, &values)?, *push_path)?;
+                current_index = Some((*slot, values));
+                index
+            }
+            Instruction::IndexPath {
+                slot,
+                push_path,
+                keys,
+            } => {
+                let (op, values) = native_index(plan, *slot, keys, *push_path, env)?;
+                current_index = Some((*slot, values));
+                op
+            }
+            Instruction::IndexRecordPath {
+                slot,
+                schema,
+                expressions,
+                keys,
+            } => {
+                let record = checked_record_key_schema(schema)?;
+                let fields = record_values_from_expressions(&record, expressions, env)?;
+                let key = aligned_record_value(&record, &fields)?;
+                let (_, mut values) = native_index(plan, *slot, keys, false, env)?;
+                values.push(key);
+                let index = path_index(&state_path(plan, *slot, &values)?, false)?;
+                current_index = Some((*slot, values));
+                index
+            }
+            Instruction::New => Op::New,
+            Instruction::Push {
+                storage,
+                expression,
+                alignment,
+            } => {
+                if !*storage
+                    && let Some((slot, parents)) = &previous_index
+                    && let Some(ty) = projected_key_type(plan, *slot, parents.len())?
+                {
+                    let key = aligned_ledger_key(expression, &ty, env)?;
+                    push_native_state(StateValue::Cell(Sp::new(key)), false)?
+                } else {
+                    let value = evaluate(expression, env)?;
+                    if *storage {
+                        validate_storage_scalar_type(&value.scalar_type())?;
+                        validate_root_cell_write(plan, index, instruction_guard, alignment)?;
+                    }
+                    if *storage && matches!(&value, Value::OpaqueBytes(_) | Value::OpaqueString(_))
+                    {
+                        let ty = value.scalar_type();
+                        opaque_compressed_storage_path(plan, index, instruction_guard, &ty)?;
+                    }
+                    ensure!(
+                        !matches!(&value, Value::Foreign(_)),
+                        "foreign pushes require a typed field schema"
+                    );
+                    if let Some(slot) = root_write_slot(plan, index) {
+                        push_last_key(program, &state_path(plan, slot, &[])?)?;
+                        program.pop().expect("a pushed root key")
+                    } else {
+                        Op::Push {
+                            storage: *storage,
+                            value: StateValue::Cell(Sp::new(aligned(&value, alignment)?))
+                                .try_into_checked()
+                                .map_err(|_| anyhow!("invalid native pushed value"))?,
+                        }
+                    }
+                }
+            }
+            Instruction::PushFields {
+                storage,
+                expressions,
+                schema,
+            } => {
+                if let Some(name) = typed_scalar_schema_token(schema) {
+                    let ty = ScalarType::parse(name)?;
+                    if *storage {
+                        let declared = root_cell_type(plan, index, instruction_guard)?;
+                        ensure!(
+                            declared.is_none_or(|declared| declared == ty),
+                            "Cell write type differs from the declared type"
+                        );
+                    }
+                    ensure!(
+                        expressions.len() == typed_scalar_field_count(&ty)?,
+                        "typed storage field count mismatch"
+                    );
+                    let value = {
+                        if !*storage && matches!(&ty, ScalarType::Foreign(_)) {
+                            let value = evaluate(foreign_key_projection(expressions, &ty)?, env)?;
+                            validate_ledger_key_value(&ty, &value)?;
+                            value
+                        } else {
+                            let fields = expressions
+                                .iter()
+                                .map(|expression| evaluate(expression, env)?.field())
+                                .collect::<Result<Vec<_>>>()?;
+                            decode_typed_scalar(&ty, &fields)?
+                        }
+                    };
+                    Op::Push {
+                        storage: *storage,
+                        value: StateValue::Cell(Sp::new(aligned_storage_cell(&value)?))
+                            .try_into_checked()
+                            .map_err(|_| anyhow!("invalid typed storage value"))?,
+                    }
+                } else {
+                    let schema = if *storage {
+                        checked_cell_operation_record_schema(schema)?
+                    } else {
+                        checked_record_key_schema(schema)?
+                    };
+                    let fields = record_values_from_expressions(&schema, expressions, env)?;
+                    Op::Push {
+                        storage: *storage,
+                        value: StateValue::Cell(Sp::new(aligned_record_value(&schema, &fields)?))
+                            .try_into_checked()
+                            .map_err(|_| anyhow!("invalid record value"))?,
+                    }
+                }
+            }
+            Instruction::Popeq {
+                expression,
+                alignment,
+            } => {
+                let read = plan
+                    .reads
+                    .get(read_index)
+                    .ok_or_else(|| anyhow!("missing read schema"))?;
+                ensure!(
+                    read.guard.as_ref() == instruction_guard,
+                    "active read guard differs from the source read schema"
+                );
+                read_index += 1;
+                let read_type = ScalarType::parse(&read.ty)?;
+                let read_reference = match expression {
+                    Expr::Reference { name } => Some(name),
+                    Expr::Cast { ty, value } if ty == "Native" => match value.as_ref() {
+                        Expr::Reference { name } => Some(name),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let mut produced = Vec::new();
+                if let Some(name) = read_reference
+                    && !env.contains_key(name)
+                {
+                    let member_read = member_result_pending
+                        && read.ty == "Bool"
+                        && alignment == "bit"
+                        && name == &read.name;
+                    if has_written {
+                        advance_native_state_prefix(
+                            prefix_context,
+                            program,
+                            &mut materialized_prefix,
+                            mutation_boundary,
+                            cost,
+                        )?;
+                    }
+                    let read_context = if has_written {
+                        &prefix_context
+                    } else {
+                        &context
+                    };
+                    let value = if member_read {
+                        Value::Bool(native_member_result(
+                            read_context,
+                            &program[materialized_prefix..],
+                            cost,
+                        )?)
+                    } else {
+                        let (slot, keys) = previous_index
+                            .as_ref()
+                            .ok_or_else(|| anyhow!("unsupported state-read shape"))?;
+                        if alignment == "u64" {
+                            ensure!(
+                                counter_schema(plan, *slot, keys.len())?,
+                                "counter read path schema mismatch"
+                            );
+                        }
+                        if read_type.bytes_length().is_some() {
+                            validate_byte_read_projections(read, &read_type)?;
+                        }
+                        if (keys.len() == 1 && ordinary_record_map_schema(plan, *slot).is_some())
+                            || is_typed_scalar(&read_type)
+                            || read_type.bytes_length().is_some()
+                            || matches!(
+                                read_type,
+                                ScalarType::OpaqueBytes | ScalarType::OpaqueString
+                            )
+                        {
+                            validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
+                        }
+                        read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
+                    };
+                    env.insert(name.clone(), value);
+                    produced.push(name.clone());
+                }
+                let value = evaluate(expression, env)?;
+                ensure!(
+                    !matches!(&value, Value::Foreign(_)),
+                    "foreign comparisons require a typed field schema"
+                );
+                if !env.contains_key(&read.name) {
+                    env.insert(read.name.clone(), value.clone());
+                    produced.push(read.name.clone());
+                }
+                let result = aligned(&value, alignment)?;
+                event = Some(read_event(read, true, env, produced));
+                Op::Popeq {
+                    cached: false,
+                    result,
+                }
+            }
+            Instruction::PopeqFields {
+                expressions,
+                schema,
+            } => {
+                let read = plan
+                    .reads
+                    .get(read_index)
+                    .ok_or_else(|| anyhow!("missing record read schema"))?;
+                ensure!(
+                    read.guard.as_ref() == instruction_guard,
+                    "active record read guard mismatch"
+                );
+                if let Some(name) = typed_scalar_schema_token(schema) {
+                    let ty = ScalarType::parse(name)?;
+                    ensure!(
+                        read.ty == name && read.schema.is_none() && read.components.is_empty(),
+                        "typed read schema mismatch"
+                    );
+                    ensure!(
+                        expressions.len() == typed_scalar_field_count(&ty)?,
+                        "typed read field count mismatch"
+                    );
+                    let (slot, keys) = previous_index
+                        .as_ref()
+                        .ok_or_else(|| anyhow!("typed read lacks a state index"))?;
+                    validate_scalar_storage_type(plan, *slot, keys.len(), &ty)?;
+                    if has_written {
+                        advance_native_state_prefix(
+                            prefix_context,
+                            program,
+                            &mut materialized_prefix,
+                            mutation_boundary,
+                            cost,
+                        )?;
+                    }
+                    let read_context = if has_written {
+                        &prefix_context
+                    } else {
+                        &context
+                    };
+                    let value = read_state_aligned(plan, read_context, *slot, keys)?;
+                    let decoded = decode_state_cell(&value, &read.ty, &stored_alignment(&ty))?;
+                    let fields = typed_scalar_fields(&decoded)?;
+                    ensure!(
+                        !env.contains_key(&read.name),
+                        "typed read shadows an existing value"
+                    );
+                    env.insert(read.name.clone(), decoded);
+                    let produced = vec![read.name.clone()];
+                    let projected = expressions
+                        .iter()
+                        .map(|expression| evaluate(expression, env)?.field())
+                        .collect::<Result<Vec<_>>>()?;
+                    ensure!(projected == fields, "typed read projections mismatch");
+                    event = Some(read_event(read, true, env, produced));
+                    read_index += 1;
+                    Op::Popeq {
+                        cached: false,
+                        result: value,
+                    }
+                } else {
+                    let checked = checked_cell_operation_record_schema(schema)?;
+                    record_component_names(read, expressions, schema, &checked)?;
+                    let (slot, keys) = previous_index
+                        .as_ref()
+                        .ok_or_else(|| anyhow!("record read lacks a native index"))?;
+                    ensure!(
+                        record_schema_at_path(plan, *slot, keys.len())? == schema,
+                        "record read differs from state schema"
+                    );
+                    if has_written {
+                        advance_native_state_prefix(
+                            prefix_context,
+                            program,
+                            &mut materialized_prefix,
+                            mutation_boundary,
+                            cost,
+                        )?;
+                    }
+                    let read_context = if has_written {
+                        &prefix_context
+                    } else {
+                        &context
+                    };
+                    let value = read_state_aligned(plan, read_context, *slot, keys)?;
+                    let values = decode_record_value(&checked, &value)?;
+                    let produced = bind_record_values(read, &checked, &values, env)?;
+                    event = Some(read_event(read, true, env, produced));
+                    read_index += 1;
+                    Op::Popeq {
+                        cached: false,
+                        result: value,
+                    }
+                }
+            }
+            Instruction::ListLength {
+                slot,
+                keys,
+                expression,
+            } => {
+                let schema = list_element_schema_at_path(plan, *slot, keys.len())?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
+                let read = plan
+                    .reads
+                    .get(read_index)
+                    .ok_or_else(|| anyhow!("missing List length read"))?;
+                ensure!(
+                    read.guard.as_ref() == instruction_guard
+                        && read.ty == "UIntRange<18446744073709551616>",
+                    "List length read schema mismatch"
+                );
+                ensure!(
+                    matches!(expression, Expr::Reference { name } if name == &read.name),
+                    "List length must bind its declared read"
+                );
+                let (length, _) = native_list_value(
+                    plan,
+                    if has_written { prefix_context } else { context },
+                    *slot,
+                    &values,
+                    schema,
+                )?;
+                ensure!(
+                    !env.contains_key(&read.name),
+                    "List length shadows an existing value"
+                );
+                env.insert(
+                    read.name.clone(),
+                    Value::UInt {
+                        number: length.into(),
+                        maximum: u64::MAX.into(),
+                    },
+                );
+                event = Some(read_event(read, true, env, vec![read.name.clone()]));
+                read_index += 1;
+                program.extend([Op::Dup { n: 0 }, index, list_index(2)]);
+                Op::Popeq {
+                    cached: false,
+                    result: length.into(),
+                }
+            }
+            Instruction::MapSize {
+                slot,
+                keys,
+                expression,
+            } => {
+                validate_map_size_path(plan, *slot, keys.len())?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
+                let read = plan
+                    .reads
+                    .get(read_index)
+                    .ok_or_else(|| anyhow!("missing map size read"))?;
+                ensure!(
+                    read.guard.as_ref() == instruction_guard
+                        && read.ty == "UIntRange<18446744073709551616>",
+                    "map size read schema mismatch"
+                );
+                ensure!(
+                    matches!(expression, Expr::Reference { name } if name == &read.name),
+                    "map size must bind its declared read"
+                );
+                let read_context = if has_written {
+                    &prefix_context
+                } else {
+                    &context
+                };
+                let StateValue::Map(ref map) =
+                    read_state_value(plan, read_context, *slot, &values)?
+                else {
+                    bail!("size path does not address a map")
+                };
+                let size = u64::try_from(map.size())?;
+                ensure!(
+                    !env.contains_key(&read.name),
+                    "map size shadows an existing value"
+                );
+                env.insert(
+                    read.name.clone(),
+                    Value::UInt {
+                        number: size.into(),
+                        maximum: u64::MAX.into(),
+                    },
+                );
+                event = Some(read_event(read, true, env, vec![read.name.clone()]));
+                read_index += 1;
+                program.extend([Op::Dup { n: 0 }, index, Op::Size]);
+                Op::Popeq {
+                    cached: false,
+                    result: size.into(),
+                }
+            }
+            Instruction::MapIsEmpty {
+                slot,
+                keys,
+                destination,
+            } => {
+                validate_map_size_path(plan, *slot, keys.len())?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
+                let read_context = if has_written {
+                    &prefix_context
+                } else {
+                    &context
+                };
+                let StateValue::Map(ref map) =
+                    read_state_value(plan, read_context, *slot, &values)?
+                else {
+                    bail!("isEmpty path does not address a map")
+                };
+                let result = map.is_empty();
+                let read = plan
+                    .reads
+                    .get(read_index)
+                    .ok_or_else(|| anyhow!("missing map emptiness read"))?;
+                ensure!(
+                    read.name == destination.as_str()
+                        && read.ty == "Bool"
+                        && read.guard.as_ref() == instruction_guard
+                        && read.components.is_empty()
+                        && read.projections.is_none()
+                        && read.schema.is_none()
+                        && !env.contains_key(destination),
+                    "map emptiness read schema mismatch"
+                );
+                env.insert(destination.clone(), Value::Bool(result));
+                event = Some(read_event(read, true, env, vec![destination.clone()]));
+                read_index += 1;
+                program.extend([
+                    Op::Dup { n: 0 },
+                    index,
+                    Op::Size,
+                    push_native_state(StateValue::Cell(Sp::new(AlignedValue::from(0u64))), false)?,
+                    Op::Eq,
+                ]);
+                Op::Popeq {
+                    cached: true,
+                    result: result.into(),
+                }
+            }
+            Instruction::MerkleTreeIsFull {
+                slot,
+                keys,
+                depth,
+                destination,
+            } => {
+                let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
+                let tree_state = read_state_value(
+                    plan,
+                    if has_written { prefix_context } else { context },
+                    *slot,
+                    &values,
+                )?;
+                let (_, count, _) = merkle_tree_parts(&tree_state, *depth, historic)?;
+                let capacity = 1u64 << depth;
+                let result = count == capacity;
+                event = Some(bind_context_scalar(
+                    plan.reads.get(read_index),
+                    instruction_guard,
+                    destination,
+                    true,
+                    Value::Bool(result),
+                    env,
+                )?);
+                read_index += 1;
+                program.extend([
+                    Op::Dup { n: 0 },
+                    index,
+                    list_index(1),
+                    push_native_state(StateValue::Cell(Sp::new(capacity.into())), false)?,
+                    Op::Lt,
+                    Op::Neg,
+                ]);
+                Op::Popeq {
+                    cached: true,
+                    result: result.into(),
+                }
+            }
+            Instruction::MerkleTreeCheckRoot {
+                slot,
+                keys,
+                depth,
+                expected,
+                destination,
+            } => {
+                let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
+                let read_context = if has_written {
+                    &prefix_context
+                } else {
+                    &context
+                };
+                let tree_state = read_state_value(plan, read_context, *slot, &values)?;
+                let (tree, _, history) = merkle_tree_parts(&tree_state, *depth, historic)?;
+                let expected_root = evaluate(expected, env)?.field()?;
+                let expected_key = field_value(expected_root);
+                let result = if let Some(history) = history {
+                    if let Some(entry) = history.get(&expected_key) {
+                        ensure!(
+                            matches!(*entry, StateValue::Null),
+                            "historic MerkleTree root value must be Null"
+                        );
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    tree.root()
+                        .context("MerkleTree state has an unrehashed root")?
+                        .0
+                        == expected_root
+                };
+                event = Some(bind_context_scalar(
+                    plan.reads.get(read_index),
+                    instruction_guard,
+                    destination,
+                    true,
+                    Value::Bool(result),
+                    env,
+                )?);
+                read_index += 1;
+                program.extend([
+                    Op::Dup { n: 0 },
+                    index,
+                    merkle_tree_index(if historic { 2 } else { 0 }, false),
+                ]);
+                if !historic {
+                    program.push(Op::Root);
+                }
+                program.extend([
+                    push_native_state(StateValue::Cell(Sp::new(expected_key)), false)?,
+                    if historic { Op::Member } else { Op::Eq },
+                ]);
+                Op::Popeq {
+                    cached: true,
+                    result: result.into(),
+                }
+            }
+            Instruction::MerkleTreeInsertHash {
+                slot,
+                keys,
+                depth,
+                hash,
+            } => {
+                let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
+                let (root_index, values) = native_index(plan, *slot, keys, true, env)?;
+                let tree_state = read_state_value(
+                    plan,
+                    if has_written { prefix_context } else { context },
+                    *slot,
+                    &values,
+                )?;
+                let (_, count, _) = merkle_tree_parts(&tree_state, *depth, historic)?;
+                let capacity = 1u64 << depth;
+                ensure!(count < capacity, "MerkleTree is full");
+                let hash = evaluate(hash, env)?;
+                let Value::Bytes(bytes) = &hash else {
+                    bail!("MerkleTree inserted hash must be Bytes32")
+                };
+                ensure!(
+                    bytes.len() == 32,
+                    "MerkleTree inserted hash must be Bytes32"
+                );
+                let aligned_hash = aligned_bytes(&hash)?;
+                program.extend([
+                    root_index,
+                    merkle_tree_index(0, true),
+                    Op::Dup { n: 2 },
+                    merkle_tree_index(1, false),
+                    push_native_state(StateValue::Cell(Sp::new(aligned_hash)), true)?,
+                    Op::Ins {
+                        cached: false,
+                        n: 1,
+                    },
+                    Op::Ins { cached: true, n: 1 },
+                    merkle_tree_index(1, true),
+                    Op::Addi { immediate: 1 },
+                ]);
+                if historic {
+                    program.push(Op::Ins { cached: true, n: 1 });
+                    append_historic_merkle_root(program)?;
+                }
+                has_written = true;
+                Op::Ins {
+                    cached: true,
+                    n: LogicalDepth(keys.len() + 2).physical(root_depth)?.0,
+                }
+            }
+            Instruction::MerkleTreeInsertHashIndex {
+                slot,
+                keys,
+                depth,
+                hash,
+                index,
+            } => {
+                let historic = ensure_merkle_tree_depth(plan, *slot, keys, *depth)?;
+                let (root_index, values) = native_index(plan, *slot, keys, true, env)?;
+                let read_context = if has_written {
+                    &prefix_context
+                } else {
+                    &context
+                };
+                let tree_state = read_state_value(plan, read_context, *slot, &values)?;
+                merkle_tree_parts(&tree_state, *depth, historic)?;
+                let capacity = 1u64 << depth;
+
+                let index_value = evaluate(index, env)?;
+                let Value::UInt { number, maximum } = &index_value else {
+                    bail!("MerkleTree insertion index must be UInt64")
+                };
+                ensure!(
+                    *maximum == u64::MAX.into(),
+                    "MerkleTree insertion index must be UInt64"
+                );
+                let index_value_u64: u64 = number.clone().try_into()?;
+                ensure!(
+                    index_value_u64 < capacity,
+                    "MerkleTree insertion index exceeds its capacity"
+                );
+                let index_value = aligned(&index_value, "u64")?;
+
+                let hash = evaluate(hash, env)?;
+                let Value::Bytes(ref bytes) = hash else {
+                    bail!("MerkleTree inserted hash must be Bytes32")
+                };
+                ensure!(
+                    bytes.len() == 32,
+                    "MerkleTree inserted hash must be Bytes32"
+                );
+                let aligned_hash = aligned_bytes(&hash)?;
+                program.extend([
+                    root_index,
+                    merkle_tree_index(0, true),
+                    push_native_state(StateValue::Cell(Sp::new(index_value.clone())), false)?,
+                    push_native_state(StateValue::Cell(Sp::new(aligned_hash)), true)?,
+                    Op::Ins {
+                        cached: false,
+                        n: 2,
+                    },
+                    merkle_tree_index(1, true),
+                    push_native_state(StateValue::Cell(Sp::new(index_value)), false)?,
+                    Op::Addi { immediate: 1 },
+                    Op::Dup { n: 1 },
+                    Op::Dup { n: 1 },
+                    Op::Lt,
+                    Op::Branch { skip: 2 },
+                    Op::Pop,
+                    Op::Jmp { skip: 2 },
+                    Op::Swap { n: 0 },
+                    Op::Pop,
+                    Op::Ins {
+                        cached: false,
+                        n: 1,
+                    },
+                ]);
+                if historic {
+                    append_historic_merkle_root(program)?;
+                }
+                has_written = true;
+                Op::Ins {
+                    cached: true,
+                    n: LogicalDepth(keys.len() + 1 + usize::from(historic))
+                        .physical(root_depth)?
+                        .0,
+                }
+            }
+            Instruction::ListHead {
+                slot,
+                keys,
+                schema,
+                expressions,
+            } => {
+                let scalar_type = list_operation_scalar_type(plan, *slot, keys, schema)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
+                let read = plan
+                    .reads
+                    .get(read_index)
+                    .ok_or_else(|| anyhow!("missing List head read"))?;
+                ensure!(
+                    read.guard.as_ref() == instruction_guard,
+                    "List head guard mismatch"
+                );
+                let (_, head) = native_list_value(
+                    plan,
+                    if has_written { prefix_context } else { context },
+                    *slot,
+                    &values,
+                    list_element_schema_at_path(plan, *slot, keys.len())?,
+                )?;
+                let head = head.ok_or_else(|| anyhow!("head of empty List"))?;
+                if let Some(ty) = scalar_type {
+                    ensure!(
+                        expressions.len() == 1,
+                        "scalar List head requires one expression"
+                    );
+                    let ty_name = schema
+                        .as_str()
+                        .ok_or_else(|| anyhow!("invalid scalar List schema"))?;
+                    let value = decode_state_cell(&head, ty_name, &stored_alignment(&ty))?;
+                    event = Some(bind_list_scalar_read(
+                        read,
+                        &expressions[0],
+                        ty_name,
+                        instruction_guard,
+                        true,
+                        value,
+                        env,
+                    )?);
+                } else {
+                    let checked = checked_list_record_schema(schema)?;
+                    record_component_names(read, expressions, schema, &checked)?;
+                    let values = decode_record_value(&checked, &head)?;
+                    let produced = bind_record_values(read, &checked, &values, env)?;
+                    event = Some(read_event(read, true, env, produced));
+                }
+                read_index += 1;
+                program.extend([Op::Dup { n: 0 }, index, list_index(0)]);
+                Op::Popeq {
+                    cached: false,
+                    result: head,
+                }
+            }
+            Instruction::ListPushFront {
+                slot,
+                keys,
+                schema,
+                expressions,
+            } => {
+                let scalar_type = list_operation_scalar_type(plan, *slot, keys, schema)?;
+                let (index, values) = native_index(plan, *slot, keys, true, env)?;
+                native_list_value(
+                    plan,
+                    if has_written { prefix_context } else { context },
+                    *slot,
+                    &values,
+                    list_element_schema_at_path(plan, *slot, keys.len())?,
+                )?;
+                let aligned_head = if let Some(ty) = scalar_type {
+                    ensure!(
+                        expressions.len() == 1,
+                        "scalar List push requires one expression"
+                    );
+                    let value = evaluate(&expressions[0], env)?;
+                    ensure!(
+                        value.scalar_type() == ty,
+                        "scalar List push expression type mismatch"
+                    );
+                    value.validate()?;
+                    aligned_storage_cell(&value)?
+                } else {
+                    let checked = checked_list_record_schema(schema)?;
+                    let fields = record_values_from_expressions(&checked, expressions, env)?;
+                    aligned_record_value(&checked, &fields)?
+                };
+                let node = StateValue::Array(
+                    vec![
+                        StateValue::Cell(Sp::new(aligned_head)),
+                        StateValue::Null,
+                        StateValue::Null,
+                    ]
+                    .into(),
+                );
+                program.extend([
+                    index,
+                    Op::Dup { n: 0 },
+                    list_index(2),
+                    Op::Addi { immediate: 1 },
+                    push_native_state(node, true)?,
+                    Op::Swap { n: 0 },
+                    push_native_state(StateValue::Cell(Sp::new(2u8.into())), false)?,
+                    Op::Swap { n: 0 },
+                    Op::Ins {
+                        cached: false,
+                        n: 1,
+                    },
+                    Op::Swap { n: 0 },
+                    push_native_state(StateValue::Cell(Sp::new(1u8.into())), false)?,
+                    Op::Swap { n: 0 },
+                ]);
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: LogicalDepth::list_push(keys.len()).physical(root_depth)?.0,
+                }
+            }
+            Instruction::ListPopFront { slot, keys } => {
+                let schema = list_element_schema_at_path(plan, *slot, keys.len())?;
+                let (index, values) = native_index(plan, *slot, keys, true, env)?;
+                native_list_value(
+                    plan,
+                    if has_written { prefix_context } else { context },
+                    *slot,
+                    &values,
+                    schema,
+                )?;
+                // The head of an empty List is Null. The branch then skips the step to the tail.
+                program.extend([
+                    index,
+                    Op::Dup { n: 0 },
+                    list_index(0),
+                    Op::Type,
+                    Op::Branch { skip: 1 },
+                    list_index(1),
+                ]);
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
+                }
+            }
+            Instruction::MapRemove { slot, keys } => {
+                ensure!(!keys.is_empty(), "map removal requires a key");
+                let (_, values) = native_index(plan, *slot, keys, false, env)?;
+                push_last_key(program, &state_path(plan, *slot, &values)?)?;
+                program.push(Op::Rem { cached: false });
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: LogicalDepth::map_remove(keys.len()).physical(root_depth)?.0,
+                }
+            }
+            Instruction::MapRemoveRecord {
+                slot,
+                keys,
+                schema,
+                expressions,
+            } => {
+                let (index, _) = native_index(plan, *slot, keys, true, env)?;
+                let record = checked_record_key_schema(schema)?;
+                let fields = record_values_from_expressions(&record, expressions, env)?;
+                let key = aligned_record_value(&record, &fields)?;
+                program.extend([
+                    index,
+                    push_native_state(StateValue::Cell(Sp::new(key)), false)?,
+                    Op::Rem { cached: false },
+                ]);
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
+                }
+            }
+            Instruction::ListReset { slot, keys } => {
+                list_element_schema_at_path(plan, *slot, keys.len())?;
+                let (_, values) = native_index(plan, *slot, keys, false, env)?;
+                push_last_key(program, &state_path(plan, *slot, &values)?)?;
+                program.push(push_native_state(empty_native_list(), true)?);
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
+                }
+            }
+            Instruction::MerkleTreeReset {
+                slot,
+                keys,
+                depth,
+                empty_history,
+            } => {
+                let historic =
+                    ensure_merkle_tree_reset_mode(plan, *slot, keys, *depth, *empty_history)?;
+                let (_, values) = native_index(plan, *slot, keys, false, env)?;
+                push_last_key(program, &state_path(plan, *slot, &values)?)?;
+                program.push(push_native_state(
+                    merkle_tree_default_state(*depth, historic, *empty_history),
+                    true,
+                )?);
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
+                }
+            }
+            Instruction::MerkleTreeResetHistory { slot, keys, depth } => {
+                ensure!(
+                    ensure_merkle_tree_depth(plan, *slot, keys, *depth)?,
+                    "resetHistory requires a historic MerkleTree"
+                );
+                let (root_index, values) = native_index(plan, *slot, keys, true, env)?;
+                let read_context = if has_written {
+                    &prefix_context
+                } else {
+                    &context
+                };
+                let tree_state = read_state_value(plan, read_context, *slot, &values)?;
+                merkle_tree_parts(&tree_state, *depth, true)?;
+                program.extend([
+                    root_index,
+                    push_native_state(StateValue::Cell(Sp::new(AlignedValue::from(2u8))), false)?,
+                    push_native_state(StateValue::Map(Default::default()), true)?,
+                    Op::Dup { n: 2 },
+                    merkle_tree_index(0, false),
+                    Op::Root,
+                    push_native_state(StateValue::Null, true)?,
+                ]);
+                has_written = true;
+                Op::Ins {
+                    cached: true,
+                    n: LogicalDepth::tree_reset_history(keys.len())
+                        .physical(root_depth)?
+                        .0,
+                }
+            }
+            Instruction::ClaimContractCall {
+                address,
+                entry_point_hash,
+                commitment,
+            } => {
+                let address = claim_hash_output(evaluate(address, env)?, "contract address")?;
+                let entry_point_hash =
+                    claim_hash_output(evaluate(entry_point_hash, env)?, "entrypoint hash")?;
+                let commitment = evaluate(commitment, env)?.field()?;
+                let claim_ops = onchain_runtime::program_fragments::kernel_claim_contract_call!(
+                    (),
+                    (),
+                    AlignedValue::from(address),
+                    AlignedValue::from(entry_point_hash),
+                    field_value(commitment)
+                );
+                program.extend(claim_ops[..8].iter().cloned());
+                claim_ops[8].clone()
+            }
+            Instruction::ClaimShielded { kind, digest } => {
+                let digest = claim_hash_output(evaluate(digest, env)?, "shielded claim digest")?;
+                shielded::append_claim(program, *kind, digest)
+            }
+            Instruction::ReceiveShielded {
+                nonce,
+                color,
+                amount,
+                commitment,
+            }
+            | Instruction::OutputShielded {
+                nonce,
+                color,
+                amount,
+                commitment,
+                ..
+            } => {
+                let coin = shielded::coin(nonce, color, amount, env)?;
+                let (kind, recipient) = match instruction {
+                    Instruction::OutputShielded {
+                        is_contract,
+                        recipient,
+                        ..
+                    } => (
+                        ShieldedClaimKind::Spend,
+                        explicit_shielded_recipient(is_contract, recipient, env)?,
+                    ),
+                    _ => (
+                        ShieldedClaimKind::Receive,
+                        Recipient::Contract(context.address),
+                    ),
+                };
+                let digest =
+                    claim_hash_output(evaluate(commitment, env)?, "shielded output commitment")?;
+                shielded::stage_output(shielded_actions, coin, recipient, digest)?;
+                shielded::append_claim(program, kind, digest)
+            }
+            Instruction::SpendShieldedInput {
+                nonce,
+                color,
+                amount,
+                nullifier,
+            } => {
+                let coin = shielded::coin(nonce, color, amount, env)?;
+                let digest =
+                    claim_hash_output(evaluate(nullifier, env)?, "shielded input nullifier")?;
+                shielded::stage_input(shielded_actions, context.address, coin, digest)?;
+                shielded::append_claim(program, ShieldedClaimKind::Nullifier, digest)
+            }
+            Instruction::MintShielded { domain, amount } => {
+                let domain = claim_hash_output(evaluate(domain, env)?, "shielded mint domain")?;
+                let amount = mint_amount(amount, env)?;
+                append_token_accumulation(program, 4, domain.into(), amount.into())?
+            }
+            Instruction::MintUnshielded { domain, amount } => {
+                let domain = claim_hash_output(evaluate(domain, env)?, "unshielded mint domain")?;
+                let amount = mint_amount(amount, env)?;
+                append_token_accumulation(program, 5, domain.into(), amount.into())?
+            }
+            Instruction::IncUnshieldedOutputs {
+                color,
+                amount,
+                is_unshielded,
+            } => {
+                let color = claim_hash_output(evaluate(color, env)?, "unshielded output color")?;
+                let amount = unshielded_amount(amount, env)?;
+                let is_unshielded = evaluate(is_unshielded, env)?.boolean()?;
+                append_token_accumulation(
+                    program,
+                    7,
+                    token_type(color, is_unshielded).into(),
+                    amount.into(),
+                )?
+            }
+            Instruction::IncUnshieldedInputs {
+                color,
+                amount,
+                is_unshielded,
+            } => {
+                let color = claim_hash_output(evaluate(color, env)?, "unshielded input color")?;
+                let amount = unshielded_amount(amount, env)?;
+                let is_unshielded = evaluate(is_unshielded, env)?.boolean()?;
+                append_token_accumulation(
+                    program,
+                    6,
+                    token_type(color, is_unshielded).into(),
+                    amount.into(),
+                )?
+            }
+            Instruction::ClaimUnshieldedCoinSpend {
+                color,
+                amount,
+                is_unshielded,
+                is_contract,
+                recipient,
+            } => {
+                let color = claim_hash_output(evaluate(color, env)?, "unshielded spend color")?;
+                let amount = unshielded_amount(amount, env)?;
+                let is_unshielded = evaluate(is_unshielded, env)?.boolean()?;
+                let is_contract = evaluate(is_contract, env)?.boolean()?;
+                let recipient =
+                    claim_hash_output(evaluate(recipient, env)?, "unshielded recipient")?;
+                append_unshielded_spend_claim(
+                    program,
+                    token_type(color, is_unshielded),
+                    amount,
+                    is_contract,
+                    recipient,
+                )?
+            }
+            Instruction::ReadTokenBalance {
+                destination,
+                color,
+                is_unshielded,
+                comparison,
+            } => {
+                let color = claim_hash_output(evaluate(color, env)?, "balance token color")?;
+                let token = token_type(color, evaluate(is_unshielded, env)?.boolean()?);
+                let amount = context
+                    .call_context
+                    .balance
+                    .get(&token)
+                    .map(|value| *value)
+                    .unwrap_or(0);
+                let (comparison, result, expected) = match comparison {
+                    None => (None, balance_amount(amount), AlignedValue::from(amount)),
+                    Some(comparison) => {
+                        let limit = balance_limit(comparison.limit(), env)?;
+                        ensure!(
+                            amount <= u128::from(u64::MAX) && limit <= u128::from(u64::MAX),
+                            "native balance comparisons require UInt64 operands"
+                        );
+                        let less = matches!(comparison, BalanceComparison::LessThan(_));
+                        let answer = if less { amount < limit } else { amount > limit };
+                        (Some((less, limit)), Value::Bool(answer), answer.into())
+                    }
+                };
+                append_balance_read(program, token, comparison)?;
+                event = Some(bind_context_scalar(
+                    plan.reads.get(read_index),
+                    instruction_guard,
+                    destination,
+                    true,
+                    result,
+                    env,
+                )?);
+                read_index += 1;
+                Op::Popeq {
+                    cached: false,
+                    result: expected,
+                }
+            }
+            Instruction::RequireContractCaller { address } => {
+                consume_contract_caller_reads(plan, &mut read_index, instruction_guard)?;
+                let expected = PublicAddress::Contract(ContractAddress(claim_hash_output(
+                    evaluate(address, env)?,
+                    "contract caller",
+                )?));
+                ensure!(
+                    context.call_context.caller == Some(expected),
+                    "required contract caller mismatch"
+                );
+                program.extend([Op::Dup { n: 2 }, list_index(6)]);
+                Op::Popeq {
+                    cached: false,
+                    result: AlignedValue::from(expected),
+                }
+            }
+            Instruction::ReadCaller {
+                present,
+                is_contract,
+                contract_address,
+                user_address,
+            } => {
+                let caller = context.call_context.caller;
+                event = Some(bind_caller_reads(
+                    plan,
+                    &mut read_index,
+                    instruction_guard,
+                    [present, is_contract, contract_address, user_address],
+                    true,
+                    caller,
+                    env,
+                )?);
+                append_caller_read(program, caller)?
+            }
+            Instruction::ReadContractAddress { destination } => {
+                let address = context.address;
+                event = Some(bind_contract_address(
+                    plan.reads.get(read_index),
+                    instruction_guard,
+                    destination,
+                    Some(address),
+                    env,
+                )?);
+                read_index += 1;
+                program.extend([Op::Dup { n: 2 }, list_index(0)]);
+                Op::Popeq {
+                    cached: false,
+                    result: AlignedValue::from(address),
+                }
+            }
+            Instruction::EmitEvent { tag, payload } => {
+                let bytes = evaluated_bytes(payload, event_payload_length(*tag)?, env)?;
+                let value = StateValue::Array(
+                    vec![
+                        StateValue::Cell(Sp::new(1u32.into())),
+                        StateValue::Cell(Sp::new((*tag).into())),
+                        StateValue::Cell(Sp::new(aligned_bytes(&Value::Bytes(bytes))?)),
+                    ]
+                    .into(),
+                );
+                program.push(push_native_state(value, false)?);
+                Op::Log
+            }
+            Instruction::BlockTimeCompare {
+                destination,
+                before,
+                deadline,
+            } => {
+                ensure!(
+                    *has_block_time,
+                    "active time comparison requires explicit block context"
+                );
+                let Value::UInt { number, maximum } = evaluate(deadline, env)? else {
+                    bail!("block-time comparison requires a UInt64 deadline")
+                };
+                ensure!(
+                    maximum == u64::MAX.into(),
+                    "block-time deadline must be UInt64"
+                );
+                let seconds: u64 = number.try_into()?;
+                let current = context.call_context.tblock.to_secs();
+                let threshold =
+                    push_native_state(StateValue::Cell(Sp::new(seconds.into())), false)?;
+                let result = if *before {
+                    program.extend([Op::Dup { n: 2 }, list_index(2), threshold]);
+                    current < seconds
+                } else {
+                    program.extend([threshold, Op::Dup { n: 3 }, list_index(2)]);
+                    seconds < current
+                };
+                program.push(Op::Lt);
+                event = Some(bind_context_scalar(
+                    plan.reads.get(read_index),
+                    instruction_guard,
+                    destination,
+                    true,
+                    Value::Bool(result),
+                    env,
+                )?);
+                read_index += 1;
+                Op::Popeq {
+                    cached: false,
+                    result: result.into(),
+                }
+            }
+            Instruction::NumberedInsert { slot, key, advance } => {
+                let ty = numbered_key(plan, *slot)?.context("expected NumberedSet state")?;
+                ensure!(
+                    key.alignment == stored_alignment(&ty).as_ref(),
+                    "NumberedSet key alignment mismatch"
+                );
+                let key = aligned_ledger_key(&key.expression, &ty, env)?;
+                let push = push_native_state(StateValue::Cell(Sp::new(key)), false)?;
+                let (root, _) = native_index(plan, *slot, &[], true, env)?;
+                program.extend([
+                    root,
+                    Op::Dup { n: 0 },
+                    list_index(1),
+                    push.clone(),
+                    Op::Member,
+                    Op::Branch {
+                        skip: if *advance { 9 } else { 6 },
+                    },
+                    merkle_tree_index(1, true),
+                    push,
+                    Op::Dup { n: 3 },
+                    list_index(0),
+                    Op::Ins {
+                        cached: false,
+                        n: 1,
+                    },
+                    Op::Ins { cached: true, n: 1 },
+                ]);
+                if *advance {
+                    program.extend([
+                        merkle_tree_index(0, true),
+                        Op::Addi { immediate: 1 },
+                        Op::Ins { cached: true, n: 1 },
+                    ]);
+                }
+                has_written = true;
+                Op::Ins {
+                    cached: true,
+                    n: LogicalDepth(1).physical(root_depth)?.0,
+                }
+            }
+            Instruction::CounterRaiseTo {
+                slot,
+                keys,
+                threshold,
+            }
+            | Instruction::CounterLowerTo {
+                slot,
+                keys,
+                threshold,
+            } => {
+                counter_path_field_count(plan, *slot, keys)?;
+                let levels = LogicalDepth(keys.len() + 1).physical(root_depth)?;
+                let (index, values) = native_index(plan, *slot, keys, true, env)?;
+                let bound = aligned(&evaluate(threshold, env)?, "u64")?;
+                read_state_cell(
+                    plan,
+                    if has_written { prefix_context } else { context },
+                    *slot,
+                    &values,
+                    "UIntRange<18446744073709551616>",
+                    "u64",
+                )?;
+                let (left, right) = if matches!(instruction, Instruction::CounterRaiseTo { .. }) {
+                    (0, 2)
+                } else {
+                    (1, 1)
+                };
+                program.extend([
+                    index,
+                    push_native_state(StateValue::Cell(Sp::new(bound)), true)?,
+                    Op::Dup { n: left },
+                    Op::Dup { n: right },
+                    Op::Lt,
+                    Op::Branch { skip: 1 },
+                    Op::Swap { n: 0 },
+                    Op::Pop,
+                ]);
+                has_written = true;
+                Op::Ins {
+                    cached: false,
+                    n: levels.0,
+                }
+            }
+            Instruction::CounterLessThan {
+                slot,
+                keys,
+                threshold,
+                destination,
+            } => {
+                counter_path_field_count(plan, *slot, keys)?;
+                let (index, values) = native_index(plan, *slot, keys, false, env)?;
+                let Value::UInt {
+                    number: threshold_number,
+                    maximum: threshold_maximum,
+                } = evaluate(threshold, env)?
+                else {
+                    bail!("counter comparison threshold must be UInt64")
+                };
+                ensure!(
+                    threshold_maximum == u64::MAX.into(),
+                    "counter comparison threshold must be UInt64"
+                );
+                let threshold_number = u64::try_from(threshold_number)
+                    .map_err(|_| anyhow!("counter comparison threshold exceeds u64"))?;
+
+                if has_written {
+                    advance_native_state_prefix(
+                        prefix_context,
+                        program,
+                        &mut materialized_prefix,
+                        mutation_boundary,
+                        cost,
+                    )?;
+                }
+                let read_context = if has_written {
+                    &prefix_context
+                } else {
+                    &context
+                };
+                let Value::UInt {
+                    number: counter_number,
+                    ..
+                } = read_state_cell(
+                    plan,
+                    read_context,
+                    *slot,
+                    &values,
+                    "UIntRange<18446744073709551616>",
+                    "u64",
+                )?
+                else {
+                    bail!("counter comparison requires a UInt64 Counter")
+                };
+                let counter_number = u64::try_from(counter_number)
+                    .map_err(|_| anyhow!("counter value exceeds u64"))?;
+                let result = counter_number < threshold_number;
+                program.extend([
+                    Op::Dup { n: 0 },
+                    index,
+                    push_native_state(StateValue::Cell(Sp::new(threshold_number.into())), false)?,
+                    Op::Lt,
+                ]);
+                event = Some(bind_context_scalar(
+                    plan.reads.get(read_index),
+                    instruction_guard,
+                    destination,
+                    true,
+                    Value::Bool(result),
+                    env,
+                )?);
+                read_index += 1;
+                Op::Popeq {
+                    cached: false,
+                    result: result.into(),
+                }
+            }
+            Instruction::Member => Op::Member,
+            Instruction::AddImmediate { amount } | Instruction::SubImmediate { amount } => {
+                let (slot, keys) = validate_counter_adjustment_path(plan, previous_index.as_ref())?;
+                let amount = evaluate_immediate_amount(amount, env)?;
+                if has_written {
+                    advance_native_state_prefix(
+                        prefix_context,
+                        program,
+                        &mut materialized_prefix,
+                        mutation_boundary,
+                        cost,
+                    )?;
+                }
+                let read_context = if has_written {
+                    &prefix_context
+                } else {
+                    &context
+                };
+                read_state_cell(
+                    plan,
+                    read_context,
+                    *slot,
+                    keys,
+                    "UIntRange<18446744073709551616>",
+                    "u64",
+                )?;
+                if matches!(instruction, Instruction::AddImmediate { .. }) {
+                    Op::Addi { immediate: amount }
+                } else {
+                    Op::Subi { immediate: amount }
+                }
+            }
+            Instruction::Insert { n } => {
+                has_written = true;
+                ensure!(
+                    *n != 1 || inserts_named_field(plan, index),
+                    "a root write does not start with its slot"
+                );
+                let levels = LogicalDepth(usize::from(*n)).physical(root_depth)?;
+                Op::Ins {
+                    cached: false,
+                    n: levels.0,
+                }
+            }
+        };
+        previous_index = current_index;
+        program.push(op);
+        activity_schedule.extend(std::iter::repeat_n(None, program.len() - operation_start));
+        member_result_pending = matches!(instruction, Instruction::Member);
+        if matches!(
+            instruction,
+            Instruction::Insert { .. }
+                | Instruction::NumberedInsert { .. }
+                | Instruction::CounterRaiseTo { .. }
+                | Instruction::CounterLowerTo { .. }
+                | Instruction::MerkleTreeInsertHash { .. }
+                | Instruction::MerkleTreeInsertHashIndex { .. }
+                | Instruction::MerkleTreeReset { .. }
+                | Instruction::MerkleTreeResetHistory { .. }
+                | Instruction::ListPushFront { .. }
+                | Instruction::ListPopFront { .. }
+                | Instruction::ListReset { .. }
+                | Instruction::MapRemove { .. }
+                | Instruction::MapRemoveRecord { .. }
+        ) {
+            mutation_boundary = program.len();
+        }
+        *stored_next_operation += 1;
+        *stored_read_index = read_index;
+        *stored_materialized_prefix = materialized_prefix;
+        *stored_mutation_boundary = mutation_boundary;
+        *stored_member_result_pending = member_result_pending;
+        *stored_has_written = has_written;
+        *stored_previous_index = previous_index;
+        Ok(PreparationStep::Operation { index, read: event })
+    }
+}
