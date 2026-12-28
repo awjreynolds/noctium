@@ -45,7 +45,7 @@ jobs:
             done
       - name: Check project branding
         run: python3 scripts/check-branding.py
-      - name: Check the code rules
+      - name: Code rules
         env:
           UV_LOCKED: 'true'
         run: |
