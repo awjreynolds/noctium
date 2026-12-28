@@ -20,7 +20,7 @@ Two proof families cover the middle, and their gaps differ.
 | Same, whole call | [`iff_source`](../../proofs/EffectCallExact.lean#L392), [`decides`](../../proofs/EffectCallDecides.lean#L189) | [The listed effects](../compatibility/compositions.md#state-effects) with Native, Bool, UInt and Bytes32 | No theorem says that the check accepts what the compiler emits. |
 | Typed program to Impact, in the circuit | [`effect_agrees`](../../proofs/EffectCallAgree.lean#L935), used by `iff_source` | Same effects. The rows carry the instruction fields that the ledger must run. | Nothing inside the class |
 | Typed program to Impact, plan file | [`iff_source`](../../proofs/ConfidentialTokenNativeExact.lean#L413) for token calls. [`fromBytes_nativePlanJson_agrees`](../../Noctium/Verification/ImpactPlanStatementAgreement.lean#L192) for scalar plans. | A ledger that encodes to 12 slots, or scalar plans that pass a match | No plan theorem in the general whole-call family |
-| Serialization | The checks parse the exact bytes with [`parseWithLimit`](../../Noctium/Verification/ArtifactBytes.lean#L135). No printer theorem is needed. | Files up to 256 KiB in the whole-call check | Rust reads the same tree and builds the right ledger program from the plan. |
+| Serialization | The checks parse the exact bytes with [`parseWithLimit`](../../Noctium/Backend/ArtifactBytes.lean#L135). No printer theorem is needed. | Files up to 256 KiB in the whole-call check | Rust reads the same tree and builds the right ledger program from the plan. |
 | Native semantics | None. See the assumptions. | | [`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) and finite runs |
 
 A `check` runs as compiled Lean, so its result for one file is not a kernel theorem. The theorems are.

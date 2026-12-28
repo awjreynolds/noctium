@@ -77,8 +77,8 @@ class ReplayPrerequisiteTests(unittest.TestCase):
         for build, fixture, missing in (
             ("Noctium.Frontend", "NativeCallClaims", None),
             ("Noctium.Cli", "NativeCallClaims", "Noctium.Frontend"),
-            ("Noctium.Cli Noctium.Compiler", "ArtifactBytes", "Noctium.Verification.ArtifactBytes"),
-            ("Noctium.Verification.ArtifactBytes", "ArtifactBytes", None),
+            ("Noctium.Cli Noctium.Compiler", "ArtifactBytes", "Noctium.Backend.ArtifactBytes"),
+            ("Noctium.Backend.ArtifactBytes", "ArtifactBytes", None),
         ):
             with self.subTest(build=build, fixture=fixture), tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
                 path = Path(directory) / "fixture.json"

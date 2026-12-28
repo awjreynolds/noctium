@@ -1,5 +1,5 @@
 import Noctium.Compiler
-import Noctium.Verification.ArtifactBytes
+import Noctium.Backend.ArtifactBytes
 
 namespace Noctium.EmittedPlan
 

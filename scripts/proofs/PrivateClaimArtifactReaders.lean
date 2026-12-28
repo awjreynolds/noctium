@@ -1,4 +1,4 @@
-import Noctium.Verification.ArtifactBytes
+import Noctium.Backend.ArtifactBytes
 import proofs.PrivateClaimArtifactReaders
 
 def main (args : List String) : IO Unit := do

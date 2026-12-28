@@ -1,0 +1,79 @@
+import Noctium.Compile.Accepted
+
+open Noctium Noctium.Compile
+open Lean (Json)
+
+private def adding : Circuit := {
+  name := "adding"
+  inputs := [{name := "left", ty := .native, visibility := .public},
+    {name := "right", ty := .native, visibility := .private}]
+  outputs := [{name := "sum", ty := .native, value := .disclose {} (.add (.ref "left") (.ref "right"))}]
+  constraints := [.eq (ty := .native) (.ref "left") (.native 7),
+    .eq (ty := .native) (.ref "left") (.ref "right")]}
+
+private def text (circuit : Circuit) : String :=
+  match Backend.Zkir.lowerCircuit circuit shippedRewrites with
+  | .ok relation => relation.pretty ++ "\n"
+  | .error _ => ""
+
+private def bytes (text : String) : List UInt8 := text.toUTF8.toList
+private def target : Target := .circuit `adding adding
+private def refusal (target : Target) (bytes : List UInt8) : Option String :=
+  match checkCircuit target bytes with
+  | .ok () => none
+  | .error refusal => some refusal.text
+
+private def refused (message : String) : Option String :=
+  some ("circuit file 'adding.zkir' is not accepted: " ++ message)
+
+#guard refusal target (bytes (text adding)) == none
+
+private def swapped (byte : UInt8) : UInt8 := if byte == 49 then 50 else 49
+private def survivors (source : List UInt8) : List Nat :=
+  (List.range source.length).filter fun index =>
+    (source[index]?.any fun byte => byte != 32 && byte != 10) &&
+      (refusal target (source.modify index swapped)).isNone
+#guard survivors (bytes (text adding)) == []
+
+private def withoutRow (index : Nat) : Option String := do
+  let tree ← (Json.parse (text adding)).toOption
+  let rows ← (tree.getObjValAs? (Array Json) "instructions").toOption
+  refusal target (bytes (tree.setObjVal! "instructions" (.arr (rows.eraseIdxIfInBounds index))).compress)
+private def rowCount : Nat :=
+  ((Json.parse (text adding)).bind (·.getObjValAs? (Array Json) "instructions")).toOption.elim 0 (·.size)
+#guard rowCount > 4 && (List.range rowCount).all fun index => (withoutRow index).isSome
+
+#guard (refusal target (bytes (text {adding with constraints := []}))).isSome
+#guard refusal target [] == refused "missing JSON value"
+#guard refusal target (bytes (text adding ++ "{}")) == refused "trailing JSON artifact bytes"
+
+private def padded (size : Nat) : List UInt8 :=
+  let source := bytes (text adding)
+  source ++ List.replicate (size - source.length) 32
+#guard circuitByteLimit == 4 * 1024 * 1024
+#guard refusal target (padded circuitByteLimit) == none
+#guard refusal target (padded (circuitByteLimit + 1)) == refused "JSON artifact exceeds qualified byte bound"
+
+private def state : List StateDecl := [{name := "saved", kind := .cell .native}]
+private def saving : Entrypoint := {
+  name := "save", circuit := {name := "Vault.save", inputs := [
+    {name := "amount", ty := .native, visibility := .public}]}
+  effects := [.writeCell "saved" .native (.ref "amount")]}
+private def callText (entry : Entrypoint) : String :=
+  match Backend.Zkir.lowerEntrypoint state entry shippedRewrites with
+  | .ok relation => relation.pretty ++ "\n"
+  | .error _ => ""
+#guard refusal (.call `Vault state saving) (bytes (callText saving)) == none
+#guard (refusal (.call `Vault state {saving with effects := []}) (bytes (callText saving))).isSome
+#guard (refusal (.circuit `saving saving.circuit) (bytes (callText saving))).isSome
+
+private def step : Migration := {
+  name := "Step", prior := [{name := "count", ty := .bool}]
+  next := [{name := "count", ty := .native, value := .native 1}]}
+private def stepText : String :=
+  match step.lower shippedRewrites with
+  | .ok (_, relation) => relation.pretty ++ "\n"
+  | .error _ => ""
+#guard refusal (.migration `Step step) (bytes stepText) == none
+#guard (refusal (.migration `Step {step with next := [{name := "count", ty := .native, value := .native 2}]})
+  (bytes stepText)).isSome

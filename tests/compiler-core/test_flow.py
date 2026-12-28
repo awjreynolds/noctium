@@ -216,7 +216,7 @@ def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := 
 noctium_module_contract ModuleLimit from moduleRequest""")
 
     def test_lean_guards(self):
-        for name in ("HostedEntry", "Resolve", "AsciiNames"):
+        for name in ("Accepted", "HostedEntry", "Resolve", "AsciiNames"):
             with self.subTest(name):
                 result = self.run_command("lean", f"tests/compiler-core/{name}.lean")
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
@@ -234,6 +234,21 @@ noctium_module_contract ModuleLimit from moduleRequest""")
             self.assertGreater(len(made[0]), 10)
             self.assertEqual(sorted(made[0]), sorted(made[1]))
             self.assertEqual([path for path in made[0] if made[0][path] != made[1][path]], [])
+
+    def test_each_copy_of_a_relation_is_the_circuit_file(self):
+        output = self.work / "copies"
+        result = self.run_command(CLI, "compile", "examples/PrivateStateCounter.lean", "--output", output)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        rows = json.loads((output / "noctium.json").read_text())["hostWitnessPlans"]
+        self.assertEqual(sorted(row["target"] for row in rows), ["entrypoint", "standalone"])
+        for row in rows:
+            with self.subTest(row["bindingFile"]):
+                stem = row["bindingFile"].removesuffix(".witness.json")
+                relation = json.loads((output / f"{stem}.zkir").read_text())
+                binding = json.loads((output / row["bindingFile"]).read_text())
+                control = json.loads((output / row["controlFile"]).read_text())
+                self.assertEqual(binding["nativeRelation"], relation)
+                self.assertEqual(json.loads(control["binding"]), binding)
 
     def test_rows(self):
         output = self.work / "rows"

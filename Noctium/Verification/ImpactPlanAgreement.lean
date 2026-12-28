@@ -1,4 +1,4 @@
-import Noctium.Verification.ArtifactBytes
+import Noctium.Backend.ArtifactBytes
 import Noctium.Verification.ImpactScheduleTraversal
 import Noctium.Verification.ImpactScheduledAgreement
 

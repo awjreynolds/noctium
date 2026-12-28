@@ -24,11 +24,11 @@ BUILD_IMPORTS = {
     "Noctium.Cli": {"Noctium.Cli"},
     "Noctium.Compiler": COMPILER_IMPORTS,
     "Noctium.Frontend": FRONTEND_IMPORTS,
-    "Noctium.Verification.ArtifactBytes": {"Noctium.Verification.ArtifactBytes"},
+    "Noctium.Backend.ArtifactBytes": {"Noctium.Backend.ArtifactBytes"},
 }
 FIXTURE_IMPORTS = {
     "tests/NativeCallClaims.lean": {"Noctium.Frontend"},
-    "tests/ArtifactBytes.lean": {"Noctium.Verification.ArtifactBytes"},
+    "tests/ArtifactBytes.lean": {"Noctium.Backend.ArtifactBytes"},
     "tests/modules/ForeignCurveGenericIdentity.lean": FRONTEND_IMPORTS,
     "tests/modules/JubjubGenericIdentity.lean": FRONTEND_IMPORTS,
 }

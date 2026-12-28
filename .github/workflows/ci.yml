@@ -708,7 +708,7 @@ jobs:
             Noctium.Verification.ImpactCallStatement \
             Noctium.Verification.ImpactPlanStatementAgreement \
             Noctium.Verification.ImpactNativeStatementFixture \
-            Noctium.Verification.ArtifactBytes
+            Noctium.Backend.ArtifactBytes
           lake env lean tests/Issue43ConditionalWrites.lean
           lake env lean tests/Issue43EmptyActivity.lean
           lake env lean tests/Issue43MapMembership.lean
