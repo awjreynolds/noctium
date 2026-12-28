@@ -7942,3 +7942,5 @@ pub use expression::{Environment, Expr, FabHashInput, OpaqueProjection, Transien
 pub use expression::evaluate::{SubtractionGuard, evaluate};
 
 use expression::evaluate::{MAX_SCHNORR_MESSAGE_FIELDS, claim_hash_output, evaluated_bytes, unbound_reference, unsigned_less_than, valid_transient_hash_size};
+
+mod plan;

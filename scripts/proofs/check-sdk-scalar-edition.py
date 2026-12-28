@@ -47,6 +47,8 @@ SUPPLEMENT = (
     "runtime/src/expression/evaluate.rs",
     "runtime/src/opaque_bytes_codec_tests.rs",
     "runtime/src/packed_return_view_tests.rs",
+    "runtime/src/plan.rs",
+    "runtime/src/plan/diagnostics.rs",
     "runtime/src/primitives.rs",
     "runtime/src/private_config_tests.rs",
     "runtime/src/shared_binding_tests.rs",

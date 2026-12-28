@@ -116,6 +116,8 @@
   ["R6-i0", "runtime/src/expression/evaluate.rs", "479098384c21ee31a5faafbb1d54a6fd2865cab3d82aaa58cb2cee75d52c7c37", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/opaque_bytes_codec_tests.rs", "7ee624c579eb46675fc0e9747e7a628f1e9d6d6d2f2144b02b56b565afef595b", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/packed_return_view_tests.rs", "af6faf1e60c9c9e561ebbcb79a5874e88428753beefa22ca300296149ef82894", "scripts/proofs/check-sdk-constructor-conformance.py"],
+  ["R6-i0", "runtime/src/plan.rs", "6ae3791469d76aa97f02a36d895da46911364ea306a20c6cf3835fa4736a919a", "scripts/proofs/check-sdk-constructor-conformance.py"],
+  ["R6-i0", "runtime/src/plan/diagnostics.rs", "4157e5d007bde7417633c54a5b11e1207cff61c7aada65076b54cfd663fe434c", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/primitives.rs", "ade4f7f598901c69f96c5ef13e5fb77e04ccf3e4bd45fda0f05aae873c75e78a", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/private_config_tests.rs", "61fe953ee8bf8b10942965d95dd6d86403d7c1ad4aa6a46bcb68bd606ff2fbfe", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/shared_binding_tests.rs", "c406ccaec4db14aa37c10c48e89e3fffbcfc9511c82915b17290e513c312667a", "scripts/proofs/check-sdk-constructor-conformance.py"],

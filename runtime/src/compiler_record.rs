@@ -23,18 +23,7 @@ pub struct CompilerRecord {
     pub assertion_diagnostics: Vec<AssertionDiagnostic>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct AssertionDiagnostic {
-    pub message: String,
-    pub span: AssertionSpan,
-}
-
-#[derive(Clone, Debug, Deserialize, serde::Serialize)]
-pub struct AssertionSpan {
-    pub file: String,
-    pub line: u64,
-    pub column: u64,
-}
+pub(crate) use crate::plan::diagnostics::{AssertionDiagnostic, AssertionSpan};
 
 impl AssertionDiagnostic {
     pub(crate) fn describe(&self) -> String {
