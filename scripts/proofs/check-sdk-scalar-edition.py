@@ -56,6 +56,7 @@ SUPPLEMENT = (
     "runtime/src/ledger_schema/trees.rs",
     "runtime/src/ledger_schema/writes.rs",
     "runtime/src/native_state.rs",
+    "runtime/src/native_state/create.rs",
     "runtime/src/native_state/read.rs",
     "runtime/src/opaque_bytes_codec_tests.rs",
     "runtime/src/packed_return_view_tests.rs",

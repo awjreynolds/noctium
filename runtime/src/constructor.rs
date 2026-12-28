@@ -94,8 +94,6 @@ impl ConstructorWitness {
     }
 }
 
-pub(crate) use crate::value::encoding::opaque_string;
-
 /// Decode a canonical UTF-8 metadata atom.
 pub fn decode_opaque_string(value: &AlignedValue) -> Result<String> {
     ensure!(
