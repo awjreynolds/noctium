@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tests/refused.sh
 lake env lean tests/Modules.lean
 lake env lean tests/modules/PublicModuleAliases.lean
 mkdir -p build/experiments
@@ -62,12 +63,10 @@ JS
 
 sed 's/type := .parameter "T", visibility := .public/type := .parameter "T", visibility := .private/' \
   tests/modules/Native.lean > "$scratch/PrivateModule.lean"
-if .lake/build/bin/noctium compile "$scratch/PrivateModule.lean" \
+refused "$scratch/error" "$scratch/error" \
+  .lake/build/bin/noctium compile "$scratch/PrivateModule.lean" \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-  --emit ledger --output "$scratch/rejected" > "$scratch/error" 2>&1; then
-  echo 'A module alias exposed a private value' >&2
-  exit 1
-fi
+  --emit ledger --output "$scratch/rejected"
 grep -F "undisclosed private parameter 'value'" "$scratch/error" > /dev/null
 test ! -e "$scratch/rejected"
 echo 'Module import, artifact determinism and re-export disclosure checks passed'

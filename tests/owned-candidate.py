@@ -31,7 +31,8 @@ def run(stage, cwd, script, *expected, reject=False, network=False, paste=False)
     elapsed = time.monotonic() - start
     size = subprocess.check_output(["du", "-sk", cwd], text=True).split()[0]
     print(f"{stage} {elapsed:.2f}s {size} KiB {cwd.name}", flush=True)
-    if (result.returncode != 0) != reject or any(line not in result.stdout for line in expected):
+    crashed = not 0 <= result.returncode < 128
+    if crashed or (result.returncode != 0) != reject or any(line not in result.stdout for line in expected):
         raise RuntimeError(f"{stage} exit {result.returncode}, expected {expected}\n{result.stdout}")
     print(result.stdout, flush=True)
     return result.stdout

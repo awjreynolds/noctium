@@ -13,7 +13,7 @@ sys.path.insert(0, str(SCRIPTS))
 IMPACT = runpy.run_path(str(SCRIPTS / "impact.py"))
 FILES = {
     "Noctium/Base.lean": "def base := 1\n",
-    "Noctium/Middle.lean": "public import Noctium.Base\n",
+    "Noctium/Middle.lean": "module\npublic import/- edge -/\n  Noctium.«Base»\n",
     "Noctium/Alone.lean": "def alone := 1\n",
     "tests/Deep.lean": "import Noctium.Middle\n",
     "tests/Alone.lean": "import Noctium.Alone\n",

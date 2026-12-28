@@ -140,7 +140,7 @@ class Installer(unittest.TestCase):
             with self.subTest(step=step):
                 before = set(self.downloads.iterdir())
                 result = self.install(step)
-                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn("REFUSED cannot install", result.stderr)
                 self.assertEqual(set(self.downloads.iterdir()), before)
                 if self.dest.is_symlink():
@@ -196,7 +196,7 @@ class Installer(unittest.TestCase):
                     if key in (self.signers, external):
                         self.assertEqual(result.returncode, 0, result.stderr)
                     else:
-                        self.assertNotEqual(result.returncode, 0, result.stdout)
+                        self.assertEqual(result.returncode, 1, result.stdout)
                         self.assertIn("REFUSED public key must be outside", result.stderr)
                         self.assertFalse(self.dest.exists())
 
@@ -312,7 +312,7 @@ class Release(unittest.TestCase):
 
     def refused(self, message, **options):
         done = self.install(**options)
-        self.assertNotEqual(done.returncode, 0, done.stdout)
+        self.assertEqual(done.returncode, 1, done.stdout)
         self.assertIn(f"REFUSED {message}", done.stderr)
         self.assertFalse((self.work / "installed").exists())
         self.assertEqual(list(self.work.glob(".noctium-check*")), [])

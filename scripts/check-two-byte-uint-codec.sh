@@ -2,16 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/noctium-dev-env.sh
+source tests/refused.sh
 
 mkdir -p build/experiments
 scratch=$(mktemp -d build/experiments/two-byte-uint.XXXXXX)
 trap 'rm -rf -- "$scratch"' EXIT
 compiler=(.lake/build/bin/noctium compile)
 target=(--target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json --emit ledger)
-if "${compiler[@]}" tests/TwoByteUintCodecInvalid.lean "${target[@]}" --output "$scratch/invalid" >"$scratch/rejected.log" 2>&1; then
-  echo "Three-byte destination accepted a serialized two-byte Uint" >&2
-  exit 1
-fi
+refused "$scratch/rejected.log" "$scratch/rejected.log" \
+  "${compiler[@]}" tests/TwoByteUintCodecInvalid.lean "${target[@]}" --output "$scratch/invalid"
 grep -F 'serialize requires a byte length from 4 through 1024' "$scratch/rejected.log"
 test ! -e "$scratch/invalid"
 "${compiler[@]}" tests/TwoByteUintCodec.lean "${target[@]}" --output "$scratch/native"

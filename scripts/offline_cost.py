@@ -85,7 +85,7 @@ def check_cost(directory, entries, probe):
                                         text=True, capture_output=True)
                 verb = "exceed" if key == "rows" else "exceeds"
                 message = f"{name} {key} {verb} baseline {limit}"
-                if not result.returncode or message not in result.stdout:
+                if result.returncode != 1 or message not in result.stdout:
                     raise ValueError(f"expected {message}, got {result.stdout}")
                 print("PASS", message, file=sys.stderr)
 

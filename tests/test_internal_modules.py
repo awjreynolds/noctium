@@ -66,7 +66,7 @@ class InternalModules(unittest.TestCase):
         ):
             with self.subTest(line):
                 self.assertEqual(
-                    self.found({**PARTS, "proofs/A.lean": f"import Lean\n{line}\n"}),
+                    self.found({**PARTS, "proofs/A.lean": f"module\n{line}\n"}),
                     [("internal-reach", "proofs/A.lean", 2, "import Noctium.Core.Row")],
                 )
 

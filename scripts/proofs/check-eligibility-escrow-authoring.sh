@@ -2,6 +2,7 @@
 # Prerequisites: lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification Noctium.Verification.SourceEffects
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tests/refused.sh
 
 mkdir -p build/experiments
 work=$(mktemp -d "$PWD/build/experiments/eligibility-escrow-authoring.XXXXXX")
@@ -30,11 +31,8 @@ done
 
 reject_policy() {
   local rejected_policy=$1 role=$2
-  if check_proof "$proof.$rejected_policy" "$role" "$proof.$role" \
-      >"$work/rejected" 2>"$work/error"; then
-    echo "unexpected acceptance of $rejected_policy" >&2
-    exit 1
-  fi
+  refused "$work/rejected" "$work/error" \
+    check_proof "$proof.$rejected_policy" "$role" "$proof.$role"
   grep -F "wrong_obligation" "$work/error"
 }
 

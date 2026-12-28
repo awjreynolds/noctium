@@ -248,7 +248,7 @@ class LeanCoupling(unittest.TestCase):
     def test_the_header_is_read_as_lean_reads_it(self):
         for text, line in (
             (f"/- a -/ import Lean import {IMPACT}\n", 1),
-            (f"/-! a\nimport Lean -/\nimport Lean -- a\nimport\n  {IMPACT}\n", 5),
+            (f"/- a\nimport Lean -/\nimport Lean -- a\nimport\n  {IMPACT}\n", 5),
             (f"module\nprelude\npublic meta import {IMPACT}\n", 3),
             ("import «Noctium».Backend.«Impact»\n", 1),
         ):
@@ -285,6 +285,8 @@ class LeanCoupling(unittest.TestCase):
                     self.assertEqual([hit[:3] for hit in found], [(WRONG, CORE, 2)])
 
     def test_a_header_line_that_is_not_understood_stops_the_check(self):
+        with self.assertRaisesRegex(Exception, "import locations disagree with Lean"):
+            self.hits({CORE: f"/-! a -/\nimport {IMPACT}\n"})
         for text, line in (
             (f"import Lean\nimport Fooλ\nimport {IMPACT}\n", 2),
             (f"import Foo×Bar\nimport {IMPACT}\n", 1),
@@ -334,7 +336,7 @@ class LeanCoupling(unittest.TestCase):
             "def a (env : Lean.Environment) := Lean.mkPrivateName env `a\n",
             "def a := names.find? (privateToUserName? · == some `a)\n",
             "open_things in\n#eval openPrivate `Noctium.IR `Noctium #[]\n",
-            "import all Noctium.IR\n",
+            "module\nimport all Noctium.IR\n",
             "def a := Lean.privateHeader ++ `a\n",
             "def a := do\n  let env ← getEnv\n  return env.constants.toList\n",
             "def a := do\n  let found ← importModules #[] {}\n  return found.constants\n",

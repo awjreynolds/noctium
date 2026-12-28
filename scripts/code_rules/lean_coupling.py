@@ -13,6 +13,7 @@ from code_rules.hits import Hit
 from code_rules.lean import DECLARATION, blanked, spans
 from code_rules.source_size import DIVIDED
 from code_rules.sources import ToolError
+from lean_imports import read as read_imports
 
 IMPORT = "wrong-import"
 STALE = "stale-import-exception"
@@ -143,23 +144,30 @@ def plain(text: str) -> str:
     return blanked(text, [span for span in spans(text) if text[span.start] != "«"])
 
 
-def imports(path: str, text: str) -> list[tuple[int, str]]:
-    """Return the line and the module of each import in the header of a Lean source.
-
-    An import that is not understood stops the check, because it would hide the imports after it.
-    """
-    code, position, found = plain(text), 0, []
+def import_lines(path: str, text: str) -> dict[str, int]:
+    """Locate header names for diagnostics and refuse a truncated import."""
+    code, position, found = plain(text), 0, {}
     while word := HEADER_WORD.match(code, position):
         position = word.end()
     while line := IMPORT_LINE.match(code, position):
         position = line.end()
         module = line["module"].replace("«", "").replace("»", "")
-        found.append((code.count("\n", 0, line.start("module")) + 1, module))
+        if module != "Init":
+            found.setdefault(module, code.count("\n", 0, line.start("module")) + 1)
     if IMPORT_START.match(code, position):
         start = position + len(code[position:]) - len(code[position:].lstrip())
         line = code.count("\n", 0, start) + 1
         raise ToolError(f"{path}:{line}: this import is not understood")
     return found
+
+
+def imports(root: Path, files: list[str]) -> Iterator[tuple[str, int, str]]:
+    lines = {path: import_lines(path, (root / path).read_text()) for path in files}
+    for path, modules in read_imports(root, files).items():
+        if tuple(lines[path]) != modules:
+            raise ToolError(f"{path}:1: import locations disagree with Lean")
+        for module in modules:
+            yield path, lines[path][module], module
 
 
 def name_search(code: str) -> re.Pattern[str]:
@@ -213,14 +221,15 @@ def import_hits(root: Path, files: list[str]) -> Iterator[Hit]:
         source = module_name(path)
         if source.startswith(f"{LIBRARY}.") and area(source) is None:
             yield Hit(UNPLACED, path, 1, f"{source} has no area")
-        for line, target in imports(path, (root / path).read_text()):
-            if source.startswith("proofs.") and area(target) in ("tests", "scripts"):
-                yield Hit(TEST_IMPORT, path, line, f"import {target}")
-            reasons = broken_directions(source, target)
-            if reasons and (path, target) in excused:
-                used.add((path, target))
-            elif reasons:
-                yield Hit(IMPORT, path, line, f"import {target}: {reasons[0]}")
+    for path, line, target in imports(root, files):
+        source = module_name(path)
+        if source.startswith("proofs.") and area(target) in ("tests", "scripts"):
+            yield Hit(TEST_IMPORT, path, line, f"import {target}")
+        reasons = broken_directions(source, target)
+        if reasons and (path, target) in excused:
+            used.add((path, target))
+        elif reasons:
+            yield Hit(IMPORT, path, line, f"import {target}: {reasons[0]}")
     for path, target in sorted(excused - used):
         yield Hit(STALE, EXCEPTIONS, 1, f"{path} -> {target}")
 

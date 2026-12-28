@@ -10,6 +10,7 @@ import runpy
 import sys
 
 import evidence_touch
+from lean_imports import read as read_imports
 from evidence_touch import changed_since, full_reason, paths
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,6 @@ TESTS = {
     "node": re.compile(r".*\.test\.(?:mjs|js|ts|mts)"),
     "rust": re.compile(r"runtime/tests/[^/]+\.rs|runtime/src/lib\.rs"),
 }
-LEAN_IMPORT = re.compile(r"^\s*(?:(?:public|private|meta) )*import (?:all )?([^\n]+)", re.M)
 IMPORTED = re.compile(r"^\s*(?:from|import) ([\w., ]+)", re.M)
 WORDS = re.compile(r"[\w@.+-]+(?:/[\w@.+-]+)*")
 SCANS = re.compile(r"\br?glob\(|\biterdir\(|\bwalk\(|\blistdir\(|\bscandir\(|ls-files|\breaddir|\bfind \S+ |copytree\(")
@@ -46,6 +46,7 @@ class Map:
         self.facts = {fact: {name for name, text in self.text.items() if form.search(text)}
                       for fact, form in (("starts", STARTS), ("cargo", CARGO), ("compiles", COMPILES), ("scans", SCANS), ("built", BUILT),
                                          ("outside", OUTSIDE))}
+        self.headers = read_imports(root, sorted(name for name in self.text if name.endswith(".lean")))
         self.modules = cache(self.imported)
         self.next = cache(self.links)
         self.words = cache(self.mentions)
@@ -54,11 +55,10 @@ class Map:
 
     def imported(self, name):
         found = set()
-        for line in LEAN_IMPORT.findall(self.text[name]):
-            for module in re.findall(r"[\w«».']+", line.split("--")[0]):
-                path = module.replace("«", "").replace("»", "").replace(".", "/") + ".lean"
-                found.update(place for place in (path, "tests/" + path, str(Path(name).parent / path))
-                             if place in self.text)
+        for module in self.headers[name]:
+            path = module.replace(".", "/") + ".lean"
+            found.update(place for place in (path, "tests/" + path, str(Path(name).parent / path))
+                         if place in self.text)
         return found
 
     def mentions(self, name):
@@ -155,8 +155,7 @@ def run_lean(names, jobs):
     every = sweep["every"](graph) | expected.keys()
     chosen = sorted(every & set(names))
     print(f"{len(chosen)} of {len(every)} Lean files chosen", flush=True)
-    wrong = chosen and sweep["check"](sweep["jobs_for"](chosen, graph),
-                                      {name: expected[name] for name in chosen if name in expected}, jobs)
+    wrong = chosen and sweep["check_imports"](graph, sweep["jobs_for"](chosen, graph), expected, jobs)
     print(f"{len(chosen)} Lean files checked, {wrong or 0} wrong")
     separate = sweep["separate_jobs"](set(names) - every)
     for name, job in sorted(separate.items()):

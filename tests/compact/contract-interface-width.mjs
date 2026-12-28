@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { refused } from '../refused.mjs';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
@@ -83,7 +84,7 @@ try {
     const outputPath = `${scratch}/${name}-out`;
     writeFileSync(join(root, sourcePath), source);
     const result = run(compactc, compactArgs(sourcePath, outputPath));
-    assert.notEqual(result.status, 0, name);
+    assert.equal(result.status, 255, name);
     assert.match(result.output, expected, name);
     assert.equal(existsSync(join(root, outputPath, 'contract/index.js')), false);
     return { case: name, command: `${compactc} ${compactArgs(sourcePath, outputPath).join(' ')}`,
@@ -107,7 +108,7 @@ try {
     const sourcePath = `${scratch}/${name}.lean`;
     writeFileSync(join(root, sourcePath), `${lines.join('\n')}\n${command}${after}`);
     const result = run('lake', ['env', 'lean', sourcePath]);
-    assert.notEqual(result.status, 0, name);
+    refused({ ...result, stdout: result.output, stderr: '' }, name);
     assert.match(result.output, expected, name);
     return { case: name, command: `lake env lean ${sourcePath}`,
       status: result.status, diagnostic: result.output, sourceSha256: sha256(sourcePath) };

@@ -45,6 +45,8 @@ jobs:
             done
       - name: Check project branding
         run: python3 scripts/check-branding.py
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Check the code rules
         env:
           UV_LOCKED: 'true'
@@ -233,13 +235,7 @@ jobs:
           # The deployment records are checked against earlier commits.
           fetch-depth: 0
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
       - name: Review the private claim from its redacted bundle
@@ -262,13 +258,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
       - name: Run the build steps of the README
@@ -343,13 +333,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Build the compiler
         run: lake build noctium Noctium.Compiler
       - name: Compare every literal with fresh compiler output
@@ -365,13 +349,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-mathlib-cache: false
-          use-github-cache: false
+        with: {auto-config: false, build: false, test: false, lint: false, use-mathlib-cache: false, use-github-cache: false}
       - name: Check the installed Linux Lean toolchain layout
         if: runner.os == 'Linux'
         run: |

@@ -139,7 +139,7 @@ class Runtime(unittest.TestCase):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
     def assert_refused(self, reason, result):
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn(reason, result.stderr)
         self.assertEqual(result.stdout, "")
 
@@ -434,7 +434,7 @@ print(identity.bundled_compiler(Path.cwd(), {name: name for name in sys.argv[2:]
                 self.write(path, original + " ")
                 try:
                     result = self.submit()
-                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.returncode, 1)
                     self.assertIn(reason, result.stderr)
                     self.assertFalse((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").exists())
                 finally:
@@ -460,7 +460,7 @@ print(identity.bundled_compiler(Path.cwd(), {name: name for name in sys.argv[2:]
         self.write(self.test_binary, "#!/bin/sh\nexit 4\n")
         self.test_binary.chmod(0o755)
         result = self.submit()
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 1)
         self.assertIn("coin test binary exited with 4", result.stderr)
         self.assertFalse((self.root / "docs/development/coin-claims-localnet-receipt-v2.json").exists())
 

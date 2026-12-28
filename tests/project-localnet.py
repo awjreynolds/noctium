@@ -4,6 +4,8 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
+from refused import refused
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / ".lake/build/bin/noctium"
 CASES = ROOT / "tests/guide-cases"
@@ -61,7 +63,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     registry = work / "registry"
     configure(registry, lean("calls"))
     rejected = subprocess.run([CLI, "localnet", registry], capture_output=True, text=True)
-    assert rejected.returncode and "Registry" in rejected.stderr and "Token" in rejected.stderr, rejected
+    assert refused(rejected) and "Registry" in rejected.stderr and "Token" in rejected.stderr, rejected
     assert "Deploy finalized" not in rejected.stdout + rejected.stderr, rejected
     print("PASS registry pair refused by name before tests or node startup", flush=True)
 
@@ -117,7 +119,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     configure(unsupported, (CASES / "UnsupportedState.lean").read_text())
     refusal = subprocess.run([CLI, "localnet", unsupported], capture_output=True, text=True)
     message = refusal.stdout + refusal.stderr
-    assert refusal.returncode != 0 and "localnet unsupported UnsupportedState" in message and "state history" in message, message
+    assert refused(refusal) and "localnet unsupported UnsupportedState" in message and "state history" in message, message
     assert "Deploy finalized" not in message, message
     print(message, end="", flush=True)
     print("PASS unsupported history state refused by name before deployment", flush=True)

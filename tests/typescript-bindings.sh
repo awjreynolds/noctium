@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 case "$#:${1:-}" in
   0:) native=false ;;
   1:--native-constructor) native=true ;;
@@ -31,10 +32,8 @@ grep -Fq '"spent": sdk.nativeBoolMap' "$claim_binding"
 grep -Fxq '  witnesses: {},' "$claim_binding"
 test ! -e "$scratch/claim/PrivateClaim.claim.witness.json"
 test ! -e "$scratch/claim/PrivateClaim.claim.witness.control.json"
-if compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust > "$scratch/rejected" 2>&1; then
-  echo "PrivateClaim without a host witness unexpectedly received a Rust binding" >&2
-  exit 1
-fi
+refused "$scratch/rejected" "$scratch/rejected" \
+  compile examples/PrivateClaim.lean unsupported-rust "${claim_roles[@]}" --bindings rust
 grep -Fq -- '--bindings rust requires a ledger entrypoint with a host witness' "$scratch/rejected"
 test ! -e "$scratch/unsupported-rust"
 compile examples/PrivateClaim.lean default-claim
@@ -60,10 +59,8 @@ for name in sys.argv[1:]:
     assert [row["kind"] for row in plan["state"] if row["name"] == "spent"] == [{"map": ["Native", "Bool"]}]
 PYTHON
 sed 's/allowCall/__proto__/g' tests/ConstructorPreflight.lean > "$scratch/Unsafe.lean"
-if compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript > "$scratch/rejected" 2>&1; then
-  echo "unsafe name accepted" >&2
-  exit 1
-fi
+refused "$scratch/rejected" "$scratch/rejected" \
+  compile "$scratch/Unsafe.lean" unsafe --emit ledger --bindings typescript
 grep -Fq "unsupported or ambiguous name '__proto__'" "$scratch/rejected" || { cat "$scratch/rejected"; exit 1; }
 lake env lean -DwarningAsError=true tests/TypeScriptProviderNames.lean
 lake env lean -DwarningAsError=true tests/TypeScriptLedgerKinds.lean
@@ -160,9 +157,8 @@ if "$native"; then
   node dist/inspect-native.mjs
 fi
 cp renamed/bindings/typescript/*.ts src/
-if check --module NodeNext --noEmit > stale.log; then
-  echo "stale caller accepted" >&2
-  exit 1
-fi
+stale_status=0
+check --module NodeNext --noEmit > stale.log || stale_status=$?
+[[ $stale_status == 1 || $stale_status == 2 ]]
 grep -Fq 'allowCall' stale.log
 echo 'Generated binding checks passed, including stale caller rejection.'

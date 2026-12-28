@@ -240,7 +240,7 @@ class EvidenceRefresh(unittest.TestCase):
                     args = [empty] if "bounded" in script else []
                     result = subprocess.run(["bash", ROOT / "scripts/proofs" / script, *args],
                                             env=env, text=True, capture_output=True)
-                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.returncode, 1)
                     self.assertIn(name, result.stderr)
 
     def test_a_replay_with_differences_never_counts_as_equal(self):
