@@ -112,9 +112,7 @@ fn validate_witness_argument(token: &str, value: &Json, registry: &Registry) -> 
         require(key(value, false), Error::Response)?;
         return Ok(());
     }
-    registry
-        .validate(token, value)
-        .map_err(|_| Error::Response.into())
+    registry.validate(token, value).map_err(|_| Error::Response)
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -721,7 +719,7 @@ impl Runtime {
         });
         if self.private_size()? > self.context.limits.private_bytes {
             self.pending = None;
-            return Err(Error::Limit.into());
+            return Err(Error::Limit);
         }
         let args = signature
             .parameters
@@ -745,6 +743,10 @@ impl Runtime {
         })))
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Match the typed reply fields checked against the pending request"
+    )]
     pub fn finish_typed_input(
         &mut self,
         input: &str,
@@ -763,7 +765,7 @@ impl Runtime {
             ..
         }) = self.pending.as_ref()
         else {
-            return Err(Error::State.into());
+            return Err(Error::State);
         };
         require(*expected == id && pending_input == input, Error::Response)?;
         require(
@@ -829,7 +831,7 @@ impl Runtime {
             if let Some(old) = old {
                 self.writes.insert(stage.key.clone(), old);
             }
-            return Err(Error::Limit.into());
+            return Err(Error::Limit);
         }
         if let Some(mut old) = old {
             wipe_json(&mut old.value);

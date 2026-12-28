@@ -13,6 +13,10 @@ use storage::arena::Sp;
 use transient_crypto::{curve::Fr, repr::FieldRepr};
 
 #[allow(dead_code)]
+#[expect(
+    clippy::wrong_self_convention,
+    reason = "The generated binding consumes its inputs to construct a target"
+)]
 mod generated {
     include!(
         "../fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"
@@ -295,7 +299,8 @@ fn source(
 
     let done = execution.advance()?;
     ensure!(
-        done["status"] == "completed" && done["result"] == expected.to_string(),
+        done["status"] == "completed"
+            && done["result"].as_str() == Some(expected.to_string().as_str()),
         "counter source result mismatch"
     );
     Ok(())

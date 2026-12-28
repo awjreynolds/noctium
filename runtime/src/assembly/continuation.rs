@@ -210,7 +210,7 @@ pub(super) fn prepare_call(
                 returns: &fields(&site.layout.returns),
             },
             snapshot,
-            &expected,
+            expected,
             &material.bundle,
             &arguments,
         )?;

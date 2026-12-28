@@ -347,7 +347,7 @@ fn apply_map_inserts(
     for insert in inserts {
         let (slot, key, value) =
             evaluate_map_insert(plan, &insert.state, &insert.key, &insert.value, environment)?;
-        let map = maps.entry(slot).or_insert_with(HashMap::new);
+        let map = maps.entry(slot).or_default();
         *map = map.insert(key, StateValue::Cell(Sp::new(value)));
     }
 
@@ -1416,7 +1416,7 @@ fn apply_set_inserts(
             &key_value,
             crate::value::encoding::stored_alignment(&key_type).as_ref(),
         )?;
-        let set = sets.entry(slot).or_insert_with(HashMap::new);
+        let set = sets.entry(slot).or_default();
         *set = set.insert(key, StateValue::Null);
     }
 

@@ -122,12 +122,7 @@ impl Schema {
                             format!("{{\"kind\":\"struct\",\"id\":{},\"fields\":[", quoted(id)?)
                                 .as_bytes(),
                         );
-                        push_fields(
-                            &mut pending,
-                            fields,
-                            |text| Task::Text(text),
-                            |layout| Task::Visit(layout),
-                        )?;
+                        push_fields(&mut pending, fields, Task::Text, Task::Visit)?;
                     }
                     LayoutNode::Vector { length, element } => {
                         output.extend_from_slice(b"{\"kind\":\"vector\",\"items\":[");
@@ -184,12 +179,7 @@ impl Schema {
                             .as_bytes(),
                         );
                         pending.push(Task::Pad(payload - variant.leaves));
-                        push_fields(
-                            &mut pending,
-                            &variant.fields,
-                            |text| Task::Text(text),
-                            |layout| Task::Visit(layout),
-                        )?;
+                        push_fields(&mut pending, &variant.fields, Task::Text, Task::Visit)?;
                     }
                 },
             }

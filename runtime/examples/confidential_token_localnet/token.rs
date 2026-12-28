@@ -498,6 +498,10 @@ fn approve_inputs(
     ]))
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Mirror the transferFrom roles, keys and amount in the example"
+)]
 fn transfer_from_inputs(
     plan: &Plan,
     state: &ChargedState<Db>,

@@ -72,7 +72,12 @@ fn nested_nominal_roundtrip_has_fixed_order_and_enum_padding() {
         assert_eq!(serde_json::from_slice::<Json>(&decoded).unwrap(), value);
         assert_eq!(checked.encode_json_value(&decoded).unwrap(), wire);
         let start = leaves_offset(&wire);
-        let low: Vec<_> = wire[start..].chunks_exact(32).map(|leaf| leaf[0]).collect();
+        let low: Vec<_> = wire[start..]
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .map(|leaf| leaf[0])
+            .collect();
         assert_eq!(
             low,
             if some {
@@ -100,7 +105,7 @@ fn malformed_tags_padding_and_canonical_fields_reject() {
         "nonzero inactive aggregate enum padding",
     );
     let mut bad = original.clone();
-    bad[start + 1 * 32] = 2;
+    bad[start + 32] = 2;
     refused(
         checked.decode_wire(&bad),
         "aggregate scalar outside declared range",

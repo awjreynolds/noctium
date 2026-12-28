@@ -679,7 +679,7 @@ async fn resume_accepted_maintenance(
             let reported = &status["receipt"];
             ensure!(
                 reported["blockHash"] == receipt.block_hash
-                    && reported["height"] == receipt.height.to_string()
+                    && reported["height"].as_str() == Some(receipt.height.to_string().as_str())
                     && reported["extrinsicHash"] == receipt.extrinsic_hash
                     && reported["extrinsicIndex"] == receipt.extrinsic_index
                     && reported["transactionId"] == receipt.transaction_id
@@ -690,7 +690,8 @@ async fn resume_accepted_maintenance(
                     && reported["contractStateSha256"]
                         == artifacts::digest(&receipt.contract_state)
                     && reported["finalizedHash"] == receipt.finalized_hash
-                    && reported["finalizedHeight"] == receipt.finalized_height.to_string()
+                    && reported["finalizedHeight"].as_str()
+                        == Some(receipt.finalized_height.to_string().as_str())
                     && client.receipt_state()? == receipt.contract_state,
                 "public maintenance receipt differs from observation"
             );

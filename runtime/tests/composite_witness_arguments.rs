@@ -22,6 +22,10 @@ const LIMITS_FINGERPRINT: &str = "NoctiumCompositeTypeV1;r32:CompositeWitnessArg
     dead_code,
     reason = "this test reads the inputs only, not the target functions"
 )]
+#[expect(
+    clippy::wrong_self_convention,
+    reason = "The generated binding consumes its inputs to construct a target"
+)]
 mod generated {
     include!(
         "fixtures/composite-witness-arguments/bindings/rust/CompositeWitnessArguments.inspectLimits.rs"

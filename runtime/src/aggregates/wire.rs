@@ -62,7 +62,7 @@ impl Schema {
         );
         let modulus = decimal(crate::MODULUS)?;
         let mut leaves = Vec::with_capacity(count);
-        for chunk in wire[at..].chunks_exact(32) {
+        for chunk in wire[at..].as_chunks::<32>().0 {
             let number = BigUint::from_bytes_le(chunk);
             ensure!(number < modulus, "noncanonical aggregate field bytes");
             leaves.push(number);

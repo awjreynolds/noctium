@@ -152,7 +152,7 @@ pub(crate) mod tests {
             let offer = scope.guaranteed_offer();
             let inputs: Vec<UtxoSpend> = (&offer.inputs).into();
             let outputs: Vec<UtxoOutput> = (&offer.outputs).into();
-            assert_eq!(inputs, [spend.clone()]);
+            assert_eq!(inputs.as_slice(), std::slice::from_ref(&spend));
             assert_eq!(
                 outputs,
                 [UtxoOutput {

@@ -304,8 +304,8 @@ fn canonical_native_codec_covers_all_six_foreign_types() {
         );
 
         let mut alternate_limbs = native_encoding(&native_value(native_type, &[0u8]));
-        let low = as_biguint(alternate_limbs[0].clone());
-        let high = as_biguint(alternate_limbs[1].clone());
+        let low = as_biguint(alternate_limbs[0]);
+        let high = as_biguint(alternate_limbs[1]);
         assert!(high > BigUint::from(0u8));
         alternate_limbs[0] = from_biguint(&(low + (BigUint::from(1u8) << 192)));
         alternate_limbs[1] = from_biguint(&(high - BigUint::from(1u8)));
@@ -316,7 +316,7 @@ fn canonical_native_codec_covers_all_six_foreign_types() {
         );
 
         let zero = native_encoding(&native_value(native_type, &[0u8]));
-        let packed = as_biguint(zero[0].clone()) + (as_biguint(zero[1].clone()) << 192);
+        let packed = as_biguint(zero[0]) + (as_biguint(zero[1]) << 192);
         let noncanonical = packed + BigUint::from(1u8);
         let mask = (BigUint::from(1u8) << 192) - BigUint::from(1u8);
         let modulus_limbs = [

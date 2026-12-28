@@ -707,7 +707,7 @@ fn collection_page(
     let StateValue::Map(map) = state else {
         return Err(INVALID_ARGUMENT);
     };
-    let map_size = usize::try_from(map.size()).map_err(|_| INVALID_ARGUMENT)?;
+    let map_size = map.size();
     let mut entries = Vec::with_capacity(map_size);
     for entry in map.iter() {
         let (key, value) = &*entry;
@@ -922,9 +922,7 @@ fn collection_size(state: &StateValue<Db>, schema: CollectionSizeSchema) -> Resu
     }))
 }
 
-/// # Safety
-/// Each input pointer must reference readable bytes for its declared length.
-/// `out_result` must point to writable storage for one `u64`.
+#[doc = "# Safety\nInputs must stay readable for their stated lengths until return. For one `u64`, `out_result` must be writable, correctly aligned and non-overlapping with all inputs."]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_ledger_collection_page(
     request: *const u8,
@@ -1023,6 +1021,426 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
         };
         let result =
             native_ffi::service_public_bytes(serde_json::to_vec(&page).map_err(|_| INTERNAL)?)?;
+        unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+/// Read one UInt64 Counter from an authenticated, canonical state snapshot.
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_ledger_counter_get(
+    request: *const u8,
+    request_len: usize,
+    plan: *const u8,
+    plan_len: usize,
+    snapshot: *const u8,
+    snapshot_len: usize,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { native_ffi::output(out_result)? };
+
+        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
+            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
+        })
+        .map_err(|_| INVALID_ARGUMENT)?;
+        if request.abi_version != 1
+            || request.name.is_empty()
+            || !valid_digest(&request.plan_sha256)
+            || !valid_digest(&request.state_sha256)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        if request.keys.len() > MAX_KEYS {
+            return Err(LIMIT);
+        }
+
+        let _work = Work::reserve()?;
+        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
+        let snapshot_bytes =
+            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
+        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::Collection,
+            plan_bytes,
+            snapshot_bytes,
+            &request.plan_sha256,
+            &request.state_sha256,
+            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
+        )?;
+
+        let (schema, selected) = typed_state_path(&plan.state, &state.data, &request.name, &keys)
+            .map_err(|_| INVALID_ARGUMENT)?;
+        if schema != &json!({"counter": true}) {
+            return Err(INVALID_ARGUMENT);
+        }
+        let value = counter_value(&selected)?;
+        let result = native_ffi::service_public_bytes(
+            serde_json::to_vec(&json!({
+                "abiVersion": 1,
+                "kind": "counter",
+                "value": value.to_string(),
+            }))
+            .map_err(|_| INTERNAL)?,
+        )?;
+        unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+/// Read one root Cell from an authenticated, canonical state snapshot.
+/// This getter accepts only an empty key path.
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_ledger_cell_get(
+    request: *const u8,
+    request_len: usize,
+    plan: *const u8,
+    plan_len: usize,
+    snapshot: *const u8,
+    snapshot_len: usize,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { native_ffi::output(out_result)? };
+
+        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
+            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
+        })
+        .map_err(|_| INVALID_ARGUMENT)?;
+        if request.abi_version != 1
+            || request.name.is_empty()
+            || !valid_digest(&request.plan_sha256)
+            || !valid_digest(&request.state_sha256)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        if !request.keys.is_empty() {
+            return Err(INVALID_ARGUMENT);
+        }
+
+        let _work = Work::reserve()?;
+        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
+        let snapshot_bytes =
+            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
+        let AdmittedSnapshot { plan, state, .. } = admit_snapshot(
+            SnapshotRead::RootCell,
+            plan_bytes,
+            snapshot_bytes,
+            &request.plan_sha256,
+            &request.state_sha256,
+            std::iter::empty(),
+        )?;
+
+        let (_, selected) = typed_state_path(&plan.state, &state.data, &request.name, &[])
+            .map_err(|_| INVALID_ARGUMENT)?;
+        let declaration = plan
+            .state
+            .iter()
+            .find(|declaration| declaration.name == request.name)
+            .ok_or(INVALID_ARGUMENT)?;
+        let value = root_cell_value(declaration, &selected)?;
+        let response = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "kind": "cell",
+            "value": value,
+        }))
+        .map_err(|_| INTERNAL)?;
+        let result = native_ffi::service_public_bytes(response)?;
+        unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+/// Read the head of a typed List from an authenticated, canonical state snapshot.
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_ledger_list_head(
+    request: *const u8,
+    request_len: usize,
+    plan: *const u8,
+    plan_len: usize,
+    snapshot: *const u8,
+    snapshot_len: usize,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { native_ffi::output(out_result)? };
+
+        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
+            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
+        })
+        .map_err(|_| INVALID_ARGUMENT)?;
+        if request.abi_version != 1
+            || request.name.is_empty()
+            || !valid_digest(&request.plan_sha256)
+            || !valid_digest(&request.state_sha256)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        if request.keys.len() > MAX_KEYS {
+            return Err(LIMIT);
+        }
+
+        let _work = Work::reserve()?;
+        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
+        let snapshot_bytes =
+            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
+        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::Collection,
+            plan_bytes,
+            snapshot_bytes,
+            &request.plan_sha256,
+            &request.state_sha256,
+            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
+        )?;
+
+        let (final_schema, selected) =
+            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+                .map_err(|_| INVALID_ARGUMENT)?;
+        let Some(CollectionSchema::List { element }) = collection_schema(final_schema)? else {
+            return Err(INVALID_ARGUMENT);
+        };
+        let result = list_head(&selected, &element)?;
+        let result =
+            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
+        unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+/// Read the size of a typed Map, Set, or List from an authenticated, canonical state snapshot.
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_ledger_collection_size(
+    request: *const u8,
+    request_len: usize,
+    plan: *const u8,
+    plan_len: usize,
+    snapshot: *const u8,
+    snapshot_len: usize,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { native_ffi::output(out_result)? };
+
+        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
+            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
+        })
+        .map_err(|_| INVALID_ARGUMENT)?;
+        if request.abi_version != 1
+            || request.name.is_empty()
+            || !valid_digest(&request.plan_sha256)
+            || !valid_digest(&request.state_sha256)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        if request.keys.len() > MAX_KEYS {
+            return Err(LIMIT);
+        }
+
+        let _work = Work::reserve()?;
+        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
+        let snapshot_bytes =
+            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
+        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::Collection,
+            plan_bytes,
+            snapshot_bytes,
+            &request.plan_sha256,
+            &request.state_sha256,
+            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
+        )?;
+
+        let (final_schema, selected) =
+            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+                .map_err(|_| INVALID_ARGUMENT)?;
+        let declaration = plan
+            .state
+            .iter()
+            .find(|declaration| declaration.name == request.name)
+            .ok_or(INVALID_ARGUMENT)?;
+        let size_schema = if declaration.kind.get("tree").is_some() {
+            let bytes32_parents = keys
+                .iter()
+                .all(|key| key.scalar_type() == ScalarType::Bytes32);
+            crate::ledger_schema::trees::validate_tree_schema(
+                final_schema,
+                keys.len(),
+                bytes32_parents,
+            )
+            .map_err(|_| INVALID_ARGUMENT)?;
+            if final_schema.get("map").is_some() || final_schema.get("numberedSet").is_some() {
+                CollectionSizeSchema::Map
+            } else if final_schema.get("set").is_some() {
+                CollectionSizeSchema::Set
+            } else if final_schema.get("list").is_some() {
+                let Some(CollectionSchema::List { element }) = collection_schema(final_schema)?
+                else {
+                    return Err(INVALID_ARGUMENT);
+                };
+                CollectionSizeSchema::List(element)
+            } else {
+                return Err(INVALID_ARGUMENT);
+            }
+        } else {
+            match collection_schema(final_schema)? {
+                Some(CollectionSchema::Map { .. }) => CollectionSizeSchema::Map,
+                Some(CollectionSchema::Set { .. }) => CollectionSizeSchema::Set,
+                Some(CollectionSchema::List { element }) => CollectionSizeSchema::List(element),
+                None => return Err(INVALID_ARGUMENT),
+            }
+        };
+        let result = collection_size(numbered_entries(final_schema, &selected)?, size_schema)?;
+        let result =
+            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
+        unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+/// Look up one value in a typed Map from an authenticated, canonical state snapshot.
+/// Schema 2 plans support only a root Map from Native to Bool.
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_ledger_map_lookup(
+    request: *const u8,
+    request_len: usize,
+    plan: *const u8,
+    plan_len: usize,
+    snapshot: *const u8,
+    snapshot_len: usize,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { native_ffi::output(out_result)? };
+
+        let request: MapLookupRequest = serde_json::from_slice(unsafe {
+            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
+        })
+        .map_err(|_| INVALID_ARGUMENT)?;
+        if request.abi_version != 1
+            || request.name.is_empty()
+            || !valid_digest(&request.plan_sha256)
+            || !valid_digest(&request.state_sha256)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        if request.keys.len() > MAX_KEYS {
+            return Err(LIMIT);
+        }
+
+        let _work = Work::reserve()?;
+        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
+        let snapshot_bytes =
+            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
+        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::MapLookup,
+            plan_bytes,
+            snapshot_bytes,
+            &request.plan_sha256,
+            &request.state_sha256,
+            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
+        )?;
+
+        if !plan.circuit.shared_bindings.is_empty()
+            && (!keys.is_empty()
+                || !plan.state.iter().any(|decl| {
+                    decl.name == request.name && decl.kind == json!({"map":["Native","Bool"]})
+                }))
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+
+        let (final_schema, selected) =
+            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+                .map_err(|_| INVALID_ARGUMENT)?;
+        let Some(CollectionSchema::Map {
+            key: key_schema,
+            value: value_schema,
+        }) = collection_schema(final_schema)?
+        else {
+            return Err(INVALID_ARGUMENT);
+        };
+        let result = collection_map_lookup(
+            numbered_entries(final_schema, &selected)?,
+            &key_schema,
+            &value_schema,
+            &request.key,
+        )?;
+        let result =
+            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
+        unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+#[doc = "Test membership in a typed Set from an authenticated state snapshot."]
+#[doc = "# Safety\nSee [`noctium_ledger_collection_page`]."]
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_ledger_set_member(
+    request: *const u8,
+    request_len: usize,
+    plan: *const u8,
+    plan_len: usize,
+    snapshot: *const u8,
+    snapshot_len: usize,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { native_ffi::output(out_result)? };
+
+        let request: MapLookupRequest = serde_json::from_slice(unsafe {
+            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
+        })
+        .map_err(|_| INVALID_ARGUMENT)?;
+        if request.abi_version != 1
+            || request.name.is_empty()
+            || !valid_digest(&request.plan_sha256)
+            || !valid_digest(&request.state_sha256)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        if request.keys.len() > MAX_KEYS {
+            return Err(LIMIT);
+        }
+
+        let _work = Work::reserve()?;
+        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
+        let snapshot_bytes =
+            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
+        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
+            SnapshotRead::Collection,
+            plan_bytes,
+            snapshot_bytes,
+            &request.plan_sha256,
+            &request.state_sha256,
+            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
+        )?;
+
+        let (final_schema, selected) =
+            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+                .map_err(|_| INVALID_ARGUMENT)?;
+        let Some(CollectionSchema::Set { key: key_schema }) = collection_schema(final_schema)?
+        else {
+            return Err(INVALID_ARGUMENT);
+        };
+        let lookup_key = collection_map_key(&key_schema, &request.key)?;
+        let StateValue::Map(set) = &*selected else {
+            return Err(INVALID_ARGUMENT);
+        };
+        let member = match set.get(&lookup_key) {
+            Some(value) if matches!(*value, StateValue::Null) => true,
+            Some(_) => return Err(INVALID_ARGUMENT),
+            None => false,
+        };
+        let result = json!({
+            "abiVersion": 1,
+            "kind": "setMember",
+            "member": member
+        });
+        let result =
+            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
         unsafe { out_result.write(result) };
         Ok(())
     })
@@ -1152,8 +1570,10 @@ mod opaque_marker_tests {
     }
 
     fn snapshot(data: ChargedState<Db>) -> Vec<u8> {
-        let mut state = ContractState::<Db>::default();
-        state.data = data;
+        let state = ContractState::<Db> {
+            data,
+            ..Default::default()
+        };
         let mut bytes = Vec::new();
         tagged_serialize(&state, &mut bytes).unwrap();
         bytes
@@ -1405,428 +1825,4 @@ mod opaque_marker_tests {
         ordinary_json["opaqueBytesCodec"] = json!("suffix-01-v1");
         assert_eq!(admit(&ordinary_json).err(), Some(INVALID_ARGUMENT));
     }
-}
-
-/// Read one UInt64 Counter from an authenticated, canonical state snapshot.
-/// The request, plan, and snapshot pointers follow the same safety contract as
-/// `noctium_ledger_collection_page`.
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_ledger_counter_get(
-    request: *const u8,
-    request_len: usize,
-    plan: *const u8,
-    plan_len: usize,
-    snapshot: *const u8,
-    snapshot_len: usize,
-    out_result: *mut u64,
-) -> i32 {
-    guard(|| {
-        unsafe { native_ffi::output(out_result)? };
-
-        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
-            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
-        })
-        .map_err(|_| INVALID_ARGUMENT)?;
-        if request.abi_version != 1
-            || request.name.is_empty()
-            || !valid_digest(&request.plan_sha256)
-            || !valid_digest(&request.state_sha256)
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        if request.keys.len() > MAX_KEYS {
-            return Err(LIMIT);
-        }
-
-        let _work = Work::reserve()?;
-        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes =
-            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
-        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::Collection,
-            plan_bytes,
-            snapshot_bytes,
-            &request.plan_sha256,
-            &request.state_sha256,
-            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
-        )?;
-
-        let (schema, selected) = typed_state_path(&plan.state, &state.data, &request.name, &keys)
-            .map_err(|_| INVALID_ARGUMENT)?;
-        if schema != &json!({"counter": true}) {
-            return Err(INVALID_ARGUMENT);
-        }
-        let value = counter_value(&selected)?;
-        let result = native_ffi::service_public_bytes(
-            serde_json::to_vec(&json!({
-                "abiVersion": 1,
-                "kind": "counter",
-                "value": value.to_string(),
-            }))
-            .map_err(|_| INTERNAL)?,
-        )?;
-        unsafe { out_result.write(result) };
-        Ok(())
-    })
-}
-
-/// Read one root Cell from an authenticated, canonical state snapshot.
-/// This getter accepts only an empty key path.
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_ledger_cell_get(
-    request: *const u8,
-    request_len: usize,
-    plan: *const u8,
-    plan_len: usize,
-    snapshot: *const u8,
-    snapshot_len: usize,
-    out_result: *mut u64,
-) -> i32 {
-    guard(|| {
-        unsafe { native_ffi::output(out_result)? };
-
-        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
-            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
-        })
-        .map_err(|_| INVALID_ARGUMENT)?;
-        if request.abi_version != 1
-            || request.name.is_empty()
-            || !valid_digest(&request.plan_sha256)
-            || !valid_digest(&request.state_sha256)
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        if !request.keys.is_empty() {
-            return Err(INVALID_ARGUMENT);
-        }
-
-        let _work = Work::reserve()?;
-        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes =
-            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
-        let AdmittedSnapshot { plan, state, .. } = admit_snapshot(
-            SnapshotRead::RootCell,
-            plan_bytes,
-            snapshot_bytes,
-            &request.plan_sha256,
-            &request.state_sha256,
-            std::iter::empty(),
-        )?;
-
-        let (_, selected) = typed_state_path(&plan.state, &state.data, &request.name, &[])
-            .map_err(|_| INVALID_ARGUMENT)?;
-        let declaration = plan
-            .state
-            .iter()
-            .find(|declaration| declaration.name == request.name)
-            .ok_or(INVALID_ARGUMENT)?;
-        let value = root_cell_value(declaration, &selected)?;
-        let response = serde_json::to_vec(&json!({
-            "abiVersion": 1,
-            "kind": "cell",
-            "value": value,
-        }))
-        .map_err(|_| INTERNAL)?;
-        let result = native_ffi::service_public_bytes(response)?;
-        unsafe { out_result.write(result) };
-        Ok(())
-    })
-}
-
-/// Read the head of a typed List from an authenticated, canonical state snapshot.
-/// The request, plan, and snapshot pointers follow the same safety contract as
-/// `noctium_ledger_collection_page`.
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_ledger_list_head(
-    request: *const u8,
-    request_len: usize,
-    plan: *const u8,
-    plan_len: usize,
-    snapshot: *const u8,
-    snapshot_len: usize,
-    out_result: *mut u64,
-) -> i32 {
-    guard(|| {
-        unsafe { native_ffi::output(out_result)? };
-
-        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
-            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
-        })
-        .map_err(|_| INVALID_ARGUMENT)?;
-        if request.abi_version != 1
-            || request.name.is_empty()
-            || !valid_digest(&request.plan_sha256)
-            || !valid_digest(&request.state_sha256)
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        if request.keys.len() > MAX_KEYS {
-            return Err(LIMIT);
-        }
-
-        let _work = Work::reserve()?;
-        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes =
-            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
-        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::Collection,
-            plan_bytes,
-            snapshot_bytes,
-            &request.plan_sha256,
-            &request.state_sha256,
-            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
-        )?;
-
-        let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
-                .map_err(|_| INVALID_ARGUMENT)?;
-        let Some(CollectionSchema::List { element }) = collection_schema(final_schema)? else {
-            return Err(INVALID_ARGUMENT);
-        };
-        let result = list_head(&selected, &element)?;
-        let result =
-            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
-        unsafe { out_result.write(result) };
-        Ok(())
-    })
-}
-
-/// Read the size of a typed Map, Set, or List from an authenticated, canonical state snapshot.
-/// The request, plan, and snapshot pointers follow the same safety contract as
-/// `noctium_ledger_collection_page`.
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_ledger_collection_size(
-    request: *const u8,
-    request_len: usize,
-    plan: *const u8,
-    plan_len: usize,
-    snapshot: *const u8,
-    snapshot_len: usize,
-    out_result: *mut u64,
-) -> i32 {
-    guard(|| {
-        unsafe { native_ffi::output(out_result)? };
-
-        let request: SnapshotReadRequest = serde_json::from_slice(unsafe {
-            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
-        })
-        .map_err(|_| INVALID_ARGUMENT)?;
-        if request.abi_version != 1
-            || request.name.is_empty()
-            || !valid_digest(&request.plan_sha256)
-            || !valid_digest(&request.state_sha256)
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        if request.keys.len() > MAX_KEYS {
-            return Err(LIMIT);
-        }
-
-        let _work = Work::reserve()?;
-        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes =
-            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
-        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::Collection,
-            plan_bytes,
-            snapshot_bytes,
-            &request.plan_sha256,
-            &request.state_sha256,
-            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
-        )?;
-
-        let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
-                .map_err(|_| INVALID_ARGUMENT)?;
-        let declaration = plan
-            .state
-            .iter()
-            .find(|declaration| declaration.name == request.name)
-            .ok_or(INVALID_ARGUMENT)?;
-        let size_schema = if declaration.kind.get("tree").is_some() {
-            let bytes32_parents = keys
-                .iter()
-                .all(|key| key.scalar_type() == ScalarType::Bytes32);
-            crate::ledger_schema::trees::validate_tree_schema(
-                final_schema,
-                keys.len(),
-                bytes32_parents,
-            )
-            .map_err(|_| INVALID_ARGUMENT)?;
-            if final_schema.get("map").is_some() || final_schema.get("numberedSet").is_some() {
-                CollectionSizeSchema::Map
-            } else if final_schema.get("set").is_some() {
-                CollectionSizeSchema::Set
-            } else if final_schema.get("list").is_some() {
-                let Some(CollectionSchema::List { element }) = collection_schema(final_schema)?
-                else {
-                    return Err(INVALID_ARGUMENT);
-                };
-                CollectionSizeSchema::List(element)
-            } else {
-                return Err(INVALID_ARGUMENT);
-            }
-        } else {
-            match collection_schema(final_schema)? {
-                Some(CollectionSchema::Map { .. }) => CollectionSizeSchema::Map,
-                Some(CollectionSchema::Set { .. }) => CollectionSizeSchema::Set,
-                Some(CollectionSchema::List { element }) => CollectionSizeSchema::List(element),
-                None => return Err(INVALID_ARGUMENT),
-            }
-        };
-        let result = collection_size(numbered_entries(final_schema, &selected)?, size_schema)?;
-        let result =
-            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
-        unsafe { out_result.write(result) };
-        Ok(())
-    })
-}
-
-/// Look up one value in a typed Map from an authenticated, canonical state snapshot.
-/// Schema 2 plans support only a root Map from Native to Bool.
-/// The request, plan, and snapshot pointers follow the same safety contract as
-/// `noctium_ledger_collection_page`.
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_ledger_map_lookup(
-    request: *const u8,
-    request_len: usize,
-    plan: *const u8,
-    plan_len: usize,
-    snapshot: *const u8,
-    snapshot_len: usize,
-    out_result: *mut u64,
-) -> i32 {
-    guard(|| {
-        unsafe { native_ffi::output(out_result)? };
-
-        let request: MapLookupRequest = serde_json::from_slice(unsafe {
-            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
-        })
-        .map_err(|_| INVALID_ARGUMENT)?;
-        if request.abi_version != 1
-            || request.name.is_empty()
-            || !valid_digest(&request.plan_sha256)
-            || !valid_digest(&request.state_sha256)
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        if request.keys.len() > MAX_KEYS {
-            return Err(LIMIT);
-        }
-
-        let _work = Work::reserve()?;
-        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes =
-            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
-        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::MapLookup,
-            plan_bytes,
-            snapshot_bytes,
-            &request.plan_sha256,
-            &request.state_sha256,
-            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
-        )?;
-
-        if !plan.circuit.shared_bindings.is_empty()
-            && (!keys.is_empty()
-                || !plan.state.iter().any(|decl| {
-                    decl.name == request.name && decl.kind == json!({"map":["Native","Bool"]})
-                }))
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-
-        let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
-                .map_err(|_| INVALID_ARGUMENT)?;
-        let Some(CollectionSchema::Map {
-            key: key_schema,
-            value: value_schema,
-        }) = collection_schema(final_schema)?
-        else {
-            return Err(INVALID_ARGUMENT);
-        };
-        let result = collection_map_lookup(
-            numbered_entries(final_schema, &selected)?,
-            &key_schema,
-            &value_schema,
-            &request.key,
-        )?;
-        let result =
-            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
-        unsafe { out_result.write(result) };
-        Ok(())
-    })
-}
-
-/// Check whether one key is present in a typed Set from an authenticated, canonical state snapshot.
-/// The request, plan, and snapshot pointers follow the same safety contract as
-/// `noctium_ledger_map_lookup`.
-#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
-pub unsafe extern "C" fn noctium_ledger_set_member(
-    request: *const u8,
-    request_len: usize,
-    plan: *const u8,
-    plan_len: usize,
-    snapshot: *const u8,
-    snapshot_len: usize,
-    out_result: *mut u64,
-) -> i32 {
-    guard(|| {
-        unsafe { native_ffi::output(out_result)? };
-
-        let request: MapLookupRequest = serde_json::from_slice(unsafe {
-            native_ffi::input(request, request_len, MAX_REQUEST_BYTES)?
-        })
-        .map_err(|_| INVALID_ARGUMENT)?;
-        if request.abi_version != 1
-            || request.name.is_empty()
-            || !valid_digest(&request.plan_sha256)
-            || !valid_digest(&request.state_sha256)
-        {
-            return Err(INVALID_ARGUMENT);
-        }
-        if request.keys.len() > MAX_KEYS {
-            return Err(LIMIT);
-        }
-
-        let _work = Work::reserve()?;
-        let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes =
-            unsafe { native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)? };
-        let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
-            SnapshotRead::Collection,
-            plan_bytes,
-            snapshot_bytes,
-            &request.plan_sha256,
-            &request.state_sha256,
-            request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
-        )?;
-
-        let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
-                .map_err(|_| INVALID_ARGUMENT)?;
-        let Some(CollectionSchema::Set { key: key_schema }) = collection_schema(final_schema)?
-        else {
-            return Err(INVALID_ARGUMENT);
-        };
-        let lookup_key = collection_map_key(&key_schema, &request.key)?;
-        let StateValue::Map(set) = &*selected else {
-            return Err(INVALID_ARGUMENT);
-        };
-        let member = match set.get(&lookup_key) {
-            Some(value) if matches!(*value, StateValue::Null) => true,
-            Some(_) => return Err(INVALID_ARGUMENT),
-            None => false,
-        };
-        let result = json!({
-            "abiVersion": 1,
-            "kind": "setMember",
-            "member": member
-        });
-        let result =
-            native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
-        unsafe { out_result.write(result) };
-        Ok(())
-    })
 }

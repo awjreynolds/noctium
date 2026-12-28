@@ -2,7 +2,7 @@
 use super::*;
 
 #[path = "../guarded_witness/impact.rs"]
-mod impact;
+pub(super) mod impact;
 
 pub(super) const KEY: &str = "guarded/last";
 const VERIFIER_PIN: &str = "8f8f90c1bff1cf44690b4f8ec30b8816a27a8043b97b740e2554d7f82f1a7048";

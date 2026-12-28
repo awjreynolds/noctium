@@ -24,18 +24,20 @@ fn prepared_move_binds_parent_state_key_and_single_result() -> Result<()> {
     let verifier = bundle.check_keys(&parameters)?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     let caller = ContractAddress(HashOutput([21; 32]));
-    let mut state = ContractState::<Db>::default();
-    state.data = create_state(
-        &plan,
-        &BTreeMap::from([
-            (
-                "permitted".into(),
-                json!({"kind":"bytes","values":caller.0.0}),
-            ),
-            ("balance".into(), json!("10")),
-            ("enforce".into(), json!(true)),
-        ]),
-    )?;
+    let mut state = ContractState::<Db> {
+        data: create_state(
+            &plan,
+            &BTreeMap::from([
+                (
+                    "permitted".into(),
+                    json!({"kind":"bytes","values":caller.0.0}),
+                ),
+                ("balance".into(), json!("10")),
+                ("enforce".into(), json!(true)),
+            ]),
+        )?,
+        ..Default::default()
+    };
     let entry = EntryPointBuf(b"move".to_vec());
     state.operations = state.operations.insert(entry.clone(), verifier.operation());
     let target = ContractDeploy::new(&mut OsRng, state.clone()).address();

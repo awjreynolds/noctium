@@ -180,11 +180,11 @@ fn state_fields(state: &ContractState<Db>) -> Result<(Fr, Fr)> {
         anyhow::bail!("expected guarded-read state array");
     };
     let marker = slots.get(0).context("missing marker cell")?;
-    let StateValue::Cell(marker) = &*marker else {
+    let StateValue::Cell(marker) = marker else {
         anyhow::bail!("expected guarded-read marker cell");
     };
     let balances = slots.get(1).context("missing balances map")?;
-    let StateValue::Map(balances) = &*balances else {
+    let StateValue::Map(balances) = balances else {
         anyhow::bail!("expected guarded-read balances map");
     };
     let value = balances

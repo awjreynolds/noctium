@@ -1,5 +1,5 @@
 {
-  "sources": "68013858b1269647fd5491a6462e8e4f8568ae630b6d2023b1e3e47da20e7f56",
+  "sources": "395a146e29b059521a188162c2d2ec333067c71510bd1252344a4b8beb8b5c59",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -241,14 +241,9 @@
     "runtime/examples/qualify_helper_parameters.rs": "04e560e465ac583965cf1451eacdedb2a2e03510d04daa02aa5b4d505ed8eae2",
     "runtime/examples/sdk_pair_witness_receipt_audit.rs": "d0aa1910e2d87aad195338e675dff1d04653e99e2ad577f43a3a9f93890431cf",
     "runtime/examples/sdk_scalar_receipt_audit.rs": "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
-    "runtime/src/host.rs": "8232325f29fbb9b1f47b83a11274460827197724d522569592ba83fb84699c24",
     "runtime/src/lifecycle.rs": "7a3f020ba351559458479fad148df9879f8667bb3080a05cf22f9dc897166ce2",
-    "runtime/src/localnet/aggregate_state_test.rs": "839a1a3f8afb81356e1c5e16828204f60b362367058dc6d0b1a7d277c8aade5e",
-    "runtime/src/localnet/staged_upgrade_node.rs": "5f7b7511e20353a1a985e2e47e685d3a82df1759453d3a692267538392dc3f21",
-    "runtime/src/localnet_ffi.rs": "05917e9d7ab42a6af8b22681d0adb32aebe2ca19758cdf2d8f1c9ccb1eee3e37",
     "runtime/src/proof/ir_maintenance/tests/sequence.rs": "75b041e456939eb9621c5841be13d06d62fbf590750dc8850a83eca7592ebe65",
     "runtime/src/proof/ir_maintenance/tests/sequence/layouts.rs": "304ad3c361a98b7c2b4c01f52724a007535a5ec64f9a93bb29789d7be8973106",
-    "runtime/src/proof/layout_migration/tests.rs": "8196278f2312f3c2c7e72c9db00c8e90ebd1c0775aee8464a9a2c09921df0b3e",
     "runtime/tests/fixtures/aggregates/README.md": "20fcf2d91ba598338d9f301c00fc0f710c8054a43c6c8bb9084aedfa965f44f8",
     "runtime/tests/fixtures/aggregates/leaves.json": "01cc977baa786b3b96451c776cf30e51fb8273ad29aac83317012b4c6f831e27",
     "runtime/tests/fixtures/aggregates/schema.json": "a8cb8362f96bb44df87a15efcb9b46a346abacd98358efdbce4d37ddab4edcdf",
@@ -669,7 +664,6 @@
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.accept.zkir": "810c33b281364162cdf9ad344590bb71ad2fe982de0e43ede364651c558928a5",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.impact.json": "069663dcdd68b2c9b47cee1603fc88dafb1848a406a8d9ff1af591049b03598b",
     "runtime/tests/fixtures/zkir-overloads/321/ZkirOverloads.convert.zkir": "f7dffa6a55ca57d36beb482db0a0406c7cc7dd9b397c109a3077b4166c854d20",
-    "runtime/tests/sealed_nested_bytes40_localnet.rs": "a3ffbf5fb40eef12eaed8cf712f6ede266434d92aa3ea7100f187bc2b22b799f",
     "scripts/Brief.json": "567987bde23cb45481d0f49de4dc6bc6264b4782ed4f715ed3e48d9c2c821013",
     "scripts/bare-refusals-python.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
     "scripts/code_rules/reviewed-records.json": "5d45a0cac1ba98122c011ccbb933b3a3b0d89d5c358e480b090dec3c0e6fca43",
@@ -2344,6 +2338,12 @@
       "digest": "8db7527c94aa9a3510eebfb33c17e24fc8e842d5d2de867cf557c3aede26cb2a"
     },
     {
+      "record": "runtime/src/host.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "e6e3d1ca284e5a35e9eab7521307ba5d77d11ddd69d3ff759ac944a7586fd03d"
+    },
+    {
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
@@ -2524,10 +2524,28 @@
       "digest": "93515b90a99f96815ddacdd81445966ec1d858faad90363f0587899d0a3f71fe"
     },
     {
+      "record": "runtime/src/localnet/aggregate_state_test.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "afe201b59706678db984a78f69e7ceaa6f6b671d378c6bf362df96b6079c2619"
+    },
+    {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
       "digest": "2561b056ba6f49b555bc91cfd73087e3cc8801650c0d3a2b91a6caddd7935e08"
+    },
+    {
+      "record": "runtime/src/localnet/staged_upgrade_node.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "e115c03814183af706ff34aeed2101463b6aaf87bd4144bad0e0226e0ba6e792"
+    },
+    {
+      "record": "runtime/src/localnet_ffi.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "c866a87cda53ec6f88515e80a28f7e0e574f5331df331f6d113d3edb17087547"
     },
     {
       "record": "runtime/src/proof.rs",
@@ -2540,6 +2558,12 @@
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
       "digest": "6d807cc80fe9522f5f22700e0f40084d450902efc9ee370eceea76f34efca6cd"
+    },
+    {
+      "record": "runtime/src/proof/layout_migration/tests.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "c51f4f4eac69fb774dc263ca97276d837315dc4a33a81260472fa42c8bfec0c5"
     },
     {
       "record": "runtime/src/witness_execution.rs",
@@ -2965,7 +2989,7 @@
       "record": "runtime/tests/sdk_initializer_finality.rs",
       "step": "R9d-Initializer",
       "reason": "held source awaits reading",
-      "digest": "47e138f23458950fa41f4f930576d9976bfddcee62364b15c917521c053e4c06"
+      "digest": "4355b2b7031d768e6b6c75e16d6a19de10139092ef49eb6e55966267203956c8"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/call.rs",
@@ -2977,7 +3001,7 @@
       "record": "runtime/tests/sdk_initializer_finality/channel.rs",
       "step": "R9d-Initializer",
       "reason": "held source awaits reading",
-      "digest": "4444bfd9729f68e081676b679b31a308b70e4144425a2714960045eee381e3f4"
+      "digest": "52f6f4a586c7adae62573975e4fdc5525c181b106445ad8d59abb8d193d9d58a"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/read.rs",
@@ -3002,6 +3026,12 @@
       "step": "R6-i",
       "reason": "held source awaits reading",
       "digest": "dcdb907878be95836358c6f1973f509908c4cb2517123a5905803e7969ffe08c"
+    },
+    {
+      "record": "runtime/tests/sealed_nested_bytes40_localnet.rs",
+      "step": "R16-review",
+      "reason": "Review the runtime lint repairs against the next native run.",
+      "digest": "bb1fefe9adeedb136860561526089e3becf251a471cc2a745d50f525166b7c01"
     },
     {
       "record": "runtime/tests/secp256r1_scalar_snapshot_path_abi.rs",
@@ -3067,19 +3097,19 @@
       "record": "runtime/tests/typed_witness_localnet/counter.rs",
       "step": "R9d-Counters",
       "reason": "held source awaits reading",
-      "digest": "e0e1d60a0c257a0542f08a224914334264387f09499f5f19394a3726bf7e6315"
+      "digest": "491357a395f8e28bb8952dc3746395a32809e52dbb1e8103edf2a7889c07fa82"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/guarded.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "3df58e1c62abc5882e4ba06bae48cc3e1fdc9c5d17ebc701af1ed280ef946e9c"
+      "digest": "c8a016996ec9536374878c14027010c2bf8652b8f313b0b9f8a60ddecfc6df84"
     },
     {
       "record": "runtime/tests/typed_witness_localnet/pair.rs",
       "step": "R9d-Pairs",
       "reason": "held source awaits reading",
-      "digest": "508221f8ad02259ba68d5e48d1553e8ac4b0900f0bbb0393fb137336311e8b9d"
+      "digest": "ee9e4dcf0a6d112faa06e6c2e498a98b0d287cc88244deca86c46b6c327f6bef"
     },
     {
       "record": "runtime/tests/witness_checker.rs",
@@ -3127,7 +3157,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "c8dce15b0d92b2d4cba4516d80bf5ccca0096b5972b4c82a9e75d7d9372eb375"
+      "digest": "f2a95c2a0cc03d7db7b628a058b655a070021d156b4fe50bd59c454a16903fd9"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

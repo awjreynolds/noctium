@@ -37,7 +37,7 @@ impl Schema {
 
     pub fn from_leaf_json(&self, leaves: &[serde_json::Value]) -> Result<Vec<u8>> {
         if self.has_opaque_leaves() {
-            return self.from_typed_return_leaves_json(leaves);
+            return self.render_typed_return_json(leaves);
         }
         self.require_numeric_wire()?;
         let types = self.leaf_types()?;
@@ -134,7 +134,7 @@ impl Schema {
 
     /// Reconstruct a logical aggregate result from typed return leaves. Opaque leaves remain
     /// typed JSON values and never enter the aggregate's numeric wire format.
-    pub(crate) fn from_typed_return_leaves_json(
+    pub(crate) fn render_typed_return_json(
         &self,
         return_leaves: &[serde_json::Value],
     ) -> Result<Vec<u8>> {

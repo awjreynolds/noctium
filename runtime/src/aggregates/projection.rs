@@ -211,7 +211,7 @@ impl Schema {
 
     fn projection_descriptor(&self, projection: &Projection) -> Result<(usize, usize, String)> {
         let (node, start, key) = self.projection_node(projection)?;
-        Ok((node.map_or(usize::MAX, |index| index), start, key))
+        Ok((node.unwrap_or(usize::MAX), start, key))
     }
 
     pub fn projection_type(

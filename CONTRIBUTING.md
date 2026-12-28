@@ -50,12 +50,15 @@ bash scripts/check-source.sh source-target-compatibility
 
 Choose the source example or focused test affected by your change. Cover essential invalid inputs and failure behavior. Broad proof audits, native proving and localnet qualification use the separate workflows in the [documentation index](docs/README.md).
 
-For Rust changes, install Rust 1.100.0 and a native C build toolchain, then run the runtime tests with the pinned dependencies:
+For Rust changes, install Rust 1.100.0 and a native C build toolchain, then run the local Clippy gate and the focused runtime tests with the pinned dependencies:
 
 ```sh
+bash scripts/check-clippy.sh
 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
   --test structured_cells
 ```
+
+R4 runs Clippy on the whole workspace with all targets and features. The script checks the official component against a pinned SHA-256 and uses a temporary copy of Rust 1.100.0. For offline use, set `NOCTIUM_CLIPPY_ARCHIVE` to the matching `.tar.xz` file. The same hash check applies. Supported hosts are arm64 and x86-64 on macOS and GNU/Linux.
 
 The [native client guide](docs/development/native-client.md#retained-qualification) adds the optional `localnet` feature and real-chain prerequisites. Do not interpret an ordinary test pass as a new proof or ledger qualification.
 

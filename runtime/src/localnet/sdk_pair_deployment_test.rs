@@ -244,7 +244,7 @@ fn check_initial_cell(state: &ContractState<Db>, summary: &Json) -> anyhow::Resu
         );
         AlignedValue::from(HashOutput(canonical_address(route)?))
     };
-    ensure!(&**cell == &expected, "wrong aligned initial ledger value");
+    ensure!(**cell == expected, "wrong aligned initial ledger value");
     Ok(())
 }
 
@@ -510,8 +510,10 @@ fn verify_pair_state_rejects_crossed_route_and_changed_total() -> anyhow::Result
         "../../tests/fixtures/witness/321/TypedWitness.PairWitness.claim.impact.json"
     ))?;
     let total = |n: &str| BTreeMap::from([("total".into(), json!(n))]);
-    let mut state = ContractState::<Db>::default();
-    state.data = crate::create_state(&plan, &total("0"))?;
+    let mut state = ContractState::<Db> {
+        data: crate::create_state(&plan, &total("0"))?,
+        ..Default::default()
+    };
     check_cells(&state, &plan, &total("0"))?;
     refused(
         check_cells(&state, &plan, &total("1")),

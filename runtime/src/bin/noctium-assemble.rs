@@ -43,7 +43,7 @@ fn run() -> Result<()> {
         let mut config = None;
         let mut expiry = None;
         let mut parameters = None;
-        for pair in args[2..10].chunks_exact(2) {
+        for pair in args[2..10].as_chunks::<2>().0 {
             match pair[0].to_str() {
                 Some("--manifest-sha256") if digest.is_none() => {
                     digest = Some(
@@ -83,7 +83,7 @@ fn run() -> Result<()> {
     let mut parameters = None;
     let mut config = None;
     let mut ttl = None;
-    for pair in args[3..].chunks_exact(2) {
+    for pair in args[3..].as_chunks::<2>().0 {
         match pair[0].to_str() {
             Some("--metadata") if metadata.is_none() => metadata = Some(PathBuf::from(&pair[1])),
             Some("--chain-params") if parameters.is_none() => {
