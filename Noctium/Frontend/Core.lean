@@ -16,6 +16,7 @@ import Noctium.Frontend.QuoteCircuit
 import Noctium.Frontend.QuoteModule
 import Noctium.Frontend.Core.Expression.Bytes
 import Noctium.Frontend.Core.Expression.Curves
+import Noctium.Frontend.Core.Expression.Hashes
 import Noctium.Frontend.Core.Expression.Number
 import Noctium.Frontend.Surface.Form
 import Noctium.Wire
@@ -220,16 +221,6 @@ initialize moduleBuildRegistry : SimplePersistentEnvExtension ModuleBuildInfo (A
 scoped syntax (name := noctiumEnumTypeCommand) "noctium_enum" ident "where" ident* "end" : command
 scoped syntax (name := noctiumUIntTypeCommand) "noctium_uint_type" ident ":="
   "UInt" num : command
-
-/-- Expand token-color helpers through the ordinary Bytes32 literal and hash
-surface so every frontend path shares the same padding and hashing rules. -/
-def expandTokenHelperSyntax (stx : TSyntax `nlexpr) : CommandElabM (Option (TSyntax `nlexpr)) := do
-  match stx with
-  | `(nlexpr| nativeToken()) =>
-    return some (← `(nlexpr| bytes32("")))
-  | `(nlexpr| tokenType($domain, $contractAddress)) =>
-    return some (← `(nlexpr| persistentHashVector32([bytes32("midnight:derive_token"), $domain, $contractAddress])))
-  | _ => return none
 
 private def isNamedType (name : Name) : TSyntax `nltype → _root_.Bool
   | `(nltype| $id:ident) => id.getId == name
@@ -739,18 +730,6 @@ private def elaborateInterfaceValues (values : Array (TSyntax `nlinterfacevalue)
     if isView then views := views ++ [(label, members)]
   pure (fields, contractRefs, nominalUInts, views)
 
-private partial def exprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
-  | [] => `(([] : List (Noctium.Expr (Noctium.Ty.bytes 32))))
-  | value :: rest => do
-    let tail ← exprListTerm rest
-    `($value :: $tail)
-
-private partial def sigmaExprListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
-  | [] => `(([] : List (Sigma Noctium.Expr)))
-  | value :: rest => do
-    let tail ← sigmaExprListTerm rest
-    `($value :: $tail)
-
 private partial def pathKeyListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
   | [] => `(([] : List Noctium.PathKey))
   | value :: rest => do
@@ -842,40 +821,14 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | some (.number form) => numberMayFail hasPartialScalar form
   | some (.bytes form) => bytesMayFail hasPartialScalar form
   | some (.curve form) => curveMayFail hasPartialScalar form
+  | some (.hash form) => hashMayFail hasPartialScalar form
   | none =>
   match stx with
   | `(nlexpr| assert($_:nlexpr, $_:str, $_:nlexpr)) => Bool.true
   | `(nlexpr| let $_:ident := $value:nlexpr in $body:nlexpr) =>
     hasPartialScalar value || hasPartialScalar body
   | `(nlexpr| disclose($value)) => hasPartialScalar value
-  | `(nlexpr| poseidon2($_:num, $a, $b)) =>
-    hasPartialScalar a || hasPartialScalar b
-  | `(nlexpr| persistentHash32($value)) => hasPartialScalar value
-  | `(nlexpr| shieldedOutputNonce($value)) => hasPartialScalar value
-  | `(nlexpr| shieldedIndexedNonce($index, $nonce)) =>
-    hasPartialScalar index || hasPartialScalar nonce
-  | `(nlexpr| sha256($value))
-  | `(nlexpr| sha512($value)) | `(nlexpr| keccak256($value)) => hasPartialScalar value
   | `(nlexpr| copyValue($value)) => hasPartialScalar value
-  | `(nlexpr| persistentHashVector32([$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| tokenType($domain, $contractAddress)) =>
-    hasPartialScalar domain || hasPartialScalar contractAddress
-  | `(nlexpr| persistentHashNative($value)) => hasPartialScalar value
-  | `(nlexpr| persistentHashFab($_:ident, $_:ident, [$values,*]))
-  | `(nlexpr| transientHashFab($_:ident, $_:ident, [$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| hashToCurveFab($_:ident, $_:ident, [$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| keccak256Fab($_:ident, $_:ident, [$values,*]))
-  | `(nlexpr| sha512Fab($_:ident, $_:ident, [$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
-    hasPartialScalar opening || values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| transientCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
-    hasPartialScalar opening || values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| persistentHashNativeVector([$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
   | `(nlexpr| callCommitment($_:ident, $_:str, $opening, [$inputs,*], [$outputs,*]))
   | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $opening, [$inputs,*], [$outputs,*])) =>
     let partialValue (value : TSyntax `nlcallvalue) :=
@@ -884,10 +837,6 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
       | `(nlcallvalue| $_:ident := fields($values,*)) => values.getElems.any hasPartialScalar
       | _ => Bool.true
     hasPartialScalar opening || inputs.getElems.any partialValue || outputs.getElems.any partialValue
-  | `(nlexpr| transientHashNativeVector([$values,*])) =>
-    values.getElems.toList.any hasPartialScalar
-  | `(nlexpr| transientHashValue($value)) => hasPartialScalar value
-  | `(nlexpr| persistentHashPoint($point)) => hasPartialScalar point
   | _ => Bool.false
 
 private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
@@ -897,6 +846,7 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
       | .number form => lowerNumber (expression env) env stx form
       | .bytes form => lowerBytes (expression env) stx form
       | .curve form => lowerCurve (expression env) env stx form
+      | .hash form => lowerHash (expression env) stx form
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun p => p.1 == id.getId.toString) with
@@ -920,150 +870,9 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
   | `(nlexpr| disclose($value)) =>
     let (ty, value) ← expression env value
     pure (ty, ← `(Noctium.Expr.disclose $(← spanTerm stx) $value))
-  | `(nlexpr| poseidon2($domain:num, $a, $b)) =>
-    let a ← expected env a .native
-    let b ← expected env b .native
-    pure (.native, ← `(Noctium.Expr.poseidon2 $domain $a $b))
-  | `(nlexpr| persistentHash32($value)) => do
-    let (valueTy, term) ← expression env value
-    unless valueTy == .bytes 32 do
-      throwErrorAt value s!"persistentHash32 expects Bytes32, found {diagnosticType valueTy}.\nhelp: Pass the 32-byte value you want to hash."
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $term))
-  | `(nlexpr| sha256($value)) => do
-    let (valueTy, value) ← expression env value
-    let .bytes _ := valueTy
-      | throwErrorAt stx "sha256 requires a Bytes expression"
-    pure (.bytes 32, ← `(Noctium.Expr.sha256 $value))
-  | `(nlexpr| sha512($value)) => do
-    let (valueTy, value) ← expression env value
-    let .bytes _ := valueTy
-      | throwErrorAt stx "sha512 requires a Bytes expression"
-    pure (.bytes 64, ← `(Noctium.Expr.sha512 $value))
-  | `(nlexpr| sha512Fab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless !sourceValues.isEmpty && sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"sha512Fab requires 1 to {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 64, ← `(Noctium.Expr.sha512Fab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| keccak256Fab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless !sourceValues.isEmpty && sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"keccak256Fab requires 1 to {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 32, ← `(Noctium.Expr.keccak256Fab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| keccak256($value)) => do
-    let (valueTy, value) ← expression env value
-    match valueTy with
-    | .bytes _ => pure (.bytes 32, ← `(Noctium.Expr.keccak256 $value))
-    | .native => do
-      let environment ← `(({} : Noctium.Types.CompositeEnv))
-      let nativeType ← tyTerm .native
-      let payloadType ← `(Noctium.Types.CompositeType.tuple
-        [Noctium.Types.CompositeType.scalar $nativeType])
-      let payloadValue ← `(Sigma.mk $nativeType $value)
-      let payloadValues ← sigmaExprListTerm [payloadValue]
-      pure (.bytes 32, ← `(Noctium.Expr.keccak256Fab $environment $payloadType $payloadValues))
-    | .foreign (.point .secp256k1) =>
-      pure (.bytes 32, ← `(Noctium.Expr.keccak256Secp256k1Point $value))
-    | .foreign (.point _) => throwErrorAt stx "keccak256 point overload supports Secp256k1Point"
-    | _ => throwErrorAt stx "keccak256 requires a Bytes, Native, or Secp256k1Point expression"
   | `(nlexpr| copyValue($value)) => do
     let (ty, value) ← expression env value
     pure (ty, ← `(Noctium.Expr.copyValue $value))
-  | `(nlexpr| shieldedOutputNonce($value)) => do
-    let value ← expected env value (.bytes 32)
-    pure (.bytes 32, ← `(Noctium.Wire.shieldedOutputNonce $value))
-  | `(nlexpr| shieldedBurnKey()) =>
-    pure (.bytes 32, ← `(Noctium.shieldedBurnAddress.recipient))
-  | `(nlexpr| shieldedIndexedNonce($index, $nonce)) => do
-    let index ← expected env index (.uint (2 ^ 128 - 1))
-    let nonce ← expected env nonce (.bytes 32)
-    pure (.bytes 32, ← `(Noctium.Wire.shieldedIndexedNonce $index $nonce))
-  | `(nlexpr| nativeToken()) | `(nlexpr| tokenType($_:nlexpr, $_:nlexpr)) => do
-    let some expanded ← expandTokenHelperSyntax stx
-      | throwErrorAt stx "token helper expansion failed"
-    expression env expanded
-  | `(nlexpr| persistentHashVector32([$values,*])) => do
-    let expressions ← values.getElems.toList.mapM fun value => do
-      let (valueTy, value) ← expression env value
-      unless valueTy == .bytes 32 do
-        throwErrorAt value "persistentHashVector32 accepts only Bytes32 elements"
-      pure value
-    unless expressions.length ≥ 1 && expressions.length ≤ 32 do
-      throwErrorAt stx "persistentHashVector32 requires 1 to 32 Bytes32 elements"
-    let valueList ← exprListTerm expressions
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashVector32 $valueList))
-  | `(nlexpr| persistentHashNative($value)) => do
-    let (valueTy, value) ← nativeOperand env value
-    unless valueTy == .native do
-      throwErrorAt stx "persistentHashNative requires a Native field expression"
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNative $value))
-  | `(nlexpr| persistentHashFab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"persistentHashFab accepts at most {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashFab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| transientHashFab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.maxCryptoOperands do
-      throwErrorAt stx "transientHashFab accepts at most 1024 logical leaf values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.native, ← `(Noctium.Expr.transientHashFab $environmentTerm $typeTerm $valueList))
-  | `(nlexpr| persistentCommitFab($environment:ident, $type:ident, $opening, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let opening ← expected env opening (.bytes 32)
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"persistentCommitFab accepts at most {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.bytes 32, ← `(Noctium.Expr.persistentCommitFab $environmentTerm $typeTerm $opening $valueList))
-  | `(nlexpr| transientCommitFab($environment:ident, $type:ident, $opening, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let opening ← expected env opening .native
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"transientCommitFab accepts at most {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.native, ← `(Noctium.Expr.transientCommitFab $environmentTerm $typeTerm $opening $valueList))
-  | `(nlexpr| persistentHashNativeVector([$values,*])) => do
-    let expressions ← values.getElems.toList.mapM fun value => do
-      let (valueTy, value) ← nativeOperand env value
-      unless valueTy == .native do
-        throwErrorAt value "persistentHashNativeVector accepts only Native fields"
-      pure value
-    unless expressions.length ≥ 1 && expressions.length ≤ 32 do
-      throwErrorAt stx "persistentHashNativeVector requires 1 to 32 Native fields"
-    let valueList ← nativeExprListTerm expressions
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNativeVector $valueList))
   | `(nlexpr| callCommitment($callee:ident, $interface:ident, $entrypoint:str,
       $opening, [$inputs,*], [$outputs,*])) => do
     let contract ← liftCoreM <| resolveGlobalConstNoOverload callee
@@ -1087,40 +896,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
         item.contract == contract && item.operation == entrypoint.getString)
       | throwErrorAt entrypoint "callCommitment requires a declared callee entrypoint"
     commitmentHash env interface opening inputs.getElems outputs.getElems stx
-  | `(nlexpr| transientHashNativeVector([$values,*])) => do
-    let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.maxCryptoOperands do
-      throwErrorAt stx s!"transient hash input count exceeds the maximum of {Types.maxCryptoOperands}"
-    let values ← sourceValues.mapM fun value => do
-      let (valueTy, expression) ← nativeOperand env value
-      unless valueTy == .native do
-        throwErrorAt value "transientHashNativeVector accepts only Native fields"
-      pure expression
-    let valueList ← nativeExprListTerm values
-    pure (.native, ← `(Noctium.Expr.transientHash $valueList))
-  | `(nlexpr| transientHashValue($source)) => do
-    let (ty, value) ← nativeOperand env source
-    unless (ScalarPolicy.validate ty.scalarKind).isOk do
-      throwErrorAt source "transientHashValue requires Native, Bool or UInt"
-    let value ← if ty == .native then pure value else `(Noctium.Expr.cast Noctium.Ty.native $value)
-    pure (.native, ← `(Noctium.Expr.transientHash [$value]))
-  | `(nlexpr| persistentHashPoint($point)) => do
-    let point ← expected env point .jubjubPoint
-    let x ← `(Noctium.Expr.jubjubCoordinate $point 0)
-    let y ← `(Noctium.Expr.jubjubCoordinate $point 1)
-    let valueList ← nativeExprListTerm [x, y]
-    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNativeVector $valueList))
-  | `(nlexpr| hashToCurveFab($environment:ident, $type:ident, [$values,*])) => do
-    let environmentName ← liftCoreM <| resolveGlobalConstNoOverload environment
-    let typeName ← liftCoreM <| resolveGlobalConstNoOverload type
-    let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
-    let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
-    let sourceValues := values.getElems.toList
-    unless !sourceValues.isEmpty && sourceValues.length ≤ Types.defaultLimits.maxExpandedNodes do
-      throwErrorAt stx s!"hashToCurveFab requires 1 to {Types.defaultLimits.maxExpandedNodes} values"
-    let encodedValues ← sourceValues.mapM (typedLeaf env)
-    let valueList ← sigmaExprListTerm encodedValues
-    pure (.jubjubPoint, ← `(Noctium.Expr.hashToCurveFab $environmentTerm $typeTerm $valueList))
   | _ =>
     if stx.raw[0].isIdent && stx.raw[1].isToken "(" then
       let name := stx.raw[0].getId.toString
@@ -1130,14 +905,6 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
       throwErrorAt stx.raw[0] s!"Unknown function '{name}'.{hint}"
     throwErrorAt stx "unsupported Noctium expression"
 where
-  nativeOperand (env : Bindings) (stx : TSyntax `nlexpr) : CommandElabM (Ty × TSyntax `term) := do
-    if let `(nlexpr| $n:num) := stx then return (.native, ← numeralTerm n .native)
-    expression env stx
-  typedLeaf (env : Bindings) (stx : TSyntax `nlexpr) : CommandElabM (TSyntax `term) := do
-    if let `(nlexpr| $n:num) := stx then
-      throwErrorAt stx s!"a literal here needs its leaf type, for example cast(Native, {n.getNat})"
-    let (type, value) ← expression env stx
-    `(Sigma.mk $(← tyTerm type) $value)
   expected (env : Bindings) (stx : TSyntax `nlexpr) (ty : Ty) : CommandElabM (TSyntax `term) := do
     lowerAs (expression env) stx ty
   commitmentHash (env : Bindings) (interface : CallInterface)
@@ -1783,12 +1550,12 @@ computes a new value is raw. A form this function does not list is undetermined,
 cannot lose an address type without an error. -/
 private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexpr) :
     CommandElabM (LeafTrace × Option Ty) := do
-  let bytes := fun length => (LeafTrace.raw, some (Ty.bytes length))
   if let some form := readForm expression then
     return ← match form with
       | .number form => numberTrace (leafTrace scope) form
       | .bytes form => bytesTrace (leafTrace scope) form
       | .curve form => curveTrace (leafTrace scope) form
+      | .hash form => pure (hashTrace form)
   match expression with
   | `(nlexpr| $name:ident) => pure ((scope.lookup name.getId.toString).getD (.raw, none))
   | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) =>
@@ -1798,30 +1565,11 @@ private partial def leafTrace (scope : NamedTraces) (expression : TSyntax `nlexp
     leafTrace scope value
   | `(nlexpr| default($target:nltype)) =>
     pure (.raw, some (← readCircuitSourceType target _root_.Bool.true _root_.Bool.true).type)
-  | `(nlexpr| shieldedBurnKey()) =>
-    pure (.ofRole (.nominal .zswapCoinPublicKey), some (.bytes 32))
-  | `(nlexpr| nativeToken()) | `(nlexpr| tokenType($_:nlexpr, $_:nlexpr))
-  | `(nlexpr| persistentHash32($_:nlexpr)) | `(nlexpr| sha256($_:nlexpr))
-  | `(nlexpr| keccak256($_:nlexpr)) | `(nlexpr| persistentHashNative($_:nlexpr))
-  | `(nlexpr| persistentHashPoint($_:nlexpr)) | `(nlexpr| persistentHashVector32([$_,*]))
-  | `(nlexpr| persistentHashNativeVector([$_,*]))
-  | `(nlexpr| persistentHashFab($_:ident, $_:ident, [$_,*]))
-  | `(nlexpr| keccak256Fab($_:ident, $_:ident, [$_,*]))
-  | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $_:nlexpr, [$_,*]))
-  | `(nlexpr| shieldedOutputNonce($_:nlexpr))
-  | `(nlexpr| shieldedIndexedNonce($_:nlexpr, $_:nlexpr)) => pure (bytes 32)
-  | `(nlexpr| sha512($_:nlexpr)) | `(nlexpr| sha512Fab($_:ident, $_:ident, [$_,*])) =>
-    pure (bytes 64)
   | _ => pure (if computesNumber expression then .raw else .undetermined, none)
 where
   computesNumber (expression : TSyntax `nlexpr) : _root_.Bool :=
     match expression with
     | `(nlexpr| tupleAt($_:ident, $_:num)) | `(nlexpr| assert($_:nlexpr, $_:str))
-    | `(nlexpr| poseidon2($_:num, $_:nlexpr, $_:nlexpr))
-    | `(nlexpr| transientHashFab($_:ident, $_:ident, [$_,*]))
-    | `(nlexpr| transientCommitFab($_:ident, $_:ident, $_:nlexpr, [$_,*]))
-    | `(nlexpr| transientHashNativeVector([$_,*])) | `(nlexpr| transientHashValue($_:nlexpr))
-    | `(nlexpr| hashToCurveFab($_:ident, $_:ident, [$_,*]))
     | `(nlexpr| callCommitment($_:str, $_:nlexpr, [$_,*], [$_,*]))
     | `(nlexpr| callCommitment($_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*]))
     | `(nlexpr| callCommitment($_:ident, $_:ident, $_:str, $_:nlexpr, [$_,*], [$_,*])) =>

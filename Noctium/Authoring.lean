@@ -1,6 +1,7 @@
 import Noctium.Frontend.Core
 import Noctium.Authoring.Expression.Bytes
 import Noctium.Authoring.Expression.Curves
+import Noctium.Authoring.Expression.Hashes
 import Noctium.Authoring.Expression.Number
 import Noctium.Frontend.Surface.Form
 import Noctium.Helpers.Wire
@@ -973,48 +974,6 @@ private def freshReadableLet (id : Ident) : ExprM String := do
   modify fun state => {state with nextLet := ordinal + 1}
   pure s!"__noctium_let_{ordinal}_{id.getId}"
 
-private def lowerFabDigest (site : Syntax) (algorithm : Helpers.FabDigest)
-    (type : Types.CompositeType) (value : Lowered) : ExprM Lowered := do
-  modify fun state => {state with requiresOutputViews := _root_.Bool.true}
-  let compiled ← match Types.compileType (← get).composites type with
-    | .ok compiled => pure compiled
-    | .error diagnostic => throwErrorAt site diagnostic.message
-  let (before, reference) ← match value.term with
-    | .ref _ => pure (value.before, value.term)
-    | _ => do
-      let binding ← freshIterationRef "digest-payload"
-      pure (value.before ++ [.bind binding value.type value.term], Helpers.Term.ref binding)
-  let operands ← match Helpers.Wire.fabDigestOperands compiled reference with
-    | .ok operands => pure operands
-    | .error message => throwErrorAt site message
-  pure {value with
-    before
-    type := .scalar algorithm.resultType
-    term := .bytes (.fabDigest algorithm type (operands.map Prod.fst)) (operands.map Prod.snd)}
-
-private def lowerFabHashToCurve (site : Syntax) (type : Types.CompositeType)
-    (value : Lowered) : ExprM Lowered := do
-  modify fun state => {state with requiresOutputViews := _root_.Bool.true}
-  let compiled ← match Types.compileType (← get).composites type with
-    | .ok compiled => pure compiled
-    | .error diagnostic => throwErrorAt site diagnostic.message
-  let (before, reference) ← match value.term with
-    | .ref _ => pure (value.before, value.term)
-    | _ => do
-      let binding ← freshIterationRef "hash-to-curve-payload"
-      pure (value.before ++ [.bind binding value.type value.term], Helpers.Term.ref binding)
-  let operands ← match Helpers.Wire.fabDigestOperands compiled reference with
-    | .ok operands => pure operands
-    | .error message => throwErrorAt site message
-  let operation := Helpers.BytesOp.fabHashToCurve type (operands.map Prod.fst)
-  let (_, result) ← match operation.signature operands.length with
-    | .ok signature => pure signature
-    | .error message => throwErrorAt site message
-  pure {value with
-    before
-    type := .scalar result
-    term := .bytes operation (operands.map Prod.snd)}
-
 private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEnv)
     (stx : TSyntax `nlexpr) (expected : Option ResultType := none)
     (allowShapeOnly : _root_.Bool := _root_.Bool.false) : ExprM Lowered := do
@@ -1027,6 +986,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       | .number form => lowerNumber context expected stx form
       | .bytes form => lowerBytes context stx form
       | .curve form => lowerCurve context stx form
+      | .hash form => lowerHash context stx form
   match stx with
   | `(nlexpr| $id:ident) =>
     match env.find? (fun value => value.1 == id.getId.toString) with
@@ -1575,103 +1535,6 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| disclose($value)) => do
     let value ← lowerExpr programName callPrefix env value
     pure {value with term := .disclose (← liftM (spanValue stx)) value.term}
-  | `(nlexpr| poseidon2($domain:num, $left, $right)) => do
-    let left ← lowerAs (lowerContext programName callPrefix env) left .native >>= (coerce stx · .native)
-    let right ← lowerAs (lowerContext programName callPrefix env) right .native >>= (coerce stx · .native)
-    pure (mergeLowered (.scalar .native) (.poseidon2 domain.getNat left.term right.term) [left, right])
-  | `(nlexpr| nativeToken()) | `(nlexpr| tokenType($_:nlexpr, $_:nlexpr)) => do
-    let some expanded ← Noctium.expandTokenHelperSyntax stx
-      | throwErrorAt stx "token helper expansion failed"
-    lowerExpr programName callPrefix env expanded
-  | `(nlexpr| persistentHash32($value)) =>
-    lowerBytesOperation (lowerContext programName callPrefix env) stx .persistentHash32 [value]
-  | `(nlexpr| persistentHashVector32([$values,*])) =>
-    lowerBytesOperation (lowerContext programName callPrefix env) stx .persistentHashVector32 values.getElems.toList
-  | `(nlexpr| persistentHashNative($value)) =>
-    lowerBytesOperation (lowerContext programName callPrefix env) stx .persistentHashNative [value]
-  | `(nlexpr| persistentHashNativeVector([$values,*])) =>
-    lowerBytesOperation (lowerContext programName callPrefix env) stx .persistentHashNativeVector values.getElems.toList
-  | `(nlexpr| transientHashNativeVector([$values,*])) =>
-    lowerBytesOperation (lowerContext programName callPrefix env) stx .transientHashNativeVector values.getElems.toList
-  | `(nlexpr| transientHashValue($source)) => do
-    let value ← lowerAs (lowerContext programName callPrefix env) source .native
-    let (before, operands) ← match value.type with
-      | .unit => do
-        modify fun state => {state with requiresOutputViews := _root_.Bool.true}
-        pure (value.before ++ [.evaluate value.term], [])
-      | .scalar ty => do
-        if ty == .native then
-          liftM (rejectNominalFieldErasure source "transientHashValue" value)
-        unless (ScalarPolicy.validate ty.scalarKind).isOk do
-          throwErrorAt source "transientHashValue requires Native, Bool or UInt"
-        let operand := if ty == .native then value.term else .cast .native value.term
-        pure (value.before, [operand])
-      | .composite type => do
-        modify fun state => {state with requiresOutputViews := _root_.Bool.true}
-        let compiled ← match Types.compileType (← get).composites type with
-          | .ok result => pure result
-          | .error diagnostic => throwErrorAt source diagnostic.message
-        let (before, reference) ← match value.term with
-          | .ref _ => pure (value.before, value.term)
-          | _ => do
-            let binding ← freshIterationRef "hash-payload"
-            pure (value.before ++ [.bind binding value.type value.term],
-              Noctium.Helpers.Term.ref binding)
-        let operands ← match Helpers.Wire.transientHashOperands compiled reference with
-          | .ok result => pure result
-          | .error message => throwErrorAt source message
-        pure (before, operands)
-    pure {
-      value with
-      type := .scalar .native
-      term := .bytes .transientHashNativeVector operands
-      before
-    }
-  | `(nlexpr| hashToCurveValue($source)) => do
-    let value ← lowerExpr programName callPrefix env source
-    if let .unit := value.type then
-      throwErrorAt source "hashToCurveValue requires a checked FAB value"
-    return ← lowerFabHashToCurve source value.layoutType value
-  | `(nlexpr| persistentHashPoint($point)) =>
-    lowerBytesOperation (lowerContext programName callPrefix env) stx .persistentHashPoint [point]
-  | `(nlexpr| sha256($value)) => do
-    let value ← lowerExpr programName callPrefix env value
-    let .scalar (.bytes length) := value.type
-      | throwErrorAt stx "sha256 requires a fixed byte-string value"
-    let operation := Noctium.Helpers.BytesOp.sha256 length
-    let (_, result) ← match operation.signature 1 with
-      | .error message => throwErrorAt stx message
-      | .ok signature => pure signature
-    pure (mergeLowered (.scalar result) (.bytes operation [value.term]) [value])
-  | `(nlexpr| sha512($value)) => do
-    let value ← lowerExpr programName callPrefix env value
-    if let .composite type := value.type then
-      return ← lowerFabDigest stx .sha512 type value
-    let .scalar (.bytes length) := value.type
-      | throwErrorAt stx "sha512 requires fixed bytes or a checked FAB payload"
-    let operation := Noctium.Helpers.BytesOp.sha512 length
-    let (_, result) ← match operation.signature 1 with
-      | .error message => throwErrorAt stx message
-      | .ok signature => pure signature
-    pure (mergeLowered (.scalar result) (.bytes operation [value.term]) [value])
-  | `(nlexpr| keccak256($value)) => do
-    let value ← lowerExpr programName callPrefix env value
-    if let .composite type := value.type then
-      return ← lowerFabDigest stx .keccak256 type value
-    let operation ← match value.type with
-      | .scalar (.bytes length) => pure (Noctium.Helpers.BytesOp.keccak256 length)
-      | .scalar .native => pure (Noctium.Helpers.BytesOp.fabDigest .keccak256
-          (.tuple [.scalar .native]) [.native])
-      | .scalar (.foreign (.point .secp256k1)) => pure .keccak256Secp256k1Point
-      | .scalar (.foreign (.point _)) =>
-        throwErrorAt stx "keccak256 point overload supports Secp256k1Point"
-      | _ => throwErrorAt stx "keccak256 requires fixed bytes, Native, a checked FAB payload, or Secp256k1Point"
-    if value.type == .scalar .native then
-      liftM (rejectNominalFieldErasure stx "keccak256" value)
-    let (_, result) ← match operation.signature 1 with
-      | .error message => throwErrorAt stx message
-      | .ok signature => pure signature
-    pure (mergeLowered (.scalar result) (.bytes operation [value.term]) [value])
   | `(nlexpr| slice($source, $start:num, $stop:num)) => do
     let value ← lowerExpr programName callPrefix env source
     let first := start.getNat

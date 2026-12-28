@@ -190,12 +190,11 @@ private def walks : List Walk := [
       "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
       "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
       "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprHashToCurveValue(_)", "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)",
-      "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
-      "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
-      "ordinaryTupleProjectionSyntax", "readableEitherLeft", "readablePackBytes",
-      "readableSequenceSlice", "readableVector", "solidityEquality"] },
+      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
+      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
+      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
+      "nlexprWitness_(_)", "ordinaryTupleProjectionSyntax", "readableEitherLeft",
+      "readablePackBytes", "readableSequenceSlice", "readableVector", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `leafTrace
     default := "an undetermined leaf"
     handled := .allBut [
@@ -203,12 +202,11 @@ private def walks : List Walk := [
       "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDeserialize(Payload_,_)",
       "nlexprDo_Return_End", "nlexprEither(_,_,_)", "nlexprElementAt(_,_)", "nlexprEncode(_,_)",
       "nlexprEnumMember(_,_)", "nlexprEnumTag(_)", "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)",
-      "nlexprHashToCurveValue(_)", "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)",
-      "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
-      "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
-      "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
-      "readableEitherLeft", "readablePackBytes", "readableSequenceSlice", "readableVector",
-      "solidityEquality"] },
+      "nlexprMap([_],Fun_=>_)", "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1",
+      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})",
+      "nlexprRight(Payload_,_)", "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])",
+      "nlexprWitness_(_)", "readableEitherLeft", "readablePackBytes", "readableSequenceSlice",
+      "readableVector", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `hasPartialScalar
     default := "a total expression"
     handled := .allBut [
@@ -217,10 +215,9 @@ private def walks : List Walk := [
       "nlexprDecode(_,_)", "nlexprDefault(Payload_)", "nlexprDefault(_)",
       "nlexprDeserialize(Payload_,_)", "nlexprDo_Return_End", "nlexprEither(_,_,_)",
       "nlexprElementAt(_,_)", "nlexprEncode(_,_)", "nlexprEnumMember(_,_)", "nlexprEnumTag(_)",
-      "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)", "nlexprHashToCurveValue(_)",
-      "nlexprMap([_],Fun_=>_)", "nlexprNativeToken()", "nlexprNone(Payload_)", "nlexprNone(_)",
-      "nlexprNone(_)_1", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
-      "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)", "nlexprShieldedBurnKey()",
+      "nlexprField(_,_)", "nlexprFold(_,[_],Fun_=>_)", "nlexprMap([_],Fun_=>_)",
+      "nlexprNone(Payload_)", "nlexprNone(_)", "nlexprNone(_)_1", "nlexprPublicAddressContract(_)",
+      "nlexprPublicAddressUser(_)", "nlexprRecord(Payload_,{_})", "nlexprRight(Payload_,_)",
       "nlexprSome(_)", "nlexprTuple(_)", "nlexprVector(Payload_,[_])", "nlexprWitness_(_)",
       "nlexpr_", "ordinaryTupleProjectionSyntax", "readableEitherLeft", "readablePackBytes",
       "readableSequenceSlice", "readableVector", "solidityEquality"] },
@@ -229,11 +226,7 @@ private def walks : List Walk := [
     handled := .allBut [
       "infixSubtraction", "nlexprAssumeFreshOpening(_)", "nlexprCallCommitment(_,_,[_],[_])",
       "nlexprCallCommitment(_,_,_,[_],[_])", "nlexprCallCommitment(_,_,_,_,[_],[_])",
-      "nlexprCopyValue(_)", "nlexprHashToCurveFab(_,_,[_])", "nlexprKeccak256Fab(_,_,[_])",
-      "nlexprPersistentCommitFab(_,_,_,[_])", "nlexprPersistentHashFab(_,_,[_])",
-      "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)", "nlexprSha512Fab(_,_,[_])",
-      "nlexprShieldedBurnKey()", "nlexprShieldedIndexedNonce(_,_)", "nlexprShieldedOutputNonce(_)",
-      "nlexprTransientCommitFab(_,_,_,[_])", "nlexprTransientHashFab(_,_,[_])",
+      "nlexprCopyValue(_)", "nlexprPublicAddressContract(_)", "nlexprPublicAddressUser(_)",
       "ordinaryTupleProjectionSyntax", "solidityEquality"] },
   { category := `nlexpr, file := `Noctium.Frontend.Core, function := `circuitSourceExpression
     default := "handed to `expression`, or refused if it uses a nominal UInt"

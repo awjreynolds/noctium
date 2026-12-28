@@ -1,0 +1,219 @@
+import Noctium.AddressRole
+import Noctium.Frontend.Core.Expression.Shared
+import Noctium.Frontend.Surface.Hashes
+import Noctium.ShieldedBurn
+import Noctium.Wire
+
+namespace Noctium.Frontend.Core.Internal
+open Lean Elab Command Surface
+
+private abbrev Source := TSyntax `nlexpr
+private abbrev Checked := Ty × TSyntax `term
+
+private def bytesListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
+  | [] => `(([] : List (Noctium.Expr (Noctium.Ty.bytes 32))))
+  | value :: rest => do
+    let tail ← bytesListTerm rest
+    `($value :: $tail)
+
+private def typedListTerm : List (TSyntax `term) → CommandElabM (TSyntax `term)
+  | [] => `(([] : List (Sigma Noctium.Expr)))
+  | value :: rest => do
+    let tail ← typedListTerm rest
+    `($value :: $tail)
+
+private def nativeOperand (lower : Lower) (source : Source) : CommandElabM Checked := do
+  if let some numeral ← numeralAs? source .native then return (.native, numeral)
+  lower source
+
+private def typedLeaf (lower : Lower) (source : Source) : CommandElabM (TSyntax `term) := do
+  if let `(nlexpr| $number:num) := source then
+    throwErrorAt source
+      s!"a literal here needs its leaf type, for example cast(Native, {number.getNat})"
+  let (type, value) ← lower source
+  `(Sigma.mk $(← tyTerm type) $value)
+
+private def lowerKeccak (lower : Lower) (site value : Source) : CommandElabM Checked := do
+  let (type, value) ← lower value
+  match type with
+  | .bytes _ => pure (.bytes 32, ← `(Noctium.Expr.keccak256 $value))
+  | .native => do
+    let environment ← `(({} : Noctium.Types.CompositeEnv))
+    let nativeType ← tyTerm .native
+    let payloadType ← `(Noctium.Types.CompositeType.tuple
+      [Noctium.Types.CompositeType.scalar $nativeType])
+    let payloadValue ← `(Sigma.mk $nativeType $value)
+    let payloadValues ← typedListTerm [payloadValue]
+    pure (.bytes 32, ← `(Noctium.Expr.keccak256Fab $environment $payloadType $payloadValues))
+  | .foreign (.point .secp256k1) =>
+    pure (.bytes 32, ← `(Noctium.Expr.keccak256Secp256k1Point $value))
+  | .foreign (.point _) => throwErrorAt site "keccak256 point overload supports Secp256k1Point"
+  | _ => throwErrorAt site "keccak256 requires a Bytes, Native, or Secp256k1Point expression"
+
+private def lowerDigest (lower : Lower) (site : Source) (algorithm : Digest) (value : Source) :
+    CommandElabM Checked := do
+  let bytes := fun (name : String) => do
+    let (type, term) ← lower value
+    let .bytes _ := type | throwErrorAt site s!"{name} requires a Bytes expression"
+    pure term
+  match algorithm with
+  | .persistent =>
+    let (type, term) ← lower value
+    unless type == .bytes 32 do
+      throwErrorAt value s!"persistentHash32 expects Bytes32, found {
+        diagnosticType type}.\nhelp: Pass the 32-byte value you want to hash."
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHash32 $term))
+  | .sha256 => pure (.bytes 32, ← `(Noctium.Expr.sha256 $(← bytes "sha256")))
+  | .sha512 => pure (.bytes 64, ← `(Noctium.Expr.sha512 $(← bytes "sha512")))
+  | .keccak256 => lowerKeccak lower site value
+
+private def lowerVector (lower : Lower) (site : Source) (algorithm : VectorHash)
+    (sources : List Source) : CommandElabM Checked := do
+  match algorithm with
+  | .persistentBytes =>
+    let values ← sources.mapM fun source => do
+      let (type, value) ← lower source
+      unless type == .bytes 32 do
+        throwErrorAt value "persistentHashVector32 accepts only Bytes32 elements"
+      pure value
+    unless values.length ≥ 1 && values.length ≤ 32 do
+      throwErrorAt site "persistentHashVector32 requires 1 to 32 Bytes32 elements"
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHashVector32 $(← bytesListTerm values)))
+  | .persistentNative =>
+    let values ← sources.mapM fun source => do
+      let (type, value) ← nativeOperand lower source
+      unless type == .native do
+        throwErrorAt value "persistentHashNativeVector accepts only Native fields"
+      pure value
+    unless values.length ≥ 1 && values.length ≤ 32 do
+      throwErrorAt site "persistentHashNativeVector requires 1 to 32 Native fields"
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNativeVector $(← nativeExprListTerm values)))
+  | .transientNative =>
+    unless sources.length ≤ Types.maxCryptoOperands do
+      throwErrorAt site
+        s!"transient hash input count exceeds the maximum of {Types.maxCryptoOperands}"
+    let values ← sources.mapM fun source => do
+      let (type, value) ← nativeOperand lower source
+      unless type == .native do
+        throwErrorAt source "transientHashNativeVector accepts only Native fields"
+      pure value
+    pure (.native, ← `(Noctium.Expr.transientHash $(← nativeExprListTerm values)))
+
+private def layoutTerms (environment type : Ident) :
+    CommandElabM (TSyntax `term × TSyntax `term) := do
+  let environment ← liftCoreM <| resolveGlobalConstNoOverload environment
+  let type ← liftCoreM <| resolveGlobalConstNoOverload type
+  pure (⟨mkIdent environment⟩, ⟨mkIdent type⟩)
+
+private def lowerTyped (lower : Lower) (site : Source) (algorithm : TypedHash)
+    (environment type : Ident) (sources : List Source) : CommandElabM Checked := do
+  let (environment, type) ← layoutTerms environment type
+  let limit := Types.defaultLimits.maxExpandedNodes
+  let filled := fun (name : String) =>
+    unless !sources.isEmpty && sources.length ≤ limit do
+      throwErrorAt site s!"{name} requires 1 to {limit} values"
+  let values := do typedListTerm (← sources.mapM (typedLeaf lower))
+  match algorithm with
+  | .persistent =>
+    unless sources.length ≤ limit do
+      throwErrorAt site s!"persistentHashFab accepts at most {limit} values"
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHashFab $environment $type $(← values)))
+  | .transient =>
+    unless sources.length ≤ Types.maxCryptoOperands do
+      throwErrorAt site "transientHashFab accepts at most 1024 logical leaf values"
+    pure (.native, ← `(Noctium.Expr.transientHashFab $environment $type $(← values)))
+  | .toCurve =>
+    filled "hashToCurveFab"
+    pure (.jubjubPoint, ← `(Noctium.Expr.hashToCurveFab $environment $type $(← values)))
+  | .sha512 =>
+    filled "sha512Fab"
+    pure (.bytes 64, ← `(Noctium.Expr.sha512Fab $environment $type $(← values)))
+  | .keccak256 =>
+    filled "keccak256Fab"
+    pure (.bytes 32, ← `(Noctium.Expr.keccak256Fab $environment $type $(← values)))
+
+private def lowerCommit (lower : Lower) (site : Source) (commitment : Commitment)
+    (layout : Ident × Ident) (opening : Source) (sources : List Source) :
+    CommandElabM Checked := do
+  let (environment, type) ← layoutTerms layout.1 layout.2
+  let (name, openingType) := match commitment with
+    | .persistent => ("persistentCommitFab", Ty.bytes 32)
+    | .transient => ("transientCommitFab", .native)
+  let opening ← lowerAs lower opening openingType
+  let limit := Types.defaultLimits.maxExpandedNodes
+  unless sources.length ≤ limit do
+    throwErrorAt site s!"{name} accepts at most {limit} values"
+  let values ← typedListTerm (← sources.mapM (typedLeaf lower))
+  match commitment with
+  | .persistent =>
+    pure (.bytes 32, ← `(Noctium.Expr.persistentCommitFab $environment $type $opening $values))
+  | .transient =>
+    pure (.native, ← `(Noctium.Expr.transientCommitFab $environment $type $opening $values))
+
+private def lowerPersistentPoint (lower : Lower) (value : Source) : CommandElabM Checked := do
+  let point ← lowerAs lower value .jubjubPoint
+  let x ← `(Noctium.Expr.jubjubCoordinate $point 0)
+  let y ← `(Noctium.Expr.jubjubCoordinate $point 1)
+  let values ← nativeExprListTerm [x, y]
+  pure (.bytes 32, ← `(Noctium.Expr.persistentHashNativeVector $values))
+
+private def lowerTransientValue (lower : Lower) (source : Source) : CommandElabM Checked := do
+  let (type, value) ← nativeOperand lower source
+  unless (ScalarPolicy.validate type.scalarKind).isOk do
+    throwErrorAt source "transientHashValue requires Native, Bool or UInt"
+  let value ← if type == .native then pure value
+    else `(Noctium.Expr.cast Noctium.Ty.native $value)
+  pure (.native, ← `(Noctium.Expr.transientHash [$value]))
+
+def lowerHash (lower : Lower) (site : TSyntax `nlexpr) :
+    Hash (TSyntax `nlexpr) → CommandElabM (Ty × TSyntax `term)
+  | .poseidon2 domain left right => do
+    let left ← lowerAs lower left .native
+    let right ← lowerAs lower right .native
+    pure (.native, ← `(Noctium.Expr.poseidon2 $domain $left $right))
+  | .digest algorithm value => lowerDigest lower site algorithm value
+  | .vector algorithm values => lowerVector lower site algorithm values
+  | .persistentNative value => do
+    let (type, value) ← nativeOperand lower value
+    unless type == .native do
+      throwErrorAt site "persistentHashNative requires a Native field expression"
+    pure (.bytes 32, ← `(Noctium.Expr.persistentHashNative $value))
+  | .persistentPoint value => lowerPersistentPoint lower value
+  | .transientValue value => lowerTransientValue lower value
+  | .valueToCurve _ => throwErrorAt site "unsupported Noctium expression"
+  | .typed algorithm environment type values =>
+    lowerTyped lower site algorithm environment type values
+  | .commit commitment environment type opening values =>
+    lowerCommit lower site commitment (environment, type) opening values
+  | .nativeToken => do lower (← nativeTokenSource)
+  | .tokenType domain address => do lower (← tokenTypeSource domain address)
+  | .outputNonce value => do
+    let value ← lowerAs lower value (.bytes 32)
+    pure (.bytes 32, ← `(Noctium.Wire.shieldedOutputNonce $value))
+  | .indexedNonce index nonce => do
+    let index ← lowerAs lower index (.uint (2 ^ 128 - 1))
+    let nonce ← lowerAs lower nonce (.bytes 32)
+    pure (.bytes 32, ← `(Noctium.Wire.shieldedIndexedNonce $index $nonce))
+  | .burnKey => do pure (.bytes 32, ← `(Noctium.shieldedBurnAddress.recipient))
+
+def hashMayFail (mayFail : TSyntax `nlexpr → _root_.Bool) : Hash (TSyntax `nlexpr) → _root_.Bool
+  | .digest _ value | .persistentNative value | .persistentPoint value | .transientValue value
+  | .outputNonce value => mayFail value
+  | .poseidon2 _ left right | .tokenType left right | .indexedNonce left right =>
+    mayFail left || mayFail right
+  | .vector _ values | .typed _ _ _ values => values.any mayFail
+  | .commit _ _ _ opening values => mayFail opening || values.any mayFail
+  | .valueToCurve _ | .nativeToken | .burnKey => Bool.false
+
+def hashTrace : Hash (TSyntax `nlexpr) → LeafTrace × Option Ty
+  | .digest .sha512 _ | .typed .sha512 .. => (.raw, some (.bytes 64))
+  | .digest .persistent _ | .digest .sha256 _ | .digest .keccak256 _
+  | .vector .persistentBytes _ | .vector .persistentNative _ | .persistentNative _
+  | .persistentPoint _ | .typed .persistent .. | .typed .keccak256 .. | .commit .persistent ..
+  | .nativeToken | .tokenType .. | .outputNonce _ | .indexedNonce .. => (.raw, some (.bytes 32))
+  | .poseidon2 .. | .vector .transientNative _ | .transientValue _ | .typed .transient ..
+  | .typed .toCurve .. | .commit .transient .. => (.raw, none)
+  | .valueToCurve _ => (.undetermined, none)
+  | .burnKey => (.ofRole (.nominal .zswapCoinPublicKey), some (.bytes 32))
+
+end Noctium.Frontend.Core.Internal
