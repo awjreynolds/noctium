@@ -2,7 +2,7 @@
 
 > Current qualification needs evidence from R11. See the [pending records](compatibility/pending-evidence.json) before using the historical results.
 
-Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [token guide](guide/README.md). To assess the guarantees, read [what is proved and what is trusted](designs/architecture.md#assurance-boundaries).
+Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [token guide](guide/README.md). To see the design, read [how the compiler works](compiler.md). To assess the guarantees, read [what is proved and what is trusted](designs/architecture.md#assurance-boundaries).
 
 [Proof-first roadmap](ROADMAP.md) · [Linux SDK results](development/typescript-sdk-replay.md#linux-qualification-results) · [Transaction recovery](development/big-bang-11-handoff.md) · [Contract upgrades](development/big-bang-12-handoff.md) · [Replay the mint proof](development/mint-proof.md)
 

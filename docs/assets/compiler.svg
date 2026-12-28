@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 924" role="img" aria-labelledby="title desc" font-family="Inter,system-ui,-apple-system,Segoe UI,sans-serif">
+<title id="title">The stages of the Noctium compiler and the evidence for each</title>
+<desc id="desc">Contract text becomes a typed contract, then an accepted and pruned contract. One path lowers its effects to a ledger plan and prints an .impact.json file. The other lowers its circuit to rows, removes repeated checks, and prints a .zkir file. A separate check compares the typed contract with the .zkir bytes. The Rust host takes both files to the Midnight prover and ledger.</desc>
+<defs><marker id="g" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#8d8aa5"/></marker><marker id="v" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#c3adff"/></marker></defs>
+<rect width="900" height="924" rx="14" fill="#11111b"/>
+<rect x="350" y="24" width="190" height="32" rx="16" fill="#1b1a29" stroke="#4a4760"/>
+<text x="445" y="45" font-size="15" fill="#d9d6ea" font-weight="400" text-anchor="middle">Contract text</text>
+<path d="M445 56V76" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="1" data-name="Elaborate" data-status="Tested">
+<rect x="325" y="80" width="240" height="52" rx="8" fill="#171622" stroke="#f2bf7a" stroke-width="1.5"/>
+<text x="445" y="102" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">1. Elaborate</text>
+<text x="445" y="121" font-size="13" fill="#f2bf7a" font-weight="400" text-anchor="middle">Tested</text>
+</g>
+<path d="M445 132V152" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<rect x="350" y="156" width="190" height="32" rx="16" fill="#1b1a29" stroke="#4a4760"/>
+<text x="445" y="177" font-size="15" fill="#d9d6ea" font-weight="400" text-anchor="middle">Typed contract</text>
+<path d="M445 188V208" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="2" data-name="Validate" data-status="Tested">
+<rect x="325" y="212" width="240" height="52" rx="8" fill="#171622" stroke="#f2bf7a" stroke-width="1.5"/>
+<text x="445" y="234" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">2. Validate</text>
+<text x="445" y="253" font-size="13" fill="#f2bf7a" font-weight="400" text-anchor="middle">Tested</text>
+</g>
+<path d="M445 264V284" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="3" data-name="Prune" data-status="Proved">
+<rect x="325" y="288" width="240" height="52" rx="8" fill="#171622" stroke="#6fd6c8" stroke-width="1.5"/>
+<text x="445" y="310" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">3. Prune</text>
+<text x="445" y="329" font-size="13" fill="#6fd6c8" font-weight="400" text-anchor="middle">Proved</text>
+</g>
+<path d="M445 340V360" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<rect x="350" y="364" width="190" height="32" rx="16" fill="#1b1a29" stroke="#4a4760"/>
+<text x="445" y="385" font-size="15" fill="#d9d6ea" font-weight="400" text-anchor="middle">Pruned contract</text>
+<path d="M445 396V416" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="5" data-name="Lower the circuit" data-status="Checked after">
+<rect x="325" y="420" width="240" height="52" rx="8" fill="#171622" stroke="#c3adff" stroke-width="1.5"/>
+<text x="445" y="442" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">5. Lower the circuit</text>
+<text x="445" y="461" font-size="13" fill="#c3adff" font-weight="400" text-anchor="middle">Checked after</text>
+</g>
+<path d="M540 380H755V416" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="4" data-name="Lower the effects" data-status="Tested">
+<rect x="635" y="420" width="240" height="52" rx="8" fill="#171622" stroke="#f2bf7a" stroke-width="1.5"/>
+<text x="755" y="442" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">4. Lower the effects</text>
+<text x="755" y="461" font-size="13" fill="#f2bf7a" font-weight="400" text-anchor="middle">Tested</text>
+</g>
+<path d="M445 472V492" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<rect x="350" y="496" width="190" height="32" rx="16" fill="#1b1a29" stroke="#4a4760"/>
+<text x="445" y="517" font-size="15" fill="#d9d6ea" font-weight="400" text-anchor="middle">Circuit rows</text>
+<path d="M755 472V492" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<rect x="660" y="496" width="190" height="32" rx="16" fill="#1b1a29" stroke="#4a4760"/>
+<text x="755" y="517" font-size="15" fill="#d9d6ea" font-weight="400" text-anchor="middle">Ledger plan</text>
+<path d="M660 512H544" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<text x="600.0" y="503" font-size="13" fill="#b0afc1" font-weight="400" text-anchor="middle">instructions</text>
+<path d="M445 528V548" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="6" data-name="Remove repeats" data-status="Proved">
+<rect x="325" y="552" width="240" height="52" rx="8" fill="#171622" stroke="#6fd6c8" stroke-width="1.5"/>
+<text x="445" y="574" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">6. Remove repeats</text>
+<text x="445" y="593" font-size="13" fill="#6fd6c8" font-weight="400" text-anchor="middle">Proved</text>
+</g>
+<path d="M755 528V628" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<path d="M445 604V628" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="7" data-name="Gate and print" data-status="Tested">
+<rect x="325" y="632" width="240" height="52" rx="8" fill="#171622" stroke="#f2bf7a" stroke-width="1.5"/>
+<text x="445" y="654" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">7. Gate and print</text>
+<text x="445" y="673" font-size="13" fill="#f2bf7a" font-weight="400" text-anchor="middle">Tested</text>
+</g>
+<g data-stage="8" data-name="Print" data-status="Tested">
+<rect x="635" y="632" width="240" height="52" rx="8" fill="#171622" stroke="#f2bf7a" stroke-width="1.5"/>
+<text x="755" y="654" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">8. Print</text>
+<text x="755" y="673" font-size="13" fill="#f2bf7a" font-weight="400" text-anchor="middle">Tested</text>
+</g>
+<path d="M445 684V704" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<rect x="350" y="708" width="190" height="32" rx="16" fill="#1b1a29" stroke="#4a4760"/>
+<text x="445" y="729" font-size="15" fill="#d9d6ea" font-weight="400" text-anchor="middle">.zkir file</text>
+<path d="M755 684V704" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<rect x="660" y="708" width="190" height="32" rx="16" fill="#1b1a29" stroke="#4a4760"/>
+<text x="755" y="729" font-size="15" fill="#d9d6ea" font-weight="400" text-anchor="middle">.impact.json file</text>
+<path d="M445 740V768" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<path d="M755 740V768" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="Host" data-name="Rust host" data-status="Tested">
+<rect x="325" y="772" width="550" height="52" rx="8" fill="#171622" stroke="#f2bf7a" stroke-width="1.5"/>
+<text x="600.0" y="794" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">Rust host</text>
+<text x="600.0" y="813" font-size="13" fill="#f2bf7a" font-weight="400" text-anchor="middle">Tested</text>
+</g>
+<path d="M600 824V844" fill="none" stroke="#8d8aa5" stroke-width="1.5" marker-end="url(#g)"/>
+<g data-stage="Midnight" data-name="Midnight prover and ledger" data-status="Assumed">
+<rect x="325" y="848" width="550" height="52" rx="8" fill="#171622" stroke="#a5a3b8" stroke-width="1.5"/>
+<text x="600.0" y="870" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">Midnight prover and ledger</text>
+<text x="600.0" y="889" font-size="13" fill="#a5a3b8" font-weight="400" text-anchor="middle">Assumed</text>
+</g>
+<path d="M350 172H130V656" fill="none" stroke="#c3adff" stroke-width="1.5" stroke-dasharray="5 5" marker-end="url(#v)"/>
+<path d="M350 724H244" fill="none" stroke="#c3adff" stroke-width="1.5" stroke-dasharray="5 5" marker-end="url(#v)"/>
+<rect x="20" y="660" width="220" height="128" rx="8" fill="#211a34" stroke="#c3adff" stroke-width="1.5" stroke-dasharray="5 5"/>
+<text x="130" y="685" font-size="15" fill="#f6f5fb" font-weight="600" text-anchor="middle">Whole-call check</text>
+<text x="130" y="706" font-size="14" fill="#d9d6ea" font-weight="400" text-anchor="middle">Compares the typed</text>
+<text x="130" y="727" font-size="14" fill="#d9d6ea" font-weight="400" text-anchor="middle">contract with the bytes.</text>
+<text x="130" y="748" font-size="14" fill="#c3adff" font-weight="400" text-anchor="middle">The compiler does</text>
+<text x="130" y="769" font-size="14" fill="#c3adff" font-weight="400" text-anchor="middle">not run it today.</text>
+<circle cx="640" cy="35" r="5" fill="#6fd6c8"/>
+<text x="653" y="40" font-size="13" fill="#6fd6c8" font-weight="600" text-anchor="start">Proved</text>
+<circle cx="640" cy="59" r="5" fill="#c3adff"/>
+<text x="653" y="64" font-size="13" fill="#c3adff" font-weight="600" text-anchor="start">Checked after</text>
+<circle cx="640" cy="83" r="5" fill="#f2bf7a"/>
+<text x="653" y="88" font-size="13" fill="#f2bf7a" font-weight="600" text-anchor="start">Tested</text>
+<circle cx="640" cy="107" r="5" fill="#a5a3b8"/>
+<text x="653" y="112" font-size="13" fill="#a5a3b8" font-weight="600" text-anchor="start">Assumed</text>
+</svg>

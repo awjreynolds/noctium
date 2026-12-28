@@ -2,7 +2,7 @@
   "sources": "7204ae4c580e35321c80632457f89650d1e1a2bc38ff6921f20889b3b157f301",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
-    "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
+    "docs/README.md": "ec8fccc9763fbc059af7d04bb52acf8dea2122736f1446cf70e0c4812c3ff7a2",
     "docs/ROADMAP.md": "fd436a6908306bca8b601d0ceee9e838b52dce4256236a22fed214328545fef7",
     "docs/agents/backlog-steward.md": "315b64cc61af86ea5d9f93bb914ebf34cf02cfb249b0648ddaa029b1e5edbbb8",
     "docs/agents/decision-brief.md": "cc944c81a6dbf05329aa106a4073854989729f7b77e903960d315baee64eb788",
