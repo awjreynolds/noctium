@@ -448,3 +448,19 @@ pub(crate) fn unsigned_arithmetic(
     result.validate()?;
     Ok(result)
 }
+
+#[test]
+fn shared_field_boundaries() {
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../tests/boundaries/field.json")).unwrap();
+    assert_eq!(cases.len(), 5);
+    for row in cases {
+        let text = row["text"].as_str().unwrap();
+        assert_eq!(row["decimal"], decimal(text).is_ok(), "{text}");
+        let value = canonical_field(text);
+        assert_eq!(row["field"], value.is_ok(), "{text}");
+        if let Ok(n) = value {
+            assert_eq!(crate::field_decimal(n), text);
+        }
+    }
+}

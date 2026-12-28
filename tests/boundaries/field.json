@@ -1,0 +1,7 @@
+[
+  {"text": "0", "decimal": true, "field": true},
+  {"text": "00", "decimal": false, "field": false},
+  {"text": "01", "decimal": false, "field": false},
+  {"text": "52435875175126190479447740508185965837690552500527637822603658699938581184512", "decimal": true, "field": true},
+  {"text": "52435875175126190479447740508185965837690552500527637822603658699938581184513", "decimal": true, "field": false}
+]
