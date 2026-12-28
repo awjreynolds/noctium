@@ -51,12 +51,12 @@ private def resolveContract (source : SourceContract) :
   return (contract, hosted)
 
 private def resolveCircuit (contracts : Array (Name × Contract)) (source : SourceCircuit) :
-    Except Refusal Circuit := do
+    Except Refusal ResolvedCircuit := do
   if let some (program, exportName) := source.program? then
     discard <| located <| ComponentDisclosure.checkProgram program exportName
-  if let some text := source.specialization? then
-    if let .error message := Helpers.Specialization.parseSignatureArtifactText text then
-      throw <| .plain s!"invalid generic specialization signature artifact: {message}"
+  let specialization? ← source.specialization?.mapM fun text =>
+    orRefuse "invalid generic specialization signature artifact: " <|
+      Helpers.Specialization.parseSignatureArtifactText text
   let circuit ← match source.value with
     | .evaluated circuit => pure circuit
     | .contractEntry =>
@@ -68,7 +68,16 @@ private def resolveCircuit (contracts : Array (Name × Contract)) (source : Sour
   if source.imported && circuit.name != source.name.toString then
     throw <| .plain s!"registered circuit identity does not match declaration '{source.name}'"
   located <| Disclosure.circuit circuit
-  return circuit
+  let {name, inputViews, ..} := source
+  return {name, circuit, inputViews, specialization?}
+
+private def withRelation (witnesses : Array (SourceWitness × Witness.Compiled))
+    (item : ResolvedCircuit) : ResolvedCircuit :=
+  match witnesses.find? (·.1.circuit.toString == item.circuit.name) with
+  | none => item
+  | some (_, compiled) =>
+    let relation? := (compiled.binding.getObjVal? "nativeRelation").toOption
+    {item with circuit := compiled.circuit, relation?}
 
 private def checkStem (text : String) : Except Refusal Unit := do
   if text.contains '/' || text.contains '\\' || (text.splitOn "..").length > 1 then
@@ -94,9 +103,7 @@ def resolve (source : Source) : Except Refusal Resolved := do
     let (contract, entries) ← resolveContract item
     contracts := contracts.push (item.name, contract)
     hosted := hosted ++ entries
-  let circuits ← source.circuits.mapM fun item => do
-    let {name, inputViews, ..} := item
-    return {name, circuit := ← resolveCircuit contracts item, inputViews}
+  let circuits ← source.circuits.mapM (resolveCircuit contracts)
   for (_, migration) in source.migrations do
     located <| migration.validate Capabilities.source
   if circuits.isEmpty && source.controls.isEmpty && source.migrations.isEmpty then
@@ -105,6 +112,7 @@ def resolve (source : Source) : Except Refusal Resolved := do
   let witnesses ← source.witnesses.mapM fun item => do
     return (item, ← located <| Witness.compile item.program item.exportName
       item.circuit.toString item.outputName shippedRewrites)
+  let circuits := circuits.map (withRelation witnesses)
   let {migrations, controls, ..} := source
   let resolved := {circuits, contracts, migrations, controls, hosted, witnesses}
   if let some name := nonAsciiOutput? source resolved then

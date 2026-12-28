@@ -1,6 +1,7 @@
 import Noctium.Frontend
 import Noctium.Compile.Entry
 import Noctium.Compile.Resolve
+import Noctium.Compile.Standalone
 import Noctium.Backend.PlanJson
 import Noctium.Backend.Migration
 import Noctium.Backend.KeyGeneration
@@ -20,13 +21,6 @@ open Compile (Resolved Source SourceCircuit SourceContract SourceEntry SourceWit
 private def accepted : Except Compile.Refusal α → CommandElabM α
   | .ok value => pure value
   | .error refusal => throwError refusal.text
-
-private def failDiagnostic (diagnostic : Diagnostic) : CommandElabM α :=
-  accepted (.error (.located diagnostic))
-
-private def requireKeyGeneration (span : SourceSpan) (relation : Json) : CommandElabM Unit := do
-  if let some message := Backend.KeyGeneration.refusalReason? relation then
-    failDiagnostic {span, message}
 
 /-- Rebuild module roots from their registered source constants for each
 compiler inspection. Generated declarations remain convenient names for users,
@@ -119,8 +113,9 @@ private unsafe def sourceCircuits (moduleOutputs : Array (Name × ModuleBuildOut
         else match moduleCircuit with
           | some fresh => pure (.evaluated fresh.circuit)
           | none => pure (.evaluated (← Evaluation.evalComplete Circuit ``Circuit name))
+      let fresh? := moduleCircuit.map fun fresh => (toJson fresh.signatureArtifact).pretty
       circuits := circuits.push
-        {name, value, imported, program?, specialization? := info.specializationArtifact?
+        {name, value, imported, program?, specialization? := fresh? <|> info.specializationArtifact?
          inputViews := info.aggregateInputs}
   return circuits
 
@@ -184,7 +179,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   let moduleOutputs ← unsafe rebuildModuleOutputs
   let source ← unsafe evaluatedSource moduleOutputs
   let resolved ← accepted (Compile.resolve source)
-  let {migrations, controls, witnesses, ..} := resolved
+  let {migrations, controls, ..} := resolved
   let circuits := resolved.circuits.map fun item => (item.name, item.circuit)
   let request : Compile.Request := {profile, roles, rust := rustBindings, typescript := typescriptBindings}
   if typescriptBindings && !migrations.isEmpty then
@@ -194,44 +189,11 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   let owners := if emit .ledger then resolved.owners else #[]
   let contracts := owners.map fun owner => (owner.name, owner.contract)
   -- Lower and validate the requested products before publishing files.
-  let mut lowered : Array (ArtifactRole × String × String) := #[]
-  let sourceEnv ← getEnv
-  let circuitInfos := circuitRegistry.getState sourceEnv
+  let standalone ← accepted (Compile.compileStandalone request resolved)
+  let mut lowered := standalone.files.map fun file => (file.role, file.path, file.content)
+  let mut witnessMetadata := standalone.witnessRows
+  let circuitInfos := circuitRegistry.getState (← getEnv)
   let controls := if emit .control then controls else #[]
-  let mut witnessMetadata : Array Json := #[]
-  for (name, plan) in controls do
-    lowered := lowered.push (.control, artifactName name ++ ".control.json", plan.pretty)
-  for (name, circuit) in (if emit .standalone then circuits else #[]) do
-    match Backend.Zkir.lowerCircuit circuit shippedRewrites with
-    | .error d => failDiagnostic d
-    | .ok json =>
-      requireKeyGeneration circuit.span json
-      lowered := lowered.push (.standalone, artifactName name ++ ".zkir", json.pretty)
-  for (name, _) in (if emit .specialization then circuits else #[]) do
-    let some info := circuitRegistry.getState (← getEnv) |>.find? (·.declName == name)
-      | throwError "missing circuit registry entry for '{name}'"
-    if let some fresh := moduleCircuitFor moduleOutputs name then
-      lowered := lowered.push (.specialization, artifactName name ++ ".specialization.json",
-        (Lean.toJson fresh.signatureArtifact).pretty)
-    else if let some text := info.specializationArtifact? then
-      let artifact ← match Helpers.Specialization.parseSignatureArtifactText text with
-        | .ok artifact => pure artifact
-        | .error message => throwError "invalid generic specialization signature artifact: {message}"
-      lowered := lowered.push (.specialization, artifactName name ++ ".specialization.json", (Lean.toJson artifact).pretty)
-  for (item, compiled) in witnesses do
-    let witnessPrefix := artifactName item.circuit
-    if emit .witness && emit .standalone then
-      lowered := lowered.push (.witness, witnessPrefix ++ ".witness.json", compiled.binding.compress)
-      lowered := lowered.push (.witness, witnessPrefix ++ ".witness.control.json", compiled.plan.pretty)
-      witnessMetadata := witnessMetadata.push (Json.mkObj [("circuit", toJson item.circuit.toString),
-        ("bindingFile", toJson (witnessPrefix ++ ".witness.json")), ("controlFile", toJson (witnessPrefix ++ ".witness.control.json")),
-        ("target", toJson ("standalone" : String)), ("nativeWitnessQualified", toJson Bool.false)])
-    if emit .observations then
-      if let some text := item.observation? then
-        let observation ← match Json.parse text with
-          | .ok value => pure value
-          | .error message => throwError "invalid source observation artifact: {message}"
-        lowered := lowered.push (.observations, witnessPrefix ++ ".observations.json", observation.pretty)
   for owner in owners do
     for stored in owner.contract.entrypoints do
       let item ← accepted (Compile.entrySource request resolved owner stored)

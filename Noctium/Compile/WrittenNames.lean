@@ -1,10 +1,11 @@
 import Noctium.AsciiNames
 import Noctium.Backend.PlanJson
 import Noctium.Compile.Source
+import Noctium.Helpers.Specialization
 import Noctium.Witness
 
 namespace Noctium.Compile
-open Lean (Json Name)
+open Lean (Json Name toJson)
 open Compiler (circuitSchemaJson constructorJson guardedEffectJson inputViewsJson nativePlanJson
   stateJson)
 
@@ -17,6 +18,8 @@ structure ResolvedCircuit where
   name : Name
   circuit : Circuit
   inputViews : List CallInputView
+  specialization? : Option Helpers.Specialization.SignatureArtifact := none
+  relation? : Option Json := none
 
 structure Resolved where
   circuits : Array ResolvedCircuit
@@ -53,8 +56,8 @@ def nonAsciiOutput? (source : Source) (resolved : Resolved) : Option String :=
   let documents :=
     resolved.controls.toList.map (·.2) ++ witnesses.map (·.plan) ++
     source.witnesses.toList.filterMap (·.observation?.map textDocument) ++
-    source.circuits.toList.filterMap (·.specialization?.map textDocument) ++
-    resolved.circuits.toList.map (fun {name, circuit, inputViews} =>
+    resolved.circuits.toList.filterMap (·.specialization?.map toJson) ++
+    resolved.circuits.toList.map (fun {name, circuit, inputViews, ..} =>
       circuitSchemaJson name circuit (inputViews := inputViews)) ++
     contracts.flatMap (fun (name, contract) => contractDocuments name contract) ++
     resolved.migrations.toList.flatMap fun (_, migration) =>

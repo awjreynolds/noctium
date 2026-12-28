@@ -1,3 +1,4 @@
+import Noctium.Backend.KeyGeneration
 import Noctium.IR
 
 namespace Noctium.Compile
@@ -13,5 +14,12 @@ def Refusal.text : Refusal → String
 
 def located (result : Except Diagnostic α) : Except Refusal α :=
   result.mapError .located
+
+def checkKeyGeneration (span : SourceSpan) (relation : Lean.Json) : Except Refusal Unit := do
+  if let some message := Backend.KeyGeneration.refusalReason? relation then
+    throw <| .located {span, message}
+
+def orRefuse (context : String) (result : Except String α) : Except Refusal α :=
+  result.mapError fun message => .plain (context ++ message)
 
 end Noctium.Compile

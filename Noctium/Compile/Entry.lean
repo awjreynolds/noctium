@@ -1,4 +1,3 @@
-import Noctium.Backend.KeyGeneration
 import Noctium.Backend.Migration
 import Noctium.Backend.PlanJson
 import Noctium.Compile.Refusal
@@ -59,13 +58,6 @@ def entrySource (request : Request) (resolved : Resolved) (owner : Owner) (store
 structure EntryOutput where
   files : Array File
   witnessRow? : Option Json := none
-
-def checkKeyGeneration (span : SourceSpan) (relation : Json) : Except Refusal Unit := do
-  if let some message := Backend.KeyGeneration.refusalReason? relation then
-    throw <| .located {span, message}
-
-def orRefuse (context : String) (result : Except String α) : Except Refusal α :=
-  result.mapError fun message => .plain (context ++ message)
 
 private def lowerEntry (source : EntrySource) :
     Except Refusal (Backend.Impact.Plan × Json) := do
