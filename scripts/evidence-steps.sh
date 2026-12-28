@@ -387,7 +387,9 @@ case "$step" in
     python3 -B tests/check-private-claim-current.py --raw "$work/run"
     python3 -B tests/check-private-claim-restored.py --raw "$work/run" ;;
   R9d-Private-claim)
-    capture offline proof replay-private-claim-hosts --raw "$work/../R9d-deployment.current/run" --mode rust ;;
+    capture offline proof replay-private-claim-hosts --raw "$work/../R9d-deployment.current/run" --mode rust
+    python3 -B scripts/review_claim_workload.py "$work"
+    proof check-native-workload-evidence ;;
   R9d-receipts)
     require_input CLAIM_RUST CLAIM_RUST_SHA256 CLAIM_AUDITOR CLAIM_AUDITOR_SHA256
     state=$(cd "$work/.." && pwd -P)

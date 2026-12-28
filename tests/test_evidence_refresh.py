@@ -134,6 +134,48 @@ class NativeReview(unittest.TestCase):
 
 
 class EvidenceRefresh(unittest.TestCase):
+    def test_skipped_deployment_cannot_launch_the_claim_writer(self):
+        graph = {"R9d-deployment": node(), "R9d-Private-claim": node("R9d-deployment", light=True)}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="same"):
+            state = Path(tmp)
+            scheduler = RUN["Refresh"](graph, graph, "source", state, False, None)
+            scheduler.settle("R9d-deployment", ("SKIP", "same session", "-"))
+            scheduler.upstream["R9d-deployment"] = "key"
+            with patch.dict(SCOPE, STATE=state):
+                scheduler.advance()
+                self.assertNotIn("R9d-Private-claim", scheduler.ready)
+                self.assertEqual(scheduler.results["R9d-Private-claim"][0], "BLOCKED")
+                self.assertIn("rerun R9d-deployment", scheduler.results["R9d-Private-claim"][1])
+                with self.assertRaisesRegex(ValueError, "rerun R9d-deployment"):
+                    RUN["step_command"]("R9d-Private-claim", graph["R9d-Private-claim"], state,
+                                        state, scheduler.board)
+                self.assertFalse(list(state.iterdir()))
+
+    def test_claim_writer_rechecks_the_deployment_under_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp).resolve()
+            parent = state / "R9d-deployment.attempt"
+            parent.mkdir()
+            alias = state / "R9d-deployment.current"
+            alias.symlink_to(parent.name)
+            board = RUN["Board"]()
+            replay = "R9d-Private-claim"
+            step = node("R9d-deployment", light=True)
+            board.start(replay, step, RUN["git"]("rev-parse", "HEAD"))
+            paths = json.loads(RUN["GRAPH"].read_bytes())["R9d-deployment"]["outputs"]
+            passed = dict(work=parent.name, open=[], outputs=RUN["paths_digest"](paths))
+            board.writer_passes["R9d-deployment"] = passed
+            with patch.dict(SCOPE, STATE=state, changed=set), board.lock:
+                RUN["step_command"](replay, step, state, state, board)
+                for bad in (dict(passed, work="other"), dict(passed, open=["missing"]),
+                            dict(passed, outputs="changed"), None):
+                    if bad:
+                        board.writer_passes["R9d-deployment"] = bad
+                    else:
+                        del board.writer_passes["R9d-deployment"]
+                    with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "rerun R9d-deployment"):
+                        RUN["accept"](replay, step, "key", state, 1, (), board, board.head)
+
     def test_foundation_rejects_a_missing_pass_and_a_crossed_compiler(self):
         import review_foundation_profiles as profiles
         board = RUN["Board"]()
@@ -385,7 +427,11 @@ class EvidenceRefresh(unittest.TestCase):
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
         self.assertEqual(len(order), 77)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 732)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 734)
+        self.assertIn("R9d-Private-claim", graph["R6-a"]["after"])
+        self.assertEqual(graph["R9d-Private-claim"]["outputs"], [
+            "docs/development/private-claim-rust-offline.json", "docs/compatibility/zkir-feature-matrix.json",
+            "scripts/record-pins/claim-workload.json"])
         self.assertEqual(graph["R11"]["prepare"], ["docs/compatibility/native-220.json"])
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():

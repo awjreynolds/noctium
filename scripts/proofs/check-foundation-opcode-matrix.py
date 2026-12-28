@@ -27,7 +27,8 @@ MATRIX_TARGET = CURRENT
 PROFILE_PATH = ROOT / CURRENT.profile_path
 MATRIX_PATH = ROOT / "docs/compatibility/zkir-feature-matrix.json"
 PROFILE_SHA256 = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
-MATRIX_SHA256 = "65697b4e042524c6014d41f9f71a7a028cb5bfc74276e398fe75994d68a286a9"
+WORKLOAD = runpy.run_path(str(ROOT / "scripts/review_claim_workload.py"))
+MATRIX_SHA256 = WORKLOAD["pins"]()["matrix"]
 PROFILE_NAME = "foundation-source-v1"
 OPERATIONS = ("PrivateClaim.claim", "BoundedScalars.apply")
 OPERATION_FILES = {
@@ -153,6 +154,9 @@ def matrix_opcode_rows(matrix: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def pinned_matrix() -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     matrix_bytes, matrix = load_pinned(MATRIX_PATH, MATRIX_SHA256, "native_feature_matrix")
+    if MATRIX_SHA256 != WORKLOAD["BASE"]:
+        require(WORKLOAD["matrix_bytes"](matrix_bytes, matrix["evidenceRegister"]["E-NATIVE4-CLAIM"]["ledgerHeights"])
+                == matrix_bytes, "wrong_claim_workload_reference")
     validate_matrix_target(matrix)
     return matrix_opcode_rows(matrix), {
         "matrixContentSha256": digest(matrix_bytes),

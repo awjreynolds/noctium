@@ -32,13 +32,43 @@ class NativeWorkloadEvidenceTests(unittest.TestCase):
         self.assertFalse(report["fixtures"]["jubjub"]["ledger"])
         self.assertIn("does not qualify current source", report["scope"])
 
+    def test_only_the_rust_claim_reference_and_heights_change(self):
+        workload = CHECK["WORKLOAD"]
+        raw = CHECK["MATRIX_PATH"].read_bytes()
+        updated = workload["matrix_bytes"](raw, [71, 92])
+        matrix = json.loads(updated)
+        claim = matrix["evidenceRegister"]["E-NATIVE4-CLAIM"]
+        self.assertEqual(claim["ledgerHeights"], [71, 92])
+        self.assertEqual(claim["refs"][-1], workload["CURRENT"])
+        claim["proof"] = False
+        with self.assertRaisesRegex(ValueError, "changed matrix outside"):
+            workload["matrix_bytes"](workload["encoded"](matrix), [71, 92])
+
+    def test_rust_replay_is_bound_to_the_audited_deployment(self):
+        workload = CHECK["WORKLOAD"]
+        record = (ROOT / workload["RECORD"]).read_bytes()
+        report = json.loads((ROOT / workload["REPORT"]).read_bytes())
+
+        def validate():
+            return workload["validate"](report, json.loads(record), workload["digest"](record))
+
+        self.assertEqual(validate(), [row["height"] for row in json.loads(record)["audit"]["observations"]])
+        with patch.dict(report, deploymentSha256="0" * 64):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim evidence", validate)
+        with patch.dict(report["hosts"], other={}):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim evidence", validate)
+        with patch.dict(report["stateReplay"], finalStateSha256="0" * 64):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim state replay", validate)
+        with patch.dict(report["stateReplay"], nodeInvoked=True):
+            self.assertRaisesRegex(ValueError, "wrong Rust claim state replay", validate)
+
     def test_claim_record_circuit_and_obligations_are_bound(self):
         matrix, _ = inputs()
         CHECK["validate_claim"](matrix)
         claim = matrix["evidenceRegister"]["E-NATIVE4-CLAIM"]
         for field, value, error in (("zkirPin", "0" * 40, "claim_deployment_mismatch"),
                                     ("negativeEvidence", "The checker rejected the claim.", "claim_rejection_mismatch"),
-                                    ("ledgerHeights", [25, 29], "claim_deployment_mismatch"),
+                                    ("ledgerHeights", [claim["ledgerHeights"][0], claim["ledgerHeights"][1] + 1], "claim_deployment_mismatch"),
                                     ("opcodeCounts", {**claim["opcodeCounts"], "impact": 20}, "claim_opcode_mismatch"),
                                     ("refs", claim["refs"][:-1], "claim_citation_mismatch")):
             with self.subTest(field=field), patch.dict(claim, {field: value}):

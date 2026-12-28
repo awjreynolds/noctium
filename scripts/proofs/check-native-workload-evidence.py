@@ -39,7 +39,8 @@ def compatibility_reference(path: Path) -> str:
 
 
 CLAIM_PATH = "../../tests/private-claim-current.json"
-CLAIM_HOSTS = "../development/private-claim-hosts-all-2026-12-26.json"
+WORKLOAD = FOUNDATION["WORKLOAD"]
+CLAIM_HOSTS = WORKLOAD["CURRENT"]
 CLAIM_CIRCUIT = "../../runtime/tests/fixtures/issue65/PrivateClaim.claim.zkir"
 RAW_BOOL = "../../tests/zkir321/boolean-deserialization-contract.zkir"
 RAW_CASES = "../../tests/zkir321/boolean-cases.json"
@@ -381,7 +382,8 @@ def validate_claim(matrix: dict[str, Any], root: Path = ROOT) -> None:
     record = strict_object(evidence_file(root, CLAIM_PATH,
         PINS["claim_pins"](root)["private-claim-current"], "claim_record"), "claim_record")
     hosts = strict_object(evidence_file(root, CLAIM_HOSTS,
-        "1acb184d2a938ee383b9c5a7829dd00248c3e7932ccf5567bf4af4cdbb3da895", "claim_hosts"), "claim_hosts")
+        WORKLOAD["pins"](root)["report"], "claim_hosts"), "claim_hosts")
+    WORKLOAD["validate"](hosts, record, PINS["claim_pins"](root)["private-claim-current"])
     state = hosts["stateReplay"]
     require(hosts["deploymentSha256"] == record["deploymentSha256"]
             and state["negativeControls"] == 5 and state["replayRejected"] is True
@@ -459,6 +461,9 @@ def build_report(root: Path = ROOT) -> dict[str, Any]:
     _, profile = pinned_json(root / PROFILE_PATH.relative_to(ROOT), PROFILE_SHA256, "target_profile")
     matrix_bytes = (root / MATRIX_PATH.relative_to(ROOT)).read_bytes()
     matrix = strict_object(matrix_bytes, "native_feature_matrix")
+    require(digest(matrix_bytes) == WORKLOAD["pins"](root)["matrix"]
+            and WORKLOAD["matrix_bytes"](matrix_bytes, matrix["evidenceRegister"]["E-NATIVE4-CLAIM"]["ledgerHeights"])
+            == matrix_bytes, "claim_matrix_mismatch")
     profile_summary = validate_profile(profile, matrix)
     validate_claim(matrix, root)
     fixture_summary = validate_fixtures(matrix, root)

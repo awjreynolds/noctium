@@ -217,7 +217,17 @@ def reviewed_rows(board, work):
     (work / "reviews.tsv").write_bytes(data)
 
 
+def require_deployment(board):
+    deployment = board.writer_passes.get("R9d-deployment")
+    if (not deployment or deployment["open"]
+            or (STATE / "R9d-deployment.current").resolve() != STATE / deployment["work"]
+            or paths_digest(json.loads(GRAPH.read_bytes())["R9d-deployment"]["outputs"]) != deployment["outputs"]):
+        raise ValueError("rerun R9d-deployment before the claim replay")
+
+
 def step_command(name, node, helpers, work, board):
+    if name == "R9d-Private-claim":
+        require_deployment(board)
     outputs = [path for path in node["outputs"] if name != "R9b" or path != LIVE_PIN]
     command = ["bash", str(DRIVER), name, str(work), str(helpers), *outputs]
     if name == "R12":
@@ -265,6 +275,10 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         board.native_review = start_head, (work / "reviews.sha256").read_text().strip()
     if name == "R12" and board.native_review != (start_head, sha((work / "reviews.tsv").read_bytes())):
         raise ValueError("native review changed during rebind")
+    if name == "R9d-Private-claim":
+        from review_claim_workload import verify_result as verify_claim
+        require_deployment(board)
+        verify_claim(work, start_head, allowed)
     if name == "R6-a":
         from review_foundation_profiles import verify_result as verify_profiles
         verify_profiles(work, start_head, allowed, board.writer_passes["R9d-Bounded"])
@@ -429,6 +443,8 @@ class Refresh:
             return ("PLAN", why + ("; review required" if node.get("review") else ""), node.get("seconds", "-"))
         if missing:
             return "REVIEW", why, "-"
+        if name == "R9d-Private-claim" and "R9d-deployment" not in self.board.writer_passes:
+            return "BLOCKED", "rerun R9d-deployment before the claim replay", "-"
         self.ready[name] = key
         return None
 

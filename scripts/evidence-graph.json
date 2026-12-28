@@ -1299,8 +1299,16 @@
     "after": [
       "R9d-deployment"
     ],
-    "outputs": [],
-    "overlap": []
+    "outputs": [
+      "docs/development/private-claim-rust-offline.json",
+      "docs/compatibility/zkir-feature-matrix.json",
+      "scripts/record-pins/claim-workload.json"
+    ],
+    "exclusive": true,
+    "review": true,
+    "products": [
+      "offline"
+    ]
   },
   "R9d-receipts": {
     "after": [
@@ -1336,7 +1344,8 @@
     "after": [
       "R6-i5",
       "R6-a5",
-      "R9d-Bounded"
+      "R9d-Bounded",
+      "R9d-Private-claim"
     ],
     "outputs": [
       "scripts/record-pins/foundation-profiles.json"
@@ -1459,8 +1468,7 @@
     ],
     "outputs": [
       "docs/compatibility/compact-feature-matrix.json",
-      "scripts/record-pins/compact-register.json",
-      "docs/compatibility/zkir-feature-matrix.json"
+      "scripts/record-pins/compact-register.json"
     ],
     "light": true,
     "review": true
