@@ -1,6 +1,7 @@
 use super::super::syntax::{Block, Expr, ExprKind, Function, Stmt};
 use super::super::types::{Type, scalar_type};
-use crate::{ScalarType, Value, scalars};
+use crate::value::unsigned;
+use crate::{ScalarType, Value};
 use anyhow::{Result, bail, ensure};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -39,11 +40,11 @@ fn arithmetic(op: &str, ty: &Type, a: Value, b: Value) -> Result<Value> {
                 _ => a * b,
             }))
         }
-        ScalarType::UInt(m) => scalars::unsigned_arithmetic(
+        ScalarType::UInt(m) => unsigned::unsigned_arithmetic(
             match op {
-                "add" => scalars::UnsignedOp::Add,
-                "sub" => scalars::UnsignedOp::Sub,
-                _ => scalars::UnsignedOp::Mul,
+                "add" => unsigned::UnsignedOp::Add,
+                "sub" => unsigned::UnsignedOp::Sub,
+                _ => unsigned::UnsignedOp::Mul,
             },
             a,
             b,

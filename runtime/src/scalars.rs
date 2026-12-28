@@ -1,7 +1,9 @@
 //! ScalarPolicy.lean-compatible unsigned bounds and checked conversions.
+use crate::MODULUS;
+#[cfg(test)]
+use crate::canonical_field;
 use crate::foreign::ForeignType;
-use crate::{MODULUS, Value, canonical_field};
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, ensure};
 use base_crypto::fab::ValueAtom;
 use num_bigint::BigUint;
 
@@ -109,7 +111,7 @@ pub fn canonical_unsigned(text: &str, maximum: &BigUint) -> Result<BigUint> {
     ensure!(value <= *maximum, "unsigned value outside declared type");
     Ok(value)
 }
-fn maximum(text: &str) -> Result<BigUint> {
+pub(crate) fn maximum(text: &str) -> Result<BigUint> {
     let value = decimal(text)?;
     ensure!(value <= max_uint(), "unsigned type exceeds target maximum");
     Ok(value)
@@ -263,65 +265,6 @@ mod opaque_codec_tests {
             "opaque byte atom exceeds ledger limit",
         );
     }
-}
-pub(crate) fn unsigned_literal(bound: &str, value: &str) -> Result<Value> {
-    let maximum = maximum(bound)?;
-    let number = canonical_unsigned(value, &maximum)?;
-    Ok(Value::UInt { number, maximum })
-}
-pub(crate) enum UnsignedOp {
-    Add,
-    Sub,
-    Mul,
-}
-pub(crate) fn unsigned_arithmetic(
-    op: UnsignedOp,
-    left: Value,
-    right: Value,
-    bound: &str,
-) -> Result<Value> {
-    left.validate()?;
-    right.validate()?;
-    let (
-        Value::UInt {
-            number: a,
-            maximum: m,
-        },
-        Value::UInt {
-            number: b,
-            maximum: n,
-        },
-    ) = (left, right)
-    else {
-        bail!("unsigned arithmetic requires unsigned operands")
-    };
-    let inferred = match op {
-        UnsignedOp::Add => &m + &n,
-        UnsignedOp::Sub => m,
-        UnsignedOp::Mul => &m * &n,
-    };
-    ensure!(
-        inferred <= max_uint(),
-        "unsigned result type exceeds target maximum"
-    );
-    ensure!(
-        maximum(bound)? == inferred,
-        "unsigned result bound mismatch"
-    );
-    let number = match op {
-        UnsignedOp::Add => a + b,
-        UnsignedOp::Mul => a * b,
-        UnsignedOp::Sub => {
-            ensure!(a >= b, "unsigned subtraction underflow");
-            a - b
-        }
-    };
-    let result = Value::UInt {
-        number,
-        maximum: inferred,
-    };
-    result.validate()?;
-    Ok(result)
 }
 
 #[test]

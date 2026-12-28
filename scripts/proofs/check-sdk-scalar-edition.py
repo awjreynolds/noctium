@@ -82,6 +82,7 @@ SUPPLEMENT = (
     "runtime/src/stored_number_width_tests.rs",
     "runtime/src/value.rs",
     "runtime/src/value/encoding.rs",
+    "runtime/src/value/unsigned.rs",
     "runtime/Cargo.lock", "lean-toolchain",
 )
 

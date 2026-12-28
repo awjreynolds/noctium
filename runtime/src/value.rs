@@ -1,3 +1,4 @@
+pub(crate) mod unsigned;
 use crate::scalars::{MAX_OPAQUE_BYTES_LENGTH, binary_key_atom, opaque_string_atom};
 pub(crate) mod encoding;
 use crate::primitives::canonical_field;

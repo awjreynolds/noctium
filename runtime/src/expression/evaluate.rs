@@ -8,6 +8,7 @@ use crate::value::encoding::{
     aligned, aligned_bytes, aligned_curve, aligned_number, aligned_opaque_bytes,
     aligned_opaque_string,
 };
+use crate::value::unsigned;
 use crate::{ScalarType, aggregates, foreign, jubjub, scalars};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::AlignedValue;
@@ -335,13 +336,13 @@ impl std::fmt::Display for SubtractionGuard {
 
 pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
     let result = match expr {
-        Expr::Uint { maximum, value } => scalars::unsigned_literal(maximum, value)?,
+        Expr::Uint { maximum, value } => unsigned::unsigned_literal(maximum, value)?,
         Expr::Uadd {
             left,
             right,
             maximum,
-        } => scalars::unsigned_arithmetic(
-            scalars::UnsignedOp::Add,
+        } => unsigned::unsigned_arithmetic(
+            unsigned::UnsignedOp::Add,
             evaluate(left, env)?,
             evaluate(right, env)?,
             maximum,
@@ -350,8 +351,8 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             left,
             right,
             maximum,
-        } => scalars::unsigned_arithmetic(
-            scalars::UnsignedOp::Sub,
+        } => unsigned::unsigned_arithmetic(
+            unsigned::UnsignedOp::Sub,
             evaluate(left, env)?,
             evaluate(right, env)?,
             maximum,
@@ -368,8 +369,8 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             left,
             right,
             maximum,
-        } => scalars::unsigned_arithmetic(
-            scalars::UnsignedOp::Mul,
+        } => unsigned::unsigned_arithmetic(
+            unsigned::UnsignedOp::Mul,
             evaluate(left, env)?,
             evaluate(right, env)?,
             maximum,

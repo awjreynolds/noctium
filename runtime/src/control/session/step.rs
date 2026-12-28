@@ -14,7 +14,8 @@ use super::tracked::{
 };
 use super::{Pending, Phase, Session, TypedInvocation};
 use crate::host::private_json::wipe_json;
-use crate::{ScalarType, Value, canonical_field, host, scalars};
+use crate::value::unsigned;
+use crate::{ScalarType, Value, canonical_field, host};
 use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -275,11 +276,11 @@ impl Session {
                             _ => a * b,
                         })
                     }
-                    ScalarType::UInt(m) => scalars::unsigned_arithmetic(
+                    ScalarType::UInt(m) => unsigned::unsigned_arithmetic(
                         match op.as_str() {
-                            "add" => scalars::UnsignedOp::Add,
-                            "sub" => scalars::UnsignedOp::Sub,
-                            _ => scalars::UnsignedOp::Mul,
+                            "add" => unsigned::UnsignedOp::Add,
+                            "sub" => unsigned::UnsignedOp::Sub,
+                            _ => unsigned::UnsignedOp::Mul,
                         },
                         a,
                         b,
