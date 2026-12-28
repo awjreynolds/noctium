@@ -173,10 +173,18 @@ def bitCell (b : Bool) : Cell := ⟨[scalar 1], [bit b]⟩
 /-- A counter or a size: one atom of eight bytes. -/
 def countCell (n : Nat) : Cell := ⟨[scalar 8], [scalar n]⟩
 
-/-- An array position is a value of at most one byte. -/
-def Cell.position (c : Cell) : Option Nat := match c.limbs with
-  | [v] => if v.val < 256 then some v.val else none
+def Cell.number (c : Cell) (limit : Nat) : Option Nat :=
+  match c.tags with
+  | [_] =>
+    let n := (c.limbs.getLast?.map (·.val)).getD 0
+    if c.limbs.dropLast.all (fun x => x.val == 0) ∧ n < limit then some n else none
   | _ => none
+
+theorem number_one (tag v : Scalar) (limit : Nat) :
+    (Cell.mk [tag] [v]).number limit = if v.val < limit then some v.val else none := by
+  simp [Cell.number]
+
+def Cell.position (c : Cell) : Option Nat := c.number 256
 
 /-- A map returns null for a missing key. An array rejects a missing position. -/
 def child : Node → Cell → Option Node
@@ -294,6 +302,17 @@ theorem event_fits (kind : EventKind) (limbs : List Scalar) :
   unfold maxLogSize at limit
   omega
 
+def logItem (version kind : Nat) (data : Node) : Node :=
+  .array [.cell ⟨[scalar 4], [scalar version]⟩, .cell ⟨[scalar 1], [scalar kind]⟩, data]
+
+def logRecord (m : Machine) (rest : List (Bool × Node)) (a b c : Cell) : Option Machine :=
+  let size := 202 + a.logSize + b.logSize + c.logSize
+  match a.number (2 ^ 32), b.number 11 with
+  | some version, some kind =>
+    recordLog m rest (logItem version kind (.cell c)) c.logSize size
+  | _, _ =>
+    recordLog m rest (logItem 0 10 (.array [.cell a, .cell b, .cell c])) size size
+
 def Cell.branchSkip (count : Nat) : Cell → Nat
   | ⟨[_], [v]⟩ => if v.val = 0 then 0 else count
   | ⟨[_], limbs⟩ => if limbs.all (fun x => x.val == 0) then 0 else count
@@ -325,10 +344,8 @@ def perform (m : Machine) : Op → Option Machine
       { m with stack := (true, .cell ⟨[scalar 1], [scalar code]⟩) :: rest }
     | _ => none
   | .new => match m.stack with
-    | (_, .cell ⟨[_], [v]⟩) :: rest =>
-      (freshNode v.val).map fun n => { m with stack := (true, n) :: rest }
-    | (_, .cell ⟨[_], []⟩) :: rest =>
-      some { m with stack := (true, .cell ⟨[], []⟩) :: rest }
+    | (_, .cell c) :: rest =>
+      (c.position.bind freshNode).map fun n => { m with stack := (true, n) :: rest }
     | _ => none
   | .member => match m.stack with
     | (_, .cell k) :: (_, .map entries) :: rest =>
@@ -347,10 +364,10 @@ def perform (m : Machine) : Op → Option Machine
       else none
     | _ => none
   | .less => match m.stack with
-    | (_, .cell ⟨_, [b]⟩) :: (_, .cell ⟨_, [a]⟩) :: rest =>
-      if a.val < 2 ^ 64 ∧ b.val < 2 ^ 64 then
-        some { m with stack := (true, .cell (bitCell (decide (a.val < b.val)))) :: rest }
-      else none
+    | (_, .cell b) :: (_, .cell a) :: rest => do
+      let x ← a.number (2 ^ 64)
+      let y ← b.number (2 ^ 64)
+      return { m with stack := (true, .cell (bitCell (decide (x < y)))) :: rest }
     | _ => none
   | .same => match m.stack with
     | (_, .cell a) :: (_, .cell b) :: rest =>
@@ -359,18 +376,18 @@ def perform (m : Machine) : Op → Option Machine
       else none
     | _ => none
   | .log => match m.stack with
-    | (_, v@(.array [.cell _, .cell _, .cell c])) :: rest =>
-      recordLog m rest v c.logSize c.recordSize
-    | (_, v@(.cell c)) :: rest => recordLog m rest v c.logSize c.logSize
-    | (_, .null) :: rest => some { m with stack := rest, events := m.events ++ [.null] }
+    | (_, .array [.cell a, .cell b, .cell c]) :: rest => logRecord m rest a b c
+    | (_, .cell c) :: rest => recordLog m rest (logItem 0 10 (.cell c)) c.logSize c.logSize
+    | (_, .null) :: rest => some { m with stack := rest, events := m.events ++ [logItem 0 10 .null] }
     | _ => none
   | .push storage value => some { m with stack := (storage, value) :: m.stack }
   | .popeq c => match m.stack with
     | (_, .cell d) :: rest => if d = c then some { m with stack := rest } else none
     | _ => none
   | .bump subtract amount => match m.stack with
-    | (_, .cell ⟨_, [v]⟩) :: rest => (adjusted subtract v.val amount).map fun n =>
-      { m with stack := (true, .cell (countCell n)) :: rest }
+    | (_, .cell c) :: rest =>
+      ((c.number (2 ^ 64)).bind (adjusted subtract · amount)).map fun n =>
+        { m with stack := (true, .cell (countCell n)) :: rest }
     | _ => none
   | .index path keys => match m.stack with
     | x :: rest => (descend path keys x rest).map ({ m with stack := · })

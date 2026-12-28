@@ -438,7 +438,7 @@ theorem counterBound_agrees {keys : List PathKey} {bound : CounterBound}
     simp only [encodeTree, true_and, fits, ite_true, Option.some.injEq] at enc
     subst enc
     simp only [boundTree, count_value ready.modulus fits, result, Option.map_some, boundCount,
-      countCell, wide, at_, valid, small, and_self, ite_true]
+      countCell, number_one, Option.bind_eq_bind, Option.bind_some, wide, at_, valid, small, ite_true]
     cases bound with
     | raiseTo =>
       by_cases keep : t < count
@@ -481,7 +481,7 @@ theorem counterAdjust_agrees {keys : List PathKey} {subtract : _root_.Bool}
     simp only [encodeTree, true_and, fits, ite_true, Option.some.injEq] at enc
     subst enc
     simp only [bumpTree, count_value ready.modulus fits, result, Option.bind_some, bumpCount,
-      countCell, wide]
+      countCell, number_one, wide, small, ite_true]
     unfold_evaluator adjustCounter
     unfold adjusted
     cases subtract
@@ -704,7 +704,7 @@ theorem listPushFront_agrees {keys : List PathKey} {items : List LedgerFieldExpr
     have wide : (scalar entries.length).val = entries.length :=
       scalar_no_wrap _ (Nat.lt_trans most (by decide))
     unfold addHead pushTree
-    simp only [list_count node, Option.bind_some, bumpCount, countCell, wide, adjusted,
+    simp only [list_count node, Option.bind_some, bumpCount, countCell, number_one, wide, most, ite_true, adjusted,
       Bool.false_eq_true, ite_false]
     by_cases fits : entries.length < 2 ^ 64 - 1
     · have next : entries.length + 1 < 2 ^ 64 := by omega

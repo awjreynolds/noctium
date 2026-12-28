@@ -1017,8 +1017,8 @@ private theorem less_run {n : Nat} {strong : _root_.Bool} {limit a : Operand} {t
   change run [.less, .popeq ((bitSym a).read w)] ⟨(Bool.false, .cell ((countSym limit).read w)) ::
     (strong, .cell (countCell n)) :: stack, events, 0⟩ = _
   rw [run_cons]
-  simp only [step, perform, countCell, countSym, SymCell.read, Part.read, List.map_cons,
-    List.map_nil, wide, small, most, and_self, ite_true, Option.bind_some, at_]
+  simp only [step, perform, number_one, Option.bind_eq_bind, Option.pure_def, countCell, countSym, SymCell.read, Part.read, List.map_cons,
+    List.map_nil, wide, small, most, ite_true, Option.bind_some, at_]
   exact popeq_run
 
 theorem loadLess_agrees (ready : Ready ctx w steps decls Γ env state xs) {name dst : String}
@@ -1119,7 +1119,7 @@ private theorem time_run {before : _root_.Bool} {limit a : Operand} {t : Nat} {n
         rw [Option.ite_none_right_eq_some] at eq
         cases eq.2
         exact eq.1
-      simp only [countCell, wide small, at_, small, most, and_self, ite_true, Option.bind_some]
+      simp only [countCell, wide small, at_, small, most, number_one, Option.pure_def, ite_true, Option.bind_some]
       exact popeq_run
   · change run [.copy 2, .index Bool.false [atom 1 2],
       .push Bool.false (.cell ((countSym limit).read w)), .less, .popeq ((bitSym a).read w)] _ = _
@@ -1436,8 +1436,10 @@ theorem event_agrees (ready : Ready ctx w steps decls Γ env state xs) {kind : E
     rcases inside with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | inside
     iterate 11 exact fun flag => Bool.noConfusion flag
     exact fields_fine parts p inside
-  · simp only [Piece.ops, List.map_cons, List.map_nil, Sym.op, enc, holding, List.map_append,
-      run_cons, step, perform, Option.bind_some, recordLog, event_fits, ite_true]
+  · have header : (atom 1 kind.tag).number 11 = some kind.tag := by cases kind <;> decide
+    have version : (atom 4 1).number (2 ^ 32) = some 1 := by decide
+    simp only [Piece.ops, List.map_cons, List.map_nil, Sym.op, enc, holding, List.map_append,
+      run_cons, step, perform, Option.bind_some, logRecord, header, version, recordLog, event_fits, ite_true]
     rfl
 
 theorem require_agrees (ready : Ready ctx w steps decls Γ env state xs) {e : Expr .bool}
