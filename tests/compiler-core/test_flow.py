@@ -215,8 +215,8 @@ end
   entry pick from oversized entry "pick" end
 end''')
 
-    def test_module_witness_limit(self):
-        self.witness_limit("""def moduleSource : Specialization.Program := {
+    def module_witness(self):
+        return """def moduleSource : Specialization.Program := {
   base := {witnesses := oversized.witnesses}
   declarations := [{
     id := ⟨0, 0⟩, name := "pick"
@@ -234,7 +234,30 @@ def moduleRoot : Modules.Definition := {
   exports := [{name := "pick", target := .localMember 1}]}
 noctium_module from moduleRoot
 def moduleRequest : Modules.Request := {sourceName := `moduleRoot, arguments := []}
-noctium_module_contract ModuleLimit from moduleRequest""")
+noctium_module_contract ModuleLimit from moduleRequest"""
+
+    def test_module_witness_limit(self):
+        self.witness_limit(self.module_witness())
+
+    def test_an_imported_module_writes_its_witness_with_its_own_source(self):
+        owner = self.work / "Owner.lean"
+        body = (HERE / "WitnessLimit.lean").read_text() + self.module_witness()
+        owner.write_text(body.replace("1024", "1"))
+        built = self.run_command("lean", "-R", self.work, "-o", self.work / "Owner.olean", owner)
+        self.assertEqual(built.returncode, 0, built.stdout)
+        user = self.work / "User.lean"
+        user.write_text("import Owner\nopen scoped Noctium\n" + PLAIN)
+        for source in (owner, user):
+            output = self.work / source.stem
+            result = self.run_command(CLI, "compile", source, "--output", output)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            witnesses = sorted(path.name for path in output.glob("*.witness*.json"))
+            if source == owner:
+                self.assertIn("ModuleLimit.pick.witness.json", witnesses)
+                self.assertIn("ModuleLimit.pick.witness.control.json", witnesses)
+            else:
+                self.assertEqual(witnesses, [])
+
 
     def test_lean_guards(self):
         for name in ("HostedEntry", "Resolve", "AsciiNames"):
