@@ -11,6 +11,7 @@ structure SourceEntry where
 
 structure SourceWitness where
   circuit : Name
+  declaration : Name := circuit
   program : Helpers.Program
   exportName : String
   outputName : String := ""
@@ -21,6 +22,10 @@ structure SourceContract where
   contract : Contract
   entries : List SourceEntry := []
   constructorWitness? : Option SourceWitness := none
+  circuits : List (String × String) := []
+
+def SourceContract.declarationOf (source : SourceContract) (circuit : String) : String :=
+  (source.circuits.lookup circuit).getD circuit
 
 inductive SourceCircuitValue where
   | evaluated (circuit : Circuit)
@@ -46,5 +51,8 @@ structure Source where
   migrations : Array (Name × Migration) := #[]
   controls : Array (Name × Lean.Json) := #[]
   assertions : Array SourceAssertions := #[]
+
+def Source.declarationOf (source : Source) (contract : Name) (circuit : String) : String :=
+  (source.contracts.find? (·.name == contract)).elim circuit (·.declarationOf circuit)
 
 end Noctium.Compile

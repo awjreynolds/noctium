@@ -312,6 +312,51 @@ noctium_module_contract ModuleLimit from moduleRequest""")
                 self.assertEqual(binding["nativeRelation"], relation)
                 self.assertEqual(json.loads(control["binding"]), binding)
 
+    def test_a_witness_belongs_to_the_declaration_that_names_it(self):
+        text = (HERE / "WitnessDeclaration.lean").read_text()
+        written = {}
+        for name in ("pick", "other"):
+            source = self.work / "Declared.lean"
+            source.write_text(text.replace("noctium_circuit pick", f"noctium_circuit {name}")
+                              .replace("uses pick", f"uses {name}"))
+            output = self.work / f"declared-{name}"
+            result = self.run_command(CLI, "compile", source, "--output", output, "--bindings", "rust")
+            self.assertEqual(result.returncode, 0, result.stdout)
+            written[name] = {path.relative_to(output).as_posix(): path.read_text()
+                             for path in output.rglob("*") if path.is_file()}
+        alone = {path: text for path, text in written["other"].items()}
+        for path in ("Outer.put.impact.json", "noctium.json"):
+            document = json.loads(alone[path])
+            circuits = [document["circuit"]] if "circuit" in document else document["circuits"]
+            for item in circuits:
+                if item["name"] == "other":
+                    item["name"] = "pick"
+                    if item.get("file") == "other.zkir":
+                        item["file"] = "pick.zkir"
+            for contract in document.get("contracts", []):
+                for entry in contract["entrypoints"]:
+                    if entry["circuit"] == "other":
+                        entry["circuit"] = "pick"
+            for row in document.get("artifacts", []):
+                if row["file"] == "other.zkir":
+                    row["file"] = "pick.zkir"
+            alone[path] = document
+        alone["pick.zkir"] = alone.pop("other.zkir")
+        both = dict(written["pick"])
+        for path in ("Outer.put.impact.json", "noctium.json"):
+            both[path] = json.loads(both[path])
+        for document in (alone["noctium.json"], both["noctium.json"]):
+            for contract in document["contracts"]:
+                for entry in contract["entrypoints"]:
+                    if contract["name"] == "Outer":
+                        entry.pop("nativePlanSha256")
+        self.assertEqual(sorted(both), sorted(alone))
+        for path in both:
+            with self.subTest(path):
+                self.assertEqual(both[path], alone[path])
+        self.assertIn("Inner.run.witness.json", both)
+        self.assertNotIn("Outer.put.witness.json", both)
+
     def test_rows(self):
         output = self.work / "rows"
         result = self.run_command(CLI, "compile", "tests/compiler-core/Rows.lean", "--output", output)

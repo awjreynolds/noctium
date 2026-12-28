@@ -302,3 +302,37 @@ private def specializing (name : String) : Source :=
   {circuits := #[{plain {name := "plain"} with specialization? := some text}]}
 #guard (resolve (specializing "e")).isOk
 #guard refuses (specializing "é") outside
+
+private def moduleOwner : SourceContract :=
+  {name := `Owner, contract := {name := "Owner"}, circuits := [("pick", "Owner.inner.pick")]}
+#guard moduleOwner.declarationOf "pick" == "Owner.inner.pick"
+#guard moduleOwner.declarationOf "other" == "other"
+#guard ({contracts := #[moduleOwner]} : Source).declarationOf `Owner "pick" == "Owner.inner.pick"
+#guard ({contracts := #[moduleOwner]} : Source).declarationOf `Other "pick" == "pick"
+
+private def valued (name : String) (value : Nat) : Circuit :=
+  {name := "pick", outputs := [{name, ty := .native, value := .native value}]}
+private def beside (circuit : SourceCircuit) (item : SourceWitness := witness .native) : Source :=
+  {circuits := #[circuit], witnesses := #[item]}
+private def outputsOf (source : Source) : Option (List (List String × Bool)) :=
+  (resolve source).toOption.map fun resolved => resolved.circuits.toList.map fun item =>
+    (item.circuit.outputs.map (·.name), item.relation?.isSome)
+
+#guard refuses (beside (plain (valued "é" 7))) outside
+#guard outputsOf (beside (plain (valued "given" 7))) == some [(["given"], false)]
+#guard refuses (beside {name := `pick, value := .evaluated (valued "given" 7)})
+  "witness circuit 'pick' does not match its declaration"
+
+private def declaredPick : Circuit :=
+  match Witness.prepare (picker .native) "pick" "pick" with
+  | .ok prepared => prepared.circuit
+  | .error _ => {name := "none"}
+#guard outputsOf (beside {name := `pick, value := .evaluated declaredPick}) == some [(["result"], true)]
+#guard [{declaredPick with constraints := [.eq (ty := .native) (.native 1) (.native 1)]},
+    {declaredPick with inputs := declaredPick.inputs.modifyHead ({· with ty := .bool})}].all
+  fun changed => refuses (beside {name := `pick, value := .evaluated changed})
+    "witness circuit 'pick' does not match its declaration"
+#guard refuses (beside {name := `pick, value := .evaluated {declaredPick with name := "other"}})
+  "witness circuit 'pick' does not match its declaration"
+#guard outputsOf (beside {name := `inner, value := .evaluated declaredPick}
+  {witness .native with declaration := `inner}) == some [(["result"], true)]

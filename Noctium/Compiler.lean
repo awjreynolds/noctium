@@ -47,7 +47,7 @@ private def importedModuleCircuit (env : Environment) (name : Name) : _root_.Boo
   | _ => _root_.Bool.false
 
 private def importedWitnessCircuit (env : Environment) (name : Name) : _root_.Bool :=
-  (witnessRegistry.getState env).any (·.circuitName == name)
+  (witnessRegistry.getState env).any (·.declaration == name)
 
 private def moduleWitnessProgramFor (outputs : Array (Name × ModuleBuildOutput))
     (info : WitnessInfo) : Option Helpers.Program := do
@@ -68,8 +68,9 @@ private unsafe def sourceWitness (moduleOutputs : Array (Name × ModuleBuildOutp
   let program ← match moduleWitnessProgramFor moduleOutputs info with
     | some fresh => pure fresh
     | none => Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
-  let {circuitName, exportName, outputName, observationArtifact?, ..} := info
-  return {circuit := circuitName, program, exportName, outputName, observation? := observationArtifact?}
+  let {circuitName, declaration, exportName, outputName, observationArtifact?, ..} := info
+  return {circuit := circuitName, declaration, program, exportName, outputName
+          observation? := observationArtifact?}
 
 private unsafe def sourceContract (moduleOutputs : Array (Name × ModuleBuildOutput))
     (name : Name) : CommandElabM SourceContract := do
@@ -88,9 +89,11 @@ private unsafe def sourceContract (moduleOutputs : Array (Name × ModuleBuildOut
   let witnessInfo? := do
     let stored ← (← contract.constructor).witness
     (witnessRegistry.getState env).find? fun (info : WitnessInfo) =>
-      info.circuitName.toString == stored.circuit
+      info.declaration.toString == stored.circuit
   let constructorWitness? ← witnessInfo?.mapM (sourceWitness moduleOutputs)
-  return {name, contract, entries, constructorWitness?}
+  let circuits := contract.entrypoints.map fun stored =>
+    (stored.circuit.name, circuitDeclaration env name stored.circuit.name)
+  return {name, contract, entries, constructorWitness?, circuits}
 
 private unsafe def sourceCircuits (moduleOutputs : Array (Name × ModuleBuildOutput))
     (contracts : Array SourceContract) : CommandElabM (Array SourceCircuit) := do
@@ -125,7 +128,7 @@ private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOu
   let contracts ← ((contractRegistry.getState env).filter (!env.isImportedConst ·)).mapM
     (sourceContract moduleOutputs)
   let circuits ← sourceCircuits moduleOutputs contracts
-  let witnesses ← ((witnessRegistry.getState env).filter (!env.isImportedConst ·.circuitName)).mapM
+  let witnesses ← ((witnessRegistry.getState env).filter (!env.isImportedConst ·.declaration)).mapM
     (sourceWitness moduleOutputs)
   let migrations ← ((migrationRegistry.getState env).filter (!env.isImportedConst ·)).mapM
     fun name => return (name, ← Evaluation.evalComplete Migration ``Migration name)
@@ -153,7 +156,7 @@ private def reportDeclaration (stx : Syntax) : CommandElabM Unit := do
   let env ← getEnv
   let contracts ← (contractRegistry.getState env).filterM (declaredBy stx)
   let witnesses ← (witnessRegistry.getState env).filterM fun info => do
-    return contracts.any (·.isPrefixOf info.sourceName) || (← declaredBy stx info.circuitName)
+    return contracts.any (·.isPrefixOf info.sourceName) || (← declaredBy stx info.declaration)
   let mut results := #[]
   for info in witnesses do
     let source ← unsafe sourceWitness #[] info

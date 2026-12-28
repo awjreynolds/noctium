@@ -73,12 +73,13 @@ private def resolveCircuit (contracts : Array (Name × Contract)) (source : Sour
   return {name, circuit, inputViews, specialization?}
 
 private def withRelation (witnesses : Array (SourceWitness × Witness.Compiled))
-    (item : ResolvedCircuit) : ResolvedCircuit :=
-  match witnesses.find? (·.1.circuit.toString == item.circuit.name) with
-  | none => item
-  | some (_, compiled) =>
-    let relation? := (compiled.binding.getObjVal? "nativeRelation").toOption
-    {item with circuit := compiled.circuit, relation?}
+    (item : ResolvedCircuit) : Except Refusal ResolvedCircuit := do
+  let some (_, compiled) := witnesses.find? (·.1.declaration == item.name) | return item
+  let schema := fun circuit => Compiler.circuitSchemaJson item.name circuit
+  unless compiled.circuit.name == item.circuit.name &&
+      schema compiled.circuit == schema item.circuit do
+    throw <| .plain s!"witness circuit '{item.name}' does not match its declaration"
+  return {item with relation? := (compiled.binding.getObjVal? "nativeRelation").toOption}
 
 private def checkStem (text : String) : Except Refusal Unit := do
   if text.contains '/' || text.contains '\\' || (text.splitOn "..").length > 1 then
@@ -115,7 +116,7 @@ def resolve (source : Source) : Except Refusal Resolved := do
     throw <| .plain "source contains no Noctium circuit declarations"
   checkNames source circuits contracts
   let witnesses ← source.witnesses.mapM fun item => return (item, ← resolveWitness item)
-  let circuits := circuits.map (withRelation witnesses)
+  let circuits ← circuits.mapM (withRelation witnesses)
   let {migrations, controls, ..} := source
   let resolved := {circuits, contracts, migrations, controls, hosted, witnesses}
   if let some name := nonAsciiOutput? source resolved then

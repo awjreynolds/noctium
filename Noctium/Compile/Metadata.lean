@@ -59,7 +59,7 @@ private def entryRow (source : Source) (files : Array File) (owner : Name) (entr
     ("nativeCircuitFile", toJson circuitFile), ("nativePlanFile", toJson planFile),
     ("nativeCircuitQualified", toJson false), ("effects", toJson effects),
     ("nativePlanSha256", toJson plan), ("nativeCircuitSha256", toJson circuit)] ++
-    assertionFields source [(entry.circuit.name.toName, none), (owner, some entry.name)] ++
+    assertionFields source [((source.declarationOf owner entry.circuit.name).toName, none), (owner, some entry.name)] ++
     optional "callInputs" entry.callInputs.isEmpty (toJson entry.callInputs) ++
     optional "callInputViews" entry.callInputViews.isEmpty (inputViewsJson entry.callInputViews) ++
     optional "returns" entry.returns.isEmpty (toJson (entry.returns.map returnRow)) ++

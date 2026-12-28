@@ -738,8 +738,8 @@ private structure Hosted where
 private def privateName (key : String) : String :=
   String.intercalate "_" ((key.splitOn "/").drop 1 |>.map fun part => (part.splitOn ".").getLast!)
 
-private def hosted (circuit : Circuit) : CommandElabM Hosted := do
-  let some info := (witnessRegistry.getState (← getEnv)).find? (·.circuitName.toString == circuit.name)
+private def hosted (circuit : Circuit) (declaration : String) : CommandElabM Hosted := do
+  let some info := (witnessRegistry.getState (← getEnv)).find? (·.declaration.toString == declaration)
     | if circuit.privateOrigins.isEmpty then return {}
       else throwError "unsupported private state: {circuit.name}"
   let program ← unsafe Evaluation.evalComplete Helpers.Program ``Helpers.Program info.sourceName
@@ -785,7 +785,8 @@ elab "test_interface " source:ident : command => do
     let .scalar ty := p.type | throwError "unsupported constructor argument: {p.name}"
     return (p.name, ty)
   let (params, args) ← arguments parameters
-  let plans ← contract.entrypoints.mapM fun op => hosted op.circuit
+  let declared := fun (circuit : Circuit) => return circuitDeclaration (← getEnv) name circuit.name
+  let plans ← contract.entrypoints.mapM fun op => do hosted op.circuit (← declared op.circuit)
   let cells := (plans.flatMap (·.cells)).eraseDups
   let (walletParams, wallet) ← arguments cells (cells.map fun (key, _) => (key, privateName key))
   let deployParams := params ++ walletParams
@@ -813,7 +814,7 @@ elab "test_interface " source:ident : command => do
       let .ok msg := row.getObjValAs? String "message" | throwError "missing assertion message"
       guards := guards.push (← `(($(quote line), $(quote column), $(quote msg))))
     let mut constraints : Array Term := plan.assertions.toArray.map quote
-    for row in messages «entry».circuit.name.toName none do
+    for row in messages (← declared «entry».circuit).toName none do
       let .ok msg := row.getObjValAs? String "message" | throwError "missing assertion message"
       constraints := constraints.push (quote msg)
     elabCommand (← `(def $(field «entry».name):ident $params:bracketedBinder* : Action :=

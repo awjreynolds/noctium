@@ -38,21 +38,23 @@ def Resolved.owners (resolved : Resolved) : Array Owner :=
 def Resolved.selectedOwners (resolved : Resolved) (request : Request) : Array Owner :=
   if request.emits .ledger then resolved.owners else #[]
 
-private def entryWitness? (resolved : Resolved) (owner : Name) (entry : Entrypoint) :
+private def entryWitness? (resolved : Resolved) (owner : Name) (entry : Entrypoint)
+    (declaration : String) :
     Option Witness.Compiled :=
-  let standalone := resolved.witnesses.find? (·.1.circuit.toString == entry.circuit.name)
+  let standalone := resolved.witnesses.find? (·.1.declaration.toString == declaration)
   let hosted := resolved.hosted.find? fun item =>
     item.contract == owner && item.entrypoint == entry.name
   (standalone.map (·.2)).orElse fun _ => hosted.map (·.witness)
 
-def entrySource (request : Request) (resolved : Resolved) (owner : Owner) (stored : Entrypoint) :
-    Except Refusal EntrySource := do
+def entrySource (request : Request) (source : Source) (resolved : Resolved) (owner : Owner)
+    (stored : Entrypoint) : Except Refusal EntrySource := do
   let entrypoint := Passes.pruneEntrypoint stored
-  let witness? := entryWitness? resolved owner.name entrypoint
+  let declaration := source.declarationOf owner.name entrypoint.circuit.name
+  let witness? := entryWitness? resolved owner.name entrypoint declaration
   if witness?.isSome && !request.emits .witness then
     throw <| .plain s!"ledger entrypoint '{owner.name}.{entrypoint.name}' requires --emit witness"
-  let isWitness := resolved.witnesses.any (·.1.circuit.toString == entrypoint.circuit.name)
-  let circuit? := resolved.circuits.find? (·.name.toString == entrypoint.circuit.name)
+  let isWitness := resolved.witnesses.any (·.1.declaration.toString == declaration)
+  let circuit? := resolved.circuits.find? (·.name.toString == declaration)
   let inputViews := if isWitness then [] else (circuit?.map (·.inputViews)).getD []
   let {state, constructor, ..} := owner.contract
   return {owner := owner.name, state, constructor, entrypoint, migration? := owner.migration?
