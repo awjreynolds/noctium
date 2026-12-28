@@ -97,14 +97,14 @@ theorem nested_positioned {total : Nat} {plan nested : Plan} (large : rootSegmen
 theorem nested_groups_decode {ctx : EvalContext} {env : EvalEnv}
     (modulus : ctx.modulus = Field.modulus) {state : List StateDecl} {entry : Entrypoint} {plan : Plan}
     (limit : state.length ≤ 256) (lowered : lowerLedger state entry = .ok plan)
-    (bounded : ∀ op ∈ plan.operations, Bounded op) {group : List Scalar}
+    {group : List Scalar}
     (inside : group ∈ plan.fieldGroups) {words : List Nat}
     (evaluated : group.mapM (·.eval ctx env) = .ok words) :
     ∃ value, ∀ tail, instruction (words ++ tail) = some (value, tail) := by
   by_cases flat : state.length ≤ rootSegmentLength
-  · exact flat_root_groups_decode modulus flat lowered bounded inside evaluated
+  · exact flat_root_groups_decode modulus flat lowered inside evaluated
   · obtain ⟨base, logical, accepted⟩ := (lowerLedger_ok _ _ _).mp lowered
-    refine plan_groups_decode modulus (lowerLedger_operands lowered) ?_ bounded inside evaluated
+    refine plan_groups_decode modulus (lowerLedger_operands lowered) ?_ inside evaluated
     have nested : base.nestRoot state.length = .ok plan := by
       unfold nestPlan at accepted
       cases found : base.nestRoot state.length with

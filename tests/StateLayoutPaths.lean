@@ -229,4 +229,23 @@ private def logicalInsertBoundary : _root_.Bool :=
 
 #guard logicalInsertBoundary
 
+private def refusesSize (op : Impact.Op) : _root_.Bool :=
+  match Impact.Plan.checkOperands {operations := [.dup, op]} with
+  | .error message => message == "operation 1 stores a value of 2^32 or more bytes or fields"
+  | .ok _ => Bool.false
+
+private def wide (length : Nat) : Impact.Aligned := .bytes length (.ref "wide")
+private def wideRecord (length : Nat) : List LedgerFieldExpr :=
+  [.mk .native (.native 1), .mk (.bytes length) (.ref "wide")]
+
+#guard refusesSize (.push (wide (2 ^ 32)))
+#guard refusesSize (.popeq (wide (2 ^ 32)))
+#guard refusesSize (.mapIndex 0 (wide (2 ^ 32)))
+#guard refusesSize (.numberedInsert 0 [Impact.slotKey 1] (wide (2 ^ 32)) Bool.true)
+#guard refusesSize (.indexPath 0 Bool.true [Impact.slotKey 1, wide (2 ^ 32)])
+#guard refusesSize (.pushFields .null (wideRecord (2 ^ 32)))
+#guard refusesSize (.listPushFront 0 [] .null (wideRecord (2 ^ 32)))
+#guard (Impact.Op.push (wide (2 ^ 32 - 1))).sizesFit
+#guard (Impact.Op.pushFields .null (wideRecord (2 ^ 32 - 1))).sizesFit
+
 end StateLayoutPaths

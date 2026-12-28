@@ -123,19 +123,19 @@ theorem lower_positioned {state : List StateDecl} {entry : Entrypoint} {plan : P
 theorem plan_groups_decode {ctx : EvalContext} {env : EvalEnv} (modulus : ctx.modulus = Field.modulus)
     {plan : Plan} (checked : plan.checkOperands = .ok ())
     (positioned : ∀ op ∈ plan.operations, Positioned 256 op)
-    (bounded : ∀ op ∈ plan.operations, Bounded op) {group : List Scalar}
+    {group : List Scalar}
     (inside : group ∈ plan.fieldGroups) {words : List Nat}
     (evaluated : group.mapM (·.eval ctx env) = .ok words) :
     ∃ value, ∀ tail, instruction (words ++ tail) = some (value, tail) := by
   have present := Plan.groups_nonempty checked group inside
   obtain ⟨op, member, inside⟩ := List.mem_flatMap.mp inside
-  exact operation_decodes modulus op (placed_of (positioned op member) (bounded op member)) group inside
+  exact operation_decodes modulus op (placed_of (positioned op member) (bounded_of (Plan.sizes_fit checked op member))) group inside
     present words evaluated
 
 theorem flat_root_groups_decode {ctx : EvalContext} {env : EvalEnv}
     (modulus : ctx.modulus = Field.modulus) {state : List StateDecl} {entry : Entrypoint} {plan : Plan}
     (flat : state.length ≤ rootSegmentLength) (lowered : lowerLedger state entry = .ok plan)
-    (bounded : ∀ op ∈ plan.operations, Bounded op) {group : List Scalar}
+    {group : List Scalar}
     (inside : group ∈ plan.fieldGroups) {words : List Nat}
     (evaluated : group.mapM (·.eval ctx env) = .ok words) :
     ∃ value, ∀ tail, instruction (words ++ tail) = some (value, tail) := by
@@ -144,6 +144,6 @@ theorem flat_root_groups_decode {ctx : EvalContext} {env : EvalEnv}
   exact plan_groups_decode modulus (lowerLedger_operands lowered)
     (fun op member => let ⟨slot, height, narrow⟩ := lower_positioned limit logical op member
       ⟨fun number inside => Nat.lt_of_lt_of_le (slot number inside) limit, height, narrow⟩)
-    bounded inside evaluated
+    inside evaluated
 
 end Noctium.Verification.LedgerInstructionLowering

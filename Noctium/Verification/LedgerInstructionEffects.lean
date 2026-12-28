@@ -76,16 +76,16 @@ theorem slot_below (state : List StateDecl) (name : String) (message : String) :
   · exact yields_throw
 
 theorem free {limit : Nat} {op : Op} (noSlot : slots op = []) (noHeight : heights op = [])
-    (narrow : ∀ value ∈ cells op, Narrow value) : Positioned limit op :=
+    (narrow : ∀ value ∈ op.cells, Narrow value) : Positioned limit op :=
   ⟨noSlot ▸ List.forall_mem_nil _, noHeight ▸ List.forall_mem_nil _, narrow⟩
 
 theorem placed {limit slot : Nat} {op : Op} {keys : List Aligned} (oneSlot : slots op = [slot])
-    (noHeight : heights op = []) (some : cells op = keys) (below : slot < limit)
+    (noHeight : heights op = []) (some : op.cells = keys) (below : slot < limit)
     (narrow : ∀ value ∈ keys, Narrow value) : Positioned limit op :=
   ⟨oneSlot ▸ List.forall_mem_singleton.mpr below, noHeight ▸ List.forall_mem_nil _, some ▸ narrow⟩
 
 theorem rooted {limit slot height : Nat} {op : Op} {keys : List Aligned} (oneSlot : slots op = [slot])
-    (oneHeight : heights op = [height]) (some : cells op = keys) (below : slot < limit)
+    (oneHeight : heights op = [height]) (some : op.cells = keys) (below : slot < limit)
     (tall : TreeHeight height) (narrow : ∀ value ∈ keys, Narrow value) : Positioned limit op :=
   ⟨oneSlot ▸ List.forall_mem_singleton.mpr below, oneHeight ▸ List.forall_mem_singleton.mpr tall,
     some ▸ narrow⟩

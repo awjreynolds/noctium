@@ -1,4 +1,4 @@
-import Noctium.Backend.Impact.FieldGroups
+import Noctium.Backend.Impact.StoredSizes
 
 namespace Noctium.Backend.Impact
 
@@ -92,16 +92,28 @@ abbrev Plan.Aligned (plan : Plan) : Prop :=
   plan.activityGuards.isEmpty = Bool.true ∨ plan.activityGuards.length = plan.operations.length
 
 def Plan.checkOperands (plan : Plan) : Except String Unit :=
-  if plan.fieldGroups.all (fun group => !group.isEmpty) then .ok ()
+  if !plan.operations.all Op.sizesFit then
+    .error s!"operation {plan.operations.findIdx (!·.sizesFit)} stores a value of 2^32 or more bytes or fields"
+  else if plan.fieldGroups.all (fun group => !group.isEmpty) then .ok ()
   else .error s!"storage path at instruction {plan.fieldGroups.findIdx List.isEmpty} exceeds the native operand limit of 15"
+
+theorem Plan.sizes_fit {plan : Plan} (valid : plan.checkOperands = .ok ()) :
+    ∀ op ∈ plan.operations, op.sizesFit = true := by
+  unfold Plan.checkOperands at valid
+  split at valid
+  · cases valid
+  · rename_i all
+    exact List.all_eq_true.mp (by simpa using all)
 
 theorem Plan.groups_nonempty {plan : Plan} (valid : plan.checkOperands = .ok ()) :
     ∀ group ∈ plan.fieldGroups, group ≠ [] := by
   unfold Plan.checkOperands at valid
   split at valid
-  · rename_i all
-    simpa using List.all_eq_true.mp all
   · cases valid
+  · split at valid
+    · rename_i all
+      simpa using List.all_eq_true.mp all
+    · cases valid
 
 def jubjubScalarProjectionName (input : String) : String :=
   s!"_noctium_jubjub_scalar_{input}"

@@ -3,7 +3,7 @@ import Noctium.Verification.LedgerInstructionCells
 namespace Noctium.Verification.LedgerInstructionLayouts
 
 open LedgerInstruction LedgerInstructionCells EvaluatedBounds
-open Backend.Impact (Scalar Aligned Op alignedByteChunkCount ledgerFieldPayloads)
+open Backend.Impact (Scalar Aligned Op alignedByteChunkCount ledgerFieldPayloads ledgerFieldAtomCount)
 
 private def alignmentTag : Option Nat → Scalar
   | some width => .native width
@@ -18,17 +18,12 @@ private def recordTags : LedgerFieldExpr → List Scalar
   | .mk (.foreign kind) _ => kind.fieldWidths.map alignmentTag
   | .mk ty _ => [alignmentTag ty.storedWidth]
 
-private def atomCount : LedgerFieldExpr → Nat
-  | .mk .jubjubPoint _ => 2
-  | .mk (.foreign kind) _ => kind.encodedFieldCount
-  | _ => 1
-
 private def recordFields (values : List LedgerFieldExpr) : List Scalar :=
   if values.all (fun value => value.ty == .native) then
     let payload := values.flatMap ledgerFieldPayloads
     [.native payload.length] ++ List.replicate payload.length (.native (Field.modulus - 2)) ++ payload
   else
-    [.native (values.foldl (fun count value => count + atomCount value) 0)] ++
+    [.native (values.foldl (fun count value => count + ledgerFieldAtomCount value) 0)] ++
       values.flatMap recordTags ++ values.flatMap ledgerFieldPayloads
 
 private theorem record_group (schema : Lean.Json) (values : List LedgerFieldExpr) :
@@ -62,10 +57,10 @@ private def recordParts : LedgerFieldExpr → List Part
 private theorem parts_shape (value : LedgerFieldExpr) :
     (recordParts value).map (·.tag) = recordTags value ∧
       (recordParts value).flatMap (·.payload) = ledgerFieldPayloads value ∧
-      (recordParts value).length = atomCount value := by
+      (recordParts value).length = ledgerFieldAtomCount value := by
   obtain ⟨ty, value⟩ := value
   cases ty with
-  | bytes length => cases length <;> simp [recordParts, bytesPart, recordTags, ledgerFieldPayloads, atomCount]; rfl
+  | bytes length => cases length <;> simp [recordParts, bytesPart, recordTags, ledgerFieldPayloads, ledgerFieldAtomCount]; rfl
   | «foreign» kind => rcases kind with c | c | c <;> cases c <;> exact ⟨rfl, rfl, rfl⟩
   | _ => exact ⟨rfl, rfl, rfl⟩
 
@@ -177,7 +172,7 @@ private theorem record_part (modulus : ctx.modulus = Field.modulus) (value : Led
     exact field_part modulus _
 
 private theorem count_atoms (values : List LedgerFieldExpr) (start : Nat) :
-    values.foldl (fun count value => count + atomCount value) start =
+    values.foldl (fun count value => count + ledgerFieldAtomCount value) start =
       start + (values.flatMap recordParts).length := by
   induction values generalizing start with
   | nil => rfl
@@ -284,6 +279,21 @@ theorem aligned_reads (modulus : ctx.modulus = Field.modulus) (value : Aligned)
 
 def FittingRecord (values : List LedgerFieldExpr) : Prop :=
   (∀ value ∈ values, Sized value) ∧ atoms values < 2 ^ 32
+
+theorem record_fits {values : List LedgerFieldExpr}
+    (sized : ∀ value ∈ values, (match value with
+      | .mk (.bytes length) _ => decide (length < 2 ^ 32)
+      | _ => true) = true)
+    (count : values.foldl (fun count value => count + ledgerFieldAtomCount value) 0 < 2 ^ 32) :
+    FittingRecord values := by
+  refine ⟨fun value inside => ?_, ?_⟩
+  · have small := sized value inside
+    obtain ⟨ty, value⟩ := value
+    cases ty <;> first | trivial | exact (of_decide_eq_true small : _ < 2 ^ 32)
+  · have same := count_atoms values 0
+    rw [Nat.zero_add] at same
+    rw [same] at count
+    exact count
 
 def recordSequence (values : List LedgerFieldExpr) : List Scalar :=
   ((Op.popeqFields .null values).fieldGroups.headD []).tail
