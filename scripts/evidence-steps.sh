@@ -316,6 +316,7 @@ case "$step" in
     fi
     proof check-sdk-source-pins ;;
   R8)
+    [[ -z "${NOCTIUM_SCALAR_EDITION:-}" ]] || { echo "R8 cannot write a scalar edition" >&2; exit 1; }
     traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"
     python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
   R9d-ScalarWitness)

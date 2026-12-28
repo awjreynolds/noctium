@@ -492,20 +492,21 @@ class CollectingPass(unittest.TestCase):
                          for op in ("scalar", "pair")]
         review = ["sdk/typescript/test/scalar_review.py", "sdk/typescript/test/check-scalar-profile.py report",
                   "scripts/proofs/check-named-sdk-readbacks.py run/readbacks"]
+        registration = ("-m unittest tests.test_sdk_source_agreement tests.test_sdk_registration_receipt"
+                        "{} tests.test_sdk_elaboration_roles")
         retained = Counter([
             *registrations, *review, "tests/check-sdk-scalar-registration.py run/first",
             "-m unittest tests.test_sdk_pair_registration",
-            "-m unittest tests.test_sdk_registration_receipt.CommittedReceipt",
+            registration.format(""),
             "-m unittest tests.test_sdk_scalar_readback tests.test_sdk_constructor_conformance "
             "tests.test_sdk_inspect_readback tests.test_sdk_pair_readback tests.test_sdk_caller_readback",
         ])
-        for calls in (first, records, complete):
-            self.assertEqual(calls["-m unittest tests.test_sdk_source_agreement "
-                                   "tests.test_sdk_registration_receipt.RegistrationReceiptTest "
-                                   "tests.test_sdk_elaboration_roles"], 1)
+        self.assertEqual(first[registration.format(".RegistrationReceiptTest")], 1)
+        for mode in (records, complete):
+            self.assertEqual(mode[registration.format("")], 1)
         self.assertEqual(complete - first, retained + finality)
         self.assertEqual(first - complete, Counter([
-            early, *(call + " --produce" for call in registrations),
+            early, registration.format(".RegistrationReceiptTest"), *(call + " --produce" for call in registrations),
             *(call + " --first-pass" for call in review if "check-scalar-profile.py" not in call),
             "sdk/typescript/test/check-scalar-profile.py report --first-pass run/first",
             "scripts/proofs/write-sdk-readbacks.py run --first-pass", coverage + "--source-only " + policy,
@@ -517,8 +518,16 @@ class CollectingPass(unittest.TestCase):
         self.assertLessEqual({"R9d-Initializer", "R9d-Pairs", "R6-i4"}, set(graph["R6-i-first-pass"]["after"]))
         steps = (ROOT / "scripts/evidence-steps.sh").read_text()
         self.assertIn('bash "$P/replay-sdk-scalar.sh" "$work/report" --check-records ;;', steps.split("  R6-i)")[1].split("\n  R9d-Initializer)")[0])
-        self.assertEqual(steps.split("  R8)\n")[1].splitlines()[0].strip(),
-                         'traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"')
+        self.assertEqual('traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"',
+                      steps.split("  R8)\n")[1].split(";;")[0].splitlines()[1].strip())
+
+    def test_r8_refuses_an_edition_write_before_replay(self):
+        steps = (ROOT / "scripts/evidence-steps.sh").read_text()
+        guard = steps.split("  R8)\n")[1].split("traced sdk-operations")[0]
+        for value, expected in (("", 0), ("report", 1)):
+            result = subprocess.run(["bash", "-ec", guard], capture_output=True,
+                                    env={**os.environ, "NOCTIUM_SCALAR_EDITION": value})
+            self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_unsigned_record_producer_and_failed_fresh_emission_stop(self):
         for mode, failure in (("--produce-records", "scalar_review.py"),
