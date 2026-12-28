@@ -44,6 +44,7 @@ SUPPLEMENT = (
     "sdk/typescript/src/transaction-host.ts",
     "runtime/tests/witness_checker.rs", "runtime/src/lib.rs",
     "runtime/src/private_config_tests.rs",
+    "runtime/src/stored_number_width_tests.rs",
     "runtime/Cargo.lock", "lean-toolchain",
 )
 

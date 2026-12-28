@@ -113,6 +113,7 @@
   ["R6-i0", "runtime/src/control/value_wire.rs", "826a586cd3de6bb2a0bf905d7cc46d781a6d03e709c24f07da520b406c465a88", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/control/witness_artifacts.rs", "7dc25f4184e6d6ef8addf1ef3c21c79a893dfa1e56cd5a0c1a5d3f6f56b768cb", "scripts/proofs/check-sdk-pair-provider.py"],
   ["R6-i0", "runtime/src/private_config_tests.rs", "61fe953ee8bf8b10942965d95dd6d86403d7c1ad4aa6a46bcb68bd606ff2fbfe", "scripts/proofs/check-sdk-constructor-conformance.py"],
+  ["R6-i0", "runtime/src/stored_number_width_tests.rs", "bbe4a2309d3bff581ed080d3b600c085e6494d3ca7aebc893506e8ce87913f35", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/lib.rs", "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/native_ffi.rs", "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/tests/sdk_pair_cell.rs", "d7b703084793cb9254ce85c8ce80c0488ce7512de45b561b5fbc7cf424308f02", "scripts/proofs/check-sdk-pair-readback.py"],
