@@ -863,7 +863,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "66bb1a7aac99af69726c43892c21352ab0422e0c50827f2e3e93985ad59ac4c4"
+      "digest": "34fcaf80a717624a308397a6cddf74a0d4380ac8453d39664bd075d2df4f840f"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",

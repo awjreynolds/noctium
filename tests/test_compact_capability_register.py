@@ -65,6 +65,37 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("nonzero padding", result.stdout + result.stderr)
 
+    def test_contract_features_keep_their_source_cases(self):
+        rows = {row["id"]: row for row in self.original["features"]}
+        cases = {
+            "LANG-ORDER": "UIntOrder",
+            "LANG-ASSERT-MESSAGE": "UIntOrder",
+            "LANG-CONTRACT-CIRCUIT": "SourceFunctions",
+            "LANG-LEDGER-LOCAL": "LedgerLocals",
+            "LANG-LEDGER-LOOP": "LedgerLoops",
+            "STATE-ENUM": "EnumState",
+            "STATE-AGGREGATE": "AggregateState",
+            "STATE-DEFAULT": "ImplicitDefaults",
+            "STATE-CONSTRUCTOR-LOOP": "ConstructorLoops",
+            "STATE-CONSTRUCTOR-MERKLE": "ConstructorMerkle",
+            "CONTRACT-CALL-EXPRESSION": "ContractCaller",
+            "ADT-COUNTER-RAISETO": "CounterRaise",
+            "ADT-COUNTER-LOWERTO": "CounterLower",
+        }
+        evidence = {"C-" + key: f"tests/{name}.lean" for key, name in cases.items()}
+        methods = ("insert insertWithoutAdvancing lookup member remove size isEmpty read increment "
+                   "decrement raiseTo lowerTo lessThan resetToDefault")
+        for method in methods.split():
+            evidence["C-ADT-NUMBEREDSET-" + method.upper()] = "tests/NumberedMembers.lean"
+        evidence["C-ADT-NUMBEREDSET-ITERATOR"] = "runtime/src/collection_ffi.rs"
+        evidence["C-TOOL-SOURCE-MAP"] = "runtime/tests/control.rs"
+        for key, fixture in evidence.items():
+            with self.subTest(key=key):
+                row = rows[key]
+                self.assertIn(row["noctiumStatus"], {"subset", "same-results", "equivalent"})
+                self.assertIn(fixture, row["observedEvidence"])
+                self.assertNotEqual(row["compared"]["noctium"], "none")
+
     def test_default_matrix_passes(self):
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
