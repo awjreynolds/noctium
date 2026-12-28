@@ -1,6 +1,7 @@
 import tests.GuardedWitness
 import Noctium.Compiler
 import scripts.proofs.GuardedWitnessRecorder
+import Noctium.Witness.RecordReplay
 import proofs.GuardedWitnessJournal
 
 namespace Noctium.GuardedWitnessComparison

@@ -1,3 +1,7 @@
 {
-  "Noctium.Backend.Zkir": {"namespace": "Noctium.Backend.Zkir.Internal", "users": []}
+  "Noctium.Backend.Zkir": {"namespace": "Noctium.Backend.Zkir.Internal", "users": []},
+  "Noctium.Witness.Semantics": {
+    "namespace": "Noctium.Witness.Semantics.Internal",
+    "users": ["Noctium.Witness.RecordReplay"]
+  }
 }

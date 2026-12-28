@@ -1,4 +1,5 @@
 import proofs.SDKScalarElaboration
+import Noctium.Witness.RecordReplay
 import Lean
 
 /-! Execute the production ScalarWitness recorder on the successful byte path.

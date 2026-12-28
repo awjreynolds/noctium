@@ -72,7 +72,7 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | `Witness/RecordReplay` | An accepted recording and its replay agree | `Witness/Semantics`, both `Evaluator` |
 | `BoundaryExamples` | Runs with grants, refusals and failures | `Evaluator` |
 
-This departs from the cut with the fewest shared names, 78, which put unrelated lemmas together. A cut by subject shares about 125. They move to `Noctium.Witness.Semantics.Internal`, so no author sees them, and `internal-modules.json` admits one outside user, `Witness/RecordReplay`.
+This departs from the cut with the fewest shared names, 78, which put unrelated lemmas together. A cut by subject shares 121. They move to `Noctium.Witness.Semantics.Internal`, so no author sees them, and `internal-modules.json` admits one outside user, `Witness/RecordReplay`.
 
 ## Proposals for the other listed Lean files
 

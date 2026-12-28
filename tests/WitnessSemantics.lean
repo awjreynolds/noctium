@@ -1,4 +1,5 @@
-import Noctium.Witness.Semantics
+import Noctium.Witness.RecordReplay
+import Noctium.Witness.StageErasure
 
 open Noctium.Helpers
 open Noctium.Witness

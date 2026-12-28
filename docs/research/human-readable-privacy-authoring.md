@@ -232,7 +232,7 @@ Use the owned `WitnessExecution` → `WitnessProof` → `WitnessProvedCall` → 
 
 The lower-level `host.rs` accepted notification still trusts the host. Do not expose an application-friendly `commit(true)` wrapper around that seam. `docs/designs/private-state-lifecycle.md` describes an older transport package and understates later source stages, recovery and validated client support. Use `docs/development/typed-witnesses.md` plus current code for present integration behavior.
 
-The host's durable storage, atomic CAS and finality service remain assumptions. A source theorem about private stages does not prove a database write. `recordInvocation_replayInvocation_matches` and `validateCompleteInputMap_preserves_bindings` in `Noctium/Witness/Semantics.lean` cover admitted recording/replay and exact bindings under their stated validation/trace premises. They do not prove every compiler transformation or callback implementation.
+The host's durable storage, atomic CAS and finality service remain assumptions. A source theorem about private stages does not prove a database write. `recordInvocation_replayInvocation_matches` in `Noctium/Witness/RecordReplay.lean` and `validateCompleteInputMap_preserves_bindings` in `Noctium/Witness/Semantics/ReplayInputs.lean` cover admitted recording/replay and exact bindings under their stated validation/trace premises. They do not prove every compiler transformation or callback implementation.
 
 ## Public examples and historical evidence
 

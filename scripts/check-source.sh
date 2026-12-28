@@ -11,7 +11,8 @@ CDPATH='' cd -- "$(dirname -- "$0")/.."
 
 case "$1" in
   bounded-witness)
-    lake build Noctium.Witness.Semantics
+    lake build Noctium.Witness.StageErasure Noctium.Witness.RecordReplay \
+      Noctium.Witness.Semantics.BoundaryExamples
     lake env lean tests/WitnessSemantics.lean
     ;;
   readable-disclosure)
