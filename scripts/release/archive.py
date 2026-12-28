@@ -68,7 +68,7 @@ def program_version(content):
     offset, system = 32, (0, 0)
     for _ in range(commands):
         command, size = struct.unpack_from("<II", content, offset)
-        if command == BUILD_VERSION:
+        if command == BUILD_VERSION and struct.unpack_from("<I", content, offset + 8)[0] == 1:
             packed = struct.unpack_from("<I", content, offset + 12)[0]
             system = (packed >> 16, packed >> 8 & 0xFF)
             if packed & 0xFF:
@@ -78,11 +78,23 @@ def program_version(content):
 
 
 def archive_version(path):
-    listing = output("/usr/bin/otool", "-arch", "all", "-l", path.resolve())
-    versions = re.findall(r"^\s*platform 1\s+minos (\d+\.\d+(?:\.\d+)?)", listing, re.M)
-    if not versions:
-        raise PackError(f"{path} has no macOS build versions")
-    return max(tuple(map(int, version.split("."))) for version in versions)
+    listing = output("/usr/bin/otool", "-arch", "arm64", "-l", path.resolve())
+    members = re.split(rf"^{re.escape(str(path.resolve()))}(?:\(.*\))?:$", listing, flags=re.M)[1:]
+    if not members:
+        raise PackError(f"{path} has no macOS build version")
+    versions = []
+    for member in members:
+        found = re.findall(r"^\s*platform 1\s+minos (\d+\.\d+(?:\.\d+)?)", member, re.M)
+        if not found:
+            raise PackError(f"{path} has a member without a macOS build version")
+        versions.extend(tuple(map(int, version.split("."))) for version in found)
+    return max(versions)
+
+
+def link_problems(folder, links):
+    return [f"{path.relative_to(folder)} points outside the release" for path in links
+            if path.readlink().is_absolute() or not path.exists()
+            or not path.resolve().is_relative_to(folder.resolve())]
 
 
 def inspect(folder, private):
@@ -113,9 +125,7 @@ def inspect(folder, private):
             version = ".".join(map(str, needs))
             target = ".".join(map(str, TARGET))
             problems.append(f"{name} requires macOS {version}, target {target}")
-    for path in links:
-        if not path.resolve().is_relative_to(folder.resolve()) or not path.exists():
-            problems.append(f"{path.relative_to(folder)} points outside the release")
+    problems += link_problems(folder, links)
     problems += [f"{name} is missing" for name in (*PARTS, *PROGRAMS) if name not in digests]
     return TARGET, digests, problems
 
@@ -209,6 +219,8 @@ def write_lists(folder, digests):
 
 def write_archive(folder, archive, moment):
     """Write the archive with fixed order, owner, time and permissions."""
+    if problems := link_problems(folder, files(folder)[1]):
+        raise PackError("\n".join(problems))
     entries = [folder, *sorted(folder.rglob("*"))]
     for path in entries:
         if not path.is_symlink():
