@@ -6,15 +6,17 @@ import os
 from contextlib import redirect_stdout
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-runner = runpy.run_path(str(ROOT / "scripts/run-native-checks.py"))
+sys.path.insert(0, str(ROOT / "scripts"))
 import native_preflight as preflight
 
+runner = runpy.run_path(str(ROOT / "scripts/run-native-checks.py"))
 SCOPE = runner["main"].__globals__
 EMIT = {"env": {"DIR": {"tree": {"": {"emit": "tests/A.lean", "roles": []}}}}}
 
