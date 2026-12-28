@@ -26,9 +26,7 @@ theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     (mint_semantics_helper% runGuardedEffectStep) ctx
       env state approveWrite none =
       runEffectWithEnv ctx approveWrite env state := by
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
-  mint_unfold_semantics runGuardedActiveEffect
-  simp only [approveWrite, runEffectWithEnv, bind_pure_comp]
+  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) _ _ _ _
 
 /-- The guarded creation of an owner map and the conditional read of a past
 allowance both preserve the original pair of keys and the new ciphertexts. -/

@@ -44,14 +44,10 @@ def unguardedChecks (count : Nat) : _root_.Bool :=
 /-- These four forms only read or assert. The guarded
 evaluator takes the ordinary effect path when the corresponding guard is absent. -/
 private theorem key_action (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
-    (state : LedgerState) (kind : readCheck effect = _root_.Bool.true) :
+    (state : LedgerState) (_kind : readCheck effect = _root_.Bool.true) :
     (mint_semantics_helper% runGuardedEffectStep) ctx env state effect none =
       runEffectWithEnv ctx effect env state := by
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
-  mint_unfold_semantics runGuardedActiveEffect
-  cases effect <;> simp only [readCheck, _root_.Bool.false_eq_true] at kind
-  all_goals
-    simp [runEffectWithEnv, Bind.bind, Except.bind]
+  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) ctx env state effect
 
 private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × Nat))
     (step : KeyStep) (start finish : KeyFrame)

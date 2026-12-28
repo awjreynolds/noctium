@@ -461,8 +461,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
   cases effect
   case readCell | readMap | readPath =>
     cases want
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -489,8 +488,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     all_goals exact ⟨_, by simp [canonical_eq], rfl⟩
   case readMember | memberPath | mapIsEmpty =>
     cases want
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -499,8 +497,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     all_goals exact ⟨_, by simp [canonical_eq], rfl⟩
   case mapSize =>
     cases want
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [bind, Except.bind, pure, Except.pure]
     repeat' split
     all_goals intro ran
@@ -512,8 +509,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     exact ⟨n, by simp [canonical_eq, modulus, most, fits, wide], rfl⟩
   case blockTimeCompare =>
     cases want
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     unfold_evaluator blockTimeResult
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
@@ -539,8 +535,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     exact ⟨long, fun b inside => Nat.le_of_lt_succ (small b inside)⟩
   case listLength =>
     cases want
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -554,8 +549,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     exact ⟨entries.length, by simp [canonical_eq, modulus, most, fits, wide], rfl⟩
   case counterRead =>
     cases want
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -564,8 +558,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     exact ⟨_, counter_typed ‹_›, rfl⟩
   case «counterLessThan» =>
     cases want
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     unfold_evaluator counterLessThanValue
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]

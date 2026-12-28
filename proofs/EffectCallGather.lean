@@ -197,7 +197,7 @@ theorem act_readCompositePath {type : Types.CompositeType}
     result (act ctx env state (.readCompositePath name dst keys type fields)) =
       gathered ctx env state fields (recordAt root ks type) := by
   unfold act recordAt
-  unfold_evaluator runGuardedActiveEffect
+  unfold runEffectWithEnv
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
   cases (evaluator% treeLookup) root ks with
@@ -238,7 +238,7 @@ theorem act_listHead {type : Types.CompositeType}
     result (act ctx env state (.listHead name dst keys type fields)) =
       gathered ctx env state fields (headAt root ks) := by
   unfold act headAt
-  unfold_evaluator runGuardedActiveEffect
+  unfold runEffectWithEnv
   unfold_evaluator listPayloadAt
   simp only [at_, show (evaluator% evaluatePath) ctx env keys = _ from path,
     bind, Except.bind, pure, Except.pure]
@@ -273,8 +273,7 @@ theorem act_fields {effect : Effect} {out : EvalEnv × LedgerState}
     | some root => exact open_ (act_readCompositePath path at_)
     | none =>
       revert ran
-      unfold act
-      unfold_evaluator runGuardedActiveEffect
+      unfold act runEffectWithEnv
       simp only [at_, show (evaluator% evaluatePath) ctx env _ = _ from path, bind,
         Except.bind]
       exact nofun
@@ -285,8 +284,7 @@ theorem act_fields {effect : Effect} {out : EvalEnv × LedgerState}
     | some root => exact open_ (act_listHead path at_)
     | none =>
       revert ran
-      unfold act
-      unfold_evaluator runGuardedActiveEffect
+      unfold act runEffectWithEnv
       simp only [at_, show (evaluator% evaluatePath) ctx env _ = _ from path, bind,
         Except.bind]
       exact nofun

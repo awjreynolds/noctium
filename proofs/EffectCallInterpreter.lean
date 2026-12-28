@@ -48,20 +48,8 @@ def known : Effect → _root_.Bool
 
 /-- Both effect evaluators give an active effect the same result. -/
 private theorem act_direct (env : EvalEnv) (state : LedgerState) {effect : Effect}
-    (sup : known effect = Bool.true) : act ctx env state effect =
-      runEffectWithEnv ctx effect env state := by
-  have single : runEffectsWithEnv ctx [effect] env state >>= pure =
-      runEffectWithEnv ctx effect env state := by
-    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, Bind.bind, Except.bind]
-    cases runEffectWithEnv ctx effect env state <;> rfl
-  unfold known supported at sup
-  split at sup
-  rotate_left 4
-  split at sup <;> try contradiction
-  all_goals
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
-    first | rfl | exact single
+    (_sup : known effect = Bool.true) : act ctx env state effect =
+      runEffectWithEnv ctx effect env state := rfl
 
 /-- The evaluator for entrypoints without activity guards is the observed run. -/
 private theorem unguarded_observe

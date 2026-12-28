@@ -47,14 +47,9 @@ private def supportedGuardShape (effect : Effect) (guard : Option (Expr .bool)) 
 
 private theorem activeStep_same (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (effect : Effect)
-    (supported : accounted effect = Bool.true) :
+    (_supported : accounted effect = Bool.true) :
     (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect =
-      runEffectWithEnv ctx effect env state := by
-  cases effect <;> simp only [accounted, _root_.Bool.false_eq_true] at supported
-  all_goals
-    mint_unfold_semantics runGuardedActiveEffect
-    simp [runEffectWithEnv,
-      Bind.bind, Except.bind, Pure.pure, Except.pure]
+      runEffectWithEnv ctx effect env state := rfl
 
 private theorem guardedStep_same (ctx : EvalContext)
     (frame : Frame) (effect : Effect) (guard : Option (Expr .bool))

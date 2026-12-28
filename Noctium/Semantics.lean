@@ -2133,273 +2133,17 @@ theorem runEffectWithEnv_counterAdjust_top_increment
     canonicalOne]
   rfl
 
-/-- Execute source effects with optional scalar read/write and require guards.
-Inactive reads bind their canonical zero without touching state or keys.
-Retain the resulting environment for returns and source-level proofs. -/
 private def runGuardedActiveEffect (ctx : EvalContext)
-    (initialEnv : EvalEnv) (initialState : LedgerState) (effect : Effect) :
-    Except String (EvalEnv × LedgerState) := do
-  let mut env := initialEnv
-  let mut next := initialState
-  match effect with
-  | .readCell name destination ty =>
-    let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
-    let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
-    if !canonical ctx ty value then throw s!"noncanonical state cell '{name}'"
-    env := (destination, Value.pack ty value) :: env
-  | .readContractAddress destination =>
-    env := (destination, ← contractAddressValue ctx) :: env
-  | .readMap name destination keyTy valueTy key =>
-    let key := Value.pack keyTy (← key.eval ctx env)
-    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-    let some raw := entries.lookup key | throw s!"missing map key in '{name}'"
-    let some value := raw.as valueTy | throw s!"state map value type mismatch '{name}'"
-    if !canonical ctx valueTy value then throw s!"noncanonical state map value '{name}'"
-    env := (destination, Value.pack valueTy value) :: env
-  | .blockTimeCompare destination before deadline =>
-    env := (destination, ← blockTimeResult ctx env before deadline) :: env
-  | .readMember name destination keyTy valueTy key =>
-    let key := Value.pack keyTy (← key.eval ctx env)
-    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-    for (oldKey, oldValue) in entries do
-      let some keyValue := oldKey.as keyTy | throw s!"state map key type mismatch '{name}'"
-      let some value := oldValue.as valueTy | throw s!"state map value type mismatch '{name}'"
-      if !canonical ctx keyTy keyValue || !canonical ctx valueTy value then
-        throw s!"noncanonical state map entry '{name}'"
-    env := (destination, Value.bool (entries.lookup key).isSome) :: env
-  | .require condition =>
-    if !(← condition.eval ctx env) then throw "state transition guard failed"
-  | .claimContractCall .. =>
-    throw "reference evaluator does not execute cross-contract claims"
-  | .claimShielded kind digest =>
-    next ← claimShielded ctx env next kind digest
-  | .shielded action nonce color amount address =>
-    next ← claimShielded ctx env next action.kind (Wire.shieldedActionDigest action nonce color amount address)
-  | .mintShielded domain amount =>
-    next ← mintShielded ctx env next domain amount
-  | .mintUnshielded domain amount =>
-    next ← mintUnshielded ctx env next domain amount
-  | .checkpoint => pure ()
-  | .incUnshieldedInputs color amount isUnshielded =>
-    next ← incUnshieldedInputs ctx env next color amount isUnshielded
-  | .incUnshieldedOutputs color amount isUnshielded =>
-    next ← incUnshieldedOutputs ctx env next color amount isUnshielded
-  | .claimUnshieldedCoinSpend color amount isUnshielded isContract recipient =>
-    next ← claimUnshieldedCoinSpend ctx env next color amount isUnshielded isContract recipient
-  | .emitEvent kind payload =>
-    next := {next with events := next.events ++ [(kind, ← payload.eval ctx env)]}
-  | .requireContractCaller address =>
-    unless contractCallerAddress ctx == some (← address.eval ctx env) do throw "required contract caller mismatch"
-  | .readCaller destinations =>
-    env := (← callerValues destinations ctx.caller) ++ env
-  | .readTokenBalance destination color isUnshielded query =>
-    env := (destination, ← tokenBalanceValue ctx env color isUnshielded query) :: env
-  | .writeCell name ty value =>
-    let some existing := next.cells.lookup name | throw s!"missing state cell '{name}'"
-    if (existing.as ty).isNone then throw s!"state cell type mismatch '{name}'"
-    next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
-  | .writeMap name keyTy valueTy key value =>
-    let key := Value.pack keyTy (← key.eval ctx env)
-    let value := Value.pack valueTy (← value.eval ctx env)
-    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-    for (oldKey, oldValue) in entries do
-      if (oldKey.as keyTy).isNone || (oldValue.as valueTy).isNone then
-        throw s!"state map type mismatch '{name}'"
-    next := {next with maps := updateAssoc name (updateAssoc key value entries) next.maps}
-  | .requireAbsent name keyTy key =>
-    let key := Value.pack keyTy (← key.eval ctx env)
-    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-    if (entries.lookup key).isSome then throw "state map key already present"
-  | .readPath name destination keys ty => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-    let some (.scalar raw) := treeLookup root evaluated
-      | throw s!"missing or non-scalar nested map value '{name}'"
-    let some value := raw.as ty | throw s!"nested map value type mismatch '{name}'"
-    if !canonical ctx ty value then throw s!"noncanonical nested map value '{name}'"
-    env := (destination, Value.pack ty value) :: env
-  | .readCompositePath name _ keys type destinations => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-    let some (.composite found leaves) := treeLookup root evaluated
-      | throw s!"missing or non-composite nested map value '{name}'"
-    unless found == type do
-      throw s!"nested composite state type mismatch '{name}'"
-    env := env ++ (← checkedRecordBindings ctx destinations leaves
-      s!"nested composite state type mismatch '{name}'"
-      s!"noncanonical nested composite value '{name}'")
-  | .memberPath name destination keys => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-    env := (destination, .bool (← treeMember root evaluated)) :: env
-  | .mapIsEmpty name destination keys => do
-    let empty ← mapIsEmptyAt next name (← evaluatePath ctx env keys)
-    env := (destination, .bool empty) :: env
-  | .mapSize name destination keys => do
-    let size ← mapSizeAt next name (← evaluatePath ctx env keys)
-    env := (destination, size) :: env
-  | .counterRead name destination keys => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
-    let value ← counterValueAt ctx root evaluated
-    env := (destination, .uint (2 ^ 64 - 1) value) :: env
-  | .counterLessThan name destination keys threshold =>
-    env := (destination, ← counterLessThanValue ctx env next name keys threshold) :: env
-  | .numberedInsert name key advance => next ← insertNumbered ctx env next name key advance
-  | .counterBound name keys bound threshold => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
-    let current ← counterValueAt ctx root evaluated
-    let limit ← threshold.eval ctx env
-    unless canonical ctx (.uint (2 ^ 64 - 1)) limit do
-      throw "noncanonical Counter bound threshold"
-    let value := bound.select current limit
-    let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) value))
-      | throw s!"nested Counter parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .counterAdjust name keys subtract amount => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
-    let current ← counterValueAt ctx root evaluated
-    let amount ← amount.eval ctx env
-    let value ← adjustCounter current amount subtract
-    let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) value))
-      | throw s!"nested Counter parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .counterReset name keys => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
-    let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) 0))
-      | throw s!"nested Counter parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .listLength name destination keys => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-    let entries ← listPayloadAt root evaluated
-    let maximum := 2 ^ 64 - 1
-    if entries.length > maximum then throw "List length exceeds u64"
-    env := (destination, .uint maximum entries.length) :: env
-  | .listHead name _ keys _type destinations => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-    let entries ← listPayloadAt root evaluated
-    let some leaves := entries.head? | throw "cannot read the head of an empty List"
-    env := env ++ (← checkedRecordBindings ctx destinations leaves
-      "List head record field count or type mismatch" "noncanonical List record field")
-  | .listPushFront name keys _type values => do
-    let evaluated ← evaluatePath ctx env keys
-    let leaves ← values.mapM (evalLedgerField ctx env)
-    if leaves.isEmpty then throw "List record must contain at least one field"
-    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-    let entries ← listPayloadAt root evaluated
-    let maximum := 2 ^ 64 - 1
-    if entries.length ≥ maximum then throw "List length overflow"
-    let some updated := treeSet root evaluated (.list (leaves :: entries))
-      | throw s!"nested List parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .listPopFront name keys => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-    let entries ← listPayloadAt root evaluated
-    let some updated := treeSet root evaluated (.list entries.tail)
-      | throw s!"nested List parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .listReset name keys => do
-    let evaluated ← evaluatePath ctx env keys
-    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-    let some updated := treeSet root evaluated (.list [])
-      | throw s!"nested List parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .merkleTreeIsFull name destination => do
-    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-    let view ← checkedMerkleTreeState raw
-    env := (destination, .bool (view.count == 2 ^ view.depth)) :: env
-  | .merkleTreeCheckRoot name expected destination => do
-    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-    let result ← checkMerkleTreeRoot raw (← expected.eval ctx env) ctx.modulus
-    env := (destination, .bool result) :: env
-  | .merkleTreeInsertHash name hash => do
-    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-    let view ← checkedMerkleTreeState raw
-    let capacity := 2 ^ view.depth
-    if view.count == capacity then throw "MerkleTree is full"
-    let some tree := view.tree | throw "MerkleTree root is unavailable for a nonempty count-only state"
-    let bytes ← hash.eval ctx env
-    let updated ← Noctium.Merkle.Tree.insertHash ctx.transientHash ctx.modulus
-      view.depth view.count bytes tree
-    let newTree := view.withTree (view.count + 1) updated
-    next := {next with trees := updateAssoc name newTree next.trees}
-  | .merkleTreeInsertHashIndex name hash index => do
-    let bytes ← hash.eval ctx env
-    unless bytes.length == 32 && bytes.all (· < 256) do
-      throw "MerkleTree inserted hash must be Bytes32"
-    let index ← index.eval ctx env
-    let some raw := next.trees.lookup name
-      | throw s!"missing or malformed MerkleTree state '{name}'"
-    let view ← checkedMerkleTreeState raw
-    let capacity := 2 ^ view.depth
-    if index ≥ capacity then throw "MerkleTree index is outside its capacity"
-    let some tree := view.tree
-      | throw "MerkleTree root is unavailable for a nonempty count-only state"
-    let updated ← Noctium.Merkle.Tree.setHash ctx.transientHash ctx.modulus
-      view.depth index bytes tree
-    let newTree := view.withTree (max view.count (index + 1)) updated
-    next := {next with trees := updateAssoc name newTree next.trees}
-  | .merkleTreeReset name => do
-    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-    let view ← checkedMerkleTreeState raw
-    next := {next with trees := updateAssoc name view.reset next.trees}
-  | .merkleTreeResetHistory name => do
-    let some raw := next.trees.lookup name | throw s!"missing or malformed HistoricMerkleTree state '{name}'"
-    let updated ← resetMerkleTreeHistory raw
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
-      .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
-      .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. => do
-    let (updatedEnv, updatedState) ← runEffectsWithEnv ctx [effect] env next
-    env := updatedEnv
-    next := updatedState
-  | .memberRecordSet .. | .readRecordMap .. | .readRecordMapComposite .. |
-      .memberRecordMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
-      .removeRecordMap .. | .setInsertRecord .. | .removeRecordSet .. => do
-    let (updatedEnv, updatedState) ← runEffectsWithEnv ctx [effect] env next
-    env := updatedEnv
-    next := updatedState
-  | .insertPath name keys ty value | .writePath name keys ty value => do
-    let evaluated ← evaluatePath ctx env keys
-    let payload := LedgerValue.scalar (Value.pack ty (← value.eval ctx env))
-    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-    let some updated := treeSet root evaluated payload
-      | throw s!"nested map parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .writeCompositePath name keys type values => do
-    let evaluated ← evaluatePath ctx env keys
-    let leaves ← values.mapM (evalLedgerField ctx env)
-    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-    let some updated := treeSet root evaluated (.composite type leaves)
-      | throw s!"nested map parent is missing or not a map '{name}'"
-    next := {next with trees := updateAssoc name updated next.trees}
-  | .emptyMapPath name keys => do
-    let evaluated ← evaluatePath ctx env keys
-    next ← resetMapAt next name evaluated
-  | .setInsert name keys =>
-    next ← insertSetAt next name (← evaluatePath ctx env keys)
-  | .removePath name keys => do
-    next ← removeMapAt next name (← evaluatePath ctx env keys)
-  pure (env, next)
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) :
+    Except String (EvalEnv × LedgerState) :=
+  runEffectWithEnv ctx effect env state
 
 /-- The guarded runner and the unguarded runner give one active effect the same meaning. This does
 not cover an effect whose guard is false, or a list of effects. -/
 theorem runGuardedActiveEffect_eq_runEffectsWithEnv (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (effect : Effect) :
-    runGuardedActiveEffect ctx env state effect = runEffectsWithEnv ctx [effect] env state := by
-  rw [runEffectsWithEnv_singleton]
-  cases effect <;>
-    first
-      | rfl
-      | (unfold runGuardedActiveEffect
-         simp only [runEffectsWithEnv_singleton, Bind.bind, Except.bind, Pure.pure, Except.pure]
-         cases runEffectWithEnv ctx _ env state <;> rfl)
+    runGuardedActiveEffect ctx env state effect = runEffectsWithEnv ctx [effect] env state :=
+  (runEffectsWithEnv_singleton ctx effect env state).symm
 
 private def runGuardedEffectStep (ctx : EvalContext)
     (initialEnv : EvalEnv) (initialState : LedgerState) (effect : Effect)
@@ -2608,39 +2352,31 @@ private theorem runGuardedActiveEffect_writeCell (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
     (value : Expr ty) :
     runGuardedActiveEffect ctx env state (.writeCell name ty value) =
-      runEffectWithEnv ctx (.writeCell name ty value) env state := by
-  simp [runGuardedActiveEffect, runEffectWithEnv, Except.bind, Bind.bind]
+      runEffectWithEnv ctx (.writeCell name ty value) env state := rfl
 
 private theorem runGuardedActiveEffect_writeMap (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String)
     (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy) :
     runGuardedActiveEffect ctx env state
       (.writeMap name keyTy valueTy key value) =
-      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
-  simp [runGuardedActiveEffect, runEffectWithEnv, Except.bind, Bind.bind]
+      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := rfl
 
 private theorem runGuardedActiveEffect_readCell (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty) :
     runGuardedActiveEffect ctx env state (.readCell name destination ty) =
-      runEffectWithEnv ctx (.readCell name destination ty) env state := by
-  simp [runGuardedActiveEffect, runEffectWithEnv,
-    Except.bind, Bind.bind]
+      runEffectWithEnv ctx (.readCell name destination ty) env state := rfl
 
 private theorem runGuardedActiveEffect_readMap (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name destination : String)
     (keyTy valueTy : Ty) (key : Expr keyTy) :
     runGuardedActiveEffect ctx env state
       (.readMap name destination keyTy valueTy key) =
-      runEffectWithEnv ctx (.readMap name destination keyTy valueTy key) env state := by
-  simp [runGuardedActiveEffect, runEffectWithEnv,
-    Except.bind, Bind.bind]
+      runEffectWithEnv ctx (.readMap name destination keyTy valueTy key) env state := rfl
 
 private theorem runGuardedActiveEffect_require (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (condition : Expr .bool) :
     runGuardedActiveEffect ctx env state (.require condition) =
-      runEffectWithEnv ctx (.require condition) env state := by
-  simp [runGuardedActiveEffect, runEffectWithEnv,
-    Except.bind, Bind.bind]
+      runEffectWithEnv ctx (.require condition) env state := rfl
 
 /-- An unguarded Cell read in a guarded fold has the ordinary source effect. -/
 theorem runGuardedEffectStep_unguarded_readCell (ctx : EvalContext)
@@ -2668,13 +2404,7 @@ theorem runGuardedEffectStep_unguarded_requireAbsent (ctx : EvalContext)
     runGuardedEffectStep ctx env state (.requireAbsent name keyTy key) none =
       runEffectsWithEnv ctx [.requireAbsent name keyTy key] env state := by
   rw [runGuardedEffectStep_unguarded]
-  have active : runGuardedActiveEffect ctx env state
-      (.requireAbsent name keyTy key) =
-        runEffectWithEnv ctx (.requireAbsent name keyTy key) env state := by
-    simp [runGuardedActiveEffect, runEffectWithEnv,
-      Except.bind, Bind.bind, Pure.pure, Except.pure]
-  rw [active]
-  exact (runEffectsWithEnv_singleton ctx (.requireAbsent name keyTy key) env state).symm
+  exact runGuardedActiveEffect_eq_runEffectsWithEnv ctx env state _
 
 /-- An unguarded require in a guarded fold has the ordinary source effect. -/
 theorem runGuardedEffectStep_unguarded_require (ctx : EvalContext)
@@ -2720,8 +2450,7 @@ theorem runGuardedEffectStep_unguarded_readMember (ctx : EvalContext)
     (keyTy valueTy : Ty) (key : Expr keyTy) :
     runGuardedEffectStep ctx env state (.readMember name destination keyTy valueTy key) none =
       runEffectWithEnv ctx (.readMember name destination keyTy valueTy key) env state := by
-  rw [runGuardedEffectStep_unguarded]
-  simp [runGuardedActiveEffect, runEffectWithEnv, Except.bind, Bind.bind]
+  exact runGuardedEffectStep_unguarded ctx env state _
 
 theorem runGuardedEffectStep_writeCell_of_true (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)

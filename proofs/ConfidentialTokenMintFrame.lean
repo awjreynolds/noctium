@@ -124,6 +124,8 @@ elab "mint_unfold_semantics " helper:ident : tactic => do
     privateToUserName? name == some expected) |
     throwError "missing evaluator helper {expected}"
   evalTactic (← `(tactic| unfold $(mkIdent name) at *))
+  if helper.getId == `runGuardedActiveEffect then
+    evalTactic (← `(tactic| unfold Noctium.runEffectWithEnv at *))
 
 private theorem mapM_lookup_none {α : Type} (items : List α)
     (evaluate : α → Except String (String × Value)) (bindings : EvalEnv)

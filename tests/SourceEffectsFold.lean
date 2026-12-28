@@ -50,3 +50,18 @@ private def rejectedEffects : List Effect := [
 #guard match runEffects ctx rejectedEffects [] initialState with
   | .error message => message == "state transition guard failed"
   | .ok _ => false
+
+#guard match runEffectsWithGuardsAndEnv ctx orderedEffects
+    [none, some (.bool true), none, some (.bool true)] [] initialState with
+  | .ok (env, state) => env == orderedResult.1 && state == orderedResult.2
+  | .error _ => false
+
+private def missingRead := Effect.readCell "missing" "result" .native
+
+#guard match runEffectsWithGuardsAndEnv ctx [missingRead] [some (.bool false)] [] initialState with
+  | .ok (env, state) => env == [("result", .native 0)] && state == initialState
+  | .error _ => false
+
+#guard match runEffectsWithGuardsAndEnv ctx [missingRead] [some (.bool true)] [] initialState with
+  | .error message => message == "missing state cell 'missing'"
+  | .ok _ => false

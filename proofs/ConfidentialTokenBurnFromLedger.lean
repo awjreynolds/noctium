@@ -26,9 +26,7 @@ theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     (mint_semantics_helper% runGuardedEffectStep) ctx
       env state burnFromWrite none =
       runEffectWithEnv ctx burnFromWrite env state := by
-  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
-  mint_unfold_semantics runGuardedActiveEffect
-  simp only [burnFromWrite, runEffectWithEnv, bind_pure_comp]
+  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) _ _ _ _
 
 theorem burnFrom_effects (ctx : EvalContext) (env values outputs : EvalEnv)
     (state next : LedgerState)

@@ -527,25 +527,21 @@ theorem gateAll_act (modulus : ctx.modulus = Field.modulus) {c : Expr .bool}
     unfold runEffectWithEnv
     simp only [keys, value, fields, record]
   case «require» condition =>
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [gateRequire_eval modulus on]
   case blockTimeCompare =>
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     unfold_evaluator blockTimeResult
     simp only [value]
   case «counterLessThan» =>
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     unfold_evaluator counterLessThanValue
     simp only [keys, value]
   case readMap | readMember | readPath | memberPath | mapSize | mapIsEmpty | counterRead |
       counterBound | «counterAdjust» | writeCell | writeMap | insertPath | writePath |
       setInsert | emptyMapPath | counterReset | removePath | «emitEvent» | writeCompositePath |
       listLength | listPushFront | listPopFront | listReset | readCompositePath | listHead =>
-    unfold act
-    unfold_evaluator runGuardedActiveEffect
+    unfold act runEffectWithEnv
     simp only [keys, value, fields]
 
 theorem gateAll_contextual (c : Expr .bool) (effect : Effect) :

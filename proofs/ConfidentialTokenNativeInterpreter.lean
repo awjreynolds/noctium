@@ -39,14 +39,7 @@ private theorem loop_observe {effects : List Effect} {before guards : List (Opti
 
 /-- Both effect evaluators give an active effect the same result. -/
 private theorem act_direct (env : EvalEnv) (state : LedgerState) (effect : Effect) :
-    act ctx env state effect = runEffectWithEnv ctx effect env state := by
-  have single : runEffectsWithEnv ctx [effect] env state >>= pure =
-      runEffectWithEnv ctx effect env state := by
-    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, Bind.bind, Except.bind]
-    cases runEffectWithEnv ctx effect env state <;> rfl
-  unfold act
-  mint_unfold_semantics runGuardedActiveEffect
-  cases effect <;> first | rfl | exact single
+    act ctx env state effect = runEffectWithEnv ctx effect env state := rfl
 
 /-- The evaluator for entrypoints without activity guards is the observed run. -/
 private theorem unguarded_observe
