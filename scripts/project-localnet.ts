@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, delimiter, dirname, join, resolve } from "node:path"
-import { authority, bin, cli, lean, library, release, root, runnerPath, scratch, releaseDigest } from "./project-host.ts"
+import { bin, cli, lean, library, release, root, runnerPath, scratch, releaseDigest } from "./project-host.ts"
 import { disposable, preflight } from "./project-node.mjs"
 import { sequenceConfig, summary, supported } from "./project-receipts.mjs"
 
@@ -129,11 +129,10 @@ async function deploy(project: string, work: string, save: boolean) {
 }
 
 export async function localnet(path: string, args: string[]) {
-  const usage = "Usage: noctium localnet <project> [--save-evidence]\nDeploy the last typed test on a disposable Docker node. Requires locked authority."
+  const usage = "Usage: noctium localnet <project> [--save-evidence]\nDeploy the last typed test on a disposable Docker node. Disposable deployments always use locked authority."
   if (["--help", "-h"].includes(path)) return console.log(usage)
   if (!path || args.length > 1 || (args.length && args[0] !== "--save-evidence")) throw Error(usage)
   const project = resolve(path)
-  authority(project, [], true)
   if (args.length && ["keys", "localnet.txt"].some(name => existsSync(join(project, name))))
     throw Error("saving evidence requires a fresh keys directory and localnet.txt")
   mkdirSync(scratch, { recursive: true })

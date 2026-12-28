@@ -26,7 +26,6 @@ Ordinary builds deduplicate range checks and repeated assertions.\n\
 Use --dedup-range-checks to also reuse identical comparisons.\n\
 The target is a release candidate and unqualified.\n\
        noctium report <project> (--output <new-file> | --check <file>)\n\
-       noctium authority <project> [locked | <threshold> <public-key>...]\n\
        noctium localnet <project> [--save-evidence]"
 
 def checkUsage : String := "Usage: noctium check <file> [--target <manifest>]\n\
@@ -283,7 +282,6 @@ private def newProject (install : Option Installation) (project : System.FilePat
       IO.FS.removeDirAll project
       throw e
     IO.println s!"Created {project}. Fill in Brief.json. Run noctium test {project}"
-    IO.println s!"Before deployment choose who may replace circuits. Run noctium authority {project}"
     return 0
   catch e => error e.toString
 
@@ -337,7 +335,7 @@ def run (args : List String) (install : Option Installation := none) : IO UInt32
     return 0
   | ["new", project] => newProject install project
   | "new" :: _ => error newUsage
-  | "authority" :: rest | "localnet" :: rest | "report" :: rest =>
+  | "localnet" :: rest | "report" :: rest =>
     try
       if let some i := install then
         if let project :: _ := rest then

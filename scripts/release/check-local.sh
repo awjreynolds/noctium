@@ -30,16 +30,12 @@ reject() {
 test "$(ls -A "$release/bin")" = noctium
 isolated noctium --help > "$tmp/help"
 time isolated noctium new Price | tee "$tmp/new"
-for cmd in report authority localnet; do grep -F "noctium $cmd" "$tmp/help"; done
-grep -F 'noctium authority Price' "$tmp/new"
+for cmd in report localnet; do grep -F "noctium $cmd" "$tmp/help"; done
 grep -F 'noctium test Price' "$tmp/new"
 echo 'PASS installed help and starter advice'
 test -s Price/Brief.json
 cd Price
 reject 'unfilled Brief.json' noctium report . --output report.json
-isolated noctium authority . > "$tmp/authority" 2>&1
-grep 'missing' "$tmp/authority"
-reject 'Choose who' noctium localnet .
 cp Contract.lean "$tmp/original"
 printf '\n#eval IO.FS.readFile "%s/lean-toolchain"\n' "$clone" >> Contract.lean
 reject 'Operation not permitted' noctium test
