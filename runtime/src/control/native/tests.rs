@@ -277,3 +277,72 @@ fn byte_storage_reads_bind_ordered_bounded_chunks_and_empty_defaults() {
         "Impact read projection count mismatch",
     );
 }
+use sha2::Digest;
+
+#[test]
+fn native_binding_accepts_authenticated_source_and_refuses_wrong_export() {
+    let mut control: Json = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json"
+    ))
+    .unwrap();
+    let binding_text = control["binding"].as_str().unwrap();
+    let digest = hex::encode(sha2::Sha256::digest(binding_text.as_bytes()));
+    let parsed = crate::control::plan::Plan::parse(&control, Some(&digest)).unwrap();
+    assert_eq!(parsed.mode.as_deref(), Some("native"));
+    assert!(parsed.binding.is_some());
+
+    let mut binding: Json = serde_json::from_str(binding_text).unwrap();
+    binding["sourceExport"] = json!("wrong_export");
+    control["binding"] = json!(serde_json::to_string(&binding).unwrap());
+    let invalid_text = control["binding"].as_str().unwrap();
+    let invalid_digest = hex::encode(sha2::Sha256::digest(invalid_text.as_bytes()));
+    refused(
+        crate::control::plan::Plan::parse(&control, Some(&invalid_digest)),
+        "invalid native witness binding identity",
+    );
+}
+
+#[test]
+fn native_ledger_call_order_accepts_reads_and_write_and_refuses_wrong_authority() {
+    let mut control: Json = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/structured-ledger-witness/321/StructuredLedgerWitness.advance.witness.control.json"
+    ))
+    .unwrap();
+    let binding_text = control["binding"].as_str().unwrap();
+    let digest = hex::encode(sha2::Sha256::digest(binding_text.as_bytes()));
+    let parsed = crate::control::plan::Plan::parse(&control, Some(&digest)).unwrap();
+    assert_eq!(parsed.ledger_calls.len(), 3);
+    assert_eq!(parsed.ledger_calls[&0].read.as_deref(), Some("$helper3"));
+    assert_eq!(parsed.ledger_calls[&2].read, None);
+    assert_eq!(parsed.ledger_calls[&3].read.as_deref(), Some("$helper12"));
+
+    let mut binding: Json = serde_json::from_str(binding_text).unwrap();
+    binding["ledgerCalls"][0]["ordinal"] = json!("1");
+    control["binding"] = json!(serde_json::to_string(&binding).unwrap());
+    let invalid_text = control["binding"].as_str().unwrap();
+    let invalid_digest = hex::encode(sha2::Sha256::digest(invalid_text.as_bytes()));
+    refused(
+        crate::control::plan::Plan::parse(&control, Some(&invalid_digest)),
+        "invalid native ledger witness authority",
+    );
+}
+
+#[test]
+fn native_ledger_boundaries_match_selected_impact_operations_and_reads() {
+    let control: Json = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/structured-ledger-witness/321/StructuredLedgerWitness.advance.witness.control.json"
+    ))
+    .unwrap();
+    let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap()).unwrap();
+    let mut impact: Json = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/structured-ledger-witness/321/StructuredLedgerWitness.advance.impact.json"
+    ))
+    .unwrap();
+    super::validate_native_ledger_boundaries(&binding, &impact).unwrap();
+
+    impact["operations"][4] = json!({"op":"popeq","expression":{"tag":"reference","name":"missing_read"}});
+    refused(
+        super::validate_native_ledger_boundaries(&binding, &impact),
+        "native ledger read does not match its selected typed state read",
+    );
+}

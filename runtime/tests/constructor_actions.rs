@@ -299,3 +299,45 @@ fn constructor_split_characterization_initialization_preserves_values_and_errors
     let error = construct_state(&bad_type, &arguments).unwrap_err();
     assert_eq!(error.to_string(), "constructor initializer type mismatch");
 }
+
+#[test]
+fn constructor_split_characterization_step_keeps_inactive_read_value() {
+    let plan: Plan = serde_json::from_value(json!({
+        "schemaVersion":2,
+        "entrypoint":"inspect",
+        "circuit":{"sharedBindings":[],"inputs":[],"outputs":[]},
+        "state":[
+            {"kind":{"map":["Native","Native"]},"name":"seeded","sealed":true},
+            {"kind":{"tree":{"list":{"scalar":"Bool"}}},"name":"items","sealed":false}
+        ],
+        "operations":[],
+        "reads":[],
+        "constructor":{
+            "parameters":[],
+            "initializers":[],
+            "actions":[
+                {
+                    "kind":"step",
+                    "effect":{"op":"member","state":"seeded","key":{"tag":"reference","name":"missingKey"},"destination":"member"},
+                    "guard":{"tag":"bool","value":false}
+                },
+                {
+                    "kind":"step",
+                    "effect":{"op":"pushFront","state":"items","value":{"tag":"reference","name":"member"}}
+                }
+            ]
+        }
+    }))
+    .unwrap();
+    let state = construct_state(&plan, &BTreeMap::new()).unwrap();
+    let StateValue::Array(root) = state.get_ref() else {
+        panic!("expected root state array")
+    };
+    let StateValue::Array(items) = root.get(1).expect("items List") else {
+        panic!("expected native List array")
+    };
+    let StateValue::Cell(head) = items.get(0).expect("List head") else {
+        panic!("expected List head Cell")
+    };
+    assert_eq!(**head, AlignedValue::from(false));
+}
