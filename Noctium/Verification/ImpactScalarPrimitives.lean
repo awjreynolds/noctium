@@ -90,7 +90,6 @@ def equal (modulus : Nat) (left right : Value) : Option Value := do
   | .uint _ a, .uint _ b => some (.bool (a == b))
   | _, _ => none
 
-/-- Compare two canonical UInt values. Any other operand is refused. -/
 def unsignedLess (modulus : Nat) (left right : Value) : Option Value := do
   guard (canonical modulus left)
   guard (canonical modulus right)

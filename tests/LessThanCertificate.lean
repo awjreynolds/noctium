@@ -119,10 +119,18 @@ private def permits (contract : Contract) (count left : Nat) : _root_.Bool :=
   contract.entrypoints.all fun call =>
     (call.run modelContext [("count", .uint 4294967295 count)] (quota left)).isOk
 
+private def guardRefuses (contract : Contract) (count left : Nat) : _root_.Bool :=
+  match contract.entrypoints with
+  | [call] =>
+    match call.run modelContext [("count", .uint 4294967295 count)] (quota left) with
+    | .error message => message == "state transition guard failed"
+    | .ok _ => false
+  | _ => false
+
 #guard [(0, 0), (41, 42), (42, 42)].all fun (count, left) => permits QuotaAtMost count left
 #guard [(1, 0), (43, 42), (4294967295, 4294967294)].all fun (count, left) =>
-  !permits QuotaAtMost count left
-#guard permits QuotaBelow 41 42 && !permits QuotaBelow 42 42 && !permits QuotaBelow 0 0
+  guardRefuses QuotaAtMost count left
+#guard permits QuotaBelow 41 42 && guardRefuses QuotaBelow 42 42 && guardRefuses QuotaBelow 0 0
 
 private def recorded (first second : Nat) : Option LedgerState :=
   (GuardedDifference.entrypoints.head?.bind fun call =>

@@ -47,7 +47,6 @@ private theorem reserve_name (hash : Hash) (witness : NativeRelation.Assignment)
   · intro name text member
     exact TextScope.mono (Nat.le_succ _) (meaning.aliases name text member)
 
-/-- One emitted comparison extends every satisfying witness by its result bit. -/
 private theorem lessThan_step (hash : Hash) (inputs witness : NativeRelation.Assignment)
     (state : Zkir.LowerState) (width : Nat) (left right : String) (leftTerm rightTerm : Native.Term)
     (positive : 0 < width) (bounded : width ≤ ScalarPolicy.maxBits)
@@ -115,8 +114,6 @@ private theorem comparison_width {maximum : Nat} (admitted : maximum ≤ ScalarP
     decide
   · exact (ScalarRangeLowering.unsigned_width maximum isZero admitted).2.1
 
-/-- Unsigned order lowers both operands and emits one `less_than` as wide as the
-larger declared maximum. Every successful source run extends to a witness. -/
 theorem complete_ult {m n : Nat} (left : Expr (.uint m)) (right : Expr (.uint n))
     (leftAdmitted : ScalarExpression left) (rightAdmitted : ScalarExpression right)
     (completeLeft : ExprComplete left) (completeRight : ExprComplete right) :

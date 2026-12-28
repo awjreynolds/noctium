@@ -326,7 +326,6 @@ theorem umul_agrees (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
               outputMaximum, ImpactDecimal.parseCanonical, ScalarNormalization.scalarCast,
               Bind.bind, Except.toOption, guard] <;> simp_all
 
-/-- Unsigned order agrees with the typed evaluator, rejections included. -/
 theorem ult_agrees {m n : Nat} (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     (run : Runner) (env : EvalEnv) (left : Expr (.uint m)) (right : Expr (.uint n))
     (leftRaw rightRaw : Json)
