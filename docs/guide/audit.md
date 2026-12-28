@@ -42,7 +42,7 @@ Expect `Verification report matches local evidence.` The check repeats compilati
 
 Send the newly created `Review` directory before running a local check, or omit the generated `.lake` link after checking. The installed command regenerates the link. The check allows this link and refuses anything else the report does not list, including editor and Finder files. The directory contains:
 
-- `Contract.lean`, `Tests.lean`, any other named Lean sources and `Brief.json` with the template fields and optional `ruleDescriptions`. These author descriptions refer to theorem names. Compare each sentence with the Lean statement. Policy descriptions come from the registered policies. Lean checks the proofs, not the prose.
+- `Contract.lean`, `Tests.lean`, any other named Lean sources and `Brief.json` with the template fields and optional `ruleDescriptions`. Every report leaves out other fields. These author descriptions refer to theorem names. Compare each sentence with the Lean statement. Policy descriptions come from the registered policies. Lean checks the proofs, not the prose.
 - `lean-toolchain`, `lakefile.toml` and `lake-manifest.json` generated for the same release. `report.json` records the release manifest digest, Lean version, [target](README.md#the-target-profile), compiler and runner hashes, theorem assumptions, public disclosures and replay counts. Zero calls print `NOT TESTED` even when the suite passes.
 - If saved, `authority.txt`, `keys/Token.claim.verifier` and `localnet.txt`. Only finalized deployment and call heights and transaction IDs survive receipt filtering. Missing evidence reads `missing`. Keep wallets, openings, prover files, raw logs, page 4 builds and separate examples outside the pack.
 

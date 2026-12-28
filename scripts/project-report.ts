@@ -44,7 +44,8 @@ function briefFields() {
 
 function brief(project: string) {
   const data = read(join(project, "Brief.json"))
-  for (const key of briefFields()) {
+  const fields = briefFields()
+  for (const key of fields) {
     if (typeof data?.[key] !== "string" || !data[key].trim()) fail("unfilled Brief.json field " + key)
   }
   if (Object.hasOwn(data, "ruleDescriptions")) {
@@ -52,8 +53,9 @@ function brief(project: string) {
     if (!rules || typeof rules !== "object" || Array.isArray(rules) ||
         Object.values(rules).some(text => typeof text !== "string" || !text.trim()))
       fail("expected plain sentences in Brief.json ruleDescriptions")
+    fields.push("ruleDescriptions")
   }
-  return data
+  return Object.fromEntries(fields.map(key => [key, data[key]]))
 }
 
 function receipt(file: string) {
@@ -418,10 +420,7 @@ export function stagePack(project: string, work: string, sources: string[]) {
     files.set(name, publicFile(project, name))
   }
   publicFile(project, "Brief.json")
-  const data = brief(project)
-  const fields = briefFields()
-  if (Object.hasOwn(data, "ruleDescriptions")) fields.push("ruleDescriptions")
-  files.set("Brief.json", JSON.stringify(Object.fromEntries(fields.map(key => [key, data[key]])), null, 2) + "\n")
+  files.set("Brief.json", JSON.stringify(brief(project), null, 2) + "\n")
   if (existsSync(join(project, "authority.txt"))) {
     publicFile(project, "authority.txt")
     declaration(project)
