@@ -27,6 +27,7 @@
     "runtime/tests/fixtures/foreign-codec/321/encoding.json",
     "runtime/tests/fixtures/host-cas/cases.json",
     "runtime/tests/fixtures/impact-vm-groups.json",
+    "runtime/tests/fixtures/ledger-instruction-changes.json",
     "runtime/tests/fixtures/ledger-parameters/development.params",
     "runtime/tests/fixtures/private-state/context.json",
     "scripts/Brief.json",

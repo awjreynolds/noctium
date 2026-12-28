@@ -1,0 +1,135 @@
+import Lean
+import Noctium.Verification.LedgerInstruction
+
+open Lean Noctium.Verification.LedgerInstruction
+
+private abbrev Words := List Nat
+
+private def modulus : Nat := Noctium.Field.modulus
+
+private def replaced (words : Words) : List Words :=
+  let fixed := [0, 1, 2, 3, 4, 5, 16, 17, 18, 19, 20, 32, 255, 256, 2 ^ 32 - 1, 2 ^ 32, 256 ^ 31 - 1,
+    256 ^ 31, modulus - 3, modulus - 2, modulus - 1]
+  words.zipIdx.flatMap fun (word, index) =>
+    let near := [(word + 1) % modulus, (word + modulus - 1) % modulus, (word + 16) % modulus,
+      (word + modulus - 16) % modulus]
+    (near ++ fixed).map (words.set index ·)
+
+private def removed (words : Words) : List Words :=
+  (List.range words.length).map words.eraseIdx
+
+private def inserted (words : Words) : List Words :=
+  (List.range (words.length + 1)).flatMap fun index =>
+    [0, 1, modulus - 2, modulus - 1].map (words.insertIdx index ·)
+
+private def shortened (words : Words) : List Words :=
+  (List.range words.length).map words.take
+
+private def recoded (words : Words) : List Words :=
+  (List.range 257).map (words.set 0 ·)
+
+private def changes (words : Words) : List Words :=
+  words :: replaced words ++ removed words ++ inserted words ++ shortened words ++ recoded words
+
+private def Cell.projected (cell : Cell) : Bool := cell.any (·.alignment == .compress)
+
+private def State.projected : State → Bool
+  | .cell value | .nullEntry value => Cell.projected value
+  | .array items => items.attach.any fun ⟨item, _⟩ => State.projected item
+  | .null | .emptyMap | .blankTree _ => false
+
+private def Instruction.projected : Instruction → Bool
+  | .popeq _ value => Cell.projected value
+  | .push _ value => State.projected value
+  | .idx _ _ path => path.any fun
+    | .value value => Cell.projected value
+    | .stack => false
+  | _ => false
+
+private def Cell.text (cell : Cell) : String :=
+  let tag (atom : Atom) := match atom.alignment with
+    | .bytes length => toString length
+    | .field => "field"
+    | .compress => "compress"
+  s!"({",".intercalate (cell.map tag)}|{",".intercalate (cell.flatMap (·.words.map toString))})"
+
+private def State.text : State → String
+  | .null => "null"
+  | .cell value => s!"cell{Cell.text value}"
+  | .emptyMap => "map"
+  | .nullEntry value => s!"map{Cell.text value}"
+  | .blankTree height => s!"tree {height}"
+  | .array items => s!"[{",".intercalate (items.attach.map fun ⟨item, _⟩ => State.text item)}]"
+
+private def Key.text : Key → String
+  | .stack => "stack"
+  | .value value => Cell.text value
+
+private def Instruction.text : Instruction → String
+  | .lt => "lt"
+  | .eq => "eq"
+  | .type => "type"
+  | .size => "size"
+  | .new => "new"
+  | .and => "and"
+  | .or => "or"
+  | .neg => "neg"
+  | .log => "log"
+  | .root => "root"
+  | .pop => "pop"
+  | .popeq cached result => s!"popeq {cached} {Cell.text result}"
+  | .addi immediate => s!"addi {immediate}"
+  | .subi immediate => s!"subi {immediate}"
+  | .push storage value => s!"push {storage} {State.text value}"
+  | .branch skip => s!"branch {skip}"
+  | .jmp skip => s!"jmp {skip}"
+  | .add => "add"
+  | .sub => "sub"
+  | .concat cached size => s!"concat {cached} {size}"
+  | .member => "member"
+  | .rem cached => s!"rem {cached}"
+  | .dup depth => s!"dup {depth}"
+  | .swap depth => s!"swap {depth}"
+  | .idx cached pushPath path =>
+    s!"idx {cached} {pushPath} {",".intercalate (path.map Key.text)}"
+  | .ins cached levels => s!"ins {cached} {levels}"
+  | .checkpoint => "checkpoint"
+
+private structure Verdicts where
+  instruction : Option String
+  complete : List Nat
+  projected : List Nat
+  deriving BEq, ToJson, FromJson
+
+private def judged (words : Words) : Verdicts :=
+  let read := (changes words).zipIdx.filterMap fun (changed, index) =>
+    (group changed).map (index, Instruction.projected ·)
+  let (projected, complete) := read.partition (·.2)
+  ⟨(group words).map Instruction.text, complete.map (·.1), projected.map (·.1)⟩
+
+private structure Fixture where
+  ledger : List (List String)
+  refused : List (List String)
+  verdicts : List Verdicts
+  deriving ToJson, FromJson
+
+private def numbers (groups : List (List String)) : Except String (List Words) :=
+  groups.mapM fun words => words.mapM fun word =>
+    match word.toNat? with
+    | some number => pure number
+    | none => throw s!"not a decimal word: {word}"
+
+private def Fixture.withVerdicts (fixture : Fixture) (encoder : List (List String)) :
+    Except String Fixture := do
+  let groups := (encoder ++ fixture.ledger ++ fixture.refused).eraseDups
+  pure {fixture with verdicts := (← numbers groups).map judged}
+
+private def parsed [FromJson α] (text : String) : Except String α := do
+  fromJson? (← Json.parse text)
+
+def main : List String → IO Unit
+  | [encoder, changes] => do
+    let encoder ← IO.ofExcept (parsed (← IO.FS.readFile encoder))
+    let fixture : Fixture ← IO.ofExcept (parsed (← IO.FS.readFile changes))
+    IO.println (toJson (← IO.ofExcept (fixture.withVerdicts encoder))).compress
+  | _ => throw (.userError "expected the encoder groups and the changes fixture")

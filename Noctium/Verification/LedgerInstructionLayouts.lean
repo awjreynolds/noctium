@@ -334,8 +334,8 @@ private theorem digest_part (modulus : ctx.modulus = Field.modulus) {first secon
   obtain ⟨b, last, rfl⟩ := evaluates_one.mp others
   have small := one a evaluated
   have large := two b last
-  refine ⟨.bytes 32, ⟨.bytes 32, [a, b]⟩, fun _ => rfl, fun tail => ?_⟩
-  simp [atom, Alignment.wordBounds, each, word, small, large]
+  refine ⟨.bytes 32, ⟨.bytes 32, [a, b]⟩, fun _ => rfl, atom_reads fun tail => ?_⟩
+  simp [Alignment.wordBounds, each, word, small, large]
 
 theorem chosen_digest_part (modulus : ctx.modulus = Field.modulus) (condition : Expr .bool)
     (value : Expr (.bytes 32)) :

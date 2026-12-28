@@ -92,9 +92,13 @@ def Alignment.wordBounds : Alignment → List Nat
   | .bytes 0 => []
   | .bytes (length + 1) => 256 ^ (length % 31 + 1) :: List.replicate (length / 31) (256 ^ 31)
 
-def atom (alignment : Alignment) : Read Atom := fun input => do
-  let (words, input) ← each word alignment.wordBounds input
-  pure (⟨alignment, words⟩, input)
+def Alignment.wordCount : Alignment → Nat
+  | .field | .compress => 1
+  | .bytes length => (length + 30) / 31
+
+def atom (alignment : Alignment) : Read Atom := fun input =>
+  if input.length < alignment.wordCount then none
+  else (each word alignment.wordBounds input).map fun (words, rest) => (⟨alignment, words⟩, rest)
 
 def cell : Read Cell := fun input => do
   let (count, input) ← word (2 ^ 32) input

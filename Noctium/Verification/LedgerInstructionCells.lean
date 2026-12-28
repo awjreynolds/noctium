@@ -127,10 +127,40 @@ theorem evaluates_one {field : Scalar} {words : List Nat} :
   · rintro ⟨word, one, rfl⟩
     exact ⟨word, [], one, rfl, rfl⟩
 
+private theorem each_length {read : α → Read β} {items : List α} {input rest : List Nat} {values : List β}
+    (same : each read items input = some (values, rest)) : values.length = items.length := by
+  induction items generalizing input values with
+  | nil => cases same; rfl
+  | cons item items ih =>
+    simp only [each, Option.bind_eq_bind, Option.bind_eq_some_iff] at same
+    obtain ⟨_, _, _, more, same⟩ := same
+    cases same
+    exact congrArg (· + 1) (ih more)
+
+private theorem wordCount_bounds (kind : Alignment) : kind.wordCount = kind.wordBounds.length := by
+  cases kind with
+  | field => rfl
+  | compress => rfl
+  | bytes length =>
+    cases length with
+    | zero => rfl
+    | succ rest =>
+      rw [Alignment.wordBounds, List.length_cons, List.length_replicate, Alignment.wordCount]
+      omega
+
+theorem atom_reads {kind : Alignment} {words : List Nat}
+    (read : Reads (each word kind.wordBounds) words words) : Reads (atom kind) words ⟨kind, words⟩ := by
+  intro tail
+  have enough : ¬(words ++ tail).length < kind.wordCount := by
+    rw [wordCount_bounds, ← each_length (read tail), List.length_append]
+    omega
+  rw [atom, ite_eq_right enough, read tail]
+  rfl
+
 private theorem atom_one {kind : Alignment} {bound word : Nat} (bounds : kind.wordBounds = [bound])
     (small : word < bound) : Reads (atom kind) [word] ⟨kind, [word]⟩ := by
-  intro tail
-  simp [atom, bounds, each, LedgerInstruction.word, small]
+  refine atom_reads fun tail => ?_
+  simp [bounds, each, LedgerInstruction.word, small]
 
 theorem field_part (modulus : ctx.modulus = Field.modulus) (value : Scalar) :
     Part.Reads ctx env ⟨.native (Field.modulus - 2), [value]⟩ := by
@@ -243,36 +273,28 @@ private theorem chunk_words (modulus : ctx.modulus = Field.modulus) {length : Na
     · intro offset other found
       simpa [Nat.add_assoc, Nat.add_comm 1] using fits (offset + 1) other (by simpa using found)
 
-private theorem chunk_count (rest : Nat) : (rest + 1 + 30) / 31 = rest / 31 + 1 := by omega
-
 theorem bytes_part (modulus : ctx.modulus = Field.modulus) {length : Nat} (small : length < 2 ^ 32)
     (value : Expr (.bytes length)) :
     Part.Reads ctx env ⟨.native length,
       (List.range ((length + 30) / 31)).map (.bytesField value)⟩ := by
   intro tag words tagged filled
   obtain ⟨rfl, _⟩ := native_eval modulus tagged
-  refine ⟨.bytes tag, ⟨.bytes tag, words⟩, width_alignment small, fun tail => ?_⟩
-  have count : (tag + 30) / 31 = (Alignment.bytes tag).wordBounds.length := by
-    cases tag with
-    | zero => rfl
-    | succ rest =>
-      rw [Alignment.wordBounds, List.length_cons, List.length_replicate]
-      exact chunk_count rest
+  refine ⟨.bytes tag, ⟨.bytes tag, words⟩, width_alignment small, atom_reads ?_⟩
+  have count : (tag + 30) / 31 = (Alignment.bytes tag).wordBounds.length := wordCount_bounds (.bytes tag)
   rw [count, List.range_eq_range'] at filled
-  have read := chunk_words modulus value 0 _ ?_ filled tail
-  · simp [atom, read]
-  · intro offset bound found
-    cases tag with
-    | zero => simp [Alignment.wordBounds] at found
-    | succ rest =>
-      cases offset with
-      | zero =>
-        cases (Option.some.inj found : 256 ^ (rest % 31 + 1) = bound)
-        exact Nat.pow_le_pow_right (by decide) (by omega)
-      | succ offset =>
-        have same : bound = 256 ^ 31 := List.eq_of_mem_replicate (List.mem_of_getElem? found)
-        rw [same]
-        exact Nat.pow_le_pow_right (by decide) (Nat.min_le_left ..)
+  refine chunk_words modulus value 0 _ ?_ filled
+  intro offset bound found
+  cases tag with
+  | zero => simp [Alignment.wordBounds] at found
+  | succ rest =>
+    cases offset with
+    | zero =>
+      cases (Option.some.inj found : 256 ^ (rest % 31 + 1) = bound)
+      exact Nat.pow_le_pow_right (by decide) (by omega)
+    | succ offset =>
+      have same : bound = 256 ^ 31 := List.eq_of_mem_replicate (List.mem_of_getElem? found)
+      rw [same]
+      exact Nat.pow_le_pow_right (by decide) (Nat.min_le_left ..)
 
 private theorem limbs_small {modulus radix high shifted : Nat} (below : shifted < modulus)
     (split : modulus ≤ radix * high) : shifted / radix < high := by
