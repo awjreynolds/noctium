@@ -10,6 +10,8 @@ The compiler does not accept this proposed entry body today.
 
 ```lean
 entry finalize uses tallyInputs where
+  read closed as isClosed
+  assert eq(isClosed, true), "poll still open"
   read electionDomain as expectedDomain
   read closedRoot as expectedRoot
   assert eq(expectedDomain, domain), "wrong election"
@@ -32,7 +34,7 @@ after qualification. A batch means all statements hold.
 
 Initialize a unique domain per deployment, network, action and election.
 Freeze the canonical root only at poll closure and require closed status before
-finalization (entry precondition omitted above). The root must commit to the
+finalization. The root must commit to the
 entire ordered ballot set including its size. Review the count relation for
 domain binding, eligible ballots, duplicate policy, inclusion of every ballot,
 integer bounds and exact sum without field wraparound. The outer write uses the
@@ -138,3 +140,23 @@ beyond those experiments.
 | Copied bytes in two slots, rerandomized proof, repeated statement or replay | Refuse duplicate blobs at ingress and duplicate static tuples in Lean. Enforce distinct expected domains in circuit and spent state on ledger. Names and byte deduplication alone give no uniqueness guarantee. |
 | False or mismatched guard, skipped preparation, reused or dropped accumulator, alternate selection, reordered join, omitted or extra exposure | Reconstruct the complete program from independent inputs and require equality. ZKIR checks matching guards and linear use but supports guarded skips and accumulator selection. Keep ordinary loader refusal. |
 | Wrong outer key, statement, count, changed accumulator or failed pairing | Pin installed V4 key and one exposure. Check full statement and native verifier. Test count and prefix edits separately from a well-formed outer proof carrying a failing pairing. Require ledger refusal and unchanged state. |
+
+## Delivery gates
+
+Estimates are engineering days including focused tests, excluding review,
+parameter acquisition and ledger scheduling. E means the compiler emission
+digest for an affected contract. P means the compiler proof digest, distinct
+from a proof file hash. See [compiler identity](../../scripts/compiler_identity.py).
+
+| Stage | Size | Digest impact | Evidence before proceeding |
+| --- | --- | --- | --- |
+| Produce the actual count relation and package outside the compiler | Large, 5–10 days for a bounded ballot format | Neither E nor P. New relation, setup, PK, VK and manifest hashes | Rebuild independently. Verify real Poseidon proofs with asymmetric values. Refuse an omitted ballot, duplicate vote, wrong election, wrong root and off-by-one tally. Size the real wrapper again. |
+| Add one checked effect in Frontend/Core, IR, disclosure and Backend/Zkir | Medium, 3–5 days | E and P. Include the generated Lean pin in the emission dependency closure | SEM. Move the standalone test into the compiler path. Compare exact rows, identifiers, witness order and disclosures. Mutate each refusal above. Check an ordinary entry still refuses proof rows. |
+| Connect package admission, private witness delivery and outer proving in Rust | Medium, 3–5 days | Neither compiler digest for Rust alone. Refresh runtime, program, key and bundle hashes | ZK. Run real_inner_proof, exact_admission_and_preflight and ordered_batch_with_public_transcript, then prove the compiled vote entry with the reviewed key. Check one accumulator, tampered proof and wrong statement. |
+| Install and exercise one entry under full verification in a future authorized run | Medium, 2–4 days | New evidence and deployment identity. Recompute E for a changed example and P for compiler edits | LEDGER. Record installed VK, address, transaction, closed root, accepted tally and final state. Check rejection with unchanged state for early, replayed, stale, changed and wrong-key submissions. |
+| Raise the bound only after a four-shard test | Medium, 2–4 days plus proving | E and P for a compiler limit change. Regenerate outer keys and evidence | Repeat SEM, ZK and LEDGER. Record rows, chosen k, parameter hashes, peak memory, proof size and latency. Check missing, repeated and transposed shards. |
+
+This design alone changes neither digest. In a later rotation a generated Lean
+pin outside the compiler tree changes the affected contract's E, with P stable.
+A raw sidecar swap must fail before compilation. A compiler digest alone never
+authenticates the installed key. Keep the refresh's evidence separate.
