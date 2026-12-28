@@ -14,6 +14,7 @@ abbrev Environment := List (String × Origins)
 structure Sink where
   description : String
   span : SourceSpan
+  publicKey : Bool := false
 
 private def merge (left right : Origins) : Origins := (left ++ right).eraseDups
 
@@ -31,8 +32,12 @@ def checkSink (sink : Sink) (payload : Origins) (control : Origins := []) : Exce
   match control.head?, payload.head? with
   | some origin, _ => .error {span := sink.span, message :=
       s!"undisclosed private control from {kindName origin.kind} '{origin.name}' at {location origin.span} reaches {sink.description}; disclose the controlling value explicitly"}
-  | none, some origin => .error {span := sink.span, message :=
-      s!"undisclosed private {kindName origin.kind} '{origin.name}' at {location origin.span} reaches {sink.description}; use disclose(...) for the released value"}
+  | none, some origin =>
+    let help := if sink.publicKey then
+      "the key becomes public. Use a public account key like balances[to]. For a debit, assert eq(persistentHash32(secret), sender) and use balances[sender]."
+      else "use disclose(...) for the released value"
+    .error {span := sink.span, message :=
+      s!"undisclosed private {kindName origin.kind} '{origin.name}' at {location origin.span} reaches {sink.description}; {help}"}
   | none, none => .ok ()
 
 mutual
@@ -493,9 +498,12 @@ def entrypoint (value : Entrypoint) (control : Origins := []) : Except Diagnosti
       checkSink {description := guardSink, span} [] activeControl
       for operand in operands do
         match operand with
-        | .selector _ description value | .payload _ description value =>
+        | .selector role description value =>
+          let publicKey := role == "key" || role.startsWith "field"
+          checkSink {description, span, publicKey} (← expression env span value)
+        | .payload _ description value =>
           checkSink {description, span} (← expression env span value)
-        | .path description keys => checkSink {description, span} (← pathExpression env span keys)
+        | .path description keys => checkSink {description, span, publicKey := true} (← pathExpression env span keys)
       env := env ++ reads.map (fun name => (name, []))
   for output in value.returns do
     checkSink {description := s!"public entrypoint return '{output.name}'", span := output.span}
