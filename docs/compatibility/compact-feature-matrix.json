@@ -3603,7 +3603,7 @@
         "runtime/tests/native_composition.rs",
         "docs/development/native-typed-caller-localnet-receipt.json",
         "tests/NativeUserCaller.lean",
-        "runtime/src/localnet.rs",
+        "runtime/src/localnet/seal.rs",
         "runtime/src/localnet/user_caller_test.rs",
         "docs/development/native-user-caller-localnet-receipt.json",
         "tests/GuardedKernelCallerComposition.lean",

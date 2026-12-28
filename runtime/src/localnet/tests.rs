@@ -12,9 +12,9 @@ mod outcome_live_tests {
 }
 
 use super::{
-    DevelopmentFunding, ExplicitSeal,
     codec::{hash_text, hex_bytes, native_decode},
     error::{Error, Result},
+    funding::DevelopmentFunding,
     headers::{check_observed_head, validate_finalized_tip, validate_parent},
     image::DEVELOPMENT_GENESIS,
     inclusion::{
@@ -25,6 +25,7 @@ use super::{
     node::{Node, ReplayCache},
     proof_cache::ProofCache,
     replay::{FinalizedContractLog, PartialReplay, ReplayTransaction, cache_matches},
+    seal::ExplicitSeal,
 };
 use crate::{
     Db,

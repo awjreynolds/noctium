@@ -9,7 +9,7 @@ use crate::{
     field_value,
     funding::{DustFunding, FeePolicy, SealedTransaction},
     load_circuit,
-    localnet::shielded_call::{ProvedOffers, prove_offers},
+    localnet::{funding::ProvedOffers, shielded_call::prove_offers},
     prepare_with_context,
     proof::{
         CompositionMaterial, ContractStateBinding, CurrentStateCompositionCall,

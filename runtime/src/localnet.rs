@@ -2,6 +2,7 @@
 mod codec;
 mod contract_state;
 mod error;
+mod funding;
 mod headers;
 mod image;
 mod inclusion;
@@ -15,26 +16,27 @@ mod observed;
 mod proof_cache;
 mod replay;
 mod rpc;
+mod seal;
 mod shielded_call;
 #[cfg(test)]
 pub(crate) mod stub_node;
 #[cfg(test)]
 mod tests;
 
-use crate::client::{NetworkPolicy, Observation, Snapshot};
+use crate::client::{Observation, Snapshot};
 use codec::hash_text;
 pub use contract_state::FinalizedContractState;
 use error::Result;
 pub use error::{Error, WitnessPreparationError};
+pub use funding::DevelopmentFunding;
 pub use image::DEVELOPMENT_GENESIS;
 pub use metadata::Metadata;
 pub use node::Node;
 pub use observed::{ObservedInclusion, ObservedSnapshot};
 pub use proof_cache::ProofCache;
-use replay::cache_matches;
 pub use rpc::Rpc;
+pub use seal::ExplicitSeal;
 use serde_json::json;
-use std::cell::RefCell;
 
 impl Node {
     /// Submit the exact bytes already sealed by the development host's approval service.
@@ -174,248 +176,5 @@ impl crate::client::ChainAdapter for Node {
     ) -> std::result::Result<crate::client::Observation, crate::client::HostFailure> {
         self.finalized_observation(transaction)
             .map_err(|_| crate::client::HostFailure)
-    }
-}
-
-pub struct DevelopmentFunding<'a> {
-    node: &'a Node,
-    material: &'a crate::funding::DustMaterial,
-    parameters: &'a crate::proof::TrustedParameters,
-    policy: crate::funding::FeePolicy,
-    rng: RefCell<Option<rand::rngs::StdRng>>,
-    shielded: Option<shielded_call::ProvedOffers>,
-}
-impl<'a> DevelopmentFunding<'a> {
-    pub fn new(
-        node: &'a Node,
-        material: &'a crate::funding::DustMaterial,
-        parameters: &'a crate::proof::TrustedParameters,
-        policy: crate::funding::FeePolicy,
-        rng: rand::rngs::StdRng,
-    ) -> Self {
-        Self {
-            node,
-            material,
-            parameters,
-            policy,
-            rng: RefCell::new(Some(rng)),
-            shielded: None,
-        }
-    }
-}
-impl crate::client::FundingAdapter for DevelopmentFunding<'_> {
-    async fn fund(
-        &self,
-        contract: &crate::proof::ProvedNativeIntent,
-        snapshot: &Snapshot,
-        policy: &NetworkPolicy,
-    ) -> std::result::Result<crate::funding::UnsealedTransaction, crate::client::HostFailure> {
-        use crate::client::HostFailure;
-        policy.check(&snapshot.chain).map_err(|_| HostFailure)?;
-        if *policy != self.node.policy {
-            return Err(HostFailure);
-        }
-        let settle_mint = contract.guaranteed_unshielded_offer.is_some();
-        if settle_mint {
-            if self.shielded.is_some() {
-                return Err(HostFailure);
-            }
-            crate::unshielded_mint::validate_user_output_offer(contract)
-                .map_err(|_| HostFailure)?;
-        }
-        let state = {
-            let cache = self.node.cache.borrow();
-            let cache = cache.as_ref().ok_or(HostFailure)?;
-            if !cache_matches(cache, snapshot) {
-                return Err(HostFailure);
-            }
-            cache.dust.clone()
-        };
-        let secret = self
-            .node
-            .dust_secret
-            .borrow()
-            .as_ref()
-            .ok_or(HostFailure)?
-            .clone();
-        let rng = self.rng.borrow_mut().take().ok_or(HostFailure)?;
-        let wallet = crate::funding::DustFunding::new(secret, state);
-        let funded = if let Some(shielded) = &self.shielded {
-            wallet
-                .fund_shielded_offers(
-                    contract,
-                    shielded.offers.clone(),
-                    shielded.randomness,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else if settle_mint {
-            wallet
-                .fund_unshielded_mint(
-                    contract,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        } else {
-            wallet
-                .fund(
-                    contract,
-                    &policy.network_id,
-                    &snapshot.state.parameters,
-                    self.material,
-                    self.parameters,
-                    snapshot.block.tblock,
-                    self.policy,
-                    rng,
-                )
-                .await
-        }
-        .map_err(|_| HostFailure)?;
-        Ok(funded.native().clone())
-    }
-
-    async fn fund_unshielded_caller(
-        &self,
-        contract: &crate::proof::ProvedNativeIntent,
-        snapshot: &Snapshot,
-        policy: &NetworkPolicy,
-    ) -> std::result::Result<crate::funding::UnsealedTransaction, crate::client::HostFailure> {
-        use crate::client::HostFailure;
-
-        if self.shielded.is_some() {
-            return Err(HostFailure);
-        }
-        policy.check(&snapshot.chain).map_err(|_| HostFailure)?;
-        if *policy != self.node.policy {
-            return Err(HostFailure);
-        }
-        crate::unshielded_caller::validate_guaranteed_caller_offer(snapshot, contract)
-            .map_err(|_| HostFailure)?;
-        let state = {
-            let cache = self.node.cache.borrow();
-            let cache = cache.as_ref().ok_or(HostFailure)?;
-            if !cache_matches(cache, snapshot) {
-                return Err(HostFailure);
-            }
-            cache.dust.clone()
-        };
-        let secret = self
-            .node
-            .dust_secret
-            .borrow()
-            .as_ref()
-            .ok_or(HostFailure)?
-            .clone();
-        let rng = self.rng.borrow_mut().take().ok_or(HostFailure)?;
-        let wallet = crate::funding::DustFunding::new(secret, state);
-        let funded = wallet
-            .fund_unshielded_caller(
-                contract,
-                snapshot,
-                &policy.network_id,
-                &snapshot.state.parameters,
-                self.material,
-                self.parameters,
-                snapshot.block.tblock,
-                self.policy,
-                rng,
-            )
-            .await
-            .map_err(|_| HostFailure)?;
-        Ok(funded.native().clone())
-    }
-}
-/// The caller supplies an explicit approval function and a fresh entropy owner.
-pub struct ExplicitSeal<F> {
-    approve: F,
-    rng: RefCell<Option<rand::rngs::StdRng>>,
-    unshielded_caller_key: Option<ledger::structure::SigningKey>,
-}
-impl<F> ExplicitSeal<F> {
-    pub fn new(approve: F, rng: rand::rngs::StdRng) -> Self {
-        Self {
-            approve,
-            rng: RefCell::new(Some(rng)),
-            unshielded_caller_key: None,
-        }
-    }
-
-    /// Opt in to signing the snapshot-checked contract caller offer after approval.
-    pub fn with_unshielded_caller_key(mut self, key: ledger::structure::SigningKey) -> Self {
-        self.unshielded_caller_key = Some(key);
-        self
-    }
-}
-
-fn sign_guaranteed_caller_offer(
-    transaction: &mut crate::funding::UnsealedTransaction,
-    snapshot: &Snapshot,
-    key: &ledger::structure::SigningKey,
-    rng: &mut rand::rngs::StdRng,
-) -> std::result::Result<(), crate::client::HostFailure> {
-    use crate::funding::CONTRACT_SEGMENT;
-    use ledger::structure::Transaction;
-
-    let Transaction::Standard(standard) = transaction else {
-        return Err(crate::client::HostFailure);
-    };
-    let mut contract = (*standard
-        .intents
-        .get(&CONTRACT_SEGMENT)
-        .ok_or(crate::client::HostFailure)?)
-    .clone();
-    crate::unshielded_caller::validate_guaranteed_caller_offer(snapshot, &contract)
-        .map_err(|_| crate::client::HostFailure)?;
-    let signature_count = contract
-        .guaranteed_unshielded_offer
-        .as_deref()
-        .ok_or(crate::client::HostFailure)?
-        .inputs
-        .len();
-    let signing_keys = vec![key.clone(); signature_count];
-    contract = contract
-        .sign(rng, CONTRACT_SEGMENT, &signing_keys, &[], &[])
-        .map_err(|_| crate::client::HostFailure)?;
-    standard.intents = standard.intents.insert(CONTRACT_SEGMENT, contract);
-    Ok(())
-}
-
-impl<F: Fn(&crate::funding::UnsealedTransaction, &NetworkPolicy) -> bool>
-    crate::client::SigningAdapter for ExplicitSeal<F>
-{
-    async fn approve_and_sign(
-        &self,
-        transaction: &crate::funding::UnsealedTransaction,
-        snapshot: &Snapshot,
-        policy: &NetworkPolicy,
-    ) -> std::result::Result<crate::funding::SealedTransaction, crate::client::HostFailure> {
-        policy
-            .check(&snapshot.chain)
-            .map_err(|_| crate::client::HostFailure)?;
-        if !(self.approve)(transaction, policy) {
-            return Err(crate::client::HostFailure);
-        }
-        let mut rng = self
-            .rng
-            .borrow_mut()
-            .take()
-            .ok_or(crate::client::HostFailure)?;
-        let mut transaction = transaction.clone();
-        if let Some(key) = &self.unshielded_caller_key {
-            sign_guaranteed_caller_offer(&mut transaction, snapshot, key, &mut rng)?;
-        }
-        Ok(transaction.seal(rng))
     }
 }
