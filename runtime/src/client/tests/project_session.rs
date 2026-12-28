@@ -804,7 +804,8 @@ fn review_public_assertion_only() {
 
 #[test]
 fn review_terminal_outcome_is_not_an_open_attempt() {
-    let outcomes: [(fn() -> Observation, &str); 3] = [
+    type Outcome = (fn() -> Observation, &'static str);
+    let outcomes: [Outcome; 3] = [
         (
             || Observation::FailedInPart,
             "Failed in part. Reconciliation required.",

@@ -167,3 +167,20 @@ fn private_cells_get_the_names_of_the_test_interface() {
     assert_eq!(private_name("noctium/Wallet/nonce"), "Wallet_nonce");
     assert_eq!(private_name("noctium/Token.Wallet/nonce"), "Wallet_nonce");
 }
+
+#[test]
+fn a_write_waits_until_the_finalized_block_is_current() {
+    let head = |height, seconds| Head { height, seconds };
+    let stopped = head(10, 1_000);
+    for (first, latest, now, current) in [
+        (stopped, stopped, 1_059, true),
+        (stopped, stopped, 1_060, false),
+        (stopped, head(11, 5_000), 5_059, true),
+        (stopped, head(11, 5_000), 9_000, false),
+        (head(11, 5_000), head(12, 5_006), 9_000, true),
+        (head(11, 5_000), head(11, 5_000), 9_000, false),
+        (stopped, head(11, 1_060), 9_000, false),
+    ] {
+        assert_eq!(is_current(first, latest, now), current, "{now}");
+    }
+}

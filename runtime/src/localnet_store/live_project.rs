@@ -37,7 +37,7 @@ use std::{
     cell::OnceCell,
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use transient_crypto::proofs::Zkir;
 use zeroize::{Zeroize, Zeroizing};
@@ -49,6 +49,8 @@ const MAX_DUST: u128 = 10u128.pow(22);
 const CALL_LIFETIME_SECONDS: u64 = 300;
 const FINALITY_WAIT: Duration = Duration::from_secs(120);
 const POLL: Duration = Duration::from_millis(500);
+const CURRENT_SECONDS: u64 = 60;
+const RESUME_WAIT: Duration = Duration::from_secs(90);
 const NO_DEPLOYMENT: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 const PRIVATE_PREFIX: &str = "noctium/";
 
@@ -158,6 +160,52 @@ fn node_message(error: NodeError) -> String {
         | NodeError::ReceiptRejected(_)
         | NodeError::Proof
         | NodeError::Storage => "The local node does not match the pinned network.".into(),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Head {
+    height: u64,
+    seconds: u64,
+}
+
+fn is_current(first: Head, head: Head, now: u64) -> bool {
+    let resumed =
+        head.height > first.height && head.seconds.saturating_sub(first.seconds) < CURRENT_SECONDS;
+    now.saturating_sub(head.seconds) < CURRENT_SECONDS || resumed
+}
+
+fn wait_for_current_block(node: &Node) -> Result<(), String> {
+    let deadline = Instant::now() + RESUME_WAIT;
+    let read = || {
+        let snapshot = node.sync().map_err(node_message)?;
+        Ok::<_, String>(Head {
+            height: snapshot.height,
+            seconds: snapshot.block.tblock.to_secs(),
+        })
+    };
+    let mut first = read()?;
+    let mut head = first;
+    loop {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| "The host clock is before 1970.")?
+            .as_secs();
+        if is_current(first, head, now) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(
+                "The local node makes no new blocks. Run noctium node stop and start.".into(),
+            );
+        }
+        std::thread::sleep(POLL);
+        first = if head.height > first.height {
+            head
+        } else {
+            first
+        };
+        head = read()?;
     }
 }
 
@@ -888,7 +936,11 @@ pub async fn run(request: Request, approve: impl Fn(&Json) -> bool) -> Result<Js
         seed[31] = 1;
         node.attach_dust_seed(&seed).map_err(node_message)?;
     }
-    node.sync().map_err(node_message)?;
+    if prepared.is_some() {
+        wait_for_current_block(&node)?;
+    } else {
+        node.sync().map_err(node_message)?;
+    }
     let live = LiveProject {
         node,
         network,
