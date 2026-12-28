@@ -73,6 +73,11 @@ class ReleaseLowering(unittest.TestCase):
         self.assertEqual(bundle, {"source": "tests/NestedRecordKeyByteValues.lean",
                                   "assemble": "NestedRecordKeyByteValues.lookup", "roles": ["ledger"]})
 
+    def test_bounded_scalar_binding_uses_only_the_baseline(self):
+        reader = (ROOT / "runtime/tests/bounded_scalars_proof_binding.rs").read_text()
+        self.assertNotRegex(reader, r"\bCOMPARISON(?:_\w+)?\b")
+        self.assertIn("prove_bound_call(dir, &BASELINE)", reader)
+
     def test_default_artifact_readers(self):
         self.assertEqual(CHECK["CHECKERS"]["ScalarArtifactReaders"], ("{bounded}", "{bounded-standalone}"))
         for name in ("MintInitialMemory", "ConfidentialTokenMintReplay"):

@@ -48,11 +48,6 @@ const BASELINE: Relation = Relation {
     zkir_sha: ZKIR_SHA,
     vk_sha: BASELINE_VK,
 };
-const COMPARISON: Relation = Relation {
-    manifest_sha: COMPARISON_MANIFEST_SHA,
-    zkir_sha: COMPARISON_SHA,
-    vk_sha: COMPARISON_VK,
-};
 
 fn verify_identity(
     source: &[u8],

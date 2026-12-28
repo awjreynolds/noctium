@@ -2153,7 +2153,7 @@
       "record": "runtime/tests/bounded_scalars_proof_binding.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "52408391f3bcbd22c5ab37aab735dec09dce90ff4120c937072884b92eff9ab0"
+      "digest": "f1da9c6b77704d3cc1754ff06f3d297850cbf2ceae739993bfbc6a376e8e23ed"
     },
     {
       "record": "runtime/tests/byte_hashes.rs",
