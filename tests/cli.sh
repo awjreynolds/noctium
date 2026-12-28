@@ -166,6 +166,20 @@ expect_failure "$cli" compile "$scratch/collision.lean" --output "$scratch/colli
 grep -F "generated artifact filenames collide: 'Collision.claim.zkir' (ledger and standalone)" "$scratch/stdout" > /dev/null
 test ! -e "$scratch/collision-output"
 
+cat > "$scratch/letter-case.lean" <<'LEAN'
+import Noctium.Frontend
+open scoped Noctium
+noctium_circuit claim where
+  public amount : UInt 16
+end
+noctium_circuit Claim where
+  public deadline : UInt 16
+end
+LEAN
+expect_failure "$cli" compile "$scratch/letter-case.lean" --output "$scratch/letter-case-output"
+grep -F "generated artifact filenames differ only in letter case: 'Claim.zkir' and 'claim.zkir'" "$scratch/stdout" > /dev/null
+test ! -e "$scratch/letter-case-output"
+
 sed 's/noctium_contract Collision where/noctium_contract CollisionOther where/' \
   "$scratch/collision.lean" > "$scratch/collision-control.lean"
 "$cli" compile "$scratch/collision-control.lean" --output "$scratch/collision-control-output"

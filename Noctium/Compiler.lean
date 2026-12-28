@@ -1660,12 +1660,15 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     throwError "--bindings rust requires a ledger entrypoint with a host witness"
   let ordered := lowered.toList.mergeSort fun left right =>
     if left.2.1 == right.2.1 then decide (left.1.label < right.1.label)
-    else decide (left.2.1 < right.2.1)
+    else if left.2.1.toLower == right.2.1.toLower then decide (left.2.1 < right.2.1)
+    else decide (left.2.1.toLower < right.2.1.toLower)
   let mut previous : Option (String × ArtifactRole) := none
   for (role, file, _) in ordered do
     if let some (previousFile, previousRole) := previous then
       if previousFile == file then
         throwError "generated artifact filenames collide: '{file}' ({previousRole.label} and {role.label}); rename the circuit or contract entrypoint"
+      if previousFile.toLower == file.toLower then
+        throwError "generated artifact filenames differ only in letter case: '{previousFile}' and '{file}'; rename the circuit or contract entrypoint"
     previous := some (file, role)
   let fileText := fun (content : String) => content ++ "\n"
   let fileDigest? := fun (file : String) =>
