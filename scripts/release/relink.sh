@@ -8,7 +8,6 @@ root=$(pwd -P)
 work=$(mktemp -d "$root/.relink.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 unset LEAN_PATH LEAN_SYSROOT CFLAGS CXXFLAGS LDFLAGS
-export MACOSX_DEPLOYMENT_TARGET=13.5
 (
   cp -R "$source_dir" "$work/source"
   cd "$work/source"
@@ -35,7 +34,7 @@ find LICENSE libexec template profiles noctium scripts toolchain -type f -print0
 digest=$(/usr/bin/shasum -a 256 SHA256SUMS | cut -d' ' -f1)
 sed "s/@DIGEST@/$digest/" relink/InstalledMain.lean.in > "$work/InstalledMain.lean"
 LEAN_PATH="$root/noctium/.lake/build/lib/lean" toolchain/bin/lean --root="$work" -c "$work/main.c" "$work/InstalledMain.lean"
-toolchain/bin/leanc -O3 -o "$work/noctium" "$work/main.c" relink/libNoctium.a
+toolchain/bin/leanc -O3 "-ffile-prefix-map=$root=/noctium" -o "$work/noctium" "$work/main.c" relink/libNoctium.a
 mv "$work/noctium" bin/noctium
 /usr/bin/shasum -a 256 bin/noctium > FRONT.sha256
 bin/noctium --version
