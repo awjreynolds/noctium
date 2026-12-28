@@ -340,7 +340,8 @@ fn native_ledger_boundaries_match_selected_impact_operations_and_reads() {
     .unwrap();
     super::validate_native_ledger_boundaries(&binding, &impact).unwrap();
 
-    impact["operations"][4] = json!({"op":"popeq","expression":{"tag":"reference","name":"missing_read"}});
+    impact["operations"][4] =
+        json!({"op":"popeq","expression":{"tag":"reference","name":"missing_read"}});
     refused(
         super::validate_native_ledger_boundaries(&binding, &impact),
         "native ledger read does not match its selected typed state read",

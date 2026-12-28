@@ -261,35 +261,68 @@ fn callee_admission_and_unlinked_caller_effects() -> Result<()> {
     use midnight_proofs::utils::SerdeFormat;
     use transient_crypto::proofs::ParamsProverProvider;
     let folder = Fixture::new();
-    folder.assemble_with_conditions(&[("call",0)]);
+    folder.assemble_with_conditions(&[("call", 0)]);
     let bundle = folder.verified("call");
     let k = bundle.key_size()?.k;
     let native = futures::executor::block_on(TestParameters.get_params(k))?;
     let mut encoded = Vec::new();
     native.0.write(&mut encoded, SerdeFormat::RawBytes)?;
-    let parameters = TrustedParameters::from_bytes(&encoded,k,&artifacts::digest(&encoded))?;
-    let caller = ContractAddress(HashOutput([1;32]));
-    let target = ContractAddress(HashOutput([2;32]));
-    let mut state=ContractState::<Db>::default();
-    let plan:Plan=serde_json::from_slice(bundle.file(Role::Plan)?)?;
-    state.data=create_state(&plan,&BTreeMap::new())?;
-    state.operations=state.operations.insert(EntryPointBuf(b"call".to_vec()),bundle.check_keys(&parameters)?.operation());
-    let mut snapshot=Snapshot{
-        chain:crate::client::ChainIdentity{
-            network_id:"local".into(),genesis:"1".repeat(64),spec_version:3_000_000,
-            transaction_version:4,profile:crate::profile::NAME.into(),
+    let parameters = TrustedParameters::from_bytes(&encoded, k, &artifacts::digest(&encoded))?;
+    let caller = ContractAddress(HashOutput([1; 32]));
+    let target = ContractAddress(HashOutput([2; 32]));
+    let mut state = ContractState::<Db>::default();
+    let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    state.data = create_state(&plan, &BTreeMap::new())?;
+    state.operations = state.operations.insert(
+        EntryPointBuf(b"call".to_vec()),
+        bundle.check_keys(&parameters)?.operation(),
+    );
+    let mut snapshot = Snapshot {
+        chain: crate::client::ChainIdentity {
+            network_id: "local".into(),
+            genesis: "1".repeat(64),
+            spec_version: 3_000_000,
+            transaction_version: 4,
+            profile: crate::profile::NAME.into(),
         },
-        finalized_hash:"2".repeat(64),height:20,state:LedgerState::<Db>::new("local"),block:Default::default(),
+        finalized_hash: "2".repeat(64),
+        height: 20,
+        state: LedgerState::<Db>::new("local"),
+        block: Default::default(),
     };
-    snapshot.state.contract=snapshot.state.contract.insert(caller,ContractState::default()).insert(target,state.clone());
-    let site=|caller| CallSite{finalized_hash:&snapshot.finalized_hash,caller,target,method:"call",parameters:&[],returns:&[]};
-    let prepare=|caller|PreparedCallee::prepare(site(caller),&snapshot,&state,&bundle,&[]);
-    assert_eq!(prepare(target).err().unwrap().to_string(),"recursive contract call");
-    let mut handle=prepare(caller)?;
+    snapshot.state.contract = snapshot
+        .state
+        .contract
+        .insert(caller, ContractState::default())
+        .insert(target, state.clone());
+    let site = |caller| CallSite {
+        finalized_hash: &snapshot.finalized_hash,
+        caller,
+        target,
+        method: "call",
+        parameters: &[],
+        returns: &[],
+    };
+    let prepare = |caller| PreparedCallee::prepare(site(caller), &snapshot, &state, &bundle, &[]);
+    assert_eq!(
+        prepare(target).err().unwrap().to_string(),
+        "recursive contract call"
+    );
+    let mut handle = prepare(caller)?;
     assert!(handle.resume()?.execution.returns().is_empty());
-    assert_eq!(handle.resume().err().unwrap().to_string(),"contract call already resumed");
-    let parent=Material{bundle,parameters};
-    let result=prepare_call(&snapshot,caller,&parent,&BTreeMap::new(),1_800_000_000,|_,_|panic!("unlinked caller resolved a child"));
-    assert_eq!(result.err().unwrap().to_string(),"expected one call site");
+    assert_eq!(
+        handle.resume().err().unwrap().to_string(),
+        "contract call already resumed"
+    );
+    let parent = Material { bundle, parameters };
+    let result = prepare_call(
+        &snapshot,
+        caller,
+        &parent,
+        &BTreeMap::new(),
+        1_800_000_000,
+        |_, _| panic!("unlinked caller resolved a child"),
+    );
+    assert_eq!(result.err().unwrap().to_string(), "expected one call site");
     Ok(())
 }

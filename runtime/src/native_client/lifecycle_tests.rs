@@ -872,6 +872,12 @@ fn native_step_characterizes_pending_and_failed_observation() {
     assert_eq!(driver.status(), before);
     assert!(driver.request().is_none());
 
+    driver.state.as_mut().unwrap().contract = Some(witness_test_contract().0);
+    assert_eq!(driver.command(Command::Prepare), Err(client::Error::State));
+    assert_eq!(driver.status(), before);
+    assert!(driver.request().is_none());
+    driver.state.as_mut().unwrap().contract = None;
+
     begin_command(&mut driver, Command::Observe);
     reply(&mut driver, ServiceReply::Observed(Observation::Pending));
     let pending = driver.status();

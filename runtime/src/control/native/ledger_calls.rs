@@ -45,67 +45,102 @@ pub(in crate::control) fn validate_native_ledger_calls(
     let mut previous_ordinal = None;
     let mut previous_end = 0usize;
     for row in rows {
-        shape(row, &["ordinal", "operationEnd", "read"], false)?;
-        let ordinal = canonical_index(text(row, "ordinal")?)?;
-        let operation_end = field(row, "operationEnd")?
-            .as_u64()
-            .and_then(|value| usize::try_from(value).ok())
-            .ok_or_else(|| anyhow!("invalid native ledger operation boundary"))?;
-        let read = match field(row, "read")? {
-            Json::Null => None,
-            Json::String(value) => Some(name(value)?),
-            _ => bail!("invalid native ledger read name"),
-        };
-        ensure!(
-            previous_ordinal.is_none_or(|previous| previous < ordinal)
-                && operation_end > previous_end
-                && ordinal < calls.len()
-                && operation_end > 0,
-            "native ledger call order or boundary mismatch"
-        );
+        let (ordinal, ledger_call) = checked_native_ledger_call(
+            row,
+            previous_ordinal,
+            previous_end,
+            calls,
+            signatures,
+            registry,
+        )?;
         previous_ordinal = Some(ordinal);
-        previous_end = operation_end;
-        let call = &calls[ordinal];
-        let signature = signatures
-            .get(text(call, "name")?)
-            .ok_or_else(|| anyhow!("unknown native ledger witness signature"))?;
+        previous_end = ledger_call.operation_end;
         ensure!(
-            signature.capability == "noctium.ledger" && signature.private_key.is_none(),
-            "invalid native ledger witness authority"
-        );
-        let output_slots = list(call, "inputs")?;
-        match (signature.operation.as_str(), read.as_ref()) {
-            ("noctium.ledger.read.v1", Some(_)) => {
-                let ty = parse_type(&signature.result_type, registry)?;
-                ensure!(
-                    matches!(ty, Type::Scalar(_))
-                        && output_slots.len() == 1
-                        && signature.parameters.len() <= 1,
-                    "invalid native ledger read binding"
-                );
-            }
-            ("noctium.ledger.write.v1", None) => ensure!(
-                signature.result_type == "Unit"
-                    && output_slots.is_empty()
-                    && (1..=2).contains(&signature.parameters.len()),
-                "invalid native ledger write binding"
-            ),
-            _ => bail!("native ledger call kind does not match its binding"),
-        }
-        ensure!(
-            result
-                .insert(
-                    ordinal,
-                    LedgerCall {
-                        ordinal,
-                        operation_end,
-                        read,
-                    },
-                )
-                .is_none(),
+            result.insert(ordinal, ledger_call).is_none(),
             "duplicate native ledger call ordinal"
         );
     }
+    ensure_complete_native_ledger_calls(calls, signatures, &result)?;
+    Ok(result)
+}
+
+fn checked_native_ledger_call(
+    row: &Json,
+    previous_ordinal: Option<usize>,
+    previous_end: usize,
+    calls: &[Json],
+    signatures: &BTreeMap<String, witness::WitnessSignature>,
+    registry: &witness::Registry,
+) -> Result<(usize, LedgerCall)> {
+    shape(row, &["ordinal", "operationEnd", "read"], false)?;
+    let ordinal = canonical_index(text(row, "ordinal")?)?;
+    let operation_end = field(row, "operationEnd")?
+        .as_u64()
+        .and_then(|value| usize::try_from(value).ok())
+        .ok_or_else(|| anyhow!("invalid native ledger operation boundary"))?;
+    let read = match field(row, "read")? {
+        Json::Null => None,
+        Json::String(value) => Some(name(value)?),
+        _ => bail!("invalid native ledger read name"),
+    };
+    ensure!(
+        previous_ordinal.is_none_or(|previous| previous < ordinal)
+            && operation_end > previous_end
+            && ordinal < calls.len()
+            && operation_end > 0,
+        "native ledger call order or boundary mismatch"
+    );
+    let call = &calls[ordinal];
+    let signature = signatures
+        .get(text(call, "name")?)
+        .ok_or_else(|| anyhow!("unknown native ledger witness signature"))?;
+    ensure!(
+        signature.capability == "noctium.ledger" && signature.private_key.is_none(),
+        "invalid native ledger witness authority"
+    );
+    validate_ledger_call_shape(signature, &read, list(call, "inputs")?, registry)?;
+    Ok((
+        ordinal,
+        LedgerCall {
+            ordinal,
+            operation_end,
+            read,
+        },
+    ))
+}
+
+fn validate_ledger_call_shape(
+    signature: &witness::WitnessSignature,
+    read: &Option<String>,
+    output_slots: &[Json],
+    registry: &witness::Registry,
+) -> Result<()> {
+    match (signature.operation.as_str(), read.as_ref()) {
+        ("noctium.ledger.read.v1", Some(_)) => {
+            let ty = parse_type(&signature.result_type, registry)?;
+            ensure!(
+                matches!(ty, Type::Scalar(_))
+                    && output_slots.len() == 1
+                    && signature.parameters.len() <= 1,
+                "invalid native ledger read binding"
+            );
+        }
+        ("noctium.ledger.write.v1", None) => ensure!(
+            signature.result_type == "Unit"
+                && output_slots.is_empty()
+                && (1..=2).contains(&signature.parameters.len()),
+            "invalid native ledger write binding"
+        ),
+        _ => bail!("native ledger call kind does not match its binding"),
+    }
+    Ok(())
+}
+
+fn ensure_complete_native_ledger_calls(
+    calls: &[Json],
+    signatures: &BTreeMap<String, witness::WitnessSignature>,
+    result: &BTreeMap<usize, LedgerCall>,
+) -> Result<()> {
     for (ordinal, call) in calls.iter().enumerate() {
         let signature = signatures
             .get(text(call, "name")?)
@@ -115,5 +150,5 @@ pub(in crate::control) fn validate_native_ledger_calls(
             "native ledger call binding is incomplete"
         );
     }
-    Ok(result)
+    Ok(())
 }
