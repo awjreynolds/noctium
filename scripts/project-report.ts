@@ -375,14 +375,21 @@ const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).di
 
 export function packListing(project: string, report: string) {
   const listing: Record<string, string> = Object.create(null)
-  for (const entry of readdirSync(project, { recursive: true, withFileTypes: true })) {
-    const path = join(entry.parentPath, entry.name)
-    const name = relative(project, path)
-    if (entry.isDirectory()) continue
-    if (release && entry.isSymbolicLink() && name === ".lake/packages/noctium-" + releaseDigest) continue
-    if (!entry.isFile()) fail("expected regular public file " + name)
-    if (name !== "report.json") listing[name] = digest(path)
-    else if (!readFileSync(path).equals(readFileSync(report))) fail("report.json differs from the checked report")
+  const directories = [project]
+  for (const directory of directories) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name)
+      const name = relative(project, path)
+      if (entry.isDirectory()) {
+        directories.push(path)
+        continue
+      }
+      if (release && entry.isSymbolicLink() && name === ".lake/packages/noctium-" + releaseDigest &&
+          realpathSync(path) === realpathSync(join(root, "noctium"))) continue
+      if (!entry.isFile()) fail("expected regular public file " + name)
+      if (name !== "report.json") listing[name] = digest(path)
+      else if (!readFileSync(path).equals(readFileSync(report))) fail("report.json differs from the checked report")
+    }
   }
   return listing
 }

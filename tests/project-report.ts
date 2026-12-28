@@ -334,6 +334,32 @@ function reasons() {
   console.log("PASS every changed-value reason printed and conflicting counts refused")
 }
 
+function installedPackListing() {
+  const kit = path("kit")
+  const node = join(kit, "libexec/node")
+  mkdirSync(join(kit, "scripts"), { recursive: true })
+  mkdirSync(join(kit, "libexec"))
+  mkdirSync(join(kit, "noctium"))
+  cpSync(process.execPath, node)
+  for (const name of ["project-report.ts", "project-host.ts", "project-receipts.mjs"])
+    cpSync(join("scripts", name), join(kit, "scripts", name))
+  writeFileSync(join(kit, "SHA256SUMS"), "test manifest")
+  writeFileSync(join(kit, "noctium/lake-manifest.json"), "{}")
+  const digest = createHash("sha256").update("test manifest").digest("hex")
+  const link = file(".lake/packages/noctium-" + digest)
+  mkdirSync(file(".lake/packages"), { recursive: true })
+  symlinkSync(join(kit, "noctium"), link)
+  const check = () => spawnSync(node, ["--input-type=module", "-e",
+    'import { savedReport } from "./scripts/project-report.ts"; savedReport(process.argv[1], process.argv[2])',
+    project, file("report.json")], { cwd: kit, encoding: "utf8" })
+  const result = check()
+  assert.equal(result.status, 0, result.stderr)
+  rmSync(link)
+  symlinkSync(join(kit, "scripts"), link)
+  assert.match(check().stderr, /expected regular public file .lake\/packages\/noctium-/)
+  rmSync(link)
+}
+
 function packContents() {
   mkdirSync(file("keys"), { recursive: true })
   writeFileSync(file("Contract.lean"), "contract")
@@ -343,6 +369,7 @@ function packContents() {
   const packFiles = packListing(project, report)
   assert.deepEqual(Object.keys(packFiles).sort(), ["Contract.lean", "keys/Book.pay.verifier", "lake-manifest.json"])
   save("Price/report.json", { packFiles })
+  installedPackListing()
   assert.deepEqual(savedReport(project, report).packFiles, packFiles)
   for (const name of ["AUDIT.md", "keys/Book.stop.verifier", "proofs/More.lean", ".lake/config"]) {
     mkdirSync(join(file(name), ".."), { recursive: true })
