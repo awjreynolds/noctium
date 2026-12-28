@@ -13,7 +13,7 @@ pub(super) struct Registry {
     next: u64,
     sessions: BTreeMap<u64, Session>,
     targets: BTreeMap<u64, TargetContext>,
-    pub(super) composition_owners: BTreeMap<u64, CompositionOwnerSlot>,
+    composition_owners: BTreeMap<u64, CompositionOwnerSlot>,
     pub(super) contract_targets: BTreeMap<u64, ContractTargetSlot>,
     pub(super) contract_states: BTreeMap<u64, ContractStateSlot>,
     pub(super) contract_witnesses: BTreeMap<u64, ContractWitnessSlot>,
@@ -114,6 +114,27 @@ impl Registry {
 
     pub(super) fn target_context_mut(&mut self, token: u64) -> Option<&mut TargetContext> {
         self.targets.get_mut(&token)
+    }
+}
+
+impl Registry {
+    pub(super) fn composition_owner(&self, token: u64) -> Option<&CompositionOwnerSlot> {
+        self.composition_owners.get(&token)
+    }
+
+    pub(super) fn composition_owner_mut(
+        &mut self,
+        token: u64,
+    ) -> Option<&mut CompositionOwnerSlot> {
+        self.composition_owners.get_mut(&token)
+    }
+
+    pub(super) fn insert_composition_owner(&mut self, token: u64, value: CompositionOwnerSlot) {
+        self.composition_owners.insert(token, value);
+    }
+
+    pub(super) fn remove_composition_owner(&mut self, token: u64) -> Option<CompositionOwnerSlot> {
+        self.composition_owners.remove(&token)
     }
 }
 

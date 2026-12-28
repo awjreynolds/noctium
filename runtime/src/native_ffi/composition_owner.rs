@@ -48,7 +48,7 @@ struct CompositionOwnerReservation(u64);
 impl CompositionOwnerReservation {
     fn reserve(token: u64) -> Result<(Self, Arc<Mutex<CompositionOwner>>), i32> {
         let owner = registry(|r| {
-            let slot = r.composition_owners.get_mut(&token).ok_or(INVALID_HANDLE)?;
+            let slot = r.composition_owner_mut(token).ok_or(INVALID_HANDLE)?;
             if slot.busy {
                 return Err(INVALID_STATE);
             }
@@ -62,7 +62,7 @@ impl CompositionOwnerReservation {
 impl Drop for CompositionOwnerReservation {
     fn drop(&mut self) {
         let _ = release(|r| {
-            let slot = r.composition_owners.get_mut(&self.0).ok_or(INTERNAL)?;
+            let slot = r.composition_owner_mut(self.0).ok_or(INTERNAL)?;
             slot.busy = false;
             Ok(())
         });
@@ -236,7 +236,7 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
             }
             let owner_token = r.token()?;
             let offer_token = r.result(offer)?;
-            r.composition_owners.insert(
+            r.insert_composition_owner(
                 owner_token,
                 CompositionOwnerSlot {
                     owner: Arc::new(Mutex::new(owner)),
@@ -308,10 +308,7 @@ pub unsafe extern "C" fn noctium_native_composition_owner_prove(
             return Err(LIMIT);
         }
         let proof_token = registry(|r| {
-            let slot = r
-                .composition_owners
-                .get(&owner_token)
-                .ok_or(INVALID_HANDLE)?;
+            let slot = r.composition_owner(owner_token).ok_or(INVALID_HANDLE)?;
             if !slot.busy {
                 return Err(INTERNAL);
             }
@@ -327,11 +324,11 @@ pub unsafe extern "C" fn noctium_native_composition_owner_prove(
 pub extern "C" fn noctium_native_composition_owner_free(owner: u64) -> i32 {
     guard(|| {
         release(|r| {
-            let slot = r.composition_owners.get(&owner).ok_or(INVALID_HANDLE)?;
+            let slot = r.composition_owner(owner).ok_or(INVALID_HANDLE)?;
             if slot.busy {
                 return Err(INVALID_STATE);
             }
-            r.composition_owners.remove(&owner).ok_or(INVALID_HANDLE)?;
+            r.remove_composition_owner(owner).ok_or(INVALID_HANDLE)?;
             Ok(())
         })
     })
