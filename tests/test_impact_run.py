@@ -86,6 +86,27 @@ class RunTest(unittest.TestCase):
                               cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return done.returncode, done.stdout
 
+    def test_proofs_builds_even_an_unimported_library_file(self):
+        for name in ("lakefile.lean", "scripts/proofs/check-lake-target.py"):
+            self.write(name, (ROOT / name).read_text())
+        self.write("proofs/Example.lean", "import Noctium.Base\n#guard base == 1\n")
+        module = "Noctium/Unreferenced.lean"
+        env = {key: value for key, value in os.environ.items() if not key.startswith(("LAKE_", "LEAN_"))}
+
+        def build():
+            return subprocess.run(["lake", "build", "Proofs"], cwd=self.root, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+        self.write(module, "def forgotten : Nat := true\n")
+        broken = build()
+        self.assertEqual(broken.returncode, 1, broken.stdout)
+        self.assertIn("Noctium/Unreferenced.lean:", broken.stdout)
+        self.write(module, "def forgotten : Nat := 1\n")
+        fixed = build()
+        self.assertEqual(fixed.returncode, 0, fixed.stdout)
+        self.assertRegex(fixed.stdout, r"ok \S+ proofs/Example\.lean")
+        self.assertTrue((self.root / ".lake/build/lib/lean/Noctium/Unreferenced.olean").is_file())
+
     def test_a_full_run_compiles_a_new_broken_test(self):
         self.write("tests/New.lean", "import Noctium.Base\n#guard base == 3\n")
         self.write("tests/lean-expected-failures.json", FILES["tests/lean-expected-failures.json"] + "\n")

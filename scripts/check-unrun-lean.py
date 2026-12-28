@@ -393,20 +393,21 @@ def check(
         return compile_jobs(lean, jobs, expected, workers, scratch)
 
 
-def check_imports(graph, jobs, expected, workers):
+def check_imports(graph, jobs, expected, workers, *, all_library=False):
     compiled = {source for _, source in jobs}
     if missing := unresolved(ROOT, graph, compiled):
         raise SystemExit("\n".join(missing))
-    return check(jobs, expected, workers, imported_modules(compiled))
+    modules = library_modules(sorted(graph)) if all_library else imported_modules(compiled)
+    return check(jobs, expected, workers, modules)
 
 
-def check_selected(sources: list[str]) -> int:
+def check_selected(sources: list[str], *, all_library: bool = False) -> int:
     files = {name for name in repository_files(ROOT) if name.endswith(".lean")}
     graph = imports(ROOT, files)
     jobs = jobs_for(sources, graph)
     if missing := set(sources) - {source for _, source in jobs}:
         raise ValueError(f"Missing Lean jobs: {sorted(missing)}")
-    failures = check_imports(graph, jobs, {}, 4)
+    failures = check_imports(graph, jobs, {}, 4, all_library=all_library)
     print(f"{len(sources)} selected modules, {len(jobs)} files including imports, {failures} failures")
     return failures
 

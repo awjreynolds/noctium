@@ -14,4 +14,4 @@ if sys.argv[1:]:
     if selected not in proofs:
         sys.exit(f"Unknown proof module: {sys.argv[1]}")
     proofs = [selected]
-sys.exit(1 if runner["check_selected"](proofs) else 0)
+sys.exit(1 if runner["check_selected"](proofs, all_library=len(sys.argv) == 1) else 0)

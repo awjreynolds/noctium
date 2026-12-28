@@ -16,6 +16,8 @@ lake build
 
 ## Test
 
+Run `lake build Proofs` to check every Lean file under `Noctium/` and `proofs/`, including modules nobody imports. Plain `lake build` skips some of these files.
+
 Run one Lean test and one quick check of the repository:
 
 ```sh
