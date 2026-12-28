@@ -43,7 +43,7 @@ profile=profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json
 certificate=scripts/proofs/GuardedWitnessComparison.lean
 unset LEAN_PATH LEAN_SRC_PATH
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.NativeRelationJson \
-  Noctium.Verification.ImpactScheduleComparison Noctium.Witness.Semantics \
+  Noctium.Verification.ImpactScheduleComparison Noctium.Witness.RecordReplay \
   Noctium.Witness.HostCasCorrelation >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH

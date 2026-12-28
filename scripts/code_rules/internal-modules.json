@@ -37,5 +37,21 @@
   "Noctium.Modules": {
     "namespace": "Noctium.Modules.Internal",
     "users": []
+  },
+  "Noctium.Witness.Semantics": {
+    "namespace": "Noctium.Witness.Semantics.Internal",
+    "users": [
+      "Noctium.Witness.RecordReplay",
+      "proofs.SDKScalarPendingLookup",
+      "proofs.SDKScalarRecording",
+      "proofs.SDKScalarRefusal",
+      "proofs.SDKScalarReplay",
+      "proofs.SDKScalarStagedRefusal",
+      "scripts.proofs.SDKScalarElaboration",
+      "scripts.proofs.SDKScalarElaborationJoin",
+      "scripts.proofs.SDKScalarPendingLookup",
+      "scripts.proofs.SDKScalarRecording",
+      "scripts.proofs.SDKScalarRefusal"
+    ]
   }
 }

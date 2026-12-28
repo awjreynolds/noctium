@@ -31,11 +31,14 @@ private def verify (x seed : Fin 256) : Except String Unit := do
       audit.tape.map (·.reply) == [.value (value 1), .value (value 1)] &&
       audit.journal == [("cache/last", value 1)] && audit.stagedState == [("cache/last", value 1)] do
     throw "interrupted snapshot does not contain exactly the two acknowledged cache replies and initial stage"
-  let report ← replayInvocation {} 4096 ctx snapshot (inputs x seed)
-  unless !report.matchesRecordedSource && report.execution.result == .failure SDKScalarRefusal.exhausted &&
+  let .error message := replayInvocation {} 4096 ctx snapshot (inputs x seed)
+    | throw "interrupted snapshot replayed as the recorded run"
+  unless message == differingReplay do throw s!"interrupted snapshot refused for another reason: {message}"
+  let report ← Internal.runReplay {} 4096 ctx snapshot (inputs x seed)
+  unless report.execution.result == .failure SDKScalarRefusal.exhausted &&
       report.execution.cursor == 2 && report.execution.tape == audit.tape &&
       report.execution.stagedState.isEmpty && report.execution.journal.isEmpty &&
-      report.completeInputs.isEmpty && (SDKScalarElaborationJoin.frame? x seed report).isNone do
+      report.completeInputs.isEmpty do
     throw "interrupted tape did not exhaust at the lookup without supplying a circuit frame"
   let premature := {snapshot with observation := {audit with result := .success (value x)}}
   match replayInvocation {} 4096 ctx premature (inputs x seed) with
@@ -50,7 +53,7 @@ private def verify (x seed : Fin 256) : Except String Unit := do
       lookup
     else .failure "unexpected provider request"
   let refused ← SDKScalarElaborationJoin.replay (provider (.failure "cancelled")) x seed
-  unless refused.matchesRecordedSource && refused.execution.result == .failure "cancelled" &&
+  unless refused.execution.result == .failure "cancelled" &&
       refused.execution.cursor == 3 &&
       refused.execution.tape.take 2 == audit.tape &&
       (refused.execution.tape[2]?.map (·.reply)) == some (.failure "cancelled") do

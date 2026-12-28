@@ -1,6 +1,7 @@
 import proofs.SDKPairABI
 import proofs.SDKPairObservers
 import Noctium.Witness.Semantics
+import Noctium.Witness.StageErasure
 
 /-! Check the straight-line schedule of the declared pair helper and its
 caller before interpreting it with typed requests and replies. The schedule

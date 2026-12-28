@@ -44,7 +44,7 @@ Many small files that all reach into each other are no better than one large fil
 | `IR.lean`, 183 KB | 40 | 17 → 9 → **3**, no circle | Divided: 14 parts and the root, see [its page](../../Noctium/IR/README.md) |
 | `Modules.lean`, 110 KB | 79 | 22 → **32**, no circle | Divided: 10 internal parts and the root, see [its page](../../Noctium/Modules/README.md). More names, but each part has one concept |
 | `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | `Syntax` and `Commands` leave now (7 names). The rest by effect family, later |
-| `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Both ends leave (3 names). 308 KB wait |
+| `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Divided by subject into 26 parts with 130 internal names. [The table](source-file-parts.md) |
 | `Helpers.lean`, 267 KB | 195 | 102 → 80 | Divided by concept, 18 parts, see [the list](source-file-parts.md) |
 | `Authoring.lean`, 271 KB | 147 | 122 → 101 | Wait |
 | `Backend/Zkir.lean`, 293 KB | 177 | 129 → 104 | Divide before step B3, as internal modules. See below |
@@ -118,7 +118,7 @@ The 3 names of `IR` get the prefix `Noctium.IR.`, because authors open `Noctium`
 ## What the entangled files need
 
 - **`Core.lean`.** `elaborateEffect` calls about 45 helpers of all effect families, and each needs the entry state. Give each family (collections, coins, tokens, events, Merkle trees) one function that receives the statement and says whether it is its own. Then a family exposes one name. About half of the exposed names have a single user today and would become private. Night 208 designs the surface tree that Adam decided for. It should give each family this one entry point.
-- **`Witness/Semantics.lean`.** The proofs unfold 49 helpers of the machine. State one lemma for each machine operation and let the proofs use only those.
+- **`Witness/Semantics/`.** The proofs unfold helpers of `Machine`, `RuntimeValues` and `HostBoundary`. One lemma for each machine operation would let most of the 130 internal names become private again.
 - **`Authoring.lean`, `Helpers/TermLowering.lean`.** One large recursion uses every coercion helper. First group the helpers behind a small record of operations.
 - **`execute_next` in Rust.** One function per instruction family, as stage 2 of the `lib.rs` design says.
 

@@ -1,5 +1,6 @@
 import proofs.SDKScalarVerification
 import Noctium.Witness.Semantics
+import Noctium.Witness.StageErasure
 
 /-! A translation check for the two actual helper bodies of ScalarWitness.
 The source side expands straight-line byte bindings, callbacks, equality

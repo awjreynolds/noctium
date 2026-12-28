@@ -14,3 +14,4 @@ From a registered module to a contract. Import `Noctium.Modules`: it holds `spec
 | `Operation.lean` | One entrypoint with its effects, inputs and returns | Instance |
 | `ContractPlan.lean` | State, constructor and entrypoints of a root, and the finished contract | Operation |
 | `Specialization.lean` | The generic circuits that a plan needs | Arguments, ContractPlan |
+| `../Modules.lean` | `specializeRequestWithSources` and `importedType`, the entry points | Expansion, Specialization |

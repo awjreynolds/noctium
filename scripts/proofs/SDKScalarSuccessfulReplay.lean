@@ -27,7 +27,7 @@ private def controls : Except String Unit := do
     let inv ← SDKScalarRefusal.record (oracle x) x seed
     let report ← replayInvocation {} 4096 ctx inv (inputs x seed)
     let replay := SDKScalarTape.frame x seed report.execution.tape
-    unless report.matchesRecordedSource && report.execution.cursor == 5 &&
+    unless report.execution.cursor == 5 &&
         replay == SDKScalarTape.frame x seed inv.observation.tape &&
         replay == some (encode (request x seed)) do throw "record and replay diverged"
     let h := valid x seed

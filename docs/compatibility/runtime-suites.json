@@ -5423,6 +5423,9 @@
     "witness_host": {
       "group": "plain"
     },
+    "witness_stage_permission": {
+      "group": "plain"
+    },
     "zero_only_uint_codec": {
       "group": "emitted",
       "env": {

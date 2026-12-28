@@ -36,7 +36,35 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 
 - `Frontend/Core.lean`: Syntax with the registries 28 to 841. Commands for helpers, witnesses and modules 9227 to the end
 - `Helpers.lean`: done by concept, not as an end, see below
-- `Witness/Semantics.lean`: StageErasure 10 to 435. BoundaryExamples 6132 to the end
+
+**`Noctium/Witness/Semantics.lean`** (Night 233), by subject. Below, a name without a folder lies in `Noctium/Witness/Semantics/`. The last column names every direct import. A row imports only rows above it.
+
+| Module | Subject | Imports |
+| --- | --- | --- |
+| `Witness/StageErasure` | Dropping private stages keeps every term, witness call and result in order | `Witness` |
+| `Machine` | Requests, grants, the machine state, its monad and the two basic steps | `Witness` |
+| `RuntimeValues` | Types, casts, equality, coercion and aggregates of runtime values | `Machine` |
+| `HostBoundary` | What crosses to the host: grants, typed replies, recorded and replayed witness calls, staged writes | `RuntimeValues` |
+| `NativeAdmission` | Which programs the model accepts | `Witness` |
+| `ReplayInputs` | From a tape to the complete native inputs, and the theorem that keeps the bindings | `HostBoundary`, `NativeAdmission` |
+| `Evaluator` | The mutual evaluator of terms and bodies with its environments | `HostBoundary` |
+| `Witness/Semantics` | `recordInvocation` and `replayInvocation`, no replay proof | `Evaluator`, `ReplayInputs` |
+| `RecordingRules` | A recording step keeps the earlier tape. State and journal may change | `HostBoundary` |
+| `RecordingSafety` | The same for the evaluator | `Evaluator`, `RecordingRules` |
+| `SuccessfulReplay/Relation` | Simulation of a successful run and its rules | `RecordingRules` |
+| `FailedReplay/Relation` | Simulation of a failed run without boundary rejections | `SuccessfulReplay/Relation` |
+| `OperationResults` | What follows the operands of an operator: no state change, stable result | `SuccessfulReplay/Relation` |
+| `ErasedProgram` | Lookups and checks give the same for the erased program | `Evaluator`, `OperationResults` |
+| `SuccessfulReplay/WitnessCall`, `HelperCall`, `Body` | One construct each | `ErasedProgram` |
+| `SuccessfulReplay/Term` | Terms | `SuccessfulReplay/WitnessCall` |
+| `SuccessfulReplay/Evaluator` | The induction | `RecordingSafety` and `Body`, `HelperCall`, `Term` of its folder |
+| `FailedReplay/WitnessCall`, `HelperCall` | One construct each | `FailedReplay/Relation` and the same file in `SuccessfulReplay/` |
+| `FailedReplay/Term`, `Body` | One construct each | `ErasedProgram`, `FailedReplay/Relation` |
+| `FailedReplay/Evaluator` | The induction | the four files of its folder, `SuccessfulReplay/Evaluator` |
+| `Witness/RecordReplay` | A recording without boundary rejections and its replay agree | `Witness/Semantics`, `FailedReplay/Evaluator` |
+| `BoundaryExamples` | Runs with grants, refusals and failures | `Evaluator` |
+
+This departs from the cut with the fewest shared names, 78, which put unrelated lemmas together. A cut by subject shares 130. They move to `Noctium.Witness.Semantics.Internal`, so no author sees them. `internal-modules.json` admits `Witness/RecordReplay` and the five SDK proofs that opened the private names of the old file with macros.
 
 **`Noctium/Helpers.lean` and `Noctium/Helpers/Specialization.lean`** (done by Night 234). [The folder's README](../../Noctium/Helpers/README.md) names each part and its subject. Every part but one has 1 to 25 KB. Imports go only to parts above in the README, except that the front file stands on top. What the code said otherwise than the plan:
 

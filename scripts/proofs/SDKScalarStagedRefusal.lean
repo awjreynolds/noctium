@@ -35,7 +35,7 @@ private def verify (control : Json) (x seed : Fin 256) : Except String Unit := d
       recorded.stagedState == [("cache/last", value 1)] do
     throw "first lookup refusal lost the staged source prefix or recorded extra activity"
   let report ← replayInvocation {} 4096 ctx invocation (inputs x seed)
-  unless report.matchesRecordedSource && report.execution.result == .failure reason &&
+  unless report.execution.result == .failure reason &&
       report.execution.cursor == 3 && report.execution.tape == recorded.tape &&
       report.execution.stagedState.isEmpty && report.execution.journal.isEmpty &&
       report.completeInputs.isEmpty do

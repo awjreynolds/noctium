@@ -13,10 +13,6 @@ open SDKScalarRefusal (boundary record refusal replayFailure)
 open SDKScalarReplay (callsOK)
 
 open Lean in
-local macro:max "ev% " n:ident : term =>
-  return mkIdent (mkPrivateNameCore `Noctium.Witness.Semantics (`Noctium.Witness.Semantics ++ n.getId))
-
-open Lean in
 local macro:max "rec% " n:ident : term =>
   return mkIdent (mkPrivateNameCore `proofs.SDKScalarRecording (`Noctium.SDKScalarRecording ++ n.getId))
 
@@ -42,17 +38,17 @@ def failureTape (seed : Fin 256) (reason : String) : List WitnessInvocation :=
 
 private theorem lookupFailure (p : Provider) (seed : Fin 256) (reason : String)
     (failed : p (lookupRequest seed) = .failure reason) :
-    ev% executeWitnessCall TypedWitness.scalarProgram ctx grants p "fetch-value" "lookup" [value seed]
+    Witness.Semantics.Internal.executeWitnessCall TypedWitness.scalarProgram ctx grants p "fetch-value" "lookup" [value seed]
       (active helper [first, second]) = (.error reason, active helper (failureTape seed reason)) := by
   have signature : witnessSignature TypedWitness.scalarProgram "lookup" = .ok (rec% lookupSig) := rfl
-  simp only [ev% executeWitnessCall.eq_def, signature, Except.mapError, rec% coerceArgs, rec% validateArgs,
-    Bind.bind, ev% liftResult.eq_def, ↓reduceIte]
-  change ev% recordWitnessCall TypedWitness.scalarProgram ctx p "fetch-value" "lookup" (rec% lookupSig)
+  simp only [Witness.Semantics.Internal.executeWitnessCall.eq_def, signature, Except.mapError, rec% coerceArgs, rec% validateArgs,
+    Bind.bind, Witness.Semantics.Internal.liftResult.eq_def, ↓reduceIte]
+  change Witness.Semantics.Internal.recordWitnessCall TypedWitness.scalarProgram ctx p "fetch-value" "lookup" (rec% lookupSig)
     [value seed] (active helper [first, second]) (active helper [first, second]) = _
-  have reply : ev% providerReply p (rec% lookupSig) (lookupRequest seed) = .ok (.failure reason) := by
-    simp only [ev% providerReply.eq_def]
+  have reply : Witness.Semantics.Internal.providerReply p (rec% lookupSig) (lookupRequest seed) = .ok (.failure reason) := by
+    simp only [Witness.Semantics.Internal.providerReply.eq_def]
     exact failed ▸ rfl
-  simp only [ev% recordWitnessCall.eq_def, ev% sourceProviderReply.eq_def, Bind.bind,
+  simp only [Witness.Semantics.Internal.recordWitnessCall.eq_def, Witness.Semantics.Internal.sourceProviderReply.eq_def, Bind.bind,
     show (⟨(rec% lookupSig).name, (rec% lookupSig).operation, (rec% lookupSig).capability,
       (rec% lookupSig).privateKey, (active helper [first, second]).stagedState, [value seed]⟩ :
       ProviderRequest) = lookupRequest seed from rfl, reply]
@@ -61,20 +57,20 @@ private theorem lookupFailure (p : Provider) (seed : Fin 256) (reason : String)
 private theorem fetchFailure (p : Provider) (seed : Fin 256) (reason : String)
     (cached : p cacheRequest = .value (value 1))
     (failed : p (lookupRequest seed) = .failure reason) :
-    ev% evalBody (4081 + 10) TypedWitness.scalarProgram ctx grants p fetch
+    Witness.Semantics.Internal.evalBody (4081 + 10) TypedWitness.scalarProgram ctx grants p fetch
       [("seed", value seed)] fetch.body (active helper [first]) =
       (.error reason, active helper (failureTape seed reason)) := by
   rw [show fetch.body = [
     .bind "previous" (.scalar (.uint 255)) (.witnessCall "read-cache" "cache" []),
     .assert (.eq (.ref "previous") (.uint 255 1)),
     .return (some (.witnessCall "fetch-value" "lookup" [.ref "seed"]))] from rfl]
-  simp only [ev% evalBody.eq_6, ev% evalBody.eq_5, ev% evalBody.eq_8, ev% evalTerm.eq_16,
-    ev% evalTerm.eq_6, ev% evalTerm.eq_9, ev% evalTerm.eq_5, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
+  simp only [Witness.Semantics.Internal.evalBody.eq_6, Witness.Semantics.Internal.evalBody.eq_5, Witness.Semantics.Internal.evalBody.eq_8, Witness.Semantics.Internal.evalTerm.eq_16,
+    Witness.Semantics.Internal.evalTerm.eq_6, Witness.Semantics.Internal.evalTerm.eq_9, Witness.Semantics.Internal.evalTerm.eq_5, Witness.Semantics.Internal.evalTerms.eq_4, Witness.Semantics.Internal.evalTerms.eq_3,
     Bind.bind, Pure.pure, rec% cache p "read-cache" helper [first] cached, rec% coerce,
-    ev% liftResult.eq_def, List.lookup_cons, beq_self_eq_true,
+    Witness.Semantics.Internal.liftResult.eq_def, List.lookup_cons, beq_self_eq_true,
     show ("seed" == "previous") = Bool.false from rfl,
-    show ev% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte, rec% eqOne,
-    ev% runtimeScalar.eq_def, Except.pure,
+    show Witness.Semantics.Internal.canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte, rec% eqOne,
+    Witness.Semantics.Internal.runtimeScalar.eq_def, Except.pure,
     show rec% push (active helper [first]) (event [first].length helper "read-cache" cacheRequest 1) =
       active helper [first, second] from rfl, lookupFailure p seed reason failed]
 
@@ -88,63 +84,63 @@ private theorem claimFailure (p : Provider) (x seed : Fin 256) (reason : String)
       (.error reason, active caller (failureTape seed reason)) := by
   unfold runFrom caller
   rw [rec% beginStage, rec% readStage p x seed cached, rec% checkStage]
-  change ev% evalBody (4096 - 3) TypedWitness.scalarProgram ctx grants p claim
+  change Witness.Semantics.Internal.evalBody (4096 - 3) TypedWitness.scalarProgram ctx grants p claim
     (rec% env1 x seed) (claim.body.drop 3) (active caller [first]) = _
   rw [show claim.body.drop 3 = .bind "first" (.scalar (.uint 255)) (.call "fetch" [.ref "seed"]) ::
-    claim.body.drop 4 from rfl, ev% evalBody.eq_6]
-  have callFailed : ev% evalTerm (4081 + 11) TypedWitness.scalarProgram ctx grants p
+    claim.body.drop 4 from rfl, Witness.Semantics.Internal.evalBody.eq_6]
+  have callFailed : Witness.Semantics.Internal.evalTerm (4081 + 11) TypedWitness.scalarProgram ctx grants p
       claim.id.scope (rec% env1 x seed) (.call "fetch" [.ref "seed"]) (active caller [first]) =
       (.error reason, active caller (failureTape seed reason)) := by
     have target : (Helpers.resolve TypedWitness.scalarProgram claim.id.scope "fetch"
-        [ev% resultTypeOfRuntime (value seed)]).mapError (·.message) = .ok fetch := by
+        [Witness.Semantics.Internal.resultTypeOfRuntime (value seed)]).mapError (·.message) = .ok fetch := by
       change (Helpers.resolve TypedWitness.scalarProgram claim.id.scope "fetch"
         [.scalar (.uint 255)]).mapError _ = _
       rw [rec% resolveFetch preflight]
       rfl
-    simp only [ev% evalTerm.eq_17, ev% evalTerm.eq_6, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
+    simp only [Witness.Semantics.Internal.evalTerm.eq_17, Witness.Semantics.Internal.evalTerm.eq_6, Witness.Semantics.Internal.evalTerms.eq_4, Witness.Semantics.Internal.evalTerms.eq_3,
       Bind.bind, Pure.pure, show (rec% env1 x seed).lookup "seed" = some (value seed) from rfl,
-      List.map_cons, List.map_nil, ev% liftResult.eq_def, target, rec% fetchEnv, ev% get.eq_def]
-    change ev% withCallPath helper (ev% evalBody (4081 + 10) TypedWitness.scalarProgram ctx
+      List.map_cons, List.map_nil, Witness.Semantics.Internal.liftResult.eq_def, target, rec% fetchEnv, Witness.Semantics.Internal.get.eq_def]
+    change Witness.Semantics.Internal.withCallPath helper (Witness.Semantics.Internal.evalBody (4081 + 10) TypedWitness.scalarProgram ctx
       grants p fetch [("seed", value seed)] fetch.body) (active caller [first]) = _
-    simp only [ev% withCallPath.eq_def, show {(active caller [first]) with path := helper} =
+    simp only [Witness.Semantics.Internal.withCallPath.eq_def, show {(active caller [first]) with path := helper} =
       active helper [first] from rfl, fetchFailure p seed reason cached failed]
     rfl
   simp only [Bind.bind, callFailed]
 
 private theorem validateFailureTape (bindings : List WitnessCallBinding)
     (layout : callsOK bindings = Bool.true) (x seed : Fin 256) (reason : String) :
-    ev% replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed)
+    Witness.Semantics.Internal.replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed)
       bindings (failureTape seed reason) Bool.false = .ok [] := by
-  have selected : ev% selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed)
+  have selected : Witness.Semantics.Internal.selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed)
       bindings (failureTape seed reason) Bool.false = .ok (bindings, []) := by
     unfold callsOK at layout
     split at layout
     · rfl
     · contradiction
-  rw [ev% replayTapeInputs.eq_def]
+  rw [Witness.Semantics.Internal.replayTapeInputs.eq_def]
   simp only [selected, Bind.bind, Except.bind, Bool.false_eq_true, ↓reduceIte]
   have cache : witnessSignature TypedWitness.scalarProgram "cache" = .ok (rec% cacheSig) := rfl
   have lookup : witnessSignature TypedWitness.scalarProgram "lookup" = .ok (rec% lookupSig) := rfl
   unfold callsOK at layout
   split at layout
-  · simp only [failureTape, ev% validateCallTape.eq_def, List.zipIdx_cons, List.zipIdx_nil,
+  · simp only [failureTape, Witness.Semantics.Internal.validateCallTape.eq_def, List.zipIdx_cons, List.zipIdx_nil,
       List.forIn_cons, List.forIn_nil, List.getElem?_cons_zero, List.getElem?_cons_succ, Nat.reduceAdd,
       cache, lookup, Except.mapError, Bind.bind, Except.bind, event, cacheRequest, lookupRequest,
-      ev% sameInvocation.eq_def, ev% sameRuntimeValues_refl, rec% validateArgs, ↓reduceIte]
+      Witness.Semantics.Internal.sameInvocation.eq_def, Witness.Semantics.Internal.sameRuntimeValues_refl, rec% validateArgs, ↓reduceIte]
     rfl
   · contradiction
 
 private theorem replayExists (a : NativeAdmission)
     (ha : admitNativeReplay {} TypedWitness.scalarProgram "scalar" = .ok a)
     (layout : callsOK a.host.calls = Bool.true) (x seed : Fin 256) (reason : String) :
-    ∃ report, replayInvocation {} 4096 ctx (refusal x seed reason (failureTape seed reason))
+    ∃ report, Witness.Semantics.Internal.runReplay {} 4096 ctx (refusal x seed reason (failureTape seed reason))
       (inputs x seed) = .ok report ∧ report.completeInputs = [] := by
-  simp only [replayInvocation, refusal, recordFor, ha,
+  simp only [Witness.Semantics.Internal.runReplay, refusal, recordFor, ha,
     show (ctx.modulus == Field.modulus) = Bool.true from rfl,
     show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
     rec% schemaOfAdmission a ha, rec% normalize, replay% identical,
     validateFailureTape _ layout x seed reason,
-    ev% entrypoint_eraseProgram, ev% entryEnvironment_eraseProgram, rec% entered,
+    Witness.Semantics.Internal.entrypoint_eraseProgram, Witness.Semantics.Internal.entryEnvironment_eraseProgram, rec% entered,
     rec% environment, Except.map, Bind.bind, Except.bind, Pure.pure, Except.pure, ↓reduceIte]
   exact ⟨_, rfl, rfl⟩
 
@@ -158,7 +154,7 @@ theorem lookup_failure (gates : SDKScalarReplay.checked = Bool.true)
     record p x seed = .ok (refusal x seed reason (failureTape seed reason)) ∧
     boundary p x seed ∧
     SDKScalarElaborationJoin.replay p x seed =
-      .ok (replayFailure reason (failureTape seed reason) Bool.true) := by
+      .ok (replayFailure x seed reason (failureTape seed reason)) := by
   obtain ⟨ready, erased, a, ha, layout⟩ := refusal% gates_cases gates
   have preflight := refusal% preflight ready
   have body := claimFailure p x seed reason preflight cached failed
@@ -168,15 +164,18 @@ theorem lookup_failure (gates : SDKScalarReplay.checked = Bool.true)
     change (runFrom p 0 (inputs x seed) {path := caller}).2.boundaryRejections = []
     rw [body]
     rfl
-  obtain ⟨report, replayed, empty⟩ := replayExists a ha layout x seed reason
-  have same := recordInvocation_replayInvocation_matches _ _ _ _ _ _ _ _ _ _ _ _
-    preflight erased admitted recorded replayed
+  obtain ⟨raw, run, empty⟩ := replayExists a ha layout x seed reason
+  obtain ⟨accepted, identify⟩ := recordInvocation_replayInvocation_matches _ _ _ _ _ (inputs x seed) _ _ _ _
+    _ preflight erased admitted recorded
+  obtain ⟨report, replayed, _, inputs, source⟩ := replayInvocation_of_run accepted run
+  rw [empty] at inputs
+  have same := identify report replayed
   refine ⟨recorded, admitted, ?_⟩
   rw [SDKScalarElaborationJoin.replay, recorded]
-  obtain ⟨⟨result, cursor, tape, journal, staged⟩, slots, matched⟩ := report
-  dsimp only at empty same
-  obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := same
-  subst slots
+  obtain ⟨⟨result, cursor, tape, journal, staged⟩, slots, original, _, _, _⟩ := report
+  dsimp only at inputs source same
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := same
+  subst slots original
   exact replayed
 
 /-- The transaction preparation continuation requires a successful evaluation

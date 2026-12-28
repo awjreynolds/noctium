@@ -10,8 +10,8 @@ Steps A, W, S and B are those of `compiler-core-plan.md` on `codex/night-200`, c
 | 2 | Reserved names, no silent default | 206 | join | `Impact` 3074–3093, `IR` 2517–2531, `Compiler` 815–833 |
 | 3 | Import check, guard builders and Quote files, and **A0a**: the printers leave `Compiler` | 205 | 1, 2 for A0a. The rest at the join | `Compiler` 1–1090, 1220, 1229–1447, `Impact` 1537–1667, `Core` imports |
 | 4 | Rust series: `control` after 180, `client` and `proof` after 191, the others at once | 2 workers | join | `runtime/src` |
-| 5 | **Divide `IR`**. `Impact` is done | 202 | 1, 2, 3 and Night 199 | `IR` |
-| 6 | **Clean ends** of `Core`, `Helpers`, `Witness/Semantics` | 202 | 1, 3, 180, 189 | those three |
+| 5 | **Divide `IR` and `Impact`**. Done by Nights 235 and 236 | 202 | 1, 2, 3 and Night 199 | |
+| 6 | **Clean ends** of `Core`. `Helpers` divided by Night 234, `Witness/Semantics` by Night 233 | 202 | 1, 3, 180, 189 | `Core` |
 | 7 | W: the witness split | 203 | 3 | `Witness`, its callers in `Core` and `Authoring` |
 | 8 | B1: row type, printer, reader | 204 | 1 | `Row`, `NativeRelationJson` |
 | 9 | S: public interface of `Semantics`. **`Semantics.lean` divides in the same step** | 204 | Nights 196-plan, 197, 198 | `Semantics`, the proofs that open its names |
