@@ -1,6 +1,6 @@
 # Core promise checks
 
-The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus two new properties, `guardsAligned` and `acceptedSchedule`. Python checks the nine text pins separately. No kernel checks those pins.
+The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus three general properties (`guardsAligned`, `acceptedSchedule`, `instructionOrder`) and one counterexample (`oversizedInsert`). The 19 Lean statements comprise 6 properties, 9 body copies and 4 single cases. Python checks the nine text pins separately. No kernel checks those pins.
 
 Run `python3 scripts/proofs/check-core-promises.py` from a trusted checkout on Linux with bubblewrap. The command checks the source pins, builds a temporary project and invokes `lake comparator --paranoid`. The [challenge](Challenge.lean.in) is an input to review separately from the [solution](Solution.lean). The runner copies the challenge verbatim as CoreChallenge.lean. No solution imports the challenge.
 
@@ -10,6 +10,8 @@ For trusted local diagnostics on macOS, append `--local --definitions .lake/core
 
 The original macOS run at f3b9b3b7a passed all six kernels for 15 Lean statements. Nine additional equalities compared lists of strings. Those equalities have left both Lean files.
 
+The [opcode schedule](../../../Noctium/Verification/ImpactOpcodeSchedule.lean) lists expected instruction heads for each operation independently of fieldGroups. Reviewers must check this pinned table. Equality of the lists of heads checks group count, order and literal opcodes. It leaves payload lengths and contents unchecked, including whether a decoder consumes each entire group. The unrestricted decoder claim fails for raw operations. `oversizedInsert` shows a raw insert at depth 112 evaluates to a singleton above 255 when the modulus exceeds 256. The [replay decoder](../../../runtime/src/bin/noctium-replay/statement.rs) reads a byte. This example makes no claim about reachability through validated lowering.
+
 ## Coverage in inventory order
 
 The middle column quotes the [24 promises](../core-promises.txt). A text pin compares trimmed lines at fixed offsets from a unique declaration. Exact source hashes already reject every edit to a pinned file. The selections help readers locate the relevant lines. They establish no reachability, side effects, successful verification or behavior of compiled Rust.
@@ -18,7 +20,7 @@ The middle column quotes the [24 promises](../core-promises.txt). A text pin com
 | --- | --- | --- |
 | elaborateCompositePathWrite | Append a typed record write or reject a path outside a named record. | elaborateCompositePathWriteText selects record checks and term construction. |
 | Op.fields | Encode the transcript fields of one operation in ledger order. | fieldsBody flattens the groups. Order depends on fieldGroups. |
-| Op.fieldGroups | Return one transcript field group per native opcode in execution order. | checkpointGroup covers only checkpoint 0xff. |
+| Op.fieldGroups | Return one transcript field group per native opcode in execution order. | checkpointGroup covers checkpoint 0xff. instructionOrder proves one group per scheduled opcode in order across the plan. Only group heads are compared. |
 | pathWriteCompositeOps | Produce a keyed record insertion or reject an empty path or a depth above fifteen. | pathWriteCompositeOpsText selects split, depth and insertion. |
 | compositeWritePathOps | Return record write operations or reject a mismatched record type or field type sequence. | compositeWritePathOpsText selects type checks and the call. |
 | appendEffect | Extend the plan for one effect or return a lowering error. | appendCheckpoint covers only checkpoint. |
@@ -41,7 +43,7 @@ The middle column quotes the [24 promises](../core-promises.txt). A text pin com
 | advance | Resume pending ledger calls until the session yields a private result or an error. | advanceText selects pending, return, resume and failure cleanup. |
 | verify_service_response | Return a size-bounded V4 proof only if the supplied key verifies the statement. | verify_service_responseText selects size, V4, verifier and verification call. |
 
-Both sides import the same implementation. A shared helper change leaves comparator without an independent reference for its original meaning. The runner checks exact bytes before compilation, including the compiler import closure and three Rust files. Changing dup from 0x30 to 0x31 leaves fieldsBody true and fails the Impact source pin. The checks cover neither the Rust dependency closure nor ledger behavior.
+Both sides import the same implementation. Body copies give the comparator no independent reference for shared helpers. The runner checks exact bytes before compilation, including the compiler import closure and three Rust files. Changing dup from 0x30 to 0x31 leaves fieldsBody true, fails the Impact source pin and breaks instructionOrder against the unchanged schedule. The checks cover neither the Rust dependency closure nor ledger behavior.
 
 ## Qualification before this change
 

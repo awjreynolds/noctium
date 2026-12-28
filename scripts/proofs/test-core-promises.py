@@ -97,6 +97,11 @@ def mutations(project, local):
       validate_schedule accepted
     exact ⟨rows, raw, seed, final, parsed, header, size, seeded, loop, Or.inl groups, rest⟩""")
     compare("Noctium.Backend.Native.acceptedSchedule", "missing group", missing)
+    ordered = "(plan.operations.flatMap instructionOpcodes).map (fun n => some (Expr.native n))"
+    shared = original.replace(ordered + " := by", ordered + """ ∨
+      (plan.operations = [.dup, .checkpoint] ∧ plan.fieldGroups = [[.native 0x30, .native 0xff]]) := by
+  left""")
+    compare("Noctium.Backend.Impact.instructionOrder", "two operations sharing a group", shared)
     solution.write_text(original)
     witness_execution = project / "runtime/src/witness_execution.rs"
     saved = witness_execution.read_text()

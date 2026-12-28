@@ -41,7 +41,7 @@ def check_config(config, challenge):
     names = []
     for namespace, body in re.findall(r"^namespace (\S+)\n(.*?)^end \1$", challenge, re.M | re.S):
         names.extend(f"{namespace}.{name}" for name in re.findall(r"^theorem (\w+)", body, re.M))
-    if len(set(names)) != 17 or config != {
+    if len(set(names)) != 19 or config != {
         "challenge_module": "CoreChallenge",
         "solution_module": "Noctium.CoreSolution",
         "theorem_names": names,
@@ -122,7 +122,7 @@ def main():
         if args.definitions:
             definitions(project, args.definitions)
     print(f"Original 24: 3 general properties, 9 body copies, 3 single cases, 9 text pins. "
-          f"Comparator: 17 Lean statements including guardsAligned and acceptedSchedule, {time.monotonic()-start:.1f}s")
+          f"Comparator: 19 Lean statements (6 properties, 9 body copies, 4 single cases), {time.monotonic()-start:.1f}s")
 
 
 if __name__ == "__main__":

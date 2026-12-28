@@ -1,4 +1,5 @@
 import Noctium.Compiler
+import Noctium.Verification.ImpactOpcodeSchedule
 
 namespace Noctium.Backend.Impact
 
@@ -26,6 +27,38 @@ theorem guardsAligned (state : List StateDecl) (ep : Entrypoint) (nested : Plan)
     (ok : lowerLedger state ep = .ok nested) :
     nested.activityGuards = [] ∨ nested.activityGuards.length = nested.operations.length := by
   exact (lowerLedger_aligned ok).imp List.isEmpty_iff.mp id
+
+private theorem operationOrder (op : Op) :
+    op.fieldGroups.map List.head? = (instructionOpcodes op).map (fun n => some (Expr.native n)) := by
+  cases op <;> try rfl
+  case numberedInsert advance => cases advance <;> rfl
+  case counterBound bound _ => cases bound <;> rfl
+  case merkleTreeCheckRootAt history _ _ _ => cases history <;> rfl
+  case merkleTreeInsertHashAt history _ _ => cases history <;> rfl
+  case merkleTreeInsertHashIndexAt history _ _ _ => cases history <;> rfl
+  case merkleTreeResetAt keys _ => cases keys <;> rfl
+  case listReset keys => cases keys <;> rfl
+  case mapRemove keys => cases keys <;> rfl
+  case readTokenBalance query =>
+    cases query with
+    | exact => rfl
+    | compare less _ => cases less <;> rfl
+  case blockTimeCompare before _ => cases before <;> rfl
+
+theorem instructionOrder (plan : Plan) :
+    plan.fieldGroups.map List.head? =
+      (plan.operations.flatMap instructionOpcodes).map (fun n => some (Expr.native n)) := by
+  unfold Plan.fieldGroups
+  induction plan.operations with
+  | nil => rfl
+  | cons op rest ih => simp only [List.flatMap_cons, List.map_append, operationOrder, ih]
+
+theorem oversizedInsert (ctx : EvalContext) (env : EvalEnv) (large : 256 < ctx.modulus) :
+    ∃ group ∈ (Op.insert 112).fieldGroups,
+      ∃ n : Nat, group.mapM (fun field => field.eval ctx env) = .ok [n] ∧ 255 < n := by
+  refine ⟨[.native 256], by exact List.mem_cons_self, 256, ?_, by decide⟩
+  simp [Expr.eval, large]
+  rfl
 
 end Noctium.Backend.Impact
 

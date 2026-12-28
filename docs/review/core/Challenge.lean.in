@@ -1,4 +1,5 @@
 import Noctium.Compiler
+import Noctium.Verification.ImpactOpcodeSchedule
 
 namespace Noctium.Backend.Impact
 
@@ -24,6 +25,14 @@ theorem nestPlanBody (state : List StateDecl) (ep : Entrypoint) (plan : Plan) :
 theorem guardsAligned (state : List StateDecl) (ep : Entrypoint) (nested : Plan)
     (ok : lowerLedger state ep = .ok nested) :
     nested.activityGuards = [] ∨ nested.activityGuards.length = nested.operations.length := by sorry
+
+theorem instructionOrder (plan : Plan) :
+    plan.fieldGroups.map List.head? =
+      (plan.operations.flatMap instructionOpcodes).map (fun n => some (Expr.native n)) := by sorry
+
+theorem oversizedInsert (ctx : EvalContext) (env : EvalEnv) (large : 256 < ctx.modulus) :
+    ∃ group ∈ (Op.insert 112).fieldGroups,
+      ∃ n : Nat, group.mapM (fun field => field.eval ctx env) = .ok [n] ∧ 255 < n := by sorry
 
 end Noctium.Backend.Impact
 

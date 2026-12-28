@@ -9,6 +9,8 @@
     "Noctium.Backend.Impact.lowerBody",
     "Noctium.Backend.Impact.nestPlanBody",
     "Noctium.Backend.Impact.guardsAligned",
+    "Noctium.Backend.Impact.instructionOrder",
+    "Noctium.Backend.Impact.oversizedInsert",
     "Noctium.Backend.Native.expectedEntrypointBody",
     "Noctium.Backend.Native.acceptedBounds",
     "Noctium.Backend.Native.acceptedSchedule",
