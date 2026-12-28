@@ -437,7 +437,7 @@ pub unsafe extern "C" fn noctium_native_private_request(
             output(out_payload)?;
         }
         registry(|r| {
-            if r.private.len() >= MAX_PRIVATE {
+            if r.private_buffer_count() >= MAX_PRIVATE {
                 return Err(LIMIT);
             }
             let source = if let Some(call) = r.typed_call(session) {
@@ -451,7 +451,7 @@ pub unsafe extern "C" fn noctium_native_private_request(
             bytes.try_reserve_exact(source.len()).map_err(|_| LIMIT)?;
             bytes.extend_from_slice(source);
             let token = r.token()?;
-            r.private.insert(
+            r.insert_private_buffer(
                 token,
                 Private {
                     bytes,
@@ -551,7 +551,7 @@ pub unsafe extern "C" fn noctium_native_local_prove(
             if r.result_buffer_count() >= MAX_RESULTS {
                 return Err(LIMIT);
             }
-            let owner = r.private.get(&payload).ok_or(INVALID_HANDLE)?.owner;
+            let owner = r.private_buffer(payload).ok_or(INVALID_HANDLE)?.owner;
             let s = r.session_mut(owner).ok_or(INVALID_HANDLE)?;
             pending(s)?;
             if s.local_started {

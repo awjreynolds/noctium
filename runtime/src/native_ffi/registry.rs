@@ -22,7 +22,7 @@ pub(super) struct Registry {
     contract_witnesses: BTreeMap<u64, ContractWitnessSlot>,
     contract_client_targets: BTreeMap<u64, Arc<crate::proof::WitnessContractTarget>>,
     results: BTreeMap<u64, Vec<u8>>,
-    pub(super) private: BTreeMap<u64, Private>,
+    private: BTreeMap<u64, Private>,
     pub(super) active_work: usize,
     pub(super) clients: BTreeMap<u64, Option<crate::native_client::Driver>>,
     pub(super) requests: BTreeMap<u64, ServiceRequest>,
@@ -260,6 +260,24 @@ impl Registry {
 
     pub(super) fn result_buffer_count(&self) -> usize {
         self.results.len()
+    }
+}
+
+impl Registry {
+    pub(super) fn insert_private_buffer(&mut self, token: u64, value: Private) {
+        self.private.insert(token, value);
+    }
+
+    pub(super) fn private_buffer(&self, token: u64) -> Option<&Private> {
+        self.private.get(&token)
+    }
+
+    pub(super) fn private_buffer_count(&self) -> usize {
+        self.private.len()
+    }
+
+    pub(super) fn remove_private_buffer(&mut self, token: u64) -> Option<Private> {
+        self.private.remove(&token)
     }
 }
 

@@ -110,7 +110,7 @@ unsafe fn length(token: u64, out: *mut usize, private: bool) -> i32 {
         }
         registry(|r| {
             let bytes = if private {
-                &*r.private.get(&token).ok_or(INVALID_HANDLE)?.bytes
+                &*r.private_buffer(token).ok_or(INVALID_HANDLE)?.bytes
             } else {
                 r.result_buffer(token).ok_or(INVALID_HANDLE)?
             };
@@ -141,7 +141,7 @@ pub(super) unsafe fn copy(
         }
         registry(|r| {
             let bytes = if private {
-                &*r.private.get(&token).ok_or(INVALID_HANDLE)?.bytes
+                &*r.private_buffer(token).ok_or(INVALID_HANDLE)?.bytes
             } else {
                 r.result_buffer(token).ok_or(INVALID_HANDLE)?
             };
@@ -161,7 +161,7 @@ fn free(token: u64, private: bool) -> i32 {
     guard_on_caller_stack(|| {
         release(|r| {
             if private {
-                r.private.remove(&token).ok_or(INVALID_HANDLE)?;
+                r.remove_private_buffer(token).ok_or(INVALID_HANDLE)?;
             } else {
                 r.remove_result_buffer(token).ok_or(INVALID_HANDLE)?;
             }
@@ -216,11 +216,11 @@ pub(crate) fn service_public_bytes(bytes: Vec<u8>) -> Result<u64, i32> {
 
 pub(crate) fn service_private_bytes(owner: u64, bytes: Zeroizing<Vec<u8>>) -> Result<u64, i32> {
     registry(|r| {
-        if bytes.len() > MAX_BYTES || r.private.len() >= MAX_PRIVATE {
+        if bytes.len() > MAX_BYTES || r.private_buffer_count() >= MAX_PRIVATE {
             return Err(LIMIT);
         }
         let token = r.token()?;
-        r.private.insert(token, Private { bytes, owner });
+        r.insert_private_buffer(token, Private { bytes, owner });
         Ok(token)
     })
 }

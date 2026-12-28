@@ -573,7 +573,7 @@ pub unsafe extern "C" fn noctium_client_private_request(
             return Err(LIMIT);
         }
         registry(|r| {
-            if r.private.len() >= MAX_PRIVATE {
+            if r.private_buffer_count() >= MAX_PRIVATE {
                 return Err(LIMIT);
             }
             let current = r
@@ -586,7 +586,7 @@ pub unsafe extern "C" fn noctium_client_private_request(
                 return Err(INVALID_STATE);
             }
             let token = r.token()?;
-            r.private.insert(
+            r.insert_private_buffer(
                 token,
                 Private {
                     bytes,
@@ -697,7 +697,7 @@ pub unsafe extern "C" fn noctium_client_recovery_context(
     guard(|| {
         unsafe { output(out_private)? };
         registry(|r| {
-            if r.private.len() >= MAX_PRIVATE {
+            if r.private_buffer_count() >= MAX_PRIVATE {
                 return Err(LIMIT);
             }
             let token = r.token()?;
@@ -712,7 +712,7 @@ pub unsafe extern "C" fn noctium_client_recovery_context(
                 return Err(LIMIT);
             }
             let bytes = Zeroizing::new(context.to_vec());
-            r.private.insert(
+            r.insert_private_buffer(
                 token,
                 Private {
                     bytes,
