@@ -40,6 +40,20 @@ finally:
     sys.path.pop(0)
 
 
+def check_source(row, fixture):
+    assert row["source"] == {"ConstructorPreflight": CTOR_FILE, "WitnessSource": WITNESS_FILE}[fixture]
+
+
+for scope, fixture in (("constructor-agreement", "ConstructorPreflight"), ("pair-source", "WitnessSource")):
+    profile = COVERAGE["SOURCE_PROFILES"][scope]
+    check_source(COVERAGE["source_fields"]({"source": fixture, "sourceSha256": profile["FRAME_SHA256"]}), fixture)
+
+
+if sys.argv[1:] == ["--check-sources"]:
+    print("Constructor and witness coverage paths passed")
+    sys.exit(0)
+
+
 def run(directory, code, policy="sdk-development-v1", output="json", inventory=None):
     result = subprocess.run([sys.executable, "-B", str(CLI), str(directory), "--policy", policy,
                              "--format", output] + ([] if inventory is None else ["--inventory", str(inventory)]),
@@ -453,7 +467,7 @@ def check_reports():
         assert ("(#scalar-compiler-agreement)" in section) == (name == SCALAR)
         for scope in ("scalar-source-reconstruction", "scalar-body", "scalar-host-inputs"):
             assert (f"(#{scope})" in section) == (name == SCALAR)
-        assert row["source"] == f"tests/{source['source']}.lean"
+        check_source(row, source["source"])
         assert row["sourceSha256"] == source["sourceSha256"]
         assert f"`{row['source']}` SHA-256 `{row['sourceSha256']}`." in section
         if op["kind"] == "constructor":
@@ -713,7 +727,6 @@ def check_deployment_identity(data, directory):
 
 
 def check_join(data):
-    # Exercise the actual join separately from the outer file pins.
     rows = {row["operation"]: row for row in data["operations"]}
     assert rows[PAIR]["circuit"] == rows[ARGUMENTS]["circuit"]
     def change_observer(record, _operation):
@@ -758,8 +771,6 @@ def check_join(data):
     reports = {name: data["reports"][name]["evidence"] for name in REPORTS}
     for operation, report in reports.items():
         row = rows[operation]
-        # Keep the report and its provenance unchanged. The displayed circuit
-        # and artifact paths must still identify this exact operation.
         for field in ("index", "circuit", "binding", "plan", "zkir"):
             if operation == CONSTRUCTOR:
                 reject(report, {**row, field: rows[INSPECT][field]})
@@ -782,7 +793,6 @@ def check_join(data):
         for order in permutations(report["roles"]):
             if list(order) != report["roles"]:
                 reject({**report, "roles": list(order)}, row)
-        # Cross every operation and both export families, keeping role identities intact.
         for index, role in enumerate(report["roles"]):
             donors = [reports[name]["roles"][index] for name in others]
             donors.append(report["roles"][(index + 2) % 4])
@@ -1110,7 +1120,6 @@ def check_trace_rejections(data):
          pair_checker,
          ("SOURCE", "FRAME", "RETAINED", "REPLAY_RECEIPT")),
     )
-    # The registration checker independently varies the last trace and its receipt.
     assert data["supportingTraces"][-1]["scope"] == "scalar-registration"
     for (verify, checker, files), trace in zip(checks, data["supportingTraces"][:-1], strict=True):
         with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as work:
@@ -1143,7 +1152,6 @@ def check_inventory(inventory):
         for name in ("first", "ctor"):
             shutil.copytree(inventory / name, candidate / name)
         shutil.copyfile(inventory / "lean-registry.json", candidate / "lean-registry.json")
-        # A valid sidecar must not conceal later changes to the compiled files.
         shutil.copyfile(DIRECTORY / "sdk-registry.json", candidate / "sdk-registry.json")
         assert run(DIRECTORY, 0, inventory=candidate).stdout == ordinary.stdout
         for filename in (
@@ -1165,7 +1173,6 @@ def check_inventory(inventory):
 
 if len(sys.argv) == 3:
     check_inventory(Path(sys.argv[2]))
-# A missing development review must stop the actual coverage entrypoint.
 with patch.dict(COVERAGE["review"].__globals__, POLICY_PIN="0" * 64):
     try:
         COVERAGE["review"](DIRECTORY)

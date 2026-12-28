@@ -701,6 +701,10 @@ def gate_subjects(index, reports):
     return subjects
 
 
+def source_fields(source):
+    return {"source": f"contracts/{source['source']}.lean", "sourceSha256": source["sourceSha256"]}
+
+
 def review(directory, inventory=None, *, live=False, source_only=False, records_only=False):
     raw = VERIFY["checked"](directory / "sdk-registry.json", SDK["registry_pin"])
     if records_only:
@@ -713,8 +717,6 @@ def review(directory, inventory=None, *, live=False, source_only=False, records_
     else:
         check_readbacks(directory, live=live)
     if inventory is not None:
-        # Re-read both manifests and their files. Never accept a second copy of
-        # sdk-registry.json as evidence for the bytes still on disk.
         actual = SDK["report"](inventory / "lean-registry.json", inventory / "first", inventory / "ctor")
         require(actual == raw, "compiler output differs from the reviewed SDK registry")
     registry = json.loads(raw)
@@ -732,10 +734,10 @@ def review(directory, inventory=None, *, live=False, source_only=False, records_
             "SDK target mismatch")
     rows = []
     for source in registry["sources"]:
-        path = f"contracts/{source['source']}.lean"
-        VERIFY["checked"](SDK["ROOT"] / path, source["sourceSha256"])
+        fields = source_fields(source)
+        VERIFY["checked"](SDK["ROOT"] / fields["source"], fields["sourceSha256"])
         for op in source["operations"]:
-            row = {**op, "source": path, "sourceSha256": source["sourceSha256"],
+            row = {**op, **fields,
                    "artifactSha256": SDK["artifacts"](source, op), "roles": []}
             report = reports.get(op["operation"])
             proofs = join_proofs(report, row) if report is not None else {}
