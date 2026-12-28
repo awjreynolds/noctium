@@ -210,8 +210,7 @@ fn real_rust_only_funded_deploy_and_call() {
             let mut mismatched = node.sync().unwrap();
             mismatched.height += 1;
             assert!(matches!(
-                crate::client::FundingAdapter::fund(&funding, intent, &mismatched, &policy)
-                    .await,
+                crate::client::FundingAdapter::fund(&funding, intent, &mismatched, &policy).await,
                 Err(crate::client::HostFailure)
             ));
             assert!(funding.rng.borrow().is_some());
@@ -320,7 +319,11 @@ fn real_rust_only_funded_deploy_and_call() {
                             "finality" => ClientError::StaleReceipt,
                             _ => ClientError::Receipt,
                         };
-                        assert_eq!(transaction.check_receipt(&wrong), Err(expected), "{mutation}");
+                        assert_eq!(
+                            transaction.check_receipt(&wrong),
+                            Err(expected),
+                            "{mutation}"
+                        );
                     }
                     let state_digest = hex::encode(sha2::Sha256::digest(&receipt.contract_state));
                     evidence.push(json!({"event":format!("{kind:?}"),"height":receipt.height,"blockHash":receipt.block_hash,"transactionId":transaction.transaction_id(),"intentId":transaction.intent_id(),"contractAddress":transaction.contract_address(),"contractStateBytes":receipt.contract_state.len(),"contractStateSha256":state_digest,"extrinsicHash":receipt.extrinsic_hash,"extrinsicIndex":receipt.extrinsic_index}));
@@ -421,14 +424,17 @@ fn real_rust_only_funded_deploy_and_call() {
                 .unwrap(),
         ));
         let replay = crate::prepare(
-                &plan,
-                &private.inputs,
-                &state.data,
-                &node.sync().unwrap().state.parameters,
-                address
-            );
+            &plan,
+            &private.inputs,
+            &state.data,
+            &node.sync().unwrap().state.parameters,
+            address,
+        );
         if has_inputs {
-            refused(replay, "native state transcript rejected (spent nullifier or state mismatch)");
+            refused(
+                replay,
+                "native state transcript rejected (spent nullifier or state mismatch)",
+            );
         } else {
             replay.expect("a call without inputs replays");
         }

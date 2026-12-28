@@ -1,5 +1,5 @@
 {
-  "sources": "0173f26033f5d5724ec0ce20265e44f50487ff1338a08ccc11a95b90d1051e89",
+  "sources": "68013858b1269647fd5491a6462e8e4f8568ae630b6d2023b1e3e47da20e7f56",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -2473,7 +2473,7 @@
       "record": "runtime/src/localnet/tests/deploy_and_call.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "7812e7f5234af5edf32627827c5b2dff63be7ff67d63a2360e6a166bba0c8e75"
+      "digest": "c9404c83c57afed77d9614c983eb3edbf83002bce50a4e51bfae2380bff1700e"
     },
     {
       "record": "runtime/src/localnet/tests/events.rs",
@@ -2515,7 +2515,7 @@
       "record": "runtime/src/localnet/tests/refusals.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "2fb6282336f72fea05711e8fdb5f87dade0f3adf6893c4a328a1d049d792bb21"
+      "digest": "beef855de26851520c1b3e15137eac68d9e5151f8a22c9560c204b342d8bc3f3"
     },
     {
       "record": "runtime/src/localnet/tests/sets.rs",

@@ -41,7 +41,10 @@ fn only_an_applied_transaction_of_the_same_extrinsic_took_effect() {
         assert_eq!(took_effect(&events, index).unwrap(), applied, "{index}");
     }
     assert_eq!(midnight_events(&events, 4).unwrap().len(), 2);
-    assert_eq!(took_effect(&ScaleValue::u128(1).map_context(|()| 0), 0), Err(Error::Metadata));
+    assert_eq!(
+        took_effect(&ScaleValue::u128(1).map_context(|()| 0), 0),
+        Err(Error::Metadata)
+    );
 }
 
 #[test]
@@ -165,7 +168,10 @@ fn an_unrelated_undecodable_transaction_matters_only_without_an_exact_match() {
 fn ancestry_and_funding_snapshot_mismatches_fail_closed() {
     assert_eq!(validate_parent(Some("a"), "b"), Err(Error::Replay));
     validate_parent(Some("a"), "a").unwrap();
-    assert_eq!(validate_finalized_tip(Some("branch"), "finalized"), Err(Error::Replay));
+    assert_eq!(
+        validate_finalized_tip(Some("branch"), "finalized"),
+        Err(Error::Replay)
+    );
     validate_finalized_tip(Some("finalized"), "finalized").unwrap();
     let state = LedgerState::<Db>::new("undeployed");
     let snapshot = Snapshot {
