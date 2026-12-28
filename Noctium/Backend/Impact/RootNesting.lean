@@ -243,10 +243,35 @@ private theorem joined {good : Op → Prop} {position write : List Op} {others :
     exact List.mem_singleton.mp inside ▸ second value written
   · exact third op inside
 
-private theorem nestOperations_all {total : Nat} {good : Op → Prop} {operations : List Op}
-    {nested : List (List Op)} (ok : nestOperations total operations = .ok nested)
-    (step : ∀ op ∈ operations, ∀ next, op.nestRoot total = .ok next → good next)
-    (root : ∀ slot, .push (slotKey slot) ∈ operations →
+def Op.stores : Op → Bool
+  | .push .. | .pushFields .. => true
+  | _ => false
+
+inductive RootWrites (ordinary : Op → Prop) (known : Nat → Prop) : List Op → Prop
+  | nil : RootWrites ordinary known []
+  | one {op rest} (fits : ordinary op) (more : RootWrites ordinary known rest) :
+    RootWrites ordinary known (op :: rest)
+  | write {slot value rest} (named : known slot) (fits : ordinary value) (stores : value.stores = true)
+      (more : RootWrites ordinary known rest) :
+    RootWrites ordinary known (.push (slotKey slot) :: value :: .insert 1 :: rest)
+  | empty {slot tag rest} (named : known slot) (fits : ordinary tag) (stores : tag.stores = true)
+      (more : RootWrites ordinary known rest) :
+    RootWrites ordinary known (.push (slotKey slot) :: tag :: .newMap :: .insert 1 :: rest)
+
+theorem RootWrites.append {ordinary : Op → Prop} {known : Nat → Prop} {first second : List Op}
+    (one : RootWrites ordinary known first) (two : RootWrites ordinary known second) :
+    RootWrites ordinary known (first ++ second) := by
+  induction one with
+  | nil => exact two
+  | one fits _ ih => exact .one fits ih
+  | write named fits stores _ ih => exact .write named fits stores ih
+  | empty named fits stores _ ih => exact .empty named fits stores ih
+
+private theorem nestOperations_all {total : Nat} {good ordinary : Op → Prop} {known : Nat → Prop}
+    {operations : List Op} {nested : List (List Op)} (ok : nestOperations total operations = .ok nested)
+    (built : RootWrites ordinary known operations) (level : ordinary (.insert 1)) (created : ordinary .newMap)
+    (step : ∀ op, ordinary op → ∀ next, op.nestRoot total = .ok next → good next)
+    (root : ∀ slot, known slot ∨ ordinary (.push (slotKey slot)) →
       ∀ position, nestedRootKey total slot = .ok position → ∀ op ∈ position, good op) :
     ∀ op ∈ nested.flatten, good op := by
   fun_induction nestOperations total operations generalizing nested with
@@ -256,35 +281,59 @@ private theorem nestOperations_all {total : Nat} {good : Op → Prop} {operation
     obtain ⟨write, two, ok⟩ := opened ok
     obtain ⟨others, more, ok⟩ := opened ok
     cases ok
-    have second := placed_all (fun op member => step op (by simp at member ⊢; grind)) two
-    have third := ih more (fun op member => step op (by simp [member]))
-      (fun slot member => root slot (by simp [member]))
-    exact joined (root slot (by simp) position one) second third
+    have parts : (known slot ∨ ordinary (.push (slotKey slot))) ∧ ordinary value ∧
+        RootWrites ordinary known rest := by
+      cases built with
+      | one first built =>
+        cases built with
+        | one second built => cases built with | one _ built => exact ⟨.inr first, second, built⟩
+        | write _ _ stores _ => cases stores
+        | empty _ _ stores _ => cases stores
+      | write named fits _ built => exact ⟨.inl named, fits, built⟩
+    have second := placed_all (List.forall_mem_cons.mpr ⟨step _ parts.2.1,
+      List.forall_mem_singleton.mpr (step _ level)⟩) two
+    exact joined (root slot parts.1 position one) second (ih more parts.2.2)
   | case3 slot tag rest ih =>
     obtain ⟨position, one, ok⟩ := opened ok
     obtain ⟨write, two, ok⟩ := opened ok
     obtain ⟨others, more, ok⟩ := opened ok
     cases ok
-    have second := placed_all (fun op member => step op (by simp at member ⊢; grind)) two
-    have third := ih more (fun op member => step op (by simp [member]))
-      (fun slot member => root slot (by simp [member]))
-    exact joined (root slot (by simp) position one) second third
+    have parts : (known slot ∨ ordinary (.push (slotKey slot))) ∧ ordinary tag ∧
+        RootWrites ordinary known rest := by
+      cases built with
+      | one first built =>
+        cases built with
+        | one second built =>
+          cases built with
+          | one _ built => cases built with | one _ built => exact ⟨.inr first, second, built⟩
+        | write _ _ stores _ => cases stores
+      | empty named fits _ built => exact ⟨.inl named, fits, built⟩
+    have second := placed_all (List.forall_mem_cons.mpr ⟨step _ parts.2.1, List.forall_mem_cons.mpr
+      ⟨step _ created, List.forall_mem_singleton.mpr (step _ level)⟩⟩) two
+    exact joined (root slot parts.1 position one) second (ih more parts.2.2)
   | case4 slot change rest ih =>
     obtain ⟨counter, two, ok⟩ := opened ok
     obtain ⟨others, more, ok⟩ := opened ok
     cases ok
-    have second := placed_all (fun op member => step op (by simp at member ⊢; grind)) two
-    have third := ih more (fun op member => step op (by simp [member]))
-      (fun slot member => root slot (by simp [member]))
-    exact joined (List.forall_mem_nil _) second third
+    have parts : ordinary (.indexPath slot true []) ∧ ordinary change ∧ RootWrites ordinary known rest := by
+      cases built with
+      | one first built =>
+        cases built with
+        | one second built => cases built with | one _ built => exact ⟨first, second, built⟩
+        | write _ _ stores _ => cases stores
+        | empty _ _ stores _ => cases stores
+    have second := placed_all (List.forall_mem_cons.mpr ⟨step _ parts.1, List.forall_mem_cons.mpr
+      ⟨step _ parts.2.1, List.forall_mem_singleton.mpr (step _ level)⟩⟩) two
+    exact joined (List.forall_mem_nil _) second (ih more parts.2.2)
   | case5 => cases ok
-  | case6 op rest _ _ _ _ ih =>
+  | case6 op rest write empty _ _ ih =>
     obtain ⟨next, one, ok⟩ := opened ok
     obtain ⟨others, more, ok⟩ := opened ok
     cases ok
-    have third := ih more (fun op member => step op (by simp [member]))
-      (fun slot member => root slot (by simp [member]))
-    exact List.forall_mem_cons.mpr ⟨step op (by simp) next one, third⟩
+    cases built with
+    | one fits built => exact List.forall_mem_cons.mpr ⟨step _ fits next one, ih more built⟩
+    | write => exact (write _ _ _ rfl rfl).elim
+    | empty => exact (empty _ _ _ rfl rfl).elim
 
 theorem Plan.nestRoot_checked {total : Nat} {plan nested : Plan}
     (ok : plan.nestRoot total = .ok nested) :
@@ -301,10 +350,12 @@ theorem Plan.nestRoot_checked {total : Nat} {plan nested : Plan}
       subst nested
       exact ⟨rfl, v⟩
 
-theorem Plan.nestRoot_all {total : Nat} {good : Op → Prop} {plan nested : Plan}
-    (ok : plan.nestRoot total = .ok nested) (large : rootSegmentLength < total)
-    (step : ∀ op ∈ plan.operations, ∀ next, op.nestRoot total = .ok next → good next)
-    (root : ∀ slot, .push (slotKey slot) ∈ plan.operations →
+theorem Plan.nestRoot_all {total : Nat} {good ordinary : Op → Prop} {known : Nat → Prop}
+    {plan nested : Plan} (ok : plan.nestRoot total = .ok nested) (large : rootSegmentLength < total)
+    (built : RootWrites ordinary known plan.operations) (level : ordinary (.insert 1))
+    (created : ordinary .newMap)
+    (step : ∀ op, ordinary op → ∀ next, op.nestRoot total = .ok next → good next)
+    (root : ∀ slot, known slot ∨ ordinary (.push (slotKey slot)) →
       ∀ position, nestedRootKey total slot = .ok position → ∀ op ∈ position, good op) :
     ∀ op ∈ nested.operations, good op := by
   have placed := (Plan.nestRoot_checked ok).1
@@ -318,7 +369,7 @@ theorem Plan.nestRoot_all {total : Nat} {good : Op → Prop} {plan nested : Plan
       · obtain ⟨operations, found, placed⟩ := opened placed
         split at placed
         · cases placed
-          exact nestOperations_all found step root
+          exact nestOperations_all found built level created step root
         · cases placed
 
 theorem Plan.nestRoot_aligned {total : Nat} {plan nested : Plan}
