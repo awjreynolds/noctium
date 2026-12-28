@@ -150,7 +150,8 @@ def checked : _root_.Bool :=
     | .ok a => callsOK a.host.calls && inputsOK a.host.circuit.inputs
 
 def expected (x seed : Fin 256) : ReplayReport :=
-  ⟨⟨.success (value x), 5, tape x seed, [], []⟩, slots x seed⟩
+  {execution := ⟨.success (value x), 5, tape x seed, [], []⟩, completeInputs := slots x seed
+   recorded := observation x seed, sameResult := rfl, sameCursor := rfl, sameTape := rfl}
 
 /-- Construct a report via the real binder, then apply the recording
 simulation to identify its entire execution. -/
@@ -166,14 +167,15 @@ theorem exact_replay (gates : checked = Bool.true) (x seed : Fin 256) :
   | error e => simp [ha] at layout
   | ok a =>
     simp only [ha, Bool.and_eq_true] at layout
-    obtain ⟨report, run, frame⟩ := admitted a ha layout.1 layout.2 x seed
+    obtain ⟨raw, run, frame⟩ := admitted a ha layout.1 layout.2 x seed
     obtain ⟨accepted, identify⟩ := replayed ok preflight x seed
-    have result := accepted.trans run
+    obtain ⟨report, result, _, inputs, recorded⟩ := replayInvocation_of_run accepted run
     have matchReport := identify report result
-    obtain ⟨⟨out, cursor, events, journal, staged⟩, values⟩ := report
-    dsimp only at frame matchReport
+    rw [frame] at inputs
+    obtain ⟨⟨out, cursor, events, journal, staged⟩, values, source, _, _, _⟩ := report
+    dsimp only at inputs recorded matchReport
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := matchReport
-    subst values
+    subst values source
     exact result
 
 theorem record_then_replay (gates : checked = Bool.true) (p : Provider) (x seed : Fin 256)

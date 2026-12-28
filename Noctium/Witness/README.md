@@ -34,7 +34,7 @@ Both replay folders have the same files: `Relation` defines the simulation and i
 
 ## What the replay theorem needs
 
-A replay that differs from its recording in result, cursor or tape is refused with `differingReplay`. So `replayInvocation` returns a report only for a match: [`replayInvocation_ok`](RecordReplay.lean).
+A replay that differs from its recording in result, cursor or tape is refused with `differingReplay`. A `ReplayReport` holds the recorded observation and the proof that these three are equal, so it cannot exist without the comparison. [`replayInvocation_ok`](RecordReplay.lean) states when one is returned. The result before the comparison has another type, `Internal.RawReplay`.
 
 [`recordInvocation_replayInvocation_matches`](RecordReplay.lean) says that this comparison never refuses an admitted recording, and that a returned report has the recorded result, cursor and tape, the initial staged state and an empty journal. It assumes:
 

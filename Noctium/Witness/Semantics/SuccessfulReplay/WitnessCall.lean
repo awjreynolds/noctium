@@ -22,9 +22,7 @@ end Noctium.Witness.Semantics.Internal
 namespace Noctium.Witness.Semantics
 open Helpers Internal
 
-deriving instance ReflBEq for Foreign.Curve, Foreign.Kind, Foreign.Point
 
-deriving instance ReflBEq for Ty, Noctium.Value, Helpers.DeclarationId, Helpers.ResultType, RuntimeValue
 
 end Noctium.Witness.Semantics
 

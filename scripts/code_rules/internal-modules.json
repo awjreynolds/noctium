@@ -10,6 +10,7 @@
       "proofs.SDKScalarReplay",
       "proofs.SDKScalarStagedRefusal",
       "scripts.proofs.SDKScalarElaboration",
+      "scripts.proofs.SDKScalarElaborationJoin",
       "scripts.proofs.SDKScalarPendingLookup",
       "scripts.proofs.SDKScalarRecording",
       "scripts.proofs.SDKScalarRefusal"

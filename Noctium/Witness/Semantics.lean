@@ -63,9 +63,14 @@ open Helpers
 def sameExecution (left right : ExecutionObservation) : Bool :=
   left.result == right.result && left.cursor == right.cursor && left.tape == right.tape
 
+theorem sameExecution_iff {left right : ExecutionObservation} :
+    sameExecution left right = true ↔
+      left.result = right.result ∧ left.cursor = right.cursor ∧ left.tape = right.tape := by
+  simp [sameExecution, and_assoc]
+
 def runReplay (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
     (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue)) :
-    Except String ReplayReport := do
+    Except String RawReplay := do
   unless context.modulus == Field.modulus do .error "execution context uses an unpinned field modulus"
   if fuel > limits.maxExecutionSteps then .error "execution fuel exceeds the configured limit"
   let admission ← admitNativeReplay limits invocation.source invocation.entryName
@@ -114,8 +119,13 @@ provider callback is deliberately unreachable in replay mode. -/
 def replayInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalContext)
     (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue)) :
     Except String ReplayReport := do
-  let report ← runReplay limits fuel context invocation suppliedInputs
-  unless sameExecution report.execution invocation.observation do .error differingReplay
-  pure report
+  let raw ← runReplay limits fuel context invocation suppliedInputs
+  if same : sameExecution raw.execution invocation.observation = true then
+    pure {
+      execution := raw.execution, completeInputs := raw.completeInputs, recorded := invocation.observation
+      sameResult := (sameExecution_iff.mp same).1
+      sameCursor := (sameExecution_iff.mp same).2.1
+      sameTape := (sameExecution_iff.mp same).2.2}
+  else .error differingReplay
 
 end Noctium.Witness.Semantics

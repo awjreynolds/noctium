@@ -70,7 +70,7 @@ theorem tape_iff (tape : List Scalar) :
         SDKScalarReplay.record_then_replay gates p x seed cached found
       rw [recordedTape, done]
       simp [Except.toOption, tape_exact, eq_comm]
-    · have failed : replay p x seed = .ok (SDKScalarRefusal.replayFailure
+    · have failed : replay p x seed = .ok (SDKScalarRefusal.replayFailure x seed
           SDKScalarRefusal.lookupError (SDKScalarRecording.tape lookup seed)) :=
         SDKScalarRefusal.lookup_replay gates p x seed lookup cached found good
       have empty : recordedTape p x seed = none := by rw [recordedTape, failed]; rfl

@@ -40,8 +40,6 @@ end Noctium.Witness.Semantics.Internal
 namespace Noctium.Witness.Semantics
 open Helpers Internal
 
-deriving instance ReflBEq for WitnessReply, WitnessInvocation, ExecutionResult
-
 /-- Admission is a property of the actual source run selected by the existing
 compiler/input/entrypoint checks. It mentions no replay result. -/
 def InvocationBoundaryAdmission (limits : Helpers.Limits) (fuel : Nat)
@@ -147,7 +145,7 @@ private theorem runReplay_matches (limits : Helpers.Limits) (fuel : Nat)
     (context : EvalContext) (program : Program) (entryName : String)
     (originalInputs suppliedInputs initialState : List (String × RuntimeValue))
     (grants : HostGrants) (provider : Provider)
-    (invocation : RecordedInvocation) (report : ReplayReport)
+    (invocation : RecordedInvocation) (report : RawReplay)
     (sourcePreflight : Helpers.syntacticPreflight {} program = .ok ())
     (erasedPreflight : Helpers.syntacticPreflight {} (Noctium.Witness.eraseProgram program) = .ok ())
     (admitted : InvocationBoundaryAdmission limits fuel context program entryName originalInputs initialState grants provider)
@@ -219,24 +217,45 @@ theorem replayInvocation_ok (limits : Helpers.Limits) (fuel : Nat) (context : Ev
     (invocation : RecordedInvocation) (suppliedInputs : List (String × RuntimeValue))
     (report : ReplayReport) :
     replayInvocation limits fuel context invocation suppliedInputs = .ok report ↔
-      runReplay limits fuel context invocation suppliedInputs = .ok report ∧
-        sameExecution report.execution invocation.observation = true := by
+      runReplay limits fuel context invocation suppliedInputs =
+          .ok {execution := report.execution, completeInputs := report.completeInputs} ∧
+        report.recorded = invocation.observation ∧
+        report.execution.result = invocation.observation.result ∧
+        report.execution.cursor = invocation.observation.cursor ∧
+        report.execution.tape = invocation.observation.tape := by
+  obtain ⟨execution, inputs, recorded, result, cursor, tape⟩ := report
   unfold replayInvocation
   cases runReplay limits fuel context invocation suppliedInputs with
   | error message => simp [bind, Except.bind]
-  | ok found =>
-    cases same : sameExecution found.execution invocation.observation with
-    | false =>
-      simp only [bind, Except.bind, same, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_iff,
-        Except.ok.injEq, not_and]
-      rintro rfl
-      simp [same]
-    | true =>
-      simp only [bind, Except.bind, same, ↓reduceIte, pure, Except.pure, Except.ok.injEq]
+  | ok raw =>
+    obtain ⟨rawExecution, rawInputs⟩ := raw
+    by_cases same : sameExecution rawExecution invocation.observation = true
+    · simp only [bind, Except.bind, same, ↓reduceDIte, pure, Except.pure, Except.ok.injEq,
+        ReplayReport.mk.injEq, RawReplay.mk.injEq]
+      have fields := sameExecution_iff.mp same
       constructor
-      · rintro rfl
-        exact ⟨rfl, same⟩
-      · exact And.left
+      · rintro ⟨rfl, rfl, rfl⟩
+        exact ⟨⟨rfl, rfl⟩, rfl, fields⟩
+      · rintro ⟨⟨rfl, rfl⟩, rfl, _⟩
+        exact ⟨rfl, rfl, rfl⟩
+    · simp only [bind, Except.bind, same, Bool.false_eq_true, ↓reduceDIte, reduceCtorEq, false_iff,
+        Except.ok.injEq, RawReplay.mk.injEq]
+      rintro ⟨⟨rfl, rfl⟩, _, fields⟩
+      exact same (sameExecution_iff.mpr fields)
+
+theorem replayInvocation_of_run {limits : Helpers.Limits} {fuel : Nat} {context : EvalContext}
+    {invocation : RecordedInvocation} {suppliedInputs : List (String × RuntimeValue)} {raw : RawReplay}
+    (accepted : (∃ report, replayInvocation limits fuel context invocation suppliedInputs = .ok report) ↔
+      ∃ raw, runReplay limits fuel context invocation suppliedInputs = .ok raw)
+    (run : runReplay limits fuel context invocation suppliedInputs = .ok raw) :
+    ∃ report, replayInvocation limits fuel context invocation suppliedInputs = .ok report ∧
+      report.execution = raw.execution ∧ report.completeInputs = raw.completeInputs ∧
+      report.recorded = invocation.observation := by
+  obtain ⟨report, replayed⟩ := accepted.mpr ⟨raw, run⟩
+  obtain ⟨found, recorded, _⟩ := (replayInvocation_ok ..).mp replayed
+  rw [run] at found
+  cases found
+  exact ⟨report, replayed, rfl, rfl, recorded⟩
 
 theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fuel : Nat)
     (context : EvalContext) (program : Program) (entryName : String)
@@ -247,23 +266,24 @@ theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fue
     (erasedPreflight : Helpers.syntacticPreflight {} (Noctium.Witness.eraseProgram program) = .ok ())
     (admitted : InvocationBoundaryAdmission limits fuel context program entryName originalInputs initialState grants provider)
     (recorded : recordInvocation limits fuel context program entryName originalInputs initialState grants provider = .ok invocation) :
-    replayInvocation limits fuel context invocation suppliedInputs =
-        runReplay limits fuel context invocation suppliedInputs ∧
+    ((∃ report, replayInvocation limits fuel context invocation suppliedInputs = .ok report) ↔
+        ∃ raw, runReplay limits fuel context invocation suppliedInputs = .ok raw) ∧
       ∀ report, replayInvocation limits fuel context invocation suppliedInputs = .ok report →
         report.execution.result = invocation.observation.result ∧
         report.execution.cursor = invocation.observation.cursor ∧
         report.execution.tape = invocation.observation.tape ∧
         report.execution.stagedState = initialState ∧ report.execution.journal = [] := by
-  have matching := fun report => runReplay_matches limits fuel context program entryName originalInputs
-    suppliedInputs initialState grants provider invocation report sourcePreflight erasedPreflight admitted recorded
-  constructor
-  · cases run : runReplay limits fuel context invocation suppliedInputs with
-    | error message => simp [replayInvocation, run, bind, Except.bind]
-    | ok report =>
-      obtain ⟨result, cursor, tape, _⟩ := matching report run
-      exact (replayInvocation_ok ..).mpr ⟨run, by simp [sameExecution, result, cursor, tape]⟩
+  have matching := fun raw => runReplay_matches limits fuel context program entryName originalInputs
+    suppliedInputs initialState grants provider invocation raw sourcePreflight erasedPreflight admitted recorded
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · rintro ⟨report, replayed⟩
+    exact ⟨_, ((replayInvocation_ok ..).mp replayed).1⟩
+  · rintro ⟨raw, run⟩
+    obtain ⟨result, cursor, tape, _⟩ := matching raw run
+    exact ⟨⟨raw.execution, raw.completeInputs, invocation.observation, result, cursor, tape⟩,
+      (replayInvocation_ok ..).mpr ⟨run, rfl, result, cursor, tape⟩⟩
   · intro report replayed
-    exact matching report ((replayInvocation_ok ..).mp replayed).1
+    exact matching _ ((replayInvocation_ok ..).mp replayed).1
 
 #print axioms recordInvocation_replayInvocation_matches
 

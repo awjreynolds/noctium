@@ -7,7 +7,7 @@ projection for replay, not a record emitted by the host. -/
 namespace Noctium.SDKScalarPendingLookup
 
 open Helpers Witness.Semantics SDKScalarRecording
-open SDKScalarRefusal (exhausted refusal replayFailure)
+open SDKScalarRefusal (exhausted refusal rawFailure)
 open SDKScalarReplay (callsOK)
 
 open Lean in
@@ -204,11 +204,11 @@ before receiving a lookup reply. The erased report has no inputs, staged
 state or journal. Its error differs from the host cancellation label. -/
 theorem interrupted_replay (gates : SDKScalarReplay.checked = Bool.true) (x seed : Fin 256) :
     Internal.runReplay {} 4096 ctx (interrupted x seed) (inputs x seed) =
-      .ok (replayFailure exhausted acknowledged) ∧
+      .ok (rawFailure exhausted acknowledged) ∧
     replayInvocation {} 4096 ctx (interrupted x seed) (inputs x seed) = .error differingReplay := by
   obtain ⟨ready, erasedPreflight, a, ha, layout⟩ := refusal% gates_cases gates
   have run : Internal.runReplay {} 4096 ctx (interrupted x seed) (inputs x seed) =
-      .ok (replayFailure exhausted acknowledged) := by
+      .ok (rawFailure exhausted acknowledged) := by
     simp only [Internal.runReplay, interrupted, refusal, recordFor, ha,
       show (ctx.modulus == Field.modulus) = Bool.true from rfl,
       show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,

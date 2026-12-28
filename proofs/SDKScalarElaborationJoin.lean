@@ -133,10 +133,10 @@ theorem lookup_refused (old : Fin 256) (overlay : p cacheRequest = .value (value
     (bad : lookup ≠ x) :
     let r := answers x seed 1 lookup
     SDKScalarControl.run control r = some (.failed (calls r)) ∧
-    replay p x seed = .ok (replayFailure lookupError (tape lookup seed)) ∧
+    replay p x seed = .ok (replayFailure x seed lookupError (tape lookup seed)) ∧
     evaluate p x seed old = none ∧
     ¬ ∃ out after, subject.entry.run ctx r.env (ledger old) = .ok (out, after) := by
-  have fail : replay p x seed = .ok (replayFailure lookupError (tape lookup seed)) :=
+  have fail : replay p x seed = .ok (replayFailure x seed lookupError (tape lookup seed)) :=
     lookup_replay gates p x seed lookup overlay found bad
   refine ⟨(lookup_refusal (ready_of_checked gates) control ok p x seed lookup overlay found bad).2.2.1,
     fail, ?_, denied _ old (fun valid => bad valid.2.2.2.1)⟩

@@ -1,4 +1,4 @@
-import Noctium.Witness.Semantics.Evaluator
+import Noctium.Witness.Semantics
 
 namespace Noctium.Witness.Semantics.Internal
 open Helpers
@@ -117,5 +117,16 @@ private def boundaryNestedAssertionRun := Id.run do
 #guard boundaryNestedAssertionRun.2.boundaryRejections == []
 
 #guard boundaryNestedAssertionRun.2.cursor == 0
+
+private def comparedExecution (reply : WitnessReply) : ExecutionObservation := {
+  result := .success .unit, cursor := 2, journal := [], stagedState := []
+  tape := [WitnessReply.value .unit, reply].mapIdx fun ordinal reply => {
+    ordinal, site := "read", name := "cache", path := [], operation := "private_state.read.v1"
+    capability := "private", privateKey := some "cache", resultType := .scalar .native, arguments := [], reply}}
+
+#guard sameExecution (comparedExecution (.value .unit)) (comparedExecution (.value .unit))
+#guard !sameExecution (comparedExecution (.value .unit)) (comparedExecution (.value (.scalar (.native 1))))
+#guard !sameExecution (comparedExecution (.value .unit)) {comparedExecution (.value .unit) with cursor := 1}
+#guard !sameExecution (comparedExecution (.value .unit)) {comparedExecution (.value .unit) with result := .failure "other"}
 
 end Noctium.Witness.Semantics.Internal

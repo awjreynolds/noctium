@@ -291,8 +291,8 @@ private theorem lookup_replayed (checked : ready = Bool.true)
     (cached : p cacheRequest = .value (value 1))
     (found : p (lookupRequest seed) = .value (value lookup)) (bad : lookup ≠ x) :
     let source := refusal x seed lookupError (tape lookup seed)
-    replayInvocation {} 4096 ctx source (inputs x seed) =
-      Internal.runReplay {} 4096 ctx source (inputs x seed) ∧
+    ((∃ report, replayInvocation {} 4096 ctx source (inputs x seed) = .ok report) ↔
+      ∃ raw, Internal.runReplay {} 4096 ctx source (inputs x seed) = .ok raw) ∧
     ∀ report, replayInvocation {} 4096 ctx source (inputs x seed) = .ok report →
       report.execution.result = .failure lookupError ∧
       report.execution.cursor = 5 ∧ report.execution.tape = tape lookup seed ∧
@@ -344,8 +344,13 @@ private theorem failedTape (bindings : List WitnessCallBinding) (layout : callsO
       rfl
   · contradiction
 
-def replayFailure (reason : String) (events : List WitnessInvocation) : ReplayReport :=
+def rawFailure (reason : String) (events : List WitnessInvocation) : Internal.RawReplay :=
   ⟨⟨.failure reason, events.length, events, [], []⟩, []⟩
+
+def replayFailure (x seed : Fin 256) (reason : String) (events : List WitnessInvocation) : ReplayReport :=
+  {rawFailure reason events with
+    recorded := (refusal x seed reason events).observation
+    sameResult := rfl, sameCursor := rfl, sameTape := rfl}
 
 def exhausted := "typed witness replay exhausted its recorded invocation tape"
 
@@ -371,7 +376,7 @@ private theorem replayCases (a : NativeAdmission)
     (ha : admitNativeReplay {} TypedWitness.scalarProgram "scalar" = .ok a)
     (layout : callsOK a.host.calls = Bool.true) (x seed lookup : Fin 256) :
     Internal.runReplay {} 4096 ctx (refusal x seed cacheError []) (inputs x seed) =
-      .ok (replayFailure exhausted []) ∧
+      .ok (rawFailure exhausted []) ∧
     ∃ report, Internal.runReplay {} 4096 ctx (refusal x seed lookupError (tape lookup seed)) (inputs x seed) =
       .ok report ∧ report.completeInputs = [] := by
   simp only [Internal.runReplay, refusal, recordFor, ha,
@@ -410,7 +415,7 @@ theorem cache_replay (gates : SDKScalarReplay.checked = Bool.true)
     (do
       let inv ← record p x seed
       Internal.runReplay {} 4096 ctx inv (inputs x seed)) =
-      .ok (replayFailure exhausted []) ∧
+      .ok (rawFailure exhausted []) ∧
     (do
       let inv ← record p x seed
       replayInvocation {} 4096 ctx inv (inputs x seed)) = .error differingReplay := by
@@ -430,18 +435,19 @@ theorem lookup_replay (gates : SDKScalarReplay.checked = Bool.true)
     (do
       let inv ← record p x seed
       replayInvocation {} 4096 ctx inv (inputs x seed)) =
-      .ok (replayFailure lookupError (tape lookup seed)) := by
+      .ok (replayFailure x seed lookupError (tape lookup seed)) := by
   obtain ⟨ready, erased, a, ha, layout⟩ := gates_cases gates
-  obtain ⟨report, run, empty⟩ := (replayCases a ha layout x seed lookup).2
+  obtain ⟨raw, run, empty⟩ := (replayCases a ha layout x seed lookup).2
   obtain ⟨accepted, identify⟩ := lookup_replayed ready erased p x seed lookup cached found bad
-  have replay := accepted.trans run
+  obtain ⟨report, replay, _, inputs, recorded⟩ := replayInvocation_of_run accepted run
+  rw [empty] at inputs
   have same := identify report replay
   rw [recordedFailure ready p x seed lookupError (tape lookup seed) []
     (lookupBody (preflight ready) p x seed lookup cached found bad)]
-  obtain ⟨⟨result, cursor, events, journal, staged⟩, values⟩ := report
-  dsimp only at empty same
+  obtain ⟨⟨result, cursor, events, journal, staged⟩, values, source, _, _, _⟩ := report
+  dsimp only at inputs recorded same
   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := same
-  subst values
+  subst values source
   exact replay
 
 end Noctium.SDKScalarRefusal

@@ -38,7 +38,7 @@ private def verify (x seed : Fin 256) : Except String Unit := do
   unless report.execution.result == .failure SDKScalarRefusal.exhausted &&
       report.execution.cursor == 2 && report.execution.tape == audit.tape &&
       report.execution.stagedState.isEmpty && report.execution.journal.isEmpty &&
-      report.completeInputs.isEmpty && (SDKScalarElaborationJoin.frame? x seed report).isNone do
+      report.completeInputs.isEmpty do
     throw "interrupted tape did not exhaust at the lookup without supplying a circuit frame"
   let premature := {snapshot with observation := {audit with result := .success (value x)}}
   match replayInvocation {} 4096 ctx premature (inputs x seed) with

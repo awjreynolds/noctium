@@ -175,9 +175,17 @@ structure BoundInput where
   value : RuntimeValue
   deriving Repr, BEq
 
+deriving instance ReflBEq, LawfulBEq for Foreign.Curve, Foreign.Kind, Foreign.Point
+deriving instance ReflBEq, LawfulBEq for Ty, Noctium.Value, Helpers.DeclarationId, Helpers.ResultType, RuntimeValue
+deriving instance ReflBEq, LawfulBEq for WitnessReply, WitnessInvocation, ExecutionResult
+
 structure ReplayReport where
   execution : ExecutionObservation
   completeInputs : List BoundInput
+  recorded : ExecutionObservation
+  sameResult : execution.result = recorded.result
+  sameCursor : execution.cursor = recorded.cursor
+  sameTape : execution.tape = recorded.tape
   deriving Repr
 
 end Noctium.Witness.Semantics
@@ -199,5 +207,10 @@ def withCallPath {α : Type u} (path : List DeclarationId)
     (computation : MachineM α) : MachineM α := fun state =>
   let (result, finalState) := computation {state with path}
   (result, {finalState with path := state.path})
+
+structure RawReplay where
+  execution : ExecutionObservation
+  completeInputs : List BoundInput
+  deriving Repr
 
 end Noctium.Witness.Semantics.Internal

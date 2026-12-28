@@ -465,8 +465,8 @@ source run itself establishes absence of rejected host boundaries. -/
 theorem replayed (checked : ready = Bool.true)
     (erased : syntacticPreflight {} (Witness.eraseProgram TypedWitness.scalarProgram) = .ok ())
     (x seed : Fin 256) :
-    replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) =
-      Internal.runReplay {} 4096 ctx (recordFor x seed) (inputs x seed) ∧
+    ((∃ report, replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok report) ↔
+      ∃ raw, Internal.runReplay {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok raw) ∧
     ∀ report, replayInvocation {} 4096 ctx (recordFor x seed) (inputs x seed) = .ok report →
       report.execution.result = .success (value x) ∧ report.execution.cursor = 5 ∧
       report.execution.tape = tape x seed ∧ report.execution.stagedState = [] ∧
