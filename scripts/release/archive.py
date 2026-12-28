@@ -253,6 +253,9 @@ def pack(source, target, commit, *, rehearsal=False, known=(), owner=None):
         raise PackError("\n".join(problems))
     node, rust = licence_inputs()
     linked, missing = notices.crates(notices.cargo_metadata(), rust / "licenses")
+    pinned = {entry["sha256"] for entry in release_pins().values()}
+    problems += [f"bundled proving parameter at {name}" for name, digest in digests.items()
+                 if digest in pinned]
     if not rehearsal:
         problems += notices.public_problems(linked)
     problems += [*known, *source_problems(source, commit)]
