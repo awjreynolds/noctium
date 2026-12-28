@@ -24,19 +24,47 @@ class ProofPins(unittest.TestCase):
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, self.root / name)
 
-    def test_fixture_preserves_deployment_except_for_the_header(self):
+    def test_fixture_preserves_the_authenticated_deployment_header(self):
         claim_fixtures.write(self.root)
-        old, new = [json.loads((self.directory / name).read_bytes()) for name in ("deployment.json", "fixture.json")]
-        for doc, path in ((old, self.directory / "abi.schema.json"), (new, self.root / "runtime/include/noctium_native.h")):
-            row, = [item for item in doc["entries"] if item["role"] == "abi"]
-            self.assertEqual(row["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
-            self.assertEqual(row["size"], path.stat().st_size)
-            self.assertEqual(row["path"], "schema/" + path.name)
-            doc["entries"].remove(row)
-        self.assertEqual(old, new)
+        manifest = json.loads((self.directory / "deployment.json").read_bytes())
+        header = self.root / "runtime/include/noctium_native.h"
+        row, = [item for item in manifest["entries"] if item["role"] == "abi"]
+        self.assertEqual(row, dict(name=header.name, path="schema/" + header.name, role="abi",
+                                   size=header.stat().st_size, sha256=hashlib.sha256(header.read_bytes()).hexdigest()))
+        self.assertEqual((self.directory / "fixture.json").read_bytes(),
+                         (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        self.assertEqual((self.directory / "abi.schema.json").read_bytes(),
+                         (json.dumps(dict(abiVersion=1, profile=manifest["profile"]), indent=2) + "\n").encode())
         record_pins.save("claim-fixtures", record_pins.digests("claim-fixtures", self.root), self.root)
         self.assertEqual(record_pins.digests("claim-fixtures", self.root),
                          record_pins.load("claim-fixtures", record_pins.OWNERS["claim-fixtures"], self.root))
+
+    def test_claim_fixture_refuses_changed_header_and_crossed_roles(self):
+        header = self.root / "runtime/include/noctium_native.h"
+        original = header.read_bytes()
+        header.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+        with self.assertRaisesRegex(ValueError, "ABI header mismatch"):
+            claim_fixtures.write(self.root)
+        header.write_bytes(original)
+        path = self.directory / "deployment.json"
+        pins = self.root / "scripts/record-pins/private-claim.json"
+        manifest = json.loads(path.read_bytes())
+        row, = [e for e in manifest["entries"] if e["role"] == "abi"]
+        schema = (json.dumps(dict(abiVersion=1, profile=manifest["profile"]), indent=2) + "\n").encode()
+        for edit in ({"name": "other.h"}, {"path": "schema/other.h"}, {"role": "source"},
+                     {"size": len(original) + 1}, claim_fixtures.entry("abi.schema.json", schema)):
+            with self.subTest(edit=edit):
+                before = row.copy()
+                row.update(edit)
+                path.write_text(json.dumps(manifest))
+                values = json.loads(pins.read_bytes())
+                values["nativeManifest"] = hashlib.sha256(path.read_bytes()).hexdigest()
+                pins.write_text(json.dumps(values))
+                with self.assertRaises(ValueError):
+                    claim_fixtures.write(self.root)
+                self.assertFalse((self.directory / "fixture.json").exists())
+                self.assertFalse((self.directory / "abi.schema.json").exists())
+                row.update(before)
 
     def test_changed_deployment_with_old_pin(self):
         path = self.directory / "deployment.json"

@@ -13,7 +13,7 @@ use std::{fs, path::Path};
 
 const MANIFEST: &str = include_str!("../../scripts/record-pins/private-claim-manifest.sha256");
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
-const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
+const SYNTHETIC: &str = "fbfa0601bb2e7abaf46f0be096407fdbf887ba0ca3c9fdc6d2df58231fe67c80";
 const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 const TTL: u64 = 2_000_000_000;
 

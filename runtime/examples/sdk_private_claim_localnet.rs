@@ -29,7 +29,7 @@ const PROFILE: &str = "midnight-ledger-10-zkir-4.0.0-rc.2";
 const MANIFEST: &str = include_str!("../../scripts/record-pins/private-claim-manifest.sha256");
 const SRS: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 const DUST_SRS: &str = "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
-const SYNTHETIC: &str = "b88e5f53c9f28e734661ea4aa91a3029aefb55d37e59e2e5279d8c503ca6de20";
+const SYNTHETIC: &str = "fbfa0601bb2e7abaf46f0be096407fdbf887ba0ca3c9fdc6d2df58231fe67c80";
 const DEPLOY_STATE: &str = "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb";
 const CLAIM_STATE: &str = "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3";
 
