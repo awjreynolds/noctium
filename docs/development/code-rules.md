@@ -45,7 +45,7 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `excuse` | "for now", "not yet", TODO and the like in documentation or a reason | the gap stays open |
 | `unproved` | `sorry`, `admit`, `axiom`, `native_decide`, `bv_decide`, no kernel check | a claim that nobody proved |
 | `outside-kernel` | `partial`, `unsafe`, `implemented_by`, `extern` in `Noctium/` and `proofs/` | no theorem covers what runs |
-| `second-write` | a write, rename or removal of a file in the compiler, except the one write in `Noctium/Compiler.lean`. `WRITERS` in `scripts/code_rules/lean.py` lists the programs that write for other reasons | a file could reach the output without the final check |
+| `second-write` | any use of `IO.FS`, a file handle or `IO.Process` in the compiler, except one `createDirAll` and one `writeBinFile` in `Noctium/Compiler.lean`. `WRITERS` in `scripts/code_rules/lean.py` lists the programs that write for other reasons | a file could reach the output without the final check |
 | `silent-default` | a catch-all such as `\| _ =>` in a function that `COMPLETE_MATCHES` in `scripts/code_rules/lean.py` lists, or a listed function that is gone | a new effect gets an answer that nobody chose |
 | `proof-budget` | more `maxHeartbeats`, counted in thousands per file. No limit counts as 1,000,000 | proofs get slower until nobody runs them |
 | `suppressed-check` | `allow` without a reason, `noqa`, `@ts-ignore`, `any`, `linter.* false`, `ast-grep-ignore` | a tool stops looking |

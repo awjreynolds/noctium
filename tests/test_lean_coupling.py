@@ -499,36 +499,36 @@ class LeanCoupling(unittest.TestCase):
 class LeanRules(unittest.TestCase):
     """Each form is named, and the compiler writes in one place."""
 
-    @staticmethod
-    def write_name(call):
-        return call.removeprefix("IO.") if "FS.re" in call else call.removeprefix("IO.FS.")
-
     def test_the_compiler_writes_in_one_place(self):
         def hits(path, code):
-            return [(hit.line, hit.text) for hit in LEAN.lean_hits(path, code)
-                    if hit.rule == "second-write"]
+            return sorted({hit.line for hit in LEAN.lean_hits(path, code) if hit.rule == "second-write"})
 
-        calls = ("IO.FS.writeFile", "IO.FS.writeBinFile", "IO.FS.withFile", "IO.FS.Handle.mk",
-                 "IO.FS.rename", "IO.FS.removeFile", "IO.FS.removeDirAll", "writeFile",
-                 "IO.FS.createTempFile", "IO.FS.createTempDir")
-        one = "def a := do\n  IO.FS.writeBinFile path bytes\n"
-        for call in calls:
-            more = one + f"def b := {call} path\n"
-            with self.subTest(call):
-                self.assertEqual(hits("Noctium/Compile/A.lean", more.replace(one, "\n\n")),
-                                 [(3, self.write_name(call))])
-                self.assertEqual(hits("Noctium/Compiler.lean", more), [(3, self.write_name(call))])
-                for writer in LEAN.WRITERS:
-                    self.assertEqual(hits(writer, more), [])
-                self.assertEqual(hits("tests/A.lean", more), [])
-                self.assertEqual(hits("Noctium/Verification/A.lean", more), [])
-        self.assertEqual(hits("Noctium/Compiler.lean", one), [])
-        self.assertEqual(hits("Noctium/Compiler.lean", one.replace("writeBinFile", "writeFile")),
-                         [(2, "writeFile")])
-        self.assertEqual(hits("Noctium/Compile/A.lean", 'def a := "rename the file, writeFile"\n'), [])
+        one = "def a := do\n  IO.FS.createDirAll folder\n  IO.FS.writeBinFile path bytes\n"
+        for use in (
+            "def b := IO.FS.writeFile path", "def b := IO.FS.writeBinFile path",
+            "def b := IO.FS.createDirAll path", "def b := IO.FS.withFile path",
+            "def b := IO.FS.Handle.mk path", "def b := IO.FS.rename old path",
+            "def b := IO.FS.removeFile path", "def b := IO.FS.removeDirAll path",
+            "def b := IO.FS.createTempFile", "def b := IO . FS . rename old path",
+            "open IO.FS in def b := rename old path", "open IO.FS in def b := removeFile path",
+            "open IO in def b := FS.rename old path", "open Lean IO.FS", "open Lean IO",
+            "export IO.FS (rename)", "namespace IO.FS", "def b := writeFile path",
+            "def b (file : IO.FS.Handle) := file.write bytes", "def b (file : Handle) := file.putStr text",
+            "def b (out : IO.FS.Stream) := out.write bytes", "def b := IO.Process.run command",
+            "def b := IO.Process.Stdio.piped",
+        ):
+            with self.subTest(use):
+                self.assertEqual(hits("Noctium/Compile/A.lean", f"\n\n{use}\n"), [3])
+                self.assertEqual(hits(LEAN.ONE_WRITE, f"{one}{use}\n"), [4])
+                for free in (*LEAN.WRITERS, "tests/A.lean", "Noctium/Verification/A.lean"):
+                    self.assertEqual(hits(free, f"{one}{use}\n"), [])
+        self.assertEqual(hits(LEAN.ONE_WRITE, one), [])
+        self.assertEqual(hits("Noctium/Compile/A.lean", one), [2, 3])
+        self.assertEqual(hits("Noctium/Compile/A.lean", 'def a := "open IO.FS and rename"\n'), [])
+        self.assertEqual(hits("Noctium/Target.lean", "def a := IO.FS.readFile path\n"), [])
         text = (ROOT / LEAN.ONE_WRITE).read_text()
         self.assertEqual(hits(LEAN.ONE_WRITE, text), [])
-        self.assertEqual(text.count("writeBinFile"), 1)
+        self.assertEqual([text.count(call) for call in LEAN.APPROVED_CALLS], [1, 1])
 
     def test_a_listed_function_names_every_form(self):
         path, before = "Noctium/IR.lean", "def other := match a with\n  | _ => none\n"

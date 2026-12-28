@@ -50,10 +50,13 @@ NEGATIVE_TESTS = (
     "tests/proof-corpus/negatives/",
 )
 KERNEL_PATHS = ("Noctium/", "proofs/")
-WRITE = re.compile(
-    r"\b(?:writeFile|writeBinFile|withFile|createTempFile|createTempDir)\b"
-    r"|\bFS\.(?:rename|removeFile|removeDir|removeDirAll|symlink|hardLink)\b|\bHandle\.mk\b"
+FILE_SYSTEM = re.compile(
+    r"\bFS(?:\s*\.\s*\w+)*|\bHandle\b(?:\.\w+)*|\bIO\s*\.\s*Process\b(?:\.\w+)*"
+    r"|\b(?:open|export|namespace)\b[^\n]*\bIO\b"
+    r"|\b(?:writeFile|writeBinFile|withFile|createTempFile|createTempDir|removeDirAll)\b"
 )
+READ = "FS.readFile"
+APPROVED_CALLS = ["FS.createDirAll", "FS.writeBinFile"]
 ONE_WRITE = "Noctium/Compiler.lean"
 WRITERS = (
     "Noctium/Cli.lean",
@@ -167,11 +170,16 @@ def catch_all_hits(path: str, code: str) -> Iterator[Hit]:
 
 
 def write_hits(path: str, code: str) -> Iterator[Hit]:
-    """Report each place where the compiler touches a file, except its one write of the output."""
+    """Report each use of the file system in the compiler, except its one write of the output."""
     if not path.startswith("Noctium/") or path.startswith((*WRITERS, "Noctium/Verification/")):
         return
-    for index, found in enumerate(WRITE.finditer(code)):
-        if path != ONE_WRITE or index or found[0] != "writeBinFile":
+    approved = list(APPROVED_CALLS) if path == ONE_WRITE else []
+    for found in FILE_SYSTEM.finditer(code):
+        if found[0] == READ:
+            continue
+        if found[0] in approved:
+            approved.remove(found[0])
+        else:
             yield Hit("second-write", path, 1 + code.count("\n", 0, found.start()), found[0])
 
 

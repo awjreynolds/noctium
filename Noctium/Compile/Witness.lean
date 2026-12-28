@@ -9,20 +9,29 @@ structure OutputSite where
   span : SourceSpan
   holds : Output → Bool
 
-private def refusesAlone (circuit : Circuit) (rewrites : Backend.Zkir.Rewrites) (message : String)
-    (site : OutputSite) : Bool :=
-  let outputs := circuit.outputs.filter site.holds
+private def refusesWith (circuit : Circuit) (rewrites : Backend.Zkir.Rewrites) (message : String)
+    (outputs : List Output) : Bool :=
   match Backend.Zkir.lowerCircuit {circuit with outputs, constraints := []} rewrites with
   | .ok _ => false
   | .error diagnostic => diagnostic.message == message
+
+private def refusedSite? (circuit : Circuit) (rewrites : Backend.Zkir.Rewrites)
+    (message : String) (sites : List OutputSite) : Option OutputSite :=
+  if refusesWith circuit rewrites message [] then none else
+    let refused := sites.filter fun site =>
+      let outputs := circuit.outputs.filter site.holds
+      !outputs.isEmpty && refusesWith circuit rewrites message outputs
+    match refused with
+    | [site] => some site
+    | _ => none
 
 def lowerAtSource (circuit : Circuit) (rewrites : Backend.Zkir.Rewrites)
     (sites : List OutputSite := []) : Except Diagnostic Lean.Json :=
   (Backend.Zkir.lowerCircuit circuit rewrites).mapError fun diagnostic =>
     if diagnostic.span != circuit.span then diagnostic else
-      match sites.filter (refusesAlone circuit rewrites diagnostic.message) with
-      | [{span, ..}] => {diagnostic with span}
-      | _ => diagnostic
+      match refusedSite? circuit rewrites diagnostic.message sites with
+      | some {span, ..} => {diagnostic with span}
+      | none => diagnostic
 
 def outputSites (program : Helpers.Program) (exportName : String) : List OutputSite :=
   let declaration? : Option Helpers.Declaration := do

@@ -14,7 +14,7 @@ SCRATCH = re.compile(
 # Only the ampersands outside quoted or escaped text are shell operators.
 BACKGROUND_OPERATOR = re.compile(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\.|(&)""")
 FRONTEND_IMPORTS = {"Noctium.Frontend", "Noctium.Modules"}
-COMPILER_IMPORTS = FRONTEND_IMPORTS | {"Noctium.Compiler"}
+COMPILER_IMPORTS = FRONTEND_IMPORTS | {"Noctium.Backend.ArtifactBytes", "Noctium.Compiler"}
 MAIN_IMPORTS = COMPILER_IMPORTS | {"Noctium.Cli"}
 # Track only the modules the supported fixture recipes need.
 BUILD_IMPORTS = {
