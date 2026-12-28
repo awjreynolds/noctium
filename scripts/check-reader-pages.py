@@ -61,7 +61,7 @@ ABSOLUTE = re.compile(
     r"\b(?:nobody|no ?one|never|cannot|impossible|inputs do not share|no two)\b", re.IGNORECASE
 )
 ATTACK = "too much work for any real attacker, under Midnight's assumptions"
-RULES = "proofs/ConfidentialTokenNativeExpression.lean"
+RULES = "proofs/ConfidentialTokenNativeLocate.lean"
 WITHOUT_RULE = {
     "`<`": "ult",
     "`<=`": "ult",

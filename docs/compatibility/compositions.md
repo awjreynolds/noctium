@@ -6,7 +6,7 @@ The inventory cites 23 theorems whose reader assumptions still need checks again
 
 The [inventory](zkir-compositions.json) lists operation, type and control-flow combinations that the compiler admits or refuses. An admitted combination has a proof status for each direction. A refused one has its exact diagnostic and an owning issue, or a reason for having none. Each unproved operation in the [IR](../../Noctium/IR.lean) inventory has one owner in `openProofs`.
 
-[EffectCallAgree](../../proofs/EffectCallAgree.lean#L406) proves `effect.counterBound` for a successful compilation under its premises. The producer cites a whole-call proof for 42 counter bound rows. The `numbered-insertion` group tracks the missing whole-call proof for `numberedInsert`. The whole-call check covers unsigned less-than in stored expressions and entrypoint returns.
+[EffectCallAgree](../../proofs/EffectCallAgree.lean#L264) proves `effect.counterBound` for a successful compilation under its premises. The producer cites a whole-call proof for 42 counter bound rows. The `numbered-insertion` group tracks the missing whole-call proof for `numberedInsert`. The whole-call check covers unsigned less-than in stored expressions and entrypoint returns.
 
 It supports [#97](https://github.com/awjreynolds/noctium/issues/97), [#96](https://github.com/awjreynolds/noctium/issues/96) and [#35](https://github.com/awjreynolds/noctium/issues/35). The set admitted for launch is undecided, so the file records `launchAdmitted` as `undecided` and selects nothing.
 
@@ -67,7 +67,7 @@ The check covers these effects, alone or in sequence, without a condition or und
 - Map and nested map reads, membership, writes, removal, size and emptiness.
 - `absent` on a Map, which the compiler admits only without a condition.
 - Set and nested set insertion, membership, removal, size and emptiness.
-- Counter reads, resets, increments, decrements, `counterLessThan` and [`raise ... to` and `lower ... to`](../../proofs/EffectCallEffects.lean#L228). An amount is below 2^32, as the ledger instruction requires.
+- Counter reads, resets, increments, decrements, `counterLessThan` and [`raise ... to` and `lower ... to`](../../proofs/EffectCallCompile.lean#L224). An amount is below 2^32, as the ledger instruction requires.
 - Map and set operations whose last key is a record: scalar reads, membership, writes and removal.
 - Writes of a record to a cell, a map or a nested map.
 - Reads that bind every field of a record, from a cell, a map, a nested map or a map with record keys. A stored shielded coin is read in the layout of its cell. The call must not already use the names that the fields get.
@@ -101,11 +101,11 @@ The statement covers the decoded circuit and a Lean model of the ledger instruct
 
 ### Plan file
 
-[`accepted_builds`](../../proofs/EffectCallPlan.lean#L1145) covers the plan file (`*.impact.json`) of a call that passes `check` and `checkPlan`. [`called_builds`](../../proofs/EffectCallPlan.lean#L1180) says the same for every successful source call. [`run_builds`](../../proofs/EffectCallPlan.lean#L1190) starts from a successful `Entrypoint.run` with fixed arguments in the declared order. It proves that the next state has an encoding, that the circuit accepts exactly these arguments, and that the plan below belongs to this run. Its premises are the two checks, an entering state with an encoding, and the pinned modulus and curve coordinates. `checkPlan` does two things.
+[`accepted_builds`](../../proofs/EffectCallPlan.lean#L449) covers the plan file (`*.impact.json`) of a call that passes `check` and `checkPlan`. [`called_builds`](../../proofs/EffectCallPlan.lean#L484) says the same for every successful source call. [`run_builds`](../../proofs/EffectCallPlan.lean#L494) starts from a successful `Entrypoint.run` with fixed arguments in the declared order. It proves that the next state has an encoding, that the circuit accepts exactly these arguments, and that the plan below belongs to this run. Its premises are the two checks, an entering state with an encoding, and the pinned modulus and curve coordinates. `checkPlan` does two things.
 
-It compares the whole file with [the plans that the compiler writes](../../proofs/EffectCallPlan.lean#L835) for the call, as JSON values. This covers every field: the target, the names, the state, the constructor, the circuit, the operations, the reads, the assertions and the returns.
+It compares the whole file with [the plans that the compiler writes](../../proofs/EffectCallPlan.lean#L139) for the call, as JSON values. This covers every field: the target, the names, the state, the constructor, the circuit, the operations, the reads, the assertions and the returns.
 
-It also reads the parts that have a meaning for a call, and compares them with the decoded circuit. When the circuit accepts, [the theorem](../../proofs/EffectCallPlan.lean#L1123) gives this for an evaluation of the plan by the source evaluator, over the values of the source run:
+It also reads the parts that have a meaning for a call, and compares them with the decoded circuit. When the circuit accepts, [the theorem](../../proofs/EffectCallPlan.lean#L427) gives this for an evaluation of the plan by the source evaluator, over the values of the source run:
 
 - The declared reads, in order and under their conditions, are the public transcript.
 - Each output expression of the plan's circuit has the value of that output.
@@ -121,7 +121,7 @@ The evaluation leaves out private inputs that no part of the plan names. An asse
 
 `checkPlan` reads the scalar operations: index, push, read check, membership, insertion, removal, map size and emptiness, counters, List length, pop and reset, and events. It refuses record operands, coins, Merkle trees, context reads, calls to other contracts and hosted inputs.
 
-[The replay](../../scripts/proofs/EffectCallPlanReplay.lean) checks 22 emitted plans, among them Owned `transfer` and `mint`, and requires the refusal of every changed copy. Their number is fixed for each file, 26,340 in all. The copies go through [`checkParsed`](../../proofs/EffectCallPlan.lean#L870), the part of `checkPlan` that follows the parsing. For each field of the file, one copy without it and one copy with another value also go through `checkPlan` as bytes. It also requires the refusal of 9 plans with record operands.
+[The replay](../../scripts/proofs/EffectCallPlanReplay.lean) checks 22 emitted plans, among them Owned `transfer` and `mint`, and requires the refusal of every changed copy. Their number is fixed for each file, 26,340 in all. The copies go through [`checkParsed`](../../proofs/EffectCallPlan.lean#L174), the part of `checkPlan` that follows the parsing. For each field of the file, one copy without it and one copy with another value also go through `checkPlan` as bytes. It also requires the refusal of 9 plans with record operands.
 
 [Four theorems](../../scripts/proofs/OwnedCalls.lean) join this to the [Owned token](../guide/owner.md), for each call one from an accepted circuit and one from a source run. They have the two checks and a [`Sound`](../../examples/Owned/Proof.lean#L291) entering state as premises. The replay runs both checks on the emitted files of `transfer` and `mint`, and both pass.
 

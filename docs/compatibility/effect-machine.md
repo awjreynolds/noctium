@@ -55,7 +55,7 @@ onchain-runtime/src/context.rs 859–870 and 981–987.
 At vm.rs 38–43, 305–312 and 598–645 the VM bounds the serialized node list twice.
 An input over 524,288 bytes gives LogBoundExceeded. If the decoded data exceeds
 1,024 bytes, the VM consumes the value and continues without appending an event.
-The [event theorem](../../proofs/EffectCallEffects.lean#L1418) uses
+The [event theorem](../../proofs/EffectCallEffects.lean#L1137) uses
 `event_fits` to prove append for every declared event kind and any payload limbs.
 [The checker](../../proofs/EffectCallExact.lean) checks the worst case by entrypoint
 name before accepting a call. The theorem gains no resource premise.
