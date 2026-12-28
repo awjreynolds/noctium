@@ -1,4 +1,5 @@
 import Noctium.Frontend
+import Noctium.Compile.Entry
 import Noctium.Compile.Resolve
 import Noctium.Backend.PlanJson
 import Noctium.Backend.Migration
@@ -138,12 +139,6 @@ private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOu
     fun name => return (name, ← Evaluation.evalComplete Json ``Lean.Json name)
   return {contracts, circuits, witnesses, migrations, controls}
 
-private def migrationUnit (migration : Migration) : Contract where
-  name := migration.name
-  state := migration.nextState
-  entrypoints := [migration.entrypoint]
-  span := migration.span
-
 private unsafe def inspect : CommandElabM String := do
   let moduleOutputs ← rebuildModuleOutputs
   let source ← evaluatedSource moduleOutputs
@@ -188,21 +183,22 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   checkRequiredTarget profile
   let moduleOutputs ← unsafe rebuildModuleOutputs
   let source ← unsafe evaluatedSource moduleOutputs
-  let {circuits, contracts, migrations, controls, hosted, witnesses} ← accepted (Compile.resolve source)
+  let resolved ← accepted (Compile.resolve source)
+  let {migrations, controls, witnesses, ..} := resolved
+  let circuits := resolved.circuits.map fun item => (item.name, item.circuit)
+  let request : Compile.Request := {profile, roles, rust := rustBindings, typescript := typescriptBindings}
   if typescriptBindings && !migrations.isEmpty then
     throwError "a migration has no TypeScript binding; the layout migration host runs it"
   let migrationNamed := fun name => (migrations.find? (·.1 == name)).map (·.2)
-  let contracts := contracts ++ migrations.map fun (name, step) => (name, migrationUnit step)
-  let emit := fun role => roles.isEmpty || roles.contains role
-  let contracts := if emit .ledger then contracts else #[]
-  let entryCircuits := contracts.toList.flatMap fun (_, contract) => contract.entrypoints.map (·.circuit.name)
+  let emit := request.emits
+  let owners := if emit .ledger then resolved.owners else #[]
+  let contracts := owners.map fun owner => (owner.name, owner.contract)
   -- Lower and validate the requested products before publishing files.
   let mut lowered : Array (ArtifactRole × String × String) := #[]
   let sourceEnv ← getEnv
   let circuitInfos := circuitRegistry.getState sourceEnv
   let controls := if emit .control then controls else #[]
   let mut witnessMetadata : Array Json := #[]
-  let mut standaloneWitnesses : Array (String × Witness.Compiled) := #[]
   for (name, plan) in controls do
     lowered := lowered.push (.control, artifactName name ++ ".control.json", plan.pretty)
   for (name, circuit) in (if emit .standalone then circuits else #[]) do
@@ -224,86 +220,24 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       lowered := lowered.push (.specialization, artifactName name ++ ".specialization.json", (Lean.toJson artifact).pretty)
   for (item, compiled) in witnesses do
     let witnessPrefix := artifactName item.circuit
-    if emit .witness && (emit .standalone || entryCircuits.contains item.circuit.toString) then
-      standaloneWitnesses := standaloneWitnesses.push (item.circuit.toString, compiled)
-      if emit .standalone then
-        lowered := lowered.push (.witness, witnessPrefix ++ ".witness.json", compiled.binding.compress)
-        lowered := lowered.push (.witness, witnessPrefix ++ ".witness.control.json", compiled.plan.pretty)
-        witnessMetadata := witnessMetadata.push (Json.mkObj [("circuit", toJson item.circuit.toString),
-          ("bindingFile", toJson (witnessPrefix ++ ".witness.json")), ("controlFile", toJson (witnessPrefix ++ ".witness.control.json")),
-          ("target", toJson ("standalone" : String)), ("nativeWitnessQualified", toJson Bool.false)])
+    if emit .witness && emit .standalone then
+      lowered := lowered.push (.witness, witnessPrefix ++ ".witness.json", compiled.binding.compress)
+      lowered := lowered.push (.witness, witnessPrefix ++ ".witness.control.json", compiled.plan.pretty)
+      witnessMetadata := witnessMetadata.push (Json.mkObj [("circuit", toJson item.circuit.toString),
+        ("bindingFile", toJson (witnessPrefix ++ ".witness.json")), ("controlFile", toJson (witnessPrefix ++ ".witness.control.json")),
+        ("target", toJson ("standalone" : String)), ("nativeWitnessQualified", toJson Bool.false)])
     if emit .observations then
       if let some text := item.observation? then
         let observation ← match Json.parse text with
           | .ok value => pure value
           | .error message => throwError "invalid source observation artifact: {message}"
         lowered := lowered.push (.observations, witnessPrefix ++ ".observations.json", observation.pretty)
-  for (name, contract) in contracts do
-    for ep in contract.entrypoints do
-      let ep := Passes.pruneEntrypoint ep
-      if !(emit .witness) && witnesses.any (·.1.circuit.toString == ep.circuit.name) then
-        throwError "ledger entrypoint '{name}.{ep.name}' requires --emit witness"
-      let (plan, json) ← if let some migration := migrationNamed name then
-        match migration.lower shippedRewrites with
-        | .error diagnostic => failDiagnostic diagnostic
-        | .ok artifacts => pure artifacts
-      else
-        match Backend.Zkir.lowerPrunedEntrypoint contract.state ep shippedRewrites with
-        | .error d => failDiagnostic d
-        | .ok artifacts => pure artifacts
-      requireKeyGeneration ep.circuit.span json
-      lowered := lowered.push (.ledger, nativeCircuitFile name ep, json.pretty)
-      let compiledWitness? ← if let some (_, compiled) :=
-          standaloneWitnesses.find? (fun (circuitName, _) => circuitName == ep.circuit.name) then
-          pure (some compiled)
-        else if let some owned := hosted.find? (fun candidate =>
-            candidate.contract == name && candidate.entrypoint == ep.name) then do
-          unless emit .witness do
-            throwError "ledger entrypoint '{name}.{ep.name}' requires --emit witness"
-          pure (some owned.witness)
-        else pure none
-      if let some compiled := compiledWitness? then
-        let compiled ← match Witness.bindEntrypoint compiled json name.toString ep.name
-            (nativeCircuitFile name ep) profile.name
-            ((plan.reads.drop (Backend.Impact.publicInputReadCount ep.circuit.inputs)).flatMap (·.bindings))
-            ep.callInputs with
-          | .ok value => pure value
-          | .error diagnostic => failDiagnostic diagnostic
-        let witnessPrefix := artifactName name ++ "." ++ ep.name
-        lowered := lowered.push (.witness, witnessPrefix ++ ".witness.json", compiled.binding.compress)
-        lowered := lowered.push (.witness, witnessPrefix ++ ".witness.control.json", compiled.plan.pretty)
-        if rustBindings then
-          let code ← match RustBinding.generate (witnessPrefix ++ ".witness.control.json") compiled.binding with
-            | .ok value => pure value
-            | .error message => throwError "invalid Rust witness interface: {message}"
-          lowered := lowered.push (.rustBinding, "bindings/rust/" ++ witnessPrefix ++ ".rs", code)
-        witnessMetadata := witnessMetadata.push (Json.mkObj [("circuit", toJson ep.circuit.name),
-          ("bindingFile", toJson (witnessPrefix ++ ".witness.json")), ("controlFile", toJson (witnessPrefix ++ ".witness.control.json")),
-          ("target", toJson ("entrypoint" : String)), ("contract", toJson name.toString),
-          ("entrypoint", toJson ep.name), ("nativeWitnessQualified", toJson Bool.false)])
-      let info := circuitInfos.find? fun info =>
-        info.declName.toString == ep.circuit.name && info.witnessCallArguments?.isNone
-      let inputViews := (info.map CircuitInfo.aggregateInputs).getD []
-      let planJson ← match nativePlanJsonChecked profile name contract.state contract.constructor ep plan
-          (emit .standalone) inputViews with
-        | .ok value => pure value
-        | .error message => throwError "invalid native plan metadata: {message}"
-      let planJson := match migrationNamed name with
-        | some migration => withPriorState migration planJson
-        | none => planJson
-      unless PlanFields.listed planJson do
-        throwError "the plan of {name}.{ep.name} has other fields than Noctium.PlanFields lists. \
-          Proof readers that call currentPlan accept a new field of PlanFields.always unseen, so \
-          decide in each of them what the field means"
-      if typescriptBindings then
-        let code ← match TypeScriptBinding.generate profile.name planJson (compiledWitness?.map (·.plan)) with
-          | .ok value => pure value
-          | .error message => throwError "invalid TypeScript interface for {name}.{ep.name}: {message}"
-        let moduleFile := "bindings/typescript/" ++ artifactName name ++ "." ++ ep.name ++ ".ts"
-        lowered := lowered.push (.typescriptBinding, moduleFile, code)
-      let file := nativePlanFile name ep
-      let content := if emit .standalone then planJson.pretty else planJson.compress
-      lowered := lowered.push (.ledger, file, content)
+  for owner in owners do
+    for stored in owner.contract.entrypoints do
+      let item ← accepted (Compile.entrySource request resolved owner stored)
+      let made ← accepted (Compile.compileEntry request item)
+      lowered := lowered ++ made.files.map fun file => (file.role, file.path, file.content)
+      witnessMetadata := witnessMetadata ++ made.witnessRow?.toArray
   if lowered.isEmpty then throwError "source has no artifacts for the selected roles"
   if typescriptBindings && !(lowered.any (·.1 == .typescriptBinding)) then
     throwError "--bindings typescript requires a ledger entrypoint"

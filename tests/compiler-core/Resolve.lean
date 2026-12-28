@@ -52,7 +52,7 @@ private def rebuilt (entry : Entrypoint) : Bool :=
     entry.circuit.inputs.map (·.name) == ["value"] && entry.effects.length == 1
 
 #guard match resolve structured with
-  | .ok {contracts := #[(`Vault, contract)], circuits := #[(`Vault.put.circuit, circuit)], ..} =>
+  | .ok {contracts := #[(`Vault, contract)], circuits := #[{name := `Vault.put.circuit, circuit, ..}], ..} =>
     contract.entrypoints.map rebuilt == [true] && circuit.inputs.map (·.name) == ["value"]
   | _ => false
 

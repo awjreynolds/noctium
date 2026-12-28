@@ -13,8 +13,13 @@ structure HostedEntry where
   entrypoint : String
   witness : Witness.Compiled
 
+structure ResolvedCircuit where
+  name : Name
+  circuit : Circuit
+  inputViews : List CallInputView
+
 structure Resolved where
-  circuits : Array (Name × Circuit)
+  circuits : Array ResolvedCircuit
   contracts : Array (Name × Contract)
   migrations : Array (Name × Migration)
   controls : Array (Name × Lean.Json)
@@ -39,7 +44,7 @@ def nonAsciiOutput? (source : Source) (resolved : Resolved) : Option String :=
   let contracts := resolved.contracts.toList
   let names :=
     resolved.controls.toList.map (·.1.toString) ++
-    resolved.circuits.toList.flatMap (fun (name, circuit) => [name.toString, circuit.name]) ++
+    resolved.circuits.toList.flatMap (fun item => [item.name.toString, item.circuit.name]) ++
     source.circuits.toList.filterMap (·.program?.map Prod.snd) ++
     source.contracts.toList.flatMap (·.entries.map (·.exportName)) ++
     contracts.flatMap (fun (name, contract) => name.toString :: contract.name ::
@@ -49,8 +54,8 @@ def nonAsciiOutput? (source : Source) (resolved : Resolved) : Option String :=
     resolved.controls.toList.map (·.2) ++ witnesses.map (·.plan) ++
     source.witnesses.toList.filterMap (·.observation?.map textDocument) ++
     source.circuits.toList.filterMap (·.specialization?.map textDocument) ++
-    source.circuits.toList.map (inputViewsJson ·.inputViews) ++
-    resolved.circuits.toList.map (fun (name, circuit) => circuitSchemaJson name circuit) ++
+    resolved.circuits.toList.map (fun {name, circuit, inputViews} =>
+      circuitSchemaJson name circuit (inputViews := inputViews)) ++
     contracts.flatMap (fun (name, contract) => contractDocuments name contract) ++
     resolved.migrations.toList.flatMap fun (_, migration) =>
       (migration.priorState ++ migration.nextState).map stateJson

@@ -9,8 +9,6 @@ import Noctium.Helpers.Specialization
 namespace Noctium.Compile
 open Lean (Name)
 
-def shippedRewrites : Backend.Zkir.Rewrites := .rangeAndAssertions
-
 private def resolveEntry (source : SourceContract) (stored : Entrypoint) :
     Except Refusal (Entrypoint × Option Witness.Compiled) := do
   let some entry := source.entries.find? (·.circuit == stored.circuit.name)
@@ -76,16 +74,16 @@ private def checkStem (text : String) : Except Refusal Unit := do
   if text.contains '/' || text.contains '\\' || (text.splitOn "..").length > 1 then
     throw <| .plain s!"declaration name is not a safe artifact filename: {text}"
 
-private def checkNames (source : Source) (circuits : Array (Name × Circuit))
+private def checkNames (source : Source) (circuits : Array ResolvedCircuit)
     (contracts : Array (Name × Contract)) : Except Refusal Unit := do
   for (name, _) in source.migrations do checkStem (Compiler.artifactName name)
   for (name, _) in source.controls do checkStem (Compiler.artifactName name)
-  for (name, _) in circuits do checkStem (Compiler.artifactName name)
+  for {name, ..} in circuits do checkStem (Compiler.artifactName name)
   for (name, contract) in contracts do
     checkStem (Compiler.artifactName name)
     for entrypoint in contract.entrypoints do
       checkStem entrypoint.name
-      unless circuits.any (·.2.name == entrypoint.circuit.name) do
+      unless circuits.any (·.circuit.name == entrypoint.circuit.name) do
         throw <| .plain s!"contract entrypoint references imported circuit \
           '{entrypoint.circuit.name}'; include its source declaration in this compilation unit"
 
@@ -97,7 +95,8 @@ def resolve (source : Source) : Except Refusal Resolved := do
     contracts := contracts.push (item.name, contract)
     hosted := hosted ++ entries
   let circuits ← source.circuits.mapM fun item => do
-    return (item.name, ← resolveCircuit contracts item)
+    let {name, inputViews, ..} := item
+    return {name, circuit := ← resolveCircuit contracts item, inputViews}
   for (_, migration) in source.migrations do
     located <| migration.validate Capabilities.source
   if circuits.isEmpty && source.controls.isEmpty && source.migrations.isEmpty then

@@ -35,3 +35,9 @@ def compileStateEntrypointWithWitness (program : Program) (entryName : String)
   pure (entrypoint, ← prepared?.mapM (compileEntrypoint · ledger rewrites))
 
 end Noctium.Witness
+
+namespace Noctium.Compile
+
+def shippedRewrites : Backend.Zkir.Rewrites := .rangeAndAssertions
+
+end Noctium.Compile
