@@ -28,7 +28,7 @@ PLATFORM = "macos-arm64"
 CONTENTS, LINKS, RECORD = "CONTENTS.sha256", "CONTENTS.links", "release.json"
 MACHO, ELF = bytes.fromhex("cffaedfe"), b"\x7fELF"
 ARM64, BUILD_VERSION = 0x0100000C, 0x32
-LAKE_PLACEHOLDER = (99, 0)
+TARGET = tuple(map(int, Path(__file__).with_name("macos-target").read_text().split(".")))
 BLOCK, PRESET, THREADS = 64 << 20, 3, 4
 PROGRAMS = ("bin/noctium", "libexec/node", "libexec/native_client", "libexec/noctium-bundle",
             "libexec/noctium-replay", "toolchain/bin/lean", "toolchain/bin/lake")
@@ -71,34 +71,53 @@ def program_version(content):
         if command == BUILD_VERSION:
             packed = struct.unpack_from("<I", content, offset + 12)[0]
             system = (packed >> 16, packed >> 8 & 0xFF)
+            if packed & 0xFF:
+                system += (packed & 0xFF,)
         offset += size
     return processor, system
 
 
+def archive_version(path):
+    listing = output("/usr/bin/otool", "-arch", "all", "-l", path.resolve())
+    versions = re.findall(r"^\s*platform 1\s+minos (\d+\.\d+(?:\.\d+)?)", listing, re.M)
+    if not versions:
+        raise PackError(f"{path} has no macOS build versions")
+    return max(tuple(map(int, version.split("."))) for version in versions)
+
+
 def inspect(folder, private):
     """Return the lowest system version, every digest and the problems of a folder."""
-    digests, problems, system = {}, [], (0, 0)
+    digests, problems = {}, []
     plain, links = files(folder)
     for path in plain:
         name, content = path.relative_to(folder).as_posix(), path.read_bytes()
         digests[name] = hashlib.sha256(content).hexdigest()
         if any(text in content for text in private):
             problems.append(f"{name} contains a path in the builder's home directory")
-        if content[:4] == ELF:
+        needs = (0, 0)
+        if content.startswith(b"!<arch>\n"):
+            needs = archive_version(path)
+        elif content[:4] in (bytes.fromhex("cafebabe"), bytes.fromhex("cafebabf")):
+            needs = archive_version(path)
+        elif content[:4] == ELF:
             problems.append(f"{name} is a Linux program")
         elif content[:4] == MACHO:
             processor, needs = program_version(content)
             if processor != ARM64:
                 problems.append(f"{name} is for another processor")
-            if needs != LAKE_PLACEHOLDER:
-                system = max(system, needs)
-        elif name in PROGRAMS:
+            if needs == (0, 0):
+                problems.append(f"{name} has no macOS build version")
+        if content[:4] != MACHO and name in PROGRAMS:
             problems.append(f"{name} is not a macOS program")
+        if needs > TARGET:
+            version = ".".join(map(str, needs))
+            target = ".".join(map(str, TARGET))
+            problems.append(f"{name} requires macOS {version}, target {target}")
     for path in links:
         if not path.resolve().is_relative_to(folder.resolve()) or not path.exists():
             problems.append(f"{path.relative_to(folder)} points outside the release")
     problems += [f"{name} is missing" for name in (*PARTS, *PROGRAMS) if name not in digests]
-    return system, digests, problems
+    return TARGET, digests, problems
 
 
 def checkout_problems(root=ROOT):

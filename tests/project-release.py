@@ -26,7 +26,7 @@ COMMIT = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
 def program(path, answer, *flags):
     path.parent.mkdir(parents=True, exist_ok=True)
     source = f'#include <stdio.h>\nint main(void) {{ puts({json.dumps(answer)}); return 0; }}\n'
-    subprocess.run(["/usr/bin/clang", "-x", "c", "-", "-o", path, *flags], input=source,
+    subprocess.run(["/usr/bin/clang", "-x", "c", "-", "-o", path, "-mmacosx-version-min=13.5", *flags], input=source,
                    text=True, check=True, capture_output=True)
 
 
