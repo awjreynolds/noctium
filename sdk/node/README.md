@@ -1,5 +1,7 @@
 # Node.js development binding
 
+[What to back up before the first call](../backup.md)
+
 This optional package drives Noctium's Rust C ABI from Node.js. The Rust compiler,
 runtime and browser SDK do not depend on Node. The package is private while
 host qualification is underway.
