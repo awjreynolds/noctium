@@ -386,3 +386,6 @@ pub fn check(execution: &Execution, circuit: &CheckedCircuit) -> Result<Vec<Opti
     );
     Ok(active)
 }
+
+#[cfg(test)]
+mod records;
