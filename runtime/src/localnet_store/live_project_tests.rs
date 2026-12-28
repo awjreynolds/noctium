@@ -271,11 +271,22 @@ fn an_approval_counts_only_for_the_same_node() {
 #[test]
 fn a_contract_names_the_source_inside_its_bundle() {
     let fixture = Fixture::new();
-    fixture.assemble("built");
-    let bundles = ContractBundleSet::new(vec![fixture.verified("built")]).unwrap();
-    let contract = Contract::new(bundles).unwrap();
+    let built = |folder: &str| {
+        let bundles = ContractBundleSet::new(vec![fixture.verified(folder)]).unwrap();
+        Contract::new(bundles).unwrap().source()
+    };
+    let mut recipe = fixture.recipe();
+    for file in &mut recipe.files {
+        if file.role == Role::Source {
+            file.name = "Contract.lean".into();
+        }
+    }
+    crate::bundles::assemble(recipe, &fixture.path("ours")).unwrap();
     let source = fs::read(fixture.path("Contract.lean")).unwrap();
-    assert_eq!(contract.source().unwrap(), hash(&source));
+    assert_eq!(built("ours"), Ok(hash(&source)));
+    fixture.assemble("other");
+    let refused = "The built contract holds no Contract.lean.";
+    assert_eq!(built("other"), Err(refused.into()));
 }
 
 #[test]
