@@ -151,7 +151,7 @@
   ["R6-i0", "runtime/src/shared_binding_tests.rs", "a7e2f1bf302dedcbad2654eede44bbee5c3787f016970594ee96222b1f3dc2eb", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/shielded_claim_tests.rs", "9897f704f896cd3d4f9661eb28e39d02768a2c6f5d8f32bfc4918aba2b87f0b7", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/stored_number_width_tests.rs", "aa14ac74953964005df789b56f27108d1b5aff8e4d89bbddf7da55dcd3d7794e", "scripts/proofs/check-sdk-constructor-conformance.py"],
-  ["R6-i0", "runtime/src/value.rs", "63d119fc9f2e2554dcd2db22a0eb7538bead0e3354490e97f58cf7229b02605e", "scripts/proofs/check-sdk-constructor-conformance.py"],
+  ["R6-i0", "runtime/src/value.rs", "46c9a485ab873331047de4d4be36ce581599740b3270d129b61982a68bc1ce70", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/value/encoding.rs", "73d988efed7ee1aa539a6f1e12c63336e5a5f206cd1e29039dc5d17744f389f4", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/lib.rs", "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/native_ffi.rs", "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758", "scripts/proofs/check-sdk-constructor-conformance.py"],

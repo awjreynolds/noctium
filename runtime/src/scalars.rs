@@ -202,7 +202,7 @@ impl ScalarType {
             }
         }
     }
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if let Self::Bytes(length) = self {
             ensure!(
                 *length <= MAX_BYTES_LENGTH,
@@ -217,131 +217,6 @@ impl ScalarType {
             );
         }
         Ok(())
-    }
-}
-impl Value {
-    pub fn scalar_type(&self) -> ScalarType {
-        match self {
-            Self::Native(_) => ScalarType::Native,
-            Self::Bool(_) => ScalarType::Bool,
-            Self::UInt { maximum, .. } => ScalarType::UInt(maximum.clone()),
-            Self::Bytes(bytes) if bytes.len() == 32 => ScalarType::Bytes32,
-            Self::Bytes(bytes) => ScalarType::Bytes(bytes.len()),
-            Self::OpaqueBytes(_) | Self::BinaryKey(_) => ScalarType::OpaqueBytes,
-            Self::OpaqueString(_) => ScalarType::OpaqueString,
-            Self::JubjubScalar(_) => ScalarType::JubjubScalar,
-            Self::JubjubPoint(_) => ScalarType::JubjubPoint,
-            Self::Foreign(value) => ScalarType::Foreign(value.foreign_type()),
-        }
-    }
-    pub fn validate(&self) -> Result<()> {
-        self.scalar_type().validate()?;
-        if let Self::UInt { number, maximum } = self {
-            ensure!(number <= maximum, "unsigned value outside declared type");
-        }
-        if let Self::BinaryKey(bytes) = self {
-            binary_key_atom(bytes)?;
-        }
-        if let Self::OpaqueBytes(bytes) = self {
-            ensure!(
-                bytes.len() <= MAX_OPAQUE_BYTES_LENGTH,
-                "opaque byte value exceeds native limit"
-            );
-        }
-        if let Self::OpaqueString(text) = self {
-            let _ = opaque_string_atom(text)?;
-        }
-        Ok(())
-    }
-    fn number(&self) -> Result<BigUint> {
-        Ok(match self {
-            Self::Native(n) => BigUint::from_bytes_le(&n.as_le_bytes()),
-            Self::Bool(b) => BigUint::from(u8::from(*b)),
-            Self::UInt { number, .. } => number.clone(),
-            Self::Bytes(_) | Self::OpaqueBytes(_) | Self::BinaryKey(_) | Self::OpaqueString(_) => {
-                bail!("bytes have no numeric scalar encoding")
-            }
-            Self::JubjubScalar(_) | Self::JubjubPoint(_) => {
-                bail!("Jubjub values require explicit typed conversions")
-            }
-            Self::Foreign(_) => bail!("foreign values require explicit typed conversions"),
-        })
-    }
-    pub fn cast(&self, target: &ScalarType) -> Result<Self> {
-        self.validate()?;
-        target.validate()?;
-        let opaque = matches!(
-            self,
-            Self::Bytes(_)
-                | Self::OpaqueBytes(_)
-                | Self::BinaryKey(_)
-                | Self::OpaqueString(_)
-                | Self::JubjubScalar(_)
-                | Self::JubjubPoint(_)
-                | Self::Foreign(_)
-        );
-        if opaque {
-            ensure!(
-                *target == self.scalar_type(),
-                "opaque values require an explicit typed conversion"
-            );
-            return Ok(self.clone());
-        }
-        let number = self.number()?;
-        let result = match target {
-            ScalarType::Native => Self::Native(canonical_field(&number.to_str_radix(10))?),
-            ScalarType::Bool => Self::Bool(number != BigUint::from(0u8)),
-            ScalarType::UInt(maximum) => Self::UInt {
-                number,
-                maximum: maximum.clone(),
-            },
-            ScalarType::Bytes32
-            | ScalarType::Bytes(_)
-            | ScalarType::OpaqueBytes
-            | ScalarType::OpaqueString => {
-                bail!("scalars cannot be cast to bytes")
-            }
-            ScalarType::JubjubScalar | ScalarType::JubjubPoint => {
-                bail!("scalars cannot be cast to Jubjub values")
-            }
-            ScalarType::Foreign(_) => bail!("scalars cannot be cast to foreign values"),
-        };
-        result.validate()?;
-        Ok(result)
-    }
-    pub(crate) fn field_encoding(&self) -> Result<transient_crypto::curve::Fr> {
-        self.validate()?;
-        canonical_field(&self.number()?.to_str_radix(10))
-    }
-    pub fn public_json(&self) -> serde_json::Value {
-        match self {
-            Self::Native(n) => serde_json::Value::String(crate::field_decimal(*n)),
-            Self::Bool(b) => serde_json::Value::Bool(*b),
-            Self::UInt { number, .. } => serde_json::Value::String(number.to_str_radix(10)),
-            Self::Bytes(bytes) => serde_json::json!({"kind":"bytes","values":bytes}),
-            Self::OpaqueBytes(bytes) | Self::BinaryKey(bytes) => {
-                serde_json::json!({"kind":"opaqueBytes","values":bytes})
-            }
-            Self::OpaqueString(text) => {
-                serde_json::json!({"kind":"opaqueString","value":text})
-            }
-            Self::JubjubScalar(value) => serde_json::json!({
-                "kind":"jubjubScalar",
-                "value":BigUint::from_bytes_le(&value.as_le_bytes()).to_str_radix(10)
-            }),
-            Self::JubjubPoint(value) => {
-                let [x, y] = crate::jubjub::coordinates(*value)
-                    .expect("validated Jubjub point has affine coordinates");
-                serde_json::json!({
-                    "kind":"jubjubPoint", "x":crate::field_decimal(x), "y":crate::field_decimal(y)
-                })
-            }
-            Self::Foreign(value) => serde_json::json!({
-                "kind":"foreign",
-                "type":value.foreign_type().source_name(),
-                "bytes":value.to_bytes().expect("checked foreign value serializes canonically")
-            }),
-        }
     }
 }
 
