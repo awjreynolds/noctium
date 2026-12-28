@@ -28,7 +28,7 @@ Read Impact.Op.fieldGroups and Op.fields. These four operations each take one gr
 
     {"op":"impact","guard":"0x01","inputs":["0x92"]}
 
-In Noctium/Compiler.lean compare operationJsonBare, nativeOperationsJson and nativePlanJsonChecked. The matching plan object is {"op":"insert","n":2}. The default range and assertion rewrites leave this impact row alone. Try dropping the storage flag or moving the insertion before the value.
+Compare operationJsonBare and nativeOperationsJson in Noctium/Backend/OperationJson.lean with nativePlanJsonChecked in Noctium/Backend/PlanJson.lean. The matching plan object is {"op":"insert","n":2}. The default range and assertion rewrites leave this impact row alone. Try dropping the storage flag or moving the insertion before the value.
 
 ## 5. Locate the independent check, about 180 lines
 

@@ -1,5 +1,5 @@
 {
-  "sources": "ee16ef00f1c75edec980e51550e7e9c4567963ae6fe66908f200a4b43996400b",
+  "sources": "4bacf9cc66f1755c4835c36a65379490481dd077a2a3ceaceb0c8fce23bb65be",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -219,10 +219,10 @@
     "docs/research/verity-lessons.md": "61fca429450500875c50dc0bd4d10432cd3dede586805ebc51fc6bd9eb7e37da",
     "docs/research/zkir-v3-full-coverage.md": "9655a65798bace100a57ff7ad521983d7db700a29d2b334d924cebc1753fb33c",
     "docs/review/README.md": "c7433630f6cea456559fff0ccc593e2b6da6858257509125b6b168ba06e78913",
-    "docs/review/core-promises.txt": "a695183a3d041bba7a769d5b39a0814f4f1de711c0d78161454f58338825cd5c",
+    "docs/review/core-promises.txt": "1ff1986eec24a8ba0be27a78b629e38ce51e02db6f81d4f5ea5e4b03a528bf19",
     "docs/review/evidence-index.md": "8399cdc6634b6d35cec9b4a740cb778eb3c53cefac4873c017a8a22fcb24e6e6",
     "docs/review/findings-template.md": "db337e5668ad0de4cbb7f348068e40393f7707d3480731e68ae2677a9ddad7ed",
-    "docs/review/reading-path.md": "fd4d84ff12de1e8a98c1efdc2a94acddf06d760e7fb32a5b0e1389c1b79ba9f7",
+    "docs/review/reading-path.md": "def8a5582eb62baa06ae3da63b59063d4bbb9d80fcf04542d5bb58cb3d42b29a",
     "docs/review/runbook.md": "721ccf52d04dd06cd10a796524b0a5b43bbbed076b5f38a28c83424adeb1550e",
     "docs/review/scope.md": "b2f7750004db823ccf3d4c192c07e988443158736c33c0c1d7b17471022c264f",
     "docs/review/specification-questions.md": "99edfa9c28482d5376b1420e9130f657bade974ef4f327f5b173faf126a65092",
@@ -2681,7 +2681,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The list now also holds 79 oversized source files, 128 files that open private names and 16 proofs on tests, and retired comparison checks changed it. Review the list.",
-      "digest": "4a01cef2137c4be9b2f6489b4e5e8c74ec74aa55d9610e1436f883dcc5ef1f92"
+      "digest": "f6360427a8f905b52e605416eda72fe34d91026e05df9d1d753bee993f75ec38"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
