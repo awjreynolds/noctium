@@ -1,0 +1,18 @@
+import Noctium.Cli
+
+def main (args : List String) : IO UInt32 := do
+  try
+    let i ← Noctium.Installation.load "@DIGEST@"
+    if args.head? == some "parameters" || args.head? == some "prove-one" then
+      let child ← IO.Process.spawn {
+        cmd := (i.root / "libexec/node").toString
+        args := #[(i.root / "scripts/project-parameters.ts").toString] ++ args.toArray
+      }
+      child.wait
+    else
+      if args == ["--help"] then
+        IO.println "noctium parameters fetch | check | import DIR\nnoctium prove-one DIR (set NOCTIUM_OFFLINE=1 to forbid downloads)"
+      Noctium.Cli.run args (some i)
+  catch e =>
+    IO.eprintln s!"noctium: {e}"
+    return 1
