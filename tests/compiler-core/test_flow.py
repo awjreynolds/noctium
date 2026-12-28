@@ -102,6 +102,8 @@ end
             ([], "unknown", "", "unsupported binding target 'unknown'"),
             (["unknown"], "", "", "unknown artifact role 'unknown'"),
             (["witness"], "", "", "--emit witness requires --emit ledger or --emit standalone"),
+            (["standalone"], "typescript", "", "--bindings typescript requires ledger artifacts"),
+            (["ledger"], "rust", "", "--bindings rust requires ledger and witness artifacts"),
         ]:
             with self.subTest(message=message):
                 selection = json.dumps(json.dumps(roles))
@@ -156,11 +158,23 @@ end
         control = self.run_command("lean", source)
         self.assertEqual(control.returncode, 0, control.stdout)
         self.assertIn("checked 1 circuit(s)", control.stdout)
+        declarations = body + declaration + "\n"
+        source.write_text(declarations)
+        declared = self.run_command("lean", source)
         source.write_text(program)
         result = self.run_command("lean", source)
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertTrue(any(": error: " in line and line.endswith(LIMIT)
-                            for line in result.stdout.splitlines()), result.stdout)
+        self.assertNotIn("checked ", result.stdout)
+        site = f"{source}:{len(declarations.splitlines()) + 1}:0: error: "
+        if declared.returncode == 0:
+            self.assertTrue(any(line.startswith(site) and line.endswith(LIMIT)
+                                for line in result.stdout.splitlines()), result.stdout)
+        else:
+            self.assertEqual(declared.returncode, 1, declared.stdout)
+            self.assertIn(site + "source contains no Noctium circuit declarations", result.stdout.splitlines())
+            for output in (declared.stdout, result.stdout):
+                self.assertTrue(any(": error: " in line and line.endswith(LIMIT)
+                                    for line in output.splitlines()), output)
 
     def test_witness_circuit_limit(self):
         self.witness_limit('noctium_witness_circuit pick from oversized entry "pick"')
