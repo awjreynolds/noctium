@@ -69,6 +69,7 @@ SUPPLEMENT = (
     "runtime/src/plan/diagnostics.rs",
     "runtime/src/preparation.rs",
     "runtime/src/preparation/ops.rs",
+    "runtime/src/preparation/probe.rs",
     "runtime/src/preparation/reads.rs",
     "runtime/src/primitives.rs",
     "runtime/src/private_config.rs",
