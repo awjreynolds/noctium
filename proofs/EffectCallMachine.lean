@@ -260,7 +260,9 @@ def logLimit : Nat := 1024
 
 def logInputLimit : Nat := 524288
 
-def Cell.recordSize (c : Cell) : Nat := 336 + c.logSize
+def Cell.recordSize (c a b : Cell) : Nat :=
+  202 + a.logSize + (if b = a then 0 else b.logSize) +
+    (if c = a ∨ c = b then 0 else c.logSize)
 
 def recordLog (m : Machine) (rest : List (Bool × Node)) (v : Node)
     (dataSize inputSize : Nat) : Option Machine :=
@@ -306,7 +308,7 @@ def logItem (version kind : Nat) (data : Node) : Node :=
   .array [.cell ⟨[scalar 4], [scalar version]⟩, .cell ⟨[scalar 1], [scalar kind]⟩, data]
 
 def logRecord (m : Machine) (rest : List (Bool × Node)) (a b c : Cell) : Option Machine :=
-  let size := 202 + a.logSize + b.logSize + c.logSize
+  let size := c.recordSize a b
   match a.number (2 ^ 32), b.number 11 with
   | some version, some kind =>
     recordLog m rest (logItem version kind (.cell c)) c.logSize size

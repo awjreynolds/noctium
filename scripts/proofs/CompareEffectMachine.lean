@@ -29,7 +29,7 @@ private def compareSizes (path : String) : IO Unit := do
     let some (c, []) := takeCell fields | throw (IO.userError "bad size cell")
     unless toString c.serializedSize == size do throw (IO.userError s!"cell size {line}")
     unless toString c.logSize == dataSize do throw (IO.userError s!"log size {line}")
-    unless toString c.recordSize == recordSize do throw (IO.userError s!"record size {line}")
+    unless toString (c.recordSize ⟨[scalar 4], [scalar 1]⟩ ⟨[scalar 1], [scalar 1]⟩) == recordSize do throw (IO.userError s!"record size {line}")
   IO.println s!"Matched cell, log data and record sizes for {lines.size} cells"
 
 def main (args : List String) : IO Unit := do

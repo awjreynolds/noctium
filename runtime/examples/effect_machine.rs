@@ -198,7 +198,83 @@ fn sizes() {
     }
 }
 
+fn shapes() {
+    emit("bare", vec![push(bytes(80), false), Op::Log]);
+    emit("null-log", vec![push(Node::Null, true), Op::Log]);
+    for kind in [10u8, 11, 32] {
+        for n in [3, 700] {
+            let item = Node::Array(vec![cell(1u32), cell(kind), bytes(n)].into());
+            emit("header", vec![push(item, true), Op::Log]);
+        }
+    }
+    for (a, b) in [
+        (cell(11u8), cell(11u8)),
+        (cell(1u64), cell(3u64)),
+        (cell(1u64 << 32), cell(1u8)),
+        (cell(()), cell(1u8)),
+    ] {
+        for length in [3, 619, 620, 680, 686, 687] {
+            let item = Node::Array(vec![a.clone(), b.clone(), bytes(length)].into());
+            emit("header-shape", vec![push(item, false), Op::Log]);
+        }
+    }
+    let mut cases = vec![AlignedValue::from(())];
+    for width in [0, 1, 2, 9, 32, 63] {
+        for value in [0u128, 1, 256, 1 << 64] {
+            if width < 16 && value >= 1 << (width * 8) {
+                continue;
+            }
+            let mut data = value.to_le_bytes().to_vec();
+            data.resize(width, 0);
+            let atom = AlignedValue {
+                alignment: Alignment::singleton(AlignmentAtom::Bytes {
+                    length: width as u32,
+                }),
+                value: Value(vec![ValueAtom::from(data.as_slice())]),
+            };
+            let empty = AlignedValue::from([0u8; 0]);
+            cases.extend([
+                atom.clone(),
+                AlignedValue::concat([&empty, &atom]),
+                AlignedValue::concat([&atom, &empty, &empty]),
+            ]);
+        }
+    }
+    for c in cases {
+        let arg = || push(cell(c.clone()), false);
+        let array = || push(Node::Array(vec![cell(5u8), cell(6u8)].into()), true);
+        emit("numeric-new", vec![arg(), Op::New]);
+        emit("numeric-add", vec![arg(), Op::Addi { immediate: 1 }]);
+        emit("numeric-sub", vec![arg(), Op::Subi { immediate: 0 }]);
+        emit("numeric-lt", vec![arg(), push(cell(2u64), false), Op::Lt]);
+        emit(
+            "numeric-idx",
+            vec![
+                array(),
+                Op::Idx {
+                    cached: false,
+                    push_path: false,
+                    path: vec![Key::Value(c.clone().try_into().unwrap())].into(),
+                },
+            ],
+        );
+        emit(
+            "numeric-ins",
+            vec![
+                array(),
+                arg(),
+                push(cell(7u8), false),
+                Op::Ins {
+                    cached: false,
+                    n: 1,
+                },
+            ],
+        );
+    }
+}
+
 fn boundaries() {
+    shapes();
     emit("size-null", vec![push(Node::Null, false), Op::Size]);
     emit("branch-empty", vec![Op::Branch { skip: 0 }]);
     emit(
