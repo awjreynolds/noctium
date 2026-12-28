@@ -60,7 +60,7 @@ class ProofPins(unittest.TestCase):
                 values = json.loads(pins.read_bytes())
                 values["nativeManifest"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 pins.write_text(json.dumps(values))
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "^deployment ABI header mismatch$"):
                     claim_fixtures.write(self.root)
                 self.assertFalse((self.directory / "fixture.json").exists())
                 self.assertFalse((self.directory / "abi.schema.json").exists())

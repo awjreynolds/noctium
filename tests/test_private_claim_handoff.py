@@ -102,8 +102,11 @@ class HandoffTest(unittest.TestCase):
             finally:
                 alias.unlink()
 
-        self.assertNotEqual(path_for(work).returncode, 0)
-        self.assertNotEqual(path_for(self.root.parent).returncode, 0)
+        for target in (work, self.root.parent):
+            refused = path_for(target)
+            self.assertEqual(refused.returncode, 1)
+            self.assertEqual(refused.stderr, "expected a sibling deployment run\n")
+            self.assertEqual(refused.stdout, "")
         (deployment / "run").symlink_to(self.fixture, target_is_directory=True)
         result = path_for(deployment)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -667,7 +670,7 @@ class HandoffTest(unittest.TestCase):
 
         with patch.dict(handoff.K7, rpc=rpc):
             replay.CHAIN.wait_for_genesis(handoff.K7["ENDPOINT"])
-            with self.assertRaises(handoff.HandoffError):
+            with self.assertRaisesRegex(handoff.HandoffError, "^K9 development handoff rejected: endpoint$"):
                 replay.CHAIN.rpc("chain_getBlockHash", [0], endpoint="http://127.0.0.1:39945")
         self.assertEqual(calls, [("chain_getBlockHash", [0])])
 

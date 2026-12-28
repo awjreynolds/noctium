@@ -41,7 +41,8 @@ class ModuleQuotationRebuild(unittest.TestCase):
             check(identity, module_quotation=mode, restart=restart)
             for edit in ({"commit": "3" * 40}, {"tree": "4" * 40}, {"files": {}},
                          {"sha256": "5" * 64}, {"symlinks": {"link": "file"}}):
-                with self.subTest(edit=edit, mode=mode), self.assertRaises(ValueError):
+                reason = "different SDK commit or tree" if "commit" in edit or "tree" in edit else "different restart inventory"
+                with self.subTest(edit=edit, mode=mode), self.assertRaisesRegex(ValueError, f"^{reason}$"):
                     check({**identity, **edit}, module_quotation=mode, restart=restart)
         first = dict(commit=restart[0], tree=restart[1], sourceInventorySha256=inventory,
                      registrySha256=REBUILD["SDK"]["registry_pin"], keyRegeneration={"states": 2},
@@ -51,10 +52,10 @@ class ModuleQuotationRebuild(unittest.TestCase):
         pair(first, second, restart)
         for edit in ({"tree": "7" * 40}, {"registrySha256": "8" * 64}, {"releaseApproved": 0},
                      {"exportSha256": {}}, {"keyRegeneration": None}, {"moduleQuotation": None}):
-            with self.subTest(edit=edit), self.assertRaises(ValueError):
+            with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "^cold rebuilds differ$"):
                 pair(first, {**second, **edit}, restart)
         for key in ("commit", "tree", "sourceInventorySha256", "registrySha256"):
-            with self.subTest(key=key), self.assertRaises(ValueError):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "^wrong restart or registry$"):
                 pair({**first, key: "0"}, {**second, key: "0"}, restart)
 
     def test_fixed_tree_and_quotation_inventory(self):

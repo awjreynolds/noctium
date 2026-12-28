@@ -17,9 +17,9 @@ def write(root=ROOT):
         raise ValueError("unverified deployment manifest")
     manifest = json.loads(raw, object_pairs_hook=unique)
     schema = (json.dumps(dict(abiVersion=1, profile=manifest["profile"]), indent=2) + "\n").encode()
-    abi, = [row for row in manifest["entries"] if row["role"] == "abi"]
+    abi = [row for row in manifest["entries"] if row["role"] == "abi"]
     header = (root / "runtime/include/noctium_native.h").read_bytes()
-    if abi != entry("noctium_native.h", header):
+    if abi != [entry("noctium_native.h", header)]:
         raise ValueError("deployment ABI header mismatch")
     fixture = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
     (directory / "abi.schema.json").write_bytes(schema)
