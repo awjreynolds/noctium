@@ -25,6 +25,7 @@ DECLARATION = re.compile(
 PRIVATE_NEXT = re.compile(r"\s*(?:@\[[^\]]*\]\s*)*private\b")
 GUARD_NEXT = re.compile(r"\s*#guard_msgs\b")
 PATTERNS = {
+    "unchecked-opcode": re.compile(r"\b0x[3-9a][0-9a-f]\b[\s)]*\+|\+\s*0x[3-9a][0-9a-f]\b", re.I),
     "partial-call-reset": re.compile(
         r"\bwith(?:\s+(?:unshielded(?:Inputs|Outputs|SpendClaims|Mints)|shielded(?:Claims|Mints))"
         r"\s*:=\s*\[\s*\],?){3,5}\s*\}"
@@ -127,6 +128,8 @@ def comment_hits(path: str, text: str, code: str, found: list[Span], first: int)
 
 def applies(rule: str, path: str) -> bool:
     """Leave out the tests that need an unproved claim, and code that no theorem is about."""
+    if rule == "unchecked-opcode":
+        return path == "Noctium/Backend/Impact.lean"
     if rule == "unproved":
         return not path.startswith(NEGATIVE_TESTS)
     return rule != "outside-kernel" or path.startswith(KERNEL_PATHS)

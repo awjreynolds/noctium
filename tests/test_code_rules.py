@@ -60,6 +60,10 @@ REFUSED = {
         'fn plan() { json!({"schemaVersion":2,"entrypoint":"a","circuit":{},"operations":[]}) }',
         {"stale-impact-plan": 1},
     ),
+    "Noctium/Backend/Impact.lean": (
+        "def group n := [.native (0x90 + n)]",
+        {"unchecked-opcode": 1},
+    ),
     "proofs/PartialReset.lean": (
         "def start s := {s with unshieldedInputs := [], unshieldedOutputs := [], "
         "unshieldedSpendClaims := []}\n",
@@ -603,6 +607,17 @@ class Rules(unittest.TestCase):
         self.assertEqual([hit.rule for hit in LEAN.lean_hits(path, bad)], ["positioned-name"])
         good = 'def pos := fileMap.toPosition (stx.getPos?.getD 0)\ndef name := s!"${stem}_{index}"'
         self.assertEqual(list(LEAN.lean_hits(path, good)), [])
+
+    def test_operand_arithmetic_uses_checked_groups(self):
+        path = "Noctium/Backend/Impact.lean"
+        for code in range(0x30, 0xb0):
+            for expr in (f"{code:#x} + n", f"n + {code:#X}", f"{code:#x}\n + keys.length"):
+                text = f"def fields := [.native ({expr})]"
+                self.assertEqual([h.rule for h in LEAN.lean_hits(path, text)], ["unchecked-opcode"])
+        conditional = "[.native ((if pushPath then 0x70 else 0x50) + keys.length)]"
+        self.assertEqual([h.rule for h in LEAN.lean_hits(path, conditional)], ["unchecked-opcode"])
+        self.assertEqual(list(LEAN.lean_hits(path, "operandGroup 9 (keys.length + 1)")), [])
+        self.assertEqual(list(LEAN.lean_hits(path, 'def note := "0x90 + n"')), [])
 
     def test_partial_call_reset(self):
         fields = ["unshieldedInputs", "unshieldedOutputs", "unshieldedSpendClaims",
