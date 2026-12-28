@@ -34,7 +34,7 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 | `Noctium/Backend/Zkir.lean` | `checkConstants` near line 91. In `lowerExpr`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
 | `Noctium/Backend/NativeMeaning.lean` | `normalize` cases with the new terms `mul_jubjub_scalar`, `add_jubjub_scalar` and `neg_jubjub_scalar` |
 | `Noctium/Backend/NativeProducer.lean` | Scalar branches in `mul`, `add` and `neg` with maximum `Jubjub.scalarOrder - 1` and result type `jubjubScalar`. Refuse a mixed Native, scalar or point operand. |
-| `runtime/src/lib.rs`, `runtime/src/control/operations.rs`, `runtime/src/control/operations/` | `Expr` variants with serde tags, `evaluate` cases and the control operation signatures |
+| `runtime/src/expression.rs`, `runtime/src/expression/evaluate.rs`, `runtime/src/control/operations.rs`, `runtime/src/control/operations/` | `Expr` variants with serde tags, `evaluate` cases and the control operation signatures |
 
 The separate term names matter. `ScalarTermMeaning.lean` reads `add`, `mul` and `neg` terms as Native arithmetic. A scalar operation under those names would get the wrong meaning.
 
