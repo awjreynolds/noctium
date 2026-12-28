@@ -697,7 +697,8 @@ theorem mintRun {ctx : EvalContext} {inputs outputs : EvalEnv} {before after : L
   cases added prior paid raised
   have asked : amount.eval ctx inputs = .ok n := by
     rw [← paid, skip, skip, skip, skip] <;> rfl
-  refine ⟨_, to, n, _, toKey', old, prior, paid, asked, ?_, stored'', owner'.trans (by rw [cells]; rfl)⟩
+  refine ⟨_, to, n, _, toKey', old, prior, paid, asked, ?_, stored'',
+    owner'.trans (by rw [cells]; rfl)⟩
   rw [mintShape.2.1]
   exact .put toKey' credit (.issue raised .done)
 
