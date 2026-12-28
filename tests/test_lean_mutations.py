@@ -53,6 +53,8 @@ class LeanMutationTests(unittest.TestCase):
                 source = Path(f"tests/{suites[key]}.lean").read_text()
                 catalog["location"](source, anchor)
                 self.assertTrue(reason)
+                for site in catalog["related_messages"].get((anchor, reason), {}):
+                    catalog["location"](source, site)
         for anchor, _ in catalog["proof_checks"].values():
             catalog["location"](Path("proofs/ByteTotalMigration.lean").read_text(), anchor)
 
@@ -69,6 +71,14 @@ class LeanMutationTests(unittest.TestCase):
             with self.subTest(errors=errors), self.assertRaises(RuntimeError):
                 self.classify(source, ("#guard second", "false"), errors)
 
+    def test_order_requires_both_checks(self):
+        for key in ("order3", "order4"):
+            with self.subTest(key=key):
+                self.assertTrue(catalog["caught"](key, "guard", "proof"))
+                self.assertFalse(catalog["caught"](key, "pass", "proof"))
+                self.assertFalse(catalog["caught"](key, "guard", "pass"))
+                self.assertFalse(catalog["caught"](key, "guard", "-"))
+
     def test_proof_requires_the_named_theorem_and_reason(self):
         source = "theorem entrypoint_effects : A := by\n  rfl\ntheorem impact_operations : B := by\n  rfl"
         expected = catalog["proof_checks"]["order3"]
@@ -83,6 +93,8 @@ class LeanMutationTests(unittest.TestCase):
         expected = ("#guard_msgs in noctium_circuit Duplicate", "error: invalid declaration")
         mismatch = catalog["MISMATCH"] + "\n\n"
         self.classify(source, expected, [(1, mismatch + expected[1]), (2, "invalid declaration")])
+        with self.assertRaises(RuntimeError):
+            self.classify(source, expected, [(1, mismatch + expected[1]), (2, "timeout")])
         for wrong in ("", "error: timeout", "error: invalid declaration extra"):
             with self.subTest(wrong=wrong), self.assertRaises(RuntimeError):
                 self.classify(source, expected, [(1, mismatch + wrong)])

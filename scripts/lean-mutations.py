@@ -452,8 +452,8 @@ frontend_messages("frontCoreMsg", "Frontend/Core", [
     ("NominalUInt", "nominal UInt arithmetic requires matching nominal operands"),
     ("EnumState", "enum values must match the declared enum type. Use an explicit cast to store an ordinal"),
     ("NominalUInt", "nominal UInt values require an explicit cast and must match the target type"),
-    ("NominalField", "nominal Field arithmetic requires matching nominal operands"),
-    ("InitializationScopes", "nominal Field values require an explicit cast and must match the target type"),
+    ("OrdinaryNominalField", "nominal Field arithmetic requires matching nominal operands"),
+    ("OrdinaryNominalField", "nominal Field values require an explicit cast and must match the target type"),
     ("ContractInterfaceWidth", "contract reference must match the declared interface"),
     ("AggregateState", "ledger record field count does not match its checked layout"),
     ("NestedStateBounds", "nested map path continues through a Counter value"),
@@ -712,7 +712,7 @@ def load_checks(path):
         key, anchor, reason = row.split("\t")
         if not anchor or not reason or key in checks:
             raise ValueError(f"invalid detector: {row}")
-        checks[key] = (anchor, reason)
+        checks[key] = (anchor, reason.replace(r"\n", "\n"))
     if checks.keys() != faults.keys():
         raise ValueError(f"missing or extra detectors: {checks.keys() ^ faults.keys()}")
     return checks
@@ -730,6 +730,11 @@ def unwritten_cells(name, cells):
 
 
 related_messages = {
+    checks["frontCoreMsg12"]: {
+        "#guard_msgs in noctium_circuit wrongSelectCondition where":
+            "error: invalid declaration. Expected Bool, found Native.\n"
+            "help: Use a Bool condition, for example eq(value, 0) for a number.",
+    },
     checks["frontCheckpoint3"]: {
         "#guard_msgs (substring := true) in noctium_contract UnusedMerge where":
             unwritten_cells("UnusedMerge", ("left", "right")),
@@ -829,7 +834,7 @@ def classify(result, path, source, expected):
         raise RuntimeError(output)
     if not found:
         raise RuntimeError(f"{path}: expected {anchor} ({reason})\n{output}")
-    return f"{path}:{line} {anchor} ({reason})"
+    return f"{path}:{line} {anchor} ({reason})".replace("\n", " ").replace("|", "∣")
 
 
 def check(test, directory="tests", expected=None):
@@ -853,6 +858,12 @@ def require_proof(proof, stage):
     print(stage, proof, result, flush=True)
     if result != "pass":
         raise RuntimeError(result)
+
+
+def caught(key, detector, evidence):
+    if detector in ("pass", "-"):
+        return False
+    return key not in proof_checks or evidence not in ("pass", "-")
 
 
 def run(base, selected, work, original, fresh):
@@ -910,7 +921,7 @@ def run(base, selected, work, original, fresh):
                 os.environ["LEAN_PATH"] = str(base)
             change = f"{old!r} -> {new!r}".replace("|", "∣")
             print(f"{key} | {module}:{line} | {change} | {before} | {detector} | {evidence}", flush=True)
-            if detector == "pass" or evidence == "pass":
+            if not caught(key, detector, evidence):
                 missed.append(key)
     for test in tests:
         result = check(test)

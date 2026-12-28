@@ -287,8 +287,8 @@ frontCoreMsg7	#guard_msgs in noctium_interface RepeatedField where	error: invali
 frontCoreMsg8	#guard_msgs in noctium_interface RepeatedAcrossGroups where	error: invalid declaration
 frontCoreMsg9	#guard_msgs in noctium_circuit wrongCallArity where	error: invalid declaration
 frontCoreMsg10	#guard_msgs (substring := true) in noctium_circuit rejectsNominalFieldCommitment where	error: invalid declaration
-frontCoreMsg11	#guard_msgs in noctium_circuit implicitNarrowing where	error: invalid declaration
-frontCoreMsg12	#guard_msgs in noctium_circuit wrongType where	error: invalid declaration
+frontCoreMsg11	#guard_msgs in noctium_circuit implicitNarrowing where	error: invalid declaration. Expected UInt 8, found UInt 16.\nhelp: Widen the destination or check the range with cast(UInt 8, value).
+frontCoreMsg12	#guard_msgs in noctium_circuit wrongType where	error: invalid declaration. Expected Native, found Bool.\nhelp: Supply a Native expression here.
 frontCoreMsg13	#guard_msgs in noctium_circuit literalPastTheField where	error: invalid declaration
 frontCoreMsg14	#guard_msgs in noctium_circuit sumWithMinusOne where	error: invalid declaration
 frontCoreMsg15	#guard_msgs in noctium_circuit badConstant where	error: invalid declaration
@@ -321,8 +321,8 @@ frontCoreMsg41	#guard_msgs (substring := true) in noctium_circuit rejectsLowLeve
 frontCoreMsg42	#guard_msgs (substring := true) in noctium_circuit rejectsLowLevelAliasMix where	error: invalid declaration
 frontCoreMsg43	#guard_msgs in noctium_contract OtherCell where	error: invalid declaration
 frontCoreMsg44	#guard_msgs (substring := true) in noctium_circuit rejectsLowLevelImplicitRawOutput where	error: invalid declaration
-frontCoreMsg45	#guard_msgs (substring := true) in noctium_witness_circuit rejectsDistinctFieldAliases where	error: invalid declaration
-frontCoreMsg46	#guard_msgs in noctium_contract WrongNominalSetup where	error: invalid declaration
+frontCoreMsg45	#guard_msgs (substring := true) in noctium_circuit rejectsMixedAliases where	error: invalid declaration
+frontCoreMsg46	#guard_msgs (substring := true) in noctium_contract RejectImplicitFieldErasure where	error: invalid declaration
 frontCoreMsg47	#guard_msgs (substring := true) in noctium_circuit wideAsNarrow where	error: invalid declaration
 frontCoreMsg48	#guard_msgs (substring := true) in noctium_contract MissingTag where	error: invalid declaration
 frontCoreMsg49	#guard_msgs in noctium_contract RejectPathPastCounter where	error: invalid declaration
