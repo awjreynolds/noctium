@@ -37,7 +37,7 @@
 "Noctium/NativeExpression.lean": {"comment": 1, "private-doc": 1},
 "Noctium/Passes.lean": {"proof-budget": 1000},
 "Noctium/ScalarPolicy.lean": {"excuse": 1},
-"Noctium/Semantics.lean": {"comment": 1, "private-doc": 4},
+"Noctium/Semantics.lean": {"comment": 1, "private-doc": 3},
 "Noctium/TypeScriptBinding.lean": {"comment": 2, "outside-kernel": 1},
 "Noctium/Types/Composite.lean": {"comment": 2, "outside-kernel": 1},
 "Noctium/Types/ValueExpressions.lean": {"comment": 4},

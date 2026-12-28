@@ -1,5 +1,5 @@
 {
-  "sources": "466425980bc2a252a916a55b84ab22833c17ebc79466ad59383c9be82d6a581a",
+  "sources": "8aacbf1295d49c24e27f3687e407eda1ae8b8388ff9768a8f76c8e81fb3ec74f",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2430,7 +2430,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "1d35e3bb131c5acbf3e2253c36002f3efccf61ea09f860f02949d31d359c07e2"
+      "digest": "a78ee8b66de6191773c5447eb61bf5e31987d038e137fc4e3d16b32d17494205"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
