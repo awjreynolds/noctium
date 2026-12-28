@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 import sys
 import unittest
@@ -19,6 +20,21 @@ class Deployment(unittest.TestCase):
         subprocess.run(["/usr/bin/clang", "-x", "c", "-", "-c", "-o", path,
                         f"-mmacosx-version-min={version}"], input=b"int value;", check=True)
         return path
+
+    def test_sandboxed_node_with_checkout_log(self):
+        script = Path(archive.ROOT, "scripts/release/check-candidate.sh").read_text()
+        isolated = script[script.index("isolated() {"):script.index("reject() {")]
+        log = self.folder.resolve() / "checkout.log"
+        with log.open("w") as output:
+            result = subprocess.run(
+                ["/bin/bash", "-c", "set -eo pipefail\n" + isolated +
+                 r"""tmp=$1
+policy="(version 1)(allow default)(deny network*)(deny file-read* file-write* (literal \"$2\"))"
+isolated "$3" -e 'console.log("started")'
+""", "test", self.folder, log, shutil.which("node")],
+                stdout=output, stderr=subprocess.STDOUT)
+        self.assertEqual(result.returncode, 0, log.read_text())
+        self.assertEqual(log.read_text().strip(), "started")
 
     def test_object_ceiling(self):
         self.object("13.5")
