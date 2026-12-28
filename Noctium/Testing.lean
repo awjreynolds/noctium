@@ -215,6 +215,17 @@ private def unavailableFunction : String → Option String
   | "missing execution block time" => some "blockTime"
   | _ => none
 
+private def Call.privateFailure (call : Call) (span : SourceSpan) : String := Id.run do
+  let fallback := "private call failed"
+  let some (_, effect) := (call.entry.effectSpans.zip call.entry.effects).find? (·.1 == span)
+    | return fallback
+  match effect with
+  | .readMap name .. =>
+    return s!"{fallback} reading map '{name}'.\nhelp: Check the key. For a new key, use 'member' and guard the read with 'when'."
+  | .writeMap name _ _ _ (.cast ..) =>
+    return s!"{fallback} writing map '{name}'.\nhelp: Check the cast range. Assert the bound and guard the write with the same condition."
+  | _ => return fallback
+
 private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState)
     (expect : Except String (EvalEnv × LedgerState) → Except CallFailure (Option String)) :
     Check (LedgerState × _root_.Bool × EvalEnv) := do
@@ -245,7 +256,7 @@ private def Call.checked (call : Call) (ctx : EvalContext) (before : LedgerState
           | .error "circuit constraint failed" => "circuit constraint failed"
           | .error failure =>
             if call.entry.circuit.inputs.any (fun input => failure == s!"missing input '{input.name}'")
-            then failure else "private call failed"
+            then failure else call.privateFailure span
           | .ok _ => "private call expectation failed"
       | _, .error _ => "invalid disclosure metadata"
     throw s!"{message}\n  {call.publicAction} at {span.file}:{span.line}:{span.column}"
@@ -477,14 +488,14 @@ private def perform (before : Snapshot) (action : Action) (expected : Expectatio
   let action := {action with request := ⟨operation, inputs⟩}
   let (after, refused, outputs) ← action.request.checked context before.ledger fun result => do
     match expected, result with
-    | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted")
+    | .reject wanted, .ok _ => throw (.expectation s!"expected refusal: {wanted}, actual: accepted\nhelp: Check the test inputs and confirm the entry asserts the expected rule.")
     | _, .ok _ => return none
     | .either, .error reason =>
       unless refusals.contains reason do throw (.evaluator reason)
       return some ((action.message before.ledger reason).getD reason)
     | _, .error reason =>
       let some actual := action.message before.ledger reason | throw (.evaluator reason)
-      let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)")
+      let .reject wanted := expected | throw (.expectation s!"unexpected refusal: {actual} (expected acceptance)\nhelp: Compare the test caller, inputs and starting state with the failing check.")
       unless wanted == actual do throw (.expectation s!"expected refusal: {wanted}, actual: {actual}")
       return some actual
   if let some args := before.deployment then
