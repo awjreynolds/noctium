@@ -875,7 +875,11 @@ impl WitnessContractTarget {
                     && self.inner.replacement.as_ref().is_some_and(|(name, _)| {
                         self.inner.matches_staged_storage(&current.state, name)
                     })))
-            || current.state.balance != self.inner.ready_state.balance
+            || (current.state.balance != self.inner.ready_state.balance
+                && !(lock
+                    && names.is_empty()
+                    && self.inner.replacement.is_some()
+                    && current.state.maintenance_authority.counter > 0))
             || (names.is_empty() && !lock)
             || names.len() > self.inner.bundles.iter().count()
         {

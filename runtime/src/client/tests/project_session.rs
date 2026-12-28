@@ -11,7 +11,7 @@ use std::{
 const DEPLOY: &[&str] = &["deploy", "--authority", "locked"];
 const CALL: &[&str] = &["call", "claim"];
 const READ: &[&str] = &["read"];
-const RESET: &str = "Local network or finalized history changed. Refusing this deployment.";
+const RESET: &str = "Local network or finalized history changed. Check local pins, then use deploy --new for a fresh deployment.";
 const PENDING: &str = "Unsettled attempt. Run read to observe the original transaction.";
 
 struct Project(PathBuf);
@@ -20,9 +20,10 @@ impl Project {
         let path =
             std::env::temp_dir().join(format!("noctium-session-{:032x}", rand::random::<u128>()));
         fs::create_dir(&path).unwrap();
+        fs::write(path.join("Contract.lean"), "first").unwrap();
         Self(path)
     }
-    fn run(&self, args: &[&str], chain: &Fixture) -> session::Result<View> {
+    fn run<'a>(&self, args: &[&str], chain: &'a Fixture) -> std::result::Result<View, &'a str> {
         block_on(session::run(
             &self.0,
             &self.0.join("journal"),
@@ -125,6 +126,16 @@ impl ChainAdapter for Fixture {
     }
 }
 impl ProjectAdapter for Fixture {
+    fn finalized_no_effect(&self, _: &str) -> Option<session::Anchor> {
+        if self.height.get() != 24 {
+            return None;
+        }
+        self.height.set(25);
+        Some(session::Anchor {
+            height: 25,
+            hash: self.hash(25),
+        })
+    }
     fn network(&self) -> session::Result<Network> {
         Ok(self.network.clone())
     }
@@ -165,10 +176,15 @@ impl ProjectAdapter for Fixture {
         _: &str,
         deployment: Option<&Deployment>,
         journal: session::PrivateState<'_>,
-    ) -> session::Result<(SubmissionAttempt, host::Runtime)> {
+    ) -> std::result::Result<(SubmissionAttempt, host::Runtime), session::PreparationFailure<'_>>
+    {
         if let Command::Call(op) = command {
-            if op == "denied" { return Err("insufficient quota"); }
-            if op == "internal" { return Err("sensitive"); }
+            if op == "denied" {
+                return Err(session::PreparationFailure::Assertion("insufficient quota"));
+            }
+            if op == "internal" {
+                return Err(session::PreparationFailure::Internal);
+            }
         }
         self.preparations.set(self.preparations.get() + 1);
         if self.advance {
@@ -200,7 +216,12 @@ impl ProjectAdapter for Fixture {
             )
         } else {
             let mut state = ContractState::<Db>::default();
-            state.maintenance_authority.threshold = if self.unlocked { 0 } else { 1 };
+            if let Command::Deploy { authority, .. } = command {
+                state.maintenance_authority = authority.native().unwrap();
+            }
+            if self.unlocked {
+                state.maintenance_authority.threshold = 0;
+            }
             let bytes = encode(&state).unwrap();
             let mut tx = bound_deployment(ContractDeploy {
                 initial_state: state,
@@ -231,7 +252,7 @@ impl ProjectAdapter for Fixture {
     }
     fn approve(&self, quote: Quote<'_>) -> bool {
         assert_eq!(quote.account, "dev-genesis");
-        assert_eq!(quote.authority, "locked");
+        assert_eq!(quote.authority.counter, 0);
         assert!(canonical_hash(quote.transaction));
         assert_eq!((quote.dust, quote.cap), (0, policy().max_dust));
         self.approvals.set(self.approvals.get() + 1);
@@ -259,19 +280,6 @@ fn commands_and_network_file_are_closed() {
     ] {
         assert_eq!(Command::parse(&["node", verb]).unwrap(), command);
     }
-    assert_eq!(
-        Command::parse(&[
-            "deploy",
-            "--account",
-            "dev-genesis",
-            "--network",
-            "local",
-            "--authority",
-            "locked"
-        ])
-        .unwrap(),
-        Command::DeployLocked
-    );
     for args in [
         &[][..],
         &["deploy"],
@@ -287,18 +295,6 @@ fn commands_and_network_file_are_closed() {
     ] {
         assert!(!Command::parse(args).unwrap_err().contains("sensitive"));
     }
-    assert_eq!(
-        Command::parse(&[
-            "call",
-            "x",
-            "--account",
-            "dev-genesis",
-            "--network",
-            "other"
-        ])
-        .unwrap_err(),
-        "Only local is enabled."
-    );
     let file = p.0.join("noctium.networks.json");
     let config = serde_json::json!({"networks":{"local":Network::default()}});
     fs::write(&file, config.to_string()).unwrap();
@@ -377,7 +373,7 @@ fn restart_reset_and_deployment_identity() {
             &chain
         ))
         .err(),
-        Some("Deployment identity mismatch.")
+        Some("Locked deployment differs from source. Use deploy --new to archive and redeploy.")
     );
     chain.wrong_address = true;
     assert_eq!(
@@ -417,7 +413,7 @@ fn restart_reset_and_deployment_identity() {
     assert_eq!(restart.preparations.get(), 0);
     let path = p.0.join("journal/state.json");
     let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    saved["project"]["record"]["authority"] = "unlocked".into();
+    saved["project"]["record"]["deployment"]["revisions"][0]["authority"]["counter"] = 9.into();
     fs::write(path, saved.to_string()).unwrap();
     assert_eq!(
         p.run(READ, &chain).err(),
@@ -692,90 +688,129 @@ fn full_journal_still_reads_but_never_prepares() {
     p.run(READ, &chain).unwrap();
 }
 
-const NEW: &[&str] = &["deploy","--new","--authority","locked"];
+const NEW: &[&str] = &["deploy", "--new", "--authority", "locked"];
 
 #[test]
 fn review_explicit_new_archives_exact_state_and_refuses_live_pending() {
     let p = Project::new();
     let chain = Fixture::new();
-    p.run(DEPLOY,&chain).unwrap();
-    chain.inner.unaccepted.set(Some(||Observation::Pending));
-    assert_eq!(p.run(CALL,&chain).err(),Some(PENDING));
+    p.run(DEPLOY, &chain).unwrap();
+    chain.inner.unaccepted.set(Some(|| Observation::Pending));
+    assert_eq!(p.run(CALL, &chain).err(), Some(PENDING));
     let old = fs::read(p.0.join("journal/state.json")).unwrap();
-    assert_eq!(p.run(NEW,&chain).err(), Some(PENDING));
+    assert_eq!(p.run(NEW, &chain).err(), Some(PENDING));
     chain.inner.unaccepted.set(None);
     chain.altered.set(Some(21));
-    assert!(p.run(READ,&chain).err().unwrap().contains("deploy --new"));
-    p.run(NEW,&chain).unwrap();
-    let archive = fs::read_dir(&p.0).unwrap().flatten().find(|e|e.file_name().to_string_lossy().starts_with("journal.archive-")).unwrap();
-    assert_eq!(fs::read(archive.path().join("state.json")).unwrap(),old);
-    assert_eq!(p.journal().revision("test").unwrap(),"r1");
+    assert!(p.run(READ, &chain).err().unwrap().contains("deploy --new"));
+    p.run(NEW, &chain).unwrap();
+    let archive = fs::read_dir(&p.0)
+        .unwrap()
+        .flatten()
+        .find(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("journal.archive-")
+        })
+        .unwrap();
+    assert_eq!(fs::read(archive.path().join("state.json")).unwrap(), old);
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
 }
 
 #[test]
 fn review_single_network_needs_no_selectors() {
-    assert!(Command::parse(&["read","--network","local"]).is_err());
-    assert!(Command::parse(&["call","x","--account","dev-genesis"]).is_err());
+    assert!(Command::parse(&["read", "--network", "local"]).is_err());
+    assert!(Command::parse(&["call", "x", "--account", "dev-genesis"]).is_err());
 }
 
 #[test]
 fn review_authority_threshold_and_revision_history() {
-    assert!(Command::parse(&["deploy","--authority","1","dev-owner"]).is_ok());
-    for args in [&["deploy","--authority","0","dev-owner"][..], &["deploy","--authority","2","dev-owner"],
-        &["deploy","--authority","2","dev-owner","dev-owner"], &["deploy","--authority","1","secret"]] {
+    assert!(Command::parse(&["deploy", "--authority", "1", "dev-owner"]).is_ok());
+    for args in [
+        &["deploy", "--authority", "0", "dev-owner"][..],
+        &["deploy", "--authority", "2", "dev-owner"],
+        &["deploy", "--authority", "2", "dev-owner", "dev-owner"],
+        &["deploy", "--authority", "1", "secret"],
+    ] {
         assert!(Command::parse(args).is_err());
     }
     let p = Project::new();
-    p.run(DEPLOY,&Fixture::new()).unwrap();
-    let state: serde_json::Value = serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
-    assert_eq!(state["project"]["record"]["deployment"]["revisions"][0]["authority"]["counter"],0);
+    p.run(DEPLOY, &Fixture::new()).unwrap();
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
+    assert_eq!(
+        state["project"]["record"]["deployment"]["revisions"][0]["authority"]["counter"],
+        0
+    );
 }
 
 #[test]
 fn review_public_assertion_only() {
     let p = Project::new();
     let chain = Fixture::new();
-    p.run(DEPLOY,&chain).unwrap();
-    assert_eq!(p.run(&["call","denied"],&chain).err(),Some("insufficient quota"));
-    assert_eq!(p.run(&["call","internal"],&chain).err(),Some("Preparation refused."));
+    p.run(DEPLOY, &chain).unwrap();
+    assert_eq!(
+        p.run(&["call", "denied"], &chain).err(),
+        Some("insufficient quota")
+    );
+    assert_eq!(
+        p.run(&["call", "internal"], &chain).err(),
+        Some("Preparation refused.")
+    );
 }
 
 #[test]
 fn review_terminal_outcome_is_not_an_open_attempt() {
     let p = Project::new();
     let chain = Fixture::new();
-    p.run(DEPLOY,&chain).unwrap();
-    chain.inner.unaccepted.set(Some(||Observation::FailedInPart));
-    assert!(p.run(CALL,&chain).is_err());
-    let state: serde_json::Value = serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
+    p.run(DEPLOY, &chain).unwrap();
+    chain
+        .inner
+        .unaccepted
+        .set(Some(|| Observation::FailedInPart));
+    assert!(p.run(CALL, &chain).is_err());
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
     assert!(state["project"]["record"]["pending"].is_null());
-    assert_eq!(p.journal().revision("test").unwrap(),"r1");
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
 }
 
 #[test]
 fn review_source_edit_names_archive_without_changing_history() {
-    let p=Project::new();
-    fs::write(p.0.join("Contract.lean"),"first").unwrap();
-    let chain=Fixture::new();
-    let original=p.run(DEPLOY,&chain).unwrap().deployment;
-    fs::write(p.0.join("Contract.lean"),"second").unwrap();
-    assert!(p.run(CALL,&chain).err().is_some_and(|e|e.contains("deploy --new")));
-    assert_eq!(p.run(READ,&chain).unwrap().deployment.transaction,original.transaction);
-    let next=p.run(NEW,&chain).unwrap().deployment;
-    assert_ne!(original.transaction,next.transaction);
+    let p = Project::new();
+    fs::write(p.0.join("Contract.lean"), "first").unwrap();
+    let chain = Fixture::new();
+    let original = p.run(DEPLOY, &chain).unwrap().deployment;
+    fs::write(p.0.join("Contract.lean"), "second").unwrap();
+    assert!(
+        p.run(CALL, &chain)
+            .err()
+            .is_some_and(|e| e.contains("deploy --new"))
+    );
+    assert_eq!(
+        p.run(READ, &chain).unwrap().deployment.transaction,
+        original.transaction
+    );
+    let next = p.run(NEW, &chain).unwrap().deployment;
+    assert_ne!(original.transaction, next.transaction);
 }
 
 #[test]
 fn review_terminal_with_verified_no_effect_releases_next_command() {
-    let p=Project::new();
-    let chain=Fixture::new();
-    p.run(DEPLOY,&chain).unwrap();
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(DEPLOY, &chain).unwrap();
     chain.height.set(24);
-    chain.inner.unaccepted.set(Some(||Observation::FailedInPart));
-    assert_eq!(p.run(CALL,&chain).err(),Some("Failed in part. Finalized without contract changes."));
+    chain
+        .inner
+        .unaccepted
+        .set(Some(|| Observation::FailedInPart));
+    assert_eq!(
+        p.run(CALL, &chain).err(),
+        Some("Failed in part. Finalized without contract changes.")
+    );
     chain.inner.unaccepted.set(None);
-    p.run(READ,&chain).unwrap();
-    assert_eq!(p.journal().revision("test").unwrap(),"r1");
+    p.run(READ, &chain).unwrap();
+    assert_eq!(p.journal().revision("test").unwrap(), "r1");
 }
 
 fn structural_faults(value: &serde_json::Value, check: &mut dyn FnMut(serde_json::Value)) {
@@ -790,7 +825,11 @@ fn structural_faults(value: &serde_json::Value, check: &mut dyn FnMut(serde_json
                 removed.as_object_mut().unwrap().remove(key);
                 check(removed);
                 let mut changed = value.clone();
-                changed[key] = if child.is_null() { J::Bool(false) } else { J::Null };
+                changed[key] = if child.is_null() {
+                    J::Bool(false)
+                } else {
+                    J::Null
+                };
                 check(changed);
                 structural_faults(child, &mut |fault| {
                     let mut changed = value.clone();
@@ -824,7 +863,63 @@ fn structural_faults(value: &serde_json::Value, check: &mut dyn FnMut(serde_json
 #[test]
 fn network_file_checks_each_field() {
     let file = serde_json::json!({"networks":{"local":Network::default()}});
-    structural_faults(&file,&mut |fault| {
+    structural_faults(&file, &mut |fault| {
         assert!(Network::parse(&serde_json::to_vec(&fault).unwrap()).is_err());
+    });
+}
+
+#[test]
+fn owner_and_threshold_roundtrip_in_public_audit_only() {
+    let mut rng = StdRng::seed_from_u64(711);
+    let mut keys = vec![];
+    for _ in 0..3 {
+        let key = base_crypto::schnorr::SigningKey::sample(&mut rng).verifying_key();
+        let mut bytes = vec![];
+        serialize::Serializable::serialize(&key, &mut bytes).unwrap();
+        keys.push(format!("schnorr:{}", hex::encode(bytes)));
+    }
+    for (threshold, committee) in [
+        ("1", vec!["dev-owner"]),
+        ("2", keys.iter().map(String::as_str).collect()),
+    ] {
+        let p = Project::new();
+        let chain = Fixture::new();
+        let mut args = vec!["deploy", "--authority", threshold];
+        args.extend(committee.iter().copied());
+        let deployed = p.run(&args, &chain).unwrap();
+        p.run(CALL, &chain).unwrap();
+        let public = block_on(session::audit_record(&p.0.join("journal"))).unwrap();
+        assert_eq!(public["address"], deployed.deployment.address);
+        let row = &public["revisions"][0];
+        assert_eq!(row["transaction"], deployed.deployment.transaction);
+        assert_eq!(
+            row["authority"]["threshold"],
+            threshold.parse::<u32>().unwrap()
+        );
+        assert_eq!(
+            row["authority"]["committee"].as_array().unwrap().len(),
+            committee.len()
+        );
+        assert_eq!(row["authority"]["counter"], 0);
+        assert_eq!(row["block"]["height"], "21");
+        assert_eq!(row["bundle"], "d".repeat(64));
+        assert!(!public.to_string().contains("context"));
+        assert!(!public.to_string().contains("claims/used"));
+    }
+}
+
+#[test]
+fn deployment_record_checks_each_field() {
+    let p = Project::new();
+    let chain = Fixture::new();
+    p.run(&["deploy", "--authority", "1", "dev-owner"], &chain)
+        .unwrap();
+    let file = p.0.join("journal/state.json");
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    structural_faults(&saved["project"], &mut |fault| {
+        let mut changed = saved.clone();
+        changed["project"] = fault;
+        fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
+        assert!(p.run(READ, &chain).is_err());
     });
 }

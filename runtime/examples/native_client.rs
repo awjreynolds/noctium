@@ -781,6 +781,20 @@ fn main() {
         let path = args
             .next()
             .ok_or_else(|| anyhow!("usage: native_client HOST_CONFIG.json"))?;
+        if path == "--project-record" {
+            let directory = args
+                .next()
+                .ok_or_else(|| anyhow!("missing session directory"))?;
+            ensure!(args.next().is_none(), "unexpected record argument");
+            let record = block_on(
+                noctium_runtime::localnet::journal::project_session::audit_record(Path::new(
+                    &directory,
+                )),
+            )
+            .map_err(|_| anyhow!("cannot validate deployment record"))?;
+            println!("{record}");
+            return Ok(());
+        }
         ensure!(
             args.next().is_none(),
             "usage: native_client HOST_CONFIG.json"

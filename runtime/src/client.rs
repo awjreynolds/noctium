@@ -1014,7 +1014,10 @@ impl BoundTransaction {
         &self.data.transaction
     }
     #[cfg(feature = "localnet")]
-    pub(crate) fn locked_deployment(&self) -> Result<()> {
+    pub(crate) fn check_deployment_authority(
+        &self,
+        expected: &onchain_runtime::state::ContractMaintenanceAuthority,
+    ) -> Result<()> {
         let sealed: SealedTransaction =
             tagged_deserialize(self.bytes()).map_err(|_| Error::InvalidTransaction)?;
         let Transaction::Standard(signed) = sealed else {
@@ -1030,8 +1033,7 @@ impl BoundTransaction {
         let authority = &deploy.initial_state.maintenance_authority;
         require(
             intent.actions.len() == 1
-                && authority.committee.is_empty()
-                && authority.threshold == 1
+                && authority == expected
                 && hex::encode(deploy.address().0.0) == self.contract_address()
                 && encode(&deploy.initial_state)? == self.expected_state(),
             Error::Identity,

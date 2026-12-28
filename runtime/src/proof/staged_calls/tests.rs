@@ -67,7 +67,7 @@ fn root(segments: Vec<Vec<Field>>) -> ChargedState<Db> {
 }
 
 #[test]
-fn a_call_may_change_only_scalar_cells_in_every_segment() {
+fn a_call_may_change_typed_cells_and_maps_in_every_segment() {
     for (total, shift) in TOTALS.into_iter().flat_map(|n| [(n, 0), (n, 1), (n, 2)]) {
         let plan = plan(total, shift);
         let fields = fields(&plan);
@@ -91,9 +91,8 @@ fn a_call_may_change_only_scalar_cells_in_every_segment() {
                 refused_in(&place, check(index, number(256)), &reason);
                 refused_in(&place, check(index, map(0)), &reason);
             } else {
-                let reason =
-                    format!("field {name} is not a scalar cell and differs from the deployment");
-                refused_in(&place, check(index, map(1)), &reason);
+                let reason = format!("field {name} is not a map");
+                check(index, map(1)).unwrap();
                 refused_in(&place, check(index, number(14)), &reason);
             }
         }
@@ -202,22 +201,34 @@ fn review_map_writes_survive_replacement_without_accepting_invalid_cells() {
     let mut values = fields(&plan);
     let deployed = ChargedState::new(join_root(values.clone()));
     values[2] = map(2);
-    check_staged_storage(&plan,&deployed,&ChargedState::new(join_root(values.clone()))).unwrap();
-    for (key, value) in [(1u8.into(),number(256)),(256u16.into(),number(1))] {
-        values[2] = StateValue::Map(HashMap::new().insert(key,value));
-        assert!(check_staged_storage(&plan,&deployed,&ChargedState::new(join_root(values.clone()))).is_err());
+    check_staged_storage(
+        &plan,
+        &deployed,
+        &ChargedState::new(join_root(values.clone())),
+    )
+    .unwrap();
+    for (key, value) in [(1u8.into(), number(256)), (256u16.into(), number(1))] {
+        values[2] = StateValue::Map(HashMap::new().insert(key, value));
+        assert!(
+            check_staged_storage(
+                &plan,
+                &deployed,
+                &ChargedState::new(join_root(values.clone()))
+            )
+            .is_err()
+        );
     }
 }
 
 #[test]
 fn review_coin_movements_keep_authority_and_operations_bound() {
     use base_crypto::hash::HashOutput;
-    use coin_structure::coin::{TokenType,UnshieldedTokenType};
-    let original=ContractState::<Db>::default();
-    let mut current=original.clone();
-    let token=TokenType::Unshielded(UnshieldedTokenType(HashOutput([1;32])));
-    current.balance=current.balance.insert(token,91);
-    assert!(matches_staged_identity(&current,&original));
-    current.maintenance_authority.counter+=1;
-    assert!(!matches_staged_identity(&current,&original));
+    use coin_structure::coin::{TokenType, UnshieldedTokenType};
+    let original = ContractState::<Db>::default();
+    let mut current = original.clone();
+    let token = TokenType::Unshielded(UnshieldedTokenType(HashOutput([1; 32])));
+    current.balance = current.balance.insert(token, 91);
+    assert!(matches_staged_identity(&current, &original));
+    current.maintenance_authority.counter += 1;
+    assert!(!matches_staged_identity(&current, &original));
 }
