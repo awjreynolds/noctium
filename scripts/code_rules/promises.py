@@ -1,3 +1,4 @@
+from collections import Counter
 from pathlib import Path
 import re
 
@@ -47,15 +48,40 @@ def promises(root: Path):
     return positions
 
 
-def new_docs(diff, allowed):
-    file = None
+def new_docs(diff, allowed, generated=lambda file, old: False):
+    removed = Counter()
+    added = []
+    old = file = None
     line = 0
-    for row in diff.splitlines():
-        if row.startswith("+++ b/"):
+    for row in diff.split("\n"):
+        if row.startswith("diff --git "):
+            old = file = None
+        elif row.startswith("--- a/"):
+            old = row[6:]
+        elif row.startswith("+++ b/"):
             file = row[6:]
         elif row.startswith("@@ "):
             line = int(row.split()[2][1:].split(",")[0])
-        elif file and row.startswith("+"):
-            if row[1:].lstrip().startswith(("/--", "///", "/**")) and (file, line) not in allowed:
-                yield file, line
-            line += 1
+        elif row.startswith(("+", "-")):
+            text = row[1:].lstrip()
+            if text.startswith(("/--", "///", "/**")):
+                if row.startswith("-") and old and not generated(old, True):
+                    removed[old, text] += 1
+                elif row.startswith("+") and file:
+                    added.append((file, line, text))
+            if row.startswith("+"):
+                line += 1
+
+    for file, _, text in added:
+        if removed[file, text]:
+            removed[file, text] -= 1
+    moves = Counter()
+    for (_, text), count in removed.items():
+        moves[text] += count
+    for file, line, text in added:
+        if (file, line) in allowed:
+            continue
+        if moves[text] and not generated(file, False):
+            moves[text] -= 1
+        else:
+            yield file, line
