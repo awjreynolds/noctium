@@ -64,3 +64,16 @@ private def refusal (operations : Nat) (ends : List Nat) : Option String := do
 #guard refusal 2 [1, 1] == some "ledger callback operation boundary is absent"
 #guard refusal 2 [0, 0, 2] == some "ledger callback operation boundary is invalid"
 #guard refusal 2 [1, 1, 3] == some "ledger callback operation boundary is invalid"
+
+private def site (name : String) (line : Nat) : Compile.OutputSite :=
+  {span := {file := "a", line}, holds := (·.name == name)}
+private def output (name : String) (value : Expr .bool) : Output := {name, ty := .bool, value}
+private def refused : Expr .bool := .eq (ty := .native) (.native Field.modulus) (.native 0)
+private def lineOf (outputs : List Output) (constraints : List (Expr .bool) := []) : Option Nat :=
+  match Compile.lowerAtSource {name := "sites", outputs, constraints, span := {file := "a", line := 9}}
+      .disabled [site "first" 1, site "second" 2] with
+  | .ok _ => none
+  | .error diagnostic => some diagnostic.span.line
+
+#guard lineOf [output "first" (.bool true), output "second" (.bool true)] == none
+#guard lineOf [output "first" (.bool true), output "second" (.bool true)] [refused] == some 9

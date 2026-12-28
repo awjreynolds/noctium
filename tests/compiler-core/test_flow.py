@@ -177,6 +177,13 @@ end
         self.assertTrue(errors[0].startswith(site) and errors[0].endswith(LIMIT), result.stdout)
         self.assertNotIn("checked ", result.stdout)
         source.write_text(declarations)
+        edited = self.run_command(*self.compiled_lean(), "-D", "Elab.inServer=true", source)
+        start = len(declarations.splitlines()) - len(declaration.splitlines()[-1:]) + 1
+        errors = [line for line in edited.stdout.splitlines() if ": error: " in line]
+        self.assertEqual(len(errors), 1, edited.stdout)
+        self.assertTrue(errors[0].endswith(LIMIT), edited.stdout)
+        place = int(errors[0].removeprefix(f"{source}:").split(":")[0])
+        self.assertIn(place, range(len(body.splitlines()) + 1, start + 1), edited.stdout)
         output = self.work / f"{self._testMethodName}-output"
         for command in (["check"], *(["compile", "--output", output, *roles] for roles in ROLES)):
             with self.subTest(command=command):
@@ -184,6 +191,61 @@ end
                 self.assertEqual(refused.returncode, 1, refused.stdout)
                 self.assertIn(LIMIT, refused.stdout)
                 self.assertFalse(output.exists())
+
+    def compiled_lean(self):
+        library = next(path for path in (ROOT / ".lake/build/lib").glob("libnoctium_Noctium.*")
+                       if path.suffix in (".dylib", ".so"))
+        return ["lean", f"--load-dynlib={library}"]
+
+    def place_of_refusal(self, inputs, value, message, control, first=""):
+        before = (f"{HEADER}open Noctium\ndef flagsWire : Helpers.Wire.Codec := "
+                  "{payload := .vector 2 (.scalar .bool), frameBytes := 2}\n"
+                  f"noctium_witness_circuit later using flagsWire where\n{inputs}{first}")
+        source = self.work / f"{self._testMethodName}.lean"
+        output = self.work / f"{self._testMethodName}-output"
+        editor = [*self.compiled_lean(), "-D", "Elab.inServer=true", source]
+        commands = [editor, [CLI, "check", source], [CLI, "compile", source, "--output", output]]
+        source.write_text(f"{before}  output answer := disclose(tuple({control}))\nend\n")
+        for command in commands[:2]:
+            result = self.run_command(*command)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertNotIn("error", result.stdout)
+        source.write_text(f"{before}  output answer := disclose(tuple({value}))\nend\n")
+        self.assertEqual(self.run_command(*self.compiled_lean(), source).returncode, 0)
+        line = before.count("\n") + 1
+        expected = f"{source}:{line}:2: error: {source}:{line}:3: {message}"
+        for command in commands:
+            with self.subTest(command=command[1]):
+                result = self.run_command(*command)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertEqual([text for text in result.stdout.splitlines() if ": error: " in text], [expected])
+                self.assertFalse(output.exists())
+
+    def test_place_of_a_refused_fold(self):
+        inputs = "  public small : UInt 8\n  public blob : OpaqueBytes\n  public flags : Payload flagsWire\n"
+        self.place_of_refusal(inputs, "fold(blob, [flags], fun total item => total)",
+                              "unsupported OpaqueBytes expression in Compress projection",
+                              "fold(small, [flags], fun total item => total)")
+
+    def test_place_of_a_refused_map(self):
+        inputs = "  public small : UInt 8\n  public text : OpaqueString\n"
+        self.place_of_refusal(inputs, "map([tuple(small, small)], fun item => text)",
+                              "unsupported OpaqueString expression in Compress projection",
+                              "map([tuple(small, small)], fun item => item)")
+
+    def test_a_shared_cause_marks_the_declaration(self):
+        source = self.work / "like.lean"
+        source.write_text(f"{HEADER}noctium_witness_circuit like where\n  public small : UInt 8\n"
+                          "  public text : OpaqueString\n  output a := disclose(tuple(small))\n"
+                          "  output ab := disclose(tuple(map([tuple(small, small)], fun item => text)))\nend\n")
+        result = self.run_command(CLI, "check", source)
+        self.assertTrue(result.stdout.startswith(f"{source}:3:0: error: {source}:3:1: unsupported OpaqueString"),
+                        result.stdout)
+
+    def test_place_of_a_refused_size(self):
+        inputs = "  public small : UInt 8\n  public digest : Bytes32\n"
+        self.place_of_refusal(inputs, "map([digest], fun item => add(item, 1))", LIMIT,
+                              "map([digest], fun item => item)", "  output first := disclose(tuple(small))\n")
 
     def test_witness_circuit_limit(self):
         self.witness_limit('noctium_witness_circuit pick from oversized entry "pick"')

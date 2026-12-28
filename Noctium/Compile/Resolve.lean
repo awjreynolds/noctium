@@ -28,11 +28,12 @@ private def resolveConstructorWitness (source : SourceContract) (stored : Constr
     Witness.prepare witness.program witness.exportName stored.circuit witness.outputName
   unless prepared.plan.compress == stored.control do
     throw <| .plain s!"constructor witness of '{source.name}' does not match its circuit"
-  let relation ← located <| Backend.Zkir.lowerCircuit prepared.circuit .disabled
+  let relation ← located <| lowerAtSource prepared.circuit .disabled
+    (outputSites witness.program witness.exportName)
   let compiled ← located <| Witness.bind prepared relation
   return {stored with control := compiled.plan.compress}
 
-private def resolveContract (source : SourceContract) :
+def resolveContract (source : SourceContract) :
     Except Refusal (Contract × Array HostedEntry) := do
   let mut entrypoints := []
   let mut hosted := #[]
@@ -96,6 +97,10 @@ private def checkNames (source : Source) (circuits : Array ResolvedCircuit)
         throw <| .plain s!"contract entrypoint references imported circuit \
           '{entrypoint.circuit.name}'; include its source declaration in this compilation unit"
 
+def resolveWitness (item : SourceWitness) : Except Refusal Witness.Compiled :=
+  located <| Witness.compile item.program item.exportName item.circuit.toString item.outputName
+    shippedRewrites
+
 def resolve (source : Source) : Except Refusal Resolved := do
   let mut contracts := #[]
   let mut hosted := #[]
@@ -109,9 +114,7 @@ def resolve (source : Source) : Except Refusal Resolved := do
   if circuits.isEmpty && source.controls.isEmpty && source.migrations.isEmpty then
     throw <| .plain "source contains no Noctium circuit declarations"
   checkNames source circuits contracts
-  let witnesses ← source.witnesses.mapM fun item => do
-    return (item, ← located <| Witness.compile item.program item.exportName
-      item.circuit.toString item.outputName shippedRewrites)
+  let witnesses ← source.witnesses.mapM fun item => return (item, ← resolveWitness item)
   let circuits := circuits.map (withRelation witnesses)
   let {migrations, controls, ..} := source
   let resolved := {circuits, contracts, migrations, controls, hosted, witnesses}
