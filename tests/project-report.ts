@@ -182,21 +182,26 @@ function selectedReplay() {
   console.log("PASS changed values for Alice only, Bob not checked")
 }
 
-function native() {
-  cpSync("examples/SharedPrice", project, { recursive: true })
-  const absent = output("absent.json")
-  for (const key of ["localnetReceipt", "verifierKey"]) assert.ok(absent.includes(key + ": missing"))
+const op = "SharedPrice.reprice"
+
+function priceReport() {
   writeFileSync(file("Proofs.lean"), "import Contract\naxiom premise : True\ntheorem claim : True := premise\n")
   writeFileSync(file("Rules.lean"), "import Contract\ntheorem reflexivePrice : 5 = 5 := rfl\n")
   save("Price/mutations.json", ["remove stale guard"])
   mkdirSync(file("keys"))
-  const op = "SharedPrice.reprice"
   writeFileSync(file("keys/" + op + ".verifier"), "digest input only")
   writeFileSync(file("localnet.txt"), "Deploy finalized height=5 transactionId=" + "1".repeat(64) +
     "\nCall finalized height=8 transactionId=" + "2".repeat(64) +
     "\nCall finalized height=11 transactionId=" + "3".repeat(64) + "\n")
   output("report.json")
-  const data = read("report.json")
+  return read("report.json")
+}
+
+function native() {
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  const absent = output("absent.json")
+  for (const key of ["localnetReceipt", "verifierKey"]) assert.ok(absent.includes(key + ": missing"))
+  const data = priceReport()
   assert.equal(data.replayRunnerSha256, createHash("sha256").update(readFileSync("runtime/target/debug/noctium-replay")).digest("hex"))
   assert.deepEqual(data.operations[op].compiled, { accepted: 19, refused: 2 })
   assert.deepEqual(data.changedValues.notChecked, [])
@@ -239,14 +244,23 @@ function native() {
   for (const limit of ["derivation unchecked", "finality and deployment identity unchecked"])
     assert.ok(log.includes(limit))
   console.log("PASS matching report, named limitations, 3 tests and 21 calls")
-  for (const fields of [["source", "Contract.lean"], ["source", "Tests.lean"], ["frontExecutableSha256"],
-    ["operations", op, "planSha256"], ["operations", op, "circuitSha256"], ["operations", op, "verifierKeySha256"],
-    ["target", "ledger"], ["target", "zkir"], ["suite", "tests", 0, "name"], ["suite", "tests", 1, "result"],
-    ["changedValues", "checked", op, "calls"], ["changedValues", "checked", op, "notRefused", Object.keys(sample.notRefused)[0]], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]])
-    change(data, fields)
   for (const name of ["Contract.lean", "Tests.lean"])
     writeFileSync(file(name), readFileSync(file(name), "utf8").replaceAll("SharedPrice", "Second"))
   check("absent.json", "report.source.Contract.lean")
+}
+
+function changedFields(half: number) {
+  cpSync("examples/SharedPrice", project, { recursive: true })
+  const data = priceReport()
+  const sample = data.changedValues.checked[op]
+  const all = [["source", "Contract.lean"], ["source", "Tests.lean"], ["frontExecutableSha256"],
+    ["operations", op, "planSha256"], ["operations", op, "circuitSha256"], ["operations", op, "verifierKeySha256"],
+    ["target", "ledger"], ["target", "zkir"], ["suite", "tests", 0, "name"], ["suite", "tests", 1, "result"],
+    ["changedValues", "checked", op, "calls"], ["changedValues", "checked", op, "notRefused", Object.keys(sample.notRefused)[0]], ["suite", "replay"], ["theoremAxioms", "Proofs.claim", 0], ["localnetReceipt", "Call", "transactionId"]]
+  for (const [index, fields] of all.entries()) if (index % 2 === half) change(data, fields)
+}
+
+function failedSuites() {
   cpSync("examples/SharedPrice", project, { recursive: true })
   writeFileSync(file("Contract.lean"), readFileSync(file("Contract.lean"), "utf8").replace('    assert eq(current, seen), "stale price"', ""))
   output("failed.json", "suite did not pass")
@@ -386,10 +400,10 @@ function reviewInputs() {
 }
 
 const selected = process.argv.slice(2)
-const cases = selected.length ? selected : ["reasons", "packContents", "reviewInputs", "local", "separation", "selectedReplay", "native"]
-const known: Record<string, () => void> = { reasons, packContents, reviewInputs, local, separation, selectedReplay, native }
+const known: Record<string, () => void> = { reasons, packContents, reviewInputs, local, separation, selectedReplay, native, failedSuites,
+  changedFields: () => changedFields(0), otherChangedFields: () => changedFields(1) }
 try {
-  for (const name of cases) {
+  for (const name of selected.length ? selected : Object.keys(known)) {
     if (!Object.hasOwn(known, name)) throw Error("unknown case " + name)
     known[name]()
     rmSync(project, { recursive: true, force: true })
