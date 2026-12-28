@@ -19,8 +19,7 @@ private def refusedSite? (circuit : Circuit) (rewrites : Backend.Zkir.Rewrites)
     (message : String) (sites : List OutputSite) : Option OutputSite :=
   if refusesWith circuit rewrites message [] then none else
     let refused := sites.filter fun site =>
-      let outputs := circuit.outputs.filter site.holds
-      !outputs.isEmpty && refusesWith circuit rewrites message outputs
+      refusesWith circuit rewrites message (circuit.outputs.filter site.holds)
     match refused with
     | [site] => some site
     | _ => none

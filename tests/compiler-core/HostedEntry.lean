@@ -70,10 +70,10 @@ private def site (name : String) (line : Nat) : Compile.OutputSite :=
 private def output (name : String) (value : Expr .bool) : Output := {name, ty := .bool, value}
 private def refused : Expr .bool := .eq (ty := .native) (.native Field.modulus) (.native 0)
 private def lineOf (outputs : List Output) (constraints : List (Expr .bool) := [])
-    (inputs : List Input := []) : Option Nat :=
+    (inputs : List Input := []) (sites := [site "first" 1, site "second" 2]) : Option Nat :=
   match Compile.lowerAtSource
       {name := "sites", inputs, outputs, constraints, span := {file := "a", line := 9}}
-      .disabled [site "first" 1, site "second" 2] with
+      .disabled sites with
   | .ok _ => none
   | .error diagnostic => some diagnostic.span.line
 
@@ -86,6 +86,7 @@ private def beyondLimit : List Input := wide ++ [{name := "three", ty := .native
 #guard lineOf [] [] wide == none
 #guard lineOf [] [] beyondLimit == some 9
 #guard lineOf [output "first" (.bool true)] [] beyondLimit == some 9
+#guard lineOf [output "first" (.bool true)] [] beyondLimit [site "first" 1] == some 9
 #guard lineOf [output "first" (.bool true), output "second" (.bool true)] [] beyondLimit == some 9
 
 private def many (name : String) : List Output :=
