@@ -1,5 +1,5 @@
 {
-  "sources": "c5c99fd2febec562c7f2f9468463191bafd5433a915a2214cf7b1ae537550e97",
+  "sources": "ee16ef00f1c75edec980e51550e7e9c4567963ae6fe66908f200a4b43996400b",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2027,7 +2027,7 @@
       "record": "runtime/examples/claim_deployment/mod.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "d4e4e17ad237f31698434c863b96b3bd54f2a55480a0510a670ee112980b8b65"
+      "digest": "fdc1039f70db379ae9673e74d6c29cde423d89d40aca2ebb2daf7c9258ceb458"
     },
     {
       "record": "runtime/examples/confidential_token_localnet.rs",
@@ -2063,49 +2063,49 @@
       "record": "runtime/src/assembly.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "00c0992f76e589db3a4c6c44ab7afcca1e0b1bec52894d267eb220541b8871d2"
+      "digest": "fa9fce098d3a8ad0ef01e42df626966dd44cb16e590eb117c46504154bbdfcf5"
     },
     {
       "record": "runtime/src/assembly/composition_gas_tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "e675d39546745c3683d6587cfc222f6b62163d47059d8416d46a51db2b525b2e"
+      "digest": "06abd1505e0b9521fae94b48cd7566e87828789c93207ce5443631a76f1ce08c"
     },
     {
       "record": "runtime/src/control.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "9711373135cf516a1bb5a599df2107a0ff176795763c299b4f1e90b7a07ca487"
+      "digest": "fd9cb1918ce0c7eed8bb31ecc76ea315a83435e1a8b115c19f58630d75792dc8"
     },
     {
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "5f4f20732b95d1259d01be834d36d8ee7bc4939a42f5e00125c28cb817e2a591"
+      "digest": "bcb9ecde1bba507485500cae722b279c82766b2ade798924febaf9970e261402"
     },
     {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "f37c17768a5547aed1e8beee26e744c5f663e7137c98e4191d138eca3085e251"
+      "digest": "2561b056ba6f49b555bc91cfd73087e3cc8801650c0d3a2b91a6caddd7935e08"
     },
     {
       "record": "runtime/src/proof.rs",
       "step": "R4",
       "reason": "The cited check does not establish the full stated claim.",
-      "digest": "9900f40bc5b5a659c414b2f50a0215faee7e312d4a97eff91d68ec5af243c714"
+      "digest": "274bd92f1aea02547a38cf04dd2602aaa41bd13867eaa609d1f62221e9561230"
     },
     {
       "record": "runtime/src/proof/ir_maintenance.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "024727447ed935aee116fcc080de5baa3834deddb59cb71a83e87e210d0c1727"
+      "digest": "6d807cc80fe9522f5f22700e0f40084d450902efc9ee370eceea76f34efca6cd"
     },
     {
       "record": "runtime/src/witness_execution.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "c3d7df2a234c9a1002830533446197c9192def579f919f3897dd0adf772089f6"
+      "digest": "faad82ba88d87ca75fc752adca7e80fa4e91ea11b6c3d55c8e0b53755e703d51"
     },
     {
       "record": "runtime/src/witness_execution/named_result_tests.rs",
@@ -2135,7 +2135,7 @@
       "record": "runtime/tests/bounded_fab_hash_commit.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "dcc6c6800c7c90a07e7eaa8c1fdd0fb90f067c440a405009826c9c4168d48545"
+      "digest": "c2731d292e8572dff03196dc144e4b1b4a3684cc680fdefa1610e570366b88a8"
     },
     {
       "record": "runtime/tests/bounded_scalars_cost.rs",
@@ -2147,7 +2147,7 @@
       "record": "runtime/tests/bounded_scalars_finality.rs",
       "step": "R9d-Bounded",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "0d2fe79fea6eca7671753e93d776a58b1037eb3a63654ad1adc09de1d182afaa"
+      "digest": "090a2e7d63a64693b17fc8c61a48e6ed91403d9dbf5b614d23c19e8ad792d660"
     },
     {
       "record": "runtime/tests/bounded_scalars_proof_binding.rs",
@@ -2183,13 +2183,13 @@
       "record": "runtime/tests/confidential_token.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "b9cd416b4192ee5d11725733154397e81e4a63f223e313334adc41717b994e88"
+      "digest": "277727e60d881d94d9dfc9a45af624b8e1dac905c7aacd8b7b4d4ea8020f9ccf"
     },
     {
       "record": "runtime/tests/constructor_preflight.rs",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "e28b389fda2b94f548488747a5e0a5a21c3f15ca589da2e6f40aa13b0e6a9a85"
+      "digest": "a35b98955e228b821b1df39ae3b3f09bbf94b323956f30394fa47f0893dcb719"
     },
     {
       "record": "runtime/tests/curve25519_reduce_64.rs",
@@ -2249,7 +2249,7 @@
       "record": "runtime/tests/eligibility_escrow_funded.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "c350e19213543ececdea4a55ecbda9c053978467d75c93d78b3936fc099008ba"
+      "digest": "4c4ce4f2aeef89ff9aa68d76d703c0c2e6b2daa6d814f16deabce03f2cfc3288"
     },
     {
       "record": "runtime/tests/eligibility_escrow_proof.rs",
@@ -2261,7 +2261,7 @@
       "record": "runtime/tests/eligibility_escrow_proof_pair.rs",
       "step": "R6-c",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "165c8306fc68854616d0dccb5d1209a5c9dbee681f274853e8f6f543729e5a34"
+      "digest": "4c57c45595d9962ec9de1497cd6b9f538eb9160e2b17474b67c274c05cd8c3ec"
     },
     {
       "record": "runtime/tests/ethereum_address_zero_prefix.rs",
@@ -2291,7 +2291,7 @@
       "record": "runtime/tests/fixed_byte_record_read_bound.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "4d9949f00d88f69b022b85f29a37f7314236129f0a2909b754283a67559585ef"
+      "digest": "df7a5567d61322c30e39d22151e55b66b9379b09142d57102d3a523c02795f96"
     },
     {
       "record": "runtime/tests/fixed_bytes_codec_padding.rs",
@@ -2315,7 +2315,7 @@
       "record": "runtime/tests/guarded_witness.rs",
       "step": "R4",
       "reason": "The comparison emission was removed. Review the revised default artifact checks before crediting this record.",
-      "digest": "19bfbb78f8555355673df16631b2e2baae7f42e056920c18f8d0afee0d8eea04"
+      "digest": "6deb7f143f85edc3c413249c4d87ee2b6f0c5703c529c64f6c83d7b3ce49e4c3"
     },
     {
       "record": "runtime/tests/hash_preimages.rs",
@@ -2327,7 +2327,7 @@
       "record": "runtime/tests/historic_merkle_capacity_32.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "2750f4740583240402a510b4728396f75fdae3701d46595a8ad6a6cf75733ee1"
+      "digest": "8f9f7c6bffae20d176206df97ab26fb7052054b57b4ca01882b92c419d3a0ed0"
     },
     {
       "record": "runtime/tests/indexed_shielded_nonce.rs",
@@ -2345,7 +2345,7 @@
       "record": "runtime/tests/jubjub_group_parity.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "07a26554399a13ab1ddfac58fff8e3cc263e1b67e08a47f995f7b32580e648e3"
+      "digest": "723fe59a8fb98f3ff64fc8de5c8324ca95e4aef17a873226d1ea4c58506cefcb"
     },
     {
       "record": "runtime/tests/maximum_uint_multiply_bit.rs",
@@ -2357,7 +2357,7 @@
       "record": "runtime/tests/merkle_capacity_32.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "eab27c4c688c40d313bcb0be8eacbfdbf0977232acde73447df32e6eac46f9e2"
+      "digest": "e093bc7d1ebbe79a0baaedf09048b39d61ab19e65cb1a884696cb6aebb4f25fa"
     },
     {
       "record": "runtime/tests/merkle_path_types.rs",
@@ -2381,7 +2381,7 @@
       "record": "runtime/tests/named_enum_members.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "715b2447dfecbf3e1e8e3d05590afc72045ec688bcf7457ddc9a5c999d9a9688"
+      "digest": "fc35465c46ea5f3bdca9bfb4f20bcea969a35f33aadbe1856a70c072bd1f5a9c"
     },
     {
       "record": "runtime/tests/native_boolean_gates.rs",
@@ -2405,13 +2405,13 @@
       "record": "runtime/tests/native_composition.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "65300eb7339b07731cd958f30224036e9d2aa213ba08fc49a1fc4ebd70caedf4"
+      "digest": "0235851f82f5f176f29782fe7b5a535fe28f5dd3c52c499664dd7f3f7be377f2"
     },
     {
       "record": "runtime/tests/native_field_arithmetic.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "e3a26498d48b2311fcedb379962397703f742c86b4ca1a5fb162ce46ab85c702"
+      "digest": "40f9a4070d5595a4f8e99f64a813fc2deb7ea43a9cc1bb767542e6ae3f3d3135"
     },
     {
       "record": "runtime/tests/native_proof_smoke.rs",
@@ -2435,13 +2435,13 @@
       "record": "runtime/tests/native_tagged_accumulation.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "3aff72a56b86658d13539b0eed0d6c865fbc1b2e83a493406da616d599256ebd"
+      "digest": "5ad2d80fa5d906f84eeaedcdd2e18f741e4dd09fbdb64deb9f2c6f63f7ce688c"
     },
     {
       "record": "runtime/tests/native_token_balance.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "e0927488a7129890beb759bba6d1bea5c2f73d0373b1b0e6440aedc3775ab0ad"
+      "digest": "40cf81a552d08e4a025a9a26072c7782a54a1a0eb73ea0b06c1760c6f27a5c1f"
     },
     {
       "record": "runtime/tests/native_token_colors.rs",
@@ -2453,7 +2453,7 @@
       "record": "runtime/tests/nested_opaque_map.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "69a014e25d083839f6cf226677863f2016b1dc8e908da47c5a031428b5f99416"
+      "digest": "1dfc799792190673a58d76b0d01c33266804d2a683fdd11ed86d47ff7b7a24ef"
     },
     {
       "record": "runtime/tests/nominal_field_scalar_map.rs",
@@ -2471,7 +2471,7 @@
       "record": "runtime/tests/opaque_byte_witness_cell.rs",
       "step": "R6-h",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "65039800a26e2e05483dd4f28d3b7ba749ebc96bce9d79b365b7b0263ab374af"
+      "digest": "b848b8e3910c55acbadbfade53e980e001fc49f580fad8b909d2a7c596d87f76"
     },
     {
       "record": "runtime/tests/opaque_maybe.rs",
@@ -2501,13 +2501,13 @@
       "record": "runtime/tests/readable_iteration.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "499a2824e247c85ae64aec28189fcaf9b02b7c5873abbb1de6bae0a43465cf45"
+      "digest": "96594c5e9b485d2dc854947cc62ba65ccc77d6db289110107a89f998e17465fc"
     },
     {
       "record": "runtime/tests/record_merkle_leaves.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "f6be8474f3a338de26548c2893582cb35ddfb29599f3baad49653a83fea8c4d5"
+      "digest": "cbc13e0399bb25a480920f042402c80e6c18b1e7d7772e417af144ac0f179f80"
     },
     {
       "record": "runtime/tests/sdk_caller_matrix.rs",
@@ -2531,7 +2531,7 @@
       "record": "runtime/tests/sdk_initializer_finality/call.rs",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "498efd279b2961563b13ff493362309ee9b35d4520aa1e95b729fede3df2e39a"
+      "digest": "4ff974a04ff13264f45c2ccb28d101e676cf1b5804736ead1fbbca0e95ed8480"
     },
     {
       "record": "runtime/tests/sdk_initializer_finality/channel.rs",
@@ -2585,7 +2585,7 @@
       "record": "runtime/tests/shielded_role_gate.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "95e8bba761888a539e9ab7344cf3de16d00557a1c06340b56a039c6797f39dfa"
+      "digest": "bfe4d373ac6467bd5368c43b13e981de299ad83e18983b3069a24c4de4aec494"
     },
     {
       "record": "runtime/tests/shielded_send_result.rs",
@@ -2597,7 +2597,7 @@
       "record": "runtime/tests/signature_helpers.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "f778e7e3f99914031cc3dbd7b065ea4f9fa15f7d9cfadcd990ef4afa5498dd2a"
+      "digest": "95639bc9c457c5e6993fe82c90330ed9963730df174af62104ab21fd9098c3b7"
     },
     {
       "record": "runtime/tests/skipped_reads.rs",
@@ -2609,7 +2609,7 @@
       "record": "runtime/tests/typed_point_keccak.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "4e41c1d5251c0114510033cb44be569b5a566c21dbadf59c54f12f5852c511a8"
+      "digest": "7f4382dccf3c06c96ff0a6a3899af35a5f5b4d99eff28ddfca77c006d2197938"
     },
     {
       "record": "runtime/tests/typed_witness_localnet.rs",
@@ -2645,7 +2645,7 @@
       "record": "runtime/tests/witness_control.rs",
       "step": "R4",
       "reason": "The retained reference needs a new comparison with the current inputs.",
-      "digest": "fd3e8bb60bf1ab1024fcd2d87ca816f7c1ca3220e9891c74e49547e381c1d190"
+      "digest": "4cb392429a36285b54e91cab9a6f4aa62310a314368862529ab7c77ba5afb193"
     },
     {
       "record": "runtime/tests/zkir_constraint_proofs.rs",
