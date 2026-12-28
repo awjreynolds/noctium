@@ -122,6 +122,9 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
     for action in rows(&constructor["actions"]) {
         let kind = action["kind"].as_str().unwrap_or("unknown");
         let name = action["effect"]["op"].as_str().unwrap_or(kind);
+        if kind == "step" && name == "pushFront" {
+            continue;
+        }
         if !matches!(
             kind,
             "mapInsert"
@@ -138,6 +141,18 @@ fn replay_limits(plan: &Json) -> BTreeSet<String> {
         limits.insert("constructor witness".into());
     }
     limits
+}
+
+#[test]
+fn replay_accepts_ordered_scalar_pushes_and_reports_unknown_steps() {
+    let plan = serde_json::json!({"constructor":{"actions":[
+        {"kind":"step","effect":{"op":"pushFront"}},
+        {"kind":"step","effect":{"op":"unknown"}}
+    ]}});
+    assert_eq!(
+        replay_limits(&plan),
+        BTreeSet::from(["constructor unknown".into()])
+    );
 }
 
 fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {

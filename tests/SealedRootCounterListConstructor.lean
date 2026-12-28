@@ -69,32 +69,23 @@ private def hasIndexedJsonField (values : Array Json) (index : Nat) (field : Str
   | _ => _root_.Bool.false)
 
 #guard match SealedCounterListConstructor.constructor with
-  | some ctor =>
-      let countersInOrder := match ctor.counterIncrements with
-        | [{state := "total", amount := first, guard := none},
-           {state := "total", amount := second, guard := none}] =>
-            let immediate := match first with
-              | .uint _ 70000 => _root_.Bool.true
-              | _ => _root_.Bool.false
-            let parameter := match second with
-              | .cast _ (.ref "amount") => _root_.Bool.true
-              | _ => _root_.Bool.false
-            immediate && parameter
-        | _ => _root_.Bool.false
-      let listsInOrder := match ctor.listPushes with
-        | [{state := "items", valueType := .native, value := .ref "first", guard := none},
-           {state := "items", value := .native 42, guard := none, ..}] => _root_.Bool.true
-        | _ => _root_.Bool.false
-      countersInOrder && listsInOrder
-  | none => _root_.Bool.false
+  | some {actions := [
+      .counterIncrement {state := "total", amount := .uint _ 70000, guard := none},
+      .counterIncrement {state := "total", amount := .cast _ (.ref "amount"), guard := none},
+      .step (.listPushFront "items" [] (.scalar .native) [.mk .native (.ref "first")]) none,
+      .step (.listPushFront "items" [] (.scalar .native) [.mk .native (.native 42)]) none], ..} =>
+    _root_.Bool.true
+  | _ => _root_.Bool.false
 
 #guard match constructorPlan with
   | .ok ctor =>
-      let counters := (ctor.getObjValD "counterIncrements").getArr?.toOption.getD #[]
-      let lists := (ctor.getObjValD "listPushes").getArr?.toOption.getD #[]
+      let actions := (ctor.getObjValD "actions").getArr?.toOption.getD #[]
+      let counters := actions.extract 0 2
+      let lists := (actions.extract 2 actions.size).map (·.getObjValD "effect")
       counters.size == 2 && lists.size == 2 &&
         counters.toList.map jsonStateName == ["total", "total"] &&
         lists.toList.map jsonStateName == ["items", "items"] &&
+        lists.all (fun row => row.getObjValD "op" == .str "pushFront") &&
         hasIndexedJsonField counters 0 "amount" && hasIndexedJsonField lists 0 "value"
   | .error _ => _root_.Bool.false
 
@@ -124,11 +115,8 @@ private def tooManyConstructorActions : Noctium.Constructor := {
     state := "unused",
     amount := .uint (2 ^ 32 - 1) 1
   },
-  listPushes := List.replicate 25 {
-    state := "unused",
-    valueType := .native,
-    value := .native 0
-  }
+  actions := List.replicate 25
+    (.step (.listPushFront "unused" [] (.scalar .native) [.mk .native (.native 0)]) none)
 }
 
 private def tooManyActionsContract : Noctium.Contract := {

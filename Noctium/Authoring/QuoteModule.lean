@@ -53,7 +53,7 @@ def entry? : Entrypoint → Option Entry
   | _ => none
 
 def body? : Contract → Option Body
-  | ⟨name, cells, some ⟨[], [], [], [], [], [], [], none⟩, entries, span⟩ => do
+  | ⟨name, cells, some ⟨[], [], [], [], [], [], none⟩, entries, span⟩ => do
     return ⟨name, ← cells.mapM cell?, ← entries.mapM entry?, span⟩
   | _ => none
 

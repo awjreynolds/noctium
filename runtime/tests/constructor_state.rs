@@ -34,6 +34,6 @@ fn constructor_states_match_lean() -> Result<()> {
         count += 1;
     }
     ensure!(failures.is_empty(), "{}", failures.join("\n"));
-    ensure!(count == 4, "expected four constructor states");
+    ensure!(count == 8, "expected eight constructor states");
     Ok(())
 }

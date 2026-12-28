@@ -2720,10 +2720,6 @@ def Constructor.runActions (ctor : Constructor) (ctx : EvalContext) (args : Eval
     actions := actions ++ [.mapInsert ⟨row.state, row.key, row.valueType, row.value, none⟩]
   for row in ctor.counterIncrements do
     actions := .counterIncrement row :: actions
-  for row in ctor.listPushes do
-    let some ⟨_, .tree (.list _ type), _, _⟩ := decls.find? (·.name == row.state)
-      | throw "constructor list schema"
-    actions := actions ++ [.step (.listPushFront row.state [] type [.mk row.valueType row.value]) row.guard]
   for row in ctor.setInserts do
     actions := actions ++ [.step (.setInsert row.name [row.key]) row.guard]
   for action in actions do

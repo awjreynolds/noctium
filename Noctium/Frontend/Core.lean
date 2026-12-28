@@ -4114,6 +4114,9 @@ private def elaborateListPushFront (schema : List (String × StateKind))
     (path : TSyntax `nlpath) (payload : TSyntax `nlledgervalue)
     (state : EntryEffects) : CommandElabM EntryEffects := do
   let (storage, keys, _, type, fields) ← lowerListPath schema state path
+  if state.constructing then
+    let .scalar _ := type | throwErrorAt payload "unsupported constructor operation"
+    unless (← sourcePathParts path).2.isEmpty do throwErrorAt path "unsupported constructor operation"
   let valuesTerm ← match payload with
     | `(nlledgervalue| $item:nlexpr) => do
       let .scalar ty := type
@@ -6206,6 +6209,7 @@ private def constructorStatementAction (source : Syntax) (term guard : TSyntax `
     let `(none) := guard |
       throwErrorAt source "conditional constructor Merkle inserts are unsupported"
     `(Noctium.ConstructorAction.merkleInsert $name $hash none)
+  | `(Noctium.Effect.listPushFront $_ $_ $_ $_)
   | `(Noctium.Effect.counterAdjust $_ $_ Bool.true $_)
   | `(Noctium.Effect.counterRead $_ $_ $_)
   | `(Noctium.Effect.counterReset $_ $_)
@@ -7182,6 +7186,10 @@ private def constructorCallerBindings? (initializer : TSyntax `nlconstructorinit
 private def constructorStatement? (step : TSyntax `nlconstructorinit) :
     CommandElabM (Option (TSyntax `nlstatement)) := do
   match step with
+  | `(nlconstructorinit| pushFront $id:ident := $v:nlexpr) =>
+    return some (← `(nlstatement| pushFront $id:ident := $v:nlexpr))
+  | `(nlconstructorinit| when $c:nlexpr pushFront $id:ident := $v:nlexpr) =>
+    return some (← `(nlstatement| when $c:nlexpr pushFront $id:ident := $v:nlexpr))
   | `(nlconstructorinit| read $p:nlpath as $id:ident) =>
     return some (← `(nlstatement| read $p:nlpath as $id:ident))
   | `(nlconstructorinit| member $p:nlpath as $id:ident) =>
@@ -7276,6 +7284,8 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| remove $_:nlpath)
     | `(nlconstructorinit| reset $_:nlpath)
     | `(nlconstructorinit| decrement $_:nlpath by $_:nlexpr)
+    | `(nlconstructorinit| pushFront $_:ident := $_:nlexpr)
+    | `(nlconstructorinit| when $_:nlexpr pushFront $_:ident := $_:nlexpr)
     | `(nlconstructorinit| initializeCounter $_:ident from $_:ident) => _root_.Bool.true
     | _ => _root_.Bool.false
   let mut publicScalars : List (String × CircuitSourceType) := []
@@ -7395,7 +7405,6 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
   let mut orderedActionTerms : Array (TSyntax `term) := #[]
   let mut hasOrderedActions : _root_.Bool := _root_.Bool.false
   let mut counterIncrementTerms : Array (TSyntax `term) := #[]
-  let mut listPushTerms : Array (TSyntax `term) := #[]
   let mut setInsertTerms : Array (TSyntax `term) := #[]
   let mut initializedNames : List String := []
   let isNominalFieldScalarSet (storage : TSyntax `ident) : _root_.Bool :=
@@ -7459,7 +7468,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       continue
     match initializer with
     | `(nlconstructorinit| initialize $stateName:ident := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7479,7 +7488,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| insert $stateName:ident[$key:nlexpr] := $payload:nlleaves)
     | `(nlconstructorinit|
         when $_:nlexpr insert $stateName:ident[$key:nlexpr] := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7500,7 +7509,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| insert $stateName:ident[$keyPayload:nlleaves] := $payload:nlleaves)
     | `(nlconstructorinit|
         when $_:nlexpr insert $stateName:ident[$keyPayload:nlleaves] := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7530,7 +7539,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | `(nlconstructorinit| insert $stateName:ident[$keyFields:nlleaves] := $value:nlexpr)
     | `(nlconstructorinit|
         when $_:nlexpr insert $stateName:ident[$keyFields:nlleaves] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7554,7 +7563,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         (← `(Noctium.ConstructorAction.insertRecordKeyMap $insertion))
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| when $condition:nlexpr insert $stateName:ident[$key:nlexpr] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7579,7 +7588,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | some _ => throwErrorAt stateName "constructor insert requires a Map"
       | none => throwErrorAt stateName s!"constructor inserts into unknown Map '{destination}'"
     | `(nlconstructorinit| initializeMember $stateName from $mapNameStx[$key:nlexpr]) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7602,7 +7611,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | none, _ => throwErrorAt stateName s!"constructor initializes unknown state '{destination}'"
       | _, none => throwErrorAt mapNameStx s!"constructor reads unknown Map '{mapName}'"
     | `(nlconstructorinit| initializeCounter $stateName:ident from $counterName:ident) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7625,7 +7634,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | _, none => throwErrorAt counterName s!"constructor reads unknown Counter '{counterState}'"
     | `(nlconstructorinit| when $_:nlexpr pushFront $stateName:ident := $payload:nlleaves)
     | `(nlconstructorinit| pushFront $stateName:ident := $payload:nlleaves) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let action ← elaborateConstructorRecordListPush schema bindings initializer stateName payload
@@ -7634,7 +7643,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| when $_:nlexpr insert $stateName:ident[$payload:nlleaves])
     | `(nlconstructorinit| insert $stateName:ident[$payload:nlleaves]) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7651,7 +7660,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| when $_:nlexpr insert $stateName:ident [ $key:nlexpr ])
     | `(nlconstructorinit| insert $stateName:ident [ $key:nlexpr ]) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7673,7 +7682,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | some _ => throwErrorAt stateName "constructor insert requires a root Set"
       | none => throwErrorAt stateName s!"constructor inserts into unknown Set '{destination}'"
     | `(nlconstructorinit| insert $stateName:ident[$owner:nlexpr] := emptyMap) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7686,7 +7695,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         (← `(Noctium.ConstructorAction.initializeNestedMap $(stringTerm destination) $ownerKey))
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| insert $stateName:ident[$owner:nlexpr][$key:nlexpr] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7705,7 +7714,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           $ownerKey $childKey Noctium.Ty.native $valueExpression))
       hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| insert $stateName:ident[$key:nlexpr] := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7730,7 +7739,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
       | none => throwErrorAt stateName s!"constructor inserts into unknown Map '{destination}'"
     | `(nlconstructorinit| when $_:nlexpr increment $stateName:ident by $amount:nlexpr)
     | `(nlconstructorinit| increment $stateName:ident by $amount:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+      if orderedActionTerms.size + counterIncrementTerms.size +
           setInsertTerms.size >= 64 then
         throwErrorAt initializer "constructor collection action limit exceeded"
       let destination := stateName.getId.toString
@@ -7756,24 +7765,6 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           counterIncrementTerms := counterIncrementTerms.push incrementTerm
       | some _ => throwErrorAt stateName "constructor increment requires a root Counter"
       | none => throwErrorAt stateName s!"constructor increments unknown Counter '{destination}'"
-    | `(nlconstructorinit| when $_:nlexpr pushFront $stateName:ident := $value:nlexpr)
-    | `(nlconstructorinit| pushFront $stateName:ident := $value:nlexpr) => do
-      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
-          setInsertTerms.size >= 64 then
-        throwErrorAt initializer "constructor collection action limit exceeded"
-      let destination := stateName.getId.toString
-      let guard ← constructorGuardTerm scalarBindings nominalUIntBindings initializer
-      match schema.find? (·.1 == destination) with
-      | some (_, .tree (.«list» _ (.scalar valueTy))) => do
-        let contractRef := contractRefState.lookup destination
-        let nominalUInt := nominalUIntLists.lookup destination
-        let valueExpression ← checkedSourceValue scalarBindings nominalUIntBindings contractRefs value
-          {type := valueTy, nominalUInt, contractRef}
-        listPushTerms := listPushTerms.push
-          (← `(Noctium.ConstructorListPush.mk $(stringTerm destination)
-            $(← tyTerm valueTy) $valueExpression $guard))
-      | some _ => throwErrorAt stateName "constructor pushFront requires a root scalar List"
-      | none => throwErrorAt stateName s!"constructor pushes to unknown List '{destination}'"
     | _ => do
       let (destination, typeTerm, valueTerm) ← match initializer with
         | `(nlconstructorinit| initialize $stateName:ident := $value:nlexpr) => do
@@ -7830,10 +7821,9 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
   let mapInserts := if hasOrderedActions then #[] else mapInsertTerms
   let actions := if hasOrderedActions then orderedActionTerms else #[]
   let counterIncrements := counterIncrementTerms
-  let listPushes := listPushTerms
   let setInserts := setInsertTerms
   `(some (Noctium.Constructor.mk [$parameters,*] [$initializers,*] [$mapInserts,*]
-    [$counterIncrements,*] [$listPushes,*] [$setInserts,*] [$actions,*] $witnessTerm))
+    [$counterIncrements,*] [$setInserts,*] [$actions,*] $witnessTerm))
 
 private def checkMerkleLeafWidth (source : Syntax) (fields : List Ty) : CommandElabM Unit := do
   let widths ← fields.mapM fun ty =>

@@ -36,10 +36,17 @@ runs. The compiler checks the body of an empty range too.
 
 Initialize scalar Cells before reading them. Scalar initializers run before
 the ordered actions, so the compiler refuses `initialize` of a scalar Cell that
-a step above it reads. Use reads in later actions, such as a Counter increment
-or a Map insert. A missing Map key, a Counter underflow or a false assertion
+a step above it reads. A later scalar List push, Counter increment or Map
+insert sees the value from the read. An inactive read binds the default for
+its result type without looking up a key. A missing key on an active read,
+a Counter underflow or a false assertion
 stops deployment. A constructor has no deployed address, events, checkpoint,
 external contract calls, token minting or block time.
+
+[ConstructorState](../../tests/ConstructorState.lean) compares the full Lean
+deployment state with Rust state construction for both guard values. From
+the repository root, run `lake build Noctium.Compiler Noctium.Testing`, then
+`cd runtime && cargo test --locked --test constructor_state -- --ignored`.
 
 [ConstructorMerkle](../../tests/ConstructorMerkle.lean) appends typed leaves,
 fields and hashes to ordinary and historic root trees. Indexed writes advance

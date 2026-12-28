@@ -25,5 +25,5 @@ end
 
 #guard (ImplicitDefaults.validate Capabilities.source).isOk
 #guard match ImplicitDefaults.constructor with
-  | some ⟨[], [], [], [], [], [], [], none⟩ => Bool.true
+  | some ⟨[], [], [], [], [], [], none⟩ => Bool.true
   | _ => Bool.false

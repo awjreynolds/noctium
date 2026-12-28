@@ -1,41 +1,59 @@
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Plan, check, construct_state, constructor::ConstructorAction, load_circuit, prepare,
+    Db, Expr, Plan, check, construct_state,
+    constructor::{ConstructorAction, ConstructorStep},
+    prepare,
+    load_circuit,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
-// Ordered pushes use record Lists. A single Native field has the same storage
-// layout as the emitted scalar List, so both routes use the original readback.
-fn ordered_plan(grouped: &Plan) -> Plan {
-    let mut ordered = grouped.clone();
-    let constructor = ordered.constructor.as_mut().unwrap();
-    let increment = constructor.counter_increments.pop().unwrap();
-    let push = constructor.list_pushes.pop().unwrap();
-    let items = ordered
-        .state
-        .iter_mut()
-        .find(|s| s.name == push.state)
-        .unwrap();
-    // The sealed List constructor accepts scalar elements only.
+fn actions(plan: &mut Plan) -> &mut [ConstructorAction] {
+    &mut plan.constructor.as_mut().unwrap().actions
+}
+
+fn record_plan(plan: &Plan) -> Plan {
+    let mut record = plan.clone();
+    let ConstructorAction::Step {
+        effect: ConstructorStep::PushFront { state, value },
+        guard,
+    } = &actions(&mut record)[1]
+    else {
+        panic!("expected scalar push")
+    };
+    let push = ConstructorAction::PushRecordList {
+        state: state.clone(),
+        fields: vec![value.clone()],
+        guard: guard.clone(),
+    };
+    actions(&mut record)[1] = push;
+    let items = record.state.iter_mut().find(|s| s.name == "items").unwrap();
     items.sealed = false;
     items.kind = json!({"tree":{"list":{"composite":{
         "id":"Item", "fields":[{"name":"first","type":"Native"}]
     }}}});
-    constructor.actions = vec![
+    record
+}
+
+fn counter_and_push(
+    plan: &mut Plan,
+) -> (&mut Expr, &mut Option<Expr>, &mut Expr, &mut Option<Expr>) {
+    let [
         ConstructorAction::CounterIncrement {
-            state: increment.state,
-            amount: increment.amount,
-            guard: increment.guard,
+            amount,
+            guard: counter,
+            ..
         },
-        ConstructorAction::PushRecordList {
-            state: push.state,
-            fields: vec![push.value],
-            guard: push.guard,
+        ConstructorAction::Step {
+            effect: ConstructorStep::PushFront { value, .. },
+            guard: list,
         },
-    ];
-    ordered
+    ] = actions(plan)
+    else {
+        panic!("expected ordered increment and push")
+    };
+    (amount, counter, value, list)
 }
 
 #[test]
@@ -46,14 +64,11 @@ fn guarded_constructor_counter_and_list_match_native_readback() -> anyhow::Resul
             .expect("NOCTIUM_GUARDED_CONSTRUCTOR_LIST_COUNTER_DIR"),
     );
     let stem = "GuardedConstructorListCounter.readBack";
-    let plan: Plan =
+    let mut plan: Plan =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
     let relation = load_circuit(File::open(directory.join(format!("{stem}.zkir")))?)?;
-    let constructor = plan.constructor.as_ref().expect("constructor metadata");
-    assert_eq!(constructor.counter_increments.len(), 1);
-    assert!(constructor.counter_increments[0].guard.is_some());
-    assert_eq!(constructor.list_pushes.len(), 1);
-    assert!(constructor.list_pushes[0].guard.is_some());
+    let (_, counter, _, list) = counter_and_push(&mut plan);
+    assert!(counter.is_some() && list.is_some());
 
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = ContractAddress::default();
@@ -89,7 +104,7 @@ fn guarded_constructor_counter_and_list_match_native_readback() -> anyhow::Resul
         Ok(())
     };
 
-    for route in [&plan, &ordered_plan(&plan)] {
+    for route in [&plan, &record_plan(&plan)] {
         for enabled in [false, true] {
             let initial = construct_state(route, &constructor_arguments(enabled))?;
             read_and_check(&initial, enabled)?;
@@ -97,22 +112,21 @@ fn guarded_constructor_counter_and_list_match_native_readback() -> anyhow::Resul
     }
 
     let mut unguarded = plan.clone();
-    let constructor = unguarded.constructor.as_mut().unwrap();
-    constructor.counter_increments[0].guard = None;
-    constructor.list_pushes[0].guard = None;
-    for route in [&unguarded, &ordered_plan(&unguarded)] {
+    let (_, counter, _, list) = counter_and_push(&mut unguarded);
+    *counter = None;
+    *list = None;
+    for route in [&unguarded, &record_plan(&unguarded)] {
         let state = construct_state(route, &constructor_arguments(false))?;
         read_and_check(&state, true)?;
     }
 
     let reference = |name: &str| Expr::Reference { name: name.into() };
     let mut bad_counter = plan.clone();
-    bad_counter.constructor.as_mut().unwrap().counter_increments[0].amount =
-        reference("missingAmount");
+    *counter_and_push(&mut bad_counter).0 = reference("missingAmount");
     let mut bad_list = plan.clone();
-    bad_list.constructor.as_mut().unwrap().list_pushes[0].value = reference("missingFirst");
+    *counter_and_push(&mut bad_list).2 = reference("missingFirst");
     for (invalid, missing) in [(&bad_counter, "missingAmount"), (&bad_list, "missingFirst")] {
-        for route in [invalid, &ordered_plan(invalid)] {
+        for route in [invalid, &record_plan(invalid)] {
             let disabled = construct_state(route, &constructor_arguments(false))?;
             read_and_check(&disabled, false)?;
             let failure = construct_state(route, &constructor_arguments(true)).unwrap_err();
@@ -124,9 +138,8 @@ fn guarded_constructor_counter_and_list_match_native_readback() -> anyhow::Resul
     }
 
     // A malformed guard must reject before evaluating the missing value.
-    bad_counter.constructor.as_mut().unwrap().counter_increments[0].guard =
-        Some(reference("amount"));
-    bad_list.constructor.as_mut().unwrap().list_pushes[0].guard = Some(reference("amount"));
+    *counter_and_push(&mut bad_counter).1 = Some(reference("amount"));
+    *counter_and_push(&mut bad_list).3 = Some(reference("amount"));
     for (invalid, error) in [
         (
             &bad_counter,
@@ -134,7 +147,7 @@ fn guarded_constructor_counter_and_list_match_native_readback() -> anyhow::Resul
         ),
         (&bad_list, "constructor List push guard must be Bool"),
     ] {
-        for route in [invalid, &ordered_plan(invalid)] {
+        for route in [invalid, &record_plan(invalid)] {
             let failure = construct_state(route, &constructor_arguments(false)).unwrap_err();
             assert_eq!(failure.to_string(), error);
         }

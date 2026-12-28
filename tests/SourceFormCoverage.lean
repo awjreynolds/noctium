@@ -475,11 +475,11 @@ private def actionHasCondition : ConstructorAction → _root_.Bool
 #guard match WhenConstructor.constructor with
   | none => no
   | some ctor =>
-    ctor.actions.length + ctor.counterIncrements.length + ctor.listPushes.length +
+    ctor.actions.length + ctor.counterIncrements.length +
         ctor.setInserts.length == 9 &&
       ctor.actions.all actionHasCondition &&
       ctor.counterIncrements.all (isCondition ·.guard) &&
-      ctor.listPushes.all (isCondition ·.guard) && ctor.setInserts.all (isCondition ·.guard)
+      ctor.setInserts.all (isCondition ·.guard)
 
 #eval checkEveryForm "when" "nlconstructorinit" "WhenConstructor"
 

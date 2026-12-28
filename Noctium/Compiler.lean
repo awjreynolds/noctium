@@ -800,12 +800,6 @@ private def constructorCounterIncrementJson (action : ConstructorCounterIncremen
     ("amount", nativeExpressionJson action.amount)] ++
     action.guard.toList.map fun guard => ("guard", nativeExpressionJson guard))
 
-private def constructorListPushJson (push : ConstructorListPush) : Json :=
-  Json.mkObj ([
-    ("state", toJson push.state),
-    ("value", nativeExpressionJson push.value)] ++
-    push.guard.toList.map fun guard => ("guard", nativeExpressionJson guard))
-
 private def constructorSetInsertJson (insertion : ConstructorSetInsert) : Json :=
   Json.mkObj ([
     ("name", toJson insertion.name),
@@ -825,6 +819,8 @@ private def constructorStepJson (effect : Effect) : Json :=
   | .readMap state name ty _ value => keyed "lookup" state (.mk ty value) (dest name)
   | .readMember state name ty _ value => keyed "member" state (.mk ty value) (dest name)
   | .memberPath state name [key] => keyed "member" state key (dest name)
+  | .listPushFront state [] (.scalar _) [.mk _ value] =>
+    named "pushFront" state [("value", nativeExpressionJson value)]
   | .setInsert state [key] => keyed "insert" state key []
   | .removePath state [key] => keyed "remove" state key []
   | .emptyMapPath state [] | .counterReset state [] => named "reset" state []
@@ -925,8 +921,6 @@ private def constructorJsonChecked (ctor : Constructor) : Except String Json := 
     ("mapInserts", toJson (ctor.mapInserts.map constructorMapInsertJson))]) ++
   (if ctor.counterIncrements.isEmpty then [] else [
     ("counterIncrements", toJson (ctor.counterIncrements.map constructorCounterIncrementJson))]) ++
-  (if ctor.listPushes.isEmpty then [] else [
-    ("listPushes", toJson (ctor.listPushes.map constructorListPushJson))]) ++
   (if ctor.setInserts.isEmpty then [] else [
     ("setInserts", toJson (ctor.setInserts.map constructorSetInsertJson))]) ++
   (if ctor.actions.isEmpty then [] else [
