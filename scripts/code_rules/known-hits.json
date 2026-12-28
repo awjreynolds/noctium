@@ -7,7 +7,7 @@
 ".github/workflows/native-proofs.yml": {"comment": 2},
 ".github/workflows/sdk-linux-qualification.yml": {"comment": 3, "swallowed-error": 5},
 "Noctium/AddressRole.lean": {"comment": 2, "outside-kernel": 3, "private-doc": 8},
-"Noctium/Authoring.lean": {"comment": 11, "outside-kernel": 18, "oversized-file": 178035, "private-doc": 2},
+"Noctium/Authoring.lean": {"comment": 11, "outside-kernel": 18, "oversized-file": 177803, "private-doc": 2},
 "Noctium/Authoring/Expression/Shared.lean": {"outside-kernel": 3},
 "Noctium/Backend/Impact.lean": {"comment": 7, "oversized-file": 185588, "private-doc": 7},
 "Noctium/Backend/LedgerReadBound.lean": {"private-doc": 1},
