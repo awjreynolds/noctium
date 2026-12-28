@@ -103,7 +103,7 @@ system=$(sw_vers -productVersion)
 [[ $(printf '%s\n' "$needed" "$system" | sort -V | head -n 1) == "$needed" ]] ||
   refuse "macOS $system is older than $needed"
 answer=$(bin/noctium --version) || refuse "bin/noctium does not start"
-[[ $answer == "Noctium ${version%-rehearsal} (Lean "* ]] || refuse "bin/noctium answers $answer"
+[[ $answer == "Noctium $(field compilerVersion) (Lean "* ]] || refuse "bin/noctium answers $answer"
 
 cd "$downloads"
 if [[ $action == install ]]; then

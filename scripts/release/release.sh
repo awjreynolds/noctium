@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root=$(pwd -P)
-[[ $# -eq 0 || ($# -eq 1 && $1 == --rehearsal) || ($# -eq 2 && $1 == --parameter-terms && -f $2) ]] || {
-  echo "usage: scripts/release/release.sh [--rehearsal | --parameter-terms FILE]" >&2
+[[ $# -eq 0 || ($# -eq 1 && $1 == --rehearsal) ]] || {
+  echo "usage: scripts/release/release.sh [--rehearsal]" >&2
   exit 2
 }
 [[ $(uname -sm) == "Darwin arm64" ]] || {
@@ -49,4 +49,4 @@ CFLAGS="-ffile-prefix-map=$target=/target -ffile-prefix-map=$CARGO_HOME=/cargo"
 export CARGO_ENCODED_RUSTFLAGS CFLAGS CXXFLAGS=$CFLAGS
 scripts/release/build-local.sh
 unset CARGO_ENCODED_RUSTFLAGS CFLAGS CXXFLAGS
-python3 -B scripts/release/archive.py pack build/noctium-macos-arm64 build/release "$@"
+python3 -B scripts/release/archive.py pack build/noctium-macos-arm64 build/release --owner scripts/release/owner.json "$@"
