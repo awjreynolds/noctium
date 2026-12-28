@@ -498,6 +498,7 @@ function main([project, action, file, ...rest]: string[]) {
     if (report.localnetReceipt !== missing)
       console.log("localnetReceipt: saved deployment and " + (1 + report.localnetReceipt.additionalCalls.length) +
         " call(s), finality and deployment identity unchecked")
+    if (incomplete) fail("incomplete theorem depends on sorryAx")
     if (action === "--output" || pack) {
       const text = JSON.stringify(report, null, 2).replace(/^\{\n  /, "{ ")
       if (pack) pack.files.set("report.json", text + "\n")
@@ -507,7 +508,6 @@ function main([project, action, file, ...rest]: string[]) {
       if (changed) fail("mismatch: " + changed)
       console.log("Verification report matches local evidence.")
     }
-    if (incomplete) fail("incomplete theorem depends on sorryAx")
     if (pack) {
       if (report.suite === missing) fail("missing test suite")
       writePack(file, pack.files)
