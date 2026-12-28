@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from collections import defaultdict
-from dataclasses import dataclass
 import json
-from pathlib import Path
 import re
 import subprocess
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
 
 from code_rules.hits import Hit
 from code_rules.sources import ToolError

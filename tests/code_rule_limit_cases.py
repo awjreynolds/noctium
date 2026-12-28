@@ -318,16 +318,18 @@ class LongFunctionRule(unittest.TestCase):
         )
 
     def test_every_allowlist_shape_field_is_checked(self):
-        valid = json.dumps([function.identifier for function in self.functions])
-        for changed in (
-            json.dumps({"functions": json.loads(valid)}),
-            json.dumps([*json.loads(valid), 42]),
-            json.dumps([*json.loads(valid), json.loads(valid)[0]]),
-            json.dumps(list(reversed(json.loads(valid)))),
-            json.dumps(["runtime/src/../src/sample.rs#over_limit"]),
+        valid = [function.identifier for function in self.functions]
+        shape = "expected a list of Rust function identifiers"
+        order = "identifiers must be unique and sorted"
+        for changed, reason in (
+            ({"functions": valid}, shape),
+            ([*valid, 42], shape),
+            ([*valid, valid[0]], order),
+            (list(reversed(valid)), order),
+            (["runtime/src/../src/sample.rs#over_limit"], "invalid Rust function identifier"),
         ):
-            with self.subTest(changed=changed), self.assertRaises(SOURCES.ToolError):
-                LONG_FUNCTIONS.parse_list(changed)
+            with self.subTest(changed=changed), self.assertRaisesRegex(SOURCES.ToolError, reason):
+                LONG_FUNCTIONS.parse_list(json.dumps(changed))
 
     def test_repository_list_matches_the_live_production_inventory(self):
         files = [str(path.relative_to(ROOT)) for path in (ROOT / "runtime/src").rglob("*.rs")]
