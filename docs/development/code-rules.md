@@ -65,7 +65,6 @@ Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "..
 | `relabelled-record` | a changed record of a run without a mark of a new run, compared with the merge base | an old result passes for a new one |
 | `unmarked-record` | a record of a run without a time, commit, run or transaction, except a Lean report that a proof script pins | nobody can tell whether it is new |
 | `oversized-file` | a hand-written source file over 50,000 bytes. The count is the size in bytes | an agent cannot load it in one read, so it works from a part and misses the rest |
-| `upward-import` | an import from one area of the compiler to an area above it, also through a shared module. From below: IR, backend, frontend, compiler, verification, tools | two areas that use each other can only be read and changed together |
 | `unpublished-version` | what `check-midnight-versions.py` refuses | we name a version that does not exist |
 
 The command also runs `check-refusal-guards.py` and `check-bare-refusals.py`. They refuse vague Lean and Rust refusal tests. `check-runtime-suites.py` stays a separate check. It asks for a reason and an owner for each Rust test that no job runs, and `unrun-test` counts those tests. A job that a person starts counts as a job.

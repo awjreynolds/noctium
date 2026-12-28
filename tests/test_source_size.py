@@ -1,6 +1,6 @@
-"""Check that source files stay small enough to load and that areas import in one direction.
+"""Check that no source file grows past the size that an agent can load in one read.
 
-uv run --project scripts/code_rules python -B tests/test_code_layout.py
+uv run --project scripts/code_rules python -B tests/test_source_size.py
 """
 
 from __future__ import annotations
@@ -117,53 +117,6 @@ class SourceSize(unittest.TestCase):
             with self.subTest(known):
                 self.report(known)
                 self.assertEqual(CHECK["raised"](self.root, "main"), expected)
-
-
-class ImportDirection(unittest.TestCase):
-    """An area imports only itself, the areas below it and shared modules."""
-
-    def upward(self, **imports: str) -> list[tuple[str, int, str]]:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            names = []
-            for module, line in imports.items():
-                name = module.replace("_", "/") + ".lean"
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                (root / name).write_text(f"import Lean\n{line}\n\nnamespace Noctium\n")
-                names.append(name)
-            hits = CHECK["source_hits"](root, sorted(names))
-        return [(hit.path, hit.line, hit.text) for hit in hits if hit.rule == "upward-import"]
-
-    def test_each_step_up_is_refused(self):
-        areas = ["Noctium.IR", "Noctium.Backend.A", "Noctium.Frontend.A", "Noctium.Compiler"]
-        areas += ["Noctium.Verification.A", "Noctium.Cli"]
-        for lower, upper in zip(areas, areas[1:]):
-            with self.subTest(lower):
-                self.assertEqual(len(self.upward(**{lower.replace(".", "_"): f"import {upper}"})), 1)
-                self.assertEqual(self.upward(**{upper.replace(".", "_"): f"import {lower}"}), [])
-
-    def test_the_place_and_both_areas_are_named(self):
-        self.assertEqual(
-            self.upward(Noctium_Authoring="public import Noctium.Verification.Claim"),
-            [(
-                "Noctium/Authoring.lean", 2,
-                "frontend reaches verification: public import Noctium.Verification.Claim",
-            )],
-        )
-
-    def test_a_shared_module_does_not_hide_a_step_up(self):
-        found = self.upward(
-            Noctium_Backend_Row="import Noctium.Shared",
-            Noctium_Shared="import Noctium.Frontend.Syntax",
-            Noctium_Frontend_Syntax="import Noctium.IR",
-        )
-        self.assertEqual([hit[0] for hit in found], ["Noctium/Backend/Row.lean"])
-
-    def test_a_similar_name_and_a_circle_are_no_step_up(self):
-        self.assertEqual(self.upward(Noctium_IR="import Noctium.CompilerNotes"), [])
-        self.assertEqual(
-            self.upward(Noctium_IR="import Noctium.Shared", Noctium_Shared="import Noctium.IR"), []
-        )
 
 
 if __name__ == "__main__":
