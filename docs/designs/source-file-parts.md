@@ -51,7 +51,28 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 
 - `Frontend/Core.lean`: Syntax with the registries 28 to 841. Commands for helpers, witnesses and modules 9227 to the end
 - `Helpers.lean`: Program 12 to 535
-- `Witness/Semantics.lean`: StageErasure 10 to 435. BoundaryExamples 6132 to the end
+
+**`Noctium/Witness/Semantics.lean`** (Night 233), by subject. Below, a name without a folder lies in `Noctium/Witness/Semantics/`. Each row imports only rows above it.
+
+| Module | Subject | Imports |
+| --- | --- | --- |
+| `Witness/StageErasure` | Dropping private stages keeps every term, witness call and result in order | `Witness` |
+| `Machine` | Requests, grants, the machine state, its monad and the two basic steps | `Witness` |
+| `RuntimeValues` | Types, casts, equality, coercion and aggregates of runtime values | `Machine` |
+| `HostBoundary` | What crosses to the host: grants, typed replies, recorded and replayed witness calls, staged writes | `RuntimeValues` |
+| `NativeAdmission` | Which programs the model accepts | `Witness` |
+| `ReplayInputs` | From a tape to the complete native inputs, and the theorem that keeps the bindings | `HostBoundary`, `NativeAdmission` |
+| `Evaluator` | The mutual evaluator of terms and bodies with its environments | `HostBoundary` |
+| `Witness/Semantics` | `recordInvocation` and `replayInvocation`, no proof | `Evaluator`, `ReplayInputs` |
+| `RecordingRules`, `RecordingSafety` | Each step only appends to the tape. The same for the evaluator | `HostBoundary`. `Evaluator` |
+| `SuccessfulReplay/Relation`, `FailedReplay/Relation` | The two simulation relations and their rules | `RecordingRules`. The first one |
+| `OperationResults` | What follows the operands of an operator: no state change, stable result | `SuccessfulReplay/Relation` |
+| `ErasedProgram` | Lookups and checks give the same for the erased program | `Evaluator`, `OperationResults` |
+| `SuccessfulReplay/`, `FailedReplay/`: `WitnessCall`, `HelperCall`, `Term`, `Body`, `Evaluator` | One construct of the language each, then the induction. The same names in both folders | `Relation`, `ErasedProgram`. A failure file imports its success file where it uses it |
+| `Witness/RecordReplay` | An accepted recording and its replay agree | `Witness/Semantics`, both `Evaluator` |
+| `BoundaryExamples` | Runs with grants, refusals and failures | `Evaluator` |
+
+This departs from the cut with the fewest shared names, 78, which put unrelated lemmas together. A cut by subject shares about 125. They move to `Noctium.Witness.Semantics.Internal`, so no author sees them, and `internal-modules.json` admits one outside user, `Witness/RecordReplay`.
 
 ## Proposals for the other listed Lean files
 
