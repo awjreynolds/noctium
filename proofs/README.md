@@ -6,7 +6,9 @@ Run these commands from the repository root with the pinned Lean toolchain.
 lake build Proofs
 ```
 
-Lake checks 440 proof modules and their imports. To check [entry_disclosure_valid](PrivateClaim.lean), which checks the disclosure policy for the claim entrypoint, build its module.
+Lake checks 440 proof modules and their imports. [The registration tests](../tests/Verification.lean#L75) deliberately supply two unfinished proofs to check rejection. Lean reports two warnings for those tests.
+
+To check [entry_disclosure_valid](PrivateClaim.lean), which checks the disclosure policy for the claim entrypoint, build its module.
 
 ```sh
 lake build proofs.PrivateClaim
