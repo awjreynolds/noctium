@@ -201,7 +201,7 @@ impl ProjectAdapter for Fixture {
                         .unwrap(),
                 ))
             };
-            let bytes = synthetic_call_to(address);
+            let bytes = synthetic_call_to(address, self.preparations.get() as u8);
             (
                 PublicTransactionReference::from_bytes(
                     policy(),
@@ -211,7 +211,11 @@ impl ProjectAdapter for Fixture {
                 )
                 .unwrap()
                 .bound_view(),
-                'b',
+                if self.preparations.get() > 2 {
+                    'd'
+                } else {
+                    'b'
+                },
                 "12",
             )
         } else {
@@ -760,18 +764,33 @@ fn review_public_assertion_only() {
 
 #[test]
 fn review_terminal_outcome_is_not_an_open_attempt() {
-    let p = Project::new();
-    let chain = Fixture::new();
-    p.run(DEPLOY, &chain).unwrap();
-    chain
-        .inner
-        .unaccepted
-        .set(Some(|| Observation::FailedInPart));
-    assert!(p.run(CALL, &chain).is_err());
-    let state: serde_json::Value =
-        serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
-    assert!(state["project"]["record"]["pending"].is_null());
-    assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    let outcomes: [(fn() -> Observation, &str); 3] = [
+        (
+            || Observation::FailedInPart,
+            "Failed in part. Reconciliation required.",
+        ),
+        (
+            || Observation::Merged,
+            "Merged transaction. Reconciliation required.",
+        ),
+        (
+            || Observation::Superseded,
+            "State superseded. Reconciliation required.",
+        ),
+    ];
+    for (outcome, reason) in outcomes {
+        let p = Project::new();
+        let chain = Fixture::new();
+        p.run(DEPLOY, &chain).unwrap();
+        chain.inner.unaccepted.set(Some(outcome));
+        assert_eq!(p.run(CALL, &chain).err(), Some(reason));
+        let state: serde_json::Value =
+            serde_json::from_slice(&fs::read(p.0.join("journal/state.json")).unwrap()).unwrap();
+        assert!(state["project"]["record"]["pending"].is_null());
+        chain.inner.unaccepted.set(None);
+        assert_eq!(p.run(READ, &chain).err(), Some(reason));
+        assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    }
 }
 
 #[test]
@@ -811,6 +830,8 @@ fn review_terminal_with_verified_no_effect_releases_next_command() {
     chain.inner.unaccepted.set(None);
     p.run(READ, &chain).unwrap();
     assert_eq!(p.journal().revision("test").unwrap(), "r1");
+    p.run(CALL, &chain).unwrap();
+    assert_eq!(p.journal().revision("test").unwrap(), "r2");
 }
 
 fn structural_faults(value: &serde_json::Value, check: &mut dyn FnMut(serde_json::Value)) {

@@ -2705,14 +2705,14 @@ pub(crate) mod tests {
         }
     }
     fn synthetic_public_call_transaction() -> Vec<u8> {
-        synthetic_call_to(Default::default())
+        synthetic_call_to(Default::default(), 8)
     }
-    fn synthetic_call_to(address: ContractAddress) -> Vec<u8> {
+    fn synthetic_call_to(address: ContractAddress, seed: u8) -> Vec<u8> {
         use ledger::structure::{ContractCall, ProofVersioned};
         use onchain_runtime::{state::EntryPointBuf, transcript::Transcript};
         use transient_crypto::{curve::Fr, proofs::Proof};
 
-        let mut rng = StdRng::from_seed([8; 32]);
+        let mut rng = StdRng::from_seed([seed; 32]);
         let transcript = || {
             Sp::new(Transcript {
                 gas: Default::default(),
