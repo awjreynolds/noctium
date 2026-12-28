@@ -46,12 +46,6 @@ REFUSED = {
         "fn supply_inputs() { input_value(&input.ty, raw) }",
         {"plan-input-codec": 1},
     ),
-    "runtime/src/lib.rs": ("mod long_function_rule;\n", {}),
-    "runtime/src/long_function_rule.rs": (
-        "fn too_long() {\n" + "    let _ = 0;\n" * 99 + "}\n",
-        {"long-function": 1},
-    ),
-    "scripts/code_rules/long-functions.json": ("[]\n", {}),
     "runtime/src/localnet/bare_call.rs": (
         "async fn a() {\n    prepare_staged_transaction(&funded, own.native()).await?;\n"
         "    host.settle(migration, name, proved.native()).await?;\n"
@@ -1873,9 +1867,155 @@ class ReplayWithdrawals(unittest.TestCase):
         self.assertEqual(RUNS.relabelled(old, {**current, "rows": masked}), [])
 
 
-LIMIT_CASES = runpy.run_path(str(ROOT / "tests/code_rule_limit_cases.py"))
-KnownHits = LIMIT_CASES["KnownHits"]
-LongFunctionRule = LIMIT_CASES["LongFunctionRule"]
+class KnownHits(unittest.TestCase):
+    """The list of known hits can only get shorter."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.known = self.root / CHECK["KNOWN"]
+        self.known.parent.mkdir(parents=True)
+        self.report = CHECK["report"]
+        self.addCleanup(self.report.__globals__.__setitem__, "ROOT", ROOT)
+        self.report.__globals__["ROOT"] = self.root
+
+    def compare(self, hits: list, known: dict, update: bool = False) -> list[str]:
+        self.known.write_text(json.dumps(known))
+        return self.report(hits, update)
+
+    def hits(self, count: int) -> list:
+        return [TOOLS.Hit("comment", "a.py", line + 1, "# why") for line in range(count)]
+
+    def test_the_known_number_passes(self):
+        self.assertEqual(self.compare(self.hits(2), {"a.py": {"comment": 2}}), [])
+
+    def test_a_new_hit_is_shown_with_its_place(self):
+        lines = self.compare(self.hits(3), {"a.py": {"comment": 2}})
+        self.assertIn("a.py: comment 3, known 2.", lines[0])
+        self.assertEqual(lines[-1], "  a.py:3: # why")
+
+    def test_a_repaired_hit_must_leave_the_list(self):
+        lines = self.compare(self.hits(1), {"a.py": {"comment": 2}})
+        self.assertEqual(lines[0], "a.py: comment 1, known 2")
+
+    def test_update_lowers_a_count_and_drops_a_clean_file(self):
+        known = {"a.py": {"comment": 2, "excuse": 1}, "gone.py": {"comment": 1}}
+        self.assertEqual(self.compare(self.hits(1), known, True), [])
+        self.assertEqual(json.loads(self.known.read_text()), {"a.py": {"comment": 1}})
+
+    def test_update_never_raises_a_count_or_adds_a_file(self):
+        known = {"a.py": {"comment": 1}}
+        new = TOOLS.Hit("comment", "b.py", 1, "# why")
+        self.assertEqual(len(self.compare([*self.hits(2), new], known, True)), 5)
+        self.assertEqual(json.loads(self.known.read_text()), known)
+
+    def test_a_missing_list_fails_and_only_update_writes_it(self):
+        for update in (False, True):
+            self.assertIn("was missing", self.report(self.hits(1), update)[0])
+            self.assertEqual(self.known.is_file(), update)
+        self.assertEqual(json.loads(self.known.read_text()), {"a.py": {"comment": 1}})
+
+    def test_a_switched_off_file_keeps_failing_after_an_update(self):
+        text = f"// {SWITCH_OFF}\n\npub fn a() {{ b().unwrap(); }}\n"
+        name = "runtime/src/a.rs"
+        (self.root / name).parent.mkdir(parents=True)
+        (self.root / name).write_text(text)
+        for update in (True, False):
+            hits = CHECK["source_hits"](self.root, [name])
+            lines = self.compare(hits, {name: {"panic": 1}}, update)
+            self.assertIn(f"{name}: suppressed-check 1, known 0.", lines[0])
+
+    def test_the_list_may_not_grow_since_the_merge_base(self):
+        def git(*words: str) -> None:
+            identity = ["-c", "user.name=a", "-c", "user.email=a@example.invalid"]
+            command = ["git", *identity, *words]
+            subprocess.run(command, cwd=self.root, check=True, capture_output=True)
+
+        def raised(known: dict) -> list[str]:
+            self.known.write_text(json.dumps(known))
+            with contextlib.redirect_stdout(io.StringIO()) as shown:
+                found = CHECK["raised"](self.root, "main")
+            self.assertEqual("NOT COMPARED: the merge base" in shown.getvalue(), first)
+            return found
+
+        check = self.root / CHECK["CHECK"]
+        check.write_text('RULES = {\n    "comment": "a",\n    "excuse": "b",\n}\n')
+        git("init", "-b", "main")
+        git("add", ".")
+        git("commit", "-m", "a")
+        first = True
+        self.assertEqual(raised({"a.py": {"comment": 9}}), [])
+        first = False
+        rust = self.root / "scripts/bare-refusals.json"
+        rust.write_text('{"a.rs": {"count": 2, "reason": "needs keys"}}')
+        self.known.write_text('{"a.py": {"comment": 2}, "b.py": {"comment": 1}}')
+        git("add", ".")
+        git("commit", "-m", "b")
+        for known in (
+            {"a.py": {"comment": 2}, "b.py": {"comment": 1}},
+            {"c.py": {"comment": 3}},
+            {"a.py": {"comment": 1}},
+            {"a.py": {"comment": 2, "new-rule": 4}},
+        ):
+            with self.subTest(known):
+                self.assertEqual(raised(known), [])
+        grown = {"a.py": {"comment": 3, "excuse": 1}, "b.py": {"comment": 1}}
+        self.assertEqual(
+            [line.partition(": ")[2].partition(".")[0] for line in raised(grown)],
+            ["comment 4, 3 at the merge base", "excuse 1, 0 at the merge base"],
+        )
+        self.known.write_text("{}")
+        rust.write_text('{"a.rs": {"count": 1}, "b.rs": {"count": 1}}')
+        self.assertEqual(CHECK["raised"](self.root, "main"), [
+            "b.rs: 1 bare Rust refusals, 0 at the merge base."
+        ])
+        rust.write_text('{"a.rs": {"count": 3}}')
+        self.assertEqual(CHECK["raised"](self.root, "main"), [
+            "a.rs: 3 bare Rust refusals, 2 at the merge base."
+        ])
+        rust.write_text('{"a.rs": {"count": 1}}')
+        self.assertEqual(CHECK["raised"](self.root, "main"), [])
+        self.known.unlink()
+        self.assertEqual(CHECK["raised"](self.root, "main"), [])
+
+    def test_a_new_hit_makes_the_command_fail(self):
+        replaced = {
+            "source_files": lambda _: [],
+            "source_hits": lambda *_: self.hits(1),
+            "project_hits": lambda _: [],
+            "related_checks": None,
+            "relabelled_hits": lambda *_: [],
+            "raised": lambda *_: ["comment 2, 1 at the merge base"],
+        }
+        main = CHECK["main"]
+        saved = {name: main.__globals__[name] for name in replaced}
+        self.addCleanup(main.__globals__.update, saved)
+        self.addCleanup(setattr, sys, "argv", sys.argv)
+        main.__globals__.update(replaced)
+        sys.argv = ["check-code-rules.py"]
+        listed = '{"a.py": {"comment": 1}}'
+        for known, related, expected in (("{}", [], 1), (listed, [], 0), (listed, ["b"], 1)):
+            self.known.write_text(known)
+            main.__globals__["related_checks"] = lambda _, problems=related: problems
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(main(), expected)
+        main.__globals__["related_checks"] = lambda _: []
+        sys.argv = ["check-code-rules.py", "--base", "main"]
+        self.known.write_text(listed)
+        with contextlib.redirect_stderr(io.StringIO()) as shown:
+            self.assertEqual(main(), 1)
+        self.assertEqual(shown.getvalue(), "comment 2, 1 at the merge base\n")
+
+    def test_new_files_count_before_they_are_added_to_git(self):
+        subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)
+        (self.root / ".gitignore").write_text("ignored.py\n")
+        (self.root / "ignored.py").write_text("")
+        (self.root / "new.py").write_text("")
+        self.assertEqual(CHECK["source_files"](self.root), [".gitignore", "new.py"])
 
 
 if __name__ == "__main__":

@@ -331,6 +331,10 @@ impl DustFunding {
         clippy::too_many_arguments,
         reason = "Keep the signer, fee policy and proving inputs explicit across funding paths"
     )]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Keep dust selection, fee recalculation and balance convergence in one retry loop"
+    )]
     async fn fund_base_inner(
         &self,
         contract: &ProvedNativeIntent,

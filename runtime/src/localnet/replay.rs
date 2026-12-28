@@ -115,6 +115,10 @@ impl Node {
             transactions.into_iter().map(|(_, tx)| tx).collect(),
         ))
     }
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Keep transaction, cost, dust and expiry updates in block order on one cache"
+    )]
     fn apply_block(
         &self,
         cache: &mut ReplayCache,
@@ -245,6 +249,10 @@ impl Node {
         self.replay_to(&final_hash, &mut self.cache.borrow_mut(), None)
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Publish the tentative replay cache only after reaching the requested final hash"
+    )]
     pub(super) fn replay_to(
         &self,
         final_hash: &str,

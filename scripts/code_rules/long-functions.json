@@ -1,7 +1,0 @@
-[
-  "runtime/src/deployment_audit.rs#observe_record",
-  "runtime/src/funding.rs#fund_base_inner",
-  "runtime/src/inner_proofs.rs#load",
-  "runtime/src/localnet/replay.rs#apply_block",
-  "runtime/src/localnet/replay.rs#replay_to"
-]
