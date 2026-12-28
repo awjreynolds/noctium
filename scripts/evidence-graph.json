@@ -1109,6 +1109,13 @@
       "R6-i5",
       "R5"
     ],
+    "requires": [
+      "NOCTIUM_SDK_RESTART"
+    ],
+    "products": [
+      "rebuild",
+      "quotation"
+    ],
     "outputs": [],
     "overlap": []
   },

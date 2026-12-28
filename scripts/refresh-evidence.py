@@ -121,6 +121,18 @@ def sources(graph):
     return paths_digest(p for p in names if not paused(p) and (ROOT / p).is_file())
 
 
+def restart_source():
+    files = {}
+    for path in git("ls-files", "-z").split("\0"):
+        if path:
+            source = ROOT / path
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f"unqualified restart source: {path}")
+            files[path] = sha(source.read_bytes())
+    inventory = sha((json.dumps(files, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    return ":".join([git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}"), inventory])
+
+
 def fingerprint(node, source, upstream):
     return digest([os.environ.get("NOCTIUM_REFRESH_SESSION"), source, node, external_inputs(node),
                    {key: upstream[key] for key in node["after"]}])
@@ -442,11 +454,13 @@ def main():
     order = validate(graph, set(re.findall(r"^  (R[\w-]+)\)", DRIVER.read_text(), re.M)))
     helpers = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent / ".lake"
     if args.plan:
+        os.environ["NOCTIUM_SDK_RESTART"] = restart_source()
         print(f"Heavy slots available by disk: {heavy_slots(shutil.disk_usage(ROOT).free)}. Times are historical.")
         return schedule(graph, order, sources(graph), helpers, True)
     with exclusive():
         if changed():
             raise ValueError("start or resume from a clean local commit")
+        os.environ["NOCTIUM_SDK_RESTART"] = restart_source()
         return schedule(graph, order, sources(graph), helpers, False, overlap_of(graph))
 
 

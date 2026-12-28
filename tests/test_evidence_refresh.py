@@ -29,6 +29,31 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertEqual(command, ["capture", "private-report", "proof", "check-private-claim-audit",
                                    "--report", "--check-negatives", "--proof-profile-output-dir", "$work/private"])
 
+    def test_rebuild_uses_the_clean_restart_inventory_and_changes_its_key(self):
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+        rebuild = graph["R8-rebuild"]
+        self.assertEqual(rebuild["products"], ["rebuild", "quotation"])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source"
+            source.write_bytes(b"first")
+            replies = {("ls-files", "-z"): "source\0", ("rev-parse", "HEAD"): "1" * 40,
+                       ("rev-parse", "HEAD^{tree}"): "2" * 40}
+            with patch.dict(SCOPE, ROOT=root, git=lambda *args: replies[args]):
+                def key():
+                    value = RUN["restart_source"]()
+                    self.assertEqual(value.split(":")[:2], ["1" * 40, "2" * 40])
+                    with patch.dict(os.environ, NOCTIUM_SDK_RESTART=value):
+                        return RUN["fingerprint"](rebuild, "source", dict.fromkeys(rebuild["after"], "upstream"))
+
+                before = key()
+                source.write_bytes(b"second")
+                self.assertNotEqual(before, key())
+                source.unlink()
+                source.symlink_to("elsewhere")
+                with self.assertRaisesRegex(ValueError, "unqualified restart source"):
+                    key()
+
     def test_profile_overrides_stop_refresh_before_reading_the_graph(self):
         for name, value in (("CARGO_PROFILE_DEV_OPT_LEVEL", "0"), ("CARGO_PROFILE_TEST_OPT_LEVEL", "0"),
                             ("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_WASM_CODEGEN_UNITS", "4"),

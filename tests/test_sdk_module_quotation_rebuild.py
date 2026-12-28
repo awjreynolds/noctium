@@ -24,12 +24,38 @@ class ModuleQuotationRebuild(unittest.TestCase):
             path, "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d"))
         self.assertEqual({key: data[key] for key in QUOTATION}, QUOTATION)
         self.assertEqual(data["sourceInventorySha256"], REBUILD["QUOTATION_INVENTORY"])
-        self.assertEqual(data["registrySha256"], REBUILD["SDK"]["registry_pin"])
+        self.assertEqual(data["registrySha256"], "8824961be754eb33c005254a8bceb5774aed545e5ef5fa107b6fe26075b96275")
         self.assertEqual(len(data["emissionSha256"]), 27)
         self.assertEqual(data["moduleQuotation"]["sourceRoles"], [0, 6, 8])
         self.assertEqual(data["moduleQuotation"]["scopedSourceRoles"], 0)
         self.assertEqual(data["keyRegeneration"]["parametersSha256"], REBUILD["SRS"])
         self.assertIs(data["releaseApproved"], False)
+
+    def test_both_rebuilds_bind_the_restart_and_the_current_registry(self):
+        files = {"a": "b" * 64}
+        inventory = REBUILD["digest"](REBUILD["BUILD"]["canonical"](files))
+        restart = REBUILD["restart_identity"]("1" * 40 + ":" + "2" * 40 + ":" + inventory)
+        identity = dict(commit=restart[0], tree=restart[1], sha256=inventory, files=files)
+        for mode in (False, True):
+            check = REBUILD["check_source"]
+            check(identity, module_quotation=mode, restart=restart)
+            for edit in ({"commit": "3" * 40}, {"tree": "4" * 40}, {"files": {}},
+                         {"sha256": "5" * 64}, {"symlinks": {"link": "file"}}):
+                with self.subTest(edit=edit, mode=mode), self.assertRaises(ValueError):
+                    check({**identity, **edit}, module_quotation=mode, restart=restart)
+        first = dict(commit=restart[0], tree=restart[1], sourceInventorySha256=inventory,
+                     registrySha256=REBUILD["SDK"]["registry_pin"], keyRegeneration={"states": 2},
+                     releaseApproved=False, exportSha256={"model": "6" * 64})
+        second = dict(first, moduleQuotation={"operations": 4})
+        pair = REBUILD["check_pair"]
+        pair(first, second, restart)
+        for edit in ({"tree": "7" * 40}, {"registrySha256": "8" * 64}, {"releaseApproved": 0},
+                     {"exportSha256": {}}, {"keyRegeneration": None}, {"moduleQuotation": None}):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                pair(first, {**second, **edit}, restart)
+        for key in ("commit", "tree", "sourceInventorySha256", "registrySha256"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                pair({**first, key: "0"}, {**second, key: "0"}, restart)
 
     def test_fixed_tree_and_quotation_inventory(self):
         check = REBUILD["check_source"]

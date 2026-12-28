@@ -304,8 +304,10 @@ case "$step" in
     proof report-bounded-scalars --output-dir "$work/bounded"
     capture private-report proof check-private-claim-audit --report --check-negatives --proof-profile-output-dir "$work/private" ;;
   R8-rebuild)
-    capture rebuild proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
-    capture quotation proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --module-quotation ;;
+    capture rebuild proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" \
+      --restart "$NOCTIUM_SDK_RESTART"
+    capture quotation proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" \
+      --restart "$NOCTIUM_SDK_RESTART" --module-quotation --compare-rebuild "$work/rebuild" ;;
   R6-i4)
     python3 -B "$T/scalar_review.py"
     test -s "$1" ;;
