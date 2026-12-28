@@ -24,7 +24,7 @@ from code_rules.lean import all_file_hits
 from code_rules.promises import LIST, new_docs, promises
 from code_rules.records import finality_hits, record_hits
 from code_rules.run_records import merge_base, relabelled_hits, unmarked_hits
-from code_rules.source_size import RULE as OVERSIZED, grown_files, size_hits
+from code_rules.source_size import DIVIDED, PROGRAM as SIZES, raised_sizes, size_hits
 from code_rules.sources import ToolError, refuse_unread, switched_off_hits
 from code_rules.tools import output, project_hits, ruff_hits, shell_hits, syntax_hits
 
@@ -66,7 +66,7 @@ RULES = {
     "unmarked-record": "It does not say which run it was. Its program must write a time or commit.",
     "relabelled-record": "Do not edit the record of a run. Run it again, or withdraw the entry.",
     "unpublished-version": "Midnight did not publish this version. See midnight-releases.json.",
-    OVERSIZED: "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
+    "oversized-file": "An agent cannot load it in one read. Split it: docs/designs/source-file-size.md.",
 }
 Counts = dict[str, dict[str, int]]
 
@@ -119,7 +119,7 @@ def changes(found: Counts, known: Counts) -> tuple[list[tuple], list[tuple]]:
         now, before = found.get(path, {}), known.get(path, {})
         for rule in sorted(now.keys() | before.keys()):
             row = (path, rule, now.get(rule, 0), before.get(rule, 0))
-            if row[2] != row[3]:
+            if row[2] != row[3] or rule not in now:
                 (grown if row[2] > row[3] else shrunk).append(row)
     return grown, shrunk
 
@@ -221,7 +221,9 @@ def raised(root: Path, base: str) -> list[str]:
             limit = recorded.get(path, {}).get("count", 0)
             if entry["count"] > limit:
                 problems.append(f"{path}: {entry['count']} bare Rust refusals, {limit} at the merge base.")
-    problems += grown_files(json.loads(base_list), json.loads(now_list))
+    if output(["git", "ls-tree", "--name-only", start, "--", SIZES], root, (0,)):
+        divided = json.loads((root / DIVIDED).read_text()) if (root / DIVIDED).is_file() else {}
+        problems += raised_sizes(json.loads(base_list), json.loads(now_list), divided)
     return problems + [
         f"{KNOWN}: {rule} {now[rule]}, {before[rule]} at the merge base. The list may only shrink."
         for rule in sorted(now)

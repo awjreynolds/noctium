@@ -57,7 +57,7 @@
     "docs/development/caller-artifact-comparison.md": "e7c9808cbd54cb01e51751295d8c325576f3b3a69aaad0e9e4903ac9b11b5717",
     "docs/development/checkpoint-artifact-comparison.md": "9230a8be057ed65034420860e77eed442414d1e482ec519ddd734b20a4cf2a7f",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "02ec7d35b508301a8eeac13c318467f6ca8a7c1ab773acf13cf90d8b527a7dda",
+    "docs/development/code-rules.md": "64c41e4291dc877f8fb07c119d5efca3a69e469350a4d2d03f28c7f65e73667d",
     "docs/development/committed-returns.md": "633eac69ee45dda9cdd9bc8ea059d03e83d8af29e9a783eb0f5623032993448e",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "1771089bbfa8fb60324dfeb8fba1a2f4567a1facf91c9c7109f94c5f2a176b05",
@@ -2681,7 +2681,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "The list now also holds 79 oversized source files, and retired comparison checks changed it. Review the list.",
-      "digest": "e0e3da940b00f338d91a1add69155d95cd7a66055963b40ed9de7e9b6bdcfcdb"
+      "digest": "53a04d920317af9789bdb0339b71e5c69cc4b628ec28fb781f29420cbe263cec"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
