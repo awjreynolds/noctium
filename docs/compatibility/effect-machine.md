@@ -25,16 +25,16 @@ under onchain-vm/src. Lines 425–455 check stack depth before execution.
 | Fields | ops.rs | vm.rs | Operation and limits |
 | --- | --- | --- | --- |
 | 01 | 520 | 194–198, 481–485 | lt pops right then left, reads u64s and pushes a strong bit. |
-| 02 | 521 | 220–230, 487–491 | eq compares aligned cells. Two serialized cells over 64 bytes cause refusal. One over 64 gives false. Lean compares without a bound. |
+| 02 | 521 | 220–230, 487–491 | eq compares aligned cells. Two serialized cells over 64 bytes cause refusal. One over 64 gives false. |
 | 03 | 522 | 493–512 | type returns a strong byte. Cell, null and map give 0, 1 and 2. Arrays give 3 + 8 times length through 16. |
-| 04 | 523 | 513–533 | size returns a strong u64. Lean handles maps only. The VM also accepts arrays and bounded Merkle trees. |
-| 05 | 524 | 534–574 | new reads a byte. Lean handles 1 and 2 only. The VM takes the low three bits as kind, permits aliases, and also builds cells, arrays and trees. |
-| 09 | 528 | 285–313, 598–645 | log pops a value, decodes a version, kind and data or falls back to version 0 and Misc. Lean appends the raw node. See below. |
+| 04 | 523 | 513–533 | size returns a strong u64. Both handle maps and arrays. Only the VM handles bounded Merkle trees. |
+| 05 | 524 | 534–574 | new reads a byte. The low three bits select cell, null, map or array. The upper five bits give array length. Only the VM builds trees. |
+| 09 | 528 | 285–313, 598–645 | log pops a value, decodes a version, kind and data or falls back to version 0 and Misc. Lean tracks emitted versioned records. See below. |
 | 0b | 530 | 663–666 | pop drops the top value. |
 | 0c, 0d | 531–534 | 667–680 | popeq ignores the cached flag. Verify mode requires exact aligned equality and emits no read event (result_mode.rs 44–62). |
 | 0e, 0f | 535–542 | 165–192, 681–696 | addi and subi use checked u64 arithmetic with u32 immediates and return strong cells. |
 | 10, 11 | 543–546 | 698–718 | push gives weak or strong values. Lean decodes leaves and arrays of leaves only. |
-| 12 | 547 | 466–471, 1111–1125 | branch skips unless the cell contains one empty atom. Lean requires one limb. An unfinished skip fails the final state match. |
+| 12 | 547 | 466–471, 1111–1125 | branch skips unless the cell contains one empty atom. An unfinished skip fails the final state match. |
 | 18 | 553 | 755–782 | member pops a key above a map and pushes a strong bit. |
 | 19 | 554 | 784–839 | rem preserves container strength. Lean covers uncached maps. |
 | 30–3f, 40 | 556–557 | 840–853 | dup copies depth 0–15 including strength. Lean covers only swap depth 0, the adjacent pair. |
@@ -52,12 +52,30 @@ onchain-runtime/src/context.rs 859–870 and 981–987.
 At vm.rs 38–43, 305–312 and 598–645 the VM bounds the serialized node list twice.
 An input over 524,288 bytes gives LogBoundExceeded. If the decoded data exceeds
 1,024 bytes, the VM consumes the value and continues without appending an event.
-The [event theorem](../../proofs/EffectCallEffects.lean#L1418) uses unconditional
-append. Changing the model requires a relation between ledger serialization, source
-payloads and [eventNode](../../proofs/EffectCallState.lean#L42). A check on the raw
-payload length would measure the wrong object. The largest declared payload is
-578 bytes for shieldedReceive ([fields](../../Noctium/IR.lean#L1212)).
-The raw VM discrepancy alone shows no failure of a compiled entrypoint.
+The [event theorem](../../proofs/EffectCallEffects.lean#L1418) uses
+`event_fits` to prove append for every declared event kind and any payload limbs.
+[The checker](../../proofs/EffectCallExact.lean) checks the worst case by entrypoint
+name before accepting a call. The theorem gains no resource premise.
+
+For a byte atom of declared width n, the serialized maximum is n plus two
+flagged integers of width 1, 2 or 3 at the 32 and 4,096 transitions. Actual size
+uses the normalized significant bytes in the reversed 31-byte limbs, including
+the single-byte encoding for values below 32. A field has a one-byte alignment.
+Multiple atoms also encode both list lengths. See base-crypto/src/fab/serialize.rs
+20–58, 100–125, 172–200 and 282–362, and transient-crypto/src/fab.rs 486–505.
+Two stored hashes and the cell tag add 65 bytes. For the version 1 records tested
+here the array and two small header cells add another 336 bytes. These constants
+describe the emitted shape, not general graphs with shared nodes. The model
+does not decode arbitrary fallback logs, map data or malformed headers.
+
+The largest [declared payload](../../Noctium/IR.lean#L1212) is 578 bytes for
+shieldedReceive. Its data takes at most 647 bytes and the record at most 983.
+The whole-call fragment emits ledger eq for map emptiness on two eight-byte
+counts, at most ten serialized bytes each. `count_fits` proves this bound suffices.
+The other equality operation, popeq, has no 64-byte guard. A compiler probe
+comparing two private Bytes 128 inputs emitted five ZKIR test_eq rows and an
+assert, with no ledger eq. Source equality above 64 bytes therefore need not
+trigger a refusal. The declared event kinds offer no oversized payload.
 
 Gas above the supplied compute or read budget gives OutOfGas (vm.rs 392–412).
 The post-step height check rejects more than 65,536 entries (163, 1127–1129).
@@ -65,7 +83,7 @@ Neither is part of Lean execution.
 
 ## Replay on 28 December 2026
 
-The strict comparison fails. [The Rust driver](../../runtime/examples/effect_machine.rs)
+[The Rust driver](../../runtime/examples/effect_machine.rs)
 uses seed 197, runs Verify mode on an empty stack with pushes to construct the
 entering values, and writes each instruction through the pinned FieldRepr.
 [Lean](../../scripts/proofs/CompareEffectMachine.lean) calls decode and step via execute.
@@ -76,17 +94,18 @@ The VM never returns a partial stack on refusal.
 
 The 20,000 rounds contain 18 programs each, including invalid stacks, nested
 map and array updates, random instruction sequences, counter overflow and underflow.
-All 360,000 agreed. A version 1 event with 578 nonzero payload bytes also agreed.
-The full 360,006 cases took 36 seconds for Rust including incremental compilation and
+All 360,006 agreed, including a version 1 event with 578 nonzero payload bytes
+and the five cases below.
+The full 360,006 cases took 19 seconds for Rust on a warm build and
 12 seconds for Lean. The VM accepted 273,221 and refused 86,785.
 
-| Extra probe | Ledger | Lean |
+| Former disagreement | Ledger | Repaired Lean |
 | --- | --- | --- |
-| size on an array containing null | Strong u64 1 | Refusal |
-| new with byte 0 | Strong empty cell | Refusal |
-| branch 0 on a cell with no atoms | Empty stack | Refusal |
-| eq on two identical 80-byte cells | TooLongForEqual | Strong true |
-| log with 2,048 bytes of event data | Empty stack, no event | Empty stack, one event |
+| size on an array containing null | Strong u64 1 | Strong u64 1 |
+| new with byte 0 | Strong empty cell | Strong empty cell |
+| branch 0 on a cell with no atoms | Empty stack | Empty stack |
+| eq on two identical 80-byte cells | TooLongForEqual | Refusal |
+| log with 2,048 bytes of event data | Empty stack, no event | Empty stack, no event |
 
 Separate native probes observed OutOfGas at zero budget, StackOverflow on duplicating
 the top of a full stack and LogBoundExceeded on a pair of distinct 300,000 and 300,001
@@ -94,13 +113,14 @@ byte cells. The FAB serializer limits one atom to 524,287 bytes before VM entry
 (base-crypto/src/fab/serialize.rs 20–46). The log bound counts each distinct stored
 node's hash and data (storage-core/src/arena.rs 1897–1924).
 
-A repair for arbitrary programs needs more than extra opcode arms. It requires a
-canonical cell representation, serialization bounds and event projection. A narrower
-alternative needs an explicit operand and resource premise for checked calls, with a
-proof for every effect. For example, [fresh](../../proofs/EffectCallEffects.lean#L59)
-uses only selected tags, and the empty-map test at line 102 compares counts.
-The five counterexamples concern the model as a VM specification. No compiled
-source counterexample was established.
+The additional 24 programs agreed on 15 successes and nine refusals, including
+size on null and branch 0 on an empty stack (both refuse), new aliases, mixed
+equality widths and the adjacent log cutoffs. For nonzero bytes, 60 and 61 give
+serialized sizes 64 and 65. Payloads 955 and 956 separate append from omission.
+Payloads 523,881 and 523,882 separate omission from refusal. A separate set of
+547 generated cells agreed on all three sizes against Rust Serializable and the
+sum of hashes and data from serialize_to_node_list. The cases include tuples,
+fields, empty and normalized values and both flagged length transitions.
 
 ## ZKIR 4.0.0-rc.2
 
@@ -116,6 +136,4 @@ Lean caps widths at 248. The VM's excessive-width check starts at 255.
 The interval 249–254 lies outside the Lean decoder. No claim covers all ZKIR rows,
 preprocessing equivalence for arbitrary files, or proof verification.
 
-Run `bash scripts/proofs/replay-effect-calls.sh` for the R7-a check. The strict VM
-comparison reports all five differences and exits unsuccessfully. Do not use this
-branch as passing evidence.
+Run `bash scripts/proofs/replay-effect-calls.sh` for the R7-a check.
