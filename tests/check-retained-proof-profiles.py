@@ -69,7 +69,7 @@ def exercise(operation, directory, other, scratch):
     try:
         VERIFY["verify"](operation, directory, pair)
     except ValueError as error:
-        if str(changed) not in str(error):
+        if str(error) != f"{changed.relative_to(pair)} differs from reviewed evidence, repeat the source audit and review":
             raise
     else:
         raise AssertionError("accepted changed source")

@@ -245,7 +245,7 @@ fn revisions(repository: &Path) -> [String; 2] {
 
 fn committed_compiler_digest(repository: &Path) -> String {
     let found = Command::new("python3")
-        .args(["scripts/compiler_identity.py", "at", "HEAD"])
+        .args(["-I", "-B", "scripts/compiler_identity.py", "at", "HEAD"])
         .current_dir(repository)
         .output()
         .unwrap();
@@ -272,6 +272,22 @@ fn claim() -> (Json, Json) {
         "direction0": false, "direction1": true,
     });
     (state, inputs)
+}
+
+fn deployment_config(inputs: &Json) -> Json {
+    let arguments = json!({"root": inputs["root"], "campaign": inputs["campaign"]});
+    json!({"state": arguments, "inputs": inputs})
+}
+
+#[test]
+fn claim_constructor_arguments_are_distinct_from_initialized_state() {
+    let (state, inputs) = claim();
+    let config = deployment_config(&inputs);
+    assert_eq!(
+        config["state"],
+        json!({"root": state["acceptedRoot"], "campaign": state["campaignId"]})
+    );
+    assert_eq!(config["inputs"], inputs);
 }
 
 fn authority(compiled: &artifacts::VerifiedBundle, [commit, tree]: &[String; 2]) -> Vec<u8> {
@@ -378,7 +394,7 @@ fn deploy(audited: &Audit, compiled: &artifacts::VerifiedBundle) -> Deployed {
         }),
     );
     let manifest = text(&prepared, "manifestSha256");
-    let private = json!({"state": state, "inputs": inputs}).to_string();
+    let private = deployment_config(&inputs).to_string();
     let record = audited.work.join("deployment.json");
     let call = audited.run(
         "execute",

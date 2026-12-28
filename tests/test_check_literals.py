@@ -260,6 +260,36 @@ class Program(unittest.TestCase):
                 redirect_stdout(output), redirect_stderr(output):
             return CHECK["main"](), output.getvalue()
 
+    def test_before_recovery_defers_only_the_positive_deployment_replay(self):
+        driver = (ROOT / "scripts/evidence-steps.sh").read_text()
+        early = driver.split("  R6-i3)\n", 1)[1].split(";;", 1)[0]
+        final = driver.split("  R8-run-review)\n", 1)[1].split(";;", 1)[0]
+        self.assertEqual(early.strip(), "proof check-literals --before-host-recovery")
+        self.assertEqual(final.strip().splitlines()[0], "proof check-literals")
+        self.assertIn("R14", json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())["R8-run-review"]["after"])
+        name = "SDKDeploymentReplies"
+        self.assertIn(name, CHECK["CHECKERS"])
+        names = set(CHECK["CHECKERS"])
+        with mock.patch.dict(CHECK["main"].__globals__, CHECKERS=dict.fromkeys(names, ())):
+            self.codes[name] = 1
+            code, output = self.run_program("--before-host-recovery")
+            self.assertEqual(code, 0)
+            self.assertIn(name + " waits for R14", output)
+            self.assertEqual({n for n in names if "s " + n + ":" in output}, names - {name})
+            self.coverage.assert_called_once()
+            self.assumed.assert_called_once()
+            code, output = self.run_program()
+            self.assertEqual(code, 1)
+            self.assertEqual({n for n in names if "s " + n + ":" in output}, names)
+            self.codes["SDKScalarControl"] = 1
+            self.assertEqual(self.run_program("--before-host-recovery")[0], 1)
+            error = io.StringIO()
+            with mock.patch.object(sys, "argv", ["check-literals.py", "--before-host-recovery", name]), redirect_stderr(error):
+                with self.assertRaises(SystemExit) as stopped:
+                    CHECK["main"]()
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn("the pre-recovery pass requires the full checker inventory", error.getvalue())
+
     def test_it_passes_when_every_checker_passes_and_nothing_is_uncovered(self):
         code, output = self.run_program()
         self.assertEqual(code, 0)

@@ -45,6 +45,10 @@ def citations(text, collection, field, expected):
     return updated
 
 
+def summary():
+    return f"Verified {len(COIN_ROWS)} Compact and {len(REQUIRED_ROWS)} native coin citations"
+
+
 def promote(root):
     record = json.loads((root / RECORD).read_bytes(), object_pairs_hook=unique)
     current = json.loads((root / INPUTS).read_bytes(), object_pairs_hook=unique)
@@ -55,7 +59,7 @@ def promote(root):
     rows = citations(native.read_text(), "rows", "evidence", REQUIRED_ROWS)
     matrix.write_text(features)
     native.write_text(rows)
-    print(f"Verified {len(COIN_ROWS)} Compact and {len(REQUIRED_ROWS)} native coin citations")
+    print(summary())
 
 
 if __name__ == "__main__":

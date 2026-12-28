@@ -83,10 +83,10 @@ def lean(source):
     return '<pre class="lean"><code>' + TOKENS.sub(highlight, escape(source.strip())) + "</code></pre>"
 
 
-def home():
+def home(counts):
     circuit = (ROOT / "examples/BoundedScalars.lean").read_text().split("noctium_contract")[0]
     return Template((SITE / "home.html").read_text()).substitute(
-        ICONS, source=SOURCE, circuit=lean(circuit), lemma=lean((SITE / "FirstProof.lean").read_text()))
+        ICONS, accepted=counts["accepted"], source=SOURCE, circuit=lean(circuit), lemma=lean((SITE / "FirstProof.lean").read_text()))
 
 
 def guide():
@@ -109,7 +109,7 @@ def guide():
     return pages, commands
 
 
-def sources():
+def sources(counts=None):
     documents, commands = guide()
     diagnostics = (ROOT / "tests/guide-cases/diagnostics.md").read_text()
     pages = {}
@@ -121,8 +121,31 @@ def sources():
                     for line in body.splitlines() if f"run: {line}\n" in workflow)
     if documents:
         raise ValueError(f"guide page without a site page: {', '.join(documents)}")
-    pages["index"] = home()
+    if counts is None:
+        counts = native_counts()
+    pages["index"] = home(counts)
+    pages["guarantees"] = Template(pages["guarantees"]).substitute(counts)
     return pages, commands
+
+
+def qualified_counts(rows, waiting):
+    statuses = [row["status"] for row in rows]
+    if (len(rows) != 220 or len({row["id"] for row in rows}) != 220 or statuses.count("paused") != 1
+            or set(statuses) - {"accepted", "needs evidence", "needs implementation", "blocked", "paused"}):
+        raise ValueError("review native evidence counts on home and guarantees")
+    if "accepted" in statuses:
+        PENDING["require_current"](waiting, ["docs/compatibility/native-220.json"], "native register")
+    PENDING["check_credit"](waiting, rows, [])
+    return {"accepted": statuses.count("accepted"), "open": len(rows) - statuses.count("accepted") - 1, "paused": 1}
+
+
+PENDING = runpy.run_path(str(ROOT / "scripts/pending_evidence.py"))
+
+
+def native_counts():
+    doc = PENDING["read"](ROOT / PENDING["LIST"])
+    native = PENDING["read"](ROOT / "docs/compatibility/native-220.json")
+    return qualified_counts(native["rows"], PENDING["pending"](doc["pending"]))
 
 
 def register():
@@ -134,10 +157,6 @@ def register():
     rows = {row["id"]: row for row in matrix["features"]}
     if len(rows) != len(matrix["features"]):
         raise ValueError("duplicate capability")
-    native = json.loads((ROOT / "docs/compatibility/native-220.json").read_text())["rows"]
-    statuses = [row["status"] for row in native]
-    if len(native) != 220 or statuses.count("needs evidence") != 219 or statuses.count("paused") != 1:
-        raise ValueError("review native evidence counts on home and guarantees")
     return rows
 
 
@@ -245,8 +264,11 @@ def layout(name, body, ids, versions):
         results=results, rows=rows, source=SOURCE, body=body if name == "index" else article(name, body))
 
 
-def check_wording(name, html):
+def check_wording(name, html, counts=None):
     visible = unescape(re.sub("<[^>]+>", "", html))
+    if name in ("index.html", "guarantees/index.html"):
+        count = (native_counts() if counts is None else counts)["accepted"]
+        visible = visible.replace(f"The native register lists {count} of 220 rows with current evidence.", "", 1)
     if re.search(r"\b177\b", visible):
         raise ValueError(f"stale evidence count on {name}")
     if match := BANNED.search(visible):
@@ -314,13 +336,13 @@ def check_script(name, html):
             raise ValueError(f"text needs a script on {name}: {tag}")
 
 
-def validate(files, commands):
+def validate(files, commands, counts):
     for name in [*OLD_FILES, *(f"{page}/{file}" for page in OLD_PAGES for file in ("index.html", "index.md.txt"))]:
         if name not in files:
             raise ValueError(f"missing published address: {name}")
     for name, content in files.items():
         if name.endswith(".html"):
-            check_wording(name, content)
+            check_wording(name, content, counts)
             check_links(name, content, files)
             check_commands(name, content, commands)
             check_script(name, content)
@@ -351,10 +373,12 @@ def assets():
             for path in [*sorted((SITE / "assets").iterdir()), *PICTURES]}
 
 
-def render():
+def render(counts=None):
     if subprocess.check_output(["pandoc", "--version"], text=True).splitlines()[0] != "pandoc 3.9.0.2":
         raise ValueError("expected pandoc 3.9.0.2")
-    pages, commands = sources()
+    if counts is None:
+        counts = native_counts()
+    pages, commands = sources(counts)
     rows = register()
     claims_by_page = {name: claims(name, rows) for name in pages}
     selected = set().union(*claims_by_page.values())
@@ -379,7 +403,7 @@ def render():
     files["LICENSE.txt"] = (ROOT / "LICENSE").read_text()
     files["FirstProof.lean"] = (SITE / "FirstProof.lean").read_text()
     files["404.html"] = (SITE / "404.html").read_text()
-    validate(files, commands)
+    validate(files, commands, counts)
     return files
 
 
@@ -398,6 +422,8 @@ def digests(files):
 
 
 def build():
+    if (SITE / "native-counts.json").read_bytes() != (json.dumps(native_counts(), indent=2, sort_keys=True) + "\n").encode():
+        raise ValueError("site counts differ from qualified rows")
     files = render()
     reviewed = json.loads((SITE / "reviewed.json").read_text())
     for name, digest in digests(files).items():

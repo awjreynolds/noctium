@@ -21,7 +21,7 @@ SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
 OPERATION_PIN = "57b6725e3d80f997d0b2a622ac25ab7de9206917e5e478d4fb713148c0bd961f"
 # Captured from the checked operation declarations and accepted wrapper export.
-OPERATION_PROOF_EXPORT_PIN = "50e15f58ea8cf0bdbaf0cec48c5504fde94c258b24613962dc5b2012ec17d6ef"
+OPERATION_PROOF_EXPORT_PIN = "6718bc464adf3a7e733a182879418caf73f227cb6c10203b099e50218a4d4f5c"
 OPERATION_ROLE_PROPOSITION_SHA256 = {
     "operation-soundness": "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f",
     "operation-completeness": "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3",

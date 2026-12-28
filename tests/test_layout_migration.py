@@ -38,7 +38,7 @@ GOOD = json.dumps(json.loads(RAW) | {
 class RetainedRecordTests(unittest.TestCase):
     def test_retained_record(self):
         result = REPLAY["check_record"](RAW, REPLAY["PIN"])
-        self.assertEqual(result["heights"], ["4", "7", "10", "13", "16", "19", "23", "26", "29"])
+        self.assertEqual(result["heights"], ["5", "8", "11", "14", "17", "20", "23", "26", "29"])
         self.assertIs(result["liveLedgerRun"], False)
         self.assertIs(result["trial"], False)
         self.assertEqual(result["competingTransactions"], 5)

@@ -345,6 +345,7 @@ class Order(unittest.TestCase):
         for one, two, reason in (
                 ("R9c", "R9d-Confidential", "port 29944"), ("R9b", "R9d-Layout", "clean tree"),
                 ("R9d-Bounded", "R9d-Pairs", "port 39944"), ("R6-h", "R6-k", "cargo"),
+                ("R6-i5", "R9d-Confidential", "cargo"),
                 ("R6-processor", "R6-b", "runs alone"), ("R13c", "R6-b", "runs alone"),
                 ("R4", "R6-b", "runs alone"), ("R7-a", "R9d-Ticket-pair", "clean tree"),
                 ("R1a", "R6-h", "cargo"), ("R9d-Outcomes", "R9a", "clean tree"),

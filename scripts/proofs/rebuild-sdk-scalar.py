@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -104,7 +105,31 @@ def environment(work):
     return env
 
 
-def check_source(identity, *, module_quotation):
+def restart_identity(value):
+    require(re.fullmatch(r"[0-9a-f]{40}:[0-9a-f]{40}:[0-9a-f]{64}", value), "invalid restart identity")
+    return tuple(value.split(":"))
+
+
+def check_pair(first, second, restart):
+    commit, tree, inventory = restart
+    require(first.get("commit") == commit and first.get("tree") == tree
+            and first.get("sourceInventorySha256") == inventory
+            and first.get("registrySha256") == SDK["registry_pin"], "wrong restart or registry")
+    require("moduleQuotation" not in first and second.get("moduleQuotation")
+            and first.get("keyRegeneration") and first.get("releaseApproved") is False
+            and BUILD["canonical"](first) == BUILD["canonical"](
+                {name: value for name, value in second.items() if name != "moduleQuotation"}),
+            "cold rebuilds differ")
+
+
+def check_source(identity, *, module_quotation, restart=None):
+    if restart is not None:
+        commit, tree, inventory = restart
+        require(identity["commit"] == commit and identity["tree"] == tree, "different SDK commit or tree")
+        require(not identity.get("symlinks") and identity["sha256"] == inventory
+                and digest(BUILD["canonical"](identity["files"])) == inventory,
+                "different restart inventory")
+        return
     commit, tree = (QUOTATION_COMMIT, QUOTATION_TREE) if module_quotation else (COMMIT, TREE)
     require(identity["commit"] == commit and identity["tree"] == tree, "different SDK commit or tree")
     if module_quotation:
@@ -126,12 +151,13 @@ def emit_fixtures(work, env):
     command(["bash", "scripts/proofs/check-sdk-inventory.sh", work, work / "first"], source, env)
 
 
-def cold_lean(work, *, module_quotation=False):
+def cold_lean(work, *, module_quotation=False, restart=None):
     require(__debug__, "run with Python assertions enabled")
     require(not any(work.iterdir()), "cold build requires an empty working directory")
     source = work / "source"
-    identity = BUILD["archive"](QUOTATION_COMMIT if module_quotation else COMMIT, source)
-    check_source(identity, module_quotation=module_quotation)
+    commit = restart[0] if restart else (QUOTATION_COMMIT if module_quotation else COMMIT)
+    identity = BUILD["archive"](commit, source)
+    check_source(identity, module_quotation=module_quotation, restart=restart)
     for name in ("home", "tmp"):
         (work / name).mkdir()
     env = environment(work)
@@ -238,9 +264,9 @@ def compare_exports(exports, roles):
                 and exports[prefix + "proofs"] == pins["proofExportSha256"], f"different {role} export")
 
 
-def compare(work, earlier, identity, *, module_quotation=False):
+def compare(work, earlier, identity, *, module_quotation=False, restart=None):
     """Recheck earlier and regenerated reports against the verifier's pins."""
-    check_source(identity, module_quotation=module_quotation)
+    check_source(identity, module_quotation=module_quotation, restart=restart)
     extra = {"moduleQuotation": check_module_quotation(work)} if module_quotation else {}
     source = work / "source"
     for name, pin in identity["files"].items():
@@ -273,8 +299,14 @@ def main():
     parser.add_argument("--module-quotation", action="store_true",
                         help="rebuild fixed tree 02f45eba and check the generated ModuleLedger source roles")
     parser.add_argument("--srs", type=Path, help="also regenerate K9 key and reconstruct both states offline")
+    parser.add_argument("--restart")
+    parser.add_argument("--compare-rebuild", type=Path)
     args = parser.parse_args()
     try:
+        restart = restart_identity(args.restart) if args.restart is not None else None
+        require(not restart or args.srs, "restart needs K9 parameters")
+        require(bool(args.compare_rebuild) == bool(restart and args.module_quotation), "missing or extra first rebuild")
+        selection = {"restart": restart} if restart else {}
         reviewed_reports(args.report)
         VERIFY["checked"](args.report / "sdk-registry.json", SDK["registry_pin"])
         if args.srs:
@@ -283,11 +315,13 @@ def main():
         base.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=base, prefix="sdk-cold.") as directory:
             work = Path(directory)
-            identity = cold_lean(work, module_quotation=args.module_quotation)
+            identity = cold_lean(work, module_quotation=args.module_quotation, **selection)
             rebuild_profile(work)
             key = check_key(work, cold_key_test(work, args.srs)) if args.srs else None
-            result = compare(work, args.report, identity, module_quotation=args.module_quotation)
+            result = compare(work, args.report, identity, module_quotation=args.module_quotation, **selection)
             result["keyRegeneration"] = key
+            if args.compare_rebuild:
+                check_pair(json.loads(args.compare_rebuild.read_bytes()), result, restart)
         print(json.dumps(result, sort_keys=True, indent=2))
     except (AssertionError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         parser.error(str(error))

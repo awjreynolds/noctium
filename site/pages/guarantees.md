@@ -6,7 +6,7 @@ Noctium is a research preview. Most results cover one operation of one contract.
 
 Noctium keeps a [list of 220 rows](../../docs/compatibility/native-220.md). One row is one thing that a contract or its host can do on Midnight. For example, one row is "set a cell back to its default value". The row says what must work, what must be refused, and which test shows it.
 
-A row counts only when its tests ran for the present code and the present Midnight versions, and a second reader accepted the result. 0 of 220 rows count today. 219 rows wait for a refresh of their evidence. One row is paused.
+A row counts only when its tests ran for the present code and the present Midnight versions, and a second reader accepted the result. $accepted of 220 rows count today. $open rows wait for a refresh of their evidence. One row is paused.
 
 This does not mean that nothing works. It means that no result is recent enough to count. The code and the target changed after the earlier runs.
 

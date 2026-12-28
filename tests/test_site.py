@@ -38,6 +38,39 @@ class Site(unittest.TestCase):
         self.assertIn("NOCTIUM_OFFLINE=1 noctium prove-one build/noctium", pages["owner"])
         self.assertIn('export PATH="$HOME/noctium-macos-arm64/bin:$PATH"', start)
 
+    def test_counts_refuse_any_pending_accepted_evidence(self):
+        rows = [{"id": str(i), "status": "needs evidence"} for i in range(220)]
+        rows[0]["status"] = "paused"
+        rows[1].update(status="accepted", evidence=["citation"], result={"record": "receipt"})
+        self.assertEqual(SITE["qualified_counts"](rows, {}), {"accepted": 1, "paused": 1, "open": 218})
+        for path in ("citation", "receipt", "docs/compatibility/native-220.json", "docs/compatibility/native-220-replay.json"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "needs evidence from R12"):
+                SITE["qualified_counts"](rows, {path: {"step": "R12"}})
+        rows[1]["id"] = rows[0]["id"]
+        with self.assertRaisesRegex(ValueError, "review native evidence counts"):
+            SITE["qualified_counts"](rows, {})
+
+    def test_recorded_counts_must_match_the_register(self):
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder) / "site"
+            shutil.copytree(SITE["SITE"], site)
+            counts = SITE["native_counts"]()
+            (site / "native-counts.json").write_text(json.dumps({**counts, "accepted": counts["accepted"] + 1},
+                                                               indent=2, sort_keys=True) + "\n")
+            with patch.dict(SITE, SITE=site), self.assertRaisesRegex(ValueError, "site counts differ"):
+                BUILD()
+
+    def test_177_only_in_the_reviewed_current_sentence(self):
+        with patch.dict(SITE, native_counts=lambda: {"accepted": 177, "open": 42, "paused": 1}):
+            pages = SITE["render"]()
+            for name in ("index.html", "guarantees/index.html"):
+                page = pages[name]
+                self.assertIn("177 of 220", page)
+                for target, bad in ((name, page.replace("177 of 220", "177 of 2200 unrelated items")),
+                                    (name, page + page), (name, page + " 177 rows."), ("guide/index.html", page)):
+                    with self.subTest(name=name, target=target), self.assertRaisesRegex(ValueError, "stale evidence count"):
+                        SITE["check_wording"](target, bad)
+
     def test_guide(self):
         files = BUILD()
         text = {name: re.sub("<[^>]+>", "", html) for name, html in files.items() if name.endswith(".html")}
@@ -55,8 +88,9 @@ class Site(unittest.TestCase):
             self.assertIn("The compiler does not run this check today.", text[name])
         self.assertIn("One row is one thing that a contract or its host can do", text["guarantees/index.html"])
         for name in ("index.html", "guarantees/index.html"):
-            self.assertIn("0 of 220", text[name])
-            self.assertIn("refresh", text[name])
+            self.assertIn(f"{SITE['native_counts']()['accepted']} of 220", text[name])
+            self.assertIn("The native register lists ", text[name])
+            self.assertIn("of 220 rows with current evidence.", text[name])
         self.assertNotIn("Capability rows", text["index.html"])
         for key in SITE["claims"]("index", SITE["register"]()):
             self.assertNotIn(key, text["index.html"])
@@ -80,7 +114,7 @@ class Site(unittest.TestCase):
     def check_page_fault(self, fault, message, page="testing"):
         pages, commands = SITE["sources"]()
         pages[page] += "\n\n" + fault
-        with patch.dict(SITE, sources=lambda: (pages, commands)):
+        with patch.dict(SITE, sources=lambda counts: (pages, commands)):
             with self.assertRaisesRegex(ValueError, message):
                 BUILD()
 
@@ -134,7 +168,7 @@ class Site(unittest.TestCase):
         pages, commands = SITE["sources"]()
         pages["testing"] = pages["testing"].replace("noctium test\n", "noctium publish\n", 1)
         commands.add("noctium publish")
-        with patch.dict(SITE, sources=lambda: (pages, commands)):
+        with patch.dict(SITE, sources=lambda counts: (pages, commands)):
             with self.assertRaisesRegex(ValueError, "untested command change on testing"):
                 BUILD()
 
@@ -148,7 +182,7 @@ class Site(unittest.TestCase):
         pages, commands = SITE["sources"]()
         for name in ("start", "index"):
             changed = {**pages, name: pages[name].replace(SITE["NOTICE"], "") + "\n\n" + SITE["NOTICE"]}
-            with self.subTest(name), patch.dict(SITE, sources=lambda changed=changed: (changed, commands)):
+            with self.subTest(name), patch.dict(SITE, sources=lambda counts, changed=changed: (changed, commands)):
                 with self.assertRaisesRegex(ValueError, f"missing no-download notice before code on {name}"):
                     BUILD()
 
@@ -232,6 +266,38 @@ class Site(unittest.TestCase):
     def test_weight(self):
         self.check_file_fault("assets/glass-n.jpg", lambda data: data * 3, "heavy home page")
         self.check_page_fault("word " * 13000, "heavy page: testing/index.html")
+
+
+class SiteCountReview(unittest.TestCase):
+    def setUp(self):
+        import sys
+        with patch.object(sys, "path", [str(SITE["ROOT"] / "scripts"), *sys.path]):
+            import review_site_counts
+        self.review = review_site_counts
+        self.enterContext(patch.object(self.review.evidence, "check"))
+        self.enterContext(patch.dict(self.review.os.environ, NOCTIUM_REFRESH_SESSION="test",
+                                     NOCTIUM_WAIT_FOR_SITE_REVIEW="0"))
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_sentence_changes_need_review_on_each_count_page(self):
+        pages = SITE["render"]()
+        for name in ("index.html", "guarantees/index.html", "guarantees/index.md.txt"):
+            changed = pages | {name: pages[name] + "An extra sentence."}
+            with self.subTest(name), patch.dict(self.review.SITE, render=lambda *args: changed), \
+                    self.assertRaisesRegex(ValueError, "unreviewed site change"):
+                self.review.main(self.work)
+
+    def test_count_change_shows_the_reader_each_page(self):
+        old = json.loads((SITE["SITE"] / "native-counts.json").read_bytes())
+        new = dict(old, accepted=old["accepted"] + 1, open=old["open"] - 1)
+        with patch.dict(self.review.SITE, native_counts=lambda: new):
+            self.assertEqual(self.review.main(self.work), 78)
+        diff = (self.work / "review-pins/proposed.patch").read_text()
+        for name in ("index.html", "guarantees/index.html", "guarantees/index.md.txt"):
+            section = diff.split("+++ b/" + name + "\n")[-1].split("--- a/")[0]
+            self.assertIn("+++ b/" + name + "\n", diff)
+            self.assertIn(f'lists {old["accepted"]} of 220', section)
+            self.assertIn(f'lists {new["accepted"]} of 220', section)
 
 
 if __name__ == "__main__":

@@ -52,7 +52,8 @@ def missing_readers(root):
 
 def records(root):
     graph = read(root / GRAPH)
-    owners = {path: step for step, item in graph.items() for path in item["outputs"]}
+    owners = {path: step for step, item in graph.items() for path in item["outputs"] if step != "R16-pending" and path not in ("site/native-counts.json", "site/reviewed.json")}
+    owners.update(dict.fromkeys(graph.get("R12", {}).get("prepare", []), "R12"))
     for role, names in read(root / KEEP).items():
         if role != "local only":
             for name in names:
@@ -115,8 +116,9 @@ def check_reviewed_records(root, reviewed, missing):
             require_current(missing, theorem_references((root / name).read_text(), missing), name)
 
 
-def references(root, page, waiting):
-    text = (root / page).read_text()
+def references(root, page, waiting, text=None):
+    if text is None:
+        text = (root / page).read_text()
     names = theorem_references(text, waiting)
     for link in re.findall(r"\]\(([^)# ]+)", text):
         if ":" not in link:
@@ -135,12 +137,19 @@ def notice(page):
             f"The [open list]({link}) names each one.")
 
 
-def check_pages(root, pages, waiting):
+def page_notice(root, page, waiting, text):
+    steps = {waiting[name]["step"] for name in references(root, page, waiting, text)}
+    if page in waiting:
+        steps.add(waiting[page]["step"])
+    return notice(page) if steps else ""
+
+
+def check_pages(root, pages, waiting, proposed=None):
     for page in pages:
-        open_results = page in waiting or bool(references(root, page, waiting))
-        lines = (root / page).read_text().splitlines()
-        markers = [line for line in lines if line.startswith((NOTICE, "> Current qualification"))]
-        if markers != ([notice(page)] if open_results else []):
+        text = proposed[page].decode() if proposed and page in proposed else (root / page).read_text()
+        expected = page_notice(root, page, waiting, text)
+        markers = [line for line in text.splitlines() if line.startswith((NOTICE, "> Current qualification"))]
+        if markers != ([expected] if expected else []):
             raise ValueError(f"{page}: missing or stale evidence notice")
 
 
@@ -154,13 +163,18 @@ def check_credit(waiting, rows, gates):
 
 
 def check(root, base=None):
-    doc = read(root / LIST)
+    return check_table(root, read(root / LIST), base)
+
+
+def check_table(root, doc, base=None, *, proposed=None):
     if set(doc) != {"sources", "reviewed", "pending"} or doc["sources"] != source_digest(root, "HEAD"):
         raise ValueError("review the evidence inventory for the changed sources")
     graph, owners = records(root)
     missing = missing_readers(root)
     hashes = {name: digest(missing[name].encode() if name in missing else (root / name).read_bytes())
               for name in owners}
+    if proposed:
+        hashes.update({name: digest(raw) for name, raw in proposed.items()})
     if credited := missing.keys() & doc["reviewed"].keys():
         raise ValueError(f"unchecked theorem marked current: {sorted(credited)}")
     waiting = partition(owners, graph, hashes, doc["reviewed"], doc["pending"])
@@ -173,7 +187,7 @@ def check(root, base=None):
             growth(pending(previous["pending"]), waiting, source_digest(root, base) == doc["sources"])
     check_credit(waiting, read(root / "docs/compatibility/native-220.json")["rows"],
                  read(root / "docs/development/sdk-gate-records.json")["records"])
-    check_pages(root, read(root / KEEP)["page"], waiting)
+    check_pages(root, read(root / KEEP)["page"], waiting, proposed)
     return waiting
 
 

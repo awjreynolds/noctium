@@ -18,7 +18,8 @@ def assignments(groups, graph):
     paths = [path for names in groups.values() for path in names]
     if len(paths) != 1336 or len(set(paths)) != len(paths):
         raise ValueError("expected 1336 distinct KEEP entries")
-    owners = {path: name for name, step in graph.items() for path in step["outputs"]}
+    owners = {path: name for name, step in graph.items() for path in step["outputs"] if name != "R16-pending"}
+    owners.update(dict.fromkeys(graph.get("R12", {}).get("prepare", []), "R12"))
     for path in groups["port"]:
         if path not in owners:
             raise ValueError(f"missing refresh owner for {path}")

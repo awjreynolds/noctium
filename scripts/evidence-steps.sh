@@ -303,10 +303,15 @@ case "$step" in
       --call "$work/sdk-pair-witness-call.json" ;;
   R6-i5)
     proof report-bounded-scalars --output-dir "$work/bounded"
-    proof check-private-claim-audit --proof-profile-output-dir "$work/private" ;;
+    capture private-report proof check-private-claim-audit --report --check-negatives --proof-profile-output-dir "$work/private" ;;
   R8-rebuild)
-    capture rebuild proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS"
-    capture quotation proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" --module-quotation ;;
+    capture rebuild proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" \
+      --restart "$NOCTIUM_SDK_RESTART"
+    capture quotation proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" \
+      --restart "$NOCTIUM_SDK_RESTART" --module-quotation --compare-rebuild "$work/rebuild"
+    python3 -B scripts/review_scalar_records.py "$step" "$work"
+    record_pins write sdk-rebuild
+    cmp "$work/approved-pins.json" "scripts/record-pins/sdk-rebuild.json" ;;
   R6-i4)
     python3 -B "$T/scalar_review.py"
     test -s "$1" ;;
@@ -316,9 +321,16 @@ case "$step" in
       exit 1
     fi
     proof check-sdk-source-pins ;;
+  R8-write)
+    NOCTIUM_SCALAR_EDITION="$work/edition" bash "$P/replay-sdk-scalar.sh" "$work/report" > "$work/measurement" || { cat "$work/measurement"; exit 1; }
+    cat "$work/measurement"
+    python3 -B scripts/review_scalar_records.py "$step" "$work"
+    record_pins write sdk-edition
+    cmp "$work/approved-pins.json" "scripts/record-pins/sdk-edition.json" ;;
   R8)
     [[ -z "${NOCTIUM_SCALAR_EDITION:-}" ]] || { echo "R8 cannot write a scalar edition" >&2; exit 1; }
     traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"
+    printf '%s  %s\n' 5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d "$D/sdk-module-rebuild-2026-12-18.json" | shasum -a 256 --check
     python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
   R9d-ScalarWitness)
     require_input CHROME
@@ -357,18 +369,15 @@ case "$step" in
   R9d-All)
     proof replay-sdk-hosts --host rust --host node --archive "$SDK_ARCHIVE" ;;
   R6-i3)
-    proof check-literals ;;
+    proof check-literals --before-host-recovery ;;
   R9d-deployment)
-    require_input CLAIM_AUTHORITY_DIR CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE CLAIM_HELPER
-    cargo +1.100.0 build --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features localnet --example claim_initialization
-    initializer="$CARGO_TARGET_DIR/debug/examples/claim_initialization"
-    python3 -B tests/check-claim-initialization.py "$initializer" "$CLAIM_CANDIDATE/artifacts/PrivateClaim.claim.impact.json"
+    require_input CLAIM_AUTHORITY_DIR CLAIM_AUTHORITY_SHA256 CLAIM_CANDIDATE
     printf '%s  %s\n' \
       7dd51aa6d0248da9d07126afaa335aa7df92bffc6d9d72c84c57651f253f8bd4 "$helpers/batch19/claim-ledger.py" \
       62d123a5a818d75b121bff3c804114691f5ab8701b139b82f2be8ed6032312c3 "$helpers/batch19/machine-paths.py" | shasum -a 256 --check
     measure 'PRIVATE CLAIM RUN COMPLETE' python3 -B "$P/run-private-claim.py" "$PWD" "$work/run" \
-      --helpers "$helpers/batch19" --initializer "$initializer" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
-      --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP" --helper "$CLAIM_HELPER"
+      --helpers "$helpers/batch19" --authority-sha256 "$CLAIM_AUTHORITY_SHA256" \
+      --authority "$CLAIM_AUTHORITY_DIR" --candidate "$CLAIM_CANDIDATE" --zkir "$PWD/build/zkir" --parameters "$MIDNIGHT_PP"
     cp "$work/run/records/private-claim-current.json" "$work/run/records/private-claim-restored.json" tests/
     cp "$work/run/audit/audit.json" "$work/run/execution/deployment.json" "$work/run/public/native-toolchain.json" "$work/run/public/specification.json" tests/deployment57-public/
     cp "$work/run/material/native-bundle/manifest.json" tests/fixtures/claim-manifests/deployment.json
@@ -376,10 +385,15 @@ case "$step" in
     python3 -B tests/check-private-claim-current.py --raw "$work/run"
     python3 -B tests/check-private-claim-restored.py --raw "$work/run" ;;
   R9d-Private-claim)
-    capture offline proof replay-private-claim-hosts --raw "$work/../R9d-deployment.current/run" --mode rust ;;
+    capture offline proof replay-private-claim-hosts --raw "$work/../R9d-deployment.current/run" --mode rust
+    python3 -B scripts/review_claim_workload.py "$work"
+    proof check-native-workload-evidence ;;
   R9d-receipts)
     require_input CLAIM_RUST CLAIM_RUST_SHA256 CLAIM_AUDITOR CLAIM_AUDITOR_SHA256
-    args=(--raw "$work/../R9d-deployment.current/run" --funding-cache "$MIDNIGHT_PP" --execute --host rust --drop-call-submit
+    state=$(cd "$work/.." && pwd -P)
+    deployment=$(cd "$state/R9d-deployment.current" && pwd -P)
+    [[ "${deployment%/*}" == "$state" && "${deployment##*/}" == R9d-deployment.* ]] || { echo "expected a sibling deployment run" >&2; exit 1; }
+    args=(--raw "$deployment/run" --funding-cache "$MIDNIGHT_PP" --execute --host rust --drop-call-submit
           --auditor "$CLAIM_AUDITOR" --auditor-sha256 "$CLAIM_AUDITOR_SHA256" --rust-binary "$CLAIM_RUST" --rust-binary-sha256 "$CLAIM_RUST_SHA256")
     capture recovery proof replay-private-claim-receipts "${args[@]}"
     capture suffix proof replay-private-claim-receipts "${args[@]}" --verified-public-suffix
@@ -392,7 +406,7 @@ case "$step" in
     python3 -B tests/check-private-claim-current.py --raw "$work/../R9d-deployment.current/run"
     python3 -B tests/check-private-claim-restored.py --raw "$work/../R9d-deployment.current/run" ;;
   R6-a)
-    bash "$P/replay-foundation-source-profile.sh" source-v1 --bounded-completeness-output "$work/completeness" ;;
+    NOCTIUM_FOUNDATION_WORK="$work" bash "$P/replay-foundation-source-profile.sh" source-v1 --bounded-completeness-output "$work/completeness" ;;
   R6-R6d-mint)
     "$compiler" compile examples/openzeppelin/ConfidentialToken.lean --target "$target" --emit ledger --emit witness --output "$work/mint"
     capture case proof replay-confidential-token-mint-case
@@ -414,7 +428,7 @@ case "$step" in
     cmp "$SDK_LINUX_BUILD" "$D/sdk-scalar-builders/linux.json"
     cmp "$SDK_MACOS_BUILD" "$D/sdk-scalar-builders/macos.json" ;;
   R11)
-    measure "Verified 20 Compact and 17 native coin citations" python3 -B scripts/localnet10/coin_citations.py
+    measure "^Verified 20 Compact and 18 native coin citations$" python3 -B scripts/localnet10/coin_citations.py
     measure 'Validated Compact capability register:' python3 -B scripts/check-compact-capability-register.py --update
     python3 -B scripts/check-compact-capability-register.py
     python3 -B scripts/check-zkir-overloads.py
@@ -456,6 +470,7 @@ case "$step" in
     measure 'ok [0-9]+ - the Chrome run recovered one lost answer' node --test --test-reporter=tap sdk/web/tests/fresh-reply.test.mjs
     python3 -B scripts/localnet/check-host-recovery.py ;;
   R8-run-review)
+    proof check-literals
     report="$work/../R8.current/report"
     python3 -B "$T/check-scalar-runs.py" "$report"
     proof sdk-operation-coverage "$report" --policy sdk-development-v1
@@ -464,11 +479,13 @@ case "$step" in
     python3 -B scripts/run-native-checks.py --update
     python3 -B scripts/run-native-checks.py ;;
   R15)
+    revision=$(git rev-parse HEAD)
+    export NATIVE220_STATE="$work/matrix"
     replay run --min-free 60
-    require_input NATIVE_REVIEWS
-    test -s "$NATIVE_REVIEWS" ;;
+    python3 -B scripts/review_native_rows.py "$work" "$revision" ;;
   R12)
-    replay rebind --min-free 60 --reviews "$NATIVE_REVIEWS"
+    export NATIVE220_STATE="$work/matrix"
+    replay rebind --min-free 60 --reviews "$work/reviews.tsv" --blockers "$work/blockers.json"
     python3 -B scripts/check-native-220.py --write-summary
     python3 -B scripts/check-native-220.py ;;
   R13)
@@ -477,6 +494,11 @@ case "$step" in
     python3 -B scripts/release/release_manifest.py compare "$work/release" "$RELEASE_SECOND_BUILD"
     cp "$work/release/manifest.json" "$work/release/builder.json" "$D/release-manifest/"
     python3 -B scripts/release/release_manifest.py check "$D/release-manifest/manifest.json" ;;
+  R16-pending)
+    python3 -B scripts/reconcile_pending.py "$work" ;;
+  R16-site)
+    python3 -B scripts/check-native-220.py
+    python3 -B scripts/review_site_counts.py "$work" ;;
   R16-review)
     python3 -B scripts/review-evidence.py "$work" "${KEEP_REVIEW:-}" ;;
   R16-quick)

@@ -200,6 +200,8 @@ class Board:
         self.overlap = overlap
         self.running, self.crossed, self.faults = {}, {}, {}
         self.proof_steps = {}
+        self.writer_passes = {}
+        self.native_review = None
         self.head = None
 
     def start(self, name, node, head):

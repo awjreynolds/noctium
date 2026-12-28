@@ -10,10 +10,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import review_native_rows as review
+
+REPLAY = review.REPLAY
 RUN = runpy.run_path(str(ROOT / "scripts/refresh-evidence.py"))
 SCOPE = RUN["schedule"].__globals__
 
@@ -22,7 +26,369 @@ def node(*after, **options):
     return {"after": list(after), "outputs": []} | options
 
 
+class NativeReview(unittest.TestCase):
+    def test_timeout_only_opens_independent_reconciliation(self):
+        graph = {"R15": node(), "R12": node("R15"), "R13": dict(node("R12"), not_run="decision"),
+                 "R16-pending": node("R13", "R12"), "R16-site": node("R16-pending"),
+                 "R16-review": node("R16-site"), "R16-quick": node("R16-site")}
+        for status, message, pending in (("REVIEW", "native review timeout: log", True),
+                                         ("REVIEW", "missing", False), ("FAILED", "native review timeout: log", False)):
+            with self.subTest(status=status, message=message), tempfile.TemporaryDirectory() as tmp:
+                scheduler = RUN["Refresh"](graph, graph, "source", Path(tmp), False, None)
+                scheduler.settle("R15", (status, message, 10))
+                scheduler.upstream["R15"] = "key"
+                scheduler.advance()
+                self.assertEqual(scheduler.results["R12"][:2], ("BLOCKED", "R15"))
+                self.assertEqual("R16-pending" in scheduler.ready, pending)
+                self.assertEqual("R15" in scheduler.still_open["R16-quick"], pending)
+                self.assertFalse(scheduler.board.writer_passes)
+
+    def test_completed_r15_requires_new_rebind_even_with_matching_checkpoint(self):
+        graph = {"R15": node(), "R12": node("R15", requires=["NATIVE_REVIEWS"])}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NATIVE_REVIEWS=tmp + "/review"):
+            path = Path(tmp) / "review"
+            path.write_bytes(b"reader bytes")
+            scheduler = RUN["Refresh"](graph, graph, "source", Path(tmp), False, None)
+            scheduler.settle("R15", ("PASS", "log", 10))
+            scheduler.upstream["R15"] = "key"
+            key = RUN["fingerprint"](graph["R12"], "source", scheduler.upstream)
+            folder = Path(tmp) / "R12.old"
+            folder.mkdir()
+            (Path(tmp) / "R12.current").symlink_to(folder.name)
+            (folder / "step.log").write_bytes(b"completed R12\n")
+            checkpoint = Path(tmp) / "R12.json"
+            RUN["save"](checkpoint, dict(inputs=key, outputs=RUN["paths_digest"]([]),
+                                         log="R12.old/step.log", sha256=review.digest(folder / "step.log")))
+            with patch.dict(SCOPE, STATE=Path(tmp)):
+                self.assertEqual(RUN["reason"](checkpoint, key, RUN["paths_digest"]([])), "")
+                scheduler.advance()
+            self.assertEqual(scheduler.ready, {"R12": key})
+            self.assertNotIn("R12", scheduler.results)
+
+    def test_native_review_needs_complete_tsv_for_this_request(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NATIVE_REVIEWS=tmp + "/rows",
+                NOCTIUM_WAIT_FOR_NATIVE_REVIEW="0"):
+            work = Path(tmp)
+            path = work / "rows"
+            marker = work / "rows.complete"
+            snapshot = work / "review-pins/request.json"
+            expected = dict(revision="a" * 40, eligible=["row"], run=work.name, session="new", rows={"row": "pin"})
+            path.write_text("first row\n")
+            with patch.object(review, "request", return_value=expected), \
+                    patch.dict(REPLAY, load_reviews=lambda *args: {"row": {}}) as replay:
+                with patch.dict(replay, load_reviews=lambda *args: self.fail("read incomplete or stale TSV")):
+                    self.assertEqual(review.main(work, "head"), 78)
+                    pin = review.digest(snapshot)
+                    for request, rows in (("0" * 64, review.digest(path)), (pin, "0" * 64), (pin, "")):
+                        marker.write_text(f"{request} {rows}\n")
+                        self.assertEqual(review.main(work, "head"), 78)
+                    self.assertFalse((work / "reviews.sha256").exists())
+                path.write_text("first row\nsecond row\n")
+                marker.write_text(f"{pin} {review.digest(path)}\n")
+                self.assertEqual(review.main(work, "head"), 0)
+                self.assertEqual((work / "reviews.sha256").read_text().strip(), review.digest(path))
+
+    def test_native_review_deadline_is_closed(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(review.time, "monotonic", return_value=5):
+            path = Path(tmp) / "decision"
+            path.touch()
+            (Path(tmp) / "decision.complete").write_text(f"{'a' * 64} {review.digest(path)}\n")
+            self.assertFalse(review.wait_for(path, "a" * 64, 5))
+            self.assertTrue(review.wait_for(path, "a" * 64, 6))
+
+    def test_wait_expires_without_approval(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NATIVE_REVIEWS=tmp + "/missing",
+                NOCTIUM_WAIT_FOR_NATIVE_REVIEW="1"), patch.object(review, "request", return_value={}), \
+                patch.object(review.time, "monotonic", side_effect=[0, 14400]), \
+                patch.object(review.time, "sleep", side_effect=AssertionError("wait exceeded four hours")), \
+                patch("sys.stdout", new_callable=io.StringIO) as out:
+            work = Path(tmp)
+            self.assertEqual(review.main(work, "head"), 78)
+            self.assertEqual(out.getvalue().splitlines()[-1], review.TIMEOUT)
+            self.assertFalse((work / "reviews.sha256").exists())
+
+    def test_tsv_must_match_eligible_rows_and_replay_commit(self):
+        inventory = REPLAY["Inventory"]()
+        key = next(k for k, e in inventory.rows.items() if REPLAY["needs_reader"](e["row"]) and e["row"]["status"] != "paused")
+        expected = dict(revision="a" * 40, eligible=[key])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "review"
+            header = "\t".join(REPLAY["REVIEW_FIELDS"]) + "\n"
+            path.write_text(header)
+            with self.assertRaisesRegex(ValueError, "expected reviewed open rows"):
+                review.approved(path, expected, review.digest(path))
+            path.write_text(header + "\t".join([key, expected["revision"], "reader", "success", "boundary", "work"]) + "\n")
+            self.assertEqual(review.approved(path, expected, review.digest(path)), review.digest(path))
+            with self.assertRaisesRegex(ValueError, "expected reviewed open rows"):
+                review.approved(path, dict(expected, eligible=[]), review.digest(path))
+            with self.assertRaisesRegex(REPLAY["ReplayError"], "was read at"):
+                review.approved(path, dict(expected, revision="b" * 40), review.digest(path))
+
+    def test_rebind_rejects_a_changed_tsv_or_head(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NATIVE_REVIEWS=tmp + "/review"):
+            work = Path(tmp)
+            path = work / "review"
+            path.write_bytes(b"original")
+            board = RUN["Board"]()
+            head = RUN["git"]("rev-parse", "HEAD")
+            for revision, pin in (("different", review.digest(path)), (head, "wrong")):
+                board.native_review = revision, pin
+                with self.assertRaisesRegex(ValueError, "differs from this round"):
+                    RUN["reviewed_rows"](board, work)
+            board.native_review = head, review.digest(path)
+            RUN["reviewed_rows"](board, work)
+            self.assertEqual((work / "reviews.tsv").read_bytes(), path.read_bytes())
+
+    def test_held_sources_and_dependencies_do_not_count_as_only_r10(self):
+        rows = {key: dict(record=key, row=dict(dependencies=deps, path="production",
+                evidence=["source"], result={"files": {}})) for key, deps in
+                (("one", []), ("held", []), ("child", ["held"]), ("unread", []), ("paused", []))}
+        inventory = SimpleNamespace(rows=rows, records={k: {"sharedInputs": {}} for k in rows})
+        states = {k: dict(state=REPLAY["receipts"].REPLAYED) for k in rows}
+        states["paused"]["state"] = "paused"
+        states["unread"]["awaitsReader"] = True
+        outcomes = {k: dict(reads={}) for k in rows}
+        outcomes["held"]["reads"]["file"] = "digest"
+        table = REPLAY["row_blockers"](inventory, states, outcomes, {"file": {}}, ["R10"])
+        self.assertEqual(table["onlyR10"], 1)
+        self.assertEqual(table["rows"]["child"], ["R10", "pending: file"])
+        self.assertEqual(table["rows"]["unread"], ["R10", "awaits reader"])
+        self.assertEqual(table["rows"]["paused"], ["paused"])
+        self.assertFalse(any(map(REPLAY["is_accepted"], states.values())))
+
+
+class ClaimBuild(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.scope = runpy.run_path(str(ROOT / "scripts/proofs/run-private-claim.py"))["Run"].prepare.__globals__
+        self.foreign = root / "foreign"
+        self.foreign.write_bytes(b"program from another commit")
+        self.enterContext(patch.dict(os.environ, CLAIM_HELPER=str(self.foreign), CARGO_TARGET_DIR=str(root / "old")))
+        (root / "bls_midnight_2p9").write_bytes(b"parameters")
+        (root / "build-manifest.json").write_text('{"binary": "zkir"}')
+        options = SimpleNamespace(checkout=root, run=root / "run", parameters=root, zkir=root,
+                                  candidate=root, helper=self.foreign, initializer=self.foreign)
+        self.run_claim = self.scope["Run"](options)
+        self.head = "a" * 40
+        self.enterContext(patch.dict(self.scope, git=lambda root, command, *args:
+                                     "" if command == "status" else self.head))
+        self.enterContext(patch.object(subprocess, "run", side_effect=self.command))
+        self.checked = None
+        self.built = []
+        self.move_head = False
+
+    def command(self, args, cwd, check, **kwargs):
+        self.assertTrue(check)
+        if "tests/check-claim-initialization.py" in args:
+            self.checked = Path(args[-2]).read_bytes()
+        if args[0] == "cargo":
+            self.assertEqual(cwd, self.run_claim.checkout)
+            target = Path(kwargs["env"]["CARGO_TARGET_DIR"])
+            self.assertEqual(target.parent, cwd / "runtime/target")
+            self.assertEqual(list(target.iterdir()), [])
+            self.built = args
+            for index, arg in enumerate(args):
+                if arg == "--example":
+                    path = target / "debug/examples" / args[index + 1]
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(path.name.encode())
+            if self.move_head:
+                self.head = "b" * 40
+
+    def test_deployment_records_only_its_own_build(self):
+        self.run_claim.prepare()
+        record = json.loads((self.run_claim.public / "helper-provenance.json").read_bytes())
+        self.assertEqual(self.run_claim.helper.read_bytes(), b"audit_claim_deployment")
+        self.assertEqual(self.checked, b"claim_initialization")
+        self.assertEqual(record["runtimeSourceCommit"], self.head)
+        self.assertEqual(record["helperSha256"], self.scope["digest"](self.run_claim.helper))
+        self.assertEqual(record["command"], " ".join(self.built))
+        self.assertIn("--locked", self.built)
+        self.assertNotIn("CLAIM_HELPER", RUN["DRIVER"].read_text())
+        self.assertNotIn("CLAIM_HELPER", RUN["GRAPH"].read_text())
+        self.run_claim.helper.write_bytes(self.foreign.read_bytes())
+        with self.assertRaisesRegex(ValueError, "helper changed"):
+            self.run_claim.helper_pin()
+
+    def test_changed_revision_stops_provenance(self):
+        self.move_head = True
+        with self.assertRaisesRegex(ValueError, "changed during"):
+            self.run_claim.prepare()
+        self.assertFalse((self.run_claim.public / "helper-provenance.json").exists())
+
+
 class EvidenceRefresh(unittest.TestCase):
+    def test_skipped_deployment_cannot_launch_the_claim_writer(self):
+        graph = {"R9d-deployment": node(), "R9d-Private-claim": node("R9d-deployment", light=True)}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="same"):
+            state = Path(tmp)
+            scheduler = RUN["Refresh"](graph, graph, "source", state, False, None)
+            scheduler.settle("R9d-deployment", ("SKIP", "same session", "-"))
+            scheduler.upstream["R9d-deployment"] = "key"
+            with patch.dict(SCOPE, STATE=state):
+                scheduler.advance()
+                self.assertNotIn("R9d-Private-claim", scheduler.ready)
+                self.assertEqual(scheduler.results["R9d-Private-claim"][0], "BLOCKED")
+                self.assertIn("rerun R9d-deployment", scheduler.results["R9d-Private-claim"][1])
+                with self.assertRaisesRegex(ValueError, "rerun R9d-deployment"):
+                    RUN["step_command"]("R9d-Private-claim", graph["R9d-Private-claim"], state,
+                                        state, scheduler.board)
+                self.assertFalse(list(state.iterdir()))
+
+    def test_claim_writer_rechecks_the_deployment_under_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp).resolve()
+            parent = state / "R9d-deployment.attempt"
+            parent.mkdir()
+            alias = state / "R9d-deployment.current"
+            alias.symlink_to(parent.name)
+            board = RUN["Board"]()
+            replay = "R9d-Private-claim"
+            step = node("R9d-deployment", light=True)
+            board.start(replay, step, RUN["git"]("rev-parse", "HEAD"))
+            paths = json.loads(RUN["GRAPH"].read_bytes())["R9d-deployment"]["outputs"]
+            passed = dict(work=parent.name, open=[], outputs=RUN["paths_digest"](paths))
+            board.writer_passes["R9d-deployment"] = passed
+            with patch.dict(SCOPE, STATE=state, changed=set), board.lock:
+                RUN["step_command"](replay, step, state, state, board)
+                for bad in (dict(passed, work="other"), dict(passed, open=["missing"]),
+                            dict(passed, outputs="changed"), None):
+                    if bad:
+                        board.writer_passes["R9d-deployment"] = bad
+                    else:
+                        del board.writer_passes["R9d-deployment"]
+                    with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "rerun R9d-deployment"):
+                        RUN["accept"](replay, step, "key", state, 1, (), board, board.head)
+
+    def test_foundation_rejects_a_missing_pass_and_a_crossed_compiler(self):
+        import review_foundation_profiles as profiles
+        board = RUN["Board"]()
+        with self.assertRaisesRegex(ValueError, "passed R9d-Bounded from this round"):
+            RUN["step_command"]("R6-a", node(), ROOT, ROOT, board)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state"
+            work = state / "R9d-Bounded.attempt"
+            work.mkdir(parents=True)
+            (state / "R9d-Bounded.current").symlink_to(work.name)
+            log = work / "step.log"
+            log.write_bytes(b"completed R9d-Bounded\n")
+            (root / "scripts").mkdir()
+            (root / "scripts/evidence-graph.json").write_text('{"R9d-Bounded":{"outputs":["receipt"]}}')
+            receipt = root / profiles.RECEIPT
+            receipt.parent.mkdir(parents=True)
+            receipt.write_text(json.dumps({"compilerRevision": "a" * 40}))
+            passed = dict(work=work.name, inputs="key", outputs="outputs", log=profiles.evidence.digest(log.read_bytes()),
+                          open=[], proofHead="a" * 40)
+            saved = dict(passed, log=str(log.relative_to(state)), sha256=passed["log"], session=RUN["digest"]("session"))
+            checkpoint = state / "R9d-Bounded.json"
+            checkpoint.write_text(json.dumps(saved))
+            with patch.object(profiles, "ROOT", root), patch.dict(os.environ, NOCTIUM_REFRESH_SESSION="session"), \
+                    patch.dict(profiles.REFRESH, STATE=state, paths_digest=lambda paths: "outputs"):
+                self.assertEqual(profiles.bounded_pass(passed)[0]["compilerRevision"], "a" * 40)
+                for field in ("inputs", "outputs", "log", "proofHead"):
+                    with self.assertRaisesRegex(ValueError, "wrong current R9d-Bounded"):
+                        profiles.bounded_pass({**passed, field: "stale"})
+                receipt.write_text(json.dumps({"compilerRevision": "b" * 40}))
+                with self.assertRaisesRegex(ValueError, "wrong funded compiler revision"):
+                    profiles.bounded_pass(passed)
+
+    def test_foundation_permits_only_the_exact_funded_fields_to_vary(self):
+        import review_foundation_profiles as profiles
+
+        def body(block, revision, digest, pin, claim="open"):
+            report = {"roles": [{"provenance": {"relatedEvidenceSha256": {"fundedReceipt": digest}}}],
+                      "gates": [{"name": "funded-receipt-reference", "status": claim,
+                                 "evidence": f"at block {block} from compiler revision {revision}."}]}
+            receipt = {"inclusionHeight": block, "compilerRevision": revision}
+            return profiles.bounded_body(report, receipt, pin)
+
+        first = body(1, "a", "f", "f")
+        self.assertEqual(first, body(7, "b", "g", "g"))
+        self.assertNotEqual(first, body(7, "b", "g", "g", "checked"))
+        with self.assertRaisesRegex(ValueError, "wrong BoundedScalars funded receipt"):
+            body(7, "b", "g", "f")
+
+    def test_foundation_pair_is_reviewed_before_both_offline_checks(self):
+        import review_foundation_profiles as profiles
+        graph = json.loads(RUN["GRAPH"].read_bytes())
+        step = graph["R6-a"]
+        self.assertEqual(step["outputs"], [profiles.HOLDER])
+        self.assertTrue(step["exclusive"] and step["review"])
+        self.assertIn("R9d-Bounded", step["after"])
+        self.assertEqual(step["products"], ["profiles", "completeness"])
+        replay = (ROOT / "scripts/proofs/replay-foundation-source-profile.sh").read_text()
+        self.assertLess(replay.index("scripts/review_foundation_profiles.py"), replay.index("tests/check-retained-proof-profiles.py"))
+        accept = (ROOT / "scripts/refresh-evidence.py").read_text().split("def accept(")[1].split("def execute(")[0]
+        self.assertLess(accept.index("verify_profiles(work, start_head, allowed, board.writer_passes["), accept.index('git("commit"'))
+        self.assertEqual(set(json.loads((ROOT / profiles.HOLDER).read_bytes())), {
+            f"{operation}.{extension}" for operation in ("PrivateClaim.claim", "BoundedScalars.apply")
+            for extension in ("json", "md")})
+
+    def test_foundation_record_substitution_is_refused_under_lock(self):
+        import review_foundation_profiles as profiles
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            request = dict(revision="head", session="fresh", proposed="x", run="attempt", receipt="receipt",
+                           support={"strict-completeness.json": profiles.evidence.digest(b"complete")})
+            decision = dict(request, decision="approved", reviewer="reader")
+            approval = work / "approval.json"
+            holder = work / profiles.HOLDER
+            holder.parent.mkdir(parents=True)
+            holder.write_bytes(b"{}\n")
+            (work / "completeness").write_bytes(b"complete")
+            with patch.object(profiles, "ROOT", work), patch.object(
+                    profiles, "proposal", return_value=(b"previous", holder.read_bytes(), request)):
+                def check():
+                    profiles.verify_result(work, "head", [profiles.HOLDER], {})
+
+                with self.assertRaisesRegex(ValueError, "missing or invalid"):
+                    check()
+                for key in decision:
+                    approval.write_text(json.dumps({**decision, key: ""}))
+                    with self.assertRaisesRegex(ValueError, "approve this Foundation"):
+                        check()
+                approval.write_text(json.dumps(decision))
+                check()
+                for path in (holder, work / "completeness"):
+                    old = path.read_bytes()
+                    path.write_bytes(old + b" ")
+                    with self.assertRaisesRegex(ValueError, "changed before commit"):
+                        check()
+                    path.write_bytes(old)
+                check()
+
+    def test_private_claim_profile_requests_the_checked_report(self):
+        body = (ROOT / "scripts/evidence-steps.sh").read_text().split("  R6-i5)\n", 1)[1].split(";;", 1)[0]
+        command, = [shlex.split(line) for line in body.splitlines() if "check-private-claim-audit" in line]
+        self.assertEqual(command, ["capture", "private-report", "proof", "check-private-claim-audit",
+                                   "--report", "--check-negatives", "--proof-profile-output-dir", "$work/private"])
+
+    def test_rebuild_uses_the_clean_restart_inventory_and_changes_its_key(self):
+        graph = json.loads((ROOT / "scripts/evidence-graph.json").read_bytes())
+        rebuild = graph["R8-rebuild"]
+        self.assertEqual(rebuild["products"], ["rebuild", "quotation"])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source"
+            source.write_bytes(b"first")
+            replies = {("ls-files", "-z"): "source\0", ("rev-parse", "HEAD"): "1" * 40,
+                       ("rev-parse", "HEAD^{tree}"): "2" * 40}
+            with patch.dict(SCOPE, ROOT=root, git=lambda *args: replies[args]):
+                def key():
+                    value = RUN["restart_source"]()
+                    self.assertEqual(value.split(":")[:2], ["1" * 40, "2" * 40])
+                    with patch.dict(os.environ, NOCTIUM_SDK_RESTART=value):
+                        return RUN["fingerprint"](rebuild, "source", dict.fromkeys(rebuild["after"], "upstream"))
+
+                before = key()
+                source.write_bytes(b"second")
+                self.assertNotEqual(before, key())
+                source.unlink()
+                source.symlink_to("elsewhere")
+                with self.assertRaisesRegex(ValueError, "unqualified restart source"):
+                    key()
+
     def test_profile_overrides_stop_refresh_before_reading_the_graph(self):
         for name, value in (("CARGO_PROFILE_DEV_OPT_LEVEL", "0"), ("CARGO_PROFILE_TEST_OPT_LEVEL", "0"),
                             ("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_WASM_CODEGEN_UNITS", "4"),
@@ -138,14 +504,26 @@ class EvidenceRefresh(unittest.TestCase):
                 _, name, *args = shlex.split(line)
                 self.assertNotIn(f"$work/{name}", [arg.removeprefix("--output-dir=") for arg in args], line)
 
+    def test_deployment_guide_names_the_checked_helpers(self):
+        step = RUN["DRIVER"].read_text().split("  R9d-deployment)")[1].split(";;")[0]
+        pins = re.findall(r'[0-9a-f]{64} "\$helpers/batch19/([^"]+)"', step)
+        self.assertEqual(len(pins), 2)
+        guide = (ROOT / "docs/development/evidence-refresh.md").read_text()
+        self.assertIn(f"checks two local helper digests before use, `{pins[0]}` and `{pins[1]}`", guide)
+
     def test_graph_drivers_and_coverage(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 74)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 676)
+        self.assertEqual(len(order), 77)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 734)
+        self.assertIn("R9d-Private-claim", graph["R6-a"]["after"])
+        self.assertEqual(graph["R9d-Private-claim"]["outputs"], [
+            "docs/development/private-claim-rust-offline.json", "docs/compatibility/zkir-feature-matrix.json",
+            "scripts/record-pins/claim-workload.json"])
+        self.assertEqual(graph["R11"]["prepare"], ["docs/compatibility/native-220.json"])
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():
             for parent in step["after"]:
@@ -253,8 +631,12 @@ class EvidenceRefresh(unittest.TestCase):
         self.assertEqual(len(owners), 1336)
         self.assertEqual(owners["docs/guide/owner.md"], "R16-review")
         self.assertEqual(len(groups["port"]), 652)
+        self.assertEqual(graph["R16-pending"]["after"], ["R13", "R12"])
+        self.assertEqual(graph["R16-pending"]["outputs"][0], "docs/compatibility/pending-evidence.json")
         for name in ("R16-quick", "R16-review"):
-            self.assertEqual(graph[name]["after"], ["R13"])
+            self.assertEqual(graph[name]["after"], ["R16-site"])
+        self.assertEqual(graph["R16-site"]["after"], ["R16-pending"])
+        self.assertEqual(graph["R16-site"]["outputs"], ["site/native-counts.json", "site/reviewed.json"])
         self.assertIn("KEEP_REVIEW", graph["R16-review"]["review_inputs"])
         self.assertIn("scripts/check-live-record-runs.py", RUN["DRIVER"].read_text())
         self.assertIn("scripts/rehearse-quick.py", RUN["DRIVER"].read_text())
@@ -431,7 +813,7 @@ class EvidenceRefresh(unittest.TestCase):
         waiting = RUN["open_checks"](graph, RUN["validate"](graph, set(graph)))
         self.assertEqual({k: v for k, v in waiting.items() if v}, {
             "R12-list": ["R10"], "R15": ["R10"], "R12": ["R10"], "R13": ["R10"],
-            "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
+            "R16-pending": ["R10", "R13"], "R16-site": ["R10", "R13"], "R16-review": ["R10", "R13"], "R16-quick": ["R10", "R13"]})
 
     def test_an_earlier_refresh_has_a_different_checkpoint_key(self):
         with patch.dict("os.environ", NOCTIUM_REFRESH_SESSION="first"):
@@ -601,7 +983,7 @@ class EvidenceRefresh(unittest.TestCase):
                               'pathlib.Path(p).write_text(json.dumps({n:hashlib.sha256(pathlib.Path(n).read_bytes()).hexdigest() for n in (a,b)}))\n'
                               'PY\nfi\necho completed "$1"\n')
             names = json.loads(RUN["GRAPH"].read_bytes())["R6-a1"]["outputs"]
-            graph = {"R6-a1": node(light=True, outputs=names), "R6-a": node("R6-a1", light=True)}
+            graph = {"R6-a1": node(light=True, outputs=names), "reader": node("R6-a1", light=True)}
             for name in names:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text("{}")

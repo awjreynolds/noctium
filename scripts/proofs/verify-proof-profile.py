@@ -39,15 +39,11 @@ PINS = {
         "3fb1847c54238770916444cbd780b05936b0b1e0f573ef9e5333c4d40f351623",
         "6f7fda6d888c40f33d6e4af062f54242a45f868360eabfd99fae8be8d7694b69",
     ),
-    "PrivateClaim.claim": (
-        "a16ebf8b61b6a89ead87e06275f6c40d2e436036d47a2c90b78f30cc332fae4a",
-        "e0b3f82ad4c11352d6e96bea9fa98f2511fa75884dd6db88b4428939a2917e56",
-    ),
-    "BoundedScalars.apply": (
-        "bef9672b405bdbcb8340c892185a0f251902a315d11f1e8a1ae8f765f5ca8867",
-        "6227231f269ec1cca6a4a1cd33a048d40fa695819fd004e93e71ddfac0f87e54",
-    ),
 }
+FOUNDATION = ("PrivateClaim.claim", "BoundedScalars.apply")
+PROFILE_PINS = runpy.run_path(str(ROOT / "scripts/record_pins.py"))["load"](
+    "foundation-profiles", [name + "." + ext for name in FOUNDATION for ext in ("json", "md")])
+PINS.update({name: (PROFILE_PINS[name + ".json"], PROFILE_PINS[name + ".md"]) for name in FOUNDATION})
 
 
 def checked(path, digest, *, subject=None):
@@ -63,10 +59,12 @@ def checked(path, digest, *, subject=None):
     return data
 
 
-def verify(operation, directory, root=ROOT):
+def verify(operation, directory, root=ROOT, *, report_dir=None):
     json_pin, markdown_pin = PINS[operation]
-    raw = checked(directory / "proof-profile.json", json_pin)
-    markdown = checked(directory / "proof-profile.md", markdown_pin)
+    raw = checked(directory / "proof-profile.json", json_pin,
+                       subject=str(Path(report_dir) / "proof-profile.json") if report_dir is not None else None)
+    markdown = checked(directory / "proof-profile.md", markdown_pin,
+                       subject=str(Path(report_dir) / "proof-profile.md") if report_dir is not None else None)
     report = json.loads(raw)
     if report["operation"] != operation:
         raise ValueError("proof profile operation mismatch")
@@ -79,7 +77,7 @@ def verify(operation, directory, root=ROOT):
     for role in report["roles"]:
         provenance = role["provenance"]
         for name, digest in provenance["sourceSha256"].items():
-            checked(root / name, digest)
+            checked(root / name, digest, subject=name)
         if operation == "PrivateClaim.claim":
             checked(root / "proofs/PrivateClaimVerification.model.sha256",
                     hashlib.sha256((provenance["modelSha256"] + "\n").encode()).hexdigest())

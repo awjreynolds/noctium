@@ -421,16 +421,25 @@ fn disabled_record_refused(error: &Json, reads: &[String]) -> bool {
         && error
             == &json!({
                 "code":"execution_rejected","message":"enabled must hold",
-                "span":{"file":"tests/PrivateStateMixed.lean","line":28,"column":1}
+                "span":{"file":"tests/PrivateStateMixed.lean","line":35,"column":1}
             })
 }
 
 #[test]
 fn only_the_disabled_record_refusal_after_all_reads_counts() {
     let reads = KEYS.map(String::from);
+    let file = "tests/PrivateStateMixed.lean";
+    let source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(file))
+            .unwrap();
+    let line = source
+        .lines()
+        .position(|line| line.starts_with("noctium_witness_circuit consume "))
+        .unwrap()
+        + 1;
     let rejection = json!({
         "code":"execution_rejected","message":"enabled must hold",
-        "span":{"file":"tests/PrivateStateMixed.lean","line":28,"column":1}
+        "span":{"file":file,"line":line,"column":1}
     });
     assert!(disabled_record_refused(&rejection, &reads));
     assert!(!disabled_record_refused(&rejection, &reads[..5]));
@@ -440,7 +449,7 @@ fn only_the_disabled_record_refusal_after_all_reads_counts() {
     for (pointer, replacement) in [
         ("/code", json!("provider_failed")),
         ("/message", json!("other")),
-        ("/span/line", json!(29)),
+        ("/span/line", json!(line + 1)),
     ] {
         let mut changed = rejection.clone();
         *changed.pointer_mut(pointer).unwrap() = replacement;

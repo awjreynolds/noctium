@@ -26,15 +26,14 @@ PROFILE = "midnight-ledger-10-zkir-4.0.0-rc.2"
 TARGET = f"profiles/{PROFILE}-target.json"
 SOURCE = "tests/WitnessSource.lean"
 BUNDLE = "docs/development/sdk-scalar-bundle-manifest.json"
-REBUILD = "docs/development/sdk-module-rebuild-2026-12-18.json"
+REBUILD = "docs/development/sdk-module-rebuild-current.json"
 KEY_TEST = "runtime/tests/sdk_scalar_key.rs"
 LOCK = "runtime/Cargo.lock"
 STATES = FINALITY["STATE_FILES"]
 PINS = {
     TARGET: "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     SOURCE: "b4bda4b8f401ac4dacb5ee9828f96aabe6a437666047c5e7aa6a72e02b1031ad",
-    BUNDLE: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
-    REBUILD: "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d",
+    **runpy.run_path(str(ROOT / "scripts/record_pins.py"))["load"]("sdk-rebuild", (REBUILD, BUNDLE)),
     KEY_TEST: "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050",
     LOCK: "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
     "runtime/examples/sdk_scalar_receipt_audit.rs":
@@ -107,6 +106,7 @@ def identity(index, target, registry_sha256, *, root=ROOT):
     inputs = read_inputs(root)
     pinned, bundle, rebuild = (json.loads(inputs[path], object_pairs_hook=FINALITY["unique"])
                                for path in (TARGET, BUNDLE, REBUILD))
+    require("registrySha256" in rebuild, "missing current rebuild")
     row = index[OPERATION]
     bind_target(target, registry_sha256, pinned, rebuild)
     artifacts = bind_artifacts(row, rebuild)

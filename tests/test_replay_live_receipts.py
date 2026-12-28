@@ -643,7 +643,7 @@ class RunInputs(unittest.TestCase):
             module = root / "Noctium/Verification/SourceEffects.lean"
             module.parent.mkdir(parents=True)
             module.write_text("before")
-            for name in ("runtime/tests/deployment_audit.rs", "scripts/compiler_identity.py",
+            for name in ("runtime/tests/deployment_audit.rs", "scripts/compiler_identity.py", "scripts/cargo_target.py",
                          *set(inputs.SOURCES) - {"Noctium"}):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).touch()
@@ -653,9 +653,13 @@ class RunInputs(unittest.TestCase):
                 return receipts.live_execution.digest([(p, (root / p).read_text()) for p in sorted(paths)])
 
             audit, library = subject("deployment_audit"), subject("--lib")
-            module.write_text("after")
-            self.assertNotEqual(audit, subject("deployment_audit"))
-            self.assertEqual(library, subject("--lib"))
+            for source in (module, root / "scripts/cargo_target.py"):
+                with self.subTest(source=source):
+                    before = source.read_bytes()
+                    source.write_text("after")
+                    self.assertNotEqual(audit, subject("deployment_audit"))
+                    self.assertEqual(library, subject("--lib"))
+                    source.write_bytes(before)
 
     def test_compiled_and_read_files_follow_each_program(self):
         inputs = live["live_inputs"]

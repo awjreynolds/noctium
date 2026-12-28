@@ -157,6 +157,10 @@ PY
 
 if [[ -n "$completeness_output" ]]; then
   cmp "$scratch/source-completeness.json" "$scratch/strict-completeness.json"
+  if [[ -n "${NOCTIUM_FOUNDATION_WORK:-}" ]]; then
+    [[ "${NOCTIUM_RECORD_STEP:-}" == R6-a && "$completeness_output" == "$NOCTIUM_FOUNDATION_WORK/completeness" ]]
+    python3 -B scripts/review_foundation_profiles.py "$NOCTIUM_FOUNDATION_WORK" "$scratch"
+  fi
   python3 tests/check-retained-proof-profiles.py --private "$scratch/private" \
     --bounded "$scratch/bounded" --fresh-strict-stderr "$scratch/strict.stderr" \
     --bounded-completeness-record "$scratch/strict-completeness.json"

@@ -721,7 +721,7 @@ def review(directory, inventory=None, *, live=False, source_only=False, records_
     require(CHECKERS.keys() <= VERIFY["PINS"].keys(), "missing reviewed SDK proof pins")
     require(CHECKERS.keys() == REPORT_DIRS.keys() == EXPORTS.keys(), "incomplete SDK report paths")
     require(CIRCUITS.keys() == CHECKERS.keys() - {INIT_OP}, "incomplete SDK circuit inventory")
-    reports = {op: VERIFY["verify"](op, directory / path) for op, path in REPORT_DIRS.items()}
+    reports = {op: VERIFY["verify"](op, directory / path, report_dir=path) for op, path in REPORT_DIRS.items()}
     check_policy_reviews(SDK["ROOT"], reports)
     # Reuse only the reviewed role vocabulary and repairs. The Foundation
     # operation set, observer and discharges do not apply to SDK fixtures.
