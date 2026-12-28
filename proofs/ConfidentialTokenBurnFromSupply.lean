@@ -147,7 +147,7 @@ theorem burnFrom_subtract (ctx : EvalContext) (env : EvalEnv) (supply value : Na
   all_goals
     simp [newSupply, Expr.eval, supplyInput, amount, Value.as, canonical_eq, modulus,
       supplyBound, valueBound, policy, smallSupply, smallValue, tooMuch] <;>
-      simp [Noctium.scalarCast, Noctium.scalarNumber]
+      simp [Noctium.scalarCast]
   all_goals simp_all <;> rfl
 
 private theorem supply_suffix (ctx : EvalContext) (env env' : EvalEnv)

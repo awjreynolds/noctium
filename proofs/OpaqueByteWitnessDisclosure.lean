@@ -109,7 +109,7 @@ private theorem circuit_run (modulus : ctx.modulus = Field.modulus) (caseOk : id
   rw [validated, decls, elaborated.2.2.1]
   simp only [Noctium.canonical, expected, unique, List.forIn_cons, List.forIn_nil, a, b,
     show (Value.uint 255 id).as (.uint 255) = some id by rfl,
-    canonical_eq, modulus, caseOk, bound, show 255 ≤ ScalarPolicy.maxUint by decide,
+    modulus, caseOk, bound, show 255 ≤ ScalarPolicy.maxUint by decide,
     Bind.bind, Except.bind, Pure.pure, Except.pure, Bool.true_and, Bool.not_true,
     Bool.false_eq_true, decide_true, ↓reduceIte]
   cases h : raw.as .opaqueBytes with
