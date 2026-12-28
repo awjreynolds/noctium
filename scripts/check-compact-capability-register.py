@@ -15,6 +15,7 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
+blank_literals = runpy.run_path(str(ROOT / "scripts/rust_test_inventory.py"))["blank_literals"]
 applied_labels = runpy.run_path(str(ROOT / "scripts/live_operations.py"))["applied_labels"]
 DEFAULT_MATRIX = ROOT / "docs/compatibility/compact-feature-matrix.json"
 TARGETS = runpy.run_path(str(ROOT / "scripts/midnight_targets.py"))
@@ -51,7 +52,7 @@ BLOCK_HEIGHTS = ("height", "blockHeight", "finalizedHeight")
 WITHDRAWN = "needs evidence"
 COMPACT_PROGRAM = {".mjs", ".py", ".sh"}
 NOT_PASSED = re.compile(r"Not passed: (.+?)\.(?= |$)")
-PROOF_CALL = re.compile(r"\bprove\w*(?:::<[^>]*>)?\(")
+PROOF_CALL = re.compile(r"\.(?:prove|prove_locally|prove_call)(?:::<[^>]*>)?\(")
 RUST_CALL = re.compile(r"\b(\w+)(?:::<[^>]*>)?\(")
 RUST_FUNCTION = re.compile(
     r"((?:^[ \t]*#\[[^\n]*\]\n)*)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)",
@@ -205,12 +206,19 @@ def current_cited_program_call(files: set[Path]) -> bool:
 def proof_tests(path: Path) -> frozenset[str]:
     """Return the tests of a Rust file that call a prover, directly or through its functions."""
     text = path.read_text(encoding="utf-8")
-    if path.parent == ROOT / "runtime/src/localnet":
-        parent = path.parent.with_suffix(".rs")
-        source = parent.read_text(encoding="utf-8")
-        if f'include!("localnet/{path.name}");' in source:
-            start = source.index("    impl FundedLedgerTest {")
-            text += "\n" + source[start:source.index("\n    }", start)]
+    tests = ROOT / "runtime/src/localnet/tests.rs"
+    if path.is_relative_to(tests.parent):
+        index = tests.read_text(encoding="utf-8")
+        code = blank_literals(index)
+        includes = {match[1] for match in re.finditer(r'\binclude!\("([^"]+)"\);', index)
+                    if code.startswith("include!", match.start())}
+        included = str(path.relative_to(tests.parent))
+        harness = "tests/funded_ledger.rs"
+        if included != harness and included in includes and harness in includes:
+            source = (tests.parent / harness).read_text(encoding="utf-8")
+            start = source.index("impl FundedLedgerTest {")
+            text += "\n" + source[start:source.index("\n}", start)]
+    text = blank_literals(text)
     found = list(RUST_FUNCTION.finditer(text))
     ends = [item.start() for item in found[1:]] + [len(text)]
     bodies: dict[str, str] = {}

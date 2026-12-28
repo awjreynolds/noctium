@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 from cargo_target import check_runtime_profile, use_checkout_target
-from code_rules.tools import syntax_hits
+from code_rules.tools import ast_grep, rust_test_files, syntax_hits
 from code_rules.sources import ToolError
 import live_inputs
 from paused_hosts import active
@@ -64,13 +64,21 @@ def check_calls(root):
             raise ValueError(f"{hit.path}:{hit.line}: pass the whole proof with its origin")
 
 
+def separate_localnet_tests(root):
+    """List the localnet test files that never held node code or the tests beside it."""
+    folder = root / "runtime/src/localnet"
+    sources = [folder.with_suffix(".rs"), *folder.rglob("*.rs")]
+    found = rust_test_files(ast_grep(root, [str(p.relative_to(root)) for p in sources]))
+    moved = {folder / "tests.rs", *(folder / "tests").glob("*.rs")}
+    return {root / name for name in found} - moved
+
+
 def select(native, inventory, changed):
     replay = native["replay"]
     root = replay["ROOT"]
     rust = {p for p in changed if p.suffix == ".rs" and p.is_file()}
     changed = changed | {p for p in replay["repository_reads"](rust) if p.suffix == ".lean"}
-    shared = bool({p for p in changed & replay["shared_files"]()
-                   if not p.is_relative_to(root / "runtime/src/localnet")}
+    shared = bool(changed & replay["shared_files"]() - separate_localnet_tests(root)
                   or changed & {replay["RECIPES"], replay["SUITES"], replay["TABLE"]})
     origins = {p: o for p, o in inventory.origins.items() if "source" in o or "program" in o}
     selected = {p: o for p, o in origins.items()

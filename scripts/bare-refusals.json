@@ -31,10 +31,6 @@
   "count": 1,
   "reason": "Production branch maps an invalid opaque bytes state to INVALID_ARGUMENT."
  },
- "runtime/src/localnet.rs": {
-  "count": 8,
-  "reason": "Feature-gated localnet event, finality and receipt checks."
- },
  "runtime/src/localnet/layout_migration_test.rs": {
   "count": 1,
   "reason": "Requires pinned K9 bundles and an interrupted funded layout migration."

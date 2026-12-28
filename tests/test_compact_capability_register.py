@@ -656,6 +656,49 @@ class StrongWords(unittest.TestCase):
                 self.row["compared"]["proofTest"] = f"runtime/tests/a.rs::{name}"
                 self.refused(f"makes no proof: runtime/tests/a.rs::{name}")
 
+    def test_funded_proof_needs_both_active_includes(self):
+        localnet = "runtime/src/localnet"
+        paths = ("tests/maps.rs", "tests/funded_ledger.rs")
+        self.write(f"{localnet}/{paths[0]}", "#[test]\nfn maps() { ledger.submit(); }")
+        helper = "impl FundedLedgerTest {\n    fn submit() { circuit.prove(key); }\n}"
+        self.write(f"{localnet}/{paths[1]}", helper)
+        self.write(f"{localnet}/cached.rs", helper.replace("prove(", "load_cached("))
+        includes = [f'include!("{path}");' for path in paths]
+        source = self.root / localnet / paths[0]
+
+        def credited(lines):
+            self.write(f"{localnet}/tests.rs", "\n".join(lines))
+            self.register.proof_tests.cache_clear()
+            return self.register.proof_tests(source)
+
+        for index, line in enumerate(includes):
+            for replacement in ("", 'include!("cached.rs");', f"// {line}", f"/*\n{line}\n*/",
+                                f'r#"{line}"#', f'include!("cached.rs"); // {line}'):
+                with self.subTest(path=paths[index], replacement=replacement):
+                    changed = includes.copy()
+                    changed[index] = replacement
+                    self.assertEqual(credited(changed), set())
+                    self.assertEqual(credited(includes), {"maps"})
+
+    def test_proved_accessor_does_not_make_a_proof(self):
+        self.write("runtime/tests/a.rs",
+                   "#[test]\nfn a() { let proved = || cache.get(); proved().native(); }")
+        self.refused("proof test of C-A is missing or makes no proof")
+
+    def test_only_prover_methods_start_a_proof_chain(self):
+        path = "runtime/tests/a.rs"
+        for method in ("prove", "prove_locally", "prove_call"):
+            call = f"circuit.{method}(key)"
+            for body in ("", call.replace(method, "proved"), call.replace(method, method + "_cached"),
+                         f"/* {call} */", f'"{call}"', f"// {call}"):
+                with self.subTest(method=method, body=body):
+                    self.write(path, f"#[test]\nfn a() {{ {body}\n}}")
+                    self.register.proof_tests.cache_clear()
+                    self.refused("proof test of C-A is missing or makes no proof")
+            self.write(path, f"#[test]\nfn a() {{ {call}; }}")
+            self.register.proof_tests.cache_clear()
+            self.register.validate_comparison(self.row, set())
+
     def test_without_the_record_no_program_counts(self):
         (self.root / "docs/compatibility/compact-runs.json").unlink()
         self.refused("missing docs/compatibility/compact-runs.json, so no Compact program counts")

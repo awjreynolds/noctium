@@ -1,7 +1,12 @@
 //! Contract calls that receive, send, merge or mint shielded coins.
 //!
 //! The calls run first. What they staged, and nothing else, decides the shielded offer.
-use super::{DEVELOPMENT_GENESIS, DevelopmentFunding, Error, ProofCache, Result, check};
+use super::{
+    error::{Error, Result, check},
+    funding::{DevelopmentFunding, ProvedOffers},
+    image::DEVELOPMENT_GENESIS,
+    proof_cache::ProofCache,
+};
 use crate::{
     client::{BoundTransaction, ShieldedFunding, SigningAdapter, Snapshot},
     funding::CONTRACT_SEGMENT,
@@ -18,13 +23,8 @@ use ledger::structure::{GUARANTEED_SEGMENT, LedgerParameters};
 use rand::rngs::StdRng;
 use serde_json::Value;
 use std::{collections::BTreeMap, future::pending};
-use transient_crypto::{commitment::PedersenRandomness, curve::Fr, proofs::Proof};
+use transient_crypto::{commitment::PedersenRandomness, curve::Fr};
 use zswap::prove::{ZswapResolver, zkir_v4::ZkirV4ProvingProvider};
-
-pub(super) struct ProvedOffers {
-    pub(super) offers: CoinOffers<Proof>,
-    pub(super) randomness: PedersenRandomness,
-}
 
 pub(super) async fn prove_offers(
     calls: &[CallCoins<'_>],

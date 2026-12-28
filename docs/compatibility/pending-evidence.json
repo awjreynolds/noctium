@@ -1,5 +1,5 @@
 {
-  "sources": "2db674a0a51fd7cb7a1268eb1b3db6a291a308537f066d1c0b346fdc86852c7c",
+  "sources": "0173f26033f5d5724ec0ce20265e44f50487ff1338a08ccc11a95b90d1051e89",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -859,7 +859,7 @@
       "record": "docs/compatibility/compact-feature-matrix.json",
       "step": "R11",
       "reason": "The aggregate payment proof now uses the default K10 relation only. Rerun the proof before crediting this row.",
-      "digest": "bc015064d056c148b2bcbf76e9b57f190cf730ce41c4dcdd077d39cf90b2fc48"
+      "digest": "48ce67501f2dba074470b9521e087b2f267cca26a8222a3cb13855ebd58315ea"
     },
     {
       "record": "docs/compatibility/native-220-replay.json",
@@ -2347,7 +2347,181 @@
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "bcb9ecde1bba507485500cae722b279c82766b2ade798924febaf9970e261402"
+      "digest": "c906f752739b8715fcb200359c458b88cb79f084ee2bfc4a70408859f0ee7157"
+    },
+    {
+      "record": "runtime/src/localnet/codec.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "cc5c084996c11a41a1e452dc5a83a85cf69ae1b0ed0629e535e98ef43ba6b8c1"
+    },
+    {
+      "record": "runtime/src/localnet/contract_state.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "6a3dc487c1368efb6bf35d49562e79f90a042f3368fc5b7a62fa37ed69d1d66e"
+    },
+    {
+      "record": "runtime/src/localnet/error.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e4fde6998ec63ead7d300b3277caa5db10c0fa2c4c1c709eb6721c58653b5843"
+    },
+    {
+      "record": "runtime/src/localnet/funding.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "60140b0cc0c9ccef7f229a99d1e5862bcbe51b3ab76abedb9a60a9af53e2e6d0"
+    },
+    {
+      "record": "runtime/src/localnet/headers.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e38988effaca74e4237466263a1434fc54a6abf6a324a91fb810b6feb002a5a4"
+    },
+    {
+      "record": "runtime/src/localnet/image.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "84a8b8612df3aa126925555750d94dc070aeaf7ea6a8fd5c7c8264d7d6d1f757"
+    },
+    {
+      "record": "runtime/src/localnet/inclusion.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "9264f456c0c6f05cc1f21b591017a1821a01b47381f47cb327ab0b62c4841378"
+    },
+    {
+      "record": "runtime/src/localnet/metadata.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "60ba7dde5148ca94766db9e92b11cb3f86217e54c11493e5ad76e6a6670c89da"
+    },
+    {
+      "record": "runtime/src/localnet/node.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "af9b360beaf984091cee599ae0d72903998aefc23dec69cffc4585dfb8d686ec"
+    },
+    {
+      "record": "runtime/src/localnet/observed.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e8fef30d582228061a4be4d2a7f3493f96541b61d1c6c08610baa6119448fe2e"
+    },
+    {
+      "record": "runtime/src/localnet/proof_cache.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "bc1bee9e4259313ae4c1ffaa2a17f54b16b35757291caa98ac034a8b3004f41d"
+    },
+    {
+      "record": "runtime/src/localnet/replay.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "7b5ce60ed9132343cc30db094e9fda953706c237c5fa32bee90a6243b1f08354"
+    },
+    {
+      "record": "runtime/src/localnet/rpc.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "703eccfac0e7885e6ef7384cd4a8cf790225c64fb4ece6f7ee59448655971c67"
+    },
+    {
+      "record": "runtime/src/localnet/seal.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "a2ec707f583b95029b167baeed740344cd7a62b129273ed95df531126e32599a"
+    },
+    {
+      "record": "runtime/src/localnet/submission.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "bf1277e856c29a94863a245a6ec16b9a9a48e098db263113331f734df5c1d819"
+    },
+    {
+      "record": "runtime/src/localnet/tests.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "72c18d12738a87049087f424c32d6efbff5b81655a90c5559df60d2e6876f504"
+    },
+    {
+      "record": "runtime/src/localnet/tests/block_time.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "47c7734aa46278aaa6faa740944f9cac3ad17f2b8437c3c1344134c27056d242"
+    },
+    {
+      "record": "runtime/src/localnet/tests/cells.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "d721d3fa064ec0af31c22bc4b2e97880cf06aec035bfcd8d34569b35a14e05ef"
+    },
+    {
+      "record": "runtime/src/localnet/tests/constructors.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "7986bee2f5c3887cbf9b5778ec42f9f6880352ccc32fbf2c1b90daaceda98752"
+    },
+    {
+      "record": "runtime/src/localnet/tests/counters.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "95068b1b3ecf9cc56528a8d87e01f75c4192388a9b1fb89ee8d541aba11fe276"
+    },
+    {
+      "record": "runtime/src/localnet/tests/deploy_and_call.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "7812e7f5234af5edf32627827c5b2dff63be7ff67d63a2360e6a166bba0c8e75"
+    },
+    {
+      "record": "runtime/src/localnet/tests/events.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "591cde2bffbda397b6a53da7b64432a62a079764d9b71ec7ac2271f6a8d7d991"
+    },
+    {
+      "record": "runtime/src/localnet/tests/funded_ledger.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "f17446a45b87517f826041a921930431f3b10d7cdd6745f7612c8e30f806719b"
+    },
+    {
+      "record": "runtime/src/localnet/tests/maps.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e7b7fce3701895ee57857654c28b9bf27c598af12257e86a6fcb1f391c848451"
+    },
+    {
+      "record": "runtime/src/localnet/tests/merkle_root.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "96194580f90f1fb568c6028c236e321c0be5c17398e8fbee857832d5c0fbaef4"
+    },
+    {
+      "record": "runtime/src/localnet/tests/mint_recipients.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "835872ed972fcb1c119133137535c160a3a98d6eda7758c89ba9137f40f5ea73"
+    },
+    {
+      "record": "runtime/src/localnet/tests/record_maps.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "690f8f4f154a9b9770a3ae197753385ecb20c36d4230f9bbf493de68618a3dbf"
+    },
+    {
+      "record": "runtime/src/localnet/tests/refusals.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "2fb6282336f72fea05711e8fdb5f87dade0f3adf6893c4a328a1d049d792bb21"
+    },
+    {
+      "record": "runtime/src/localnet/tests/sets.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "93515b90a99f96815ddacdd81445966ec1d858faad90363f0587899d0a3f71fe"
     },
     {
       "record": "runtime/src/localnet/opaque_byte_witness_cell_test.rs",
@@ -2941,7 +3115,7 @@
       "record": "scripts/bare-refusals.json",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "237342af5559e56816c17acc587df6570f126d0e34be66c3f70005c46fb1e011"
+      "digest": "0a97120211560a24107fb32a0818e0d02c2083661ae95ce764ddb2935e81793b"
     },
     {
       "record": "scripts/check-native-220.py",
@@ -2953,7 +3127,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "81b1b1cec963ab00ecf558aad49a9d6698b5408bc037df6c4c3ed442c77ef5c8"
+      "digest": "c8dce15b0d92b2d4cba4516d80bf5ccca0096b5972b4c82a9e75d7d9372eb375"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
@@ -3691,7 +3865,7 @@
       "record": "scripts/record-pins/compact-register.json",
       "step": "R11",
       "reason": "held source awaits reading",
-      "digest": "47186bedc2f61bd16aab2d4690be8c4104c57ae5b68508b26238102ff4515056"
+      "digest": "552d8e6bc34b785871442228c400cab811406482c302abbc1b86ffd24d46cf72"
     },
     {
       "record": "scripts/record-pins/counters.json",
