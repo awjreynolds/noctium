@@ -340,3 +340,52 @@ fn generated_preparation_records() -> anyhow::Result<()> {
     assert_eq!(expected.next(), None);
     Ok(())
 }
+
+#[test]
+fn probe_order_and_impact_widths() {
+    use crate::impact_widths::impact_field_counts;
+    use crate::preparation::probe::probe_instruction;
+    let mut plan = program(json!({"op":"dup"}), None, false);
+    plan.circuit.inputs = serde_json::from_value(json!([
+        {"name":"first","type":"Native","visibility":"private"},
+        {"name":"second","type":"Native","visibility":"private"}
+    ]))
+    .unwrap();
+    let operation = serde_json::from_value(
+        json!({"op":"mintShielded","domain":reference("first"),"amount":reference("second")}),
+    )
+    .unwrap();
+    let mut env = BTreeMap::new();
+    for name in ["first", "second"] {
+        let input = probe_instruction(&operation, &plan, &env, &BTreeMap::new(), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(input.name, name);
+        env.insert(name.to_owned(), crate::Value::Native(Fr::from(7u64)));
+    }
+    assert!(
+        probe_instruction(&operation, &plan, &env, &BTreeMap::new(), None)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        impact_field_counts(&operation, &plan).unwrap(),
+        [1, 4, 6, 1, 1, 1, 5, 1, 1, 2, 1, 1, 2, 1, 1, 1]
+    );
+    let push = |alignment: &str| {
+        serde_json::from_value(json!({"op":"push","storage":false,"alignment":alignment,"expression":reference("first")})).unwrap()
+    };
+    assert_eq!(impact_field_counts(&push("field"), &plan).unwrap(), [5]);
+    assert_eq!(
+        impact_field_counts(&push("invalid"), &plan)
+            .unwrap_err()
+            .to_string(),
+        "unsupported alignment"
+    );
+    let missing = push("field");
+    plan.circuit.inputs.clear();
+    let err = probe_instruction(&missing, &plan, &BTreeMap::new(), &BTreeMap::new(), None)
+        .err()
+        .unwrap();
+    assert_eq!(err.to_string(), "unbound reference 'first'");
+}

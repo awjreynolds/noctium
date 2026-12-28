@@ -412,4 +412,20 @@ mod tests {
         assert_eq!(noctium_localnet_free(second), INVALID_HANDLE);
         std::fs::remove_dir_all(journal).unwrap();
     }
+
+    #[test]
+    fn resolve_checks_approval_before_request_lookup() {
+        let _turn = crate::native_ffi::tests::turn_with_the_work_slots();
+        let mut reply = u64::MAX;
+        let invalid_approval =
+            unsafe { noctium_localnet_resolve(0, 0, 2, std::ptr::null(), 0, &mut reply) };
+        assert_eq!(invalid_approval, INVALID_ARGUMENT);
+        assert_eq!(reply, 0);
+
+        reply = u64::MAX;
+        let missing_request =
+            unsafe { noctium_localnet_resolve(0, 0, 0, std::ptr::null(), 0, &mut reply) };
+        assert_eq!(missing_request, INVALID_HANDLE);
+        assert_eq!(reply, 0);
+    }
 }

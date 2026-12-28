@@ -367,6 +367,9 @@ fn recovery_decode_and_prepared_model_results_are_pinned() {
     let bytes = attempt.record.private_bytes().unwrap();
     let decoded = SubmissionAttempt::decode_record(&bytes, 1, RecoveryKind::Single).unwrap();
     assert_eq!(decoded.phase(), Ok(Phase::Prepared));
+    let mut cancelled = attempt;
+    cancelled.record.phase = DurablePhase::Cancelled;
+    assert_eq!(cancelled.phase(), Ok(Phase::Cancelled));
     assert_eq!(
         SubmissionAttempt::decode_record(b"{", 1, RecoveryKind::Single)
             .err()

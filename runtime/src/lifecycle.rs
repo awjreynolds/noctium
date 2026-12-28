@@ -927,4 +927,86 @@ mod tests {
         );
         assert!(model.invariant());
     }
+
+    #[test]
+    fn apply_effect_order_phase_results_and_error_text_are_pinned() {
+        let mut model = lifecycle();
+        let events = [
+            Event::ExecutionSucceeded,
+            Event::Bind {
+                transaction_id: TX.to_owned(),
+            },
+            Event::Persisted {
+                transaction_id: TX.to_owned(),
+                attempt_id: ATTEMPT.to_owned(),
+            },
+            Event::Submitted {
+                transaction_id: TX.to_owned(),
+                attempt_id: ATTEMPT.to_owned(),
+            },
+            Event::Uncertain {
+                transaction_id: TX.to_owned(),
+                attempt_id: ATTEMPT.to_owned(),
+            },
+            Event::Accepted {
+                transaction_id: TX.to_owned(),
+                attempt_id: ATTEMPT.to_owned(),
+            },
+            Event::CasCommitted {
+                transaction_id: TX.to_owned(),
+                attempt_id: ATTEMPT.to_owned(),
+                base_revision: "rev-1".to_owned(),
+                revision: "rev-2".to_owned(),
+            },
+        ];
+        let trace: Vec<_> = events
+            .into_iter()
+            .map(|event| {
+                let result = model.apply(event);
+                (model.phase(), result)
+            })
+            .collect();
+        assert_eq!(
+            trace,
+            vec![
+                (Phase::Prepared, Ok(Effect::None)),
+                (Phase::Prepared, Ok(Effect::None)),
+                (Phase::Prepared, Ok(Effect::None)),
+                (Phase::Submitted, Ok(Effect::None)),
+                (Phase::Uncertain, Ok(Effect::None)),
+                (Phase::AwaitingCas, Ok(Effect::RequestCas)),
+                (Phase::Committed, Ok(Effect::DropJournal)),
+            ]
+        );
+        assert!(model.invariant());
+
+        let mut rejected = prepared();
+        assert_eq!(
+            rejected.apply(Event::Bind {
+                transaction_id: TX.to_owned(),
+            }),
+            Ok(Effect::None)
+        );
+        assert_eq!(
+            rejected.apply(Event::Submitted {
+                transaction_id: TX.to_owned(),
+                attempt_id: ATTEMPT.to_owned(),
+            }),
+            Err(Error::InvalidState)
+        );
+        assert_eq!(rejected.phase(), Phase::Prepared);
+        assert!(!rejected.persisted());
+        assert_eq!(
+            Error::Identity.to_string(),
+            "lifecycle identity is invalid or does not match"
+        );
+        assert_eq!(
+            Error::InvalidState.to_string(),
+            "event is invalid in the current lifecycle phase"
+        );
+        assert_eq!(
+            Error::InvalidResponse.to_string(),
+            "host response is invalid"
+        );
+    }
 }

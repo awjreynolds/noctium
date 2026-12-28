@@ -703,3 +703,203 @@ fn live_work_slots_survive_cancellation_and_free_until_owned_work_returns() {
     drop(replacement);
     assert_eq!(registry(|r| Ok(r.active_work())), Ok(0));
 }
+
+#[test]
+fn witness_proof_begin_validates_chain_before_looking_up_handles() {
+    let descriptor = serde_json::to_vec(&json!({
+        "abiVersion": 1,
+        "profile": crate::profile::NAME,
+        "trustedManifestSha256": "a".repeat(64),
+        "proofParametersSha256": "b".repeat(64),
+        "k": 1,
+        "ttl": 1,
+        "proofServiceCapability": "proof",
+        "maxResponseBytes": 1
+    }))
+    .unwrap();
+    let mut session = u64::MAX;
+    let status = unsafe {
+        super::noctium_native_begin_from_witness(
+            descriptor.as_ptr(),
+            descriptor.len(),
+            0,
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            &mut session,
+        )
+    };
+    assert_eq!(status, super::INVALID_CHAIN_PARAMETERS);
+    assert_eq!(session, 0);
+}
+
+#[test]
+fn proof_begin_validates_chain_before_bundle_and_private_inputs() {
+    let descriptor = serde_json::to_vec(&json!({
+        "abiVersion": 1,
+        "profile": crate::profile::NAME,
+        "bundleDirectory": "/missing-noctium-bundle",
+        "trustedManifestSha256": "a".repeat(64),
+        "proofParametersSha256": "b".repeat(64),
+        "k": 1,
+        "ttl": 1,
+        "proofServiceCapability": "proof",
+        "maxResponseBytes": 1
+    }))
+    .unwrap();
+    let mut session = u64::MAX;
+    let status = unsafe {
+        super::noctium_native_begin(
+            descriptor.as_ptr(),
+            descriptor.len(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            &mut session,
+        )
+    };
+    assert_eq!(status, super::INVALID_CHAIN_PARAMETERS);
+    assert_eq!(session, 0);
+}
+
+#[test]
+fn composition_owner_begin_validates_chain_before_bundle_reads() {
+    let descriptor = serde_json::to_vec(&json!({
+        "abiVersion": 1,
+        "profile": crate::profile::NAME,
+        "bundleDirectory": "/missing-noctium-bundle",
+        "trustedManifestSha256": "a".repeat(64),
+        "proofParametersSha256": "b".repeat(64),
+        "k": 1,
+        "ttl": 1,
+        "networkId": "undeployed",
+        "contractAddress": "0".repeat(64)
+    }))
+    .unwrap();
+    let (mut owner, mut offer) = (u64::MAX, u64::MAX);
+    let status = unsafe {
+        super::noctium_native_composition_owner_begin(
+            descriptor.as_ptr(),
+            descriptor.len(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            &mut owner,
+            &mut offer,
+        )
+    };
+    assert_eq!(status, super::INVALID_CHAIN_PARAMETERS);
+    assert_eq!((owner, offer), (0, 0));
+}
+
+#[cfg(feature = "localnet")]
+#[test]
+fn contract_target_restore_checks_target_before_attempt_bytes() {
+    let descriptor = serde_json::to_vec(&json!({
+        "target": {
+            "abiVersion": 1,
+            "profile": crate::profile::NAME,
+            "ttl": 1,
+            "journalDirectory": "/tmp/noctium-232",
+            "operations": []
+        },
+        "client": {
+            "abiVersion": 1,
+            "policy": {
+                "networkId": "undeployed",
+                "genesis": "8".repeat(64),
+                "specVersion": 1,
+                "transactionVersion": 4,
+                "profile": crate::profile::NAME,
+                "maxDust": "1"
+            },
+            "capabilities": {
+                "chain": "chain",
+                "funding": "wallet",
+                "signing": "signer",
+                "journal": "store"
+            }
+        },
+        "transactionId": "a".repeat(64),
+        "contractAddress": "b".repeat(64),
+        "stagedVerifier": null
+    }))
+    .unwrap();
+    let mut target = u64::MAX;
+    let mut metadata = u64::MAX;
+    let status = unsafe {
+        super::noctium_native_contract_target_restore(
+            descriptor.as_ptr(),
+            descriptor.len(),
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            &mut target,
+            &mut metadata,
+        )
+    };
+    assert_eq!(status, super::INVALID_ARGUMENT);
+    assert_eq!((target, metadata), (0, 0));
+}
+
+#[cfg(feature = "localnet")]
+#[test]
+fn typed_call_argument_rejection_precedes_srs_and_network_work() {
+    let _turn = super::tests::turn_with_the_work_slots();
+    let descriptor = serde_json::to_vec(&json!({
+        "abiVersion": 1,
+        "endpoint": "http://127.0.0.1:1",
+        "policy": {
+            "networkId": "undeployed",
+            "genesis": "8".repeat(64),
+            "specVersion": 1,
+            "transactionVersion": 4,
+            "profile": crate::profile::NAME,
+            "maxDust": "1"
+        },
+        "ttl": 1,
+        "caller": {
+            "address": "a".repeat(64),
+            "bundleDirectory": "/missing-noctium-bundle",
+            "trustedManifestSha256": "b".repeat(64),
+            "proofParametersSha256": "c".repeat(64)
+        },
+        "callee": null
+    }))
+    .unwrap();
+    let mut session = u64::MAX;
+    let status = unsafe {
+        super::noctium_native_prepare_call(
+            descriptor.as_ptr(),
+            descriptor.len(),
+            b"{".as_ptr(),
+            1,
+            std::ptr::null(),
+            0,
+            std::ptr::null(),
+            0,
+            &mut session,
+        )
+    };
+    assert_eq!(status, super::INVALID_ARGUMENT);
+    assert_eq!(session, 0);
+}
