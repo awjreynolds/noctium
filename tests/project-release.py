@@ -91,6 +91,79 @@ def relist(downloads, key):
         raise AssertionError(done.stderr)
 
 
+class Installer(unittest.TestCase):
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.work = Path(work.name).resolve()
+        self.downloads = self.work / "downloads"
+        self.downloads.mkdir()
+        self.dest = self.work / "installed"
+        key = signing_key(self.work, "installer")
+        self.signers = self.work / "signers"
+        version = "0.1.0-rehearsal"
+        root = self.work / f"noctium-{version}-macos-arm64"
+        program = root / "bin/noctium"
+        program.parent.mkdir(parents=True)
+        program.write_text("#!/bin/sh\necho 'Noctium TEST (Lean TEST)'\n")
+        program.chmod(0o755)
+        (root / "release.json").write_text(json.dumps(dict(
+            platform="macos-arm64", version=version, problems=0,
+            minimumSystem="13.5", compilerVersion="TEST", commit="TEST")))
+        ARCHIVE["write_lists"](root, {})
+        self.archive = self.downloads / f"{root.name}.tar.xz"
+        subprocess.run(["/usr/bin/tar", "-cJf", self.archive, "-C", self.work, root.name], check=True)
+        run(SIGN, "--rehearsal", self.downloads, key, check=True)
+        self.public = self.downloads / "noctium-TEST-release.pub"
+        shutil.copyfile(self.public, self.signers)
+
+    def install(self, step=":", key=None):
+        hook = self.work / "mkdir"
+        hook.write_text(f'#!/bin/sh\ncase "$1" in */unpacked) {step} || exit 1 ;; esac\nexec /bin/mkdir "$@"\n')
+        hook.chmod(0o755)
+        result = run(self.downloads / "install.sh", "--rehearsal", "install",
+                     self.downloads, key or self.signers, self.dest,
+                     env={"PATH": f"{self.work}:/usr/bin:/bin", "ARCHIVE": str(self.archive),
+                          "DEST": str(self.dest)})
+        self.assertEqual(list(self.work.glob(".noctium-check.*")), [])
+        return result
+
+    def test_install_uses_checked_bytes(self):
+        result = self.install('rm "$ARCHIVE"')
+        self.assertFalse(self.archive.exists())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("INSTALLED Noctium TEST", result.stdout)
+        self.assertTrue((self.dest / "bin/noctium").is_file())
+
+    def test_destination_must_be_new_at_publication(self):
+        for kind, step in (("directory", '/bin/mkdir "$DEST"'), ("link", 'ln -s downloads "$DEST"')):
+            self.dest = self.work / kind
+            with self.subTest(step=step):
+                before = set(self.downloads.iterdir())
+                result = self.install(step)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("REFUSED cannot install", result.stderr)
+                self.assertEqual(set(self.downloads.iterdir()), before)
+                if self.dest.is_symlink():
+                    self.dest.unlink()
+                else:
+                    self.dest.rmdir()
+
+    def test_signers_must_be_outside_downloads(self):
+        nested = self.downloads / "keys"
+        nested.mkdir()
+        shutil.copyfile(self.public, nested / "signers")
+        alias = self.work / "alias"
+        alias.symlink_to(self.public)
+        for index, key in enumerate((self.public, nested / "signers", alias)):
+            self.dest = self.work / f"installed-{index}"
+            with self.subTest(key=key):
+                result = self.install(key=key)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("REFUSED public key must be outside", result.stderr)
+                self.assertFalse(self.dest.exists())
+
+
 class OwnedParameters(unittest.TestCase):
     def test_owned_parameter_is_required(self):
         pins = ARCHIVE["release_pins"]()
