@@ -307,7 +307,10 @@ case "$step" in
     capture rebuild proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" \
       --restart "$NOCTIUM_SDK_RESTART"
     capture quotation proof rebuild-sdk-scalar "$work/../R6-i.current/report" --srs "$NOCTIUM_PAIR_WITNESS_PROOF_SRS" \
-      --restart "$NOCTIUM_SDK_RESTART" --module-quotation --compare-rebuild "$work/rebuild" ;;
+      --restart "$NOCTIUM_SDK_RESTART" --module-quotation --compare-rebuild "$work/rebuild"
+    python3 -B scripts/review_scalar_records.py "$step" "$work"
+    record_pins write sdk-rebuild
+    cmp "$work/approved-pins.json" "scripts/record-pins/sdk-rebuild.json" ;;
   R6-i4)
     python3 -B "$T/scalar_review.py"
     test -s "$1" ;;
@@ -317,9 +320,16 @@ case "$step" in
       exit 1
     fi
     proof check-sdk-source-pins ;;
+  R8-write)
+    NOCTIUM_SCALAR_EDITION="$work/edition" bash "$P/replay-sdk-scalar.sh" "$work/report" > "$work/measurement" || { cat "$work/measurement"; exit 1; }
+    cat "$work/measurement"
+    python3 -B scripts/review_scalar_records.py "$step" "$work"
+    record_pins write sdk-edition
+    cmp "$work/approved-pins.json" "scripts/record-pins/sdk-edition.json" ;;
   R8)
     [[ -z "${NOCTIUM_SCALAR_EDITION:-}" ]] || { echo "R8 cannot write a scalar edition" >&2; exit 1; }
     traced sdk-operations bash "$P/replay-sdk-scalar.sh" "$work/report"
+    printf '%s  %s\n' 5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d "$D/sdk-module-rebuild-2026-12-18.json" | shasum -a 256 --check
     python3 -B "$T/test_installed_archive.py" --archive "$SDK_ARCHIVE" ;;
   R9d-ScalarWitness)
     require_input CHROME

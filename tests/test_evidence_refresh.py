@@ -175,8 +175,8 @@ class EvidenceRefresh(unittest.TestCase):
         drivers = re.findall(r"^  (R[\w-]+)\)", shell, re.M)
         order = RUN["validate"](graph, set(drivers))
         self.assertEqual(len(order), len(drivers))
-        self.assertEqual(len(order), 75)
-        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 677)
+        self.assertEqual(len(order), 76)
+        self.assertEqual(sum(len(s["outputs"]) for s in graph.values()), 680)
         self.assertEqual(graph["R11"]["prepare"], ["docs/compatibility/native-220.json"])
         self.assertIn("scripts/record-pins/compact-register.json", graph["R11"]["outputs"])
         for name, step in graph.items():

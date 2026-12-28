@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[1]
 compiler_digest = runpy.run_path(str(ROOT / "scripts/compiler_identity.py"))["compiler_digest"]
 PINS = "scripts/record-pins"
 OWNERS = {
+    "sdk-rebuild": ("docs/development/sdk-module-rebuild-current.json",
+                    "docs/development/sdk-scalar-bundle-manifest.json"),
+    "sdk-edition": ("docs/development/sdk-scalar-edition-bigbang-19.json",),
     "sdk-registrations": ("docs/development/sdk-pair-registration-replay.json",
                     "docs/development/sdk-scalar-registration-replay.json",),
     "sdk-readbacks": ("docs/development/sdk-caller-readback.json",
@@ -56,6 +59,8 @@ OWNERS = {
                        "docs/development/private-claim-rust-recovery-suffix-2026-12-26.json"),
 }
 PRODUCERS = {
+    "R8-rebuild": ("sdk-rebuild",),
+    "R8-write": ("sdk-edition",),
     "R6-records": ("sdk-readbacks", "sdk-registrations"),
     "R6-a1": ("elaboration",),
     "R6-deployment": ("sdk-deployment",),

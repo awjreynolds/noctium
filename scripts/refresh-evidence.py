@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -241,6 +242,9 @@ def accept(name, node, key, work, seconds, still_open, board, start_head=None):
         quarantine(work, allowed, board.head)
         return "FAILED", f"{fault}, see {log}", seconds
     verify_products(name, ROOT)
+    if name in ("R8-rebuild", "R8-write"):
+        scalar = runpy.run_path(str(ROOT / "scripts/review_scalar_records.py"))
+        scalar["verify_result"](name, work, start_head, allowed)
     if name == "R16-pending":
         from reconcile_pending import verify_result
         verify_result(work, board.writer_passes, board.head)

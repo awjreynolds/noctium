@@ -1116,8 +1116,13 @@
       "rebuild",
       "quotation"
     ],
-    "outputs": [],
-    "overlap": []
+    "outputs": [
+      "docs/development/sdk-module-rebuild-current.json",
+      "docs/development/sdk-scalar-bundle-manifest.json",
+      "scripts/record-pins/sdk-rebuild.json"
+    ],
+    "review": true,
+    "exclusive": true
   },
   "R6-i4": {
     "after": [
@@ -1144,16 +1149,34 @@
       "cargo"
     ]
   },
+  "R8-write": {
+    "after": [
+      "R6-i-first-pass",
+      "R6-a",
+      "R6-f",
+      "R8-rebuild"
+    ],
+    "outputs": [
+      "docs/development/sdk-scalar-edition-bigbang-19.json",
+      "scripts/record-pins/sdk-edition.json"
+    ],
+    "review": true,
+    "exclusive": true,
+    "products": [
+      "edition",
+      "measurement",
+      "report"
+    ]
+  },
   "R8": {
     "after": [
       "R6-i-first-pass",
       "R6-a",
-      "R6-f"
+      "R6-f",
+      "R8-write"
     ],
     "outputs": [
       "docs/development/sdk-module-rebuild-2026-12-18.json",
-      "docs/development/sdk-scalar-bundle-manifest.json",
-      "docs/development/sdk-scalar-edition-bigbang-19.json",
       "docs/development/sdk-scalar-policy-review.json",
       "docs/development/sdk-scalar-run-review.json"
     ],
