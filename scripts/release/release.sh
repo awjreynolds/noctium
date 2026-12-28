@@ -24,7 +24,7 @@ done
 # shellcheck source=scripts/noctium-dev-env.sh
 source scripts/noctium-dev-env.sh
 missing=()
-for tool in cargo rustc lean lake node jq python3; do
+for tool in rustc cargo lean lake node jq python3; do
   command -v "$tool" >/dev/null || missing+=("$tool")
 done
 ((${#missing[@]} == 0)) || {

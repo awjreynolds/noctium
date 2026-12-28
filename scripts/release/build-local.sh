@@ -11,7 +11,8 @@ floor() {
     { echo "Need $minimum GiB free" >&2; exit 1; }
 }
 floor
-export MACOSX_DEPLOYMENT_TARGET=$(< scripts/release/macos-target)
+MACOSX_DEPLOYMENT_TARGET=$(< scripts/release/macos-target)
+export MACOSX_DEPLOYMENT_TARGET
 lake build noctium +Noctium Noctium.Verification.Payout
 floor
 source scripts/cargo-target.sh "$PWD"
