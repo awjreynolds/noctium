@@ -30,6 +30,10 @@ These stay allowed:
 
 Use the reason field of a tool when it has one: `#[allow(dead_code, reason = "...")]`, `#[ignore = "..."]`.
 
+The Rust private-doc rule checks declared visibility. Restricted types also make their public fields and methods private for this check when the type and its plain, named impl share a scope in one file. The rule does not resolve module paths, reexports or generic impl targets.
+
+The base comparison matches identical documentation across files once per removal. Listed promises take priority over copies. Rust and Lean block comments must match through the closing delimiter. Generated Rust bindings neither supply nor receive move credit.
+
 ## The rules
 
 | Rule | What it refuses | The harm |

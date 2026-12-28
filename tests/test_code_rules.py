@@ -530,6 +530,139 @@ class Rules(unittest.TestCase):
         allowed = {("Noctium/A.lean", 2)}
         self.assertEqual(list(CHECK["new_docs"](delta, allowed)), [("runtime/src/a.rs", 4)])
 
+    def test_only_unrestricted_pub_exempts_rust_docs(self):
+        for visibility in ("", "pub(super)", "pub(crate)", "pub(self)", "pub(in crate::a)", "pub"):
+            for item in ("fn a() {}", "struct A;", "const A: u8 = 0;"):
+                with self.subTest(visibility=visibility, item=item):
+                    source = f"/// A.\n#[inline]\n{visibility} {item}\n"
+                    expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 1}}
+                    self.assertEqual(example_hits({"a.rs": source}), expected)
+
+    def test_docs_in_restricted_traits_and_enums(self):
+        for visibility in ("", "pub(super)", "pub(crate)", "pub"):
+            source = f"{visibility} trait T {{\n/// A.\nfn a();\n}}\n{visibility} enum E {{\n/// B.\nB,\n}}"
+            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 2}}
+            self.assertEqual(example_hits({"a.rs": source}), expected)
+
+    def test_listed_move_spends_its_removal_before_copies(self):
+        for first, second in (("b", "c"), ("c", "b")):
+            diff = "--- a/a\n+++ /dev/null\n@@ -1 +0,0 @@\n-/// A.\n"
+            for name in (first, second):
+                diff += f"diff --git a/{name} b/{name}\n+++ b/{name}\n@@ -0,0 +1 @@\n+/// A.\n"
+            self.assertEqual(list(CHECK["new_docs"](diff, {("b", 1)})), [("c", 1)])
+
+    def test_public_members_of_restricted_types(self):
+        for visibility in ("pub(crate)", "pub(super)", "pub"):
+            source = f"{visibility} struct A {{\n/// Field.\npub x: u8,\n}}\n"
+            source += "impl A {\n/// Method.\npub fn f() {}\n}\n"
+            source = "impl A {\n/// Earlier.\npub fn h() {}\n}\n" + source
+            source += "pub struct B;\nimpl B {\n/// Public.\npub fn g() {}\n}\n"
+            expected = {} if visibility == "pub" else {"a.rs": {"private-doc": 3}}
+            with self.subTest(visibility=visibility):
+                self.assertEqual(example_hits({"a.rs": source}), expected)
+
+    def test_doc_moves_in_git(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+
+            def write(name, text):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            write(CHECK["KNOWN"], "{}")
+            write(CHECK["CHECK"], "")
+            write(CHECK["LIST"], "Noctium/A.lean#a\n")
+            write("Noctium/A.lean", "/-- A. -/\ndef a := 1\n")
+            blocks = {"runtime/src/b.rs": "/**\nold\n*/\npub fn b() {}\n",
+                      "Noctium/B.lean": "/--\nold\n-/\ndef b := 2\n"}
+            for name, block in blocks.items():
+                write(name, block)
+            write("runtime/src/old name.rs", "/// Space.\npub fn f() {}\n")
+            git("init", "-b", "main")
+            git("add", ".")
+            git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "base")
+            git("mv", "runtime/src/old name.rs", "runtime/src/new name.rs")
+            with self.subTest(case="spaces"):
+                self.assertEqual(CHECK["raised"](root, "main"), [])
+            git("mv", "runtime/src/new name.rs", "runtime/src/old name.rs")
+            for name, block in blocks.items():
+                target = name.replace(".", "2.")
+                git("mv", name, target)
+                for body in ("old", "new", "old\nextra", ""):
+                    with self.subTest(name=name, body=body):
+                        write(target, block.replace("old", body))
+                        expected = [] if body == "old" else [f"{target}:1: unlisted core documentation"]
+                        self.assertEqual(CHECK["raised"](root, "main"), expected)
+                write(target, block)
+            write("runtime/src/café.rs", "++ b/other.rs\n/// New.\npub fn c() {}\n")
+            git("add", ".")
+            for prefix in ("false", "true"):
+                git("config", "diff.noprefix", prefix)
+                with self.subTest(prefix=prefix):
+                    self.assertEqual(CHECK["raised"](root, "main"),
+                                     ["runtime/src/café.rs:2: unlisted core documentation"])
+
+    def test_moved_docs(self):
+        for doc in ("/// A.", "/** A. */", "/-- A. -/"):
+            for removed, added, dest, generated, expected in (
+                ([], [doc], "b", None, [1]),
+                ([doc], [doc], "b", None, []),
+                ([doc], ["  " + doc], "b", None, []),
+                ([doc], [doc + "x"], "b", None, [1]),
+                ([doc], [doc, doc], "b", None, [2]),
+                ([doc, doc], [doc, doc], "b", None, []),
+                ([doc], [doc], "a", None, [1]),
+                ([doc], [doc], "b", "a", [1]),
+                ([doc], [doc], "b", "b", [1]),
+            ):
+                deletion = ["diff --git a/a b/a", "--- a/a", "+++ /dev/null", "@@ -1 +0,0 @@"]
+                addition = ["diff --git a/b b/b", "--- /dev/null", "+++ b/" + dest, "@@ -0,0 +1 @@"]
+                deletion += ["-" + line for line in removed]
+                addition += ["+" + line for line in added]
+                for rows in (deletion + addition, addition + deletion):
+                    with self.subTest(rows=rows, generated=generated):
+                        hits = CHECK["new_docs"]("\n".join(rows), set(), lambda path, old: path == generated)
+                        self.assertEqual(list(hits), [(dest, line) for line in expected])
+
+    def test_restricted_docs_at_the_merge_base_and_generated_moves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+
+            def write(path, text):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(text)
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+            source = "runtime/src/a.rs"
+            target = "runtime/src/b.rs"
+            doc = "/// A.\npub(crate) fn a() {}\n"
+            marker = "// Generated by Noctium\n"
+            write(CHECK["KNOWN"], "{}")
+            write(CHECK["CHECK"], '"private-doc": "private"')
+            write(CHECK["LIST"], "Noctium/A.lean#a\n")
+            write("Noctium/A.lean", "/-- A. -/\ndef a := 1\n")
+            write("scripts/code_rules/rules/docs.yml", "has: {kind: visibility_modifier}")
+            write(source, doc)
+            git("init", "-b", "main")
+            git("add", ".")
+            git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "base")
+            git("mv", source, target)
+            write(CHECK["KNOWN"], json.dumps({target: {"private-doc": 1}}))
+            self.assertEqual(CHECK["raised"](root, "main"), [])
+            write(target, marker + doc)
+            self.assertEqual(CHECK["raised"](root, "main"), [f"{target}:2: unlisted core documentation"])
+            write(target, doc + doc)
+            write(CHECK["KNOWN"], json.dumps({target: {"private-doc": 2}}))
+            self.assertEqual(CHECK["raised"](root, "main"), [
+                f"{target}:3: unlisted core documentation",
+                f'{CHECK["KNOWN"]}: private-doc 2, 1 at the merge base. The list may only shrink.',
+            ])
+
     def test_core_promises(self):
         listing = "docs/review/core-promises.txt"
         lean = "Noctium/Core.lean"
