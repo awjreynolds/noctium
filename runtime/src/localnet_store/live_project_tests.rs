@@ -71,7 +71,10 @@ fn a_missing_or_changed_proving_file_is_named_before_any_use() {
     let fixture = Fixture::new();
     let folder = fixture.path("parameters");
     let load = || block_on(Proving::load(&folder, &[9])).err().unwrap();
-    let names = ledger::dust::DUST_EXPECTED_FILES.map(|(name, _, _)| folder.join(name));
+    let names = ledger::dust::DUST_EXPECTED_FILES
+        .iter()
+        .map(|(name, _, _)| folder.join(name))
+        .collect::<Vec<_>>();
     for name in &names {
         fs::create_dir_all(name.parent().unwrap()).unwrap();
         fs::write(name, b"dust").unwrap();

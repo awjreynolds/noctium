@@ -11,6 +11,7 @@ import re
 import signal
 import subprocess
 import sys
+from threading import Thread
 import time
 from urllib.request import Request, urlopen
 
@@ -57,10 +58,13 @@ def noctium(*words, inputs=None, sent=None):
     if child == 0:
         os.chdir(PROJECT)
         os.dup2(source, 3)
+        os.set_inheritable(3, True)
         os.execvp("noctium", ["noctium", *words])
     os.close(source)
     output = b""
     answered = False
+    seen = []
+    watcher = None
     while True:
         try:
             part = os.read(terminal, 4096)
@@ -73,17 +77,22 @@ def noctium(*words, inputs=None, sent=None):
             answered = True
             os.write(terminal, b"yes\n")
             if sent:
-                sent(child)
+                watcher = Thread(target=lambda: seen.append(sent(child)))
+                watcher.start()
     os.close(terminal)
     code = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
     text = output.decode().replace("\r", "")
     print(text, f"[exit {code}]", sep="", flush=True)
+    if watcher:
+        watcher.join()
+    if sent and not seen:
+        raise SystemExit("the planned fault did not happen")
     return code, text
 
 
 def when_submitted(session, action):
     def wait(child):
-        for _ in range(3000):
+        for _ in range(1500):
             pending, phases = saved(session)
             if pending and phases[pending["attempt"]] in ("Submitted", "Uncertain"):
                 time.sleep(0.5)
