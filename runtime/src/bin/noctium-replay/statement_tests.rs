@@ -29,9 +29,10 @@ fn compare(op: Instruction) {
     let mut extra = words.clone();
     extra.push(0xff.into());
     assert!(one(&extra).is_none());
+    assert_eq!(program(&extra).ok(), Some(vec![decoded.clone(), Op::Ckpt]));
     let mut wide = words.clone();
     wide[0] = wide[0] + Fr::from(256u64);
-    assert!(one(&wide).is_none());
+    assert!(matches!(Fields(&wide).op(), Err(Unread::Malformed)));
     for i in 0..words.len() {
         let mut changed = words.clone();
         changed[i] = changed[i] + Fr::from(1u64);
@@ -75,7 +76,15 @@ fn immediate_width_and_cache_bit_match_ledger() {
         ] {
             let mut wide = op.field_vec();
             wide[1] = Fr::from(1u64 << 32);
-            assert!(one(&wide).is_none());
+            assert!(matches!(Fields(&wide).op(), Err(Unread::Malformed)));
+            let mut bytes = Vec::new();
+            op.serialize(&mut bytes).unwrap();
+            let mut suffix = Vec::new();
+            n.serialize(&mut suffix).unwrap();
+            assert!(bytes.ends_with(&suffix));
+            bytes.truncate(bytes.len() - suffix.len());
+            (1u64 << 32).serialize(&mut bytes).unwrap();
+            assert!(ledger(&bytes).is_none());
             compare(op);
         }
     }
