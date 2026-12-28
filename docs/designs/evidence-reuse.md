@@ -28,7 +28,7 @@ Each step ran in its own clone. Two independent recorders watched it: the librar
 - The library does not load into programs of macOS, such as `/usr/bin/git`. It sees their arguments, not their reads.
 - Access times also count other processes. They do not see a file that `cp -c` clones.
 
-Compared with: the derived list of `reached` in `scripts/evidence_touch.py` from Night 228. It follows the script names in the step, the names of tracked files in those scripts, the compiler and the runtime. It names the toolchain files, workflows, driver and graph as reasons to run everything, so they are not counted as missing.
+Compared with: the derived list of `reached` in `scripts/evidence_touch.py` as Night 228 had it before this measurement. That file has since taken in the missing files of the table. It follows the script names in the step, the names of tracked files in those scripts, the compiler and the runtime. It names the toolchain files, workflows, driver and graph as reasons to run everything, so they are not counted as missing.
 
 ### Derived map and recorder events
 
@@ -150,19 +150,19 @@ Single commits differ. For the 339 commits of batch 23, half reach at most 22 st
 
 ## One map for all tests
 
-`reached(root, changed)` returns why everything must run, or nothing, and the changed files that reach each check. `scripts/evidence_touch.py` answers for the evidence steps. `scripts/impact.py` answers for tests, with the same signature.
+`scripts/evidence_touch.py` holds the one rule for a full run, `full_reason`, and the reach of the evidence steps. `scripts/impact.py` derives the inputs of the tests and asks the same rule. Each `reached(root, changed)` returns why everything must run, or nothing, and the changed files that reach each check. One command lists both.
 
 | Level | Rule | Effect on 339 commits |
 | --- | --- | --- |
-| Lean, 1,588 files | import closure, every named file. 206 files that take a variable or list a folder always run | 34% of the file runs |
+| Lean, 1,593 files | import closure, every named file. 207 files that take a variable or list a folder always run | 34% of the file runs |
 | Library `Noctium` | `lake build` decides | incremental |
 | Rust, 450 test programs and the library | any change in `runtime/src`, or in a file that it names, reaches all | 92% of the program runs. The library names files in the whole repository. Cargo decides what to compile |
-| Python, 218 files | always all | 0% saved |
+| Python, 223 files | always all | 0% saved |
 | Node, 54 files | imports and named files. Any file in `sdk/` reaches each SDK test, because they import built files. Four always run | 31% of the file runs |
 | 20 quick steps | always all | 0% saved |
 | Generated output | any changed Lean file reaches the comparison with the committed files | CI job `lean`, `native_preflight.py` |
 
-The shares come from the production function `decide` with the changed files of each commit. The inventory is fixed: the files of `b82d04b81`, not those of each commit. 71 commits force a full run: 47 by a deciding file, 21 by a file that no rule covers and 3 by a file that is gone.
+The shares come from the production function `decide` with the changed files of each commit. The inventory is fixed: the files of `ba464d661` joined with `9b3c8ac09`, not those of each commit. 73 commits force a full run: 48 by a deciding file, 21 by a file that no rule covers and 4 by a file that is gone.
 
 Python gains nothing because their runner and most helpers list folders. With measured lists, 103 traced tests would fall from 809 to 223 seconds for each commit. That is not worth a stored list that can be wrong.
 
@@ -172,14 +172,14 @@ A change to a central compiler file still selects 1,427 to 1,537 of 1,582 Lean f
 
 1. Lean, Rust, Node or Python version, `lakefile.lean`, any lock, package or tool settings file.
 2. `midnight-releases.json`, a target profile, an image digest.
-3. A workflow file, a test runner, `evidence-graph.json`, `evidence-steps.sh`, the scheduler, `impact.py`.
+3. A workflow file, a test runner, `evidence-graph.json`, `evidence-steps.sh`, the scheduler, `evidence_touch.py`, `impact.py`.
 4. A changed or new file that no check reads. Only prose and the Lean files of the library are exempt. Lake builds those.
 5. A deleted or renamed file that no remaining file names.
 6. An undeclared read in any run.
 7. Before a release, and before a page says that a version is checked.
 8. **Seven days** since the last full run of all tests, or 100 merged commits, whichever comes first. The map does not see changes of the machine, and a fault in the map stays hidden until then. Seven days bounds the search to about one batch. For evidence there is no such time: it holds for the version that it names.
 
-`impact.py` enforces cases 1 to 5 for files in the repository. Images written in scripts and cases 6 to 8 are not enforced yet.
+`full_reason` enforces cases 1 to 5 for files in the repository. Images written in scripts and cases 6 to 8 are not enforced yet.
 
 ## Experiment: does the chosen part catch the faults?
 
@@ -205,7 +205,7 @@ The experiment found two holes, both closed:
 
 A test of the map found a third: a test that always runs counted as cover for an unknown file, so the file forced nothing.
 
-One live case. `claim1` removes a domain check in `Noctium/Claim.lean`. The map chose 238 of 1,570 Lean files. `--run-lean` compiled them with their imports, and one failed: `tests/Claim.lean`, at the check that Night 195 names. Then the 1,332 files that were not chosen ran with the same fault in place. One failed, `examples/Owned/Proof.lean:712`. It fails with the same error without the fault and does not import `Claim`, so it is a fault of `e6579e6f0` and not a miss.
+One live case. `claim1` removes a domain check in `Noctium/Claim.lean`. The map chose 239 of 1,575 Lean files. `--run-lean` compiled them with their imports, and one failed: `tests/Claim.lean`, at the check that Night 195 names. It also named six prepared files that need their own CI job. Then the 1,336 files that were not chosen ran with the same fault in place, and none failed. The base held the repair of `examples/Owned/Proof.lean` from main.
 
 Weak points of this proof: for most compiler faults the choice contains over 90% of the files, so a miss is unlikely there. 117 of the 186 later faults belong to Python tests, which always run. The hard cases are the 40 files chosen for `Claim.lean` and the data files.
 
@@ -227,14 +227,14 @@ Weak points of this proof: for most compiler faults the choice contains over 90%
 | Order edge taken for a data edge | change only the output of a parent | needed for stage 3 |
 | Old `.lake` or Cargo target with another version | copy a changed build | `lake build --no-build`, own target for each checkout |
 
-26 faults planted in `impact.py` and 6 in the runner each failed a named test. This includes the first six kinds in the table.
+20 faults planted in `impact.py` and 6 in the runner each failed a named test. The rule for a full run has its own tests in `tests/test_evidence_pins.py`.
 
 ## Stages
 
 | Stage | Content | Cost | Recommendation |
 | --- | --- | --- | --- |
 | 1 | Choice of Lean tests before a push. The full run stays before a merge | built | use it |
-| 2 | Evidence steps through Night 228's command. It took in the undeclared reads above after this measurement. Advice only | built on `codex/night-228` | join it |
+| 2 | Evidence steps through Night 228's command. It took in the undeclared reads above after this measurement. Advice only | built | use it |
 | 3 | Reuse after a repair inside one session: order and data edges apart, sandbox, recorder, kernel log, keys. First for the 27 steps without ledger and review | 6 to 10 engineer-days, an estimate: 2 to 3 for sandbox and kernel log, 2 to 3 for a recorder with `stat` and Git answers, 2 to 4 for keys, edges and planted faults. One full refresh with traces comes on top | only if repairs keep restarting refreshes. First group repairs |
 | 4 | Reuse of evidence between versions | after 3 | do not build |
 
