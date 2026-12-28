@@ -1,10 +1,8 @@
 # Moving a private journal to a new machine
 
-Proposal for review. No export or import ships in this change. See [what to keep today](../../sdk/backup.md).
+## Decision, 28 December 2026
 
-## Decision for the lead
-
-Approve a portable encrypted format and choose an independent service for writer ownership and recovery checkpoints, or defer migration. Without an authoritative checkpoint and a way to retire the previous writer, leave import disabled. A host lacking either service must refuse activation.
+The first launch covers local net only and ships the [backup guide](../../sdk/backup.md). Export and import are deferred until a host keeps a contract between runs. Activation requires an authoritative checkpoint and a way to retire the previous writer.
 
 The [directory store](../../runtime/src/localnet_store.rs) serializes attempts, namespace revisions and values, and private commit receipts. The [Node driver](../../sdk/node/transaction.mjs) hands the application a separate checkpoint before submission. The [installed command](../../scripts/project-localnet.ts) removes its working directory after each disposable run. None defines an encrypted container tying all these records to a specific finalized history. A persistent host directory and an explicit checkpoint provider are prerequisites for the installed commands. Do not change the lifetime of disposable runs.
 
