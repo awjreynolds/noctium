@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import runpy
 import subprocess
 from pathlib import Path
 
@@ -64,6 +65,7 @@ def check(rows, inventory):
 
 
 def main():
+    os.chdir(ROOT)
     rows = read_rows()
     sources = sorted({file for file, _, _ in rows.values()})
     subprocess.run(["lake", "build", "Noctium.Frontend"], cwd=ROOT, check=True)
@@ -77,9 +79,12 @@ def main():
         result.check_returncode()
     check(rows, result.stdout)
     print(f"Matched {len(rows)} parser kinds. Building {len(sources)} example modules.", flush=True)
-    modules = ",".join(file.removesuffix(".lean") for file in sources)
-    subprocess.run(["lake", "-KlanguageSources=" + modules, "build", "LanguageExamples"],
-                   cwd=ROOT, check=True)
+    runner = runpy.run_path(str(ROOT / "scripts/check-unrun-lean.py"))
+    files = {name for name in runner["repository_files"](ROOT) if name.endswith(".lean")}
+    jobs = runner["jobs_for"](sources, runner["imports"](ROOT, files))
+    os.environ["LEAN_NUM_THREADS"] = "1"
+    if runner["check"](jobs, {}, 4):
+        raise SystemExit("Language example compilation failed")
     print(f"Language reference passed: {len(rows)} rows, {len(sources)} modules.")
 
 

@@ -60,17 +60,15 @@ script compilerInputs do
     output.flush
   return 0
 
+def checkProofs (dir : System.FilePath) (args : Array String) : IO UInt32 := do
+  let child ← IO.Process.spawn {
+    cmd := "python3", args := #["scripts/proofs/check-lake-target.py"] ++ args, cwd := some dir }
+  child.wait
+
 target Proofs pkg : Unit := Job.async do
-  let args := #["scripts/proofs/check-lake-target.py"]
-  let args := match get_config? proof with
-    | none => args
-    | some name => args.push name
-  let child ← IO.Process.spawn { cmd := "python3", args, cwd := some pkg.dir }
-  unless (← child.wait) == 0 do
+  unless (← checkProofs pkg.dir #[]) == 0 do
     error "proof check failed"
 
-lean_lib LanguageExamples where
-  roots := match get_config? languageSources with
-    | none => #[`tests.LanguageExamples]
-    | some paths => (paths.splitOn ",").toArray.map fun path =>
-      (path.splitOn "/").foldl Lean.Name.str Lean.Name.anonymous
+script proof (args) do
+  let [name] := args | throw (IO.userError "expected one module, such as proofs.PrivateClaim")
+  checkProofs (← getRootPackage).dir #[name]

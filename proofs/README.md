@@ -11,7 +11,7 @@ The target checks every Lean file under this directory and its local imports. Th
 To check [entry_disclosure_valid](PrivateClaim.lean), which checks the disclosure policy for the claim entrypoint, select its module.
 
 ```sh
-lake -Kproof=proofs.PrivateClaim build Proofs
+lake script run proof proofs.PrivateClaim
 ```
 
 Lean checks the module and its imports. Select [proofs.EffectCallExact](EffectCallExact.lean) to check the whole-call theorem.
