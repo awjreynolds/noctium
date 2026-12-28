@@ -28,6 +28,7 @@ REPLAY_WITHDRAWALS = importlib.import_module("code_rules.replay_withdrawals")
 NATIVE_ROWS = importlib.import_module("code_rules.native_rows")
 LEAN = importlib.import_module("code_rules.lean")
 SOURCES = importlib.import_module("code_rules.sources")
+DEPENDENCIES = importlib.import_module("code_rules.runtime_dependencies")
 SWITCH_OFF = "-".join(("ast-grep", "ignore"))
 
 REPORT = '{"Noctium.a": {"axioms": ["propext"]}}'
@@ -567,32 +568,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(example_hits(ACCEPTED), {})
 
     def test_runtime_dependency_cycles(self):
-        from code_rules.runtime_dependencies import cyclic_edges, dependencies, production
-
-        retained = {
-            "abi_guard": "native_ffi",
-            "artifacts": "compiler_record proof",
-            "assembly": "artifacts chain_parameters compiler_record unshielded_caller",
-            "chain_parameters": "proof",
-            "client": "assembly chain_parameters funding localnet native_ffi proof",
-            "compiler_record": "artifacts",
-            "composition_wire": "assembly",
-            "control_ffi": "abi_guard native_ffi",
-            "funding": "client proof unshielded_caller unshielded_mint",
-            "localnet": "client funding localnet::shielded_call proof unshielded_caller unshielded_mint witness_execution",
-            "localnet::journal": "client",
-            "localnet::shielded_call": "client funding localnet proof",
-            "native_client": "artifacts assembly client funding proof",
-            "native_ffi": "abi_guard artifacts assembly chain_parameters client composition_wire control_ffi localnet::journal native_client proof witness_execution",
-            "proof": "artifacts assembly client funding localnet native_ffi unshielded_caller",
-            "unshielded_caller": "client proof",
-            "unshielded_mint": "proof",
-            "witness_execution": "artifacts assembly chain_parameters client funding native_client proof",
-        }
-        allowed = {(source, target) for source, targets in retained.items()
-                   for target in targets.split()}
-        graph = dependencies(production(ROOT / "runtime/src"))
-        self.assertEqual(cyclic_edges(graph) - allowed, set())
+        known = json.loads((ROOT / "scripts/code_rules/runtime-cycles.json").read_text())
+        listed = {(user, target) for user, targets in known.items() for target in targets}
+        graph = DEPENDENCIES.dependencies(DEPENDENCIES.production(ROOT / "runtime/src"))
+        found = DEPENDENCIES.cyclic_edges(graph)
+        self.assertEqual(found - listed, set(), "new edges on a cycle between runtime modules")
+        self.assertEqual(listed - found, set(), "edges that must leave runtime-cycles.json")
 
     def test_missing_module_path_is_an_error(self):
         with self.assertRaisesRegex(TOOLS.ToolError, "missing.rs"):
@@ -658,6 +639,88 @@ class Rules(unittest.TestCase):
             with self.subTest(text):
                 found = list(LEAN.spans(text))
                 self.assertEqual([(s.kind, s.end) for s in found], [(kind, len(text))])
+
+
+MODULES = {
+    "lib.rs": "mod low;\nmod high;\nmod front;\npub use low::{Item, deep::Deep};\n",
+    "low.rs": "pub mod deep;\npub struct Item;\npub enum Choice { One }\npub fn help() {}\n",
+    "low/deep.rs": "pub struct Deep;\n",
+    "front.rs": "mod inner;\npub use inner::Inside;\n",
+    "front/inner.rs": "pub struct Inside;\n",
+    "high.rs": "",
+}
+USES = {
+    "use crate::low::Item;": {"low"},
+    "use crate::{low::{Choice, deep::{self}}};": {"low", "low::deep"},
+    "use crate::low::Item as Other;": {"low"},
+    "use crate::{Item, Deep};": {"low", "low::deep"},
+    "use crate::front::Inside;": {"front::inner"},
+    "use crate::low;\nfn a() { low::deep::Deep; }": {"low", "low::deep"},
+    "fn a() { crate::low::help(); }": {"low"},
+    "fn a() -> super::front::Inside { b() }": {"front::inner"},
+    "use crate::low::*;\nfn a() { help(); }": {"low"},
+    "use crate::low::Choice::*;\nfn a() { One; }": {"low"},
+    "enum A {\n#[cfg(test)]\nB,\nC(crate::low::Item),\n}": {"low"},
+    "fn a() { match b {\n#[cfg(test)]\nB => {}\nC => crate::low::help(),\n} }": {"low"},
+    "struct A {\n#[cfg(test)]\nb: u8,\nc: crate::low::Item,\n}": {"low"},
+    "#[cfg(test)]\n#[allow(dead_code)]\nfn a(b: u8, c: u8) { crate::low::help(); }": set(),
+    "#[test]\nfn a() { crate::low::help(); }": set(),
+    "#[cfg(test)]\nuse crate::low::{Item, Choice};\nstruct A;": set(),
+    "struct A;\n// crate::low::help()\nconst B: &str = \"crate::low\";": set(),
+}
+
+
+class RuntimeDependencies(unittest.TestCase):
+    """The reader of runtime modules sees each way to name an item of another module."""
+
+    def graph(self, **changed: str) -> dict:
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in (MODULES | changed).items():
+                file = Path(folder) / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text)
+            return DEPENDENCIES.dependencies(DEPENDENCIES.production(Path(folder)))
+
+    def test_each_way_to_name_an_item(self):
+        for text, expected in USES.items():
+            with self.subTest(text):
+                self.assertEqual(self.graph(**{"high.rs": text})["high"], expected)
+
+    def test_a_child_names_its_parents_and_their_imports(self):
+        for text, expected in {
+            "use super::*;\nfn a() { help(); }": {"low"},
+            "use super::*;\nfn a() { Inside; }": {"front::inner"},
+            "use super::*;\nfn a() { Named; }": {"front::inner"},
+            "use super::*;\nfn a() { b(); }": set(),
+            "fn a() { super::super::front::Inside; }": {"front::inner"},
+        }.items():
+            with self.subTest(text):
+                graph = self.graph(**{
+                    "low.rs": MODULES["low.rs"] + "use crate::front::{Inside, Inside as Named};\n",
+                    "low/deep.rs": MODULES["low/deep.rs"] + text,
+                })
+                self.assertEqual(graph["low::deep"], expected)
+
+    def test_a_front_uses_only_the_children_that_its_own_code_names(self):
+        self.assertEqual(self.graph()["front"], set())
+        text = MODULES["front.rs"] + "fn a() { Inside; }"
+        self.assertEqual(self.graph(**{"front.rs": text})["front"], {"front::inner"})
+
+    def test_a_method_outside_the_module_of_its_type_counts(self):
+        sources = {
+            "low/deep.rs": "pub struct Deep;\nuse crate::Item;\nimpl Item { fn far(&self) {} }",
+            "high.rs": "fn a(b: B) { b.far(); }",
+        }
+        self.assertEqual(self.graph(**sources)["high"], {"low::deep"})
+
+    def test_a_name_that_is_not_found_is_an_error(self):
+        for text in ("use crate::low::Missing;", "fn a() { crate::nothing::b(); }"):
+            with self.subTest(text), self.assertRaisesRegex(TOOLS.ToolError, "cannot find crate"):
+                self.graph(**{"high.rs": text})
+
+    def test_only_edges_on_a_cycle_are_listed(self):
+        graph = {"a": {"b"}, "b": {"c"}, "c": {"b", "d"}, "d": set()}
+        self.assertEqual(DEPENDENCIES.cyclic_edges(graph), {("b", "c"), ("c", "b")})
 
 
 COMMENTS = {

@@ -1,0 +1,185 @@
+{
+ "abi_guard": [
+  "native_ffi"
+ ],
+ "artifacts": [
+  "compiler_record",
+  "proof"
+ ],
+ "assembly": [
+  "artifacts",
+  "chain_parameters",
+  "compiler_record",
+  "unshielded_caller"
+ ],
+ "assembly::continuation": [
+  "artifacts",
+  "assembly",
+  "assembly::prepared_callee",
+  "client",
+  "proof",
+  "proof::composition"
+ ],
+ "assembly::prepared_callee": [
+  "artifacts",
+  "assembly",
+  "client"
+ ],
+ "chain_parameters": [
+  "proof"
+ ],
+ "client": [
+  "assembly",
+  "chain_parameters",
+  "client::outcome",
+  "funding",
+  "localnet",
+  "native_ffi",
+  "proof",
+  "unshielded_caller",
+  "unshielded_mint"
+ ],
+ "client::outcome": [
+  "client",
+  "funding"
+ ],
+ "collection_ffi": [
+  "abi_guard",
+  "artifacts",
+  "merkle",
+  "native_ffi"
+ ],
+ "compiler_record": [
+  "artifacts"
+ ],
+ "composition_wire": [
+  "assembly"
+ ],
+ "control_ffi": [
+  "abi_guard",
+  "native_ffi"
+ ],
+ "funding": [
+  "client",
+  "proof",
+  "unshielded_caller",
+  "unshielded_mint"
+ ],
+ "localnet": [
+  "client",
+  "client::outcome",
+  "funding",
+  "localnet::shielded_call",
+  "proof",
+  "unshielded_caller",
+  "unshielded_mint",
+  "witness_execution"
+ ],
+ "localnet::journal": [
+  "client"
+ ],
+ "localnet::shielded_call": [
+  "client",
+  "localnet",
+  "proof"
+ ],
+ "merkle": [
+  "native_ffi"
+ ],
+ "native_client": [
+  "artifacts",
+  "assembly",
+  "client",
+  "client::outcome",
+  "funding",
+  "proof"
+ ],
+ "native_ffi": [
+  "abi_guard",
+  "artifacts",
+  "assembly",
+  "chain_parameters",
+  "client",
+  "composition_wire",
+  "control_ffi",
+  "localnet::journal",
+  "native_client",
+  "native_ffi::typed_call",
+  "proof",
+  "proof::composition",
+  "proof::maintenance_proposal",
+  "witness_execution"
+ ],
+ "native_ffi::typed_call": [
+  "abi_guard",
+  "artifacts",
+  "assembly::continuation",
+  "client",
+  "localnet",
+  "native_ffi",
+  "proof"
+ ],
+ "preparation": [
+  "preparation::advance",
+  "preparation::finish"
+ ],
+ "preparation::advance": [
+  "preparation"
+ ],
+ "preparation::finish": [
+  "preparation"
+ ],
+ "proof": [
+  "artifacts",
+  "assembly",
+  "client",
+  "funding",
+  "localnet",
+  "native_ffi",
+  "proof::composition",
+  "proof::ir_maintenance",
+  "proof::maintenance_proposal",
+  "proof::staged_calls",
+  "unshielded_caller"
+ ],
+ "proof::composition": [
+  "artifacts",
+  "assembly",
+  "composition_wire",
+  "proof"
+ ],
+ "proof::ir_maintenance": [
+  "artifacts",
+  "assembly",
+  "proof",
+  "proof::maintenance_proposal"
+ ],
+ "proof::maintenance_proposal": [
+  "assembly",
+  "proof"
+ ],
+ "proof::staged_calls": [
+  "artifacts",
+  "collection_ffi",
+  "proof"
+ ],
+ "unshielded_caller": [
+  "client",
+  "proof"
+ ],
+ "unshielded_mint": [
+  "proof"
+ ],
+ "witness_execution": [
+  "artifacts",
+  "assembly",
+  "chain_parameters",
+  "client",
+  "client::outcome",
+  "funding",
+  "native_client",
+  "proof",
+  "proof::ir_maintenance",
+  "proof::maintenance_proposal"
+ ]
+}
