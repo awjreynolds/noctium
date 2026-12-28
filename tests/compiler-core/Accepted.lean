@@ -67,6 +67,12 @@ private def callText (entry : Entrypoint) : String :=
 #guard (refusal (.call `Vault state {saving with effects := []}) (bytes (callText saving))).isSome
 #guard (refusal (.circuit `saving saving.circuit) (bytes (callText saving))).isSome
 
+private def withTrue (circuit : Circuit) : Circuit :=
+  {circuit with constraints := .bool true :: circuit.constraints}
+#guard refusal (.circuit `adding (withTrue adding)) (bytes (text (withTrue adding))) == none
+private def savingTrue : Entrypoint := {saving with circuit := withTrue saving.circuit}
+#guard refusal (.call `Vault state savingTrue) (bytes (callText savingTrue)) == none
+
 private def step : Migration := {
   name := "Step", prior := [{name := "count", ty := .bool}]
   next := [{name := "count", ty := .native, value := .native 1}]}

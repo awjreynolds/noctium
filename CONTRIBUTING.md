@@ -76,7 +76,7 @@ git grep -n counterLessThan -- Noctium runtime/src tests proofs
 | 3 | [Disclosure.lean](Noctium/Disclosure.lean) | What it makes public |
 | 4 | [Core.lean](Noctium/Frontend/Core.lean) | The syntax |
 | 5 | [Impact.lean](Noctium/Backend/Impact.lean) | The ledger instructions |
-| 6 | [Compiler.lean](Noctium/Compiler.lean) | The form in the plan file |
+| 6 | [OperationJson.lean](Noctium/Backend/OperationJson.lean) | The form in the plan file |
 | 7 | [lib.rs](runtime/src/lib.rs) | The host's reading of the plan file |
 | 8 | [tests](tests/README.md) | An accepted call, the limits, and each refusal |
 

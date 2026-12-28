@@ -43,6 +43,7 @@ AXIOM_LISTS = {
     "Noctium.HelperCalls.bytes_follow_helper": (CALL_LIST, "HelperCalls.bytes_follow_helper"),
     TOKEN_THEOREM: (TOKEN_SCRIPT, "ConfidentialTokenNative.iff_source"),
     SCALAR_THEOREM: (LIBRARY_LIST, SCALAR_THEOREM),
+    "Noctium.Compile.written_circuits": (LIBRARY_LIST, "Noctium.Compile.written_circuits"),
     "Noctium.Passes.pruneEntrypoint_run": (LIBRARY_LIST, "Noctium.Passes.pruneEntrypoint_run"),
 }
 SECTIONS = (
