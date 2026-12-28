@@ -111,14 +111,7 @@ pub async fn prepare_and_prove(
     Ok((proved, std::mem::take(&mut prepared.outputs.0)))
 }
 
-pub(super) fn prepare_call(
-    snapshot: &Snapshot,
-    caller: ContractAddress,
-    parent: &Material,
-    inputs: &BTreeMap<String, Json>,
-    ttl: u64,
-    resolve: impl FnOnce(ContractAddress, &str) -> Result<Material>,
-) -> Result<PreparedCall> {
+fn caller_site(parent: &Material, inputs: &BTreeMap<String, Json>) -> Result<(Plan, Site)> {
     let bundle = &parent.bundle;
     ensure!(
         bundle.authenticated_manifest_sha256().is_some(),
@@ -140,6 +133,16 @@ pub(super) fn prepare_call(
     );
     let site = plan.continuations.remove(0);
     site.validate(&plan, inputs)?;
+    Ok((plan, site))
+}
+
+fn caller_context(
+    snapshot: &Snapshot,
+    caller: ContractAddress,
+    parent: &Material,
+    plan: &Plan,
+) -> Result<(EntryPointBuf, QueryContext<Db>)> {
+    let bundle = &parent.bundle;
     let entry = EntryPointBuf(plan.entrypoint.as_bytes().to_vec());
     let deployed = snapshot
         .state
@@ -157,6 +160,38 @@ pub(super) fn prepare_call(
     context.call_context.tblock = snapshot.block.tblock;
     context.call_context.tblock_err = snapshot.block.tblock_err;
     context.call_context.last_block_time = snapshot.block.last_block_time;
+    Ok((entry, context))
+}
+
+fn call_target(value: Value) -> Result<ContractAddress> {
+    let Value::Bytes(bytes) = value else {
+        anyhow::bail!("invalid call target")
+    };
+    Ok(ContractAddress(HashOutput(
+        bytes
+            .try_into()
+            .map_err(|_| anyhow!("invalid call target"))?,
+    )))
+}
+
+fn call_layout(fields: &[Field]) -> Vec<(String, String)> {
+    fields
+        .iter()
+        .map(|field| (field.name.clone(), field.ty.clone()))
+        .collect()
+}
+
+pub(super) fn prepare_call(
+    snapshot: &Snapshot,
+    caller: ContractAddress,
+    parent: &Material,
+    inputs: &BTreeMap<String, Json>,
+    ttl: u64,
+    resolve: impl FnOnce(ContractAddress, &str) -> Result<Material>,
+) -> Result<PreparedCall> {
+    let (plan, site) = caller_site(parent, inputs)?;
+    let (entry, context) = caller_context(snapshot, caller, parent, &plan)?;
+    let bundle = &parent.bundle;
     let parameters = &snapshot.state.parameters;
     let mut cursor =
         PreparationCursor::from_context(&plan, inputs, context.clone(), parameters, true)?;
@@ -173,14 +208,7 @@ pub(super) fn prepare_call(
     let mut additions = SecretInputs(BTreeMap::new());
     let mut child = None;
     let callee = if evaluate(&site.guard, &cursor.env)?.boolean()? {
-        let Value::Bytes(bytes) = evaluate(&site.target, &cursor.env)? else {
-            anyhow::bail!("invalid call target")
-        };
-        let target = ContractAddress(HashOutput(
-            bytes
-                .try_into()
-                .map_err(|_| anyhow!("invalid call target"))?,
-        ));
+        let target = call_target(evaluate(&site.target, &cursor.env)?)?;
         let arguments = site
             .arguments
             .iter()
@@ -194,20 +222,14 @@ pub(super) fn prepare_call(
             .context("missing callee")?;
         let material = resolve(target, method)?;
         material.bundle.check_keys(&material.parameters)?;
-        let fields = |values: &[Field]| {
-            values
-                .iter()
-                .map(|f| (f.name.clone(), f.ty.clone()))
-                .collect::<Vec<_>>()
-        };
         let mut handle = PreparedCallee::prepare(
             CallSite {
                 finalized_hash: &snapshot.finalized_hash,
                 caller,
                 target,
                 method,
-                parameters: &fields(&site.layout.parameters),
-                returns: &fields(&site.layout.returns),
+                parameters: &call_layout(&site.layout.parameters),
+                returns: &call_layout(&site.layout.returns),
             },
             snapshot,
             expected,

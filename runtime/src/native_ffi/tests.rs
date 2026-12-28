@@ -874,7 +874,7 @@ fn typed_call_argument_rejection_precedes_srs_and_network_work() {
             "specVersion": 1,
             "transactionVersion": 4,
             "profile": crate::profile::NAME,
-            "maxDust": "1"
+            "maxDust": 1
         },
         "ttl": 1,
         "caller": {

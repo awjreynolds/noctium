@@ -43,6 +43,17 @@ struct StagedVerifierRestore {
     bootstrap_key_hex: String,
 }
 
+#[cfg(feature = "localnet")]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CheckedRestore {
+    target: ContractTargetBegin,
+    client: crate::native_client::Descriptor,
+    transaction_id: String,
+    contract_address: String,
+    staged_verifier: Option<StagedVerifierRestore>,
+}
+
 pub(super) struct ContractTargetReservation {
     token: u64,
     pub(super) target: Arc<crate::proof::WitnessContractTarget>,
@@ -246,6 +257,65 @@ pub(super) fn check_deployment_checkpoint(
 /// Same buffers as target_begin plus a public SDK60 deployment attempt identity. The explicit
 /// journal directory is host-authorized and contains the durable deployment attempt.
 #[cfg(feature = "localnet")]
+fn restore_deployment_target(
+    begin: ContractTargetBegin,
+    staged_verifier: Option<StagedVerifierRestore>,
+    policy: &crate::client::NetworkPolicy,
+    transaction_id: &str,
+    contract_address: &str,
+    state_config: *const u8,
+    state_config_len: usize,
+    coins: *const u8,
+    coins_len: usize,
+    attempt_id: &str,
+) -> Result<(crate::proof::WitnessContractTarget, Vec<u8>, PathBuf), i32> {
+    let bundles = verify_contract_bundle_set(&begin)?;
+    let (contract_name, operations) = contract_set_details(&bundles);
+    let mut rng = unsafe { entropy(coins, coins_len)? };
+    let state_config = unsafe { input(state_config, state_config_len, MAX_BYTES)? };
+    let target = if let Some(staged) = staged_verifier {
+        let bootstrap_key = decode_bootstrap_verifier(&staged.bootstrap_key_hex)?;
+        let prior = verify_contract_bundle(&staged.prior, &begin.profile)?;
+        crate::proof::WitnessContractTarget::from_staged_verifier_replacement_config(
+            bundles,
+            &prior,
+            state_config,
+            bootstrap_key,
+            begin.ttl,
+            &mut rng,
+        )
+    } else {
+        crate::proof::WitnessContractTarget::from_state_config(
+            bundles,
+            state_config,
+            begin.ttl,
+            &mut rng,
+        )
+    }
+    .map_err(proof_status)?;
+    let store = crate::localnet::journal::DirectoryJournal::new(
+        &begin.journal_directory,
+        Duration::from_secs(2),
+    )
+    .map_err(|_| INVALID_ARGUMENT)?;
+    let attempt = block_on(crate::client::SubmissionAttempt::recover(
+        &store, attempt_id,
+    ))
+    .map_err(|_| INVALID_RESPONSE)?;
+    check_deployment_checkpoint(
+        &attempt.transaction(),
+        policy,
+        transaction_id,
+        contract_address,
+    )?;
+    let target = target
+        .restore_deployment(&attempt, begin.ttl, &mut rng)
+        .map_err(|_| INVALID_RESPONSE)?;
+    let metadata = contract_target_metadata(&target, &contract_name, &operations, begin.ttl)?;
+    Ok((target, metadata, begin.journal_directory))
+}
+
+#[cfg(feature = "localnet")]
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub unsafe extern "C" fn noctium_native_contract_target_restore(
     descriptor: *const u8,
@@ -263,15 +333,6 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
         unsafe {
             output(out_target)?;
             output(out_metadata)?;
-        }
-        #[derive(Deserialize)]
-        #[serde(rename_all = "camelCase", deny_unknown_fields)]
-        struct CheckedRestore {
-            target: ContractTargetBegin,
-            client: crate::native_client::Descriptor,
-            transaction_id: String,
-            contract_address: String,
-            staged_verifier: Option<StagedVerifierRestore>,
         }
         let checked: CheckedRestore =
             serde_json::from_slice(unsafe { input(descriptor, descriptor_len, MAX_DESCRIPTOR)? })
@@ -291,62 +352,30 @@ pub unsafe extern "C" fn noctium_native_contract_target_restore(
         })
         .map_err(|_| INVALID_ARGUMENT)?;
         let _work = Work::reserve()?;
-        let bundles = verify_contract_bundle_set(&begin)?;
-        let (contract_name, operations) = contract_set_details(&bundles);
-        let mut rng = unsafe { entropy(coins, coins_len)? };
-        let state_config = unsafe { input(state_config, state_config_len, MAX_BYTES)? };
-        let target = if let Some(staged) = staged_verifier {
-            let bootstrap_key = decode_bootstrap_verifier(&staged.bootstrap_key_hex)?;
-            let prior = verify_contract_bundle(&staged.prior, &begin.profile)?;
-            crate::proof::WitnessContractTarget::from_staged_verifier_replacement_config(
-                bundles,
-                &prior,
-                state_config,
-                bootstrap_key,
-                begin.ttl,
-                &mut rng,
-            )
-        } else {
-            crate::proof::WitnessContractTarget::from_state_config(
-                bundles,
-                state_config,
-                begin.ttl,
-                &mut rng,
-            )
-        }
-        .map_err(proof_status)?;
-        let store = crate::localnet::journal::DirectoryJournal::new(
-            &begin.journal_directory,
-            Duration::from_secs(2),
-        )
-        .map_err(|_| INVALID_ARGUMENT)?;
-        // Check the same authoritative record used to reconstruct the deployment.
-        let attempt = block_on(crate::client::SubmissionAttempt::recover(
-            &store, attempt_id,
-        ))
-        .map_err(|_| INVALID_RESPONSE)?;
-        check_deployment_checkpoint(
-            &attempt.transaction(),
+        let (target, metadata, journal_directory) = restore_deployment_target(
+            begin,
+            staged_verifier,
             &checked.client.policy,
             &checked.transaction_id,
             &checked.contract_address,
+            state_config,
+            state_config_len,
+            coins,
+            coins_len,
+            attempt_id,
         )?;
-        let target = target
-            .restore_deployment(&attempt, begin.ttl, &mut rng)
-            .map_err(|_| INVALID_RESPONSE)?;
-        let metadata = contract_target_metadata(&target, &contract_name, &operations, begin.ttl)?;
         let target = Arc::new(target);
-        registry(|r| {
-            if r.live_contexts() >= MAX_SESSIONS {
+        registry(|registry| {
+            if registry.live_contexts() >= MAX_SESSIONS {
                 return Err(LIMIT);
             }
-            let target_token = r.token()?;
-            let metadata_token = r.result(metadata)?;
-            r.insert_contract_target(
+            let target_token = registry.token()?;
+            let metadata_token = registry.result(metadata)?;
+            registry.insert_contract_target(
                 target_token,
                 ContractTargetSlot {
                     target,
-                    journal_directory: begin.journal_directory,
+                    journal_directory,
                     busy: false,
                     deployment_started: true,
                 },

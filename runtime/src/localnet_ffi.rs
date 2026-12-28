@@ -188,6 +188,100 @@ pub unsafe extern "C" fn noctium_localnet_context(adapter: u64, out_result: *mut
         Ok(())
     })
 }
+fn expected_capability<'a>(data: &RequestData, services: &'a Services) -> &'a str {
+    match data {
+        RequestData::Snapshot | RequestData::Submit(_) | RequestData::Observe(_) => {
+            &services.capabilities.chain
+        }
+        RequestData::Fund { .. } => &services.capabilities.funding,
+        RequestData::Sign { .. } => &services.capabilities.signing,
+        _ => &services.capabilities.journal,
+    }
+}
+
+fn resolve_request(
+    request: &RequestData,
+    services: &Services,
+    approve: u32,
+    coins: *const u8,
+    coins_len: usize,
+) -> Result<ServiceReply, i32> {
+    let value = match request {
+        RequestData::Snapshot => block_on(services.node.snapshot()).map(ServiceReply::Snapshot),
+        RequestData::Submit(transaction) => {
+            block_on(services.node.submit(transaction)).map(ServiceReply::Submitted)
+        }
+        RequestData::Observe(transaction) => {
+            block_on(services.node.observe(transaction)).map(ServiceReply::Observed)
+        }
+        RequestData::Fund { contract, snapshot } => {
+            let Some((material, parameters)) = &services.material else {
+                return Err(INVALID_STATE);
+            };
+            services
+                .policy
+                .check(&snapshot.chain)
+                .map_err(|_| INVALID_ARGUMENT)?;
+            let rng = unsafe { ffi::entropy(coins, coins_len)? };
+            block_on(
+                DevelopmentFunding::new(
+                    &services.node,
+                    material,
+                    parameters,
+                    FeePolicy {
+                        max_dust: services.policy.max_dust,
+                        margin_blocks: 3,
+                        max_spends: 8,
+                    },
+                    rng,
+                )
+                .fund(contract, snapshot, &services.policy),
+            )
+            .map(ServiceReply::Funded)
+        }
+        RequestData::Sign {
+            transaction,
+            snapshot,
+        } => {
+            services
+                .policy
+                .check(&snapshot.chain)
+                .map_err(|_| INVALID_ARGUMENT)?;
+            if approve == 0 {
+                Err(crate::client::HostFailure)
+            } else {
+                let rng = unsafe { ffi::entropy(coins, coins_len)? };
+                block_on(
+                    ExplicitSeal::new(
+                        |_: &crate::funding::UnsealedTransaction, policy: &NetworkPolicy| {
+                            *policy == services.policy
+                        },
+                        rng,
+                    )
+                    .approve_and_sign(transaction, snapshot, &services.policy),
+                )
+                .map(ServiceReply::Signed)
+            }
+        }
+        RequestData::Load(id) => block_on(async {
+            match services.store.load(id).await {
+                Ok(stored) => Ok(ServiceReply::Loaded(stored)),
+                Err(_) if services.store.is_absent(id).await => Ok(ServiceReply::Absent),
+                Err(failure) => Err(failure),
+            }
+        }),
+        RequestData::Persist {
+            record,
+            expected_revision,
+        } => block_on(services.store.persist(record, *expected_revision))
+            .map(ServiceReply::Persisted),
+        RequestData::Cas(record) => {
+            block_on(services.store.compare_exchange(record)).map(ServiceReply::Cas)
+        }
+    };
+    Ok(value.unwrap_or(ServiceReply::Failure))
+}
+
 /// # Safety
 /// Explicit entropy/output buffers must remain valid until return. Entropy is required only for funding/signing.
 #[unsafe(no_mangle)]
@@ -206,96 +300,25 @@ pub unsafe extern "C" fn noctium_localnet_resolve(
         }
         let _work = Work::reserve()?;
         let (slot, pending) = ffi::ReplySlot::reserve(request)?;
-        let Some(q) = pending else {
-            unsafe { out_reply.write(slot.token()) }
+        let Some(pending) = pending else {
+            unsafe { out_reply.write(slot.token()) };
             return Ok(());
         };
         let service = services(adapter)?;
-        let s = service.lock().map_err(|_| INTERNAL)?;
-        let expected = match &q.request.data {
-            RequestData::Snapshot | RequestData::Submit(_) | RequestData::Observe(_) => {
-                &s.capabilities.chain
-            }
-            RequestData::Fund { .. } => &s.capabilities.funding,
-            RequestData::Sign { .. } => &s.capabilities.signing,
-            _ => &s.capabilities.journal,
-        };
-        if q.request.capability != *expected || q.request.policy != s.policy {
+        let services = service.lock().map_err(|_| INTERNAL)?;
+        if pending.request.capability != *expected_capability(&pending.request.data, &services)
+            || pending.request.policy != services.policy
+        {
             return Err(INVALID_ARGUMENT);
         }
-        let value = match &q.request.data {
-            RequestData::Snapshot => block_on(s.node.snapshot()).map(ServiceReply::Snapshot),
-            RequestData::Submit(t) => block_on(s.node.submit(t)).map(ServiceReply::Submitted),
-            RequestData::Observe(t) => block_on(s.node.observe(t)).map(ServiceReply::Observed),
-            RequestData::Fund { contract, snapshot } => {
-                let Some((material, parameters)) = &s.material else {
-                    return Err(INVALID_STATE);
-                };
-                s.policy
-                    .check(&snapshot.chain)
-                    .map_err(|_| INVALID_ARGUMENT)?;
-                let rng = unsafe { ffi::entropy(coins, coins_len)? };
-                block_on(
-                    DevelopmentFunding::new(
-                        &s.node,
-                        material,
-                        parameters,
-                        FeePolicy {
-                            max_dust: s.policy.max_dust,
-                            margin_blocks: 3,
-                            max_spends: 8,
-                        },
-                        rng,
-                    )
-                    .fund(contract, snapshot, &s.policy),
-                )
-                .map(ServiceReply::Funded)
-            }
-            RequestData::Sign {
-                transaction,
-                snapshot,
-            } => {
-                s.policy
-                    .check(&snapshot.chain)
-                    .map_err(|_| INVALID_ARGUMENT)?;
-                if approve == 0 {
-                    Err(crate::client::HostFailure)
-                } else {
-                    let rng = unsafe { ffi::entropy(coins, coins_len)? };
-                    block_on(
-                        ExplicitSeal::new(
-                            |_: &crate::funding::UnsealedTransaction, p: &NetworkPolicy| {
-                                *p == s.policy
-                            },
-                            rng,
-                        )
-                        .approve_and_sign(transaction, snapshot, &s.policy),
-                    )
-                    .map(ServiceReply::Signed)
-                }
-            }
-            RequestData::Load(id) => block_on(async {
-                match s.store.load(id).await {
-                    Ok(stored) => Ok(ServiceReply::Loaded(stored)),
-                    Err(_) if s.store.is_absent(id).await => Ok(ServiceReply::Absent),
-                    Err(failure) => Err(failure),
-                }
-            }),
-            RequestData::Persist {
-                record,
-                expected_revision,
-            } => block_on(s.store.persist(record, *expected_revision)).map(ServiceReply::Persisted),
-            RequestData::Cas(record) => {
-                block_on(s.store.compare_exchange(record)).map(ServiceReply::Cas)
-            }
-        }
-        .unwrap_or(ServiceReply::Failure);
-        drop(s);
-        slot.commit(&q, value)?;
-        unsafe { out_reply.write(slot.token()) }
+        let value = resolve_request(&pending.request.data, &services, approve, coins, coins_len)?;
+        drop(services);
+        slot.commit(&pending, value)?;
+        unsafe { out_reply.write(slot.token()) };
         Ok(())
     })
 }
+
 #[unsafe(no_mangle)]
 pub extern "C" fn noctium_localnet_free(adapter: u64) -> i32 {
     guard(|| {

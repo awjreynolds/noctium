@@ -47,6 +47,47 @@ fn decode(outputs: &[(String, Value)], layout: &[(String, String)]) -> Result<()
     Ok(())
 }
 
+fn callee_inputs(
+    plan: &Plan,
+    site: &CallSite<'_>,
+    arguments: &[Value],
+) -> Result<BTreeMap<String, Json>> {
+    ensure!(
+        plan.call_inputs.len() == site.parameters.len() && arguments.len() == site.parameters.len(),
+        "callee argument count mismatch"
+    );
+    let mut inputs = BTreeMap::new();
+    for ((name, (expected, ty)), value) in
+        plan.call_inputs.iter().zip(site.parameters).zip(arguments)
+    {
+        ensure!(
+            name == expected
+                && plan
+                    .circuit
+                    .inputs
+                    .iter()
+                    .any(|i| i.name == *name && i.ty == *ty)
+                && value.scalar_type() == ScalarType::parse(ty)?,
+            "callee argument layout mismatch"
+        );
+        value.validate()?;
+        ensure!(
+            inputs.insert(name.clone(), value.public_json()).is_none(),
+            "duplicate callee argument"
+        );
+    }
+    ensure!(
+        plan.return_views.is_empty()
+            && plan
+                .returns
+                .iter()
+                .map(|o| (&o.name, &o.ty))
+                .eq(site.returns.iter().map(|(name, ty)| (name, ty))),
+        "callee return layout mismatch"
+    );
+    Ok(inputs)
+}
+
 impl<'a> PreparedCallee<'a> {
     pub(crate) fn prepare(
         site: CallSite<'_>,
@@ -94,40 +135,7 @@ impl<'a> PreparedCallee<'a> {
             "callee witnesses forbidden"
         );
         ensure!(!plan.operations.iter().any(claims), "extra contract call");
-        ensure!(
-            plan.call_inputs.len() == site.parameters.len()
-                && arguments.len() == site.parameters.len(),
-            "callee argument count mismatch"
-        );
-        let mut inputs = BTreeMap::new();
-        for ((name, (expected, ty)), value) in
-            plan.call_inputs.iter().zip(site.parameters).zip(arguments)
-        {
-            ensure!(
-                name == expected
-                    && plan
-                        .circuit
-                        .inputs
-                        .iter()
-                        .any(|i| i.name == *name && i.ty == *ty)
-                    && value.scalar_type() == ScalarType::parse(ty)?,
-                "callee argument layout mismatch"
-            );
-            value.validate()?;
-            ensure!(
-                inputs.insert(name.clone(), value.public_json()).is_none(),
-                "duplicate callee argument"
-            );
-        }
-        ensure!(
-            plan.return_views.is_empty()
-                && plan
-                    .returns
-                    .iter()
-                    .map(|o| (&o.name, &o.ty))
-                    .eq(site.returns.iter().map(|(name, ty)| (name, ty))),
-            "callee return layout mismatch"
-        );
+        let inputs = callee_inputs(&plan, &site, arguments)?;
         let circuit = crate::load_circuit(bundle.file(Role::Circuit)?)?;
         let mut context = QueryContext::new(deployed.data.clone(), site.target);
         context.call_context.balance = deployed.balance.clone();
