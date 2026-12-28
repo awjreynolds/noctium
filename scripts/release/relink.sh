@@ -25,10 +25,11 @@ cp "$work/source/.libs/libgmp.a" toolchain/lib/libgmp.a
   /usr/bin/clang++ -dynamiclib -Wl,-install_name,@rpath/libleanshared.dylib \
     -o "$work/libleanshared.dylib" "$root/relink/shell.o" \
     -Wl,-force_load,libInit.a -Wl,-force_load,libStd.a -Wl,-force_load,libLean.a \
-    -Wl,-force_load,libleancpp.a -Wl,-force_load,libleanrt.a -Wl,-force_load,libLeanIR.a \
+    -Wl,-force_load,libleancpp.a -Wl,-force_load,libleanrt.a \
     ../lib{gmp,uv,ssl,crypto}.a
 )
 mv "$work/libleanshared.dylib" toolchain/lib/lean/
+toolchain/bin/lean --run scripts/ProjectImports.lean template | grep -F '"Contract"'
 find LICENSE libexec template profiles noctium scripts toolchain -type f -print0 |
   LC_ALL=C sort -z | xargs -0 /usr/bin/shasum -a 256 > SHA256SUMS
 digest=$(/usr/bin/shasum -a 256 SHA256SUMS | cut -d' ' -f1)
