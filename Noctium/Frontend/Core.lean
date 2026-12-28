@@ -741,7 +741,8 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | some (.curve form) => curveMayFail hasPartialScalar form
   | some (.hash form) => hashMayFail hasPartialScalar form
   | some (.control form) => controlMayFail hasPartialScalar form
-  | some (.aggregate _) | none => Bool.false
+  | some (.aggregate form) => aggregateMayFail form
+  | none => Bool.false
 
 private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     CommandElabM (Ty × TSyntax `term) := do

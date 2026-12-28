@@ -125,10 +125,26 @@ private def byteLength? : String → Option Nat
   | "Bytes32" => some 32
   | text => if text.startsWith "Bytes " then (text.drop 6).toNat? else none
 
+syntax formReading := (&"read_as" ident)?
+
+private def readAs (form : TSyntax ``formReading) (value : TSyntax `nlexpr) :
+    CommandElabM (TSyntax `nlexpr) := do
+  let `(formReading| read_as $form:ident) := form | return value
+  unless value.raw.isOfKind choiceKind do throwErrorAt form "the text has one reading only"
+  let wanted ← match form.getId with
+    | `ident => pure Bool.true
+    | `nltype => pure Bool.false
+    | _ => throwErrorAt form "unknown reading"
+  let some found := value.raw.getArgs.find? (·[1].isIdent == wanted)
+    | throwErrorAt value "the text has no such reading"
+  pure ⟨found⟩
+
 declare_syntax_cat form_input
 syntax ident ":" noctium_witness_input_type : form_input
 
-elab "core_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : command => do
+elab "core_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr
+    form:formReading : command => do
+  let value ← readAs form value
   let inputs ← inputs.getElems.mapM fun input => do
     let `(form_input| $id:ident : $type:nltype) := input | throwErrorAt input "core input"
     pure (id, type)
@@ -180,7 +196,9 @@ private def authored (name : Ident) (inputs : Array (TSyntax `form_input))
       $statements:noctium_witness_statement*
     end))
 
-elab "authored_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr : command => do
+elab "authored_form " name:ident "(" inputs:form_input,* ")" " := " value:nlexpr
+    form:formReading : command => do
+  let value ← readAs form value
   let first ← authored name inputs.getElems #[← `(noctium_witness_statement|
     output $(mkIdent `answer):ident := disclose(tuple($value:nlexpr)))]
   let mut records := [first]

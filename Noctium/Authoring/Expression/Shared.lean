@@ -94,7 +94,7 @@ private partial def resultReferenceNamesIn (aliases : List (String × List Strin
   | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) => Id.run do
     let mut localAliases := aliases
     for step in steps do
-      let some (binder, value) := callbackStep step | continue
+      let some (binder, value) := (callbackStep step).map (·.parts) | continue
       if let some binder := binder then
         let name := binder.getId.toString
         let valueNames := resultReferenceNamesIn localAliases value

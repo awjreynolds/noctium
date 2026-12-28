@@ -19,6 +19,12 @@ def lowerAggregate (site : TSyntax `nlexpr) :
   | .element .. | .enumTag _ | .enumMember .. | .enumCast .. | .enumDecode .. | .codec .. =>
     throwErrorAt site "unsupported Noctium expression"
 
+def aggregateMayFail : Aggregate (TSyntax `nlexpr) → _root_.Bool
+  | .defaultScalar _ | .branch .. | .either .. | .present _ | .absentScalar _ | .absentNamed _
+  | .absentPayload _ | .defaultPayload _ | .record .. | .sequence .. | .payloadVector ..
+  | .slice .. | .field .. | .element .. | .enumTag _ | .enumMember .. | .enumCast ..
+  | .enumDecode .. | .codec .. => Bool.false
+
 def aggregateTrace : Aggregate (TSyntax `nlexpr) → CommandElabM (LeafTrace × Option Ty)
   | .defaultScalar target =>
     return (.raw, some (← readCircuitSourceType target Bool.true Bool.true).type)

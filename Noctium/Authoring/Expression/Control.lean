@@ -76,7 +76,7 @@ private def siblingSourceTypes (context : LowerContext) (steps : List (CallbackS
     | .true, .false => pure (yes, no)
     | .false, .true => pure (no, yes)
     | _, _ => return []
-  let bound := steps.filterMap fun step => (stepParts step).1.map (·.getId.toString)
+  let bound := steps.filterMap fun step => step.parts.1.map (·.getId.toString)
   let inScope := !containsIdentifierName bound sibling.raw &&
     (resultReferenceNames sibling).all fun name => context.env.any (·.1 == name)
   unless inScope do return []
@@ -109,14 +109,14 @@ private def lowerBlock (scope : LowerScope) (context : LowerContext)
       let reference ← freshLet name
       inner := scope context.callPrefix (bind inner.env name reference value)
       let statement := Statement.bind reference value.type (.at span value.term)
-      lowered := lowered ++ [{value with before := value.before ++ [statement]}]
+      lowered := {value with before := value.before ++ [statement]} :: lowered
     | .require site condition message =>
       let span ← liftM (spanValue site)
       let value ← lowerRequired inner condition
       let statement := Statement.assert (.at span value.term) (some message.getString)
-      lowered := lowered ++ [{value with before := value.before ++ [statement]}]
+      lowered := {value with before := value.before ++ [statement]} :: lowered
   let result ← inner.lower result expected Bool.false
-  pure (mergeLowered result.type result.term (lowered ++ [result]))
+  pure (mergeLowered result.type result.term (lowered.reverse ++ [result]))
 
 private def lowerAssertion (context : LowerContext) (site condition : Source)
     (message : TSyntax `str) : ExprM Lowered := do

@@ -3,10 +3,6 @@ import Noctium.Frontend.Syntax
 namespace Noctium.Surface
 open Lean
 
-inductive CallbackStep (α : Type)
-  | bind (site : TSyntax `noctium_callback_step) (name : Ident) (value : α)
-  | require (site : TSyntax `noctium_callback_step) (condition : α) (message : TSyntax `str)
-
 inductive CallValue (α : Type)
   | single (value : α)
   | fields (site : TSyntax `nlcallvalue) (label : Ident) (values : List α)
@@ -39,16 +35,6 @@ inductive Control (α : Type)
   | witness (function : Ident) (arguments : List α)
   | commitment (form : CallCommitment α)
 
-private def callbackSteps (steps : Array (TSyntax `noctium_callback_step)) :
-    Option (List (CallbackStep (TSyntax `nlexpr))) :=
-  steps.toList.mapM fun (site : TSyntax `noctium_callback_step) =>
-    match site with
-    | `(noctium_callback_step| let $name:ident := $value:nlexpr) =>
-      some (.bind site name value)
-    | `(noctium_callback_step| assert $condition:nlexpr, $message:str) =>
-      some (.require site condition message)
-    | _ => none
-
 private def callValues (values : Array (TSyntax `nlcallvalue)) :
     Option (List (CallValue (TSyntax `nlexpr))) :=
   values.toList.mapM fun (site : TSyntax `nlcallvalue) =>
@@ -69,7 +55,7 @@ def readControl (source : TSyntax `nlexpr) : Option (Control (TSyntax `nlexpr)) 
   | `(nlexpr| $name:ident) => some (.name name)
   | `(nlexpr| let $name:ident := $value:nlexpr in $body:nlexpr) => some (.binding name value body)
   | `(nlexpr| do $steps:noctium_callback_step* return $result:nlexpr end) =>
-    (Control.block · result) <$> callbackSteps steps
+    (Control.block · result) <$> steps.toList.mapM callbackStep
   | `(nlexpr| map([$sequences,*], fun $parameters:ident* => $body)) =>
     some (.map sequences.getElems.toList parameters.toList body)
   | `(nlexpr| fold($initial, [$sequences,*], fun $parameters:ident* => $body)) =>

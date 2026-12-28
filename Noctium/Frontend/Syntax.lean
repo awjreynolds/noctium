@@ -216,11 +216,20 @@ def tupleItem (item : TSyntax `noctium_tuple_item) :
   | `(noctium_tuple_item| $source:nlexpr) => some (_root_.Bool.false, source)
   | _ => none
 
-def callbackStep (step : TSyntax `noctium_callback_step) :
-    Option (Option Ident × TSyntax `nlexpr) :=
-  match step with
-  | `(noctium_callback_step| let $id:ident := $value:nlexpr) => some (some id, value)
-  | `(noctium_callback_step| assert $value:nlexpr, $_:str) => some (none, value)
+inductive CallbackStep (α : Type)
+  | bind (site : TSyntax `noctium_callback_step) (name : Ident) (value : α)
+  | require (site : TSyntax `noctium_callback_step) (condition : α) (message : TSyntax `str)
+
+def CallbackStep.parts : CallbackStep α → Option Ident × α
+  | .bind _ name value => (some name, value)
+  | .require _ condition _ => (none, condition)
+
+def callbackStep (site : TSyntax `noctium_callback_step) :
+    Option (CallbackStep (TSyntax `nlexpr)) :=
+  match site with
+  | `(noctium_callback_step| let $name:ident := $value:nlexpr) => some (.bind site name value)
+  | `(noctium_callback_step| assert $condition:nlexpr, $message:str) =>
+    some (.require site condition message)
   | _ => none
 
 end Noctium

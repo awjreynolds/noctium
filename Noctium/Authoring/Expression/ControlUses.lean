@@ -7,10 +7,6 @@ open Noctium.Helpers
 private abbrev Source := TSyntax `nlexpr
 private abbrev Steps := List (CallbackStep Source)
 
-def stepParts : CallbackStep Source → Option Ident × Source
-  | .bind _ name value => (some name, value)
-  | .require _ condition _ => (none, condition)
-
 def conditionalArms? (source : Source) : Option (Source × Source) :=
   match source with
   | `(nlexpr| ite($_condition, $yes, $no))
@@ -96,7 +92,7 @@ partial def expectedVectorWitnessArguments (aliases : List String) (source : Sou
     let mut found := []
     let mut inner := aliases
     for step in steps do
-      let (binder, value) := stepParts step
+      let (binder, value) := step.parts
       found := found ++ (← expectedVectorWitnessArguments inner value)
       if let some binder := binder then
         inner := aliasAfterBinding inner binder.getId.toString value
@@ -120,7 +116,7 @@ partial def hasShapeEqualityUse (aliases : List String) (source : Source) : _roo
     | some (.block steps result) => Id.run do
       let mut inner := aliases
       for step in steps do
-        let (binder, value) := stepParts step
+        let (binder, value) := step.parts
         if hasShapeEqualityUse inner value then return Bool.true
         if let some binder := binder then
           inner := aliasAfterBinding inner binder.getId.toString value

@@ -288,7 +288,7 @@ def grammar(sources):
                     parts.append((token["hole"] + ("*" if token["many"] else ""), None))
                 else:
                     parts.append((None, token["text"]))
-            name = " ".join(text or f"<{hole}>" for hole, text in parts)
+            name = form_name(parts)
             if name in forms:
                 raise SystemExit(f"FAIL two forms read as {name}")
             forms[name] = parts
@@ -363,6 +363,23 @@ def refused(frontend, name):
     return name.startswith(tuple(REFUSED[frontend]))
 
 
+BARE = re.compile(r"none\( (Unit|Missing|pairWire|FormCases\.\w+) \)")
+
+
+def readings(name, value):
+    """Return the endings that choose a reading. Lean reads the bare name in none(Name) as a name
+    and as a type, so one row keeps both and one row chooses each."""
+    if name == "none( <ident> )":
+        return ["", " read_as ident"]
+    if name == "none( <nltype> )" and BARE.fullmatch(value):
+        return [" read_as nltype"]
+    return [""]
+
+
+def form_name(parts):
+    return " ".join(text or f"<{hole}>" for hole, text in parts)
+
+
 def case_lines(parts, frontend):
     """Return one command for each case of a form."""
     types = TYPES | TWINS | ONLY[frontend]
@@ -371,7 +388,8 @@ def case_lines(parts, frontend):
         value = spelled(parts, texts)
         words = re.findall(r"\w+", re.sub(r'"[^"]*"', "", " ".join(texts)))
         inputs = ", ".join(f"{name} : {kind}" for name, kind in types.items() if name in words)
-        lines.append(f"{frontend}_form case{len(lines)} ({inputs}) := {value}")
+        for ending in readings(form_name(parts), value):
+            lines.append(f"{frontend}_form case{len(lines)} ({inputs}) := {value}{ending}")
         if frontend == "authored" and ("assert" in value or inputs == "flag : Bool"):
             lines.append(f"asserted_form case{len(lines)} ({inputs}) := {value}")
     return lines

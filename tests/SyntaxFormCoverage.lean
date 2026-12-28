@@ -288,6 +288,20 @@ run_meta do
   delegates `elaborateEntryEffect `elaborateCoinState
   delegates `elaborateCoinState `elaborateEffect
 
+private def absent (source : TSyntax `nlexpr) :
+    Option (Noctium.Surface.Aggregate (TSyntax `nlexpr)) :=
+  Noctium.Surface.readAggregates source
+
+run_meta do
+  let .ok written := Parser.runParserCategory (← getEnv) `nlexpr "none(Name)"
+    | throwError "none(Name) is no expression"
+  let [name, type] := written.getArgs.toList.mergeSort (fun left _ => left[1].isIdent)
+    | throwError "none(Name) has other readings than a name and a type"
+  unless name[1].isIdent && !type[1].isIdent do throwError "none(Name) lost a reading"
+  let some (.absentNamed _) := absent ⟨written⟩ | throwError "a written none(Name) is a name"
+  let some (.absentScalar _) := absent ⟨type⟩ | throwError "none(type) alone is a type"
+  if (absent ⟨name⟩).isSome then throwError "none(name) alone cannot be written"
+
 syntax "unhandledExpression(" nlexpr ")" : nlexpr
 syntax "unhandledEffect(" nlexpr ")" : nleffect
 
