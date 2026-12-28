@@ -10,9 +10,21 @@ Before scheduling any producer, the local refresh runs `scripts/native_preflight
 
 The check emits into a disposable tree and runs affected native row checks, plain and emitted suites, and eligible unignored fixture tests from keyed and proof suites. A stale fixture fails even if the tests pass on fresh bytes. Run `python3 -B scripts/replay-native-220.py committed --update` and review the diff before retrying. The PairWitness check compares reviewed bundle pins. Shared live modules and proof origins get source checks. None of these checks establishes a new bundle digest or ledger result.
 
-The final table reports PASS, SKIP, REVIEW, FAILED, BLOCKED or NOT_RUN. Every result except PASS and SKIP returns a nonzero exit status. Independent branches continue when a prerequisite fails elsewhere.
+The final table of a refresh reports PASS, SKIP, REVIEW, FAILED, BLOCKED or NOT_RUN. Every result except PASS and SKIP returns a nonzero exit status. Independent branches continue when a prerequisite fails elsewhere.
 
 A `not_run` reason in the graph records a decision not to run a step. The step then gives order only. Later steps run, and each of their results, progress lines and checkpoints names the check that stays open. The command never records such a step as passed, and refuses a checkpoint in its name. The KEEP review lists its records and dependents under `open`, and an approval has to repeat that list unchanged.
+
+## Check a change before the refresh
+
+`--touched BASE` compares the checkout with the merge base of BASE, new files included. It prints each step that a change reaches, the last measured time, what happens to it here and which file or pin reaches it. Then it runs the shortest steps that fit in `--limit` seconds together, 300 by default, with the declared parents whose products they read. A step that needs a ledger, a measurement, a missing input or more time stays with the refresh, and the table says so. `--list` runs nothing. `--step NAME` runs one step without a limit. Commit first, because some steps need a clean tree. A step here gives no evidence, it only shows a fault early. Exit status 78 means that a reader has to look at a difference.
+
+The scan of names is a lower bound. A change of the toolchain, a profile, a workflow, the graph or its programs reaches every step, and so does a file that no rule covers.
+
+`--dry` starts every step without its work. It checks the graph, the programs that the driver starts, tools, images, parameters, named inputs and their digests, declared outputs and products, their order, the writes that the sandbox allows, and all pins. FAULT has to be repaired before a refresh. STOP names a known review, a missing input or an open pin. It cannot see a fault that depends on fresh bytes, such as a new proof export or ledger receipt.
+
+`scripts/evidence_pins.py` finds the pins. It reads each digest in the programs that a step reaches, in `docs/review/core/sources.json` and in the two catalogues of reviewed pins, and compares it with the present and all earlier versions of the tracked files. Two kinds stay outside. Digests in recorded results describe an earlier run and belong to the open list as whole records. A digest that no version of a tracked file ever had, such as an export, an emission or a package, is only counted. An edit that turns a digest without a path beside it into such a value is not seen here. The step itself refuses it.
+
+A pin that does not fit appears in `docs/compatibility/pending-evidence.json` as `pin:HOLDER#PATH@DIGEST` with the step that renews it. `pending_evidence.py` refuses a stale pin that is not listed and a listed pin that fits again.
 
 ## Local requirements
 
