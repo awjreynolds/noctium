@@ -298,7 +298,7 @@ def repository_reads(sources):
 
 @functools.cache
 def literal_reads(source):
-    pattern = r'"([^"\n]*(?:docs|tests|scripts|profiles|sdk|examples)/[^"\n]*)"'
+    pattern = r'"([^"\n]*(?:contracts|docs|tests|scripts|profiles|sdk|examples)/[^"\n]*)"'
     literals = re.findall(pattern, source.read_text(errors="replace"))
     return frozenset().union(*map(literal_files, set(literals)))
 

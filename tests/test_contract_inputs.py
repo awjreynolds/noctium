@@ -27,3 +27,24 @@ class ContractInputs(unittest.TestCase):
                 check(inputs, recorded.keys() - {key})
         with self.assertRaisesRegex(REPLAY["ReplayError"], "bundle keys"):
             check(inputs, recorded.keys() | {"extra"})
+
+    def test_rust_reads_shared_contracts(self):
+        for test, fixture in (("constructor_preflight", "ConstructorPreflight"),
+                              ("witness_control", "WitnessSource")):
+            with self.subTest(test=test):
+                reads = REPLAY["literal_reads"](ROOT / f"runtime/tests/{test}.rs")
+                self.assertIn(ROOT / f"contracts/{fixture}.lean", reads)
+
+    def test_runtime_cache_tracks_contract_bytes(self):
+        digest = REPLAY["replay_cache_digest"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "runtime/tests").mkdir(parents=True)
+            (root / "contracts").mkdir()
+            (root / "runtime/tests/c.rs").write_text('include_bytes!("../../contracts/C.lean")')
+            source = root / "contracts/C.lean"
+            with patch.dict(digest.__globals__, ROOT=root):
+                source.write_text("def c := 1")
+                before = digest()
+                source.write_text("def c := 2")
+                self.assertNotEqual(before, digest())
