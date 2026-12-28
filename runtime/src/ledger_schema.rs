@@ -1,3 +1,4 @@
+pub(crate) mod collections;
 pub(crate) mod trees;
 pub(crate) mod record_values;
 pub(crate) mod records;

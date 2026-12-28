@@ -47,6 +47,7 @@ SUPPLEMENT = (
     "runtime/src/expression.rs",
     "runtime/src/expression/evaluate.rs",
     "runtime/src/ledger_schema.rs",
+    "runtime/src/ledger_schema/collections.rs",
     "runtime/src/ledger_schema/key_codec.rs",
     "runtime/src/ledger_schema/paths.rs",
     "runtime/src/ledger_schema/record_values.rs",
