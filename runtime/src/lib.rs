@@ -4059,21 +4059,21 @@ fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                                 == Some(schema)
                             && let Some((Instruction::Push { storage: true, .. }, value_guard)) =
                                 plan.operations.get(index + 1).map(unguarded_operation)
-                            {
-                                let (insert, insert_guard) = plan
-                                    .operations
-                                    .get(index + 2)
-                                    .map(unguarded_operation)
-                                    .ok_or_else(|| {
-                                        anyhow!("nested record Map write has no insertion")
-                                    })?;
-                                ensure!(
-                                    value_guard == guard
-                                        && insert_guard == guard
-                                        && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
-                                    "nested record Map insertion depth or guard differs from its indexed path"
-                                );
-                            }
+                        {
+                            let (insert, insert_guard) = plan
+                                .operations
+                                .get(index + 2)
+                                .map(unguarded_operation)
+                                .ok_or_else(|| {
+                                    anyhow!("nested record Map write has no insertion")
+                                })?;
+                            ensure!(
+                                value_guard == guard
+                                    && insert_guard == guard
+                                    && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
+                                "nested record Map insertion depth or guard differs from its indexed path"
+                            );
+                        }
                     }
                 } else {
                     checked_record_schema(schema)?;

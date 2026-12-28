@@ -103,10 +103,7 @@ fn check_case(fixture: &Fixture, value: Json) -> Result<()> {
 #[test]
 #[ignore = "requires fresh ShieldedCoinInfo output in NOCTIUM_COIN_ABI_DIR"]
 fn a_coin_record_keeps_its_shape_and_bounds() -> Result<()> {
-    let echo = fixture(
-        &PathBuf::from(std::env::var("NOCTIUM_COIN_ABI_DIR")?),
-        ECHO,
-    )?;
+    let echo = fixture(&PathBuf::from(std::env::var("NOCTIUM_COIN_ABI_DIR")?), ECHO)?;
     assert_eq!(echo.plan.return_views.len(), 1);
     assert_eq!(echo.plan.return_views[0].name, "echoed");
     assert_eq!(echo.plan.circuit.inputs.len(), 65);
