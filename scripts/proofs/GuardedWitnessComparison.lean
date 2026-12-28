@@ -1,4 +1,4 @@
-import tests.GuardedWitness
+import contracts.GuardedWitness
 import Noctium.Compiler
 import scripts.proofs.GuardedWitnessRecorder
 import proofs.GuardedWitnessJournal

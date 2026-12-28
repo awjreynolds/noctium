@@ -1,6 +1,6 @@
 import proofs.SDKPairCallerVerification
 
-/-! Fixed syntax of the private circuit and caller in tests/WitnessSource.lean.
+/-! Fixed syntax of the private circuit and caller in contracts/WitnessSource.lean.
 The syntax driver checks types, visibility, disclosure and list arities.
 The reviewed selector uses the published claim bytes from the composition model.
 No general parser or selector hashing correctness is assumed here. -/

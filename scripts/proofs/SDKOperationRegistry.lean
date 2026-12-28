@@ -1,5 +1,5 @@
-import tests.WitnessSource
-import tests.ConstructorPreflight
+import contracts.WitnessSource
+import contracts.ConstructorPreflight
 
 /-! Read the selected Lean declarations independently of manifest generation.
 A shared circuit is not an operation identity. Keep each contract and entry

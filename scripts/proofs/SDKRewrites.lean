@@ -1,5 +1,5 @@
-import tests.WitnessSource
-import tests.ConstructorPreflight
+import contracts.WitnessSource
+import contracts.ConstructorPreflight
 import Noctium.Compiler
 
 namespace Noctium.SDKRewrites

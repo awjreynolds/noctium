@@ -18,7 +18,7 @@ unset LEAN_PATH LEAN_SRC_PATH
 
 mkdir "$output"
 lake build noctium
-.lake/build/bin/noctium compile tests/WitnessSource.lean \
+.lake/build/bin/noctium compile contracts/WitnessSource.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
   --emit ledger --emit witness --emit control --bindings typescript --output "$output/first"
 bash scripts/proofs/check-sdk-inventory.sh "$output" "$output/first"

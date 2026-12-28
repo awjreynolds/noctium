@@ -1,4 +1,4 @@
-import tests.WitnessSource
+import contracts.WitnessSource
 
 /-! Source behavior of the checked `TypedWitness.ScalarWitness.claim` fixture.
 The evaluator receives typed values returned by host callbacks as circuit

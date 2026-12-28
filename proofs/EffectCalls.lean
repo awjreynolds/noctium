@@ -1,16 +1,16 @@
 import examples.StandardEvents
 import proofs.EffectCallDecides
-import tests.EffectCallCases
-import tests.EffectCallLedger
-import tests.EffectCallLists
-import tests.EffectCallReads
-import tests.EffectCallRecords
-import tests.EventAssertionRollback
-import tests.Issue43MapMembership
-import tests.NativeBlockTime
-import tests.NativeContractAddress
-import tests.NativeSet
-import tests.NestedMapSize
+import contracts.EffectCallCases
+import contracts.EffectCallLedger
+import contracts.EffectCallLists
+import contracts.EffectCallReads
+import contracts.EffectCallRecords
+import contracts.EventAssertionRollback
+import contracts.Issue43MapMembership
+import contracts.NativeBlockTime
+import contracts.NativeContractAddress
+import contracts.NativeSet
+import contracts.NestedMapSize
 
 /-! The whole-call theorem on emitted entrypoints, one group for each family of effects. Each
 theorem takes the bytes of the emitted file and the result of the executable check, which

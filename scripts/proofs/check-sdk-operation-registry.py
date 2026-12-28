@@ -111,7 +111,7 @@ def group(source, declarations, directory):
                                "plan": plan_name, "zkir": bound["operation"]["circuitFile"]})
     require(not bindings, f"{source}: unclaimed TypeScript bindings")
     inventory(operations, "operation", "operation")
-    return {"source": source, "sourceSha256": digest((ROOT / "tests" / (source + ".lean")).read_bytes()),
+    return {"source": source, "sourceSha256": digest((ROOT / "contracts" / (source + ".lean")).read_bytes()),
             "manifestSha256": digest(manifest_bytes), "files": hashes, "operations": operations}
 
 
@@ -153,7 +153,7 @@ def main():
         data = report(args.registry, args.witness, args.constructor)
         if digest(data) != registry_pin:
             runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"]("SDK registry", registry_pin, digest(data), after=data,
-                sources=("tests/WitnessSource.lean", "tests/ConstructorPreflight.lean", "scripts/proofs/SDKOperationRegistry.lean"))
+                sources=("contracts/WitnessSource.lean", "contracts/ConstructorPreflight.lean", "scripts/proofs/SDKOperationRegistry.lean"))
         require(digest(data) == registry_pin, "SDK fixture identity changed. Review all declarations and bytes.")
         if args.summary:
             with args.summary.open("x", encoding="utf-8") as output:

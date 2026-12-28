@@ -41,7 +41,7 @@ pub(super) fn check_bundle(
             && bundle.manifest().profile == noctium_runtime::profile::NAME,
         "wrong authenticated PairWitness manifest"
     );
-    let source = artifacts::digest(bundle.source("tests/WitnessSource.lean")?);
+    let source = artifacts::digest(bundle.source("contracts/WitnessSource.lean")?);
     ensure!(source == SOURCE, "wrong PairWitness source");
     let mut evidence = Map::from_iter([
         ("entrypoint".into(), json!(ENTRYPOINT)),

@@ -1,4 +1,4 @@
-import tests.IndependentComposition
+import contracts.IndependentComposition
 import Noctium.Verification.SourceEffects
 
 namespace Noctium.Proofs.IndependentCalleeAdvance
@@ -40,7 +40,7 @@ theorem advance_abi_exact :
 
 theorem advance_effects_exact :
     ∃ span : SourceSpan, advanceEntry.effects = advanceEffects span := by
-  refine ⟨{file := "tests/IndependentComposition.lean", line := 42, column := 22}, ?_⟩
+  refine ⟨{file := "contracts/IndependentComposition.lean", line := 42, column := 22}, ?_⟩
   simp [advanceEntry, IndependentCallee, advanceEffects]
 
 theorem evalTransientHash_single

@@ -18,6 +18,8 @@ sdk_digest = COVERAGE["SDK"]["digest"]
 if not __debug__:
     raise RuntimeError("Run coverage checks with Python assertions enabled")
 DIRECTORY = Path(sys.argv[1])
+CTOR_FILE = "contracts/ConstructorPreflight.lean"
+WITNESS_FILE = "contracts/WitnessSource.lean"
 SCALAR = COVERAGE["OP"]
 PAIR = "TypedWitness.PairWitness.claim"
 ARGUMENTS = "TypedWitness.PairCallArguments.claim"
@@ -212,7 +214,7 @@ def check_reports():
     assert init_abi_trace["operations"] == [CONSTRUCTOR]
     assert init_abi_trace["scope"] == "initializer-abi"
     assert init_abi_trace["source"] == "proofs/SDKInitializerABI.lean"
-    assert init_abi_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert init_abi_trace["frameSource"] == CTOR_FILE
     assert [item["declaration"] for item in init_abi_trace["evidence"]] == [
         "Noctium.SDKInitializerABI.decode_iff",
         "Noctium.SDKInitializerABI.encode_roundtrip",
@@ -229,7 +231,7 @@ def check_reports():
     assert init_elab_trace["operations"] == [CONSTRUCTOR]
     assert init_elab_trace["scope"] == "initializer-elaboration"
     assert init_elab_trace["source"] == "proofs/SDKInitializerElaboration.lean"
-    assert init_elab_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert init_elab_trace["frameSource"] == CTOR_FILE
     heading = "\n## Constructor argument elaboration\n"
     assert human.stdout.count(heading) == 1
     init_elab_section = human.stdout.split(heading)[1].split("\n## ")[0]
@@ -272,7 +274,7 @@ def check_reports():
     assert inspect_abi_trace["operations"] == [INSPECT]
     assert inspect_abi_trace["scope"] == "inspect-abi"
     assert inspect_abi_trace["source"] == "proofs/SDKInspectABI.lean"
-    assert inspect_abi_trace["frameSource"] == "tests/ConstructorPreflight.lean"
+    assert inspect_abi_trace["frameSource"] == CTOR_FILE
     assert [item["declaration"] for item in inspect_abi_trace["evidence"]] == [
         "Noctium.SDKConstructorInspectVerification.source_layout",
         *("Noctium.SDKInspectABI." + name for name in (
@@ -366,7 +368,7 @@ def check_reports():
     assert pending_lookup_trace["operations"] == [SCALAR]
     assert pending_lookup_trace["scope"] == "scalar-pending-lookup"
     assert pending_lookup_trace["source"] == "proofs/SDKScalarPendingLookup.lean"
-    assert pending_lookup_trace["frameSource"] == "tests/WitnessSource.lean"
+    assert pending_lookup_trace["frameSource"] == WITNESS_FILE
     assert [item["declaration"] for item in pending_lookup_trace["evidence"]] == [
         "Noctium.SDKScalarPendingLookup.first_lookup_after_two_cache_reads",
         "Noctium.SDKScalarPendingLookup.acknowledged_prefix",
@@ -386,7 +388,7 @@ def check_reports():
     assert agreement_trace["operations"] == [SCALAR]
     assert agreement_trace["scope"] == "scalar-compiler-agreement"
     assert agreement_trace["source"] == "proofs/SDKScalarCompilerAgreement.lean"
-    assert agreement_trace["frameSource"] == "tests/WitnessSource.lean"
+    assert agreement_trace["frameSource"] == WITNESS_FILE
     assert [item["declaration"] for item in agreement_trace["evidence"]] == [
         "Noctium.SDKScalarCompilerAgreement.circuit_eq",
         "Noctium.SDKScalarCompilerAgreement.agrees_iff",
@@ -417,7 +419,7 @@ def check_reports():
     ):
         scope = title.lower().replace(" ", "-")
         assert trace.keys() == staged_trace.keys() and trace["operations"] == [SCALAR]
-        assert trace["scope"] == scope and trace["frameSource"] == "tests/WitnessSource.lean"
+        assert trace["scope"] == scope and trace["frameSource"] == WITNESS_FILE
         assert trace["source"] == f"proofs/{module}.lean"
         assert [row["declaration"] for row in trace["evidence"]] == [
             f"Noctium.{module}.{name}" for name in names.split()]
@@ -802,7 +804,7 @@ def check_join(data):
     # source declaration. A proof for one operation never discharges the other.
     inspect, constructor = rows[INSPECT], rows[CONSTRUCTOR]
     assert inspect["declaration"] == constructor["declaration"] == "ConstructorPreflight"
-    assert inspect["source"] == constructor["source"] == "tests/ConstructorPreflight.lean"
+    assert inspect["source"] == constructor["source"] == CTOR_FILE
     assert constructor["artifactSha256"].items() < inspect["artifactSha256"].items()
     reject(reports[CONSTRUCTOR], {**constructor, "schemaSha256": "0" * 64})
     reject(reports[CONSTRUCTOR], {**constructor, "zkir": inspect["zkir"]})

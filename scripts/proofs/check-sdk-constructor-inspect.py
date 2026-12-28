@@ -19,7 +19,7 @@ ROLES, NATIVE_ROLES = ENTRY["proof_roles"](PREFIX)
 
 
 def source_snapshot():
-    files = ["tests/ConstructorPreflight.lean"]
+    files = ["contracts/ConstructorPreflight.lean"]
     files.extend(f"proofs/SDKConstructorInspect{suffix}.lean"
                  for suffix in ("Policy", "Verification", "Relation", "Impact", "Bridge", "Operation"))
     return {name: digest((SDK["ROOT"] / name).read_bytes()) for name in files}
@@ -27,7 +27,7 @@ def source_snapshot():
 
 def operation_artifacts(registry, operation, sources):
     source = next(row for row in registry["sources"] if row["source"] == "ConstructorPreflight")
-    require(sources["tests/ConstructorPreflight.lean"] == source["sourceSha256"], "changed SDK source")
+    require(sources["contracts/ConstructorPreflight.lean"] == source["sourceSha256"], "changed SDK source")
     claim = next(row for row in source["operations"] if row["operation"] == operation)
     require(claim["kind"] == "entrypoint" and claim["declaration"] + ".inspect" == operation and
             claim["index"] == 0, "wrong SDK entrypoint")

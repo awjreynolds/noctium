@@ -1,4 +1,4 @@
-import tests.OpaqueByteWitnessCell
+import contracts.OpaqueByteWitnessCell
 import Noctium.Verification.SourceEffects
 
 namespace OpaqueByteWitnessDisclosure
@@ -11,7 +11,7 @@ def publish : Entrypoint := root.entrypoints[0]'(by decide)
 def readBytes : Entrypoint := root.entrypoints[1]'(by decide)
 
 private def site (line : Nat) (column : Nat := 1) : SourceSpan :=
-  ⟨"tests/OpaqueByteWitnessCell.lean", line, column⟩
+  ⟨"contracts/OpaqueByteWitnessCell.lean", line, column⟩
 
 private def disclosed : Expr .opaqueBytes :=
   .letE "$helper3" (.ref "$helper2" : Expr .opaqueBytes)
@@ -218,7 +218,7 @@ def unauthorized : Entrypoint :=
 
 theorem unauthorized_rejected (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     unauthorized.run ctx env state = .error
-      ("undisclosed private provider result '$helper2' at tests/OpaqueByteWitnessCell.lean:11:3" ++
+      ("undisclosed private provider result '$helper2' at contracts/OpaqueByteWitnessCell.lean:11:3" ++
        " reaches public cell write 'bytes'; use disclose(...) for the released value") := by
   with_unfolding_all rfl
 

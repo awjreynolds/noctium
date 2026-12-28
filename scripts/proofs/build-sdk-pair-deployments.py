@@ -30,7 +30,7 @@ VERIFIED_TOOL = runpy.run_path(str(ROOT / "scripts/zkir/native_tool.py"))["verif
 def checked(path, pin):
     _, raw = ART["safe_artifact"](path.parent, path.name, "bundle_input")
     if digest(raw) != pin:
-        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](path.name, pin, digest(raw), sources=("tests/PairPrivateCaller.lean", "tests/WitnessSource.lean", "Noctium"))
+        runpy.run_path(str(Path(__file__).with_name("pin_review.py")))["review"](path.name, pin, digest(raw), sources=("tests/PairPrivateCaller.lean", "contracts/WitnessSource.lean", "Noctium"))
     require(digest(raw) == pin, f"unexpected SHA-256 for {path.name}")
     return raw
 
@@ -50,8 +50,8 @@ def selection(registry_path, artifacts):
     require(artifacts.is_dir() and not artifacts.is_symlink(), "invalid witness artifact root")
     metadata = checked(artifacts / "noctium.json", source["manifestSha256"])
     shared = [
-        ("source", "tests/WitnessSource.lean",
-         checked(ROOT / "tests/WitnessSource.lean", source["sourceSha256"])),
+        ("source", "contracts/WitnessSource.lean",
+         checked(ROOT / "contracts/WitnessSource.lean", source["sourceSha256"])),
         ("metadata", "noctium.json", metadata),
         ("profile", "target.json", checked(SDK["target"], SDK["target_pin"])),
         ("abi", "noctium_native.h", checked(ROOT / "runtime/include/noctium_native.h", ABI)),
@@ -96,7 +96,7 @@ def build(args):
     require(run([args.zkir, "--version"]).stdout.decode().strip() == tool["version"],
             "unexpected local ZKIR CLI version")
     shared.append(("toolchain", "native-zkir.json", toolchain))
-    compiler = committed_compiler(ROOT, "tests/WitnessSource.lean", SDK["target"].relative_to(ROOT))
+    compiler = committed_compiler(ROOT, "contracts/WitnessSource.lean", SDK["target"].relative_to(ROOT))
     destination = args.output.absolute()
     destination.mkdir()
     try:

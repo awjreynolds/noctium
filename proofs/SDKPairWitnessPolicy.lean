@@ -1,4 +1,4 @@
-import tests.WitnessSource
+import contracts.WitnessSource
 import Noctium.Verification
 
 namespace Noctium.SDKPairWitnessVerification

@@ -33,11 +33,11 @@ export NOCTIUM_PROOF_JOBS=${NOCTIUM_PROOF_JOBS-3}
 source scripts/proofs/mint-source-closure.sh --proof-only proofs.EffectCallDecides \
   examples.StandardEvents >&2
 
-mkdir -p "$scratch/oleans/tests" "$scratch/artifacts"
-contracts=(tests/EffectCallCases tests/EffectCallLedger tests/EffectCallLists
-  tests/EffectCallReads tests/EffectCallRecords tests/EventAssertionRollback
-  tests/Issue43MapMembership tests/NativeBlockTime tests/NativeContractAddress tests/NativeSet
-  tests/NestedMapSize tests/ZeroWidthSet tests/HelperLowering tests/NativeHelperBranches)
+mkdir -p "$scratch/oleans/tests" "$scratch/oleans/contracts" "$scratch/artifacts"
+contracts=(contracts/EffectCallCases contracts/EffectCallLedger contracts/EffectCallLists
+  contracts/EffectCallReads contracts/EffectCallRecords contracts/EventAssertionRollback
+  contracts/Issue43MapMembership contracts/NativeBlockTime contracts/NativeContractAddress contracts/NativeSet
+  contracts/NestedMapSize tests/ZeroWidthSet contracts/HelperLowering contracts/NativeHelperBranches)
 for module in "${contracts[@]}" proofs/EffectCalls proofs/HelperCalls proofs/BooleanCalls; do
   isolated_lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/oleans/$module.olean" "$module.lean" >&2

@@ -1,5 +1,5 @@
 import proofs.EmittedPlan
-import tests.GuardedScalarCellAdmission
+import contracts.GuardedScalarCellAdmission
 import Noctium.Verification.ShippedGuardedCertificate
 import Noctium.Verification.GuardedCallArtifacts
 

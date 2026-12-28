@@ -6,12 +6,12 @@ import sys
 tools = runpy.run_path(str(Path(__file__).with_name("check-source-operation-artifacts.py")))
 require = tools["require"]
 profile = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
-source = "tests/OpaqueByteWitnessCell.lean"
+source = "contracts/OpaqueByteWitnessCell.lean"
 contract = "OpaqueByteWitnessCell.OpaqueByteWitnessCell"
 circuit = "OpaqueByteWitnessCell.discloseBytes"
 provider = "OpaqueByteWitnessCell.readPrivateBytes"
 pins = {
-    "tests/OpaqueByteWitnessCell.lean": "795a3798c7e948f86008fa85aae1f827a84c6fa0f0c933492380e6bf136481a2",
+    "contracts/OpaqueByteWitnessCell.lean": "795a3798c7e948f86008fa85aae1f827a84c6fa0f0c933492380e6bf136481a2",
     "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     "OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.impact.json": "9f63d6469239aa12f8a5d5dad2888e5096245329e001a14bc5f0500d87661533",
     "OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.witness.control.json": "e1a491f07c7d8fd4b163908cf0ad385c6708fd95f1768dd97daa94ce9d676293",

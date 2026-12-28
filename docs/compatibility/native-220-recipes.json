@@ -31,7 +31,7 @@
   },
   "receiptSources": {
     "docs/development/k7-host-recovery-receipt.json": [
-      "tests/WitnessSource.lean"
+      "contracts/WitnessSource.lean"
     ],
     "docs/development/named-interface-stateful-composition-receipt.json": [
       "tests/ContractInterfaceComposition.lean"
@@ -166,7 +166,7 @@
               ]
             },
             "EventAssertionRollback": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -199,7 +199,7 @@
               ]
             },
             "EventAssertionRollback": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -232,7 +232,7 @@
               ]
             },
             "EventAssertionRollback": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -322,7 +322,7 @@
         "NOCTIUM_EVENT_ROLLBACK_ARTIFACTS": {
           "tree": {
             "": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -1055,7 +1055,7 @@
               ]
             },
             "EventAssertionRollback": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -1582,7 +1582,7 @@
               ]
             },
             "sets": {
-              "emit": "tests/NativeSet.lean",
+              "emit": "contracts/NativeSet.lean",
               "roles": [
                 "ledger"
               ]
@@ -1858,7 +1858,7 @@
         "NOCTIUM_BLOCK_TIME_DIR": {
           "tree": {
             "": {
-              "emit": "tests/NativeBlockTime.lean",
+              "emit": "contracts/NativeBlockTime.lean",
               "roles": [
                 "ledger"
               ]
@@ -1987,7 +1987,7 @@
         "NOCTIUM_SELF_DIR": {
           "tree": {
             "": {
-              "emit": "tests/NativeContractAddress.lean",
+              "emit": "contracts/NativeContractAddress.lean",
               "roles": [
                 "ledger"
               ]
@@ -2179,7 +2179,7 @@
         "NOCTIUM_SET_DIR": {
           "tree": {
             "": {
-              "emit": "tests/NativeSet.lean",
+              "emit": "contracts/NativeSet.lean",
               "roles": [
                 "ledger"
               ]
@@ -2544,7 +2544,7 @@
         "NOCTIUM_NESTED_MAP_SIZE_DIR": {
           "tree": {
             "": {
-              "emit": "tests/NestedMapSize.lean",
+              "emit": "contracts/NestedMapSize.lean",
               "roles": [
                 "ledger"
               ]
@@ -3480,7 +3480,7 @@
         "NOCTIUM_EVENT_ROLLBACK_ARTIFACTS": {
           "tree": {
             "": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -3676,7 +3676,7 @@
         "NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS": {
           "tree": {
             "": {
-              "emit": "tests/WitnessSource.lean",
+              "emit": "contracts/WitnessSource.lean",
               "roles": [
                 "control",
                 "ledger",
@@ -3692,7 +3692,7 @@
         "NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS": {
           "tree": {
             "": {
-              "emit": "tests/WitnessSource.lean",
+              "emit": "contracts/WitnessSource.lean",
               "roles": [
                 "control",
                 "ledger",
@@ -4044,7 +4044,7 @@
           "tree": {
             "": {
               "assemble": "TypedWitness.ScalarWitness.claim",
-              "source": "tests/WitnessSource.lean",
+              "source": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -4056,7 +4056,7 @@
         "NOCTIUM_IR_RECOVERY_MANIFEST_SHA256": {
           "manifestOf": {
             "assemble": "TypedWitness.ScalarWitness.claim",
-            "source": "tests/WitnessSource.lean",
+            "source": "contracts/WitnessSource.lean",
             "roles": [
               "ledger",
               "witness"
@@ -4320,14 +4320,14 @@
               ]
             },
             "EventAssertionRollback": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
             },
             "bundle": {
               "assemble": "EventAssertionRollback.pauseThenAssert",
-              "source": "tests/EventAssertionRollback.lean",
+              "source": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -4337,7 +4337,7 @@
         "NOCTIUM_EVENT_ROLLBACK_MANIFEST_SHA256": {
           "manifestOf": {
             "assemble": "EventAssertionRollback.pauseThenAssert",
-            "source": "tests/EventAssertionRollback.lean",
+            "source": "contracts/EventAssertionRollback.lean",
             "roles": [
               "ledger"
             ]
@@ -4607,7 +4607,7 @@
       ]
     },
     "sdk/typescript/test/generated/TypedWitness.ScalarWitness.claim.ts": {
-      "source": "tests/WitnessSource.lean",
+      "source": "contracts/WitnessSource.lean",
       "roles": [
         "ledger",
         "witness",
@@ -4901,7 +4901,7 @@
       ]
     },
     "runtime/tests/fixtures/generic-state/issue43-guarded-partials/321": {
-      "source": "tests/Issue43GuardedPartialWrites.lean",
+      "source": "contracts/Issue43GuardedPartialWrites.lean",
       "roles": [],
       "files": [
         "Issue43GuardedPartialWrites.update.impact.json",
@@ -4917,7 +4917,7 @@
       ]
     },
     "runtime/tests/fixtures/generic-state/issue43-membership/321": {
-      "source": "tests/Issue43MapMembership.lean",
+      "source": "contracts/Issue43MapMembership.lean",
       "roles": [],
       "files": [
         "Issue43MapMembership.initOnce.impact.json",
@@ -4989,7 +4989,7 @@
       ]
     },
     "runtime/tests/fixtures/guarded-witness/321": {
-      "source": "tests/GuardedWitness.lean",
+      "source": "contracts/GuardedWitness.lean",
       "roles": [],
       "files": [
         "GuardedWitness.claim.impact.json",
@@ -5183,7 +5183,7 @@
       ]
     },
     "runtime/tests/fixtures/native-helper-branches/321": {
-      "source": "tests/NativeHelperBranches.lean",
+      "source": "contracts/NativeHelperBranches.lean",
       "roles": [],
       "files": [
         "NativeHelperBranches.update.impact.json",
@@ -5542,7 +5542,7 @@
       ]
     },
     "runtime/tests/fixtures/witness/321": {
-      "source": "tests/WitnessSource.lean",
+      "source": "contracts/WitnessSource.lean",
       "roles": [],
       "files": [
         "TypedWitness.PairWitness.claim.impact.json",

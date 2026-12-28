@@ -158,7 +158,7 @@
           "NOCTIUM_BLOCK_TIME_DIR": {
             "tree": {
               "": {
-                "emit": "tests/NativeBlockTime.lean",
+                "emit": "contracts/NativeBlockTime.lean",
                 "roles": [
                   "ledger"
                 ]
@@ -179,7 +179,7 @@
           "NOCTIUM_GUARDED_DIR": {
             "tree": {
               "baseline": {
-                "emit": "tests/GuardedWitness.lean",
+                "emit": "contracts/GuardedWitness.lean",
                 "roles": [
                   "ledger",
                   "witness"
@@ -231,7 +231,7 @@
             "tree": {
               "": {
                 "assemble": "TypedWitness.ScalarWitness.claim",
-                "source": "tests/WitnessSource.lean",
+                "source": "contracts/WitnessSource.lean",
                 "roles": [
                   "ledger",
                   "witness"
@@ -243,7 +243,7 @@
           "NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256": {
             "manifestOf": {
               "assemble": "TypedWitness.ScalarWitness.claim",
-              "source": "tests/WitnessSource.lean",
+              "source": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -352,7 +352,7 @@
             "tree": {
               "": {
                 "assemble": "TypedWitness.ScalarWitness.claim",
-                "source": "tests/WitnessSource.lean",
+                "source": "contracts/WitnessSource.lean",
                 "roles": [
                   "ledger",
                   "witness"
@@ -364,7 +364,7 @@
           "NOCTIUM_IR_RECOVERY_MANIFEST_SHA256": {
             "manifestOf": {
               "assemble": "TypedWitness.ScalarWitness.claim",
-              "source": "tests/WitnessSource.lean",
+              "source": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -854,7 +854,7 @@
           "NOCTIUM_CELL_WORK": {
             "tree": {
               "selected": {
-                "emit": "tests/OpaqueByteWitnessCell.lean",
+                "emit": "contracts/OpaqueByteWitnessCell.lean",
                 "roles": [
                   "ledger",
                   "witness",
@@ -1461,7 +1461,7 @@
           "NOCTIUM_SET_DIR": {
             "tree": {
               "": {
-                "emit": "tests/NativeSet.lean",
+                "emit": "contracts/NativeSet.lean",
                 "roles": [
                   "ledger"
                 ]
@@ -2185,14 +2185,14 @@
               ]
             },
             "EventAssertionRollback": {
-              "emit": "tests/EventAssertionRollback.lean",
+              "emit": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
             },
             "bundle": {
               "assemble": "EventAssertionRollback.pauseThenAssert",
-              "source": "tests/EventAssertionRollback.lean",
+              "source": "contracts/EventAssertionRollback.lean",
               "roles": [
                 "ledger"
               ]
@@ -2202,7 +2202,7 @@
         "NOCTIUM_EVENT_ROLLBACK_MANIFEST_SHA256": {
           "manifestOf": {
             "assemble": "EventAssertionRollback.pauseThenAssert",
-            "source": "tests/EventAssertionRollback.lean",
+            "source": "contracts/EventAssertionRollback.lean",
             "roles": [
               "ledger"
             ]
@@ -2591,7 +2591,7 @@
         "NOCTIUM_GUARDED_DIR": {
           "tree": {
             "baseline": {
-              "emit": "tests/GuardedWitness.lean",
+              "emit": "contracts/GuardedWitness.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -3382,7 +3382,7 @@
         "NOCTIUM_SET_DIR": {
           "tree": {
             "": {
-              "emit": "tests/NativeSet.lean",
+              "emit": "contracts/NativeSet.lean",
               "roles": [
                 "ledger"
               ]
@@ -3830,7 +3830,7 @@
         "NOCTIUM_OPAQUE_BYTE_WITNESS_DIR": {
           "tree": {
             "": {
-              "emit": "tests/OpaqueByteWitnessCell.lean",
+              "emit": "contracts/OpaqueByteWitnessCell.lean",
               "roles": []
             }
           }
@@ -4354,7 +4354,7 @@
         "NOCTIUM_PAIR_ARTIFACT_DIR": {
           "tree": {
             "": {
-              "emit": "tests/WitnessSource.lean",
+              "emit": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -4382,7 +4382,7 @@
           "tree": {
             "": {
               "assemble": "TypedWitness.ScalarWitness.claim",
-              "source": "tests/WitnessSource.lean",
+              "source": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -4394,7 +4394,7 @@
         "NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256": {
           "manifestOf": {
             "assemble": "TypedWitness.ScalarWitness.claim",
-            "source": "tests/WitnessSource.lean",
+            "source": "contracts/WitnessSource.lean",
             "roles": [
               "ledger",
               "witness"
@@ -4426,7 +4426,7 @@
         "NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR": {
           "tree": {
             "": {
-              "emit": "tests/ConstructorPreflight.lean",
+              "emit": "contracts/ConstructorPreflight.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -4477,7 +4477,7 @@
         "NOCTIUM_CONSTRUCTOR_PREFLIGHT_DIR": {
           "tree": {
             "": {
-              "emit": "tests/ConstructorPreflight.lean",
+              "emit": "contracts/ConstructorPreflight.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -4504,7 +4504,7 @@
         "NOCTIUM_PAIR_ARTIFACT_DIR": {
           "tree": {
             "": {
-              "emit": "tests/WitnessSource.lean",
+              "emit": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -4531,7 +4531,7 @@
         "NOCTIUM_SCALAR_ARTIFACT_DIR": {
           "tree": {
             "": {
-              "emit": "tests/WitnessSource.lean",
+              "emit": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness",
@@ -4807,7 +4807,7 @@
         "NOCTIUM_NESTED_MAP_SIZE_DIR": {
           "tree": {
             "": {
-              "emit": "tests/NestedMapSize.lean",
+              "emit": "contracts/NestedMapSize.lean",
               "roles": [
                 "ledger"
               ]
@@ -5220,7 +5220,7 @@
         "NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS": {
           "tree": {
             "": {
-              "emit": "tests/WitnessSource.lean",
+              "emit": "contracts/WitnessSource.lean",
               "roles": []
             }
           }
@@ -5351,7 +5351,7 @@
           "tree": {
             "": {
               "assemble": "TypedWitness.ScalarWitness.claim",
-              "source": "tests/WitnessSource.lean",
+              "source": "contracts/WitnessSource.lean",
               "roles": [
                 "ledger",
                 "witness"
@@ -5363,7 +5363,7 @@
         "NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256": {
           "manifestOf": {
             "assemble": "TypedWitness.ScalarWitness.claim",
-            "source": "tests/WitnessSource.lean",
+            "source": "contracts/WitnessSource.lean",
             "roles": [
               "ledger",
               "witness"

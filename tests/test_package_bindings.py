@@ -20,7 +20,7 @@ SOURCES = {".rs", ".ts", ".js", ".mjs", ".swift", ".kt", ".java", ".h", ".hpp", 
 def compile_package(output, bindings):
     selected = ["--bindings", bindings] if bindings else []
     subprocess.run(
-        [ROOT / ".lake/build/bin/noctium", "compile", "tests/WitnessSource.lean", "--target",
+        [ROOT / ".lake/build/bin/noctium", "compile", "contracts/WitnessSource.lean", "--target",
          "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", "--emit", "ledger", "--emit",
          "witness", *selected, "--output", output],
         cwd=ROOT, check=True, capture_output=True, timeout=300)

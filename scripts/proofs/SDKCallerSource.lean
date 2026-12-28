@@ -97,7 +97,7 @@ private def check (env : Environment) (file source : String) : IO (Except String
     unless (← parsed) == reviewed do throw "caller differs from the reviewed syntax"
 
 run_cmd do
-  let file := "tests/WitnessSource.lean"
+  let file := "contracts/WitnessSource.lean"
   let source ← IO.FS.readFile file
   let env ← getEnv
   IO.ofExcept (← check env file source)

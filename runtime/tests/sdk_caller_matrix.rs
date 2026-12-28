@@ -259,7 +259,7 @@ impl CallerProver {
 fn caller_processor_matrix() -> Result<()> {
     let caller = Caller::load(&input_path(
         "NOCTIUM_PAIR_ARTIFACT_DIR",
-        "the ledger and witness output of tests/WitnessSource.lean",
+        "the ledger and witness output of contracts/WitnessSource.lean",
     ))?;
     let mut prover = CallerProver::new(
         &caller.circuit,

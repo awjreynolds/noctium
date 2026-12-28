@@ -27,7 +27,7 @@ VERSIONS = {"scope": "replay-environment", "node": "24.1.0", "platform": "linux"
             "wasmBindgen": "0.2.130", "typescript": "5.9.3", "esbuild": "0.28.2"}
 
 
-SOURCES = ("proofs/SDKScalarPolicy.lean", "tests/WitnessSource.lean")
+SOURCES = ("proofs/SDKScalarPolicy.lean", "contracts/WitnessSource.lean")
 SIGNATURE = {"schemaVersion": 2, "operation": scalar_review.OPERATION, "state": "signed", "releaseApproved": False,
              "reviewer": {"kind": "agent", "name": "no reviewer", "model": "no model"},
              "scope": "nothing, for a test", "limits": "everything", "findings": []}

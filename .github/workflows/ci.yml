@@ -293,7 +293,7 @@ jobs:
         run: |
           bash scripts/proofs/replay-shipped-operations.sh
           bash scripts/proofs/replay-helper-lowering.sh
-          lake env lean -DwarningAsError=true tests/HelperLoweringPure.lean
+          bash tests/shared-contracts.sh
           lake build Noctium.Verification
           lake env lean tests/scalars/GuardedScalarCandidateFrame.lean
       - name: Check that the export auditor refuses wrong, missing and weakened proofs
@@ -504,8 +504,6 @@ jobs:
           lake env lean tests/ScalarFromBytes.lean
           lake env lean tests/TransientHash.lean
           lake env lean tests/SignatureChecks.lean
-          lake env lean tests/NativeHelperBranches.lean
-          lake env lean tests/GuardedWitness.lean
           lake env lean tests/GuardedLedgerLocalnet.lean
           lake env lean tests/TypedMultiEntryWitness.lean
           lake env lean tests/StructuredCells.lean
@@ -579,7 +577,6 @@ jobs:
             lake env lean tests/UInt128LedgerReadBoundArtifacts.lean
           lake env lean tests/CounterAmounts.lean
           lake env lean tests/CounterCompare.lean
-          lake env lean tests/NativeSet.lean
           lake env lean tests/TypedSetKey.lean
           lake env lean tests/RecordSetCollections.lean
           lake env lean tests/TypedRecordSetNested.lean
@@ -618,11 +615,9 @@ jobs:
           lake env lean tests/ReceiveUnshielded.lean
           lake env lean tests/NativeUnshieldedMintRecipient.lean
           lake env lean tests/NativeUnshieldedMintAmounts.lean
-          lake env lean tests/NativeContractAddress.lean
           lake env lean tests/NativeTokenBalance.lean
           lake env lean tests/UnshieldedBalanceHelpers.lean
           lake env lean tests/NativeTokenColors.lean
-          lake env lean tests/NativeBlockTime.lean
           lake env lean tests/NativeList.lean
           lake env lean tests/NativeScalarList.lean
           lake env lean tests/ListIsEmptyParity.lean
@@ -711,7 +706,6 @@ jobs:
             Noctium.Verification.ArtifactBytes
           lake env lean tests/Issue43ConditionalWrites.lean
           lake env lean tests/Issue43EmptyActivity.lean
-          lake env lean tests/Issue43MapMembership.lean
           lake env lean tests/Issue43GuardedReads.lean
           lake env lean tests/NativeCheckpoint.lean
           lake env lean tests/NativeCheckpointPartial.lean
@@ -773,9 +767,11 @@ jobs:
           trap 'rm -rf "$artifacts"' EXIT
           .lake/build/bin/noctium compile tests/Issue43EffectBlocks.lean \
             --emit ledger --output "$artifacts/default"
-          .lake/build/bin/noctium compile tests/Issue43GuardedPartialWrites.lean \
+          .lake/build/bin/noctium compile contracts/Issue43GuardedPartialWrites.lean \
             --emit ledger --output "$artifacts/guarded-partials"
-          lake env lean --run tests/Issue43GuardedPartialWrites.lean \
+          mkdir -p "$artifacts/contracts"
+          lake env lean -o "$artifacts/contracts/Issue43GuardedPartialWrites.olean" contracts/Issue43GuardedPartialWrites.lean
+          LEAN_PATH="$artifacts:$(lake env printenv LEAN_PATH)" lean --run tests/Issue43GuardedPartialWrites.lean \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.impact.json" \
             "$artifacts/guarded-partials/Issue43GuardedPartialWrites.update.zkir"
           lake env lean tests/ScopedGenericHelper.lean
@@ -841,7 +837,7 @@ jobs:
             --emit ledger --output "$artifacts/ordered-constructor-counter-read"
           .lake/build/bin/noctium compile tests/GuardedConstructorListCounter.lean \
             --emit ledger --output "$artifacts/guarded-constructor-list-counter"
-          .lake/build/bin/noctium compile tests/ConstructorPreflight.lean \
+          .lake/build/bin/noctium compile contracts/ConstructorPreflight.lean \
             --emit ledger --output "$artifacts/constructor-preflight"
           .lake/build/bin/noctium compile tests/GuardedConstructorSet.lean \
             --emit ledger --output "$artifacts/guarded-constructor-set"
@@ -1079,8 +1075,6 @@ jobs:
           lake env lean tests/ScalarLedgerReadDecoder.lean
           lake env lean tests/scalars/ScalarSourceReadWitness.lean
           lake env lean tests/scalars/GuardedScalarWitness.lean
-          lake env lean tests/GuardedScalarCellAdmission.lean
-          lake env lean tests/Verification.lean
           lake env lean proofs/BoundedScalarsVerification.lean
           lake env lean tests/scalars/BoundedScalarsOpcodeProfile.lean
           lake env lean tests/SourceProofCoverage.lean

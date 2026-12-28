@@ -1,7 +1,7 @@
 import proofs.SDKScalarBody
 import proofs.SDKScalarCompilerAgreement
 
-/-! One direct witness registration in tests/WitnessSource.lean. The body
+/-! One direct witness registration in contracts/WitnessSource.lean. The body
 and wrapper syntax decoders remain trusted. The executable gate runs the
 same Witness.compile call as registerWitnessCircuit, plus replay admission.
 The compiler contains partial definitions, so the kernel checks the

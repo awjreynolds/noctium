@@ -20,7 +20,7 @@ ROLES, NATIVE_ROLES = ENTRY["proof_roles"](PREFIX)
 
 def source_snapshot():
     # The two entrypoints share the pair circuit, types and instruction semantics.
-    files = ["tests/WitnessSource.lean"]
+    files = ["contracts/WitnessSource.lean"]
     for module in ("SDKPairWitness", "SDKPairArguments"):
         files.extend(f"proofs/{module}{suffix}.lean" for suffix in ("Policy", "Verification", "Relation", "Impact"))
     files.extend(("proofs/SDKPairArgumentsBridge.lean", "proofs/SDKPairArgumentsOperation.lean"))
@@ -29,7 +29,7 @@ def source_snapshot():
 
 def operation_artifacts(registry, operation, sources):
     source = next(row for row in registry["sources"] if row["source"] == "WitnessSource")
-    require(sources["tests/WitnessSource.lean"] == source["sourceSha256"], "changed SDK source")
+    require(sources["contracts/WitnessSource.lean"] == source["sourceSha256"], "changed SDK source")
     # A circuit match alone also selects PairWitness, which lacks the committed ABI.
     claim = next(row for row in source["operations"] if row["operation"] == operation)
     require(claim["kind"] == "entrypoint" and claim["declaration"] + ".claim" == operation and

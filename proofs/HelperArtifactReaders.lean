@@ -1,7 +1,7 @@
 import proofs.EmittedPlan
 import proofs.HelperCalls
-import tests.HelperLowering
-import tests.HelperLoweringPure
+import contracts.HelperLowering
+import contracts.HelperLoweringPure
 
 namespace Noctium.HelperArtifactReaders
 

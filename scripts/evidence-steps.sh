@@ -285,7 +285,7 @@ case "$step" in
     pinned=pairs
     mkdir -p "$work/full"
     cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --features localnet --example sdk_pair_witness_receipt_audit
-    "$compiler" compile tests/WitnessSource.lean --target "$target" --emit ledger --emit witness --emit control --bindings typescript --output "$work/first"
+    "$compiler" compile contracts/WitnessSource.lean --target "$target" --emit ledger --emit witness --emit control --bindings typescript --output "$work/first"
     bash "$P/check-sdk-inventory.sh" "$work/full" "$work/first"
     registry="$work/full/sdk-registry.json"
     tools=(--parameters "$MIDNIGHT_PP" --zkir "$PWD/build/zkir/bin/zkir" --bundle-cli "$CARGO_TARGET_DIR/debug/noctium-bundle")

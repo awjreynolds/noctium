@@ -19,7 +19,7 @@ use std::{
 };
 
 const ENDPOINT: &str = "http://127.0.0.1:39944";
-const WITNESS_SOURCE: &str = "tests/WitnessSource.lean";
+const WITNESS_SOURCE: &str = "contracts/WitnessSource.lean";
 
 struct Operation {
     name: &'static str,
@@ -77,7 +77,7 @@ impl BoundBundle {
         );
         let imported_sha = artifacts::digest(bundle.source(WITNESS_SOURCE)?);
         ensure!(
-            imported_sha == artifacts::digest(include_bytes!("../../../tests/WitnessSource.lean")),
+            imported_sha == artifacts::digest(include_bytes!("../../../contracts/WitnessSource.lean")),
             "bundle was compiled from a different WitnessSource fixture"
         );
         let source_sha = if operation.name == PRIVATE_CALLER.name {

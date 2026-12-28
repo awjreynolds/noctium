@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile every Lean file in tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
+"""Compile every Lean file in contracts/, tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
 
 With --all, compile every file there except the exercise solutions. Both leave out the files
 in PREPARED: only a script or a workflow step can prepare what those read or import, so each
@@ -35,7 +35,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = runpy.run_path(str(ROOT / "scripts/check-runtime-suites.py"))
 EXPECTED = Path("tests/lean-expected-failures.json")
-CHECKED = ("tests/", "proofs/", "examples/", "scripts/", "sdk/")
+CHECKED = ("contracts/", "tests/", "proofs/", "examples/", "scripts/", "sdk/")
 NOT_RUNNERS = {"scripts/check-unrun-lean.py"}
 UNIT_TESTS = "tests/test_"
 PREPARED = {
@@ -110,7 +110,7 @@ CELL_WARNINGS = {
     "tests/scalars/GuardedScalarCandidateFrame.lean": [("MixedGuardedScalarCandidateFrame", "nonce")],
 }
 SOURCE = re.compile(r"[\w./-]+\.lean\b")
-MODULE = re.compile(r"(?<![\w./])(?:tests|proofs|examples|scripts)(?:\.\w+)+")
+MODULE = re.compile(r"(?<![\w./])(?:contracts|tests|proofs|examples|scripts)(?:\.\w+)+")
 IMPORT = re.compile(r"^(?:public )?import ([\w.]+)", re.MULTILINE)
 COMMENT = re.compile(r"^\s*(?:#|//).*$", re.MULTILINE)
 ERROR = re.compile(r"^\S+:\d+:\d+: error(?:\([\w.]+\))?: (.*)$", re.MULTILINE)

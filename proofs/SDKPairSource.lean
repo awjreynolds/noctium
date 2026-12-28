@@ -1,6 +1,6 @@
 import proofs.SDKPairArgumentsElaboration
 
-/-! Interpret the two pair wrappers from tests/WitnessSource.lean. The syntax
+/-! Interpret the two pair wrappers from contracts/WitnessSource.lean. The syntax
 driver checks the shared export and both fragments. The circuit comparison
 starts at typed IR and does not validate the general helper compiler. -/
 namespace Noctium.SDKPairSource

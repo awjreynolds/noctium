@@ -49,7 +49,7 @@ export function reviewOperation(compiled, bundle, registryPath) {
     checked(join(compiled, row.name), row.sha256, role)
   }
   if (entries.get("plan").sha256 !== planSha256) throw Error("unexpected claim plan")
-  checked("tests/WitnessSource.lean", entries.get("source").sha256, "Lean source")
+  checked("contracts/WitnessSource.lean", entries.get("source").sha256, "Lean source")
   checked("profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json", entries.get("profile").sha256, "target")
   const inventory = pinned.contracts.flatMap(contract => [
     ...(Object.hasOwn(contract, "constructor") ? [["constructor", contract.name + ".constructor"]] : []),

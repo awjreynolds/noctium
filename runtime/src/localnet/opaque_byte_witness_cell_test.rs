@@ -48,7 +48,7 @@ async fn bundles(work: &Path, params: &TrustedParameters) -> anyhow::Result<Cont
                 input,
             })
         };
-        let source = "tests/OpaqueByteWitnessCell.lean";
+        let source = "contracts/OpaqueByteWitnessCell.lean";
         part(Role::Source, source, root.join(source));
         part(Role::Metadata, "noctium.json", metadata.clone());
         part(

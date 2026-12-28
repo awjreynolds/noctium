@@ -61,7 +61,7 @@ impl Claim {
     fn load() -> Result<Self> {
         let dir = input_path(
             "NOCTIUM_SCALAR_ARTIFACT_DIR",
-            "the ledger and witness output of tests/WitnessSource.lean",
+            "the ledger and witness output of contracts/WitnessSource.lean",
         );
         let read = |suffix| fs::read(dir.join(format!("{STEM}.{suffix}")));
         let control: Value = serde_json::from_slice(&read("witness.control.json")?)?;

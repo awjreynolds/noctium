@@ -1,4 +1,4 @@
-import tests.ConstructorPreflight
+import contracts.ConstructorPreflight
 import Noctium.Verification
 
 namespace Noctium.SDKConstructorInspectVerification
