@@ -59,14 +59,14 @@ theorem pinned_emitted {decls : List StateDecl} {call : Entrypoint}
         out.returned = (returnRow steps).map (·.read w.native) :=
   accepted_emitted checked encoded
 
-open OpenZeppelinPort.ConfidentialTokenNative in
-def comparedTwice (ranges : List String) (guard : String) : List Step :=
-  ranges.map (fun name => instr (.bits (.reference name) 1)) ++
-  [instr (.lessThan (.reference "p") (.reference "q") 1 "less"),
-    instr (.testEq (.reference "less") (.immediate zero) "first"),
-    instr (.lessThan (.reference "p") (.reference "q") 1 "again"),
-    instr (.testEq (.reference "again") (.immediate zero) "second"),
-    instr (.select (.reference guard) (.immediate one) (.immediate zero) "result")]
+open Zkir OpenZeppelinPort.ConfidentialTokenNative in
+def comparedTwice (ranges : List String) (guard : String) : List Constraint :=
+  ranges.map (fun name => (.bits (.reference name) 1)) ++
+  [.lessThan (.reference "p") (.reference "q") 1 "less",
+    .testEq (.reference "less") (.immediate zero) "first",
+    .lessThan (.reference "p") (.reference "q") 1 "again",
+    .testEq (.reference "again") (.immediate zero) "second",
+    .select (.reference guard) (.immediate one) (.immediate zero) "result"]
 
 /-- Two equal comparisons share a guard only when rows hold both operands to the width. -/
 theorem sharing_needs_ranges :

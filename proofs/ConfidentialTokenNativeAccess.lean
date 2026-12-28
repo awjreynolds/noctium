@@ -8,7 +8,8 @@ open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (Concrete evaluate instantiate key)
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian)
+open Zkir (Constraint Witness ValidDigest)
+open Zkir.Constraint (Holds)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 open ConfidentialTokenMintSupply (uint128Max)
 open ConfidentialTokenBurnFrom.SourceEncoding (Encoder)
@@ -49,7 +50,7 @@ def New (ctx : EvalContext) (w : Witness) : Symbols → EvalEnv → Prop
 def Hosts (host : EvalEnv) (w : Witness) (Γ : Symbols) : Prop :=
   ∀ name ty rep, Γ.lookup name = some (ty, rep) → host.lookup name = some (rep.value w ty)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env host : EvalEnv} {state : LedgerState} {xs : Ledger} {reads : List Cell}
 
 theorem value_of_is {ty : Ty} {rep : Rep} {v : ty.Denote} (kind : hosted ty = Bool.true)
@@ -187,7 +188,7 @@ def Ran (ctx : EvalContext) (hash : Hash) (w : Witness) (host : EvalEnv) (p : Pi
       some (start xs' (reads ++ cells effect (new.map Prod.snd)))
 
 /-- The effect ran on at least one side. On the source side the wires carry its reads. -/
-def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (host : EvalEnv)
+def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) (host : EvalEnv)
     (p : Piece) (effect : Effect) (env : EvalEnv) (state : LedgerState) (xs : Ledger)
     (reads : List Cell) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
@@ -196,7 +197,7 @@ def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (h
     ∀ b ∈ p.binds, ∀ v, env'.lookup b.1 = some v → Wired w b.1 v
 
 /-- What holds before each effect. -/
-structure Ready (ctx : EvalContext) (w : Witness) (steps : List Step) (host : EvalEnv)
+structure Ready (ctx : EvalContext) (w : Witness) (steps : List Constraint) (host : EvalEnv)
     (Γ : Symbols) (binds : Symbols) (env : EvalEnv) (state : LedgerState) (xs : Ledger) :
     Prop where
   modulus : ctx.modulus = Field.modulus

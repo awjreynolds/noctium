@@ -6,10 +6,11 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness ValidDigest littleEndian)
+open Zkir (Constraint Witness ValidDigest littleEndian)
+open Zkir.Constraint (Holds)
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv}
 
 /-! ### Transcript values -/
@@ -81,7 +82,7 @@ theorem carries_unique (modulus : ctx.modulus = Field.modulus) {name : String} {
     (a : Carried ctx w name ty v) (b : Carried ctx w name ty u) : v = u :=
   encode_inj modulus kind a.admitted b.admitted (a.wires.symm.trans b.wires)
 
-def locateRead (steps : List Step) (name : String) : Ty → Option Found
+def locateRead (steps : List Constraint) (name : String) : Ty → Option Found
   | .bytes 32 => do
     let hi := "%input__noctium_bytes_" ++ name ++ "_0"
     let lo := "%input__noctium_bytes_" ++ name ++ "_1"
@@ -95,10 +96,10 @@ structure Read where
   name : String
   ty : Ty
   rep : Rep
-  rows : List Step
+  rows : List Constraint
   bits : List Operand
 
-def readOf (steps : List Step) (name : String) (ty : Ty) : Option Read := do
+def readOf (steps : List Constraint) (name : String) (ty : Ty) : Option Read := do
   guard (hosted ty)
   let f ← locateRead steps name ty
   return ⟨name, ty, f.rep, f.rows, f.bits⟩
@@ -188,7 +189,7 @@ theorem readOf_sound (modulus : ctx.modulus = Field.modulus)
 structure Cells where
   tys : List Key := []
   cells : List SymCell := []
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
 
 /-- Every recorded row accepts, every recorded flag is a bit, and every part is readable. -/
@@ -200,7 +201,7 @@ structure Cells.Ok (k : Cells) (ctx : EvalContext) (hash : Hash) (w : Witness) :
 /-- The nesting depth that the expression search covers. -/
 def fuel : Nat := 64
 
-def locateCell (steps : List Step) (Γ : Symbols) {ty : Ty} (e : Expr ty) : Option Cells := do
+def locateCell (steps : List Constraint) (Γ : Symbols) {ty : Ty} (e : Expr ty) : Option Cells := do
   let f ← locate steps fuel Γ e
   let c ← cellOf ty f.rep
   return ⟨[.scalar ty], [c], f.rows, f.bits⟩
@@ -221,7 +222,7 @@ theorem locateCell_sound (modulus : ctx.modulus = Field.modulus)
     List.forall_mem_singleton.mpr fine⟩
 
 /-- A located number that an instruction carries under its own tag. -/
-def locateWord (steps : List Step) (Γ : Symbols) {ty : Ty} (e : Expr ty) :
+def locateWord (steps : List Constraint) (Γ : Symbols) {ty : Ty} (e : Expr ty) :
     Option (Operand × Cells) := do
   let f ← locate steps fuel Γ e
   let .field a := f.rep | none
@@ -241,7 +242,7 @@ theorem locateWord_sound (modulus : ctx.modulus = Field.modulus)
   obtain ⟨v, value, is, ok⟩ := locate_sound (hash := hash) modulus defined located bound good
   exact ⟨v, value, is.canonical modulus, is.1, is.2.2, rfl, ok.rows, ok.bits, by simp⟩
 
-def locateKeys (steps : List Step) (Γ : Symbols) : List PathKey → Option Cells
+def locateKeys (steps : List Constraint) (Γ : Symbols) : List PathKey → Option Cells
   | [] => some {}
   | .mk _ e :: rest => do
     let k ← locateCell steps Γ e
@@ -326,13 +327,13 @@ theorem locateKeys_sound (modulus : ctx.modulus = Field.modulus)
 structure Joined where
   tys : List Ty := []
   whole : SymCell := ⟨[], []⟩
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
 
 /-- A stored value of these fields. -/
 def Joined.value (j : Joined) : Cells := ⟨[], [j.whole], j.rows, j.bits⟩
 
-def locateFields (steps : List Step) (Γ : Symbols) : List LedgerFieldExpr → Option Joined
+def locateFields (steps : List Constraint) (Γ : Symbols) : List LedgerFieldExpr → Option Joined
   | [] => some {}
   | .mk ty e :: rest => do
     let f ← locate steps fuel Γ e
@@ -388,7 +389,7 @@ theorem locateFields_sound (modulus : ctx.modulus = Field.modulus)
           (tail.fine _ (List.mem_singleton.mpr rfl) p)⟩
 
 /-- A path of scalar keys that ends in a record key. -/
-def locateEntry (steps : List Step) (Γ : Symbols) (keys : List PathKey)
+def locateEntry (steps : List Constraint) (Γ : Symbols) (keys : List PathKey)
     (values : List LedgerFieldExpr) : Option Cells := do
   let k ← locateKeys steps Γ keys
   let j ← locateFields steps Γ values
@@ -443,7 +444,7 @@ private theorem empty_eval {n : Nat} {e : Expr (.bytes n)} (literal : emptyLiter
   simp [Expr.eval, pure, Except.pure]
 
 /-- An empty payload is a literal. Any other payload is one 32-byte value. -/
-def locatePayload (steps : List Step) (Γ : Symbols) (n : Nat) (e : Expr (.bytes n)) :
+def locatePayload (steps : List Constraint) (Γ : Symbols) (n : Nat) (e : Expr (.bytes n)) :
     Option Cells :=
   if n = 32 then locateCell steps Γ e
   else if n = 0 ∧ emptyLiteral e then some { cells := [⟨[scalar 0], []⟩] }

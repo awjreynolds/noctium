@@ -5,10 +5,11 @@ wires exactly when the source circuit accepts the same typed inputs. -/
 namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian)
+open Zkir (Constraint Witness ValidDigest)
+open Zkir.Constraint (Holds)
 open ConfidentialTokenMintCreditCompleteness (high low)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv}
 
 private theorem forIn_iff {α : Type} {items : List α} {P : α → Prop}
@@ -220,7 +221,7 @@ theorem constraints_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨_, asserted, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     obtain ⟨q, tail, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     cases compiled
-    have asserted : instr (.assert a) ∈ steps := by simpa [guard] using asserted
+    have asserted : Constraint.assert a ∈ steps := by simpa [guard] using asserted
     obtain ⟨v, value, is, fine⟩ := locate_sound (hash := hash) modulus defined located bound
       (tried.imp id fun ⟨law, ran⟩ => ⟨law, by
         unfold runConstraints at ran
@@ -313,7 +314,7 @@ abbrev returnValues (ctx : EvalContext) (env : EvalEnv) (outs : List Output) :
 /-- The published operands hold the fields of a located value. -/
 private theorem wires_return (defined : ∀ step ∈ steps, Defines ctx w step) {ty : Ty} {rep : Rep}
     {v : ty.Denote} (kind : hosted ty = Bool.true) (is : rep.Is ctx w ty v)
-    {here : List Operand} {halves : List Step}
+    {here : List Operand} {halves : List Constraint}
     (found : returnWires steps rep = some (here, halves)) :
     here.map (·.read w.native) = returnFields (Value.pack ty v) ∧
       ∀ step ∈ halves, Holds ctx hash w step := by

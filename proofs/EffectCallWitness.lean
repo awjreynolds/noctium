@@ -6,7 +6,7 @@ namespace Noctium.EffectCall
 
 open Verification NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
 
 /-- The declared input wires with their transcript values. -/
 def inputTable (inputs : List Input) (env : EvalEnv) : List (String × Scalar) :=
@@ -27,7 +27,7 @@ def supply (table : List (String × Scalar)) : Witness where
   digest _ := []
 
 /-- The witness of a source call. -/
-def assign (ctx : EvalContext) (steps : List Step) (inputs : List Input) (env : EvalEnv)
+def assign (ctx : EvalContext) (steps : List Constraint) (inputs : List Input) (env : EvalEnv)
     (log : List Seen) : Witness :=
   exec ctx steps (supply (inputTable inputs env ++ readTable log))
 
@@ -35,7 +35,7 @@ def assign (ctx : EvalContext) (steps : List Step) (inputs : List Input) (env : 
 def Offered (ctx : EvalContext) (env : EvalEnv) (input : Input) : Prop :=
   ∃ v, env.lookup input.name = some (Value.pack input.ty v) ∧ Admitted ctx input.ty v
 
-variable {ctx : EvalContext} {steps : List Step} {Γ : Symbols} {env last : EvalEnv}
+variable {ctx : EvalContext} {steps : List Constraint} {Γ : Symbols} {env last : EvalEnv}
   {state next : LedgerState} {log : List Seen} {inputs : List Input} {decls : List StateDecl}
 
 theorem encode_length {ty : Ty} {v : ty.Denote} (name : String)

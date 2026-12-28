@@ -140,9 +140,9 @@ private def checkBindings (dir : System.FilePath) : IO Unit := do
 private def checkOrder : IO Unit := do
   let a := Operand.immediate zero
   let b := Operand.immediate one
-  let rows := [instr (.lessThan a b 1 "%t1"), instr (.lessThan a b 1 "%t2"),
-    instr (.testEq (.reference "%t2") a "%g2"), instr (.select (.reference "%g2") b a "%v"),
-    instr (.testEq (.reference "%t1") a "%g1")]
+  let rows : List Zkir.Constraint := [.lessThan a b 1 "%t1", .lessThan a b 1 "%t2",
+    .testEq (.reference "%t2") a "%g2", .select (.reference "%g2") b a "%v",
+    .testEq (.reference "%t1") a "%g1"]
   unless ordered [] rows && ordered [] (shareGuards rows) do
     throw (IO.userError "guard sharing introduced a forward reference")
   IO.println "PASS earlier select keeps its available guard"

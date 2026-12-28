@@ -7,7 +7,8 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 
 /-- One value that a read bound. An inactive read binds a default value. -/
 structure Seen where
@@ -26,7 +27,7 @@ def bindsAll : Effect → Option (List (String × Ty))
   | .listHead _ _ _ _ fields => some fields
   | _ => none
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {decls : List StateDecl} {Γ : Symbols} {env : EvalEnv} {state : LedgerState}
   {below : List (_root_.Bool × Node)} {xs : List Node} {root : LedgerValue} {ks : List Value}
   {name dst : String} {keys : List PathKey} {fields : List (String × Ty)}
@@ -310,7 +311,7 @@ structure Bundle where
   syms : List Sym
 
 /-- Locate each field and join the fields into one cell. -/
-def readAll (steps : List Step) : List (String × Ty) → Option (List Read × SymCell)
+def readAll (steps : List Constraint) : List (String × Ty) → Option (List Read × SymCell)
   | [] => some ([], ⟨[], []⟩)
   | (name, ty) :: rest => do
     let r ← readOf steps name ty
@@ -318,7 +319,7 @@ def readAll (steps : List Step) : List (String × Ty) → Option (List Read × S
     let (rs, d) ← readAll steps rest
     return (r :: rs, ⟨c.tags ++ d.tags, c.parts ++ d.parts⟩)
 
-def gatherRecord (steps : List Step) (decls : List StateDecl) (name : String) (used : Cells)
+def gatherRecord (steps : List Constraint) (decls : List StateDecl) (name : String) (used : Cells)
     (type : Types.CompositeType) (fields : List (String × Ty)) : Option Bundle := do
   let (i, s) ← place decls name .tree used.tys
   let .record found tys := s | none
@@ -327,7 +328,7 @@ def gatherRecord (steps : List Step) (decls : List StateDecl) (name : String) (u
   return ⟨used, gets, load (slotSym i :: used.cells) [.popeq Bool.false whole]⟩
 
 /-- The head of a list is its first node. -/
-def gatherHead (steps : List Step) (decls : List StateDecl) (name : String) (used : Cells)
+def gatherHead (steps : List Constraint) (decls : List StateDecl) (name : String) (used : Cells)
     (fields : List (String × Ty)) : Option Bundle := do
   let (i, s) ← place decls name .tree used.tys
   guard (s = .list (fields.map Prod.snd))
@@ -336,7 +337,7 @@ def gatherHead (steps : List Step) (decls : List StateDecl) (name : String) (use
     [.index Bool.false [itemSym 0], .popeq Bool.false whole]⟩
 
 /-- The rows and instructions of an effect that binds a record. -/
-def compileGather (steps : List Step) (decls : List StateDecl) (Γ : Symbols) :
+def compileGather (steps : List Constraint) (decls : List StateDecl) (Γ : Symbols) :
     Effect → Option Bundle
   | .readCompositePath name _ keys type fields => do
     gatherRecord steps decls name (← locateKeys steps Γ keys) type fields
@@ -445,7 +446,7 @@ structure Gathered (ctx : EvalContext) (hash : Hash) (w : Witness) (b : Bundle) 
   moved : run (b.syms.map (·.op w)) m = some m
 
 /-- The read ran on at least one side. On the source side the wires carry its values. -/
-def GatherTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (b : Bundle)
+def GatherTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) (b : Bundle)
     (effect : Effect) (env : EvalEnv) (state : LedgerState) (m : Machine) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
     ((∀ s ∈ b.syms, s.Fine w) → ∃ last, run (b.syms.map (·.op w)) m = some last)) ∨

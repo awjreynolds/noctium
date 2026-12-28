@@ -9,7 +9,7 @@ Assessment of 28 December 2026 at `3791729fb`, updated the same day for steps 1,
 Two proof families cover the middle, and their gaps differ.
 
 - **Scalar** family: theorems about the lowerer itself, with [`ShippedCertificate`](../../Noctium/Verification/ShippedCertificate.lean) for default files. It has `<` and Poseidon. It has no Bytes32 and no `persistentHash32`.
-- **Whole call** family: [`EffectCall.check`](../../proofs/EffectCallExact.lean#L79) reads the final bytes and compares them with the typed program. It has Bytes32, `persistentHash32`, nested maps, conditions, `<` and all Boolean operators. It has no Poseidon.
+- **Whole call** family: [`EffectCall.check`](../../proofs/EffectCallExact.lean#L80) reads the final bytes and compares them with the typed program. It has Bytes32, `persistentHash32`, nested maps, conditions, `<` and all Boolean operators. It has no Poseidon.
 
 | Step | Theorem today | Covers | Only tested, or open |
 | --- | --- | --- | --- |
@@ -17,9 +17,9 @@ Two proof families cover the middle, and their gaps differ.
 | Pruning | [`pruneEntrypoint_run`](../../Noctium/Passes.lean#L127), an equality | Every entrypoint | Nothing |
 | Other passes | [Range](../../Noctium/Verification/RangeDedupKernel.lean#L176) and [assertion](../../Noctium/Verification/RangeDedup.lean#L601) theorems on decoded rows. [`entrypoint_unshared`](../../Noctium/Verification/ReuseApartLedger.lean#L898) for reuse. | Rows that decode. Reuse needs a scope check and two evaluator laws. | No proof that every build meets the premises. The whole-call check reads the final rows, so it needs none of them. |
 | Typed program to ZKIR | [`accepted_entrypoint_run_sound`](../../Noctium/Verification/GenericStateAcceptedSoundness.lean#L30) and [`..._complete`](../../Noctium/Verification/GenericStateConverseCompleteness.lean#L299), rewrites off. For default files, [`checked_bytes_accepted_iff`](../../Noctium/Verification/ShippedGuardedCertificate.lean#L225). | Scalar cells and maps, at most 15 fields | The completeness theorem needs an entrypoint without conditions and returns. |
-| Same, whole call | [`iff_source`](../../proofs/EffectCallExact.lean#L519), [`decides`](../../proofs/EffectCallDecides.lean#L198) | [The listed effects](../compatibility/compositions.md#state-effects) with Native, Bool, UInt and Bytes32 | No theorem says that the check accepts what the compiler emits. |
-| Typed program to Impact, in the circuit | [`effect_agrees`](../../proofs/EffectCallAgree.lean#L793), used by `iff_source` | Same effects. The rows carry the instruction fields that the ledger must run. | Nothing inside the class |
-| Typed program to Impact, plan file | [`iff_source`](../../proofs/ConfidentialTokenNativeExact.lean#L413) for token calls. [`fromBytes_nativePlanJson_agrees`](../../Noctium/Verification/ImpactPlanStatementAgreement.lean#L192) for scalar plans. | A ledger that encodes to 12 slots, or scalar plans that pass a match. [`accepted_builds`](../../proofs/EffectCallPlan.lean#L449) for the general family. | The meaning of the state layout and the constructor [in the plan](../compatibility/compositions.md#plan-file). They are only compared with what the compiler writes. |
+| Same, whole call | [`iff_source`](../../proofs/EffectCallExact.lean#L520), [`decides`](../../proofs/EffectCallDecides.lean#L198) | [The listed effects](../compatibility/compositions.md#state-effects) with Native, Bool, UInt and Bytes32 | No theorem says that the check accepts what the compiler emits. |
+| Typed program to Impact, in the circuit | [`effect_agrees`](../../proofs/EffectCallAgree.lean#L794), used by `iff_source` | Same effects. The rows carry the instruction fields that the ledger must run. | Nothing inside the class |
+| Typed program to Impact, plan file | [`iff_source`](../../proofs/ConfidentialTokenNativeExact.lean#L414) for token calls. [`fromBytes_nativePlanJson_agrees`](../../Noctium/Verification/ImpactPlanStatementAgreement.lean#L192) for scalar plans. | A ledger that encodes to 12 slots, or scalar plans that pass a match. [`accepted_builds`](../../proofs/EffectCallPlan.lean#L450) for the general family. | The meaning of the state layout and the constructor [in the plan](../compatibility/compositions.md#plan-file). They are only compared with what the compiler writes. |
 | Serialization | The checks parse the exact bytes with [`parseWithLimit`](../../Noctium/Verification/ArtifactBytes.lean#L135). No printer theorem is needed. | Circuits up to 256 KiB and plan files up to 1 MiB in the whole-call checks | Rust reads the same tree and builds the right ledger program from the plan. |
 | Native semantics | None. See the assumptions. | | [`row_checks.rs`](../../scripts/proofs/native/row_checks.rs) and finite runs |
 
@@ -27,10 +27,10 @@ A `check` runs as compiled Lean, so its result for one file is not a kernel theo
 
 ### Assumptions about Midnight
 
-1. **ZKIR rows.** The pinned ZKIR accepts a row exactly when [`Holds`](../../proofs/ConfidentialTokenNativeSteps.lean#L72) and [`Tested`](../../proofs/ConfidentialTokenNativeSteps.lean#L79) say so.
+1. **ZKIR rows.** The pinned ZKIR accepts a row exactly when [`Holds`](../../Noctium/Zkir/Meaning.lean#L46) and [`Tested`](../../Noctium/Zkir/Meaning.lean#L97) say so.
 2. **Ledger instructions.** The ledger VM does what [`decode`](../../proofs/EffectCallMachine.lean#L141) and [`perform`](../../proofs/EffectCallMachine.lean#L333) say. Gas and stack height are left out. The model was compared with the pinned `ledger-10.1.0.0-rc.2`, commit `e95ea686c`, and [the comparison](../compatibility/effect-machine.md) found no difference after the repairs. It is evidence, not proof.
 3. **Binding.** The public inputs of an accepted proof are the fields of the program that the ledger runs, on the state it holds. An inactive row does nothing. The whole call commits or nothing does.
-4. **Hashes.** Poseidon agrees through [`HashAgreement`](../../Noctium/Verification/NativeRelation.lean#L145). For `persistentHash32` the row model and the source share one function, so no premise shows that it must equal Midnight's. Collision resistance is separate.
+4. **Hashes.** Poseidon agrees through [`HashAgreement`](../../Noctium/Verification/NativeRelation.lean#L119). For `persistentHash32` the row model and the source share one function, so no premise shows that it must equal Midnight's. Collision resistance is separate.
 5. **Curve and field.** The modulus is Midnight's. `Coordinates` is a premise of the source-to-circuit direction even for a contract without curves.
 6. **Proof system.** It is sound, and the installed key was made from these bytes.
 7. **Entering state.** It has an encoding. An accepted call keeps this true. The constructor and deployment are not covered.

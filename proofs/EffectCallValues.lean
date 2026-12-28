@@ -10,7 +10,7 @@ namespace Noctium.EffectCall
 
 open Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (ValidDigest)
+open Zkir (ValidDigest)
 
 /-! ### Values -/
 

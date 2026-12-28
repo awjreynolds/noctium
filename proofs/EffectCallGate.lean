@@ -9,10 +9,11 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation Verification.ScalarNormalization
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 open Backend.Impact (expressionNames)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv} {state : LedgerState}
 
 /-! ### Operands that cannot fail -/
@@ -577,7 +578,7 @@ theorem gateAll_binds (c : Expr .bool) (effect : Effect) :
 /-! ### The rows of an inactive effect -/
 
 /-- A located copy whose rows accept while the condition is false. -/
-def steady (steps : List Step) (Γ : Symbols) (c : Expr .bool) {ty : Ty} (e : Expr ty) :
+def steady (steps : List Constraint) (Γ : Symbols) (c : Expr .bool) {ty : Ty} (e : Expr ty) :
     Option Found := do
   guard (if guards e then calm Bool.true (copy e) else calm Bool.false e)
   locate steps fuel Γ (gate c e)
@@ -611,20 +612,20 @@ where
   fields (values : List LedgerFieldExpr) : List (Sigma Expr) := values.map fun | .mk ty e => ⟨ty, e⟩
 
 /-- The rows and flags that accept while the condition of an effect is false. -/
-def idle (steps : List Step) (Γ : Symbols) (c : Expr .bool) (effect : Effect) :
-    List Step × List Operand :=
+def idle (steps : List Constraint) (Γ : Symbols) (c : Expr .bool) (effect : Effect) :
+    List Constraint × List Operand :=
   let found := (operands effect).filterMap fun e => steady steps Γ c e.2
   let asserted := match effect with
     | .require condition => if guards condition && calm Bool.true (copy condition) then
         match locate steps fuel Γ (gateRequire c condition) with
-        | some ⟨.field a, rows, bits⟩ => [⟨.field a, instr (.assert a) :: rows, a :: bits⟩]
+        | some ⟨.field a, rows, bits⟩ => [⟨.field a, (.assert a) :: rows, a :: bits⟩]
         | _ => []
       else []
     | _ => []
   ((asserted ++ found).flatMap (·.rows), (asserted ++ found).flatMap (·.bits))
 
 /-- Every row accepts, or the source operations that the check admits are available. -/
-abbrev Side (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) : Prop :=
+abbrev Side (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) : Prop :=
   (∀ step ∈ steps, Holds ctx hash w step) ∨ Coordinates ctx
 
 private theorem copy_idle (modulus : ctx.modulus = Field.modulus)

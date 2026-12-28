@@ -55,7 +55,7 @@ onchain-runtime/src/context.rs 859–870 and 981–987.
 At vm.rs 38–43, 305–312 and 598–645 the VM bounds the serialized node list twice.
 An input over 524,288 bytes gives LogBoundExceeded. If the decoded data exceeds
 1,024 bytes, the VM consumes the value and continues without appending an event.
-The [event theorem](../../proofs/EffectCallEffects.lean#L1137) uses
+The [event theorem](../../proofs/EffectCallEffects.lean#L1138) uses
 `event_fits` to prove append for every declared event kind and any payload limbs.
 [The checker](../../proofs/EffectCallExact.lean) checks the worst case by entrypoint
 name before accepting a call. The theorem gains no resource premise.
@@ -145,8 +145,9 @@ width 248. Undefined wires, wrong kinds and excessive widths fail decoding.
 The VM rejects widths starting at 255. Lean caps widths at 248. The range
 249–254 lies outside this comparison.
 
-The native preimage check runs the raw rows. Lean runs `decodeRows`, including
-the whole-call Boolean expansion, then checks `Holds` and `Tested` for each
+The native preimage check runs the raw rows. Lean reads them with
+[`resolveRows`](../../Noctium/Zkir/Constraint.lean), which also expands the Boolean
+gates, then checks `Holds` and `Tested` for each
 step. Distinct input, intermediate, result and claim wires exercise NOT, AND,
 OR, XOR, constants, Boolean and field selection, encoding, field arithmetic,
 equality, comparisons and assertions. The tests pair a correct result with a

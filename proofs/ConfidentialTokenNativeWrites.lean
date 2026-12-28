@@ -8,11 +8,11 @@ open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactExecution (Concrete evaluate instantiate key)
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
-open ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
 open ConfidentialTokenBurnFrom.NativeEscrow (start)
 open ConfidentialTokenMintSupply (uint128Max)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env host : EvalEnv} {state : LedgerState} {xs : Ledger} {reads : List Cell}
 
 /-- One write. Both sides replace the same slot, or both fail. -/

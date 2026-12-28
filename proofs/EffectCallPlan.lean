@@ -6,10 +6,11 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation Verification.NativeRelationJson
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 open Lean (Json)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv}
 
 /-- The transcript values that the host takes, in the declared order. A value whose condition is
@@ -37,14 +38,14 @@ def wiresOf : Rep → Option (List Operand)
   | .bytes hi lo => some [hi, lo]
   | _ => none
 
-def valueWires (steps : List Step) (Γ : Symbols) {ty : Ty} (e : Expr ty) : Option (List Operand) :=
+def valueWires (steps : List Constraint) (Γ : Symbols) {ty : Ty} (e : Expr ty) : Option (List Operand) :=
   (locate steps fuel Γ e).bind fun f => wiresOf f.rep
 
 def named : Operand → Option String
   | .reference name => some name
   | _ => none
 
-def conditionWire (steps : List Step) (Γ : Symbols) :
+def conditionWire (steps : List Constraint) (Γ : Symbols) :
     Option (Expr .bool) → Option (Option String)
   | none => some none
   | some condition => match valueWires steps Γ condition with
@@ -56,27 +57,27 @@ def conditionOperand : Option String → Operand
   | some g => .reference g
 
 /-- The public input behind a wire. A conditional value may pass through a selection. -/
-def source (steps : List Step) (g : Option String) (a : Operand) : Option String :=
+def source (steps : List Constraint) (g : Option String) (a : Operand) : Option String :=
   ((inputNames .«public» steps).map Prod.snd).find? fun name =>
     gated steps (conditionOperand g) (.reference name) a
 
 /-- The transcript wires of one declared value, with the wire of its condition. -/
-def Taken.wires (steps : List Step) (Γ : Symbols) (taken : Taken) :
+def Taken.wires (steps : List Constraint) (Γ : Symbols) (taken : Taken) :
     Option (List (Option String × String)) :=
   (conditionWire steps Γ taken.guard).bind fun g =>
     (valueWires steps Γ (Expr.ref (ty := taken.ty) taken.name)).bind fun wires =>
       (wires.mapM (source steps g)).map fun names => names.map (g, ·)
 
 /-- The circuit asserts this condition. -/
-def asserted (steps : List Step) (Γ : Symbols) (test : Expr .bool) : _root_.Bool :=
+def asserted (steps : List Constraint) (Γ : Symbols) (test : Expr .bool) : _root_.Bool :=
   match valueWires steps Γ test with
-  | some [a] => a = .immediate one || steps.contains (instr (.assert a))
+  | some [a] => a = .immediate one || steps.contains (.assert a)
   | _ => Bool.false
 
 /-- The circuit forces this wire to zero. -/
-def silent (steps : List Step) (a : Operand) : _root_.Bool := steps.any fun
-  | .base (.shared (.scalar (.testEq b (.immediate v) d))) => b = a && v = zero &&
-    steps.contains (instr (.assert (.reference d)))
+def silent (steps : List Constraint) (a : Operand) : _root_.Bool := steps.any fun
+  | .testEq b (.immediate v) d => b = a && v = zero &&
+    steps.contains (.assert (.reference d))
   | _ => Bool.false
 
 def expressionNames {ty : Ty} (e : Expr ty) : List String := Backend.Impact.expressionNames e
@@ -150,7 +151,7 @@ def describesSource (contract : Lean.Name) (ctor : Option Constructor) (decls : 
   (writtenPlans contract ctor decls call).any (plan.file == ·)
 
 /-- The output expression and the output name have the same wires. -/
-def computed (steps : List Step) (Γ : Symbols) (out : Returned) : _root_.Bool :=
+def computed (steps : List Constraint) (Γ : Symbols) (out : Returned) : _root_.Bool :=
   match locate steps fuel Γ out.value.2,
       locate steps fuel Γ (Expr.ref (ty := out.value.1) out.name) with
   | some value, some known => value.rep = known.rep
@@ -159,7 +160,7 @@ def computed (steps : List Step) (Γ : Symbols) (out : Returned) : _root_.Bool :
 /-- The plan takes the transcript values of the circuit in their order, has one instruction for
 each Impact row and returns the returned wires. Its outputs are the outputs of the circuit. The
 circuit asserts each test and each constraint. -/
-def agreesPlan (steps : List Step) (call : Entrypoint) (final : Symbols) (plan : HostPlan) :
+def agreesPlan (steps : List Constraint) (call : Entrypoint) (final : Symbols) (plan : HostPlan) :
     _root_.Bool :=
   let Γ := hostSymbols call plan final
   plan.absent.all (fun name => silent steps (absentWire name)) &&
@@ -171,7 +172,7 @@ def agreesPlan (steps : List Step) (call : Entrypoint) (final : Symbols) (plan :
 
 /-- The part of `checkPlan` that follows the parsing of both files. `written` are the plans that
 the compiler writes for this call of the source. -/
-def checkParsed (steps : List Step) (call : Entrypoint) (final : Symbols) (written : List Json)
+def checkParsed (steps : List Constraint) (call : Entrypoint) (final : Symbols) (written : List Json)
     (file : Json) : _root_.Bool :=
   match readPlan call file with
   | .ok plan => written.any (plan.file == ·) && testsSource call plan &&

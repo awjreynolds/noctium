@@ -7,11 +7,12 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 
 /-! ### The statement for one effect -/
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {decls : List StateDecl} {Γ : Symbols} {env : EvalEnv} {state : LedgerState}
   {below : List (_root_.Bool × Node)} {xs : List Node}
 
@@ -39,7 +40,7 @@ theorem lookup_missing {β : Type} {n : String} {entries : List (String × β)} 
     simpa using fun eq : n = e.1 => out (eq ▸ List.mem_map_of_mem (f := Prod.fst) inside)
 
 /-- What holds before each effect. -/
-structure Ready (ctx : EvalContext) (w : Witness) (steps : List Step) (decls : List StateDecl)
+structure Ready (ctx : EvalContext) (w : Witness) (steps : List Constraint) (decls : List StateDecl)
     (Γ : Symbols) (env : EvalEnv) (state : LedgerState) (xs : List Node) : Prop where
   modulus : ctx.modulus = Field.modulus
   defined : ∀ step ∈ steps, Defines ctx w step
@@ -59,7 +60,7 @@ def Sourced (ctx : EvalContext) (w : Witness) (p : Piece) (effect : Effect) (env
 
 /-- The effect ran on at least one side. The published fields are known to be the expected
 instructions only once every Boolean operand is a bit, so the native side may assume that. -/
-def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (p : Piece)
+def Tried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) (p : Piece)
     (effect : Effect) (env : EvalEnv) (state : LedgerState) (m : Machine) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
     ((∀ s ∈ p.syms, s.Fine w) → ∃ last, run (p.ops w) m = some last)) ∨
@@ -92,7 +93,7 @@ structure Ran (ctx : EvalContext) (hash : Hash) (w : Witness) (decls : List Stat
   moved : run (p.ops w) (holding below xs state.events) = some (holding below xs' state'.events)
 
 /-- An effect that ran on one side ran on both. -/
-abbrev Agrees (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+abbrev Agrees (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (decls : List StateDecl) (p : Piece) (effect : Effect) (env : EvalEnv) (state : LedgerState)
     (below : List (_root_.Bool × Node)) (xs : List Node) : Prop :=
   Tried ctx hash w steps p effect env state (holding below xs state.events) →
@@ -1165,7 +1166,7 @@ theorem require_agrees (ready : Ready ctx w steps decls Γ env state xs) {e : Ex
   obtain ⟨f, located, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨a, operand, compiled⟩ := Option.bind_eq_some_iff.mp compiled
   obtain ⟨_, present, compiled⟩ := Option.bind_eq_some_iff.mp compiled
-  have present : instr (.assert a) ∈ steps := by simpa [guard] using present
+  have present : Constraint.assert a ∈ steps := by simpa [guard] using present
   cases compiled
   obtain ⟨b, value, is, ok⟩ := locate_sound (hash := hash) ready.modulus ready.defined located
     ready.bound (tried.imp And.left fun ⟨law, _, _, went, _⟩ => ⟨law, ran_require went⟩)

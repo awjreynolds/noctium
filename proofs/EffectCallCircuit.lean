@@ -6,15 +6,16 @@ namespace Noctium.EffectCall
 
 open Verification NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 
 /-- Names with their wires, and the rows and flags that justify them. -/
 structure Located where
   binds : Symbols := []
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
 
-def compileInputs (steps : List Step) : List Input → Option Located
+def compileInputs (steps : List Constraint) : List Input → Option Located
   | [] => some {}
   | input :: rest => do
     guard (hosted input.ty)
@@ -23,7 +24,7 @@ def compileInputs (steps : List Step) : List Input → Option Located
     return { binds := (input.name, (input.ty, f.rep)) :: p.binds
              rows := f.rows ++ p.rows, bits := f.bits ++ p.bits }
 
-def compileOutputs (steps : List Step) (Γ : Symbols) : List Output → Option Located
+def compileOutputs (steps : List Constraint) (Γ : Symbols) : List Output → Option Located
   | [] => some {}
   | out :: rest => do
     let f ← locate steps fuel Γ out.value
@@ -31,16 +32,16 @@ def compileOutputs (steps : List Step) (Γ : Symbols) : List Output → Option L
     return { binds := (out.name, (out.ty, f.rep)) :: p.binds
              rows := f.rows ++ p.rows, bits := f.bits ++ p.bits }
 
-def compileConstraints (steps : List Step) (Γ : Symbols) : List (Expr .bool) → Option Located
+def compileConstraints (steps : List Constraint) (Γ : Symbols) : List (Expr .bool) → Option Located
   | [] => some {}
   | condition :: rest => do
     let f ← locate steps fuel Γ condition
     let .field a := f.rep | none
-    guard (instr (.assert a) ∈ steps)
+    guard (Constraint.assert a ∈ steps)
     let p ← compileConstraints steps Γ rest
-    return { rows := instr (.assert a) :: f.rows ++ p.rows, bits := a :: f.bits ++ p.bits }
+    return { rows := (.assert a) :: f.rows ++ p.rows, bits := a :: f.bits ++ p.bits }
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv}
 
 private theorem forIn_iff {α : Type} {items : List α} {P : α → Prop}
@@ -199,7 +200,7 @@ theorem constraints_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨_, asserted, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     obtain ⟨q, tail, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     cases compiled
-    have asserted : instr (.assert a) ∈ steps := by simpa [guard] using asserted
+    have asserted : Constraint.assert a ∈ steps := by simpa [guard] using asserted
     obtain ⟨v, value, is, fine⟩ := locate_sound (hash := hash) modulus defined located bound
       (tried.imp id fun ⟨law, ran⟩ => ⟨law, by
         unfold runConstraints at ran

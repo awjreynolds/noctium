@@ -10,7 +10,7 @@ open Noctium Verification NativeRelation NativeRelationJson
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactPlan (Term Operation decodeOperation decodeGuard)
 open ConfidentialTokenMintImpactExecution (evaluate instantiate valid)
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian)
+open Zkir (ValidDigest)
 open ConfidentialTokenMintCreditCompleteness (high low)
 open Lean (Json toJson)
 

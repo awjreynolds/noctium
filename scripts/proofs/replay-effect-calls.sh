@@ -53,6 +53,7 @@ for module in "${contracts[@]}" examples/StandardEvents examples/Owned/Contract;
     -exec cp {} "$scratch/artifacts/" \;
 done
 isolated_lean -D warningAsError=true --run scripts/proofs/OwnedReplay.lean "$scratch/artifacts"
+isolated_lean -D warningAsError=true tests/ZkirConstraints.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D warningAsError=true \
   scripts/proofs/OwnedCalls.lean
 EFFECT_CALL_ARTIFACTS="$scratch/artifacts" isolated_lean -D Elab.async=false \
