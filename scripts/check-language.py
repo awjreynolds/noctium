@@ -77,7 +77,9 @@ def main():
         result.check_returncode()
     check(rows, result.stdout)
     print(f"Matched {len(rows)} parser kinds. Building {len(sources)} example modules.", flush=True)
-    subprocess.run(["lake", "build", *sources], cwd=ROOT, check=True)
+    modules = ",".join(file.removesuffix(".lean") for file in sources)
+    subprocess.run(["lake", "-KlanguageSources=" + modules, "build", "LanguageExamples"],
+                   cwd=ROOT, check=True)
     print(f"Language reference passed: {len(rows)} rows, {len(sources)} modules.")
 
 

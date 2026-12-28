@@ -61,8 +61,30 @@ script compilerInputs do
   return 0
 
 lean_lib Proofs where
-  roots := #[`proofs, `examples, `tests, `scripts.proofs]
+  roots := #[`proofs]
   globs := #[
+    .one `proofs,
+    .one `examples.BoundedScalars,
+    .one `examples.EligibilityEscrow,
+    .one `examples.EligibilityEscrowComposition,
+    .one `examples.PrivateClaim,
+    .one `examples.PrivateStateCounter,
+    .one `examples.ScalarCellTranscript,
+    .one `examples.openzeppelin.ConfidentialToken,
+    .one `examples.openzeppelin.ConfidentialTokenComposition,
+    .one `examples.openzeppelin.PublicSupply,
+    .one `scripts.proofs.FoundationSourceSyntax,
+    .one `tests.ConstructorPreflight,
+    .one `tests.GuardedScalarCellAdmission,
+    .one `tests.GuardedWitness,
+    .one `tests.HelperLowering,
+    .one `tests.IndependentComposition,
+    .one `tests.Issue43GuardedPartialWrites,
+    .one `tests.MapCounter,
+    .one `tests.OpaqueByteWitnessCell,
+    .one `tests.Verification,
+    .one `tests.WitnessSource,
+    .one `tests.scalars.GuardedScalarMapAdmission,
     .one `proofs.ArtifactCheckDomains,
     .one `proofs.BoundedScalarsModelReview,
     .one `proofs.BoundedScalarsObservedHistory,
@@ -152,3 +174,9 @@ lean_lib Proofs where
     .one `proofs.SDKTwoWriterRecovery,
     .one `proofs.ScalarArtifactReaders
   ]
+
+lean_lib LanguageExamples where
+  roots := match get_config? languageSources with
+    | none => #[`tests.LanguageExamples]
+    | some paths => (paths.splitOn ",").toArray.map fun path =>
+      (path.splitOn "/").foldl Lean.Name.str Lean.Name.anonymous
