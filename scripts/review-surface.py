@@ -193,7 +193,8 @@ roots = {
     },
     "assembly.rs": {"prepare_call_for_target"},
     "output.rs": {"assemble_verified"},
-    "artifacts.rs": {"load", "verify"},
+    "artifacts.rs": {"load"},
+    "verification.rs": {"verify"},
 }
 for key in sorted(reached(functions, roots)):
     path, start, name = key

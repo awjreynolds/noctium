@@ -15,7 +15,7 @@
   "count": 1,
   "reason": "Requires an actual proof and verifier parameters for altered statements."
  },
- "runtime/src/artifacts.rs": {
+ "runtime/src/artifacts/assembly.rs": {
   "count": 1,
   "reason": "Production branch cleans up a failed artifact write."
  },
