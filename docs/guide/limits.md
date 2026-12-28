@@ -10,9 +10,9 @@ Suppose a vote contract accepts a tally only after checking a proof from a separ
 
 ## Use a payment receipt
 
-A typed call such as `let moved := call target.move(disclose(amount))` accepts scalar arguments and returns one scalar. Omit the binding for a call with no result. The application still has to include both calls in one transaction.
+For scalar arguments, write `let receipt := call target.pay(disclose(requested))`. Use `receipt.amount` and `receipt.approved` inside the branch where you bind the result. The [vault example](../../tests/GroupedCallResults.lean) uses one named group. A scalar result uses the binding directly. Omit the binding for unit.
 
-For a receipt containing an amount and an approval flag, the short form stops at the grouped result. The [paired example](../../tests/OrderedInterfaceCalls.lean) supplies both expected fields and a fresh opening, then binds them with `callCommitment` and `claimContractCall`. Use the same fields when deciding whether to release funds. This adds three inputs for each receipt. The [local guide runner](localnet.md) handles one contract at a time.
+The [paired example](../../tests/OrderedInterfaceCalls.lean) takes grouped arguments. This case still needs explicit expected fields, a fresh opening, `callCommitment` and `claimContractCall`. The typed runtime prepares one call site. The [local guide runner](localnet.md) handles one contract at a time.
 
 ## Exchange bytes with an application
 
