@@ -1,5 +1,5 @@
 {
-  "sources": "eb402823fe844f62cb6cc388d32135e75562168708c10403b24cdd62f601e789",
+  "sources": "b23eda392457749cf57c967ea96e0b64783bd1381c63ad3425cb19e7e039f1b9",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -236,7 +236,7 @@
     "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json": "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871",
     "proofs/JournalLifecycle.lean": "abf4aaeafb6e97cdf54c987ac6aa5c7d0dab31efc101e73c099c23de76c38e5d",
     "proofs/SDKDeploymentReceipt.lean": "965d1f69b4298729fad5f841479e34be0745cc506f1106659e3dc41b2ffd66b8",
-    "runtime/Cargo.lock": "1c337dabf75c0de8e47739b9f3cc9ba373d1c49eff43d765aca9e4de9f8465c6",
+    "runtime/Cargo.lock": "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
     "runtime/examples/pair_audit/mod.rs": "906876974e3a6765146803f934dd0fafd7e66febe045dbd68308bd23ea053ddf",
     "runtime/examples/qualify_helper_parameters.rs": "04e560e465ac583965cf1451eacdedb2a2e03510d04daa02aa5b4d505ed8eae2",
     "runtime/examples/sdk_pair_witness_receipt_audit.rs": "d0aa1910e2d87aad195338e675dff1d04653e99e2ad577f43a3a9f93890431cf",
@@ -2886,7 +2886,7 @@
       "record": "scripts/proofs/check-sdk-constructor-conformance.py",
       "step": "R6-i",
       "reason": "held source awaits reading",
-      "digest": "2ffb28b8763920eb9b2a3cb30214da7156f15f26b775bd56f1ba3dbaed99bc8d"
+      "digest": "b32034737b4e619cd6e77e04f50002a6a17681c6cbe31678ad2225f7db35b60b"
     },
     {
       "record": "scripts/proofs/check-sdk-constructor-inspect.py",
@@ -3042,7 +3042,7 @@
       "record": "scripts/proofs/check-sdk-scalar-deployed-identity.py",
       "step": "R8",
       "reason": "held source awaits reading",
-      "digest": "b675f146b148ec3545dd8ee3a4136a991de52eda7e7cef5d782c9f16d8ca7995"
+      "digest": "b176701a103d1370ef2f1aab1916ef56b724dd36bf6d22c2ec1d7fdc9e55d926"
     },
     {
       "record": "scripts/proofs/check-sdk-scalar-edition.py",

@@ -28,7 +28,7 @@ GMP_PINS = {
     "COPYING.LESSERv3": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
 }
 INCOMPLETE = {"base58", "enum_index", "enum_index_derive", "objc2", "objc2-encode", "objc2-foundation"}
-REVIEWED_LOCK = "1c337dabf75c0de8e47739b9f3cc9ba373d1c49eff43d765aca9e4de9f8465c6"
+REVIEWED_LOCK = "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279"
 MIDNIGHT_ORIGIN = "https://github.com/midnightntwrk/"
 LEAN_OMISSIONS = {"libuv": "libuv project contributors", "mimalloc": "Microsoft"}
 NOTICES = "THIRD-PARTY-NOTICES.txt"

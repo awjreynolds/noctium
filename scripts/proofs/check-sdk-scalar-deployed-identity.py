@@ -36,7 +36,7 @@ PINS = {
     BUNDLE: "3dcb0b502bd0508dd002aa7917321acaf49c1ecb237967a6320f482669e57739",
     REBUILD: "5b03c25878f5d26c35c2a43d71ba7cfb6e0172daf3b938386d59689ed0e0d91d",
     KEY_TEST: "aacdd985f8b02893082bfb175552c947350c176d91b588f2939b9c41e3bbd050",
-    LOCK: "1c337dabf75c0de8e47739b9f3cc9ba373d1c49eff43d765aca9e4de9f8465c6",
+    LOCK: "b3052a79c696cc19fde84e5ca72b2ef7b50eddbeddcb77e77b250178c013a279",
     "runtime/examples/sdk_scalar_receipt_audit.rs":
         "28184a50e3843e98f5b72c3189756aefdefe38179cf7d1c6a688209822fe423e",
     "scripts/proofs/replay-native-k7-audit.py":
