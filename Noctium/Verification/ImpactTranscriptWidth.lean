@@ -53,7 +53,8 @@ theorem insert_levels_bound {plan : Impact.Plan} (checked : plan.checkOperands =
 
 /-- The modeled skip width equals the single emitted Impact field group for
 every operation recovered by `ImpactWireSoundness`, when keyed lookups use the
-declared scalar key width. -/
+declared scalar key width and an insert has fewer than 16 levels. Every plan
+that passes `checkOperands` meets the bound on inserts. -/
 theorem operationWidth_projects {keyWidth : Nat → Option Nat}
     {op : Impact.Op} {wire : Operation}
     (projects : ImpactWireSoundness.Projects op wire)
@@ -81,7 +82,8 @@ theorem operationWidth_projects {keyWidth : Nat → Option Nat}
         List.singleton]
 
 /-- Every projected scalar operation skips a positive number of fields, with
-seven as the largest width in this fragment. -/
+seven as the largest width in this fragment. An insert must have fewer than 16
+levels, as in every plan that passes `checkOperands`. -/
 theorem operationWidth_projects_bounds {keyWidth : Nat → Option Nat}
     {op : Impact.Op} {wire : Operation}
     (projects : ImpactWireSoundness.Projects op wire)
