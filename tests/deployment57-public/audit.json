@@ -1,5 +1,5 @@
 {
-  "address": "93b15b1fbf6c7ea918ea57d72d27b15cabde26e4bdd855ed01450d6d72e06bc9",
+  "address": "8bb3e335d3f6d6fe9fd7586b119e92dd4a39c801475d431040e41fbd3d61b28c",
   "assumptions": [
     "qualified native key generation and selected Rust/parser/prover implementations",
     "SRS provenance and ceremony relations",
@@ -7,34 +7,34 @@
     "trusted node canonical history and finality, not a consensus light client",
     "public initialization is caller-specified, not an unconditional business specification"
   ],
-  "auditorRustHelperSha256": "02050bebaec76aa8844fcdc179fda0b098d8e02853fed51f593c68a0a39f375a",
+  "auditorRustHelperSha256": "b55776ec418d97278643397b099ef1c6174afe68f09b755b8554d5bd29ae0a3a",
   "businessSpecificationReviewed": false,
-  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
   "consensusLightClient": false,
-  "currentFinalizedHash": "7ef43dacdbe6d928da39856d89d6c3895c373e394012d23b9e438461e6c6cc77",
-  "currentFinalizedHeight": 38,
+  "currentFinalizedHash": "9a67f0cb3dc85995f1285b4938ebd83d3c32794d3a538fc9731d69220eb959f6",
+  "currentFinalizedHeight": 41,
   "currentOperationRevisionMatched": true,
-  "deploymentRecordSha256": "5dfc48dfd406851f0992239ef18eb08c77e2ac791e070c9a552ebaaf00826400",
+  "deploymentRecordSha256": "c2526f9a767763b338f8c14492217e4d323b5a443a9dd2280cabe93ec2ea3c5a",
   "guaranteeVersion": "PrivateClaimDeploymentIdentity/v1",
   "nativeKeygenAndImplementationAssumptionsRequired": true,
   "observations": [
     {
-      "blockHash": "028cd039997dc96eff2f38b6ec5cff94555e3e30aeeac3eaf13edacc1eb539a9",
+      "blockHash": "918f30c2e9cb5859e037d261d0a3e8209c2ba5d54259408c3210c3f43350036e",
       "contractStateSha256": "0f206d51701b46958af098d2d026cdc4358d09c67ade02da1b1787c30fdb0edb",
       "event": "Deploy",
-      "extrinsicHash": "071a7c6a6b4a28ae232812138d3982dfc28295fd57a526b241de6e1d60d5351e",
+      "extrinsicHash": "16e58009feb9496bddbea8c4ed3c5fdff3d913b5edc2e78e33aeaf860e3c5957",
       "extrinsicIndex": 4,
-      "height": 25,
-      "transactionId": "ae524b6f496179862f30ee72704fb403db7c43c84044fc1e8cf52358ff0e416d"
+      "height": 27,
+      "transactionId": "a980a7536c8ba5ac84d738d4ad781d8ea70e695f3b670ef045c8b03f2d799cc3"
     },
     {
-      "blockHash": "831e35eac8f82e18b51500f1e477e90cd3f92752ca1892d4e25e8a69daa2c2c2",
+      "blockHash": "4ac1cf3a10896544d01df96817614f74fe7bd9e59a06756e1fa40c260f6ef324",
       "contractStateSha256": "843a8cbaa90dfd3a5846586091e068e8b2c293622b6eb693a360c9691a2950a3",
       "event": "Call",
-      "extrinsicHash": "d8b1e2e223e7629985745d9f1b522137f222e70aa954eac3601845f4d9532206",
+      "extrinsicHash": "7e8d4d57550fbffba37406d34cba3eb15d6d56b06628078fbedb594c66103081",
       "extrinsicIndex": 4,
-      "height": 28,
-      "transactionId": "1eaad74243a7b017c9e501d24abf241a9c8befa88b878151ed7f087c2750811d"
+      "height": 30,
+      "transactionId": "6b1c592d03bcf820f133fa66b103c702a7862f83ba86b97212b98a7c4719e2ee"
     }
   ],
   "publicOnly": true,
@@ -53,7 +53,7 @@
     "eligibleSourceCompletenessChecked": true,
     "exactArtifactByteBuildBindingVerified": true,
     "externalAuthorityKernelMatched": true,
-    "externalAuthoritySha256": "279c487047757946aaa88d1e136650f04e05f7286da8f51c91cd960ea3162006",
+    "externalAuthoritySha256": "2f8a2fa72a18f25eb5dd1fa703edb4e5b778ea9859ec546f348b9abeaf90b78c",
     "finalBindingImplementationAgreementRequired": true,
     "hashAndNativeImplementationAgreementRequired": true,
     "nativePrivacyChecked": true,
@@ -64,16 +64,16 @@
     "reproduciblePublicBuildChecked": true,
     "retainedBytesKernelMatched": true,
     "scope": "actual PrivateClaim 27-instruction scalar / 55-instruction call / 21-operation state plan",
-    "sourceCommit": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
+    "sourceCommit": "fad48f9abbd963f2f892c0b64c447ec85b1996dd",
     "sourceFunctionalChecked": true,
     "sourcePrivacyChecked": true,
-    "sourceTree": "a55e028f2d4e9f362455e97b86e980c34d787b9b",
+    "sourceTree": "2409ac06abb648653cb8705d30059bf564567ec9",
     "specificationReviewVerified": false,
     "status": "exact-retained-artifact-bytes-and-scoped-privacy-checked",
     "successfulValidExecutionsOnly": true,
     "toolchainSha256": "86091fb262b7dced37da8f094acc64f4e10589728b947425d445e82f5297bb3e"
   },
-  "sourceAuthoritySha256": "279c487047757946aaa88d1e136650f04e05f7286da8f51c91cd960ea3162006",
+  "sourceAuthoritySha256": "2f8a2fa72a18f25eb5dd1fa703edb4e5b778ea9859ec546f348b9abeaf90b78c",
   "status": "selected-private-claim-deployment-identity-qualified",
   "trustedNodeFinalityRequired": true,
   "universalCompilerVerified": false

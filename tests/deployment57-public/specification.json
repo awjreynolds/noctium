@@ -1,6 +1,6 @@
 {
-  "authoritySha256": "279c487047757946aaa88d1e136650f04e05f7286da8f51c91cd960ea3162006",
-  "compilerDigest": "b0a150c14723dca3a9c319ef6a47b522d1c77df391f9234bddf80d0f0eebec08",
+  "authoritySha256": "2f8a2fa72a18f25eb5dd1fa703edb4e5b778ea9859ec546f348b9abeaf90b78c",
+  "compilerDigest": "fe15ed50efa884a590fe5bda96c9bb963b922c1a075119d3d929d79928763db2",
   "entrypoint": "claim",
   "guaranteeVersion": "PrivateClaimDeploymentIdentity/v1",
   "initialization": {
@@ -8,7 +8,7 @@
     "campaignId": "9",
     "spent": []
   },
-  "ledgerParametersBlockHash": "d1a9968858d52dc404677f50f8b2b26345137db3aea8402fef0062da62eb9fbb",
+  "ledgerParametersBlockHash": "d72e2c834fde6ef3a271ab4a73b042600c6ef1353e63b9c717e25e0ff5f78da9",
   "ledgerParametersHeight": 1,
   "ledgerParametersSha256": "de2d812f9bdcf0ea73beace6c44363930d44009fa209429238fa3473d1b5da55",
   "ledgerPricePolicy": "adaptive-fee-prices-v1",
@@ -24,7 +24,7 @@
   },
   "runtimeCodeHash": "d787f5676f2355d6ee7e22ff46e690fe0123f6b38b8e3879aaf0cc0181d0ecae",
   "schemaVersion": 1,
-  "sourceCommit": "3e0c3765a99901ae61f99943f4c0a42804e5fb94",
-  "sourceTree": "a55e028f2d4e9f362455e97b86e980c34d787b9b",
+  "sourceCommit": "fad48f9abbd963f2f892c0b64c447ec85b1996dd",
+  "sourceTree": "2409ac06abb648653cb8705d30059bf564567ec9",
   "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
 }
