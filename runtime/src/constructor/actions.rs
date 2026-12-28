@@ -268,6 +268,25 @@ fn constructor_step_read(
     }
 }
 
+fn constructor_collection_entry<'a>(
+    plan: &Plan,
+    decl: &StateDecl,
+    slot: usize,
+    slots: &'a [StateValue<Db>],
+    env: &BTreeMap<String, Value>,
+    expression: &Expr,
+) -> Result<(&'a ConstructorMap, AlignedValue)> {
+    let key_type = match root_scalar_set_type(decl)? {
+        Some(ty) => ty,
+        None => flat_map_slot(plan, &decl.name)?.1,
+    };
+    let key = constructor_nested_key(expression, env, key_type)?;
+    let StateValue::Map(map) = &slots[slot] else {
+        bail!("constructor expected a collection")
+    };
+    Ok((map, key))
+}
+
 fn read_constructor_collection_step(
     step: &ConstructorStep,
     plan: &Plan,
@@ -277,14 +296,7 @@ fn read_constructor_collection_step(
     env: &BTreeMap<String, Value>,
     key: &Expr,
 ) -> Result<Option<Value>> {
-    let key_type = match root_scalar_set_type(decl)? {
-        Some(ty) => ty,
-        None => flat_map_slot(plan, &decl.name)?.1,
-    };
-    let key = constructor_nested_key(key, env, key_type)?;
-    let StateValue::Map(map) = &slots[slot] else {
-        bail!("constructor expected a collection")
-    };
+    let (map, key) = constructor_collection_entry(plan, decl, slot, slots, env, key)?;
     match step {
         ConstructorStep::Member { .. } => Ok(Some(Value::Bool(map.get(&key).is_some()))),
         ConstructorStep::Lookup { .. } => {
@@ -374,14 +386,7 @@ fn apply_constructor_collection_mutation(
     env: &BTreeMap<String, Value>,
     expression: &Expr,
 ) -> Result<()> {
-    let key_type = match root_scalar_set_type(decl)? {
-        Some(ty) => ty,
-        None => flat_map_slot(plan, &decl.name)?.1,
-    };
-    let key = constructor_nested_key(expression, env, key_type)?;
-    let StateValue::Map(map) = &slots[slot] else {
-        bail!("constructor expected a collection")
-    };
+    let (map, key) = constructor_collection_entry(plan, decl, slot, slots, env, expression)?;
     slots[slot] = StateValue::Map(match step {
         ConstructorStep::Insert { .. } => map.insert(key, StateValue::Null),
         ConstructorStep::Remove { .. } => map.remove(&key),

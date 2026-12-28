@@ -763,6 +763,20 @@ impl BoundTransaction {
     }
 }
 
+fn require_current_state(
+    snapshot: &Snapshot,
+    address: &coin_structure::contract::ContractAddress,
+    proved: &[u8],
+) -> Result<()> {
+    let current = snapshot
+        .state
+        .contract
+        .get(address)
+        .map(encode)
+        .transpose()?;
+    require(current.as_deref() == Some(proved), Error::StaleState)
+}
+
 fn validate_contract_origin(
     contract: &ProvedNativeIntent,
     offer: &ContractFunding<'_>,
@@ -801,17 +815,7 @@ fn validate_contract_origin(
             )?;
             for call in contract.calls() {
                 let proved = origin.states.get(&call.address).ok_or(Error::StaleState)?;
-                require(
-                    snapshot
-                        .state
-                        .contract
-                        .get(&call.address)
-                        .map(encode)
-                        .transpose()?
-                        .as_deref()
-                        == Some(proved),
-                    Error::StaleState,
-                )?;
+                require_current_state(snapshot, &call.address, proved)?;
             }
         }
         #[cfg(feature = "localnet")]
@@ -821,17 +825,7 @@ fn validate_contract_origin(
                 Error::ChainParametersChanged,
             )?;
             for (address, proved) in &shielded.proved_from {
-                require(
-                    snapshot
-                        .state
-                        .contract
-                        .get(address)
-                        .map(encode)
-                        .transpose()?
-                        .as_deref()
-                        == Some(proved),
-                    Error::StaleState,
-                )?;
+                require_current_state(snapshot, address, proved)?;
             }
         }
         #[cfg(all(test, feature = "localnet"))]
