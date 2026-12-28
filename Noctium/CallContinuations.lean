@@ -1,4 +1,4 @@
-import Noctium.IR
+import Noctium.IR.Contract
 
 namespace Noctium.CallContinuation
 

@@ -1,5 +1,5 @@
 import Lean
-import Noctium.IR
+import Noctium.IR.HashLayout
 import Noctium.Types.ValueSchema
 
 namespace Noctium.NativeExpression

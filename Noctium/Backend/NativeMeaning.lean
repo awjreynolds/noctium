@@ -1,4 +1,5 @@
-import Noctium.IR
+import Noctium.IR.Circuit
+import Noctium.IR.HashLayout
 import Lean
 
 namespace Noctium.Backend.Native

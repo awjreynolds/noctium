@@ -39,7 +39,7 @@
 "Noctium/IR/LedgerValue.lean": {"comment": 3, "private-doc": 2},
 "Noctium/IR/ReturnValidation.lean": {"outside-kernel": 2},
 "Noctium/Modules/Expansion.lean": {"outside-kernel": 1},
-"Noctium/Modules/InstanceKey.lean": {"outside-kernel": 2},
+"Noctium/Modules/InstanceKey.lean": {"outside-kernel": 1},
 "Noctium/Modules/Limits.lean": {"outside-kernel": 2},
 "Noctium/Modules/Specialization.lean": {"outside-kernel": 1},
 "Noctium/NativeExpression.lean": {"comment": 1, "private-doc": 1},

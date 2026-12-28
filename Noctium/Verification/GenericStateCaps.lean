@@ -1,4 +1,4 @@
-import Noctium.IR
+import Noctium.IR.CircuitValidation
 
 namespace Noctium.Verification.GenericStateCaps
 

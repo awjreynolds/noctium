@@ -15,33 +15,6 @@ private partial def encodeName : Name → String
   | .str parent component => "S" ++ encodeName parent ++ encodeText component
   | .num parent value => "N" ++ encodeName parent ++ encodeNat value
 
-private partial def canonicalTypeSize (fuel : Nat) (value : Types.CompositeType) :
-    Option Nat :=
-  match fuel with
-  | 0 => none
-  | fuel + 1 =>
-    let natSize := natEncodingSize
-    match value with
-    | .unit => some 2
-    | .scalar .native => some 3
-    | .scalar .bool => some 3
-    | .scalar (.uint maximum) => some (2 + natSize maximum)
-    | .scalar (.bytes length) => some (2 + natSize length)
-    | .scalar .opaqueBytes | .scalar .opaqueString => some 3
-    | .scalar .jubjubScalar => some 3
-    | .scalar .jubjubPoint => some 3
-    | .scalar (.foreign kind) =>
-      some (2 + 1 + natSize kind.sourceName.utf8ByteSize + 1 + kind.sourceName.utf8ByteSize)
-    | .tuple items => do
-      let sizes ← items.mapM (canonicalTypeSize fuel)
-      pure (3 + natSize items.length + sizes.foldl (· + ·) 0)
-    | .structure id | .enumeration id =>
-      some (1 + 1 + natSize id.utf8ByteSize + 1 + id.utf8ByteSize)
-    | .vector length element => do
-      let elementSize ← canonicalTypeSize fuel element
-      pure (3 + natSize length + elementSize)
-    | .bytes length => some (1 + natSize length)
-
 private def encodeType : Types.CompositeType → String
   | .unit => "u;"
   | .scalar .native => "sn;"
