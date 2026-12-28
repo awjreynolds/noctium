@@ -385,4 +385,92 @@ theorem fits_sound (modulus : ctx.modulus = Field.modulus)
     rw [ran, eq, ← flat]
     rfl
 
+/-! ### The plan of a checked call -/
+
+/-- The host builds a program without the private inputs. -/
+def visible (call : Entrypoint) (name : String) : _root_.Bool :=
+  !call.circuit.inputs.any fun input => input.visibility = .«private» && input.name = name
+
+def view (call : Entrypoint) (env : EvalEnv) : EvalEnv := env.filter fun row => visible call row.1
+
+/-- The plan file has one operation for each Impact row of the circuit, in order, with the same
+condition and operands. -/
+def checkPlan (decls : List StateDecl) (call : Entrypoint)
+    (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
+  match circuitRows circuit, planItems call impact with
+  | .ok steps, .ok items => match compileParts steps decls call with
+    | some p => fits steps (p.final.filter fun row => visible call row.1) items
+      (steps.filterMap impactRow)
+    | none => Bool.false
+  | _, _ => Bool.false
+
+private theorem lookup_filter {α : Type} (keep : String → _root_.Bool) (rows : List (String × α))
+    (name : String) : (rows.filter fun row => keep row.1).lookup name =
+      if keep name then rows.lookup name else none := by
+  induction rows with
+  | nil => cases keep name <;> rfl
+  | cons row rows ih =>
+    obtain ⟨key, value⟩ := row
+    rw [List.filter_cons, List.lookup_cons]
+    by_cases same : name = key
+    · subst same
+      cases kept : keep name
+      · simpa [kept] using ih
+      · simp
+    · have other := beq_false_of_ne same
+      cases kept : keep key <;> simp [List.lookup_cons, other, ih]
+
+theorem bound_view {call : Entrypoint} (bound : Bound ctx w Γ env) :
+    Bound ctx w (Γ.filter fun row => visible call row.1) (view call env) := by
+  intro name ty rep found
+  rw [lookup_filter] at found
+  split at found <;> try contradiction
+  rename_i kept
+  obtain ⟨v, value, is⟩ := bound name ty rep found
+  exact ⟨v, by rw [view, lookup_filter, ite_eq_left kept, value], is⟩
+
+variable {decls : List StateDecl} {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
+  {state : LedgerState} {xs : List Node} {out : Outcome}
+
+/-- The host reads this plan, evaluates it over the values of the source run that are not private
+inputs, and gets the program that the accepted circuit publishes. The program runs from the
+entering state to the next state of the source call. -/
+def Builds (decls : List StateDecl) (call : Entrypoint) (circuit impact : ArtifactBytes.Bytes)
+    (ctx : EvalContext) (hash : Hash) (state : LedgerState) (xs : List Node) (out : Outcome) :
+    Prop :=
+  ∃ steps w items env final, circuitRows circuit = .ok steps ∧
+    Satisfies ctx hash steps w out.streams ∧ planItems call impact = .ok items ∧
+    CalledWith decls call ctx state env out ∧
+    (∃ made next log, call.circuit.run ctx env = .ok made ∧
+      observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)) ∧
+    program ctx (view call final) items = some (published w steps) ∧
+    execute (published w steps) (holding [] xs state.events) =
+      some ⟨[(Bool.true, .array out.state)], out.events, 0⟩
+
+/-- An accepted circuit has a source call, and the plan builds the program that both run. -/
+theorem accepted_builds (checked : check decls call circuit = Bool.true)
+    (planned : checkPlan decls call circuit impact = Bool.true)
+    (encoded : encodeState decls state = some xs)
+    (native : Accepted circuit ctx hash xs state.events out) :
+    Builds decls call circuit impact ctx hash state xs out := by
+  obtain ⟨checked, scene⟩ := check_in checked
+  obtain ⟨steps, w, p, env, final, decoded, compiled, sat, ran, behind⟩ :=
+    to_behind_in checked scene encoded native
+  unfold checkPlan at planned
+  rw [decoded] at planned
+  split at planned <;> try contradiction
+  rename_i items same read_
+  cases same
+  rw [compiled] at planned
+  exact ⟨steps, w, items, env, final, decoded, sat, read_, behind.called, behind.seen,
+    fits_sound sat.modulus sat.constraints (bound_view behind.bound) planned, ran⟩
+
+/-- A successful source call has an accepted circuit, and the plan builds its program. -/
+theorem called_builds (checked : check decls call circuit = Bool.true)
+    (planned : checkPlan decls call circuit impact = Bool.true)
+    (modulus : ctx.modulus = Field.modulus) (law : Coordinates ctx) (hash : Hash)
+    (encoded : encodeState decls state = some xs) (source : Called decls call ctx state out) :
+    Builds decls call circuit impact ctx hash state xs out :=
+  accepted_builds checked planned encoded (to_accepted checked modulus law hash encoded source)
+
 end Noctium.EffectCall

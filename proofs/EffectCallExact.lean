@@ -292,20 +292,34 @@ theorem to_accepted (checked : check decls call circuit = Bool.true)
   let ⟨checked, scene⟩ := check_in checked
   to_accepted_in checked modulus law hash scene encoded source
 
-/-- An accepted native call has a successful source call whose arguments follow the declared
-order. No law of the hash or curve oracles is assumed. -/
-theorem to_called_in (checked : checkIn decls call circuit = Bool.true)
+/-- The source run behind accepted wires. The last environment binds every name to the wires
+that carry its value. -/
+structure Behind (decls : List StateDecl) (call : Entrypoint) (ctx : EvalContext)
+    (state : LedgerState) (w : Witness) (names : Symbols) (env final : EvalEnv) (out : Outcome) :
+    Prop where
+  order : env.map Prod.fst = call.circuit.inputs.map (·.name)
+  called : CalledWith decls call ctx state env out
+  seen : ∃ made next log, call.circuit.run ctx env = .ok made ∧
+    observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)
+  bound : Bound ctx w names final
+
+/-- An accepted native call has a source run behind its wires. No law of the hash or curve
+oracles is assumed. -/
+theorem to_behind_in (checked : checkIn decls call circuit = Bool.true)
     (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
     (encoded : encodeState decls state = some xs)
     (native : AcceptedIn circuit ctx hash below xs state.events out) :
-    ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
-      CalledWith decls call ctx state env out := by
+    ∃ steps w p env final, circuitRows circuit = .ok steps ∧
+      compileParts steps decls call = some p ∧ Satisfies ctx hash steps w out.streams ∧
+      execute (published w steps) (holding below xs state.events) =
+        some ⟨(Bool.true, .array out.state) :: below, out.events, 0⟩ ∧
+      Behind decls call ctx state w p.final env final out := by
   obtain ⟨steps, p, decoded, compiled, accounted, observed, valid, unique, names, _⟩ :=
     checkIn_parts checked
   obtain ⟨streams, after, events, fields⟩ := out
   obtain ⟨_, w, decoded', sat, ran, rfl⟩ := native
   cases Except.ok.inj (decoded.symm.trans decoded')
-  obtain ⟨modulus, rows, _, publicInputs, privateInputs⟩ := sat
+  obtain ⟨modulus, rows, _, publicInputs, privateInputs⟩ := id sat
   obtain ⟨inputs, distinct⟩ := parts_inputs compiled accounted
   have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
     defines_of_holds (hash := hash) (rows step inside)
@@ -331,12 +345,25 @@ theorem to_called_in (checked : checkIn decls call circuit = Bool.true)
     true_and, and_true] at moved
   obtain ⟨rfl, rfl⟩ := moved
   obtain ⟨log, effects, same⟩ := observe_shift 0 both.effects
-  refine ⟨env, envNames, made, final, results, next, log,
+  refine ⟨steps, w, p, env, final, decoded, compiled, sat, ran, envNames,
+    ⟨made, final, results, next, log,
     (run_iff observed).mpr ⟨made, final, log, results, source, effects, both.returns, rfl⟩,
-    source, effects, both.returns, ?_, both.encoded, rfl, both.answer⟩
+    source, effects, both.returns, ?_, both.encoded, rfl, both.answer⟩,
+    ⟨made, next, log, source, effects⟩, both.bound⟩
   obtain ⟨publicValues, privateValues⟩ := streams
   rw [show publicValues = _ from publicInputs, show privateValues = _ from privateInputs,
     both.publicTape, both.privateTape, same]
+
+/-- An accepted native call has a successful source call whose arguments follow the declared
+order. -/
+theorem to_called_in (checked : checkIn decls call circuit = Bool.true)
+    (scene : ∀ item ∈ conditional call, contextual item.1 = Bool.true → Surrounds ctx below)
+    (encoded : encodeState decls state = some xs)
+    (native : AcceptedIn circuit ctx hash below xs state.events out) :
+    ∃ env, env.map Prod.fst = call.circuit.inputs.map (·.name) ∧
+      CalledWith decls call ctx state env out :=
+  let ⟨_, _, _, env, _, _, _, _, _, behind⟩ := to_behind_in checked scene encoded native
+  ⟨env, behind.order, behind.called⟩
 
 theorem to_called_ordered (checked : check decls call circuit = Bool.true)
     (encoded : encodeState decls state = some xs)
