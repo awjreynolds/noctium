@@ -83,6 +83,7 @@ class PairReadback(unittest.TestCase):
     def test_common_support(self):
         for path in ("runtime/tests/sdk_pair_cell.rs", "runtime/tests/sdk_pair_readback.rs",
                      "runtime/src/collection_ffi.rs", "runtime/src/ledger_schema/record_values.rs",
+                     "runtime/src/collection_ffi/opaque_marker_tests.rs",
                      "runtime/tests/common/cell_snapshot.rs",
                      "scripts/proofs/SDKPairFrames.lean", "scripts/proofs/sdk-pair-readback.mjs",
                      "scripts/proofs/build-sdk-pair-client.sh", "sdk/typescript/src/binding.ts",

@@ -70,6 +70,7 @@ class ConstructorConformance(unittest.TestCase):
             "runtime/Cargo.lock", "runtime/src/constructor.rs", "runtime/src/collection_ffi.rs",
             "runtime/src/constructor/actions.rs", "runtime/src/constructor/initialization.rs",
             "runtime/src/constructor/bounded_byte_defaults.rs",
+            "runtime/src/collection_ffi/opaque_marker_tests.rs",
             "runtime/src/lib.rs", "runtime/src/native_ffi.rs", "runtime/tests/common/cell_snapshot.rs",
             "runtime/tests/sdk_constructor_abi.rs", "scripts/proofs/sdk-constructor-abi.mjs",
             "proofs/SDKInitializerABI.lean", "proofs/SDKInspectABI.lean",

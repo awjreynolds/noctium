@@ -65,6 +65,7 @@ SUPPORT = {
     "runtime/src/constructor/bounded_byte_defaults.rs": "68bbdd5198e2549177aac2252ab8275e7a88b6df7808c32edbbd5839d6f96693",
     "runtime/src/constructor/actions.rs": "3539eafa8e2a759bb750b39a2e9a7f7e5ee411165c772eaca260828bdb626a99",
     "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
+    "runtime/src/collection_ffi/opaque_marker_tests.rs": "d3c103fd8c17d0834a8b1cb05096826a670ebfad5a5788cc1e18a2a3b32d82fb",
     "runtime/src/amounts.rs": "a11018c2aaceb4058331b0fbd1bebedc393223ebfb4d6ea73dcfe27165e0a951",
     "runtime/src/call_inputs.rs": "44161e4c7d290dd9f232ea56060d2486fb8f2397fa5ebbcf83bb13c2294f63da",
     "runtime/src/environment.rs": "6c9b975ddc72ec85d14a5289e66f4903f464f9f7fc45bdd0ab25ff898abffc77",

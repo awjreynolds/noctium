@@ -38,6 +38,7 @@ SUPPORT = {
     "runtime/tests/sdk_caller_readback.rs": "2e3e9305a421b3f40c9dbb19dfecfa68189ff5a097c2aa29d779b4c68396fa5d",
     "runtime/tests/common/cell_snapshot.rs": "56e6df9fc6c00465ed0094c7a9af806fb573ca947201dc3a9e0fb736ab86b440",
     "runtime/src/collection_ffi.rs": "5830dbfeea4a67f61e97bde03b2ce1583fef03a5ee7b042ff0b2e141325a6430",
+    "runtime/src/collection_ffi/opaque_marker_tests.rs": "d3c103fd8c17d0834a8b1cb05096826a670ebfad5a5788cc1e18a2a3b32d82fb",
     "runtime/src/ledger_schema/record_values.rs": "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a",
     "sdk/typescript/src/index.ts": "799bf9d01030330e8a9fc29b6c921d2d2d79eaf9dce7fba759072d8046271998",
     "sdk/typescript/src/binding.ts": "219d074317952494ab0b52a0a64fcd5e2001171f785883e9b03dd753c31bc4e1",
