@@ -287,7 +287,7 @@ fn prove_one(execution: &noctium_runtime::Execution, circuit: &CheckedCircuit) -
     ensure!(activity == execution.activity_schedule, "proof activity");
     ensure!(statement == expected, "proof statement");
     vk.verify(&PARAMS_VERIFIER, &proof, expected.iter().copied())?;
-    expected[1] += Fr::from(1u64);
+    expected[1] = expected[1] + Fr::from(1u64);
     ensure!(
         vk.verify(&PARAMS_VERIFIER, &proof, expected.into_iter())
             .is_err(),
