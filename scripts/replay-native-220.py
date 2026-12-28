@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
 """Replay the recorded checks behind the 220 native rows on the current checkout.
 
-  replay-native-220.py run [--budget SECONDS]     replay every check, resuming earlier work
-  replay-native-220.py run --changed FILE ...     replay only rows affected by these files
-  replay-native-220.py status                     count row states, checks and time spent
-  replay-native-220.py rebind [--budget SECONDS]  replay, then record hashes for passing rows
-  replay-native-220.py rebind --reviews FILE      the same, and accept the open rows of FILE
-  replay-native-220.py committed [--update]       compare committed compiler output that the
-                                                  checks read with fresh output, or replace it
-  replay-native-220.py bundles [--update]         compare the plan, circuit and verifier key
-                                                  of each bundle with recorded digests, or record them
+Use run to replay rows, status to inspect them and rebind to record passing rows.
+Use committed or bundles to compare artifacts, with --update to record fresh output.
 
 Row commands run as written. Shims for lake and cargo record every compiler output and
 test outcome by the content of its inputs, so a command shared by several rows runs once
@@ -994,6 +987,12 @@ def bundle_parts(value):
     return [value] if "assemble" in value else bundle_parts(list(value.values()))
 
 
+def check_bundle_keys(inputs, recorded):
+    changed = {bundle_name(part) for part in bundle_parts(inputs)} ^ set(recorded)
+    if changed:
+        raise ReplayError(f"recipe and recorded bundle keys differ: {sorted(changed)}")
+
+
 def require_parameters(selected, external, found):
     """Check named parameters before compiling. Key recipes without a degree start at K9."""
     required = set()
@@ -1015,7 +1014,10 @@ def require_parameters(selected, external, found):
 class Runner:
     """Replays rows inside one scratch directory and reports what each needs."""
 
-    def __init__(self, inventory, scratch, selected=()):
+    def __init__(self, inventory, scratch, selected=(), update_bundles=False):
+        if not update_bundles:
+            check_bundle_keys([inventory.recipes, json.loads(SUITES.read_bytes())],
+                              json.loads(BUNDLE_DIGESTS.read_bytes()))
         self.inventory = inventory
         self.scratch = scratch
         self.prebuilt = set()
@@ -1758,7 +1760,7 @@ def bundles(arguments):
                 for recipe in data.get(group, {}).values() if bundle_parts(recipe)]
     recorded = json.loads(BUNDLE_DIGESTS.read_text())
     with tempfile.TemporaryDirectory(dir=STATE, prefix="scratch-") as scratch:
-        runner = Runner(Inventory(), Path(scratch), selected)
+        runner = Runner(Inventory(), Path(scratch), selected, arguments.update)
         current = {bundle_name(part): bundle_digests(runner.assembled(part)) for part in parts}
     if not current:
         raise ReplayError("no recipe names a key bundle")
