@@ -641,7 +641,6 @@
 "scripts/proofs/AuditSDKDedicated.lean": {"comment": 1},
 "scripts/proofs/AuditSDKPair.lean": {"private-doc": 2},
 "scripts/proofs/BoundedScalarsABI.lean": {"comment": 1},
-"scripts/proofs/BoundedScalarsCost.lean": {"private-doc": 1},
 "scripts/proofs/BoundedScalarsHistoryReplay.lean": {"comment": 2, "private-doc": 1},
 "scripts/proofs/BoundedScalarsPolicyBridge.lean": {"comment": 6},
 "scripts/proofs/BoundedScalarsRawABI.lean": {"comment": 1},
