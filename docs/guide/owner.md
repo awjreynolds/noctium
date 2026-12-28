@@ -161,10 +161,12 @@ A successful proof check prints no errors. Remove only the assertion ending in `
 First [fetch or import the six proving files](README.md). Run `noctium parameters check` before disconnecting. Use the fourth call of the first test. Bob sends 15 back to Alice. Both accounts exist, so every guarded operation runs. The installed proof tool requires one accepted call with no skipped operations. Start with a fresh output directory. Keep the two exports above in this shell.
 
 ```sh
-noctium compile Contract.lean
-noctium cost build/noctium
-cp Tests.lean Return.lean
-cat >> Return.lean <<'LEAN'
+rm -f return.json &&
+noctium compile Contract.lean &&
+noctium cost build/noctium &&
+"$kit/toolchain/bin/lean" -o Contract.olean Contract.lean &&
+cp Tests.lean Return.lean &&
+cat >> Return.lean <<'LEAN' &&
 
 #eval do
   let some first := tests.head? | throw (IO.userError "missing first test")
@@ -172,11 +174,11 @@ cat >> Return.lean <<'LEAN'
   let some row := rows[3]? | throw (IO.userError "missing return transfer")
   IO.FS.writeFile "return.json" (Lean.Json.arr #[row.json]).compress
 LEAN
-"$kit/toolchain/bin/lean" Return.lean
+"$kit/toolchain/bin/lean" Return.lean &&
 NOCTIUM_OFFLINE=1 noctium prove-one build/noctium < return.json
 ```
 
-Expect a pass for `Mine.transfer` and rejection of a changed commitment. This proves one call from a supplied starting state. No node checked the balances. Keep return.json private. The file contains the test secret.
+Expect a pass for `Mine.transfer`, the SHA-256 digest of its native circuit file and rejection of a changed commitment. This proves one call from a supplied starting state. No node checked the balances. Keep return.json private. The file contains the test secret.
 
 ## Give a reviewer a separate copy
 

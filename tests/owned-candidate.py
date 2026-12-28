@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 
+from owned_offline import check_offline
 from test_guide_examples import PARAMETER_COMMANDS
 
 root = Path(__file__).resolve().parents[1]
@@ -20,10 +21,11 @@ def page(name):
     return re.findall(r"^```([^\n]*)\n(.*?)^```$", (root / f"docs/guide/{name}.md").read_text(), re.M | re.S)
 
 
-def run(stage, cwd, script, *expected, reject=False, network=False):
+def run(stage, cwd, script, *expected, reject=False, network=False, paste=False):
+    options = [] if paste else ["-euo", "pipefail"]
     sandbox = policy.replace("(deny network*)", "") if network else policy
     start = time.monotonic()
-    result = subprocess.run(["/usr/bin/sandbox-exec", "-p", sandbox, "/bin/bash", "-euo", "pipefail", "-c", script],
+    result = subprocess.run(["/usr/bin/sandbox-exec", "-p", sandbox, "/bin/bash", *options, "-c", script],
                             env={"HOME": str(home), "TMPDIR": str(tmp) + "/", "PATH": f"{kit}/bin:/usr/bin:/bin"},
                             cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     elapsed = time.monotonic() - start
@@ -32,6 +34,7 @@ def run(stage, cwd, script, *expected, reject=False, network=False):
     if (result.returncode != 0) != reject or any(line not in result.stdout for line in expected):
         raise RuntimeError(f"{stage} exit {result.returncode}, expected {expected}\n{result.stdout}")
     print(result.stdout, flush=True)
+    return result.stdout
 
 
 def walk(work, cache):
@@ -61,15 +64,16 @@ def walk(work, cache):
     (project / "Contract.lean").write_text(source)
     run("restored proof", project, proof)
     run("restored test", project, "noctium test", *counts)
-    compile_cost, create = prove.split("cp Tests.lean", 1)
-    run("compile and cost", project, setup + compile_cost, "Mine.transfer rows=", "Mine.mint rows=")
-    run("prove", project, setup + "cp Tests.lean" + create, "PASS offline proof Mine.transfer", "changed commitment rejected")
-    parameter = cache / "bls_midnight_2p13"
-    original = parameter.read_bytes()
-    parameter.write_bytes(bytes([original[0] ^ 1]) + original[1:])
-    run("damaged cache", project, prove.splitlines()[-1], "digest mismatch for bls_midnight_2p13", reject=True)
-    parameter.write_bytes(original)
-    run("restored cache", project, check_cache, "Verified proving parameters")
+
+    def check_damage():
+        parameter = cache / "bls_midnight_2p13"
+        original = parameter.read_bytes()
+        parameter.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+        run("damaged cache", project, prove.splitlines()[-1], "digest mismatch for bls_midnight_2p13", reject=True)
+        parameter.write_bytes(original)
+        run("restored cache", project, check_cache, "Verified proving parameters")
+
+    check_offline(run, project, source, setup + prove, check_damage)
     (project / "Brief.json").write_text(brief)
     create, verify = pack.split("cd ../OwnedReview\n")
     run("pack", project, create, *counts[2:], "localnetReceipt: missing")

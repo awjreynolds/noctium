@@ -16,7 +16,14 @@ use transient_crypto::proofs::Zkir;
 mod dishonest;
 #[path = "noctium-replay/hosted.rs"]
 mod hosted;
-type Operations = BTreeMap<String, (Plan, CheckedCircuit, Option<hosted::Hosted>)>;
+struct Operation {
+    plan: Plan,
+    circuit: CheckedCircuit,
+    circuit_sha256: String,
+    witness: Option<hosted::Hosted>,
+}
+
+type Operations = BTreeMap<String, Operation>;
 type Fields = BTreeMap<String, Json>;
 
 impl hosted::Hosted {
@@ -169,14 +176,20 @@ fn operations(dir: &Path, limits: &mut BTreeSet<String>) -> Result<Operations> {
             );
             let circuit = read("nativeCircuitFile")?;
             let witness = hosted::Hosted::load(dir, &metadata, name, op, &circuit)?;
-            let (plan, circuit) =
-                CompilerRecord::from_metadata(&bytes, name, op)?.load(&plan, &circuit)?;
+            let record = CompilerRecord::from_metadata(&bytes, name, op)?;
+            let (plan, circuit) = record.load(&plan, &circuit)?;
+            let operation = Operation {
+                plan,
+                circuit,
+                circuit_sha256: record.native_circuit_sha256,
+                witness,
+            };
             for limit in replay_limits(&identity) {
                 limits.insert(format!("{name}.{op}: {limit}"));
             }
             ensure!(
                 operations
-                    .insert(format!("{name}.{op}"), (plan, circuit, witness))
+                    .insert(format!("{name}.{op}"), operation)
                     .is_none(),
                 "duplicate operation"
             );
@@ -198,7 +211,7 @@ struct Size {
 fn cost(ops: &Operations, args: &[String]) -> Result<()> {
     println!("Circuit size is not a ledger fee.");
     let mut sizes = Vec::new();
-    for (name, (_, circuit, _)) in ops {
+    for (name, Operation { circuit, .. }) in ops {
         let rows = circuit.model().rows();
         let k = circuit.k();
         println!("{name} rows={rows} k={k}");
@@ -386,8 +399,8 @@ fn run() -> Result<()> {
     for (index, call) in calls.iter().enumerate() {
         let mut matches = ops
             .iter()
-            .filter(|(_, (plan, _, _))| plan.entrypoint == call.operation);
-        let Some((name, (plan, circuit, witness))) = matches.next() else {
+            .filter(|(_, op)| op.plan.entrypoint == call.operation);
+        let Some((name, operation)) = matches.next() else {
             bail!("call {} unknown operation", index + 1)
         };
         ensure!(
@@ -395,6 +408,12 @@ fn run() -> Result<()> {
             "call {} ambiguous operation",
             index + 1
         );
+        let Operation {
+            plan,
+            circuit,
+            circuit_sha256,
+            witness,
+        } = operation;
         if let Some(host) = witness {
             host.check(call, index + 1, &"0".repeat(64))
                 .with_context(|| format!("call {} {name}: private state", index + 1))?;
@@ -410,7 +429,7 @@ fn run() -> Result<()> {
             ensure!(call.changes.is_none(), "prove-one takes no changes");
             prove_one(&execution.context("cannot prove a refused call")?, circuit)?;
             println!(
-                "PASS offline proof {name} k={} verified, changed commitment rejected",
+                "PASS offline proof {name} k={} verified, changed commitment rejected, circuit sha256={circuit_sha256}",
                 circuit.k()
             );
             return Ok(());

@@ -1,6 +1,6 @@
 # Circuit size and proving cost
 
-Run `noctium cost build/noctium` after compiling your contract. Find the entry you plan to call. The row count measures circuit work. The exponent `k` selects a proving domain with 2^k rows. A step from 9 to 10 doubles the domain, even for a small increase in work. The prover needs room for overhead too. Read k from the command.
+Run `noctium cost build/token-guide` after compiling the [Faucet example](../../docs/guide/testing.md). For your own contract, use its output directory. Find the entry you plan to call. The row count measures circuit work. The exponent `k` selects a proving domain with 2^k rows. A step from 9 to 10 doubles the domain, even for a small increase in work. The prover needs room for overhead too. Read k from the command.
 
 To catch growth, add `--save sizes.json` once with a new filename. After your next compile, use `--baseline sizes.json` instead. A single extra row fails the comparison even when k stays the same. A new or missing entry also fails. These limits come from your saved file. Faucet uses 56 rows at k 9. Lowering one saved value at a time produced `Faucet.reprice rows exceed baseline 55` and `Faucet.reprice k exceeds baseline 8`.
 
