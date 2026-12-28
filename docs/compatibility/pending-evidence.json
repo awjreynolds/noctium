@@ -2079,6 +2079,36 @@
       "digest": "05366e84efa438955cf2f6545746495d9bd14be37fb6b5f4bb588fa93fa46da2"
     },
     {
+      "record": "runtime/src/control/assertion.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "e967b773e72079148a878f40a5815abf29827aaa52e8865c39d32a21434e6c2b"
+    },
+    {
+      "record": "runtime/src/control/completed_invocation_tests/guarded_journal.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "df763e31ee47e72c7ee96b7bba75dc13ca4df99a4bc6eb7bf7eb3d187dee3caf"
+    },
+    {
+      "record": "runtime/src/control/limits.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "ca57617fd9776094e116d6a35b7d2695bbbbe17089f4fc09293d61c4f43cd8b6"
+    },
+    {
+      "record": "runtime/src/control/response.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847"
+    },
+    {
+      "record": "runtime/src/control/types.rs",
+      "step": "R4",
+      "reason": "The cited check does not establish the full stated claim.",
+      "digest": "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e"
+    },
+    {
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",

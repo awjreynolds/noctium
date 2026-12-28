@@ -1,28 +1,32 @@
 //! Version 1 plans use host policy. Version 2 plans bind typed source execution to retained artifacts.
 //! This interpreter enforces source disclosure and control checks. Native proof verification remains in the proof module.
-use crate::{
-    ScalarType, Value, canonical_field, host, host::private_json::wipe_json, input_value, max_uint,
-    scalars, witness,
-};
-use anyhow::{Context, Result, anyhow, bail, ensure};
+mod assertion;
+mod limits;
+mod response;
+mod types;
+mod value_wire;
+
+use crate::host::private_json::wipe_json;
+use crate::{ScalarType, Value, canonical_field, host, input_value, max_uint, scalars, witness};
+use anyhow::{Result, anyhow, bail, ensure};
+use assertion::{AuthoredAssertionFailure, assertion_shape};
+use limits::{MAX_ARGUMENTS, MAX_DEPTH, MAX_FUNCTIONS, MAX_NODES, MAX_WITNESSES};
+pub use limits::{MAX_BYTES, MAX_STEPS};
+pub use response::{Response, TypedProviderError, TypedResponse};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    ops::{Deref, DerefMut},
-    sync::Arc,
-    sync::atomic::{AtomicU64, AtomicUsize, Ordering},
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::{Deref, DerefMut};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use types::{
+    Type, byte_scalar_type, join, parse_type, scalar_type, subtype, supported_ledger_field_type,
+    supported_ledger_read_type, validate_private_type,
 };
+pub use value_wire::contract_value_wire;
 use zeroize::Zeroize;
 
-pub const MAX_BYTES: usize = 1_048_576;
-pub const MAX_STEPS: usize = 131_072;
-const MAX_NODES: usize = 16_384;
-const MAX_DEPTH: usize = 128;
-const MAX_FUNCTIONS: usize = 256;
-const MAX_ARGUMENTS: usize = 64;
-const MAX_WITNESSES: usize = 32;
 const MAX_AGGREGATE_JSON_NODES: usize = 65_536;
 const MAX_AGGREGATE_VALUE_BYTES: usize = 2 * MAX_BYTES;
 const MAX_SESSION_AGGREGATE_BYTES: usize = 4 * MAX_BYTES;
@@ -63,49 +67,6 @@ impl InvocationTarget {
     }
 }
 
-type Type = witness::Type;
-
-fn supported_ledger_read_type(ty: &ScalarType) -> bool {
-    matches!(
-        ty,
-        ScalarType::Native
-            | ScalarType::Bool
-            | ScalarType::UInt(_)
-            | ScalarType::JubjubScalar
-            | ScalarType::Foreign(_)
-    )
-}
-
-fn supported_ledger_field_type(ty: &ScalarType) -> bool {
-    matches!(
-        ty,
-        ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_)
-    )
-}
-
-fn parse_type(text: &str, registry: &witness::Registry) -> Result<Type> {
-    if text == "Unit" {
-        Ok(Type::Unit)
-    } else if text.starts_with("Aggregate:") {
-        ensure!(registry.contains(text), "unknown control aggregate type");
-        Ok(Type::Aggregate(text.to_owned()))
-    } else {
-        Ok(Type::Scalar(ScalarType::parse(text)?))
-    }
-}
-
-fn validate_private_type(ty: &Type) -> Result<()> {
-    if let Type::Scalar(scalar) = ty {
-        ensure!(
-            scalar
-                .bytes_length()
-                .is_none_or(|length| { length <= scalars::MAX_PACKED_INPUT_LENGTH }),
-            "private fixed byte value exceeds the native input limit"
-        );
-    }
-    Ok(())
-}
-
 impl Type {
     fn coerce(&self, mut value: Tracked) -> Result<Tracked> {
         match self {
@@ -138,32 +99,6 @@ impl Type {
             }
         }
         Ok(value)
-    }
-}
-fn subtype(a: &Type, b: &Type) -> bool {
-    a == b
-        || matches!(
-            (a, b),
-            (
-                Type::Scalar(ScalarType::UInt(_)),
-                Type::Scalar(ScalarType::Native)
-            )
-        )
-        || matches!((a,b), (Type::Scalar(ScalarType::UInt(m)),Type::Scalar(ScalarType::UInt(n))) if m<=n)
-}
-fn join(a: &Type, b: &Type) -> Result<Type> {
-    if subtype(a, b) {
-        Ok(b.clone())
-    } else if subtype(b, a) {
-        Ok(a.clone())
-    } else {
-        bail!("control branch type mismatch")
-    }
-}
-fn scalar_type(ty: &Type) -> Result<&ScalarType> {
-    match ty {
-        Type::Scalar(t) => Ok(t),
-        _ => bail!("control scalar required"),
     }
 }
 
@@ -382,14 +317,6 @@ fn canonical_transient_hash_arity(text: &str) -> Result<usize> {
     Ok(arity)
 }
 
-fn byte_scalar_type(length: usize) -> ScalarType {
-    if length == 32 {
-        ScalarType::Bytes32
-    } else {
-        ScalarType::Bytes(length)
-    }
-}
-
 fn fab_scalar_type(field: &crate::aggregates::FabHashField) -> ScalarType {
     use crate::aggregates::FabHashField;
     match field {
@@ -554,9 +481,6 @@ enum WireOperation {
     Serialize,
     Deserialize,
 }
-
-mod value_wire;
-pub use value_wire::contract_value_wire;
 
 fn wire_width(ty: &ScalarType) -> Result<usize> {
     use ScalarType::*;
@@ -1212,36 +1136,6 @@ fn shape(v: &Json, required: &[&str], span: bool) -> Result<()> {
         ensure!(s.is_object(), "invalid control span");
     }
     Ok(())
-}
-fn assertion_shape(v: &Json) -> Result<Option<AuthoredAssertionFailure>> {
-    let object = v
-        .as_object()
-        .ok_or_else(|| anyhow!("invalid control descriptor"))?;
-    ensure!(
-        ["tag", "condition"]
-            .iter()
-            .all(|key| object.contains_key(*key))
-            && object
-                .keys()
-                .all(|key| ["tag", "condition", "message", "span"].contains(&key.as_str())),
-        "invalid control fields"
-    );
-    let span = object
-        .get("span")
-        .cloned()
-        .map(serde_json::from_value)
-        .transpose()
-        .context("invalid control span")?;
-    object
-        .get("message")
-        .map(|value| {
-            let message = value
-                .as_str()
-                .context("invalid control assertion message")?
-                .to_owned();
-            Ok(AuthoredAssertionFailure { message, span })
-        })
-        .transpose()
 }
 fn name(value: &str) -> Result<String> {
     ensure!(
@@ -5423,53 +5317,6 @@ enum Task {
     Index(String),
 }
 
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Response {
-    pub abi_version: u32,
-    pub request_id: u64,
-    pub operation: String,
-    pub capability: String,
-    pub schema: String,
-    pub value: Json,
-}
-impl Drop for Response {
-    fn drop(&mut self) {
-        wipe_json(&mut self.value);
-    }
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TypedResponse {
-    pub protocol_version: u32,
-    pub request_id: String,
-    pub attempt_id: String,
-    pub outcome: String,
-    pub operation: String,
-    pub capability: String,
-    pub schema: String,
-    #[serde(default, deserialize_with = "present_json")]
-    pub value: Option<Json>,
-    pub error: Option<TypedProviderError>,
-}
-fn present_json<'de, D>(deserializer: D) -> std::result::Result<Option<Json>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    Json::deserialize(deserializer).map(Some)
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TypedProviderError {
-    pub code: String,
-}
-impl Drop for TypedResponse {
-    fn drop(&mut self) {
-        if let Some(value) = &mut self.value {
-            wipe_json(value);
-        }
-    }
-}
 struct Pending {
     id: u64,
     name: String,
@@ -5525,17 +5372,6 @@ enum Phase {
     Failed(Option<AuthoredAssertionFailure>),
     Cancelled,
 }
-#[derive(Clone, Debug)]
-struct AuthoredAssertionFailure {
-    message: String,
-    span: Option<crate::compiler_record::AssertionSpan>,
-}
-impl std::fmt::Display for AuthoredAssertionFailure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-impl std::error::Error for AuthoredAssertionFailure {}
 /// A source-only invocation. No acceptance/commit notices or native proof API is exposed.
 pub struct Session {
     plan: Plan,

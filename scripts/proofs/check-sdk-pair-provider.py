@@ -16,6 +16,16 @@ SUPPORT = {
         "97f00d91c1f473127da2e6917518865f2d7662d7b9a0499721295b9a7fcac069",
     "runtime/src/control.rs":
         "0773406b7efd9451a5bd20ce0c1463073c8bc352a1f670f1d01207fb44d435ae",
+    "runtime/src/control/assertion.rs":
+        "e967b773e72079148a878f40a5815abf29827aaa52e8865c39d32a21434e6c2b",
+    "runtime/src/control/completed_invocation_tests/guarded_journal.rs":
+        "df763e31ee47e72c7ee96b7bba75dc13ca4df99a4bc6eb7bf7eb3d187dee3caf",
+    "runtime/src/control/limits.rs":
+        "ca57617fd9776094e116d6a35b7d2695bbbbe17089f4fc09293d61c4f43cd8b6",
+    "runtime/src/control/response.rs":
+        "dc072338c9f20a0ff3206a2b8305fa8075f5dfa3af350e837b53e48441d84847",
+    "runtime/src/control/types.rs":
+        "5e60a38748e7a32ac442d030b6dca379fb481b2d7aeba228546381a48fe7c80e",
     "runtime/src/aggregates.rs":
         "63b09b129ea8a8f2d8154c502de80a30588b8d7afb8cc48efe3d14eaac665a95",
     "scripts/proofs/SDKPairProviderControls.lean":
