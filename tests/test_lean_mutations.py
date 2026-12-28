@@ -95,9 +95,15 @@ class LeanMutationTests(unittest.TestCase):
         self.classify(source, expected, [(1, mismatch + expected[1]), (2, "invalid declaration")])
         with self.assertRaises(RuntimeError):
             self.classify(source, expected, [(1, mismatch + expected[1]), (2, "timeout")])
+        for prefix in (":1:1: ", "tests/Example.lean:2:1: "):
+            message = prefix + "invalid declaration"
+            self.classify(source, expected, [(1, mismatch + "error: " + message), (2, message)])
         for wrong in ("", "error: timeout", "error: invalid declaration extra"):
             with self.subTest(wrong=wrong), self.assertRaises(RuntimeError):
-                self.classify(source, expected, [(1, mismatch + wrong)])
+                errors = [(1, mismatch + wrong)]
+                if wrong:
+                    errors.append((2, wrong.removeprefix("error: ")))
+                self.classify(source, expected, errors)
 
     def classify(self, source, expected, errors):
         path = "tests/Example.lean"

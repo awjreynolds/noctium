@@ -780,7 +780,7 @@ def diagnostics(result, path):
         if message["severity"] == "error":
             if message["fileName"] != path:
                 raise RuntimeError(line)
-            data = re.sub(rf"(?m)^(error: )?{re.escape(path)}:\d+:\d+: ", r"\1", message["data"].strip())
+            data = re.sub(rf"(?m)^(error: )?(?:{re.escape(path)}:\d+:\d+|:1:1): ", r"\1", message["data"].strip())
             data = re.sub(rf"{re.escape(path)}:\d+:\d+", path, data)
             errors.append((message["pos"]["line"], data))
     return errors
