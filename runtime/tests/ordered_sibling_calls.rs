@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -294,9 +296,9 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
             103,
         ),
     ];
-    assert!(
-        assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
-            .is_err()
+    exact::refused(
+        assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng),
+        "contract claim has no matching later call in this intent",
     );
     stale_calls[0].execution = &stale_parent;
     let stale_error =
@@ -446,14 +448,14 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
         PreparedComposition::from_intent(imported, &snapshot, &selections).err(),
         Some(Error::BindingMismatch)
     );
-    assert!(
+    exact::refused(
         assemble_checked_calls(
             &matched[..2],
             &INITIAL_PARAMETERS,
             1_800_000_000,
-            &mut OsRng
-        )
-        .is_err()
+            &mut OsRng,
+        ),
+        "contract claim has no matching later call in this intent",
     );
 
     let duplicated = [

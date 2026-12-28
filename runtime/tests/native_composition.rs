@@ -1,6 +1,8 @@
 #[cfg(feature = "localnet")]
 #[path = "common/call_relation.rs"]
 mod call_relation;
+#[path = "common/exact.rs"]
+mod exact;
 #[cfg(feature = "localnet")]
 #[path = "common/node_refusal.rs"]
 mod node_refusal;
@@ -260,7 +262,7 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
 
     let wrong_expected = prepare_parent(child, entry_hash, true, "14");
     check(&wrong_expected, &parent_circuit).unwrap();
-    assert!(assemble(&wrong_expected).is_err());
+    exact::refused(assemble(&wrong_expected), UNMATCHED_CLAIM);
 
     let wrong_selector = prepare_parent(
         child,
@@ -269,7 +271,7 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
         "13",
     );
     check(&wrong_selector, &parent_circuit).unwrap();
-    assert!(assemble(&wrong_selector).is_err());
+    exact::refused(assemble(&wrong_selector), UNMATCHED_CLAIM);
 
     let wrong_target = prepare_parent(
         ContractAddress(HashOutput([33; 32])),
@@ -278,12 +280,15 @@ fn helper_contract_call_claim_matches_only_its_checked_target_selector_and_retur
         "13",
     );
     check(&wrong_target, &parent_circuit).unwrap();
-    assert!(assemble(&wrong_target).is_err());
+    exact::refused(assemble(&wrong_target), UNMATCHED_CLAIM);
 
     let inactive = prepare_parent(child, entry_hash, false, "13");
     check(&inactive, &parent_circuit).unwrap();
     assert!(inactive.after.effects.claimed_contract_calls.is_empty());
-    assert!(assemble(&inactive).is_err());
+    exact::refused(
+        assemble(&inactive),
+        "supplied caller context does not match the contract call forest",
+    );
 }
 
 #[test]
@@ -397,7 +402,10 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     assert_eq!(offer.public_bytes().unwrap(), offer_bytes);
     let mut extra = offer_bytes;
     extra.push(0);
-    assert!(noctium_runtime::assembly::CompositionOffer::from_public_bytes(&extra).is_err());
+    exact::refused(
+        noctium_runtime::assembly::CompositionOffer::from_public_bytes(&extra),
+        "Not all bytes read deserializing 'midnight:noctium-composition-offer[v1]:'; 1 bytes remaining",
+    );
 
     let intent = assemble(&[caller(&caller_execution), callee(), independent()]).unwrap();
     let assembled: Vec<_> = intent.calls().collect();
@@ -415,9 +423,15 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     );
     assert!(assembled[0].calls(assembled[1]));
     assert!(!assembled[0].calls(assembled[2]));
-    assert!(assemble(&[callee(), caller(&caller_execution)]).is_err());
-    assert!(assemble(&[caller(&caller_execution)]).is_err());
-    assert!(assemble(&[callee(), callee()]).is_err());
+    exact::refused(
+        assemble(&[callee(), caller(&caller_execution)]),
+        UNMATCHED_CLAIM,
+    );
+    exact::refused(assemble(&[caller(&caller_execution)]), UNMATCHED_CLAIM);
+    exact::refused(
+        assemble(&[callee(), callee()]),
+        "native intent requires unique communication commitments",
+    );
 
     let wrong_tuple = prepare(
         &caller_plan,
@@ -427,7 +441,7 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
         caller_address,
     )
     .unwrap();
-    assert!(assemble(&[caller(&wrong_tuple), callee()]).is_err());
+    exact::refused(assemble(&[caller(&wrong_tuple), callee()]), UNMATCHED_CLAIM);
 
     let wrong_entry = EntryPointBuf::from(b"withdraw".to_vec()).ep_hash();
     let wrong_claims = [

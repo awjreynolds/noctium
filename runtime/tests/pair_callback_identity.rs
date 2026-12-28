@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use noctium_runtime::{
     artifacts::digest,
     control::{InvocationTarget, Session, TypedProviderError, TypedResponse},
@@ -111,7 +113,10 @@ fn emitted_pair_control_rejects_crossed_request_ids() -> anyhow::Result<()> {
         assert_eq!(error.to_string(), "invalid typed control host response");
         assert_eq!(session.advance()?, *pending);
         assert!(session.private_request()? == private);
-        assert!(session.private_completion(relation).is_err());
+        exact::refused(
+            session.private_completion(relation),
+            "native witness inputs require a completed bound execution",
+        );
 
         session.resume_typed(reply(&pending["request"], &pair("14", true))?)?;
         assert_eq!(session.advance()?["status"], "completed");
@@ -215,8 +220,11 @@ fn emitted_pair_controls_forward_lean_requests() -> anyhow::Result<()> {
                     assert_eq!(result["error"]["code"], "execution_rejected");
                     assert!(result["hostWrites"].is_null());
                     assert_eq!(session.private_trace()["events"], json!(["witness:pair"]));
-                    assert!(session.private_request().is_err());
-                    assert!(session.private_completion(&fixture.relation).is_err());
+                    exact::refused(session.private_request(), "invalid control lifecycle state");
+                    exact::refused(
+                        session.private_completion(&fixture.relation),
+                        "native witness inputs require a completed bound execution",
+                    );
                 }
             }
         }
@@ -361,28 +369,47 @@ fn emitted_pair_pending_responses() -> anyhow::Result<()> {
             assert!(private["invocationWrites"] == json!({}));
             let trace = session.private_trace();
             for label in &row.prefix {
-                assert!(
-                    session
-                        .resume_typed(prefix_reply(label, request, crossed)?)
-                        .is_err(),
-                    "{contract} accepted malformed or crossed response {label}"
+                let expected = match label.as_str() {
+                    "version" | "request" | "attempt" | "operation" | "capability" | "schema"
+                    | "crossedError" => "invalid typed control host response",
+                    "noncanonical" => "noncanonical control request id",
+                    "outcome" => "invalid typed control host outcome",
+                    "missingValue" => "missing typed provider value",
+                    "wrongShape" => "expected aggregate object",
+                    "extraObject" | "extraField" | "extraScalar" => {
+                        "unknown or missing aggregate field"
+                    }
+                    "missingError" => "missing typed provider error",
+                    "wrongError" => "invalid typed provider error",
+                    "mixedError" => "invalid typed provider failure",
+                    "mixedValue" => "invalid typed provider result",
+                    _ => anyhow::bail!("unknown pending response prefix {label}"),
+                };
+                exact::refused(
+                    session.resume_typed(prefix_reply(label, request, crossed)?),
+                    expected,
                 );
                 assert_eq!(session.advance()?, pending);
                 assert!(session.private_request()? == private);
                 assert_eq!(session.private_trace(), trace);
-                assert!(session.private_completion(&fixture.relation).is_err());
+                exact::refused(
+                    session.private_completion(&fixture.relation),
+                    "native witness inputs require a completed bound execution",
+                );
             }
             assert_eq!(other.advance()?, other_pending);
 
             let resumed = session.resume_typed(final_reply(&row.final_reply, request)?)?;
             assert_eq!(resumed["status"], row.resume.as_str(), "{contract}");
-            assert!(
-                session
-                    .resume_typed(final_reply(&row.final_reply, request)?)
-                    .is_err()
+            exact::refused(
+                session.resume_typed(final_reply(&row.final_reply, request)?),
+                "invalid control lifecycle state",
             );
-            assert!(session.private_request().is_err());
-            assert!(session.private_completion(&fixture.relation).is_err());
+            exact::refused(session.private_request(), "invalid control lifecycle state");
+            exact::refused(
+                session.private_completion(&fixture.relation),
+                "native witness inputs require a completed bound execution",
+            );
             assert_eq!(session.private_trace(), trace);
 
             let terminal = session.advance()?;
@@ -405,10 +432,13 @@ fn emitted_pair_pending_responses() -> anyhow::Result<()> {
                 assert_eq!(trace["events"], json!(["witness:pair"]));
             }
             for label in [row.final_reply.as_str(), "valid", "failure"] {
-                assert!(session.resume_typed(final_reply(label, request)?).is_err());
+                exact::refused(
+                    session.resume_typed(final_reply(label, request)?),
+                    "invalid control lifecycle state",
+                );
                 assert!(session.advance()? == terminal);
                 assert_eq!(session.private_trace(), trace);
-                assert!(session.private_request().is_err());
+                exact::refused(session.private_request(), "invalid control lifecycle state");
                 assert!(session.private_completion(&fixture.relation).ok() == completion);
             }
         }

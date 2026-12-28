@@ -1,5 +1,7 @@
 #[path = "common/call_relation.rs"]
 mod call_relation;
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -109,6 +111,9 @@ fn nominal_uint_interface_assembles_matching_caller_and_callee() -> Result<()> {
         &INITIAL_PARAMETERS,
         caller,
     )?;
-    assert!(assemble(&wrong_expected_execution).is_err());
+    exact::refused(
+        assemble(&wrong_expected_execution),
+        "contract claim has no matching later call in this intent",
+    );
     Ok(())
 }

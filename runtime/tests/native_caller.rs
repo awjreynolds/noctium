@@ -6,7 +6,9 @@ use coin_structure::{
     contract::ContractAddress,
 };
 use noctium_runtime::{Plan, check, create_state, load_circuit, prepare_with_context};
-use onchain_runtime::context::QueryContext;
+use onchain_runtime::{
+    context::QueryContext, error::TranscriptRejected, vm_error::OnchainProgramError,
+};
 use refusal::refused;
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
@@ -70,17 +72,18 @@ fn caller_presence_kind_address_and_guard_bind_to_native_context() {
             } else {
                 contract
             };
-            assert_eq!(
-                context(Some(changed_caller))
-                    .query(
-                        &execution.program,
-                        None,
-                        &params.cost_model.runtime_cost_model,
-                    )
-                    .is_err(),
-                enabled
+            let replay = context(Some(changed_caller)).query(
+                &execution.program,
+                None,
+                &params.cost_model.runtime_cost_model,
             );
             if enabled {
+                assert!(matches!(
+                    replay,
+                    Err(TranscriptRejected::Execution(
+                        OnchainProgramError::ReadMismatch { .. }
+                    ))
+                ));
                 let mut changed = execution.preimage;
                 let caller_output = changed.public_transcript_outputs.last_mut().unwrap();
                 *caller_output = *caller_output + Fr::from(1u64);
@@ -88,6 +91,8 @@ fn caller_presence_kind_address_and_guard_bind_to_native_context() {
                     changed.check(circuit.as_ir()),
                     "Public transcript input mismatch",
                 );
+            } else {
+                replay.unwrap();
             }
         }
     }

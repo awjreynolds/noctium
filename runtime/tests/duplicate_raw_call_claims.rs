@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 #[path = "common/refusal.rs"]
 mod refusal;
 use base_crypto::hash::HashOutput;
@@ -92,15 +94,15 @@ fn identical_raw_claim_payloads_keep_distinct_sequences() -> anyhow::Result<()> 
         }
     }
 
-    assert!(
+    exact::refused(
         prepare(
             &plan,
             &inputs(true, true, vec![0x22; 31]),
             &state,
             &INITIAL_PARAMETERS,
             caller,
-        )
-        .is_err()
+        ),
+        "invalid input 'entryHash': byte input length mismatch",
     );
 
     for altered in [

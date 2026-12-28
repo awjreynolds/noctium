@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
@@ -198,16 +200,18 @@ fn private_caller_and_callee_stage_and_assemble_linked_calls() -> Result<()> {
         assert_eq!(pending["status"], "need_host");
         assert_eq!(pending["request"]["name"], AUTHENTICATE);
         assert_eq!(session.private_request()?["arguments"]["amount"], amount);
-        assert!(
-            session
-                .resume_typed(reply(callee_request, pair("14"))?)
-                .is_err()
+        exact::refused(
+            session.resume_typed(reply(callee_request, pair("14"))?),
+            "invalid typed control host response",
         );
         assert_eq!(session.advance()?, pending);
         session.resume_typed(reply(&pending["request"], json!(answer))?)?;
         if amount != answer {
             assert_eq!(session.advance()?["status"], "failed");
-            assert!(session.private_completion(&caller.relation).is_err());
+            exact::refused(
+                session.private_completion(&caller.relation),
+                "native witness inputs require a completed bound execution",
+            );
             continue;
         }
         assert_eq!(session.advance()?["status"], "completed");
