@@ -46,6 +46,7 @@ SUPPORT = {
     "runtime/src/opaque_bytes_codec_tests.rs": "7ee624c579eb46675fc0e9747e7a628f1e9d6d6d2f2144b02b56b565afef595b",
     "runtime/src/packed_return_view_tests.rs": "af6faf1e60c9c9e561ebbcb79a5874e88428753beefa22ca300296149ef82894",
     "runtime/src/private_config_tests.rs": "61fe953ee8bf8b10942965d95dd6d86403d7c1ad4aa6a46bcb68bd606ff2fbfe",
+    "runtime/src/shared_binding_tests.rs": "c406ccaec4db14aa37c10c48e89e3fffbcfc9511c82915b17290e513c312667a",
     "runtime/src/stored_number_width_tests.rs": "bbe4a2309d3bff581ed080d3b600c085e6494d3ca7aebc893506e8ce87913f35",
     "runtime/src/lib.rs": "ad981fff6c50091911032bdbd3054ee98d75b4164a550745d650ab475223dec1",
     "runtime/src/native_ffi.rs": "8afc5d69b925509eb605674c22de2d2271870f9f051c68acd8aaae0f172a3758",

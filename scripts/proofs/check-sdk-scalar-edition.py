@@ -46,6 +46,7 @@ SUPPLEMENT = (
     "runtime/src/opaque_bytes_codec_tests.rs",
     "runtime/src/packed_return_view_tests.rs",
     "runtime/src/private_config_tests.rs",
+    "runtime/src/shared_binding_tests.rs",
     "runtime/src/stored_number_width_tests.rs",
     "runtime/Cargo.lock", "lean-toolchain",
 )
