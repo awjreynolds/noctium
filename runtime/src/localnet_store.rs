@@ -20,26 +20,153 @@ use std::{
 };
 use zeroize::Zeroizing;
 
-#[path = "localnet_store/project_session.rs"]
-pub mod project_session;
+use super::project_config::{Authority, Network};
+use crate::client::ContractEvent;
+use zeroize::Zeroize;
 
-const MAX_ATTEMPTS: usize = 256;
+#[derive(Clone, Serialize, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Anchor {
+    pub height: u64,
+    pub hash: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Deployment {
+    pub revisions: Vec<Revision>,
+    pub address: String,
+    pub transaction: String,
+    pub attempt: String,
+    pub origin: Anchor,
+    pub latest: Anchor,
+    pub finalized: Anchor,
+    pub last_attempt: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Revision {
+    pub source: String,
+    pub bundle: String,
+    pub authority: Authority,
+    pub transaction: String,
+    pub block: Anchor,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Terminal {
+    pub(super) attempt: String,
+    pub(super) transaction: String,
+    pub(super) outcome: Outcome,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub(super) unchanged: Option<Anchor>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Pending {
+    pub(super) source: String,
+    pub(super) bundle: String,
+    pub(super) authority: Authority,
+    pub(super) attempt: String,
+    pub(super) transaction: String,
+    pub(super) address: String,
+    pub(super) event: ContractEvent,
+    pub(super) before: Anchor,
+    pub(super) context: Vec<u8>,
+}
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(super) enum Outcome {
+    Partial,
+    Conflict,
+    FailedInPart,
+    Merged,
+    Superseded,
+}
+impl Outcome {
+    pub(super) fn reason(self) -> &'static str {
+        match self {
+            Self::Partial => "Partial acceptance. Reconciliation required.",
+            Self::Conflict => "Private state conflict. Reconciliation required.",
+            Self::FailedInPart => "Failed in part. Reconciliation required.",
+            Self::Merged => "Merged transaction. Reconciliation required.",
+            Self::Superseded => "State superseded. Reconciliation required.",
+        }
+    }
+}
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.context.zeroize();
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Record {
+    pub(super) network: Network,
+    pub(super) outcomes: Vec<Terminal>,
+    pub(super) account: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub(super) deployment: Option<Deployment>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    pub(super) pending: Option<Pending>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Checked {
+    pub(super) record: Record,
+    digest: String,
+}
+
+impl Checked {
+    pub(super) fn new(record: Record) -> std::result::Result<Self, HostFailure> {
+        let digest = hash(&private_json_bytes(&record).map_err(|_| HostFailure)?);
+        Ok(Self { record, digest })
+    }
+    fn verify(&self) -> std::result::Result<(), HostFailure> {
+        if self.digest != hash(&private_json_bytes(&self.record).map_err(|_| HostFailure)?) {
+            return Err(HostFailure);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+thread_local! {
+    pub(crate) static BYTE_LIMIT: std::cell::Cell<usize> = const { std::cell::Cell::new(MAX_FILE) };
+    pub(crate) static KILL_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(all(test, unix))]
+fn after_write() {
+    KILL_AFTER.with(|count| {
+        if count.get() == 1 {
+            unsafe { libc::raise(libc::SIGKILL) };
+        }
+        count.set(count.get().saturating_sub(1));
+    });
+}
+
+pub(super) const MAX_ATTEMPTS: usize = 256;
 const MAX_FILE: usize = 128 * 1024 * 1024;
 
-fn byte_limit() -> usize {
+pub(super) fn byte_limit() -> usize {
     #[cfg(all(test, unix))]
-    return project_session::BYTE_LIMIT.get();
+    return BYTE_LIMIT.get();
     #[cfg(not(all(test, unix)))]
     MAX_FILE
 }
 /// Names of uncommitted state files. A name never depends on the process, so a restarted host
 /// that receives an old process number cannot collide with a file it left behind.
 const TEMPORARY_PREFIX: &str = "write-";
-fn hash(bytes: &[u8]) -> String {
+pub(super) fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 #[derive(Serialize, Deserialize)]
-struct StoredAttempt {
+pub(super) struct StoredAttempt {
     revision: u64,
     body: String,
     digest: String,
@@ -47,8 +174,8 @@ struct StoredAttempt {
     phase: String,
 }
 #[derive(Default, Serialize, Deserialize)]
-struct Namespace {
-    revision: u64,
+pub(super) struct Namespace {
+    pub(super) revision: u64,
     values: BTreeMap<String, Json>,
 }
 impl Drop for Namespace {
@@ -57,13 +184,13 @@ impl Drop for Namespace {
     }
 }
 #[derive(Serialize, Deserialize)]
-struct State {
+pub(super) struct State {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    project: Option<project_session::Checked>,
+    pub(super) project: Option<Checked>,
     version: u32,
-    attempts: BTreeMap<String, StoredAttempt>,
-    namespaces: BTreeMap<String, Namespace>,
-    receipts: BTreeMap<String, CasReceipt>,
+    pub(super) attempts: BTreeMap<String, StoredAttempt>,
+    pub(super) namespaces: BTreeMap<String, Namespace>,
+    pub(super) receipts: BTreeMap<String, CasReceipt>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -84,7 +211,7 @@ impl Drop for StoredAttempt {
 }
 
 #[cfg(unix)]
-fn sync_directory(path: &Path) -> Result<(), HostFailure> {
+pub(super) fn sync_directory(path: &Path) -> Result<(), HostFailure> {
     use std::os::unix::fs::OpenOptionsExt;
     let directory = OpenOptions::new()
         .read(true)
@@ -97,7 +224,7 @@ fn sync_directory(path: &Path) -> Result<(), HostFailure> {
     directory.sync_all().map_err(|_| HostFailure)
 }
 #[cfg(not(unix))]
-fn sync_directory(_: &Path) -> Result<(), HostFailure> {
+pub(super) fn sync_directory(_: &Path) -> Result<(), HostFailure> {
     Err(HostFailure)
 }
 
@@ -134,9 +261,9 @@ fn provision_directory(path: &Path) -> Result<(), HostFailure> {
 }
 
 pub struct DirectoryJournal {
-    project_writer: Option<File>,
-    checkpoint: Option<project_session::Record>,
-    root: PathBuf,
+    pub(super) project_writer: Option<File>,
+    pub(super) checkpoint: Option<Record>,
+    pub(super) root: PathBuf,
     timeout: Duration,
 }
 impl DirectoryJournal {
@@ -169,7 +296,7 @@ impl DirectoryJournal {
             timeout,
         })
     }
-    fn open_private(&self, path: &Path, exclusive: bool) -> Result<File, HostFailure> {
+    pub(super) fn open_private(&self, path: &Path, exclusive: bool) -> Result<File, HostFailure> {
         let mut options = OpenOptions::new();
         options.read(true).write(true);
         if exclusive {
@@ -211,7 +338,7 @@ impl DirectoryJournal {
         }
         Ok(())
     }
-    fn with_state<T>(
+    pub(super) fn with_state<T>(
         &self,
         write: bool,
         action: impl FnOnce(&mut State) -> Result<T, HostFailure>,
@@ -290,7 +417,7 @@ impl DirectoryJournal {
             }
             written?;
             #[cfg(all(test, unix))]
-            project_session::after_write();
+            after_write();
         }
         drop(lock);
         Ok(result)
@@ -370,7 +497,7 @@ impl JournalStore for DirectoryJournal {
             if previous.is_none()
                 && let Some(checkpoint) = &self.checkpoint
             {
-                state.project = Some(project_session::Checked::new(checkpoint.clone())?);
+                state.project = Some(Checked::new(checkpoint.clone())?);
             }
             let revision = if let Some(old) = previous {
                 if old.revision == 0

@@ -12,12 +12,6 @@
   "native_ffi::buffers",
   "native_ffi::registry"
  ],
- "localnet::journal": [
-  "localnet::journal::project_session"
- ],
- "localnet::journal::project_session": [
-  "localnet::journal"
- ],
  "native_client": [
   "client",
   "client::outcome",

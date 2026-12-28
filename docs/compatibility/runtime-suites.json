@@ -5705,7 +5705,7 @@
           "native_client::tests::persistence_tests::lean_prebroadcast",
           "native_client::tests::persistence_tests::lean_terminal_persistence",
           "client::tests::directory_journal_*",
-          "localnet::journal::tests::same_transaction_namespaces_recover_*",
+          "localnet::store::tests::same_transaction_namespaces_recover_*",
           "client::tests::composed_callee::*",
           "client::tests::competing_attempts::concurrent_distinct_attempts_recover_after_lost_cas_replies"
         ],
