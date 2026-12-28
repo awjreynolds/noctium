@@ -56,6 +56,11 @@ def readExpr : Nat → Types → Json → Except String (Sigma Expr)
     | "bytes32Literal" =>
       exactFields raw ["tag", "values"]
       return ⟨_, .bytes32Literal (← (← arrayField raw "values").toList.mapM Json.getNat?)⟩
+    | "bytesLiteral" =>
+      exactFields raw ["tag", "length", "values"]
+      let length ← naturalField raw "length"
+      return ⟨.bytes length, .bytesLiteral length
+        (← (← arrayField raw "values").toList.mapM Json.getNat?)⟩
     | "boolAnd" =>
       let (a, b) ← pair here raw
       return ⟨_, .boolAnd (← typed .bool a) (← typed .bool b)⟩
@@ -297,10 +302,35 @@ def partOf (steps : List Step) (Γ : Symbols) : Expr .native → Option Part
     let .field a := f.rep | none
     return ⟨a, Bool.false⟩
 
+/-- The wires of a value while `g` is one. A selection on `g` is then its first alternative. -/
+def whileOn (steps : List Step) (g : Operand) : Symbols → {ty : Ty} → Expr ty → Option Rep
+  | Γ, _, .letE (source := source) name value body => do
+    let v ← locate steps fuel Γ value
+    whileOn steps g ((name, (source, v.rep)) :: Γ) body
+  | Γ, _, .select condition yes no => do
+    let c ← locate steps fuel Γ condition
+    guard (c.rep = .field g)
+    discard (locate steps fuel Γ no)
+    whileOn steps g Γ yes
+  | Γ, _, e => (locate steps fuel Γ e).map (·.rep)
+
+/-- The wire of one field of an active instruction. -/
+def fieldOf (steps : List Step) (Γ : Symbols) (g : Operand) (e : Expr .native) : Option Part :=
+  match partOf steps Γ e with
+  | some p => some p
+  | none => match e with
+    | .bytesField (length := 32) value index => do
+      let .bytes hi lo ← whileOn steps g Γ value | none
+      match index with
+      | 0 => return ⟨hi, Bool.false⟩
+      | 1 => return ⟨lo, Bool.false⟩
+      | _ => none
+    | _ => none
+
 def carried (steps : List Step) (Γ : Symbols) (g : Operand) :
     List (Expr .native) → List Operand → _root_.Bool
   | [], [] => Bool.true
-  | e :: es, a :: as' => (match partOf steps Γ e with
+  | e :: es, a :: as' => (match fieldOf steps Γ g e with
     | some p => carries steps g p a
     | none => Bool.false) && carried steps Γ g es as'
   | _, _ => Bool.false
@@ -379,6 +409,115 @@ private theorem partOf_sound (modulus : ctx.modulus = Field.modulus)
       (.inl rows)
     exact ⟨v, value, field_native is, by simp [Part.Fine]⟩
 
+private theorem ok_bind {α β : Type} {x : Except String α} {g : α → Except String β} {a : α}
+    (h : x = .ok a) : (x >>= g) = g a := by rw [h]; rfl
+
+private theorem whileOn_sound (modulus : ctx.modulus = Field.modulus)
+    (rows : ∀ step ∈ steps, Holds ctx hash w step) {g : Operand}
+    (active : g.read w.native = one) {ty : Ty} {e : Expr ty} {rep : Rep}
+    (bound : Bound ctx w Γ env) (found : whileOn steps g Γ e = some rep) :
+    ∃ v, e.eval ctx env = .ok v ∧ rep.Is ctx w ty v := by
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (rows step inside)
+  fun_induction whileOn steps g Γ e generalizing env with
+  | case1 Γ ty source name value body ih =>
+    obtain ⟨f, located, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨u, first, is, _⟩ := locate_sound (hash := hash) modulus defined located bound
+      (.inl rows)
+    obtain ⟨v, second, holds⟩ := ih f (env := (name, Value.pack source u) :: env) (by
+      intro other found_ rep_ at_
+      rw [List.lookup_cons] at at_ ⊢
+      cases same : other == name <;> rw [same] at at_
+      · exact bound other found_ rep_ at_
+      · cases at_; exact ⟨u, rfl, is⟩) found
+    exact ⟨v, by rw [Expr.eval, ok_bind first, second], holds⟩
+  | case2 Γ ty condition yes no ih =>
+    obtain ⟨c, located, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨_, same, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨_, other, found⟩ := Option.bind_eq_some_iff.mp found
+    obtain ⟨_, blank, _⟩ := Option.map_eq_some_iff.mp other
+    have same : c.rep = .field g := by simpa [guard] using same
+    obtain ⟨b, picked, is, _⟩ := locate_sound (hash := hash) modulus defined located bound
+      (.inl rows)
+    obtain ⟨z, unused, _⟩ := locate_sound (hash := hash) modulus defined blank bound (.inl rows)
+    obtain ⟨v, value, holds⟩ := ih bound found
+    rw [same] at is
+    have on : b = Bool.true := by
+      have wired : g.read w.native = bit b := is
+      rw [active] at wired
+      cases b
+      · exact absurd wired.symm zero_ne_one
+      · rfl
+    subst on
+    exact ⟨v, by rw [Expr.eval, ok_bind picked, ok_bind value, ok_bind unused]; rfl, holds⟩
+  | case3 Γ ty e =>
+    obtain ⟨f, located, rfl⟩ := Option.map_eq_some_iff.mp found
+    obtain ⟨v, value, is, _⟩ := locate_sound (hash := hash) modulus defined located bound
+      (.inl rows)
+    exact ⟨v, value, is⟩
+
+/-- One limb of a located value is one of its two wires. -/
+private theorem limb_sound (modulus : ctx.modulus = Field.modulus)
+    (rows : ∀ step ∈ steps, Holds ctx hash w step) {value : Expr (.bytes 32)} {v : List Nat}
+    {hi lo a : Operand} {index : Nat} (known : value.eval ctx env = .ok v)
+    (is : (Rep.bytes hi lo).Is ctx w (.bytes 32) v)
+    (picked : (index = 0 ∧ a = hi) ∨ (index = 1 ∧ a = lo)) :
+    ∃ n, (Expr.bytesField value index).eval ctx env = .ok n ∧ a.read w.native = scalar n := by
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (rows step inside)
+  let Γ : Symbols := [("value", (.bytes 32, .bytes hi lo))]
+  let single : EvalEnv := [("value", Value.pack (.bytes 32) v)]
+  have bound : Bound ctx w Γ single := by
+    intro name ty rep at_
+    rw [List.lookup_cons] at at_ ⊢
+    cases same : name == "value" <;> rw [same] at at_
+    · cases at_
+    · cases at_; exact ⟨v, rfl, is⟩
+  have whole : locate steps fuel Γ (.ref (ty := .bytes 32) "value") =
+      some ⟨.bytes hi lo, [], []⟩ := rfl
+  obtain ⟨u, named, _⟩ := locate_sound (hash := hash) modulus defined whole bound (.inl rows)
+  have same : u = v := by
+    rw [Expr.eval] at named
+    simp only [single, List.lookup_cons, beq_self_eq_true, Value.pack, Value.as] at named
+    repeat' split at named
+    all_goals try contradiction
+    rename_i shown _
+    split at shown <;> try contradiction
+    cases shown
+    exact (Except.ok.inj named).symm
+  subst same
+  have limb : locate steps fuel Γ (.bytesField (.ref (ty := .bytes 32) "value") index) =
+      some ⟨.field a, [], []⟩ := by
+    rcases picked with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
+  obtain ⟨n, part, wired, _⟩ := locate_sound (hash := hash) modulus defined limb bound (.inl rows)
+  refine ⟨n, ?_, field_native wired⟩
+  rw [Expr.eval, ok_bind named] at part
+  rw [Expr.eval, ok_bind known]
+  exact part
+
+private theorem fieldOf_sound (modulus : ctx.modulus = Field.modulus)
+    (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {g : Operand}
+    (active : g.read w.native = one) {e : Expr .native} {p : Part}
+    (found : fieldOf steps Γ g e = some p) :
+    ∃ v, e.eval ctx env = .ok v ∧ p.read w = scalar v ∧ p.Fine w := by
+  unfold fieldOf at found
+  split at found
+  · rename_i located
+    cases found
+    exact partOf_sound modulus rows bound located
+  · split at found <;> try contradiction
+    rename_i value index
+    obtain ⟨rep, located, found⟩ := Option.bind_eq_some_iff.mp found
+    cases rep <;> try contradiction
+    rename_i hi lo
+    obtain ⟨v, known, is⟩ := whileOn_sound modulus rows active bound located
+    dsimp only at found
+    split at found <;> cases found
+    · obtain ⟨n, part, wired⟩ := limb_sound modulus rows known is (.inl ⟨rfl, rfl⟩)
+      exact ⟨n, part, wired, by simp [Part.Fine]⟩
+    · obtain ⟨n, part, wired⟩ := limb_sound modulus rows known is (.inr ⟨rfl, rfl⟩)
+      exact ⟨n, part, wired, by simp [Part.Fine]⟩
+
 private theorem carried_sound (modulus : ctx.modulus = Field.modulus)
     (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {g : Operand}
     (active : g.read w.native = one) {group : List (Expr .native)} {fields : List Operand}
@@ -396,7 +535,7 @@ private theorem carried_sound (modulus : ctx.modulus = Field.modulus)
       obtain ⟨here, others⟩ := ok
       split at here <;> try contradiction
       rename_i p found
-      obtain ⟨v, value, reads, fine⟩ := partOf_sound modulus rows bound found
+      obtain ⟨v, value, reads, fine⟩ := fieldOf_sound modulus rows bound active found
       have next := ih others
       unfold groupValue at next ⊢
       rw [List.mapM_cons, next, value]
