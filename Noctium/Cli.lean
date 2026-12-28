@@ -155,6 +155,12 @@ private def authorHelp (message line : String) : Option String := do
     return "Put 'import Noctium.Frontend' at the top and 'open scoped Noctium' before this declaration."
   if message == "unsigned width exceeds target maximum" then
     return "Use UInt 248 or fewer bits for numbers. Use Bytes32 for 32 bytes of data."
+  if message == "unsigned type exceeds target maximum" then
+    return "Use an exclusive UIntRange bound of at most 2^248."
+  if message == "ledger iteration budget exceeded" then
+    return "Use at most 16384 ledger loop iterations in total. Count nested loops once per outer iteration."
+  if message == "constructor collection action limit exceeded" then
+    return "Use at most 64 collection actions in a constructor. Count repeated inserts separately."
   if message == "unsigned constant exceeds its type" then
     return "Lower the literal or widen its type. For example, 256 needs at least UInt 9."
   if message == "write requires a declared state cell" then
