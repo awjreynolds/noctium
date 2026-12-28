@@ -385,22 +385,14 @@ function reviewInputs() {
   console.log("PASS public file selection, receipt filtering, brief fields, zero calls and changed count")
 }
 
+const selected = process.argv.slice(2)
+const cases = selected.length ? selected : ["reasons", "packContents", "reviewInputs", "local", "separation", "selectedReplay", "native"]
+const known: Record<string, () => void> = { reasons, packContents, reviewInputs, local, separation, selectedReplay, native }
 try {
-  reasons()
-  packContents()
-  rmSync(project, { recursive: true })
-  reviewInputs()
-  rmSync(project, { recursive: true })
-  if (!process.argv.includes("--pack-only")) {
-    local()
-    rmSync(project, { recursive: true })
-  }
-  if (!process.argv.includes("--lean-only") && !process.argv.includes("--pack-only")) {
-    separation()
-    rmSync(project, { recursive: true })
-    selectedReplay()
-    rmSync(project, { recursive: true })
-    native()
+  for (const name of cases) {
+    if (!Object.hasOwn(known, name)) throw Error("unknown case " + name)
+    known[name]()
+    rmSync(project, { recursive: true, force: true })
   }
 } finally {
   rmSync(work, { recursive: true, force: true })
