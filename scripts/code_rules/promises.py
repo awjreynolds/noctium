@@ -1,3 +1,4 @@
+import ast
 from collections import Counter
 from pathlib import Path
 import re
@@ -48,29 +49,68 @@ def promises(root: Path):
     return positions
 
 
-def new_docs(diff, allowed, generated=lambda file, old: False):
+def diff_path(header):
+    path = header.rstrip("\t")
+    if path.startswith('"'):
+        path = ast.literal_eval("b" + path).decode()
+    return None if path == "/dev/null" else path[2:]
+
+
+def block_text(lines, start):
+    first = lines[start].lstrip()
+    opening, closing = ("/*", "*/") if first.startswith("/**") else ("/-", "-/")
+    edges = re.compile(re.escape(opening) + "|" + re.escape(closing))
+    depth = 0
+    for end in range(start, len(lines)):
+        for edge in edges.finditer(lines[end]):
+            depth += 1 if edge[0] == opening else -1
+            if not depth:
+                return "\n".join(lines[start:end + 1]).lstrip()
+    return "\n".join(lines[start:]).lstrip()
+
+
+def doc_edits(diff, source):
+    paths = [None, None]
+    lines = [0, 0]
+    headers = True
+    rows = diff.split("\n")
+    for index, row in enumerate(rows):
+        if row.startswith("diff --git "):
+            paths = [None, None]
+            headers = True
+        elif headers and row.startswith(("--- ", "+++ ")):
+            paths[row[0] == "+"] = diff_path(row[4:])
+        elif row.startswith("@@ "):
+            headers = not diff.startswith("diff --git ")
+            lines = [int(item[1:].split(",")[0]) for item in row.split()[1:3]]
+        elif row.startswith(("+", "-")):
+            added = row[0] == "+"
+            file, line = paths[added], lines[added]
+            lines[added] += 1
+            text = row[1:].lstrip()
+            if not file or not text.startswith(("/--", "///", "/**")):
+                continue
+            if not text.startswith("///"):
+                if source:
+                    text = block_text(source(file, not added), line - 1)
+                else:
+                    body = []
+                    for part in rows[index:]:
+                        if not part.startswith(row[0]):
+                            break
+                        body.append(part[1:])
+                    text = block_text(body, 0)
+            yield added, file, line, text
+
+
+def new_docs(diff, allowed, generated=lambda file, old: False, source=None):
     removed = Counter()
     added = []
-    old = file = None
-    line = 0
-    for row in diff.split("\n"):
-        if row.startswith("diff --git "):
-            old = file = None
-        elif row.startswith("--- a/"):
-            old = row[6:]
-        elif row.startswith("+++ b/"):
-            file = row[6:]
-        elif row.startswith("@@ "):
-            line = int(row.split()[2][1:].split(",")[0])
-        elif row.startswith(("+", "-")):
-            text = row[1:].lstrip()
-            if text.startswith(("/--", "///", "/**")):
-                if row.startswith("-") and old and not generated(old, True):
-                    removed[old, text] += 1
-                elif row.startswith("+") and file:
-                    added.append((file, line, text))
-            if row.startswith("+"):
-                line += 1
+    for addition, file, line, text in doc_edits(diff, source):
+        if addition:
+            added.append((file, line, text))
+        elif not generated(file, True):
+            removed[file, text] += 1
 
     for file, _, text in added:
         if removed[file, text]:
@@ -78,10 +118,8 @@ def new_docs(diff, allowed, generated=lambda file, old: False):
     moves = Counter()
     for (_, text), count in removed.items():
         moves[text] += count
-    for file, line, text in added:
-        if (file, line) in allowed:
-            continue
+    for file, line, text in sorted(added, key=lambda item: item[:2] not in allowed):
         if moves[text] and not generated(file, False):
             moves[text] -= 1
-        else:
+        elif (file, line) not in allowed:
             yield file, line

@@ -1,6 +1,26 @@
 id: private-doc-rust
 language: rust
 severity: error
+utils:
+  restricted-type:
+    any: [{kind: struct_item}, {kind: enum_item}, {kind: union_item}]
+    has: {kind: visibility_modifier, regex: '^pub\s*\('}
+  restricted-members:
+    any:
+      - inside:
+          kind: field_declaration_list
+          inside: {matches: restricted-type}
+      - inside:
+          kind: declaration_list
+          inside:
+            kind: impl_item
+            has: {field: type, pattern: $OWNER}
+            any:
+              - follows: {stopBy: end, matches: restricted-owner}
+              - precedes: {stopBy: end, matches: restricted-owner}
+  restricted-owner:
+    matches: restricted-type
+    has: {field: name, pattern: $OWNER}
 rule:
   any:
     - kind: line_comment
@@ -23,6 +43,7 @@ rule:
           stopBy: {not: {any: [{kind: line_comment}, {kind: attribute_item}]}}
           any:
             - has: {kind: visibility_modifier, regex: "^pub$"}
+              not: {matches: restricted-members}
             - kind: macro_definition
               follows:
                 stopBy: {not: {any: [{kind: line_comment}, {kind: attribute_item}]}}

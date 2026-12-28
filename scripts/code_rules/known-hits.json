@@ -428,7 +428,7 @@
 "runtime/src/localnet_store.rs": {"comment": 9, "private-doc": 4, "swallowed-error": 2},
 "runtime/src/main.rs": {"comment": 1},
 "runtime/src/merkle.rs": {"comment": 2, "private-doc": 4},
-"runtime/src/native_client.rs": {"comment": 18, "private-doc": 18},
+"runtime/src/native_client.rs": {"comment": 18, "private-doc": 20},
 "runtime/src/native_client/approval_tests.rs": {"comment": 1, "private-doc": 6},
 "runtime/src/native_client/lifecycle_tests.rs": {"comment": 12, "private-doc": 7},
 "runtime/src/native_client/persistence_tests.rs": {"comment": 8, "swallowed-error": 3},
