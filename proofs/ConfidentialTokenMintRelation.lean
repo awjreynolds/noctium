@@ -1,15 +1,11 @@
+import Noctium.Zkir.Constraint
 import proofs.ConfidentialTokenMintNativeSupply
 
 namespace OpenZeppelinPort.ConfidentialTokenMintRelation
 
 open Noctium Noctium.Verification NativeRelation NativeRelationJson
 open Lean (Json)
-
-/-- Only the field and 32-byte FAB atoms occur in the selected hash preimages. -/
-inductive Atom where
-  | field
-  | bytes32
-  deriving Repr, DecidableEq
+open Zkir (HashAtom)
 
 /-- The scalar decoder already covers unconditional Impact rows. A conditional
 row keeps its guard reference separate from the unconditional relation. -/
@@ -22,7 +18,7 @@ inductive Row where
   | mulGenerator (k dst : String)
   | pointMul (point k dst : String)
   | pointAdd (a b dst : String)
-  | persistentHash (alignment : List Atom) (inputs : List Operand) (dst : String)
+  | persistentHash (alignment : List HashAtom) (inputs : List Operand) (dst : String)
   | bytesIntoNatives (bytes low high : String)
   | encode (k dst : String)
   deriving Repr, DecidableEq
@@ -54,7 +50,7 @@ def fieldOperands (ctx : Context) (args : List Operand) : Except String Unit := 
     if let .reference name := arg then
       let _ ← readWire ctx .field name
 
-private def atom (json : Json) : Except String Atom := do
+private def atom (json : Json) : Except String HashAtom := do
   exactFields json ["tag", "value"]
   ensure ((← stringField json "tag") == "atom") "expected a FAB atom"
   let v ← json.getObjVal? "value"
