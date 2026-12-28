@@ -194,20 +194,6 @@ private def alignedJson (value : Backend.Impact.Aligned) : List (String × Json)
   | .sized width expression => [("alignment", toJson s!"bytes:{width}"),
       ("expression", nativeExpressionJson expression)]
 
-private def alignedExpressionJson (value : Backend.Impact.Aligned) : Json :=
-  match value with
-  | .field expression => nativeExpressionJson expression
-  | .foreignKey _ expression => nativeExpressionJson expression
-  | .bit value => nativeExpressionJson (.bool value)
-  | .bitExpr expression => nativeExpressionJson expression
-  | .bytes32 expression => nativeExpressionJson expression
-  | .bytes _ expression => nativeExpressionJson expression
-  | .compress expression => nativeExpressionJson expression
-  | .compressString expression => nativeExpressionJson expression
-  | .nativeFields expressions => toJson (expressions.map nativeExpressionJson)
-  | .counter expression => nativeExpressionJson expression
-  | .sized _ expression => nativeExpressionJson expression
-
 private def ledgerFieldExprJson (value : LedgerFieldExpr) : Json :=
   match value with
   | .mk _ expression => nativeExpressionJson expression

@@ -608,11 +608,6 @@ private def callbackStep (step : TSyntax `noctium_callback_step) :
   | `(noctium_callback_step| assert $value:nlexpr, $_:str) => some (none, value)
   | _ => none
 
-private def expressionIdentifierName (stx : TSyntax `nlexpr) : Option String :=
-  match stx with
-  | `(nlexpr| $id:ident) => some id.getId.toString
-  | _ => none
-
 private def isMapExpression (stx : TSyntax `nlexpr) : _root_.Bool :=
   match stx with
   | `(nlexpr| map([$_,*], fun $_:ident* => $_)) => _root_.Bool.true

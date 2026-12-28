@@ -3,6 +3,8 @@ import Noctium.Backend.Zkir
 open Noctium
 open Noctium.Backend.Zkir
 
+example : nativeModulus = Field.modulus := rfl
+
 def lowererFixture : Circuit := {
   name := "hash_claim_relation"
   inputs := [

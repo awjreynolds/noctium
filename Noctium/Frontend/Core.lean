@@ -876,13 +876,6 @@ def resolveNominalUIntType (name : Name) (site : Syntax) : CommandElabM NominalU
       throwErrorAt site s!"Unknown type '{name}'.\nhelp: Write UInt {width}."
     throwErrorAt site s!"unknown nominal UInt type '{name}'{← typeHint name.toString}"
 
-private def resolveNominalEnumType (name : Name) (site : Syntax) : CommandElabM NominalEnumType := do
-  let registry := noctiumNominalEnumTypeRegistry.getState (← getEnv)
-  let current := ((← getCurrNamespace) ++ name).toString
-  match registry.find? (·.1 == current) <|> registry.find? (·.1 == name.toString) with
-  | some (_, declaration) => pure declaration
-  | none => throwErrorAt site s!"unknown fieldless enum type '{name}'"
-
 def sourceTypeDeclared (env : Environment) (name : String) : _root_.Bool :=
   (noctiumNominalEnumTypeRegistry.getState env).any (·.1 == name) ||
   (noctiumNominalUIntTypeRegistry.getState env).any (·.1 == name) ||
@@ -3630,14 +3623,6 @@ private def nominalBytes32Of (state : EntryEffects) (expression : TSyntax `nlexp
   | .raw => pure none
   | .undetermined => throwErrorAt expression
       s!"{operation} cannot determine one address type for this value"
-
-private def checkNominalBytes32Argument (state : EntryEffects)
-    (expression : TSyntax `nlexpr) (expected : NominalBytes32) (operation : String) :
-    CommandElabM Unit := do
-  if let some actual ← nominalBytes32Of state expression operation then
-    unless actual == expected do
-      throwErrorAt expression
-        s!"{operation} expects {expected.displayName}, got {actual.displayName}"
 
 private def requireNominalBytes32Argument (state : EntryEffects)
     (expression : TSyntax `nlexpr) (expected : NominalBytes32) (branch : String) :
@@ -6935,12 +6920,6 @@ private def elaborateReturns (contractName : String) (statements : Array (TSynta
       state := {state with returnViews := state.returnViews.push view}
     | _ => throwErrorAt statement "unsupported Noctium entry return"
   pure state
-
-private def readCompositeField (field : TSyntax `nlcompositefield) :
-    CommandElabM (String × CircuitSourceType) := do
-  let `(nlcompositefield| $fieldName:ident : $fieldType:nltype) := field
-    | throwErrorAt field "unsupported composite record field"
-  pure (fieldName.getId.toString, ← readCircuitSourceType fieldType)
 
 private partial def readMerkleCompositeField (rootId path : String)
     (field : TSyntax `nlmerkleafield) :
