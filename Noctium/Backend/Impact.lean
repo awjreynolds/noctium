@@ -3082,13 +3082,27 @@ def sourceNames (entry : Entrypoint) : List String :=
         .readContractAddress destination | .readTokenBalance destination .. |
         .mapIsEmpty _ destination .. | .listLength _ destination .. |
         .merkleTreeIsFull _ destination | .merkleTreeCheckRoot _ _ destination |
-        .merkleTreeIsFullAt _ _ destination | .merkleTreeCheckRootAt _ _ _ destination => [destination]
+        .merkleTreeIsFullAt _ _ destination | .merkleTreeCheckRootAt _ _ _ destination |
+        .blockTimeCompare destination .. | .readRecordMap _ destination .. |
+        .memberRecordMap _ destination .. | .memberRecordSet _ destination .. => [destination]
     | .readCaller destinations => destinations.types.map Prod.fst
     | .readCompositePath _ _ _ _ destinations => destinations.map Prod.fst
     | .readRecordMapComposite _ destination _ _ destinations _ =>
       destination :: destinations.map Prod.fst
     | .listHead _ _ _ _ destinations => destinations.map Prod.fst
-    | _ => [])
+    | .require .. | .requireAbsent .. | .requireContractCaller .. | .checkpoint |
+        .writeCell .. | .writeMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
+        .removeRecordMap .. | .insertPath .. | .writePath .. | .writeCompositePath .. |
+        .emptyMapPath .. | .removePath .. | .setInsert .. | .setInsertRecord .. |
+        .removeRecordSet .. | .numberedInsert .. | .counterBound .. | .counterAdjust .. |
+        .counterReset .. | .listPushFront .. | .listPopFront .. | .listReset .. |
+        .merkleTreeInsertHash .. | .merkleTreeInsertHashIndex .. | .merkleTreeReset .. |
+        .merkleTreeResetHistory .. | .merkleTreeInsertHashAt .. |
+        .merkleTreeInsertHashIndexAt .. | .merkleTreeResetAt .. |
+        .merkleTreeResetHistoryAt .. | .claimContractCall .. | .claimShielded .. |
+        .mintShielded .. | .mintUnshielded .. | .incUnshieldedInputs .. |
+        .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. | .emitEvent .. |
+        .shielded .. => [])
 
 /-- Return a checked plan with the exclusive operation end for each effect or reject the entry. -/
 def lowerWithEffectBoundaries (state : List StateDecl) (entry : Entrypoint) :
