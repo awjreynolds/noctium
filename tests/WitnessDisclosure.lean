@@ -1,6 +1,5 @@
 import Noctium.Compile.Witness
 import Noctium.Frontend
-
 open Noctium Noctium.Helpers
 
 namespace WitnessDisclosure

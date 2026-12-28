@@ -32,12 +32,13 @@ structure SourceCircuit where
   imported : Bool := false
   program? : Option (Helpers.Program × String) := none
   specialization? : Option String := none
+  inputViews : List CallInputView := []
 
 structure Source where
   contracts : Array SourceContract := #[]
   circuits : Array SourceCircuit := #[]
   witnesses : Array SourceWitness := #[]
   migrations : Array (Name × Migration) := #[]
-  controls : Array Name := #[]
+  controls : Array (Name × Lean.Json) := #[]
 
 end Noctium.Compile

@@ -1,7 +1,6 @@
 import Noctium.Compile.Witness
 import Noctium.Frontend
 import Noctium.Midnight.PublicAddress
-
 open scoped Noctium
 open Noctium.Midnight
 

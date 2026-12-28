@@ -1,6 +1,5 @@
 import Noctium.Compile.Witness
 import Noctium.Frontend
-
 open scoped Noctium
 
 noctium_private_state RangeWallet where

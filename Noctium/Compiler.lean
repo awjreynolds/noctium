@@ -119,7 +119,8 @@ private unsafe def sourceCircuits (moduleOutputs : Array (Name × ModuleBuildOut
           | some fresh => pure (.evaluated fresh.circuit)
           | none => pure (.evaluated (← Evaluation.evalComplete Circuit ``Circuit name))
       circuits := circuits.push
-        {name, value, imported, program?, specialization? := info.specializationArtifact?}
+        {name, value, imported, program?, specialization? := info.specializationArtifact?
+         inputViews := info.aggregateInputs}
   return circuits
 
 private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOutput)) :
@@ -133,7 +134,8 @@ private unsafe def evaluatedSource (moduleOutputs : Array (Name × ModuleBuildOu
     (sourceWitness moduleOutputs)
   let migrations ← ((migrationRegistry.getState env).filter (!env.isImportedConst ·)).mapM
     fun name => return (name, ← Evaluation.evalComplete Migration ``Migration name)
-  let controls := (controlRegistry.getState env).filter (!env.isImportedConst ·)
+  let controls ← ((controlRegistry.getState env).filter (!env.isImportedConst ·)).mapM
+    fun name => return (name, ← Evaluation.evalComplete Json ``Lean.Json name)
   return {contracts, circuits, witnesses, migrations, controls}
 
 private def migrationUnit (migration : Migration) : Contract where
@@ -201,8 +203,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   let controls := if emit .control then controls else #[]
   let mut witnessMetadata : Array Json := #[]
   let mut standaloneWitnesses : Array (String × Witness.Compiled) := #[]
-  for name in controls do
-    let plan ← unsafe Evaluation.evalComplete Json ``Lean.Json name
+  for (name, plan) in controls do
     lowered := lowered.push (.control, artifactName name ++ ".control.json", plan.pretty)
   for (name, circuit) in (if emit .standalone then circuits else #[]) do
     match Backend.Zkir.lowerCircuit circuit shippedRewrites with
@@ -378,7 +379,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       ("state", toJson state),
       ("entrypoints", toJson entrypoints)] ++ constructorFields ++ priorFields))
   let controlFields := if controls.isEmpty then [] else [
-    ("hostControlPlans", toJson (controls.toList.map fun name => Json.mkObj [
+    ("hostControlPlans", toJson (controls.toList.map fun (name, _) => Json.mkObj [
       ("name", toJson name.toString), ("file", toJson (artifactName name ++ ".control.json")),
       ("nativeGuardQualified", toJson Bool.false)]))]
   let witnessFields := if witnessMetadata.isEmpty then [] else [("hostWitnessPlans", Json.arr witnessMetadata)]

@@ -1,7 +1,6 @@
 import Noctium.Compile.Witness
 import Noctium.Frontend
 import Noctium.Types.Either
-
 open scoped Noctium
 open Noctium
 open Noctium.Helpers

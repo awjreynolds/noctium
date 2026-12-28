@@ -1,6 +1,5 @@
 import Noctium.Backend.Zkir
 import examples.openzeppelin.ConfidentialToken
-
 /-! Emit every ConfidentialToken relation before the range, assertion and
 comparison rewrites. The CLI has no mode for this baseline. -/
 open Noctium Noctium.Backend OpenZeppelinPort

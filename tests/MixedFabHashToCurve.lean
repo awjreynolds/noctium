@@ -2,7 +2,6 @@ import Noctium.Compile.Witness
 import Noctium.Frontend
 import Noctium.Backend.NativeExpected
 import Noctium.Backend.Zkir
-
 open scoped Noctium
 open Noctium
 open Noctium.Types

@@ -1,6 +1,5 @@
 import Noctium.Compile.Witness
 import Noctium.Frontend
-
 /-! A number literal has type UInt, with its own value as the maximum. It is Native only beside a
 Native operand or where a Native value is needed. So arithmetic between a UInt and a literal keeps
 its bound: an underflow is refused by the circuit and an oversized product by the compiler. -/

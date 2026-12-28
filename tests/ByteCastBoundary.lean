@@ -2,7 +2,6 @@ import Noctium.Compile.Witness
 import Noctium.Frontend
 import Noctium.Backend.Zkir
 import Noctium.Semantics
-
 open scoped Noctium
 open Noctium
 open Noctium.Helpers

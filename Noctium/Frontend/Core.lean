@@ -2790,6 +2790,7 @@ private def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
 /-- Evaluate only the typed AST definitions constructed by these elaborators. -/
 private unsafe def checkGeneratedCircuit (name : Name) : CommandElabM Unit := do
   let value ← Evaluation.evalComplete Circuit ``Circuit name
+  checkAsciiCircuit value
   match Disclosure.circuit value with
   | .ok _ => pure ()
   | .error diagnostic => failDisclosure diagnostic
@@ -9345,7 +9346,7 @@ open scoped Noctium
     let program ← Evaluation.evalComplete Helpers.Program ``Helpers.Program sourceName
     match Control.compile program exportName.getString with
     | .error diagnostic => throwErrorAt stx diagnostic.message
-    | .ok _ => pure ()
+    | .ok plan => checkAsciiCircuit {name := ""} [plan]
     let sourceTerm := mkCIdent sourceName
     elabCommand (← `(def $name : Lean.Json :=
       match Noctium.Control.compile $sourceTerm $exportName with
@@ -9376,6 +9377,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     let prepared ← match Witness.prepare program exportName fullName.toString outputName with
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "typed witness compilation failed"
+    checkAsciiCircuit prepared.circuit [prepared.plan, prepared.binding]
     let (logicalOutputs, aggregateOutputs, outputNames, nominalUIntOutputs) ←
       describeOutputs program prepared
     let outputs := prepared.circuit.outputs.map fun value => (value.name, value.ty)
@@ -9440,8 +9442,6 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       unless option.getId == `checkedCircuit do
         throwErrorAt option "expected 'checkedCircuit' after 'expose'"
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
-    -- Direct program declarations already have a checked circuit. Quote it once
-    -- so proofs reduce the same value without evaluating the host compiler.
     registerWitnessCircuit name sourceName exportName.getString
       (useCheckedCircuitValue := Bool.true)
   | _ => throwUnsupportedSyntax

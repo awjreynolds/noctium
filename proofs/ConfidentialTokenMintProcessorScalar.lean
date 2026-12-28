@@ -1,7 +1,6 @@
 import Noctium.Backend.Impact
 import proofs.ConfidentialTokenMintNativeMeaning
 import proofs.ConfidentialTokenMintNativeSupply
-
 /-! An executable scalar slice of the pinned ZKIR preprocessor. Inputs and
 computed wires occupy a finite, write-once memory. Missing operands, exhausted
 input streams, invalid booleans, out-of-range operands, and duplicate outputs

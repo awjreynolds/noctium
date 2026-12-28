@@ -99,6 +99,8 @@ private def boundLike (source : Source) : Bool :=
   "constructor witness of 'Start' has no registered circuit"
 #guard refuses (initialized (some (witness .bool)) (preparedPlan .native))
   "constructor witness of 'Start' does not match its circuit"
+#guard refuses (initialized (some {witness .native with circuit := `renamed}) (preparedPlan .native))
+  "constructor witness of 'Start' does not match its circuit"
 #guard refuses {circuits := #[plain {name := "plain"}], witnesses := #[witness (.bytes 1024)]}
   ":1:1: native producer invariant: native producer resource limit exceeded"
 #guard refuses (initialized (some (witness (.bytes 1024))) (preparedPlan (.bytes 1024)))
@@ -130,11 +132,16 @@ private def changedEntry (change : Entrypoint → Entrypoint) : Source :=
 #guard refuses (named "é") outside
 #guard refuses {circuits := #[plain {name := "plain", inputs := [nativeInput]}]} outside
 #guard refuses {circuits := #[plain {name := "plain", outputs := [nativeOutput]}]} outside
-#guard refuses {circuits := #[plain {name := "plain"}], controls := #[`é]} outside
+#guard refuses {circuits := #[plain {name := "plain"}], controls := #[(`é, .null)]} outside
 #guard refuses {circuits := #[plain {name := "plain"}], witnesses := #[{witness .native with circuit := `é}]}
   outside
-#guard refuses {circuits := #[plain {name := "plain"}], witnesses := #[{witness .native with exportName := "é"}]}
-  outside
+private def exportedWitness (name : String) : Source := {
+  circuits := #[plain {name := "plain"}]
+  witnesses := #[{witness .native with
+    exportName := name
+    program := {picker .native with exports := (picker .native).exports.map ({· with name})}}]}
+#guard (resolve (exportedWitness "e")).isOk
+#guard refuses (exportedWitness "é") outside
 #guard refuses {structured with contracts := #[{vault with name := `é}]} outside
 #guard refuses (changedVault ({· with name := "é"})) outside
 #guard refuses (changedVault ({· with state := [{name := "é", kind := .cell .native}]})) outside
@@ -165,7 +172,7 @@ private def slashed : Lean.Name := .str .anonymous "a/b"
 private def slashedText : String := unsafeStem ++ slashed.toString
 
 #guard refuses {circuits := #[{name := slashed, value := .evaluated {name := "plain"}}]} slashedText
-#guard refuses {circuits := #[plain {name := "plain"}], controls := #[slashed]} slashedText
+#guard refuses {circuits := #[plain {name := "plain"}], controls := #[(slashed, .null)]} slashedText
 #guard refuses {migrations := #[(slashed, step "Step" "count")]} slashedText
 #guard refuses {structured with contracts := #[{vault with name := slashed}]} slashedText
 #guard ["a/b", "a\\b", "a..b"].all fun name =>
@@ -208,3 +215,90 @@ private def leakingEntry (entry : Entrypoint) : Entrypoint :=
 #guard refuses {circuits := #[{name := .str .anonymous "a b", value := .evaluated {name :=
       "plain"}}]}
   "name '«a b»' has a character outside ASCII; use ASCII letters, digits and '_'"
+
+private def withPlain (source : Source) : Source := {source with circuits := #[plain {name := "plain"}]}
+private def controlled (plan : Lean.Json) : Source := withPlain {controls := #[(`alias, plan)]}
+private def textual (name : String) : Lean.Json := .mkObj [("steps", .arr #[.mkObj [("name", .str name)]])]
+private def spanned (fields : List (String × Lean.Json)) : Lean.Json :=
+  .mkObj (("span", .mkObj [("file", .str "é.lean"), ("line", .num 1)]) :: fields)
+
+#guard (resolve (controlled (textual "e"))).isOk
+#guard refuses (controlled (textual "é")) outside
+#guard refuses (controlled (.mkObj [("é", .null)])) outside
+#guard refuses (controlled (.mkObj [("message", .str "é")])) outside
+#guard refuses (controlled (.mkObj [("file", .str "é")])) outside
+#guard refuses (controlled (.mkObj [("value", .str "é")])) outside
+#guard refuses (controlled (.mkObj [("binding", .str "é")])) outside
+#guard refuses (controlled (.mkObj [("binding", .str (textual "é").compress)])) outside
+#guard (resolve (controlled (.mkObj [("binding", .str (spanned []).compress)]))).isOk
+#guard (resolve (controlled (spanned [("message", .str "é")]))).isOk
+#guard refuses (controlled (spanned [("name", .str "é")])) outside
+
+private def exporting (name : String) : Source :=
+  {circuits := #[{plain {name := "plain"} with program? := some ({
+    declarations := [{id := ⟨0, 0⟩, name := "go", body := [.return none]}]
+    exports := [{name, target := ⟨0, 0⟩}]}, name)}]}
+#guard (resolve (exporting "e")).isOk
+#guard refuses (exporting "é") outside
+
+private def outputNamed (outputName : String) : SourceWitness := {witness .native with outputName}
+#guard (resolve (withPlain {witnesses := #[outputNamed "e"]})).isOk
+#guard refuses (withPlain {witnesses := #[outputNamed "é"]}) outside
+
+private def namedPlan (item : SourceWitness) : String :=
+  match Witness.prepare item.program item.exportName "pick" item.outputName with
+  | .ok prepared => prepared.plan.compress
+  | .error _ => ""
+#guard (resolve (initialized (some (outputNamed "e")) (namedPlan (outputNamed "e")))).isOk
+#guard refuses (initialized (some (outputNamed "é")) (namedPlan (outputNamed "é"))) outside
+
+private def observed (name : String) : SourceWitness :=
+  {witness .native with observation? := some (textual name).compress}
+#guard (resolve (withPlain {witnesses := #[observed "e"]})).isOk
+#guard refuses (withPlain {witnesses := #[observed "é"]}) outside
+
+private def viewed (name field : String) : Source :=
+  {circuits := #[{plain {name := "plain"} with inputViews := [{name, fields := [(field, .native)]}]}]}
+#guard (resolve (viewed "e" "e")).isOk
+#guard refuses (viewed "é" "e") outside
+#guard refuses (viewed "e" "é") outside
+
+private def labelled (value : String) (parameter : String := "seed") : Source :=
+  changedVault fun contract => {contract with
+    state := contract.state ++ [{name := "label", kind := .cell .opaqueString}]
+    constructor := some {
+      parameters := [{name := parameter, type := .scalar .native}]
+      initializers := [{state := "label", type := .opaqueString, value := .opaqueStringLiteral value}]}}
+#guard (resolve (labelled "é")).isOk
+#guard refuses (labelled "é" "é") ":1:1: invalid constructor parameter 'é'"
+
+#guard (nonAsciiName? ["\x7f"]).isNone
+
+private def withoutEntries (name : Lean.Name) (state : String) : Source := withPlain {contracts := #[{
+  name, contract := {name := "Bare", state := [{name := state, kind := .cell .native}], constructor := some {}}}]}
+#guard (resolve (withoutEntries `Bare "e")).isOk
+#guard refuses (withoutEntries `Bare "é") outside
+#guard refuses (withoutEntries `é "e") outside
+
+private def hosting (name : String) : Source := {structured with contracts := #[{vault with entries := [{
+    circuit := entryCircuit.name, exportName := "put", program := {picker .native with
+      ledger := saver.ledger
+      declarations := [{
+        id := ⟨0, 0⟩, name := "put"
+        body := [
+          .bind name (.scalar .native) (.witnessCall "pick-value" "choose" []),
+          .writeCell "saved" .native (.disclose {} (.ref name)), .return none]}]
+      exports := [{name := "put", target := ⟨0, 0⟩}]}}]}]}
+#guard (resolve (hosting "e")).isOk
+#guard refuses (hosting "é") outside
+
+private def specializing (name : String) : Source :=
+  let program : Specialization.Program := {
+    declarations := [{id := ⟨0, 0⟩, name := "go", body := [.return none]}]
+    exports := [{name, target := ⟨0, 0⟩}]}
+  let text := match Specialization.specialize program name with
+    | .ok result => (Lean.toJson result.signatureArtifact).compress
+    | .error _ => ""
+  {circuits := #[{plain {name := "plain"} with specialization? := some text}]}
+#guard (resolve (specializing "e")).isOk
+#guard refuses (specializing "é") outside

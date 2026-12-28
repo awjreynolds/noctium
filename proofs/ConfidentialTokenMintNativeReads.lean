@@ -1,7 +1,6 @@
 import Noctium.Backend.Impact
 import proofs.ConfidentialTokenMintNativeMeaning
 import proofs.ConfidentialTokenMintImpactPlan
-
 namespace OpenZeppelinPort.ConfidentialTokenMintNativeReads
 
 open Lean Noctium Noctium.Verification NativeRelation

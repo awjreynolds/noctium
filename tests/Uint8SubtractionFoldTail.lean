@@ -1,6 +1,5 @@
 import Noctium.Compile.Witness
 import Noctium.Frontend
-
 open scoped Noctium
 
 private def subtractionItemsWire : Noctium.Helpers.Wire.Codec := {

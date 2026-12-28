@@ -2,7 +2,6 @@ import Noctium.Backend.NativeExpected
 import Noctium.Frontend
 import Noctium.Disclosure
 import Noctium.Backend.NativeProducer
-
 open scoped Noctium
 open Noctium
 open Lean Noctium.Backend.Native

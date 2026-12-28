@@ -1,6 +1,5 @@
 import Noctium.Backend.Zkir
 import Noctium.Frontend
-
 open scoped Noctium
 open Noctium
 

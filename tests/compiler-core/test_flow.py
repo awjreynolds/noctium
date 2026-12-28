@@ -54,6 +54,11 @@ class CompilerFlow(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, f"{source}:5:0: error: declaration name is not a safe artifact filename: «odd/name»\n")
 
+    def test_written_name_outside_ascii(self):
+        self.compile_refused(self.source("noctium_circuit «two words» where\nend\n"),
+                             "name '«two words»' has a character outside ASCII; "
+                             "use ASCII letters, digits and '_'")
+
     def test_prior_error(self):
         self.refused("cannot export Noctium artifacts after source elaboration errors",
                      "lean", self.source('''run_cmd do
