@@ -109,7 +109,7 @@ def commonScalarType (left right : Ty) : Except String Ty := do
   else if Helpers.subtype (.scalar right) (.scalar left) then pure left
   else .error "native witness execution found incompatible scalar types"
 
-private def runtimeEquality (composites : Types.CompositeEnv) (context : EvalContext)
+def runtimeEquality (composites : Types.CompositeEnv) (context : EvalContext)
     (left right : RuntimeValue) : Except String Bool := do
   match left, right with
   | .aggregate leftType _ leftLeaves, .aggregate rightType _ rightLeaves => do

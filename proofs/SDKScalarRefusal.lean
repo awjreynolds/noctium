@@ -16,10 +16,6 @@ open SDKScalarVerification (Request)
 -- Name existing evaluator equations and the proved prefixes of the
 -- successful execution. These macros introduce no extra evaluation rules.
 open Lean in
-local macro:max "ev% " helper:ident : term =>
-  return mkIdent (mkPrivateNameCore `Noctium.Witness.Semantics (`Noctium.Witness.Semantics ++ helper.getId))
-
-open Lean in
 local macro:max "rec% " helper:ident : term =>
   return mkIdent (mkPrivateNameCore `proofs.SDKScalarRecording (`Noctium.SDKScalarRecording ++ helper.getId))
 
@@ -40,17 +36,17 @@ private theorem different (x y : Fin 256) (ne : x ≠ y) : (value x == value y) 
 
 private theorem cacheBoundary (p : Provider) (v : Fin 256)
     (answer : p cacheRequest = .value (value v)) (bad : v ≠ 1) :
-    ev% executeWitnessCall TypedWitness.scalarProgram ctx grants p "read-after-stage" "cache" []
+    Internal.executeWitnessCall TypedWitness.scalarProgram ctx grants p "read-after-stage" "cache" []
       (active caller []) =
     (.error cacheError, {(active caller []) with boundaryRejections := [.providerCallback]}) := by
-  have rejected : ev% providerReply p (rec% cacheSig) cacheRequest = .error cacheError := by
-    simp only [ev% providerReply.eq_def, answer]
+  have rejected : Internal.providerReply p (rec% cacheSig) cacheRequest = .error cacheError := by
+    simp only [Internal.providerReply.eq_def, answer]
     change (if (value v == value 1) then _ else _) = _
     rw [different v 1 bad]
     rfl
-  change ev% recordWitnessCall TypedWitness.scalarProgram ctx p "read-after-stage" "cache"
+  change Internal.recordWitnessCall TypedWitness.scalarProgram ctx p "read-after-stage" "cache"
     (rec% cacheSig) [] (active caller []) (active caller []) = _
-  simp only [ev% recordWitnessCall.eq_def, Bind.bind, ev% sourceProviderReply.eq_def,
+  simp only [Internal.recordWitnessCall.eq_def, Bind.bind, Internal.sourceProviderReply.eq_def,
     show (⟨(rec% cacheSig).name, (rec% cacheSig).operation, (rec% cacheSig).capability,
       (rec% cacheSig).privateKey, (active caller []).stagedState, []⟩ : ProviderRequest) = cacheRequest
       from rfl, rejected]
@@ -64,28 +60,28 @@ private theorem cacheBody (p : Provider) (x seed v : Fin 256)
       (.error cacheError, {(active caller []) with boundaryRejections := [.providerCallback]}) := by
   unfold runFrom caller
   rw [rec% beginStage]
-  change ev% evalBody (4096 - 1) TypedWitness.scalarProgram ctx grants p claim
+  change Internal.evalBody (4096 - 1) TypedWitness.scalarProgram ctx grants p claim
     (inputs x seed) (claim.body.drop 1) (active caller []) = _
   rw [show claim.body.drop 1 = .bind "afterStage" (.scalar (.uint 255))
     (.witnessCall "read-after-stage" "cache" []) :: claim.body.drop 2 from rfl,
-    ev% evalBody.eq_6, ev% evalTerm.eq_16, ev% evalTerms.eq_3]
+    Internal.evalBody.eq_6, Internal.evalTerm.eq_16, Internal.evalTerms.eq_3]
   simp only [Bind.bind, Pure.pure, cacheBoundary p v answer bad]
 
 private theorem equalityFalse (x y : Fin 256) (ne : x ≠ y) (s : MachineState) :
-    ev% equalityPost TypedWitness.scalarProgram.composites ctx [value x, value y] s =
+    Internal.equalityPost TypedWitness.scalarProgram.composites ctx [value x, value y] s =
       (.ok (.scalar (.bool Bool.false)), s) := by
-  have common : ev% commonScalarType (.uint 255) (.uint 255) = .ok (.uint 255) := by rfl
-  have typed : ev% runtimeEquality TypedWitness.scalarProgram.composites ctx (value x) (value y) =
+  have common : Internal.commonScalarType (.uint 255) (.uint 255) = .ok (.uint 255) := by rfl
+  have typed : Internal.runtimeEquality TypedWitness.scalarProgram.composites ctx (value x) (value y) =
       .ok Bool.false := by
     change (do
-      let ty ← ev% commonScalarType (.uint 255) (.uint 255)
-      let left ← ev% castRuntime ctx ty (value x)
-      let right ← ev% castRuntime ctx ty (value y)
+      let ty ← Internal.commonScalarType (.uint 255) (.uint 255)
+      let left ← Internal.castRuntime ctx ty (value x)
+      let right ← Internal.castRuntime ctx ty (value y)
       pure (left == right)) = _
     rw [common]
     simp only [Bind.bind, Except.bind, rec% castByte, different x y ne]
     rfl
-  simp only [ev% equalityPost.eq_def, typed, List.getElem?_cons_zero, List.getElem?_cons_succ]
+  simp only [Internal.equalityPost.eq_def, typed, List.getElem?_cons_zero, List.getElem?_cons_succ]
   rfl
 
 private def env2 (x seed answer : Fin 256) := ("first", value answer) :: env1 x seed
@@ -98,32 +94,32 @@ private theorem lookupBody (admitted : syntacticPreflight {} TypedWitness.scalar
       (.error lookupError, active caller (tape v seed)) := by
   have one : runFrom p 3 (env1 x seed) (active caller [first]) =
       runFrom p 4 (env2 x seed v) (active caller (half v seed)) := by
-    change ev% evalBody (4096 - 3) TypedWitness.scalarProgram ctx grants p claim
+    change Internal.evalBody (4096 - 3) TypedWitness.scalarProgram ctx grants p claim
       (env1 x seed) (claim.body.drop 3) (active caller [first]) = _
     rw [show claim.body.drop 3 = .bind "first" (.scalar (.uint 255)) (.call "fetch" [.ref "seed"]) ::
-      claim.body.drop 4 from rfl, ev% evalBody.eq_6]
+      claim.body.drop 4 from rfl, Internal.evalBody.eq_6]
     simp only [Bind.bind, rec% fetchCall admitted p v seed cached found 4081 [first] (env1 x seed) rfl,
-      ev% liftResult.eq_def, rec% coerce]
+      Internal.liftResult.eq_def, rec% coerce]
     rfl
   have two : runFrom p 4 (env2 x seed v) (active caller (half v seed)) =
       runFrom p 5 (env3 x seed v) (active caller (tape v seed)) := by
-    change ev% evalBody (4096 - 4) TypedWitness.scalarProgram ctx grants p claim
+    change Internal.evalBody (4096 - 4) TypedWitness.scalarProgram ctx grants p claim
       (env2 x seed v) (claim.body.drop 4) (active caller (half v seed)) = _
     rw [show claim.body.drop 4 = .bind "second" (.scalar (.uint 255)) (.call "fetch" [.ref "seed"]) ::
-      claim.body.drop 5 from rfl, ev% evalBody.eq_6]
+      claim.body.drop 5 from rfl, Internal.evalBody.eq_6]
     simp only [Bind.bind, rec% fetchCall admitted p v seed cached found 4080 (half v seed) (env2 x seed v) rfl,
-      ev% liftResult.eq_def, rec% coerce]
+      Internal.liftResult.eq_def, rec% coerce]
     rfl
   unfold runFrom caller at one two ⊢
   rw [rec% beginStage, rec% readStage p x seed cached, rec% checkStage, one, two]
-  change ev% evalBody (4096 - 5) TypedWitness.scalarProgram ctx grants p claim
+  change Internal.evalBody (4096 - 5) TypedWitness.scalarProgram ctx grants p claim
     (env3 x seed v) (claim.body.drop 5) (active caller (tape v seed)) = _
   rw [show claim.body.drop 5 = .assert (.eq (.ref "first") (.ref "expected")) ::
-    claim.body.drop 6 from rfl, ev% evalBody.eq_8, ev% evalTerm.eq_9]
-  simp only [ev% evalTerms.eq_4, ev% evalTerms.eq_3, ev% evalTerm.eq_6,
+    claim.body.drop 6 from rfl, Internal.evalBody.eq_8, Internal.evalTerm.eq_9]
+  simp only [Internal.evalTerms.eq_4, Internal.evalTerms.eq_3, Internal.evalTerm.eq_6,
     show (env3 x seed v).lookup "first" = some (value v) from rfl,
     show (env3 x seed v).lookup "expected" = some (value x) from rfl, Bind.bind, Pure.pure,
-    equalityFalse v x bad, ev% liftResult.eq_def, ev% runtimeScalar.eq_def, Except.pure]
+    equalityFalse v x bad, Internal.liftResult.eq_def, Internal.runtimeScalar.eq_def, Except.pure]
   rfl
 
 def refusal (x seed : Fin 256) (reason : String) (events : List WitnessInvocation) : RecordedInvocation :=
@@ -169,7 +165,7 @@ private theorem recordedFailure (checked : ready = Bool.true) (p : Provider) (x 
     (failed : runFrom p 0 (inputs x seed) {path := caller} =
       (.error reason, {(active caller events) with boundaryRejections := flags})) :
     record p x seed = .ok (refusal x seed reason events) := by
-  change ev% evalBody 4096 TypedWitness.scalarProgram ctx grants p (rec% claim) (inputs x seed)
+  change Internal.evalBody 4096 TypedWitness.scalarProgram ctx grants p (rec% claim) (inputs x seed)
     (rec% claim).body {path := (rec% claim).id :: []} = _ at failed
   cases ha : admitNativeReplay {} TypedWitness.scalarProgram "scalar" with
   | error e => simp [ready, ha, Except.isOk, Except.toBool] at checked
@@ -317,15 +313,15 @@ complete input map. A full five-event tape still needs all five signatures. -/
 private theorem failedTape (bindings : List WitnessCallBinding) (layout : callsOK bindings = Bool.true)
     (x seed lookup : Fin 256) (events : List WitnessInvocation)
     (shape : events = [] ∨ events = tape lookup seed) :
-    ev% replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) bindings events Bool.false =
+    Internal.replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) bindings events Bool.false =
       .ok [] := by
-  have selected : ev% selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed)
+  have selected : Internal.selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed)
       bindings events Bool.false = .ok (bindings, []) := by
     unfold callsOK at layout
     split at layout
     · rfl
     · contradiction
-  rw [ev% replayTapeInputs.eq_def]
+  rw [Internal.replayTapeInputs.eq_def]
   simp only [selected, Bind.bind, Except.bind, Bool.false_eq_true, ↓reduceIte]
   have cache : witnessSignature TypedWitness.scalarProgram "cache" = .ok (rec% cacheSig) := rfl
   have provider : witnessSignature TypedWitness.scalarProgram "lookup" = .ok (rec% lookupSig) := rfl
@@ -339,10 +335,10 @@ private theorem failedTape (bindings : List WitnessCallBinding) (layout : callsO
         event 2 [⟨0, 1⟩, ⟨0, 0⟩] "fetch-value" (lookupRequest seed) lookup,
         event 3 [⟨0, 1⟩, ⟨0, 0⟩] "read-cache" cacheRequest 1,
         event 4 [⟨0, 1⟩, ⟨0, 0⟩] "fetch-value" (lookupRequest seed) lookup] from rfl]
-      simp only [ev% validateCallTape.eq_def, List.zipIdx_cons, List.zipIdx_nil,
+      simp only [Internal.validateCallTape.eq_def, List.zipIdx_cons, List.zipIdx_nil,
         List.forIn_cons, List.forIn_nil, List.getElem?_cons_zero, List.getElem?_cons_succ,
         Nat.reduceAdd, cache, provider, Except.mapError, Bind.bind, Except.bind, event, cacheRequest,
-        lookupRequest, ev% sameInvocation.eq_def, ev% sameRuntimeValues_refl, rec% validateArgs,
+        lookupRequest, Internal.sameInvocation.eq_def, Internal.sameRuntimeValues_refl, rec% validateArgs,
         show (rec% lookupSig).result = .scalar (.uint 255) from rfl, rec% matchesByte]
       rfl
   · contradiction
@@ -354,7 +350,7 @@ def replayFailure (reason : String) (events : List WitnessInvocation) (matchesSo
 def exhausted := "typed witness replay exhausted its recorded invocation tape"
 
 private theorem emptyReplay (x seed : Fin 256) :
-    ev% evalBody 4096 (Witness.eraseProgram TypedWitness.scalarProgram) ctx grants
+    Internal.evalBody 4096 (Witness.eraseProgram TypedWitness.scalarProgram) ctx grants
       (fun _ => .failure "replay attempted to rerun a host provider")
       {claim with body := Witness.eraseStages claim.body} (inputs x seed) (Witness.eraseStages claim.body)
       {mode := .replay, path := [claim.id]} =
@@ -366,9 +362,9 @@ private theorem emptyReplay (x seed : Fin 256) :
       .bind "afterStage" (.scalar (.uint 255)) (.witnessCall "read-after-stage" "cache" []) ::
       claim.body.drop 2 from rfl]
     simp only [Witness.eraseStages]
-  rw [code, ev% evalBody.eq_7, ev% evalTerm.eq_5]
-  simp only [show ev% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte,
-    discard, Bind.bind, Pure.pure, ev% evalBody.eq_6, ev% evalTerm.eq_16, ev% evalTerms.eq_3]
+  rw [code, Internal.evalBody.eq_7, Internal.evalTerm.eq_5]
+  simp only [show Internal.canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte,
+    discard, Bind.bind, Pure.pure, Internal.evalBody.eq_6, Internal.evalTerm.eq_16, Internal.evalTerms.eq_3]
   rfl
 
 private theorem replayCases (a : NativeAdmission)
@@ -384,7 +380,7 @@ private theorem replayCases (a : NativeAdmission)
     rec% schemaOfAdmission a ha, rec% normalize, replay% identical,
     failedTape _ layout x seed lookup [] (.inl rfl),
     failedTape _ layout x seed lookup (tape lookup seed) (.inr rfl),
-    ev% entrypoint_eraseProgram, ev% entryEnvironment_eraseProgram, rec% entered,
+    Internal.entrypoint_eraseProgram, Internal.entryEnvironment_eraseProgram, rec% entered,
     rec% environment, Except.map, Bind.bind, Except.bind, Pure.pure, Except.pure, ↓reduceIte]
   refine ⟨?_, _, rfl, rfl⟩
   simp only [emptyReplay]

@@ -11,10 +11,6 @@ open SDKScalarRefusal (exhausted refusal replayFailure)
 open SDKScalarReplay (callsOK)
 
 open Lean in
-local macro:max "ev% " n:ident : term =>
-  return mkIdent (mkPrivateNameCore `Noctium.Witness.Semantics (`Noctium.Witness.Semantics ++ n.getId))
-
-open Lean in
 local macro:max "rec% " n:ident : term =>
   return mkIdent (mkPrivateNameCore `proofs.SDKScalarRecording (`Noctium.SDKScalarRecording ++ n.getId))
 
@@ -62,7 +58,7 @@ def interrupted (x seed : Fin 256) : RecordedInvocation :=
 
 private theorem selected (bindings : List WitnessCallBinding) (layout : callsOK bindings = Bool.true)
     (x seed : Fin 256) (requireComplete : _root_.Bool) :
-    ev% selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed) bindings acknowledged requireComplete =
+    Internal.selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed) bindings acknowledged requireComplete =
       .ok (bindings, []) := by
   unfold callsOK at layout
   split at layout
@@ -71,9 +67,9 @@ private theorem selected (bindings : List WitnessCallBinding) (layout : callsOK 
 
 private theorem incompleteInputs (bindings : List WitnessCallBinding)
     (layout : callsOK bindings = Bool.true) (x seed : Fin 256) :
-    ev% replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) bindings acknowledged Bool.false =
+    Internal.replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) bindings acknowledged Bool.false =
       .ok [] := by
-  rw [ev% replayTapeInputs.eq_def]
+  rw [Internal.replayTapeInputs.eq_def]
   simp only [selected _ layout, Bind.bind, Except.bind, Bool.false_eq_true, ↓reduceIte]
   unfold callsOK at layout
   split at layout
@@ -84,9 +80,9 @@ abbrev missingBindings : String := "successful source execution did not consume 
 
 private theorem completeInputsRejected (bindings : List WitnessCallBinding)
     (layout : callsOK bindings = Bool.true) (x seed : Fin 256) :
-    ev% replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) bindings acknowledged Bool.true =
+    Internal.replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) bindings acknowledged Bool.true =
       .error missingBindings := by
-  rw [ev% replayTapeInputs.eq_def]
+  rw [Internal.replayTapeInputs.eq_def]
   simp only [selected _ layout, Bind.bind, Except.bind, ↓reduceIte]
   unfold callsOK at layout
   split at layout
@@ -104,39 +100,39 @@ private theorem fetchBody : fetch.body = [
     .return (some (.witnessCall "fetch-value" "lookup" [.ref "seed"]))] := rfl
 
 private theorem fetchExhausts (seed : Fin 256) :
-    ev% evalBody (4081 + 10) erased ctx grants replayProvider fetch
+    Internal.evalBody (4081 + 10) erased ctx grants replayProvider fetch
       [("seed", value seed)] fetch.body (replayState helper 1) =
         (.error exhausted, replayState helper 2) := by
   rw [fetchBody]
-  have cache : ev% executeWitnessCall erased ctx grants replayProvider "read-cache" "cache" []
+  have cache : Internal.executeWitnessCall erased ctx grants replayProvider "read-cache" "cache" []
       (replayState helper 1) = (.ok (value 1), replayState helper 2) := rfl
-  have lookup : ev% executeWitnessCall erased ctx grants replayProvider "fetch-value" "lookup" [value seed]
+  have lookup : Internal.executeWitnessCall erased ctx grants replayProvider "fetch-value" "lookup" [value seed]
       (replayState helper 2) = (.error exhausted, replayState helper 2) := by
     have signature : witnessSignature erased "lookup" = .ok (rec% lookupSig) := rfl
-    have coerce : ev% coerceArguments erased ctx (rec% lookupSig).parameters [value seed] =
+    have coerce : Internal.coerceArguments erased ctx (rec% lookupSig).parameters [value seed] =
         .ok [value seed] := by
-      rw [ev% coerceArguments_eraseProgram_failure]
+      rw [Internal.coerceArguments_eraseProgram_failure]
       exact rec% coerceArgs seed
-    have valid : ev% validateWitnessArguments erased ctx (rec% lookupSig) [value seed] = Bool.true := by
-      rw [ev% validateWitnessArguments_eraseProgram]
+    have valid : Internal.validateWitnessArguments erased ctx (rec% lookupSig) [value seed] = Bool.true := by
+      rw [Internal.validateWitnessArguments_eraseProgram]
       exact rec% validateArgs seed
-    simp only [ev% executeWitnessCall.eq_def, signature, coerce, valid, Except.mapError, Bind.bind,
-      ev% liftResult.eq_def, ↓reduceIte]
+    simp only [Internal.executeWitnessCall.eq_def, signature, coerce, valid, Except.mapError, Bind.bind,
+      Internal.liftResult.eq_def, ↓reduceIte]
     rfl
-  have equal : ev% equalityPost erased.composites ctx
+  have equal : Internal.equalityPost erased.composites ctx
       [value 1, .scalar (.uint 255 1)] (replayState helper 2) =
       (.ok (.scalar (.bool Bool.true)), replayState helper 2) := rfl
-  simp only [ev% evalBody.eq_6, ev% evalBody.eq_5, ev% evalBody.eq_8, ev% evalTerm.eq_16,
-    ev% evalTerm.eq_6, ev% evalTerm.eq_9, ev% evalTerm.eq_5, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
-    Bind.bind, Pure.pure, cache, rec% coerce, ev% liftResult.eq_def, List.lookup_cons, beq_self_eq_true,
+  simp only [Internal.evalBody.eq_6, Internal.evalBody.eq_5, Internal.evalBody.eq_8, Internal.evalTerm.eq_16,
+    Internal.evalTerm.eq_6, Internal.evalTerm.eq_9, Internal.evalTerm.eq_5, Internal.evalTerms.eq_4, Internal.evalTerms.eq_3,
+    Bind.bind, Pure.pure, cache, rec% coerce, Internal.liftResult.eq_def, List.lookup_cons, beq_self_eq_true,
     show ("seed" == "previous") = Bool.false from rfl,
-    show ev% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte, equal,
-    ev% runtimeScalar.eq_def, Except.pure, lookup]
+    show Internal.canonicalScalar ctx (.uint 255 1) = Bool.true from rfl, ↓reduceIte, equal,
+    Internal.runtimeScalar.eq_def, Except.pure, lookup]
 
 private theorem claimExhausts (x seed : Fin 256)
     (preflight : syntacticPreflight {} TypedWitness.scalarProgram = .ok ())
     (erasedPreflight : syntacticPreflight {} erased = .ok ()) :
-    ev% evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
+    Internal.evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
       erasedClaim.body (replayState caller 0) =
         (.error exhausted, replayState caller 2) := by
   have code : erasedClaim.body =
@@ -153,19 +149,19 @@ private theorem claimExhausts (x seed : Fin 256)
       .bind "first" (.scalar (.uint 255)) (.call "fetch" [.ref "seed"]) ::
       claim.body.drop 4 from rfl]
     simp only [Witness.eraseStages]
-  have cache : ev% executeWitnessCall erased ctx grants replayProvider "read-after-stage" "cache" []
+  have cache : Internal.executeWitnessCall erased ctx grants replayProvider "read-after-stage" "cache" []
       (replayState caller 0) = (.ok (value 1), replayState caller 1) := rfl
-  have equal : ev% equalityPost erased.composites ctx
+  have equal : Internal.equalityPost erased.composites ctx
       [value 1, .scalar (.uint 255 1)] (replayState caller 1) =
       (.ok (.scalar (.bool Bool.true)), replayState caller 1) := rfl
-  have call : ev% evalTerm 4092 erased ctx grants replayProvider
+  have call : Internal.evalTerm 4092 erased ctx grants replayProvider
       claim.id.scope (("afterStage", value 1) :: inputs x seed)
       (.call "fetch" [.ref "seed"]) (replayState caller 1) =
       (.error exhausted, replayState caller 2) := by
     have target : (Helpers.resolve erased erasedClaim.id.scope "fetch"
-        [ev% resultTypeOfRuntime (value seed)]).mapError (·.message) = .ok fetch := by
+        [Internal.resultTypeOfRuntime (value seed)]).mapError (·.message) = .ok fetch := by
       change (Helpers.resolve erased claim.id.scope "fetch" [.scalar (.uint 255)]).mapError _ = _
-      have erasedResolve := ev% resolve_eraseProgram {} TypedWitness.scalarProgram
+      have erasedResolve := Internal.resolve_eraseProgram {} TypedWitness.scalarProgram
         claim.id.scope "fetch" [.scalar (.uint 255)] {} preflight erasedPreflight
       unfold Helpers.resolve at *
       rw [erasedResolve]
@@ -177,31 +173,31 @@ private theorem claimExhausts (x seed : Fin 256)
         simp only [Witness.eraseStages]
       change Except.ok {fetch with body := Witness.eraseStages fetch.body} = Except.ok fetch
       rw [body]
-    have env : ev% helperEnvironment erased ctx fetch [value seed] = .ok [("seed", value seed)] := by
-      change ev% helperEnvironment erased ctx {fetch with body := Witness.eraseStages fetch.body} [value seed] = _
-      rw [ev% helperEnvironment_eraseProgram]
+    have env : Internal.helperEnvironment erased ctx fetch [value seed] = .ok [("seed", value seed)] := by
+      change Internal.helperEnvironment erased ctx {fetch with body := Witness.eraseStages fetch.body} [value seed] = _
+      rw [Internal.helperEnvironment_eraseProgram]
       exact rec% fetchEnv seed
-    simp only [ev% evalTerm.eq_17, ev% evalTerm.eq_6, ev% evalTerms.eq_4, ev% evalTerms.eq_3,
+    simp only [Internal.evalTerm.eq_17, Internal.evalTerm.eq_6, Internal.evalTerms.eq_4, Internal.evalTerms.eq_3,
       Bind.bind, Pure.pure,
       show (("afterStage", value 1) :: inputs x seed).lookup "seed" = some (value seed) from rfl,
-      List.map_cons, List.map_nil, ev% liftResult.eq_def, target, env, ev% get.eq_def]
-    change ev% withCallPath helper (ev% evalBody (4081 + 10) erased ctx grants replayProvider
+      List.map_cons, List.map_nil, Internal.liftResult.eq_def, target, env, Internal.get.eq_def]
+    change Internal.withCallPath helper (Internal.evalBody (4081 + 10) erased ctx grants replayProvider
       fetch [("seed", value seed)] fetch.body) (replayState caller 1) = _
-    simp only [ev% withCallPath.eq_def, show {(replayState caller 1) with path := helper} =
+    simp only [Internal.withCallPath.eq_def, show {(replayState caller 1) with path := helper} =
       replayState helper 1 from rfl, fetchExhausts seed]
     rfl
-  have evaluated : ev% evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
+  have evaluated : Internal.evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
       erasedClaim.body (replayState caller 0) =
-    ev% evalBody 4095 erased ctx grants replayProvider erasedClaim (inputs x seed)
+    Internal.evalBody 4095 erased ctx grants replayProvider erasedClaim (inputs x seed)
       (erasedClaim.body.drop 1) (replayState caller 0) := by
-    rw [code, ev% evalBody.eq_7, ev% evalTerm.eq_5]
+    rw [code, Internal.evalBody.eq_7, Internal.evalTerm.eq_5]
     rfl
   rw [evaluated, code, List.drop_succ_cons, List.drop_zero]
-  simp only [Bind.bind, Pure.pure, ev% evalBody.eq_6, ev% evalTerm.eq_16, ev% evalTerms.eq_3,
-    cache, rec% coerce, ev% liftResult.eq_def, ev% evalBody.eq_8, ev% evalTerm.eq_9,
-    ev% evalTerms.eq_4, ev% evalTerm.eq_6, List.lookup_cons, beq_self_eq_true,
-    ev% evalTerm.eq_5, show ev% canonicalScalar ctx (.uint 255 1) = Bool.true from rfl,
-    ↓reduceIte, equal, ev% runtimeScalar.eq_def, Except.pure, call]
+  simp only [Bind.bind, Pure.pure, Internal.evalBody.eq_6, Internal.evalTerm.eq_16, Internal.evalTerms.eq_3,
+    cache, rec% coerce, Internal.liftResult.eq_def, Internal.evalBody.eq_8, Internal.evalTerm.eq_9,
+    Internal.evalTerms.eq_4, Internal.evalTerm.eq_6, List.lookup_cons, beq_self_eq_true,
+    Internal.evalTerm.eq_5, show Internal.canonicalScalar ctx (.uint 255 1) = Bool.true from rfl,
+    ↓reduceIte, equal, Internal.runtimeScalar.eq_def, Except.pure, call]
 
 /-- The production replay consumes the cache replies and exhausts the tape
 before receiving a lookup reply. The erased report has no inputs, staged
@@ -214,10 +210,10 @@ theorem interrupted_replay (gates : SDKScalarReplay.checked = Bool.true) (x seed
     show (ctx.modulus == Field.modulus) = Bool.true from rfl,
     show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
     rec% schemaOfAdmission a ha, rec% normalize, replay% identical,
-    incompleteInputs _ layout x seed, ev% entrypoint_eraseProgram, ev% entryEnvironment_eraseProgram,
+    incompleteInputs _ layout x seed, Internal.entrypoint_eraseProgram, Internal.entryEnvironment_eraseProgram,
     rec% entered, rec% environment, Except.map, Bind.bind, Except.bind, Pure.pure, Except.pure,
     ↓reduceIte]
-  simp only [show ev% evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
+  simp only [show Internal.evalBody 4096 erased ctx grants replayProvider erasedClaim (inputs x seed)
       erasedClaim.body {mode := .replay, tape := acknowledged, path := [claim.id]} =
       (.error exhausted, replayState caller 2) from
       claimExhausts x seed (refusal% preflight ready) erasedPreflight]

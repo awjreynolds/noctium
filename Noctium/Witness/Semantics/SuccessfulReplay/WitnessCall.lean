@@ -31,7 +31,7 @@ end Noctium.Witness.Semantics
 namespace Noctium.Witness.Semantics.Internal
 open Helpers
 
-private theorem sameRuntimeValues_refl (arguments : List RuntimeValue) :
+theorem sameRuntimeValues_refl (arguments : List RuntimeValue) :
     sameRuntimeValues arguments arguments = true := by
   induction arguments with
   | nil => rfl

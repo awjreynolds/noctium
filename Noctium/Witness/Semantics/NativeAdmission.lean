@@ -69,7 +69,7 @@ end Noctium.Witness.Semantics
 namespace Noctium.Witness.Semantics.Internal
 open Helpers
 
-private def externalInputSchema (program : Program) (entryName : String) :
+def externalInputSchema (program : Program) (entryName : String) :
     Except String (List Input) := do
   let some entry := program.exports.find? (·.name == entryName)
     | .error s!"unknown helper entrypoint '{entryName}'"

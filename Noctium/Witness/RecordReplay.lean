@@ -4,7 +4,7 @@ import Noctium.Witness.Semantics.FailedReplay.Evaluator
 namespace Noctium.Witness.Semantics.Internal
 open Helpers
 
-private theorem entrypoint_eraseProgram (program : Program) (entryName : String) :
+theorem entrypoint_eraseProgram (program : Program) (entryName : String) :
     entrypoint (Noctium.Witness.eraseProgram program) entryName =
       (entrypoint program entryName).map fun (exportItem, declaration) =>
         (exportItem, {declaration with body := Noctium.Witness.eraseStages declaration.body}) := by
@@ -20,7 +20,7 @@ private theorem entrypoint_eraseProgram (program : Program) (entryName : String)
       | none => simp [Except.map]
       | some declaration => rfl
 
-private theorem entryEnvironment_eraseProgram (program : Program) (context : EvalContext)
+theorem entryEnvironment_eraseProgram (program : Program) (context : EvalContext)
     (entryName : String) (inputs : List (String × RuntimeValue)) :
     entryEnvironment (Noctium.Witness.eraseProgram program) context entryName inputs =
       entryEnvironment program context entryName inputs := by

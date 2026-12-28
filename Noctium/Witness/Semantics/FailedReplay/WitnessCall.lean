@@ -114,7 +114,7 @@ private theorem executeWitnessCallMode_failureSim (program replayProgram : Progr
           exact ⟨{replay with cursor := replay.cursor + 1}, replayRun, finalRelation,
             frameStore, frameJournal⟩
 
-private theorem coerceArguments_eraseProgram_failure (program : Program) (context : EvalContext)
+theorem coerceArguments_eraseProgram_failure (program : Program) (context : EvalContext)
     (parameters : List WitnessParameter) (arguments : List RuntimeValue) :
     coerceArguments (Noctium.Witness.eraseProgram program) context parameters arguments =
       coerceArguments program context parameters arguments := by

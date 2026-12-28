@@ -13,7 +13,7 @@ private def resultLeafCount (program : Program) (result : ResultType) :
       let compiled ← (Types.compileType program.composites type).mapError (·.message)
       pure compiled.checked.expandedLeaves
 
-private def validateCallTape (program : Program) (context : EvalContext)
+def validateCallTape (program : Program) (context : EvalContext)
     (calls : List WitnessCallBinding) (tape : List WitnessInvocation)
     (requireComplete : Bool) : Except String Unit := do
   if tape.length > calls.length then .error "witness tape has excess invocations"
@@ -50,7 +50,7 @@ private def callLeaves (call : WitnessCallBinding) (value : RuntimeValue) :
     .error "typed witness result leaves do not bijectively bind compiler inputs"
   pure (call.inputs.zip leaves)
 
-private def bindTape (program : Program) (context : EvalContext)
+def bindTape (program : Program) (context : EvalContext)
     (calls : List WitnessCallBinding) (tape : List WitnessInvocation) :
     Except String (List (String × RuntimeValue)) := do
   validateCallTape program context calls tape true
@@ -79,7 +79,7 @@ private def inactiveResult (program : Program) (result : ResultType) :
 /-- Guards use external inputs and only the leaves of earlier static rows.
 Inactive rows supply the compiler's defaults without consuming a provider.
 A failed execution only constrains the prefix through its last recorded call. -/
-private def selectGuardedCalls (program : Program) (context : EvalContext)
+def selectGuardedCalls (program : Program) (context : EvalContext)
     (original : List (String × RuntimeValue)) (calls : List WitnessCallBinding)
     (tape : List WitnessInvocation) (requireComplete : Bool) :
     Except String (List WitnessCallBinding × List (String × RuntimeValue)) := do

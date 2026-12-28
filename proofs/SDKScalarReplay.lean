@@ -15,10 +15,6 @@ open Helpers Witness.Semantics SDKScalarRecording
 -- Refer directly to the binder internals and existing byte lemmas. The
 -- public theorem statements below use the production record/replay APIs.
 open Lean in
-local macro:max "semantics% " n:ident : term =>
-  return mkIdent (mkPrivateNameCore `Noctium.Witness.Semantics (`Noctium.Witness.Semantics ++ n.getId))
-
-open Lean in
 local macro:max "recording% " n:ident : term =>
   return mkIdent (mkPrivateNameCore `proofs.SDKScalarRecording (`Noctium.SDKScalarRecording ++ n.getId))
 
@@ -40,7 +36,7 @@ def inputsOK : List Input → _root_.Bool
   | _ => Bool.false
 
 private theorem validate (calls : List WitnessCallBinding) (layout : callsOK calls = Bool.true)
-    (x seed : Fin 256) : semantics% validateCallTape TypedWitness.scalarProgram ctx calls
+    (x seed : Fin 256) : Internal.validateCallTape TypedWitness.scalarProgram ctx calls
       (tape x seed) Bool.true = .ok () := by
   have cache : witnessSignature TypedWitness.scalarProgram "cache" = .ok (recording% cacheSig) := rfl
   have lookup : witnessSignature TypedWitness.scalarProgram "lookup" = .ok (recording% lookupSig) := rfl
@@ -52,10 +48,10 @@ private theorem validate (calls : List WitnessCallBinding) (layout : callsOK cal
       event 2 [⟨0, 1⟩, ⟨0, 0⟩] "fetch-value" (lookupRequest seed) x,
       event 3 [⟨0, 1⟩, ⟨0, 0⟩] "read-cache" cacheRequest 1,
       event 4 [⟨0, 1⟩, ⟨0, 0⟩] "fetch-value" (lookupRequest seed) x] from rfl]
-    simp only [semantics% validateCallTape.eq_def, List.zipIdx_cons, List.zipIdx_nil,
+    simp only [Internal.validateCallTape.eq_def, List.zipIdx_cons, List.zipIdx_nil,
       List.forIn_cons, List.forIn_nil, List.getElem?_cons_zero, List.getElem?_cons_succ,
       Nat.reduceAdd, cache, lookup, Except.mapError, Bind.bind, Except.bind, event, cacheRequest, lookupRequest,
-      semantics% sameInvocation.eq_def, semantics% sameRuntimeValues_refl, recording% validateArgs,
+      Internal.sameInvocation.eq_def, Internal.sameRuntimeValues_refl, recording% validateArgs,
       show (recording% lookupSig).result = .scalar (.uint 255) from rfl, recording% matchesByte]
     rfl
   · contradiction
@@ -66,28 +62,28 @@ def fresh (x : Fin 256) : List (String × RuntimeValue) :=
 
 /-- The five actual witness calls bind one value each to distinct leaves. -/
 theorem bound (calls : List WitnessCallBinding) (layout : callsOK calls = Bool.true)
-    (x seed : Fin 256) : semantics% replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) calls
+    (x seed : Fin 256) : Internal.replayTapeInputs TypedWitness.scalarProgram ctx (inputs x seed) calls
       (tape x seed) Bool.true = .ok (fresh x) := by
-  have active : semantics% selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed) calls
+  have active : Internal.selectGuardedCalls TypedWitness.scalarProgram ctx (inputs x seed) calls
       (tape x seed) Bool.true = .ok (calls, []) := by
     unfold callsOK at layout
     split at layout
     · rfl
     · contradiction
-  have complete : semantics% bindTape TypedWitness.scalarProgram ctx calls (tape x seed) =
+  have complete : Internal.bindTape TypedWitness.scalarProgram ctx calls (tape x seed) =
       .ok (fresh x) := by
-    rw [semantics% bindTape.eq_def, validate calls layout x seed]
+    rw [Internal.bindTape.eq_def, validate calls layout x seed]
     unfold callsOK at layout
     split at layout
     · rfl
     · contradiction
-  simp only [semantics% replayTapeInputs.eq_def, active, complete, Bind.bind, Except.bind, ↓reduceIte]
+  simp only [Internal.replayTapeInputs.eq_def, active, complete, Bind.bind, Except.bind, ↓reduceIte]
   rfl
 
 theorem complete (a : NativeAdmission) (layout : inputsOK a.host.circuit.inputs = Bool.true)
-    (x seed : Fin 256) : semantics% validateCompleteInputMap ctx a (inputs x seed) (fresh x) =
+    (x seed : Fin 256) : Internal.validateCompleteInputMap ctx a (inputs x seed) (fresh x) =
       .ok (inputs x seed ++ fresh x) := by
-  rw [semantics% validateCompleteInputMap.eq_def]
+  rw [Internal.validateCompleteInputMap.eq_def]
   generalize a.host.circuit.inputs = xs at *
   unfold inputsOK at layout
   split at layout
@@ -125,8 +121,8 @@ private theorem slot_map (xs : List Input) (ok : inputsOK xs = Bool.true) (x see
   · contradiction
 
 private theorem identical (x seed : Fin 256) :
-    semantics% sameRuntimeBindings (inputs x seed) (inputs x seed) = Bool.true := by
-  simp only [semantics% sameRuntimeBindings.eq_def, inputs, List.zip_cons_cons,
+    Internal.sameRuntimeBindings (inputs x seed) (inputs x seed) = Bool.true := by
+  simp only [Internal.sameRuntimeBindings.eq_def, inputs, List.zip_cons_cons,
     List.all_cons, beq_self_eq_true]
   rfl
 
@@ -142,7 +138,7 @@ private theorem admitted (a : NativeAdmission)
     show ¬ (4096 > ({} : Helpers.Limits).maxExecutionSteps) from by decide,
     recording% schemaOfAdmission a ha, recording% normalize,
     identical, observation, bound _ hc, complete a hi,
-    semantics% entrypoint_eraseProgram, semantics% entryEnvironment_eraseProgram, recording% entered,
+    Internal.entrypoint_eraseProgram, Internal.entryEnvironment_eraseProgram, recording% entered,
     recording% environment, Except.map, Bind.bind, Except.bind, Pure.pure, Except.pure, ↓reduceIte, slot_map _ hi x seed]
   exact ⟨_, rfl, rfl⟩
 
