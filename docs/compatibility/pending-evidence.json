@@ -1,5 +1,5 @@
 {
-  "sources": "5e90b2dedadacf3591425f9b3e2b22403ecdf85addf9ff2eb169f3b9b0781fe9",
+  "sources": "5998256bc3a0107fcaa1fa4a1bced371abc3bf3f3e520c2b7a62300184391fde",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2081,7 +2081,7 @@
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "9aa7f065474dcbfbc80440759b11834feb6ec2831c153301f663c7ac790a4653"
+      "digest": "166cadb974bb126ec2283f2802a913798acaf96d4a4507aad218480bb6299c45"
     },
     {
       "record": "runtime/src/localnet/codec.rs",
@@ -2108,10 +2108,22 @@
       "digest": "84a8b8612df3aa126925555750d94dc070aeaf7ea6a8fd5c7c8264d7d6d1f757"
     },
     {
+      "record": "runtime/src/localnet/metadata.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "60ba7dde5148ca94766db9e92b11cb3f86217e54c11493e5ad76e6a6670c89da"
+    },
+    {
+      "record": "runtime/src/localnet/proof_cache.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "bc1bee9e4259313ae4c1ffaa2a17f54b16b35757291caa98ac034a8b3004f41d"
+    },
+    {
       "record": "runtime/src/localnet/tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "006bc6865aa1e1f58580ee003572610b5dacaf38d301dcea9aa81097444b8f7e"
+      "digest": "8381c71cebf7dbf94118c8ab45ff92e9835858d3f26fca1c4ebe9dd933dfc3fe"
     },
     {
       "record": "runtime/src/localnet/tests/block_time.rs",
@@ -2789,7 +2801,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Retired comparison checks changed the lint inventory. Review the reduced list.",
-      "digest": "452cb9f3f98e7a70be19ee66eb790f546cfddd3f7cbdeb862b3de71c1409710a"
+      "digest": "83ba16b57e06ec866a95f2b0a39b84e48866bb42213ed053a189be22ee51ebfa"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

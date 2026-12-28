@@ -13,14 +13,16 @@ mod outcome_live_tests {
 
 use super::{
     CarriedIntent, DevelopmentFunding, ExplicitSeal, FinalizedContractLog, IntentSearch, Node,
-    PartialReplay, ProofCache, ReplayCache, ReplayTransaction, ScannedBlock, applied_copy,
-    cache_matches,
+    PartialReplay, ReplayCache, ReplayTransaction, ScannedBlock, applied_copy, cache_matches,
     codec::{hash_text, hex_bytes, native_decode},
     error::{Error, Result},
     exact_copies,
     headers::{check_observed_head, validate_finalized_tip, validate_parent},
     image::DEVELOPMENT_GENESIS,
-    journal, midnight_events, settle_scan, took_effect, variant,
+    journal,
+    metadata::{midnight_events, took_effect, variant},
+    proof_cache::ProofCache,
+    settle_scan,
 };
 use crate::{
     Db,

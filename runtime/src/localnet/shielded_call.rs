@@ -2,9 +2,10 @@
 //!
 //! The calls run first. What they staged, and nothing else, decides the shielded offer.
 use super::{
-    DevelopmentFunding, ProofCache,
+    DevelopmentFunding,
     error::{Error, Result, check},
     image::DEVELOPMENT_GENESIS,
+    proof_cache::ProofCache,
 };
 use crate::{
     client::{BoundTransaction, ShieldedFunding, SigningAdapter, Snapshot},

@@ -5,8 +5,10 @@ mod headers;
 mod image;
 #[path = "localnet_store.rs"]
 pub mod journal;
+mod metadata;
 #[cfg(test)]
 mod observation_tests;
+mod proof_cache;
 mod shielded_call;
 #[cfg(test)]
 pub(crate) mod stub_node;
@@ -30,7 +32,7 @@ use codec::{hash_text, hex_bytes, native_bytes, native_decode};
 use coin_structure::contract::ContractAddress;
 pub use error::{Error, WitnessPreparationError};
 use error::{Result, check};
-use frame_metadata::{RuntimeMetadata, RuntimeMetadataPrefixed, v16::RuntimeMetadataV16};
+use frame_metadata::{RuntimeMetadata, RuntimeMetadataPrefixed};
 use headers::{block_number, check_observed_head, validate_finalized_tip, validate_parent};
 pub use image::DEVELOPMENT_GENESIS;
 use image::DEVELOPMENT_RUNTIME;
@@ -42,11 +44,13 @@ use ledger::{
     structure::{LedgerState, SystemTransaction},
     verify::WellFormedStrictness,
 };
+pub use metadata::Metadata;
+use metadata::{field, midnight_events, phase, scale_bytes, took_effect, variant};
 use onchain_runtime::context::BlockContext;
-use parity_scale_codec::{Compact, Decode, Encode};
+use parity_scale_codec::{Compact, Decode};
+pub use proof_cache::ProofCache;
 use reqwest::blocking::Client;
-use scale_info::{PortableRegistry, TypeDef, TypeDefPrimitive};
-use scale_value::{Composite, Value as ScaleValue, ValueDef};
+use scale_value::{Value as ScaleValue, ValueDef};
 use serde_json::{Value as Json, json};
 use std::{cell::RefCell, collections::BTreeMap, io::Read, time::Duration};
 
@@ -54,65 +58,6 @@ pub struct Rpc {
     client: Client,
     endpoint: reqwest::Url,
     max_response: usize,
-}
-/// Read-only host-selected cache. The native provider checks its pinned official hashes.
-/// Synchronous mode rejects missing files and never fetches from the supplied source URL.
-pub struct ProofCache {
-    provider: base_crypto::data_provider::MidnightDataProvider,
-}
-impl ProofCache {
-    pub fn new(directory: std::path::PathBuf, parameter_source: reqwest::Url) -> Result<Self> {
-        check(
-            matches!(parameter_source.scheme(), "http" | "https"),
-            Error::Policy,
-        )?;
-        Ok(Self {
-            provider: base_crypto::data_provider::MidnightDataProvider {
-                fetch_mode: base_crypto::data_provider::FetchMode::Synchronous,
-                base_url: parameter_source,
-                output_mode: base_crypto::data_provider::OutputMode::Log,
-                expected_data: ledger::dust::DUST_EXPECTED_FILES.to_vec(),
-                dir: directory,
-            },
-        })
-    }
-    async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
-        let file = self
-            .provider
-            .get_file(path, "native cache material missing")
-            .await
-            .map_err(|_| Error::Proof)?;
-        let mut bytes = Vec::new();
-        file.take(limit as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| Error::Proof)?;
-        check(bytes.len() <= limit, Error::Limit)?;
-        Ok(bytes)
-    }
-    pub async fn dust(&self) -> Result<crate::funding::DustMaterial> {
-        let mut values = Vec::new();
-        for suffix in ["spend.prover", "spend.verifier", "spend.bzkir"] {
-            let (path, _, _) = ledger::dust::DUST_EXPECTED_FILES
-                .iter()
-                .find(|(path, _, _)| path.ends_with(suffix))
-                .ok_or(Error::Proof)?;
-            values.push(self.read(path, 16 * 1024 * 1024).await?);
-        }
-        crate::funding::DustMaterial::from_bytes(&values[0], &values[1], &values[2])
-            .map_err(|_| Error::Proof)
-    }
-    pub async fn parameters(&self, k: u8) -> Result<crate::proof::TrustedParameters> {
-        check((1..=crate::circuit_keys::MAX_K).contains(&k), Error::Proof)?;
-        let bytes = self
-            .read(
-                &base_crypto::data_provider::MidnightDataProvider::name_k(k),
-                crate::proof::TrustedParameters::MAX_BYTES,
-            )
-            .await?;
-        use sha2::Digest;
-        let digest = hex::encode(sha2::Sha256::digest(&bytes));
-        crate::proof::TrustedParameters::from_bytes(&bytes, k, &digest).map_err(|_| Error::Proof)
-    }
 }
 impl Rpc {
     pub fn new(endpoint: &str, timeout: Duration, max_response: usize) -> Result<Self> {
@@ -248,225 +193,6 @@ impl Rpc {
             return Err(Error::Metadata);
         };
         Metadata::new(metadata)
-    }
-}
-
-pub struct Metadata {
-    native: RuntimeMetadataV16,
-    pub pallet: u8,
-    pub call: u8,
-    events_type: u32,
-    fingerprint: Vec<u8>,
-}
-impl Metadata {
-    fn variants(
-        registry: &PortableRegistry,
-        id: u32,
-    ) -> Result<&scale_info::TypeDefVariant<scale_info::form::PortableForm>> {
-        let ty = registry.resolve(id).ok_or(Error::Metadata)?;
-        if let TypeDef::Variant(variants) = &ty.type_def {
-            Ok(variants)
-        } else {
-            Err(Error::Metadata)
-        }
-    }
-    fn bytes_type(registry: &PortableRegistry, id: u32, depth: usize) -> bool {
-        if depth > 8 {
-            return false;
-        }
-        let Some(ty) = registry.resolve(id) else {
-            return false;
-        };
-        match &ty.type_def {
-            TypeDef::Sequence(sequence) => registry
-                .resolve(sequence.type_param.id)
-                .is_some_and(|ty| ty.type_def == TypeDef::Primitive(TypeDefPrimitive::U8)),
-            TypeDef::Composite(composite) if composite.fields.len() == 1 => {
-                Self::bytes_type(registry, composite.fields[0].ty.id, depth + 1)
-            }
-            _ => false,
-        }
-    }
-    pub fn new(native: RuntimeMetadataV16) -> Result<Self> {
-        check(native.extrinsic.versions.contains(&4), Error::Metadata)?;
-        let pallet = native
-            .pallets
-            .iter()
-            .find(|p| p.name == "Midnight")
-            .ok_or(Error::Metadata)?;
-        let calls = Self::variants(
-            &native.types,
-            pallet.calls.as_ref().ok_or(Error::Metadata)?.ty.id,
-        )?;
-        let call = calls
-            .variants
-            .iter()
-            .find(|c| c.name == "send_mn_transaction")
-            .ok_or(Error::Metadata)?;
-        check(
-            call.fields.len() == 1
-                && call.fields[0].name.as_deref() == Some("midnight_tx")
-                && Self::bytes_type(&native.types, call.fields[0].ty.id, 0),
-            Error::Metadata,
-        )?;
-        let system = native
-            .pallets
-            .iter()
-            .find(|p| p.name == "System")
-            .ok_or(Error::Metadata)?;
-        let events = system
-            .storage
-            .as_ref()
-            .ok_or(Error::Metadata)?
-            .entries
-            .iter()
-            .find(|e| e.name == "Events")
-            .ok_or(Error::Metadata)?;
-        let frame_metadata::v14::StorageEntryType::Plain(events_type) = &events.ty else {
-            return Err(Error::Metadata);
-        };
-        use sha2::Digest;
-        let fingerprint = sha2::Sha256::digest(native.encode()).to_vec();
-        let result = Self {
-            fingerprint,
-            pallet: pallet.index,
-            call: call.index,
-            events_type: events_type.id,
-            native,
-        };
-        result.validate_events()?;
-        Ok(result)
-    }
-    fn validate_events(&self) -> Result<()> {
-        let pallet = self
-            .native
-            .pallets
-            .iter()
-            .find(|p| p.name == "Midnight")
-            .ok_or(Error::Metadata)?;
-        let events = Self::variants(
-            &self.native.types,
-            pallet.event.as_ref().ok_or(Error::Metadata)?.ty.id,
-        )?;
-        for name in [
-            "ContractCall",
-            "ContractDeploy",
-            "TxApplied",
-            "TxPartialSuccess",
-        ] {
-            check(
-                events.variants.iter().any(|v| v.name == name),
-                Error::Metadata,
-            )?;
-        }
-        Ok(())
-    }
-    pub fn extrinsic(&self, native_transaction: &[u8]) -> Result<Vec<u8>> {
-        check(
-            !native_transaction.is_empty() && native_transaction.len() <= 4 * 1024 * 1024,
-            Error::Limit,
-        )?;
-        let mut payload = vec![4, self.pallet, self.call];
-        Compact(u32::try_from(native_transaction.len()).map_err(|_| Error::Limit)?)
-            .encode_to(&mut payload);
-        payload.extend_from_slice(native_transaction);
-        let mut out = Compact(u32::try_from(payload.len()).map_err(|_| Error::Limit)?).encode();
-        out.extend(payload);
-        Ok(out)
-    }
-    pub fn events(&self, encoded: &[u8]) -> Result<scale_value::Value<u32>> {
-        check(encoded.len() <= 4 * 1024 * 1024, Error::Limit)?;
-        let mut reader = encoded;
-        let events =
-            scale_value::scale::decode_as_type(&mut reader, self.events_type, &self.native.types)
-                .map_err(|_| Error::Metadata)?;
-        check(reader.is_empty(), Error::Metadata)?;
-        Ok(events)
-    }
-    fn call_value(&self, extrinsic: &[u8]) -> Result<Option<ScaleValue<u32>>> {
-        let mut reader = extrinsic;
-        let len = Compact::<u32>::decode(&mut reader)
-            .map_err(|_| Error::Metadata)?
-            .0 as usize;
-        check(len == reader.len(), Error::Metadata)?;
-        let version = u8::decode(&mut reader).map_err(|_| Error::Metadata)?;
-        if version & 128 != 0 {
-            return Ok(None);
-        }
-        check(
-            (version == 4 || version == 5) && self.native.extrinsic.versions.contains(&version),
-            Error::Metadata,
-        )?;
-        let value = scale_value::scale::decode_as_type(
-            &mut reader,
-            self.native.extrinsic.call_ty.id,
-            &self.native.types,
-        )
-        .map_err(|_| Error::Metadata)?;
-        check(reader.is_empty(), Error::Metadata)?;
-        Ok(Some(value))
-    }
-}
-
-fn field<'a>(value: &'a ScaleValue<u32>, name: &str) -> Option<&'a ScaleValue<u32>> {
-    let fields = match &value.value {
-        ValueDef::Composite(c) => c,
-        ValueDef::Variant(v) => &v.values,
-        _ => return None,
-    };
-    if let Composite::Named(values) = fields
-        && let Some((_, value)) = values.iter().find(|(key, _)| key == name)
-    {
-        return Some(value);
-    }
-    if fields.len() == 1 {
-        field(fields.values().next()?, name)
-    } else {
-        None
-    }
-}
-fn variant(value: &ScaleValue<u32>) -> Result<(&str, &Composite<u32>)> {
-    match &value.value {
-        ValueDef::Variant(v) => Ok((&v.name, &v.values)),
-        ValueDef::Composite(c) if c.len() == 1 => {
-            variant(c.values().next().ok_or(Error::Metadata)?)
-        }
-        _ => Err(Error::Metadata),
-    }
-}
-fn scale_bytes(value: &ScaleValue<u32>) -> Result<Vec<u8>> {
-    let ValueDef::Composite(composite) = &value.value else {
-        return Err(Error::Metadata);
-    };
-    if composite.len() == 1
-        && matches!(
-            composite.values().next().map(|v| &v.value),
-            Some(ValueDef::Composite(_))
-        )
-    {
-        return scale_bytes(composite.values().next().ok_or(Error::Metadata)?);
-    }
-    composite
-        .values()
-        .map(|v| {
-            v.as_u128()
-                .and_then(|n| u8::try_from(n).ok())
-                .ok_or(Error::Metadata)
-        })
-        .collect()
-}
-fn phase(value: &ScaleValue<u32>) -> Result<u32> {
-    let (name, values) = variant(value)?;
-    match name {
-        "ApplyExtrinsic" => values
-            .values()
-            .next()
-            .and_then(ScaleValue::as_u128)
-            .and_then(|n| u32::try_from(n).ok())
-            .ok_or(Error::Metadata),
-        "Initialization" => Ok(0),
-        "Finalization" => Ok(u32::MAX),
-        _ => Err(Error::Metadata),
     }
 }
 
@@ -1674,37 +1400,6 @@ fn check_outcome_events(
         check(contract.values().all(|&count| count == 0), Error::Replay)?;
     }
     Ok(partial)
-}
-
-/// Whether the ledger applied at least the guaranteed part of an extrinsic's transaction.
-fn took_effect(events: &ScaleValue<u32>, index: usize) -> Result<bool> {
-    for event in midnight_events(events, index)? {
-        if matches!(variant(event)?.0, "TxApplied" | "TxPartialSuccess") {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// The Midnight pallet's events for one extrinsic of a block.
-fn midnight_events(events: &ScaleValue<u32>, index: usize) -> Result<Vec<&ScaleValue<u32>>> {
-    let ValueDef::Composite(rows) = &events.value else {
-        return Err(Error::Metadata);
-    };
-    let mut found = Vec::new();
-    for row in rows.values() {
-        let (phase_name, phase_fields) = variant(field(row, "phase").ok_or(Error::Metadata)?)?;
-        if phase_name != "ApplyExtrinsic"
-            || phase_fields.values().next().and_then(ScaleValue::as_u128) != Some(index as u128)
-        {
-            continue;
-        }
-        let (pallet, nested) = variant(field(row, "event").ok_or(Error::Metadata)?)?;
-        if pallet == "Midnight" {
-            found.push(nested.values().next().ok_or(Error::Metadata)?);
-        }
-    }
-    Ok(found)
 }
 
 fn cache_matches(cache: &ReplayCache, snapshot: &Snapshot) -> bool {
