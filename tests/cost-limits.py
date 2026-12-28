@@ -22,7 +22,22 @@ SET = """noctium_contract Batch where
   end
 end
 """
+INTERFACE = """noctium_interface Batch where
+  entry inspect accepts [%s] yields [answer : Native]
+end
+"""
+ROOT_LAYOUT = """open Noctium.Backend.Impact
+#eval show IO Unit from do
+  match Plan.nestRoot 3375 {} with
+  | .ok _ => pure ()
+  | .error e => throw (IO.userError e)
+  match Plan.nestRoot 3376 {} with
+  | .ok _ => pure ()
+  | .error e => throw (IO.userError e)
+"""
 PROBES = [
+    (ROOT_LAYOUT, "a contract has 3376 ledger fields; the limit is 3375"),
+    (INTERFACE % ", ".join(f"arg{i} : Native" for i in range(257)), "contract interface ABI exceeds 256 fields"),
     (CIRCUIT.format("UInt 249"), "Use UInt 248 or fewer bits"),
     (CIRCUIT.format(f"UIntRange {2**248+1}"), "Use an exclusive UIntRange bound of at most 2^248."),
     (CIRCUIT.format("Bytes 16777217"), "byte string length exceeds the maximum of 16777216"),
