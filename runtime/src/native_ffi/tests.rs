@@ -5,6 +5,10 @@ use super::client::{
     noctium_client_resume, noctium_client_service_failure, noctium_client_service_free,
     noctium_client_start, noctium_client_start_from_witness, service_reply,
 };
+use super::contract_maintenance::{
+    noctium_client_contract_maintenance_start, noctium_native_contract_maintenance_propose,
+    noctium_native_contract_maintenance_submit_prepared_checked,
+};
 #[cfg(feature = "localnet")]
 use super::contract_target::decode_bootstrap_verifier;
 use super::registry::{REGISTRY, Registry, Work, registry};
@@ -16,10 +20,6 @@ use super::status::{
     bundle_status, guard_open, noctium_native_bundle_reason,
 };
 use super::witness_target::noctium_native_witness_target_begin;
-use super::{
-    noctium_client_contract_maintenance_start, noctium_native_contract_maintenance_propose,
-    noctium_native_contract_maintenance_submit_prepared_checked,
-};
 use crate::{abi_guard::guard, artifacts};
 use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
