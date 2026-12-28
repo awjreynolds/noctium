@@ -12,7 +12,7 @@ TARGET = ROOT / "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 TARGET_PIN = "3fbf0838a7af4a60eed2ec47f8148c789ab5d3ab76f281a688ac38abe54be871"
 SOURCE_PIN = "b5467e8460df83d50a8d9cecfe96e45240a18986171389deee8303ba0e9cc936"
 # The schema-3 manifest pins each named Impact plan. ZKIR needs separate pins.
-MANIFEST_PIN = "c0e77e7d2e3a7e98d04a5e74d9ff4090ad4fc70e17f52fe061d19964ec6d09b7"
+MANIFEST_PIN = "84ab13b3af4805607a3f6b8eafc0f1725b7804919fb30984968ebfbe8540184c"
 UPDATE = "f4ffcff33cef35305142d36733966fbdbcfab7977e88e2dbc288bf5500e9d8f0"
 OPERATIONS = {
     "againRead": "9982382d4c17696b522ba8b242bbcd97bebd53af9bb7600b0f561900ed3da0e7",
@@ -26,7 +26,8 @@ PREFIX = "NOCTIUM_SOURCE_PROOF_COVERAGE "
 
 def check_rows(manifest, coverage):
     contracts = ART["named_inventory"](manifest.get("contracts"), "name", "contract")
-    require(list(contracts) == ["ModuleLedger"] and "constructor" not in contracts["ModuleLedger"]
+    require(list(contracts) == ["ModuleLedger"]
+            and contracts["ModuleLedger"].get("constructor") == {"parameters": [], "initializers": []}
             and manifest.get("circuits") == [], "unexpected contract or operation kind")
     entries = ART["named_inventory"](contracts["ModuleLedger"].get("entrypoints"), "name", "entrypoint")
     require(list(entries) == list(OPERATIONS), "wrong export order or inventory")
