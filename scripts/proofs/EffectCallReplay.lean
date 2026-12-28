@@ -129,6 +129,10 @@ run_cmd do
         unless reason == s!"{name}: {op} needs up to {size} bytes, limit {size - 1}" do
           throwError "wrong named refusal: {reason}"
 
+#guard !OpenZeppelinPort.ConfidentialTokenNative.ordered []
+  [.transientHash [.reference "%unknown"] "%h", .transientHash [.reference "%unknown"] "%h"]
+#guard !OpenZeppelinPort.ConfidentialTokenNative.ordered [] [.transientHash [] "%h"]
+
 private def withRows (json : Json) (rows : Array Json) : Except String ArtifactBytes.Bytes := do
   let changed := Json.obj ((← json.getObj?).insert "instructions" (.arr rows))
   pure (changed.pretty ++ "\n").toUTF8.data.toList
@@ -195,6 +199,9 @@ private def strayWires (wire : String) : List Json :=
     .mkObj [("op", "constrain_to_boolean"), ("val", wire)],
     .mkObj [("op", "public_input"), ("guard", wire), ("type", "Scalar<BLS12-381>"),
       ("output", "%stray")]]
+
+private def unusedHash : Json :=
+  .mkObj [("op", "transient_hash"), ("inputs", .arr #["0x01", "0x02"]), ("output", "%stray")]
 
 /-- The first input that no row holds to one bit. -/
 private def wideInput (rows : Array Json) : Option String := do
@@ -265,6 +272,9 @@ private def replay (directory : System.FilePath) (file : String) (operation : Op
   let decoded := (changed.filter fun copy => (circuitRows copy.2).isOk).length
   for (change, altered) in changed do
     if admits altered then throw (IO.userError s!"{file}: accepted {change}")
+  let hashed ← IO.ofExcept (withRows json (rows.insertIdx! (rows.size - 1) unusedHash))
+  unless (circuitRows hashed).isOk && !admits hashed do
+    throw (IO.userError s!"{file}: an unused transient hash was not read and refused")
   let merkle : StateDecl := {name := "$unused", kind := .merkleTree 4}
   for (what, state) in [("an unencodable declaration", operation.state ++ [merkle]),
       ("a repeated declaration", operation.state ++ operation.state.take 1)] do

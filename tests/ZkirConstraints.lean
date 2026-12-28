@@ -103,15 +103,17 @@ private def refused (reason : String) (row : Row String) : Bool :=
   refused s!"invalid or repeated wire '{name}'" (.add "%field" "%field" name)
 #guard refused "wrong or unknown wire '%unknown'" (.assert "%unknown")
 #guard refused "wrong or unknown wire '%bool'" (.assert "%bool")
-#guard refused "negative operand '-0x01'" (.assert "-0x01")
+#guard ["-0x01", "-0x00"].all fun value =>
+  refused s!"negative operand '{value}'" (.assert value)
 #guard refused "expected a wire, found '0x01'" (.neg "0x01" "%d")
 
 private def immediate (text : String) : List Immediate := (Immediate.read text).toOption.toList
 
 #guard ["0x00", "0x01"].all fun value =>
   (resolved (.constant "Bool" (immediate value) "%d")).map (·.2) == some ["bool"]
-#guard ["0x02", "-0x01"].all fun value =>
-  refused "a Bool constant is zero or one" (.constant "Bool" (immediate value) "%d")
+#guard refused "a Bool constant is zero or one" (.constant "Bool" (immediate "0x02") "%d")
+#guard ["-0x01", "-0x00"].all fun value =>
+  refused s!"negative operand '{value}'" (.constant "Bool" (immediate value) "%d")
 #guard [[], immediate "0x01" ++ immediate "0x01"].all fun encoding =>
   refused "a Bool constant has one field" (.constant "Bool" encoding "%d")
 #guard refused "unsupported constant type" (.constant native (immediate "0x01") "%d")
@@ -153,6 +155,7 @@ private def one : Arg := .immediate Noctium.Verification.NativeRelation.one
 #guard meaning (.select "%field" "%bool" "%bool" "%d") = some [.select field boolean boolean "%d"]
 #guard meaning (.mul "%field" "0x01" "%d") = some [.mul field one "%d"]
 #guard meaning (.equal "%field" "0x01") = some [.equal field one]
+#guard meaning (.transientHash ["%field", "0x01"] "%d") = some [.transientHash [field, one] "%d"]
 #guard meaning (.impact "0x01" ["%field", "0x00"]) = some [.impact one [field, zero]]
 #guard meaning (.digest .persistent [.bytes 32, .field] ["%field", "0x00", "0x01"] "%d") =
   some [.persistentHash [.bytes32, .field] [field, zero, one] "%d"]
@@ -165,6 +168,12 @@ private def circuit (arity : Nat) (rows : List (Row String)) : String :=
 
 #guard circuit 1 [.output ["0x01"]] == "1 rows"
 #guard circuit 0 [.assert "0x01", .output []] == "2 rows"
+private def zeroCircuits (zero : String) : List String :=
+  [circuit 1 [.output [zero]], circuit 0 [.constant "Bool" (immediate zero) "%d", .output []],
+    circuit 0 [.impact zero [], .output []]]
+
+#guard zeroCircuits "0x00" == ["1 rows", "2 rows", "2 rows"]
+#guard zeroCircuits "-0x00" == List.replicate 3 "negative operand '-0x00'"
 #guard circuit 0 [] == "missing return row"
 #guard circuit 0 [.assert "0x01"] == "missing return row"
 #guard circuit 1 [.output []] == "invalid return row"

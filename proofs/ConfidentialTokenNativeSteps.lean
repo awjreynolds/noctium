@@ -298,7 +298,8 @@ theorem covered_accepts (defined : ∀ step ∈ steps, Defines ctx w step) {rows
 /-! ### Building a witness
 
 `exec` computes every functional row once, in row order. `ordered` checks that
-each operand is defined before use and that no wire is defined twice. -/
+each operand is defined before use and that no wire is defined twice. It refuses a transient
+hash, because `exec` does not compute one. -/
 
 private def names (args : List Operand) : List String :=
   args.filterMap fun a => match a with
@@ -330,10 +331,14 @@ def inName : Constraint → List String
   | .input _ _ dst => [dst]
   | _ => []
 
+def executed : Constraint → _root_.Bool
+  | .transientHash .. => Bool.false
+  | _ => Bool.true
+
 def ordered : List String → List Constraint → _root_.Bool
   | _, [] => Bool.true
   | seen, step :: rest =>
-    (operands step).all (seen.contains ·) && decide (outNames step).Nodup &&
+    executed step && (operands step).all (seen.contains ·) && decide (outNames step).Nodup &&
       (outNames step ++ inName step).all (!seen.contains ·) &&
       ordered (outNames step ++ inName step ++ seen) rest
 
@@ -453,7 +458,7 @@ theorem exec_defines (ok : ordered seen steps = Bool.true) (w : Witness) :
       fun n mem => exec_frame _ (ordered_fresh ok.2 mem)
     have same : outputs ctx (exec ctx (step :: rest) w) step = outputs ctx w step := by
       refine (outputs_congr fun n mem => ?_).symm
-      exact exec_frame _ (ordered_fresh order (by simpa using ok.1.1.1 n mem))
+      exact exec_frame _ (ordered_fresh order (by simpa using ok.1.1.1.2 n mem))
     intro item mem
     rw [same] at mem
     have name : item.1 ∈ outNames step := outputs_names (ctx := ctx) ▸ List.mem_map_of_mem mem

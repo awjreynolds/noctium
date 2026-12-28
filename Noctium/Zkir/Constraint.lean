@@ -57,6 +57,10 @@ inductive Constraint where
 
 abbrev Resolved := List Constraint × Kinds
 
+private def unsigned (text : String) (value : Int) : Except String Scalar := do
+  ensure (!text.startsWith "-") s!"negative operand '{text}'"
+  return scalar value.toNat
+
 namespace Kinds
 
 def define (kinds : Kinds) (kind : Kind) (name : String) : Except String Kinds := do
@@ -75,8 +79,7 @@ def is (kinds : Kinds) (kind : Kind) (a : Operand) : _root_.Bool :=
 
 def field (kinds : Kinds) (a : Operand) : Except String Arg := do
   match a.value with
-  | .immediate (.ofNat n) => return .immediate (scalar n)
-  | .immediate (.negSucc _) => throw s!"negative operand '{a.text}'"
+  | .immediate value => return .immediate (← unsigned a.text value)
   | .reference _ => return .reference (← kinds.wire .field a)
 
 def fields (kinds : Kinds) (as : List Operand) : Except String (List Arg) := as.mapM kinds.field
@@ -99,8 +102,9 @@ private def hashAtom : Atom → Except String HashAtom
 private def boolConstant (type : String) (encoding : List Immediate) : Except String Arg := do
   ensure (type == "Bool") "unsupported constant type"
   let [value] := encoding | throw "a Bool constant has one field"
-  ensure (value.value == 0 || value.value == 1) "a Bool constant is zero or one"
-  return .immediate (scalar value.value.toNat)
+  let bit ← unsigned value.text value.value
+  ensure (bit == zero || bit == one) "a Bool constant is zero or one"
+  return .immediate bit
 
 private def gateRows (kind : Gate) (a b : Arg) (dst : String) : List Constraint :=
   match kind with
