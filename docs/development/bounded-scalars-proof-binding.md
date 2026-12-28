@@ -1,6 +1,6 @@
 # Offline native proof for BoundedScalars.apply
 
-> Current qualification needs evidence from R6-a4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 This check generates fresh keys and an offline proof for the
 `BoundedScalars.apply` relation on Ledger 10 and ZKIR 4.0.0-rc.2. It starts with

@@ -1,6 +1,6 @@
 # How much code stands behind a registration?
 
-> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 The [reading path](reading-path.md) follows registerWithKey. The 25 [named promises](core-promises.txt) cover 3,129 declaration lines. A reviewer following only those functions would miss the wallet, expression encoders, checking models and target selection. Budget 74,471 lines for the broader implementation review, plus the models for any proof used as evidence. This is a screening estimate for one path through a multi-operation compiler. It is neither an exact call graph nor a bound on all trusted dependencies.
 

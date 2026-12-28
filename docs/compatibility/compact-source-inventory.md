@@ -1,6 +1,6 @@
 # Pinned Compact source inventory
 
-> Current qualification needs evidence from R11. See the [pending records](pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](pending-evidence.json) names each one.
 
 This page maps the source of Compact 0.38.0 to the rows of the capability register. It checks
 declarations and documented signatures. A mapped row does not say that every form under it gives

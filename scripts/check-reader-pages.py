@@ -14,6 +14,8 @@ PICTURE = "docs/assets/compiler.svg"
 README = "README.md"
 PAGES = (README, COMPILER)
 README_WORDS = 600
+GLOSSARY = "GLOSSARY.md"
+TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
 CAPABILITIES = "docs/compatibility/native-220.json"
 LIBRARY_LIST = "tests/PublishedTheorems.lean"
 CALL_LIST = "scripts/proofs/EffectCallReplay.lean"
@@ -151,6 +153,19 @@ def readme_errors(root):
     return errors
 
 
+def version_errors(root):
+    """Refuse a ledger or ZKIR version on a first page that is not the target."""
+    target = json.loads((root / TARGET).read_text())
+    errors = []
+    for page in (README, GLOSSARY):
+        text = (root / page).read_text()
+        for name, field in (("[Ll]edger", "ledger"), ("ZKIR", "zkir")):
+            found = re.findall(rf"\b{name} (?:version )?v?(\d[\w.-]*\w|\d)", text)
+            if not found or set(found) != {target[field]}:
+                errors.append(f"{page}: {field} must be {target[field]}, not {found}")
+    return errors
+
+
 def axiom_policy_errors(root):
     errors = []
     for name in (LIBRARY_LIST, *REPLAYS.values()):
@@ -163,7 +178,7 @@ def axiom_policy_errors(root):
 def errors(root=ROOT):
     return [*(error for page in PAGES for error in declaration_errors(root, page)),
             *(error for page in PAGES for error in check_status_errors(root, page)),
-            *readme_errors(root), *compiler_errors(root), *axiom_policy_errors(root)]
+            *readme_errors(root), *version_errors(root), *compiler_errors(root), *axiom_policy_errors(root)]
 
 
 def main():

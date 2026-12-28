@@ -16,6 +16,8 @@ SOURCES = ("Noctium", "Noctium.lean", "NoctiumMain.lean", "lakefile.lean", "lake
            "lean-toolchain", "runtime/src", "runtime/Cargo.toml", "runtime/Cargo.lock", "profiles",
            "sdk/typescript/src", "sdk/node/src")
 OPEN = "needs evidence"
+TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
+NOTICE = "> Some results on this page are not confirmed for the current target,"
 
 
 def digest(data):
@@ -124,20 +126,20 @@ def references(root, page, waiting):
     return names
 
 
-def notice(page, steps):
+def notice(page):
+    target = read(ROOT / TARGET)
     link = os.path.relpath(LIST, os.path.dirname(page))
-    return (f"> Current qualification needs evidence from {', '.join(sorted(steps))}. "
-            f"See the [pending records]({link}) before using the historical results.")
+    return (f"{NOTICE} Ledger {target['ledger']} with ZKIR {target['zkir']}. They were recorded with an "
+            f"earlier compiler build or an earlier Midnight version, or still need a review. "
+            f"The [open list]({link}) names each one.")
 
 
 def check_pages(root, pages, waiting):
     for page in pages:
-        steps = {waiting[name]["step"] for name in references(root, page, waiting)}
-        if page in waiting:
-            steps.add(waiting[page]["step"])
+        open_results = page in waiting or bool(references(root, page, waiting))
         lines = (root / page).read_text().splitlines()
-        markers = [line for line in lines if line.startswith("> Current qualification needs evidence")]
-        if markers != ([notice(page, steps)] if steps else []):
+        markers = [line for line in lines if line.startswith((NOTICE, "> Current qualification"))]
+        if markers != ([notice(page)] if open_results else []):
             raise ValueError(f"{page}: missing or stale evidence notice")
 
 

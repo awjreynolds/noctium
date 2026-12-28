@@ -1,6 +1,6 @@
 # Midnight roadmap and the pinned target
 
-> Current qualification needs evidence from R11. See the [pending records](pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](pending-evidence.json) names each one.
 
 Checked on 2026-11-19 against Midnight's public roadmap and Ledger 9 release notes. On that date Noctium used Ledger 9.1.0.1 and ZKIR 3.2.1, and Midnight reported Ledger 9 on its public networks. Noctium now targets [Ledger 10 with ZKIR 4.0.0-rc.2](../guide/README.md#the-target-profile). Only the row about proofs in contracts was checked again for that target, on 2026-12-25. The development receipts apply to the local network of the earlier target. [Midnight roadmap](https://midnight.network/roadmap) · [Ledger 9 release notes](https://docs.midnight.network/relnotes/ledger-9)
 

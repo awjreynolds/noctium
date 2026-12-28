@@ -1,6 +1,6 @@
 # Hash ordered fields to a Jubjub point
 
-> Current qualification needs evidence from R4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 `hashToCurve([field1, field2, ...])` hashes an ordered list of Native fields into a typed `JubjubPoint`. The source bound is 0–1024 fields. This is the complete signature of the pinned native `hash_to_curve` instruction. It has no curve selector or byte/FAB overload.
 

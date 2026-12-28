@@ -1,6 +1,6 @@
 # Native acceptance for the fixed 220 capabilities
 
-> Current qualification needs evidence from R12, R12-list, R16-review, R5, R6-a4. See the [pending records](pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](pending-evidence.json) names each one.
 
 [Assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) · [Acceptance table](native-220.json) · [Wider release goals](GOAL.md)
 

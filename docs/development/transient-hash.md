@@ -1,6 +1,6 @@
 # Ordered Native transient hashing
 
-> Current qualification needs evidence from R16-review. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 `transientHashNativeVector([values...])` hashes an ordered list of zero through 1024 Native fields with the pinned ZKIR `transient_hash` instruction. It adds no domain, alignment, type or length operands. The native algorithm itself binds the vector length.
 

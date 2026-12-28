@@ -20,6 +20,7 @@ class ReaderPages(unittest.TestCase):
         for folder in ("Noctium", "proofs", "examples"):
             (self.root / folder).symlink_to(ROOT / folder)
         for name in {*CHECK["PAGES"], PICTURE, CHECK["LIBRARY_LIST"], CHECK["CAPABILITIES"],
+                     CHECK["GLOSSARY"], CHECK["TARGET"],
                      *CHECK["REPLAYS"].values()}:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             if not (self.root / name).exists():
@@ -114,6 +115,13 @@ class ReaderPages(unittest.TestCase):
         room = CHECK["README_WORDS"] - len(text.split())
         self.assertEqual(self.refused(README, text + "word " * room), [])
         self.assertRegex("\n".join(self.refused(README, text + "word " * (room + 1))), "601 words")
+
+    def test_every_version_on_the_first_pages(self):
+        for page in (README, CHECK["GLOSSARY"]):
+            self.refuse_each(page, r"\bLedger (\d[\w.-]*\w)", "9", "ledger must be")
+            self.refuse_each(page, r"\bZKIR (\d[\w.-]*\w)", "version 3", "zkir must be")
+        self.refuse_each(CHECK["TARGET"], r'"ledger": "([^"]+)"', "11", "ledger must be 11")
+        self.refuse_each(CHECK["TARGET"], r'"zkir": "([^"]+)"', "5", "zkir must be 5")
 
     def test_what_the_compiler_and_the_check_leave_out(self):
         for page in CHECK["PAGES"]:

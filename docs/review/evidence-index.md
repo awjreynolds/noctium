@@ -1,6 +1,6 @@
 # Evidence index
 
-> Current qualification needs evidence from R6-R6d-mint, R6-a5, R6-i4, R9d-Bounded, R9d-Pairs, R9d-Staged-upgrade, R9d-deployment. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 This index describes commit `28361bcceb9dd8cb9e77f92d4866898a8c89cb5b`. Claim IDs come from [scope](scope.md#claims-offered).
 

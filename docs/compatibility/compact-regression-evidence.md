@@ -1,6 +1,6 @@
 # Compact regression evidence audit
 
-> Current qualification needs evidence from R9b. See the [pending records](pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](pending-evidence.json) names each one.
 
 The [reviewed index](compact-regression-evidence-v1.json) maps 71 verified
 rows and 198 required evidence entries at the

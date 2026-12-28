@@ -1,6 +1,6 @@
 # BoundedScalars policy replay
 
-> Current qualification needs evidence from R16-review, R4, R6-a, R6-a1, R6-a4. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 The soundness claim needs evidence that the reader accepts the current compiler output. The statements below describe the result under the certificate premise.
 

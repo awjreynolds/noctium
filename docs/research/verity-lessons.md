@@ -1,6 +1,6 @@
 # Verity lessons for Noctium
 
-> Current qualification needs evidence from R11. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 Research snapshot: 16 November 2026. Upstream source: `lfglabs-dev/verity` at `2b63b08f1adc25631b9e45b40b6206eeda3fd934`. Every upstream source link below uses this immutable revision. Noctium is the project name. The workspace and Lean modules still use `noctium` and `Noctium` during the rename.
 

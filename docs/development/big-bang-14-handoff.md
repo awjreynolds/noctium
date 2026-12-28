@@ -1,6 +1,6 @@
 # Big Bang 14 assurance, Android and browser maintenance
 
-> Current qualification needs evidence from R7-a. See the [pending records](../compatibility/pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](../compatibility/pending-evidence.json) names each one.
 
 The composition inventory needs evidence that its readers accept current compiler output. The proof counts below describe the earlier inventory.
 

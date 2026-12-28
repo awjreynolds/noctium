@@ -85,10 +85,23 @@ class Pending(unittest.TestCase):
             page.write_text("[run](report)\n")
             with self.assertRaisesRegex(ValueError, "missing or stale evidence notice"):
                 evidence.check_pages(root, ["page.md"], waiting)
-            page.write_text(page.read_text() + evidence.notice("page.md", {"R5"}) + "\n")
+            page.write_text(page.read_text() + evidence.notice("page.md") + "\n")
             evidence.check_pages(root, ["page.md"], waiting)
             with self.assertRaisesRegex(ValueError, "missing or stale evidence notice"):
                 evidence.check_pages(root, ["page.md"], {})
+            page.write_text("[run](report)\n> Current qualification needs evidence from R5.\n"
+                            + evidence.notice("page.md") + "\n")
+            with self.assertRaisesRegex(ValueError, "missing or stale evidence notice"):
+                evidence.check_pages(root, ["page.md"], waiting)
+
+    def test_the_notice_names_the_target_and_no_internal_step(self):
+        target = evidence.read(ROOT / evidence.TARGET)
+        for page in evidence.read(ROOT / evidence.KEEP)["page"]:
+            text = (ROOT / page).read_text()
+            for line in [line for line in text.splitlines() if line.startswith(evidence.NOTICE)]:
+                with self.subTest(page):
+                    self.assertIn(f"Ledger {target['ledger']} with ZKIR {target['zkir']}.", line)
+                    self.assertNotRegex(line, r"\bR\d")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Changed criteria of the native rows
 
-> Current qualification needs evidence from R12. See the [pending records](pending-evidence.json) before using the historical results.
+> Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](pending-evidence.json) names each one.
 
 Noctium has moved from Ledger 9 to Ledger 10 with ZKIR 4.0.0-rc.2. What some rows of the [acceptance table](native-220.json) ask for has changed since Ledger 9. The causes are the move itself, the new coin design of Noctium, Compact 0.38.0 and stricter checks. This page lists each changed criterion with its reason. It compares the table with revision e8bf5b5a3, the last one for Ledger 9. A criterion that is not listed here has its old text.
 
