@@ -8,10 +8,10 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers ReuseFrame ReuseNarrow ReuseLowering ReuseCompiled
 
-open_lowering lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
+open Noctium.Backend.Zkir.Internal (lowerOpaqueBytes lowerOpaqueString lowerBytes lowerFabHashField lowerFabHashFields
   lowerBytes32VectorFields lowerNativeVectorFields rejectLowering fabHashAlignmentAtoms
   bytesAlignmentAtom lowerPersistentHash lowerAlignedDigest selectOperands encodeForeign
-  byteChunks alignedBytes32Value
+  byteChunks alignedBytes32Value)
 
 variable {layout : String → Json} {env : TypeEnv} {caps : Capabilities}
   {context : Pairs → LowerState → Prop} {start : LowerState → Prop}

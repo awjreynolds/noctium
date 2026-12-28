@@ -31,7 +31,7 @@ Add `jubjubScalarMul(a, b)`, `jubjubScalarAdd(a, b)` and `jubjubScalarNeg(a)`. F
 | `Noctium/Helpers.lean` | `CurveOp`, `operationName`, `signature`, `expressionUsesName` near line 2965 and the lowering near line 3570 |
 | `Noctium/GuardedExpression.lean`, `Noctium/Disclosure.lean` | Structural cases that keep all operand origins |
 | `Noctium/Compiler.lean`, `Noctium/NativeExpression.lean`, `Noctium/Backend/Impact.lean` | JSON tags and expression names |
-| `Noctium/Backend/Zkir.lean` | `checkConstants` near line 91. In `lowerExpr`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
+| `Noctium/Backend/Zkir/` | `checkConstants` in `Checks.lean`. In `lowerExpr` of `Expression.lean`, call `binary "mul"`, `binary "add"` or `unary "neg"` on the typed wires without an encoding. |
 | `Noctium/Backend/NativeMeaning.lean` | `normalize` cases with the new terms `mul_jubjub_scalar`, `add_jubjub_scalar` and `neg_jubjub_scalar` |
 | `Noctium/Backend/NativeProducer.lean` | Scalar branches in `mul`, `add` and `neg` with maximum `Jubjub.scalarOrder - 1` and result type `jubjubScalar`. Refuse a mixed Native, scalar or point operand. |
 | `runtime/src/lib.rs`, `runtime/src/control.rs` | `Expr` variants with serde tags, `evaluate` cases and the control operation signatures |

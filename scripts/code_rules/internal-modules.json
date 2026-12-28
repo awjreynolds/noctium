@@ -1,3 +1,45 @@
 {
-  "Noctium.Backend.Zkir": {"namespace": "Noctium.Backend.Zkir.Internal", "users": []}
+  "Noctium.Backend.Zkir": {
+    "namespace": "Noctium.Backend.Zkir.Internal",
+    "users": [
+      "Noctium.Verification.ReuseAdds",
+      "Noctium.Verification.ReuseApart",
+      "Noctium.Verification.ReuseApartCircuit",
+      "Noctium.Verification.ReuseApartInputs",
+      "Noctium.Verification.ReuseApartLedger",
+      "Noctium.Verification.ReuseApartSteps",
+      "Noctium.Verification.ReuseBounds",
+      "Noctium.Verification.ReuseBytes",
+      "Noctium.Verification.ReuseChunks",
+      "Noctium.Verification.ReuseCompiled",
+      "Noctium.Verification.ReuseDepth",
+      "Noctium.Verification.ReuseDigests",
+      "Noctium.Verification.ReuseEncode",
+      "Noctium.Verification.ReuseFrame",
+      "Noctium.Verification.ReuseHelpers",
+      "Noctium.Verification.ReuseJoins",
+      "Noctium.Verification.ReuseKeys",
+      "Noctium.Verification.ReuseLeaves",
+      "Noctium.Verification.ReuseLocal",
+      "Noctium.Verification.ReuseLowering",
+      "Noctium.Verification.ReuseMoves",
+      "Noctium.Verification.ReuseNarrow",
+      "Noctium.Verification.ReusePacking",
+      "Noctium.Verification.ReusePairs",
+      "Noctium.Verification.ReusePoints",
+      "Noctium.Verification.ReuseProgram",
+      "Noctium.Verification.ReuseRuns",
+      "Noctium.Verification.ReuseScopes",
+      "Noctium.Verification.ReuseShared",
+      "Noctium.Verification.ReuseSites",
+      "Noctium.Verification.ReuseStrip",
+      "Noctium.Verification.ReuseTrace",
+      "Noctium.Verification.ReuseVisits",
+      "Noctium.Verification.ReuseWhole",
+      "Noctium.Verification.ReuseWithin",
+      "tests.ReuseJoins",
+      "tests.ReusePacking",
+      "tests.ReuseSites"
+    ]
+  }
 }

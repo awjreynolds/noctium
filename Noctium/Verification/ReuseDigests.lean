@@ -6,12 +6,12 @@ namespace Noctium.Verification.ReuseTwin
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseReroute ReuseBounds ReuseHelpers
 
-open_lowering rejectLowering selectOperands encodeBytes32Fresh lowerPersistentHashFresh
+open Noctium.Backend.Zkir.Internal (rejectLowering selectOperands encodeBytes32Fresh lowerPersistentHashFresh
   encodeBytes32 lowerPersistentHash lowerToBytes32 bytes32Chunks lowerBytesFromChunks byteChunks
   lowerFixedBytesFromChunks encodeFixedBytes lowerAlignedDigestFresh lowerAlignedDigest
   lowerFixedByteHash lowerForeignToBytes lowerForeignFromBytes nativeTypeName lowerFromBytes32
   lowerFromBytes bytes32Alignment nativeFieldAlignment bytes32VectorAlignment
-  nativeFieldVectorAlignment assertEqual lowerForeignConstant lowerJubjubScalarFromNative
+  nativeFieldVectorAlignment assertEqual lowerForeignConstant lowerJubjubScalarFromNative)
 
 variable {layout : String → Json} {a b c a' b' c' : String} {first second : ByteOperands}
   {context : Pairs → LowerState → Prop} {start : LowerState → Prop}

@@ -9,7 +9,7 @@ namespace Noctium.Verification.ReuseRuns
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseHelpers
 
-open_lowering encodeCachedOutputs encodeFreshOutputs
+open Noctium.Backend.Zkir.Internal (encodeCachedOutputs encodeFreshOutputs)
 
 /-- Same value for every name the allocator had already handed out. -/
 def Extends (next : Nat) (before after : Values) : Prop :=

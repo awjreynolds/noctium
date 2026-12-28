@@ -121,7 +121,7 @@ uv run --project scripts/code_rules scripts/check-code-rules.py --show private-r
 
 ### Internal names of a divided module
 
-An import rule alone does not hide a helper, because Lean passes imports on: a file that imports `Noctium.Backend.Zkir` also sees the public names of every module below it. So the parts of a divided module put their shared helpers in the namespace `Internal` of that module, such as `Noctium.Backend.Zkir.Internal`. `scripts/code_rules/internal-modules.json` lists the module, its namespace and its other users. `Noctium.Backend.Zkir` is listed now, before it is divided.
+An import rule alone does not hide a helper, because Lean passes imports on: a file that imports `Noctium.Backend.Zkir` also sees the public names of every module below it. So the parts of a divided module put their shared helpers in the namespace `Internal` of that module, such as `Noctium.Backend.Zkir.Internal`. `scripts/code_rules/internal-modules.json` lists the module, its namespace and its other users. `Noctium.Backend.Zkir` is listed with the 37 `Reuse` proofs and tests that name its helpers.
 
 `internal-reach` refuses, outside the module, its folder and the listed users:
 

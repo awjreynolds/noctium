@@ -6,13 +6,13 @@ namespace Noctium.Verification.ReuseHelpers
 open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKeys ReuseTrace
   ReuseTactic
 
-open_lowering rejectLowering lowerPointCoordinates lowerPointFromCoordinatesFresh
+open Noctium.Backend.Zkir.Internal (rejectLowering lowerPointCoordinates lowerPointFromCoordinatesFresh
   lowerPointFromCoordinatesFinish lowerPointFromCoordinates lowerForeignConstant
   assertEqual assertForeignNonzero lowerForeignUnary lowerForeignBinary encodeByte
   lowerToBytes32Bytes lowerToBytes32 bytes32Chunks lowerBytesFromChunks byteChunks
   lowerFixedBytesFromChunks encodeFixedBytes lowerForeignToBytes lowerForeignFromBytes
   lowerFixedReverse lowerFixedSlice lowerFixedConcat lowerByteAtFromBytes lowerFixedByteAt
-  lowerRawFixedByteAt lowerReversedBytes32ByteAt nativeTypeName lowerFromBytes32 lowerFromBytes
+  lowerRawFixedByteAt lowerReversedBytes32ByteAt nativeTypeName lowerFromBytes32 lowerFromBytes)
 
 variable {layout : String → Json} {inputs : List String} {clean : Prop}
 

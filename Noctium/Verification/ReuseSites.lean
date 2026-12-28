@@ -16,10 +16,9 @@ open Lean Noctium.Backend Zkir ScalarLowering ReuseSemantics ReuseCache ReuseKey
 open ReuseCompiled (fabLayout fabLayouts)
 open ShippedRewrites (rewrittenRows)
 
-open_lowering lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
-  insertAlias insertByteAlias lowerBytes rejectLowering packBytes lowerFixedSlice lowerFixedConcat
-  lowerFixedByteAt lowerReversedBytes32ByteAt lowerFixedReverse encodeForeign
-  lowerJubjubScalarFromNative lowerJubjubScalarToNative
+open Zkir.Internal (lowerInputRead lowerInputRequirement lowerInputRequirements lowerInputReads
+  insertAlias lowerBytes rejectLowering packBytes lowerFixedSlice lowerFixedConcat lowerFixedByteAt
+  lowerReversedBytes32ByteAt lowerFixedReverse)
 open_native_meaning byteChunkRequirements
 
 variable {layout : String → Json}

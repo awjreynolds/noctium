@@ -20,7 +20,7 @@ def emptied : List (Name × Nat × Name) :=
 
 /-- Where the copy of a compiler constant lives. -/
 def copyName (name : Name) : Name :=
-  [`Noctium.Backend.Zkir, `Noctium.Verification.ReuseCache,
+  [`Noctium.Backend.Zkir.Internal, `Noctium.Backend.Zkir, `Noctium.Verification.ReuseCache,
     `Noctium.Verification.ReuseHelpers].foldl (init := privateToUserName name)
       (·.replacePrefix · .anonymous) |> (`Noctium.Verification.ReuseFree ++ ·)
 

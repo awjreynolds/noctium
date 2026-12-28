@@ -11,9 +11,9 @@ open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseKeys ReuseTrace Re
   ReuseRuns ReuseLeaves ReuseWhole ReuseBounds
 open Noctium (bytesChunkCount bytesChunkWidth)
 
-open_lowering byteChunks encodeFixedBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
+open Noctium.Backend.Zkir.Internal (byteChunks encodeFixedBytes lowerFixedReverse lowerFixedSlice lowerFixedConcat
   lowerForeignToBytes lowerAlignedDigest lowerPersistentHash lowerToBytes32 lowerToBytes32Bytes
-  encodeBytes32 selectOperands lowerFixedByteHash rejectLowering
+  encodeBytes32 selectOperands lowerFixedByteHash rejectLowering)
 
 /-- How long the byte strings are that these rows return. Neither rule says which
 bytes a row returns. The pinned `to_bytes` returns 33 bytes for a point on

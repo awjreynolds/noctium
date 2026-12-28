@@ -9,9 +9,9 @@ namespace Noctium.Verification.ReuseBounds
 open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseKeys ReuseTrace ReuseReroute
   ReuseCoordinates ReuseHelpers ReuseFrame ReuseRuns ReusePacking ReuseLeaves
 
-open_lowering rejectLowering lowerBytes selectOperands encodeByte lowerByteAtFromBytes
+open Noctium.Backend.Zkir.Internal (rejectLowering lowerBytes selectOperands encodeByte lowerByteAtFromBytes
   lowerFixedByteAt lowerRawFixedByteAt lowerReversedBytes32ByteAt lowerFixedSlice
-  lowerFixedConcat lowerFixedReverse encodeFixedBytes byteChunks lowerFixedBytesFromChunks
+  lowerFixedConcat lowerFixedReverse encodeFixedBytes byteChunks lowerFixedBytesFromChunks)
 
 /-- The emitted rows force `text` to read a native value below 256. -/
 inductive ByteText (rows : List Json) : String → Prop

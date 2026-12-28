@@ -9,9 +9,9 @@ namespace Noctium.Verification.ReuseLeaves
 open Lean Noctium.Backend Zkir ReuseSemantics ReuseCache ReuseKeys ReuseTrace ReuseHelpers
   ReuseRuns ReusePacking
 
-open_lowering packBytes byteChunks lowerFixedBytesFromChunks encodeFixedBytes lowerFixedSlice
+open Noctium.Backend.Zkir.Internal (packBytes byteChunks lowerFixedBytesFromChunks encodeFixedBytes lowerFixedSlice
   lowerFixedConcat lowerFixedByteAt lowerByteAtFromBytes encodeByte lowerReversedBytes32ByteAt
-  encodeCachedOutputs lowerFixedReverse lowerToBytes32 lowerToBytes32Bytes encodeBytes32
+  encodeCachedOutputs lowerFixedReverse lowerToBytes32 lowerToBytes32Bytes encodeBytes32)
 
 /-- The field holding 31 bytes from each chunk, first bytes first. -/
 def chunkValues (xs : List Nat) : List Value :=

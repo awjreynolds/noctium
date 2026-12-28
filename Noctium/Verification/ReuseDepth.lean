@@ -8,8 +8,8 @@ open Lean Noctium.Backend Zkir ReuseSemantics ReuseLeaves ReusePacking ReuseHelp
   ReuseNarrow ReuseSplice ReuseSites ReuseShipped ReuseWhole ReuseCompiled
 open ShippedRewrites (rewrittenRows)
 
-open_lowering lowerBytes lowerFixedSlice lowerFixedByteAt lowerFixedConcat lowerFixedReverse
-  lowerReversedBytes32ByteAt packBytes
+open Noctium.Backend.Zkir.Internal (lowerBytes lowerFixedSlice lowerFixedByteAt lowerFixedConcat lowerFixedReverse
+  lowerReversedBytes32ByteAt packBytes)
 
 section Forms
 
