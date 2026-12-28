@@ -3,7 +3,7 @@ import Noctium.Modules.Limits
 
 namespace Noctium.Modules
 
-open Noctium.Helpers.Specialization Internal
+open Noctium.Helpers.Specialization Noctium.Modules.Internal
 
 private abbrev TypeEnvironment := List (String × ModuleTypeValue)
 

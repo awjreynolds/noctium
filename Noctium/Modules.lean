@@ -3,7 +3,7 @@ import Noctium.Modules.Specialization
 
 namespace Noctium.Modules
 
-open Lean Internal
+open Lean Noctium.Modules.Internal
 
 /-- Expand a root, collect its visible circuits, and specialize each exact
 source program in one issue46 batch session. The caller supplies source values

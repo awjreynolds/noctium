@@ -1,4 +1,4 @@
-import Noctium.Helpers
+import Noctium.Helpers.ProgramAnalysis
 
 namespace Noctium.ComponentDisclosure
 open Noctium Noctium.Helpers

@@ -1,6 +1,41 @@
 {
-  "Noctium.Authoring": {"namespace": "Noctium.Authoring.Internal", "users": []},
-  "Noctium.Backend.Zkir": {"namespace": "Noctium.Backend.Zkir.Internal", "users": []},
-  "Noctium.Frontend.Core": {"namespace": "Noctium.Frontend.Core.Internal", "users": []},
-  "Noctium.Modules": {"namespace": "Noctium.Modules.Internal", "users": []}
+  "Noctium.Authoring": {
+    "namespace": "Noctium.Authoring.Internal",
+    "users": []
+  },
+  "Noctium.Backend.Zkir": {
+    "namespace": "Noctium.Backend.Zkir.Internal",
+    "users": []
+  },
+  "Noctium.Frontend.Core": {
+    "namespace": "Noctium.Frontend.Core.Internal",
+    "users": []
+  },
+  "Noctium.Helpers": {
+    "namespace": "Noctium.Helpers.Internal",
+    "users": [
+      "Noctium.Verification.HelperRules",
+      "Noctium.Verification.HelperSource",
+      "proofs.SDKScalarRecording",
+      "tests.CurveLeafGuards"
+    ],
+    "public": [
+      "Noctium.Helpers.Iteration",
+      "Noctium.Helpers.MerklePath",
+      "Noctium.Helpers.ParameterBindings",
+      "Noctium.Helpers.Program",
+      "Noctium.Helpers.ProgramAnalysis",
+      "Noctium.Helpers.Specialization",
+      "Noctium.Helpers.Trace",
+      "Noctium.Helpers.Wire"
+    ]
+  },
+  "Noctium.Helpers.Specialization": {
+    "namespace": "Noctium.Helpers.Specialization.Internal",
+    "users": []
+  },
+  "Noctium.Modules": {
+    "namespace": "Noctium.Modules.Internal",
+    "users": []
+  }
 }

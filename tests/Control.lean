@@ -1,4 +1,6 @@
+import Noctium.Helpers
 import Noctium.Control
+import Noctium.Helpers.Trace
 open Noctium Noctium.Helpers
 
 private def accepted (value : Except α β) : Bool := match value with | .ok _ => true | _ => false

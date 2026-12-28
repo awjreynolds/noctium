@@ -3,7 +3,7 @@ import Noctium.Modules.InstanceKey
 
 namespace Noctium.Modules
 
-open Lean Noctium.Helpers.Specialization Internal
+open Lean Noctium.Helpers.Specialization Noctium.Modules.Internal
 
 private structure ExpansionState where
   registry : Registry

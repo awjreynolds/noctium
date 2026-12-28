@@ -18,10 +18,6 @@ local macro:max "evaluator% " helper:ident : term => do
   let name := mkPrivateNameCore `Noctium.Witness.Semantics (`Noctium.Witness.Semantics ++ helper.getId)
   return mkIdent name
 
-open Lean in
-local macro:max "helper% " name:ident : term =>
-  return mkIdent (mkPrivateNameCore `Noctium.Helpers (`Noctium.Helpers ++ name.getId))
-
 def ctx : EvalContext := {modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused"}
 def grants : HostGrants := {
   providers := [
@@ -201,7 +197,7 @@ private theorem fetchEnv (seed : Fin 256) :
 
 private theorem resolveFetch (admitted : syntacticPreflight {} TypedWitness.scalarProgram = .ok ()) :
     Helpers.resolve TypedWitness.scalarProgram claim.id.scope "fetch" [.scalar (.uint 255)] = .ok fetch := by
-  obtain ⟨_, pre⟩ := helper% sourcePreflight_result_of_admitted _ _ admitted
+  obtain ⟨_, pre⟩ := Helpers.Internal.sourcePreflight_result_of_admitted _ _ admitted
   unfold Helpers.resolve Helpers.resolveWithLimits
   rw [pre]
   rfl

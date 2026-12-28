@@ -10,7 +10,7 @@ namespace Noctium.Verification.HelperRules
 
 open Helpers HelperSource HelperSymbolic
 
-open_helpers resolveUnchecked
+open Helpers.Internal (resolveUnchecked)
 
 variable {m : Type → Type} [Monad m] {S : Type} {M : Machine m S}
 

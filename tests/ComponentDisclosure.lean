@@ -1,3 +1,4 @@
+import Noctium.Helpers
 import Noctium.ComponentDisclosure
 import Noctium.Control
 open Noctium Noctium.Helpers

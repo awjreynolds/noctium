@@ -3,7 +3,7 @@ import Noctium.Modules.Limits
 
 namespace Noctium.Modules
 
-open Lean Noctium.Helpers.Specialization Internal
+open Lean Noctium.Helpers.Specialization Noctium.Modules.Internal
 
 /-- The canonical specialization identity. Arguments are ordered, normalized,
 and structural. -/

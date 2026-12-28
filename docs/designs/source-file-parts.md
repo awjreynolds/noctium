@@ -35,8 +35,16 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 **Clean ends**
 
 - `Frontend/Core.lean`: Syntax with the registries 28 to 841. Commands for helpers, witnesses and modules 9227 to the end
-- `Helpers.lean`: Program 12 to 535
+- `Helpers.lean`: done by concept, not as an end, see below
 - `Witness/Semantics.lean`: StageErasure 10 to 435. BoundaryExamples 6132 to the end
+
+**`Noctium/Helpers.lean` and `Noctium/Helpers/Specialization.lean`** (done by Night 234). [The folder's README](../../Noctium/Helpers/README.md) names each part and its subject. Every part but one has 1 to 25 KB. Imports go only to parts above in the README, except that the front file stands on top. What the code said otherwise than the plan:
+
+- *More parts.* The plan had 7 parts of up to 47 KB for `Helpers.lean`, chosen for the fewest shared names. The parts by concept are 18 and share 101 private names instead of 72. No part shares more than 23. `Specialization.lean` has 9 parts and shares 29.
+- *Result types and layouts lie below everything.* Lowering needs `subtype` and two scalar rules, not the overloads. With `ResultTypes` and `AggregateLayout` as files of their own, `LoweredValues` and `LoweringState` do not import type checking.
+- *`Trace` is no part of compilation.* Only tests use it, so only tests import it.
+- *`TermLowering` stays over the limit* with 54 KB. It is one mutual block, so no move can cut it. It needs the step by family, where a function gets the recursion as an argument.
+- *The front of `Specialization` imports `SignatureArtifact` without own use*, because `Frontend/Core.lean` reads both through it. Give `Core.lean` a direct import when it divides.
 
 ## Proposals for the other listed Lean files
 
@@ -54,7 +62,6 @@ Rust: see the three designs named in [the design](source-file-size.md#no-tight-c
 | `Noctium/Verification/ReuseNarrow.lean` | 83 | 1 (43) · 896 (40) | 9 |
 | `proofs/ConfidentialTokenNativeExpression.lean` | 73 | Next: arithmetic and curves, then Booleans and hashes | 12 |
 | `proofs/EffectCallEffects.lean` | 65 | Next: from "Changes" to the end (14) | 1 |
-| `Noctium/Helpers/Specialization.lean` | 78 | 1 (24) · 542 (42) · 1322 (12) | 12 |
 | `Noctium/Verification/GenericStateEncoding.lean` | 68 | 1 (21) · 473 (45) · 1397 (2) | 1 |
 | `proofs/ConfidentialTokenTransferLedger.lean` | 63 | 1 (35) · 732 (29) | 16 |
 | `Noctium/Backend/NativeMeaning.lean` | 61 | 1 (18) · 394 (43) | 2 |

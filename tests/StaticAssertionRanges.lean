@@ -1,4 +1,5 @@
 import Noctium.Frontend
+import Noctium.Helpers.Trace
 
 open Noctium.Helpers
 

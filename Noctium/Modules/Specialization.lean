@@ -1,9 +1,10 @@
+import Noctium.Helpers
 import Noctium.Modules.Arguments
 import Noctium.Modules.ContractPlan
 
 namespace Noctium.Modules
 
-open Lean Noctium.Helpers.Specialization Internal
+open Lean Noctium.Helpers.Specialization Noctium.Modules.Internal
 
 structure ModuleSpecializationGroup where
   sourceProgram : Name

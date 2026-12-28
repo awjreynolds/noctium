@@ -126,7 +126,7 @@ uv run --project scripts/code_rules scripts/check-code-rules.py --show private-r
 
 ### Internal names of a divided module
 
-An import rule alone does not hide a helper, because Lean passes imports on: a file that imports `Noctium.Backend.Zkir` also sees the public names of every module below it. So the parts of a divided module put their shared helpers in the namespace `Internal` of that module, such as `Noctium.Backend.Zkir.Internal`. `scripts/code_rules/internal-modules.json` lists the module, its namespace and its other users. `Noctium.Backend.Zkir` is listed now, before it is divided.
+An import rule alone does not hide a helper, because Lean passes imports on: a file that imports `Noctium.Backend.Zkir` also sees the public names of every module below it. So the parts of a divided module put their shared helpers in the namespace `Internal` of that module, such as `Noctium.Backend.Zkir.Internal`. `scripts/code_rules/internal-modules.json` lists the module, its namespace and its other users. `Noctium.Backend.Zkir` is listed now, before it is divided. A folder that also holds modules for everybody names them under `public`. Such a module may use internal names and must not declare one. Each divided folder has a `README.md` with one line for each part. `tests/test_divided_folders.py` fails when a part has no line, or when the library does not build it from `Noctium.lean`.
 
 `internal-reach` refuses, outside the module, its folder and the listed users:
 
@@ -135,7 +135,7 @@ An import rule alone does not hide a helper, because Lean passes imports on: a f
 
 It also refuses an `Internal` namespace that is not listed, and `export` of internal names everywhere, because that makes them public. A user that needs nothing internal fails as `stale-internal-user`. The first division may name its users. With `--base`, that list may only shrink afterwards.
 
-The check reads names. It does not see an internal function that a public definition, a macro or a `simp` set passes on. When two modules are divided, it does not see `open` of one of them followed by a bare `Internal.name` inside the folder of the other.
+The check reads names. It does not see an internal function that a public definition, a macro or a `simp` set passes on. A short name such as `Internal.helper` can mean every folder that the `namespace` and `open` lines of the file lead to. Each of them must admit the file, otherwise write the full name. The check does not follow where a `namespace` or an `open` ends.
 
 ## Undefined names in JavaScript and TypeScript
 

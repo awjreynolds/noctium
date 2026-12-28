@@ -3,7 +3,7 @@ import Noctium.Modules.Limits
 
 namespace Noctium.Modules
 
-open Lean Internal
+open Lean Noctium.Modules.Internal
 
 private def moduleMapKeySourceNodes : ModuleMapKey → Nat
   | .mk .. => 0

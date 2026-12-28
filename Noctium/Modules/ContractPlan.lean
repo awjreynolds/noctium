@@ -2,7 +2,7 @@ import Noctium.Modules.Operation
 
 namespace Noctium.Modules
 
-open Internal
+open Noctium.Modules.Internal
 
 structure ModuleCircuitSource where
   identity : MemberIdentity

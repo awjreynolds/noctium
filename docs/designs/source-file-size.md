@@ -24,7 +24,7 @@ Tokens are counted with OpenAI's `o200k_base`, because no Claude tokenizer runs 
 | `lowerExpr`, `Authoring.lean` 1707–3315 | 96 KB | One function per form group that takes the recursive call as an argument |
 | `execute_next`, `lib.rs` 8239–10069 | 81 KB | One method per instruction family |
 | `elabContract`, `Core.lean` 8232–9099 | 58 KB | State, entry and output phases that pass one record |
-| The mutual block of `lowerTerm`, `Helpers.lean` 3295–4195 | 54 KB | As `lowerExpr` |
+| The mutual block of `lowerTerm`, now `Helpers/TermLowering.lean` | 54 KB | As `lowerExpr` |
 
 
 ## No tight coupling
@@ -45,7 +45,7 @@ Many small files that all reach into each other are no better than one large fil
 | `Modules.lean`, 110 KB | 79 | 22 → **32**, no circle | Divided: 10 internal parts and the root, see [its page](../../Noctium/Modules/README.md). More names, but each part has one concept |
 | `Frontend/Core.lean`, 578 KB | 318 | 207 → 149 | `Syntax` and `Commands` leave now (7 names). The rest by effect family, later |
 | `Witness/Semantics.lean`, 339 KB | 242 | 127 → 105 | Both ends leave (3 names). 308 KB wait |
-| `Helpers.lean`, 267 KB | 195 | 102 → 80 | `Program` leaves (0 names). 242 KB wait |
+| `Helpers.lean`, 267 KB | 195 | 102 → 80 | Divided by concept, 18 parts, see [the list](source-file-parts.md) |
 | `Authoring.lean`, 271 KB | 147 | 122 → 101 | Wait |
 | `Backend/Zkir.lean`, 293 KB | 177 | 129 → 104 | Divide before step B3, as internal modules. See below |
 | `Compiler.lean`, 106 KB | | 21 | The printers leave as step A0a, 3 parts, by Night 205 |
@@ -119,7 +119,7 @@ The 3 names of `IR` get the prefix `Noctium.IR.`, because authors open `Noctium`
 
 - **`Core.lean`.** `elaborateEffect` calls about 45 helpers of all effect families, and each needs the entry state. Give each family (collections, coins, tokens, events, Merkle trees) one function that receives the statement and says whether it is its own. Then a family exposes one name. About half of the exposed names have a single user today and would become private. Night 208 designs the surface tree that Adam decided for. It should give each family this one entry point.
 - **`Witness/Semantics.lean`.** The proofs unfold 49 helpers of the machine. State one lemma for each machine operation and let the proofs use only those.
-- **`Authoring.lean`, `Helpers.lean`.** One large recursion uses every coercion helper. First group the helpers behind a small record of operations.
+- **`Authoring.lean`, `Helpers/TermLowering.lean`.** One large recursion uses every coercion helper. First group the helpers behind a small record of operations.
 - **`execute_next` in Rust.** One function per instruction family, as stage 2 of the `lib.rs` design says.
 
 Each is a design change with its own review. It keeps the output byte-identical too.

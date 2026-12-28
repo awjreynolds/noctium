@@ -3,7 +3,7 @@ import Noctium.Modules.Instance
 
 namespace Noctium.Modules
 
-open Lean Noctium.Helpers.Specialization Internal
+open Lean Noctium.Helpers.Specialization Noctium.Modules.Internal
 
 private def encodeNat (value : Nat) : String := "n" ++ toString value ++ ";"
 

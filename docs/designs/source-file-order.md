@@ -43,7 +43,7 @@ Steps A, W, S and B are those of `compiler-core-plan.md` on `codex/night-200`, c
 
 1. The helpers that lose `private` move to the namespace `Noctium.Backend.Zkir.Internal`. Names that are public today do not change.
 2. In the 37 files, `open_lowering a b` becomes `open Noctium.Backend.Zkir.Internal (a b)`. The list of names stays, so each file still says what it uses.
-3. The macro `open_lowering` is deleted. Its helper `openPrivate` stays while `HelperSource` and `HelperTarget` use it.
+3. The macro `open_lowering` is deleted. Its helper `openPrivate` stays while `HelperTarget` uses it.
 4. Night 205's check gets one rule with two parts. Only `Backend/Zkir.lean`, the parts themselves and the named `Reuse` files may import `Noctium.Backend.Zkir.*`, and only they may write `Zkir.Internal`. The list may only shrink.
 
 Tests for the rule: a new file that imports a part, a new file that writes the namespace, and a listed file that no longer uses it must each fail. *Risk:* `ReuseLowering` lists the cases of `lowerOpaqueBytes.mutual_induct` by number. The mutual block must move whole and in its present order. Not tried in Lean.
@@ -59,7 +59,7 @@ A finding, not a recommendation. The family is 54 library files (21,186 lines) a
 | Capability rows, `native-220`, compositions | No row cites it |
 | Core promises, review pack, registered theorems, axiom lists | No |
 | Certificates, whole-call check, compiler modules | No |
-| Library proofs outside the family | Two use only the macro helper in `ReuseAccess` (35 lines): `HelperSource`, and `HelperTarget` through it |
+| Library proofs outside the family | One uses only the macro helper in `ReuseAccess` (35 lines): `HelperTarget` |
 | Tests outside the family | One: `tests/UIntOrder.lean` runs the emitted order comparisons in the evaluator of `ReuseEvaluator` |
 | Pages | Three name its files: [assurance.md](../development/assurance.md) (4 theorems, and one open point), [zkir-optimization-readiness.md](../development/zkir-optimization-readiness.md) (a whole section), [zkir-missing-overloads.md](../development/zkir-missing-overloads.md) (work notes). `big-bang-14-handoff.md` states its result without a file name |
 | Scripts and CI | `check-reuse-theorems.sh` and `replay-reuse-evaluator.sh`, each a step in `ci.yml`. `check-module-lists.py`, `test_compositions.py` and `test_receipt_selection.py` name them |

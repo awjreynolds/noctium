@@ -2,7 +2,7 @@ import Noctium.Modules.Instance
 
 namespace Noctium.Modules
 
-open Internal
+open Noctium.Modules.Internal
 
 inductive StateInputCheck where
   | scalar (name : String) (type : Ty) (span : SourceSpan) (stateKind : String)
