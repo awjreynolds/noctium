@@ -2,28 +2,15 @@
  "abi_guard": [
   "native_ffi"
  ],
- "assembly": [
-  "unshielded_caller"
- ],
  "assembly::continuation": [
-  "assembly",
-  "assembly::prepared_callee",
-  "client",
   "proof",
   "proof::composition"
  ],
- "assembly::prepared_callee": [
-  "assembly",
-  "client"
- ],
  "client": [
-  "assembly",
   "client::outcome",
-  "funding",
   "localnet",
   "native_ffi",
-  "proof",
-  "unshielded_caller"
+  "proof"
  ],
  "client::outcome": [
   "client"
@@ -33,23 +20,14 @@
   "merkle",
   "native_ffi"
  ],
- "composition_wire": [
-  "assembly"
- ],
  "control_ffi": [
   "abi_guard",
   "native_ffi"
  ],
- "funding": [
-  "client",
-  "unshielded_caller"
- ],
  "localnet": [
   "client",
   "client::outcome",
-  "funding",
   "localnet::shielded_call",
-  "unshielded_caller",
   "witness_execution"
  ],
  "localnet::journal": [
@@ -70,9 +48,7 @@
  ],
  "native_ffi": [
   "abi_guard",
-  "assembly",
   "client",
-  "composition_wire",
   "control_ffi",
   "localnet::journal",
   "native_client",
@@ -85,7 +61,6 @@
  "native_ffi::typed_call": [
   "abi_guard",
   "assembly::continuation",
-  "client",
   "localnet",
   "native_ffi",
   "proof"
@@ -101,19 +76,15 @@
   "preparation"
  ],
  "proof": [
-  "assembly",
   "client",
   "localnet",
   "native_ffi",
   "proof::composition",
   "proof::ir_maintenance",
   "proof::maintenance_proposal",
-  "proof::staged_calls",
-  "unshielded_caller"
+  "proof::staged_calls"
  ],
  "proof::composition": [
-  "assembly",
-  "composition_wire",
   "proof"
  ],
  "proof::ir_maintenance": [
@@ -126,9 +97,6 @@
  "proof::staged_calls": [
   "collection_ffi",
   "proof"
- ],
- "unshielded_caller": [
-  "client"
  ],
  "witness_execution": [
   "client",

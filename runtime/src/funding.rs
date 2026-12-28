@@ -1,6 +1,6 @@
 //! Bounded native DUST fee construction. The host owns wallet state, keys and approval.
 #[cfg(feature = "localnet")]
-use crate::{CoinOffers, client::Snapshot};
+use crate::{CoinOffers, chain_view::Snapshot};
 use crate::{Db, proof_parameters::TrustedParameters, transaction_types::ProvedNativeIntent};
 use base_crypto::{rng::SplittableRng, time::Timestamp};
 use coin_structure::coin::TokenType;

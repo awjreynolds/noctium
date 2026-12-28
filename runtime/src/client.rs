@@ -10,18 +10,27 @@ use crate::{
     lifecycle::{Event, Lifecycle, Phase},
     proof::ProvedNativeIntent,
 };
-use coin_structure::contract::ContractAddress;
+use crate::{
+    chain_view::encode,
+    client_error::{Result, require},
+};
+pub use crate::{
+    chain_view::{
+        CallOrigin, ChainIdentity, ContractEvent, FinalizedReceipt, NetworkPolicy, Snapshot,
+    },
+    client_error::Error,
+};
 use ledger::{
     semantics::{TransactionContext, TransactionResult},
     structure::{
-        ContractAction, Intent, LedgerState, PedersenDowngradeable, ProofMarker, Signature,
-        StandardTransaction, Transaction, UnshieldedOffer,
+        ContractAction, Intent, PedersenDowngradeable, ProofMarker, Signature, StandardTransaction,
+        Transaction, UnshieldedOffer,
     },
     verify::WellFormedStrictness,
 };
-use onchain_runtime::{context::BlockContext, ops::Op};
+use onchain_runtime::ops::Op;
 use serde::{Deserialize, Serialize};
-use serialize::{Serializable, Tagged, tagged_deserialize, tagged_serialize};
+use serialize::{Serializable, tagged_deserialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use transient_crypto::commitment::Pedersen;
@@ -30,56 +39,6 @@ use zeroize::{Zeroize, Zeroizing};
 const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
 const MAX_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
 const MAX_REFERENCE_STATE: usize = 1_048_576;
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Error {
-    Policy,
-    Network,
-    Parameters,
-    Funding,
-    Approval,
-    AlteredTransaction,
-    InvalidTransaction,
-    OutsideTimeToDismiss,
-    Identity,
-    Receipt,
-    StaleReceipt,
-    Persistence,
-    State,
-    /// The contract changed after the call was proved. Load its current state and prove again.
-    StaleState,
-    /// The chain changed its ledger parameters after the call was prepared, so the gas in the call
-    /// no longer holds. Read the current parameters and prepare the call again.
-    ChainParametersChanged,
-    /// The journal answered and holds no record for the attempt.
-    NoRecord,
-    Rejected,
-    /// Another finalized transaction consumed this attempt's contract intent. The intent can never
-    /// land again, but the call may have failed there. Read the contract state before deciding.
-    IncludedElsewhere,
-    /// This exact transaction finalized and applied in full, but its block ends with another
-    /// contract state than predicted. It can never land again and commits no private write.
-    StateSuperseded,
-    /// This exact transaction finalized, but only a part of it applied, and no checkpoint receipt
-    /// describes that part. The fee and the guaranteed part took effect. It can never land again and
-    /// commits no private write.
-    FailedInPart,
-    /// An untyped relay reports that this attempt expired. The report is not final: the transaction
-    /// may still land, and a later exact receipt is accepted. The journal records nothing.
-    ReportedExpired,
-    Uncertain,
-    Deadline,
-    Cancelled,
-    CancellationAfterBroadcast,
-    StorageConflict,
-}
-
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "noctium_client_{self:?}")
-    }
-}
-impl std::error::Error for Error {}
-type Result<T> = std::result::Result<T, Error>;
 
 /// Safe classification for a rejected finalized receipt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -105,9 +64,6 @@ impl ReceiptCheckReason {
         }
     }
 }
-fn require(valid: bool, error: Error) -> Result<()> {
-    if valid { Ok(()) } else { Err(error) }
-}
 #[cfg(all(test, feature = "localnet"))]
 fn prepare_gate_error(error: Error, phase: &'static str) -> Error {
     if error == Error::InvalidTransaction {
@@ -121,11 +77,6 @@ fn prepare_gate_error(error: Error, _: &'static str) -> Error {
 }
 fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
-}
-fn encode<T: Serializable + Tagged>(value: &T) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    tagged_serialize(value, &mut out).map_err(|_| Error::InvalidTransaction)?;
-    Ok(out)
 }
 fn body<T: Serializable>(value: &T) -> Result<Vec<u8>> {
     let mut out = Vec::new();
@@ -154,92 +105,6 @@ fn journal_valid(journal: &serde_json::Value, identity: &JournalIdentity) -> Res
     )
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NetworkPolicy {
-    pub network_id: String,
-    pub genesis: String,
-    pub spec_version: u32,
-    pub transaction_version: u32,
-    pub profile: String,
-    pub max_dust: u128,
-}
-impl NetworkPolicy {
-    pub fn validate(&self) -> Result<()> {
-        require(
-            !self.network_id.is_empty()
-                && self.network_id.len() <= 128
-                && canonical_hash(&self.genesis)
-                && self.profile == crate::profile::NAME
-                && self.max_dust > 0
-                && self.spec_version > 0
-                && self.transaction_version > 0,
-            Error::Policy,
-        )
-    }
-    pub fn check(&self, observed: &ChainIdentity) -> Result<()> {
-        self.validate()?;
-        require(
-            observed.network_id == self.network_id
-                && observed.genesis == self.genesis
-                && observed.spec_version == self.spec_version
-                && observed.transaction_version == self.transaction_version
-                && observed.profile == self.profile,
-            Error::Network,
-        )
-    }
-}
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ChainIdentity {
-    pub network_id: String,
-    pub genesis: String,
-    pub spec_version: u32,
-    pub transaction_version: u32,
-    pub profile: String,
-}
-pub struct Snapshot {
-    pub chain: ChainIdentity,
-    pub finalized_hash: String,
-    pub height: u64,
-    pub state: LedgerState<Db>,
-    pub block: BlockContext,
-}
-impl Snapshot {
-    pub fn validate(&self, policy: &NetworkPolicy) -> Result<()> {
-        policy.check(&self.chain)?;
-        require(
-            canonical_hash(&self.finalized_hash) && self.state.network_id == policy.network_id,
-            Error::Network,
-        )
-    }
-}
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-pub enum ContractEvent {
-    Deploy,
-    Call,
-    /// A maintenance action. Ledger semantics report TxApplied without a contract event.
-    Maintain,
-}
-#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct FinalizedReceipt {
-    pub chain: ChainIdentity,
-    pub block_hash: String,
-    pub height: u64,
-    pub finalized_hash: String,
-    pub finalized_height: u64,
-    pub extrinsic_hash: String,
-    pub extrinsic_index: u32,
-    pub transaction_id: String,
-    pub intent_id: String,
-    pub contract_address: String,
-    pub event: ContractEvent,
-    pub contract_state: Vec<u8>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    /// Canonical states at the inclusion block, keyed by other called addresses.
-    pub secondary_states: BTreeMap<String, Vec<u8>>,
-}
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PartialReceipt {
@@ -495,26 +360,6 @@ pub(crate) struct ShieldedFunding {
     pub(crate) offers: crate::CoinOffers<transient_crypto::proofs::Proof>,
     pub(crate) chain_parameters: ledger::structure::LedgerParameters,
     pub(crate) proved_from: Vec<(coin_structure::contract::ContractAddress, Vec<u8>)>,
-}
-
-/// What a proved call was prepared from.
-pub struct CallOrigin<'a> {
-    pub states: BTreeMap<ContractAddress, Vec<u8>>,
-    pub chain_parameters: &'a ledger::structure::LedgerParameters,
-}
-
-impl<'a> CallOrigin<'a> {
-    pub fn from_snapshot(intent: &ProvedNativeIntent, state: &'a LedgerState<Db>) -> Result<Self> {
-        let mut states = BTreeMap::new();
-        for call in intent.calls() {
-            let current = state.contract.get(&call.address).ok_or(Error::StaleState)?;
-            states.insert(call.address, encode(current)?);
-        }
-        Ok(Self {
-            states,
-            chain_parameters: &state.parameters,
-        })
-    }
 }
 
 pub enum TransactionSource<'a> {
@@ -2434,8 +2279,8 @@ pub(crate) mod tests {
     use crate::refusal::refused;
     use base_crypto::{hash::HashOutput, time::Timestamp};
     use futures::executor::block_on;
-    use ledger::structure::ContractDeploy;
-    use onchain_runtime::state::ContractState;
+    use ledger::structure::{ContractDeploy, LedgerState};
+    use onchain_runtime::{context::BlockContext, state::ContractState};
     use rand::{Rng, SeedableRng, rngs::StdRng};
     use std::{
         cell::{Cell, RefCell},

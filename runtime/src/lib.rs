@@ -76,7 +76,9 @@ pub mod proof;
 mod proof_error;
 mod proof_parameters;
 // Reply constructors live in explicitly selected native host adapters.
+mod chain_view;
 pub mod client;
+mod client_error;
 pub mod control;
 pub mod control_ffi;
 #[cfg(feature = "localnet")]
