@@ -5949,15 +5949,7 @@ impl Session {
             .as_ref()
             .is_some_and(|binding| native_binding_version(binding).ok() == Some(2))
     }
-    fn ensure_native_guard_values(&mut self) -> Result<()> {
-        if self.native_guard_values.is_some() {
-            return Ok(());
-        }
-        let binding = self
-            .plan
-            .binding
-            .as_ref()
-            .ok_or_else(|| anyhow!("missing native witness binding"))?;
+    fn native_source_values(&self, binding: &Json) -> Result<BTreeMap<String, Json>> {
         let mut circuit_values = BTreeMap::new();
         for input_binding in list(binding, "inputBindings")? {
             let source_name = text(input_binding, "name")?;
@@ -5991,6 +5983,18 @@ impl Session {
                 );
             }
         }
+        Ok(circuit_values)
+    }
+    fn ensure_native_guard_values(&mut self) -> Result<()> {
+        if self.native_guard_values.is_some() {
+            return Ok(());
+        }
+        let binding = self
+            .plan
+            .binding
+            .as_ref()
+            .ok_or_else(|| anyhow!("missing native witness binding"))?;
+        let circuit_values = self.native_source_values(binding)?;
         let reservation = AggregateReservation::new(
             &self.aggregate_budget,
             json_map_materialization_charge(&circuit_values)?,
@@ -6213,39 +6217,7 @@ impl Session {
             AggregateReservation::new(&self.aggregate_budget, transient_charge)?;
         let retained_reservation = AggregateReservation::new(&self.aggregate_budget, output_bytes)?;
         let circuit_input_types = &self.plan.native_input_types;
-        let mut circuit_values = BTreeMap::new();
-        for input_binding in list(binding, "inputBindings")? {
-            let source_name = text(input_binding, "name")?;
-            let source_type = text(input_binding, "type")?;
-            let source_value = self
-                .source_inputs
-                .0
-                .get(source_name)
-                .ok_or_else(|| anyhow!("missing native source input"))?;
-            let leaves = self
-                .plan
-                .registry
-                .flatten_leaves(source_type, source_value)?;
-            let output_names = list(input_binding, "inputs")?;
-            ensure!(
-                leaves.len() == output_names.len(),
-                "native source input binding mismatch"
-            );
-            for (name, value) in output_names.iter().zip(leaves) {
-                let name = name
-                    .as_str()
-                    .ok_or_else(|| anyhow!("invalid native source input name"))?;
-                ensure!(
-                    circuit_values
-                        .insert(
-                            name.to_owned(),
-                            native_leaf(circuit_input_types, name, value)?,
-                        )
-                        .is_none(),
-                    "duplicate native circuit input value"
-                );
-            }
-        }
+        let mut circuit_values = self.native_source_values(binding)?;
         let guarded_binding = self.guarded_native_binding();
         let mut previous_record_ordinal = None;
         for record in &self.witness_records {
@@ -8364,6 +8336,82 @@ mod completed_invocation_tests {
             "entry": "main",
             "limits": {"maxSteps": 256}
         })
+    }
+
+    fn source_map_session() -> Session {
+        let mut plan = host_plan("Bool", json!({"tag":"bool","value":true}));
+        plan["types"] = serde_json::from_str::<Json>(PAIR_PLAN).unwrap()["types"].clone();
+        let parsed = Plan::parse(&plan, None).unwrap();
+        let mut session = Session::from_json(
+            plan,
+            BTreeMap::new(),
+            source_context(&parsed, &"a".repeat(64)),
+        )
+        .unwrap();
+        assert_eq!(session.advance().unwrap()["status"], "completed");
+        session.source_inputs.0.insert(
+            "pair".into(),
+            json!({
+                "kind":"struct","id":"TypedWitness.Pair","fields":[
+                    {"name":"amount","value":{"kind":"uint","maximum":"255","value":"7"}},
+                    {"name":"okay","value":{"kind":"bool","value":true}}
+                ]
+            }),
+        );
+        session.plan.mode = Some("native".into());
+        session.plan.native_relation = Some(json!({}));
+        session.plan.binding = Some(json!({
+            "schemaVersion":2,
+            "inputBindings":[{"name":"pair","type":"Aggregate:t0","inputs":["z","a"]}],
+            "circuitInputs":[{"name":"z","type":"Native"},{"name":"a","type":"Native"}]
+        }));
+        session.plan.native_input_types =
+            BTreeMap::from([("z".into(), "Native".into()), ("a".into(), "Native".into())]);
+        session.native_target_context_id = Some(1);
+        session.plan.ledger_calls.insert(
+            0,
+            super::LedgerCall {
+                ordinal: 0,
+                operation_end: 1,
+                read: None,
+            },
+        );
+        session
+    }
+
+    #[test]
+    fn native_source_maps_agree_on_binding_order_and_refusals() {
+        let mut session = source_map_session();
+        let baseline = session.aggregate_budget.used.load(Ordering::Acquire);
+        let partial = session.partial_native_inputs().unwrap();
+        let complete = session.completed_native_inputs(&json!({})).unwrap();
+        assert_eq!(partial.values, complete.values);
+        assert_eq!(
+            partial.values,
+            BTreeMap::from([("z".into(), json!("7")), ("a".into(), json!("1"))])
+        );
+        let retained = session.aggregate_budget.used.load(Ordering::Acquire);
+        let charges = partial.reservation.charge + complete.reservation.charge;
+        assert!(partial.reservation.charge > 0 && complete.reservation.charge > 0);
+        drop((partial, complete));
+        assert_eq!(
+            session.aggregate_budget.used.load(Ordering::Acquire),
+            retained - charges
+        );
+        assert!(retained - charges > baseline);
+        session.clear_native_guard_values();
+        for (names, reason) in [
+            (json!(["z", "z"]), "duplicate native circuit input value"),
+            (json!(["z"]), "native source input binding mismatch"),
+        ] {
+            session.plan.binding.as_mut().unwrap()["inputBindings"][0]["inputs"] = names;
+            refused(session.partial_native_inputs(), reason);
+            refused(session.completed_native_inputs(&json!({})), reason);
+            assert_eq!(
+                session.aggregate_budget.used.load(Ordering::Acquire),
+                baseline
+            );
+        }
     }
 
     fn run_host_plan(plan: Json) -> Json {
