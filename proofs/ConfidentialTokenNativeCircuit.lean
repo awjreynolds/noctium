@@ -5,10 +5,11 @@ wires exactly when the source circuit accepts the same typed inputs. -/
 namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian)
+open Zkir (Constraint Witness ValidDigest)
+open Zkir.Constraint (Holds)
 open ConfidentialTokenMintCreditCompleteness (high low)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv}
 
 private theorem forIn_iff {α : Type} {items : List α} {P : α → Prop}
@@ -35,7 +36,7 @@ private theorem bind_iff {α : Type} {r : Except String PUnit} {f : PUnit → Ex
 /-- The typed value of one circuit input. -/
 def Typed (ctx : EvalContext) (env : EvalEnv) (input : Input) : Prop :=
   ∃ v, (env.lookup input.name).bind (·.as input.ty) = some v ∧
-    (mint_semantics_helper% canonical) ctx input.ty v = Bool.true
+    Noctium.canonical ctx input.ty v = Bool.true
 
 theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made ↔
     c.validate (evaluationCapabilities ctx) = .ok () ∧
@@ -56,7 +57,7 @@ theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made �
   have typed : (forIn c.inputs PUnit.unit fun input (_ : PUnit) => do
       let some raw := env.lookup input.name | throw s!"missing input '{input.name}'"
       let some value := raw.as input.ty | throw s!"input type mismatch for '{input.name}'"
-      if !(mint_semantics_helper% canonical) ctx input.ty value then
+      if !Noctium.canonical ctx input.ty value then
         throw s!"noncanonical input '{input.name}'"
       pure (ForInStep.yield PUnit.unit)) = (.ok ⟨⟩ : Except String PUnit) ↔
         ∀ input ∈ c.inputs, Typed ctx env input := by
@@ -69,7 +70,7 @@ theorem circuit_iff {c : Circuit} {made : EvalEnv} : c.run ctx env = .ok made �
       cases raw.as input.ty with
       | none => exact .inr ⟨by simp, _, rfl⟩
       | some value =>
-        cases fine : (mint_semantics_helper% canonical) ctx input.ty value
+        cases fine : Noctium.canonical ctx input.ty value
         · refine .inr ⟨?_, _, by simp only [fine]; rfl⟩
           rintro ⟨v, eq, good⟩
           cases eq
@@ -220,7 +221,7 @@ theorem constraints_sound (modulus : ctx.modulus = Field.modulus)
     obtain ⟨_, asserted, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     obtain ⟨q, tail, compiled⟩ := Option.bind_eq_some_iff.mp compiled
     cases compiled
-    have asserted : instr (.assert a) ∈ steps := by simpa [guard] using asserted
+    have asserted : Constraint.assert a ∈ steps := by simpa [guard] using asserted
     obtain ⟨v, value, is, fine⟩ := locate_sound (hash := hash) modulus defined located bound
       (tried.imp id fun ⟨law, ran⟩ => ⟨law, by
         unfold runConstraints at ran
@@ -306,14 +307,14 @@ abbrev returnValues (ctx : EvalContext) (env : EvalEnv) (outs : List Output) :
     Except String EvalEnv :=
   outs.mapM fun out => do
     let value ← out.value.eval ctx env
-    if !(mint_semantics_helper% canonical) ctx out.ty value then
+    if !Noctium.canonical ctx out.ty value then
       throw s!"noncanonical entrypoint return '{out.name}'"
     pure (out.name, Value.pack out.ty value)
 
 /-- The published operands hold the fields of a located value. -/
 private theorem wires_return (defined : ∀ step ∈ steps, Defines ctx w step) {ty : Ty} {rep : Rep}
     {v : ty.Denote} (kind : hosted ty = Bool.true) (is : rep.Is ctx w ty v)
-    {here : List Operand} {halves : List Step}
+    {here : List Operand} {halves : List Constraint}
     (found : returnWires steps rep = some (here, halves)) :
     here.map (·.read w.native) = returnFields (Value.pack ty v) ∧
       ∀ step ∈ halves, Holds ctx hash w step := by
@@ -375,7 +376,7 @@ theorem returns_sound (modulus : ctx.modulus = Field.modulus)
         | error _ =>
           unfold returnValues at later
           rw [value, later] at ran
-          cases good : (mint_semantics_helper% canonical) ctx out.ty v <;>
+          cases good : Noctium.canonical ctx out.ty v <;>
             simp [good, Bind.bind, Except.bind, pure, Except.pure] at ran
         | ok rest => exact ⟨v, rest, rfl, rfl⟩
     obtain ⟨v, value, is, fine⟩ := locate_sound (hash := hash) modulus defined located bound

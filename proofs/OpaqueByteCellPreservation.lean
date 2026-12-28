@@ -36,18 +36,18 @@ def sourceWriteState (source : LedgerState) (name : String) (bytes : List Nat) :
   {source with cells := updateAssoc name (.opaqueBytes bytes) source.cells}
 
 private theorem opaqueValue_as (ctx : EvalContext) (bytes : List Nat)
-    (canonical : SourceEffects.canonicalValue ctx .opaqueBytes bytes = Bool.true) :
+    (canonical : Noctium.canonical ctx .opaqueBytes bytes = Bool.true) :
     (Value.opaqueBytes bytes).as .opaqueBytes = some bytes := by
-  change (if SourceEffects.canonicalValue ctx .opaqueBytes bytes then some bytes else none) = _
+  change (if Noctium.canonical ctx .opaqueBytes bytes then some bytes else none) = _
   simp [canonical]
 
 private theorem opaqueRef_eval (ctx : EvalContext) (env : EvalEnv) (name : String)
-    (bytes : List Nat) (canonical : SourceEffects.canonicalValue ctx .opaqueBytes bytes = Bool.true)
+    (bytes : List Nat) (canonical : Noctium.canonical ctx .opaqueBytes bytes = Bool.true)
     (lookup : env.lookup name = some (.opaqueBytes bytes)) :
     (Expr.ref name : Expr .opaqueBytes).eval ctx env = .ok bytes := by
   rw [Expr.eval, lookup]
   simp only [opaqueValue_as ctx bytes canonical, canonical_eq]
-  unfold SourceEffects.canonicalValue at canonical
+  unfold Noctium.canonical at canonical
   simp only [canonical]
   rfl
 
@@ -57,7 +57,7 @@ theorem source_write_cell (ctx : EvalContext) (env : EvalEnv) (source : LedgerSt
     (name inputName : String) (old bytes : List Nat) (projection : Projection)
     (encoding : CellEncoding ctx bytes projection)
     (present : source.cells.lookup name = some (.opaqueBytes old))
-    (oldCanonical : SourceEffects.canonicalValue ctx .opaqueBytes old = Bool.true)
+    (oldCanonical : Noctium.canonical ctx .opaqueBytes old = Bool.true)
     (input : env.lookup inputName = some (.opaqueBytes bytes)) :
     runEffectsWithEnv ctx [.writeCell name .opaqueBytes (.ref inputName)] env source =
       .ok (env, sourceWriteState source name bytes) := by
@@ -84,14 +84,14 @@ theorem source_read_cell (ctx : EvalContext) (env : EvalEnv) (source : LedgerSta
       .ok ((destination, .opaqueBytes bytes) :: env, source) := by
   rcases encoding with ⟨atom, binding⟩
   have typed := opaqueValue_as ctx bytes binding.canonical
-  have sourceCanonical : SourceEffects.canonicalValue ctx .opaqueBytes bytes = Bool.true := by
+  have sourceCanonical : Noctium.canonical ctx .opaqueBytes bytes = Bool.true := by
     change OpaqueByteWitnessDisclosure.Canonical ctx bytes
     exact binding.canonical
   have direct : runEffectWithEnv ctx (.readCell name destination .opaqueBytes) env source =
       .ok ((destination, .opaqueBytes bytes) :: env, source) := by
     unfold runEffectWithEnv
     have validParts : bytes.length ≤ maxOpaqueBytesLength ∧ ∀ x ∈ bytes, x ≤ 255 := by
-      simpa [SourceEffects.canonicalValue, List.all_eq_true] using sourceCanonical
+      simpa [Noctium.canonical, List.all_eq_true] using sourceCanonical
     have notInvalid : ¬(maxOpaqueBytesLength < bytes.length ∨ ∃ x, x ∈ bytes ∧ 255 < x) := by
       intro invalid
       rcases invalid with lengthInvalid | ⟨x, inBytes, byteInvalid⟩

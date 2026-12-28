@@ -6,7 +6,8 @@ namespace Noctium.EffectCall
 
 open Verification NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds Tested)
 open OpenZeppelinPort.ConfidentialTokenMintCreditCompleteness (high low)
 
 /-! ### Compilation -/
@@ -72,7 +73,7 @@ structure Parts where
   returns : Located
   arguments : List Sym
 
-def Parts.rows (p : Parts) : List Step :=
+def Parts.rows (p : Parts) : List Constraint :=
   p.inputs.rows ++ (p.constraints.rows ++ (p.outputs.rows ++
     (p.slices.flatMap (·.rows) ++ p.returns.rows)))
 
@@ -83,7 +84,7 @@ def Parts.bits (p : Parts) : List Operand :=
 def Parts.items (p : Parts) : List Guarded :=
   p.arguments.map (.immediate one, ·) ++ p.slices.flatMap (·.items)
 
-def compileParts (steps : List Step) (decls : List StateDecl) (call : Entrypoint) :
+def compileParts (steps : List Constraint) (decls : List StateDecl) (call : Entrypoint) :
     Option Parts := do
   let i ← compileInputs steps call.circuit.inputs
   let k ← compileConstraints steps i.binds call.circuit.constraints
@@ -95,7 +96,7 @@ def compileParts (steps : List Step) (decls : List StateDecl) (call : Entrypoint
   return ⟨i, k, o, final, slices, r, arguments⟩
 
 /-- The circuit has no row, transcript value, instruction or return beyond the source call. -/
-def accounts (steps : List Step) (call : Entrypoint) (p : Parts) : _root_.Bool :=
+def accounts (steps : List Constraint) (call : Entrypoint) (p : Parts) : _root_.Bool :=
   ((p.outputs.binds ++ p.inputs.binds).map Prod.fst).Nodup &&
     tied steps p.items (steps.filterMap impactRow) &&
     returnWires p.returns.binds = some (returnRow steps) &&
@@ -123,7 +124,7 @@ def valueFields : Value → List Scalar
   | .bytes _ bs => [scalar (high bs), scalar (low bs)]
   | _ => []
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
   {env : EvalEnv} {state : LedgerState} {xs : List Node} {decls : List StateDecl}
   {below : List (_root_.Bool × Node)}
 
@@ -168,7 +169,7 @@ private theorem arguments_run (bound : Bound ctx w Γ env) {inputs : List Input}
 abbrev returned (ctx : EvalContext) (outs : List Output) (env : EvalEnv) :
     Except String EvalEnv := outs.mapM fun out => do
   let value ← out.value.eval ctx env
-  if !(evaluator% canonical) ctx out.ty value then
+  if !Noctium.canonical ctx out.ty value then
     throw s!"noncanonical entrypoint return '{out.name}'"
   pure (out.name, Value.pack out.ty value)
 
@@ -192,11 +193,11 @@ private theorem returnWires_cons {b : String × (Ty × Rep)} {binds : Symbols}
 
 private theorem returned_cons {out : Output} {outs : List Output} {made : EvalEnv} :
     returned ctx (out :: outs) env = .ok made ↔ ∃ v rest, out.value.eval ctx env = .ok v ∧
-      (evaluator% canonical) ctx out.ty v = Bool.true ∧ returned ctx outs env = .ok rest ∧
+      Noctium.canonical ctx out.ty v = Bool.true ∧ returned ctx outs env = .ok rest ∧
         made = (out.name, Value.pack out.ty v) :: rest := by
   have split_ : returned ctx (out :: outs) env = (do
       let value ← out.value.eval ctx env
-      if !(evaluator% canonical) ctx out.ty value then
+      if !Noctium.canonical ctx out.ty value then
         throw s!"noncanonical entrypoint return '{out.name}'"
       let rest ← returned ctx outs env
       pure ((out.name, Value.pack out.ty value) :: rest)) := by
@@ -206,13 +207,13 @@ private theorem returned_cons {out : Output} {outs : List Output} {made : EvalEn
     | error _ => rfl
     | ok v =>
       simp only [bind, Except.bind]
-      cases (evaluator% canonical) ctx out.ty v <;> rfl
+      cases Noctium.canonical ctx out.ty v <;> rfl
   rw [split_]
   cases out.value.eval ctx env with
   | error _ => exact ⟨nofun, nofun⟩
   | ok v =>
     simp only [bind, Except.bind]
-    cases canon : (evaluator% canonical) ctx out.ty v
+    cases canon : Noctium.canonical ctx out.ty v
     · simp only [Bool.not_false, ite_true]
       exact ⟨nofun, fun ⟨_, _, eq, good, _⟩ => by cases eq; rw [canon] at good; cases good⟩
     · simp only [Bool.not_true, Bool.false_eq_true, ite_false, pure, Except.pure]
@@ -264,7 +265,7 @@ private theorem consumed_plain (w : Assignment) (names : List String) :
   exact congrFun List.filterMap_eq_map _
 
 theorem admitted_iff {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true) :
-    Admitted ctx ty v ↔ (evaluator% canonical) ctx ty v = Bool.true := by
+    Admitted ctx ty v ↔ Noctium.canonical ctx ty v = Bool.true := by
   unfold hosted at kind
   split at kind <;> first | contradiction | exact Iff.rfl
 
@@ -304,12 +305,12 @@ private theorem argument_tape {inputs : List Input} (visibility : Visibility)
 /-! ### One call on both sides -/
 
 /-- The instructions that the circuit publishes, run from a contract state. -/
-abbrev launch (w : Witness) (steps : List Step) (below : List (_root_.Bool × Node))
+abbrev launch (w : Witness) (steps : List Constraint) (below : List (_root_.Bool × Node))
     (xs : List Node) (events : List (EventKind × List Nat)) : Option Machine :=
   execute (published w steps) (holding below xs events)
 
 /-- What both sides of a call agree on. -/
-structure CallRan (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step)
+structure CallRan (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint)
     (decls : List StateDecl) (call : Entrypoint) (env : EvalEnv) (state : LedgerState)
     (below : List (_root_.Bool × Node)) (xs : List Node) (final : Symbols)
     (made last results : EvalEnv) (next : LedgerState) (log : List Seen) (ys : List Node) :

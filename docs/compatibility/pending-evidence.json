@@ -1,5 +1,5 @@
 {
-  "sources": "2b3fc80fbb88a738d30ddb73f1b35d95d60cc42d6e35df834b75c82a2379c484",
+  "sources": "e08924d1e409cf2be59365e0a488ca8e229c4653d1ac2477d76c71d92785826f",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "99f12329f2b5793941725e5d59783b4d54b50998cf73136a2eb2d3a27b3d3ef4",
@@ -21,7 +21,7 @@
     "docs/compatibility/compact-source-inventory.json": "385b7a6b3718aa1a2fbb685afb5aec57536e0cc6b1d445bdd7b9091fb1afeaf8",
     "docs/compatibility/compact-source-inventory.md": "5f218fc331aa21ce0270aa8766e98083e89b67ea17e298f6599d1dd6935ad5f4",
     "docs/compatibility/comparison.md": "8d781301d67afdb86aa7df137b2aaee7f9cafb54007a6eada0d23ed63e44a958",
-    "docs/compatibility/compositions.md": "053963f1a3ed0d126be3dbf1deb3e8453f49e57cd342050db5d83d0a3bd198eb",
+    "docs/compatibility/compositions.md": "23c6d902c0474539fae897d1f1aa0245859563f98267bdee0cb33b586f0b70f3",
     "docs/compatibility/helper-early-return.md": "c6adf06602c871979621ad194eb6faf4de1d6248ffe6fe4e59341a09839488b9",
     "docs/compatibility/key-bundle-digests.json": "7205edf405ab880b16bba420842fddc44af9121221d3c01626085760c6aef872",
     "docs/compatibility/midnight-roadmap.md": "e751fc8045d34a65e1f164678588d232aa454c5da59c17165c3ec2723214b064",
@@ -180,7 +180,7 @@
     "docs/development/unused-uint-subtraction.md": "e8b28e8432731bc484ffaa18618bad49dd4b4860ad070eb08f10cf0cdad7853d",
     "docs/development/web-witness-sdk.md": "199bc6bf77f6e36b66227c971e2cbdf55f94fd2b52a98cfd612a59c2d5053ab3",
     "docs/development/zkir-3.2.1-integrated.md": "ab70ab9550e99eed009a715afc246b6e4a6e53dc8a4c575e244988be844e1ed7",
-    "docs/development/zkir-missing-overloads.md": "fee1c84ffaf6226220c7a20e06cee13f625bf59a054645a046f4478ac06cf2e9",
+    "docs/development/zkir-missing-overloads.md": "4a83df549153b2ce252b7a3e0ab18af0304dfd8d76f0dd5c8e2789ad1874358d",
     "docs/guide/README.md": "41f1ee702ab5c10cceb3066b01d13c0504a6140176024e0e160898e619dd7aff",
     "docs/guide/audit.md": "8ccd3bfa3767ae23c5e156fd64667966bcaf0ad9b7d59662981b20b97f9ebc77",
     "docs/guide/calls.md": "ebd19662128347cfc0e9e9eb449ece2933fe3b00d7328c28b785e6b84b070051",
@@ -200,7 +200,7 @@
     "docs/research/compact-equivalence-baseline.md": "4c460a69b3b19d7590053506bda9fdafe5695a61d759e7d4ff00a8593864d303",
     "docs/research/contract-interface-width.md": "f02cc060f21c0313b2fda3db06d5f9ddba5f3b0557a5a4a3c0e1edbd2e499815",
     "docs/research/engineering-readiness.json": "1667cf4458ce292c445fc56025d1fba149e3c893a8c71964578933830463ee27",
-    "docs/research/engineering-readiness.md": "a691222d3338073ca0db85d5491e26b4972eac5e61619662176440b2adc57772",
+    "docs/research/engineering-readiness.md": "f377705477b805e9ddc414747989f1c055c532d3286b17369d9b7cfdce7b971c",
     "docs/research/generic-scalar-preservation.md": "f3c821b3fdaafd9ac5943612564d52ff458bec269259cea4ef6fcff66795df42",
     "docs/research/generic-state-preservation.md": "38ee3f9a77ac571ebd9c0b1653d1b845c8b3bfca77010dfa6ddf2d518371ce24",
     "docs/research/human-readable-privacy-authoring.md": "7b93cd6a2e1178e4578f91a27b236908168bc9bfd1f78b57519018cf77acba0e",
@@ -695,7 +695,7 @@
     "scripts/proofs/private-claim-host-conformance.py": "349d45f159e41ccb057d59b15a4bb3960c38064f7a0224d3c72a5f36acc82310",
     "scripts/proofs/private_claim_handoff.py": "42aa544b546e58a1a13eca087ec859d80bc617d418f51dde3706f54245e441aa",
     "scripts/proofs/replay-confidential-token-full-bundles.py": "f8d2536583ae2bd666cbcd389c9aeedfc48ea3970352d6d98f26706af0e3cf7d",
-    "scripts/proofs/replay-effect-calls.sh": "749d249dc88a164154aad5ae4e43d1b12f2bac463c627187d078fb01d3efc357",
+    "scripts/proofs/replay-effect-calls.sh": "db29f0ff8e2887d8654bbc5f519d60510471c3a5004dcfc046475824a22cd221",
     "scripts/proofs/replay-helper-lowering.sh": "16edd471705f716bfd79e40f23c2e7428fa28e1f635f0b0bf308209de1bfaeb6",
     "scripts/proofs/replay-journal-lifecycle.sh": "022eb762d757366fa82fb638707a477e67083352682e1b273a25e5b546ee50e8",
     "scripts/proofs/replay-shipped-operations.sh": "7fb58175c693e40eb15eaa5bb9904604fb00c6eee6a4d7e2af96f7e768b84194",
@@ -3265,7 +3265,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "960e9c48bf4dd9d2effc02f48e37cf00e00be40b6256fce0aae8d6291bc56f8d"
+      "digest": "7e3ee8146f5568925dde4e3280f32486d3ac13e4b9a0c2b680787d96600d9722"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

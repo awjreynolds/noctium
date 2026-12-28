@@ -5,7 +5,8 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness ValidDigest)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds)
 
 /-! ### The source run with its reads -/
 
@@ -13,7 +14,7 @@ abbrev Conditional := Effect × Option (Expr .bool)
 
 abbrev advance (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (item : Conditional) :
     Except String (EvalEnv × LedgerState) :=
-  (evaluator% runGuardedEffectStep) ctx env state item.1 item.2
+  runGuardedEffectStep ctx env state item.1 item.2
 
 
 /-- The transcript values of a read. An inactive read takes none. -/
@@ -67,7 +68,7 @@ def observeFrom (ctx : EvalContext) : Nat → List Conditional → EvalEnv → L
 
 abbrev observe (ctx : EvalContext) := observeFrom ctx 0
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {decls : List StateDecl} {Γ : Symbols} {env : EvalEnv} {state : LedgerState}
   {below : List (_root_.Bool × Node)} {xs : List Node}
 
@@ -122,7 +123,7 @@ structure Slice where
   gets : Option Read := none
   guard : Option String := none
   items : List Guarded := []
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
   /-- Later expressions cannot name a hidden read. -/
   hidden : _root_.Bool := Bool.false
@@ -153,52 +154,52 @@ def single : Ty → _root_.Bool
   | _ => Bool.false
 
 /-- The rows that force the wire of an inactive read to zero. -/
-def silence (steps : List Step) (g : Operand) (x : String) : Option (List Step) := do
-  let s ← wire steps fun d => instr (.select g (.reference x) (.immediate zero) d)
-  let t ← wire steps fun d => instr (.testEq (.reference x) (.reference s) d)
-  guard (instr (.assert (.reference t)) ∈ steps)
-  return [instr (.assert (.reference t))]
+def silence (steps : List Constraint) (g : Operand) (x : String) : Option (List Constraint) := do
+  let s ← wire steps fun d => .select g (.reference x) (.immediate zero) d
+  let t ← wire steps fun d => .testEq (.reference x) (.reference s) d
+  guard (Constraint.assert (.reference t) ∈ steps)
+  return [.assert (.reference t)]
 
 /-- The read that later expressions use, with its rows. An inactive read of one wire must be
 zero. The two limbs of a Bytes32 read are free, and later expressions use selections of them. -/
-def quiet (steps : List Step) (g : Operand) : Option Read → Option (Option Read × List Step)
+def quiet (steps : List Constraint) (g : Operand) : Option Read → Option (Option Read × List Constraint)
   | none => some (none, [])
   | some r => if single r.ty then (silence steps g ("%input_" ++ r.name)).map (some r, ·) else do
     let .bytes hi lo := r.rep | none
-    let a ← wire steps fun d => instr (.select g hi (.immediate zero) d)
-    let b ← wire steps fun d => instr (.select g lo (.immediate zero) d)
+    let a ← wire steps fun d => .select g hi (.immediate zero) d
+    let b ← wire steps fun d => .select g lo (.immediate zero) d
     return (some { r with rep := .bytes (.reference a) (.reference b) }, [])
 
-def quietAll (steps : List Step) (g : Operand) : List Read → Option (List Read × List Step)
+def quietAll (steps : List Constraint) (g : Operand) : List Read → Option (List Read × List Constraint)
   | [] => some ([], [])
   | r :: rs => do
     let (some got, z) ← quiet steps g (some r) | none
     let (more, rest) ← quietAll steps g rs
     return (got :: more, z ++ rest)
 
-def readRows (r : Option Read) : List Step := (r.map (·.rows)).getD []
+def readRows (r : Option Read) : List Constraint := (r.map (·.rows)).getD []
 def readBits (r : Option Read) : List Operand := (r.map (·.bits)).getD []
 
 /-- The selections of a Boolean operand under a condition. Each holds a bit. -/
-def flags (steps : List Step) (g : Operand) (syms : List Sym) : List Operand :=
+def flags (steps : List Constraint) (g : Operand) (syms : List Sym) : List Operand :=
   steps.filterMap fun
-    | .base (.shared (.scalar (.select c yes no d))) =>
+    | .select c yes no d =>
       if c = g ∧ no = .immediate zero ∧ (∃ s ∈ syms, ∃ p ∈ s.fields, p.flag ∧ p.wire = yes) then
         some (.reference d)
       else none
     | _ => none
 
 /-- The rows and flags that also accept while the effect is inactive. -/
-def harmless (used : Cells) (idle : List Step × List Operand) : Cells :=
+def harmless (used : Cells) (idle : List Constraint × List Operand) : Cells :=
   { used with
     rows := used.rows.filter (idle.1.contains ·)
     bits := used.bits.filter (idle.2.contains ·) }
 
-private theorem harmless_used {k : Cells} {i : List Step × List Operand} :
+private theorem harmless_used {k : Cells} {i : List Constraint × List Operand} :
     (∀ step ∈ (harmless k i).rows, step ∈ k.rows) ∧ ∀ a ∈ (harmless k i).bits, a ∈ k.bits :=
   ⟨fun _ inside => (List.mem_filter.mp inside).1, fun _ inside => (List.mem_filter.mp inside).1⟩
 
-private theorem harmless_idle {k : Cells} {i : List Step × List Operand} :
+private theorem harmless_idle {k : Cells} {i : List Constraint × List Operand} :
     (∀ step ∈ (harmless k i).rows, step ∈ i.1) ∧ ∀ a ∈ (harmless k i).bits, a ∈ i.2 :=
   ⟨fun _ inside => List.contains_iff_mem.mp (List.mem_filter.mp inside).2,
     fun _ inside => List.contains_iff_mem.mp (List.mem_filter.mp inside).2⟩
@@ -206,7 +207,7 @@ private theorem harmless_idle {k : Cells} {i : List Step × List Operand} :
 /-- A conditional effect uses the copies of its operands that the compiler guards. A row that can
 fail while the effect is inactive is left out. `accounts` refuses the circuit unless another part
 of the source accounts for it. -/
-def compileItem (steps : List Step) (decls : List StateDecl) (Γ : Symbols) :
+def compileItem (steps : List Constraint) (decls : List StateDecl) (Γ : Symbols) :
     Conditional → Option Slice
   | (effect, none) => do
     let p ← compileEffect steps decls Γ effect
@@ -228,7 +229,7 @@ def unused (Γ : Symbols) (gets : List Read) : _root_.Bool :=
   (∀ r ∈ gets, Γ.lookup r.name = none) ∧ (gets.map (·.name)).Nodup
 
 /-- A record read, compiled as `compileItem` compiles a single read. -/
-def compileFields (steps : List Step) (decls : List StateDecl) (Γ : Symbols) :
+def compileFields (steps : List Constraint) (decls : List StateDecl) (Γ : Symbols) :
     Conditional → Option Slice
   | (effect, none) => do
     let b ← compileGather steps decls Γ effect
@@ -254,7 +255,7 @@ def closed (a : Operand) : Sym → Sym
 
 /-- An absent key is a membership read that must find nothing. Later expressions cannot name the
 read. -/
-def compileAbsent (steps : List Step) (decls : List StateDecl) (Γ : Symbols)
+def compileAbsent (steps : List Constraint) (decls : List StateDecl) (Γ : Symbols)
     (hidden name : String) {keyTy : Ty} (key : Expr keyTy) : Option Slice := do
   let (_, d, _) ← slotOf decls name
   let .map _ ty := d.kind | none
@@ -267,13 +268,13 @@ def compileAbsent (steps : List Step) (decls : List StateDecl) (Γ : Symbols)
     (p.used.rows ++ r.rows) ++ q.used.rows, (p.used.bits ++ r.bits) ++ q.used.bits, Bool.true, []⟩
 
 /-- The compiler refuses a conditional requirement of an absent key. -/
-def compileNext (steps : List Step) (decls : List StateDecl) (Γ : Symbols) (count : Nat) :
+def compileNext (steps : List Constraint) (decls : List StateDecl) (Γ : Symbols) (count : Nat) :
     Conditional → Option Slice
   | (.requireAbsent name _ key, none) => compileAbsent steps decls Γ (absence count) name key
   | item => if (bindsAll item.1).isSome then compileFields steps decls Γ item
     else compileItem steps decls Γ item
 
-def compileItems (steps : List Step) (decls : List StateDecl) :
+def compileItems (steps : List Constraint) (decls : List StateDecl) :
     Nat → Symbols → List Conditional → Option (Symbols × List Slice)
   | _, Γ, [] => some (Γ, [])
   | count, Γ, item :: rest => do
@@ -288,7 +289,7 @@ theorem seen_gate (c : Expr .bool) {effect : Effect} :
   funext active after
   simp only [seen, gateAll_reads]
 
-private def Reads (steps : List Step) (p : Option Piece) (want : Option (String × Ty)) : Prop :=
+private def Reads (steps : List Constraint) (p : Option Piece) (want : Option (String × Ty)) : Prop :=
   ∀ q, p = some q → match q.gets with
     | none => want = none
     | some r => want = some (r.name, r.ty) ∧ readOf steps r.name r.ty = some r
@@ -423,7 +424,7 @@ theorem compiled_read {effect : Effect} {p : Piece}
 
 /-- The transcript admits a value only when it reads back. -/
 theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
-    (good : (evaluator% canonical) ctx ty v = Bool.true) : (Value.pack ty v).as ty = some v := by
+    (good : Noctium.canonical ctx ty v = Bool.true) : (Value.pack ty v).as ty = some v := by
   unfold hosted at kind
   split at kind <;> try contradiction
   case h_4 =>
@@ -432,9 +433,9 @@ theorem admitted_back {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true)
   all_goals simp [Value.pack, Value.as]
 
 private theorem size_typed {name : String} {ks : List Value} {v : Value} :
-    (evaluator% mapSizeAt) state name ks = .ok v →
+    mapSizeAt state name ks = .ok v →
       ∃ n, n ≤ 2 ^ 64 - 1 ∧ v = .uint (2 ^ 64 - 1) n := by
-  unfold_evaluator mapSizeAt
+  unfold mapSizeAt
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
   repeat' split
   all_goals intro ran
@@ -442,9 +443,9 @@ private theorem size_typed {name : String} {ks : List Value} {v : Value} :
   all_goals exact ⟨_, by omega, rfl⟩
 
 private theorem counter_typed {root : LedgerValue} {ks : List Value} {n : Nat} :
-    (evaluator% counterValueAt) ctx root ks = .ok n →
-      (evaluator% canonical) ctx (.uint (2 ^ 64 - 1)) n = Bool.true := by
-  unfold_evaluator counterValueAt
+    counterValueAt ctx root ks = .ok n →
+      Noctium.canonical ctx (.uint (2 ^ 64 - 1)) n = Bool.true := by
+  unfold counterValueAt
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
   repeat' split
   all_goals intro ran
@@ -456,7 +457,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
     (sup : supported effect = Bool.true) (want : readType effect = some (name, ty))
     (modulus : ctx.modulus = Field.modulus) {out : EvalEnv × LedgerState} :
     result (act ctx env state effect) = some out →
-      ∃ v, (evaluator% canonical) ctx ty v = Bool.true ∧
+      ∃ v, Noctium.canonical ctx ty v = Bool.true ∧
         out.1 = (name, Value.pack ty v) :: env := by
   cases effect
   case readCell | readMap | readPath =>
@@ -510,7 +511,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
   case blockTimeCompare =>
     cases want
     unfold act runEffectWithEnv
-    unfold_evaluator blockTimeResult
+    unfold blockTimeResult
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -559,7 +560,7 @@ theorem act_typed {effect : Effect} {name : String} {ty : Ty}
   case «counterLessThan» =>
     cases want
     unfold act runEffectWithEnv
-    unfold_evaluator counterLessThanValue
+    unfold counterLessThanValue
     simp only [bind, Except.bind, pure, Except.pure, throw, throwThe,
       MonadExceptOf.throw]
     repeat' split
@@ -587,7 +588,7 @@ theorem advance_on {effect : Effect} (sup : supported effect = Bool.true) {c : E
   split at sup <;> try contradiction
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value]
     exact back _
 
@@ -602,7 +603,7 @@ theorem advance_eval {effect : Effect} (sup : supported effect = Bool.true) {c :
       split at sup <;> try contradiction
       all_goals
         unfold advance
-        unfold_evaluator runGuardedEffectStep
+        unfold runGuardedEffectStep
         simp only [Option.isSome_some, ite_true, value]
         rfl
     rw [this] at ran
@@ -619,7 +620,7 @@ theorem advance_off {effect : Effect} (sup : supported effect = Bool.true) {c : 
   split at sup <;> try contradiction
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value]
     first
     | rfl
@@ -630,7 +631,7 @@ theorem advance_off {effect : Effect} (sup : supported effect = Bool.true) {c : 
 /-! ### One conditional effect -/
 
 private theorem admitted_canonical {ty : Ty} {v : ty.Denote} (kind : hosted ty = Bool.true) :
-    Admitted ctx ty v ↔ (evaluator% canonical) ctx ty v = Bool.true := by
+    Admitted ctx ty v ↔ Noctium.canonical ctx ty v = Bool.true := by
   unfold hosted at kind
   split at kind <;> first | contradiction | exact Iff.rfl
 
@@ -708,7 +709,7 @@ private theorem active_ran (ready : Ready ctx w steps decls Γ env state xs) {ef
 
 /-- The rows of a conditional read force its wire to zero while the condition is false. -/
 private theorem silence_sound (defined : ∀ step ∈ steps, Defines ctx w step) {g : Operand}
-    {x : String} {z : List Step} (found : silence steps g x = some z)
+    {x : String} {z : List Constraint} (found : silence steps g x = some z)
     {active : _root_.Bool} (is : g.read w.native = bit active)
     (tried : (∀ step ∈ steps, Holds ctx hash w step) ∨
       (active = Bool.false → w.native x = zero)) :
@@ -718,7 +719,7 @@ private theorem silence_sound (defined : ∀ step ∈ steps, Defines ctx w step)
   obtain ⟨t, two_, found⟩ := Option.bind_eq_some_iff.mp found
   obtain ⟨_, checked, found⟩ := Option.bind_eq_some_iff.mp found
   cases found
-  have asserted : instr (.assert (.reference t)) ∈ steps := by simpa [guard] using checked
+  have asserted : Constraint.assert (.reference t) ∈ steps := by simpa [guard] using checked
   have picked : w.native s = if g.read w.native = one then w.native x
       else zero := defined _ (wire_mem one_) (s, .native _) (List.mem_singleton.mpr rfl)
   have equal : w.native t = bit (decide (w.native x = w.native s)) :=
@@ -778,7 +779,7 @@ theorem default_back {ty : Ty} (kind : hosted ty = Bool.true) :
   split at kind <;> first | contradiction | simp [Value.pack, Value.as, defaultDenote]
 
 /-- A conditional read keeps its name and type. -/
-theorem quiet_same {g : Operand} {r : Read} {got : Option Read} {z : List Step}
+theorem quiet_same {g : Operand} {r : Read} {got : Option Read} {z : List Constraint}
     (found : quiet steps g (some r) = some (got, z)) : ∃ rep, got = some { r with rep := rep } := by
   unfold quiet at found
   split at found <;> cases ‹some r = _›
@@ -793,7 +794,7 @@ theorem quiet_same {g : Operand} {r : Read} {got : Option Read} {z : List Step}
     exact ⟨_, rfl⟩
 
 private theorem select_read (defined : ∀ step ∈ steps, Defines ctx w step) {g a : Operand}
-    {d : String} (found : wire steps (fun d => instr (.select g a (.immediate zero) d)) = some d) :
+    {d : String} (found : wire steps (fun d => (.select g a (.immediate zero) d)) = some d) :
     w.native d = if g.read w.native = one then a.read w.native else zero :=
   defined _ (wire_mem found) (d, .native _) (List.mem_singleton.mpr rfl)
 
@@ -808,7 +809,7 @@ private theorem bytes_is {hi lo a b : Operand} {ty : Ty} {v : ty.Denote}
 
 /-- An active read holds its value on the wires that later expressions use. -/
 private theorem quiet_on (defined : ∀ step ∈ steps, Defines ctx w step) {g : Operand}
-    (on : g.read w.native = one) {r : Read} {got : Option Read} {z : List Step}
+    (on : g.read w.native = one) {r : Read} {got : Option Read} {z : List Constraint}
     (found : quiet steps g (some r) = some (got, z)) {u : r.ty.Denote}
     (is : r.rep.Is ctx w r.ty u) : ∃ rep, got = some { r with rep := rep } ∧
       rep.Is ctx w r.ty u ∧ ∀ step ∈ z, Holds ctx hash w step := by
@@ -839,7 +840,7 @@ private theorem bytes_default {a b : Operand} {ty : Ty} (kind : ty = .bytes 32)
 rows accept whatever its transcript wires hold. -/
 private theorem quiet_off (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) {g : Operand} (off : g.read w.native = zero)
-    {r : Read} {got : Option Read} {z : List Step} (located : readOf steps r.name r.ty = some r)
+    {r : Read} {got : Option Read} {z : List Constraint} (located : readOf steps r.name r.ty = some r)
     (found : quiet steps g (some r) = some (got, z))
     (given : (∀ step ∈ steps, Holds ctx hash w step) ∨
       Carried ctx w r.name r.ty (defaultDenote r.ty)) :
@@ -1252,7 +1253,7 @@ theorem fields_on {effect : Effect} (binds : bindsAll effect = some fields) {c :
   split at binds <;> try contradiction
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value]
     exact back _
 
@@ -1267,7 +1268,7 @@ theorem fields_eval {effect : Effect} (binds : bindsAll effect = some fields) {c
       split at binds <;> try contradiction
       all_goals
         unfold advance
-        unfold_evaluator runGuardedEffectStep
+        unfold runGuardedEffectStep
         simp only [Option.isSome_some, ite_true, value]
         rfl
     rw [this] at ran
@@ -1278,8 +1279,8 @@ def blanks (fields : List (String × Ty)) : List Seen :=
   fields.map fun (name, ty) => ⟨name, ty, defaultDenote ty, Bool.false⟩
 
 private theorem blanks_bound (kinds : ∀ field ∈ fields, hosted field.2 = Bool.true) :
-    (evaluator% defaultBindings) fields = .ok ((blanks fields).map Seen.entry) := by
-  unfold_evaluator defaultBindings
+    defaultBindings fields = .ok ((blanks fields).map Seen.entry) := by
+  unfold defaultBindings
   induction fields with
   | nil => rfl
   | cons field rest ih =>
@@ -1304,7 +1305,7 @@ theorem fields_off {effect : Effect} (binds : bindsAll effect = some fields) {c 
   split at binds <;> cases binds
   all_goals
     unfold advance
-    unfold_evaluator runGuardedEffectStep
+    unfold runGuardedEffectStep
     simp only [Option.isSome_some, ite_true, value, blank_]
     rfl
 
@@ -1488,7 +1489,7 @@ private theorem fields_tape {log : List Seen} {g : Option String} {active : _roo
       simp [Function.comp_def, is, Seen.tape]
 
 private theorem quietAll_on (defined : ∀ step ∈ steps, Defines ctx w step) {g : Operand}
-    (on : g.read w.native = one) {gets got : List Read} {z : List Step} {log : List Seen}
+    (on : g.read w.native = one) {gets got : List Read} {z : List Constraint} {log : List Seen}
     (found : quietAll steps g gets = some (got, z)) (held : Held ctx hash w gets log) :
     got.map Read.field = gets.map Read.field ∧ Shown ctx w got log ∧
       ∀ step ∈ z, Holds ctx hash w step := by
@@ -1507,7 +1508,7 @@ private theorem quietAll_on (defined : ∀ step ∈ steps, Defines ctx w step) {
 /-- Inactive fields hold their defaults, and their rows accept. -/
 private theorem quietAll_off (modulus : ctx.modulus = Field.modulus)
     (defined : ∀ step ∈ steps, Defines ctx w step) {g : Operand} (off : g.read w.native = zero)
-    {gets got : List Read} {z : List Step}
+    {gets got : List Read} {z : List Constraint}
     (located : ∀ r ∈ gets, readOf steps r.name r.ty = some r)
     (found : quietAll steps g gets = some (got, z))
     (given : (∀ step ∈ steps, Holds ctx hash w step) ∨
@@ -1555,7 +1556,7 @@ theorem seenAll_new (known : Known Γ env) {gets : List Read}
     exact eq ▸ known _ (new.1 r there)
 
 /-- A wire-level or a source-level run of one item, as the walk supplies it. -/
-def ItemTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step) (s : Slice)
+def ItemTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Constraint) (s : Slice)
     (item : Conditional) (env : EvalEnv) (state : LedgerState) (m : Machine)
     (log : EvalEnv → List Seen) : Prop :=
   ((∀ step ∈ steps, Holds ctx hash w step) ∧
@@ -1567,7 +1568,7 @@ def ItemTried (ctx : EvalContext) (hash : Hash) (w : Witness) (steps : List Step
 theorem log_back {gets : List Read} {log : List Seen}
     (located : ∀ r ∈ gets, readOf steps r.name r.ty = some r)
     (names : log.map Seen.field = gets.map Read.field)
-    (canon : ∀ e ∈ log, (evaluator% canonical) ctx e.ty e.value = Bool.true) :
+    (canon : ∀ e ∈ log, Noctium.canonical ctx e.ty e.value = Bool.true) :
     ∀ e ∈ log, e.packed.as e.ty = some e.value := by
   intro e inside
   have : e.field ∈ gets.map Read.field := names ▸ List.mem_map_of_mem inside
@@ -1770,7 +1771,7 @@ theorem fields_slice {item : Conditional} {s : Slice} (binds : bindsAll item.1 =
       fields = gets.map Read.field ∧ (∀ r ∈ gets, readOf steps r.name r.ty = some r) ∧
       unused Γ gets = Bool.true ∧ ∃ got : List Read, got.map Read.field = gets.map Read.field ∧
         s.binds = got.map Read.symbol ∧ s.names = fieldNames s.guard (gets.map Read.field) := by
-  have quieted {g : Operand} {gets got : List Read} {z : List Step}
+  have quieted {g : Operand} {gets got : List Read} {z : List Constraint}
       (found : quietAll steps g gets = some (got, z)) :
       got.map Read.field = gets.map Read.field := by
     induction gets generalizing got z with

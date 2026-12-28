@@ -13,7 +13,8 @@ open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactPlan (Term Operation)
 open ConfidentialTokenMintImpactExecution (Concrete evaluate instantiate aligned key fields valid)
 open ConfidentialTokenMintImpactGroups (concreteGroups indexFields recordFields bytesFields push)
-open ConfidentialTokenMintNativeMeaning (Witness impactFields impactSkip littleEndian)
+open Zkir (Constraint Witness littleEndian)
+open Zkir.Constraint (Holds)
 
 /-! ### Groups of a plan -/
 
@@ -52,39 +53,21 @@ def itemsGroups (ctx : EvalContext) (env : EvalEnv) : List Item → Option (List
 
 /-! ### Groups of a circuit -/
 
-def stepGroup (w : Witness) : Step → Option Group
-  | .base (.shared r) => do return ⟨← impactSkip w.native r, ← impactFields w.native r⟩
-  | _ => none
-
-def circuitGroups (w : Witness) (steps : List Step) : List Group := steps.filterMap (stepGroup w)
-
 /-- An Impact row by its activity wire and its operands. -/
-def impactRow : Step → Option (Operand × List Operand)
-  | .base (.shared (.scalar (.impact g inputs))) => some (g, inputs)
-  | .base (.shared (.guardedImpact g inputs)) => some (.reference g, inputs)
+def impactRow : Constraint → Option (Operand × List Operand)
+  | .impact g inputs => some (g, inputs)
   | _ => none
 
+/-- An inactive row publishes zeros and records its width. -/
 def readRow (w : Witness) (r : Operand × List Operand) : Group :=
   if r.1.read w.native = one then ⟨none, r.2.map (·.read w.native)⟩
   else ⟨some r.2.length, List.replicate r.2.length zero⟩
 
-theorem circuitGroups_rows (w : Witness) (steps : List Step) :
-    circuitGroups w steps = (steps.filterMap impactRow).map (readRow w) := by
-  rw [List.map_filterMap]
-  unfold circuitGroups
-  congr 1
-  funext step
-  rcases step with (row | _ | _ | _) | _ <;> try rfl
-  cases row with
-  | guardedImpact g inputs =>
-    by_cases active : w.native g = one <;>
-      simp [stepGroup, impactSkip, impactFields, impactRow, readRow, Operand.read, active]
-  | scalar i =>
-    cases i <;> try rfl
-    rename_i g inputs
-    by_cases active : g.read w.native = one <;>
-      simp [stepGroup, impactSkip, impactFields, impactRow, readRow, active]
-  | _ => rfl
+def circuitGroups (w : Witness) (steps : List Constraint) : List Group :=
+  (steps.filterMap impactRow).map (readRow w)
+
+theorem circuitGroups_rows (w : Witness) (steps : List Constraint) :
+    circuitGroups w steps = (steps.filterMap impactRow).map (readRow w) := rfl
 
 /-! ### The comparison -/
 
@@ -116,11 +99,11 @@ def tagOf : ConfidentialTokenMintImpactPlan.Alignment → Option Nat
 
 /-- The published fields of one aligned term. A Boolean needs its own constraint row, and
 the low limb of an address needs its range row. -/
-def limbs (steps : List Step) (Γ : Symbols) :
+def limbs (steps : List Constraint) (Γ : Symbols) :
     ConfidentialTokenMintImpactPlan.Alignment → Term → Option (List Part)
   | .bytes32, .ref x => match Γ.lookup x with
     | some (.bytes 32, .bytes hi lo) =>
-      if instr (.bits lo 248) ∈ steps then some [lit 1, lit 32, .operand hi, .operand lo]
+      if Constraint.bits lo 248 ∈ steps then some [lit 1, lit 32, .operand hi, .operand lo]
       else none
     | _ => none
   | .field, .ref x => match Γ.lookup x with
@@ -167,7 +150,7 @@ def pushParts (storage : _root_.Bool) (parts : List Part) : List Part :=
   lit (if storage then 0x11 else 0x10) :: lit 1 :: parts
 
 /-- The instructions of an operation over the circuit's wires. -/
-def Op.parts (steps : List Step) (Γ : Symbols) : Op → Option (List (List Part))
+def Op.parts (steps : List Constraint) (Γ : Symbols) : Op → Option (List (List Part))
   | .drop slot keys => do
     let values ← keys.mapM (limbs steps Γ .bytes32)
     let last ← values.getLast?
@@ -202,23 +185,23 @@ def Op.parts (steps : List Step) (Γ : Symbols) : Op → Option (List (List Part
 
 /-- The wire carries the field whenever the row is active. A guarded key goes through a
 selection that is zero when the row is inactive. -/
-def carries (steps : List Step) (g : Operand) (part : Part) (wire : Operand) : _root_.Bool :=
+def carries (steps : List Constraint) (g : Operand) (part : Part) (wire : Operand) : _root_.Bool :=
   match part with
   | .operand a => a = wire || steps.any fun step => match step with
-    | .base (.shared (.scalar (.select g' a' _ d))) => g' = g && a' = a && .reference d = wire
+    | .select g' a' _ d => g' = g && a' = a && .reference d = wire
     | _ => Bool.false
-  | .flag a => (a = wire && steps.contains (instr (.boolean a))) ||
+  | .flag a => (a = wire && steps.contains (.boolean a)) ||
     steps.any fun step => match step with
-      | .base (.shared (.scalar (.select a' yes no d))) =>
+      | .select a' yes no d =>
         a' = a && yes = .immediate one && no = .immediate zero && .reference d = wire
       | _ => Bool.false
   | .coordinate p second => steps.any fun step => match step with
-    | .base (.shared (.intoCoordinates p' x y)) =>
+    | .intoCoordinates p' x y =>
       p' = p && .reference (if second then y else x) = wire
     | _ => Bool.false
   | .difference a b => steps.any fun step => match step with
-    | .base (.shared (.scalar (.add a' (.reference n) d))) =>
-      a' = a && .reference d = wire && steps.contains (instr (.neg b n))
+    | .add a' (.reference n) d =>
+      a' = a && .reference d = wire && steps.contains (.neg b n)
     | _ => Bool.false
 
 /-- A condition that compares one Boolean name with a constant. The emitted form of a
@@ -230,31 +213,31 @@ def comparison : Term → Option (String × _root_.Bool)
   | _ => none
 
 /-- The wire tests the Boolean, possibly through a selection with a constant condition. -/
-def tests (steps : List Step) (a : Operand) (b : _root_.Bool) (g : Operand) : _root_.Bool :=
+def tests (steps : List Constraint) (a : Operand) (b : _root_.Bool) (g : Operand) : _root_.Bool :=
   let direct (g : Operand) := match g with
-    | .reference d => steps.contains (instr (.testEq a (.immediate (bit b)) d))
+    | .reference d => steps.contains (.testEq a (.immediate (bit b)) d)
     | .immediate _ => Bool.false
   direct g || steps.any fun step => match step with
-    | .base (.shared (.scalar (.select c yes no d))) =>
+    | .select c yes no d =>
       c = .immediate one && no = .immediate zero && .reference d = g && direct yes
     | _ => Bool.false
 
 /-- The row is active exactly when the plan item is. -/
-def activates (steps : List Step) (Γ : Symbols) (g : Operand) : Option Term → _root_.Bool
+def activates (steps : List Constraint) (Γ : Symbols) (g : Operand) : Option Term → _root_.Bool
   | none => g = .immediate one
   | some t => match comparison t with
     | some (x, b) => match Γ.lookup x with
-      | some (.bool, .field a) => steps.contains (instr (.boolean a)) && tests steps a b g
+      | some (.bool, .field a) => steps.contains (.boolean a) && tests steps a b g
       | _ => Bool.false
     | none => Bool.false
 
-def fits (steps : List Step) (Γ : Symbols) (item : Item) (parts : List Part)
+def fits (steps : List Constraint) (Γ : Symbols) (item : Item) (parts : List Part)
     (r : Operand × List Operand) : _root_.Bool :=
   activates steps Γ r.1 item.guard && parts.length = r.2.length &&
     (parts.zip r.2).all fun (part, wire) => carries steps r.1 part wire
 
 /-- Each item owns the next Impact rows of the circuit, and no row is left over. -/
-def tied (steps : List Step) (Γ : Symbols) :
+def tied (steps : List Constraint) (Γ : Symbols) :
     List Item → List (Operand × List Operand) → _root_.Bool
   | [], rows => rows.isEmpty
   | item :: rest, rows => match item.op.parts steps Γ with
@@ -266,7 +249,7 @@ def tied (steps : List Step) (Γ : Symbols) :
 
 /-! ### Its meaning -/
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step} {Γ : Symbols}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint} {Γ : Symbols}
 
 private theorem ref_value {x : String} {ty : Ty} {rep : Rep} {v : Value}
     (found : Γ.lookup x = some (ty, rep))
@@ -622,7 +605,7 @@ private theorem carries_read {g : Operand} {part : Part} {wire : Operand}
     (holds : ∀ step ∈ steps, Holds ctx hash w step)
     (carried : carries steps g part wire = Bool.true) (active : g.read w.native = one) :
     wire.read w.native = part.read w := by
-  have defined {step : Step} (inside : step ∈ steps) := defines_of_holds (holds step inside)
+  have defined {step : Constraint} (inside : step ∈ steps) := defines_of_holds (holds step inside)
   cases part with
   | operand a =>
     simp only [carries, Bool.or_eq_true, decide_eq_true_eq, List.any_eq_true] at carried
@@ -722,10 +705,10 @@ private theorem comparison_value {t : Term} {x : String} {b active : _root_.Bool
 
 private theorem tests_read {a g : Operand} {b : _root_.Bool}
     (holds : ∀ step ∈ steps, Holds ctx hash w step)
-    (boolean : instr (.boolean a) ∈ steps) (tested : tests steps a b g = Bool.true) :
+    (boolean : Constraint.boolean a ∈ steps) (tested : tests steps a b g = Bool.true) :
     g.read w.native = one ↔ (decide (a.read w.native = one) == b) = Bool.true := by
-  have defined {step : Step} (inside : step ∈ steps) := defines_of_holds (holds step inside)
-  have direct {d : String} (inside : instr (.testEq a (.immediate (bit b)) d) ∈ steps) :
+  have defined {step : Constraint} (inside : step ∈ steps) := defines_of_holds (holds step inside)
+  have direct {d : String} (inside : Constraint.testEq a (.immediate (bit b)) d ∈ steps) :
       w.native d = one ↔ (decide (a.read w.native = one) == b) = Bool.true := by
     have value : w.native d = bit (decide (a.read w.native = bit b)) :=
       defined inside _ (List.mem_singleton_self _)
@@ -733,7 +716,7 @@ private theorem tests_read {a g : Operand} {b : _root_.Bool}
     rw [value]
     rcases row with row | row <;> rw [row] <;> cases b <;> decide
   have near {g : Operand} (tested : (match g with
-      | .reference d => steps.contains (instr (.testEq a (.immediate (bit b)) d))
+      | .reference d => steps.contains (.testEq a (.immediate (bit b)) d)
       | .immediate _ => Bool.false) = Bool.true) :
       g.read w.native = one ↔ (decide (a.read w.native = one) == b) = Bool.true := by
     split at tested <;> try contradiction

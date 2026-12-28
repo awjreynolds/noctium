@@ -1,4 +1,4 @@
-import proofs.EffectCallBooleans
+import proofs.ConfidentialTokenNativeSteps
 import proofs.EffectCallState
 
 /-! The Impact rows of a circuit as ledger instructions over wires.
@@ -10,93 +10,72 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation Verification.NativeRelationJson
 open OpenZeppelinPort OpenZeppelinPort.ConfidentialTokenNative
-open ConfidentialTokenMintRelation (Context)
-open ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds Tested)
 open ConfidentialTokenMintCreditCompleteness (high low)
-open Lean (Json)
 
 /-! ### Circuit bytes -/
 
-/-- Decode every row. The only return row is the last one. `flags` names the Bool wires. -/
-def decodeRows (arity : Nat) (ctx : Context) (flags : List String) :
-    List Json → Except String (List Step)
-  | [] => throw "missing return row"
-  | raw :: rest => do
-    if let some (expanded, next, flags) ← decodeBoolean ctx flags raw then
-      return expanded ++ (← decodeRows arity next flags rest)
-    let (step, next) ← decodeStep ctx raw
-    match step with
-    | .base (.shared (.scalar (.output args))) =>
-      ensure (rest.isEmpty && args.length == arity) "invalid return row"
-      return [step]
-    | _ => return step :: (← decodeRows arity next flags rest)
-
-/-- Decode a complete circuit without call-header inputs. The size limit bounds the parser
-and does not change what it returns. -/
-def unsharedRows (bytes : ArtifactBytes.Bytes) : Except String (List Step) := do
-  let json ← ArtifactBytes.parseWithLimit (256 * 1024) bytes
-  let fields ← json.getObj?
-  let header ← NativeRelationJson.decode (.obj (fields.insert "instructions" (.arr #[])))
-  ensure header.communicationsCommitment "missing communications commitment"
-  decodeRows header.outputArity [] [] (← arrayField json "instructions").toList
+/-- The constraints of a circuit in the order of its rows. -/
+def unsharedRows : ArtifactBytes.Bytes → Except String (List Constraint) :=
+  readCircuit (256 * 1024)
 
 /-- An Impact row by its activity operand and its fields. -/
-def impactRow : Step → Option (Operand × List Operand)
-  | .base (.shared (.scalar (.impact g inputs))) => some (g, inputs)
-  | .base (.shared (.guardedImpact g inputs)) => some (.reference g, inputs)
+def impactRow : Constraint → Option (Operand × List Operand)
+  | .impact g inputs => some (g, inputs)
   | _ => none
 
 def readRow (w : Witness) (r : Operand × List Operand) : Option (List Scalar) :=
   if r.1.read w.native = one then some (r.2.map (·.read w.native)) else none
 
 /-- The fields of every active Impact row, in order. An inactive row is a no-op. -/
-def published (w : Witness) (steps : List Step) : List (List Scalar) :=
+def published (w : Witness) (steps : List Constraint) : List (List Scalar) :=
   (steps.filterMap impactRow).filterMap (readRow w)
 
 /-- The operands of the return row. -/
-def returnRow (steps : List Step) : List Operand := steps.flatMap fun
-  | .base (.shared (.scalar (.output args))) => args
+def returnRow (steps : List Constraint) : List Operand := steps.flatMap fun
+  | .output args => args
   | _ => []
 
-private def negatedOrder (steps : List Step) (g : String) : Option String :=
+private def negatedOrder (steps : List Constraint) (g : String) : Option String :=
   steps.findSome? fun
-    | .base (.shared (.scalar (.testEq (.reference t) b d))) =>
+    | .testEq (.reference t) b d =>
       if d = g ∧ b = .immediate zero then some t else none
     | _ => none
 
-private def sameOrder (steps : List Step) (t : String) : Option String :=
+private def sameOrder (steps : List Constraint) (t : String) : Option String :=
   steps.findSome? fun
-    | .base (.shared (.scalar (.lessThan a b k d))) =>
+    | .lessThan a b k d =>
       if d = t ∧ within steps a k ∧ within steps b k then
-        wire steps fun n => instr (.lessThan a b k n)
+        wire steps fun n => .lessThan a b k n
       else none
     | _ => none
 
-private def candidateGuard (steps : List Step) (g : String) : String :=
+private def candidateGuard (steps : List Constraint) (g : String) : String :=
   (do
     let t ← negatedOrder steps g
     let first ← sameOrder steps t
-    wire steps fun d => instr (.testEq (.reference first) (.immediate zero) d)).getD g
+    wire steps fun d => (.testEq (.reference first) (.immediate zero) d)).getD g
 
-private def commonGuard (steps : List Step) (g : String) : String :=
+private def commonGuard (steps : List Constraint) (g : String) : String :=
   let first := candidateGuard steps g
   let position := fun name => steps.findIdx fun s => (outNames s).contains name
   if position first < position g then first else g
 
-private def shareGuard (steps : List Step) : Step → Step
-  | .base (.shared (.scalar (.select (.reference g) a b d))) =>
-    instr (.select (.reference (commonGuard steps g)) a b d)
-  | .base (.shared (.guardedImpact g args)) =>
-    row (.guardedImpact (commonGuard steps g) args)
+private def shareGuard (steps : List Constraint) : Constraint → Constraint
+  | .select (.reference g) a b d =>
+    .select (.reference (commonGuard steps g)) a b d
+  | .impact (.reference g) args =>
+    .impact (.reference (commonGuard steps g)) args
   | step => step
 
-def shareGuards (steps : List Step) := steps.map (shareGuard steps)
+def shareGuards (steps : List Constraint) := steps.map (shareGuard steps)
 
-private theorem commonGuard_value {steps : List Step} {w : Witness} {ctx : EvalContext}
+private theorem commonGuard_value {steps : List Constraint} {w : Witness} {ctx : EvalContext}
     {hash : Hash} (g : String)
     (ok : (∀ s ∈ steps, Holds ctx hash w s) ∨ ∀ s ∈ shareGuards steps, Holds ctx hash w s) :
     w.native (commonGuard steps g) = w.native g := by
-  have fixed {s : Step} (mem : s ∈ steps) (same : shareGuard steps s = s) : Holds ctx hash w s :=
+  have fixed {s : Constraint} (mem : s ∈ steps) (same : shareGuard steps s = s) : Holds ctx hash w s :=
     ok.elim (· s mem) (· s (List.mem_map.mpr ⟨s, mem, same⟩))
   have narrow {a : Operand} {k : Nat} (known : within steps a k = Bool.true) :
       (a.read w.native).val < 2 ^ k := by
@@ -108,12 +87,12 @@ private theorem commonGuard_value {steps : List Step} {w : Witness} {ctx : EvalC
       simp only [Bool.and_eq_true, decide_eq_true_eq] at known
       obtain ⟨rfl, small⟩ := known
       exact Nat.lt_of_lt_of_le (fixed mem rfl) (Nat.pow_le_pow_right (by decide) small)
-  have lt {a b : Operand} {k : Nat} {d : String} (mem : instr (.lessThan a b k d) ∈ steps)
+  have lt {a b : Operand} {k : Nat} {d : String} (mem : Constraint.lessThan a b k d ∈ steps)
       (left : within steps a k = Bool.true) (right : within steps b k = Bool.true) :
       w.native d = bit (decide ((a.read w.native).val < (b.read w.native).val)) :=
     fixed mem rfl (narrow left) (narrow right)
   have eq {t d : String}
-      (mem : instr (.testEq (.reference t) (.immediate zero) d) ∈ steps) :
+      (mem : Constraint.testEq (.reference t) (.immediate zero) d ∈ steps) :
       w.native d = bit (decide (w.native t = zero)) := fixed mem rfl
   unfold commonGuard
   dsimp only
@@ -123,7 +102,7 @@ private theorem commonGuard_value {steps : List Step} {w : Witness} {ctx : EvalC
   cases h : (do
     let t ← negatedOrder steps g
     let first ← sameOrder steps t
-    wire steps fun d => instr (.testEq (.reference first) (.immediate zero) d)) with
+    wire steps fun d => (.testEq (.reference first) (.immediate zero) d)) with
   | none => rfl
   | some n =>
     obtain ⟨t, neg, h⟩ := Option.bind_eq_some_iff.mp h
@@ -143,27 +122,25 @@ private theorem commonGuard_value {steps : List Step} {w : Witness} {ctx : EvalC
 
 /-- Sharing keeps the constraints, the tests, the transcripts, the instructions and the returned
 wires. The constraints of either list are enough; no test of the VM is assumed. -/
-theorem shareGuards_rows {steps : List Step} {w : Witness} {ctx : EvalContext} {hash : Hash}
+theorem shareGuards_rows {steps : List Constraint} {w : Witness} {ctx : EvalContext} {hash : Hash}
     (ok : (∀ s ∈ steps, Holds ctx hash w s) ∨ ∀ s ∈ shareGuards steps, Holds ctx hash w s) :
     ((∀ s ∈ steps, Holds ctx hash w s) ∧ ∀ s ∈ shareGuards steps, Holds ctx hash w s) ∧
       ((∀ s ∈ shareGuards steps, Tested w s) ↔ ∀ s ∈ steps, Tested w s) ∧
       (∀ v, inputNames v (shareGuards steps) = inputNames v steps) ∧
       published w (shareGuards steps) = published w steps ∧
       returnRow (shareGuards steps) = returnRow steps := by
-  have same (s : Step) :
+  have same (s : Constraint) :
       (Holds ctx hash w (shareGuard steps s) ↔ Holds ctx hash w s) ∧
       (Tested w (shareGuard steps s) ↔ Tested w s) ∧
       (impactRow (shareGuard steps s)).bind (readRow w) = (impactRow s).bind (readRow w) := by
     unfold shareGuard
     split
     · rename_i g a b d
-      simp [Holds, ConfidentialTokenBurnFrom.Relation.Holds, ConfidentialTokenMintNativeMeaning.Holds,
-        Instruction.Holds, Operand.read, commonGuard_value g ok, Tested, impactRow]
+      simp [Holds, Operand.read, commonGuard_value g ok, Tested, impactRow]
       intro _
       rfl
     · rename_i g args
-      simp [Holds, ConfidentialTokenBurnFrom.Relation.Holds, ConfidentialTokenMintNativeMeaning.Holds,
-        commonGuard_value g ok, Tested, impactRow, Option.bind_some, readRow, Operand.read]
+      simp [Holds, commonGuard_value g ok, Tested, impactRow, Option.bind_some, readRow, Operand.read]
       rfl
     · exact ⟨Iff.rfl, Iff.rfl, rfl⟩
   have names (v : Visibility) : inputNames v (shareGuards steps) = inputNames v steps := by
@@ -193,7 +170,7 @@ theorem shareGuards_rows {steps : List Step} {w : Witness} {ctx : EvalContext} {
     unfold shareGuard at he
     split at he <;> subst r <;> rfl
 
-theorem shareGuards_exact {steps : List Step} {w : Witness} {ctx : EvalContext}
+theorem shareGuards_exact {steps : List Constraint} {w : Witness} {ctx : EvalContext}
     {hash : Hash} {streams : InputStreams}
     (ok : Satisfies ctx hash steps w streams ∨ Satisfies ctx hash (shareGuards steps) w streams) :
     Satisfies ctx hash steps w streams ∧ Satisfies ctx hash (shareGuards steps) w streams ∧
@@ -207,7 +184,7 @@ theorem shareGuards_exact {steps : List Step} {w : Witness} {ctx : EvalContext}
   · exact ⟨⟨h.modulus, raw, tests.mp h.tested, by rw [← names]; exact h.publicInputs,
       by rw [← names]; exact h.privateInputs⟩, h, pub, ret⟩
 
-def circuitRows (bytes : ArtifactBytes.Bytes) : Except String (List Step) :=
+def circuitRows (bytes : ArtifactBytes.Bytes) : Except String (List Constraint) :=
   (unsharedRows bytes).map shareGuards
 
 /-! ### Expected instructions -/
@@ -313,7 +290,7 @@ def Sym.good : Sym → _root_.Bool
   | .index _ keys => 1 ≤ keys.length ∧ keys.length ≤ 16 ∧ keys.all SymCell.good
   | _ => Bool.true
 
-variable {w : Witness} {steps : List Step} {ctx : EvalContext}
+variable {w : Witness} {steps : List Constraint} {ctx : EvalContext}
 
 private theorem cell_fields (c : SymCell) :
     c.fields.map (·.read w) = (c.read w).fields := by
@@ -465,16 +442,16 @@ theorem decode_sym {s : Sym} (good : s.good = Bool.true) (small : s.Small w) :
 /-! ### The comparison -/
 
 /-- The operand is this wire, or a selection that yields it while the guard is one. -/
-def gated (steps : List Step) (g wire a : Operand) : _root_.Bool :=
+def gated (steps : List Constraint) (g wire a : Operand) : _root_.Bool :=
   wire = a || steps.any fun
-    | .base (.shared (.scalar (.select c yes _ d))) => .reference d = a && c = g && yes = wire
+    | .select c yes _ d => .reference d = a && c = g && yes = wire
     | _ => Bool.false
 
 /-- The row operand carries the expected field while the guard is one. A guarded operand may
 pass through a selection, and a Boolean then through a normalization. -/
-def carries (steps : List Step) (g : Operand) (p : Part) (a : Operand) : _root_.Bool :=
+def carries (steps : List Constraint) (g : Operand) (p : Part) (a : Operand) : _root_.Bool :=
   gated steps g p.wire a || p.flag && steps.any fun
-    | .base (.shared (.scalar (.select c yes no d))) =>
+    | .select c yes no d =>
       .reference d = a && yes = .immediate one && no = .immediate zero && gated steps g p.wire c
     | _ => Bool.false
 
@@ -482,7 +459,7 @@ def Part.Fine (w : Witness) (p : Part) : Prop :=
   p.flag = Bool.true → p.read w = zero ∨ p.read w = one
 
 private theorem select_read (defined : ∀ step ∈ steps, Defines ctx w step) {c yes no : Operand}
-    {d : String} (inside : .base (.shared (.scalar (.select c yes no d))) ∈ steps) :
+    {d : String} (inside : .select c yes no d ∈ steps) :
     w.native d = if c.read w.native = one then yes.read w.native else no.read w.native :=
   defined _ inside (d, .native _) (List.mem_singleton.mpr rfl)
 
@@ -514,7 +491,7 @@ theorem carries_read (defined : ∀ step ∈ steps, Defines ctx w step) {g a : O
     · rw [show p.wire.read w.native = one from on, ite_eq_left rfl]
       exact on.symm
 
-def allCarry (steps : List Step) (g : Operand) : List Part → List Operand → _root_.Bool
+def allCarry (steps : List Constraint) (g : Operand) : List Part → List Operand → _root_.Bool
   | [], [] => Bool.true
   | p :: ps, a :: as' => carries steps g p a && allCarry steps g ps as'
   | _, _ => Bool.false
@@ -522,7 +499,7 @@ def allCarry (steps : List Step) (g : Operand) : List Part → List Operand → 
 /-- An expected instruction with its activity operand. -/
 abbrev Guarded := Operand × Sym
 
-def tied (steps : List Step) : List Guarded → List (Operand × List Operand) → _root_.Bool
+def tied (steps : List Constraint) : List Guarded → List (Operand × List Operand) → _root_.Bool
   | [], [] => Bool.true
   | (g, s) :: rest, (h, fields) :: rows => g = h && s.good && allCarry steps g s.fields fields &&
       tied steps rest rows

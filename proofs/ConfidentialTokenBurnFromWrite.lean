@@ -21,7 +21,7 @@ theorem burnFrom_write_shape : burnFromEntry.effects[32]? = some burnFromWrite :
 
 theorem field_count {ctx : EvalContext} {env : EvalEnv}
     {fields : List LedgerFieldExpr} {leaves : List Value}
-    (evaluated : fields.mapM ((mint_semantics_helper% evalLedgerField) ctx env) = .ok leaves) :
+    (evaluated : fields.mapM (evalLedgerField ctx env) = .ok leaves) :
     leaves.length = fields.length := by
   induction fields generalizing leaves with
   | nil => cases evaluated; rfl
@@ -41,7 +41,7 @@ private theorem updated_key {key : List Nat} {value : LedgerValue}
   rw [updateAssoc, List.lookup_cons, same]
 
 theorem written_escrow {root updated payload : LedgerValue} {owner spender : List Nat}
-    (written : (mint_semantics_helper% treeSet) root [.bytes 32 owner, .bytes 32 spender]
+    (written : treeSet root [.bytes 32 owner, .bytes 32 spender]
       payload = some updated) :
     ∃ owners spenders, updated = .map owners ∧
       owners.lookup (.bytes 32 owner) = some (.map spenders) ∧
@@ -49,7 +49,7 @@ theorem written_escrow {root updated payload : LedgerValue} {owner spender : Lis
   cases root <;> try (cases written; done)
   rename_i entries
   change ((entries.lookup (.bytes 32 owner)).bind fun child =>
-    ((mint_semantics_helper% treeSet) child [.bytes 32 spender] payload).bind fun changed =>
+    (treeSet child [.bytes 32 spender] payload).bind fun changed =>
       some (.map (updateAssoc (.bytes 32 owner) changed entries))) = some updated at written
   cases found : entries.lookup (.bytes 32 owner) with
   | none => rw [found] at written; contradiction

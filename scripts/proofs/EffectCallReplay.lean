@@ -49,7 +49,7 @@ theorem pinned_emitted {decls : List StateDecl} {call : Entrypoint}
     (encoded : encodeState decls state = some slots) :
     Accepted circuit ctx hash slots state.events out ↔
       ctx.modulus = Field.modulus ∧ ∃ steps w, unsharedRows circuit = .ok steps ∧
-        (∀ step ∈ steps, OpenZeppelinPort.ConfidentialTokenNative.Holds ctx hash w step) ∧
+        (∀ step ∈ steps, Zkir.Constraint.Holds ctx hash w step) ∧
         out.streams.publicValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
           (OpenZeppelinPort.ConfidentialTokenNative.inputNames .«public» steps) ∧
         out.streams.privateValues = OpenZeppelinPort.ConfidentialTokenNative.consumed w.native
@@ -59,14 +59,14 @@ theorem pinned_emitted {decls : List StateDecl} {call : Entrypoint}
         out.returned = (returnRow steps).map (·.read w.native) :=
   accepted_emitted checked encoded
 
-open OpenZeppelinPort.ConfidentialTokenNative in
-def comparedTwice (ranges : List String) (guard : String) : List Step :=
-  ranges.map (fun name => instr (.bits (.reference name) 1)) ++
-  [instr (.lessThan (.reference "p") (.reference "q") 1 "less"),
-    instr (.testEq (.reference "less") (.immediate zero) "first"),
-    instr (.lessThan (.reference "p") (.reference "q") 1 "again"),
-    instr (.testEq (.reference "again") (.immediate zero) "second"),
-    instr (.select (.reference guard) (.immediate one) (.immediate zero) "result")]
+open Zkir OpenZeppelinPort.ConfidentialTokenNative in
+def comparedTwice (ranges : List String) (guard : String) : List Constraint :=
+  ranges.map (fun name => (.bits (.reference name) 1)) ++
+  [.lessThan (.reference "p") (.reference "q") 1 "less",
+    .testEq (.reference "less") (.immediate zero) "first",
+    .lessThan (.reference "p") (.reference "q") 1 "again",
+    .testEq (.reference "again") (.immediate zero) "second",
+    .select (.reference guard) (.immediate one) (.immediate zero) "result"]
 
 /-- Two equal comparisons share a guard only when rows hold both operands to the width. -/
 theorem sharing_needs_ranges :
@@ -128,6 +128,10 @@ run_cmd do
         let .error reason := checkList xs | throwError "missed {op} at {i}"
         unless reason == s!"{name}: {op} needs up to {size} bytes, limit {size - 1}" do
           throwError "wrong named refusal: {reason}"
+
+#guard !OpenZeppelinPort.ConfidentialTokenNative.ordered []
+  [.transientHash [.reference "%unknown"] "%h", .transientHash [.reference "%unknown"] "%h"]
+#guard !OpenZeppelinPort.ConfidentialTokenNative.ordered [] [.transientHash [] "%h"]
 
 private def withRows (json : Json) (rows : Array Json) : Except String ArtifactBytes.Bytes := do
   let changed := Json.obj ((← json.getObj?).insert "instructions" (.arr rows))
@@ -195,6 +199,9 @@ private def strayWires (wire : String) : List Json :=
     .mkObj [("op", "constrain_to_boolean"), ("val", wire)],
     .mkObj [("op", "public_input"), ("guard", wire), ("type", "Scalar<BLS12-381>"),
       ("output", "%stray")]]
+
+private def unusedHash : Json :=
+  .mkObj [("op", "transient_hash"), ("inputs", .arr #["0x01", "0x02"]), ("output", "%stray")]
 
 /-- The first input that no row holds to one bit. -/
 private def wideInput (rows : Array Json) : Option String := do
@@ -265,6 +272,9 @@ private def replay (directory : System.FilePath) (file : String) (operation : Op
   let decoded := (changed.filter fun copy => (circuitRows copy.2).isOk).length
   for (change, altered) in changed do
     if admits altered then throw (IO.userError s!"{file}: accepted {change}")
+  let hashed ← IO.ofExcept (withRows json (rows.insertIdx! (rows.size - 1) unusedHash))
+  unless (circuitRows hashed).isOk && !admits hashed do
+    throw (IO.userError s!"{file}: an unused transient hash was not read and refused")
   let merkle : StateDecl := {name := "$unused", kind := .merkleTree 4}
   for (what, state) in [("an unencodable declaration", operation.state ++ [merkle]),
       ("a repeated declaration", operation.state ++ operation.state.take 1)] do

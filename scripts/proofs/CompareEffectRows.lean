@@ -1,8 +1,9 @@
-import proofs.EffectCallRows
-import proofs.ConfidentialTokenMintAssignment
+import Noctium.Zkir.Meaning
+import Noctium.Zkir.Row.Read
 
-open Noctium Noctium.Verification.NativeRelation OpenZeppelinPort OpenZeppelinPort.ConfidentialTokenNative
-open ConfidentialTokenMintNativeMeaning (Witness littleEndian ValidPoint)
+open Noctium Noctium.Verification.NativeRelation
+open Zkir (Constraint Witness littleEndian ValidPoint ValidDigest)
+open Zkir.Constraint (Holds Tested)
 
 private instance {α : Type} [DecidableEq α] (r : Except String α) (a : α) :
     Decidable (r = .ok a) := by
@@ -15,21 +16,26 @@ private instance (ctx : EvalContext) (p : Nat × Nat) : Decidable (ValidPoint ct
   unfold ValidPoint
   infer_instance
 
-private instance (ctx : EvalContext) (w : Witness) (s : Step) :
-    Decidable (Holds ctx (fun _ => zero) w s) := by
-  cases s with
-  | guardedInput => exact isTrue trivial
-  | base r =>
-    cases r <;> unfold Holds ConfidentialTokenBurnFrom.Relation.Holds <;> infer_instance
+private instance (bytes : List Nat) : Decidable (ValidDigest bytes) := by
+  unfold ValidDigest
+  infer_instance
 
-private instance (w : Witness) (s : Step) : Decidable (Tested w s) := by
-  cases s with
-  | guardedInput => unfold Tested; infer_instance
-  | base r =>
-    cases r <;> try exact isTrue trivial
-    case shared r =>
-      cases r <;> try exact isTrue trivial
-      case scalar i => cases i <;> unfold Tested <;> infer_instance
+private instance (packed : Option (List Nat)) (ctx : EvalContext) (digest : List Nat) :
+    Decidable (∃ bytes, packed = some bytes ∧
+      ctx.persistentHash32 bytes = .ok digest ∧ ValidDigest digest) := by
+  cases packed with
+  | none => exact isFalse (by rintro ⟨_, eq, _⟩; contradiction)
+  | some found =>
+    exact if h : ctx.persistentHash32 found = .ok digest ∧ ValidDigest digest then
+      isTrue ⟨found, rfl, h⟩ else isFalse (by rintro ⟨_, eq, valid⟩; cases eq; exact h valid)
+
+private instance (ctx : EvalContext) (w : Witness) (s : Constraint) :
+    Decidable (Holds ctx (fun _ => zero) w s) := by
+  cases s <;> unfold Holds <;> infer_instance
+
+private instance (w : Witness) (s : Constraint) : Decidable (Tested w s) := by
+  unfold Tested
+  split <;> infer_instance
 
 private def identityPoint (p : Nat × Nat) : Except String (Nat × Nat) :=
   if p = (0, 1) then .ok p else .error "outside identity probe"
@@ -51,7 +57,7 @@ private def ctx : EvalContext where
 
 private def rowAccepts (values : List (String × Nat)) (rows : Array Lean.Json) :
     Except String _root_.Bool := do
-  let steps ← EffectCall.decodeRows 0 [] [] rows.toList
+  let steps ← Zkir.resolveRows 0 [] (← rows.toList.mapM Zkir.Row.read)
   let valueAt := fun name => (values.lookup name).getD 0
   let digest := if (values.lookup "%lo").isSome then littleEndian (valueAt "%lo") 31 ++ [valueAt "%hi"]
     else littleEndian (valueAt "%x") 32

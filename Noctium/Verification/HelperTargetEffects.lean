@@ -10,9 +10,6 @@ namespace Noctium.Verification.HelperTarget
 
 open Helpers HelperSource HelperSymbolic HelperSimulation
 
-open_semantics canonical runGuardedActiveEffect runGuardedEffectStep
-  runGuardedEffectStep_unguarded
-
 /-- The effects this fragment runs. -/
 def supported : Effect → Bool
   | .readCell _ _ ty | .writeCell _ ty _ => scalarTy ty

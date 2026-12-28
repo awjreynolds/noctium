@@ -259,12 +259,12 @@ private theorem member_step {addr : List Nat} {entries : List (Value × LedgerVa
     runEffectWithEnv ctx (.memberPath name destination (path l c)) env state =
       .ok ((destination, .bool (entries.lookup (.bytes 32 addr)).isSome) :: env, state) := by
   let env := [("recipient", Value.bytes 32 addr)]
-  have evaluated : (mint_semantics_helper% evaluatePath) ctx env (path l c) =
+  have evaluated : evaluatePath ctx env (path l c) =
       .ok [.bytes 32 addr] := by
     change ([_].mapM (fun key : PathKey => match key with
       | .mk ty expression => do
         let v ← expression.eval ctx env
-        if !(mint_semantics_helper% canonical) ctx ty v then throw "noncanonical nested map key"
+        if !Noctium.canonical ctx ty v then throw "noncanonical nested map key"
         pure (Value.pack ty v))) = (Except.ok _ : Except String _)
     have ref : (Expr.ref "recipient" : Expr (.bytes 32)).eval ctx env = .ok addr :=
       ConfidentialTokenMintBalanceConstruction.eval_bytes_ref rfl valid

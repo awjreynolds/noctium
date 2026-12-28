@@ -41,21 +41,21 @@ private theorem member_ok {name dst : String} {present : _root_.Bool}
     (existsKey : (es.lookup (.bytes 32 addr)).isSome = present) :
     runEffectWithEnv ctx (.memberPath name dst (burnAccountPath l c)) env state =
       .ok ((dst, .bool present) :: env, state) := by
-  have mem : (mint_semantics_helper% treeMember) (.map es) [.bytes 32 addr] =
+  have mem : treeMember (.map es) [.bytes 32 addr] =
       .ok present := by rw [← existsKey]; rfl
   simp only [runEffectWithEnv, ForwardWrites.path_ok valid input, root, mem, Bind.bind, Except.bind]
   rfl
 
 private theorem lookup_ok {value : LedgerValue}
     (found : es.lookup (.bytes 32 addr) = some value) :
-    (mint_semantics_helper% treeLookup) (.map es) [.bytes 32 addr] = some value := by
+    treeLookup (.map es) [.bytes 32 addr] = some value := by
   change (es.lookup (.bytes 32 addr)).bind (fun v => some v) = _
   rw [found]
   rfl
 
 private theorem bind_record (modulus : ctx.modulus = Field.modulus)
     (xs : List (String × Scalar)) (te ce : String) :
-    (mint_semantics_helper% checkedRecordBindings) ctx (xs.map fun x => (x.1, .native))
+    checkedRecordBindings ctx (xs.map fun x => (x.1, .native))
       (xs.map fun x => .native x.2.val) te ce =
       .ok (xs.map fun x => (x.1, .native x.2.val)) := by
   change (if ((xs.map _).length == (xs.map _).length) = Bool.true then

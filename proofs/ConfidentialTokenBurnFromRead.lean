@@ -72,10 +72,10 @@ private theorem read_escrow {ctx : EvalContext} {env e : EvalEnv} {state s : Led
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i owners
-  have twoKeys : (mint_semantics_helper% treeLookup) (.map owners)
+  have twoKeys : treeLookup (.map owners)
       [.bytes 32 owner, .bytes 32 spender] =
       (owners.lookup (.bytes 32 owner)).bind (fun child =>
-        (mint_semantics_helper% treeLookup) child [.bytes 32 spender]) := rfl
+        treeLookup child [.bytes 32 spender]) := rfl
   rw [twoKeys] at success
   cases ownerLookup : owners.lookup (.bytes 32 owner) with
   | none => rw [ownerLookup] at success; contradiction
@@ -83,7 +83,7 @@ private theorem read_escrow {ctx : EvalContext} {env e : EvalEnv} {state s : Led
     rw [ownerLookup] at success
     cases child <;> try contradiction
     rename_i spenders
-    have lastKey : (mint_semantics_helper% treeLookup) (.map spenders) [.bytes 32 spender] =
+    have lastKey : treeLookup (.map spenders) [.bytes 32 spender] =
         spenders.lookup (.bytes 32 spender) := by
       change (spenders.lookup (.bytes 32 spender)).bind some = _
       simp

@@ -45,9 +45,9 @@ def unguardedChecks (count : Nat) : _root_.Bool :=
 evaluator takes the ordinary effect path when the corresponding guard is absent. -/
 private theorem key_action (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     (state : LedgerState) (_kind : readCheck effect = _root_.Bool.true) :
-    (mint_semantics_helper% runGuardedEffectStep) ctx env state effect none =
+    runGuardedEffectStep ctx env state effect none =
       runEffectWithEnv ctx effect env state := by
-  exact (mint_semantics_helper% runGuardedEffectStep_unguarded) ctx env state effect
+  exact runGuardedEffectStep_unguarded ctx env state effect
 
 private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × Nat))
     (step : KeyStep) (start finish : KeyFrame)
@@ -209,7 +209,7 @@ private theorem before_key {ctx : EvalContext} {env : EvalEnv} {state : LedgerSt
 private theorem spender_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line column : Nat} {account : List Nat} {path : List Value}
     (input : env.lookup "spenderId" = some (.bytes 32 account))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (pathFor "spenderId" line column) =
+    (success : evaluatePath ctx env (pathFor "spenderId" line column) =
       .ok path) :
     path = [.bytes 32 account] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
@@ -234,7 +234,7 @@ private theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : Led
       (pathFor "spenderId" line column) recordType destinations) env state = .ok (e, s)) :
     ∃ entries fields added, state.trees.lookup name = some (.map entries) ∧
       entries.lookup (.bytes 32 account) = some (.composite recordType fields) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx destinations fields
+      checkedRecordBindings ctx destinations fields
         s!"nested composite state type mismatch '{name}'"
         s!"noncanonical nested composite value '{name}'" = .ok added ∧
       e = env ++ added ∧ s = state := by
@@ -246,7 +246,7 @@ private theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : Led
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i entries
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries) [.bytes 32 account] =
+  have lookup : treeLookup (.map entries) [.bytes 32 account] =
       entries.lookup (.bytes 32 account) := by
     change (entries.lookup (.bytes 32 account)).bind some = _
     simp

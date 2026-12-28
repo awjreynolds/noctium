@@ -230,17 +230,17 @@ theorem readCell_source_typed (declarations : List StateDecl) (state : LedgerSta
 private theorem sourceCanonical (ctx : EvalContext) (ty : Ty)
     (value : ty.Denote) (modulus : ctx.modulus = Field.modulus)
     (canonical : ScalarNormalization.Canonical ty value) :
-    SourceEffects.canonicalValue ctx ty value = true := by
+    Noctium.canonical ctx ty value = true := by
   cases ty with
   | native =>
-    simpa [SourceEffects.canonicalValue, ScalarNormalization.Canonical,
+    simpa [Noctium.canonical, ScalarNormalization.Canonical,
       ScalarNormalization.sourceNumber?, modulus] using canonical.1
   | bool => rfl
   | uint maximum =>
     rcases canonical with ⟨bound, maximumBound, valueBound⟩
     have fieldBound : value < Field.modulus := by
       simpa [ScalarNormalization.Canonical, ScalarNormalization.sourceNumber?] using bound
-    simp [SourceEffects.canonicalValue, modulus, fieldBound, maximumBound, valueBound]
+    simp [Noctium.canonical, modulus, fieldBound, maximumBound, valueBound]
   | bytes _ | opaqueBytes | opaqueString | jubjubScalar | jubjubPoint | foreign _ =>
     simp [ScalarNormalization.Canonical, ScalarNormalization.sourceNumber?] at canonical
 
@@ -269,7 +269,7 @@ theorem readCell_source_step (ctx : EvalContext) (env : EvalEnv)
   simp only [runEffectWithEnv, lookup]
   rw [ScalarNormalization.number_pack_as ty value canonical]
   simp only
-  change (if !(SourceEffects.canonicalValue ctx ty value) then _ else _) = _
+  change (if !(Noctium.canonical ctx ty value) then _ else _) = _
   simp [checked]
   rfl
 

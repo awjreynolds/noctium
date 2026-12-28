@@ -94,7 +94,7 @@ private def field (name : String) (index : Nat) : Expr .native :=
 private theorem field_read {name : String} {index x : Nat} {bs : List Nat}
     (found : base.lookup name = some (.bytes 32 bs))
     (run : (field name index).eval ctx base = .ok x) :
-    x = (mint_semantics_helper% bytesFieldChunk) 32 index bs := by
+    x = bytesFieldChunk 32 index bs := by
   unfold field at run
   rw [Expr.eval] at run
   obtain ⟨v, fetched, run⟩ := bind_ok run
@@ -109,8 +109,8 @@ private theorem equal_chunk {index : Nat} {left right : List Nat}
     (r : base.lookup "$helper17" = some (.bytes 32 right))
     (run : (Expr.eq (field "$helper0" index) (field "$helper17" index)).eval ctx base =
       .ok Bool.true) :
-    (mint_semantics_helper% bytesFieldChunk) 32 index left =
-      (mint_semantics_helper% bytesFieldChunk) 32 index right := by
+    bytesFieldChunk 32 index left =
+      bytesFieldChunk 32 index right := by
   rw [Expr.eval] at run
   obtain ⟨a, ha, run⟩ := bind_ok run
   obtain ⟨b, hb, run⟩ := bind_ok run

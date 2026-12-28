@@ -31,7 +31,7 @@ private theorem atomCanonical {ctx : EvalContext} {bytes atom : List Nat}
       (.opaqueBytes bytes) atom bytes projection) :
     OpaqueByteWitnessDisclosure.Canonical ctx atom := by
   have sourceParts : bytes.length ≤ maxOpaqueBytesLength ∧ ∀ x ∈ bytes, x ≤ 255 := by
-    simpa [OpaqueByteWitnessDisclosure.Canonical, SourceEffects.canonicalValue,
+    simpa [OpaqueByteWitnessDisclosure.Canonical, Noctium.canonical,
       List.all_eq_true] using binding.canonical
   have atomLength : atom.length ≤ maxOpaqueBytesLength := by
     have limit : 524287 ≤ maxOpaqueBytesLength := by decide
@@ -49,7 +49,7 @@ private theorem atomCanonical {ctx : EvalContext} {bytes atom : List Nat}
       · simp only [List.mem_singleton] at markerMember
         subst x
         decide
-  simpa [OpaqueByteWitnessDisclosure.Canonical, SourceEffects.canonicalValue,
+  simpa [OpaqueByteWitnessDisclosure.Canonical, Noctium.canonical,
     List.all_eq_true] using And.intro atomLength atomBytes
 
 /-- An ordinary Cell write and read preserve logical bytes, native projection,

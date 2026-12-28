@@ -19,7 +19,7 @@ def evaluateBindings (run : Runner) (env : EvalEnv) :
 
 def evaluateReference (modulus : Nat) (env : EvalEnv) (name : String) : Option Value := do
   let value ← env.lookup name
-  if canonical modulus value then some value else none
+  if ImpactScalarPrimitives.canonical modulus value then some value else none
 
 /-- Evaluate one decoded scalar expression layer using the supplied child
 evaluator. The context supplies the field modulus and the Poseidon2 oracle. -/

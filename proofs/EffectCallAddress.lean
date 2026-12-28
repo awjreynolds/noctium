@@ -5,9 +5,9 @@ namespace Noctium.EffectCall
 
 open Verification Verification.NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {decls : List StateDecl} {Γ : Symbols} {env : EvalEnv} {state : LedgerState}
   {below : List (_root_.Bool × Node)} {xs : List Node} {name : String} {r : Reach}
   {used : Cells} {ks : List Value} {i : Nat} {inner : Shape} {d : StateDecl} {s : Shape}

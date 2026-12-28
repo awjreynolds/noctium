@@ -11,7 +11,8 @@ namespace Noctium.EffectCall
 
 open Verification NativeRelation
 open OpenZeppelinPort.ConfidentialTokenNative
-open OpenZeppelinPort.ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
+open Zkir.Constraint (Holds Tested)
 
 /-! ### The check -/
 
@@ -151,7 +152,7 @@ def Called (decls : List StateDecl) (call : Entrypoint) (ctx : EvalContext)
     (state : LedgerState) (out : Outcome) : Prop :=
   ∃ env, CalledWith decls call ctx state env out
 
-variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Step}
+variable {ctx : EvalContext} {hash : Hash} {w : Witness} {steps : List Constraint}
   {env : EvalEnv} {state : LedgerState} {xs : List Node} {decls : List StateDecl}
   {call : Entrypoint} {circuit : ArtifactBytes.Bytes} {out : Outcome}
   {below : List (_root_.Bool × Node)}

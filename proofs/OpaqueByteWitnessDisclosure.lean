@@ -52,7 +52,7 @@ theorem schedule :
 
 
 def Canonical (ctx : EvalContext) (bs : List Nat) : Prop :=
-  SourceEffects.canonicalValue ctx .opaqueBytes bs = Bool.true
+  Noctium.canonical ctx .opaqueBytes bs = Bool.true
 
 def inputs (id : Nat) (raw : Value) : EvalEnv :=
   [("caseId", .uint 255 id), ("$helper2", raw)]
@@ -67,7 +67,7 @@ variable {ctx : EvalContext} {id : Nat} {bs : List Nat}
 
 private theorem unpack (valid : Canonical ctx bs) :
     (Value.opaqueBytes bs).as .opaqueBytes = some bs := by
-  change (if SourceEffects.canonicalValue ctx .opaqueBytes bs then some bs else none) = _
+  change (if Noctium.canonical ctx .opaqueBytes bs then some bs else none) = _
   exact ite_eq_left valid
 
 private theorem ref_ok {env : EvalEnv} {name : String} (valid : Canonical ctx bs)
@@ -75,7 +75,7 @@ private theorem ref_ok {env : EvalEnv} {name : String} (valid : Canonical ctx bs
     (Expr.ref name : Expr .opaqueBytes).eval ctx env = .ok bs := by
   rw [Expr.eval, find]
   simp only [unpack valid, canonical_eq]
-  unfold Canonical SourceEffects.canonicalValue at valid
+  unfold Canonical Noctium.canonical at valid
   simp only [valid]
   rfl
 
@@ -92,7 +92,7 @@ private theorem circuit_run (modulus : ctx.modulus = Field.modulus) (caseOk : id
     publish.circuit.run ctx (inputs id raw) =
       (do
         let some value := raw.as .opaqueBytes | throw "input type mismatch for '$helper2'"
-        if !(SourceEffects.canonicalValue ctx .opaqueBytes value) then
+        if !(Noctium.canonical ctx .opaqueBytes value) then
           throw "noncanonical input '$helper2'"
         let payload ← disclosed.eval ctx (inputs id raw)
         pure [("disclosedBytes", Value.opaqueBytes payload)]) := by
@@ -107,16 +107,16 @@ private theorem circuit_run (modulus : ctx.modulus = Field.modulus) (caseOk : id
   have decls : publish.circuit.inputs = expected.inputs := rfl
   unfold Circuit.run
   rw [validated, decls, elaborated.2.2.1]
-  simp only [SourceEffects.canonicalValue, expected, unique, List.forIn_cons, List.forIn_nil, a, b,
+  simp only [Noctium.canonical, expected, unique, List.forIn_cons, List.forIn_nil, a, b,
     show (Value.uint 255 id).as (.uint 255) = some id by rfl,
-    canonical_eq, modulus, caseOk, bound, show 255 ≤ ScalarPolicy.maxUint by decide,
+    modulus, caseOk, bound, show 255 ≤ ScalarPolicy.maxUint by decide,
     Bind.bind, Except.bind, Pure.pure, Except.pure, Bool.true_and, Bool.not_true,
     Bool.false_eq_true, decide_true, ↓reduceIte]
   cases h : raw.as .opaqueBytes with
   | none => rfl
   | some value =>
-    cases canonical : SourceEffects.canonicalValue ctx .opaqueBytes value <;>
-      unfold SourceEffects.canonicalValue at canonical <;>
+    cases canonical : Noctium.canonical ctx .opaqueBytes value <;>
+      unfold Noctium.canonical at canonical <;>
       simp only [canonical] <;> try rfl
     change (do
       let payload ← disclosed.eval ctx (inputs id raw)
@@ -175,7 +175,7 @@ theorem readback (modulus : ctx.modulus = Field.modulus) (valid : Canonical ctx 
     rw [validated]
     rfl
   have validParts : bs.length ≤ maxOpaqueBytesLength ∧ ∀ x ∈ bs, x ≤ 255 := by
-    simpa [Canonical, SourceEffects.canonicalValue, List.all_eq_true] using valid
+    simpa [Canonical, Noctium.canonical, List.all_eq_true] using valid
   have notInvalid : ¬(maxOpaqueBytesLength < bs.length ∨ ∃ x, x ∈ bs ∧ 255 < x) := by
     intro invalid
     rcases invalid with lengthInvalid | ⟨x, inBytes, byteInvalid⟩
@@ -197,7 +197,7 @@ theorem readback (modulus : ctx.modulus = Field.modulus) (valid : Canonical ctx 
         .disclose (site 26 37) (.ref "stored"), site 26 5⟩] := rfl
     rw [shape]
     simp only [List.mapM_cons, disclose_evaluation, eval, Bind.bind, Except.bind, canonical_eq]
-    unfold Canonical SourceEffects.canonicalValue at valid
+    unfold Canonical Noctium.canonical at valid
     simp only [valid]
     rfl
   unfold Entrypoint.run
@@ -295,7 +295,7 @@ theorem authorized (modulus : ctx.modulus = Field.modulus) (caseOk : id ≤ 255)
       unfold release at h
       cases raw <;> try contradiction
       next bytes =>
-        change (if SourceEffects.canonicalValue ctx .opaqueBytes bytes then some bytes
+        change (if Noctium.canonical ctx .opaqueBytes bytes then some bytes
           else none) = some bs at h
         split at h <;> try contradiction
         cases h

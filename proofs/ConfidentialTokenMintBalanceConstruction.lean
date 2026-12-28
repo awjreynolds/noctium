@@ -43,12 +43,12 @@ private theorem reassemble (n k offset acc : Nat) (bounded : n < 256 ^ k) :
 hash relation. No field reduction is needed for this chunk. -/
 theorem source_low31 (bytes : List Nat) (n : Nat) (small : n < 2 ^ 248)
     (low : bytes.take 31 = littleEndian n 31) :
-    (mint_semantics_helper% bytesFieldChunk) 32 1 bytes = n := by
+    bytesFieldChunk 32 1 bytes = n := by
   change accumulate (bytes.take 31) 0 0 = n
   rw [low, reassemble _ _ _ _ small, Nat.zero_add, Nat.pow_zero, Nat.mul_one]
 
 theorem source_field_bytes (n : Nat) :
-    (mint_semantics_helper% nativeFieldBytesLE) n = littleEndian n 32 := by
+    nativeFieldBytesLE n = littleEndian n 32 := by
   rfl
 
 theorem extend_step {name : String} {ty : Ty} {term : Expr ty} {v : ty.Denote}

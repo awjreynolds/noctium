@@ -61,9 +61,9 @@ private def viewRead : Effect → _root_.Bool
 set_option maxHeartbeats 1800000 in
 private theorem active_read (ctx : EvalContext) (env : EvalEnv) (after : EvalEnv × LedgerState)
     (state : LedgerState) (effect : Effect) (ok : viewRead effect = _root_.Bool.true)
-    (run : (mint_semantics_helper% runGuardedActiveEffect) ctx env state effect =
+    (run : runGuardedActiveEffect ctx env state effect =
       .ok after) : after.2 = state := by
-  mint_unfold_semantics runGuardedActiveEffect
+  unfold runGuardedActiveEffect runEffectWithEnv at *
   cases effect <;> simp only [viewRead, _root_.Bool.false_eq_true] at ok
   all_goals
     dsimp only at run
@@ -73,16 +73,16 @@ set_option maxHeartbeats 1800000 in
 private theorem guarded_read (ctx : EvalContext) (env out : EvalEnv)
     (state next : LedgerState) (effect : Effect) (guard : Option (Expr .bool))
     (ok : viewRead effect = _root_.Bool.true)
-    (run : (mint_semantics_helper% runGuardedEffectStep) ctx env state effect guard =
+    (run : runGuardedEffectStep ctx env state effect guard =
       .ok (out, next)) : next = state := by
   cases guard with
   | none =>
-    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at run
+    rw [runGuardedEffectStep_unguarded] at run
     exact active_read ctx env (out, next) state effect ok run
   | some condition =>
     cases effect <;> simp only [viewRead, _root_.Bool.false_eq_true] at ok
     all_goals
-      mint_unfold_semantics runGuardedEffectStep
+      unfold runGuardedEffectStep at *
       dsimp only at run
       repeat' first
         | (cases run; rfl)

@@ -32,7 +32,7 @@ theorem write_owner_memo (ctx : EvalContext) (env env' : EvalEnv)
     (state next : LedgerState) (owner spender : List Nat) (ephemeral : Nat × Nat)
     (amount : Nat) (keys : List PathKey) (front : List LedgerFieldExpr)
     (size : front.length = 8)
-    (selected : ∀ path, (mint_semantics_helper% evaluatePath) ctx env keys = .ok path →
+    (selected : ∀ path, evaluatePath ctx env keys = .ok path →
       path = [.bytes 32 owner, .bytes 32 spender])
     (x : env.lookup "result.ownerMemoEphemeralX" = some (.native ephemeral.1))
     (y : env.lookup "result.ownerMemoEphemeralY" = some (.native ephemeral.2))
@@ -123,7 +123,7 @@ theorem approve_written_memo (ctx : EvalContext) (env values outputs : EvalEnv)
   obtain ⟨⟨after, updated⟩, active, yielded⟩ := bind_ok action
   cases yielded
   cases finish
-  change (mint_semantics_helper% runGuardedEffectStep) ctx
+  change runGuardedEffectStep ctx
     before input approveWrite none = _ at active
   rw [write_action] at active
   exact write_owner_memo _ before _ input _ owner spender ephemeral amount

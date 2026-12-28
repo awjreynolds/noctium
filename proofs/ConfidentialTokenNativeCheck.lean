@@ -6,7 +6,7 @@ namespace OpenZeppelinPort.ConfidentialTokenNative
 open Noctium Verification NativeRelation
 open ConfidentialTokenMintImpactMachine
 open ConfidentialTokenMintImpactPlan (Term Operation RecordKind)
-open ConfidentialTokenMintNativeMeaning (Witness)
+open Zkir (Constraint Witness)
 
 /-- The value that a located wire representation carries. -/
 def Rep.value (w : Witness) : Ty → Rep → Value
@@ -14,7 +14,7 @@ def Rep.value (w : Witness) : Ty → Rep → Value
   | .bool, .field a => .bool (decide (a.read w.native = one))
   | .uint maximum, .field a => .uint maximum (a.read w.native).val
   | .bytes _, .bytes hi lo => .bytes 32
-    (ConfidentialTokenMintNativeMeaning.littleEndian (lo.read w.native).val 31 ++
+    (Zkir.littleEndian (lo.read w.native).val 31 ++
       [(hi.read w.native).val])
   | .jubjubPoint, .point p => .jubjubPoint (w.point p).1 (w.point p).2
   | _, _ => .bool Bool.false
@@ -22,7 +22,7 @@ def Rep.value (w : Witness) : Ty → Rep → Value
 /-- The host environment of a plan. Each value is read from the circuit's wires. -/
 def host (w : Witness) (Γ : Symbols) : EvalEnv := Γ.map fun s => (s.1, s.2.2.value w s.2.1)
 
-def compileInputs (steps : List Step) : List Input → Option Piece
+def compileInputs (steps : List Constraint) : List Input → Option Piece
   | [] => some {}
   | input :: rest => do
     guard (hosted input.ty)
@@ -31,7 +31,7 @@ def compileInputs (steps : List Step) : List Input → Option Piece
     return { binds := (input.name, (input.ty, f.rep)) :: p.binds
              rows := f.rows ++ p.rows, bits := f.bits ++ p.bits }
 
-def compileOutputs (steps : List Step) (Γ : Symbols) : List Output → Option Piece
+def compileOutputs (steps : List Constraint) (Γ : Symbols) : List Output → Option Piece
   | [] => some {}
   | out :: rest => do
     let f ← locate steps fuel Γ out.value
@@ -39,14 +39,14 @@ def compileOutputs (steps : List Step) (Γ : Symbols) : List Output → Option P
     return { binds := (out.name, (out.ty, f.rep)) :: p.binds
              rows := f.rows ++ p.rows, bits := f.bits ++ p.bits }
 
-def compileConstraints (steps : List Step) (Γ : Symbols) : List (Expr .bool) → Option Piece
+def compileConstraints (steps : List Constraint) (Γ : Symbols) : List (Expr .bool) → Option Piece
   | [] => some {}
   | condition :: rest => do
     let f ← locate steps fuel Γ condition
     let .field a := f.rep | none
-    guard (instr (.assert a) ∈ steps)
+    guard (Constraint.assert a ∈ steps)
     let p ← compileConstraints steps Γ rest
-    return { rows := instr (.assert a) :: f.rows ++ p.rows, bits := a :: f.bits ++ p.bits }
+    return { rows := (.assert a) :: f.rows ++ p.rows, bits := a :: f.bits ++ p.bits }
 
 /-- Each public argument is pushed and compared with itself, so the transcript binds it. -/
 def argumentItems (inputs : List Input) : List Item :=
@@ -65,18 +65,18 @@ def tapeNames (visibility : Visibility) (inputs : List Input) : List (Option Str
   inputs.flatMap fun input => if input.visibility = visibility then
     (inputWires input.name visibility input.ty).map (none, ·) else []
 
-def guardWire (steps : List Step) (Γ : Symbols) : Option (Expr .bool) → Option (Option String)
+def guardWire (steps : List Constraint) (Γ : Symbols) : Option (Expr .bool) → Option (Option String)
   | none => some none
   | some condition => do
     let .field (.reference g) := (← locate steps fuel Γ condition).rep | none
     return some g
 
 /-- Only an effect that binds names needs a guard wire. -/
-def tapeGuard (steps : List Step) (Γ : Symbols) (binds : Symbols)
+def tapeGuard (steps : List Constraint) (Γ : Symbols) (binds : Symbols)
     (condition : Option (Expr .bool)) : Option (Option String) :=
   if binds = [] then some none else guardWire steps Γ condition
 
-def readNames (steps : List Step) : Symbols → List (Effect × Option (Expr .bool)) →
+def readNames (steps : List Constraint) : Symbols → List (Effect × Option (Expr .bool)) →
     Option (List (Option String × String))
   | _, [] => some []
   | Γ, item :: rest => do
@@ -86,16 +86,16 @@ def readNames (steps : List Step) : Symbols → List (Effect × Option (Expr .bo
     return p.binds.map (fun b => (g, "%input_" ++ b.1)) ++ names
 
 /-- The operands that publish a located value, and the row that splits a point. -/
-def returnWires (steps : List Step) : Rep → Option (List Operand × List Step)
+def returnWires (steps : List Constraint) : Rep → Option (List Operand × List Constraint)
   | .field a => some ([a], [])
   | .bytes hi lo => some ([hi, lo], [])
   | .point p => do
-    let (x, y) ← wires steps fun x y => row (.intoCoordinates p x y)
-    return ([.reference x, .reference y], [row (.intoCoordinates p x y)])
+    let (x, y) ← wires steps fun x y => .intoCoordinates p x y
+    return ([.reference x, .reference y], [.intoCoordinates p x y])
   | .exponent _ => none
 
 /-- Locate the declared returns in order. -/
-def compileReturns (steps : List Step) (Γ : Symbols) :
+def compileReturns (steps : List Constraint) (Γ : Symbols) :
     List Output → Option (List Operand × Piece)
   | [] => some ([], {})
   | out :: rest => do
@@ -117,7 +117,7 @@ def guarded (call : Entrypoint) : List (Effect × Option (Expr .bool)) :=
 
 /-- Compile a whole entrypoint against decoded rows. Success means that the rows
 compute the source call and that the source call accounts for every row. -/
-def compileEntry (steps : List Step) (call : Entrypoint) : Option Compiled := do
+def compileEntry (steps : List Constraint) (call : Entrypoint) : Option Compiled := do
   let i ← compileInputs steps call.circuit.inputs
   let c ← compileConstraints steps i.binds call.circuit.constraints
   let o ← compileOutputs steps i.binds call.circuit.outputs

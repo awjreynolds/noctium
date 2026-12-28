@@ -29,7 +29,7 @@ private theorem kept_replaced (state : LedgerState) (root : LedgerValue) :
 
 private theorem owner_eval (valid : ValidDigest owner)
     (found : env.lookup "fromAddress" = some (.bytes 32 owner)) (l c : Nat) :
-    (mint_semantics_helper% evaluatePath) ctx env (parentPath l c) = .ok [.bytes 32 owner] :=
+    evaluatePath ctx env (parentPath l c) = .ok [.bytes 32 owner] :=
   TotalReads.owner_eval valid found l c
 
 /-- Create the owner's inner map when it is missing. -/
@@ -56,9 +56,9 @@ private theorem parent_ok (vo : ValidDigest owner)
     rw [create_step, ite_eq_right Bool.false_ne_true]
     have at_ := owner_eval (ctx := ctx) (owner := owner)
       (env := ("spendEpochOwnerPresent", .bool Bool.false) :: env) vo fromAt 989 32
-    have changed : (mint_semantics_helper% resetMapAt) state name [.bytes 32 owner] =
+    have changed : resetMapAt state name [.bytes 32 owner] =
         .ok (replaced state (.map (updateAssoc (.bytes 32 owner) (.map []) owners))) := by
-      mint_unfold_semantics resetMapAt
+      unfold resetMapAt at *
       have at_root : state.trees.lookup name = some (.map owners) := root
       simp only [List.isEmpty_cons, Bool.false_and, Bool.false_eq_true, ite_false, at_root]
       rfl
@@ -71,13 +71,13 @@ private theorem parent_ok (vo : ValidDigest owner)
 
 private theorem written {owners spenders : Tree} (n : Nat)
     (outer : owners.lookup (.bytes 32 owner) = some (.map spenders)) :
-    ∃ changed, (mint_semantics_helper% treeSet) (.map owners)
+    ∃ changed, treeSet (.map owners)
         [.bytes 32 owner, .bytes 32 spender] (counterValue n) = some (.map changed) ∧
       changed.lookup (.bytes 32 owner) =
         some (.map (updateAssoc (.bytes 32 spender) (counterValue n) spenders)) := by
   refine ⟨_, ?_, inserted owner _ owners⟩
   change (owners.lookup (.bytes 32 owner)).bind (fun child =>
-    ((mint_semantics_helper% treeSet) child [.bytes 32 spender] (counterValue n)).bind
+    (treeSet child [.bytes 32 spender] (counterValue n)).bind
       fun result => some (LedgerValue.map (updateAssoc (.bytes 32 owner) result owners))) = _
   rw [outer]
   rfl
@@ -119,10 +119,10 @@ private theorem current {n : Nat} {owners spenders : Tree}
     (modulus : ctx.modulus = Field.modulus) (bound : n ≤ maximum)
     (outer : owners.lookup (.bytes 32 owner) = some (.map spenders))
     (inner : spenders.lookup (.bytes 32 spender) = some (counterValue n)) :
-    (mint_semantics_helper% counterValueAt) ctx (.map owners)
+    counterValueAt ctx (.map owners)
       [.bytes 32 owner, .bytes 32 spender] = .ok n := by
   have small : n < Field.modulus := Nat.lt_of_le_of_lt bound (by decide)
-  mint_unfold_semantics counterValueAt
+  unfold counterValueAt at *
   rw [lookup_two outer inner]
   simp [counterValue, Value.as, canonical_eq, modulus, small, bound,
     show maximum ≤ ScalarPolicy.maxUint by decide]
@@ -143,15 +143,15 @@ private theorem bump_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
   have at_ := pair_eval (ctx := ctx) (env := env) vo vs fromAt spenderAt 997 33 56
   have old := current (ctx := ctx) modulus (Nat.le_of_succ_le bound) outer inner
   have one : (Expr.uint (2 ^ 32 - 1) 1).eval ctx env = .ok 1 := by
-    have fits : (mint_semantics_helper% canonical) ctx
+    have fits : Noctium.canonical ctx
         (.uint (2 ^ 32 - 1)) 1 = Bool.true := by
       rw [canonical_eq, modulus]
       exact (by decide : (decide (2 ^ 32 - 1 ≤ ScalarPolicy.maxUint) &&
         decide (1 ≤ 2 ^ 32 - 1) && decide (1 < Field.modulus)) = Bool.true)
     rw [Expr.eval, fits]
     rfl
-  have added : (mint_semantics_helper% adjustCounter) n 1 Bool.false = .ok (n + 1) := by
-    mint_unfold_semantics adjustCounter
+  have added : adjustCounter n 1 Bool.false = .ok (n + 1) := by
+    unfold adjustCounter at *
     have fits : ¬ n > 2 ^ 64 - 1 - 1 := by unfold maximum at bound; omega
     simp only [Bool.false_eq_true, ite_false, fits]
     rfl
@@ -181,7 +181,7 @@ private theorem compare_ok {n : Nat} (modulus : ctx.modulus = Field.modulus)
   have small : n < Field.modulus := Nat.lt_of_le_of_lt bound (by decide)
   have read_ (name : String) := ConfidentialTokenBurn.ForwardPrefix.number (name := name)
     (ctx := ctx) (env := env) modulus (by decide) bound small
-  have same : (mint_semantics_helper% sameValue) (.uint maximum) n n = Bool.true :=
+  have same : Noctium.sameValue (.uint maximum) n n = Bool.true :=
     beq_self_eq_true n
   have value : (Expr.eq (.ref "actualSpendEpoch" : Expr (.uint maximum))
       (.ref "spendEpoch")).eval ctx env = .ok Bool.true := by

@@ -228,7 +228,7 @@ class LeanCoupling(unittest.TestCase):
             "IR": "CallContinuations Core Disclosure IR ExpressionNames GuardedExpression NativeExpression Types Wire Limits",
             "Semantics": "Claim Migration Passes Semantics",
             "Helpers": "AddressRole ComponentDisclosure Control Crypto Helpers Midnight Modules ShieldedBurn",
-            "Backend": "Backend Zkir.Row",
+            "Backend": "Backend Zkir",
             "Witness": "Witness",
             "Authoring": "Authoring",
             "Frontend": "Frontend",

@@ -185,7 +185,7 @@ private theorem input_before_records {ctx : EvalContext} {env : EvalEnv} {state 
 private theorem recipient_path_eval {ctx : EvalContext} {env : EvalEnv}
     {line column : Nat} {recipient : List Nat} {path : List Value}
     (input : env.lookup "recipient" = some (.bytes 32 recipient))
-    (success : (mint_semantics_helper% evaluatePath) ctx env (recipientPath line column) =
+    (success : evaluatePath ctx env (recipientPath line column) =
       .ok path) :
     path = [.bytes 32 recipient] := by
   change ([_] : List PathKey).mapM (m := Except String) _ = Except.ok path at success
@@ -210,7 +210,7 @@ private theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : Led
       (recipientPath line column) recordType destinations) env state = .ok (e, s)) :
     ∃ entries fields added, state.trees.lookup name = some (.map entries) ∧
       entries.lookup (.bytes 32 recipient) = some (.composite recordType fields) ∧
-      (mint_semantics_helper% checkedRecordBindings) ctx destinations fields
+      checkedRecordBindings ctx destinations fields
         s!"nested composite state type mismatch '{name}'"
         s!"noncanonical nested composite value '{name}'" = .ok added ∧
       e = env ++ added ∧ s = state := by
@@ -222,7 +222,7 @@ private theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : Led
   rename_i root rootLookup
   cases root <;> try contradiction
   rename_i entries
-  have lookup : (mint_semantics_helper% treeLookup) (.map entries) [.bytes 32 recipient] =
+  have lookup : treeLookup (.map entries) [.bytes 32 recipient] =
       entries.lookup (.bytes 32 recipient) := by
     change (entries.lookup (.bytes 32 recipient)).bind some = _
     simp
@@ -239,7 +239,7 @@ private theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : Led
 
 theorem native_fields {ctx : EvalContext} {names : List String}
     {values : List Value} {added : EvalEnv} {te ce : String}
-    (success : (mint_semantics_helper% checkedRecordBindings) ctx
+    (success : checkedRecordBindings ctx
        (names.map fun n => (n, Ty.native)) values te ce = .ok added) :
     ∃ nums : List Nat, nums.length = names.length ∧
       values = nums.map Value.native ∧ added = names.zip values := by

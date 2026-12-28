@@ -9,8 +9,7 @@ to accept for the evaluation to succeed. Wire names come from the decoded rows. 
 namespace OpenZeppelinPort.ConfidentialTokenNative
 
 open Noctium Verification NativeRelation NativeRelationJson
-open ConfidentialTokenMintRelation (Row Atom)
-open ConfidentialTokenMintNativeMeaning (Witness ValidPoint ValidDigest littleEndian preimage)
+open Zkir (Constraint HashAtom Witness ValidPoint ValidDigest)
 open ConfidentialTokenMintCreditCompleteness (high low)
 
 inductive Rep where
@@ -38,27 +37,27 @@ abbrev Symbols := List (String × (Ty × Rep))
 Boolean. Both justify constraints that are more than an output definition. -/
 structure Found where
   rep : Rep
-  rows : List Step := []
+  rows : List Constraint := []
   bits : List Operand := []
 
 /-- The output wire of the first row of the given form. -/
-def wire (steps : List Step) (form : String → Step) : Option String :=
+def wire (steps : List Constraint) (form : String → Constraint) : Option String :=
   steps.findSome? fun s => (outNames s).find? fun n => s = form n
 
-def wires (steps : List Step) (form : String → String → Step) : Option (String × String) :=
+def wires (steps : List Constraint) (form : String → String → Constraint) : Option (String × String) :=
   steps.findSome? fun s => match outNames s with
     | [x, y] => if s = form x y then some (x, y) else none
     | _ => none
 
-def digestOf (steps : List Step) (alignment : List Atom) (inputs : List Operand)
-    (rows : List Step) : Option Found := do
-  let d ← wire steps fun d => row (.persistentHash alignment inputs d)
-  let (lo, hi) ← wires steps fun lo hi => row (.bytesIntoNatives d lo hi)
+def digestOf (steps : List Constraint) (alignment : List HashAtom) (inputs : List Operand)
+    (rows : List Constraint) : Option Found := do
+  let d ← wire steps fun d => .persistentHash alignment inputs d
+  let (lo, hi) ← wires steps fun lo hi => .bytesIntoNatives d lo hi
   return ⟨.bytes (.reference hi) (.reference lo),
-    row (.persistentHash alignment inputs d) :: row (.bytesIntoNatives d lo hi) :: rows, []⟩
+    (.persistentHash alignment inputs d) :: (.bytesIntoNatives d lo hi) :: rows, []⟩
 
 /-- The operands, rows and flags of a list of located addresses. -/
-def joined : List Found → Option (List Operand × List Step × List Operand)
+def joined : List Found → Option (List Operand × List Constraint × List Operand)
   | [] => some ([], [], [])
   | f :: rest => do
     let .bytes hi lo := f.rep | none
@@ -67,57 +66,57 @@ def joined : List Found → Option (List Operand × List Step × List Operand)
 
 /-- The rows of a Boolean conjunction. Each operand selects a Bool constant, and the product
 of the two selections is encoded as a field. -/
-def conjunction (steps : List Step) (a b : Operand) : Option String := do
-  let yes ← wire steps fun d => instr (.add (.immediate one) (.immediate zero) d)
-  let no ← wire steps fun d => instr (.add (.immediate zero) (.immediate zero) d)
-  let left ← wire steps fun d => instr (.select a (.reference yes) (.reference no) d)
-  let right ← wire steps fun d => instr (.select b (.reference yes) (.reference no) d)
-  let both ← wire steps fun d => instr (.mul (.reference left) (.reference right) d)
-  wire steps fun d => instr (.add (.reference both) (.immediate zero) d)
+def conjunction (steps : List Constraint) (a b : Operand) : Option String := do
+  let yes ← wire steps fun d => .add (.immediate one) (.immediate zero) d
+  let no ← wire steps fun d => .add (.immediate zero) (.immediate zero) d
+  let left ← wire steps fun d => .select a (.reference yes) (.reference no) d
+  let right ← wire steps fun d => .select b (.reference yes) (.reference no) d
+  let both ← wire steps fun d => .mul (.reference left) (.reference right) d
+  wire steps fun d => .add (.reference both) (.immediate zero) d
 
-def inverted (steps : List Step) (a : Operand) : Option (String × Operand) := do
-  let d ← wire steps fun d => instr (.select a (.immediate zero) (.immediate one) d)
+def inverted (steps : List Constraint) (a : Operand) : Option (String × Operand) := do
+  let d ← wire steps fun d => .select a (.immediate zero) (.immediate one) d
   return (d, a)
 
-def typedGate (steps : List Step) (exclusive : _root_.Bool) (a b : Operand) :
+def typedGate (steps : List Constraint) (exclusive : _root_.Bool) (a b : Operand) :
     Option (String × Operand) := do
-  let yes ← wire steps fun d => instr (.add (.immediate one) (.immediate zero) d)
-  let no ← wire steps fun d => instr (.add (.immediate zero) (.immediate zero) d)
-  let l ← wire steps fun d => instr (.select a (.reference yes) (.reference no) d)
-  let r ← wire steps fun d => instr (.select b (.reference yes) (.reference no) d)
+  let yes ← wire steps fun d => .add (.immediate one) (.immediate zero) d
+  let no ← wire steps fun d => .add (.immediate zero) (.immediate zero) d
+  let l ← wire steps fun d => .select a (.reference yes) (.reference no) d
+  let r ← wire steps fun d => .select b (.reference yes) (.reference no) d
   let gate : Option (String × Operand) := if exclusive then do
-      let eq ← wire steps fun d => instr (.testEq (.reference l) (.reference r) d)
+      let eq ← wire steps fun d => .testEq (.reference l) (.reference r) d
       inverted steps (.reference eq)
     else do
-      let d ← wire steps fun d => instr (.select (.reference l) (.immediate one) (.reference r) d)
+      let d ← wire steps fun d => .select (.reference l) (.immediate one) (.reference r) d
       pure (d, Operand.reference l)
   let (result, flag) ← gate
-  let dst ← wire steps fun d => instr (.add (.reference result) (.immediate zero) d)
+  let dst ← wire steps fun d => .add (.reference result) (.immediate zero) d
   return (dst, flag)
 
 private def literalTrue : Expr .bool → _root_.Bool
   | .bool Bool.true => Bool.true
   | _ => Bool.false
 
-def exclusiveGate (steps : List Step) (left right : Expr .bool) (a b : Operand) :
+def exclusiveGate (steps : List Constraint) (left right : Expr .bool) (a b : Operand) :
     Option (String × Operand) :=
   if literalTrue left ∧ a = .immediate one then inverted steps b
   else if literalTrue right ∧ b = .immediate one then inverted steps a
   else typedGate steps Bool.true a b
 
 /-- The asserted comparisons of an operand with a literal. A repeated check has its own output. -/
-def comparisons (steps : List Step) (a : Operand) (limit width : Nat) : List Step :=
+def comparisons (steps : List Constraint) (a : Operand) (limit width : Nat) : List Constraint :=
   steps.filterMap fun s => (outNames s).findSome? fun d =>
-    let checked := instr (.assert (.reference d))
-    if s = instr (.lessThan a (.immediate (scalar limit)) width d) ∧ checked ∈ steps then
+    let checked := Constraint.assert (.reference d)
+    if s = (.lessThan a (.immediate (scalar limit)) width d) ∧ checked ∈ steps then
       some checked
     else none
 
 /-- The rows that hold an operand to a maximum. A maximum that does not fill its bit width
 needs a comparison with the next number as well. -/
-def limitRows (steps : List Step) (maximum : Nat) (a : Operand) : Option (List Step) := do
+def limitRows (steps : List Constraint) (maximum : Nat) (a : Operand) : Option (List Constraint) := do
   let width := Nat.log2 maximum + 1
-  let range := instr (.bits a width)
+  let range := Constraint.bits a width
   guard (range ∈ steps)
   if maximum + 1 = 2 ^ width then return [range]
   guard (maximum + 1 < 2 ^ width)
@@ -126,24 +125,24 @@ def limitRows (steps : List Step) (maximum : Nat) (a : Operand) : Option (List S
   return range :: checks
 
 /-- The operand that holds a sum. The compiler emits no row when a summand is literally zero. -/
-def sumOf (steps : List Step) (a b : Operand) : Option Operand :=
-  match wire steps fun d => instr (.add a b d) with
+def sumOf (steps : List Constraint) (a b : Operand) : Option Operand :=
+  match wire steps fun d => (.add a b d) with
   | some d => some (.reference d)
   | none =>
     if a = .immediate zero then some b else if b = .immediate zero then some a else none
 
 /-- The operand that holds a selection. Equal alternatives need no row. -/
-def chosen (steps : List Step) (g a b : Operand) : Option Operand :=
-  match wire steps fun d => instr (.select g a b d) with
+def chosen (steps : List Constraint) (g a b : Operand) : Option Operand :=
+  match wire steps fun d => (.select g a b d) with
   | some d => some (.reference d)
   | none => if a = b then some a else none
 
 /-- Decode a point, then compare its coordinates with the operands. -/
-def pointRows (a b : Operand) (d x y : String) : List Step :=
-  [row (.fromCoordinates a b d), row (.intoCoordinates d x y), instr (.equal a (.reference x)),
-    instr (.equal b (.reference y))]
+def pointRows (a b : Operand) (d x y : String) : List Constraint :=
+  [.fromCoordinates a b d, .intoCoordinates d x y, .equal a (.reference x),
+    .equal b (.reference y)]
 
-def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
+def locate (steps : List Constraint) : Nat → Symbols → {ty : Ty} → Expr ty → Option Found
   | 0, _, _, _ => none
   | fuel + 1, Γ, ty, e => match ty, e with
     | _, .native n => do
@@ -189,55 +188,55 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
     | _, .assertE condition body => do
       let c ← locate steps fuel Γ condition
       let .field g := c.rep | none
-      let row := instr (.assert g)
+      let row := Constraint.assert g
       guard (g = .immediate one ∨ row ∈ steps)
       let b ← locate steps fuel Γ body
       return ⟨b.rep, row :: (c.rows ++ b.rows), g :: (c.bits ++ b.bits)⟩
     | _, .jubjubScalarFromNative value => do
       let v ← locate steps fuel Γ value
       let .field a := v.rep | none
-      return { v with rep := .exponent (← wire steps fun d => row (.scalarFromNative a d)) }
+      return { v with rep := .exponent (← wire steps fun d => (.scalarFromNative a d)) }
     | _, .jubjubScalarToNative value => do
       let v ← locate steps fuel Γ value
       let .exponent k := v.rep | none
-      return { v with rep := .field (.reference (← wire steps fun d => row (.encode k d))) }
+      return { v with rep := .field (.reference (← wire steps fun d => (.encode k d))) }
     | _, .jubjubMulGenerator scalar => do
       let v ← locate steps fuel Γ scalar
       let .exponent k := v.rep | none
-      let d ← wire steps fun d => row (.mulGenerator k d)
-      return ⟨.point d, row (.mulGenerator k d) :: v.rows, v.bits⟩
+      let d ← wire steps fun d => .mulGenerator k d
+      return ⟨.point d, (.mulGenerator k d) :: v.rows, v.bits⟩
     | _, .jubjubMul point scalar => do
       let p ← locate steps fuel Γ point
       let s ← locate steps fuel Γ scalar
       let .point a := p.rep | none
       let .exponent k := s.rep | none
-      let d ← wire steps fun d => row (.pointMul a k d)
-      return ⟨.point d, row (.pointMul a k d) :: (p.rows ++ s.rows), p.bits ++ s.bits⟩
+      let d ← wire steps fun d => .pointMul a k d
+      return ⟨.point d, (.pointMul a k d) :: (p.rows ++ s.rows), p.bits ++ s.bits⟩
     | _, .jubjubAdd left right => do
       let p ← locate steps fuel Γ left
       let q ← locate steps fuel Γ right
       let .point a := p.rep | none
       let .point b := q.rep | none
-      let d ← wire steps fun d => row (.pointAdd a b d)
-      return ⟨.point d, row (.pointAdd a b d) :: (p.rows ++ q.rows), p.bits ++ q.bits⟩
+      let d ← wire steps fun d => .pointAdd a b d
+      return ⟨.point d, (.pointAdd a b d) :: (p.rows ++ q.rows), p.bits ++ q.bits⟩
     | _, .jubjubNeg point => do
       let p ← locate steps fuel Γ point
       let .point a := p.rep | none
-      let d ← wire steps fun d => .base (.pointNeg a d)
-      return ⟨.point d, .base (.pointNeg a d) :: p.rows, p.bits⟩
+      let d ← wire steps fun d => .pointNeg a d
+      return ⟨.point d, .pointNeg a d :: p.rows, p.bits⟩
     | _, .jubjubFromCoordinates x y => do
       let p ← locate steps fuel Γ x
       let q ← locate steps fuel Γ y
       let .field a := p.rep | none
       let .field b := q.rep | none
-      let d ← wire steps fun d => row (.fromCoordinates a b d)
-      let (u, v) ← wires steps fun u v => row (.intoCoordinates d u v)
+      let d ← wire steps fun d => .fromCoordinates a b d
+      let (u, v) ← wires steps fun u v => .intoCoordinates d u v
       return ⟨.point d, pointRows a b d u v ++ (p.rows ++ q.rows), p.bits ++ q.bits⟩
     | _, .jubjubCoordinate point index => do
       let p ← locate steps fuel Γ point
       let .point a := p.rep | none
-      let (x, y) ← wires steps fun x y => row (.intoCoordinates a x y)
-      let rows := row (.intoCoordinates a x y) :: p.rows
+      let (x, y) ← wires steps fun x y => .intoCoordinates a x y
+      let rows := (.intoCoordinates a x y) :: p.rows
       match index with
       | 0 => return ⟨.field (.reference x), rows, p.bits⟩
       | 1 => return ⟨.field (.reference y), rows, p.bits⟩
@@ -267,9 +266,9 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
     | _, .toBytes32 (source := .native) value => do
       let v ← locate steps fuel Γ value
       let .field (.reference a) := v.rep | none
-      let d ← wire steps fun d => .base (.toBytes a d)
-      let (lo, hi) ← wires steps fun lo hi => row (.bytesIntoNatives d lo hi)
-      return ⟨.bytes (.reference hi) (.reference lo), row (.bytesIntoNatives d lo hi) :: v.rows,
+      let d ← wire steps fun d => .toBytes a d
+      let (lo, hi) ← wires steps fun lo hi => .bytesIntoNatives d lo hi
+      return ⟨.bytes (.reference hi) (.reference lo), (.bytesIntoNatives d lo hi) :: v.rows,
         v.bits⟩
     | _, .add left right => do
       let v ← locate steps fuel Γ left
@@ -293,21 +292,21 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
       let .field b := u.rep | none
       let k := Nat.log2 (m + 1)
       guard (m + 1 = 2 ^ k ∧ m + 1 + n ≤ Field.modulus)
-      let neg ← wire steps fun d => instr (.neg b d)
-      let d ← wire steps fun d => instr (.add a (.reference neg) d)
-      guard (instr (.bits (.reference d) k) ∈ steps)
-      return ⟨.field (.reference d), instr (.bits (.reference d) k) :: (v.rows ++ u.rows),
+      let neg ← wire steps fun d => .neg b d
+      let d ← wire steps fun d => .add a (.reference neg) d
+      guard (Constraint.bits (.reference d) k ∈ steps)
+      return ⟨.field (.reference d), (.bits (.reference d) k) :: (v.rows ++ u.rows),
         v.bits ++ u.bits⟩
     | _, .eq left right => do
       let v ← locate steps fuel Γ left
       let u ← locate steps fuel Γ right
       match v.rep, u.rep with
       | .field a, .field b =>
-        let d ← wire steps fun d => instr (.testEq a b d)
+        let d ← wire steps fun d => .testEq a b d
         return ⟨.field (.reference d), v.rows ++ u.rows, .reference d :: (v.bits ++ u.bits)⟩
       | .point a, .point b =>
-        let d ← wire steps fun d => .base (.pointTest a b d)
-        return ⟨.field (.reference d), .base (.pointTest a b d) :: (v.rows ++ u.rows),
+        let d ← wire steps fun d => .pointTest a b d
+        return ⟨.field (.reference d), .pointTest a b d :: (v.rows ++ u.rows),
           .reference d :: (v.bits ++ u.bits)⟩
       | _, _ => none
     | _, .ult (m := m) (n := n) left right => do
@@ -317,7 +316,7 @@ def locate (steps : List Step) : Nat → Symbols → {ty : Ty} → Expr ty → O
       let .field b := u.rep | none
       let width := Nat.log2 (max m n) + 1
       guard (within steps a width && within steps b width)
-      let d ← wire steps fun d => instr (.lessThan a b width d)
+      let d ← wire steps fun d => .lessThan a b width d
       return ⟨.field (.reference d), v.rows ++ u.rows, .reference d :: (v.bits ++ u.bits)⟩
     | _, .boolXor left right => do
       let v ← locate steps fuel Γ left

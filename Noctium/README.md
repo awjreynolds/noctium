@@ -13,7 +13,8 @@ No file here imports `proofs/`, `tests/` or `examples/`. `Cli.lean` and one file
 | Meaning of a typed contract | `Semantics.lean`, `Semantics/`, `Evaluation.lean` |
 | 2. Validate | `AsciiNames.lean`, `Disclosure.lean`, `ComponentDisclosure.lean`, `AddressRole.lean`, `Target.lean` |
 | 3. Prune | `Passes.lean` |
-| 4 to 7. Lower, remove repeats, gate | [`Backend/`](Backend/README.md), `Zkir/` |
+| 4 to 7. Lower, remove repeats, gate | [`Backend/`](Backend/README.md) |
+| The rows of a circuit file: types, reader and meaning | `Zkir/` |
 | 7 and 8. Choose and print files | `Compiler.lean`, `ArtifactRole.lean`, `PlanFields.lean`, `Wire.lean`, `StateLayout.lean`, `EntryPointHash.lean` |
 | 4 to 8. Join the lowered relation with the host plan | `Compile/` |
 | Private values for the host | `Witness.lean`, `Witness/`, `Control.lean` |

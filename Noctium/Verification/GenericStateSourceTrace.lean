@@ -14,16 +14,16 @@ private theorem sourceStep_eq_runEffect (ctx : EvalContext)
 
 theorem canonicalValue_sound {ty : Ty} (scalarType : ScalarType ty)
     (ctx : EvalContext) (value : ty.Denote) (modulus : ctx.modulus = Field.modulus)
-    (checked : SourceEffects.canonicalValue ctx ty value = true) :
+    (checked : Noctium.canonical ctx ty value = true) :
     Canonical ty value := by
   cases scalarType with
   | native =>
-    exact ⟨by simpa [SourceEffects.canonicalValue, modulus, number] using checked,
+    exact ⟨by simpa [Noctium.canonical, modulus, number] using checked,
       trivial⟩
   | bool =>
     cases value <;> simp [Canonical, Field.modulus]
   | uint maximum =>
-    simp only [SourceEffects.canonicalValue, Bool.and_eq_true,
+    simp only [Noctium.canonical, Bool.and_eq_true,
       decide_eq_true_eq] at checked
     rcases checked with ⟨⟨maximumBound, valueBound⟩, fieldBound⟩
     exact ⟨by simpa [modulus, number] using fieldBound,
@@ -47,7 +47,7 @@ private theorem readCell_step_shape {ty : Ty} (scalarType : ScalarType ty)
     ∃ (raw : Value) (value : ty.Denote),
       state.cells.lookup name = some raw ∧
       raw.as ty = some value ∧
-      SourceEffects.canonicalValue ctx ty value = true ∧
+      Noctium.canonical ctx ty value = true ∧
       after = ((destination, Value.pack ty value) :: env, state) := by
   rw [sourceStep_eq_runEffect ctx (.readCell name destination ty)
     env state] at success
@@ -62,15 +62,15 @@ private theorem readCell_step_shape {ty : Ty} (scalarType : ScalarType ty)
         Except.bind, throw, pure, Except.pure] at success
     | some value =>
       have checkedStep : runEffectWithEnv ctx (.readCell name destination ty) env state =
-          if !SourceEffects.canonicalValue ctx ty value then
+          if !Noctium.canonical ctx ty value then
             .error s!"noncanonical state cell '{name}'"
           else .ok ((destination, Value.pack ty value) :: env, state) := by
         cases scalarType <;>
-          simp [runEffectWithEnv, found, typed, canonical_eq,
-            SourceEffects.canonicalValue, bind, Except.bind, throw, throwThe,
+          simp [runEffectWithEnv, found, typed,
+            Noctium.canonical, bind, Except.bind, throw, throwThe,
             pure, Except.pure] <;> rfl
       rw [checkedStep] at success
-      cases canonical : SourceEffects.canonicalValue ctx ty value with
+      cases canonical : Noctium.canonical ctx ty value with
       | false => simp [canonical] at success
       | true =>
         simp only [canonical, Bool.not_true, Bool.false_eq_true, ite_false] at success
