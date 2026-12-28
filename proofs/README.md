@@ -1,25 +1,25 @@
 # Check the proofs
 
-Run these commands from the repository root with the pinned Lean toolchain.
+Run this command from the repository root with Python 3, Git and the pinned Lean toolchain.
 
 ```sh
 lake build Proofs
 ```
 
-Lake checks 440 proof modules and their imports. [The registration tests](../tests/Verification.lean#L75) deliberately supply two unfinished proofs to check rejection. Lean reports two warnings for those tests.
+The target checks every Lean file under this directory and its local imports. The [runner](../scripts/check-unrun-lean.py) passes repository-relative paths to Lean. Several proofs compare source positions, including the file name. Each run writes fresh proof modules to a temporary directory.
 
-To check [entry_disclosure_valid](PrivateClaim.lean), which checks the disclosure policy for the claim entrypoint, build its module.
+To check [entry_disclosure_valid](PrivateClaim.lean), which checks the disclosure policy for the claim entrypoint, select its module.
 
 ```sh
-lake build proofs.PrivateClaim
+lake -Kproof=proofs.PrivateClaim build Proofs
 ```
 
-Lean checks declarations in module order. Lake reuses unchanged modules. To see a theorem's assumptions, run `printf 'import proofs.PrivateClaim\n#print axioms Noctium.PrivateClaimProofs.entry_disclosure_valid\n' | lake env lean --stdin` after the build.
+Lean checks the module and its imports. Select [proofs.EffectCallExact](EffectCallExact.lean) to check the whole-call theorem.
 
 ## Proofs with generated inputs
 
-41 burn and burnFrom modules read fresh token files from `NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR` during elaboration. Another 146 modules import them. The target omits both groups. Run `python3 scripts/proofs/check-lake-target.py` to list each name and check the target's roots.
+The burn and burnFrom proofs read token files from `NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR`. When a selected module or an import needs these files, the target builds the compiler and emits ledger and witness files for [ConfidentialToken](../examples/openzeppelin/ConfidentialToken.lean). The target includes these proofs. Run `git grep -l NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR -- 'proofs/*.lean'` to list the readers.
 
-For the [whole-call theorem](EffectCallExact.lean), run `bash scripts/proofs/replay-effect-calls.sh`. The script emits the token files before checking the imports of `Noctium.EffectCall.iff_source`. It also checks emitted calls against the model. The [token replay](../scripts/proofs/replay-confidential-token-transfer.sh) prepares the burn fixtures.
+The [registration tests](../tests/Verification.lean#L75) deliberately supply two unfinished proofs to check rejection. The runner checks the expected warnings.
 
-Lake checks Lean code. The replay scripts also check generated files and the project's axiom policy. Keep running those scripts.
+The [whole-call replay](../scripts/proofs/replay-effect-calls.sh) also compares emitted calls with the model. The [token replay](../scripts/proofs/replay-confidential-token-transfer.sh) checks the token artifacts. Keep running the replay scripts for their artifact and axiom checks.

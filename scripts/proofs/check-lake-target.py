@@ -1,33 +1,34 @@
-import re
-import sys
+import os
 from pathlib import Path
+import runpy
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[2]
-sources = {p.stem: p.read_text() for p in (root / "proofs").glob("*.lean")}
-imports = {name: set(re.findall(r"^import proofs\.(\w+)", source, re.M))
-           for name, source in sources.items()}
-readers = {name for name, source in sources.items()
-           if re.search(r'let some \w+ ← IO.getEnv "NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR"', source)}
-excluded = set(readers)
-while more := {name for name, deps in imports.items() if deps & excluded} - excluded:
-    excluded.update(more)
-included = sources.keys() - excluded
-leaves = sorted(included - set().union(*(imports[name] for name in included)))
-library = (root / "lakefile.lean").read_text().split("lean_lib Proofs where", 1)[1]
-modules = {"proofs." + name for name in included}
-pending = list(modules)
-while pending:
-    source = root / (pending.pop().replace(".", "/") + ".lean")
-    for module in re.findall(r"^import ((?:examples|tests|scripts)\.[\w.]+)", source.read_text(), re.M):
-        if module not in modules:
-            modules.add(module)
-            pending.append(module)
-support = sorted(module for module in modules if not module.startswith("proofs."))
-targets = ["proofs", *support, *("proofs." + name for name in leaves)]
-expected = ",\n".join(f"    .one `{name}" for name in targets)
-if library.split("  globs := #[\n", 1)[-1].split("\n  ]", 1)[0] != expected:
-    sys.exit(f"Expected Proofs globs:\n{expected}")
-for name in sorted(excluded):
-    print("reads" if name in readers else "imports", f"proofs.{name}")
-print(f"Proofs: {len(included)} modules, {len(readers)} fixture readers, "
-      f"{len(excluded - readers)} dependent modules excluded")
+os.chdir(root)
+runner = runpy.run_path("scripts/check-unrun-lean.py")
+files = {name for name in runner["repository_files"](root) if name.endswith(".lean")}
+graph = runner["imports"](root, files)
+proofs = sorted(name for name in graph if name.startswith("proofs/"))
+if not proofs:
+    sys.exit("No proof sources found")
+if sys.argv[1:]:
+    selected = sys.argv[1].replace(".", "/") + ".lean"
+    if selected not in proofs:
+        sys.exit(f"Unknown proof module: {sys.argv[1]}")
+    proofs = [selected]
+jobs = runner["jobs_for"](proofs, graph)
+parent = root / "build/experiments"
+parent.mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory(dir=parent, prefix="proofs.") as directory:
+    scratch = Path(directory)
+    lean = runner["lean_command"](scratch)
+    sources = [source for _, source in jobs]
+    if any(runner["TOKEN_FIXTURE"] in Path(source).read_text() for source in sources):
+        subprocess.run(["lake", "build", "noctium"], check=True)
+        runner["emit_token"](sources, scratch)
+    os.environ["LEAN_NUM_THREADS"] = "1"
+    failures = runner["compile_jobs"](lean, jobs, {}, 4, scratch)
+print(f"{len(proofs)} proof modules, {len(jobs)} files including imports, {failures} failures")
+sys.exit(1 if failures else 0)
