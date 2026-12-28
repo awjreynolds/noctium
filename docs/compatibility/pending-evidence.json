@@ -2695,7 +2695,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review the oversized files, private name access, proof imports and retired comparison checks before crediting this list.",
-      "digest": "a8dc19326bd4bf0b7843b34b5774ca2e7351d3e74b9276cac5a7553497303aeb"
+      "digest": "79cb533860da62833059de8a34f9ab3235a3ef10862e69aeadc6c2be295382a8"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",
