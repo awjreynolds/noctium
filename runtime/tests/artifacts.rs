@@ -1,3 +1,5 @@
+#[path = "common/exact.rs"]
+mod exact;
 use futures::executor::block_on;
 use midnight_proofs::utils::SerdeFormat;
 use noctium_runtime::{
@@ -1956,7 +1958,10 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
     assert_eq!(execution.returns_json()["lastResult"], "255");
     let mut wrong_width = arguments.clone();
     wrong_width.insert("source".into(), json!({"kind":"bytes", "values":[1,128]}));
-    assert!(construct_state(&plan, &wrong_width).is_err());
+    exact::refused(
+        construct_state(&plan, &wrong_width),
+        "byte input length mismatch",
+    );
 
     let fixture = Fixture::new();
     let profile_bytes =
@@ -2194,7 +2199,10 @@ fn named_constructor_projections_bind_inspect_bundle() {
         .pointer_mut("/fields/0/value/fields/2/value/value")
         .unwrap()
         .clone_from(&json!("240.0"));
-    assert!(construct_state(&plan, &malformed_unused).is_err());
+    exact::refused(
+        construct_state(&plan, &malformed_unused),
+        "expected canonical aggregate scalar decimal",
+    );
 
     let mut changed_plan = plan_json.clone();
     changed_plan["constructor"]["parameters"][0]["projections"][2]["index"] = json!(4);
