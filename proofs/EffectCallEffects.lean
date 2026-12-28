@@ -855,7 +855,10 @@ theorem loadEmpty_agrees (ready : Ready ctx w steps decls Γ env state xs) {name
       have ran : run (piece.ops w) (holding below xs state.events) =
           if bitCell (entries.length == 0) = (bitSym a).read w then
             some (holding below xs state.events) else none := by
-        rw [ran, ← count_zero small]
+        rw [ran, ← count_zero small, run_cons]
+        simp only [step, perform, Option.bind_some]
+        rw [run_cons]
+        simp only [step, perform, Option.bind_some, count_fits, true_or, ite_true]
         exact popeq_run
       obtain ⟨source, moved⟩ := settle (p := piece)
         (r := ⟨dst, .bool, .field a, rows, bits⟩) rfl kind ready.modulus has
@@ -1433,7 +1436,8 @@ theorem event_agrees (ready : Ready ctx w steps decls Γ env state xs) {kind : E
     rcases inside with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | inside
     iterate 11 exact fun flag => Bool.noConfusion flag
     exact fields_fine parts p inside
-  · simp only [Piece.ops, List.map_cons, List.map_nil, Sym.op, enc, holding, List.map_append]
+  · simp only [Piece.ops, List.map_cons, List.map_nil, Sym.op, enc, holding, List.map_append,
+      run_cons, step, perform, Option.bind_some, recordLog, event_fits, ite_true]
     rfl
 
 theorem require_agrees (ready : Ready ctx w steps decls Γ env state xs) {e : Expr .bool}

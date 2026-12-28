@@ -510,12 +510,12 @@ theorem drop_run (ks : List Cell) (n : Node) :
     | none => rfl
     | some code =>
       by_cases zero : (scalar code).val = 0
-      · simp only [zero, ite_true, Option.map_some, Option.bind_some, run_cons, step, perform,
+      · simp only [Cell.branchSkip, zero, ite_true, Option.map_some, Option.bind_some, run_cons, step, perform,
           descend, Option.bind_eq_bind, Bool.false_eq_true, ite_false]
         cases child c (atom 1 1) with
         | none => rfl
         | some tail => exact insert_run ..
-      · simp only [zero, ite_false, Option.map_some, Option.bind_some, run_cons, step, perform]
+      · simp only [Cell.branchSkip, zero, ite_false, Option.map_some, Option.bind_some, run_cons, step, perform]
         exact insert_run ..
 
 /-- Put a head before a list node and count it. -/

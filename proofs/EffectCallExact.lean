@@ -48,6 +48,17 @@ def applicable (decls : List StateDecl) (inputs : List Input) : _root_.Bool :=
   (encodeState decls (initial decls)).isSome &&
     inputs.all fun i => (encodeValue i.ty (Value.pack i.ty (defaultDenote i.ty))).isSome
 
+def checkCellLimit (name op : String) (size limit : Nat) : Except String Unit := do
+  unless size ≤ limit do
+    throw s!"{name}: {op} needs up to {size} bytes, limit {limit}"
+
+def checkSizes (call : Entrypoint) : Except String Unit := do
+  for effect in call.effects do
+    match effect with
+    | .mapIsEmpty .. => checkCellLimit call.name "eq" (maxCellSize 8) eqLimit
+    | .emitEvent kind _ => checkCellLimit call.name "log" (maxLogSize kind.payloadSize) logLimit
+    | _ => pure ()
+
 /-- Every requirement of `check` except that the call leaves the query context alone. -/
 def checkIn (decls : List StateDecl) (call : Entrypoint) (circuit : ArtifactBytes.Bytes) :
     _root_.Bool :=
@@ -55,7 +66,7 @@ def checkIn (decls : List StateDecl) (call : Entrypoint) (circuit : ArtifactByte
   | .ok steps => match compileParts steps decls call with
     | some p => accounts steps call p && observable call && validates call &&
       uniqueNames (call.circuit.inputs.map (·.name)) && (decls.map (·.name)).Nodup &&
-      applicable decls call.circuit.inputs
+      applicable decls call.circuit.inputs && (checkSizes call).toOption.isSome
     | none => Bool.false
   | .error _ => Bool.false
 
@@ -186,7 +197,7 @@ theorem checkIn_parts (checked : checkIn decls call circuit = Bool.true) : ∃ s
   split at checked <;> try contradiction
   rename_i p compiled
   simp only [Bool.and_eq_true, decide_eq_true_eq] at checked
-  obtain ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩ := checked
+  obtain ⟨⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩, _⟩ := checked
   exact ⟨steps, p, decoded, compiled, a, b, c, d, e, f⟩
 
 theorem check_in (checked : check decls call circuit = Bool.true) :
