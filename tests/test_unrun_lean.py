@@ -127,6 +127,17 @@ class UnrunLeanTests(unittest.TestCase):
         files = ["Noctium.lean", "Noctium/A.lean", "Noctium/Deep/B.lean", "Noctium/notes.md"]
         self.assertEqual(check.library_modules(files), ["Noctium.A", "Noctium.Deep.B"])
 
+    def test_selected_sources_must_each_have_a_compile_job(self):
+        files = {"tests/First.lean": "", "tests/Second.lean": "import tests.First\n",
+                 "proofs/Last.lean": ""}
+        _, graph = self.unrun(files)
+        jobs = check.jobs_for(list(files), graph)
+        for job in jobs:
+            with self.subTest(missing=job), mock.patch.object(check, "ROOT", self.root), \
+                    mock.patch.object(check, "jobs_for", return_value={k: v for k, v in jobs.items() if k != job}):
+                with self.assertRaisesRegex(ValueError, job[1]):
+                    check.check_selected(list(files))
+
     def test_all_selects_named_files_but_not_prepared_ones(self):
         compiled = {"tests/A.lean", "proofs/B.lean", "examples/C.lean", "scripts/proofs/D.lean",
                     "sdk/web/tests/E.lean"}
