@@ -15,15 +15,23 @@ theorem pinned {decls : List StateDecl} {call : Entrypoint} {circuit impact : Ar
     (planned : checkPlan decls call circuit impact = _root_.Bool.true)
     (encoded : encodeState decls state = some xs)
     (native : Accepted circuit ctx hash xs state.events out) :
-    ∃ steps w items env final, circuitRows circuit = .ok steps ∧
+    ∃ steps w plan env final, circuitRows circuit = .ok steps ∧
       OpenZeppelinPort.ConfidentialTokenNative.Satisfies ctx hash steps w out.streams ∧
-      planItems call impact = .ok items ∧ CalledWith decls call ctx state env out ∧
+      hostPlan call impact = .ok plan ∧ CalledWith decls call ctx state env out ∧
       (∃ made next log, call.circuit.run ctx env = .ok made ∧
         observe ctx (conditional call) (made ++ env) (entering state) = .ok (final, next, log)) ∧
-      program ctx (view call items final) items = some (published w steps) ∧
+      readTape ctx (view call plan final) plan.reads = some out.streams.publicValues ∧
+      (∀ test ∈ plan.tests, test.eval ctx (view call plan final) = .ok _root_.Bool.true) ∧
+      program ctx (view call plan final) plan.items = some (published w steps) ∧
+      returnTape ctx (view call plan final) plan.returns = some out.returned ∧
+      plan.returns.map (·.name) = call.returns.map (·.name) ∧
+      testsSource call plan = _root_.Bool.true ∧
       execute (published w steps) (holding [] xs state.events) =
         some ⟨[(_root_.Bool.true, .array out.state)], out.events, 0⟩ :=
-  accepted_builds checked planned encoded native
+  let ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen, follows, ran⟩ :=
+    accepted_builds checked planned encoded native
+  ⟨steps, w, plan, env, final, decoded, sat, planRead, called, seen,
+    follows.reads, follows.tests, follows.program, follows.returns, follows.names, follows.source, ran⟩
 
 run_cmd do
   for root in [``pinned, ``fits_sound, ``accepted_builds, ``called_builds] do
@@ -83,7 +91,7 @@ private def opName (row : Json) : String :=
   | .error _ => (row.getObjValAs? String "op").toOption.getD ""
 
 private inductive Fault where
-  | order | missing | repeated | condition | operand
+  | order | missing | repeated | condition | operand | taken | tested | returned
   deriving BEq, Repr
 
 private def meaning (condition : Json) : Json :=
@@ -121,6 +129,22 @@ private def faults (exchange : _root_.Bool) (plan : Json) : Except String (List 
         found := (.condition, name, withRows (rows.set! i guarded)) :: found
       for other in leaves names row do
         found := (.operand, name, withRows (rows.set! i other)) :: found
+  for (key, fault) in [("reads", Fault.taken), ("guards", .tested), ("returns", .returned)] do
+    if let .ok rows := arrayField plan key then
+      for i in List.range rows.size do
+        let row := rows[i]!
+        let mut copies := (leaves names row).map fun other => rows.set! i other
+        copies := rows.eraseIdx! i :: rows.insertIdx! i row :: copies
+        if fault == .taken then
+          let changed := match row with
+            | .obj fields => if fields.contains "guard" then [Json.obj (fields.erase "guard")]
+              else conditions.map (row.setObjVal! "guard" ·)
+            | _ => []
+          copies := copies ++ changed.map (rows.set! i ·)
+        if i + 1 < rows.size then
+          copies := (rows.set! i rows[i + 1]!).set! (i + 1) row :: copies
+        for copy in copies do
+          found := (fault, s!"{key} {i}", plan.setObjVal! key (.arr copy)) :: found
   return found.reverse
 
 private def replay (directory : System.FilePath) (file : String) (operation : Operation)
@@ -130,15 +154,13 @@ private def replay (directory : System.FilePath) (file : String) (operation : Op
   let steps ← IO.ofExcept (circuitRows circuit)
   let some parts := compileParts steps operation.state operation.source
     | throw (IO.userError s!"{file}: the circuit does not fit the call")
-  let rows := steps.filterMap impactRow
   let admits (copy : Json) := match readPlan operation.source copy with
-    | .ok items =>
-      fits steps (parts.final.filter fun row => visible operation.source items row.1) items rows
+    | .ok plan => agreesPlan steps operation.source parts.final plan
     | .error _ => _root_.Bool.false
-  let items ← IO.ofExcept (planItems operation.source impact)
+  let plan ← IO.ofExcept (hostPlan operation.source impact)
   unless checkPlan operation.state operation.source circuit impact do throw (IO.userError s!"{file}: the emitted plan does not fit")
-  unless opened operation.source items == needs do
-    throw (IO.userError s!"{file}: the plan opens {opened operation.source items}")
+  unless opened operation.source plan == needs do
+    throw (IO.userError s!"{file}: the plan opens {opened operation.source plan}")
   let plan ← IO.ofExcept (ArtifactBytes.parseWithLimit (1024 * 1024) impact)
   unless admits plan do throw (IO.userError s!"{file}: the parsed plan does not fit")
   let changed ← IO.ofExcept (faults exchange plan)
@@ -149,7 +171,8 @@ private def replay (directory : System.FilePath) (file : String) (operation : Op
   let count (fault : Fault) := (changed.filter (·.1 == fault)).length
   IO.println s!"{file}: fits, opens {needs}; refused {count .order} orders, \
     {count .missing} missing, {count .repeated} repeated, {count .condition} conditions, \
-    {count .operand} operands"
+    {count .operand} operands, {count .taken} reads, {count .tested} tests, \
+    {count .returned} returns"
 
 #eval show IO Unit from do
   let some directory ← IO.getEnv "EFFECT_CALL_ARTIFACTS"
@@ -174,19 +197,19 @@ private def replay (directory : System.FilePath) (file : String) (operation : Op
       ("StandardEvents.Token.logSpend", logSpend, ["nullifier"])] do
     replay directory file operation needs
   for (file, operation, needs) in [("NativeHelperBranches.update", update, ["enabled"]),
-      ("HelperLowering.Vault.transfer", transfer, []),
-      ("HelperLowering.Vault.settle", settle, [])] do
+      ("HelperLowering.Vault.transfer", transfer, [])] do
     replay directory file operation needs (exchange := _root_.Bool.false)
   for (file, operation) in [("EffectCallRecords.file", fileReceipt),
       ("EffectCallRecords.reprice", reprice), ("EffectCallRecords.withdraw", withdraw),
       ("EffectCallRecords.store", storeReceipt), ("EffectCallLists.append", appendStep),
       ("EffectCallReads.review", reviewReceipts), ("EffectCallReads.search", searchArchive),
-      ("EffectCallReads.peek", peekSteps), ("EffectCallReads.audit", auditReserve)] do
+      ("EffectCallReads.peek", peekSteps), ("EffectCallReads.audit", auditReserve),
+      ("HelperLowering.Vault.settle", settle)] do
     let impact := (← IO.FS.readBinFile (directory / (file ++ ".impact.json"))).data.toList
-    match planItems operation.source impact with
-    | .error message => unless ["unsupported operation", "unsupported type"].contains message do
+    match hostPlan operation.source impact with
+    | .error message => unless ["unsupported operation", "unsupported type", "unsupported plan field"].contains message do
         throw (IO.userError s!"{file}: another refusal, {message}")
     | .ok _ => throw (IO.userError s!"{file}: a plan with records was read")
-  IO.println "9 plans with records are not read"
+  IO.println "10 plans with records are not read"
 
 end Noctium.EffectCallPlanReplay

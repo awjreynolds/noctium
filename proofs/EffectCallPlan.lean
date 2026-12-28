@@ -256,6 +256,7 @@ operations and evaluates the returns. -/
 structure HostPlan where
   reads : List Taken
   tests : List (Expr .bool)
+  written : List Json
   items : List Item
   returns : List Returned
 
@@ -309,6 +310,7 @@ def readPlan (call : Entrypoint) (raw : Json) : Except String HostPlan := do
     reads := ← declared.mapM (readDeclared types)
     tests := ← (← arrayField raw "guards").toList.mapM fun test => do
       typed .bool (← readExpr fuel types test)
+    written := (← arrayField raw "guards").toList
     items := ← (← arrayField raw "operations").toList.mapM (readItem types)
     returns := returns }
 
@@ -716,12 +718,21 @@ def conditionWire (steps : List Step) (Γ : Symbols) :
     | some [wire] => (named wire).map some
     | _ => none
 
+def conditionOperand : Option String → Operand
+  | none => .immediate one
+  | some g => .reference g
+
+/-- The public input behind a wire. A conditional value may pass through a selection. -/
+def source (steps : List Step) (g : Option String) (a : Operand) : Option String :=
+  ((inputNames .«public» steps).map Prod.snd).find? fun name =>
+    gated steps (conditionOperand g) (.reference name) a
+
 /-- The transcript wires of one declared value, with the wire of its condition. -/
 def Taken.wires (steps : List Step) (Γ : Symbols) (taken : Taken) :
     Option (List (Option String × String)) :=
   (conditionWire steps Γ taken.guard).bind fun g =>
     (valueWires steps Γ (Expr.ref (ty := taken.ty) taken.name)).bind fun wires =>
-      (wires.mapM named).map fun names => names.map (g, ·)
+      (wires.mapM (source steps g)).map fun names => names.map (g, ·)
 
 /-- The circuit asserts this condition. -/
 def asserted (steps : List Step) (Γ : Symbols) (test : Expr .bool) : _root_.Bool :=
@@ -768,6 +779,24 @@ def hostSymbols (call : Entrypoint) (plan : HostPlan) (Γ : Symbols) : Symbols :
   plan.absent.map (fun name => (name, (.bool, .field (absentWire name)))) ++
     Γ.filter fun row => visible call plan row.1
 
+/-- The assertions of the source in the form of the plan, after `count` public values. A condition
+of a conditional assertion has another form, so its place is open. -/
+def required : Nat → List Conditional → List (Option Json)
+  | _, [] => []
+  | count, (.require condition, guard) :: rest =>
+    (if guard.isNone then some (NativeExpression.toJson condition) else none) ::
+      required count rest
+  | count, (.requireAbsent .., _) :: rest =>
+    some (NativeExpression.toJson (.eq (.ref (absence count) : Expr .bool) (.bool Bool.false))) ::
+      required (count + 1) rest
+  | count, (effect, _) :: rest => required (count + reads effect) rest
+
+/-- The plan tests the assertions of the source, in their order and without another test. -/
+def testsSource (call : Entrypoint) (plan : HostPlan) : _root_.Bool :=
+  let expected := required (opening call) (conditional call)
+  plan.written.length = expected.length &&
+    (plan.written.zip expected).all fun (test, assertion) => assertion.all (· == test)
+
 /-- The plan takes the transcript values of the circuit in their order, tests only conditions that
 the circuit asserts, has one instruction for each Impact row and returns the returned wires. -/
 def agreesPlan (steps : List Step) (call : Entrypoint) (final : Symbols) (plan : HostPlan) :
@@ -778,7 +807,7 @@ def agreesPlan (steps : List Step) (call : Entrypoint) (final : Symbols) (plan :
     plan.tests.all (asserted steps Γ) && fits steps Γ plan.items (steps.filterMap impactRow) &&
     (plan.returns.mapM fun (out : Returned) => valueWires steps Γ out.value.2).map List.flatten =
       some (returnRow steps) &&
-    plan.returns.map (·.name) = call.returns.map (·.name)
+    plan.returns.map (·.name) = call.returns.map (·.name) && testsSource call plan
 
 def checkPlan (decls : List StateDecl) (call : Entrypoint)
     (circuit impact : ArtifactBytes.Bytes) : _root_.Bool :=
@@ -811,9 +840,16 @@ private theorem wires_sound (modulus : ctx.modulus = Field.modulus)
     cases same
     simp [is.2.1, is.2.2, Value.pack, valueFields]
 
-private theorem named_all {wires : List Operand} {found : List String}
-    (ok : wires.mapM named = some found) :
+private theorem source_all (rows : ∀ step ∈ steps, Holds ctx hash w step) {g : Option String}
+    (active : (g.all fun g => w.native g = one) = Bool.true) {wires : List Operand}
+    {found : List String} (ok : wires.mapM (source steps g) = some found) :
     wires.map (·.read w.native) = found.map w.native := by
+  have defined : ∀ step ∈ steps, Defines ctx w step := fun step inside =>
+    defines_of_holds (hash := hash) (rows step inside)
+  have on : (conditionOperand g).read w.native = one := by
+    cases g
+    · rfl
+    · simpa [conditionOperand, Operand.read] using active
   induction wires generalizing found with
   | nil => cases ok; rfl
   | cons a wires ih =>
@@ -821,8 +857,9 @@ private theorem named_all {wires : List Operand} {found : List String}
     obtain ⟨n, one_, ok⟩ := Option.bind_eq_some_iff.mp ok
     obtain ⟨ns, more, ok⟩ := Option.bind_eq_some_iff.mp ok
     cases ok
-    cases a <;> cases one_
-    rw [List.map_cons, List.map_cons, ih more]
+    have from_ : gated steps (conditionOperand g) (.reference n) a = Bool.true :=
+      List.find?_some (p := fun name => gated steps (conditionOperand g) (.reference name) a) one_
+    rw [List.map_cons, List.map_cons, ih more, gated_read defined from_ on]
     rfl
 
 private theorem consumed_same (g : Option String) (found : List String) :
@@ -848,7 +885,6 @@ private theorem declared_sound (modulus : ctx.modulus = Field.modulus)
   obtain ⟨wires, located, ok⟩ := Option.bind_eq_some_iff.mp ok
   obtain ⟨ns, names_, rfl⟩ := Option.map_eq_some_iff.mp ok
   obtain ⟨v, value, reads⟩ := wires_sound modulus rows bound located
-  rw [named_all names_] at reads
   have condition : ∃ b, activeWhen ctx env taken.guard = some b ∧
       (g.all fun g => w.native g = one) = b := by
     cases when_ : taken.guard with
@@ -865,7 +901,10 @@ private theorem declared_sound (modulus : ctx.modulus = Field.modulus)
       cases b <;> simp [flag, bit, zero_ne_one]
   obtain ⟨b, tested, flag⟩ := condition
   rw [consumed_same, flag, Taken.tape, tested, value]
-  cases b <;> simp [Except.toOption, reads]
+  cases b
+  · rfl
+  · rw [source_all rows flag names_] at reads
+    simp [Except.toOption, reads]
 
 private theorem gathered_all {α β γ : Type} {f : α → Option (List β)} {g : α → Option (List γ)}
     (h : List β → List γ) (join : ∀ a b, h (a ++ b) = h a ++ h b) (start : h [] = [])
@@ -984,7 +1023,8 @@ private theorem bound_host {call : Entrypoint} {plan : HostPlan} (bound : Bound 
 variable {decls : List StateDecl} {call : Entrypoint} {circuit impact : ArtifactBytes.Bytes}
   {state : LedgerState} {xs : List Node} {out : Outcome}
 
-/-- What the host gets from a plan over its values: every condition holds, the declared reads are
+/-- What the host gets from a plan over its values: it tests the assertions of the source and each
+one holds, the declared reads are
 the public transcript, the operations are the program that the circuit publishes, and the returns
 are the returned fields under the declared names. -/
 structure Follows (call : Entrypoint) (plan : HostPlan) (ctx : EvalContext) (host : EvalEnv)
@@ -994,6 +1034,7 @@ structure Follows (call : Entrypoint) (plan : HostPlan) (ctx : EvalContext) (hos
   program : program ctx host plan.items = some groups
   returns : returnTape ctx host plan.returns = some out.returned
   names : plan.returns.map (·.name) = call.returns.map (·.name)
+  source : testsSource call plan = Bool.true
 
 /-- The host follows this plan over the values of the source run, without the private inputs that
 the plan does not need. Its program is the one that the accepted circuit publishes, and it runs
@@ -1026,7 +1067,7 @@ theorem accepted_builds (checked : check decls call circuit = Bool.true)
   cases same
   rw [compiled] at planned
   simp only [agreesPlan, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at planned
-  obtain ⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, names⟩ := planned
+  obtain ⟨⟨⟨⟨⟨⟨zeros, reads⟩, tests⟩, rows⟩, returns⟩, names⟩, asks⟩ := planned
   have bound := bound_host (call := call) behind.bound fun name inside =>
     silent_sound sat.constraints (zeros name inside)
   refine ⟨steps, w, plan, env, final, decoded, sat, read_, behind.called, behind.seen, ?_, ran⟩
@@ -1035,7 +1076,8 @@ theorem accepted_builds (checked : check decls call circuit = Bool.true)
     tests := fun test inside => asserted_sound sat.modulus sat.constraints bound (tests test inside)
     program := fits_sound sat.modulus sat.constraints bound rows
     returns := by rw [returned_sound sat.modulus sat.constraints bound returns, answer]
-    names := names }
+    names := names
+    source := asks }
 
 /-- A successful source call has an accepted circuit, and the host follows its plan. -/
 theorem called_builds (checked : check decls call circuit = Bool.true)
