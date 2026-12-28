@@ -51,8 +51,12 @@
   "count": 2,
   "reason": "Production lock and write branches handle filesystem failures."
  },
- "runtime/src/native_client.rs": {
-  "count": 2,
+ "runtime/src/native_client/driver.rs": {
+  "count": 1,
+  "reason": "Production branches handle command failure and cancellation."
+ },
+ "runtime/src/native_client/step.rs": {
+  "count": 1,
   "reason": "Production branches handle command failure and cancellation."
  },
  "runtime/src/proof/ir_maintenance/tests/sequence.rs": {
