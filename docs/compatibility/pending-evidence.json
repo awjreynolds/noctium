@@ -2851,7 +2851,7 @@
       "record": "scripts/proofs/check-native-workload-evidence.py",
       "step": "R16-review",
       "reason": "held source awaits reading",
-      "digest": "2952d29b544ae9bb0ecca81be0a06bd157d2613bd22b25562faefd84c85ff252"
+      "digest": "3168fc24024ee3ac6f4c39cbb7ffc019a28a86888018113ef0400e2775207489"
     },
     {
       "record": "scripts/proofs/check-observer-export.py",
