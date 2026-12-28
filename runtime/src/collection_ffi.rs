@@ -1,7 +1,8 @@
 //! Bounded native ABI for collection pages and paths in a pinned state snapshot.
+use crate::ledger_schema::record_values::{record_values_json, root_cell_value};
 use crate::value::encoding;
 use crate::{
-    Db, ScalarType, StateDecl, Value,
+    Db, ScalarType, Value,
     abi_guard::{guard, state_decode_status},
     aggregates::Schema,
     artifacts,
@@ -221,54 +222,6 @@ fn counter_value(node: &StateValue<Db>) -> Result<u64, i32> {
         return Err(INVALID_ARGUMENT);
     };
     u64::try_from(number).map_err(|_| INVALID_ARGUMENT)
-}
-
-pub(crate) fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) -> Result<Json, i32> {
-    let StateValue::Cell(value) = node else {
-        return Err(INVALID_ARGUMENT);
-    };
-    let kind = declaration.kind.as_object().ok_or(INVALID_ARGUMENT)?;
-    if kind.len() != 1 {
-        return Err(INVALID_ARGUMENT);
-    }
-
-    if let Some(ty) = kind.get("cell").and_then(Json::as_str) {
-        let parsed = crate::ScalarType::parse(ty).map_err(|_| INVALID_ARGUMENT)?;
-        return encoding::decode_state_cell(value, ty, &encoding::stored_alignment(&parsed))
-            .map(|value| value.public_json())
-            .map_err(|_| INVALID_ARGUMENT);
-    }
-
-    if kind.get("opaqueString") == Some(&Json::Bool(true)) {
-        return encoding::decode_state_cell(value, "OpaqueString", "compress")
-            .map(|value| value.public_json())
-            .map_err(|_| INVALID_ARGUMENT);
-    }
-
-    if let Some(tree) = kind.get("tree") {
-        crate::ledger_schema::trees::validate_tree_schema(tree, 0, true)
-            .map_err(|_| INVALID_ARGUMENT)?;
-        let tree = tree
-            .as_object()
-            .filter(|tree| tree.len() == 1)
-            .ok_or(INVALID_ARGUMENT)?;
-        if let Some(ty) = tree.get("scalar").and_then(Json::as_str) {
-            let parsed = crate::ledger_schema::trees::validate_tree_scalar_type(ty)
-                .map_err(|_| INVALID_ARGUMENT)?;
-            return encoding::decode_state_cell(value, ty, &encoding::stored_alignment(&parsed))
-                .map(|value| value.public_json())
-                .map_err(|_| INVALID_ARGUMENT);
-        }
-        if let Some(schema) = tree.get("composite") {
-            let schema = crate::ledger_schema::records::checked_cell_record_schema(schema)
-                .map_err(|_| INVALID_ARGUMENT)?;
-            let values = crate::ledger_schema::record_values::decode_record_value(&schema, value)
-                .map_err(|_| INVALID_ARGUMENT)?;
-            return record_values_json(&schema, &values);
-        }
-    }
-
-    Err(INVALID_ARGUMENT)
 }
 
 fn canonical_index(value: &str) -> Result<u64, i32> {
@@ -549,7 +502,7 @@ fn validate_collection_value(
             let values = crate::ledger_schema::record_values::decode_record_value(schema, value)
                 .map_err(|_| INVALID_ARGUMENT)?;
             if schema.aggregate.is_some() {
-                record_values_json(schema, &values)?;
+                record_values_json(schema, &values).map_err(|_| INVALID_ARGUMENT)?;
             }
             Ok(())
         }
@@ -570,7 +523,7 @@ fn collection_value_json(
             let values =
                 crate::ledger_schema::record_values::decode_record_value(record_schema, value)
                     .map_err(|_| INVALID_ARGUMENT)?;
-            record_values_json(record_schema, &values)
+            record_values_json(record_schema, &values).map_err(|_| INVALID_ARGUMENT)
         }
     }
 }
@@ -626,40 +579,6 @@ fn collection_map_lookup(
             "value": null
         }))
     }
-}
-
-fn record_values_json(
-    schema: &crate::ledger_schema::records::CheckedRecordSchema,
-    values: &[Value],
-) -> Result<Json, i32> {
-    if let Some(aggregate) = &schema.aggregate {
-        let leaves = values
-            .iter()
-            .map(|value| match value {
-                Value::Native(field) => Ok(Json::String(crate::field_decimal(*field))),
-                Value::Bool(value) => Ok(Json::String(u8::from(*value).to_string())),
-                Value::UInt { number, .. } => Ok(Json::String(number.to_string())),
-                _ => Err(INVALID_ARGUMENT),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let rendered = aggregate
-            .from_native_leaves_json(&leaves)
-            .map_err(|_| INVALID_ARGUMENT)?;
-        return serde_json::from_slice(&rendered).map_err(|_| INVALID_ARGUMENT);
-    }
-
-    let fields = schema
-        .fields
-        .iter()
-        .zip(values)
-        .map(|(field, value)| {
-            Ok((
-                field.name.clone().ok_or(INVALID_ARGUMENT)?,
-                value.public_json(),
-            ))
-        })
-        .collect::<Result<serde_json::Map<_, _>, i32>>()?;
-    Ok(Json::Object(fields))
 }
 
 fn key_order(value: &Value) -> Result<Vec<u8>, i32> {
@@ -746,7 +665,8 @@ fn collection_page(
                     }
                     order.extend(part);
                 }
-                let key = record_values_json(record_schema, &values)?;
+                let key =
+                    record_values_json(record_schema, &values).map_err(|_| INVALID_ARGUMENT)?;
                 (order, key)
             }
             CollectionSchema::List { .. } => return Err(INVALID_ARGUMENT),
@@ -1136,7 +1056,7 @@ pub unsafe extern "C" fn noctium_ledger_cell_get(
             .iter()
             .find(|declaration| declaration.name == request.name)
             .ok_or(INVALID_ARGUMENT)?;
-        let value = root_cell_value(declaration, &selected)?;
+        let value = root_cell_value(declaration, &selected).map_err(|_| INVALID_ARGUMENT)?;
         let response = serde_json::to_vec(&json!({
             "abiVersion": 1,
             "kind": "cell",

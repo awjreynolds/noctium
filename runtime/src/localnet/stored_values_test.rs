@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    Plan, collection_ffi::root_cell_value, ledger_schema::key_codec::root_entries,
+    Plan, ledger_schema::key_codec::root_entries, ledger_schema::record_values::root_cell_value,
     root_layout::split_root,
 };
 use anyhow::{Context, anyhow};

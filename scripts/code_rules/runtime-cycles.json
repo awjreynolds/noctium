@@ -2,32 +2,6 @@
  "client": [
   "proof"
  ],
- "client::outcome": [
-  "client"
- ],
- "collection_ffi": [
-  "native_ffi::buffers",
-  "native_ffi::registry"
- ],
- "native_client": [
-  "client",
-  "client::outcome",
-  "proof"
- ],
- "native_ffi::buffers": [
-  "native_ffi::registry",
-  "native_ffi::slots"
- ],
- "native_ffi::registry": [
-  "native_client",
-  "native_ffi::slots",
-  "proof"
- ],
- "native_ffi::slots": [
-  "native_client",
-  "proof",
-  "witness_execution"
- ],
  "preparation": [
   "preparation::advance",
   "preparation::finish"
@@ -56,15 +30,6 @@
   "proof"
  ],
  "proof::staged_calls": [
-  "collection_ffi",
   "proof"
- ],
- "witness_execution": [
-  "client",
-  "client::outcome",
-  "native_client",
-  "proof",
-  "proof::ir_maintenance",
-  "proof::maintenance_proposal"
  ]
 }

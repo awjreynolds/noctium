@@ -53,7 +53,8 @@ class CallerReadback(unittest.TestCase):
 
     def test_reviewed_support(self):
         for path in ("runtime/tests/sdk_caller_readback.rs", "runtime/tests/common/cell_snapshot.rs",
-                     "runtime/src/collection_ffi.rs", "scripts/proofs/SDKCallerFrames.lean",
+                     "runtime/src/collection_ffi.rs", "runtime/src/ledger_schema/record_values.rs",
+                     "scripts/proofs/SDKCallerFrames.lean",
                      "scripts/proofs/sdk-caller-readback.mjs", "scripts/proofs/build-sdk-caller-client.sh",
                      "sdk/typescript/src/binding.ts", "sdk/typescript/src/index.ts"):
             self.assertEqual(CHECK["SUPPORT"][path], sha256((ROOT / path).read_bytes()).hexdigest())

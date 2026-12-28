@@ -138,6 +138,8 @@
   ["R6-i0", "runtime/src/ledger_schema/key_codec.rs", "02a5885535ce3925486147a6ed069ff66ecd4058c8b930db76568089e47c0c6f", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/ledger_schema/operations.rs", "3a1efc68f0cafc75577f1a8873a983bfb764563f356e0733944bfaa3d0984d7a", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/ledger_schema/paths.rs", "9ca54968a997ebf182318fb5055f286c8cc4cad92bc19413d87d8a345dd35390", "scripts/proofs/check-sdk-constructor-conformance.py"],
+  ["R6-i0", "runtime/src/ledger_schema/record_values.rs", "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a", "scripts/proofs/check-sdk-pair-readback.py"],
+  ["R6-i0", "runtime/src/ledger_schema/record_values.rs", "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a", "scripts/proofs/check-sdk-caller-readback.py"],
   ["R6-i0", "runtime/src/ledger_schema/record_values.rs", "6f07070d9b353c41e145a41292f42366c97d06f6a4e68a5c43850fd0e35f4a1a", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/ledger_schema/records.rs", "bbf45da1cc17421b9318fb899c430dcaf3a70c7caf13416640bbb3f3e4aab6cc", "scripts/proofs/check-sdk-constructor-conformance.py"],
   ["R6-i0", "runtime/src/ledger_schema/trees.rs", "85fc074c319b11f764cabe4f054ac85930b74f1cc75339a68bf1d290f5742845", "scripts/proofs/check-sdk-constructor-conformance.py"],
