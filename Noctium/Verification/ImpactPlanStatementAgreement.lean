@@ -150,7 +150,7 @@ theorem evaluations_fromBytes_agree
   obtain ⟨activityMinimum, activityAgree⟩ :=
     ImpactTranscriptSchedule.evaluate_nativePlanJson_agrees
       profile contractName state ctor ep plan standaloneFile projected ctx modulus
-      typed keyWidth projects keys guardsAdmitted guardsValid
+      typed keyWidth projects keys (Impact.Plan.validate_operands valid) guardsAdmitted guardsValid
   let minimum := max operationMinimum activityMinimum
   refine ⟨minimum, ?_⟩
   intro fuel enough

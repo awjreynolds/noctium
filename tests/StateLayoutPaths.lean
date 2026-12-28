@@ -1,5 +1,6 @@
 import Noctium.Frontend
 import Noctium.Compiler
+import Noctium.Verification.ImpactTranscriptWidth
 
 /-! Root paths against Compact's `batch` in `determine-ledger-paths.ss`, and the limits of a
 nested root. -/
@@ -175,6 +176,20 @@ private def pathKeys (n : Nat) := List.replicate n (Impact.slotKey 3)
 #guard acceptsPath (.merkleTreeResetHistoryAt 0 4 (pathKeys 12))
 #guard rejectsPath (.merkleTreeResetHistoryAt 0 4 (pathKeys 13)) 7
 #guard (Impact.Op.insert 16).fields.isEmpty
+#guard Verification.ImpactTranscriptWidth.operationWidth (fun _ => none) (.insert 15) == some 1
+#guard Verification.ImpactTranscriptWidth.operationWidth (fun _ => none) (.insert 16) == none
+
+example {state : List StateDecl} {call : Entrypoint} {plan : Impact.Plan} {levels : Nat}
+    (lowered : Impact.lower state call = .ok plan)
+    (inside : Impact.Op.insert levels ∈ plan.operations) : levels < 16 :=
+  Verification.ImpactTranscriptWidth.insert_levels_bound
+    (Impact.Plan.validate_operands (Impact.lower_validated state call plan lowered)) inside
+
+example {state : List StateDecl} {call : Entrypoint} {nested : Impact.Plan} {levels : Nat}
+    (lowered : Impact.lowerLedger state call = .ok nested)
+    (inside : Impact.Op.insert levels ∈ nested.operations) : levels < 16 :=
+  Verification.ImpactTranscriptWidth.insert_levels_bound (Impact.lowerLedger_operands lowered) inside
+
 #guard (Impact.Op.indexPath 0 Bool.false (pathKeys 16)).fields.isEmpty
 
 private def atLimit (op : List Impact.Aligned → Impact.Op) (limit position : Nat) : _root_.Bool :=
