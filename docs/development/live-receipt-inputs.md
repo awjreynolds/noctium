@@ -37,7 +37,7 @@ unless declared. Direct Rust includes always count, even in unselected
 tests of the same binary.
 
 R7-c2 supplies the Compact catalog and flag branch bytes in src/localnet.rs
-and serialization bytes in src/control.rs. R5 supplies scalar witness states.
+and serialization bytes in src/control/operations/bytes.rs. R5 supplies scalar witness states.
 Within R9b the helper receipt precedes its indexer check, whose Node driver
 reads the helper receipt and the Lean source. Graph validation checks the
 same paths used for runtimeInputs, including this within-step ordering.

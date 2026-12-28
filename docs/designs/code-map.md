@@ -10,7 +10,7 @@ Compiler.lean owns artifact selection, plan JSON and file writes. Follow compile
 
 ## From files to a call
 
-Under runtime/src, artifacts.rs reads bundles and circuit_keys.rs handles keys. For a wallet prompt follow witness_execution.rs into control.rs. For a wrong ledger value start in lib.rs at PreparationCursor, then inspect state_layout.rs and root_layout.rs. For a wrong public statement follow assembly.rs and proof.rs. For submission and recovery see localnet.rs, client.rs and lifecycle.rs. The project runner lives in bin/noctium-replay.rs.
+Under runtime/src, artifacts.rs reads bundles and circuit_keys.rs handles keys. For a wallet prompt follow witness_execution.rs into control/session/advance.rs and control/session/exchange.rs. The interpreter runs tasks in control/session/step.rs. For a wrong ledger value start in lib.rs at PreparationCursor, then inspect state_layout.rs and root_layout.rs. For a wrong public statement follow assembly.rs and proof.rs. For submission and recovery see localnet.rs, client.rs and lifecycle.rs. The project runner lives in bin/noctium-replay.rs.
 
 ## From a claim to evidence
 

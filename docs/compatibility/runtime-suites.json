@@ -189,7 +189,7 @@
           }
         },
         "only": [
-          "control::completed_invocation_tests::guarded_journal::guarded_journal_retries",
+          "control::session::completed_invocation_tests::guarded_journal::guarded_journal_retries",
           "proof::block_context_tests::a_time_comparison_without_a_block_is_refused_and_keeps_the_state_token",
           "witness_execution::nested_witness_range_tests::nested_witness_range_orders_selected_pairs_and_checks_result"
         ]

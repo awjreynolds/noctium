@@ -89,7 +89,7 @@ NOCTIUM_GUARDED_DIR="$scratch" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/native.log" >&2
 grep -Fxq "test $case_name ... ok" "$scratch/native.log"
 
-case_name=control::completed_invocation_tests::guarded_journal::guarded_journal_retries
+case_name=control::session::completed_invocation_tests::guarded_journal::guarded_journal_retries
 NOCTIUM_GUARDED_DIR="$scratch" \
   cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
     --lib "$case_name" \
