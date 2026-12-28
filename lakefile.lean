@@ -7,7 +7,8 @@ package noctium where
   version := v!"0.1.0"
 
 @[default_target]
-lean_lib Noctium
+lean_lib Noctium where
+  leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target]
 lean_exe noctium where
