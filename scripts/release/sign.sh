@@ -41,10 +41,25 @@ list=noctium-$version.sha256
   echo "$list already exists" >&2
   exit 1
 }
+public=noctium-release.pub
+if [[ -n $rehearsal ]]; then
+  [[ $version == *-rehearsal && ${key##*/} == *TEST* ]] || {
+    echo "Rehearsal signing requires a rehearsal archive and a TEST key" >&2
+    exit 1
+  }
+  public=noctium-TEST-release.pub
+else
+  expected=$(/usr/bin/plutil -extract signerFingerprint raw -o - "$here/owner.json")
+  actual=$(/usr/bin/ssh-keygen -lf "${key%.pub}.pub" | awk '{print $2}')
+  [[ -n $expected && $actual == "$expected" ]] || {
+    echo "Signing key does not match the owner fingerprint" >&2
+    exit 1
+  }
+fi
 cp "$here/install.sh" install.sh
 /usr/bin/shasum -a 256 install.sh "${archives[@]}" >"$list"
 ssh-keygen -Y sign -f "$key" -n noctium-release "$list"
-printf 'noctium-release namespaces="noctium-release" %s\n' "$(cut -d' ' -f1,2 "${key%.pub}.pub")" >noctium-release.pub
-/usr/bin/ssh-keygen -Y verify -f noctium-release.pub -I noctium-release -n noctium-release \
+printf 'noctium-release namespaces="noctium-release" %s\n' "$(cut -d' ' -f1,2 "${key%.pub}.pub")" >"$public"
+/usr/bin/ssh-keygen -Y verify -f "$public" -I noctium-release -n noctium-release \
   -s "$list.sig" <"$list"
 cat "$list"
