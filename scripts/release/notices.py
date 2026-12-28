@@ -16,12 +16,20 @@ MIMALLOC = ROOT / "scripts/release/licenses/mimalloc.txt"
 TARGET = "aarch64-apple-darwin"
 LICENCE_FILE = re.compile(r"(licen[cs]e|notice|copying|copyright|unlicense)([-._].*)?", re.I)
 CODE = {".rs", ".c", ".h", ".py", ".go", ".js", ".html"}
-STANDARD_TEXTS = ("Apache-2.0", "MIT")
+LICENCES = MIMALLOC.parent
+UPSTREAM = LICENCES / "upstream"
+APACHE = LICENCES / "apache/UPSTREAM-NOTICE-AUDIT.md"
+PLACEHOLDER = re.compile(r"<(?:year|copyright holders?)>", re.I)
+GMP_PINS = {
+    "gmp-6.3.0.tar.xz": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+    "COPYINGv3": "e6037104443f9a7829b2aa7c5370d0789a7bda3ca65a0b904cdc0c2e285d9195",
+    "COPYING.LESSERv3": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c",
+}
+INCOMPLETE = {"base58", "enum_index", "enum_index_derive", "objc2", "objc2-encode", "objc2-foundation"}
 MIDNIGHT_ORIGIN = "https://github.com/midnightntwrk/"
 LEAN_OMISSIONS = {"libuv": "libuv project contributors", "mimalloc": "Microsoft"}
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 RULE = "=" * 78
-MISSING_TERMS = "Midnight states no licence for the proving parameters in params/"
 
 
 @dataclass(frozen=True)
@@ -82,16 +90,33 @@ def licence_files(folder):
     return []
 
 
-def standard_text(package, texts):
-    """Return the text of a standard licence that the package names, with its authors."""
+def upstream_texts(package, texts, checksum):
+    name, version = package["name"], package["version"]
     words = re.findall(r"[A-Za-z0-9.-]+", package["license"] or "")
-    for name in STANDARD_TEXTS:
-        if name in words:
-            authors = ", ".join(package["authors"]) or package["repository"] or package["name"]
-            return (f"{package['name']} {package['version']} carries no licence file and names "
-                    f"{package['license']}.\nAuthors: {authors}\n\n"
-                    + (texts / f"{name}.txt").read_text())
-    return None
+    if not checksum:
+        return []
+    if "Apache-2.0" in words and checksum in APACHE.read_text():
+        return [(texts / "Apache-2.0.txt").read_text()]
+    index = (UPSTREAM / "SOURCES.md").read_text()
+    if "MIT" not in words or f"| `{name} {version}` | `{checksum}`" not in index:
+        return []
+    prefix = "introspection" if name == "introspection-derive" else name
+    files = sorted(UPSTREAM.glob(f"{prefix}-{version}-LICENSE.*"))
+    if name not in {"base58", "enum_index", "enum_index_derive"} and not files:
+        return []
+    if any(hashlib.sha256(path.read_bytes()).hexdigest() not in index for path in files):
+        return []
+    result = [path.read_text() for path in files]
+    if name in INCOMPLETE:
+        declaration = f"{name} {version} declares MIT in Cargo.toml. No copyright line found in the reviewed version."
+        permission = (UPSTREAM / "blake2b_simd-1.0.5-LICENSE.txt").read_text().split("\n\n", 2)[2]
+        result.append(f"{declaration} See notices/SOURCES.md.\n\n{permission}")
+    return result
+
+
+def public_problems(found):
+    return [f"unresolved upstream MIT copyright for {crate.name} {crate.version}"
+            for crate in found if crate.name in INCOMPLETE]
 
 
 def checksums(lock):
@@ -107,9 +132,11 @@ def crates(metadata, rust_texts, root=ROOT):
     for package in linked_packages(metadata):
         texts = [path.read_text(errors="replace")
                  for path in licence_files(Path(package["manifest_path"]).parent)]
-        if not texts and (text := standard_text(package, rust_texts)):
-            texts = [text]
         name, version, source = package["name"], package["version"], package["source"] or ""
+        if not texts:
+            texts = upstream_texts(package, rust_texts, pins.get((name, version, source)))
+        if any(PLACEHOLDER.search(text) for text in texts):
+            problems.append(f"placeholder copyright for {name} {version}")
         if not texts:
             problems.append(f"no licence text for the crate {name} {version}")
         found.append(Crate(name, version, package["license"] or "see its licence file", source,
@@ -123,6 +150,27 @@ def lean_problems(toolchain, node_licence):
     known = node_licence + MIMALLOC.read_text()
     problems = [f"no licence text for {name} in the Lean toolchain"
                 for name, holder in LEAN_OMISSIONS.items() if holder not in known]
+    kit = toolchain.parent / "relink"
+    binaries = (toolchain.parent / "bin/noctium", toolchain / "lib/lean/libleanshared.dylib")
+    if (toolchain / "lib/libgmp.a").exists() or any(
+            path.is_file() and b"___gmp" in path.read_bytes() for path in binaries):
+        for name, pin in GMP_PINS.items():
+            path = kit / name
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != pin:
+                problems.append(f"missing or changed GMP material {name}")
+        for name in ("relink.sh", "RELINK.md", "InstalledMain.lean.in"):
+            path = kit / name
+            if not path.is_file() or path.read_bytes() != (ROOT / "scripts/release" / name).read_bytes():
+                problems.append(f"missing or changed GMP relink input {name}")
+        for name in ("shell.o", "libNoctium.a"):
+            path = kit / name
+            if not path.is_file() or not path.stat().st_size:
+                problems.append(f"missing GMP relink input {name}")
+        for name in ("libgmp.a", "libuv.a", "libssl.a", "libcrypto.a", "lean/libLean.a",
+                     "lean/libInit.a", "lean/libStd.a", "lean/libleancpp.a", "lean/libleanrt.a",
+                     "lean/libLeanIR.a", "lean/libLake.a", "lean/libLeanExport.a"):
+            if not (toolchain / "lib" / name).is_file():
+                problems.append(f"missing GMP relink library {name}")
     return problems + [f"the Lean toolchain has no {name}" for name in ("LICENSE", "LICENSES")
                        if not (toolchain / name).is_file()]
 
@@ -144,7 +192,7 @@ def crate_section(found):
     return "\n".join(lines), "\n".join(texts)
 
 
-def write_notices(folder, node_licence, rust_notice, found, parameter_terms):
+def write_notices(folder, node_licence, rust_notice, found):
     """Write the notices of a release folder and return their problems."""
     details = folder / "notices"
     details.mkdir()
@@ -154,7 +202,9 @@ def write_notices(folder, node_licence, rust_notice, found, parameter_terms):
     midnight = "\n".join(f"  {crate.name} {crate.version} ({crate.licence})" for crate in found
                          if crate.name.startswith("midnight-")
                          or MIDNIGHT_ORIGIN in crate.source)
-    problems = [] if parameter_terms else [MISSING_TERMS]
+    shutil.copy(UPSTREAM / "SOURCES.md", details)
+    shutil.copy(UPSTREAM / "objc2-0.5.3-LICENSE.txt", details)
+    shutil.copy(APACHE, details)
     (folder / NOTICES).write_text(f"""Third-party notices for this Noctium release
 
 Noctium itself is under the MIT licence in LICENSE. The parts below belong to others and keep
@@ -164,14 +214,16 @@ their own licences. Noctium is not a product of any of them and none of them app
 {midnight}
    The Apache-2.0 text and the source of each crate are in part 5.
 
-2. Midnight proving parameters in params/, downloaded from https://srs.midnight.network.
-   {parameter_terms or "Terms: not stated by the publisher."}
+2. The Midnight ledger embeds ledger/static/dust/spend.verifier (Apache-2.0).
+   profiles/pins.json lists six separate downloads from https://srs.midnight.network.
+   The archive contains no separate proving files.
 
 3. Node.js in libexec/node: notices/node.txt.
 
 4. Lean in toolchain/ and in bin/noctium: toolchain/LICENSE and toolchain/LICENSES. bin/noctium
-   contains the GNU MP library under LGPL-3.0. Noctium's source and build scripts are public, so
-   it can be linked again with another version of that library. Lean's list leaves out libuv, whose
+   contains the GNU MP library under LGPL-3.0, as does libleanshared.dylib. See relink/
+   for GPLv3, LGPLv3, exact source, application objects and RELINK.md. Lean's libssl.a and
+   libcrypto.a use OpenSSL under Apache-2.0. Lean's list leaves out libuv, whose
    text is in notices/node.txt, and mimalloc:
 
 {MIMALLOC.read_text()}
@@ -181,4 +233,4 @@ their own licences. Noctium is not a product of any of them and none of them app
 {listing}
 
 {texts}""")
-    return problems
+    return []

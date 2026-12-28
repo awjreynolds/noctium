@@ -64,6 +64,11 @@ The command fetches the locked crates, builds Midnight's key tool if its record 
 - a bundled params directory or any change to the six URLs, sizes and SHA-256 values in the signed archive
 - a component without a licence text
 
+The public packer also refuses six unresolved [MIT copyright lines](licenses/upstream/SOURCES.md).
+The rehearsal includes upstream declarations and permission terms for inspection. See the
+[Apache NOTICE audit](licenses/apache/UPSTREAM-NOTICE-AUDIT.md) and [GMP relinking steps](RELINK.md).
+Two standalone Lean checkers, lean4lean and con-leche, are omitted because they carry their own GMP copies.
+
 A public build requires five owner decisions in [owner.json](owner.json). Leave each field null until the owner decides.
 
 | Field | Value |
@@ -81,7 +86,7 @@ scripts/release/release.sh --rehearsal
 scripts/release/check-candidate.sh
 ```
 
-A rehearsal uses the compiler version by default and adds `-rehearsal`. All packing checks apply. For the offline candidate test, set `NOCTIUM_PARAMETER_SOURCE` to a [verified cache](../../docs/guide/README.md). The default is the builder’s `build/verified-params`. The check generates temporary TEST keys, checks the signature and digests, tries five refusals and installs in a sandbox without network or checkout access. The starter runs before and after a broken rule. The bundled runner proves one price update and rejects a changed commitment. The check deletes its temporary folder and TEST keys on exit. Never distribute a rehearsal.
+A rehearsal uses the compiler version by default and adds `-rehearsal`. Rehearsals allow the documented missing upstream copyright lines. Placeholder text or incomplete GMP material still stops packing. For the offline candidate test, set `NOCTIUM_PARAMETER_SOURCE` to a [verified cache](../../docs/guide/README.md). The default is the builder’s `build/verified-params`. The check generates temporary TEST keys, checks the signature and digests, tries five refusals and installs in a sandbox without network or checkout access. The starter runs before and after a broken rule. The bundled runner proves one price update and rejects a changed commitment. The check deletes its temporary folder and TEST keys on exit. Never distribute a rehearsal.
 
 Run `scripts/release/check-local.sh` on the folder before you sign. Then compare with a second machine: `CONTENTS.sha256` must be the same there. Compare that file and not the archive, because another version of the compressor can write other bytes for the same content.
 
