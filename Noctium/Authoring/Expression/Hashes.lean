@@ -24,10 +24,9 @@ private def lowerPayload (site : Syntax) (binding : String) (type : Types.Compos
 private def lowerTypedDigest (site : Syntax) (algorithm : FabDigest)
     (type : Types.CompositeType) (value : Lowered) : ExprM Lowered := do
   let (before, operands) ← lowerPayload site "digest-payload" type value Helpers.Wire.fabDigestOperands
-  pure {value with
-    before
-    type := .scalar algorithm.resultType
-    term := .bytes (.fabDigest algorithm type (operands.map Prod.fst)) (operands.map Prod.snd)}
+  let term := Helpers.Term.bytes (.fabDigest algorithm type (operands.map Prod.fst))
+    (operands.map Prod.snd)
+  pure {mergeLowered (.scalar algorithm.resultType) term [value] with before}
 
 private def lowerSha256 (site : Syntax) (value : Lowered) : ExprM Lowered := do
   let .scalar (.bytes length) := value.type
@@ -66,10 +65,8 @@ private def lowerTransientValue (context : LowerContext) (source : Source) : Exp
       pure (value.before, [if type == .native then value.term else .cast .native value.term])
     | .composite type =>
       lowerPayload source "hash-payload" type value Helpers.Wire.transientHashOperands
-  pure {value with
-    type := .scalar .native
-    term := .bytes .transientHashNativeVector operands
-    before}
+  let term := Helpers.Term.bytes .transientHashNativeVector operands
+  pure {mergeLowered (.scalar .native) term [value] with before}
 
 private def lowerValueToCurve (context : LowerContext) (source : Source) : ExprM Lowered := do
   let value ← context.lower source none Bool.false
