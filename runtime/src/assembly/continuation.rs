@@ -5,8 +5,10 @@ use super::{
     prepared_callee::{CallSite, PreparedCallee, claims},
     *,
 };
+use crate::plan::continuation::Field;
+pub(crate) use crate::plan::continuation::Site;
 use crate::{
-    Expr, PreparationStep, Value,
+    PreparationStep, Value,
     client::Snapshot,
     evaluate, field_decimal,
     proof::{
@@ -15,38 +17,6 @@ use crate::{
 };
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
-use serde::{Deserialize, Serialize};
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Field {
-    name: String,
-    #[serde(rename = "type")]
-    ty: String,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct Layout {
-    interface: String,
-    method: String,
-    parameters: Vec<Field>,
-    returns: Vec<Field>,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Site {
-    id: usize,
-    span: crate::compiler_record::AssertionSpan,
-    guard: Expr,
-    target: Expr,
-    arguments: Vec<Expr>,
-    layout: Layout,
-    interface_digest: String,
-    opening: String,
-    wires: Vec<String>,
-}
 
 impl Site {
     fn validate(&self, plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<()> {
