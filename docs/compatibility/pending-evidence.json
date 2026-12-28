@@ -1253,8 +1253,8 @@
     {
       "record": "docs/development/native-call-claims.md",
       "step": "R16-review",
-      "reason": "The named-interface receipt has no current R9b settlement for the default caller and callee.",
-      "digest": "935e8dfafaa77c3245dca67e9ac52cc7dd5b54b95b15f3e9bcece6ea7b6d455c"
+      "reason": "Both default Impact plan digests differ from the named-interface receipt. R9b must settle the new plans.",
+      "digest": "816806644d3f599b1e7bc75b3ad509b3dac4b796cf46c702fb0b418f73b2e44b"
     },
     {
       "record": "docs/development/native-caller-receipt.json",

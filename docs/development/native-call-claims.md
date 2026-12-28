@@ -156,8 +156,11 @@ direct-call version. Finalized calls need evidence on Ledger 10.
 The [stateful pair fixture](../../tests/ContractInterfaceComposition.lean)
 passes a grouped `UInt 8` and `Bool` through a named interface. The caller
 reads the callee address from a ledger cell. The [recorded settlement](named-interface-stateful-composition-receipt.json)
-used a separate compiler mode. Its finality claim is withdrawn for the
-default build pending a fresh settlement with the default artifacts.
+does not establish finality for the default build. Both ZKIR hashes match,
+but the caller and callee Impact plans differ from the receipt. Their
+SHA-256 prefixes are `50eb3f28` and `8aa6a354`, versus `f055208e` and
+`1edf602f` in the receipt. The finality claim is withdrawn pending a new
+settlement with the default artifacts.
 The native rows for the call, interface and kernel claim still need evidence.
 
 With Compact 0.38.0 and runtime 0.23.0, the grouped `readPair` comparator
