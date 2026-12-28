@@ -288,11 +288,11 @@ fn prove_one(execution: &noctium_runtime::Execution, circuit: &CheckedCircuit) -
     ensure!(statement == expected, "proof statement");
     vk.verify(&PARAMS_VERIFIER, &proof, expected.iter().copied())?;
     expected[1] = expected[1] + Fr::from(1u64);
-    ensure!(
-        vk.verify(&PARAMS_VERIFIER, &proof, expected.into_iter())
-            .is_err(),
-        "accepted changed commitment"
-    );
+    match vk.verify(&PARAMS_VERIFIER, &proof, expected.into_iter()) {
+        Ok(()) => bail!("accepted changed commitment"),
+        Err(error) if error.to_string() == "Invalid outer proof" => (),
+        Err(error) => return Err(error).context("unexpected changed commitment refusal"),
+    }
     Ok(())
 }
 
