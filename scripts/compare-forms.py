@@ -179,7 +179,8 @@ def choices(hole, values):
         return values
     if hole in ("nlexpr*", "noctium_tuple_item*"):
         spread = ["..flags, flag"] if hole == "noctium_tuple_item*" else []
-        return ["", *values, "small, small", "digest, digest", *spread]
+        long = [", ".join([value] * count) for value in ("number", "digest") for count in (33, 1025)]
+        return ["", *values, "small, small", "digest, digest", *long, *spread]
     return OPTIONS[hole]
 
 
