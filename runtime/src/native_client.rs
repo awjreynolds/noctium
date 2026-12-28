@@ -1721,8 +1721,9 @@ pub(crate) mod tests {
     fn witness_driver_rejects_target_mismatch_without_consuming_source_runtime() {
         let (contract, address) = witness_test_contract();
         let mut source = Some(witness_test_runtime(&"b".repeat(64)));
-        assert!(
-            Driver::start_with_runtime(witness_test_descriptor(), &mut source, contract,).is_err()
+        assert_eq!(
+            Driver::start_with_runtime(witness_test_descriptor(), &mut source, contract,).err(),
+            Some(client::Error::Identity)
         );
         assert!(source.is_some());
 
@@ -1730,7 +1731,10 @@ pub(crate) mod tests {
         let mut source = Some(witness_test_runtime(&address));
         let mut invalid_descriptor = witness_test_descriptor();
         invalid_descriptor.abi_version = 2;
-        assert!(Driver::start_with_runtime(invalid_descriptor, &mut source, contract).is_err());
+        assert_eq!(
+            Driver::start_with_runtime(invalid_descriptor, &mut source, contract).err(),
+            Some(client::Error::Policy)
+        );
         assert!(source.is_some());
 
         let (contract, _) = witness_test_contract();
@@ -1881,7 +1885,12 @@ pub(crate) mod tests {
         ] {
             let mut bad = wire.clone();
             bad["policy"]["maxDust"] = value;
-            assert!(serde_json::from_value::<Descriptor>(bad).is_err());
+            let reason = if bad["policy"]["maxDust"].is_number() {
+                "invalid type: integer `1`, expected a string"
+            } else {
+                "invalid_native_budget"
+            };
+            crate::refusal::refused(serde_json::from_value::<Descriptor>(bad), reason);
         }
     }
     #[test]
@@ -1962,8 +1971,11 @@ pub(crate) mod tests {
             let status = driver.status();
             assert_eq!(status["error"], client::Error::Identity.to_string());
             assert!(status.get("phase").is_none());
-            assert!(driver.transaction().is_err());
-            assert!(driver.current_state_context().is_err());
+            assert_eq!(driver.transaction().err(), Some(client::Error::State));
+            assert_eq!(
+                driver.current_state_context().err(),
+                Some(client::Error::State)
+            );
             for command in [Command::Submit, Command::Observe, Command::Commit] {
                 assert_eq!(driver.command(command), Err(client::Error::State));
             }
@@ -2035,14 +2047,14 @@ pub(crate) mod tests {
         let mut driver = new_driver(&context);
         let status = load(&mut driver, wrong_policy, 1);
         assert_eq!(status["error"], client::Error::Network.to_string());
-        assert!(driver.transaction().is_err());
+        assert_eq!(driver.transaction().err(), Some(client::Error::State));
 
         let mut wrong_context = context.clone();
         wrong_context["context"]["namespace"] = json!("crossed");
         let mut driver = new_driver(&wrong_context);
         let status = load(&mut driver, record(), 1);
         assert_eq!(status["error"], client::Error::Identity.to_string());
-        assert!(driver.transaction().is_err());
+        assert_eq!(driver.transaction().err(), Some(client::Error::State));
 
         let mut driver = new_driver(&context);
         assert_eq!(load(&mut driver, record(), 1)["phase"], "Prepared");
@@ -2080,7 +2092,7 @@ pub(crate) mod tests {
         let mut pinned = pinned_driver();
         let status = load(&mut pinned, submitted.clone(), 3);
         assert_eq!(status["error"], client::Error::Identity.to_string());
-        assert!(pinned.transaction().is_err());
+        assert_eq!(pinned.transaction().err(), Some(client::Error::State));
 
         driver.command(Command::Reload).unwrap();
         let status = load(&mut driver, submitted, 3);
@@ -2510,10 +2522,11 @@ pub(crate) mod tests {
         assert_ne!(retry.id, first.id);
         assert!(first.private_bytes().unwrap() == retry.private_bytes().unwrap());
         assert!(!driver.detachable());
-        assert!(
+        assert_eq!(
             driver
                 .complete(first.id, ServiceReply::Persisted(ack))
-                .is_err()
+                .err(),
+            Some(client::Error::Identity)
         );
         let ack = persist_ack(&retry, Phase::Prepared, None, 1);
         driver
@@ -2607,7 +2620,10 @@ pub(crate) mod tests {
         assert_eq!(driver.status()["phase"], "Cancelled");
         assert_eq!(driver.status()["durableAcknowledged"], false);
         assert!(!driver.detachable());
-        assert!(driver.command(Command::Submit).is_err());
+        assert_eq!(
+            driver.command(Command::Submit).err(),
+            Some(client::Error::State)
+        );
 
         driver.command(Command::Cancel).unwrap();
         driver.poll().unwrap();
@@ -2644,7 +2660,10 @@ pub(crate) mod tests {
         assert_eq!(driver.status()["phase"], "Cancelled");
         assert_eq!(driver.status()["durableAcknowledged"], false);
         assert!(!driver.detachable());
-        assert!(driver.command(Command::Submit).is_err());
+        assert_eq!(
+            driver.command(Command::Submit).err(),
+            Some(client::Error::State)
+        );
         driver.command(Command::Cancel).unwrap();
         driver.poll().unwrap();
         let request = driver.request().unwrap();

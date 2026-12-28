@@ -6828,7 +6828,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range does not select byte leaves",
+        );
     }
 
     #[test]
@@ -6842,7 +6845,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range is outside its schema",
+        );
     }
 
     #[test]
@@ -6856,7 +6862,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range is outside its schema",
+        );
 
         let mut view = return_view();
         view.packed_bytes_fields[0].byte_length = usize::MAX;
@@ -6867,7 +6876,10 @@ mod packed_return_view_tests {
             .iter()
             .map(|name| (name.as_str(), "Native", "public"))
             .collect::<Vec<_>>();
-        assert!(validate_return_views_specs(&[view], returns).is_err());
+        refused(
+            validate_return_views_specs(&[view], returns),
+            "packed byte return range is outside its schema",
+        );
     }
 
     #[test]
@@ -7009,17 +7021,20 @@ mod packed_return_view_tests {
         let view = optional_opaque_view("OpaqueBytes", "O");
         let mut invalid_schema = optional_opaque_schema("OpaqueBytes", "O");
         invalid_schema["layout"]["items"][1]["type"] = json!("OpaqueSecret");
-        assert!(Schema::from_json(&serde_json::to_vec(&invalid_schema).unwrap()).is_err());
+        refused(
+            Schema::from_json(&serde_json::to_vec(&invalid_schema).unwrap()),
+            "unsupported scalar type",
+        );
 
-        assert!(
+        refused(
             validate_return_views_specs(
                 std::slice::from_ref(&view),
                 [
                     ("result_is_some", "Native", "public"),
                     ("result_value", "OpaqueString", "public"),
                 ],
-            )
-            .is_err()
+            ),
+            "composite return field type differs from its qualified schema",
         );
 
         let values = vec![
@@ -7029,7 +7044,10 @@ mod packed_return_view_tests {
             ),
             ("result_value".into(), Value::OpaqueString("wrong".into())),
         ];
-        assert!(reconstruct_return_views(&[view], &values).is_err());
+        refused(
+            reconstruct_return_views(&[view], &values),
+            "opaque return type differs from its qualified schema",
+        );
 
         let schema = Schema::from_json(
             &serde_json::to_vec(&optional_opaque_schema("OpaqueBytes", "O")).unwrap(),
@@ -7049,10 +7067,9 @@ mod packed_return_view_tests {
             {"kind":"bool", "value":false},
             {"kind":"opaqueBytes", "values":[7, 256]}
         ]});
-        assert!(
-            schema
-                .validate_value_json(&serde_json::to_vec(&malformed).unwrap())
-                .is_err()
+        refused(
+            schema.validate_value_json(&serde_json::to_vec(&malformed).unwrap()),
+            "expected canonical opaque byte integer",
         );
     }
 }
@@ -10562,10 +10579,16 @@ mod shared_binding_tests {
 
         let mut wrong_schema = plan;
         wrong_schema.schema_version = 1;
-        assert!(validate_environment_schema(&wrong_schema).is_err());
+        refused(
+            validate_environment_schema(&wrong_schema),
+            "unsupported plan schema",
+        );
         wrong_schema.schema_version = 2;
         wrong_schema.circuit.shared_bindings.clear();
-        assert!(validate_environment_schema(&wrong_schema).is_err());
+        refused(
+            validate_environment_schema(&wrong_schema),
+            "unbound circuit output reference",
+        );
     }
 
     #[test]

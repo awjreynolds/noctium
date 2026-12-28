@@ -3477,6 +3477,23 @@ mod tests {
     }
 
     #[test]
+    fn preview_rejects_an_extra_active_operation() {
+        let parameters = &ledger::structure::INITIAL_PARAMETERS;
+        let (intent, _) = bounded_scalars_call(parameters);
+        let call = intent.calls().next().unwrap();
+        let preview = |activity: &[Option<usize>]| {
+            preview_call_activity(
+                call,
+                activity,
+                intent.binding_commitment.into(),
+                &parameters.cost_model.runtime_cost_model,
+            )
+        };
+        preview(&[None; 8]).unwrap();
+        assert_eq!(preview(&[None; 9]).err(), Some(Error::UnsupportedActivity));
+    }
+
+    #[test]
     fn deployment_arguments_reject_repeated_names() {
         let error = serde_json::from_str::<DeploymentArguments>(
             r#"{"state":{"seed":"1","s\u0065ed":"2"}}"#,
@@ -4354,14 +4371,15 @@ mod tests {
 
         let mut bad_active_count = prepared.activity.clone();
         bad_active_count.push(None);
-        assert!(
+        assert_eq!(
             preview_call_activity(
                 source_call,
                 &bad_active_count,
                 prepared.intent.binding_commitment.into(),
                 cost_model,
             )
-            .is_err()
+            .err(),
+            Some(Error::UnsupportedActivity)
         );
 
         let proved = block_on(prepared.prove(

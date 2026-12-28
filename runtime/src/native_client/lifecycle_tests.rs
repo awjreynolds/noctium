@@ -327,7 +327,12 @@ fn a_relayed_expiry_is_never_journaled_and_a_later_receipt_corrects_it() {
         assert_eq!(status["durableAcknowledged"], true);
         assert!(client.request().unwrap().is_none());
     }
-    assert!(client.command(WitnessClientCommand::Commit).is_err());
+    assert_eq!(
+        client.command(WitnessClientCommand::Commit).err(),
+        Some(crate::witness_execution::Error::Client(
+            client::Error::State
+        ))
+    );
 
     let mut landed = evidence[2].1.clone();
     landed["status"] = json!("finalized");
@@ -396,8 +401,14 @@ fn superseded_evidence_needs_a_decodable_state_other_than_the_predicted_one() {
     let mut other = onchain_runtime::state::ContractState::<crate::Db>::default();
     other.maintenance_authority.counter += 1;
     assert!(superseded(encode(&other).unwrap()).is_ok());
-    assert!(superseded(receipt.contract_state.clone()).is_err());
-    assert!(superseded(vec![1, 2, 3]).is_err());
+    assert_eq!(
+        superseded(receipt.contract_state.clone()).err(),
+        Some(client::Error::Receipt)
+    );
+    assert_eq!(
+        superseded(vec![1, 2, 3]).err(),
+        Some(client::Error::Receipt)
+    );
 }
 
 #[test]
@@ -419,7 +430,12 @@ fn relay_evidence_answers_only_an_observation() {
     client.command(WitnessClientCommand::Submit).unwrap();
     let id = client.request().unwrap().unwrap().id;
     let reply = crate::browser_transport::decode_reply(&reply, EXPIRED).unwrap();
-    assert!(client.complete(id, reply).is_err());
+    assert_eq!(
+        client.complete(id, reply).err(),
+        Some(crate::witness_execution::Error::Client(
+            client::Error::Identity
+        ))
+    );
     assert_eq!(client.request().unwrap().unwrap().id, id);
 }
 
@@ -578,7 +594,12 @@ fn a_host_recovery_needs_the_saved_transaction_id() {
     .unwrap();
     let saved = attempt.transaction().transaction_id().to_owned();
     for malformed in ["", &saved[1..], &"F".repeat(64)] {
-        assert!(WitnessClient::recover(&descriptor, &context, malformed).is_err());
+        assert_eq!(
+            WitnessClient::recover(&descriptor, &context, malformed).err(),
+            Some(crate::witness_execution::Error::Client(
+                client::Error::Identity
+            ))
+        );
     }
     for (id, error) in [
         (saved, Json::Null),
@@ -593,7 +614,16 @@ fn a_host_recovery_needs_the_saved_transaction_id() {
         });
         let status = client.complete(request, loaded).unwrap();
         assert_eq!(status["error"], error);
-        assert_eq!(client.transaction().is_ok(), error.is_null());
+        if error.is_null() {
+            assert_eq!(client.transaction().unwrap(), attempt.transaction().bytes());
+        } else {
+            assert_eq!(
+                client.transaction().err(),
+                Some(crate::witness_execution::Error::Client(
+                    client::Error::State
+                ))
+            );
+        }
     }
 }
 
@@ -647,8 +677,13 @@ fn checked_recovery_refuses_another_transaction_before_any_action() {
                 status["error"] == json!("noctium_client_Identity"),
                 !accepted
             );
-            assert_eq!(driver.transaction().is_ok(), accepted);
-            assert_eq!(driver.command(Command::Submit).is_ok(), accepted);
+            if accepted {
+                assert_eq!(driver.transaction().unwrap(), attempt.transaction().bytes());
+                driver.command(Command::Submit).unwrap();
+            } else {
+                assert_eq!(driver.transaction().err(), Some(client::Error::State));
+                assert_eq!(driver.command(Command::Submit), Err(client::Error::State));
+            }
         }
     }
 }

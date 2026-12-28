@@ -3156,13 +3156,19 @@ pub(crate) mod tests {
                     entrypoint: observed.entrypoint.clone(),
                     after_transaction: after.clone(),
                 }));
-                assert_eq!(tx.check_outcome(&replayed).is_ok(), diverged);
+                if diverged {
+                    tx.check_outcome(&replayed).unwrap();
+                } else {
+                    assert_eq!(tx.check_outcome(&replayed).err(), Some(Error::Receipt));
+                }
                 // The receipt alone cannot tell a failure from an accepted checkpoint.
-                assert!(tx.check_outcome(&evidence(None)).is_err());
+                assert_eq!(
+                    tx.check_outcome(&evidence(None)).err(),
+                    Some(Error::Receipt)
+                );
             }
             for alter in [
                 |p: &mut PartialReceipt| p.receipt.transaction_id = "f".repeat(64),
-                |p: &mut PartialReceipt| p.receipt.height = 20,
                 |p: &mut PartialReceipt| p.entrypoint.push(0),
                 |p: &mut PartialReceipt| {
                     p.segments.insert(CONTRACT_SEGMENT, true);
@@ -3170,8 +3176,17 @@ pub(crate) mod tests {
             ] {
                 let mut wrong = changed.clone();
                 alter(&mut wrong);
-                assert!(tx.classify_partial(wrong, &predicted).is_err());
+                assert_eq!(
+                    tx.classify_partial(wrong, &predicted).err(),
+                    Some(Error::Receipt)
+                );
             }
+            let mut stale = changed.clone();
+            stale.receipt.height = 20;
+            assert_eq!(
+                tx.classify_partial(stale, &predicted).err(),
+                Some(Error::StaleReceipt)
+            );
             let address = tx.contract_address().to_owned();
             let id = "a".repeat(64);
             let mut staged = runtime('a', &address, "42");
@@ -4796,30 +4811,39 @@ pub(crate) mod tests {
             .secondary_states
             .insert(hex::encode(&callee), receipt.contract_state.clone());
         assert_eq!(reference.check_receipt(&crossed_state), Err(Error::Receipt));
-        let rejects = |bytes: &[u8], after_height, expected_calls| {
+        let refusal = |bytes: &[u8], after_height, expected_calls| {
             PublicTransactionReference::from_composed_calls(
                 recorded.policy(),
                 bytes,
                 after_height,
                 expected_calls,
             )
-            .is_err()
+            .err()
         };
-        assert!(rejects(transaction, after, [expected[1], expected[0]]));
+        assert_eq!(
+            refusal(transaction, after, [expected[1], expected[0]]),
+            Some(Error::Identity)
+        );
         let wrong_address = [0; 32];
-        assert!(rejects(
-            transaction,
-            after,
-            [
-                (wrong_address.as_slice(), expected[0].1, expected[0].2),
-                expected[1],
-            ]
-        ));
-        assert!(rejects(
-            transaction,
-            after,
-            [(expected[0].0, &b"wrong"[..], expected[0].2), expected[1]]
-        ));
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [
+                    (wrong_address.as_slice(), expected[0].1, expected[0].2),
+                    expected[1],
+                ]
+            ),
+            Some(Error::Identity)
+        );
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [(expected[0].0, &b"wrong"[..], expected[0].2), expected[1]]
+            ),
+            Some(Error::Identity)
+        );
         let mut wrong_action: SealedTransaction = tagged_deserialize(transaction).unwrap();
         let Transaction::Standard(stx) = &mut wrong_action else {
             panic!("standard transaction")
@@ -4832,17 +4856,26 @@ pub(crate) mod tests {
         }));
         intent.actions = actions.into();
         stx.intents = stx.intents.insert(CONTRACT_SEGMENT, intent);
-        assert!(rejects(&encode(&wrong_action).unwrap(), after, expected));
-        assert!(rejects(
-            transaction,
-            after,
-            [expected[0], (expected[0].0, expected[1].1, expected[1].2),]
-        ));
-        assert!(rejects(
-            transaction,
-            after,
-            [(&caller[..31], expected[0].1, expected[0].2), expected[1]]
-        ));
+        assert_eq!(
+            refusal(&encode(&wrong_action).unwrap(), after, expected),
+            Some(Error::InvalidTransaction)
+        );
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [expected[0], (expected[0].0, expected[1].1, expected[1].2),]
+            ),
+            Some(Error::Identity)
+        );
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [(&caller[..31], expected[0].1, expected[0].2), expected[1]]
+            ),
+            Some(Error::Identity)
+        );
         let state_above_generic_limit = vec![0; crate::native_ffi::MAX_BYTES + 1];
         let expanded_calls = [
             (
@@ -4861,16 +4894,22 @@ pub(crate) mod tests {
             ),
             "InvalidTransaction",
         );
-        assert!(rejects(bound().bytes(), 20, expected));
+        assert_eq!(
+            refusal(bound().bytes(), 20, expected),
+            Some(Error::InvalidTransaction)
+        );
         let oversized_state = vec![0; MAX_STATE + 1];
-        assert!(rejects(
-            transaction,
-            after,
-            [
-                (expected[0].0, expected[0].1, &oversized_state),
-                expected[1],
-            ]
-        ));
+        assert_eq!(
+            refusal(
+                transaction,
+                after,
+                [
+                    (expected[0].0, expected[0].1, &oversized_state),
+                    expected[1],
+                ]
+            ),
+            Some(Error::InvalidTransaction)
+        );
         refused(
             PublicTransactionReference::from_bytes(
                 recorded.policy(),

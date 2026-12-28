@@ -1704,17 +1704,21 @@ mod tests {
     #[test]
     fn wrong_inputs_reject_the_real_constructor_preimage() {
         let (plan, mut config, circuit) = sample();
-        config.inputs.insert("expected".into(), json!("509"));
-        assert!(
+        let assemble = |config: &Config| {
             build(
                 &plan,
-                &config,
+                config,
                 &ledger::structure::INITIAL_PARAMETERS,
                 ContractOperation::new(None, None),
                 &circuit,
-                2_000_000_000
+                2_000_000_000,
             )
-            .is_err()
+        };
+        assemble(&config).unwrap();
+        config.inputs.insert("expected".into(), json!("509"));
+        refused(
+            assemble(&config),
+            "constructor preimage rejected by official checker",
         );
     }
     #[test]

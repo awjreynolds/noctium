@@ -126,7 +126,10 @@ fn check_wallet_requests(
     ] {
         assert!(text.contains(&field), "{field}");
     }
-    assert!(driver.complete(fund.id, ServiceReply::Failure).is_err());
+    assert_eq!(
+        driver.complete(fund.id, ServiceReply::Failure).err(),
+        Some(client::Error::Identity)
+    );
     assert_eq!(driver.status(), signing);
     driver.complete(sign.id, ServiceReply::Failure).unwrap();
     driver.poll().unwrap();
