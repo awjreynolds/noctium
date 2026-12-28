@@ -41,10 +41,18 @@ fn assemble_selected(
         "invalid_provenance",
         "compiler digest must be a lowercase SHA-256 digest",
     )?;
+    let mut payloads = read_selected_payloads(recipe.files)?;
+    let (manifest, size) =
+        manifest_for_selected_payloads(&mut payloads, recipe.compiler_digest, parameters)?;
+    write_selected_bundle(destination, &payloads, &manifest, omit_prover_key)?;
+    Ok(Assembled { manifest, size })
+}
+
+fn read_selected_payloads(selections: Vec<Selection>) -> Result<Payloads> {
     let mut payloads = Payloads::new();
     let mut names = BTreeSet::new();
     let mut total = 0u64;
-    for selection in recipe.files {
+    for selection in selections {
         validate_name(selection.role, &selection.name)?;
         require(
             !selection
@@ -98,8 +106,16 @@ fn assemble_selected(
     for values in payloads.values_mut() {
         values.sort_by(|a, b| a.0.cmp(&b.0));
     }
-    validate_public_payloads(&payloads)?;
-    let (circuit_name, circuit) = one(&payloads, Role::Circuit)?;
+    Ok(payloads)
+}
+
+fn manifest_for_selected_payloads(
+    payloads: &mut Payloads,
+    compiler_digest: String,
+    parameters: &impl ParamsProverProvider,
+) -> Result<(Manifest, KeySize)> {
+    validate_public_payloads(payloads)?;
+    let (circuit_name, circuit) = one(payloads, Role::Circuit)?;
     let CircuitKeys {
         prover,
         verifier,
@@ -133,7 +149,7 @@ fn assemble_selected(
         compiler: Compiler {
             implementation: "Lean4".into(),
             toolchain: "leanprover/lean4:v4.35.0".into(),
-            source_digest: recipe.compiler_digest,
+            source_digest: compiler_digest,
         },
         stages: vec![
             "lean-compilation".into(),
@@ -143,6 +159,15 @@ fn assemble_selected(
         entries,
     };
     validate_manifest(&manifest)?;
+    Ok((manifest, size))
+}
+
+fn write_selected_bundle(
+    destination: &Path,
+    payloads: &Payloads,
+    manifest: &Manifest,
+    omit_prover_key: bool,
+) -> Result<()> {
     no_symlinks(
         destination
             .parent()
@@ -155,14 +180,13 @@ fn assemble_selected(
         )
     })?;
     let write_result = (|| {
-        for (role, values) in &payloads {
+        for (role, values) in payloads {
             if *role == Role::ProverKey && omit_prover_key {
                 continue;
             }
             for (name, bytes) in values {
                 let path = destination.join(role.path(name));
                 fs::create_dir_all(path.parent().unwrap()).map_err(io_error)?;
-                // Exclusive creation also rejects aliases normalized by the host filesystem.
                 fs::OpenOptions::new()
                     .write(true)
                     .create_new(true)
@@ -172,18 +196,16 @@ fn assemble_selected(
                     .map_err(io_error)?;
             }
         }
-        // Manifest is the completion marker. Failed assembly removes only its own new directory.
         fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(destination.join("manifest.json"))
             .map_err(io_error)?
-            .write_all(&manifest_bytes(&manifest)?)
+            .write_all(&manifest_bytes(manifest)?)
             .map_err(io_error)
     })();
     if write_result.is_err() {
         let _ = fs::remove_dir_all(destination);
     }
-    write_result?;
-    Ok(Assembled { manifest, size })
+    write_result
 }

@@ -65,58 +65,75 @@ pub(super) fn validate_compiler_inventory(
     let mut roles = BTreeMap::new();
     let mut rust_binding_hashes = BTreeMap::new();
     for row in files {
-        let file = row["file"]
-            .as_str()
-            .ok_or_else(|| error("unsupported_schema", "artifact inventory lacks file name"))?;
-        let role = row["role"].as_str().unwrap_or_default();
-        if role == "typescriptBinding" {
-            only_fields(row, &["file", "role", "sha256", "abiVersion"])?;
-            require(
-                row["abiVersion"] == 1
-                    && hex_length(row["sha256"].as_str().unwrap_or_default(), 64),
-                "unsupported_schema",
-                "TypeScript binding requires ABI 1 and lowercase SHA-256",
-            )?;
-        } else if role == "rustBinding" {
-            only_fields(row, &["file", "role", "sha256"])?;
-            let sha256 = row["sha256"].as_str().unwrap_or_default();
-            require(
-                hex_length(sha256, 64),
-                "unsupported_schema",
-                "Rust binding inventory digest must be lowercase SHA-256",
-            )?;
-            rust_binding_hashes.insert(file, sha256);
-        } else {
-            only_fields(row, &["file", "role"])?;
-        }
-        let name = if role == "typescriptBinding" {
-            file.strip_prefix("bindings/typescript/")
-                .unwrap_or_default()
-        } else if role == "rustBinding" {
-            file.strip_prefix("bindings/rust/").unwrap_or_default()
-        } else {
-            file
-        };
-        let suffix_ok = match role {
-            "ledger" => file.ends_with(".zkir") || file.ends_with(".impact.json"),
-            "standalone" => file.ends_with(".zkir"),
-            "witness" => file.ends_with(".witness.json") || file.ends_with(".witness.control.json"),
-            "control" => file.ends_with(".control.json"),
-            "specialization" => file.ends_with(".specialization.json"),
-            "observations" => file.ends_with(".observations.json"),
-            "rustBinding" => name.ends_with(".rs"),
-            "typescriptBinding" => name.ends_with(".ts"),
-            _ => false,
-        };
-        require(
-            !name.contains(['/', '\\', '\0'])
-                && suffix_ok
-                && selects_role(metadata, role)
-                && roles.insert(file, role).is_none(),
-            "unsupported_schema",
-            "invalid or duplicate compiler artifact inventory entry",
-        )?;
+        validate_inventory_row(metadata, row, &mut roles, &mut rust_binding_hashes)?;
     }
+    validate_selected_inventory(plan, payloads, &roles, &rust_binding_hashes)
+}
+
+fn validate_inventory_row<'a>(
+    metadata: &Value,
+    row: &'a Value,
+    roles: &mut BTreeMap<&'a str, &'a str>,
+    rust_binding_hashes: &mut BTreeMap<&'a str, &'a str>,
+) -> Result<()> {
+    let file = row["file"]
+        .as_str()
+        .ok_or_else(|| error("unsupported_schema", "artifact inventory lacks file name"))?;
+    let role = row["role"].as_str().unwrap_or_default();
+    if role == "typescriptBinding" {
+        only_fields(row, &["file", "role", "sha256", "abiVersion"])?;
+        require(
+            row["abiVersion"] == 1 && hex_length(row["sha256"].as_str().unwrap_or_default(), 64),
+            "unsupported_schema",
+            "TypeScript binding requires ABI 1 and lowercase SHA-256",
+        )?;
+    } else if role == "rustBinding" {
+        only_fields(row, &["file", "role", "sha256"])?;
+        let sha256 = row["sha256"].as_str().unwrap_or_default();
+        require(
+            hex_length(sha256, 64),
+            "unsupported_schema",
+            "Rust binding inventory digest must be lowercase SHA-256",
+        )?;
+        rust_binding_hashes.insert(file, sha256);
+    } else {
+        only_fields(row, &["file", "role"])?;
+    }
+    let name = if role == "typescriptBinding" {
+        file.strip_prefix("bindings/typescript/")
+            .unwrap_or_default()
+    } else if role == "rustBinding" {
+        file.strip_prefix("bindings/rust/").unwrap_or_default()
+    } else {
+        file
+    };
+    let suffix_ok = match role {
+        "ledger" => file.ends_with(".zkir") || file.ends_with(".impact.json"),
+        "standalone" => file.ends_with(".zkir"),
+        "witness" => file.ends_with(".witness.json") || file.ends_with(".witness.control.json"),
+        "control" => file.ends_with(".control.json"),
+        "specialization" => file.ends_with(".specialization.json"),
+        "observations" => file.ends_with(".observations.json"),
+        "rustBinding" => name.ends_with(".rs"),
+        "typescriptBinding" => name.ends_with(".ts"),
+        _ => false,
+    };
+    require(
+        !name.contains(['/', '\\', '\0'])
+            && suffix_ok
+            && selects_role(metadata, role)
+            && roles.insert(file, role).is_none(),
+        "unsupported_schema",
+        "invalid or duplicate compiler artifact inventory entry",
+    )
+}
+
+fn validate_selected_inventory(
+    plan: &Value,
+    payloads: &Payloads,
+    roles: &BTreeMap<&str, &str>,
+    rust_binding_hashes: &BTreeMap<&str, &str>,
+) -> Result<()> {
     for (payload_role, compiler_role) in [
         (Role::Circuit, "ledger"),
         (Role::Plan, "ledger"),
@@ -199,7 +216,29 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         one(payloads, role)?;
     }
     let (circuit_name, circuit_bytes) = one(payloads, Role::Circuit)?;
-    let circuit = json(circuit_bytes)?;
+    let circuit = validate_selected_circuit(circuit_bytes)?;
+    let (plan_name, plan_bytes) = one(payloads, Role::Plan)?;
+    let plan = validate_selected_plan(plan_bytes, &circuit, circuit_name)?;
+    let profile = validate_selected_profile(payloads)?;
+    let metadata = validate_selected_metadata(payloads, &profile)?;
+    validate_compiler_inventory(&metadata, &plan, payloads)?;
+    let contract = selected_contract(&metadata, &plan)?;
+    let entrypoint = selected_entrypoint(&contract, &plan, circuit_name, plan_name)?;
+    validate_call_returns(
+        &plan,
+        &circuit,
+        &metadata,
+        entrypoint,
+        plan_bytes,
+        circuit_bytes,
+    )?;
+    validate_circuit_registration(&metadata, &plan)?;
+    validate_witness_payloads(payloads, &metadata, &plan, &circuit, circuit_name)?;
+    validate_native_bundle_files(payloads)
+}
+
+fn validate_selected_circuit(bytes: &[u8]) -> Result<Value> {
+    let circuit = json(bytes)?;
     only_fields(
         &circuit,
         &[
@@ -217,8 +256,11 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         "profile_mismatch",
         "bundle requires the selected native ZKIR contract relation",
     )?;
-    let (plan_name, plan_bytes) = one(payloads, Role::Plan)?;
-    let plan = json(plan_bytes)?;
+    Ok(circuit)
+}
+
+fn validate_selected_plan(bytes: &[u8], circuit: &Value, circuit_name: &str) -> Result<Value> {
+    let plan = json(bytes)?;
     only_fields(&plan, NATIVE_PLAN_FIELDS)?;
     if let Some(target) = plan.get("target") {
         require(
@@ -234,7 +276,7 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
             "invalid composite call return schema or field mapping",
         )
     })?;
-    crate::call_inputs::validate_call_inputs_json(&plan, &circuit).map_err(|_| {
+    crate::call_inputs::validate_call_inputs_json(&plan, circuit).map_err(|_| {
         error(
             "plan_mismatch",
             "native call inputs do not match the selected circuit header",
@@ -262,8 +304,16 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         "plan_mismatch",
         "contract and entrypoint names must be nonempty",
     )?;
+    Ok(plan)
+}
+
+fn validate_selected_profile(payloads: &Payloads) -> Result<Value> {
     let profile = json(one(payloads, Role::Profile)?.1)?;
     validate_profile(&profile)?;
+    Ok(profile)
+}
+
+fn validate_selected_metadata(payloads: &Payloads, profile: &Value) -> Result<Value> {
     let metadata = json(one(payloads, Role::Metadata)?.1)?;
     only_fields(
         &metadata,
@@ -285,11 +335,15 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
     require(
         metadata["schemaVersion"] == crate::compiler_record::METADATA_VERSION
             && metadata["target"] == crate::profile::NAME
-            && metadata["targetProfile"] == profile,
+            && metadata["targetProfile"] == *profile,
         "profile_mismatch",
         "compiler metadata does not match the target profile",
     )?;
-    validate_compiler_inventory(&metadata, &plan, payloads)?;
+    Ok(metadata)
+}
+
+fn selected_contract<'a>(metadata: &'a Value, plan: &Value) -> Result<&'a Value> {
+    let contract = plan["contractName"].as_str().unwrap_or_default();
     let contracts = metadata["contracts"]
         .as_array()
         .ok_or_else(|| error("plan_mismatch", "compiler metadata lacks contracts"))?;
@@ -312,8 +366,18 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         "plan_mismatch",
         "plan constructor differs from compiler metadata",
     )?;
-    same_prior_cells(matched[0], &plan)?;
-    let entries = matched[0]["entrypoints"]
+    same_prior_cells(matched[0], plan)?;
+    Ok(matched[0])
+}
+
+fn selected_entrypoint<'a>(
+    contract: &'a Value,
+    plan: &Value,
+    circuit_name: &str,
+    plan_name: &str,
+) -> Result<&'a Value> {
+    let entrypoint = plan["entrypoint"].as_str().unwrap_or_default();
+    let entries = contract["entrypoints"]
         .as_array()
         .ok_or_else(|| error("plan_mismatch", "metadata lacks entrypoints"))?;
     let matched: Vec<_> = entries
@@ -343,6 +407,17 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         "plan_mismatch",
         "native call inputs differ from compiler metadata",
     )?;
+    Ok(matched[0])
+}
+
+fn validate_call_returns(
+    plan: &Value,
+    circuit: &Value,
+    metadata: &Value,
+    entrypoint: &Value,
+    plan_bytes: &[u8],
+    circuit_bytes: &[u8],
+) -> Result<()> {
     let return_count = match plan.get("returns") {
         None => 0,
         Some(Value::Array(values)) if values.len() <= 256 => {
@@ -371,18 +446,21 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         "plan_mismatch",
         "native output header differs from the call return schema",
     )?;
-    crate::CompilerRecord::from_entrypoint(&metadata, matched[0])
+    crate::CompilerRecord::from_entrypoint(metadata, entrypoint)
         .and_then(|record| record.verify(plan_bytes, circuit_bytes))
-        .map_err(|reason| error("plan_mismatch", reason.to_string()))?;
+        .map_err(|reason| error("plan_mismatch", reason.to_string()))
+}
+
+fn validate_circuit_registration(metadata: &Value, plan: &Value) -> Result<()> {
     let circuits = metadata["circuits"]
         .as_array()
         .ok_or_else(|| error("plan_mismatch", "metadata lacks circuit schemas"))?;
-    if !selects_role(&metadata, "standalone") {
+    if !selects_role(metadata, "standalone") {
         require(
             circuits.is_empty() && plan["circuit"].get("file").is_none(),
             "plan_mismatch",
             "plan names a circuit schema that the compiler metadata lacks",
-        )?;
+        )
     } else {
         require(
             circuits
@@ -392,9 +470,11 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
                 == 1,
             "plan_mismatch",
             "plan circuit schema differs from compiler metadata",
-        )?;
+        )
     }
-    validate_witness_payloads(payloads, &metadata, &plan, &circuit, circuit_name)?;
+}
+
+fn validate_native_bundle_files(payloads: &Payloads) -> Result<()> {
     let (_, abi_bytes) = one(payloads, Role::Abi)?;
     let header = std::str::from_utf8(abi_bytes)
         .map_err(|_| error("invalid_abi", "ABI header is not UTF-8"))?;
@@ -418,8 +498,7 @@ pub(super) fn validate_public_payloads(payloads: &Payloads) -> Result<()> {
         normalize_toolchain(toolchain)? == toolchain,
         "invalid_provenance",
         "native provenance must use normalized canonical encoding",
-    )?;
-    Ok(())
+    )
 }
 
 fn validate_witness_payloads(
@@ -429,6 +508,12 @@ fn validate_witness_payloads(
     circuit: &Value,
     circuit_name: &str,
 ) -> Result<()> {
+    validate_host_control_metadata(metadata)?;
+    let selected = selected_witness_entrypoint(metadata, plan)?;
+    validate_selected_witness_files(payloads, selected, plan, circuit, circuit_name)
+}
+
+fn validate_host_control_metadata(metadata: &Value) -> Result<()> {
     if let Some(controls) = metadata.get("hostControlPlans") {
         let controls = controls
             .as_array()
@@ -458,6 +543,10 @@ fn validate_witness_payloads(
             )?;
         }
     }
+    Ok(())
+}
+
+fn selected_witness_entrypoint<'a>(metadata: &'a Value, plan: &Value) -> Result<Option<&'a Value>> {
     let descriptions = match metadata.get("hostWitnessPlans") {
         None => &[][..],
         Some(value) => value
@@ -530,16 +619,26 @@ fn validate_witness_payloads(
         "plan_mismatch",
         "ambiguous typed witness entrypoint",
     )?;
+    Ok(selected.into_iter().next())
+}
+
+fn validate_selected_witness_files(
+    payloads: &Payloads,
+    selected: Option<&Value>,
+    plan: &Value,
+    circuit: &Value,
+    circuit_name: &str,
+) -> Result<()> {
     let binding_present = payloads.contains_key(&Role::WitnessBinding);
     let control_present = payloads.contains_key(&Role::WitnessControl);
     let rust_binding_present = payloads.contains_key(&Role::RustBinding);
-    if selected.is_empty() {
+    let Some(selected) = selected else {
         return require(
             !binding_present && !control_present && !rust_binding_present,
             "plan_mismatch",
             "unreferenced typed witness or Rust binding artifacts",
         );
-    }
+    };
     let (binding_name, binding) = one(payloads, Role::WitnessBinding)?;
     let (control_name, control) = one(payloads, Role::WitnessControl)?;
     require(
@@ -549,24 +648,38 @@ fn validate_witness_payloads(
         "typed witness artifact exceeds its byte limit",
     )?;
     require(
-        selected[0]["bindingFile"] == binding_name
-            && selected[0]["controlFile"] == control_name
-            && selected[0]["circuit"] == plan["circuit"]["name"],
+        selected["bindingFile"] == binding_name
+            && selected["controlFile"] == control_name
+            && selected["circuit"] == plan["circuit"]["name"],
         "plan_mismatch",
         "typed witness selection differs from compiler metadata",
     )?;
     if rust_binding_present {
-        let expected = control_name
-            .strip_suffix(".witness.control.json")
-            .map(|prefix| format!("{prefix}.rs"))
-            .ok_or_else(|| error("plan_mismatch", "selected control has no Rust module name"))?;
-        let (rust_name, rust_bytes) = one(payloads, Role::RustBinding)?;
-        require(
-            rust_name == expected && rust_bytes.len() as u64 <= file_limit(Role::RustBinding),
-            "plan_mismatch",
-            "Rust module does not match the selected witness control",
-        )?;
+        validate_selected_rust_binding(payloads, control_name)?;
     }
+    validate_witness_binding(binding, control, plan, circuit, circuit_name)
+}
+
+fn validate_selected_rust_binding(payloads: &Payloads, control_name: &str) -> Result<()> {
+    let expected = control_name
+        .strip_suffix(".witness.control.json")
+        .map(|prefix| format!("{prefix}.rs"))
+        .ok_or_else(|| error("plan_mismatch", "selected control has no Rust module name"))?;
+    let (rust_name, rust_bytes) = one(payloads, Role::RustBinding)?;
+    require(
+        rust_name == expected && rust_bytes.len() as u64 <= file_limit(Role::RustBinding),
+        "plan_mismatch",
+        "Rust module does not match the selected witness control",
+    )
+}
+
+fn validate_witness_binding(
+    binding: &[u8],
+    control: &[u8],
+    plan: &Value,
+    circuit: &Value,
+    circuit_name: &str,
+) -> Result<()> {
     let binding_value = json(binding)?;
     require(
         binding_value["circuitName"] == plan["circuit"]["name"]

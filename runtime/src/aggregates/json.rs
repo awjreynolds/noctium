@@ -122,6 +122,111 @@ impl Parser<'_> {
         self.nodes.push(node);
         Ok((index, compound))
     }
+
+    fn array_frame(&mut self, stack: &mut Vec<JsonFrame>) -> Result<()> {
+        self.ws();
+        let frame = stack.last().expect("array frame is present");
+        let index = frame.index;
+        match frame.state {
+            0 | 1 => {
+                if frame.state == 0 && self.bytes.get(self.at) == Some(&b']') {
+                    self.at += 1;
+                    stack.pop();
+                    return Ok(());
+                }
+                let (child, compound) = self.value()?;
+                if let JsonNode::Array(items) = &mut self.nodes[index] {
+                    items.push(child);
+                }
+                stack.last_mut().expect("array frame is present").state = 2;
+                if compound {
+                    stack.push(JsonFrame {
+                        index: child,
+                        state: 0,
+                        key: None,
+                        keys: BTreeSet::new(),
+                    });
+                }
+            }
+            2 => match self.bytes.get(self.at) {
+                Some(b',') => {
+                    self.at += 1;
+                    stack.last_mut().expect("array frame is present").state = 1;
+                }
+                Some(b']') => {
+                    self.at += 1;
+                    stack.pop();
+                }
+                _ => bail!("malformed JSON array"),
+            },
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    fn object_frame(&mut self, stack: &mut Vec<JsonFrame>) -> Result<()> {
+        self.ws();
+        let frame = stack.last().expect("object frame is present");
+        let index = frame.index;
+        match frame.state {
+            0 | 1 => {
+                if frame.state == 0 && self.bytes.get(self.at) == Some(&b'}') {
+                    self.at += 1;
+                    stack.pop();
+                    return Ok(());
+                }
+                let key = self.string()?;
+                let frame = stack.last_mut().expect("object frame is present");
+                ensure!(frame.keys.insert(key.clone()), "duplicate JSON field");
+                frame.key = Some(key);
+                frame.state = 2;
+            }
+            2 => {
+                ensure!(
+                    self.bytes.get(self.at) == Some(&b':'),
+                    "malformed JSON object"
+                );
+                self.at += 1;
+                stack.last_mut().expect("object frame is present").state = 3;
+            }
+            3 => {
+                let (child, compound) = self.value()?;
+                if let JsonNode::Object(fields) = &mut self.nodes[index] {
+                    fields.push((
+                        stack
+                            .last_mut()
+                            .expect("object frame is present")
+                            .key
+                            .take()
+                            .ok_or_else(|| anyhow!("missing JSON key"))?,
+                        child,
+                    ));
+                }
+                stack.last_mut().expect("object frame is present").state = 4;
+                if compound {
+                    stack.push(JsonFrame {
+                        index: child,
+                        state: 0,
+                        key: None,
+                        keys: BTreeSet::new(),
+                    });
+                }
+            }
+            4 => match self.bytes.get(self.at) {
+                Some(b',') => {
+                    self.at += 1;
+                    stack.last_mut().expect("object frame is present").state = 1;
+                }
+                Some(b'}') => {
+                    self.at += 1;
+                    stack.pop();
+                }
+                _ => bail!("malformed JSON object"),
+            },
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
 }
 #[cfg(feature = "localnet")]
 pub(crate) fn validate_call_arguments(bytes: &[u8]) -> Result<()> {
@@ -149,99 +254,12 @@ impl JsonTree {
                 keys: BTreeSet::new(),
             });
         }
-        while let Some(frame) = stack.last_mut() {
-            parser.ws();
-            let index = frame.index;
-            if matches!(parser.nodes[index], JsonNode::Array(_)) {
-                match frame.state {
-                    0 | 1 => {
-                        if frame.state == 0 && parser.bytes.get(parser.at) == Some(&b']') {
-                            parser.at += 1;
-                            stack.pop();
-                            continue;
-                        }
-                        let (child, compound) = parser.value()?;
-                        if let JsonNode::Array(items) = &mut parser.nodes[index] {
-                            items.push(child);
-                        }
-                        frame.state = 2;
-                        if compound {
-                            stack.push(JsonFrame {
-                                index: child,
-                                state: 0,
-                                key: None,
-                                keys: BTreeSet::new(),
-                            });
-                        }
-                    }
-                    2 => match parser.bytes.get(parser.at) {
-                        Some(b',') => {
-                            parser.at += 1;
-                            frame.state = 1;
-                        }
-                        Some(b']') => {
-                            parser.at += 1;
-                            stack.pop();
-                        }
-                        _ => bail!("malformed JSON array"),
-                    },
-                    _ => unreachable!(),
-                }
+        while let Some(frame) = stack.last() {
+            let is_array = matches!(parser.nodes[frame.index], JsonNode::Array(_));
+            if is_array {
+                parser.array_frame(&mut stack)?;
             } else {
-                match frame.state {
-                    0 | 1 => {
-                        if frame.state == 0 && parser.bytes.get(parser.at) == Some(&b'}') {
-                            parser.at += 1;
-                            stack.pop();
-                            continue;
-                        }
-                        let key = parser.string()?;
-                        ensure!(frame.keys.insert(key.clone()), "duplicate JSON field");
-                        frame.key = Some(key);
-                        frame.state = 2;
-                    }
-                    2 => {
-                        ensure!(
-                            parser.bytes.get(parser.at) == Some(&b':'),
-                            "malformed JSON object"
-                        );
-                        parser.at += 1;
-                        frame.state = 3;
-                    }
-                    3 => {
-                        let (child, compound) = parser.value()?;
-                        if let JsonNode::Object(fields) = &mut parser.nodes[index] {
-                            fields.push((
-                                frame
-                                    .key
-                                    .take()
-                                    .ok_or_else(|| anyhow!("missing JSON key"))?,
-                                child,
-                            ));
-                        }
-                        frame.state = 4;
-                        if compound {
-                            stack.push(JsonFrame {
-                                index: child,
-                                state: 0,
-                                key: None,
-                                keys: BTreeSet::new(),
-                            });
-                        }
-                    }
-                    4 => match parser.bytes.get(parser.at) {
-                        Some(b',') => {
-                            parser.at += 1;
-                            frame.state = 1;
-                        }
-                        Some(b'}') => {
-                            parser.at += 1;
-                            stack.pop();
-                        }
-                        _ => bail!("malformed JSON object"),
-                    },
-                    _ => unreachable!(),
-                }
+                parser.object_frame(&mut stack)?;
             }
         }
         parser.ws();

@@ -105,238 +105,23 @@ pub(crate) fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                 schema,
                 ..
             } if is_record_schema(schema) => {
-                let indexed_collection = if let Some(previous) = index
-                    .checked_sub(1)
-                    .and_then(|previous| plan.operations.get(previous))
-                {
-                    let (previous, path_guard) = unguarded_operation(previous);
-                    if let Instruction::IndexPath { slot, keys, .. } = previous {
-                        indexed_record_collection_schema(plan, *slot, keys)?
-                            .map(|expected| (expected, path_guard))
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                };
-                if let Some((expected, path_guard)) = indexed_collection {
-                    ensure!(
-                        expected == schema && path_guard == guard,
-                        "record key differs from its indexed schema or guard"
-                    );
-                    checked_record_key_schema(schema)?;
-                    if let Some(previous) = index
-                        .checked_sub(1)
-                        .and_then(|previous| plan.operations.get(previous))
-                    {
-                        let (previous, _) = unguarded_operation(previous);
-                        if let Instruction::IndexPath { slot, keys, .. } = previous
-                            && !keys.is_empty()
-                            && ordinary_record_map_schema_at_path(plan, *slot, keys, true)?
-                                == Some(schema)
-                            && let Some((Instruction::Push { storage: true, .. }, value_guard)) =
-                                plan.operations.get(index + 1).map(unguarded_operation)
-                        {
-                            let (insert, insert_guard) = plan
-                                .operations
-                                .get(index + 2)
-                                .map(unguarded_operation)
-                                .ok_or_else(|| {
-                                    anyhow!("nested record Map write has no insertion")
-                                })?;
-                            ensure!(
-                                value_guard == guard
-                                    && insert_guard == guard
-                                    && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
-                                "nested record Map insertion depth or guard differs from its indexed path"
-                            );
-                        }
-                    }
-                } else {
-                    checked_record_schema(schema)?;
-                }
+                validate_record_key_push(plan, index, schema, guard)?;
             }
             Instruction::MapRemoveRecord {
                 slot, keys, schema, ..
-            } => {
-                let expected = record_removal_key_schema(plan, *slot, keys)?;
-                ensure!(
-                    expected == Some(schema),
-                    "record key removal differs from state schema"
-                );
-                checked_record_key_schema(schema)?;
-            }
+            } => validate_record_removal(plan, *slot, keys, schema)?,
             Instruction::IndexRecordPath {
                 slot, schema, keys, ..
-            } => {
-                ensure!(
-                    ordinary_record_map_schema_at_path(plan, *slot, keys, false)? == Some(schema),
-                    "record Map index differs from state schema"
-                );
-                let (read, read_guard) = plan
-                    .operations
-                    .get(index + 1)
-                    .map(unguarded_operation)
-                    .ok_or_else(|| anyhow!("record Map index is missing its read"))?;
-                ensure!(
-                    matches!(
-                        read,
-                        Instruction::Popeq { .. } | Instruction::PopeqFields { .. }
-                    ) && read_guard == guard,
-                    "record Map index and read guards differ"
-                );
-                checked_record_key_schema(schema)?;
-                let map_parts = ordinary_record_map_parts_at_path(plan, *slot, keys)?;
-                let parts = map_parts
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("record Map index differs from state schema"))?;
-                let value = &parts[1];
-                match read {
-                    Instruction::Popeq { .. } => ensure!(
-                        value.get("scalar").and_then(Json::as_str).is_some(),
-                        "record Map scalar read requires a scalar value"
-                    ),
-                    Instruction::PopeqFields { schema, .. } if is_record_schema(schema) => {
-                        ensure!(
-                            value.get("composite") == Some(schema),
-                            "record Map read differs from state schema"
-                        );
-                        checked_typed_record_schema(schema)?;
-                    }
-                    Instruction::PopeqFields { .. } => ensure!(
-                        value.get("scalar").and_then(Json::as_str).is_some(),
-                        "record Map typed read requires a scalar or record value"
-                    ),
-                    _ => unreachable!("record Map read kind was checked above"),
-                }
-            }
+            } => validate_record_map_index(plan, index, *slot, keys, schema, guard)?,
             Instruction::PushFields {
                 storage: true,
                 schema,
                 ..
             } if is_record_schema(schema) => {
-                let key_operation = index
-                    .checked_sub(1)
-                    .and_then(|index| plan.operations.get(index))
-                    .ok_or_else(|| anyhow!("record write has no final map key"))?;
-                let (key_operation, key_guard) = unguarded_operation(key_operation);
-                if let Some((Instruction::Insert { n: 1 }, insert_guard)) =
-                    plan.operations.get(index + 1).map(unguarded_operation)
-                {
-                    ensure!(
-                        key_guard == guard && insert_guard == guard,
-                        "record Cell write guards differ"
-                    );
-                    let Instruction::Push {
-                        storage: false,
-                        expression: Expr::Constant { value },
-                        alignment,
-                    } = key_operation
-                    else {
-                        bail!("record Cell write requires a constant root slot");
-                    };
-                    let slot = value
-                        .parse::<u32>()
-                        .map_err(|_| anyhow!("invalid record Cell slot"))?;
-                    ensure!(
-                        alignment == "bytes:1" && value == &slot.to_string(),
-                        "record Cell slot must be a canonical byte"
-                    );
-                    validate_record_cell(plan, slot, schema)?;
-                    continue;
-                }
-                checked_typed_record_schema(schema)?;
-                let path_operation = index
-                    .checked_sub(2)
-                    .and_then(|index| plan.operations.get(index))
-                    .ok_or_else(|| anyhow!("record write has no indexed map path"))?;
-                let (path_operation, path_guard) = unguarded_operation(path_operation);
-                ensure!(
-                    key_guard == guard && path_guard == guard,
-                    "record write guard differs from its indexed path"
-                );
-                ensure!(
-                    matches!(
-                        key_operation,
-                        Instruction::Push { storage: false, .. }
-                            | Instruction::PushFields { storage: false, .. }
-                    ),
-                    "record write has an invalid final map key"
-                );
-                let Instruction::IndexPath {
-                    slot,
-                    keys,
-                    push_path: true,
-                } = path_operation
-                else {
-                    bail!("record write has no indexed map path")
-                };
-                ensure!(
-                    tree_schema_at_path(plan, *slot, keys.len() + 1)?.get("composite")
-                        == Some(schema),
-                    "record write differs from state schema"
-                );
-                let (insert, insert_guard) = plan
-                    .operations
-                    .get(index + 1)
-                    .map(unguarded_operation)
-                    .ok_or_else(|| anyhow!("record write has no map insertion"))?;
-                let expected_depth = keys.len() + 2;
-                ensure!(
-                    matches!(insert, Instruction::Insert { n } if usize::from(*n) == expected_depth)
-                        && insert_guard == guard,
-                    "record Map value insertion depth or guard differs from its indexed path"
-                );
+                validate_record_write(plan, index, schema, guard)?;
             }
             Instruction::PopeqFields { schema, .. } if is_record_schema(schema) => {
-                let path_operation = index
-                    .checked_sub(1)
-                    .and_then(|index| plan.operations.get(index))
-                    .ok_or_else(|| anyhow!("record read has no indexed path"))?;
-                let (path_operation, path_guard) = unguarded_operation(path_operation);
-                ensure!(
-                    path_guard == guard,
-                    "record read guard differs from its indexed path"
-                );
-                match path_operation {
-                    Instruction::IndexPath {
-                        slot,
-                        keys,
-                        push_path: false,
-                    } => {
-                        if keys.is_empty() {
-                            checked_root_cell_record_schema(schema)?;
-                        } else {
-                            checked_typed_record_schema(schema)?;
-                        }
-                        ensure!(
-                            tree_schema_at_path(plan, *slot, keys.len())?.get("composite")
-                                == Some(schema),
-                            "record read differs from state schema"
-                        );
-                    }
-                    Instruction::IndexRecordPath {
-                        slot,
-                        schema: key_schema,
-                        keys,
-                        ..
-                    } => {
-                        ensure!(
-                            ordinary_record_map_schema_at_path(plan, *slot, keys, false,)?
-                                == Some(key_schema),
-                            "record Map read key differs from state schema"
-                        );
-                        ensure!(
-                            ordinary_record_map_parts_at_path(plan, *slot, keys)?
-                                .as_ref()
-                                .and_then(|parts| parts[1].get("composite"))
-                                == Some(schema),
-                            "record Map read differs from state schema"
-                        );
-                        checked_typed_record_schema(schema)?;
-                    }
-                    _ => bail!("record read has no indexed path"),
-                }
+                validate_record_read(plan, index, schema, guard)?;
             }
             Instruction::ListHead {
                 slot,
@@ -349,18 +134,347 @@ pub(crate) fn validate_record_operation_schemas(plan: &Plan) -> Result<()> {
                 keys,
                 schema,
                 expressions,
-            } => {
-                if list_operation_scalar_type(plan, *slot, keys, schema)?.is_some() {
-                    ensure!(
-                        expressions.len() == 1,
-                        "scalar List operation requires one expression"
-                    );
-                } else {
-                    checked_list_record_schema(schema)?;
-                }
-            }
+            } => validate_record_list_operation(plan, *slot, keys, schema, expressions)?,
             _ => {}
         }
+    }
+    Ok(())
+}
+
+fn validate_record_key_push(
+    plan: &Plan,
+    index: usize,
+    schema: &Json,
+    guard: Option<&Expr>,
+) -> Result<()> {
+    if let Some(previous) = index
+        .checked_sub(1)
+        .and_then(|previous| plan.operations.get(previous))
+    {
+        let (previous, path_guard) = unguarded_operation(previous);
+        if let Instruction::IndexPath { slot, keys, .. } = previous {
+            if let Some(expected) = indexed_record_collection_schema(plan, *slot, keys)? {
+                ensure!(
+                    expected == schema && path_guard == guard,
+                    "record key differs from its indexed schema or guard"
+                );
+                checked_record_key_schema(schema)?;
+                validate_nested_record_map_key_push(plan, index, *slot, keys, schema, guard)?;
+                return Ok(());
+            }
+        }
+    }
+    checked_record_schema(schema)?;
+    Ok(())
+}
+
+fn validate_nested_record_map_key_push(
+    plan: &Plan,
+    index: usize,
+    slot: u32,
+    keys: &[crate::plan::PathPart],
+    schema: &Json,
+    guard: Option<&Expr>,
+) -> Result<()> {
+    if keys.is_empty()
+        || ordinary_record_map_schema_at_path(plan, slot, keys, true)? != Some(schema)
+    {
+        return Ok(());
+    }
+    if let Some((Instruction::Push { storage: true, .. }, value_guard)) =
+        plan.operations.get(index + 1).map(unguarded_operation)
+    {
+        let (insert, insert_guard) = plan
+            .operations
+            .get(index + 2)
+            .map(unguarded_operation)
+            .ok_or_else(|| anyhow!("nested record Map write has no insertion"))?;
+        ensure!(
+            value_guard == guard
+                && insert_guard == guard
+                && matches!(insert, Instruction::Insert { n } if usize::from(*n) == keys.len() + 2),
+            "nested record Map insertion depth or guard differs from its indexed path"
+        );
+    }
+    Ok(())
+}
+
+fn validate_record_removal(
+    plan: &Plan,
+    slot: u32,
+    keys: &[crate::plan::PathPart],
+    schema: &Json,
+) -> Result<()> {
+    let expected = record_removal_key_schema(plan, slot, keys)?;
+    ensure!(
+        expected == Some(schema),
+        "record key removal differs from state schema"
+    );
+    checked_record_key_schema(schema)?;
+    Ok(())
+}
+
+fn validate_record_map_index(
+    plan: &Plan,
+    index: usize,
+    slot: u32,
+    keys: &[crate::plan::PathPart],
+    schema: &Json,
+    guard: Option<&Expr>,
+) -> Result<()> {
+    ensure!(
+        ordinary_record_map_schema_at_path(plan, slot, keys, false)? == Some(schema),
+        "record Map index differs from state schema"
+    );
+    let (read, read_guard) = plan
+        .operations
+        .get(index + 1)
+        .map(unguarded_operation)
+        .ok_or_else(|| anyhow!("record Map index is missing its read"))?;
+    ensure!(
+        matches!(
+            read,
+            Instruction::Popeq { .. } | Instruction::PopeqFields { .. }
+        ) && read_guard == guard,
+        "record Map index and read guards differ"
+    );
+    checked_record_key_schema(schema)?;
+    validate_record_map_read_value(plan, slot, keys, read)
+}
+
+fn validate_record_map_read_value(
+    plan: &Plan,
+    slot: u32,
+    keys: &[crate::plan::PathPart],
+    read: &Instruction,
+) -> Result<()> {
+    let parts = ordinary_record_map_parts_at_path(plan, slot, keys)?
+        .ok_or_else(|| anyhow!("record Map index differs from state schema"))?;
+    let value = &parts[1];
+    match read {
+        Instruction::Popeq { .. } => ensure!(
+            value.get("scalar").and_then(Json::as_str).is_some(),
+            "record Map scalar read requires a scalar value"
+        ),
+        Instruction::PopeqFields { schema, .. } if is_record_schema(schema) => {
+            ensure!(
+                value.get("composite") == Some(schema),
+                "record Map read differs from state schema"
+            );
+            checked_typed_record_schema(schema)?;
+        }
+        Instruction::PopeqFields { .. } => ensure!(
+            value.get("scalar").and_then(Json::as_str).is_some(),
+            "record Map typed read requires a scalar or record value"
+        ),
+        _ => unreachable!("record Map read kind was checked above"),
+    }
+    Ok(())
+}
+
+fn validate_record_write(
+    plan: &Plan,
+    index: usize,
+    schema: &Json,
+    guard: Option<&Expr>,
+) -> Result<()> {
+    let key_operation = index
+        .checked_sub(1)
+        .and_then(|index| plan.operations.get(index))
+        .ok_or_else(|| anyhow!("record write has no final map key"))?;
+    let (key_operation, key_guard) = unguarded_operation(key_operation);
+    if let Some((Instruction::Insert { n: 1 }, insert_guard)) =
+        plan.operations.get(index + 1).map(unguarded_operation)
+    {
+        validate_root_record_cell_write(
+            plan,
+            schema,
+            guard,
+            key_operation,
+            key_guard,
+            insert_guard,
+        )?;
+        return Ok(());
+    }
+    validate_typed_record_map_write(plan, index, schema, guard, key_operation, key_guard)
+}
+
+fn validate_root_record_cell_write(
+    plan: &Plan,
+    schema: &Json,
+    guard: Option<&Expr>,
+    key_operation: &Instruction,
+    key_guard: Option<&Expr>,
+    insert_guard: Option<&Expr>,
+) -> Result<()> {
+    ensure!(
+        key_guard == guard && insert_guard == guard,
+        "record Cell write guards differ"
+    );
+    let Instruction::Push {
+        storage: false,
+        expression: Expr::Constant { value },
+        alignment,
+    } = key_operation
+    else {
+        bail!("record Cell write requires a constant root slot");
+    };
+    let slot = value
+        .parse::<u32>()
+        .map_err(|_| anyhow!("invalid record Cell slot"))?;
+    ensure!(
+        alignment == "bytes:1" && value == &slot.to_string(),
+        "record Cell slot must be a canonical byte"
+    );
+    validate_record_cell(plan, slot, schema)
+}
+
+fn validate_typed_record_map_write(
+    plan: &Plan,
+    index: usize,
+    schema: &Json,
+    guard: Option<&Expr>,
+    key_operation: &Instruction,
+    key_guard: Option<&Expr>,
+) -> Result<()> {
+    checked_typed_record_schema(schema)?;
+    let path_operation = index
+        .checked_sub(2)
+        .and_then(|index| plan.operations.get(index))
+        .ok_or_else(|| anyhow!("record write has no indexed map path"))?;
+    let (path_operation, path_guard) = unguarded_operation(path_operation);
+    ensure!(
+        key_guard == guard && path_guard == guard,
+        "record write guard differs from its indexed path"
+    );
+    ensure!(
+        matches!(
+            key_operation,
+            Instruction::Push { storage: false, .. }
+                | Instruction::PushFields { storage: false, .. }
+        ),
+        "record write has an invalid final map key"
+    );
+    let Instruction::IndexPath {
+        slot,
+        keys,
+        push_path: true,
+    } = path_operation
+    else {
+        bail!("record write has no indexed map path")
+    };
+    ensure!(
+        tree_schema_at_path(plan, *slot, keys.len() + 1)?.get("composite") == Some(schema),
+        "record write differs from state schema"
+    );
+    validate_record_map_insert_depth(plan, index, keys.len(), guard)
+}
+
+fn validate_record_map_insert_depth(
+    plan: &Plan,
+    index: usize,
+    key_depth: usize,
+    guard: Option<&Expr>,
+) -> Result<()> {
+    let (insert, insert_guard) = plan
+        .operations
+        .get(index + 1)
+        .map(unguarded_operation)
+        .ok_or_else(|| anyhow!("record write has no map insertion"))?;
+    let expected_depth = key_depth + 2;
+    ensure!(
+        matches!(insert, Instruction::Insert { n } if usize::from(*n) == expected_depth)
+            && insert_guard == guard,
+        "record Map value insertion depth or guard differs from its indexed path"
+    );
+    Ok(())
+}
+
+fn validate_record_read(
+    plan: &Plan,
+    index: usize,
+    schema: &Json,
+    guard: Option<&Expr>,
+) -> Result<()> {
+    let path_operation = index
+        .checked_sub(1)
+        .and_then(|index| plan.operations.get(index))
+        .ok_or_else(|| anyhow!("record read has no indexed path"))?;
+    let (path_operation, path_guard) = unguarded_operation(path_operation);
+    ensure!(
+        path_guard == guard,
+        "record read guard differs from its indexed path"
+    );
+    match path_operation {
+        Instruction::IndexPath {
+            slot,
+            keys,
+            push_path: false,
+        } => validate_record_indexed_read(plan, *slot, keys, schema),
+        Instruction::IndexRecordPath {
+            slot,
+            schema: key_schema,
+            keys,
+            ..
+        } => validate_record_keyed_map_read(plan, *slot, keys, key_schema, schema),
+        _ => bail!("record read has no indexed path"),
+    }
+}
+
+fn validate_record_indexed_read(
+    plan: &Plan,
+    slot: u32,
+    keys: &[crate::plan::PathPart],
+    schema: &Json,
+) -> Result<()> {
+    if keys.is_empty() {
+        checked_root_cell_record_schema(schema)?;
+    } else {
+        checked_typed_record_schema(schema)?;
+    }
+    ensure!(
+        tree_schema_at_path(plan, slot, keys.len())?.get("composite") == Some(schema),
+        "record read differs from state schema"
+    );
+    Ok(())
+}
+
+fn validate_record_keyed_map_read(
+    plan: &Plan,
+    slot: u32,
+    keys: &[crate::plan::PathPart],
+    key_schema: &Json,
+    schema: &Json,
+) -> Result<()> {
+    ensure!(
+        ordinary_record_map_schema_at_path(plan, slot, keys, false)? == Some(key_schema),
+        "record Map read key differs from state schema"
+    );
+    ensure!(
+        ordinary_record_map_parts_at_path(plan, slot, keys)?
+            .as_ref()
+            .and_then(|parts| parts[1].get("composite"))
+            == Some(schema),
+        "record Map read differs from state schema"
+    );
+    checked_typed_record_schema(schema)?;
+    Ok(())
+}
+
+fn validate_record_list_operation(
+    plan: &Plan,
+    slot: u32,
+    keys: &[crate::plan::PathPart],
+    schema: &Json,
+    expressions: &[Expr],
+) -> Result<()> {
+    if list_operation_scalar_type(plan, slot, keys, schema)?.is_some() {
+        ensure!(
+            expressions.len() == 1,
+            "scalar List operation requires one expression"
+        );
+    } else {
+        checked_list_record_schema(schema)?;
     }
     Ok(())
 }

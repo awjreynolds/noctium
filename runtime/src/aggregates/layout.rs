@@ -284,6 +284,13 @@ fn register_declaration(
     Ok(())
 }
 
+struct BuiltLayout {
+    nodes: Vec<LayoutNode>,
+    measures: Vec<Counts>,
+    mapping: BTreeMap<usize, usize>,
+    declarations: BTreeMap<String, Declaration>,
+}
+
 impl Schema {
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
         let tree = JsonTree::parse(bytes)?;
@@ -296,261 +303,332 @@ impl Schema {
             "unsupported aggregate schema version"
         );
         let raw_root = tree.field(tree.root, "layout")?;
-        let mut pending = vec![(raw_root, false)];
-        let mut mapping = BTreeMap::new();
-        let mut nodes = vec![];
-        let mut measures: Vec<Counts> = vec![];
-        let mut declarations = BTreeMap::new();
-        while let Some((raw, visited)) = pending.pop() {
-            if !visited {
-                ensure!(
-                    pending.len() <= MAX_NODES * 2 && nodes.len() < MAX_NODES,
-                    "aggregate retained layout limit exceeded"
-                );
-                let children = layout_children(&tree, raw)?;
-                ensure!(
-                    children.len() <= MAX_NODES,
-                    "aggregate retained layout limit exceeded"
-                );
-                pending.push((raw, true));
-                pending.extend(children.into_iter().rev().map(|child| (child, false)));
-                continue;
-            }
-            let (node, counts) = match tree.text(raw, "kind")? {
-                "unit" => (
-                    LayoutNode::Unit,
-                    Counts {
-                        leaves: 0,
-                        expanded_nodes: 1,
-                        layout_nodes: 1,
-                    },
-                ),
-                "scalar" => {
-                    let leaf = tree.field(raw, "leaf")?;
-                    let leaf = match tree.text(leaf, "kind")? {
-                        "native" => {
-                            tree.exact(leaf, &["kind"])?;
-                            Leaf::Native
-                        }
-                        "bool" => {
-                            tree.exact(leaf, &["kind"])?;
-                            Leaf::Bool
-                        }
-                        "uint" => {
-                            tree.exact(leaf, &["kind", "maximum"])?;
-                            let maximum = decimal(tree.text(leaf, "maximum")?)?;
-                            ensure!(
-                                maximum <= crate::max_uint(),
-                                "aggregate unsigned type exceeds target maximum"
-                            );
-                            Leaf::UInt(maximum)
-                        }
-                        _ => bail!("unsupported aggregate scalar leaf"),
-                    };
-                    (
-                        LayoutNode::Scalar(leaf),
-                        Counts {
-                            leaves: 1,
-                            expanded_nodes: 1,
-                            layout_nodes: 1,
-                        },
-                    )
-                }
-                "opaque" => {
-                    let ty = crate::ScalarType::parse(tree.text(raw, "type")?)?;
-                    ensure!(
-                        matches!(
-                            ty,
-                            crate::ScalarType::OpaqueBytes | crate::ScalarType::OpaqueString
-                        ),
-                        "unsupported qualified opaque aggregate leaf"
-                    );
-                    (
-                        LayoutNode::Opaque(ty),
-                        Counts {
-                            leaves: 1,
-                            expanded_nodes: 1,
-                            layout_nodes: 1,
-                        },
-                    )
-                }
-                "curve" => {
-                    let ty = crate::ScalarType::parse(tree.text(raw, "type")?)?;
-                    let width = curve_width(&ty)?;
-                    (
-                        LayoutNode::Curve(ty),
-                        Counts {
-                            leaves: width,
-                            expanded_nodes: add(1, width)?,
-                            layout_nodes: 1,
-                        },
-                    )
-                }
-                "tuple" => {
-                    let children: Vec<_> = tree
-                        .items(raw, "items")?
-                        .iter()
-                        .map(|child| mapping[child])
-                        .collect();
-                    let fields: Vec<_> = children
-                        .iter()
-                        .map(|child| Field {
-                            name: String::new(),
-                            layout: *child,
-                        })
-                        .collect();
-                    let count = counts_fields(&fields, &measures)?;
-                    (
-                        LayoutNode::Tuple(children),
-                        Counts {
-                            leaves: count.leaves,
-                            expanded_nodes: add(1, count.expanded_nodes)?,
-                            layout_nodes: add(1, count.layout_nodes)?,
-                        },
-                    )
-                }
-                "struct" => {
-                    let id = tree.text(raw, "id")?.to_string();
-                    ensure!(valid_id(&id), "invalid aggregate nominal identity");
-                    let fields = mapped_fields(&tree, raw, &mapping)?;
-                    let count = counts_fields(&fields, &measures)?;
-                    (
-                        LayoutNode::Struct { id, fields },
-                        Counts {
-                            leaves: count.leaves,
-                            expanded_nodes: add(1, count.expanded_nodes)?,
-                            layout_nodes: add(1, count.layout_nodes)?,
-                        },
-                    )
-                }
-                "vector" => {
-                    let length = tree.natural(raw, "length")?;
-                    ensure!(
-                        length <= MAX_SEQUENCE,
-                        "aggregate vector length exceeds target limit"
-                    );
-                    let element = mapping[&tree.field(raw, "element")?];
-                    let child = measures[element];
-                    (
-                        LayoutNode::Vector { length, element },
-                        Counts {
-                            leaves: mul(length, child.leaves)?,
-                            expanded_nodes: add(1, mul(length, child.expanded_nodes)?)?,
-                            layout_nodes: add(1, child.layout_nodes)?,
-                        },
-                    )
-                }
-                "bytes" => {
-                    let length = tree.natural(raw, "length")?;
-                    ensure!(
-                        length <= MAX_SEQUENCE,
-                        "aggregate byte length exceeds target limit"
-                    );
-                    (
-                        LayoutNode::Bytes { length },
-                        Counts {
-                            leaves: length,
-                            expanded_nodes: add(1, length)?,
-                            layout_nodes: 1,
-                        },
-                    )
-                }
-                "enum" => {
-                    let id = tree.text(raw, "id")?.to_string();
-                    ensure!(valid_id(&id), "invalid aggregate nominal identity");
-                    let mut variants = vec![];
-                    let mut payload = 0;
-                    let mut expanded = 1;
-                    let mut retained = 1;
-                    for variant in tree.items(raw, "variants")? {
-                        let fields = mapped_fields(&tree, *variant, &mapping)?;
-                        let count = counts_fields(&fields, &measures)?;
-                        payload = payload.max(count.leaves);
-                        expanded = add(expanded, add(1, count.expanded_nodes)?)?;
-                        retained = add(retained, add(1, count.layout_nodes)?)?;
-                        variants.push(Variant {
-                            name: tree.text(*variant, "name")?.into(),
-                            fields,
-                            leaves: count.leaves,
-                        });
-                    }
-                    (
-                        LayoutNode::Enum {
-                            id,
-                            variants,
-                            payload,
-                        },
-                        Counts {
-                            leaves: add(1, payload)?,
-                            expanded_nodes: expanded,
-                            layout_nodes: retained,
-                        },
-                    )
-                }
-                _ => bail!("unsupported aggregate layout kind"),
-            };
-            ensure!(
-                nodes.len() < MAX_NODES,
-                "aggregate retained layout limit exceeded"
-            );
-            let index = nodes.len();
-            nodes.push(node);
-            measures.push(counts.check()?);
-            register_declaration(&nodes, index, &mut declarations)?;
-            mapping.insert(raw, index);
-        }
-        let root = mapping[&raw_root];
-        let count_index = tree.field(tree.root, "counts")?;
-        tree.exact(count_index, &["leaves", "expandedNodes", "layoutNodes"])?;
-        let claimed = Counts {
-            leaves: tree.natural(count_index, "leaves")?,
-            expanded_nodes: tree.natural(count_index, "expandedNodes")?,
-            layout_nodes: tree.natural(count_index, "layoutNodes")?,
-        };
-        ensure!(
-            claimed == measures[root],
-            "aggregate checked-layout count mismatch"
-        );
-        // Validate nominal references/cycles independently of expanded-tree order.
-        for start in declarations.keys() {
-            let mut seen = BTreeSet::new();
-            let mut work: Vec<_> = declarations[start].references.iter().cloned().collect();
-            while let Some(id) = work.pop() {
-                ensure!(id != *start, "recursive aggregate nominal definition");
-                if !seen.insert(id.clone()) {
-                    continue;
-                }
-                let declaration = declarations
-                    .get(&id)
-                    .ok_or_else(|| anyhow!("undefined aggregate nominal reference"))?;
-                work.extend(declaration.references.iter().cloned());
-            }
-        }
-        let mut fingerprint = format!(
-            "NoctiumCompositeTypeV1;{}NoctiumCompositeLayoutV1;{};",
-            type_encoding(&nodes, root)?,
-            declarations.values().filter(|d| !d.is_enum).count()
-        );
-        for declaration in declarations.values().filter(|d| !d.is_enum) {
-            fingerprint.push_str(&declaration.encoding);
-        }
-        fingerprint.push_str(&format!(
-            "{};",
-            declarations.values().filter(|d| d.is_enum).count()
-        ));
-        for declaration in declarations.values().filter(|d| d.is_enum) {
-            fingerprint.push_str(&declaration.encoding);
-        }
-        ensure!(
-            fingerprint.len() <= MAX_TRANSPORT_BYTES
-                && fingerprint == tree.text(tree.root, "typeFingerprint")?,
-            "aggregate type fingerprint mismatch"
-        );
+        let built = build_layout_nodes(&tree, raw_root)?;
+        let root = built.mapping[&raw_root];
+        validate_layout_counts(&tree, root, &built.measures)?;
+        validate_nominal_graph(&built.declarations)?;
+        let fingerprint = layout_fingerprint(&tree, &built.nodes, root, &built.declarations)?;
         Ok(Self {
-            nodes,
-            measures,
+            nodes: built.nodes,
+            measures: built.measures,
             root,
             fingerprint,
         })
     }
+}
+
+fn build_layout_nodes(tree: &JsonTree, raw_root: usize) -> Result<BuiltLayout> {
+    let mut pending = vec![(raw_root, false)];
+    let mut built = BuiltLayout {
+        nodes: vec![],
+        measures: vec![],
+        mapping: BTreeMap::new(),
+        declarations: BTreeMap::new(),
+    };
+    while let Some((raw, visited)) = pending.pop() {
+        if !visited {
+            ensure!(
+                pending.len() <= MAX_NODES * 2 && built.nodes.len() < MAX_NODES,
+                "aggregate retained layout limit exceeded"
+            );
+            let children = layout_children(tree, raw)?;
+            ensure!(
+                children.len() <= MAX_NODES,
+                "aggregate retained layout limit exceeded"
+            );
+            pending.push((raw, true));
+            pending.extend(children.into_iter().rev().map(|child| (child, false)));
+            continue;
+        }
+        let (node, counts) = layout_node(tree, raw, &built.mapping, &built.measures)?;
+        ensure!(
+            built.nodes.len() < MAX_NODES,
+            "aggregate retained layout limit exceeded"
+        );
+        let index = built.nodes.len();
+        built.nodes.push(node);
+        built.measures.push(counts.check()?);
+        register_declaration(&built.nodes, index, &mut built.declarations)?;
+        built.mapping.insert(raw, index);
+    }
+    Ok(built)
+}
+
+fn layout_node(
+    tree: &JsonTree,
+    raw: usize,
+    mapping: &BTreeMap<usize, usize>,
+    measures: &[Counts],
+) -> Result<(LayoutNode, Counts)> {
+    match tree.text(raw, "kind")? {
+        "unit" => Ok((
+            LayoutNode::Unit,
+            Counts {
+                leaves: 0,
+                expanded_nodes: 1,
+                layout_nodes: 1,
+            },
+        )),
+        "scalar" => scalar_layout(tree, raw),
+        "opaque" => opaque_layout(tree, raw),
+        "curve" => curve_layout(tree, raw),
+        "tuple" => tuple_layout(tree, raw, mapping, measures),
+        "struct" => struct_layout(tree, raw, mapping, measures),
+        "vector" => vector_layout(tree, raw, mapping, measures),
+        "bytes" => bytes_layout(tree, raw),
+        "enum" => enum_layout(tree, raw, mapping, measures),
+        _ => bail!("unsupported aggregate layout kind"),
+    }
+}
+
+fn scalar_layout(tree: &JsonTree, raw: usize) -> Result<(LayoutNode, Counts)> {
+    let leaf = tree.field(raw, "leaf")?;
+    let leaf = match tree.text(leaf, "kind")? {
+        "native" => {
+            tree.exact(leaf, &["kind"])?;
+            Leaf::Native
+        }
+        "bool" => {
+            tree.exact(leaf, &["kind"])?;
+            Leaf::Bool
+        }
+        "uint" => {
+            tree.exact(leaf, &["kind", "maximum"])?;
+            let maximum = decimal(tree.text(leaf, "maximum")?)?;
+            ensure!(
+                maximum <= crate::max_uint(),
+                "aggregate unsigned type exceeds target maximum"
+            );
+            Leaf::UInt(maximum)
+        }
+        _ => bail!("unsupported aggregate scalar leaf"),
+    };
+    Ok((
+        LayoutNode::Scalar(leaf),
+        Counts {
+            leaves: 1,
+            expanded_nodes: 1,
+            layout_nodes: 1,
+        },
+    ))
+}
+
+fn opaque_layout(tree: &JsonTree, raw: usize) -> Result<(LayoutNode, Counts)> {
+    let ty = crate::ScalarType::parse(tree.text(raw, "type")?)?;
+    ensure!(
+        matches!(
+            ty,
+            crate::ScalarType::OpaqueBytes | crate::ScalarType::OpaqueString
+        ),
+        "unsupported qualified opaque aggregate leaf"
+    );
+    Ok((
+        LayoutNode::Opaque(ty),
+        Counts {
+            leaves: 1,
+            expanded_nodes: 1,
+            layout_nodes: 1,
+        },
+    ))
+}
+
+fn curve_layout(tree: &JsonTree, raw: usize) -> Result<(LayoutNode, Counts)> {
+    let ty = crate::ScalarType::parse(tree.text(raw, "type")?)?;
+    let width = curve_width(&ty)?;
+    Ok((
+        LayoutNode::Curve(ty),
+        Counts {
+            leaves: width,
+            expanded_nodes: add(1, width)?,
+            layout_nodes: 1,
+        },
+    ))
+}
+
+fn tuple_layout(
+    tree: &JsonTree,
+    raw: usize,
+    mapping: &BTreeMap<usize, usize>,
+    measures: &[Counts],
+) -> Result<(LayoutNode, Counts)> {
+    let children: Vec<_> = tree
+        .items(raw, "items")?
+        .iter()
+        .map(|child| mapping[child])
+        .collect();
+    let fields: Vec<_> = children
+        .iter()
+        .map(|child| Field {
+            name: String::new(),
+            layout: *child,
+        })
+        .collect();
+    let count = counts_fields(&fields, measures)?;
+    Ok((
+        LayoutNode::Tuple(children),
+        Counts {
+            leaves: count.leaves,
+            expanded_nodes: add(1, count.expanded_nodes)?,
+            layout_nodes: add(1, count.layout_nodes)?,
+        },
+    ))
+}
+
+fn struct_layout(
+    tree: &JsonTree,
+    raw: usize,
+    mapping: &BTreeMap<usize, usize>,
+    measures: &[Counts],
+) -> Result<(LayoutNode, Counts)> {
+    let id = tree.text(raw, "id")?.to_string();
+    ensure!(valid_id(&id), "invalid aggregate nominal identity");
+    let fields = mapped_fields(tree, raw, mapping)?;
+    let count = counts_fields(&fields, measures)?;
+    Ok((
+        LayoutNode::Struct { id, fields },
+        Counts {
+            leaves: count.leaves,
+            expanded_nodes: add(1, count.expanded_nodes)?,
+            layout_nodes: add(1, count.layout_nodes)?,
+        },
+    ))
+}
+
+fn vector_layout(
+    tree: &JsonTree,
+    raw: usize,
+    mapping: &BTreeMap<usize, usize>,
+    measures: &[Counts],
+) -> Result<(LayoutNode, Counts)> {
+    let length = tree.natural(raw, "length")?;
+    ensure!(
+        length <= MAX_SEQUENCE,
+        "aggregate vector length exceeds target limit"
+    );
+    let element = mapping[&tree.field(raw, "element")?];
+    let child = measures[element];
+    Ok((
+        LayoutNode::Vector { length, element },
+        Counts {
+            leaves: mul(length, child.leaves)?,
+            expanded_nodes: add(1, mul(length, child.expanded_nodes)?)?,
+            layout_nodes: add(1, child.layout_nodes)?,
+        },
+    ))
+}
+
+fn bytes_layout(tree: &JsonTree, raw: usize) -> Result<(LayoutNode, Counts)> {
+    let length = tree.natural(raw, "length")?;
+    ensure!(
+        length <= MAX_SEQUENCE,
+        "aggregate byte length exceeds target limit"
+    );
+    Ok((
+        LayoutNode::Bytes { length },
+        Counts {
+            leaves: length,
+            expanded_nodes: add(1, length)?,
+            layout_nodes: 1,
+        },
+    ))
+}
+
+fn enum_layout(
+    tree: &JsonTree,
+    raw: usize,
+    mapping: &BTreeMap<usize, usize>,
+    measures: &[Counts],
+) -> Result<(LayoutNode, Counts)> {
+    let id = tree.text(raw, "id")?.to_string();
+    ensure!(valid_id(&id), "invalid aggregate nominal identity");
+    let mut variants = vec![];
+    let mut payload = 0;
+    let mut expanded = 1;
+    let mut retained = 1;
+    for variant in tree.items(raw, "variants")? {
+        let fields = mapped_fields(tree, *variant, mapping)?;
+        let count = counts_fields(&fields, measures)?;
+        payload = payload.max(count.leaves);
+        expanded = add(expanded, add(1, count.expanded_nodes)?)?;
+        retained = add(retained, add(1, count.layout_nodes)?)?;
+        variants.push(Variant {
+            name: tree.text(*variant, "name")?.into(),
+            fields,
+            leaves: count.leaves,
+        });
+    }
+    Ok((
+        LayoutNode::Enum {
+            id,
+            variants,
+            payload,
+        },
+        Counts {
+            leaves: add(1, payload)?,
+            expanded_nodes: expanded,
+            layout_nodes: retained,
+        },
+    ))
+}
+
+fn validate_layout_counts(tree: &JsonTree, root: usize, measures: &[Counts]) -> Result<()> {
+    let count_index = tree.field(tree.root, "counts")?;
+    tree.exact(count_index, &["leaves", "expandedNodes", "layoutNodes"])?;
+    let claimed = Counts {
+        leaves: tree.natural(count_index, "leaves")?,
+        expanded_nodes: tree.natural(count_index, "expandedNodes")?,
+        layout_nodes: tree.natural(count_index, "layoutNodes")?,
+    };
+    ensure!(
+        claimed == measures[root],
+        "aggregate checked-layout count mismatch"
+    );
+    Ok(())
+}
+
+fn validate_nominal_graph(declarations: &BTreeMap<String, Declaration>) -> Result<()> {
+    for start in declarations.keys() {
+        let mut seen = BTreeSet::new();
+        let mut work: Vec<_> = declarations[start].references.iter().cloned().collect();
+        while let Some(id) = work.pop() {
+            ensure!(id != *start, "recursive aggregate nominal definition");
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let declaration = declarations
+                .get(&id)
+                .ok_or_else(|| anyhow!("undefined aggregate nominal reference"))?;
+            work.extend(declaration.references.iter().cloned());
+        }
+    }
+    Ok(())
+}
+
+fn layout_fingerprint(
+    tree: &JsonTree,
+    nodes: &[LayoutNode],
+    root: usize,
+    declarations: &BTreeMap<String, Declaration>,
+) -> Result<String> {
+    let mut fingerprint = format!(
+        "NoctiumCompositeTypeV1;{}NoctiumCompositeLayoutV1;{};",
+        type_encoding(nodes, root)?,
+        declarations.values().filter(|d| !d.is_enum).count()
+    );
+    for declaration in declarations.values().filter(|d| !d.is_enum) {
+        fingerprint.push_str(&declaration.encoding);
+    }
+    fingerprint.push_str(&format!(
+        "{};",
+        declarations.values().filter(|d| d.is_enum).count()
+    ));
+    for declaration in declarations.values().filter(|d| d.is_enum) {
+        fingerprint.push_str(&declaration.encoding);
+    }
+    ensure!(
+        fingerprint.len() <= MAX_TRANSPORT_BYTES
+            && fingerprint == tree.text(tree.root, "typeFingerprint")?,
+        "aggregate type fingerprint mismatch"
+    );
+    Ok(fingerprint)
 }

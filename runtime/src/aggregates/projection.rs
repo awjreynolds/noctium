@@ -25,13 +25,96 @@ pub struct ProjectedValue {
     pub type_key: String,
 }
 
+enum TypeKeyTask {
+    Node(usize),
+    Text(String),
+}
+
+fn append_node_type_key(
+    schema: &Schema,
+    index: usize,
+    pending: &mut Vec<TypeKeyTask>,
+    output: &mut String,
+) -> Result<()> {
+    match &schema.nodes[index] {
+        LayoutNode::Unit => output.push('u'),
+        LayoutNode::Scalar(Leaf::Native) => output.push_str("sN"),
+        LayoutNode::Scalar(Leaf::Bool) => output.push_str("sB"),
+        LayoutNode::Scalar(Leaf::UInt(maximum)) => {
+            output.push_str(&format!("sU{};", maximum.to_str_radix(10)));
+        }
+        LayoutNode::Opaque(crate::ScalarType::OpaqueBytes) => output.push_str("opaqueBytes"),
+        LayoutNode::Opaque(crate::ScalarType::OpaqueString) => output.push_str("opaqueString"),
+        LayoutNode::Opaque(_) => bail!("unsupported opaque aggregate leaf"),
+        LayoutNode::Curve(ty) => output.push_str(&curve_type_key(ty)?),
+        LayoutNode::Tuple(items) => {
+            output.push_str(&format!("T{}[", items.len()));
+            pending.push(TypeKeyTask::Text("]".to_owned()));
+            for (index, item) in items.iter().enumerate().rev() {
+                pending.push(TypeKeyTask::Node(*item));
+                if index != 0 {
+                    pending.push(TypeKeyTask::Text(",".to_owned()));
+                }
+            }
+        }
+        LayoutNode::Struct { id, fields } => {
+            output.push_str(&format!("S{}:{}{{", id.len(), id));
+            pending.push(TypeKeyTask::Text("}".to_owned()));
+            for (index, field) in fields.iter().enumerate().rev() {
+                pending.push(TypeKeyTask::Node(field.layout));
+                pending.push(TypeKeyTask::Text(format!(
+                    "{}:{}=",
+                    field.name.len(),
+                    field.name
+                )));
+                if index != 0 {
+                    pending.push(TypeKeyTask::Text(",".to_owned()));
+                }
+            }
+        }
+        LayoutNode::Vector { length, element } => {
+            output.push_str(&format!("V{length}["));
+            pending.push(TypeKeyTask::Node(*element));
+            pending.push(TypeKeyTask::Text("]".to_owned()));
+        }
+        LayoutNode::Bytes { length } => output.push_str(&format!("B{length}")),
+        LayoutNode::Enum {
+            id,
+            variants,
+            payload,
+        } => {
+            output.push_str(&format!("E{}:{}:{payload}{{", id.len(), id));
+            pending.push(TypeKeyTask::Text("}".to_owned()));
+            for (variant_index, variant) in variants.iter().enumerate().rev() {
+                pending.push(TypeKeyTask::Text("}".to_owned()));
+                for (field_index, field) in variant.fields.iter().enumerate().rev() {
+                    pending.push(TypeKeyTask::Node(field.layout));
+                    pending.push(TypeKeyTask::Text(format!(
+                        "{}:{}=",
+                        field.name.len(),
+                        field.name
+                    )));
+                    if field_index != 0 {
+                        pending.push(TypeKeyTask::Text(",".to_owned()));
+                    }
+                }
+                pending.push(TypeKeyTask::Text(format!(
+                    "{}:{}{{",
+                    variant.name.len(),
+                    variant.name
+                )));
+                if variant_index != 0 {
+                    pending.push(TypeKeyTask::Text(",".to_owned()));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Schema {
     fn node_type_key(&self, root: usize) -> Result<String> {
-        enum Task {
-            Node(usize),
-            Text(String),
-        }
-        let mut pending = vec![Task::Node(root)];
+        let mut pending = vec![TypeKeyTask::Node(root)];
         let mut output = String::new();
         let mut visits = 0usize;
         while let Some(task) = pending.pop() {
@@ -43,84 +126,10 @@ impl Schema {
                 "aggregate type key traversal limit exceeded"
             );
             match task {
-                Task::Text(text) => output.push_str(&text),
-                Task::Node(index) => match &self.nodes[index] {
-                    LayoutNode::Unit => output.push('u'),
-                    LayoutNode::Scalar(Leaf::Native) => output.push_str("sN"),
-                    LayoutNode::Scalar(Leaf::Bool) => output.push_str("sB"),
-                    LayoutNode::Scalar(Leaf::UInt(maximum)) => {
-                        output.push_str(&format!("sU{};", maximum.to_str_radix(10)));
-                    }
-                    LayoutNode::Opaque(crate::ScalarType::OpaqueBytes) => {
-                        output.push_str("opaqueBytes")
-                    }
-                    LayoutNode::Opaque(crate::ScalarType::OpaqueString) => {
-                        output.push_str("opaqueString")
-                    }
-                    LayoutNode::Opaque(_) => bail!("unsupported opaque aggregate leaf"),
-                    LayoutNode::Curve(ty) => output.push_str(&curve_type_key(ty)?),
-                    LayoutNode::Tuple(items) => {
-                        output.push_str(&format!("T{}[", items.len()));
-                        pending.push(Task::Text("]".to_owned()));
-                        for (index, item) in items.iter().enumerate().rev() {
-                            pending.push(Task::Node(*item));
-                            if index != 0 {
-                                pending.push(Task::Text(",".to_owned()));
-                            }
-                        }
-                    }
-                    LayoutNode::Struct { id, fields } => {
-                        output.push_str(&format!("S{}:{}{{", id.len(), id));
-                        pending.push(Task::Text("}".to_owned()));
-                        for (index, field) in fields.iter().enumerate().rev() {
-                            pending.push(Task::Node(field.layout));
-                            pending.push(Task::Text(format!(
-                                "{}:{}=",
-                                field.name.len(),
-                                field.name
-                            )));
-                            if index != 0 {
-                                pending.push(Task::Text(",".to_owned()));
-                            }
-                        }
-                    }
-                    LayoutNode::Vector { length, element } => {
-                        output.push_str(&format!("V{length}["));
-                        pending.push(Task::Node(*element));
-                        pending.push(Task::Text("]".to_owned()));
-                    }
-                    LayoutNode::Bytes { length } => output.push_str(&format!("B{length}")),
-                    LayoutNode::Enum {
-                        id,
-                        variants,
-                        payload,
-                    } => {
-                        output.push_str(&format!("E{}:{}:{payload}{{", id.len(), id));
-                        pending.push(Task::Text("}".to_owned()));
-                        for (variant_index, variant) in variants.iter().enumerate().rev() {
-                            pending.push(Task::Text("}".to_owned()));
-                            for (field_index, field) in variant.fields.iter().enumerate().rev() {
-                                pending.push(Task::Node(field.layout));
-                                pending.push(Task::Text(format!(
-                                    "{}:{}=",
-                                    field.name.len(),
-                                    field.name
-                                )));
-                                if field_index != 0 {
-                                    pending.push(Task::Text(",".to_owned()));
-                                }
-                            }
-                            pending.push(Task::Text(format!(
-                                "{}:{}{{",
-                                variant.name.len(),
-                                variant.name
-                            )));
-                            if variant_index != 0 {
-                                pending.push(Task::Text(",".to_owned()));
-                            }
-                        }
-                    }
-                },
+                TypeKeyTask::Text(text) => output.push_str(&text),
+                TypeKeyTask::Node(index) => {
+                    append_node_type_key(self, index, &mut pending, &mut output)?
+                }
             }
             ensure!(
                 output.len() <= MAX_TRANSPORT_BYTES,

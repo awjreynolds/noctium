@@ -38,6 +38,14 @@ pub(crate) fn validate_tree_schema(
         return Ok(());
     }
     ensure!(fields.len() == 1, "invalid state tree schema");
+    validate_tree_fields(fields, depth, bytes32_parents)
+}
+
+fn validate_tree_fields(
+    fields: &serde_json::Map<String, Json>,
+    depth: usize,
+    bytes32_parents: bool,
+) -> Result<()> {
     if let Some(key) = fields.get("numberedSet") {
         ensure!(depth == 0, "NumberedSet requires a root declaration");
         ledger_key_type(key)?;
@@ -47,88 +55,86 @@ pub(crate) fn validate_tree_schema(
         return Ok(());
     }
     if let Some(element) = fields.get("list") {
-        let parts = element
-            .as_object()
-            .ok_or_else(|| anyhow!("invalid list element schema"))?;
-        ensure!(parts.len() == 1, "invalid list element schema");
-        if let Some(ty) = parts.get("scalar").and_then(Json::as_str) {
-            let ty = validate_tree_scalar_type(ty)?;
-            ensure!(
-                ty != ScalarType::OpaqueString || depth == 0 || (depth <= 2 && bytes32_parents),
-                "OpaqueString Lists require a root or up to two Bytes32 Map keys"
-            );
-            return Ok(());
-        }
-        checked_list_record_schema(
-            parts
-                .get("composite")
-                .ok_or_else(|| anyhow!("List requires a scalar or record element"))?,
-        )?;
-        return Ok(());
+        return validate_tree_list_schema(element, depth, bytes32_parents);
     }
     if let Some(ty) = fields.get("scalar").and_then(Json::as_str) {
-        ensure!(
-            validate_tree_scalar_type(ty)? != ScalarType::OpaqueString
-                || ((1..=MAX_OPAQUE_STRING_MAP_DEPTH).contains(&depth) && bytes32_parents),
-            "OpaqueString requires a Bytes32-keyed Map leaf at depth one through three"
-        );
-        return Ok(());
+        return validate_tree_scalar_schema(ty, depth, bytes32_parents);
     }
     if let Some(schema) = fields.get("composite") {
-        if depth == 0 {
-            checked_root_cell_record_schema(schema)?;
-        } else if depth == 1 {
-            checked_cell_record_schema(schema)?;
-        } else {
-            // Scalar-key nested Maps store typed records as values. Their
-            // fixed-width byte fields use the normal typed-record layout.
-            // Keep the narrower check for record-key Maps below, where the
-            // native nested map value representation has a separate limit.
-            checked_typed_record_schema(schema)?;
-        }
-        return Ok(());
+        return validate_tree_composite_schema(schema, depth);
     }
     if let Some(key) = fields.get("set") {
-        if let Some(record) = key
-            .as_object()
-            .filter(|object| object.len() == 1)
-            .and_then(|object| object.get("composite"))
-        {
-            ensure!(
-                depth + 1 < 16,
-                "record Set path exceeds native insertion depth"
-            );
-            checked_record_key_schema(record)?;
-        } else {
-            ledger_key_type(key)?;
-        }
-        return Ok(());
+        return validate_tree_set_schema(key, depth);
     }
     let parts = fields
         .get("map")
         .and_then(Json::as_array)
         .filter(|parts| parts.len() == 2)
         .ok_or_else(|| anyhow!("invalid state tree map schema"))?;
+    validate_tree_map_schema(parts, depth, bytes32_parents)
+}
+
+fn validate_tree_list_schema(element: &Json, depth: usize, bytes32_parents: bool) -> Result<()> {
+    let parts = element
+        .as_object()
+        .ok_or_else(|| anyhow!("invalid list element schema"))?;
+    ensure!(parts.len() == 1, "invalid list element schema");
+    if let Some(ty) = parts.get("scalar").and_then(Json::as_str) {
+        let ty = validate_tree_scalar_type(ty)?;
+        ensure!(
+            ty != ScalarType::OpaqueString || depth == 0 || (depth <= 2 && bytes32_parents),
+            "OpaqueString Lists require a root or up to two Bytes32 Map keys"
+        );
+        return Ok(());
+    }
+    checked_list_record_schema(
+        parts
+            .get("composite")
+            .ok_or_else(|| anyhow!("List requires a scalar or record element"))?,
+    )?;
+    Ok(())
+}
+
+fn validate_tree_scalar_schema(ty: &str, depth: usize, bytes32_parents: bool) -> Result<()> {
+    ensure!(
+        validate_tree_scalar_type(ty)? != ScalarType::OpaqueString
+            || ((1..=MAX_OPAQUE_STRING_MAP_DEPTH).contains(&depth) && bytes32_parents),
+        "OpaqueString requires a Bytes32-keyed Map leaf at depth one through three"
+    );
+    Ok(())
+}
+
+fn validate_tree_composite_schema(schema: &Json, depth: usize) -> Result<()> {
+    if depth == 0 {
+        checked_root_cell_record_schema(schema)?;
+    } else if depth == 1 {
+        checked_cell_record_schema(schema)?;
+    } else {
+        checked_typed_record_schema(schema)?;
+    }
+    Ok(())
+}
+
+fn validate_tree_set_schema(key: &Json, depth: usize) -> Result<()> {
+    if let Some(record) = key
+        .as_object()
+        .filter(|object| object.len() == 1)
+        .and_then(|object| object.get("composite"))
+    {
+        ensure!(
+            depth + 1 < 16,
+            "record Set path exceeds native insertion depth"
+        );
+        checked_record_key_schema(record)?;
+    } else {
+        ledger_key_type(key)?;
+    }
+    Ok(())
+}
+
+fn validate_tree_map_schema(parts: &[Json], depth: usize, bytes32_parents: bool) -> Result<()> {
     if let Some(record) = ordinary_record_key_schema(&parts[0]) {
-        let value = parts[1]
-            .as_object()
-            .filter(|value| value.len() == 1)
-            .ok_or_else(|| anyhow!("invalid record-key Map value schema"))?;
-        let scalar_value_type = value.get("scalar").and_then(Json::as_str);
-        if let Some(value_type) = scalar_value_type {
-            ensure!(
-                !matches!(value_type, "OpaqueBytes" | "OpaqueString"),
-                "opaque Map values require a Bytes32 key"
-            );
-        } else if let Some(value_record) = value.get("composite") {
-            ensure!(
-                is_record_schema(value_record),
-                "record-key Maps require an ordinary typed record value"
-            );
-            checked_cell_record_schema(value_record)?;
-        } else {
-            bail!("record-key Maps require a scalar or record value")
-        }
+        validate_record_key_map_value(&parts[1])?;
         ensure!(
             depth + 2 < 16,
             "record-key Map insertion depth exceeds native insertion depth"
@@ -142,6 +148,29 @@ pub(crate) fn validate_tree_schema(
         depth + 1,
         bytes32_parents && key_type == ScalarType::Bytes32,
     )
+}
+
+fn validate_record_key_map_value(value: &Json) -> Result<()> {
+    let value = value
+        .as_object()
+        .filter(|value| value.len() == 1)
+        .ok_or_else(|| anyhow!("invalid record-key Map value schema"))?;
+    let scalar_value_type = value.get("scalar").and_then(Json::as_str);
+    if let Some(value_type) = scalar_value_type {
+        ensure!(
+            !matches!(value_type, "OpaqueBytes" | "OpaqueString"),
+            "opaque Map values require a Bytes32 key"
+        );
+    } else if let Some(value_record) = value.get("composite") {
+        ensure!(
+            is_record_schema(value_record),
+            "record-key Maps require an ordinary typed record value"
+        );
+        checked_cell_record_schema(value_record)?;
+    } else {
+        bail!("record-key Maps require a scalar or record value")
+    }
+    Ok(())
 }
 
 pub(super) fn validate_record_cell(plan: &Plan, slot: u32, operation_schema: &Json) -> Result<()> {

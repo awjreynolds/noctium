@@ -162,69 +162,73 @@ fn nested_list_aggregate_fields(json: &Json) -> Result<Vec<RecordField>> {
     Ok(result)
 }
 
+fn nested_root_cell_field_name(field: &Json) -> Result<&str> {
+    let name = field
+        .get("name")
+        .and_then(Json::as_str)
+        .ok_or_else(|| anyhow!("nested Cell record field is missing its name"))?;
+    ensure!(
+        valid_record_identifier(name, false),
+        "nested Cell record field has an invalid name"
+    );
+    Ok(name)
+}
+
+fn nested_root_cell_field_type(
+    layout: &Json,
+    leaf_types: &[String],
+    offset: &mut usize,
+) -> Result<ScalarType> {
+    match layout.get("kind").and_then(Json::as_str) {
+        Some("scalar") => {
+            let leaf_type = leaf_types
+                .get(*offset)
+                .ok_or_else(|| anyhow!("nested Cell record leaf count mismatch"))?;
+            *offset += 1;
+            let ty = ScalarType::parse(leaf_type)?;
+            ensure!(
+                matches!(
+                    ty,
+                    ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_)
+                ),
+                "nested Cell records support only Native, bounded UInt, and Bool scalar leaves"
+            );
+            Ok(ty)
+        }
+        Some("bytes") => {
+            let length = layout
+                .get("length")
+                .and_then(Json::as_u64)
+                .and_then(|length| usize::try_from(length).ok())
+                .ok_or_else(|| anyhow!("nested Cell record byte length is missing"))?;
+            ensure!(
+                length <= scalars::MAX_BYTE_OPERATION_LENGTH,
+                "nested Cell record byte field exceeds the storage limit"
+            );
+            let end = offset
+                .checked_add(length)
+                .ok_or_else(|| anyhow!("nested Cell record leaf count overflow"))?;
+            ensure!(
+                leaf_types
+                    .get(*offset..end)
+                    .is_some_and(|types| { types.iter().all(|leaf_type| leaf_type == "Native") }),
+                "nested Cell record byte leaves differ from its layout"
+            );
+            *offset = end;
+            Ok(if length == 32 {
+                ScalarType::Bytes32
+            } else {
+                ScalarType::Bytes(length)
+            })
+        }
+        _ => bail!("nested Cell records support one level of named scalar or Bytes fields"),
+    }
+}
+
 fn nested_root_cell_aggregate_fields(
     json: &Json,
     schema: &aggregates::Schema,
 ) -> Result<Vec<RecordField>> {
-    fn field_name(field: &Json) -> Result<&str> {
-        let name = field
-            .get("name")
-            .and_then(Json::as_str)
-            .ok_or_else(|| anyhow!("nested Cell record field is missing its name"))?;
-        ensure!(
-            valid_record_identifier(name, false),
-            "nested Cell record field has an invalid name"
-        );
-        Ok(name)
-    }
-
-    fn field_type(layout: &Json, leaf_types: &[String], offset: &mut usize) -> Result<ScalarType> {
-        match layout.get("kind").and_then(Json::as_str) {
-            Some("scalar") => {
-                let leaf_type = leaf_types
-                    .get(*offset)
-                    .ok_or_else(|| anyhow!("nested Cell record leaf count mismatch"))?;
-                *offset += 1;
-                let ty = ScalarType::parse(leaf_type)?;
-                ensure!(
-                    matches!(
-                        ty,
-                        ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_)
-                    ),
-                    "nested Cell records support only Native, bounded UInt, and Bool scalar leaves"
-                );
-                Ok(ty)
-            }
-            Some("bytes") => {
-                let length = layout
-                    .get("length")
-                    .and_then(Json::as_u64)
-                    .and_then(|length| usize::try_from(length).ok())
-                    .ok_or_else(|| anyhow!("nested Cell record byte length is missing"))?;
-                ensure!(
-                    length <= scalars::MAX_BYTE_OPERATION_LENGTH,
-                    "nested Cell record byte field exceeds the storage limit"
-                );
-                let end = offset
-                    .checked_add(length)
-                    .ok_or_else(|| anyhow!("nested Cell record leaf count overflow"))?;
-                ensure!(
-                    leaf_types.get(*offset..end).is_some_and(|types| {
-                        types.iter().all(|leaf_type| leaf_type == "Native")
-                    }),
-                    "nested Cell record byte leaves differ from its layout"
-                );
-                *offset = end;
-                Ok(if length == 32 {
-                    ScalarType::Bytes32
-                } else {
-                    ScalarType::Bytes(length)
-                })
-            }
-            _ => bail!("nested Cell records support one level of named scalar or Bytes fields"),
-        }
-    }
-
     let layout = json
         .get("layout")
         .ok_or_else(|| anyhow!("nested Cell record is missing its layout"))?;
@@ -242,7 +246,7 @@ fn nested_root_cell_aggregate_fields(
     let mut has_nested_record = false;
     let mut names = BTreeSet::new();
     for field in fields {
-        let root_name = field_name(field)?;
+        let root_name = nested_root_cell_field_name(field)?;
         let child = field
             .get("layout")
             .ok_or_else(|| anyhow!("nested Cell record field is missing its layout"))?;
@@ -254,7 +258,7 @@ fn nested_root_cell_aggregate_fields(
                 );
                 record_fields.push(RecordField {
                     name: Some(root_name.to_owned()),
-                    ty: field_type(child, &leaf_types, &mut leaf_offset)?,
+                    ty: nested_root_cell_field_type(child, &leaf_types, &mut leaf_offset)?,
                 });
             }
             Some("struct") => {
@@ -265,7 +269,7 @@ fn nested_root_cell_aggregate_fields(
                     .filter(|fields| !fields.is_empty())
                     .ok_or_else(|| anyhow!("nested Cell record must contain fields"))?;
                 for nested_field in nested_fields {
-                    let nested_name = field_name(nested_field)?;
+                    let nested_name = nested_root_cell_field_name(nested_field)?;
                     let leaf = nested_field
                         .get("layout")
                         .ok_or_else(|| anyhow!("nested Cell record field is missing its layout"))?;
@@ -276,7 +280,7 @@ fn nested_root_cell_aggregate_fields(
                     );
                     record_fields.push(RecordField {
                         name: Some(physical_name),
-                        ty: field_type(leaf, &leaf_types, &mut leaf_offset)?,
+                        ty: nested_root_cell_field_type(leaf, &leaf_types, &mut leaf_offset)?,
                     });
                 }
             }
@@ -321,6 +325,7 @@ pub(crate) fn checked_cell_operation_record_schema(json: &Json) -> Result<Checke
     checked_cell_record_schema(json)
 }
 
+#[derive(Clone, Copy)]
 enum RecordScope {
     Key,
     Legacy,
@@ -336,47 +341,55 @@ pub(crate) fn checked_list_record_schema(json: &Json) -> Result<CheckedRecordSch
 
 fn checked_record_schema_fields(json: &Json, scope: RecordScope) -> Result<CheckedRecordSchema> {
     if json.get("schemaVersion").is_some() {
-        let schema = aggregates::Schema::from_json(&serde_json::to_vec(json)?)?;
-        ensure!(
-            schema.counts().leaves > 0,
-            "record requires nonempty scalar leaves"
-        );
-        let fields: Vec<RecordField> = if schema.native_field_only() {
-            (0..schema.counts().leaves)
-                .map(|_| RecordField {
-                    name: None,
-                    ty: ScalarType::Native,
-                })
-                .collect()
-        } else {
-            match scope {
-                RecordScope::List => {
-                    let fields = nested_list_aggregate_fields(json)?;
-                    let leaf_types = schema.leaf_types()?;
-                    ensure!(
-                        fields.len() == leaf_types.len(),
-                        "nested List record leaf count mismatch"
-                    );
-                    for (field, leaf_type) in fields.iter().zip(leaf_types) {
-                        ensure!(
-                            record_type_name(&field.ty)?.as_ref() == leaf_type,
-                            "nested List record leaf types differ from its layout"
-                        );
-                    }
-                    fields
-                }
-                RecordScope::RootCell => nested_root_cell_aggregate_fields(json, &schema)?,
-                _ => {
-                    bail!("record requires Native leaves or a nested Native/Bool/UInt List record")
-                }
-            }
-        };
-        return Ok(CheckedRecordSchema {
-            fields,
-            aggregate: Some(schema),
-        });
+        checked_aggregate_record_schema(json, scope)
+    } else {
+        checked_mixed_record_schema(json, scope)
     }
+}
 
+fn checked_aggregate_record_schema(json: &Json, scope: RecordScope) -> Result<CheckedRecordSchema> {
+    let schema = aggregates::Schema::from_json(&serde_json::to_vec(json)?)?;
+    ensure!(
+        schema.counts().leaves > 0,
+        "record requires nonempty scalar leaves"
+    );
+    let fields: Vec<RecordField> = if schema.native_field_only() {
+        (0..schema.counts().leaves)
+            .map(|_| RecordField {
+                name: None,
+                ty: ScalarType::Native,
+            })
+            .collect()
+    } else {
+        match scope {
+            RecordScope::List => {
+                let fields = nested_list_aggregate_fields(json)?;
+                let leaf_types = schema.leaf_types()?;
+                ensure!(
+                    fields.len() == leaf_types.len(),
+                    "nested List record leaf count mismatch"
+                );
+                for (field, leaf_type) in fields.iter().zip(leaf_types) {
+                    ensure!(
+                        record_type_name(&field.ty)?.as_ref() == leaf_type,
+                        "nested List record leaf types differ from its layout"
+                    );
+                }
+                fields
+            }
+            RecordScope::RootCell => nested_root_cell_aggregate_fields(json, &schema)?,
+            _ => {
+                bail!("record requires Native leaves or a nested Native/Bool/UInt List record")
+            }
+        }
+    };
+    Ok(CheckedRecordSchema {
+        fields,
+        aggregate: Some(schema),
+    })
+}
+
+fn checked_mixed_record_schema(json: &Json, scope: RecordScope) -> Result<CheckedRecordSchema> {
     let object = json
         .as_object()
         .ok_or_else(|| anyhow!("invalid mixed record schema"))?;
@@ -398,60 +411,69 @@ fn checked_record_schema_fields(json: &Json, scope: RecordScope) -> Result<Check
         .filter(|fields| !fields.is_empty() && fields.len() <= aggregates::MAX_LEAVES)
         .ok_or_else(|| anyhow!("invalid mixed record fields"))?;
     let mut names = BTreeSet::new();
-    let mut checked = Vec::with_capacity(fields.len());
-    for field in fields {
-        let field = field
-            .as_object()
-            .ok_or_else(|| anyhow!("invalid mixed record field"))?;
-        ensure!(
-            field.len() == 2 && field.contains_key("name") && field.contains_key("type"),
-            "invalid mixed record field"
-        );
-        let name = field
-            .get("name")
-            .and_then(Json::as_str)
-            .ok_or_else(|| anyhow!("invalid mixed record field name"))?;
-        ensure!(
-            valid_record_identifier(name, false) && names.insert(name.to_owned()),
-            "invalid or duplicate mixed record field name"
-        );
-        let ty_name = field
-            .get("type")
-            .and_then(Json::as_str)
-            .ok_or_else(|| anyhow!("invalid mixed record field type"))?;
-        let ty = ScalarType::parse(ty_name)?;
-        if matches!(
-            &scope,
-            RecordScope::Key | RecordScope::Typed | RecordScope::Cell
-        ) {
-            validate_storage_scalar_type(&ty)?;
-        }
-        let admitted = match &ty {
-            ScalarType::Native | ScalarType::Bytes32 | ScalarType::JubjubPoint => true,
-            ScalarType::JubjubScalar | ScalarType::OpaqueString | ScalarType::OpaqueBytes => {
-                matches!(scope, RecordScope::Key)
-            }
-            ScalarType::Bool | ScalarType::UInt(_) => !matches!(scope, RecordScope::Legacy),
-            ScalarType::Bytes(_) => matches!(
-                scope,
-                RecordScope::Key | RecordScope::Typed | RecordScope::Cell | RecordScope::RootCell
-            ),
-            _ => false,
-        };
-        ensure!(
-            admitted && record_type_name(&ty)?.as_ref() == ty_name,
-            "unsupported or noncanonical mixed record field type"
-        );
-        checked.push(RecordField {
-            name: Some(name.to_owned()),
-            ty,
-        });
-    }
+    let checked = fields
+        .iter()
+        .map(|field| checked_mixed_record_field(field, scope, &mut names))
+        .collect::<Result<Vec<_>>>()?;
     Ok(CheckedRecordSchema {
         fields: checked,
         aggregate: None,
     })
 }
+
+fn checked_mixed_record_field(
+    field: &Json,
+    scope: RecordScope,
+    names: &mut BTreeSet<String>,
+) -> Result<RecordField> {
+    let field = field
+        .as_object()
+        .ok_or_else(|| anyhow!("invalid mixed record field"))?;
+    ensure!(
+        field.len() == 2 && field.contains_key("name") && field.contains_key("type"),
+        "invalid mixed record field"
+    );
+    let name = field
+        .get("name")
+        .and_then(Json::as_str)
+        .ok_or_else(|| anyhow!("invalid mixed record field name"))?;
+    ensure!(
+        valid_record_identifier(name, false) && names.insert(name.to_owned()),
+        "invalid or duplicate mixed record field name"
+    );
+    let ty_name = field
+        .get("type")
+        .and_then(Json::as_str)
+        .ok_or_else(|| anyhow!("invalid mixed record field type"))?;
+    let ty = ScalarType::parse(ty_name)?;
+    if matches!(
+        scope,
+        RecordScope::Key | RecordScope::Typed | RecordScope::Cell
+    ) {
+        validate_storage_scalar_type(&ty)?;
+    }
+    let admitted = match &ty {
+        ScalarType::Native | ScalarType::Bytes32 | ScalarType::JubjubPoint => true,
+        ScalarType::JubjubScalar | ScalarType::OpaqueString | ScalarType::OpaqueBytes => {
+            matches!(scope, RecordScope::Key)
+        }
+        ScalarType::Bool | ScalarType::UInt(_) => !matches!(scope, RecordScope::Legacy),
+        ScalarType::Bytes(_) => matches!(
+            scope,
+            RecordScope::Key | RecordScope::Typed | RecordScope::Cell | RecordScope::RootCell
+        ),
+        _ => false,
+    };
+    ensure!(
+        admitted && record_type_name(&ty)?.as_ref() == ty_name,
+        "unsupported or noncanonical mixed record field type"
+    );
+    Ok(RecordField {
+        name: Some(name.to_owned()),
+        ty,
+    })
+}
+
 pub(super) fn is_record_schema(schema: &Json) -> bool {
     schema.get("schemaVersion").is_some()
         || schema
