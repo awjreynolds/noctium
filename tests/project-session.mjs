@@ -43,3 +43,41 @@ test("audit reports a public revision without copying journal contents", async (
   assert.throws(() => deploymentEvidence({...deployment,revisions:[]},pin))
   assert.equal(deploymentEvidence(null,pin).choice,"missing")
 })
+
+function* faults(value, path = "record") {
+  if (!value || typeof value !== "object") return
+  const array = Array.isArray(value)
+  const added = structuredClone(value)
+  if (array) added.push(null)
+  else added.unexpected = true
+  yield [path + " added", added]
+  for (const [key, item] of Object.entries(value)) {
+    const removed = structuredClone(value)
+    if (array) removed.splice(Number(key), 1)
+    else delete removed[key]
+    yield [path + "." + key + " removed", removed]
+    const changed = structuredClone(value)
+    changed[key] = null
+    yield [path + "." + key + " changed", changed]
+    for (const [location, fault] of faults(item, path + "." + key)) {
+      const nested = structuredClone(value)
+      nested[key] = fault
+      yield [location, nested]
+    }
+  }
+}
+
+test("each public record field and list entry is checked or changes the report", async () => {
+  const { deploymentEvidence, difference } = await import("../scripts/project-report.ts")
+  const pin = "b".repeat(64)
+  const revisions = [0,1].map(counter => ({source:pin, bundle:pin, transaction:String(counter).repeat(64),
+    block:{height:String(21 + counter),hash:pin},authority:{threshold:2,counter,committee:[
+      "schnorr:" + "1".repeat(64), "schnorr:" + "2".repeat(64), "schnorr:" + "3".repeat(64)]}}))
+  const record = {address:pin, revisions}
+  const expected = deploymentEvidence(record,pin)
+  for (const [path, faulty] of faults(record)) {
+    let actual
+    try { actual = deploymentEvidence(faulty,pin) } catch { continue }
+    assert.ok(difference(expected,actual),path)
+  }
+})

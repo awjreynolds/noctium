@@ -777,3 +777,54 @@ fn review_terminal_with_verified_no_effect_releases_next_command() {
     p.run(READ,&chain).unwrap();
     assert_eq!(p.journal().revision("test").unwrap(),"r1");
 }
+
+fn structural_faults(value: &serde_json::Value, check: &mut dyn FnMut(serde_json::Value)) {
+    use serde_json::Value as J;
+    match value {
+        J::Object(map) => {
+            let mut added = value.clone();
+            added["unexpected"] = J::Null;
+            check(added);
+            for (key, child) in map {
+                let mut removed = value.clone();
+                removed.as_object_mut().unwrap().remove(key);
+                check(removed);
+                let mut changed = value.clone();
+                changed[key] = if child.is_null() { J::Bool(false) } else { J::Null };
+                check(changed);
+                structural_faults(child, &mut |fault| {
+                    let mut changed = value.clone();
+                    changed[key] = fault;
+                    check(changed);
+                });
+            }
+        }
+        J::Array(items) => {
+            let mut added = value.clone();
+            added.as_array_mut().unwrap().push(J::Null);
+            check(added);
+            for (i, child) in items.iter().enumerate() {
+                let mut removed = value.clone();
+                removed.as_array_mut().unwrap().remove(i);
+                check(removed);
+                let mut changed = value.clone();
+                changed[i] = J::Null;
+                check(changed);
+                structural_faults(child, &mut |fault| {
+                    let mut changed = value.clone();
+                    changed[i] = fault;
+                    check(changed);
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn network_file_checks_each_field() {
+    let file = serde_json::json!({"networks":{"local":Network::default()}});
+    structural_faults(&file,&mut |fault| {
+        assert!(Network::parse(&serde_json::to_vec(&fault).unwrap()).is_err());
+    });
+}
