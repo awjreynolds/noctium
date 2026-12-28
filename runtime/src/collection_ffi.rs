@@ -1162,7 +1162,10 @@ mod opaque_marker_tests {
         let state = snapshot(crate::ChargedState::new(StateValue::Array(slots.into())));
         assert!(state.len() > MAX_BYTES);
         assert!(state.len() <= MAX_CONTRACT_STATE_BYTES);
-        assert!(unsafe { native_ffi::input(state.as_ptr(), state.len(), MAX_BYTES) }.is_err());
+        assert_eq!(
+            unsafe { native_ffi::input(state.as_ptr(), state.len(), MAX_BYTES) }.err(),
+            Some(LIMIT)
+        );
         assert!(
             unsafe { native_ffi::input(state.as_ptr(), state.len(), MAX_CONTRACT_STATE_BYTES) }
                 .is_ok()
@@ -1219,7 +1222,7 @@ mod opaque_marker_tests {
             .unwrap()
             .remove("opaqueBytesCodec");
         let legacy_plan = serde_json::to_vec(&legacy_plan).unwrap();
-        assert!(admit(&legacy_plan, &state).is_err());
+        assert_eq!(admit(&legacy_plan, &state).err(), Some(INVALID_ARGUMENT));
 
         let old_data = crate::ChargedState::new(StateValue::Array(
             vec![StateValue::Cell(Sp::new(
@@ -1229,7 +1232,7 @@ mod opaque_marker_tests {
             .collect(),
         ));
         let old_state = snapshot(old_data);
-        assert!(admit(&plan_bytes, &old_state).is_err());
+        assert_eq!(admit(&plan_bytes, &old_state).err(), Some(INVALID_ARGUMENT));
     }
 
     #[test]
@@ -1371,7 +1374,7 @@ mod opaque_marker_tests {
         assert!(admit(&ordinary_json).is_ok());
         assert!(admit(&typed_json).is_ok());
         ordinary_json["opaqueBytesCodec"] = json!("suffix-01-v1");
-        assert!(admit(&ordinary_json).is_err());
+        assert_eq!(admit(&ordinary_json).err(), Some(INVALID_ARGUMENT));
     }
 }
 

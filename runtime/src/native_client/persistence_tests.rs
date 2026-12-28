@@ -582,7 +582,7 @@ mod persistence_tests {
             assert!(!driver.detachable());
             assert_eq!(driver.status()["durableAcknowledged"], false);
             assert_eq!(driver.status()["phase"], "Cancelled");
-            assert!(driver.command(Command::Submit).is_err());
+            assert_eq!(driver.command(Command::Submit), Err(client::Error::State));
             driver.command(Command::Cancel).unwrap();
             driver.poll().unwrap();
             "explicit"
@@ -606,10 +606,9 @@ mod persistence_tests {
             assert_ne!(initial.id, next.id);
             assert!(initial.private_bytes().unwrap() == next.private_bytes().unwrap());
             // Late delivery must leave the new request intact.
-            assert!(
-                driver
-                    .complete(initial.id, ServiceReply::Persisted(ack))
-                    .is_err()
+            assert_eq!(
+                driver.complete(initial.id, ServiceReply::Persisted(ack)),
+                Err(client::Error::Identity)
             );
             assert_eq!(driver.request().unwrap().id, next.id);
             respond(&mut driver, repeated, phase, None);
@@ -630,7 +629,7 @@ mod persistence_tests {
                 if tx.transaction_id() == identity.transaction_id));
         }
         if action == "cancel" {
-            assert!(driver.command(Command::Submit).is_err());
+            assert_eq!(driver.command(Command::Submit), Err(client::Error::State));
         }
         let status = driver.status();
         let stage = status["status"].as_str().unwrap();

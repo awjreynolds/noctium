@@ -2233,7 +2233,12 @@ mod plan_profile_tests {
         ] {
             let mut bad = row.clone();
             bad[key] = value;
-            assert!(check(json!([bad])).is_err());
+            let expected = if key == "file" {
+                "invalid or duplicate compiler artifact inventory entry"
+            } else {
+                "TypeScript binding requires ABI 1 and lowercase SHA-256"
+            };
+            refused(check(json!([bad])), expected);
         }
     }
 
