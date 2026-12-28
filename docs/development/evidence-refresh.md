@@ -10,7 +10,7 @@ A `not_run` reason in the graph records a decision not to run a step. The step t
 
 ## Local requirements
 
-Use the development environment, Python 3.11 or later, verified proof parameters under `build/verified-params`, pinned Compact tools, installed SDK and observer dependencies, and the pinned local Docker images. The runner looks for `heavy.py` and `ledger.py` in the main checkout's .lake directory. The private deployment step checks three local helper digests before use. No public network, hosted qualification, package publication or paused host run belongs to this command.
+Use the development environment, Python 3.11 or later, verified proof parameters under `build/verified-params`, pinned Compact tools, installed SDK and observer dependencies, and the pinned local Docker images. The runner looks for `heavy.py` and `ledger.py` in the main checkout's .lake directory. The private deployment step checks two local helper digests before use, `claim-ledger.py` and `machine-paths.py`. The runner builds `audit_claim_deployment` and `claim_initialization` together from the clean checkout in a fresh Cargo target. No public network, hosted qualification, package publication or paused host run belongs to this command.
 
 The scheduler starts the next ready step as soon as one ends, the longest remaining chain first. It checks free space before each start. It requests at most five heavy slots with 70 GiB free, one with 60 to less than 70 GiB, and none below 60 GiB. At most two ledger jobs run, each with its own port and ledger slot. No step reads `LEDGER_PORT`, so the graph names the port that its commands really use, and two steps on one port never overlap.
 

@@ -504,6 +504,13 @@ class EvidenceRefresh(unittest.TestCase):
                 _, name, *args = shlex.split(line)
                 self.assertNotIn(f"$work/{name}", [arg.removeprefix("--output-dir=") for arg in args], line)
 
+    def test_deployment_guide_names_the_checked_helpers(self):
+        step = RUN["DRIVER"].read_text().split("  R9d-deployment)")[1].split(";;")[0]
+        pins = re.findall(r'[0-9a-f]{64} "\$helpers/batch19/([^"]+)"', step)
+        self.assertEqual(len(pins), 2)
+        guide = (ROOT / "docs/development/evidence-refresh.md").read_text()
+        self.assertIn(f"checks two local helper digests before use, `{pins[0]}` and `{pins[1]}`", guide)
+
     def test_graph_drivers_and_coverage(self):
         graph = json.loads(RUN["GRAPH"].read_bytes())
         shell = RUN["DRIVER"].read_text()
