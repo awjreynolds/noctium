@@ -363,7 +363,7 @@ frontCoreMsg83	#guard_msgs (substring := true) in noctium_contract MintedToItsel
 frontCoreMsg84	#guard_msgs (substring := true) in noctium_contract ProposedTypedResult where	error: invalid declaration
 frontCoreMsg85	#guard_msgs in noctium_contract MissingCallInterface where	error: invalid declaration
 frontCoreMsg86	#guard_msgs (substring := true) in noctium_contract RawSelectorForTypedRef where	error: invalid declaration
-frontCoreMsg87	#guard_msgs in noctium_contract WrongStateKind where	error: invalid declaration
+frontCoreMsg87	#guard_msgs in noctium_contract WrongStateKind where	error: invalid declaration, found 'value'.
 frontCoreMsg88	#guard_msgs (substring := true) in noctium_contract PlainName where	error: invalid declaration
 frontCoreMsg89	#guard_msgs (substring := true) in noctium_contract RawMember where	error: invalid declaration
 frontCoreMsg90	#guard_msgs (substring := true) in noctium_contract PlainRecord where	error: invalid declaration
@@ -463,7 +463,7 @@ frontAuthorMsg54	#guard_msgs in noctium_witness_circuit scalarPattern where	erro
 frontAuthorMsg55	#guard_msgs (substring := true) in noctium_witness_circuit rejectsTupleArity using packetWire where	error: invalid declaration
 frontAuthorMsg56	#guard_msgs (substring := true) in noctium_witness_circuit rejectsDuplicateField using packetWire where	error: invalid declaration
 frontAuthorMsg57	#guard_msgs (substring := true) in noctium_witness_circuit rejectsNarrowing using vectorWire, wideTuple where	error: invalid declaration
-frontAuthorMsg58	#guard_msgs (substring := true) in noctium_witness_circuit rejectsUndisclosedPrivateFieldOutput where	error: invalid declaration
+frontAuthorMsg58	#guard_msgs in noctium_witness_circuit badReceiptStage using receiptWire where	error: invalid declaration
 frontAuthorMsg59	#guard_msgs in noctium_witness_circuit repeatedReadableInput where	error: invalid declaration
 frontAuthorMsg60	#guard_msgs in noctium_witness_circuit missingProviderCodec using conflictingWire where	error: invalid declaration
 frontAuthorMsg61	#guard_msgs in noctium_witness_circuit ambiguousProviderCodec using conflictingWire, providerWire where	error: invalid declaration
