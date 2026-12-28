@@ -169,7 +169,7 @@ impl PreparationCursor {
             .map_while(|(expr, diagnostic)| {
                 Some((evaluate(expr, &env).ok()?.boolean().ok()?, diagnostic))
             })
-            .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.describe()));
+            .find_map(|(passed, diagnostic)| (!passed).then(|| diagnostic.clone()));
         Ok(Execution {
             failed_assertion,
             shielded_actions,

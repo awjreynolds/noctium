@@ -412,8 +412,8 @@ class RecipeWriterTests(unittest.TestCase):
                               "sdk/typescript/test/prepare-qualification.py"}, writers)
         inventory = "scripts/localnet10/coin_readiness.py"
         sources[inventory] = without_build_inventory(sources[inventory])
-        project = "scripts/project-localnet.ts"
-        self.assertIn('(await import("./project-checkout.ts")).checkout(target)', sources[project])
+        project = "scripts/project-build.ts"
+        self.assertIn('(await import("./project-checkout.ts")).checkoutCompiler(target)', sources[project])
         sources[project] += "\n" + sources["scripts/project-checkout.ts"]
         faults = {name: recipe_faults(text) for name, text in sources.items()}
         self.assertEqual({name: found for name, found in faults.items() if found}, {})

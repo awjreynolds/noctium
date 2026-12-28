@@ -130,8 +130,14 @@ fn refused_inputs_name_the_field_and_never_its_value() {
     ] {
         assert_eq!(check(given), Err(message.to_owned()));
     }
-    let twice = r#"{"amount":"77","amount":"78"}"#;
-    assert!(serde_json::from_str::<Inputs>(twice).is_err());
+    assert!(parse_inputs("").unwrap().is_empty());
+    for text in [r#"{"amount":"77","amount":"78"}"#, "[77]", "{77"] {
+        crate::refusal::refused_in(
+            text,
+            parse_inputs(text).map(|_| ()),
+            "Inputs must be one JSON object with unique names.",
+        );
+    }
 }
 
 #[test]

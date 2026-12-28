@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use transient_crypto::proofs::ProofPreimage;
 
 pub struct Execution {
-    pub(crate) failed_assertion: Option<String>,
+    pub(crate) failed_assertion: Option<crate::plan::diagnostics::AssertionDiagnostic>,
     shielded_actions: Vec<ShieldedAction>,
     pub program: Program,
     /// Exact source schedule returned by the checked native Impact groups.
@@ -372,7 +372,7 @@ pub fn check(execution: &Execution, circuit: &CheckedCircuit) -> Result<Vec<Opti
             .any(|cause| cause.to_string() == "Failed direct assertion")
             && let Some(diagnostic) = &execution.failed_assertion
         {
-            return anyhow!(diagnostic.clone()).context(reason);
+            return anyhow!(diagnostic.describe()).context(reason);
         }
         anyhow!(reason)
     })?;

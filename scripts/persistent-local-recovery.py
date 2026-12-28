@@ -126,6 +126,16 @@ def carried(address):
     return count
 
 
+def refused_calls():
+    for changed, message in (({"amount": "66"}, "insufficient balance"),
+                             ({"sender": "9"}, "sender has no balance"),
+                             ({"sequence": "9"}, "token sequence must advance")):
+        transfer = {"sender": "7", "recipient": "8", "amount": "1", "sequence": "3"} | changed
+        code, text = noctium("call", "transfer", inputs=transfer)
+        if code == 0 or text != message + "\n":
+            raise SystemExit(f"expected the refusal {message}")
+
+
 def client_killed(session, address):
     def kill(child, transaction):
         pid = native_client(child)
@@ -173,6 +183,7 @@ def main():
     if code or 'balances [["7","65"],["8","35"]]' not in text:
         raise SystemExit("start with a finished smoke run")
     address = re.search("^address ([0-9a-f]{64})$", text, re.MULTILINE)[1]
+    refused_calls()
     client_killed(session, address)
     node_killed(session, address)
     accepted = [name for name, phase in saved(session)[1].items() if phase == "Committed"]

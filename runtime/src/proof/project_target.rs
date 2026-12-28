@@ -122,8 +122,13 @@ impl ContractOperationTarget {
         inputs: &BTreeMap<String, Json>,
         snapshot: &Snapshot,
     ) -> Option<String> {
-        let plan = target_plan(self).ok()?;
-        let material = self.selected_material().ok()?;
+        let bundle = self.bundle().ok()?;
+        let (plan, circuit) = crate::load_files(
+            bundle.file(Role::Metadata).ok()?,
+            bundle.file(Role::Plan).ok()?,
+            bundle.file(Role::Circuit).ok()?,
+        )
+        .ok()?;
         let address = parse_contract_address(self.contract_address()).ok()?;
         let mut context = QueryContext::new(current.state.data.clone(), address);
         context.call_context.balance = current.state.balance.clone();
@@ -133,8 +138,10 @@ impl ContractOperationTarget {
         context.call_context.last_block_time = snapshot.block.last_block_time;
         let execution =
             crate::prepare_with_context(&plan, inputs, context, &snapshot.state.parameters).ok()?;
-        crate::check(&execution, &material.circuit).err()?;
-        execution.failed_assertion
+        crate::check(&execution, &circuit).err()?;
+        execution
+            .failed_assertion
+            .map(|assertion| assertion.message)
     }
 }
 

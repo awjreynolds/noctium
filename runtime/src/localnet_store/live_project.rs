@@ -288,6 +288,13 @@ impl Contract {
     }
 }
 
+fn parse_inputs(text: &str) -> Result<Private<Fields>, String> {
+    let text = if text.is_empty() { "{}" } else { text };
+    serde_json::from_str::<Inputs>(text)
+        .map(|inputs| Private::new(inputs.0))
+        .map_err(|_| "Inputs must be one JSON object with unique names.".into())
+}
+
 fn check_inputs(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(), String> {
     if let Some(name) = expected.keys().find(|name| !given.contains_key(*name)) {
         return Err(format!("Missing input {name}."));
@@ -296,9 +303,9 @@ fn check_inputs(given: &Fields, expected: &BTreeMap<String, String>) -> Result<(
         return Err(format!("Unknown input {name}."));
     }
     for (name, ty) in expected {
-        let scalar = ScalarType::parse(ty).is_ok();
-        if scalar && input_value(ty, &given[name]).is_err() {
-            return Err(format!("Input {name} is not a {ty} value."));
+        if ScalarType::parse(ty).is_ok() {
+            input_value(ty, &given[name])
+                .map_err(|_| format!("Input {name} is not a {ty} value."))?;
         }
     }
     Ok(())
@@ -311,14 +318,7 @@ impl Prepared {
         request: &Request,
         sources: Vec<(String, PathBuf)>,
     ) -> Result<Self, String> {
-        let source = if request.inputs.is_empty() {
-            "{}"
-        } else {
-            request.inputs.as_str()
-        };
-        let mut inputs = serde_json::from_str::<Inputs>(source)
-            .map(|inputs| Private::new(inputs.0))
-            .map_err(|_| "Inputs must be one JSON object with unique names.")?;
+        let mut inputs = parse_inputs(&request.inputs)?;
         let mut initial = Vec::new();
         let needed: Vec<u8> = match command {
             Command::Call(name) => {
