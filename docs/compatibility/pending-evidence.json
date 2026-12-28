@@ -1,5 +1,5 @@
 {
-  "sources": "3e05ede9a886c5ac1d912c77b2939c37ff51f25bb437b9ac9813e1ba177f3b65",
+  "sources": "909c36f2ef71db4ecc88973561aaa063e119a07f2cd00be8474029f4807b8020",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -189,7 +189,7 @@
     "docs/guide/first.md": "2b5c218542a7d5f2a05f398fb350feaa6b7833c6b5b6e01e391ba19983b3dc3e",
     "docs/guide/from-compact.md": "69282728c6dc542dceade99db2b6f886e1fe1cdbc18273ca9f3e72107243ca83",
     "docs/guide/from-solidity.md": "cf52d2af60c4cfbe5e789d23b955836eb20acca3585e938ba599c86592ce4a2f",
-    "docs/guide/limits.md": "230123a97b6d3b4f8db58de44a7718ff84c1d92409f29a71047d1747b09166b1",
+    "docs/guide/limits.md": "fd898278201c64c203b65fd249466523730397a53e9c604d5782e88186beefea",
     "docs/guide/localnet.md": "83a7f50cf9c563f2967e9f1b658a72615051bf3e5d86ae1b34450beff524203e",
     "docs/guide/owner.md": "66231a77914f66435045c4e73b29bf62c0cc5c7c4f7672cbf600ad5b5a5b5190",
     "docs/guide/privacy.md": "8cd2146c416752a76daa3cd895610610e122362c384e46fb5f5c8e5fe6063493",
@@ -919,7 +919,7 @@
       "record": "docs/compatibility/runtime-suites.json",
       "step": "R5",
       "reason": "Seven suite inputs changed to default artifacts. Rerun the native suites with those exact inputs.",
-      "digest": "4738b7fcdb2f8a168bb65353be0e7616f81ea0a37179213ee6a4f9c2332479e0"
+      "digest": "73f408e6321cfc4a7b7e40c8bb6c2ff3372685677b8e640ce0700480534d2f75"
     },
     {
       "record": "docs/compatibility/zkir-compositions.json",
@@ -2869,7 +2869,7 @@
       "record": "runtime/tests/native_composition.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "2b81c7b620beb21860e1e59613d5982a4b257a9b82b5da749fc2fce5b21d5910"
+      "digest": "6a8d94dd7d192de5df5f8c6bcde5ffac396ca94755554ed0288100fbc9a5e13a"
     },
     {
       "record": "runtime/tests/native_field_arithmetic.rs",
@@ -3157,7 +3157,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review source sizes, private names, proof imports, restricted Rust visibility, relocated runtime hits and retired comparison checks.",
-      "digest": "d41494973cfd91025f8619195bd4453ae5520ce1cf706253fa1b10118fb6dad6"
+      "digest": "b98cf5bed6dd16f6cd8b23c9fe49847a7d7242074cac6b41c97ae6bb75edc729"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

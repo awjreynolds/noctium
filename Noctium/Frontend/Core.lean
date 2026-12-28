@@ -149,6 +149,7 @@ private structure CallInterface where
   resultNominalUInts : List (String × NominalUIntType) := []
   resultNominalFields : List (String × NominalFieldType) := []
   resultViews : List (String × List (String × Ty))
+  resultMembers : List String := []
   deriving Inhabited
 
 private structure CallInterfaceSourceRefs where
@@ -190,6 +191,14 @@ private def callAbiShape (fields : List (String × Ty))
       if members.head?.map Prod.fst == some name then
         .view (members.map fun (member, type) => (fieldNames.idxOf member, type))
       else .viewField
+
+private def CallInterface.singleGroup? (method : CallInterface) : Option String := do
+  let [(name, members)] := method.resultViews | none
+  guard (members == method.resultFields)
+  guard (members.all fun (_, ty) => match ty with
+    | .native | .bool | .uint _ | .opaqueBytes | .opaqueString => _root_.Bool.true
+    | _ => _root_.Bool.false)
+  pure name
 
 private def sameCallInterfaceShape (expected actual : CallInterface) : Bool :=
   expected.argumentViews.length == actual.argumentViews.length &&
@@ -1574,7 +1583,11 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
   | `(nlexpr| $id:ident) =>
     match env.find? (fun p => p.1 == id.getId.toString) with
     | some (_, ty, value) => pure (ty, value)
-    | none => throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
+    | none =>
+      if let .str (.str .anonymous root) _ := id.getId then
+        unless env.any (fun p => p.1.startsWith (root ++ ".")) do
+          throwErrorAt id s!"unknown Noctium value '{id.getId}'. Use the projection inside the branch where '{root}' is bound"
+      throwErrorAt id s!"unknown Noctium value '{id.getId}'{spellingHint id.getId.toString (env.map Prod.fst)}"
   | `(nlexpr| $n:num) => do
     let type := Ty.uint n.getNat
     pure (type, ← numeralTerm n type)
@@ -2784,7 +2797,7 @@ private def numberedComponent (index : Nat) : CommandElabM (TSyntax `term) :=
   `(Noctium.PathKey.mk (Noctium.Ty.uint 255) (Noctium.Expr.uint 255 $(natTerm index)))
 
 private def ensureFresh (env : Bindings) (id : TSyntax `ident) : CommandElabM Unit := do
-  if env.any (fun p => p.1 == id.getId.toString) then
+  if env.any (fun p => p.1 == id.getId.toString || p.1.startsWith (id.getId.toString ++ ".")) then
     throwErrorAt id "duplicate Noctium value '{id.getId}'"
 
 private def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
@@ -2854,11 +2867,23 @@ private unsafe def checkGeneratedContract (name : Name)
       for entrypoint in value.entrypoints do
         let interfaceRefs := sourceRefs.find? fun refs =>
           refs.contract == name && refs.operation == entrypoint.name
-        let resultViews ← entrypoint.returnViews.mapM fun view => do
+        let views ← entrypoint.returnViews.mapM fun view => do
           let checked ← match Types.checkedExpansion Types.defaultLimits view.environment view.type entrypoint.span with
             | .ok checked => pure checked
             | .error diagnostic => throwError diagnostic.message
-          pure (view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value))
+          let members := match checked.value with
+            | .structure _ fields =>
+              if view.packedBytesFields.isEmpty && fields.all (fun (_, layout) => match layout with
+                | .scalar _ | .opaque _ => _root_.Bool.true
+                | _ => _root_.Bool.false) then fields.map Prod.fst else []
+            | _ => []
+          let identities := (members.zip view.fields).filterMap fun (logicalName, physical) =>
+            (view.nominalUIntFields.find? (·.path == [logicalName])).map fun identity =>
+              (physical, identity.nominalUInt)
+          pure ((view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value)), members, identities)
+        let resultViews := views.map Prod.fst
+        let resultMembers := views.flatMap (·.2.1)
+        let resultIdentities := views.flatMap (·.2.2)
         modifyEnv fun env => callInterfaceRegistry.addEntry env {
           contract := name, operation := entrypoint.name
           sourceExport? := interfaceRefs.bind (·.sourceExport?)
@@ -2875,9 +2900,10 @@ private unsafe def checkGeneratedContract (name : Name)
           argumentViews := entrypoint.callInputViews.map fun view => (view.name, view.fields)
           resultFields := entrypoint.returns.map fun result => (result.name, result.ty)
           resultContractRefs := (interfaceRefs.map (·.resultContractRefs)).getD []
-          resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD []
+          resultNominalUInts := (interfaceRefs.map (·.resultNominalUInts)).getD [] ++ resultIdentities
           resultNominalFields := (interfaceRefs.map (·.resultNominalFields)).getD []
           resultViews
+          resultMembers
         }
 
 /-- This assumption authorizes one digest at an ordinary circuit output.
@@ -5210,6 +5236,8 @@ private def elaborateEffect (schema : List (String × StateKind))
             | throwErrorAt call s!"contract interface '{interfaceName}' has no entry '{operation}'"
           if method.argumentViews.isEmpty && method.resultViews.isEmpty && method.resultFields.length ≤ 1 then
             throwErrorAt payload "use call target.method(arguments) for a typed scalar call"
+          if method.argumentViews.isEmpty && method.singleGroup?.isSome then
+            throwErrorAt payload s!"bind the grouped result with 'let receipt := call target.{operation}(arguments)'"
           let (_, commitment) ← commitmentHashWith state.env
             (fun value ty contractRef nominalUInt =>
               checkedSourceValue state.env state.nominalUIntBindings state.contractRefBindings
@@ -6234,9 +6262,13 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
     | throwErrorAt path "call requires a typed contract reference"
   let some method := (← interfaceMethods interfaceName).find? (·.operation == operation)
     | throwErrorAt path s!"contract interface '{interfaceName}' has no entry '{operation}'"
-  unless method.argumentViews.isEmpty && method.resultViews.isEmpty &&
-      method.argumentNominalFields.isEmpty && method.resultNominalFields.isEmpty do
-    throwErrorAt statement "call requires scalar interface fields"
+  unless method.argumentViews.isEmpty do
+    throwErrorAt statement "call requires scalar arguments. Use callCommitment for grouped arguments"
+  let group := method.singleGroup?
+  unless group.isSome || (method.resultViews.isEmpty && method.resultFields.length ≤ 1) do
+    throwErrorAt statement "call requires one flat group of scalar or opaque fields, one scalar or unit. Use callCommitment for other layouts"
+  unless method.argumentNominalFields.isEmpty && method.resultNominalFields.isEmpty do
+    throwErrorAt statement "call does not support nominal Field values"
   unless args.size == method.argumentFields.length do
     throwErrorAt statement "call argument count does not match the interface"
   let span ← spanTerm statement
@@ -6253,11 +6285,15 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
   let mut bound := {state with nextLocal := next, usedLocalNames := opening :: state.usedLocalNames}
   let mut results := #[]
   let mut wires := #[]
-  match destination, method.resultFields with
-  | none, [] => pure ()
-  | some id, [(name, ty)] =>
+  if method.resultFields.isEmpty && destination.isSome then
+    throwErrorAt statement s!"'{operation}' returns unit. Write 'call {path.getId}(arguments)' without let"
+  if let some id := destination then
     ensureFresh state.env id
-    let localName := id.getId.toString
+  for (name, ty) in method.resultFields do
+    let some id := destination
+      | throwErrorAt statement s!"bind the result with 'let receipt := call {path.getId}(arguments)'"
+    let localName := if group.isSome then s!"{id.getId}.{name}" else id.getId.toString
+    if group.isSome then ensureFresh bound.env (mkIdentFrom id (.mkSimple localName))
     let (wire, next) := chooseBranchLocalName bound.env bound.usedLocalNames bound.nextLocal "noctium_result_"
     results := results.push (← `(($(stringTerm name), $(← tyTerm ty))))
     wires := wires.push (stringTerm wire)
@@ -6272,11 +6308,16 @@ private def elaborateCall (state : EntryEffects) (parent : Option (TSyntax `term
       usedLocalNames := wire :: bound.usedLocalNames
       contractRefBindings := bindContractRef bound.contractRefBindings localName (method.resultContractRefs.lookup name)
       nominalUIntBindings := bindCircuitNominal bound.nominalUIntBindings localName (method.resultNominalUInts.lookup name)}
-  | _, _ => throwErrorAt statement "call requires one binding for a scalar result and none for unit"
+  let resultNominals ← method.resultNominalUInts.toArray.mapM fun (field, nominal) =>
+    `(($(stringTerm field), $(stringTerm nominal.name)))
+  let resultGroup ← match group with
+    | some name => `(some $(stringTerm name))
+    | none => `(none)
   let site ← `({
     span := $span, index := $(natTerm state.terms.size), guard := $guard,
     target := $address, interfaceName := $(stringTerm interfaceName.toString),
     method := $(stringTerm operation), arguments := [$arguments,*], results := [$results,*],
+    resultGroup := $resultGroup, resultNominals := [$resultNominals,*],
     opening := $(stringTerm opening), wires := [$wires,*] : Noctium.CallContinuation})
   return {(bound.pushEffect span guard (← `(Noctium.CallContinuation.claim $site))) with sites := state.sites.push site}
 
@@ -9214,6 +9255,13 @@ private unsafe def checkGeneratedMigration (name : Name) : CommandElabM Unit := 
       let some actual := contractEntries.find? (fun item =>
           item.contract == contractName && item.operation == expected.operation)
         | throwErrorAt contract s!"contract '{contractName}' has no entry '{expected.operation}' required by '{interfaceName}'"
+      if expected.argumentViews.isEmpty then
+        if let some group := expected.singleGroup? then
+          if actual.resultMembers.isEmpty then
+            throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Return '{group}' with direct scalar or opaque fields"
+          unless actual.resultViews.map Prod.fst == [group] &&
+              actual.resultMembers == expected.resultFields.map Prod.fst do
+            throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'. Return '{group}' with fields in order: {String.intercalate ", " (expected.resultFields.map Prod.fst)}"
       unless sameCallInterfaceShape expected actual do
         throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'"
       -- Analyze only the requested export and its reachable helpers. A provider in

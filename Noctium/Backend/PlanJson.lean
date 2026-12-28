@@ -72,10 +72,15 @@ private def returnViewUsesOpaqueBytes (view : ReturnView) : _root_.Bool :=
 private def continuationJson (site : CallContinuation) : Json :=
   let field := fun (name : String) (ty : Ty) =>
     Json.mkObj [("name", toJson name), ("type", toJson (NativeExpression.typeName ty))]
-  let layout := Json.mkObj [
+  let result := fun (name : String) (ty : Ty) =>
+    match site.resultGroup, site.resultNominals.lookup name with
+    | some _, some nominal => Json.mkObj [("name", toJson name), ("nominal", toJson nominal),
+        ("type", toJson (NativeExpression.typeName ty))]
+    | _, _ => field name ty
+  let layout := Json.mkObj (site.resultGroup.toList.map (fun name => ("resultGroup", toJson name)) ++ [
     ("interface", toJson site.interfaceName), ("method", toJson site.method),
     ("parameters", toJson (site.arguments.map fun arg => field arg.name arg.ty)),
-    ("returns", toJson (site.results.map fun (name, ty) => field name ty))]
+    ("returns", toJson (site.results.map fun (name, ty) => result name ty))])
   Json.mkObj [
     ("id", toJson site.index),
     ("span", Json.mkObj [("file", toJson site.span.file), ("line", toJson site.span.line),
@@ -167,7 +172,13 @@ private def checkContinuations (ep : Entrypoint) : Except String Unit := do
     unless site.index == index && effectJson site.claim == effectJson effect &&
         site.guard.map NativeExpression.toJson == (ep.effectGuardAt index).map NativeExpression.toJson do
       throw "typed call does not match its ordered guarded claim"
-    unless site.results.length == site.wires.length && site.wires.length ≤ 1 do
+    let validResult := match site.resultGroup with
+      | none => site.wires.length ≤ 1
+      | some name => !name.isEmpty && !site.results.isEmpty &&
+        uniqueNames (site.results.map Prod.fst) &&
+        (site.results.map (Ty.nativeCallFieldCount ∘ Prod.snd)).sum ≤ maxEntrypointReturnFields
+    unless site.results.length == site.wires.length && validResult &&
+        uniqueNames (site.opening :: site.wires) do
       throw "typed call result layout does not match its wires"
   let hidden := CallContinuation.privateInputs ep.continuations
   let suffix := ep.circuit.inputs.drop (ep.circuit.inputs.length - hidden.length)

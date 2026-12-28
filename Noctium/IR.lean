@@ -1397,6 +1397,8 @@ structure CallContinuation where
   results : List (String × Ty)
   opening : String
   wires : List String
+  resultGroup : Option String := none
+  resultNominals : List (String × String) := []
   deriving Repr
 
 def CallContinuation.resume (site : CallContinuation) : List Output :=
@@ -1412,13 +1414,6 @@ def CallContinuation.claim (site : CallContinuation) : Effect :=
   .claimContractCall site.target (.bytes32Literal (EntryPointHash.hash site.method))
     (.disclose site.span (.transientHash (.ref site.opening ::
       (site.arguments ++ site.resume).flatMap fun field => field.value.nativeCallFields)))
-
-theorem CallContinuation.claim_order (site : CallContinuation) :
-    site.claim = .claimContractCall site.target (.bytes32Literal (EntryPointHash.hash site.method))
-      (.disclose site.span (.transientHash (.ref site.opening ::
-        (site.arguments.flatMap fun field => field.value.nativeCallFields) ++
-        (site.resume.flatMap fun field => field.value.nativeCallFields)))) := by
-  simp [CallContinuation.claim, List.flatMap_append]
 
 structure Entrypoint where
   name : String

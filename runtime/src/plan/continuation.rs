@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub(crate) struct Field {
     pub(crate) name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) nominal: Option<String>,
     #[serde(rename = "type")]
     pub(crate) ty: String,
 }
@@ -15,6 +17,12 @@ pub(crate) struct Layout {
     pub(crate) interface: String,
     pub(crate) method: String,
     pub(crate) parameters: Vec<Field>,
+    #[serde(
+        default,
+        rename = "resultGroup",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) result_group: Option<String>,
     pub(crate) returns: Vec<Field>,
 }
 

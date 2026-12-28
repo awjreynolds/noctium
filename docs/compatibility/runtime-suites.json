@@ -6010,6 +6010,14 @@
       },
       {
         "names": [
+          "grouped_call::grouped_payment_finalizes_and_refuses_changed_receipts"
+        ],
+        "reason": "Needs a funded disposable ledger and the PaymentVault and PaymentTarget bundles.",
+        "issue": 99,
+        "startedBy": "scripts/grouped-call-localnet.sh"
+      },
+      {
+        "names": [
           "composed_call_claims_typed_caller_outputs_and_rejects_a_wrong_parent",
           "composed_call_finalizes_with_a_ledger_authenticated_parent",
           "composed_call_finalizes_with_named_aggregate_results",

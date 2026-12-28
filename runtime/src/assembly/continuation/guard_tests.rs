@@ -196,3 +196,169 @@ fn ledger_caller_guard_accepts_only_the_parent_in_the_call_forest() {
         }
     }
 }
+
+#[test]
+fn grouped_result_layout_digest_and_private_suffix_are_ordered() -> Result<()> {
+    let mut plan: Plan = serde_json::from_slice(include_bytes!(
+        "../../../tests/fixtures/contract-caller/321/ForwardingCaller.forward.impact.json"
+    ))?;
+    let mut site = plan.continuations.remove(0);
+    let inputs = BTreeMap::from([
+        ("target".into(), bytes32(HashOutput([22; 32]))),
+        ("enabled".into(), json!(true)),
+        ("amount".into(), json!("7")),
+    ]);
+    site.validate(&plan, &inputs)?;
+    let layout = json!({
+        "interface":"Payment", "method":"pay",
+        "parameters":[{"name":"requested","type":"UIntRange<256>"}],
+        "resultGroup":"receipt",
+        "returns":[{"name":"amount","type":"UIntRange<256>"},{"name":"approved","type":"Bool"}]
+    });
+    site.layout = serde_json::from_value(layout.clone())?;
+    site.interface_digest = crate::artifacts::digest(&serde_json::to_vec(&layout)?);
+    assert_eq!(
+        site.interface_digest,
+        "d357a6e39bc3e8e270d4b7369972e05d8f077747e8a0073d4190fb59b36cfc43"
+    );
+    plan.circuit.inputs.last_mut().unwrap().ty = "UIntRange<256>".into();
+    site.wires.push("noctium_result_2".into());
+    plan.circuit.inputs.push(serde_json::from_value(json!({
+        "name":"noctium_result_2","visibility":"private","type":"Bool"
+    }))?);
+    site.validate(&plan, &inputs)?;
+    use crate::refusal::refused;
+    let rejects = |changed| {
+        let mut candidate = site.clone();
+        candidate.layout = serde_json::from_value(changed).unwrap();
+        refused(
+            candidate.validate(&plan, &inputs),
+            "invalid call continuation",
+        );
+    };
+    let malformed = |changed, reason: &str| {
+        refused(
+            serde_json::from_value::<crate::plan::continuation::Layout>(changed),
+            reason,
+        );
+    };
+    for (key, value) in layout.as_object().unwrap() {
+        let mut missing = layout.clone();
+        missing.as_object_mut().unwrap().remove(key);
+        if key == "resultGroup" {
+            rejects(missing);
+        } else {
+            malformed(missing, &format!("missing field `{key}`"));
+        }
+        let mut changed = layout.clone();
+        changed[key] = json!("other");
+        if let Some(items) = value.as_array() {
+            malformed(changed, "expected a sequence");
+            for (index, item) in items.iter().enumerate() {
+                let mut missing = layout.clone();
+                missing[key].as_array_mut().unwrap().remove(index);
+                rejects(missing);
+                let mut extra = layout.clone();
+                extra[key]
+                    .as_array_mut()
+                    .unwrap()
+                    .insert(index, item.clone());
+                rejects(extra);
+                for member in item.as_object().unwrap().keys() {
+                    let mut missing = layout.clone();
+                    missing[key][index].as_object_mut().unwrap().remove(member);
+                    malformed(missing, &format!("missing field `{member}`"));
+                    let mut changed = layout.clone();
+                    changed[key][index][member] = json!("other");
+                    rejects(changed);
+                }
+                let mut extra = layout.clone();
+                extra[key][index]["extra"] = json!(true);
+                malformed(extra, "unknown field `extra`");
+            }
+        } else {
+            rejects(changed);
+        }
+    }
+    let mut extra = layout.clone();
+    extra["extra"] = json!(true);
+    malformed(extra, "unknown field `extra`");
+    for index in 0..site.wires.len() {
+        let mut altered = site.clone();
+        altered.wires[index] = site.opening.clone();
+        refused(
+            altered.validate(&plan, &inputs),
+            "invalid call continuation",
+        );
+        let mut altered = site.clone();
+        altered.wires.remove(index);
+        refused(
+            altered.validate(&plan, &inputs),
+            "invalid call continuation",
+        );
+        let mut altered = site.clone();
+        altered.wires.insert(index, "extra".into());
+        refused(
+            altered.validate(&plan, &inputs),
+            "invalid call continuation",
+        );
+    }
+    site.wires.reverse();
+    refused(
+        site.validate(&plan, &inputs),
+        "caller inputs must exclude continuation wires",
+    );
+    Ok(())
+}
+
+#[test]
+fn grouped_result_skips_opaque_string_without_resolving_child() -> Result<()> {
+    let mut plan: Plan = serde_json::from_slice(include_bytes!(
+        "../../../tests/fixtures/contract-caller/321/ForwardingCaller.forward.impact.json"
+    ))?;
+    let mut site = plan.continuations.remove(0);
+    site.layout.result_group = Some("receipt".into());
+    site.layout.returns.push(Field {
+        name: "message".into(),
+        ty: "OpaqueString".into(),
+        nominal: None,
+    });
+    site.wires.push("message_wire".into());
+    site.interface_digest = crate::artifacts::digest(&serde_json::to_vec(&site.layout)?);
+    plan.circuit.inputs.push(crate::Input {
+        name: "message_wire".into(),
+        ty: "OpaqueString".into(),
+        visibility: "private".into(),
+    });
+    let inputs = BTreeMap::from([
+        ("target".into(), bytes32(HashOutput([22; 32]))),
+        ("enabled".into(), json!(false)),
+        ("amount".into(), json!("7")),
+    ]);
+    site.validate(&plan, &inputs)?;
+    let data = create_state(&plan, &BTreeMap::from([("marker".into(), json!("0"))]))?;
+    let mut cursor = PreparationCursor::from_context(
+        &plan,
+        &inputs,
+        QueryContext::new(data, ContractAddress(HashOutput([21; 32]))),
+        &INITIAL_PARAMETERS,
+        true,
+    )?;
+    while !claims(&plan.operations[cursor.next_operation]) {
+        assert!(matches!(cursor.step()?, PreparationStep::Operation { .. }));
+    }
+    let (additions, child) = resume_site(&site, &cursor.env, |_| -> Result<()> {
+        panic!("resolved skipped child")
+    })?;
+    assert!(child.is_none());
+    cursor.supply_inputs(&additions.0)?;
+    assert_eq!(
+        cursor.env["message_wire"],
+        Value::OpaqueString(String::new())
+    );
+    assert_eq!(
+        finish_preparation(cursor)?.returns_json()["result"],
+        json!("0")
+    );
+    Ok(())
+}
