@@ -325,6 +325,8 @@ def fieldOf (steps : List Step) (Γ : Symbols) (g : Operand) (e : Expr .native) 
       | 0 => return ⟨hi, Bool.false⟩
       | 1 => return ⟨lo, Bool.false⟩
       | _ => none
+    | .letE (source := source) _ value (.native 0) =>
+      if source = .bytes 0 ∧ emptyLiteral value then some (lit 0) else none
     | _ => none
 
 def carried (steps : List Step) (Γ : Symbols) (g : Operand) :
@@ -456,6 +458,14 @@ private theorem whileOn_sound (modulus : ctx.modulus = Field.modulus)
       (.inl rows)
     exact ⟨v, value, is⟩
 
+private theorem empty_value {ty : Ty} {e : Expr ty} (none_ : ty = .bytes 0)
+    (literal : emptyLiteral e = Bool.true) : ∃ v, e.eval ctx env = .ok v := by
+  cases e <;> try contradiction
+  rename_i values
+  cases List.isEmpty_iff.mp literal
+  cases none_
+  exact ⟨[], by simp [Expr.eval, Pure.pure, Except.pure]⟩
+
 /-- One limb of a located value is one of its two wires. -/
 private theorem limb_sound (modulus : ctx.modulus = Field.modulus)
     (rows : ∀ step ∈ steps, Holds ctx hash w step) {value : Expr (.bytes 32)} {v : List Nat}
@@ -506,17 +516,26 @@ private theorem fieldOf_sound (modulus : ctx.modulus = Field.modulus)
     cases found
     exact partOf_sound modulus rows bound located
   · split at found <;> try contradiction
-    rename_i value index
-    obtain ⟨rep, located, found⟩ := Option.bind_eq_some_iff.mp found
-    cases rep <;> try contradiction
-    rename_i hi lo
-    obtain ⟨v, known, is⟩ := whileOn_sound modulus rows active bound located
-    dsimp only at found
-    split at found <;> cases found
-    · obtain ⟨n, part, wired⟩ := limb_sound modulus rows known is (.inl ⟨rfl, rfl⟩)
-      exact ⟨n, part, wired, by simp [Part.Fine]⟩
-    · obtain ⟨n, part, wired⟩ := limb_sound modulus rows known is (.inr ⟨rfl, rfl⟩)
-      exact ⟨n, part, wired, by simp [Part.Fine]⟩
+    · rename_i value index
+      obtain ⟨rep, located, found⟩ := Option.bind_eq_some_iff.mp found
+      cases rep <;> try contradiction
+      rename_i hi lo
+      obtain ⟨v, known, is⟩ := whileOn_sound modulus rows active bound located
+      dsimp only at found
+      split at found <;> cases found
+      · obtain ⟨n, part, wired⟩ := limb_sound modulus rows known is (.inl ⟨rfl, rfl⟩)
+        exact ⟨n, part, wired, by simp [Part.Fine]⟩
+      · obtain ⟨n, part, wired⟩ := limb_sound modulus rows known is (.inr ⟨rfl, rfl⟩)
+        exact ⟨n, part, wired, by simp [Part.Fine]⟩
+    · rename_i value _
+      rw [Option.ite_none_right_eq_some] at found
+      obtain ⟨⟨none_, literal⟩, found⟩ := found
+      cases found
+      obtain ⟨v, known⟩ := empty_value (ctx := ctx) (env := env) none_ literal
+      have positive : 0 < ctx.modulus := by rw [modulus]; decide
+      refine ⟨0, ?_, rfl, by simp [Part.Fine]⟩
+      rw [Expr.eval, ok_bind known, Expr.eval]
+      simp [positive, Pure.pure, Except.pure]
 
 private theorem carried_sound (modulus : ctx.modulus = Field.modulus)
     (rows : ∀ step ∈ steps, Holds ctx hash w step) (bound : Bound ctx w Γ env) {g : Operand}
