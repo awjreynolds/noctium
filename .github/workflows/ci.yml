@@ -378,7 +378,7 @@ jobs:
           lint: false
           use-mathlib-cache: false
           use-github-cache: false
-      - name: Check the installed Linux Lean toolchain layout
+      - name: Check Linux Lean toolchain layout
         if: runner.os == 'Linux'
         run: |
           python3 - <<'PY'
@@ -395,7 +395,7 @@ jobs:
           PY
       - name: Check how a bundle names its compiler
         run: python3 -B tests/test_compiler_identity.py
-      - name: Check that two proof programs build the library modules they import
+      - name: Check library build dependencies
         run: python3 -B tests/test_library_builds.py
       - name: Restore Lake compiler snapshot
         id: compiler-cache
@@ -417,7 +417,7 @@ jobs:
           LAKE_RESTORE_ARTIFACTS: 'true'
         run: |
           lake build -o "$RUNNER_TEMP/noctium-compiler-outputs.jsonl" \
-            noctium Noctium.Compiler Noctium.Foreign Noctium.Claim Noctium.Verification.RangeDedup Noctium.Witness.HostCasCorrelation
+            noctium Noctium.Compiler Noctium.Foreign Noctium.Claim Noctium.Verification.RangeDedup Noctium.Witness.HostCasCorrelation Noctium.Semantics.ValueExpressions
       - name: Stage Lake compiler snapshot
         if: steps.compiler-cache.outputs.cache-hit != 'true'
         env:

@@ -3,6 +3,7 @@ from contextlib import redirect_stderr
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import tempfile
@@ -13,6 +14,27 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPOSITIONS = runpy.run_path(str(ROOT / "scripts/check-compositions.py"))["derive"]
 ESCROW = runpy.run_path(
     str(ROOT / "scripts/proofs/replay-eligibility-escrow-source-audit.py"))["export"]
+
+
+class EncodingBuildTests(unittest.TestCase):
+    def test_composite_imports_built_before_encoding(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text().replace("\\\n", " ")
+        steps = workflow.split("name: Build the POC compiler", 1)[1].split(
+            "lake env lean --run tests/CompositeValues.lean", 1)[0]
+        targets = re.findall(r"lake build (.*)", steps)
+        pending = ["NoctiumMain" if word == "noctium" else word
+                   for line in targets for word in line.split() if word.startswith(("Noctium", "noctium"))]
+        built = set()
+
+        def imports(path):
+            return re.findall(r"^(?:public )?import (Noctium[\w.]*)", path.read_text(), re.M)
+
+        while pending:
+            name = pending.pop()
+            if name not in built:
+                built.add(name)
+                pending.extend(imports(ROOT / (name.replace(".", "/") + ".lean")))
+        self.assertEqual(set(imports(ROOT / "tests/CompositeValues.lean")) - built, set())
 
 
 class LibraryBuildTests(unittest.TestCase):
