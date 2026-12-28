@@ -215,32 +215,10 @@ impl Session {
 }
 
 impl Session {
-    pub(crate) fn completed_native_inputs(
+    fn reserve_input_maps(
         &self,
-        actual_relation: &Json,
-    ) -> Result<CompletedInputMap> {
-        ensure!(
-            matches!(self.phase, Phase::Complete(_))
-                && self.plan.schema_version == 2
-                && self.plan.mode.as_deref() == Some("native")
-                && !self.runtime_consumed,
-            "native witness inputs require a completed bound execution"
-        );
-        ensure!(
-            self.plan.native_relation.as_ref() == Some(actual_relation),
-            "native witness relation mismatch"
-        );
-        ensure!(
-            self.bound_call_cursor == self.plan.bound_calls.len()
-                && (self.guarded_native_binding()
-                    || self.witness_records.len() == self.plan.bound_calls.len()),
-            "native witness call sequence is incomplete"
-        );
-        let binding = self
-            .plan
-            .binding
-            .as_ref()
-            .ok_or_else(|| anyhow!("missing native witness binding"))?;
+        binding: &Json,
+    ) -> Result<(AggregateReservation, AggregateReservation)> {
         let input_descriptors = list(binding, "circuitInputs")?;
         let mut output_bytes = 0usize;
         for input in input_descriptors {
@@ -266,6 +244,39 @@ impl Session {
         let transient_reservation =
             AggregateReservation::new(&self.aggregate_budget, transient_charge)?;
         let retained_reservation = AggregateReservation::new(&self.aggregate_budget, output_bytes)?;
+        Ok((transient_reservation, retained_reservation))
+    }
+    fn validate_completed_relation(&self, actual_relation: &Json) -> Result<()> {
+        ensure!(
+            matches!(self.phase, Phase::Complete(_))
+                && self.plan.schema_version == 2
+                && self.plan.mode.as_deref() == Some("native")
+                && !self.runtime_consumed,
+            "native witness inputs require a completed bound execution"
+        );
+        ensure!(
+            self.plan.native_relation.as_ref() == Some(actual_relation),
+            "native witness relation mismatch"
+        );
+        ensure!(
+            self.bound_call_cursor == self.plan.bound_calls.len()
+                && (self.guarded_native_binding()
+                    || self.witness_records.len() == self.plan.bound_calls.len()),
+            "native witness call sequence is incomplete"
+        );
+        Ok(())
+    }
+    pub(crate) fn completed_native_inputs(
+        &self,
+        actual_relation: &Json,
+    ) -> Result<CompletedInputMap> {
+        self.validate_completed_relation(actual_relation)?;
+        let binding = self
+            .plan
+            .binding
+            .as_ref()
+            .ok_or_else(|| anyhow!("missing native witness binding"))?;
+        let (transient_reservation, retained_reservation) = self.reserve_input_maps(binding)?;
         let circuit_input_types = &self.plan.native_input_types;
         let mut circuit_values = self.native_source_values(binding)?;
         let guarded_binding = self.guarded_native_binding();

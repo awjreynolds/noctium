@@ -114,6 +114,94 @@ pub(crate) fn inactive_read_value(ty: &str) -> Result<Value> {
         ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::zero(ty)?),
     })
 }
+fn input_opaque_bytes(json: &Json) -> Result<Value> {
+    let object = json
+        .as_object()
+        .ok_or_else(|| anyhow!("expected opaque byte object"))?;
+    ensure!(
+        object.len() == 2 && object.get("kind").and_then(Json::as_str) == Some("opaqueBytes"),
+        "invalid opaque byte object"
+    );
+    let values = object
+        .get("values")
+        .and_then(Json::as_array)
+        .ok_or_else(|| anyhow!("expected opaque byte array"))?;
+    ensure!(
+        values.len() <= scalars::MAX_OPAQUE_BYTES_LENGTH,
+        "opaque byte value exceeds native limit"
+    );
+    let bytes = values
+        .iter()
+        .map(|value| {
+            value
+                .as_u64()
+                .and_then(|value| u8::try_from(value).ok())
+                .ok_or_else(|| anyhow!("expected canonical opaque byte integer"))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let value = Value::OpaqueBytes(bytes);
+    value.validate()?;
+    Ok(value)
+}
+
+fn input_opaque_string(json: &Json) -> Result<Value> {
+    let object = json
+        .as_object()
+        .ok_or_else(|| anyhow!("expected opaque string object"))?;
+    ensure!(
+        object.len() == 2 && object.get("kind").and_then(Json::as_str) == Some("opaqueString"),
+        "invalid opaque string object"
+    );
+    let text = object
+        .get("value")
+        .and_then(Json::as_str)
+        .ok_or_else(|| anyhow!("expected opaque UTF-8 string value"))?;
+    ensure!(
+        text.len() <= scalars::MAX_OPAQUE_STRING_LENGTH,
+        "opaque string exceeds byte limit"
+    );
+    let value = Value::OpaqueString(text.to_owned());
+    value.validate()?;
+    Ok(value)
+}
+
+fn input_jubjub_point(json: &Json) -> Result<Value> {
+    let object = json
+        .as_object()
+        .ok_or_else(|| anyhow!("expected JubjubPoint object"))?;
+    ensure!(
+        object.len() == 3 && object.get("kind").and_then(Json::as_str) == Some("jubjubPoint"),
+        "invalid JubjubPoint object"
+    );
+    let x = canonical_field(
+        object
+            .get("x")
+            .and_then(Json::as_str)
+            .ok_or_else(|| anyhow!("JubjubPoint requires canonical x coordinate"))?,
+    )?;
+    let y = canonical_field(
+        object
+            .get("y")
+            .and_then(Json::as_str)
+            .ok_or_else(|| anyhow!("JubjubPoint requires canonical y coordinate"))?,
+    )?;
+    Ok(Value::JubjubPoint(jubjub::point(x, y)?))
+}
+
+fn input_jubjub_scalar(json: &Json) -> Result<Value> {
+    let object = json
+        .as_object()
+        .ok_or_else(|| anyhow!("expected JubjubScalar object"))?;
+    ensure!(
+        object.len() == 2 && object.get("kind").and_then(Json::as_str) == Some("jubjubScalar"),
+        "invalid JubjubScalar object"
+    );
+    let value = object
+        .get("value")
+        .and_then(Json::as_str)
+        .ok_or_else(|| anyhow!("JubjubScalar requires canonical decimal value"))?;
+    Ok(Value::JubjubScalar(jubjub::scalar(value)?))
+}
 pub(crate) fn input_value(ty: &str, json: &Json) -> Result<Value> {
     match ScalarType::parse(ty)? {
         ScalarType::Native => Ok(Value::Native(canonical_field(
@@ -159,95 +247,10 @@ pub(crate) fn input_value(ty: &str, json: &Json) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Ok(Value::Bytes(bytes))
         }
-        ScalarType::OpaqueBytes => {
-            let object = json
-                .as_object()
-                .ok_or_else(|| anyhow!("expected opaque byte object"))?;
-            ensure!(
-                object.len() == 2
-                    && object.get("kind").and_then(Json::as_str) == Some("opaqueBytes"),
-                "invalid opaque byte object"
-            );
-            let values = object
-                .get("values")
-                .and_then(Json::as_array)
-                .ok_or_else(|| anyhow!("expected opaque byte array"))?;
-            ensure!(
-                values.len() <= scalars::MAX_OPAQUE_BYTES_LENGTH,
-                "opaque byte value exceeds native limit"
-            );
-            let bytes = values
-                .iter()
-                .map(|value| {
-                    value
-                        .as_u64()
-                        .and_then(|value| u8::try_from(value).ok())
-                        .ok_or_else(|| anyhow!("expected canonical opaque byte integer"))
-                })
-                .collect::<Result<Vec<_>>>()?;
-            let value = Value::OpaqueBytes(bytes);
-            value.validate()?;
-            Ok(value)
-        }
-        ScalarType::OpaqueString => {
-            let object = json
-                .as_object()
-                .ok_or_else(|| anyhow!("expected opaque string object"))?;
-            ensure!(
-                object.len() == 2
-                    && object.get("kind").and_then(Json::as_str) == Some("opaqueString"),
-                "invalid opaque string object"
-            );
-            let text = object
-                .get("value")
-                .and_then(Json::as_str)
-                .ok_or_else(|| anyhow!("expected opaque UTF-8 string value"))?;
-            ensure!(
-                text.len() <= scalars::MAX_OPAQUE_STRING_LENGTH,
-                "opaque string exceeds byte limit"
-            );
-            let value = Value::OpaqueString(text.to_owned());
-            value.validate()?;
-            Ok(value)
-        }
-        ScalarType::JubjubScalar => {
-            let object = json
-                .as_object()
-                .ok_or_else(|| anyhow!("expected JubjubScalar object"))?;
-            ensure!(
-                object.len() == 2
-                    && object.get("kind").and_then(Json::as_str) == Some("jubjubScalar"),
-                "invalid JubjubScalar object"
-            );
-            let value = object
-                .get("value")
-                .and_then(Json::as_str)
-                .ok_or_else(|| anyhow!("JubjubScalar requires canonical decimal value"))?;
-            Ok(Value::JubjubScalar(jubjub::scalar(value)?))
-        }
-        ScalarType::JubjubPoint => {
-            let object = json
-                .as_object()
-                .ok_or_else(|| anyhow!("expected JubjubPoint object"))?;
-            ensure!(
-                object.len() == 3
-                    && object.get("kind").and_then(Json::as_str) == Some("jubjubPoint"),
-                "invalid JubjubPoint object"
-            );
-            let x = canonical_field(
-                object
-                    .get("x")
-                    .and_then(Json::as_str)
-                    .ok_or_else(|| anyhow!("JubjubPoint requires canonical x coordinate"))?,
-            )?;
-            let y = canonical_field(
-                object
-                    .get("y")
-                    .and_then(Json::as_str)
-                    .ok_or_else(|| anyhow!("JubjubPoint requires canonical y coordinate"))?,
-            )?;
-            Ok(Value::JubjubPoint(jubjub::point(x, y)?))
-        }
+        ScalarType::OpaqueBytes => input_opaque_bytes(json),
+        ScalarType::OpaqueString => input_opaque_string(json),
+        ScalarType::JubjubScalar => input_jubjub_scalar(json),
+        ScalarType::JubjubPoint => input_jubjub_point(json),
         ScalarType::Foreign(ty) => {
             let object = json
                 .as_object()

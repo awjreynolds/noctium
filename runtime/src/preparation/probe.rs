@@ -48,6 +48,51 @@ fn probe_paths<'a>(
     )
 }
 
+struct InputProbe<'a> {
+    plan: &'a Plan,
+    env: &'a Environment,
+    deferred_outputs: &'a BTreeMap<String, Vec<Input>>,
+}
+impl InputProbe<'_> {
+    fn expression(&self, expr: &Expr) -> Result<Option<Input>> {
+        probe_expression(expr, self.plan, self.env, self.deferred_outputs)
+    }
+    fn expressions<'a>(&self, exprs: impl IntoIterator<Item = &'a Expr>) -> Result<Option<Input>> {
+        probe_expressions(exprs, self.plan, self.env, self.deferred_outputs)
+    }
+    fn path_then<'a>(
+        &self,
+        keys: &'a [PathPart],
+        values: impl IntoIterator<Item = &'a Expr>,
+    ) -> Result<Option<Input>> {
+        self.expressions(keys.iter().map(|part| &part.expression).chain(values))
+    }
+    fn adjustment(
+        &self,
+        amount: &ImmediateAmount,
+        previous_index: Option<&(u32, Vec<AlignedValue>)>,
+    ) -> Result<Option<Input>> {
+        match amount {
+            ImmediateAmount::Literal(_) => Ok(None),
+            ImmediateAmount::Expression(expression) => {
+                validate_counter_adjustment_path(self.plan, previous_index)?;
+                self.expression(expression)
+            }
+        }
+    }
+    fn balance(
+        &self,
+        color: &Expr,
+        is_unshielded: &Expr,
+        comparison: Option<&BalanceComparison>,
+    ) -> Result<Option<Input>> {
+        self.expressions(
+            [color, is_unshielded]
+                .into_iter()
+                .chain(comparison.map(BalanceComparison::limit)),
+        )
+    }
+}
 pub(super) fn probe_instruction(
     instruction: &Instruction,
     plan: &Plan,
@@ -55,162 +100,60 @@ pub(super) fn probe_instruction(
     deferred_outputs: &BTreeMap<String, Vec<Input>>,
     previous_index: Option<&(u32, Vec<AlignedValue>)>,
 ) -> Result<Option<Input>> {
-    match instruction {
+    let probe = InputProbe {
+        plan,
+        env,
+        deferred_outputs,
+    };
+    macro_rules! probe_operands {
+        ([$($variant:ident { $($operand:ident),+ },)+] $($pattern:pat => $result:expr,)*) => {
+            match instruction {
+                $(Instruction::$variant { $($operand),+, .. } => probe.expressions([$($operand),+]),)+
+                $($pattern => $result,)*
+            }
+        };
+    }
+    probe_operands! { [
+        ClaimContractCall { address, entry_point_hash, commitment },
+        SpendShieldedInput { nonce, color, amount, nullifier },
+        ClaimShielded { digest },
+        MintShielded { domain, amount },
+        MintUnshielded { domain, amount },
+        IncUnshieldedOutputs { color, amount, is_unshielded },
+        IncUnshieldedInputs { color, amount, is_unshielded },
+        ClaimUnshieldedCoinSpend { color, amount, is_unshielded, is_contract, recipient },
+        ReceiveShielded { nonce, color, amount, commitment },
+        OutputShielded { nonce, color, amount, is_contract, recipient, commitment },
+        ]
         Instruction::Guarded { .. } => bail!("nested guarded native operation is unsupported"),
         Instruction::Index { key, .. } => key
             .as_ref()
-            .map(|key| probe_expression(&key.expression, plan, env, deferred_outputs))
+            .map(|key| probe.expression(&key.expression))
             .transpose()
             .map(Option::flatten),
         Instruction::IndexPath { keys, .. }
         | Instruction::ListPopFront { keys, .. }
         | Instruction::MapRemove { keys, .. }
-        | Instruction::ListReset { keys, .. } => probe_paths(keys, plan, env, deferred_outputs),
-        Instruction::ListLength { keys, .. } | Instruction::ListHead { keys, .. } => {
-            probe_paths(keys, plan, env, deferred_outputs)
-        }
-        Instruction::MapSize { keys, .. } | Instruction::MapIsEmpty { keys, .. } => {
-            probe_paths(keys, plan, env, deferred_outputs)
-        }
-        Instruction::MerkleTreeIsFull { keys, .. }
+        | Instruction::ListReset { keys, .. }
+        | Instruction::ListLength { keys, .. }
+        | Instruction::ListHead { keys, .. }
+        | Instruction::MapSize { keys, .. }
+        | Instruction::MapIsEmpty { keys, .. }
+        | Instruction::MerkleTreeIsFull { keys, .. }
         | Instruction::MerkleTreeReset { keys, .. }
         | Instruction::MerkleTreeResetHistory { keys, .. } => {
             probe_paths(keys, plan, env, deferred_outputs)
-        }
+        },
         Instruction::MerkleTreeInsertHash { keys, hash, .. }
-        | Instruction::MerkleTreeCheckRoot {
-            keys,
-            expected: hash,
-            ..
-        } => probe_expressions(
-            keys.iter().map(|part| &part.expression).chain([hash]),
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::MerkleTreeInsertHashIndex {
-            keys, hash, index, ..
-        } => probe_expressions(
-            keys.iter()
-                .map(|part| &part.expression)
-                .chain([hash, index]),
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::ListPushFront {
-            keys, expressions, ..
-        } => {
-            if let Some(input) = probe_paths(keys, plan, env, deferred_outputs)? {
-                Ok(Some(input))
-            } else {
-                probe_expressions(expressions, plan, env, deferred_outputs)
-            }
-        }
-        Instruction::Push { expression, .. } => {
-            probe_expression(expression, plan, env, deferred_outputs)
-        }
-        Instruction::PushFields { expressions, .. } => {
-            probe_expressions(expressions, plan, env, deferred_outputs)
-        }
-        Instruction::MapRemoveRecord {
-            keys, expressions, ..
-        } => probe_expressions(
-            keys.iter()
-                .map(|part| &part.expression)
-                .chain(expressions.iter()),
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::IndexRecordPath {
-            expressions, keys, ..
-        } => probe_expressions(
-            keys.iter()
-                .map(|part| &part.expression)
-                .chain(expressions.iter()),
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::ClaimContractCall {
-            address,
-            entry_point_hash,
-            commitment,
-        } => probe_expressions(
-            [address, entry_point_hash, commitment],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::SpendShieldedInput {
-            nonce,
-            color,
-            amount,
-            nullifier,
-            ..
-        } => probe_expressions(
-            [nonce, color, amount, nullifier],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::ClaimShielded { digest, .. } => {
-            probe_expression(digest, plan, env, deferred_outputs)
-        }
-        Instruction::MintShielded { domain, amount }
-        | Instruction::MintUnshielded { domain, amount } => {
-            probe_expressions([domain, amount], plan, env, deferred_outputs)
-        }
-        Instruction::IncUnshieldedOutputs {
-            color,
-            amount,
-            is_unshielded,
-        }
-        | Instruction::IncUnshieldedInputs {
-            color,
-            amount,
-            is_unshielded,
-        } => probe_expressions([color, amount, is_unshielded], plan, env, deferred_outputs),
-        Instruction::ClaimUnshieldedCoinSpend {
-            color,
-            amount,
-            is_unshielded,
-            is_contract,
-            recipient,
-        } => probe_expressions(
-            [color, amount, is_unshielded, is_contract, recipient],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::ReceiveShielded {
-            nonce,
-            color,
-            amount,
-            commitment,
-        } => probe_expressions(
-            [nonce, color, amount, commitment],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::OutputShielded {
-            nonce,
-            color,
-            amount,
-            is_contract,
-            recipient,
-            commitment,
-        } => probe_expressions(
-            [nonce, color, amount, is_contract, recipient, commitment],
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::RequireContractCaller { address } => {
-            probe_expression(address, plan, env, deferred_outputs)
-        }
+        | Instruction::MerkleTreeCheckRoot { keys, expected: hash, .. } => probe.path_then(keys, [hash]),
+        Instruction::MerkleTreeInsertHashIndex { keys, hash, index, .. } =>
+            probe.path_then(keys, [hash, index]),
+        Instruction::ListPushFront { keys, expressions, .. }
+        | Instruction::MapRemoveRecord { keys, expressions, .. }
+        | Instruction::IndexRecordPath { expressions, keys, .. } => probe.path_then(keys, expressions),
+        Instruction::Push { expression, .. } => probe.expression(expression),
+        Instruction::PushFields { expressions, .. } => probe.expressions(expressions),
+        Instruction::RequireContractCaller { address } => probe.expression(address),
         Instruction::ReadCaller { .. } => Ok(None),
         Instruction::ReadContractAddress { .. } => Ok(None),
         Instruction::ReadTokenBalance {
@@ -218,24 +161,13 @@ pub(super) fn probe_instruction(
             is_unshielded,
             comparison,
             ..
-        } => probe_expressions(
-            std::iter::once(color)
-                .chain(std::iter::once(is_unshielded))
-                .chain(comparison.iter().map(BalanceComparison::limit)),
-            plan,
-            env,
-            deferred_outputs,
-        ),
+        } => probe.balance(color, is_unshielded, comparison.as_ref()),
         Instruction::EmitEvent { tag, payload } => {
             event_payload_length(*tag)?;
-            probe_expression(payload, plan, env, deferred_outputs)
-        }
-        Instruction::BlockTimeCompare { deadline, .. } => {
-            probe_expression(deadline, plan, env, deferred_outputs)
-        }
-        Instruction::NumberedInsert { key, .. } => {
-            probe_expression(&key.expression, plan, env, deferred_outputs)
-        }
+            probe.expression(payload)
+        },
+        Instruction::BlockTimeCompare { deadline, .. } => probe.expression(deadline),
+        Instruction::NumberedInsert { key, .. } => probe.expression(&key.expression),
         Instruction::CounterRaiseTo {
             keys, threshold, ..
         }
@@ -244,21 +176,10 @@ pub(super) fn probe_instruction(
         }
         | Instruction::CounterLessThan {
             keys, threshold, ..
-        } => probe_expressions(
-            keys.iter().map(|part| &part.expression).chain([threshold]),
-            plan,
-            env,
-            deferred_outputs,
-        ),
-        Instruction::AddImmediate { amount } | Instruction::SubImmediate { amount } => match amount
-        {
-            ImmediateAmount::Literal(_) => Ok(None),
-            ImmediateAmount::Expression(expression) => {
-                validate_counter_adjustment_path(plan, previous_index)?;
-                probe_expression(expression, plan, env, deferred_outputs)
-            }
+        } => probe.path_then(keys, [threshold]),
+        Instruction::AddImmediate { amount } | Instruction::SubImmediate { amount } => {
+            probe.adjustment(amount, previous_index)
         },
-        // Read expressions bind values produced by the state read itself.
         Instruction::Popeq { .. }
         | Instruction::PopeqFields { .. }
         | Instruction::Dup

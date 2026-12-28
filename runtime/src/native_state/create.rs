@@ -19,7 +19,7 @@ use serde_json::Value as Json;
 use std::collections::BTreeMap;
 use storage::arena::Sp;
 
-pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
+fn validate_initial_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<()> {
     validate_opaque_bytes_codec(plan)?;
     ensure!(
         plan.state.len() <= MAX_FIELDS,
@@ -33,6 +33,10 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
         config.len() == plan.state.len(),
         "initial state schema mismatch"
     );
+    Ok(())
+}
+pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
+    validate_initial_state(plan, config)?;
     let mut values = Vec::new();
     for d in &plan.state {
         let value = config
