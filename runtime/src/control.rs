@@ -1,8 +1,11 @@
 //! Version 1 plans use host policy. Version 2 plans bind typed source execution to retained artifacts.
 //! This interpreter enforces source disclosure and control checks. Native proof verification remains in the proof module.
 mod assertion;
+mod budget;
+mod descriptor;
 mod limits;
 mod response;
+mod target;
 mod types;
 mod value_wire;
 
@@ -10,6 +13,17 @@ use crate::host::private_json::wipe_json;
 use crate::{ScalarType, Value, canonical_field, host, input_value, max_uint, scalars, witness};
 use anyhow::{Result, anyhow, bail, ensure};
 use assertion::{AuthoredAssertionFailure, assertion_shape};
+pub use budget::AccountedJson;
+use budget::{
+    AGGREGATE_MATERIALIZATION_ENTRY_OVERHEAD, AggregateBudget, AggregatePayload,
+    MAX_COMPLETED_INPUT_BYTES, MAX_SESSION_AGGREGATE_BYTES, aggregate_json_charge,
+    json_map_materialization_charge,
+};
+pub(crate) use budget::{AggregateReservation, CompletedInputMap};
+use descriptor::{
+    canonical_index, canonical_u64, field, host_identifier, host_key, list, name, raw_preflight,
+    shape, text,
+};
 use limits::{MAX_ARGUMENTS, MAX_DEPTH, MAX_FUNCTIONS, MAX_NODES, MAX_WITNESSES};
 pub use limits::{MAX_BYTES, MAX_STEPS};
 pub use response::{Response, TypedProviderError, TypedResponse};
@@ -17,9 +31,10 @@ use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+pub(crate) use target::AuthenticatedNativeTarget;
+pub use target::InvocationTarget;
 use types::{
     Type, byte_scalar_type, join, parse_type, scalar_type, subtype, supported_ledger_field_type,
     supported_ledger_read_type, validate_private_type,
@@ -27,45 +42,7 @@ use types::{
 pub use value_wire::contract_value_wire;
 use zeroize::Zeroize;
 
-const MAX_AGGREGATE_JSON_NODES: usize = 65_536;
-const MAX_AGGREGATE_VALUE_BYTES: usize = 2 * MAX_BYTES;
-const MAX_SESSION_AGGREGATE_BYTES: usize = 4 * MAX_BYTES;
-const MAX_COMPLETED_INPUT_BYTES: usize = MAX_BYTES;
-const AGGREGATE_MATERIALIZATION_ENTRY_OVERHEAD: usize = 256;
 static NEXT_TYPED_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
-
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InvocationTarget {
-    pub contract_address: String,
-    pub entrypoint: String,
-}
-pub(crate) struct AuthenticatedNativeTarget {
-    pub context_id: u64,
-    pub contract_address: String,
-    pub entrypoint: String,
-    pub control_plan: Json,
-    pub control_plan_bytes: Vec<u8>,
-    pub binding_bytes: Vec<u8>,
-    pub relation: Json,
-}
-impl InvocationTarget {
-    fn validate(&self) -> Result<()> {
-        ensure!(
-            self.contract_address.len() == 64
-                && self
-                    .contract_address
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
-            "invalid invocation contract address"
-        );
-        ensure!(
-            host_identifier(&self.entrypoint),
-            "invalid invocation entrypoint"
-        );
-        Ok(())
-    }
-}
 
 impl Type {
     fn coerce(&self, mut value: Tracked) -> Result<Tracked> {
@@ -1106,62 +1083,6 @@ fn evaluate_operation(
         "control operation result type"
     );
     Ok(value)
-}
-fn text<'a>(v: &'a Json, key: &str) -> Result<&'a str> {
-    v.get(key)
-        .and_then(Json::as_str)
-        .ok_or_else(|| anyhow!("invalid control descriptor"))
-}
-fn field<'a>(v: &'a Json, key: &str) -> Result<&'a Json> {
-    v.get(key)
-        .ok_or_else(|| anyhow!("invalid control descriptor"))
-}
-fn list<'a>(v: &'a Json, key: &str) -> Result<&'a Vec<Json>> {
-    field(v, key)?
-        .as_array()
-        .ok_or_else(|| anyhow!("invalid control descriptor"))
-}
-fn shape(v: &Json, required: &[&str], span: bool) -> Result<()> {
-    let object = v
-        .as_object()
-        .ok_or_else(|| anyhow!("invalid control descriptor"))?;
-    ensure!(
-        required.iter().all(|k| object.contains_key(*k))
-            && object
-                .keys()
-                .all(|k| required.contains(&k.as_str()) || (span && k == "span")),
-        "invalid control fields"
-    );
-    if let Some(s) = object.get("span") {
-        ensure!(s.is_object(), "invalid control span");
-    }
-    Ok(())
-}
-fn name(value: &str) -> Result<String> {
-    ensure!(
-        !value.is_empty() && value.len() <= 1024 && !value.chars().any(char::is_control),
-        "invalid control identifier"
-    );
-    Ok(value.into())
-}
-fn host_identifier(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_-.:".contains(&b))
-}
-fn host_key(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_-/.:".contains(&b))
-        && !value.starts_with('/')
-        && !value.ends_with('/')
-        && value
-            .split('/')
-            .all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
 #[derive(Clone)]
@@ -2534,26 +2455,6 @@ fn parse_parameters(v: &Json, registry: &witness::Registry) -> Result<Vec<(Strin
         })
         .collect()
 }
-fn canonical_index(text: &str) -> Result<usize> {
-    ensure!(
-        !text.is_empty()
-            && text.bytes().all(|byte| byte.is_ascii_digit())
-            && (text == "0" || !text.starts_with('0')),
-        "noncanonical control index"
-    );
-    text.parse::<usize>()
-        .map_err(|_| anyhow!("control index out of range"))
-}
-fn canonical_u64(text: &str) -> Result<u64> {
-    ensure!(
-        !text.is_empty()
-            && text.bytes().all(|byte| byte.is_ascii_digit())
-            && (text == "0" || !text.starts_with('0')),
-        "noncanonical control request id"
-    );
-    text.parse::<u64>()
-        .map_err(|_| anyhow!("control request id out of range"))
-}
 fn witness_signature(v: &Json, registry: &witness::Registry) -> Result<witness::WitnessSignature> {
     shape(
         v,
@@ -2632,41 +2533,6 @@ fn witness_signature(v: &Json, registry: &witness::Registry) -> Result<witness::
         parameters,
         result_type,
     })
-}
-fn raw_preflight(value: &Json) -> Result<()> {
-    let mut work = vec![(value, 0usize)];
-    let mut nodes = 0usize;
-    let mut string_bytes = 0usize;
-    while let Some((value, depth)) = work.pop() {
-        nodes += 1;
-        ensure!(
-            nodes <= 131072 && depth <= 256,
-            "control JSON resource limit"
-        );
-        match value {
-            Json::Array(values) => {
-                ensure!(
-                    work.len() + values.len() <= 131072,
-                    "control JSON resource limit"
-                );
-                work.extend(values.iter().map(|v| (v, depth + 1)));
-            }
-            Json::Object(values) => {
-                ensure!(
-                    work.len() + values.len() <= 131072,
-                    "control JSON resource limit"
-                );
-                for (key, value) in values {
-                    string_bytes = string_bytes.saturating_add(key.len());
-                    work.push((value, depth + 1));
-                }
-            }
-            Json::String(s) => string_bytes = string_bytes.saturating_add(s.len()),
-            _ => {}
-        }
-        ensure!(string_bytes <= MAX_BYTES, "control JSON byte limit");
-    }
-    Ok(())
 }
 
 fn matching_native_input_type(declared: &str, semantic: &str) -> bool {
@@ -4841,269 +4707,6 @@ struct Tracked {
 struct AggregateValue {
     token: String,
     payload: Arc<AggregatePayload>,
-}
-struct AggregatePayload {
-    value: Json,
-    budget: Arc<AggregateBudget>,
-    charge: usize,
-}
-struct AggregateBudget {
-    used: AtomicUsize,
-    limit: usize,
-    per_value_limit: usize,
-    node_limit: usize,
-}
-impl AggregateBudget {
-    fn new(limit: usize) -> Arc<Self> {
-        Self::with_limits(limit, MAX_AGGREGATE_VALUE_BYTES, MAX_AGGREGATE_JSON_NODES)
-    }
-    fn with_limits(limit: usize, per_value_limit: usize, node_limit: usize) -> Arc<Self> {
-        Arc::new(Self {
-            used: AtomicUsize::new(0),
-            limit,
-            per_value_limit,
-            node_limit,
-        })
-    }
-    fn reserve(&self, amount: usize) -> Result<()> {
-        self.used
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |used| {
-                used.checked_add(amount)
-                    .filter(|total| *total <= self.limit)
-            })
-            .map(|_| ())
-            .map_err(|_| anyhow!("control aggregate value budget exceeded"))
-    }
-    fn release(&self, amount: usize) {
-        let previous = self.used.fetch_sub(amount, Ordering::AcqRel);
-        debug_assert!(previous >= amount);
-    }
-}
-pub(crate) struct AggregateReservation {
-    budget: Arc<AggregateBudget>,
-    charge: usize,
-}
-impl AggregateReservation {
-    fn new(budget: &Arc<AggregateBudget>, charge: usize) -> Result<Self> {
-        budget.reserve(charge)?;
-        Ok(Self {
-            budget: Arc::clone(budget),
-            charge,
-        })
-    }
-}
-impl Drop for AggregateReservation {
-    fn drop(&mut self) {
-        self.budget.release(self.charge);
-    }
-}
-/// JSON output that keeps its aggregate materialization charge until the value is dropped.
-pub struct AccountedJson {
-    value: Json,
-    reservations: Vec<AggregateReservation>,
-}
-impl std::fmt::Debug for AccountedJson {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_tuple("AccountedJson")
-            .field(&"[redacted]")
-            .finish()
-    }
-}
-impl AccountedJson {
-    pub(crate) fn new(value: Json, reservations: Vec<AggregateReservation>) -> Self {
-        Self {
-            value,
-            reservations,
-        }
-    }
-    pub fn as_json(&self) -> &Json {
-        &self.value
-    }
-    pub(crate) fn into_parts(mut self) -> (Json, Vec<AggregateReservation>) {
-        let value = std::mem::replace(&mut self.value, Json::Null);
-        let reservations = std::mem::take(&mut self.reservations);
-        (value, reservations)
-    }
-}
-impl Deref for AccountedJson {
-    type Target = Json;
-    fn deref(&self) -> &Self::Target {
-        &self.value
-    }
-}
-impl PartialEq for AccountedJson {
-    fn eq(&self, other: &Self) -> bool {
-        self.value == other.value
-    }
-}
-impl Drop for AccountedJson {
-    fn drop(&mut self) {
-        wipe_json(&mut self.value);
-    }
-}
-pub(crate) struct CompletedInputMap {
-    pub values: BTreeMap<String, Json>,
-    reservation: AggregateReservation,
-}
-impl CompletedInputMap {
-    pub(crate) fn try_clone_accounted(&self) -> Result<Self> {
-        let reservation =
-            AggregateReservation::new(&self.reservation.budget, self.reservation.charge)?;
-        Ok(Self {
-            values: self.values.clone(),
-            reservation,
-        })
-    }
-}
-impl Deref for CompletedInputMap {
-    type Target = BTreeMap<String, Json>;
-    fn deref(&self) -> &Self::Target {
-        &self.values
-    }
-}
-impl DerefMut for CompletedInputMap {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.values
-    }
-}
-impl PartialEq for CompletedInputMap {
-    fn eq(&self, other: &Self) -> bool {
-        self.values == other.values
-    }
-}
-impl Drop for CompletedInputMap {
-    fn drop(&mut self) {
-        for value in self.values.values_mut() {
-            wipe_json(value);
-        }
-    }
-}
-impl AggregatePayload {
-    fn from_borrowed(value: &Json, budget: &Arc<AggregateBudget>) -> Result<Arc<Self>> {
-        let charge = aggregate_json_charge(value, budget.node_limit, budget.per_value_limit)?;
-        budget.reserve(charge)?;
-        Ok(Arc::new(Self {
-            value: value.clone(),
-            budget: Arc::clone(budget),
-            charge,
-        }))
-    }
-    fn from_owned(mut value: Json, budget: &Arc<AggregateBudget>) -> Result<Arc<Self>> {
-        let charge = match aggregate_json_charge(&value, budget.node_limit, budget.per_value_limit)
-        {
-            Ok(charge) => charge,
-            Err(error) => {
-                wipe_json(&mut value);
-                return Err(error);
-            }
-        };
-        if charge > budget.per_value_limit {
-            wipe_json(&mut value);
-            bail!("control aggregate value limit exceeded");
-        }
-        if let Err(error) = budget.reserve(charge) {
-            wipe_json(&mut value);
-            return Err(error);
-        }
-        Ok(Arc::new(Self {
-            value,
-            budget: Arc::clone(budget),
-            charge,
-        }))
-    }
-}
-impl Drop for AggregatePayload {
-    fn drop(&mut self) {
-        wipe_json(&mut self.value);
-        self.budget.release(self.charge);
-    }
-}
-fn aggregate_json_charge(value: &Json, node_limit: usize, byte_limit: usize) -> Result<usize> {
-    // Charge a conservative retained-storage estimate before cloning borrowed trees.
-    // Arc keeps later source references and environment copies from duplicating the payload.
-    let mut pending = vec![value];
-    let mut nodes = 0usize;
-    let mut charge = 0usize;
-    while let Some(value) = pending.pop() {
-        nodes = nodes
-            .checked_add(1)
-            .ok_or_else(|| anyhow!("control aggregate node count overflow"))?;
-        ensure!(
-            nodes <= node_limit,
-            "control aggregate JSON node limit exceeded"
-        );
-        charge = charge
-            .checked_add(std::mem::size_of::<Json>() + 32)
-            .ok_or_else(|| anyhow!("control aggregate size overflow"))?;
-        match value {
-            Json::String(text) => {
-                charge = charge
-                    .checked_add(
-                        text.len()
-                            .checked_mul(2)
-                            .ok_or_else(|| anyhow!("control aggregate size overflow"))?,
-                    )
-                    .ok_or_else(|| anyhow!("control aggregate size overflow"))?;
-            }
-            Json::Array(values) => {
-                ensure!(
-                    pending
-                        .len()
-                        .checked_add(values.len())
-                        .is_some_and(|count| count <= node_limit - nodes),
-                    "control aggregate JSON node limit exceeded"
-                );
-                pending.extend(values);
-            }
-            Json::Object(values) => {
-                ensure!(
-                    pending
-                        .len()
-                        .checked_add(values.len())
-                        .is_some_and(|count| count <= node_limit - nodes),
-                    "control aggregate JSON node limit exceeded"
-                );
-                for (key, child) in values {
-                    let key_charge = key
-                        .len()
-                        .checked_mul(2)
-                        .and_then(|bytes| bytes.checked_add(48))
-                        .ok_or_else(|| anyhow!("control aggregate size overflow"))?;
-                    charge = charge
-                        .checked_add(key_charge)
-                        .ok_or_else(|| anyhow!("control aggregate size overflow"))?;
-                    pending.push(child);
-                }
-            }
-            Json::Null | Json::Bool(_) | Json::Number(_) => {}
-        }
-        ensure!(
-            charge <= byte_limit,
-            "control aggregate value limit exceeded"
-        );
-    }
-    Ok(charge.max(1))
-}
-fn json_map_materialization_charge(values: &BTreeMap<String, Json>) -> Result<usize> {
-    let mut charge = 0usize;
-    for (key, value) in values {
-        let key_charge = key
-            .len()
-            .checked_mul(2)
-            .and_then(|bytes| bytes.checked_add(AGGREGATE_MATERIALIZATION_ENTRY_OVERHEAD))
-            .ok_or_else(|| anyhow!("control materialization size overflow"))?;
-        let value_charge = aggregate_json_charge(value, MAX_AGGREGATE_JSON_NODES, MAX_BYTES)?;
-        charge = charge
-            .checked_add(key_charge)
-            .and_then(|total| total.checked_add(value_charge))
-            .ok_or_else(|| anyhow!("control materialization size overflow"))?;
-        ensure!(
-            charge <= MAX_BYTES,
-            "control materialization limit exceeded"
-        );
-    }
-    Ok(charge.max(1))
 }
 impl Tracked {
     fn unit() -> Self {
