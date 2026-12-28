@@ -149,19 +149,57 @@ class Installer(unittest.TestCase):
                 else:
                     self.dest.rmdir()
 
+    def test_staging_requires_private_control(self):
+        shared = self.work / "shared"
+        child = shared / "child"
+        child.mkdir(parents=True)
+        for mode in (0o777, 0o775, 0o757, 0o755):
+            shared.chmod(mode)
+            if mode == 0o755:
+                run("/bin/chmod", "+a", "everyone allow delete_child", shared, check=True)
+            for parent in (shared, child):
+                with self.subTest(mode=oct(mode), parent=parent):
+                    self.dest = parent / f"dest-{mode}"
+                    result = self.install()
+                    self.assertIn("REFUSED unsafe staging parent", result.stderr)
+                    self.assertFalse(self.dest.exists())
+                    self.assertEqual(list(parent.glob(".noctium-check.*")), [])
+            result = run(INSTALL, "--rehearsal", "verify", self.downloads, self.signers,
+                         env={"TMPDIR": str(child), "PATH": "/usr/bin:/bin"})
+            self.assertIn("REFUSED unsafe staging parent", result.stderr)
+
+    def test_verify_relative_temp(self):
+        result = run(INSTALL, "--rehearsal", "verify", self.downloads, self.signers,
+                     env={"TMPDIR": ".", "PATH": "/usr/bin:/bin"}, cwd=self.work)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("VERIFIED Noctium TEST", result.stdout)
+        self.assertEqual(list(self.work.glob(".noctium-check.*")), [])
+
     def test_signers_must_be_outside_downloads(self):
         nested = self.downloads / "keys"
         nested.mkdir()
         shutil.copyfile(self.public, nested / "signers")
         alias = self.work / "alias"
         alias.symlink_to(self.public)
-        for index, key in enumerate((self.public, nested / "signers", alias)):
-            self.dest = self.work / f"installed-{index}"
-            with self.subTest(key=key):
-                result = self.install(key=key)
-                self.assertNotEqual(result.returncode, 0, result.stdout)
-                self.assertIn("REFUSED public key must be outside", result.stderr)
-                self.assertFalse(self.dest.exists())
+        hard = self.work / "hard"
+        hard.hardlink_to(self.public)
+        external = self.work / "external"
+        external.symlink_to(self.signers)
+        outward = self.downloads / "outward"
+        outward.symlink_to(self.work)
+        for action in ("verify", "install"):
+            for index, key in enumerate((self.public, nested / "signers", alias, hard,
+                                         outward / "signers", self.signers, external)):
+                with self.subTest(action=action, key=key):
+                    self.dest = self.work / f"installed-{index}"
+                    result = (self.install(key=key) if action == "install" else
+                              run(INSTALL, "--rehearsal", action, self.downloads, key))
+                    if key in (self.signers, external):
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertNotEqual(result.returncode, 0, result.stdout)
+                        self.assertIn("REFUSED public key must be outside", result.stderr)
+                        self.assertFalse(self.dest.exists())
 
 
 class OwnedParameters(unittest.TestCase):

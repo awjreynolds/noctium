@@ -29,19 +29,20 @@ verify:3 | install:4) ;;
 esac
 action=$1
 downloads=$(cd "$2" && pwd -P)
-key=$(cd "$(dirname "$3")" && pwd -P)/$(basename "$3")
+key=$3
 [[ -f $key ]] || refuse "there is no public key file $key"
 
 key=$(/usr/bin/ruby --disable-gems -rpathname -e '
   key, downloads = ARGV
   resolved = File.realpath(key)
-  [key, resolved].each do |path|
+  exit 1 unless File.stat(resolved).nlink == 1
+  [File.absolute_path(key), resolved].each do |path|
     Pathname.new(path).dirname.ascend do |parent|
       exit 1 if File.identical?(parent, downloads)
     end
   end
   print resolved
-' "$key" "$downloads") || refuse "public key must be outside the downloads"
+' -- "$key" "$downloads") || refuse "public key must be outside the downloads"
 
 case "$(uname -sm)" in
 "Darwin arm64") platform=macos-arm64 ;;
@@ -60,7 +61,19 @@ version=${version#noctium-}
 parent=${TMPDIR:-/tmp}
 if [[ $action == install ]]; then
   mkdir -p "$(dirname "$4")"
-  parent=$(cd "$(dirname "$4")" && pwd -P)
+  parent=$(dirname "$4")
+fi
+parent=$(cd "$parent" && pwd -P)
+/usr/bin/ruby --disable-gems -rpathname -e '
+  Pathname.new(ARGV.first).descend do |dir|
+    info = dir.lstat
+    exit 1 unless info.directory? && [0, Process.euid].include?(info.uid)
+    exit 1 if !info.sticky? && (info.mode & 0022) != 0
+    acl = IO.popen(["/bin/ls", "-lde", dir.to_s], &:read)
+    exit 1 unless $?.success? && !acl.match?(/^\s*\d+: .* allow /)
+  end
+' "$parent" || refuse "unsafe staging parent $parent"
+if [[ $action == install ]]; then
   destination=$parent/$(basename "$4")
   [[ ! -e $destination && ! -L $destination ]] || refuse "$destination already exists"
 fi
