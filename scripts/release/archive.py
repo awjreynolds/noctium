@@ -36,7 +36,8 @@ PROGRAMS = ("bin/noctium", "libexec/node", "libexec/native_client", "libexec/noc
 PARTS = ("LICENSE", "FRONT.sha256", "SHA256SUMS", "profiles/pins.json",
          "profiles/native-zkir.json", "profiles/midnight-releases.json",
          "noctium/lean-toolchain", "noctium/.lake/build/lib/lean/Noctium.olean",
-         "params/bls_midnight_2p9", "params/bls_midnight_2p12", "params/dust/11/spend.bzkir",
+         "params/bls_midnight_2p9", "params/bls_midnight_2p12", "params/bls_midnight_2p13",
+         "params/dust/11/spend.bzkir",
          "params/dust/11/spend.prover", "params/dust/11/spend.verifier")
 SOURCES = {
     "LICENSE": "LICENSE", "noctium/lean-toolchain": "lean-toolchain",

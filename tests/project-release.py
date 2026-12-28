@@ -92,6 +92,13 @@ def relist(downloads, key):
         raise AssertionError(done.stderr)
 
 
+class OwnedParameters(unittest.TestCase):
+    def test_owned_parameter_is_required(self):
+        with TemporaryDirectory() as directory:
+            problems = ARCHIVE["inspect"](Path(directory), [])[2]
+            self.assertIn("params/bls_midnight_2p13 is missing", problems)
+
+
 class Release(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
