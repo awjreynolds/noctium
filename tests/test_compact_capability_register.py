@@ -628,6 +628,10 @@ class StrongWords(unittest.TestCase):
             {**good, "target": "ledger 9.2.0, zkir 3.2.1", "needed": self.TARGET},
             {**good, "calls": [], "contracts": [{"deployment": BLOCK}]})
 
+    def test_a_module_without_functions_provides_no_proof(self):
+        self.write("runtime/tests/a.rs", "pub mod proofs;")
+        self.refused("proof test of C-A is missing or makes no proof")
+
     def test_the_words_need_a_proof_test_too(self):
         self.write("runtime/tests/a.rs", "#[test]\nfn a() { circuit.check(key); }")
         self.refused("proof test of C-A is missing or makes no proof")

@@ -220,6 +220,8 @@ def proof_tests(path: Path) -> frozenset[str]:
             text += "\n" + source[start:source.index("\n}", start)]
     text = blank_literals(text)
     found = list(RUST_FUNCTION.finditer(text))
+    if not found:
+        return frozenset()
     ends = [item.start() for item in found[1:]] + [len(text)]
     bodies: dict[str, str] = {}
     for item, end in zip(found, ends, strict=True):
