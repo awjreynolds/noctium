@@ -8,6 +8,33 @@ import notices
 
 
 class Notices(unittest.TestCase):
+    def test_link_maps(self):
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            found = [notices.Crate(name, "1", "MIT", "", "", "", ()) for name in
+                     sorted(notices.INCOMPLETE | {"other"})]
+            programs = ["replay", "bundle", "client"]
+            listing = ("# Object files:\n[ 1] libnoctium_runtime-a.rlib(x.o)\n"
+                       "# Sections:\n# Symbols:\n0x1 0x2 [ 1] _main\n")
+            for name in programs:
+                (folder / f"{name}.map").write_text(listing)
+
+            def shipped():
+                return {crate.name for crate in notices.shipped_crates(found, programs, folder)}
+
+            self.assertEqual(shipped(), {"other"})
+            for name in notices.INCOMPLETE:
+                stem = name.replace("-", "_")
+                (folder / "client.map").write_text(f"[ 2] lib{stem}-abc.rlib(x.o)\n" + listing)
+                self.assertIn(name, shipped())
+                (folder / "client.map").write_text(listing + f"0x3 0x4 [ 1] _{stem}Fn\n")
+                self.assertIn(name, shipped())
+            (folder / "client.map").write_text("truncated")
+            self.assertEqual(shipped(), notices.INCOMPLETE | {"other"})
+            (folder / "client.map").unlink()
+            self.assertEqual(shipped(), notices.INCOMPLETE | {"other"})
+            self.assertEqual(len(notices.public_problems(found)), 6)
+
     def test_placeholder(self):
         with TemporaryDirectory() as work:
             folder = Path(work)

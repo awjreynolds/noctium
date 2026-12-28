@@ -277,6 +277,7 @@ def pack(source, target, commit, *, rehearsal=False, known=(), owner=None):
                  if digest in pinned]
     if not rehearsal:
         problems += notices.public_problems(linked)
+    linked = notices.shipped_crates(linked, [digests[name] for name in PROGRAMS[2:5]])
     problems += [*known, *source_problems(source, commit)]
     problems += profile_problems(source) + missing
     problems += notices.lean_problems(source / "toolchain", node.read_text())
