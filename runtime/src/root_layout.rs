@@ -52,6 +52,64 @@ pub(crate) fn root_depth(total: usize) -> usize {
     root_path(total, 0).len()
 }
 
+pub(crate) struct LogicalDepth(pub usize);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct PhysicalDepth(pub u8);
+
+impl LogicalDepth {
+    pub(crate) fn list_push(keys: usize) -> Self {
+        Self(keys + 2)
+    }
+
+    pub(crate) fn map_remove(keys: usize) -> Self {
+        Self(keys)
+    }
+
+    pub(crate) fn tree_reset_history(keys: usize) -> Self {
+        Self(keys + 3)
+    }
+
+    pub(crate) fn physical(self, root: usize) -> Result<PhysicalDepth> {
+        ensure!(self.0 > 0 && root > 0, "unsupported insertion depth");
+        let levels = self.0 + root - 1;
+        ensure!(levels < 16, "unsupported insertion depth");
+        Ok(PhysicalDepth(levels.try_into()?))
+    }
+}
+
+#[test]
+fn shared_depth_boundaries() {
+    use crate::refusal::refused;
+    #[derive(serde::Deserialize)]
+    struct Case {
+        op: String,
+        keys: usize,
+        fields: usize,
+        logical: usize,
+        physical: usize,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../../tests/boundaries/depth.json")).unwrap();
+    assert_eq!(cases.len(), 12);
+    for row in cases {
+        let logical = match row.op.as_str() {
+            "listPushFront" => LogicalDepth::list_push(row.keys),
+            "mapRemove" => LogicalDepth::map_remove(row.keys),
+            "treeResetHistory" => LogicalDepth::tree_reset_history(row.keys),
+            _ => panic!("unknown depth operation"),
+        };
+        assert_eq!(logical.0, row.logical);
+        let physical = logical.physical(root_depth(row.fields));
+        if row.physical < 16 {
+            assert_eq!(usize::from(physical.unwrap().0), row.physical);
+        } else {
+            refused(physical, "unsupported insertion depth");
+        }
+    }
+    refused(LogicalDepth(0).physical(2), "unsupported insertion depth");
+}
+
 /// Build the root from the fields in declaration order.
 pub(crate) fn join_root(fields: Vec<StateValue<Db>>) -> StateValue<Db> {
     let mut fields = fields;

@@ -1,0 +1,14 @@
+[
+  {"op":"listPushFront", "keys":13, "fields":15, "logical":15, "physical":15, "nested":true},
+  {"op":"listPushFront", "keys":14, "fields":15, "logical":16, "physical":16, "nested":true},
+  {"op":"listPushFront", "keys":11, "fields":16, "logical":13, "physical":14, "nested":true},
+  {"op":"listPushFront", "keys":13, "fields":16, "logical":15, "physical":16, "nested":false},
+  {"op":"mapRemove", "keys":15, "fields":15, "logical":15, "physical":15, "nested":true},
+  {"op":"mapRemove", "keys":16, "fields":15, "logical":16, "physical":16, "nested":true},
+  {"op":"mapRemove", "keys":10, "fields":226, "logical":10, "physical":12, "nested":true},
+  {"op":"mapRemove", "keys":15, "fields":16, "logical":15, "physical":16, "nested":false},
+  {"op":"treeResetHistory", "keys":12, "fields":15, "logical":15, "physical":15, "nested":true},
+  {"op":"treeResetHistory", "keys":13, "fields":15, "logical":16, "physical":16, "nested":true},
+  {"op":"treeResetHistory", "keys":11, "fields":16, "logical":14, "physical":15, "nested":true},
+  {"op":"treeResetHistory", "keys":12, "fields":16, "logical":15, "physical":16, "nested":false}
+]

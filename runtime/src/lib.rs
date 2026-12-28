@@ -1,7 +1,7 @@
 //! Native execution of the bounded Noctium plan schema. No process or JavaScript API.
 use crate::aggregates::Schema;
 use crate::root_layout::{
-    MAX_FIELDS, SEGMENT, join_root, root_depth, root_field, root_keys, split_root,
+    LogicalDepth, MAX_FIELDS, SEGMENT, join_root, root_depth, root_field, root_keys, split_root,
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
@@ -9254,7 +9254,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + root_depth + 1).try_into()?,
+                    n: LogicalDepth(keys.len() + 2).physical(root_depth)?.0,
                 }
             }
             Instruction::MerkleTreeInsertHashIndex {
@@ -9330,7 +9330,9 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + root_depth + usize::from(historic)).try_into()?,
+                    n: LogicalDepth(keys.len() + 1 + usize::from(historic))
+                        .physical(root_depth)?
+                        .0,
                 }
             }
             Instruction::ListHead {
@@ -9457,7 +9459,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth + 1).try_into()?,
+                    n: LogicalDepth::list_push(keys.len()).physical(root_depth)?.0,
                 }
             }
             Instruction::ListPopFront { slot, keys } => {
@@ -9486,7 +9488,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::MapRemove { slot, keys } => {
@@ -9497,7 +9499,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth - 1).try_into()?,
+                    n: LogicalDepth::map_remove(keys.len()).physical(root_depth)?.0,
                 }
             }
             Instruction::MapRemoveRecord {
@@ -9518,7 +9520,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::ListReset { slot, keys } => {
@@ -9529,7 +9531,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::MerkleTreeReset {
@@ -9549,7 +9551,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: (keys.len() + root_depth).try_into()?,
+                    n: LogicalDepth(keys.len() + 1).physical(root_depth)?.0,
                 }
             }
             Instruction::MerkleTreeResetHistory { slot, keys, depth } => {
@@ -9577,7 +9579,9 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: (keys.len() + root_depth + 2).try_into()?,
+                    n: LogicalDepth::tree_reset_history(keys.len())
+                        .physical(root_depth)?
+                        .0,
                 }
             }
             Instruction::ClaimContractCall {
@@ -9894,7 +9898,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: true,
-                    n: root_depth.try_into()?,
+                    n: LogicalDepth(1).physical(root_depth)?.0,
                 }
             }
             Instruction::CounterRaiseTo {
@@ -9908,8 +9912,7 @@ impl PreparationCursor {
                 threshold,
             } => {
                 counter_path_field_count(plan, *slot, keys)?;
-                let levels = root_depth + keys.len();
-                ensure!(levels < 16, "unsupported insertion depth");
+                let levels = LogicalDepth(keys.len() + 1).physical(root_depth)?;
                 let (index, values) = native_index(plan, *slot, keys, true, &env)?;
                 let bound = aligned(&evaluate(threshold, &env)?, "u64")?;
                 read_state_cell(
@@ -9942,7 +9945,7 @@ impl PreparationCursor {
                 has_written = true;
                 Op::Ins {
                     cached: false,
-                    n: levels.try_into()?,
+                    n: levels.0,
                 }
             }
             Instruction::CounterLessThan {
@@ -10056,11 +10059,10 @@ impl PreparationCursor {
                     *n != 1 || inserts_named_field(plan, index),
                     "a root write does not start with its slot"
                 );
-                let levels = usize::from(*n) + root_depth - 1;
-                ensure!(*n > 0 && levels < 16, "unsupported insertion depth");
+                let levels = LogicalDepth(usize::from(*n)).physical(root_depth)?;
                 Op::Ins {
                     cached: false,
-                    n: levels.try_into()?,
+                    n: levels.0,
                 }
             }
         };
