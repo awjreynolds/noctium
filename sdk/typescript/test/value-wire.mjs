@@ -7,8 +7,9 @@ import * as sdk from "../dist/index.js"
 import {schema} from "./generated/TypedWitness.ScalarWitness.claim.ts"
 
 const web = process.argv[2]
-const runtime = await import(pathToFileURL(join(web, "noctium_witness.js")))
-runtime.initSync({module: readFileSync(join(web, "noctium_witness_bg.wasm"))})
+const runtime = process.argv[3] ? await (await import(pathToFileURL(process.argv[3]))).openValueRuntime() :
+  await import(pathToFileURL(join(web, "noctium_witness.js")))
+if (!process.argv[3]) runtime.initSync({module: readFileSync(join(web, "noctium_witness_bg.wasm"))})
 const wire = (codec, length) => sdk.valueWire(runtime, codec, length)
 const fixture = name => JSON.parse(readFileSync(new URL("../../../tests/" + name, import.meta.url)))
 const hex = text => Uint8Array.from(Buffer.from(text, "hex"))

@@ -14,20 +14,19 @@ the contract. For a Node application with a public UInt16 field named
 `amount`, load the packaged Rust module once.
 
 ```ts
-import { readFileSync } from "node:fs"
 import { valueWire } from "@noctium/sdk"
-import * as runtime from "@noctium/sdk/noctium_witness.js"
+import { openValueRuntime } from "@noctium/sdk/host"
 import { schema } from "./Payment.pay.js"
 
-const wasm = import.meta.resolve("@noctium/sdk/noctium_witness_bg.wasm")
-runtime.initSync({ module: readFileSync(new URL(wasm)) })
+const runtime = await openValueRuntime()
 const amount = valueWire(runtime, schema.public.field("amount"), 4)
 const frame = amount.serialize(300n)
 const value = amount.deserialize(frame)
 ```
 
-In a browser, serve the packaged JS and Wasm files side by side and use
-`await runtime.default()` in place of the Node file read and `initSync`.
+In a browser, serve the packaged JS and Wasm files side by side. Replace
+the Node host import with `import * as runtime from "@noctium/sdk/noctium_witness.js"`
+and the call to `openValueRuntime()` with `await runtime.default()`.
 The same Rust control operations run locally on both hosts. No witness,
 wallet, proof or network connection enters the conversion.
 

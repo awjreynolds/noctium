@@ -24,7 +24,6 @@ try {
   run("npm", "test", "--prefix", "sdk/typescript")
   run("bash", "sdk/node/build.sh", join(stage, "node/noctium_node.node"))
   run("bash", "sdk/web/package.sh", join(stage, "web"))
-  run("node", "sdk/typescript/test/value-wire.mjs", join(stage, "web"))
   for (const [source, target] of packageFiles) copy(source, target)
   const adapter = host => ({types: "./" + host + "/proof.d.mts", default: "./" + host + "/proof.mjs"})
   const manifest = {
@@ -40,6 +39,7 @@ try {
     }
   }
   writeFileSync(join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n")
+  run("node", "sdk/typescript/test/value-wire.mjs", join(stage, "web"), join(stage, "node/proof.mjs"))
   // Inspect the explicit staging tree only. Never put a local path in an error.
   const roots = [repo, process.env.HOME, process.env.CARGO_HOME, process.env.NOCTIUM_CHECKOUT]
     .filter(path => path && path.length > 1).map(path => join(path, "/"))

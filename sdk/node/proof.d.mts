@@ -1,5 +1,7 @@
 import type { Binding, HostInfo, Transport } from "../typescript/dist/index.js"
 
+export function openValueRuntime(): Promise<{contractValueWire(request: string): string}>
+
 export interface ProofOptions {
   readonly binding: Binding
   readonly addonPath?: string

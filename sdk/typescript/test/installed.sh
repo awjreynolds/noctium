@@ -27,6 +27,7 @@ for host in node browser; do
   cp "$scratch/compiled/bindings/typescript/TypedWitness.ScalarWitness.claim.ts" \
     "$sdk/test/proof/app.ts" "$sdk/test/proof/scalar-fixture.mjs" "$sdk/test/installed/consumer.ts" \
     "$sdk/test/installed/call-host.ts" "$sdk/test/installed/$host.mjs" "$dir/"
+  if [[ "$host" == node ]]; then cp "$sdk/test/installed/value-wire.ts" "$dir/"; fi
   opts=(--module NodeNext --lib ES2022)
   if [[ "$host" == browser ]]; then
     opts=(--module ESNext --moduleResolution Bundler --customConditions browser --lib ES2022,DOM)
@@ -34,6 +35,7 @@ for host in node browser; do
   "$sdk/node_modules/.bin/tsc" --strict --exactOptionalPropertyTypes --noUncheckedIndexedAccess \
     --target ES2022 "${opts[@]}" "$dir"/*.ts
 done
+node "$scratch/node/value-wire.js"
 cp "$sdk/test/"{recovery-read-epoch,recovery-dispatch}.test.mjs "$scratch/node/"
 node --test "$scratch/node/"{recovery-read-epoch,recovery-dispatch}.test.mjs
 node "$sdk/test/installed/verify.mjs" "$scratch" "$package" "$NOCTIUM_REPLAY_FIXTURE"
