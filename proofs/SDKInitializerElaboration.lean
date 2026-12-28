@@ -10,15 +10,8 @@ open Lean Verification SDKInitializerRelation
 open SDKInitializerVerification (declared evaluate accepted)
 open SDKConstructorInspectVerification (ledger)
 
-private def writeCell (ctx : EvalContext) (env : EvalEnv) (before : LedgerState)
-    (item : ConstructorInitializer) : Except String LedgerState := do
-  let .scalar (ty := ty) expression := item.value | throw "expected scalar initializer"
-  let value ← expression.eval ctx env
-  pure {before with cells := (item.state, Value.pack ty value) :: before.cells}
-
-def run (ctx : EvalContext) (env : EvalEnv) : Except String LedgerState := do
-  let some ctor := ConstructorPreflight.constructor | throw "missing constructor"
-  ctor.initializers.foldlM (writeCell ctx env) {}
+def run (ctx : EvalContext) (env : EvalEnv) : Except String LedgerState :=
+  SDKInitializerVerification.initializeContract ConstructorPreflight ctx env
 
 def frame (v : Value) : EvalEnv :=
   ((ConstructorPreflight.constructor.toList.flatMap (·.parameters)).map (·.name)).zip [v]
@@ -29,29 +22,26 @@ def Binds (env : EvalEnv) (n : Fin 65536) : Prop :=
 private theorem depends (ctx : EvalContext) (env other : EvalEnv)
     (same : env.lookup "seedValue" = other.lookup "seedValue") :
     run ctx env = run ctx other := by
-  obtain ⟨_, _, span, pinned⟩ := declared
   unfold run
-  rw [pinned]
+  simp only [SDKInitializerVerification.initializeContract_eq]
   with_unfolding_all
-    simp! [Expr.eval, List.foldlM, same, Bind.bind, Except.bind, Pure.pure, Except.pure]
+    simp! [Expr.eval, same, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 private theorem recover (ctx : EvalContext) (env : EvalEnv) (after : LedgerState)
     (success : run ctx env = .ok after) :
     ∃ seed : Nat, env.lookup "seedValue" = some (.uint 65535 seed) := by
-  obtain ⟨_, _, span, pinned⟩ := declared
-  unfold run at success
-  rw [pinned] at success
+  rw [run, SDKInitializerVerification.initializeContract_eq] at success
   have bad (h : (env.lookup "seedValue").bind (Value.as (.uint 65535)) = none) : False := by
     cases lookup : env.lookup "seedValue" with
     | none =>
       with_unfolding_all
-        simp! [Expr.eval, List.foldlM, lookup, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
+        simp! [Expr.eval, lookup, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
       contradiction
     | some v =>
       rw [lookup] at h
       change v.as (.uint 65535) = none at h
       with_unfolding_all
-        simp! [Expr.eval, List.foldlM, lookup, h, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
+        simp! [Expr.eval, lookup, h, Bind.bind, Except.bind, Pure.pure, Except.pure] at success
       contradiction
   cases lookup : env.lookup "seedValue" with
   | none => exact False.elim (bad (by rw [lookup]; rfl))

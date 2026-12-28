@@ -7,22 +7,34 @@ open SDKConstructorInspectVerification (subject inputs ledger result initial ins
 
 theorem declared : Declared := ⟨rfl, rfl, _, rfl⟩
 
+theorem initializeContract_eq (ctx : EvalContext) (env : EvalEnv) :
+    initializeContract ConstructorPreflight ctx env =
+      (Expr.ref "seedValue" : Expr (.uint 65535)).eval ctx env >>= fun seed =>
+        .ok {cells := [("spent", .bool Bool.false), ("initialAmount", .uint 65535 seed)]} := by
+  obtain ⟨_, _, span, pinned⟩ := declared
+  have defaults : Constructor.defaults ConstructorPreflight.state = .ok
+      {cells := [("spent", .bool Bool.false), ("initialAmount", .uint 65535 0)]} := by
+    with_unfolding_all rfl
+  unfold initializeContract
+  rw [pinned]
+  simp only [Constructor.run, defaults, List.foldlM_cons, List.foldlM_nil,
+    Constructor.initialize, disclose_evaluation]
+  cases (Expr.ref "seedValue" : Expr (.uint 65535)).eval ctx env <;> with_unfolding_all rfl
+
 theorem initialization (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     (seed : Nat) :
     evaluate ctx seed = if h : seed ≤ 65535 then
       .ok (ledger ⟨seed, Nat.lt_succ_of_le h⟩ Bool.false)
     else .error "noncanonical value 'seedValue'" := by
-  obtain ⟨_, _, span, pinned⟩ := declared
-  unfold evaluate
-  rw [pinned]
+  rw [evaluate, initializeContract_eq]
   have policy : 65535 ≤ ScalarPolicy.maxUint := by decide
   by_cases valid : seed ≤ 65535
   · have bound : seed < Field.modulus := Nat.lt_of_le_of_lt valid (by decide)
     with_unfolding_all
-      simp! [Expr.eval, Value.as, canonical_eq, policy, valid, bound, modulus, List.foldlM,
+      simp! [Expr.eval, Value.as, canonical_eq, policy, valid, bound, modulus,
         Value.pack, ledger, Bind.bind, Except.bind, Pure.pure, Except.pure]
   · with_unfolding_all
-      simp! [Expr.eval, Value.as, canonical_eq, policy, valid, modulus, List.foldlM,
+      simp! [Expr.eval, Value.as, canonical_eq, policy, valid, modulus,
         Bind.bind, Except.bind, Pure.pure, Except.pure]
     rfl
 

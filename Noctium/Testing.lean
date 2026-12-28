@@ -428,64 +428,6 @@ structure Action where
   reads : List (String × String)
   stages : List (String × String)
 
-private def initialState (contract : Contract) (args : EvalEnv) : Except String LedgerState := do
-  let ctor := contract.constructor.getD {}
-  if ctor.witness.isSome then throw "unsupported constructor witness"
-  let mut state : LedgerState := {}
-  for decl in contract.state do
-    let name := decl.name
-    match decl.kind with
-    | .cell ty => state := { state with cells := (name, ← defaultValue ty) :: state.cells }
-    | .map .. => state := { state with maps := (name, []) :: state.maps }
-    | .tree schema =>
-      let value ← match schema with
-        | .set _ | .map .. => pure (LedgerValue.map [])
-        | .counter => pure (.scalar (.uint (2 ^ 64 - 1) 0))
-        | .list .. => pure (.list [])
-        | .composite env ty => do
-          let fields ← LedgerValueType.ledgerRecordFields env ty
-          pure (.composite ty (← fields.mapM fun (_, t) => defaultValue t))
-        | _ => throw s!"unsupported test state: {repr schema}"
-      state := { state with trees := (name, value) :: state.trees }
-    | _ => throw s!"unsupported test state: {repr decl.kind}"
-  for init in ctor.initializers do
-    let .scalar (ty := ty) expr := init.value | throw "unsupported constructor: opaqueString"
-    state := { state with cells := updateAssoc init.state (Value.pack ty (← expr.eval context args)) state.cells }
-  let mut env := args
-  let mut actions := ctor.actions
-  for row in ctor.mapInserts do
-    actions := actions ++ [.mapInsert ⟨row.state, row.key, row.valueType, row.value, none⟩]
-  for row in ctor.counterIncrements do
-    actions := .counterIncrement row :: actions
-  for row in ctor.listPushes do
-    let some ⟨_, .tree (.list _ type), _, _⟩ := contract.state.find? (·.name == row.state)
-      | throw "constructor list schema"
-    actions := actions ++ [.step (.listPushFront row.state [] type [.mk row.valueType row.value]) row.guard]
-  for row in ctor.setInserts do
-    actions := actions ++ [.step (.setInsert row.name [row.key]) row.guard]
-  for action in actions do
-    let (effect, active) ← match action with
-      | .step effect active => pure (effect, active)
-      | .mapInsert row => do
-        let .mk ty key := row.key
-        pure (.writeMap row.state ty row.valueType key row.value, row.guard)
-      | .counterIncrement row => pure (.counterAdjust row.state [] Bool.false row.amount, row.guard)
-      | .initializeNestedMap name owner => pure (.emptyMapPath name [owner], none)
-      | .insertNestedScalarMap name owner key ty value => pure (.writePath name [owner, key] ty value, none)
-      | .initializeRecordCell name fields | .insertRecordMap name _ fields _ => do
-        let some decl := contract.state.find? (·.name == name) | throw "constructor record state"
-        match decl.kind, action with
-        | .tree (.composite _ ty), .initializeRecordCell .. =>
-          pure (.writeCompositePath name [] ty fields, none)
-        | .tree (.map _ (.composite _ ty)), .insertRecordMap _ key _ guard =>
-          pure (.writeCompositePath name [key] ty fields, guard)
-        | _, _ => throw "constructor record schema"
-      | _ => throw "unsupported constructor action"
-    let (next, after) ← runEffectsWithGuardsAndEnv context [effect] [active] env state
-    env := next
-    state := after
-  return state
-
 private def validateInputs (inputs : EvalEnv) : Except String Unit := do
   for (name, value) in inputs do
     let invalid := fun (actual limit : Nat) => s!"input {name} = {actual} exceeds limit {limit}"
@@ -502,7 +444,7 @@ def deployContract (contract : Contract) (args wallet : EvalEnv) : Check Snapsho
   let _ ← liftM ((contract.validate .source).mapError fun _ => "invalid contract")
   liftM (validateInputs args)
   liftM (validateInputs wallet)
-  return ⟨contract, ← liftM (initialState contract args), some args, wallet, none⟩
+  return ⟨contract, ← liftM ((contract.constructor.getD {}).run context args contract.state), some args, wallet, none⟩
 
 private def Action.message (action : Action) (before : LedgerState) (reason : String) :
     Option String := do

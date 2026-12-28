@@ -11,22 +11,11 @@ open Verification.NativeState (Machine)
 def arguments (root campaign : Nat) : EvalEnv :=
   [("root", .native root), ("campaign", .native campaign)]
 
-def fillField (ctx : EvalContext) (env : EvalEnv) (items : List ConstructorInitializer)
-    (before : LedgerState) (field : StateDecl) : Except String LedgerState := do
-  match field.kind with
-  | .cell _ =>
-    let some item := items.find? (·.state == field.name) | throw "cell without an initializer"
-    let .scalar (ty := ty) expression := item.value | throw "unsupported initializer"
-    let value ← expression.eval ctx env
-    return {before with cells := before.cells ++ [(field.name, Value.pack ty value)]}
-  | .map .. => return {before with maps := before.maps ++ [(field.name, [])]}
-  | _ => throw "unsupported ledger field"
-
 def run (ctx : EvalContext) (env : EvalEnv) : Except String LedgerState := do
-  let some ⟨parameters, initializers, [], [], [], [], [], none⟩ := PrivateClaim.constructor
-    | throw "unsupported constructor"
-  unless env.map Prod.fst == parameters.map (·.name) do throw "wrong constructor arguments"
-  PrivateClaim.state.foldlM (fillField ctx env initializers) {}
+  let some ctor := PrivateClaim.constructor | throw "unsupported constructor"
+  unless env.map Prod.fst == ctor.parameters.map (·.name) do throw "wrong constructor arguments"
+  let built ← ctor.run ctx env PrivateClaim.state
+  return {built with cells := built.cells.reverse}
 
 private def native (ctx : EvalContext) (env : EvalEnv) (name : String) : Except String Nat :=
   (Expr.ref name : Expr .native).eval ctx env
@@ -75,12 +64,15 @@ private theorem fields : ∃ first second third, PrivateClaim.state = [
 private theorem unfolded (ctx : EvalContext) (env : EvalEnv) :
     run ctx env = names env >>= fun _ => native ctx env "root" >>= fun root =>
       native ctx env "campaign" >>= fun campaign => .ok (state root campaign []) := by
-  obtain ⟨_, _, _, slots⟩ := fields
-  have distinct : ("acceptedRoot" == "campaignId") = Bool.false := by decide
+  have defaults : Constructor.defaults PrivateClaim.state = .ok
+      {cells := [("campaignId", .native 0), ("acceptedRoot", .native 0)], maps := [("spent", [])]} := by
+    obtain ⟨_, _, _, slots⟩ := fields
+    rw [slots]
+    rfl
   unfold run names native
-  rw [declared, slots]
-  simp only [fillField, List.foldlM_cons, List.foldlM_nil, List.find?, distinct, beq_self_eq_true,
-    List.map_cons, List.map_nil]
+  rw [declared]
+  simp only [List.map_cons, List.map_nil, Constructor.run, defaults, List.foldlM_cons,
+    List.foldlM_nil, Constructor.initialize]
   split
   · cases (Expr.ref "root" : Expr .native).eval ctx env <;>
       cases (Expr.ref "campaign" : Expr .native).eval ctx env <;> rfl

@@ -2956,6 +2956,97 @@ def runEffectsWithGuards (ctx : EvalContext) (effects : List Effect)
   let (_, next) ← runEffectsWithGuardsAndEnv ctx effects guards env state
   pure next
 
+def Constructor.defaults (fields : List StateDecl) : Except String LedgerState := do
+  let mut state : LedgerState := {}
+  for decl in fields do
+    let name := decl.name
+    match decl.kind with
+    | .cell ty => state := { state with cells := (name, ← defaultValue ty) :: state.cells }
+    | .map .. => state := { state with maps := (name, []) :: state.maps }
+    | .tree schema =>
+      let value ← match schema with
+        | .set _ | .map .. => pure (LedgerValue.map [])
+        | .counter => pure (.scalar (.uint (2 ^ 64 - 1) 0))
+        | .list .. => pure (.list [])
+        | .composite env ty => do
+          let fields ← LedgerValueType.ledgerRecordFields env ty
+          pure (.composite ty (← fields.mapM fun (_, t) => defaultValue t))
+        | _ => throw s!"unsupported test state: {repr schema}"
+      state := { state with trees := (name, value) :: state.trees }
+    | _ => throw s!"unsupported test state: {repr decl.kind}"
+  return state
+
+def Constructor.initialize (ctx : EvalContext) (args : EvalEnv) (state : LedgerState)
+    (init : ConstructorInitializer) : Except String LedgerState := do
+  let .scalar (ty := ty) expr := init.value | throw "unsupported constructor: opaqueString"
+  let value ← expr.eval ctx args
+  return { state with cells := updateAssoc init.state (Value.pack ty value) state.cells }
+
+def Constructor.runActions (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
+    (decls : List StateDecl) (initial : LedgerState) : Except String LedgerState := do
+  let mut state := initial
+  let mut env := args
+  let mut actions := ctor.actions
+  for row in ctor.mapInserts do
+    actions := actions ++ [.mapInsert ⟨row.state, row.key, row.valueType, row.value, none⟩]
+  for row in ctor.counterIncrements do
+    actions := .counterIncrement row :: actions
+  for row in ctor.listPushes do
+    let some ⟨_, .tree (.list _ type), _, _⟩ := decls.find? (·.name == row.state)
+      | throw "constructor list schema"
+    actions := actions ++ [.step (.listPushFront row.state [] type [.mk row.valueType row.value]) row.guard]
+  for row in ctor.setInserts do
+    actions := actions ++ [.step (.setInsert row.name [row.key]) row.guard]
+  for action in actions do
+    let (effect, active) ← match action with
+      | .step effect active => pure (effect, active)
+      | .mapInsert row => do
+        let .mk ty key := row.key
+        pure (.writeMap row.state ty row.valueType key row.value, row.guard)
+      | .counterIncrement row => pure (.counterAdjust row.state [] Bool.false row.amount, row.guard)
+      | .initializeNestedMap name owner => pure (.emptyMapPath name [owner], none)
+      | .insertNestedScalarMap name owner key ty value => pure (.writePath name [owner, key] ty value, none)
+      | .initializeRecordCell name fields | .insertRecordMap name _ fields _ => do
+        let some decl := decls.find? (·.name == name) | throw "constructor record state"
+        match decl.kind, action with
+        | .tree (.composite _ ty), .initializeRecordCell .. =>
+          pure (.writeCompositePath name [] ty fields, none)
+        | .tree (.map _ (.composite _ ty)), .insertRecordMap _ key _ guard =>
+          pure (.writeCompositePath name [key] ty fields, guard)
+        | _, _ => throw "constructor record schema"
+      | _ => throw "unsupported constructor action"
+    let (next, after) ← runEffectsWithGuardsAndEnv ctx [effect] [active] env state
+    env := next
+    state := after
+  return state
+
+def Constructor.run (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
+    (fields : List StateDecl) : Except String LedgerState := do
+  if ctor.witness.isSome then throw "unsupported constructor witness"
+  let start ← Constructor.defaults fields
+  let initialized ← ctor.initializers.foldlM (Constructor.initialize ctx args) start
+  ctor.runActions ctx args fields initialized
+
+theorem Constructor.run_iff (ctor : Constructor) (ctx : EvalContext) (args : EvalEnv)
+    (fields : List StateDecl) (after : LedgerState) :
+    ctor.run ctx args fields = .ok after ↔
+      ctor.witness = none ∧ ∃ start initialized,
+        Constructor.defaults fields = .ok start ∧
+        ctor.initializers.foldlM (Constructor.initialize ctx args) start = .ok initialized ∧
+        ctor.runActions ctx args fields initialized = .ok after := by
+  unfold Constructor.run
+  cases witness : ctor.witness with
+  | some =>
+    simp
+    intro impossible
+    cases impossible
+  | none =>
+    cases start : Constructor.defaults fields with
+    | error => simp [Bind.bind, Except.bind]
+    | ok state =>
+      cases written : ctor.initializers.foldlM (Constructor.initialize ctx args) state <;>
+        simp [Bind.bind, Except.bind, *]
+
 /-- Evaluate the source returns in order using the final effect environment. -/
 def Entrypoint.evalReturns (ctx : EvalContext) (entry : Entrypoint)
     (finalEnv : EvalEnv) : Except String EvalEnv :=

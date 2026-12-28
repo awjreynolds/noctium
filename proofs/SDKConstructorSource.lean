@@ -100,11 +100,8 @@ theorem execution :
 
 def initializeSource (tokens : List String) (ctx : EvalContext) (env : EvalEnv) :
     Except String LedgerState := do
-  let some ctor := (interpret tokens default).bind (·.constructor) | throw "missing constructor"
-  ctor.initializers.foldlM (fun state item => do
-    let .scalar (ty := ty) expr := item.value | throw "expected scalar initializer"
-    let value ← expr.eval ctx env
-    pure {state with cells := (item.state, Value.pack ty value) :: state.cells}) {}
+  let some contract := interpret tokens default | throw "missing constructor"
+  SDKInitializerVerification.initializeContract contract ctx env
 
 theorem initialization (ctx : EvalContext) (env : EvalEnv) :
     initializeSource reviewedTokens ctx env = SDKInitializerElaboration.run ctx env := by
