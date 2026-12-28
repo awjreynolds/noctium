@@ -1,75 +1,109 @@
 {
-  "Noctium/Frontend/Core.lean#elaborateCompositePathWrite": [
-    3,
-    4,
-    5,
-    6,
-    13,
-    17,
-    18,
-    20
-  ],
-  "Noctium/Backend/Impact.lean#pathWriteCompositeOps": [
-    2,
-    3,
-    4,
-    5,
-    6
-  ],
-  "Noctium/Backend/Impact.lean#compositeWritePathOps": [
-    3,
-    9,
-    14,
-    16,
-    17,
-    23
-  ],
-  "Noctium/Compiler.lean#nativePlanJsonChecked": [
-    5,
-    8,
-    12,
-    15,
-    16
-  ],
-  "Noctium/Compiler.lean#compileArtifacts": [
-    3,
-    5,
-    6
-  ],
-  "runtime/src/lib.rs#execute_next": [
-    20,
-    21,
-    338,
-    1820,
-    1827
-  ],
-  "runtime/src/lib.rs#finish": [
-    1,
-    2,
-    25,
-    27,
-    149
-  ],
-  "runtime/src/witness_execution.rs#advance": [
-    2,
-    4,
-    8,
-    10,
-    12,
-    18,
-    19,
-    22
-  ],
-  "runtime/src/proof.rs#verify_service_response": [
-    7,
-    8,
-    9,
-    10,
-    12,
-    14,
-    15,
-    18,
-    19,
-    20
-  ]
+  "elaborateCompositePathWriteText": {
+    "source": "Noctium/Frontend/Core.lean#elaborateCompositePathWrite",
+    "lines": {
+      "3": "let treeSchema ← treeStateSchema schema storage",
+      "4": "let (path, result) ← lowerTreePath state.env treeSchema keys",
+      "5": "let (.composite environment type) := result",
+      "6": "| throwErrorAt payload \"composite write must select a composite record\"",
+      "13": "let valueList ← elaborateLedgerFieldValues state payload fields fieldTypes",
+      "17": "| _ => throwErrorAt payload \"composite writes currently require a named structure\"",
+      "18": "let term ← `(Noctium.Effect.writeCompositePath",
+      "20": "pure {state with terms := state.terms.push term}"
+    }
+  },
+  "pathWriteCompositeOpsText": {
+    "source": "Noctium/Backend/Impact.lean#pathWriteCompositeOps",
+    "lines": {
+      "2": "let (parents, finalKey) ← splitPath keys",
+      "3": "let levels := keys.length + 1",
+      "4": "if levels >= 16 then throw \"nested map insertion exceeds native Ins depth\"",
+      "5": "pure ([.indexPath slot true parents, pushKey finalKey,",
+      "6": ".pushFields schema values true, .insert levels])"
+    }
+  },
+  "compositeWritePathOpsText": {
+    "source": "Noctium/Backend/Impact.lean#compositeWritePathOps",
+    "lines": {
+      "3": "let slot ← stateSlot state name",
+      "9": "unless foundType == type do throw \"nested composite write type mismatch\"",
+      "14": "unless foundType == type do throw \"nested composite write type mismatch\"",
+      "16": "unless fields.map Prod.snd == values.map LedgerFieldExpr.ty do",
+      "17": "throw \"nested composite write field type mismatch\"",
+      "23": "else pathWriteCompositeOps slot alignedKeys schema values"
+    }
+  },
+  "nativePlanJsonCheckedText": {
+    "source": "Noctium/Backend/PlanJson.lean#nativePlanJsonChecked",
+    "lines": {
+      "5": "checkContinuations ep",
+      "8": "| some value => discard (constructorJsonChecked value)",
+      "12": "let encoded ← stateJsonChecked declaration",
+      "15": "discard (returnViewsJsonChecked ep.returnViews)",
+      "16": "plan.checkOperands",
+      "17": "pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)"
+    }
+  },
+  "compileArtifactsText": {
+    "source": "Noctium/Compiler.lean#compileArtifacts",
+    "lines": {
+      "3": "checkRequiredTarget profile",
+      "5": "let moduleOutputs ← unsafe rebuildModuleOutputs",
+      "6": "let (circuits, contracts, migrations, hosted) ← unsafe inspectWithModules moduleOutputs rewrites",
+      "246": "liftIO <| IO.FS.createDirAll path",
+      "249": "for (_, name, content) in lowered do",
+      "250": "liftIO <| IO.FS.writeFile (path / name) (fileText content)"
+    }
+  },
+  "execute_nextText": {
+    "source": "runtime/src/preparation/advance.rs#execute_next",
+    "lines": {
+      "20": "let index = *stored_next_operation;",
+      "21": "let i = &plan.operations[index];",
+      "338": "*stored_next_operation += 1;",
+      "1820": "*stored_next_operation += 1;",
+      "1827": "Ok(PreparationStep::Operation { index, read: event })"
+    }
+  },
+  "finishText": {
+    "source": "runtime/src/preparation/finish.rs#finish",
+    "lines": {
+      "1": "ensure!(!self.poisoned, \"preparation cursor is poisoned\");",
+      "2": "ensure!(self.completed, \"preparation cursor is not complete\");",
+      "25": "let queried = context.query(&program, None, cost).map_err(|_| {",
+      "27": "})?;",
+      "149": "Ok(Execution {"
+    }
+  },
+  "advanceText": {
+    "source": "runtime/src/witness_execution.rs#advance",
+    "lines": {
+      "2": "loop {",
+      "4": ".advance_accounted()",
+      "8": ".pending_ledger_call()",
+      "10": ".is_none()",
+      "12": "return Ok(result);",
+      "18": ".resume(session);",
+      "19": "if resumed.is_err() {",
+      "20": "let _ = session.cancel();",
+      "21": "self.ledger = None;",
+      "22": "return Err(Error::InvalidSource);"
+    }
+  },
+  "verify_service_responseText": {
+    "source": "runtime/src/proof.rs#verify_service_response",
+    "lines": {
+      "7": "if max_response_bytes == 0",
+      "8": "|| max_response_bytes > MAX_RESPONSE",
+      "9": "|| response.is_empty()",
+      "10": "|| response.len() > max_response_bytes",
+      "12": "return Err(Error::Limit);",
+      "14": "let ProofVersioned::V4(proof) = decode(response).map_err(|_| Error::InvalidResponse)? else {",
+      "15": "return Err(Error::InvalidResponse);",
+      "17": "verifier",
+      "18": ".verify(params.verifier(), &proof, statement.iter().copied())",
+      "19": ".map_err(|_| Error::InvalidProof)?;",
+      "20": "Ok(proof)"
+    }
+  }
 }

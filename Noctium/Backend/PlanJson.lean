@@ -204,6 +204,7 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     if needsMarkerCheck && (encoded.getObjVal? "kind").toOption.any typeSchemaUsesOpaqueBytes then
       throw s!"a contract storing OpaqueBytes has at most {limit} ledger fields"
   discard (returnViewsJsonChecked ep.returnViews)
+  plan.checkOperands
   pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)
 
 theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name)

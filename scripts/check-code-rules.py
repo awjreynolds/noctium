@@ -48,6 +48,7 @@ COUPLING = {
 }
 RULES = {
     "formatted-output": "cargo fmt rewrites this compiler output. Load it with include!.",
+    "unchecked-opcode": "Use operandGroup for variable four-bit ledger operands.",
     "partial-call-reset": "Use LedgerState.resetCallEffects to clear all six call effects.",
     "comment": "Say it in a name, a type, a test or a guide. A gap becomes a failing check.",
     "private-doc": "Only the listed core promise belongs above this function.",

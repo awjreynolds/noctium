@@ -1,45 +1,51 @@
 # Core promise checks
 
-Run `python3 scripts/proofs/check-core-promises.py` from a trusted checkout on Linux with bubblewrap. The command checks the source pins, builds a temporary project and invokes `lake comparator --paranoid`. The [challenge](Challenge.lean.in) is an input to review separately from the [solution](Solution.lean). The runner copies the challenge verbatim as CoreChallenge.lean. No solution imports the challenge.
+The original 24 checks comprise 3 general properties, 9 copies of function bodies, 3 single cases and 9 text comparisons. A body copy holds by definition and proves no behavior beyond the definition. The comparator now checks the 15 original Lean statements plus three general properties (`guardsAligned`, `acceptedSchedule`, `instructionOrder`) and one event case (`pausedLog`). The 19 Lean statements comprise 6 properties, 9 body copies and 4 single cases. Python checks the nine text pins separately. No kernel checks those pins.
+
+Run `python3 scripts/proofs/check-core-promises.py` from a trusted checkout on Linux with bubblewrap. The command checks the source pins, builds a temporary project and invokes `lake comparator --paranoid`. The [challenge](Challenge.lean.in) is an input to review separately from the [solution](Solution.lean). The runner fills each `{{proof}}` in the challenge template with `by sorry` for CoreChallenge.lean. The runner copies the solution verbatim. No solution imports the challenge.
 
 The [configuration](comparator.json) names every target. Lean 4.35.0 runs its kernel, leanchecker-paranoid, lean4lean, nanoda, con-leche and con-ron. The only allowed solution axioms are propext, Classical.choice and Quot.sound. The [manual](https://lean-lang.org/doc/reference/latest/ValidatingProofs/) assumes trusted challenge imports and isolation from unreviewed code. The reviewer also trusts the runner, configuration, [source hashes](sources.json), [line selections](lines.json), toolchain and sandbox. Comparing two files from the same unreviewed change gives no independent approval.
 
-For trusted local diagnostics on macOS, append `--local --definitions .lake/core-definitions.tsv`. This explicitly disables sandboxing. The TSV names each declaration in the challenge export, including private helpers, generated definitions, instances, constructors, recursors and Lean primitives. The challenge holes account for sorryAx there. A solution using sorryAx fails. Run `python3 scripts/proofs/test-core-promises.py` for the four rejection controls, with the same optional local mode.
+For trusted local diagnostics on macOS, append `--local --definitions .lake/core-definitions.tsv`. This explicitly disables sandboxing. The TSV names each declaration in the challenge export, including private helpers, generated definitions, instances, constructors, recursors and Lean primitives. The challenge holes account for sorryAx there. A solution using sorryAx fails. Run `python3 scripts/proofs/test-core-promises.py` for rejection controls, with the same optional local mode.
 
-On macOS with a warm compiler cache, the local command including the TSV export took 45.2 seconds. All six kernels accepted the solution. The challenge closure included 3,916 definitions and 12 opaque declarations among 9,224 names. Building Noctium.Compiler first took 128.8 seconds separately. These timings exclude queue waits and give no Linux sandbox timing.
+The original macOS run at f3b9b3b7a passed all six kernels for 15 Lean statements. Nine additional equalities compared lists of strings. Those equalities have left both Lean files.
+
+The [opcode schedule](../../../Noctium/Verification/ImpactOpcodeSchedule.lean) lists expected instruction heads for each operation independently of fieldGroups. Reviewers must check this pinned table. Equality of the lists of heads checks group count, order and literal opcodes. It leaves payload lengths and contents unchecked, including whether a decoder consumes each entire group. The checked constructor accepts operands from 0 through 15. An index counts keys after the first slot. The group for an invalid operand is empty, which logical validation, nesting and ZKIR binding reject.
+
+Full decoding also requires opcode coverage. The [replay decoder](../../../runtime/src/bin/noctium-replay/statement.rs) omits Log (0x09), Branch (0x12), Jmp (0x13), Concat (0x16) and 0x17. The Paused case in [StandardEvents](../../../examples/StandardEvents.lean) emits a push and Log. `pausedLog` checks the final group and the independent Log decoder on the singleton byte. This leaves the push payload and other instruction decoders outside the proof.
 
 ## Coverage in inventory order
 
-Each row names the corresponding target from the challenge. These are partial checks of the [24 promises](../core-promises.txt). An equation checks the stated composition, leaving the behavior of its components to review. A source selection checks only an ordered list of trimmed lines at fixed offsets from a unique declaration. Such a check says nothing about reachability, side effects, successful verification or the behavior of compiled Rust.
+The middle column quotes the [24 promises](../core-promises.txt). A text pin compares trimmed lines at fixed offsets from a unique declaration. Exact source hashes already reject every edit to a pinned file. The selections help readers locate the relevant lines. They establish no reachability, side effects, successful verification or behavior of compiled Rust.
 
-| Function | Target and limit |
-| --- | --- |
-| elaborateCompositePathWrite | elaborateCompositePathWriteOrder, source selection of record checks and term construction |
-| Op.fields | fieldsInOrder, flatten the operation groups |
-| Op.fieldGroups | checkpointGroup, only checkpoint 0xff |
-| pathWriteCompositeOps | pathWriteCompositeOpsOrder, source selection of split, depth and insertion |
-| compositeWritePathOps | compositeWritePathOpsOrder, source selection of type checks and call |
-| appendEffect | appendCheckpoint, only checkpoint |
-| lowerWithEffectBoundaries | checkedNames, success excludes the reserved prefix |
-| lower | logicalPlan, projection of the checked result |
-| nestPlan | rootLayout, root size and error location |
-| bindPublicGuarded | guardedInputs, guard and ordered inputs |
-| lowerLedgerOperations | orderedGroups, index, default guard and group iteration |
-| lowerEntrypointBody | publicReturnLast, order of lowering stages |
-| lowerPrunedEntrypoint | checkedRelation, plan through producer validation |
-| validateProduced | acceptedOriginal, exact success equivalence |
-| expectedEntrypoint | physicalExpectation, derive from physical plan |
-| validate | acceptedBounds, successful instruction and output limits only |
-| operationJsonBare | bareDup, unguarded dup via nativeOperationJson |
-| nativeOperationsJson | matchingGuards, indexed guard selection |
-| nativePlanJsonChecked | nativePlanJsonCheckedOrder, source selection of schema checks |
-| compileArtifacts | compileArtifactsOrder, source selection of target check before inspection |
-| execute_next | execute_nextOrder, source selection of index and increments in two branches |
-| finish | finishOrder, source selection of poison, completion, query and return |
-| advance | advanceOrder, source selection of pending check, return and resume |
-| verify_service_response | verify_service_responseOrder, source selection of size, V4 and verifier checks |
+| Function | Promise | Check and limit |
+| --- | --- | --- |
+| elaborateCompositePathWrite | Append a typed record write or reject a path outside a named record. | elaborateCompositePathWriteText selects record checks and term construction. |
+| Op.fields | Encode the transcript fields of one operation in ledger order. | fieldsBody flattens the groups. Order depends on fieldGroups. |
+| Op.fieldGroups | Return one transcript field group per native opcode in execution order. | checkpointGroup covers checkpoint 0xff. instructionOrder proves one group per scheduled opcode in order after successful lowerLedger. Only group heads are compared. |
+| pathWriteCompositeOps | Produce a keyed record insertion or reject an empty path or a depth above fifteen. | pathWriteCompositeOpsText selects split, depth and insertion. |
+| compositeWritePathOps | Return record write operations or reject a mismatched record type or field type sequence. | compositeWritePathOpsText selects type checks and the call. |
+| appendEffect | Extend the plan for one effect or return a lowering error. | appendCheckpoint covers only checkpoint. |
+| lowerWithEffectBoundaries | Return a checked plan with the exclusive operation end for each effect or reject the entry. | checkedNames excludes the reserved prefix. No check of effect ends or validation. |
+| lower | Return the validated logical plan for an entry or its diagnostic. | lowerBody checks projection only. A separate theorem, lower_validated, proves validation. |
+| nestPlan | Place logical operations in the contract root or report a layout error. | nestPlanBody copies the call and error location. guardsAligned proves an empty schedule or one slot per nested operation after successful ledger lowering. No guard identity claim. |
+| bindPublicGuarded | Emit an impact row with the given guard expression and ordered input wires. | bindPublicGuardedBody copies guard lowering and ordered inputs. |
+| lowerLedgerOperations | Reject an invalid operand or mismatched schedule, or bind each opcode group under its operation guard. | ledgerOperationsBody copies the schedule and operand checks and the group loop. Empty schedules and explicit absent guards mean true. |
+| lowerEntrypointBody | Emit the entry constraints and ledger transcript followed by the public return row. | entrypointBodyStages copies the lowering stages. |
+| lowerPrunedEntrypoint | Return the logical plan and checked ledger relation for a pruned entry or a diagnostic. | prunedEntrypointBody assumes a pruned entry and copies the pipeline through producer validation. |
+| validateProduced | Return the original program only if the producer accepts the supplied expectation. | acceptedOriginal proves both directions of the success equivalence. |
+| expectedEntrypoint | Derive the expected statement from the entry and its physical ledger plan or return a diagnostic. | expectedEntrypointBody copies expectation construction from the physical plan. |
+| validate | Reject a missing input, activity group or assertion required by the supplied statement. | acceptedBounds covers resource limits only. Alone this misses the promise. acceptedSchedule counts raw inputs, input instructions and impact rows, and proves the assertion cursor reaches the required length with at least as many assert rows. Auxiliary assertions need not advance the cursor. No independent payload or guard equality proof. |
+| operationJsonBare | Encode one unguarded operation with its operands in the plan format. | bareDup covers unguarded dup via nativeOperationJson. |
+| nativeOperationsJson | Encode operations in plan order with the guard at each matching index. | nativeOperationsBody copies indexed guard selection. |
+| nativePlanJsonChecked | Return the plan JSON only after checking constructor, state and return schemas. | nativePlanJsonCheckedText selects schema checks. |
+| compileArtifacts | Reject an unsupported target before writing the selected artifacts. | compileArtifactsText selects the target check, inspection, first directory creation and first file write. |
+| execute_next | Advance one plan operation or report a preparation error. | execute_nextText selects the index and two increments. The inactive branch return is absent. |
+| finish | Reject a poisoned or incomplete cursor and return an execution only after the ledger query succeeds. | finishText selects poison, completion, query and return. Activity count, read count and sealed-state checks are absent. |
+| advance | Resume pending ledger calls until the session yields a private result or an error. | advanceText selects pending, return, resume and failure cleanup. |
+| verify_service_response | Return a size-bounded V4 proof only if the supplied key verifies the statement. | verify_service_responseText selects size, V4, verifier and verification call. |
 
-Both sides import the same implementation. Changing a shared helper in both exports leaves comparator without an independent reference for its original meaning. The runner checks exact bytes before compilation, including the compiler import closure and three Rust files. A change from dup 0x30 to 0x31 leaves fieldsInOrder true and fails the Impact source pin. Pins also flag unrelated edits in those files. No Rust dependency closure or ledger behavior follows from these checks.
+Both sides import the same implementation. Body copies give the comparator no independent reference for shared helpers. The runner checks exact bytes before compilation, including the compiler import closure and three Rust files. Changing dup from 0x30 to 0x31 leaves fieldsBody true, fails the Impact source pin and breaks instructionOrder against the unchanged schedule. The checks cover neither the Rust dependency closure nor ledger behavior.
 
 ## Qualification before this change
 
