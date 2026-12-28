@@ -157,6 +157,66 @@ class NativeReview(unittest.TestCase):
         self.assertFalse(any(map(REPLAY["is_accepted"], states.values())))
 
 
+class ClaimBuild(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.scope = runpy.run_path(str(ROOT / "scripts/proofs/run-private-claim.py"))["Run"].prepare.__globals__
+        self.foreign = root / "foreign"
+        self.foreign.write_bytes(b"program from another commit")
+        self.enterContext(patch.dict(os.environ, CLAIM_HELPER=str(self.foreign), CARGO_TARGET_DIR=str(root / "old")))
+        (root / "bls_midnight_2p9").write_bytes(b"parameters")
+        (root / "build-manifest.json").write_text('{"binary": "zkir"}')
+        options = SimpleNamespace(checkout=root, run=root / "run", parameters=root, zkir=root,
+                                  candidate=root, helper=self.foreign, initializer=self.foreign)
+        self.run_claim = self.scope["Run"](options)
+        self.head = "a" * 40
+        self.enterContext(patch.dict(self.scope, git=lambda root, command, *args:
+                                     "" if command == "status" else self.head))
+        self.enterContext(patch.object(subprocess, "run", side_effect=self.command))
+        self.checked = None
+        self.built = []
+        self.move_head = False
+
+    def command(self, args, cwd, check, **kwargs):
+        self.assertTrue(check)
+        if "tests/check-claim-initialization.py" in args:
+            self.checked = Path(args[-2]).read_bytes()
+        if args[0] == "cargo":
+            self.assertEqual(cwd, self.run_claim.checkout)
+            target = Path(kwargs["env"]["CARGO_TARGET_DIR"])
+            self.assertEqual(target.parent, cwd / "runtime/target")
+            self.assertEqual(list(target.iterdir()), [])
+            self.built = args
+            for index, arg in enumerate(args):
+                if arg == "--example":
+                    path = target / "debug/examples" / args[index + 1]
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(path.name.encode())
+            if self.move_head:
+                self.head = "b" * 40
+
+    def test_deployment_records_only_its_own_build(self):
+        self.run_claim.prepare()
+        record = json.loads((self.run_claim.public / "helper-provenance.json").read_bytes())
+        self.assertEqual(self.run_claim.helper.read_bytes(), b"audit_claim_deployment")
+        self.assertEqual(self.checked, b"claim_initialization")
+        self.assertEqual(record["runtimeSourceCommit"], self.head)
+        self.assertEqual(record["helperSha256"], self.scope["digest"](self.run_claim.helper))
+        self.assertEqual(record["command"], " ".join(self.built))
+        self.assertIn("--locked", self.built)
+        self.assertNotIn("CLAIM_HELPER", RUN["DRIVER"].read_text())
+        self.assertNotIn("CLAIM_HELPER", RUN["GRAPH"].read_text())
+        self.run_claim.helper.write_bytes(self.foreign.read_bytes())
+        with self.assertRaisesRegex(ValueError, "helper changed"):
+            self.run_claim.helper_pin()
+
+    def test_changed_revision_stops_provenance(self):
+        self.move_head = True
+        with self.assertRaisesRegex(ValueError, "changed during"):
+            self.run_claim.prepare()
+        self.assertFalse((self.run_claim.public / "helper-provenance.json").exists())
+
+
 class EvidenceRefresh(unittest.TestCase):
     def test_skipped_deployment_cannot_launch_the_claim_writer(self):
         graph = {"R9d-deployment": node(), "R9d-Private-claim": node("R9d-deployment", light=True)}

@@ -47,33 +47,58 @@ class Run:
         self.toolchain = self.public / "native-toolchain.json"
         self.specification = self.public / "specification.json"
         self.helper = self.root / "helper/audit_claim_deployment"
+        self.initializer = self.root / "helper/claim_initialization"
+
+    def source(self):
+        revision = git(self.checkout, "rev-parse", "HEAD")
+        if git(self.checkout, "status", "--porcelain", "--untracked-files=no"):
+            sys.exit("the checkout has uncommitted changes")
+        return {"runtimeSourceCommit": revision,
+                "runtimeSourceTree": git(self.checkout, "rev-parse", revision + "^{tree}")}
+
+    def build_helpers(self):
+        source = self.source()
+        command = ["cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
+                   "runtime/Cargo.toml", "--no-default-features", "--features", "localnet",
+                   "--example", self.helper.name, "--example", self.initializer.name]
+        targets = self.checkout / "runtime/target"
+        targets.mkdir(parents=True, exist_ok=True)
+        self.helper.parent.mkdir()
+        with tempfile.TemporaryDirectory(dir=targets, prefix="claim-") as target:
+            subprocess.run(command, cwd=self.checkout, check=True, env=dict(os.environ, CARGO_TARGET_DIR=target))
+            for program in (self.helper, self.initializer):
+                shutil.copy(Path(target) / "debug/examples" / program.name, program)
+        if self.source() != source:
+            raise ValueError("checkout changed during claim build")
+        save(self.public / "helper-provenance.json", {
+            "schemaVersion": 1, "helperSha256": digest(self.helper), **source, "command": " ".join(command)})
+        save(self.public / "helper-source-commit.json",
+             {**source, "helperProvenanceSha256": digest(self.public / "helper-provenance.json")})
+
+    def helper_pin(self):
+        pin = load(self.public / "helper-provenance.json")["helperSha256"]
+        if digest(self.helper) != pin:
+            raise ValueError("claim helper changed after build")
+        return pin
 
     def prepare(self):
         """Copy the inputs to their places and name the helper by its digest and revision."""
         options = self.options
         if self.root.exists():
             sys.exit(f"{self.root} exists already")
-        if git(self.checkout, "status", "--porcelain", "--untracked-files=no"):
-            sys.exit("the checkout has uncommitted changes")
         self.root.mkdir(parents=True, mode=0o700)
-        for source, target in ((options.parameters / "bls_midnight_2p9", self.srs),
-                               (options.helper, self.helper)):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(source, target)
+        self.build_helpers()
+        subprocess.run([sys.executable, "-B", "tests/check-claim-initialization.py", str(self.initializer),
+                        str(options.candidate / "artifacts/PrivateClaim.claim.impact.json")],
+                       cwd=self.checkout, check=True)
+        self.srs.parent.mkdir()
+        shutil.copy(options.parameters / "bls_midnight_2p9", self.srs)
         tool = load(options.zkir / "build-manifest.json")
         del tool["binary"]
         save(self.toolchain, tool)
         (self.root / "private").mkdir(mode=0o700)
         subprocess.run(["node", "scripts/zkir/claim-config.mjs", str(self.root / "private/synthetic-claim.json")],
                        cwd=self.checkout, check=True)
-        source = {"runtimeSourceCommit": git(self.checkout, "rev-parse", "HEAD"),
-                  "runtimeSourceTree": git(self.checkout, "rev-parse", "HEAD^{tree}")}
-        save(self.public / "helper-provenance.json", {
-            "schemaVersion": 1, "helperSha256": digest(self.helper), **source,
-            "command": "cargo +1.100.0 build --locked --no-default-features --features localnet "
-                       "--example audit_claim_deployment"})
-        save(self.public / "helper-source-commit.json",
-             {**source, "helperProvenanceSha256": digest(self.public / "helper-provenance.json")})
 
     def initialization(self, authority):
         config = load(self.root / "private/synthetic-claim.json")
@@ -83,7 +108,7 @@ class Run:
             sys.exit("claim constructor plan differs from the authority")
         request = {"plan": json.loads(raw), "arguments": config["state"],
                    "root": config["inputs"]["root"], "campaign": config["inputs"]["campaign"]}
-        result = subprocess.run([str(self.options.initializer)], input=encode(request),
+        result = subprocess.run([str(self.initializer)], input=encode(request),
                                 stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)
 
@@ -120,6 +145,7 @@ class Run:
                            "specificationSha256": digest(draft), "authority": str(draft), "srs": str(self.srs),
                            "nativeToolchain": str(self.toolchain), "nativeBundle": directory,
                            "ledgerParameters": str(parameters), "endpoint": endpoint})
+            self.helper_pin()
             measured = json.loads(subprocess.run([str(self.helper), str(request)], stdout=subprocess.PIPE,
                                                  check=True).stdout)
         if measured["ledgerParametersSha256"] != digest(parameters):
@@ -138,7 +164,7 @@ class Run:
             "--audit-bundle", str(options.candidate), "--specification", str(self.specification),
             "--specification-sha256", digest(self.specification), "--native-toolchain", str(self.toolchain),
             "--native-cli", str(options.zkir / "bin/zkir"), "--srs", str(self.srs), "--rust-helper", str(self.helper),
-            "--rust-helper-sha256", digest(self.helper), "--output", str(self.root / output), *map(str, arguments),
+            "--rust-helper-sha256", self.helper_pin(), "--output", str(self.root / output), *map(str, arguments),
         ], cwd=self.checkout, stdout=subprocess.PIPE, text=True, check=False)
         if result.returncode:
             sys.exit(f"{mode} into {output} failed: {result.stdout.strip()[-2000:]}")
@@ -234,7 +260,7 @@ class Run:
         if paths.returncode:
             sys.exit("a file for Git holds a path of this machine")
         print("SPEC_PIN", digest(self.specification))
-        print("HELPER_PIN", digest(self.helper))
+        print("HELPER_PIN", self.helper_pin())
         print("SOURCE_PROVENANCE_PIN", digest(self.public / "helper-source-commit.json"))
         print("ARCHIVE_REPORT_PIN", digest(report))
         print("PRIVATE CLAIM RUN COMPLETE", self.root)
@@ -244,12 +270,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("checkout", type=Path)
     parser.add_argument("run", type=Path)
-    for name in ("authority", "candidate", "zkir", "parameters", "helper", "helpers", "initializer"):
+    for name in ("authority", "candidate", "zkir", "parameters", "helpers"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--authority-sha256", required=True)
     parser.add_argument("--stage", choices=("first", "second"), help=argparse.SUPPRESS)
     options = parser.parse_args()
-    for name in ("checkout", "run", "authority", "candidate", "zkir", "parameters", "helper", "helpers", "initializer"):
+    for name in ("checkout", "run", "authority", "candidate", "zkir", "parameters", "helpers"):
         setattr(options, name, getattr(options, name).resolve())
     os.umask(0o077)
     run = Run(options)
