@@ -62,4 +62,6 @@ The script also makes changed copies of each circuit: a row removed, a value rep
 
 ## Read on
 
+- [What you have to trust](trust.md)
+- [The main theorems and their commands](proofs.md)
 - [Which operations the check covers](compatibility/compositions.md#state-effects)

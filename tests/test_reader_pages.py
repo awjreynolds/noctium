@@ -23,6 +23,7 @@ class ReaderPages(unittest.TestCase):
             (self.root / folder).symlink_to(ROOT / folder)
         for name in {*CHECK["PAGES"], PICTURE, CHECK["LIBRARY_LIST"], CHECK["CAPABILITIES"],
                      CHECK["GLOSSARY"], CHECK["TARGET"],
+                     CHECK["RELEASES"], *CHECK["WORKFLOWS"], "lean-toolchain", "runtime/Cargo.toml",
                      *CHECK["REPLAYS"].values()}:
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             if not (self.root / name).exists():
@@ -82,7 +83,7 @@ class ReaderPages(unittest.TestCase):
                         self.assertTrue(self.refused(page, text[:start] + text[end:]))
 
     def test_every_named_declaration(self):
-        for page in CHECK["PAGES"]:
+        for page in (README, COMPILER, CHECK["THEOREMS"]):
             self.refuse_each(page, r"\[`([\w.]+)`\]\([^)#\s]+\.lean\)", "absent_name",
                              "does not declare")
 
@@ -96,11 +97,11 @@ class ReaderPages(unittest.TestCase):
 
     def test_every_published_theorem_stays_on_its_list(self):
         self.refuse_each(CHECK["LIBRARY_LIST"], r"``(Noctium\.[\w.]+)", "Noctium.other",
-                         "missing from tests/PublishedTheorems.lean|^$")
+                         "missing from tests/PublishedTheorems.lean")
         self.refuse_each(CHECK["CALL_LIST"], r"^      ``(iff_source),", "other", "iff_source is missing")
 
     def test_the_number_of_replayed_entrypoints(self):
-        for page in CHECK["PAGES"]:
+        for page in (README, COMPILER):
             self.refuse_each(page, r"on (\d+) entrypoints", "34", "replay checks 33")
         self.refuse_each(CHECK["CALL_LIST"], r'^( +\("NativeSet\.update", updateSets\), )', "",
                          "replay checks 32")
@@ -126,7 +127,7 @@ class ReaderPages(unittest.TestCase):
         self.refuse_each(CHECK["TARGET"], r'"zkir": "([^"]+)"', "5", "zkir must be 5")
 
     def test_what_the_compiler_and_the_check_leave_out(self):
-        for page in CHECK["PAGES"]:
+        for page in (README, COMPILER):
             self.refuse_each(page, r"(The compiler does not run this check today\.)", "",
                              "whether the compiler runs")
         for form in CHECK["WITHOUT_RULE"]:
@@ -153,6 +154,35 @@ class ReaderPages(unittest.TestCase):
                                                      "    | _, .ult left right => none\n    | _, _ => none"))
         self.assertIn("the check has no rule for ['`boolNot`', '`boolOr`', '`boolXor`']", found)
         self.assertIn("README.md: say whether the check covers `<` and `<=`", found)
+
+    def test_every_pin_of_the_trust_page(self):
+        trust, releases = CHECK["TRUST"], CHECK["RELEASES"]
+        for group in (1, 2, 3, 4, 5):
+            self.refuse_each(trust, r"\| `(midnight-\w+)` at `(\w+)` \| `(midnight-\w+)` at `(\w+)`, tag "
+                             r"`([^`]+)` \|", "other", "model .*, build", group)
+        self.refuse_each(trust, r"(The two ledger commits differ\.)", "", "say whether")
+        self.refuse_each(trust, r"kernel, (\S+) \|", "4.1.0", "uses Lean")
+        self.refuse_each(trust, r"local node uses ledger ([\w.-]+),", "9", "local node uses")
+        self.refuse_each("lean-toolchain", r":v(.*)$", "4.99.0", "uses Lean 4.99.0")
+        for name in ("ledger", "zkir"):
+            package = rf'"name": "{name}",[^}}]*?'
+            self.refuse_each(releases, package + r'"tag": "([^"]+)"', "other", "build")
+            self.refuse_each(releases, package + r'"commit": "([^"]+)"', "0" * 40, f"{name} model")
+        self.refuse_each(releases, r'"name": "node",[^}]*?"ledger": "([^"]+)"', "9", "local node uses")
+        self.refuse_each(CHECK["TARGET"], r'"revision": "([^"]+)"', "0" * 40, "zkir model")
+        self.refuse_each("runtime/Cargo.toml", r'^ledger = .*tag = "([^"]+)"', "other", "does not use only")
+
+    def test_the_axioms_of_the_trust_and_theorem_pages(self):
+        for page in (CHECK["TRUST"], CHECK["THEOREMS"]):
+            for axiom in CHECK["AXIOMS"]:
+                self.refuse_each(page, rf"axioms[^\n]*(`{re.escape(axiom)}`)", "", "axioms")
+            self.refuse_each(page, r"axioms:? ()`", "`sorryAx`, ", "axioms")
+
+    def test_every_theorem_section(self):
+        page = CHECK["THEOREMS"]
+        self.refuse_each(page, r"(^## \d\. [^§]*?)(?=^## )", "", "five theorems")
+        self.refuse_each(page, r"^```sh\n([^`]*?)\n```$", "lake build", "the command must run")
+        self.refuse_each(page, r"^```sh\n()", "bash scripts/absent.sh\n", "no workflow runs scripts/absent.sh")
 
     def index(self, folder, text=None, extra=(), without=()):
         names = [name for name in TRACKED if name not in without] + list(extra)

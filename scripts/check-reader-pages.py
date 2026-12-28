@@ -14,7 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPILER = "docs/compiler.md"
 PICTURE = "docs/assets/compiler.svg"
 README = "README.md"
-PAGES = (README, COMPILER)
+TRUST = "docs/trust.md"
+THEOREMS = "docs/proofs.md"
+MACHINE = "proofs/EffectCallMachine.lean"
+RELEASES = "midnight-releases.json"
+WORKFLOWS = (".github/workflows/ci.yml", ".github/workflows/foundation-source-evidence.yml")
+PAGES = (README, COMPILER, TRUST, THEOREMS)
 README_WORDS = 600
 GLOSSARY = "GLOSSARY.md"
 TARGET = "profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json"
@@ -170,6 +175,58 @@ def version_errors(root):
     return errors
 
 
+def trust_errors(root):
+    """Compare each model's commit with the build pin and require the page to name a difference."""
+    text = (root / TRUST).read_text()
+    releases = {item["name"]: item for item in json.loads((root / RELEASES).read_text())["releases"]}
+    cargo = (root / "runtime/Cargo.toml").read_text()
+    read = {"ledger": re.search(r"rs at ([0-9a-f]{7}):", (root / MACHINE).read_text())[1],
+            "zkir": json.loads((root / TARGET).read_text())["nativeSource"]["revision"][:7]}
+    errors = []
+    for name, commit in read.items():
+        built, tag = releases[name]["commit"][:7], releases[name]["tag"]
+        package = f"`midnight-{name}` at"
+        if f"| {package} `{commit}` | {package} `{built}`, tag `{tag}` |" not in text:
+            errors.append(f"{TRUST}: {name} model {commit}, build {built} {tag}")
+        if set(re.findall(rf'midnight-{name}", tag = "([^"]+)"', cargo)) != {tag}:
+            errors.append(f"{TRUST}: runtime/Cargo.toml does not use only {tag}")
+    if ("The two ledger commits differ." in text) != (read["ledger"] != releases["ledger"]["commit"][:7]):
+        errors.append(f"{TRUST}: say whether the two ledger commits differ")
+    lean = (root / "lean-toolchain").read_text().strip().rpartition(":v")[2]
+    if f"| Lean's kernel, {lean} |" not in text:
+        errors.append(f"{TRUST}: the build uses Lean {lean}")
+    node = releases["node"]["ledger"]
+    if f"The local node uses ledger {node}, not the target version." not in text:
+        errors.append(f"{TRUST}: the local node uses ledger {node}")
+    for page in (TRUST, THEOREMS):
+        lines = [line for line in (root / page).read_text().splitlines() if "axioms" in line]
+        if len(lines) != 1 or set(re.findall(r"`([^`]+)`", lines[0])) != AXIOMS:
+            errors.append(f"{page}: wrong list of axioms")
+    return errors
+
+
+def theorem_errors(root):
+    """Require a workflow command for each theorem, from the script that checks its axioms."""
+    sections = re.split(r"^## (?=\d)", (root / THEOREMS).read_text(), flags=re.MULTILINE)[1:]
+    workflows = "".join((root / name).read_text() for name in WORKFLOWS)
+    errors = []
+    for section in sections:
+        title = section.splitlines()[0]
+        name, target = NAMED.search(section).groups()
+        file = linked(THEOREMS, target)
+        full = qualified((root / file).read_text(), name)
+        commands = "\n".join(re.findall(r"^```sh\n(.*?)\n```$", section, re.MULTILINE | re.DOTALL))
+        used = [LIBRARY_LIST] if file.startswith("Noctium/") else [
+            script for script, list_ in REPLAYS.items() if listed((root / list_).read_text(), full)]
+        if not any(script in commands for script in used):
+            errors.append(f"{THEOREMS}: {title}: the command must run {used}")
+        errors += [f"{THEOREMS}: {title}: no workflow runs {word}" for word in commands.split()
+                   if "/" in word and word not in workflows]
+    if len(sections) != 5:
+        errors.append(f"{THEOREMS}: five theorems, not {len(sections)}")
+    return errors
+
+
 def index_errors(folder, text, children, folders):
     """Require each part of a directory by name, or a file by a pattern with letters in it."""
     page = f"{folder}/README.md"
@@ -222,8 +279,9 @@ def axiom_policy_errors(root):
 
 def errors(root=ROOT):
     return [*(error for page in PAGES for error in declaration_errors(root, page)),
-            *(error for page in PAGES for error in check_status_errors(root, page)),
-            *readme_errors(root), *version_errors(root), *compiler_errors(root), *axiom_policy_errors(root)]
+            *(error for page in (README, COMPILER) for error in check_status_errors(root, page)),
+            *readme_errors(root), *version_errors(root), *trust_errors(root),
+            *theorem_errors(root), *compiler_errors(root), *axiom_policy_errors(root)]
 
 
 def main():

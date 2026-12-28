@@ -6,7 +6,7 @@ You write a contract in Lean. Noctium turns it into two files for Midnight: a ci
 
 This is a research preview. It targets Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2 and runs on local networks only. Nobody outside the project has reviewed it.
 
-[How it works](docs/compiler.md) · [Write a token](docs/guide/README.md) · [Documentation](docs/README.md)
+[How it works](docs/compiler.md) · [Write a token](docs/guide/README.md) · [What you have to trust](docs/trust.md) · [Documentation](docs/README.md)
 
 ![The compiler has eight stages, from the contract text to a circuit file and a ledger plan file. Each stage carries the word Proved, Checked after or Tested. A separate check compares the typed contract with the circuit file.](docs/assets/compiler.svg)
 
@@ -69,4 +69,4 @@ The folder `build/bounded` then holds the circuits, the ledger plan and a list o
 
 ## Read on
 
-[Roadmap](docs/ROADMAP.md) · [Comparison with Compact](docs/compatibility/comparison.md) · [Contribute](CONTRIBUTING.md) · [Report a security problem](SECURITY.md) · [MIT license](LICENSE)
+[Main theorems](docs/proofs.md) · [Roadmap](docs/ROADMAP.md) · [Comparison with Compact](docs/compatibility/comparison.md) · [Contribute](CONTRIBUTING.md) · [Report a security problem](SECURITY.md) · [MIT license](LICENSE)

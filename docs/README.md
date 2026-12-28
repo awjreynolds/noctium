@@ -2,7 +2,7 @@
 
 > Some results on this page are not confirmed for the current target, Ledger 10.1.0.0-rc.2 with ZKIR 4.0.0-rc.2. They were recorded with an earlier compiler build or an earlier Midnight version, or still need a review. The [open list](compatibility/pending-evidence.json) names each one.
 
-Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [token guide](guide/README.md). To see the design, read [how the compiler works](compiler.md). To assess the guarantees, read [what is proved and what is trusted](designs/architecture.md#assurance-boundaries).
+Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [token guide](guide/README.md). To see the design, read [how the compiler works](compiler.md). To assess the guarantees, read [the main theorems](proofs.md) and [what you have to trust](trust.md).
 
 [Proof-first roadmap](ROADMAP.md) · [Linux SDK results](development/typescript-sdk-replay.md#linux-qualification-results) · [Transaction recovery](development/big-bang-11-handoff.md) · [Contract upgrades](development/big-bang-12-handoff.md) · [Replay the mint proof](development/mint-proof.md)
 
@@ -26,7 +26,7 @@ Swift, Kotlin and C/C++ hosts are paused until after 1.0.
 | Track Midnight's upcoming contract features | [Roadmap and pinned ledger capabilities](research/midnight-roadmap.md) |
 | Review contract correctness | [Actual-source proofs](development/private-claim-proofs.md), [registered obligations and axiom policy](development/proof-registration.md) |
 | Start an outside security or specification review | [Review pack](review/README.md), with scope, threat model, runbook, open questions and known gaps |
-| Review compilation and trust | [Layered guarantees](designs/architecture.md#assurance-boundaries), [source-to-artifact proof chain](#follow-the-proof-chain) |
+| Review compilation and trust | [Compiler stages](compiler.md), [main theorems](proofs.md), [trust](trust.md), [evidence for the private claim](designs/architecture.md#assurance-boundaries), [source-to-artifact proof chain](#follow-the-proof-chain) |
 | Review scope and contribute | [Capability goal](compatibility/GOAL.md), [public issue map](https://github.com/awjreynolds/noctium/issues/1), [contributing](../CONTRIBUTING.md) |
 | Compare Noctium and Compact | [ZKIR 4 inventory and witness targets](compatibility/comparison.md) |
 | Follow the complex-contract POC | [OpenZeppelin token port and feature dependencies](development/openzeppelin-port.md) |
@@ -107,4 +107,4 @@ Older spike and packaging reports preserve historical evidence. Use the current 
 
 The [Verity comparison](research/verity-lessons.md) records lessons for compiler proof structure, theorem scope and audit reporting, with immutable upstream sources.
 
-The [earlier project pitch](assets/noctium-pitch.png) records the initial research preview. [Editable SVG](assets/noctium-pitch.svg) · [MIT license](../LICENSE)
+[MIT license](../LICENSE)
