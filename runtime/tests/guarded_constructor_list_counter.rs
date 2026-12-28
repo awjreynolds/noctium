@@ -2,8 +2,7 @@ use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
     Db, Expr, Plan, check, construct_state,
     constructor::{ConstructorAction, ConstructorStep},
-    prepare,
-    load_circuit,
+    load_circuit, prepare,
 };
 use onchain_runtime::state::ChargedState;
 use serde_json::json;
