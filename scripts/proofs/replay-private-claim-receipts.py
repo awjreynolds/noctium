@@ -42,12 +42,17 @@ def local_docker(*args):
     return result.stdout.strip()
 
 
+def local_rpc(method, params, *, endpoint):
+    REQUIRE(endpoint == handoff.K7["ENDPOINT"], "endpoint")
+    return handoff.K7["rpc"](method, params)
+
+
 CHAIN_SPEC = spec_from_file_location("private_claim_disposable_node",
                                      handoff.PROOFS / "replay-bounded-scalars-finality.py")
 CHAIN = module_from_spec(CHAIN_SPEC)
 CHAIN_SPEC.loader.exec_module(CHAIN)
 CHAIN.docker = local_docker
-CHAIN.rpc = handoff.K7["rpc"]
+CHAIN.rpc = local_rpc
 
 
 @contextmanager

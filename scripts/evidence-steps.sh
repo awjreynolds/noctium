@@ -378,7 +378,10 @@ case "$step" in
     capture offline proof replay-private-claim-hosts --raw "$work/../R9d-deployment.current/run" --mode rust ;;
   R9d-receipts)
     require_input CLAIM_RUST CLAIM_RUST_SHA256 CLAIM_AUDITOR CLAIM_AUDITOR_SHA256
-    args=(--raw "$work/../R9d-deployment.current/run" --funding-cache "$MIDNIGHT_PP" --execute --host rust --drop-call-submit
+    state=$(cd "$work/.." && pwd -P)
+    deployment=$(cd "$state/R9d-deployment.current" && pwd -P)
+    [[ "${deployment%/*}" == "$state" && "${deployment##*/}" == R9d-deployment.* ]] || exit 1
+    args=(--raw "$deployment/run" --funding-cache "$MIDNIGHT_PP" --execute --host rust --drop-call-submit
           --auditor "$CLAIM_AUDITOR" --auditor-sha256 "$CLAIM_AUDITOR_SHA256" --rust-binary "$CLAIM_RUST" --rust-binary-sha256 "$CLAIM_RUST_SHA256")
     capture recovery proof replay-private-claim-receipts "${args[@]}"
     capture suffix proof replay-private-claim-receipts "${args[@]}" --verified-public-suffix
