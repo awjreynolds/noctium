@@ -51,6 +51,7 @@ SUPPLEMENT = (
     "runtime/src/ledger_schema/paths.rs",
     "runtime/src/ledger_schema/record_values.rs",
     "runtime/src/ledger_schema/records.rs",
+    "runtime/src/ledger_schema/trees.rs",
     "runtime/src/opaque_bytes_codec_tests.rs",
     "runtime/src/packed_return_view_tests.rs",
     "runtime/src/plan.rs",
