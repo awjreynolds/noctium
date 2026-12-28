@@ -57,23 +57,29 @@ def compile_set(directory, jobs):
     token = Path("examples/openzeppelin/ConfidentialToken.lean")
     module = directory / token.with_suffix(".olean")
     module.parent.mkdir(parents=True)
-    subprocess.run(["lean", "-o", module, token], env=env, check=True)
+    def failure(command, label):
+        try:
+            result = subprocess.run(command, env=env, capture_output=True, text=True)
+        except OSError as error:
+            return f"{label} failed: {error}"
+        if result.returncode:
+            return f"{label} failed\n{result.stdout}{result.stderr}".rstrip()
+        return None
+
+    token_error = failure(["lean", "-o", module, token], f"{token} import")
 
     def compile_source(source):
+        if token_error and source == "examples/openzeppelin/ConfidentialTokenComposition.lean":
+            return f"{source} failed: missing fresh import of {token}"
         output = directory / "files" / source
-        result = subprocess.run(
-            [".lake/build/bin/noctium", "compile", source, "--output", output],
-            env=env, capture_output=True, text=True,
-        )
-        if result.returncode:
-            raise SystemExit(f"{source} failed\n{result.stdout}{result.stderr}")
+        return failure([".lake/build/bin/noctium", "compile", source, "--output", output], source)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        list(pool.map(compile_source, SOURCES))
-    return digests(directory / "files")
+        failures = [error for error in [token_error, *pool.map(compile_source, SOURCES)] if error]
+    return digests(directory / "files"), failures
 
 
-def compare(expected, actual):
+def compare(expected, actual, failures=()):
     differences = []
     for name in sorted(expected.keys() | actual.keys()):
         if name not in actual:
@@ -82,8 +88,11 @@ def compare(expected, actual):
             differences.append(f"extra {name}")
         elif actual[name] != expected[name]:
             differences.append(f"changed {name}")
-    if differences:
-        raise SystemExit("\n".join(differences + [f"FAIL {len(differences)} differences"]))
+    if failures or differences:
+        summary = f"FAIL {len(differences)} differences"
+        if failures:
+            summary += f", {len(failures)} compilation failures"
+        raise SystemExit("\n".join([*failures, *differences, summary]))
     if len(actual) != 267:
         raise SystemExit(f"FAIL expected 267 files, found {len(actual)}")
     print(f"PASS {len(actual)} files match across {len(SOURCES)} sources")
@@ -102,14 +111,16 @@ def main():
     scratch = ROOT / "build/experiments"
     scratch.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
-        actual = compile_set(Path(directory), args.jobs)
+        actual, failures = compile_set(Path(directory), args.jobs)
     if destination:
+        if failures:
+            raise SystemExit("\n".join([*failures, "FAIL baseline not recorded"]))
         if len(actual) != 267:
             raise SystemExit(f"FAIL expected 267 files, found {len(actual)}")
         destination.write_text(json.dumps(actual, indent=2, sort_keys=True) + "\n")
         print(f"Recorded {len(actual)} files in {destination}")
     else:
-        compare(expected, actual)
+        compare(expected, actual, failures)
 
 
 if __name__ == "__main__":

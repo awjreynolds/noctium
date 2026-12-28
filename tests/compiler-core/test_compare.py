@@ -1,6 +1,9 @@
 import json
 from pathlib import Path
 import runpy
+import subprocess
+import sys
+from unittest.mock import patch
 import tempfile
 import unittest
 
@@ -11,6 +14,40 @@ digests = script["digests"]
 
 
 class Comparison(unittest.TestCase):
+    def test_compile_failures_and_differences(self):
+        def run(args, **kwargs):
+            if args[0] == "lean":
+                return subprocess.CompletedProcess(args, 0)
+            source, output = args[2], args[-1]
+            if source != "C.lean":
+                return subprocess.CompletedProcess(args, 1, "", f"error in {source}")
+            output.mkdir(parents=True)
+            for index in range(267):
+                (output / f"{index}.zkir").write_bytes(b"changed")
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            baseline = root / "baseline.json"
+            baseline.write_text(json.dumps({"C.lean/0.zkir": "before"}))
+            record = root / "record.json"
+            record.write_text("preserve")
+            main = script["main"]
+            with patch.dict(main.__globals__, ROOT=root, SOURCES=["A.lean", "B.lean", "C.lean"]), \
+                    patch("os.chdir"), patch("subprocess.check_output", return_value=""), \
+                    patch("subprocess.run", side_effect=run):
+                for option, path in [("--against", baseline), ("--record", record)]:
+                    with self.subTest(option=option), patch.object(sys, "argv", ["compare", option, str(path)]):
+                        with self.assertRaises(SystemExit) as failure:
+                            main()
+                        report = str(failure.exception)
+                        self.assertIn("A.lean failed", report)
+                        self.assertIn("B.lean failed", report)
+                        if option == "--against":
+                            self.assertIn("changed C.lean/0.zkir", report)
+                            self.assertIn("extra C.lean/266.zkir", report)
+                        self.assertEqual(record.read_text(), "preserve")
+
     def test_all_differences(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
