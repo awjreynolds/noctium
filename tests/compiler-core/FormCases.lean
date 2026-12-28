@@ -35,6 +35,12 @@ noctium_circuit peerInputs where
   private amount : UInt 8
   output provided : UInt 8 := disclose(amount)
 end
+noctium_circuit joinInputs where
+  private left : UInt 8
+  private right : Bool
+  output first : UInt 8 := disclose(left)
+  output second : Bool := disclose(right)
+end
 noctium_circuit emptyInputs where
 end
 
@@ -43,6 +49,11 @@ noctium_contract Peer where
   entry update uses peerInputs arguments [amount] where
     write total := provided
     return stored : UInt 8 := provided
+  end
+  entry join uses joinInputs arguments [left, right] where
+    write total := first
+    return kept : UInt 8 := first
+    return agreed : Bool := second
   end
 end
 noctium_interface PeerCall where
