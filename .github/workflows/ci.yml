@@ -50,7 +50,7 @@ jobs:
           UV_LOCKED: 'true'
         run: |
           pipx install uv==0.14.0
-          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,source_size,lean_coupling,internal_modules}.py
+          uv run --project scripts/code_rules python -B -m unittest tests/test_{code_rules,source_size,lean_coupling,internal_modules,divided_folders}.py
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             set -- --base 'HEAD^1'
           fi
@@ -330,7 +330,7 @@ jobs:
           python3 -B tests/operation-policy/edits.py claim
       - name: Compile the Lean files that no other step runs
         run: |
-          python3 -B -m unittest tests/test_unrun_lean.py tests/test_lean_mutations.py tests/test_impact_run.py
+          python3 -B -m unittest tests/test_{unrun_lean,lean_mutations,impact_run}.py
           python3 -B scripts/check-unrun-lean.py
   literals:
     name: Circuits and plans written out in proofs
