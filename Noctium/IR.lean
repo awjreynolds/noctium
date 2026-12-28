@@ -1404,6 +1404,8 @@ structure CallContinuation where
   results : List (String × Ty)
   opening : String
   wires : List String
+  resultGroup : Option String := none
+  resultNominals : List (String × String) := []
   deriving Repr
 
 def CallContinuation.resume (site : CallContinuation) : List Output :=
