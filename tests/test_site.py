@@ -88,7 +88,7 @@ class Site(unittest.TestCase):
     def check_page_fault(self, fault, message, page="testing"):
         pages, commands = SITE["sources"]()
         pages[page] += "\n\n" + fault
-        with patch.dict(SITE, sources=lambda: (pages, commands)):
+        with patch.dict(SITE, sources=lambda counts: (pages, commands)):
             with self.assertRaisesRegex(ValueError, message):
                 BUILD()
 
@@ -133,7 +133,7 @@ class Site(unittest.TestCase):
         pages, commands = SITE["sources"]()
         pages["testing"] = pages["testing"].replace("noctium test\n", "noctium publish\n", 1)
         commands.add("noctium publish")
-        with patch.dict(SITE, sources=lambda: (pages, commands)):
+        with patch.dict(SITE, sources=lambda counts: (pages, commands)):
             with self.assertRaisesRegex(ValueError, "untested command change on testing"):
                 BUILD()
 
@@ -147,7 +147,7 @@ class Site(unittest.TestCase):
         pages, commands = SITE["sources"]()
         for name in ("start", "index"):
             changed = {**pages, name: pages[name].replace(SITE["NOTICE"], "") + "\n\n" + SITE["NOTICE"]}
-            with self.subTest(name), patch.dict(SITE, sources=lambda changed=changed: (changed, commands)):
+            with self.subTest(name), patch.dict(SITE, sources=lambda counts, changed=changed: (changed, commands)):
                 with self.assertRaisesRegex(ValueError, f"missing no-download notice before code on {name}"):
                     BUILD()
 
@@ -231,6 +231,38 @@ class Site(unittest.TestCase):
     def test_weight(self):
         self.check_file_fault("assets/glass-n.jpg", lambda data: data * 3, "heavy home page")
         self.check_page_fault("word " * 13000, "heavy page: testing/index.html")
+
+
+class SiteCountReview(unittest.TestCase):
+    def setUp(self):
+        import sys
+        with patch.object(sys, "path", [str(SITE["ROOT"] / "scripts"), *sys.path]):
+            import review_site_counts
+        self.review = review_site_counts
+        self.enterContext(patch.object(self.review.evidence, "check"))
+        self.enterContext(patch.dict(self.review.os.environ, NOCTIUM_REFRESH_SESSION="test",
+                                     NOCTIUM_WAIT_FOR_SITE_REVIEW="0"))
+        self.work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def test_sentence_changes_need_review_on_each_count_page(self):
+        pages = SITE["render"]()
+        for name in ("index.html", "guarantees/index.html", "guarantees/index.md.txt"):
+            changed = pages | {name: pages[name] + "An extra sentence."}
+            with self.subTest(name), patch.dict(self.review.SITE, render=lambda *args: changed), \
+                    self.assertRaisesRegex(ValueError, "unreviewed site change"):
+                self.review.main(self.work)
+
+    def test_count_change_shows_the_reader_each_page(self):
+        old = json.loads((SITE["SITE"] / "native-counts.json").read_bytes())
+        new = dict(old, accepted=old["accepted"] + 1, open=old["open"] - 1)
+        with patch.dict(self.review.SITE, native_counts=lambda: new):
+            self.assertEqual(self.review.main(self.work), 78)
+        diff = (self.work / "review-pins/proposed.patch").read_text()
+        for name in ("index.html", "guarantees/index.html", "guarantees/index.md.txt"):
+            section = diff.split("+++ b/" + name + "\n")[-1].split("--- a/")[0]
+            self.assertIn("+++ b/" + name + "\n", diff)
+            self.assertIn(f'lists {old["accepted"]} of 220', section)
+            self.assertIn(f'lists {new["accepted"]} of 220', section)
 
 
 if __name__ == "__main__":
