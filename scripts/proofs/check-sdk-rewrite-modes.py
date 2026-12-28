@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Distinguish production rewrite modes on the separate BoundedScalars.apply fixture.
-
-Give the parent of bs-baseline/ and bs-optimized/ (ledger emissions only).
-The optional native build directory enables offline sizing. The fixed labels
-refer to this control, never to a cost reduction on the five SDK operations.
-"""
+"""Check the default BoundedScalars.apply files, sizing and optional native timing log."""
 from __future__ import annotations
 
 import argparse
@@ -22,12 +17,10 @@ OP = "BoundedScalars.apply"
 SOURCE = "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27"
 MANIFESTS = {
     "baseline": "5a392ff56b83ecb396d2294d1b8f59d8bd734cb9c1819c2269524412c53d4e5a",
-    "optimized": "ee8418ddb74276148e91ed6e8c0e99f511b4e34e0900acfc09970b309c6ef14c",
 }
 IMPACT = "cb80e401350591ef169db405d57ddd848485d226bb59b2d98d2066132638f53f"
 CIRCUITS = {
     "baseline": "8aeb08d81940acc480c24f1fc0bb7a091217b4f4c93fdcf15852016a8005093f",
-    "optimized": "0d0e7cf7280eb4116d965d7674361a44555d321ae90629c7f502bf99f02943eb",
 }
 
 
@@ -51,29 +44,16 @@ def circuit(directory: Path, mode: str) -> tuple[dict, dict]:
     }
 
 
-def check_reuse(before: dict, after: dict) -> None:
-    # The first comparison still defines %v2. Only its two repetitions change.
-    rows = before["instructions"].copy()
-    require(rows[10]["op"] == "less_than" and rows[10]["output"] == "%v2",
-            "missing original comparison")
-    for index in (12, 16):
-        output = rows[index]["output"]
-        require(rows[index] == {**rows[10], "output": output}, f"unexpected comparison at {index}")
-        rows[index] = {"op": "copy", "val": "%v2", "output": output}
-    require(after == {**before, "instructions": rows}, "expected only two comparison replacements")
-
-
 def compare(root: Path, program: Path | None) -> dict:
     require(sha256((ROOT / "examples/BoundedScalars.lean").read_bytes()) == SOURCE,
             "changed BoundedScalars source")
     directories = {name: root / ("bs-" + name) for name in CIRCUITS}
-    programs, costs = {}, {}
+    costs = {}
     for mode, directory in directories.items():
-        programs[mode], costs[mode] = circuit(directory, mode)
-    check_reuse(programs["baseline"], programs["optimized"])
+        _, costs[mode] = circuit(directory, mode)
     result = {"operation": OP, "modes": SIZE["MODES"], "sourceSha256": SOURCE,
               "profileSha256": SIZE["PROFILE_PIN"], "manifestSha256": MANIFESTS,
-              "impactSha256": IMPACT, "comparisonCopies": [12, 16]}
+              "impactSha256": IMPACT}
     if program is not None:
         binary, identity = SIZE["published_program"](program)
         scratch = ROOT / "build/experiments"
@@ -83,9 +63,9 @@ def compare(root: Path, program: Path | None) -> dict:
             require(measured["sha256"] == CIRCUITS[mode], f"changed {mode} circuit during sizing")
             costs[mode].update(measured)
         require(sha256(binary.read_bytes()) == identity["sha256"], "changed native sizer")
-        require(costs["baseline"]["k"] == costs["optimized"]["k"] == 9
-                and costs["baseline"]["rows"] == 91 and costs["optimized"]["rows"] == 79,
-                "unexpected K9 comparison sizes")
+        require(costs["baseline"]["k"] == 9
+                and costs["baseline"]["rows"] == 91,
+                "unexpected default K9 size")
         result.update(tool=identity, method="zkir mock-compile")
     return {**result, **costs}
 
@@ -107,7 +87,6 @@ def timing_summary(log: Path) -> dict:
         "zkirSha256": list(CIRCUITS.values()),
         "verifierKeySha256": [
             "d7fb711d2985bbdcffd7159e8a73c185c81a6bccba7520f72018e67782834978",
-            "d59e5331dd3bd33f7508ec074e90ed685040dd6c7f96254ae4714692f9113c1c",
         ],
         "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
         "statementSha256": "e9a5b80c2f56bd4358348a6d2fe19315e71f0b1043d7245c799fcb306ecd8e63",
@@ -117,32 +96,21 @@ def timing_summary(log: Path) -> dict:
     for key, value in expected.items():
         require(report.get(key) == value, f"wrong timing identity: {key}")
     trials = report.get("trials")
-    require(isinstance(trials, list) and len(trials) == 42, "expected 21 pairs")
-    pairs = []
-    for index in range(21):
-        pair = {}
-        order = ("optimized", "baseline") if index % 2 else ("baseline", "optimized")
-        for offset, mode in enumerate(order):
-            row = trials[2 * index + offset]
-            require(isinstance(row, dict) and type(row.get("pair")) is int
-                    and row["pair"] == index and row.get("relation") == mode
-                    and row.get("warmup") is (index == 0) and row.get("verified") is True,
-                    f"invalid proof or order for pair {index} {mode}")
-            require(all(type(row.get(k)) is int and row[k] > 0 for k in ("proveNanoseconds", "peakRss")),
-                    f"invalid measurement for pair {index} {mode}")
-            require(row.get("peakRssUnit") in ("bytes", "KiB")
-                    and row["peakRssUnit"] == trials[0]["peakRssUnit"], "inconsistent RSS units")
-            pair[mode] = row
-        if index:
-            pairs.append(pair)
-    ratios = [p["optimized"]["proveNanoseconds"] / p["baseline"]["proveNanoseconds"] for p in pairs]
+    require(isinstance(trials, list) and len(trials) == 21, "expected 21 trials")
+    for index, row in enumerate(trials):
+        require(isinstance(row, dict) and type(row.get("pair")) is int
+                and row["pair"] == index and row.get("relation") == "baseline"
+                and row.get("warmup") is (index == 0) and row.get("verified") is True,
+                f"invalid proof or order for trial {index}")
+        require(all(type(row.get(k)) is int and row[k] > 0 for k in ("proveNanoseconds", "peakRss")),
+                f"invalid measurement for trial {index}")
+        require(row.get("peakRssUnit") in ("bytes", "KiB")
+                and row["peakRssUnit"] == trials[0]["peakRssUnit"], "inconsistent RSS units")
     return {
         "logSha256": sha256(raw), "statementSha256": expected["statementSha256"],
-        "verifiedProofs": len(trials), "measuredPairs": len(pairs),
-        "medianPairedRatio": median(ratios), "optimizedFasterPairs": sum(r < 1 for r in ratios),
-        "peakRssUnit": trials[0]["peakRssUnit"],
-        "medianProveNanoseconds": {m: median(p[m]["proveNanoseconds"] for p in pairs) for m in CIRCUITS},
-        "medianPeakRss": {m: median(p[m]["peakRss"] for p in pairs) for m in CIRCUITS},
+        "verifiedProofs": len(trials), "peakRssUnit": trials[0]["peakRssUnit"],
+        "medianProveNanoseconds": median(row["proveNanoseconds"] for row in trials[1:]),
+        "medianPeakRss": median(row["peakRss"] for row in trials[1:]),
     }
 
 

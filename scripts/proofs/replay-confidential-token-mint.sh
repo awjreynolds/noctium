@@ -39,7 +39,5 @@ emit_mint() {
   python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$output"
 }
 emit_mint "$scratch/artifacts"
-emit_mint "$scratch/comparison" --dedup-range-checks
 isolated_lean --run scripts/proofs/ConfidentialTokenMintReplay.lean \
-  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint" \
-  "$scratch/comparison/OpenZeppelinPort.ConfidentialToken.mint"
+  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint"

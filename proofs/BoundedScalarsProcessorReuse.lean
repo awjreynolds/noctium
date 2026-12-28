@@ -2,8 +2,6 @@ import proofs.ConfidentialTokenMintProcessorChecks
 import examples.BoundedScalars
 import Noctium.Verification.BoundedScalarsRelation
 
-/-! Exercise a production rewrite with two copies. This checks instruction
-execution, independently of the existing byte and constraint certificate. -/
 namespace Noctium.BoundedScalarsProcessorReuse
 
 open Lean (Json)
@@ -67,21 +65,17 @@ private def controls (rows : Array Json) : IO Unit := do
         (execute augmented good).isSome == redundant && (execute result good).isSome == redundant do
       throw (IO.userError "incorrect range or assertion removal")
 
-def replay (baseline optimized : String) : IO Unit := do
+def replay (baseline : String) : IO Unit := do
   let raw ← lowered .disabled
   let before ← instructions baseline
-  let after ← instructions optimized
   unless raw.size == 37 && raw.toList.all (checkReads scalarRow) &&
       checkComparisons raw.toList && run raw == before &&
-      before == (← lowered .rangeAndAssertions) && after == (← lowered .includingComparisons) &&
+      before == (← lowered .rangeAndAssertions) &&
       before.size == 35 && checkComparisons before.toList &&
-      reuseComparisons before == after &&
-      (before.filter (fun j => (comparison? j).isSome)).size == 5 &&
-      (after.filter (fun j => (comparison? j).isSome)).size == 3 &&
-      (after.filter (fun j => (stringField j "op").toOption == some "copy")).size == 2 do
-    throw (IO.userError "unexpected comparison rewrite")
+      (before.filter (fun j => (comparison? j).isSome)).size == 5 do
+    throw (IO.userError "unexpected default scalar rewrite")
   controls before
-  for rows in [raw, before, after] do
+  for rows in [raw, before] do
     for (expected, left, right) in [(0,0,0), (255,127,128), (510,255,255)] do
       let some final := execute rows (inputs expected left right 0)
         | throw (IO.userError "valid sum rejected")
@@ -92,6 +86,6 @@ def replay (baseline optimized : String) : IO Unit := do
     for bad in [inputs 509 255 255 0, inputs 510 255 255 1, inputs 256 256 0 0,
         inputs 511 255 256 0] do
       if (execute rows bad).isSome then throw (IO.userError "invalid scalar history accepted")
-  IO.println "BoundedScalars: 37/35/35 rows, three accepted and four rejected cases per build, four removal controls"
+  IO.println "BoundedScalars: 37/35 rows, three accepted and four rejected cases per build, four removal controls"
 
 end Noctium.BoundedScalarsProcessorReuse

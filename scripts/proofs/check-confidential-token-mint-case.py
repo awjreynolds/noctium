@@ -119,7 +119,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/check-confidential-token-mint.py":
         "541af135e41195f27d13375582a6937db9ef8b8de657d114b2aba736bf0de6f9",
     "scripts/proofs/replay-confidential-token-mint.sh":
-        "7a2fe5f53e83c7f8b5ebd3b1b990072caf8fadacb55960a95c306389e50c24f5",
+        "0e8076bc5290e273faa6ccddea3cac7acbd15319b2af0cc479278a6cb6734307",
     "scripts/proofs/run-native-assurance.py":
         "1294d8b8456f9b2df21a9cb20b815bdbf36875ff2c23ce31fd9ed90da53553f4",
     "runtime/tests/confidential_token.rs":
@@ -129,9 +129,9 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "8443554034bd13444d2e4c13393fac45c47ae3bb2f875ac0f66f8c0912cdc70b",
+        "2af6a68e50c6b1c913accebfa47efbf1387c43a62369a2f664afd29072e344ee",
     "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
-        "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
+        "78c6b2898cd156b8613d9c761163d0ce5f51bdb98aabd5d4adaa3daf0699bf80",
     "proofs/ConfidentialTokenMintProcessorComparison.lean":
         "3878b7353a6e63c637ddae97455707b410db6f7d4c92e47841fc1dc69edfdfc8",
     "proofs/ConfidentialTokenMintProcessorReuse.lean":
@@ -139,7 +139,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintProcessorChecks.lean":
         "0014bd0817e1203b173da04027850cbc69784ca6e1e9c907501887a905504079",
     "proofs/BoundedScalarsProcessorReuse.lean":
-        "8681e8d4ccd7417fd7455a7917f2bf5f49237f90a7944ec46dbf290cc1d13695",
+        "7aabc31540640955856241fa1c7d3813aa962c0756bfbb63c1d6b7d223ec50d8",
     "examples/BoundedScalars.lean":
         "5777e0bfef7818517c9f83e1c65212460066b05a9adac49335118026645d6e27",
     "Noctium/Backend/RangeDedup.lean":
@@ -151,7 +151,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/mint-source-closure.sh":
         "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5",
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
-        "a3cc7b05a5f4e36a2b8aec3d4c4733d013dcd69df5a3cbc7b8089c0cfcfb01ff",
+        "623ce21de4d1c4eec5f83fb1630b8df545fac62732bbaaef81917cf489366168",
     "scripts/proofs/native/history.rs":
         "d1a412212b2cdf214b58be9a7f241deaae80c4a1645e92357185615fa49d5a06",
     "proofs/ConfidentialTokenMintRustPoint.lean":
@@ -197,9 +197,9 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintProcessorReplay.lean":
         "4802252eb71510f7e9e4f2a29d4e23e976355a47a54dfc8d72a6112d6ad2afb3",
     "proofs/ConfidentialTokenMintCompilerImpact.lean":
-        "4e2a21331e07b7d46f09688525bcfba87528208187d80ea727953ec31ab09092",
+        "60e3f37838b2849e9a679fb58a2e32dcee82927e9cf375fee97b479e03c228f0",
     "proofs/ConfidentialTokenMintComparison.lean":
-        "cd555a5b4ea0f547c0a98117597192ccfa04da5bc06db9127cd636c491612550",
+        "c8f520c9b89e063a15a6a134748ddde5a923514a701a298f98aeed6920946bec",
     "scripts/proofs/replay-confidential-token-funded-public.py":
         "727ed39938e313e325d818e782f6cd52501e25291e89bae3de17b53b745d38bf",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":

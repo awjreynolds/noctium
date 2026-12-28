@@ -406,7 +406,7 @@ for suffix in (
 examples(
     "ConfidentialTokenMintComparison",
     "check_sound",
-    "mintEntry, render the .rangeAndAssertions and .includingComparisons lowerings with their respective plans; comparison passed",
+    "mintEntry, render the default .rangeAndAssertions lowering and its plan",
 )
 examples(
     "ConfidentialTokenMintProcessorTranscript",

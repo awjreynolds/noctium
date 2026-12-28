@@ -19,9 +19,6 @@ grep -Fxq 'proofs/ConfidentialTokenPlanState.lean' "$scratch/local-order"
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
 
-# The paired source replay checks both modes. Exercise the opt-in compiler
-# output through all four upstream proof histories using the same byte pins.
-# Reuse the shared compiler built by mint-source-closure for 48 lowerings.
 check_token_rewrites() {
   local lib=.lake/build/lib/libnoctium_Noctium
   case "$(uname -s)" in
@@ -34,9 +31,8 @@ check_token_rewrites
 mkdir "$scratch/cases"
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json \
-  --dedup-range-checks --emit ledger --emit witness --output "$scratch/artifacts"
+  --emit ledger --emit witness --output "$scratch/artifacts"
 python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$scratch/artifacts"
-# Mint has one comparison. Exercise both real replacements in BoundedScalars.
 emit_scalars() {
   local mode=$1
   shift
@@ -45,7 +41,6 @@ emit_scalars() {
     --emit ledger "$@" --output "$scratch/$mode"
 }
 emit_scalars baseline
-emit_scalars optimized --dedup-range-checks
 cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorWhole
 import proofs.BoundedScalarsProcessorReuse
@@ -124,15 +119,15 @@ run_cmd do
         throwError "unapproved axiom {axiomName} in {root}"
 
 def main (args : List String) : IO Unit := do
-  let [path, baseline, optimized] := args | throw (IO.userError "expected mint and scalar ZKIR paths")
-  Noctium.BoundedScalarsProcessorReuse.replay baseline optimized
+  let [path, baseline] := args | throw (IO.userError "expected mint and scalar ZKIR paths")
+  Noctium.BoundedScalarsProcessorReuse.replay baseline
   OpenZeppelinPort.ConfidentialTokenMintRelation.run path
   OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.runCoverage path
   OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.runProjectionControls path
 EOF
 isolated_lean --run "$scratch/Controls.lean" \
   "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
-  "$scratch/baseline/BoundedScalars.apply.zkir" "$scratch/optimized/BoundedScalars.apply.zkir"
+  "$scratch/baseline/BoundedScalars.apply.zkir"
 NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   NOCTIUM_MINT_CASE_DIR="$scratch/cases" \
   NOCTIUM_MINT_SOURCE_SHA256="$(shasum -a 256 examples/openzeppelin/ConfidentialToken.lean | cut -d ' ' -f 1)" \

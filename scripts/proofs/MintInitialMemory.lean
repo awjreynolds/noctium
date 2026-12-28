@@ -4,9 +4,8 @@ import proofs.ConfidentialTokenMintComparison
 open OpenZeppelinPort
 
 def main (args : List String) : IO Unit := do
-  let [original, optimized] := args | throw (IO.userError "expected both mint prefixes")
+  let [original] := args | throw (IO.userError "expected default mint prefix")
   let before ← ConfidentialTokenMintComparison.readFiles original
-  let after ← ConfidentialTokenMintComparison.readFiles optimized
-  unless ConfidentialTokenMintComparison.check before after do throw (IO.userError "wrong mint files")
-  IO.ofExcept (ConfidentialTokenMintProcessorAgreement.checkInitialMemory after.relation.toList)
+  unless ConfidentialTokenMintComparison.check before do throw (IO.userError "wrong mint files")
+  IO.ofExcept (ConfidentialTokenMintProcessorAgreement.checkInitialMemory before.relation.toList)
   IO.println "Mint processor matched three stored arguments and empty initial auxiliary lanes."

@@ -30,24 +30,6 @@
     },
     "source": "examples/BoundedScalars.lean"
   },
-  "bounded-dedup": {
-    "args": [
-      "--emit",
-      "ledger",
-      "--dedup-range-checks"
-    ],
-    "pins": {
-      "noctium.json": {
-        "holders": [
-          "runtime/tests/bounded_scalars_cost.rs",
-          "runtime/tests/bounded_scalars_proof_binding.rs",
-          "scripts/proofs/check-sdk-rewrite-modes.py"
-        ],
-        "sha256": "ee8418ddb74276148e91ed6e8c0e99f511b4e34e0900acfc09970b309c6ef14c"
-      }
-    },
-    "source": "examples/BoundedScalars.lean"
-  },
   "claim": {
     "args": [
       "--emit",

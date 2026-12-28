@@ -25,7 +25,8 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification \
   Noctium.Verification.RangeDedupAcceptedEntrypoint Noctium.Verification.SourceEffects \
   Noctium.Verification.BoundedScalarsRelation Noctium.Verification.BoundedScalarsImpact \
   Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactScheduleComparison >&2
-export LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
+export LEAN_PATH
+LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 lean -D Elab.async=false -D warningAsError=true proofs/RangeDedupDecision.lean >&2
 mkdir -p "$scratch/imports"/{examples,proofs}
 for module in examples/BoundedScalars proofs/BoundedScalars{Verification,Identity,Operation}; do
@@ -42,30 +43,27 @@ emit() {
     --contract BoundedScalars --entrypoint apply > "$scratch/$name.json"
 }
 emit baseline
-emit optimized --dedup-range-checks
 lean -D Elab.async=false -D warningAsError=true --run scripts/proofs/BoundedScalarsCost.lean \
-  "$scratch/baseline" "$scratch/optimized" >&2
+  "$scratch/baseline" >&2
 
 native_test() {
   cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
     --test "$1" \
     -- --ignored "${@:2}" --show-output --color never --format pretty
 }
-for name in baseline optimized; do
+name=baseline
+{
   NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$scratch/$name" \
     native_test bounded_scalars_replay --skip bounded_scalars_history_matches_the_lean_model > "$scratch/$name.log"
   for case_name in bounded_scalar_255_plus_255_is_checked_and_wrong_public_sum_is_rejected \
       zero_sum_replay_then_positive_write_and_state_rejection_match_native_321; do
     grep -Fxq "test $case_name ... ok" "$scratch/$name.log"
   done
-done
+}
 NOCTIUM_BOUNDED_SCALARS_PROOF_DIR="$scratch/baseline" \
-NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR="$scratch/optimized" \
-  native_test bounded_scalars_proof_binding --exact each_bounded_scalars_relation_rejects_the_proof_of_the_other \
+  native_test bounded_scalars_proof_binding --exact bounded_scalars_apply_generates_and_binds_a_native_proof \
   > "$scratch/proofs.log"
-grep -Fxq 'test each_bounded_scalars_relation_rejects_the_proof_of_the_other ... ok' "$scratch/proofs.log"
-
-grep -Fxq 'Both exchanged verifier keys rejected' "$scratch/proofs.log"
+grep -Fxq 'test bounded_scalars_apply_generates_and_binds_a_native_proof ... ok' "$scratch/proofs.log"
 
 python3 - "$tool" "$scratch" "$profile" "$source_file" <<'PY'
 import hashlib
@@ -97,8 +95,8 @@ if version != native["reportedCliVersion"] or version != manifest["version"]:
 
 proofs = [json.loads(line) for line in (scratch / "proofs.log").read_text().splitlines()
           if line.startswith("{")]
-if len(proofs) != 2 or proofs[0]["statementSha256"] != proofs[1]["statementSha256"]:
-    raise SystemExit("expected two proofs with the same public statement")
+if len(proofs) != 1:
+    raise SystemExit("expected one proof for the default relation")
 
 
 def measure(name, proof):
@@ -129,9 +127,6 @@ def measure(name, proof):
 
 
 baseline = measure("baseline", proofs[0])
-optimized = measure("optimized", proofs[1])
-if baseline["impact"] != optimized["impact"] or optimized["copies"] <= baseline["copies"]:
-    raise SystemExit("expected unchanged Impact bytes and comparison reuse")
 print(json.dumps({
     "operation": "BoundedScalars.apply", "sourceSha256": digest(source),
     "profile": profile["name"], "profileSha256": digest(profile_file),
@@ -139,13 +134,10 @@ print(json.dumps({
     "method": "zkir mock-compile (IR model.k and model.rows)",
     "statementSha256": proofs[0]["statementSha256"], "srsSha256": proofs[0]["srsSha256"],
     "ledgerRevision": proofs[0]["ledgerRevision"],
-    "exchangedVerifierKeysRejected": True, "verifiedTotal": proofs[0]["verifiedTotal"],
+    "verifiedTotal": proofs[0]["verifiedTotal"],
     "alteredExpectedRejected": proofs[0]["alteredExpectedRejected"],
     "sizingExcludes": ["key generation", "proof generation", "verification", "timing", "peak memory"],
-    "certificate": "Noctium.BoundedScalarsCost.check_sound",
-    "baselineMode": "rangeAndAssertions", "optimizedMode": "includingComparisons",
-    "baseline": baseline, "optimized": optimized,
-    "optimizedMinusBaseline": {k: optimized[k] - baseline[k] for k in
-                               ("k", "rows", "instructions", "bytes", "lessThan", "copies")},
+    "certificate": "Noctium.BoundedScalarsIdentity.check_sound",
+    "default": baseline,
 }, indent=2))
 PY

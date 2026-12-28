@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Size paired SDK emissions with a trusted, local ZKIR mock compiler.
+"""Size default SDK emissions with a trusted, local ZKIR mock compiler.
 
-Supply an emission root with {WitnessSource,ConstructorPreflight}/{baseline,optimized}
+Supply an emission root with {WitnessSource,ConstructorPreflight}/baseline
 and the published zkir program, which scripts/zkir/published_tool.py downloads.
-The caller establishes the mode selection separately.
 This compares current circuit sizes only. It does not generate proofs or measure
 proving time, deployment costs or savings relative to historical artifacts.
 """
@@ -31,7 +30,7 @@ CIRCUITS = {
     ),
     "ConstructorPreflight": ("ConstructorPreflight.inspect",),
 }
-MODES = {"baseline": "rangeAndAssertions", "optimized": "includingComparisons"}
+MODES = {"baseline": "rangeAndAssertions"}
 
 helpers = runpy.run_path(str(Path(__file__).with_name("check-source-operation-artifacts.py")))
 bind_operation = helpers["bind_operation"]
@@ -78,11 +77,8 @@ def compare(emission: Path, program: Path) -> dict:
             require({p.stem for p in directory.glob("*.zkir")} == set(names),
                     f"unexpected circuit inventory in {directory}")
         for name in names:
-            first, second = (d / (name + ".zkir") for d in directories.values())
-            require(not first.samefile(second), f"reused mode input for {name}")
             pair = {mode: measure(binary, directory, name, scratch)
                     for mode, directory in directories.items()}
-            require(pair["baseline"] == pair["optimized"], f"circuit or sizing changed for {name}")
             operations[name] = pair
     require(sha256(binary.read_bytes()) == identity["sha256"], "native sizer changed during measurement")
     return {"schemaVersion": 1, "method": "zkir mock-compile", "tool": identity,

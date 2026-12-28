@@ -30,6 +30,33 @@ def index(declarations, usages):
     return {"decls": declarations, "references": references}
 
 
+class ReleaseLowering(unittest.TestCase):
+    def test_release_inputs_use_only_the_default_lowering(self):
+        paths = subprocess.check_output([
+            "git", "ls-files", "-z", "--", ".github/workflows", "scripts/proofs", "runtime/tests",
+            "docs/development", "docs/compatibility", "README.md",
+        ], cwd=ROOT).decode().split("\0")
+        removed = ("--dedup-range-checks", "--ledger-read-bound")
+        offenders = []
+        for path in paths:
+            if Path(path).suffix in {".py", ".sh", ".yml", ".rs", ".json", ".md"}:
+                for number, line in enumerate((ROOT / path).read_text().splitlines(), 1):
+                    if any(option in line for option in removed):
+                        offenders.append(f"{path}:{number}")
+        self.assertEqual(offenders, [])
+
+    def test_read_research_is_outside_the_compiler(self):
+        for source in ("Noctium.lean", "NoctiumMain.lean", "Noctium/Compiler.lean", "Noctium/Cli.lean"):
+            with self.subTest(source=source):
+                self.assertNotRegex((ROOT / source).read_text(), r"LedgerRead(Bound|Optimization)|UInt128ReadBound|LedgerByteReadBounds")
+
+    def test_default_artifact_readers(self):
+        self.assertEqual(CHECK["CHECKERS"]["ScalarArtifactReaders"], ("{bounded}", "{bounded-standalone}"))
+        for name in ("MintInitialMemory", "ConfidentialTokenMintReplay"):
+            self.assertEqual(CHECK["CHECKERS"][name], (f"{{token}}/{CHECK['MINT']}",))
+        self.assertEqual([key for key in CHECK["EMISSIONS"] if key.startswith("guarded/")], ["guarded/baseline"])
+
+
 class Literals(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
