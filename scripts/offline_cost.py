@@ -56,6 +56,9 @@ mod offline_cost;
               "--no-run", "--message-format=json-render-diagnostics", cwd=runtime, CARGO_TARGET_DIR=str(ROOT / "runtime/target"))
     results = [json.loads(line) for line in log.splitlines() if line.startswith("{")]
     binary, = [r["executable"] for r in results if r.get("executable") and r["target"]["name"] == "cost"]
+    runner = ROOT / "runtime/target/release/noctium-replay"
+    if not any(r.get("executable") == str(runner) for r in results):
+        raise ValueError("Cargo did not build the cost runner")
     return binary
 
 
@@ -97,11 +100,12 @@ def measure(binary, directory, names):
 def summarize(samples):
     if len(samples) != 5:
         raise ValueError("expected five runs")
-    counts, times, peaks = zip(*samples)
+    counts, times, peaks, fees = zip(*samples)
     if any(row != counts[0] for row in counts):
         raise ValueError(f"unstable counts {counts}")
     best = [f"{min(col)/1e9:.3f}" for col in zip(*times)]
-    return [*counts[0], *best, f"{max(peaks)/2**20:.1f}"]
+    fee = str(min(fees)) if min(fees) == max(fees) else f"{min(fees)} to {max(fees)}"
+    return [*counts[0], fee, *best, f"{max(peaks)/2**20:.1f}"]
 
 
 def benchmark(work, binary, names, source):
@@ -118,10 +122,9 @@ def benchmark(work, binary, names, source):
         for e in entries:
             e["zkir"] = (directory / (e["name"] + ".zkir")).stat().st_size
         counts = [" + ".join(str(e[key]) for e in entries) for key in ("name", "rows", "k", "zkir", "proof", "pk", "vk", "state")]
-        counts.append(str(data["specks"]))
         times = [compile_ns, *(sum(e[key] for e in entries) for key in ("key_ns", "proof_ns"))]
         print(json.dumps(dict(load=load, compile_ns=compile_ns, rss=rss, **data)), file=sys.stderr, flush=True)
-        samples.append((counts, times, rss))
+        samples.append((counts, times, rss, data["specks"]))
         shutil.rmtree(directory)
     return summarize(samples)
 
@@ -135,8 +138,6 @@ def main():
         work = Path(tmp)
         run("lake", "build", "noctium")
         run(CLI, "new", work / "Faucet")
-        run("cargo", "build", "--locked", "--offline", "--release", "--bin", "noctium-replay",
-            cwd=ROOT / "runtime", CARGO_TARGET_DIR=str(ROOT / "runtime/target"))
         binary = driver(work)
         print(run("sysctl", "-n", "machdep.cpu.brand_string").strip(), platform.mac_ver()[0], os.cpu_count(), os.getloadavg())
         print("All times measured on a busy Mac. Best of five per stage. Peak RSS across five runs.")
