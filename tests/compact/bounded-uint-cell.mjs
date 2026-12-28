@@ -106,7 +106,7 @@ try {
     '--emit', 'ledger', '--output', rejectLeanPath], { cwd: root, encoding: 'utf8' });
   assert.ifError(rejectLean.error);
   const leanDiagnostic = rejectLean.stdout + rejectLean.stderr;
-  assert.ok(rejectLean.status > 0, leanDiagnostic);
+  assert.equal(rejectLean.status, 1, leanDiagnostic);
   assert.ok(leanDiagnostic.includes(
     narrowLean + ':17:19: error: Noctium expression type mismatch; use an explicit narrowing cast',
   ), leanDiagnostic);

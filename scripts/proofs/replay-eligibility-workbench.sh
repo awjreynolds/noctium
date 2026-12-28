@@ -2,6 +2,7 @@
 # Local source workbench exercise. No proving key, wallet or ledger required.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source tests/refused.sh
 source scripts/noctium-dev-env.sh
 unset LEAN_PATH LEAN_SRC_PATH
 mode=${1:-exercise}
@@ -32,10 +33,7 @@ proof() { lean --run NoctiumMain.lean proof "$@"; }
 reject() {
   local reason=$1
   shift
-  if proof "$@" >"$work/out" 2>"$work/error"; then
-    echo "unexpected proof command success: $*" >&2
-    exit 1
-  fi
+  refused "$work/out" "$work/error" proof "$@"
   test ! -s "$work/out"
   grep -F "$reason" "$work/error"
 }

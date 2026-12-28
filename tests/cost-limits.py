@@ -4,6 +4,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / ".lake/build/bin/noctium"
+CRASH = "Lean stopped with exit code"
 HEADER = "import Noctium.Frontend\nopen scoped Noctium\n"
 CIRCUIT = "noctium_circuit request where\n  public amount : {}\nend\n"
 LOOP = """noctium_contract Batch where
@@ -57,7 +58,7 @@ def main():
             path.write_text(HEADER + body)
             result = subprocess.run([CLI, "check", path], cwd=ROOT, capture_output=True, text=True)
             output = result.stdout + result.stderr
-            if not result.returncode or expected not in output:
+            if result.returncode != 1 or CRASH in output or expected not in output:
                 failures.append(f"expected {expected!r}, got {output}")
             else:
                 print("PASS", expected)

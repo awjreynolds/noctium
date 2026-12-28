@@ -147,7 +147,7 @@ end {FIXTURE}
             )
             result = json.loads(checked.stdout)
             if expected_error is not None:
-                assert checked.returncode != 0 and expected_error in result["error"], result
+                assert checked.returncode == 1 and expected_error in result["error"], result
             else:
                 assert checked.returncode == 0, result
                 assert result["status"] == "generic-native-state-proofs-checked", result

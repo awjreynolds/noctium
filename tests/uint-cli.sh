@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -34,10 +35,8 @@ noctium_circuit bad where
   private unused : UInt 249
 end
 LEAN
-if "$cli" compile "$scratch/invalid.lean" --output "$scratch/invalid-output" > "$scratch/error" 2>&1; then
-  echo 'oversized unsigned type compiled' >&2
-  exit 1
-fi
+refused "$scratch/error" "$scratch/error" \
+  "$cli" compile "$scratch/invalid.lean" --output "$scratch/invalid-output"
 grep -F 'unsigned width exceeds target maximum' "$scratch/error" > /dev/null
 test ! -e "$scratch/invalid-output"
 

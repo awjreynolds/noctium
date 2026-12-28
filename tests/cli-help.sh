@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 bin="$repo_root/.lake/build/bin/noctium"
+source "$repo_root/tests/refused.sh"
 test -x "$bin"
 mkdir -p "$repo_root/build/experiments"
 scratch=$(mktemp -d "$repo_root/build/experiments/2177-cli-help.XXXXXXXX")
@@ -23,10 +24,7 @@ for command in check compile; do
     fi
   done
   cmp "$scratch/$command--h.out" "$scratch/$command---help.out"
-  if "$bin" "$command" > "$scratch/$command-bare.out" 2>&1; then
-    printf 'Bare %s unexpectedly succeeded.\n' "$command" >&2
-    exit 1
-  fi
+  refused "$scratch/$command-bare.out" "$scratch/$command-bare.out" "$bin" "$command"
   grep -Fq 'expected a source path' "$scratch/$command-bare.out"
 done
 
@@ -43,16 +41,13 @@ for option in --dedup-range-checks --ledger-read-bound; do
   if grep -Fq -- "$option" "$scratch/global.out" "$scratch/compile--h.out"; then exit 1; fi
   args=("$option")
   if [[ $option == --ledger-read-bound ]]; then args+=(UInt128BoundProbe.readSupply); fi
-  if "$bin" compile missing.lean "${args[@]}" > "$scratch/refusal" 2>&1; then exit 1; fi
+  refused "$scratch/refusal" "$scratch/refusal" "$bin" compile missing.lean "${args[@]}"
   grep -Fq "unexpected argument '$option'" "$scratch/refusal"
 done
 grep -Fq 'Usage: noctium --version' "$scratch/global.out"
 "$bin" --version > "$scratch/version.out" 2>&1
 grep -Eq '^Noctium [0-9]+\.[0-9]+\.[0-9]+ \(Lean ' "$scratch/version.out"
-if "$bin" unknown-command > "$scratch/unknown.out" 2>&1; then
-  printf '%s\n' 'Unknown command unexpectedly succeeded.' >&2
-  exit 1
-fi
+refused "$scratch/unknown.out" "$scratch/unknown.out" "$bin" unknown-command
 grep -Fq "unknown command 'unknown-command'" "$scratch/unknown.out"
 test -z "$(find . -mindepth 1 -print -quit)"
 printf '%s\n' 'Command help succeeds before source and target lookup; rejection and global controls pass.'
@@ -65,7 +60,7 @@ for extra in '"dedup-range-checks"' '"" "UInt128BoundProbe.readSupply"'; do
     cat tests/UInt128BoundProbe.lean
     printf '\n#noctium_compile_target "%s" %s "" "[]" "" %s\n' "$scratch/rejected" "$profile" "$extra"
   } > "$scratch/command.lean"
-  if lake env lean "$scratch/command.lean" > "$scratch/command.log" 2>&1; then exit 1; fi
+  refused "$scratch/command.log" "$scratch/command.log" lake env lean "$scratch/command.lean"
   grep -Fq 'unexpected compile argument' "$scratch/command.log"
   test ! -e "$scratch/rejected"
 done

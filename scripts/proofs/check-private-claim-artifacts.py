@@ -711,7 +711,7 @@ def regress(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
                         str(trusted / "model.ndjson"), str(bundle / "certificate.ndjson"), str(authority_path),
                         str(trusted / "artifacts"), str(bundle / "artifacts")], trusted / "source",
                        clean_env(tools, trusted / "source/.lake/build/lib/lean"), failure=True, timeout=600)
-        assert negative.returncode and "retained_byte_mismatch: PrivateClaim.claim.zkir" in negative.stderr, negative.stdout + negative.stderr
+        assert negative.returncode == 1 and "retained_byte_mismatch: PrivateClaim.claim.zkir" in negative.stderr, negative.stdout + negative.stderr
     finally:
         path.write_bytes(original)
     # A fresh semantic mutant must fail at a real kernel reduction equality,
@@ -731,7 +731,7 @@ open Noctium.Verification.ArtifactBytes Noctium.Verification.ArtifactCertificate
         checked = run([str(tools / "bin/lean"), "-D", "Elab.async=false", str(path)], trusted / "source", env, failure=not accepts)
         if not accepts:
             line = len(source.splitlines())
-            assert checked.returncode and f"{path.name}:{line}:" in checked.stdout and "decide" in checked.stdout, checked.stdout + checked.stderr
+            assert checked.returncode == 1 and f"{path.name}:{line}:" in checked.stdout and "decide" in checked.stdout, checked.stdout + checked.stderr
             assert "unknown module" not in checked.stdout and "unknown identifier" not in checked.stdout
     result = {"status": "passed", "oldBindingsRejected": rejections, "retainedWhitespaceKernelMismatchRejected": True,
               "whitespaceParserCertificateAccepted": True, "semanticMutantKernelEqualityRejected": True,

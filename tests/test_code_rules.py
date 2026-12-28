@@ -22,6 +22,7 @@ CARGO = importlib.import_module("code_rules.cargo")
 RUNS = importlib.import_module("code_rules.run_records")
 WITHDRAWALS = importlib.import_module("code_rules.withdrawn_rows")
 REPLAY_WITHDRAWALS = importlib.import_module("code_rules.replay_withdrawals")
+REFUSALS = importlib.import_module("refusal_rule_examples").REFUSALS
 NATIVE_ROWS = importlib.import_module("code_rules.native_rows")
 LEAN = importlib.import_module("code_rules.lean")
 SOURCES = importlib.import_module("code_rules.sources")
@@ -37,6 +38,7 @@ def pin(text: str) -> str:
 
 
 REFUSED = {
+    **REFUSALS,
     "runtime/Cargo.toml": ('[dependencies]\nscale-value = { version = "0.18" }\n', {"scale-parser": 1}),
     "runtime/Cargo.lock": ('[[package]]\nname = "base58"\n', {"scale-parser": 1}),
     "generated.rs": (SOURCES.GENERATED_HEADERS[".rs"] + "\n", {"comment": 1}),
@@ -260,18 +262,6 @@ REFUSED = {
     "sdk/skip.test.mjs": (
         "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\n",
         {"skipped-test": 3},
-    ),
-    "sdk/refuse.test.mjs": (
-        "assert.throws(() => a())\nawait assert.rejects(b)\nassert.throws(c, TypeError, 'd')\n"
-        "assert.throws(c, 'd')\nassert.rejects(c, `d ${e}`)\nassert.rejects(c, 'd' + e)\n"
-        "assert.rejects(c, Error)\nassert.throws(c, assert.AssertionError)\n"
-        "assert.throws(c, undefined, 'd')\n",
-        {"vague-refusal": 9},
-    ),
-    "sdk/refuse.test.ts": (
-        "assert.throws(() => a())\nassert.rejects(b, Error)\nassert.throws(b, 'c')\n"
-        "assert.throws(b, undefined)\n",
-        {"vague-refusal": 4},
     ),
     "sdk/skip.test.ts": (
         "it.skip('a', b)\ntest('c', {skip: true}, d)\ntest.only('e', f)\ndescribe.todo('g')\n",

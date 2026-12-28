@@ -1,4 +1,5 @@
 import importlib.util
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -226,6 +227,97 @@ class UnrunLeanTests(unittest.TestCase):
         ]:
             with self.subTest(code=code, errors=errors):
                 self.assertIsNotNone(check.problem("tests/A.lean", code, output, errors))
+
+    def lean_that(self, commands):
+        program = self.root / "lean"
+        program.write_text("#!/usr/bin/env bash\n" + commands)
+        program.chmod(0o755)
+        return [str(program)]
+
+    def compiled(self, commands):
+        with mock.patch.dict(os.environ, {"LEAN_PATH": ""}):
+            lean = self.lean_that(commands)
+            return check.compile_file(lean, "tests.A", "tests/A.lean", self.root)[:2]
+
+    def test_a_crash_is_a_wrong_result_also_after_the_expected_errors(self):
+        errors = "echo 'tests/A.lean:1:0: error: first'\n"
+        code, output = self.compiled(errors + "exit 1\n")
+        self.assertIsNone(check.problem("tests/A.lean", code, output, ["first"]))
+        for crash, reason in [
+            ("kill -SEGV $$\n", "did not finish: crashed with SIGSEGV"),
+            ("kill -ABRT $$\n", "did not finish: crashed with SIGABRT"),
+            ("exit 139\n", "did not finish: crashed with SIGSEGV"),
+            ("exit 2\n", "did not finish: exit code 2"),
+        ]:
+            for printed, expected in [("", []), (errors, []), (errors, ["first"])]:
+                with self.subTest(crash=crash, printed=printed, expected=expected):
+                    code, output = self.compiled(printed + crash)
+                    wrong = check.problem("tests/A.lean", code, output, expected)
+                    self.assertTrue(wrong and wrong.startswith(reason), wrong)
+        self.assertIn("timeout", check.problem("tests/A.lean", check.TIMED_OUT, "", []))
+
+    def test_a_crash_fails_the_whole_sweep(self):
+        expected = {"tests/A.lean": {"errors": ["first"]}}
+        errors = "echo 'tests/A.lean:1:0: error: first'\n"
+        for end, failures in [("exit 1\n", 0), ("kill -SEGV $$\n", 1)]:
+            with self.subTest(end=end), mock.patch.dict(os.environ, {"LEAN_PATH": ""}):
+                jobs = {("tests.A", "tests/A.lean"): set()}
+                lean = self.lean_that(errors + end)
+                self.assertEqual(check.compile_jobs(lean, jobs, expected, 1, self.root), failures)
+
+    def refused(self, commands, apart=False):
+        lean, = self.lean_that(commands)
+        logs = ["out", "err" if apart else "out"]
+        script = 'set -euo pipefail\nsource "$1"\nshift\nrefused "$@"\necho held\n'
+        helper = str(check.ROOT / "tests/refused.sh")
+        run = subprocess.run(["bash", "-c", script, "bash", helper, *logs, lean],
+                             cwd=self.root, capture_output=True, text=True)
+        return run.returncode, run.stdout, run.stderr
+
+    def test_the_shell_helper_takes_only_exit_code_1_for_a_refusal(self):
+        for apart in (False, True):
+            self.assertEqual(self.refused("echo why >&2\nexit 1\n", apart), (0, "held\n", ""))
+            for end, status in [("exit 0\n", 0), ("exit 2\n", 2), ("kill -SEGV $$\n", 139)]:
+                with self.subTest(end=end, apart=apart):
+                    code, output, errors = self.refused("echo why >&2\n" + end, apart)
+                    self.assertEqual((code, output), (1, ""))
+                    self.assertIn("why\n", errors)
+                    self.assertIn(f"expected a refusal with exit code 1, got {status}:", errors)
+
+    def test_the_shell_helper_sees_a_crash_that_noctium_reports(self):
+        line = "noctium: error: Lean stopped with exit code 139 in 'A.lean'."
+        for stream in ("", " >&2"):
+            for apart in (False, True):
+                with self.subTest(stream=stream, apart=apart):
+                    report = f'echo why\necho "{line}"{stream}\nexit 1\n'
+                    self.assertEqual(self.refused(report, apart)[:2], (1, ""))
+
+    def test_noctium_still_reports_a_crash_with_the_words_the_runners_look_for(self):
+        source = (check.ROOT / "Noctium/Cli.lean").read_text()
+        for runner in ("tests/refused.sh", "tests/cost-limits.py"):
+            with self.subTest(runner=runner):
+                self.assertIn("Lean stopped with exit code", (check.ROOT / runner).read_text())
+        self.assertIn("Lean stopped with exit code {result.exitCode}", source)
+
+    def main(self, *arguments):
+        with (mock.patch.object(check, "check", return_value=0) as called,
+              mock.patch.object(sys, "argv", ["", *arguments])):
+            self.assertEqual(check.main(), 0)
+        return called.call_args.args
+
+    def test_named_files_are_compiled_with_their_imports_and_nothing_else(self):
+        jobs, _, _, modules = self.main("tests/ReuseFree.lean")
+        self.assertEqual({source for _, source in jobs}, {
+            "tests/ReuseFree.lean", "examples/BoundedScalars.lean",
+            "examples/openzeppelin/ConfidentialToken.lean"})
+        self.assertIn("Noctium.Verification.ReuseEvaluator", modules)
+        self.assertTrue(all(name.split(".")[0] == "Noctium" for name in modules))
+        self.assertLess(len(modules), len(self.main()[3]))
+
+    def test_a_file_that_cannot_be_compiled_alone_is_refused(self):
+        for name in ("tests/Missing.lean", *check.PREPARED):
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, re.escape(name)):
+                self.main(name)
 
     def test_documented_cell_warnings_match_the_fixture_list(self):
         guide = check.ROOT / "docs/development/uninitialized-cells.md"

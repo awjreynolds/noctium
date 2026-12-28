@@ -1,10 +1,14 @@
+import os
 import runpy
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/lean-mutations.py"
+sys.path.insert(0, str(SCRIPT.parent))
 catalog = runpy.run_path(str(SCRIPT))
 mutate = catalog["mutate"]
 
@@ -47,6 +51,21 @@ class LeanMutationTests(unittest.TestCase):
             with self.subTest(context=context), patch.object(Path, "read_text", return_value="x"):
                 with self.assertRaisesRegex(ValueError, "invalid mutation context"):
                     mutate("Example", "x", "y", context)
+
+    def test_a_crash_is_no_detected_fault(self):
+        error = "tests/Claim.lean:1:0: error: Expression"
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory, "lean")
+            path = os.pathsep.join([directory, os.environ["PATH"]])
+            for end, code in [("exit 1", 1), ("kill -SEGV $$", -11), ("exit 139", 139)]:
+                program.write_text(f"#!/bin/bash\necho '{error}'\n{end}\n")
+                program.chmod(0o755)
+                with self.subTest(end=end), patch.dict(os.environ, {"PATH": path}):
+                    if code == 1:
+                        self.assertEqual(catalog["check"]("Claim"), error)
+                        continue
+                    with self.assertRaisesRegex(RuntimeError, f"code {code} in tests/Claim.lean"):
+                        catalog["check"]("Claim")
 
 
 if __name__ == "__main__":

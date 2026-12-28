@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Compile every Lean file in tests/, proofs/, examples/, scripts/ and sdk/ that no job runs.
 
+Name files to compile only those. Their imports are compiled again first, so an old module file
+in .lake cannot crash them or change their result.
+
 With --all, compile every file there except the exercise solutions. Both leave out the files
 in PREPARED: only a script or a workflow step can prepare what those read or import, so each
 names its job and script. The check fails when the job no longer runs that script, or the
@@ -27,6 +30,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -117,6 +121,7 @@ ERROR = re.compile(r"^\S+:\d+:\d+: error(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
 WARNING = re.compile(r"^\S+:\d+:\d+: warning(?:\([\w.]+\))?: (.*)$", re.MULTILINE)
 OPEN_PROOF = "declaration uses `sorry`"
 TIMEOUT_SECONDS = 600
+TIMED_OUT = 124
 
 
 def repository_files(root: Path) -> list[str]:
@@ -199,8 +204,20 @@ def unprepared(root: Path, prepared: dict[str, tuple[str, str | None]]) -> list[
     return found
 
 
+def ended(code: int) -> str:
+    """Say how a run ended that gave neither an answer nor a refusal."""
+    if code == TIMED_OUT:
+        return "timeout"
+    number = -code if code < 0 else code - 128
+    if number in set(signal.Signals):
+        return f"crashed with {signal.Signals(number).name}"
+    return f"exit code {code}"
+
+
 def problem(source: str, code: int, output: str, errors: list[str]) -> str | None:
     """Explain why a result is wrong. The errors must match one for one, in order."""
+    if code not in (0, 1):
+        return f"did not finish: {ended(code)}\n{output}"
     warnings = WARNING.findall(output)
     expected = OPEN_PROOFS.get(source, 0)
     expected_warnings = [OPEN_PROOF] * expected + [
@@ -246,7 +263,7 @@ def compile_file(
             timeout=TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
-        return 124, f"no result after {TIMEOUT_SECONDS} seconds", time.monotonic() - started
+        return TIMED_OUT, f"no result after {TIMEOUT_SECONDS} seconds", time.monotonic() - started
     return result.returncode, result.stdout, time.monotonic() - started
 
 
@@ -274,12 +291,17 @@ def library_modules(files: list[str]) -> list[str]:
     ]
 
 
-def lean_command(scratch: Path) -> list[str]:
-    """Build the library and load the compiled compiler.
+def imported_modules(sources: set[str]) -> list[str]:
+    """Name the library modules that these files import."""
+    found = {name for source in sources for name in IMPORT.findall((ROOT / source).read_text())}
+    return sorted(name for name in found if name.split(".")[0] == "Noctium")
+
+
+def lean_command(scratch: Path, modules: list[str]) -> list[str]:
+    """Build these modules and load the compiled compiler.
 
     Without the compiled library, Lean interprets the compiler and large circuits take minutes.
     """
-    modules = library_modules(repository_files(ROOT))
     build = ["lake", "build", "--wfail", "--log-level=warning", "Noctium:shared", *modules]
     subprocess.run(build, check=True)
 
@@ -336,18 +358,21 @@ def compile_jobs(
     return failures
 
 
-def check(jobs: dict[tuple, set[tuple]], expected: dict[str, dict], workers: int) -> int:
+def check(
+    jobs: dict[tuple, set[tuple]], expected: dict[str, dict], workers: int, modules: list[str]
+) -> int:
     parent = ROOT / "build/experiments"
     parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=parent, prefix="unrun-lean.") as directory:
         scratch = Path(directory)
-        lean = lean_command(scratch)
+        lean = lean_command(scratch, modules)
         emit_token([source for _, source in jobs], scratch)
         return compile_jobs(lean, jobs, expected, workers, scratch)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("files", nargs="*", help="check only these files and what they import")
     parser.add_argument("--jobs", type=int, default=4, help="files to compile at once")
     parser.add_argument("--all", action="store_true", help="include files that scripts run")
     parser.add_argument("--list", action="store_true", help="print the files and stop")
@@ -360,15 +385,21 @@ def main() -> int:
         raise SystemExit(f"diagnostic expectations name missing files: {missing}")
     if gone := unprepared(ROOT, PREPARED):
         raise SystemExit("No job compiles these Lean files:\n" + "\n".join(gone))
+    if refused := sorted(set(args.files) - every(graph)):
+        raise SystemExit(f"cannot compile these files alone: {refused}")
     selected = every(graph) if args.all else set(unrun(ROOT, graph))
-    sources = sorted(selected | set(expected))
+    sources = sorted(set(args.files) or selected | set(expected))
     if args.list:
         print("\n".join(sources))
         return 0
     started = time.monotonic()
-    failures = check(jobs_for(sources, graph), expected, args.jobs)
+    jobs = jobs_for(sources, graph)
+    modules = library_modules(files)
+    if args.files:
+        modules = imported_modules({source for _, source in jobs})
+    failures = check(jobs, expected, args.jobs, modules)
     print(
-        f"{len(sources)} Lean files checked, {len(expected)} expected to fail, "
+        f"{len(sources)} Lean files checked, {len(set(expected) & set(sources))} expected to fail, "
         f"{failures} wrong, in {time.monotonic() - started:.0f}s"
     )
     return 1 if failures else 0

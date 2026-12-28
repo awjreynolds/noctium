@@ -2,6 +2,7 @@
 # Prerequisites: lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Claim Noctium.Verification
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 case "$#" in
   0) cli=(lean --run NoctiumMain.lean) ;;
   1) cli=("$1") ;;
@@ -23,10 +24,7 @@ proof() { "${cli[@]}" proof "$@"; }
 reject() {
   local reason=$1
   shift
-  if proof "$@" >"$work/out" 2>"$work/error"; then
-    echo "unexpected proof command success: $*" >&2
-    exit 1
-  fi
+  refused "$work/out" "$work/error" proof "$@"
   test ! -s "$work/out"
   grep -F "$reason" "$work/error"
 }

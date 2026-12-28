@@ -20,7 +20,7 @@ def check(*args, calls=None, refusal=None):
     if refusal is None:
         assert result.returncode == 0, output
     else:
-        assert result.returncode != 0 and refusal in output, output
+        assert result.returncode == 1 and refusal in output, output
     return output
 
 

@@ -16,7 +16,7 @@ def run(*args, failure=None):
     result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
     output = result.stdout + result.stderr
     if failure:
-        assert result.returncode and failure in output, (failure, output)
+        assert result.returncode == 1 and failure in output, (failure, output)
     else:
         assert result.returncode == 0, output
     return output

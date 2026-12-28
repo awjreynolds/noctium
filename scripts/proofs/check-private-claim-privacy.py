@@ -98,7 +98,7 @@ def main() -> int:
                                     input=contents if contents is not None and (ROOT / source).exists() else None,
                                     capture_output=True, text=True, timeout=240)
             if negative:
-                assert result.returncode and "error:" in result.stdout, result.stdout + result.stderr
+                assert result.returncode == 1 and "error:" in result.stdout, result.stdout + result.stderr
                 assert "unknown module" not in result.stdout and "unknown identifier" not in result.stdout
             else:
                 assert result.returncode == 0, str(command) + "\n" + result.stdout + result.stderr
@@ -193,7 +193,7 @@ example : NativePrivacyObligation policy := Noctium.PrivateClaimVerification.fun
                                       str(model), str(candidate), policy, proof_name], cwd=ROOT, env=clean_env,
                                      text=True, capture_output=True, timeout=240)
             if error:
-                assert checked.returncode and error in checked.stderr, checked.stdout + checked.stderr
+                assert checked.returncode == 1 and error in checked.stderr, checked.stdout + checked.stderr
                 return json.loads(checked.stderr)
             assert checked.returncode == 0, checked.stdout + checked.stderr
             result = json.loads(checked.stdout)

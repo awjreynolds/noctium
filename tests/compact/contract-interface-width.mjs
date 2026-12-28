@@ -107,7 +107,7 @@ try {
     const sourcePath = `${scratch}/${name}.lean`;
     writeFileSync(join(root, sourcePath), `${lines.join('\n')}\n${command}${after}`);
     const result = run('lake', ['env', 'lean', sourcePath]);
-    assert.notEqual(result.status, 0, name);
+    assert.equal(result.status, 1, name);
     assert.match(result.output, expected, name);
     return { case: name, command: `lake env lean ${sourcePath}`,
       status: result.status, diagnostic: result.output, sourceSha256: sha256(sourcePath) };

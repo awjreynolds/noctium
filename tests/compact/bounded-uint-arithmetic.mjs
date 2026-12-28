@@ -135,7 +135,7 @@ try {
         '--target', 'profiles/midnight-ledger-10-zkir-4.0.0-rc.2-target.json',
         '--emit', 'ledger', '--output', leanOutput], { cwd: root, encoding: 'utf8' });
       assert.ifError(compile.error);
-      assert.ok(compile.status > 0, compile.stderr || compile.stdout);
+      assert.equal(compile.status, 1, compile.stderr || compile.stdout);
       assert.equal(existsSync(leanOutput), false);
       return compile.stdout + compile.stderr;
     };

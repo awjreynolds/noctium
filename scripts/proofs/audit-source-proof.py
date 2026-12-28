@@ -68,6 +68,8 @@ def main() -> int:
                 command, cwd=ROOT, env=environment, capture_output=True, text=True,
                 timeout=180, check=False,
             )
+        if checked.returncode not in (0, 1):
+            raise ValueError(f"trusted_export_checker_crashed: exit {checked.returncode}")
         if checked.returncode:
             try:
                 error = json.loads(checked.stderr)["error"]

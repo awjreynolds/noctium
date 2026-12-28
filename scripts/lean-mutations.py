@@ -1,10 +1,10 @@
 import argparse
 import os
 import re
-import shutil
-import subprocess
 import tempfile
 from pathlib import Path
+
+from lean_answer import lean
 
 faults = {}
 suites = {}
@@ -679,12 +679,6 @@ def mutate(module, old, new, context=None):
     offset = start + len(before)
     line = source.count("\n", 0, offset) + 1
     return line, source[:offset] + new + source[offset + len(old):]
-
-
-def lean(*args, cwd=None):
-    if shutil.disk_usage(".").free < 60 * 2**30:
-        raise RuntimeError("less than 60 GiB free")
-    return subprocess.run(["lean", *args], capture_output=True, text=True, timeout=180, cwd=cwd)
 
 
 def build_dependencies(source, base):

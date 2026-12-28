@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tests/refused.sh
 cli="$PWD/.lake/build/bin/noctium"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/project-test.XXXXXXXX")
@@ -24,10 +25,7 @@ echo 'PASS example tests reject direct entrypoint indexing'
 bash tests/owned.sh
 
 expect_failure() {
-  if "$cli" test "$project" >"$report" 2>&1; then
-    cat "$report"
-    exit 1
-  fi
+  refused "$report" "$report" "$cli" test "$project"
   cat "$report"
   grep -Fq "$1" "$report"
 }

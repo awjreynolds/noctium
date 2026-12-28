@@ -88,7 +88,7 @@ try {
     const compactRejected = run(compactc, ['--feature-ledger-10', '--skip-zk', compactFile, compactRejectedOut]);
     const nativeRejected = run('lake', nativeArgs(leanFile, nativeRejectedOut));
     assert.notEqual(compactRejected.status, 0);
-    assert.notEqual(nativeRejected.status, 0);
+    assert.equal(nativeRejected.status, 1);
     assert.equal(existsSync(join(root, compactRejectedOut, 'contract/index.js')), false);
     assert.equal(existsSync(join(root, nativeRejectedOut, 'MutualHelperRecursion.run.zkir')), false);
     const expected = baseline.diagnostics[index];
