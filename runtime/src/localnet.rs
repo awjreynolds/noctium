@@ -6,9 +6,12 @@ mod image;
 #[path = "localnet_store.rs"]
 pub mod journal;
 mod metadata;
+mod node;
 #[cfg(test)]
 mod observation_tests;
+mod observed;
 mod proof_cache;
+mod rpc;
 mod shielded_call;
 #[cfg(test)]
 pub(crate) mod stub_node;
@@ -32,181 +35,32 @@ use codec::{hash_text, hex_bytes, native_bytes, native_decode};
 use coin_structure::contract::ContractAddress;
 pub use error::{Error, WitnessPreparationError};
 use error::{Result, check};
-use frame_metadata::{RuntimeMetadata, RuntimeMetadataPrefixed};
 use headers::{block_number, check_observed_head, validate_finalized_tip, validate_parent};
 pub use image::DEVELOPMENT_GENESIS;
-use image::DEVELOPMENT_RUNTIME;
 #[cfg(test)]
 use ledger::events::EventDetails;
 use ledger::{
-    dust::{DustLocalState, DustSecretKey},
+    dust::DustLocalState,
     semantics::{TransactionContext, TransactionResult},
     structure::{LedgerState, SystemTransaction},
     verify::WellFormedStrictness,
 };
 pub use metadata::Metadata;
 use metadata::{field, midnight_events, phase, scale_bytes, took_effect, variant};
+pub use node::Node;
+use node::ReplayCache;
+pub use observed::{ObservedInclusion, ObservedSnapshot};
 use onchain_runtime::context::BlockContext;
-use parity_scale_codec::{Compact, Decode};
+use parity_scale_codec::Decode;
 pub use proof_cache::ProofCache;
-use reqwest::blocking::Client;
+pub use rpc::Rpc;
 use scale_value::{Value as ScaleValue, ValueDef};
 use serde_json::{Value as Json, json};
-use std::{cell::RefCell, collections::BTreeMap, io::Read, time::Duration};
-
-pub struct Rpc {
-    client: Client,
-    endpoint: reqwest::Url,
-    max_response: usize,
-}
-impl Rpc {
-    pub fn new(endpoint: &str, timeout: Duration, max_response: usize) -> Result<Self> {
-        let endpoint = reqwest::Url::parse(endpoint).map_err(|_| Error::Policy)?;
-        check(
-            matches!(endpoint.scheme(), "http" | "https")
-                && endpoint.username().is_empty()
-                && endpoint.password().is_none()
-                && timeout >= Duration::from_millis(1)
-                && timeout <= Duration::from_secs(120)
-                && (1024..=64 * 1024 * 1024).contains(&max_response),
-            Error::Policy,
-        )?;
-        let client = Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(timeout)
-            .build()
-            .map_err(|_| Error::Transport)?;
-        Ok(Self {
-            client,
-            endpoint,
-            max_response,
-        })
-    }
-    fn send(&self, body: &Json) -> Result<Json> {
-        let response = self
-            .client
-            .post(self.endpoint.clone())
-            .json(body)
-            .send()
-            .map_err(|_| Error::Transport)?
-            .error_for_status()
-            .map_err(|_| Error::Transport)?;
-        if response
-            .content_length()
-            .is_some_and(|len| len > self.max_response as u64)
-        {
-            return Err(Error::Limit);
-        }
-        let mut bytes = Vec::new();
-        response
-            .take(self.max_response as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| Error::Transport)?;
-        check(bytes.len() <= self.max_response, Error::Limit)?;
-        serde_json::from_slice(&bytes).map_err(|_| Error::Response)
-    }
-    pub fn call(&self, method: &str, params: Json) -> Result<Json> {
-        let response =
-            self.send(&json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}))?;
-        check(
-            response["jsonrpc"] == "2.0" && response["id"] == 1 && response.get("error").is_none(),
-            Error::Response,
-        )?;
-        response.get("result").cloned().ok_or(Error::Response)
-    }
-    fn batch(&self, calls: &[(String, Json)]) -> Result<Vec<Json>> {
-        check(!calls.is_empty() && calls.len() <= 128, Error::Limit)?;
-        let request = calls.iter().enumerate().map(|(id, (method, params))| json!({"jsonrpc":"2.0","id":id,"method":method,"params":params})).collect::<Vec<_>>();
-        let response = self.send(&Json::Array(request))?;
-        let rows = response.as_array().ok_or(Error::Response)?;
-        check(rows.len() == calls.len(), Error::Response)?;
-        let mut out = vec![None; calls.len()];
-        for row in rows {
-            let id = row["id"].as_u64().ok_or(Error::Response)? as usize;
-            check(
-                id < out.len()
-                    && out[id].is_none()
-                    && row["jsonrpc"] == "2.0"
-                    && row.get("error").is_none(),
-                Error::Response,
-            )?;
-            out[id] = Some(row.get("result").cloned().ok_or(Error::Response)?);
-        }
-        out.into_iter()
-            .map(|row| row.ok_or(Error::Response))
-            .collect()
-    }
-    pub fn chain_identity(&self, at: &str, profile: &str) -> Result<ChainIdentity> {
-        let genesis = hash_text(&self.call("chain_getBlockHash", json!([0]))?)?;
-        let runtime = self.call("state_getRuntimeVersion", json!([format!("0x{at}")]))?;
-        check(runtime["specName"] == "midnight", Error::Network)?;
-        let network = hex_bytes(&self.call(
-            "state_call",
-            json!(["MidnightRuntimeApi_get_network_id", "0x", format!("0x{at}")]),
-        )?)?;
-        let mut reader = network.as_slice();
-        let network_id = String::decode(&mut reader).map_err(|_| Error::Response)?;
-        check(reader.is_empty(), Error::Response)?;
-        Ok(ChainIdentity {
-            network_id,
-            genesis,
-            spec_version: runtime["specVersion"]
-                .as_u64()
-                .and_then(|n| u32::try_from(n).ok())
-                .ok_or(Error::Response)?,
-            transaction_version: runtime["transactionVersion"]
-                .as_u64()
-                .and_then(|n| u32::try_from(n).ok())
-                .ok_or(Error::Response)?,
-            profile: profile.into(),
-        })
-    }
-    pub fn metadata(&self, at: &str) -> Result<Metadata> {
-        let negotiated = hex_bytes(&self.call(
-            "state_call",
-            json!([
-                "Metadata_metadata_at_version",
-                "0x10000000",
-                format!("0x{at}")
-            ]),
-        )?)?;
-        let mut outer = negotiated.as_slice();
-        check(
-            u8::decode(&mut outer).map_err(|_| Error::Metadata)? == 1,
-            Error::Metadata,
-        )?;
-        let length = Compact::<u32>::decode(&mut outer)
-            .map_err(|_| Error::Metadata)?
-            .0 as usize;
-        check(
-            length == outer.len() && length <= 2 * 1024 * 1024,
-            Error::Metadata,
-        )?;
-        let RuntimeMetadataPrefixed(magic, metadata) =
-            RuntimeMetadataPrefixed::decode(&mut outer).map_err(|_| Error::Metadata)?;
-        check(
-            magic == frame_metadata::META_RESERVED && outer.is_empty(),
-            Error::Metadata,
-        )?;
-        let RuntimeMetadata::V16(metadata) = metadata else {
-            return Err(Error::Metadata);
-        };
-        Metadata::new(metadata)
-    }
-}
+use std::{cell::RefCell, collections::BTreeMap};
 
 enum ReplayTransaction {
     Native(Vec<u8>),
     System(Vec<u8>),
-}
-#[derive(Clone)]
-struct ReplayCache {
-    state: LedgerState<Db>,
-    dust: DustLocalState<Db>,
-    height: u64,
-    hash: String,
-    block: BlockContext,
 }
 struct PartialReplay<'a> {
     transaction: &'a [u8],
@@ -222,58 +76,6 @@ struct FinalizedContractLog {
     address: ContractAddress,
     entry_point: onchain_runtime::state::EntryPointBuf,
     item: onchain_runtime::ops::VersionedLogItem<Db>,
-}
-/// Development-node trust is explicit: finalized RPC history is replayed locally and
-/// the resulting native ledger root must match the finalized runtime API root.
-pub struct Node {
-    observer: std::sync::Arc<()>,
-    rpc: Rpc,
-    policy: NetworkPolicy,
-    metadata: Metadata,
-    runtime_code: String,
-    cache: RefCell<Option<ReplayCache>>,
-    dust_secret: RefCell<Option<DustSecretKey>>,
-    max_replay_blocks: u64,
-}
-pub struct ObservedSnapshot {
-    observer: std::sync::Arc<()>,
-    snapshot: Snapshot,
-}
-
-impl std::ops::Deref for ObservedSnapshot {
-    type Target = Snapshot;
-
-    fn deref(&self) -> &Snapshot {
-        &self.snapshot
-    }
-}
-
-#[derive(Clone)]
-pub struct ObservedInclusion {
-    observer: std::sync::Arc<()>,
-    receipt: std::sync::Arc<FinalizedReceipt>,
-}
-
-impl std::ops::Deref for ObservedInclusion {
-    type Target = FinalizedReceipt;
-
-    fn deref(&self) -> &FinalizedReceipt {
-        &self.receipt
-    }
-}
-
-impl ObservedInclusion {
-    pub(crate) fn matches(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.observer, &other.observer) && self.receipt == other.receipt
-    }
-
-    pub(crate) fn included_in(&self, snapshot: &ObservedSnapshot) -> bool {
-        std::sync::Arc::ptr_eq(&self.observer, &snapshot.observer)
-            && snapshot.height >= self.height
-            && (snapshot.height != self.height || snapshot.finalized_hash == self.block_hash)
-            && (snapshot.height != self.finalized_height
-                || snapshot.finalized_hash == self.finalized_hash)
-    }
 }
 
 pub struct FinalizedContractState {
@@ -297,69 +99,6 @@ fn decode_finalized_contract_state(
 }
 
 impl Node {
-    pub fn connect(
-        endpoint: &str,
-        policy: NetworkPolicy,
-        timeout: Duration,
-        max_response: usize,
-        max_replay_blocks: u64,
-    ) -> Result<Self> {
-        policy.validate().map_err(|_| Error::Policy)?;
-        check((1..=100_000).contains(&max_replay_blocks), Error::Policy)?;
-        let rpc = Rpc::new(endpoint, timeout, max_response)?;
-        check(
-            matches!(
-                rpc.endpoint.host_str(),
-                Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
-            ),
-            Error::Policy,
-        )?;
-        let at = hash_text(&rpc.call("chain_getFinalizedHead", json!([]))?)?;
-        policy
-            .check(&rpc.chain_identity(&at, &policy.profile)?)
-            .map_err(|_| Error::Network)?;
-        let metadata = rpc.metadata(&at)?;
-        let runtime_code = hash_text(&rpc.call(
-            "state_getStorageHash",
-            json!(["0x3a636f6465", format!("0x{at}")]),
-        )?)?;
-        Ok(Self {
-            observer: std::sync::Arc::new(()),
-            rpc,
-            policy,
-            metadata,
-            runtime_code,
-            cache: RefCell::new(None),
-            dust_secret: RefCell::new(None),
-            max_replay_blocks,
-        })
-    }
-    pub(crate) fn check_runtime(&self, at: &str) -> Result<()> {
-        let code = hash_text(&self.rpc.call(
-            "state_getStorageHash",
-            json!(["0x3a636f6465", format!("0x{at}")]),
-        )?)?;
-        check(code == self.runtime_code, Error::Metadata)?;
-        check(
-            self.rpc.metadata(at)?.fingerprint == self.metadata.fingerprint,
-            Error::Metadata,
-        )
-    }
-    /// Refuse a node whose runtime differs from the published development image.
-    pub fn check_development_runtime(&self) -> Result<()> {
-        let (code, metadata) = self.runtime_fingerprint();
-        check(
-            DEVELOPMENT_RUNTIME.code == code && DEVELOPMENT_RUNTIME.metadata == metadata,
-            Error::Metadata,
-        )
-    }
-    /// Public runtime identity, distinct from the selected contract compiler profile.
-    pub fn runtime_fingerprint(&self) -> (String, String) {
-        (
-            self.runtime_code.clone(),
-            hex::encode(&self.metadata.fingerprint),
-        )
-    }
     /// Public auditing reuses receipt verification without creating a submitting attempt.
     pub fn observe_public_reference(
         &self,
@@ -513,20 +252,6 @@ impl Node {
         serialize::tagged_serialize(&native, &mut canonical).map_err(|_| Error::State)?;
         check(canonical == value, Error::State)?;
         Ok(value)
-    }
-    /// Attach only before the first sync. The seed never leaves this host adapter.
-    pub fn attach_dust_seed(&self, root_seed: &[u8]) -> Result<()> {
-        check(
-            self.cache.borrow().is_none()
-                && self.dust_secret.borrow().is_none()
-                && matches!(root_seed.len(), 16 | 32),
-            Error::Policy,
-        )?;
-        let path = "m/44'/2400'/0'/2/0".parse().map_err(|_| Error::Policy)?;
-        let private = bip32::XPrv::derive_from_path(root_seed, &path).map_err(|_| Error::Policy)?;
-        let derived = zeroize::Zeroizing::new(<[u8; 32]>::from(private.private_key().to_bytes()));
-        *self.dust_secret.borrow_mut() = Some(DustSecretKey::derive_secret_key(&derived));
-        Ok(())
     }
     fn transactions(
         &self,

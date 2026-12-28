@@ -1,5 +1,5 @@
 {
-  "sources": "5998256bc3a0107fcaa1fa4a1bced371abc3bf3f3e520c2b7a62300184391fde",
+  "sources": "52c68ac18178cbf0a1e945a6c8ceeba79b73b1ca1aa099e0af2ba377907c8755",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "bca1bf4499363f5da447bda1ca421e1bdbddee7525c9d7db7d39b0b65f835a82",
@@ -2081,7 +2081,7 @@
       "record": "runtime/src/localnet.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "166cadb974bb126ec2283f2802a913798acaf96d4a4507aad218480bb6299c45"
+      "digest": "cd1347d637470cb5448f45238bf573975f6c999e19b3c402e8a54c44fed79986"
     },
     {
       "record": "runtime/src/localnet/codec.rs",
@@ -2114,16 +2114,34 @@
       "digest": "60ba7dde5148ca94766db9e92b11cb3f86217e54c11493e5ad76e6a6670c89da"
     },
     {
+      "record": "runtime/src/localnet/node.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "af9b360beaf984091cee599ae0d72903998aefc23dec69cffc4585dfb8d686ec"
+    },
+    {
+      "record": "runtime/src/localnet/observed.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "e8fef30d582228061a4be4d2a7f3493f96541b61d1c6c08610baa6119448fe2e"
+    },
+    {
       "record": "runtime/src/localnet/proof_cache.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
       "digest": "bc1bee9e4259313ae4c1ffaa2a17f54b16b35757291caa98ac034a8b3004f41d"
     },
     {
+      "record": "runtime/src/localnet/rpc.rs",
+      "step": "R16-review",
+      "reason": "Review the checked circuit and refusal changes against the next native run.",
+      "digest": "703eccfac0e7885e6ef7384cd4a8cf790225c64fb4ece6f7ee59448655971c67"
+    },
+    {
       "record": "runtime/src/localnet/tests.rs",
       "step": "R16-review",
       "reason": "Review the checked circuit and refusal changes against the next native run.",
-      "digest": "8381c71cebf7dbf94118c8ab45ff92e9835858d3f26fca1c4ebe9dd933dfc3fe"
+      "digest": "31fd5e6306a86dc24bfd580d00aeaba723218ee3bc160fc7323074e41f045683"
     },
     {
       "record": "runtime/src/localnet/tests/block_time.rs",

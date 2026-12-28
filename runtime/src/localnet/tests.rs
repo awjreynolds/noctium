@@ -12,8 +12,8 @@ mod outcome_live_tests {
 }
 
 use super::{
-    CarriedIntent, DevelopmentFunding, ExplicitSeal, FinalizedContractLog, IntentSearch, Node,
-    PartialReplay, ReplayCache, ReplayTransaction, ScannedBlock, applied_copy, cache_matches,
+    CarriedIntent, DevelopmentFunding, ExplicitSeal, FinalizedContractLog, IntentSearch,
+    PartialReplay, ReplayTransaction, ScannedBlock, applied_copy, cache_matches,
     codec::{hash_text, hex_bytes, native_decode},
     error::{Error, Result},
     exact_copies,
@@ -21,6 +21,7 @@ use super::{
     image::DEVELOPMENT_GENESIS,
     journal,
     metadata::{midnight_events, took_effect, variant},
+    node::{Node, ReplayCache},
     proof_cache::ProofCache,
     settle_scan,
 };
