@@ -174,6 +174,11 @@ class TokenGuide(unittest.TestCase):
         "from-compact": [],
     }
 
+    def test_owned_sources(self):
+        fences = dict(FENCE.findall((ROOT / "docs/guide/owner.md").read_text()))
+        self.assertEqual(fences["lean"], (ROOT / "examples/Owned/Contract.lean").read_text())
+        self.assertEqual(fences["lean tests"], (ROOT / "examples/Owned/Tests.lean").read_text())
+
     def test_walkthrough(self):
         guide = ROOT / "docs/guide"
         self.assertEqual({p.stem for p in guide.rglob("*.md")}, set(self.pages))
@@ -260,10 +265,12 @@ class TokenGuide(unittest.TestCase):
                             path = work / "Contract.lean"
                         if name == "owner" and index == 3:
                             self.assertIn("checked 2 circuit(s), 1 contract(s)", output)
-                            self.assertIn("PASS unit self transfer", output)
-                            self.assertIn("3 passed, 0 failed", output)
-                            self.assertIn("PASS compiled circuit replay (11 calls)", output)
-                            self.assertIn("Mine.mint compiled replay: 4 accepted, 2 refused", output)
+                            for case in ("mint and transfer", "wrong spender", "insufficient balance",
+                                         "self transfer", "supply overflow", "stranger mint"):
+                                self.assertIn(f"PASS unit {case}", output)
+                            self.assertIn("6 passed, 0 failed", output)
+                            self.assertIn("PASS compiled circuit replay (13 calls)", output)
+                            self.assertIn("Mine.mint compiled replay: 6 accepted, 2 refused", output)
                             self.assertIn("Mine.transfer compiled replay: 2 accepted, 3 refused", output)
                             work = faucet
                         elif "noctium check" in body:
