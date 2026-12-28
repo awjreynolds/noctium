@@ -1,0 +1,212 @@
+"""Run with python3 tests/compiler-core/test_flow.py after lake build noctium."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+CLI = ROOT / ".lake/build/bin/noctium"
+HEADER = "import Noctium.Compiler\nopen scoped Noctium\n"
+PLAIN = "noctium_circuit plain where\nend\n"
+TARGET = "midnight-ledger-10-zkir-4.0.0-rc.2"
+LIMIT = "native producer invariant: native producer resource limit exceeded"
+
+
+class CompilerFlow(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        scratch = ROOT / "build/experiments"
+        scratch.mkdir(parents=True, exist_ok=True)
+        cls.temp = tempfile.TemporaryDirectory(dir=scratch)
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.work = Path(cls.temp.name)
+        search = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], cwd=ROOT, text=True)
+        cls.env = dict(os.environ, NOCTIUM_USE_LEAN_PATH="1", LEAN_PATH=f"{cls.work}{os.pathsep}{search.strip()}")
+
+    def run_command(self, *args):
+        return subprocess.run(args, cwd=ROOT, env=self.env, text=True, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT)
+
+    def refused(self, message, *args):
+        result = self.run_command(*args)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        errors = [line.split(": error: ", 1)[1] for line in result.stdout.splitlines() if ": error: " in line]
+        self.assertIn(message, errors, result.stdout)
+
+    def source(self, body):
+        source = self.work / f"{self._testMethodName}.lean"
+        source.write_text(HEADER + body)
+        return source
+
+    def compile_refused(self, source, message, *options):
+        output = self.work / self._testMethodName
+        self.refused(message, CLI, "compile", source, "--output", output, *options)
+        self.assertFalse(output.exists())
+
+    def test_unusual_name(self):
+        source = self.source("noctium_circuit «odd/name» where\nend\n#noctium_check\n")
+        result = self.run_command("lean", source)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, f"{source}:5:0: error: declaration name is not a safe artifact filename: «odd/name»\n")
+
+    def test_prior_error(self):
+        self.refused("cannot export Noctium artifacts after source elaboration errors",
+                     "lean", self.source('''run_cmd do
+  Lean.logError "prior error"
+  Lean.Elab.Command.elabCommand (← `(#noctium_check))
+'''))
+
+    def test_no_circuits(self):
+        self.refused("source contains no Noctium circuit declarations", "lean", self.source("#noctium_check\n"))
+
+    def test_imported_witness(self):
+        library = self.work / "Imported.lean"
+        library.write_text(HEADER + """noctium_witness_circuit remote where
+  public seed : Native
+  output value : Native := seed
+end
+""")
+        result = self.run_command("lean", "--root", self.work, "-o", library.with_suffix(".olean"), library)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        source = self.work / "Client.lean"
+        source.write_text("import Imported\n" + HEADER + PLAIN + """noctium_contract Local where
+  entry takeValue uses remote where
+    return result : Native := value
+  end
+end
+#noctium_check
+""")
+        self.refused("contract entrypoint references imported circuit 'remote'; include its source declaration in this compilation unit",
+                     "lean", source)
+
+    def test_unknown_requirement(self):
+        self.refused(f"unknown Noctium source target requirement 'unknown', expected '{TARGET}'",
+                     CLI, "check", self.source('set_option noctium.requiredTarget "unknown"\n' + PLAIN))
+
+    def test_profile(self):
+        profile = json.loads((ROOT / f"profiles/{TARGET}-target.json").read_text())
+        profile["name"] = "unknown"
+        literal = json.dumps(json.dumps(profile))
+        self.refused(f"invalid target profile: unsupported target profile name 'unknown', expected '{TARGET}'",
+                     "lean", self.source(f"#noctium_check_target {literal}\n"))
+
+    def test_compile_arguments(self):
+        profile = json.dumps((ROOT / f"profiles/{TARGET}-target.json").read_text())
+        directory = json.dumps(str(self.work / "unexpected"))
+        for roles, target, extra, message in [
+            ([], "", ' "extra"', "unexpected compile argument"),
+            ([], "unknown", "", "unsupported binding target 'unknown'"),
+            (["unknown"], "", "", "unknown artifact role 'unknown'"),
+            (["witness"], "", "", "--emit witness requires --emit ledger or --emit standalone"),
+            (["standalone"], "typescript", "", "--bindings typescript requires ledger artifacts"),
+            (["ledger"], "rust", "", "--bindings rust requires ledger and witness artifacts"),
+        ]:
+            with self.subTest(message=message):
+                selection = json.dumps(json.dumps(roles))
+                command = f'#noctium_compile_target {directory} {profile} "" {selection} "{target}"{extra}\n'
+                self.refused(message, "lean", self.source(PLAIN + command))
+                self.assertFalse((self.work / "unexpected").exists())
+
+    def test_migration_typescript(self):
+        self.compile_refused(self.source("""noctium_migration Widen where
+  prior count : UInt 8
+  next count : UInt 16 := count
+end
+"""), "a migration has no TypeScript binding; the layout migration host runs it", "--bindings", "typescript")
+
+    def test_empty_roles(self):
+        self.compile_refused(self.source(PLAIN), "source has no artifacts for the selected roles", "--emit", "ledger")
+
+    def test_typescript_without_entry(self):
+        self.compile_refused(self.source(PLAIN), "--bindings typescript requires a ledger entrypoint",
+                             "--bindings", "typescript")
+
+    def test_rust_without_host(self):
+        self.compile_refused(self.source(PLAIN), "--bindings rust requires a ledger entrypoint with a host witness",
+                             "--bindings", "rust")
+
+    def test_structured_requires_witness(self):
+        self.compile_refused("tests/StructuredLedgerWitness.lean",
+                             "ledger entrypoint 'StructuredLedgerWitness.advance' requires --emit witness",
+                             "--emit", "ledger")
+
+    def test_circuit_requires_witness(self):
+        self.compile_refused("examples/PrivateStateCounter.lean",
+                             "ledger entrypoint 'NoctiumExamples.PrivateStateCounter.advance' requires --emit witness",
+                             "--emit", "ledger")
+
+    def test_plan_metadata(self):
+        cells = "".join(f"  cell item{i} : Native\n" for i in range(14))
+        self.compile_refused(self.source(PLAIN + "noctium_contract Full where\n  cell blob : OpaqueBytes\n" +
+                                         cells + "  entry readValue uses plain where\n  end\nend\n"),
+                             "invalid native plan metadata: a contract storing OpaqueBytes has at most 14 ledger fields")
+
+    def test_constructor_typescript(self):
+        self.compile_refused("tests/compiler-core/Rows.lean",
+                             "invalid TypeScript interface for RowContract.update: unsupported constructor witness",
+                             "--bindings", "typescript")
+
+    def witness_limit(self, declaration):
+        body = (HERE / "WitnessLimit.lean").read_text()
+        source = self.work / f"{self._testMethodName}.lean"
+        program = body + declaration + "\n#noctium_check\n"
+        source.write_text(program.replace(".bytes 1024", ".bytes 1"))
+        control = self.run_command("lean", source)
+        self.assertEqual(control.returncode, 0, control.stdout)
+        self.assertIn("checked 1 circuit(s)", control.stdout)
+        declarations = body + declaration + "\n"
+        source.write_text(declarations)
+        declared = self.run_command("lean", source)
+        source.write_text(program)
+        result = self.run_command("lean", source)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertNotIn("checked ", result.stdout)
+        site = f"{source}:{len(declarations.splitlines()) + 1}:0: error: "
+        if declared.returncode == 0:
+            self.assertTrue(any(line.startswith(site) and line.endswith(LIMIT)
+                                for line in result.stdout.splitlines()), result.stdout)
+        else:
+            self.assertEqual(declared.returncode, 1, declared.stdout)
+            self.assertIn(site + "source contains no Noctium circuit declarations", result.stdout.splitlines())
+            for output in (declared.stdout, result.stdout):
+                self.assertTrue(any(": error: " in line and line.endswith(LIMIT)
+                                    for line in output.splitlines()), output)
+
+    def test_witness_circuit_limit(self):
+        self.witness_limit('noctium_witness_circuit pick from oversized entry "pick"')
+
+    def test_hosted_entry_limit(self):
+        self.witness_limit('''noctium_contract Hosted where
+  cell saved : Native
+  entry pick from oversized entry "pick" end
+end''')
+
+    def test_rows(self):
+        output = self.work / "rows"
+        result = self.run_command(CLI, "compile", "tests/compiler-core/Rows.lean", "--output", output)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        for name in ("rowForms.zkir", "RowContract.update.zkir", "RowContract.update.impact.json"):
+            self.assertEqual((output / name).read_bytes(), (HERE / name).read_bytes(), name)
+        rows = json.loads((output / "rowForms.zkir").read_text())["instructions"]
+        self.assertTrue(any(row["op"] == "less_than" and row["a"].startswith("%") and
+                            row["b"].startswith("%") for row in rows))
+        for op, tags in [("sha512", ["bytes", "field"]), ("keccak256", ["field"])]:
+            self.assertEqual([[atom["value"]["tag"] for atom in row["alignment"]]
+                              for row in rows if row["op"] == op], [tags])
+        ledger = json.loads((output / "RowContract.update.zkir").read_text())
+        self.assertTrue(any(row["op"] == "impact" and row["guard"] == "0x00" for row in ledger["instructions"]))
+        plan = json.loads((output / "RowContract.update.impact.json").read_text())
+        control = plan["constructor"]["witness"]["control"]
+        relation = json.loads(control["binding"])["nativeRelation"]
+        self.assertEqual(control["mode"], "native")
+        standalone = json.loads((output / "initializeWallet.zkir").read_text())
+        for program, count in [(relation, 2), (standalone, 1)]:
+            self.assertEqual(sum(row["op"] == "assert" for row in program["instructions"]), count)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
