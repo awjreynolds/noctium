@@ -2,6 +2,7 @@ use super::buffers::{input, noctium_native_result_free};
 #[cfg(feature = "localnet")]
 use super::decode_bootstrap_verifier;
 use super::registry::{REGISTRY, Registry, Work, registry};
+use super::session::{noctium_native_cancel, noctium_native_free, proof_result};
 use super::slots::{Phase, Session};
 use super::status::{
     INTENT_SHA256_MISMATCH, INTERNAL, INVALID_ARGUMENT, INVALID_HANDLE, INVALID_STATE, LIMIT,
@@ -14,9 +15,8 @@ use super::{
     noctium_client_contract_maintenance_start, noctium_client_detach, noctium_client_request,
     noctium_client_request_or_reply, noctium_client_resume, noctium_client_service_failure,
     noctium_client_service_free, noctium_client_start, noctium_client_start_from_witness,
-    noctium_native_cancel, noctium_native_contract_maintenance_propose,
-    noctium_native_contract_maintenance_submit_prepared_checked, noctium_native_free, proof_result,
-    service_reply,
+    noctium_native_contract_maintenance_propose,
+    noctium_native_contract_maintenance_submit_prepared_checked, service_reply,
 };
 use crate::{abi_guard::guard, artifacts};
 use serde_json::{Value as Json, json};
