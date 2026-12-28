@@ -1,5 +1,5 @@
 {
-  "sources": "f5bbd98f8e6ea8ec5e658b9611ff45aec69fe77410179142340233e8e16002d6",
+  "sources": "2ad59435d43243f5fb63985424759a0e91ee097ae886fb56d1dba2d57c8cd2af",
   "reviewed": {
     "Noctium/Core.lean": "a6d5446b1ca9337d8edf90e78aca100a503eb033540ca6e6e2fe064a7c03d544",
     "docs/README.md": "3003833155f297568de1cfecc38c41d0212da72c00c4d0646b65ebd9a0f2b672",
@@ -57,7 +57,7 @@
     "docs/development/caller-artifact-comparison.md": "1bddcfc7777b8ca0bdb504a167807639a4cddff57cd16139088924466ff62d77",
     "docs/development/checkpoint-artifact-comparison.md": "a8950f47d70698a505c23143f430cfa54b961b1c338533c078514ae30c50e38b",
     "docs/development/checkpoint-transcript-comparison.md": "1466364112cb8296bdeac892d71a9e37704d272ebfcfb6c33ad0d65754f172ba",
-    "docs/development/code-rules.md": "0f7901f4f3c379635a27a0f09b49bece628f5d3aa0d10204d385983632660d7f",
+    "docs/development/code-rules.md": "e5c4f5f5f7fb807ce533c71346899810abcbf2ad61cf87b5bd63a40b1c1d715c",
     "docs/development/committed-returns.md": "e7b810e2b10017619651bd84195be929b496e06579f59b815d0a6dd0a20d0be5",
     "docs/development/component-disclosure.md": "8810777565f5f251c89dc01073ccf84da32bc2328507fe867a077bbd1d116d3c",
     "docs/development/composite-types.md": "3a83d22615a21fcad8abfea81b98865be6e3f725b4fcdde67c4d8a6cab531c8e",
@@ -2695,7 +2695,7 @@
       "record": "scripts/code_rules/known-hits.json",
       "step": "R16-review",
       "reason": "Review the oversized files, private name access, proof imports and retired comparison checks before crediting this list.",
-      "digest": "7dcad21e6bc789e26907291db30a56057129067e0c1a6f85542cfeb7e9f8c308"
+      "digest": "674e296978cd719f4ee366eb8132954af0f2733043bcafd61a32c61ef27b34d3"
     },
     {
       "record": "scripts/code_rules/withdrawn-rows.json",

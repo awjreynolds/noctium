@@ -133,7 +133,26 @@ private def constructorStepJson (effect : Effect) : Json :=
   | .removePath state [key] => keyed "remove" state key []
   | .emptyMapPath state [] | .counterReset state [] => named "reset" state []
   | .counterAdjust state [] Bool.true amount => named "decrement" state [("amount", NativeExpression.toJson amount)]
-  | _ => Json.null
+  | .counterRead _ _ (_ :: _) | .memberPath _ _ [] | .memberPath _ _ (_ :: _ :: _) |
+    .setInsert _ [] | .setInsert _ (_ :: _ :: _) | .removePath _ [] |
+    .removePath _ (_ :: _ :: _) | .emptyMapPath _ (_ :: _) | .counterReset _ (_ :: _) |
+    .counterAdjust _ [] Bool.false _ | .counterAdjust _ (_ :: _) _ _ => Json.null
+  | .readContractAddress .. | .writeCell .. | .writeMap .. | .requireAbsent .. |
+    .claimContractCall .. | .claimShielded .. | .mintShielded .. | .mintUnshielded .. |
+    .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
+    .requireContractCaller .. | .checkpoint | .readCaller .. | .readTokenBalance .. |
+    .blockTimeCompare .. | .emitEvent .. | .readPath .. | .memberRecordSet .. |
+    .readRecordMap .. | .readRecordMapComposite .. | .memberRecordMap .. |
+    .writeRecordMap .. | .writeRecordMapComposite .. | .removeRecordMap .. |
+    .mapIsEmpty .. | .mapSize .. | .counterLessThan .. | .numberedInsert .. |
+    .counterBound .. | .insertPath .. | .writePath .. | .readCompositePath .. |
+    .writeCompositePath .. | .listLength .. | .listHead .. | .listPushFront .. |
+    .listPopFront .. | .listReset .. | .merkleTreeIsFull .. | .merkleTreeCheckRoot .. |
+    .merkleTreeInsertHash .. | .merkleTreeInsertHashIndex .. | .merkleTreeReset .. |
+    .merkleTreeResetHistory .. | .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
+    .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. | .merkleTreeResetAt .. |
+    .merkleTreeResetHistoryAt .. | .setInsertRecord .. | .removeRecordSet .. |
+    .shielded .. => Json.null
 
 private def constructorActionJson (action : ConstructorAction) : Json :=
   match action with
