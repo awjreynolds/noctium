@@ -81,3 +81,18 @@ test("each public record field and list entry is checked or changes the report",
     assert.ok(difference(expected,actual),path)
   }
 })
+
+test("local host and node Ledger builds match their own release pins", () => {
+  const { releases } = JSON.parse(source("midnight-releases.json"))
+  const pin = name => releases.find(release => release.name === name)
+  const design = source("docs/designs/persistent-local.md")
+  const local = JSON.parse(design.match(/\{"networks":[\s\S]*?\}\}\}/)[0]).networks.local
+  for (const name of ["ledger", "zkir"]) {
+    const { repository, version, tag, commit } = pin(name)
+    assert.equal(local[name], version)
+    assert.ok(source("runtime/Cargo.lock").includes('source = "git+' + repository + '?tag=' + tag + '#' + commit + '"'))
+  }
+  assert.ok(source("runtime/src/localnet_store/config.rs").includes('ledger: "' + local.ledger + '".into()'))
+  assert.ok(source("runtime/src/profile.rs").includes('const RELEASE: &str = "' + local.zkir + '"'))
+  assert.ok(design.includes("uses Ledger " + pin("node").ledger + "."))
+})
